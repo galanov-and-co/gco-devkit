@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { I18nError } from '../shared/errors.js';
-import { formatDataSets } from './format-data-sets.js';
+import { formatDataLanguage, formatDataSets } from './format-data-sets.js';
 import { LANGUAGES } from './languages.js';
+import { ENGINES } from './sets.js';
 
 describe('formatDataSets', () => {
   it('lists the sets whose resolved data the engine lacks', () => {
@@ -21,17 +22,22 @@ describe('formatDataSets', () => {
     expect(formatDataSets('ace', 'workerd')).toEqual([]);
   });
 
-  it('lists a pseudo tag’s source’s sets', () => {
-    expect(formatDataSets('en-XA', 'workerd')).toEqual([]);
-    // ar-XB is English, mirrored: its source is en, which every engine prints, although ar has WebKit gaps.
-    expect(formatDataSets('ar-XB', 'webkit')).toEqual([]);
-    expect(formatDataSets('ar', 'webkit')).not.toEqual([]);
+  it('lists a pseudo tag’s own language’s sets, as the runtime resolves it: ar-XB as ar, en-XA as en (PD-108)', () => {
+    expect(formatDataLanguage('ar-XB')).toBe('ar');
+    expect(formatDataLanguage('en-XA')).toBe('en');
+    expect(formatDataLanguage('hy')).toBe('hy');
+    // ar-XB's text is English, but it formats as ar: ar's WebKit gaps, not en's none.
+    expect(formatDataSets('ar', 'webkit')).toEqual(['date', 'list']);
+    expect(formatDataSets('ar-XB', 'webkit')).toEqual(formatDataSets('ar', 'webkit'));
+    expect(formatDataSets('en-XA', 'workerd')).toEqual(formatDataSets('en', 'workerd'));
+    for (const engine of ENGINES) expect(formatDataSets('ar-XB', engine), engine).toEqual(formatDataSets('ar', engine));
   });
 
   it('throws I18nError naming a tag outside the registry', () => {
     expect(() => formatDataSets('xx', 'workerd')).toThrow(I18nError);
     expect(() => formatDataSets('xx', 'workerd')).toThrow('"xx" is not a registry language or pseudo-locale');
     expect(() => formatDataSets('hy-AM', 'workerd')).toThrow('"hy-AM"');
+    expect(() => formatDataLanguage('ar-XA')).toThrow('"ar-XA" is not a registry language or pseudo-locale');
   });
 
   it('gives workerd the 122 files step 4.6 counted, 107 of them with dates', () => {

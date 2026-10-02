@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -8,6 +8,7 @@ import { check } from '../src/check/index.js';
 import { readLock, writeLock } from '../src/lock/format.js';
 import { recordCatalog, valueHash } from '../src/lock/hash.js';
 import { preflight } from '../src/preflight/index.js';
+import { DATA_PACKAGES } from '../src/preflight/versions.js';
 import type { Command } from '../src/preflight/index.js';
 import type { Problem } from '../src/problem.js';
 import { LOCK_FILE, readProduct } from '../src/product.js';
@@ -33,12 +34,22 @@ function renameGitignores(dir: string): void {
   }
 }
 
-/** A scratch copy of a fixture product, removed after the test. */
-export function copyFixture(name: string): string {
+/** Records `pkg` at `version` as installed in `dir` of `root`: the package.json the Versions row reads. */
+export function install(root: string, dir: string, pkg: string, version: string): void {
+  mkdirSync(path.join(root, dir, 'node_modules', pkg), { recursive: true });
+  writeFileSync(path.join(root, dir, 'node_modules', pkg, 'package.json'), JSON.stringify({ name: pkg, version }));
+}
+
+/**
+ * A scratch copy of a fixture product, removed after the test. It has the FormatJS packages a web page or a Worker
+ * gets data for installed at its root, at the release sync writes with, unless `formatJs` is false.
+ */
+export function copyFixture(name: string, options: { formatJs?: boolean } = {}): string {
   const root = mkdtempSync(path.join(tmpdir(), `gco-i18n-${name}-`));
   roots.push(root);
   cpSync(path.join(FIXTURES, name), root, { recursive: true });
   renameGitignores(root);
+  if (options.formatJs !== false) for (const { pkg, version } of DATA_PACKAGES) install(root, '.', pkg, version);
   return root;
 }
 

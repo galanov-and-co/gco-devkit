@@ -13,7 +13,7 @@ export {
   getPseudoLocale,
   isExcluded,
 } from './languages.js';
-export { formatDataSets } from './format-data-sets.js';
+export { formatDataLanguage, formatDataSets } from './format-data-sets.js';
 export type { FormatDataSet } from './format-data-sets.js';
 export { hasOtherOnlyPlurals, pluralRuleFor, resolveFormatLocale } from './format-locale.js';
 export type { PluralRule } from './format-locale.js';

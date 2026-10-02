@@ -47,8 +47,72 @@ describe('detectIntlCapabilities', () => {
 
     expect(report.missingApis).toEqual([]);
     expect(report.missingLocaleData).toEqual(
-      REQUIRED_INTL_APIS.map((api) => `${api}:zz`),
+      REQUIRED_INTL_APIS.filter((api) => api !== 'Collator').map((api) => `${api}:zz`),
     );
+  });
+
+  it('skips PluralRules data for a plurals: other language only (PD-107)', () => {
+    // A polyfilled PluralRules with no locale data at all: the React Native shape for ba, which FormatJS ships none for.
+    const replacement = intlWithout();
+    (replacement as unknown as Record<string, unknown>)['PluralRules'] = Object.assign(function PluralRules() {}, {
+      supportedLocalesOf: () => [],
+    });
+    vi.stubGlobal('Intl', replacement);
+    const plurals = (tag: string) =>
+      detectIntlCapabilities([toLocaleTag(tag)]).missingLocaleData.filter((pair) => pair.startsWith('PluralRules:'));
+
+    expect(plurals('ba')).toEqual([]);
+    expect(plurals('mi')).toEqual([]);
+    // Control: hy has plural categories, so its missing data is still reported.
+    expect(plurals('hy')).toEqual(['PluralRules:hy']);
+    expect(() => {
+      assertIntlCapabilities([toLocaleTag('hy')]);
+    }).toThrow(/PluralRules:hy/);
+  });
+
+  it('requires Intl.Collator but not collation data for the locale (PD-112)', () => {
+    // ba has no collation of its own: Collator reports no data for it, and root order is correct.
+    expect(Intl.Collator.supportedLocalesOf(['ba'], { localeMatcher: 'lookup' })).toEqual([]);
+    expect(detectIntlCapabilities([toLocaleTag('ba')]).missingLocaleData).toEqual([]);
+    // Control: an engine without Intl.Collator still fails.
+    vi.stubGlobal('Intl', intlWithout('Collator'));
+    expect(() => {
+      assertIntlCapabilities([toLocaleTag('ba')]);
+    }).toThrow(IntlCapabilityError);
+    expect(detectIntlCapabilities([toLocaleTag('ba')]).missingApis).toEqual(['Collator']);
+  });
+
+  /** `Intl` with `api` replaced by a constructor that holds only `knows` locales' data. */
+  const holding = (api: string, ...knows: string[]): void => {
+    const replacement = intlWithout();
+    (replacement as unknown as Record<string, unknown>)[api] = Object.assign(function Stub() {}, {
+      supportedLocalesOf: (locales: readonly string[]) => locales.filter((l) => knows.includes(l)),
+    });
+    vi.stubGlobal('Intl', replacement);
+  };
+  const missing = (api: string, tag: string): string[] =>
+    detectIntlCapabilities([toLocaleTag(tag)]).missingLocaleData.filter((p) => p.startsWith(`${api}:`));
+
+  // ace formats every set as id (its registry format_locale); co formats only its dates as fr.
+  it.each([
+    ['DateTimeFormat', 'fr'],
+    ['NumberFormat', 'co'],
+    ['RelativeTimeFormat', 'co'],
+    ['ListFormat', 'co'],
+  ])('checks %s at the locale that formats its set (PD-112)', (api, coFormatsAs) => {
+    holding(api, 'id');
+    expect(missing(api, 'ace')).toEqual([]);
+    // Control: ace's own data does not stand in for id's, which it formats with.
+    holding(api, 'ace');
+    expect(missing(api, 'ace')).toEqual([`${api}:id`]);
+    expect(() => {
+      assertIntlCapabilities([toLocaleTag('ace')]);
+    }).toThrow(`${api}:id`);
+    // Each set resolves on its own: co is checked at fr for dates only, at co for the rest.
+    holding(api);
+    expect(missing(api, 'co')).toEqual([`${api}:${coFormatsAs}`]);
+    holding(api, coFormatsAs);
+    expect(missing(api, 'co')).toEqual([]);
   });
 
   it('accepts a region tag served by its language data', () => {

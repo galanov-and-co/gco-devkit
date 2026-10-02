@@ -1,15 +1,18 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { writeFormatData } from '@galanov-and-co/i18n/build';
+import { browserFormatDataSets, writeFormatData } from '@galanov-and-co/i18n/build';
 import { formatDataSets, LANGUAGES, PSEUDO_LOCALES } from '@galanov-and-co/i18n/registry';
 
-import { browserWrites, readsCatalogsOf, RUNTIME, TOOL, WRITTEN } from '../src/preflight/versions.js';
+import { resolveSpec } from '../src/preflight/spec.js';
+import { DATA_PACKAGES, readsCatalogsOf, RUNTIME, TOOL, versionProblems, WRITTEN } from '../src/preflight/versions.js';
+import { readProduct, SPEC_FILE } from '../src/product.js';
+import { dateData, missingData } from '../src/sync/mobile.js';
 import { formatReport } from '../src/problem.js';
-import { copyFixture, lines, read, readJson, runPreflight, runSync, syncEditAdvice, translatedFixture, write, writeJson } from './helpers.js';
+import { copyFixture, install, lines, read, readJson, runPreflight, runSync, syncEditAdvice, translatedFixture, write, writeJson } from './helpers.js';
 
 describe('preflight', () => {
   it('passes a synced, translated product', () => {
@@ -47,9 +50,53 @@ describe('preflight', () => {
     pkg('frontend', RUNTIME.name, '0.0.1');
     pkg('.', RUNTIME.name, RUNTIME.version);
     expect(lines(runPreflight(root))).toEqual([
-      `package.json @galanov-and-co/i18n-tool: this is gco-i18n ${TOOL.version}; the product installed 9.9.9. | run the product's own tool: pnpm install, then pnpm exec gco-i18n.`,
+      `package.json @galanov-and-co/i18n-tool: this is gco-i18n ${TOOL.version}; the product resolves 9.9.9. | run the product's own tool: pnpm install, then pnpm exec gco-i18n.`,
       `frontend/package.json @galanov-and-co/i18n: installed 0.0.1; gco-i18n ${TOOL.version} compiles for ${RUNTIME.version}. | install @galanov-and-co/i18n ^${RUNTIME.version} there, or the gco-i18n release built on 0.0.1.`,
     ]);
+  });
+
+  it('Versions: reads the tool and i18n a nested product resolves from its workspace, as Node does', () => {
+    // A product in an npm or yarn workspace: the tool and i18n hoisted two levels above its root.
+    const top = translatedFixture('web-only');
+    const nested = path.join(top, 'products', 'web');
+    mkdirSync(nested, { recursive: true });
+    for (const name of [SPEC_FILE, 'i18n', 'frontend']) renameSync(path.join(top, name), path.join(nested, name));
+    // Control: the tool and i18n this tool is built with pass.
+    install(top, '.', TOOL.name, TOOL.version);
+    install(top, '.', RUNTIME.name, RUNTIME.version);
+    expect(runPreflight(nested)).toEqual([]);
+    // The component loads the hoisted i18n, and the product resolves the hoisted tool: both refused where they are.
+    install(top, '.', TOOL.name, '9.9.9');
+    install(top, '.', RUNTIME.name, '0.0.1');
+    expect(lines(runPreflight(nested))).toEqual([
+      `../../package.json @galanov-and-co/i18n-tool: this is gco-i18n ${TOOL.version}; the product resolves 9.9.9. | run the product's own tool: pnpm install, then pnpm exec gco-i18n.`,
+      `../../package.json @galanov-and-co/i18n: installed 0.0.1; gco-i18n ${TOOL.version} compiles for ${RUNTIME.version}. | install @galanov-and-co/i18n ^${RUNTIME.version} there, or the gco-i18n release built on 0.0.1.`,
+    ]);
+    // An old i18n above the product that no component loads is not the product's: the component links its own.
+    install(nested, 'frontend', RUNTIME.name, RUNTIME.version);
+    install(top, '.', TOOL.name, TOOL.version);
+    expect(runPreflight(nested)).toEqual([]);
+    // One at the product root itself is the product's, though the component loads its own.
+    install(nested, '.', RUNTIME.name, '0.0.1');
+    expect(runPreflight(nested).map((p) => `${p.file} ${p.key}`)).toEqual([`package.json ${RUNTIME.name}`]);
+  });
+
+  it('Versions: refuses an i18n at the product root once, though the component resolves it too', () => {
+    const root = translatedFixture('web-only');
+    install(root, '.', RUNTIME.name, '0.0.1');
+    expect(runPreflight(root).map((p) => `${p.file} ${p.key}`)).toEqual([`package.json ${RUNTIME.name}`]);
+  });
+
+  it('Versions: reads no i18n for a component whose path leaves the product, which the Spec row refuses', () => {
+    const top = translatedFixture('web-only');
+    const nested = path.join(top, 'products', 'web');
+    mkdirSync(nested, { recursive: true });
+    for (const name of [SPEC_FILE, 'i18n', 'frontend']) renameSync(path.join(top, name), path.join(nested, name));
+    install(top, path.join('products', 'outside'), RUNTIME.name, '0.0.1');
+    const spec = readJson<{ components: Record<string, unknown>[] }>(nested, SPEC_FILE);
+    (spec.components[0] as Record<string, unknown>)['path'] = '../outside';
+    writeJson(nested, SPEC_FILE, spec);
+    expect(runPreflight(nested).map((p) => `${p.file} ${p.key}`)).toEqual([`${SPEC_FILE} components.web.path`]);
   });
 
   it('Versions: accepts an installed i18n of the same major and a newer minor or patch; refuses an older minor or another major', () => {
@@ -136,7 +183,7 @@ describe('preflight', () => {
     const workerNumber = LANGUAGES.filter((l) => l.tier <= 2 && formatDataSets(l.code, 'workerd').includes('number')).map((l) => l.code);
     expect(workerNumber.length).toBeGreaterThan(0);
     expect(formatDataSets('cy', 'workerd')).not.toContain('number');
-    expect(browserWrites('cy', 'number')).toBe(true);
+    expect(browserFormatDataSets('cy')).toContain('number');
     expect(runPreflight(product([], { 'number:workers/api': '9.3.14' }, { tier: 2, omit: workerNumber, web: [] }), 'sync')).toEqual([]);
     // Both packages old on one install: one refusal each.
     expect(lines(runPreflight(product([], { frontend: '7.5.2', 'number:frontend': '9.3.14' }), 'sync'))).toEqual([
@@ -164,19 +211,23 @@ describe('preflight', () => {
     expect(lines(runPreflight(product(['haw'], { 'mobile/app': '6.9.0' }), 'sync'))).toEqual([
       refusal('mobile/app/package.json', '6.9.0', apps('haw', HAW)),
     ]);
-    // Control: at tier 0 no component gets FormatJS data or ships haw or ps, so 7.5.2 and 9.3.14 pass everywhere.
+    // Control: at tier 0 the Worker gets no FormatJS data and the app ships neither haw nor ps, so 7.5.2 and 9.3.14
+    // pass there. The web page's ar-XB page bundles ar's date and list data (PD-108), so only its date install is refused.
     const old = { ...own, '.': '7.5.2', 'number:frontend': '9.3.14', 'number:workers/api': '9.3.14' };
-    expect(runPreflight(product([], old, { tier: 0 }), 'sync')).toEqual([]);
+    expect(lines(runPreflight(product([], old, { tier: 0 }), 'sync'))).toEqual([
+      refusal('frontend/package.json', '7.5.2', loads('web loads', 'date', DATE)),
+    ]);
+    expect(browserFormatDataSets('ar-XB')).toEqual(['date', 'list']);
   });
 
-  it("Versions: which sets a browser module carries agrees with i18n's writeFormatData, for every tag", () => {
+  it("Versions: a browser module imports exactly the packages of i18n's browserFormatDataSets, for every tag", () => {
     const tags = [...LANGUAGES.map((l) => l.code), ...PSEUDO_LOCALES.map((p) => p.code)];
     const dir = mkdtempSync(path.join(tmpdir(), 'gco-i18n-browser-'));
     try {
       writeFormatData(tags, 'browser', dir);
       const disagree = tags.flatMap((tag) => {
         const module = readFileSync(path.join(dir, `${tag}.js`), 'utf8');
-        return WRITTEN.filter(({ set, pkg }) => module.includes(`from '${pkg}'`) !== browserWrites(tag, set)).map(({ set }) => `${tag} ${set}`);
+        return WRITTEN.filter(({ set, pkg }) => module.includes(`from '${pkg}'`) !== browserFormatDataSets(tag).includes(set)).map(({ set }) => `${tag} ${set}`);
       });
       expect(tags.length).toBe(218);
       expect(disagree).toEqual([]);
@@ -185,29 +236,183 @@ describe('preflight', () => {
     }
   });
 
-  it('Versions: refuses a mobile app shipping a language its date-data lookup has no file for, and writes nothing', () => {
-    // kmr (tier 2) has no date file of its own; web and Worker reach ku's through i18n, the app finds none (gco-devkit#652).
-    const product = (appAdd: readonly string[]): string => {
+  it('Versions: a mobile app shipping kmr syncs, its Intl loader reading ku’s data as web and Worker do (gco-devkit#652)', () => {
+    // kmr (tier 2) has no locale-data file of its own; its canonical alias ku has. Every tag finds a date file.
+    const tags = [...LANGUAGES.map((l) => l.code), ...PSEUDO_LOCALES.map((p) => p.code)];
+    expect(tags.filter((tag) => dateData(tag) === undefined)).toEqual([]);
+    expect(dateData('kmr')).toBe('@formatjs/intl-datetimeformat/locale-data/ku.js');
+    const root = copyFixture('web-mobile-worker');
+    const spec = readJson<{ i18n: Record<string, unknown>; components: Record<string, unknown>[] }>(root, '.gco.spec.json');
+    spec.i18n['maxTier'] = 2;
+    const app = spec.components.find((c) => c['type'] === 'mobile') as Record<string, unknown>;
+    app['i18n'] = { maxTier: 0, add: ['kmr'] };
+    writeJson(root, '.gco.spec.json', spec);
+    expect(runPreflight(root, 'sync')).toEqual([]);
+    runSync(root);
+    const intl = read(root, 'mobile/app/src/utils/i18n/intl-data.ts');
+    const loader = intl.slice(intl.indexOf("case 'kmr':")).split('return;')[0] ?? '';
+    expect(loader.match(/require\(/g)).toHaveLength(5);
+    for (const pkg of ['intl-pluralrules', 'intl-numberformat', 'intl-datetimeformat', 'intl-relativetimeformat', 'intl-listformat']) {
+      expect(loader).toContain(`require('@formatjs/${pkg}/locale-data/ku.js');`);
+    }
+  });
+
+  it('Versions: refuses a web page or Worker that gets a FormatJS package’s data without installing it (PD-110)', () => {
+    // web-only at tier 0: the page ships ar-XB outside production, which bundles ar's date and list data (PD-108).
+    const root = copyFixture('web-only', { formatJs: false });
+    const missing = (pkg: string, set: string, version: string): string =>
+      `frontend/package.json ${pkg}: not installed; web loads the ${set} data sync writes for ar-XB, which needs ${pkg}. | install ${pkg} ^${version} there.`;
+    const version = (pkg: string): string => DATA_PACKAGES.find((d) => d.pkg === pkg)?.version as string;
+    const DATE = '@formatjs/intl-datetimeformat';
+    const LIST = '@formatjs/intl-listformat';
+    expect(lines(runPreflight(root, 'sync'))).toEqual([missing(DATE, 'date', version(DATE)), missing(LIST, 'list', version(LIST))]);
+    expect(() => runSync(root)).toThrow(/not installed/);
+    // One of the two installed: the other is still refused.
+    install(root, 'frontend', DATE, version(DATE));
+    expect(lines(runPreflight(root, 'sync'))).toEqual([missing(LIST, 'list', version(LIST))]);
+    // Control: the two packages installed in the component (number and relative time it gets no data for) pass.
+    install(root, 'frontend', LIST, version(LIST));
+    expect(runPreflight(root, 'sync')).toEqual([]);
+    // A product nested in a workspace resolves the workspace's hoisted install, as Node does: no refusal; and an old
+    // hoisted release is refused at its own package.json, above the product root.
+    const top = copyFixture('web-only');
+    const nested = path.join(top, 'products', 'web');
+    mkdirSync(nested, { recursive: true });
+    for (const name of [SPEC_FILE, 'i18n', 'frontend']) renameSync(path.join(top, name), path.join(nested, name));
+    expect(runPreflight(nested, 'sync')).toEqual([]);
+    install(top, '.', DATE, '7.5.2');
+    expect(runPreflight(nested, 'sync').map((p) => `${p.file} ${p.key}`)).toEqual([`../../package.json ${DATE}`]);
+    // A Worker at tier 3 gets all four sets' data, and is refused each package it lacks.
+    const worker = copyFixture('web-mobile-worker', { formatJs: false });
+    const spec = readJson<{ i18n: Record<string, unknown> }>(worker, '.gco.spec.json');
+    spec.i18n['maxTier'] = 3;
+    writeJson(worker, '.gco.spec.json', spec);
+    const refused = runPreflight(worker, 'sync').filter((p) => p.file === 'workers/api/package.json').map((p) => p.key);
+    expect(refused).toEqual(DATA_PACKAGES.map((d) => d.pkg));
+  });
+
+  it('Versions: accepts a FormatJS package a web page or Worker declares before it is installed, as create-gco-app syncs before installing', () => {
+    const DATE = '@formatjs/intl-datetimeformat';
+    const writer = DATA_PACKAGES.find((d) => d.pkg === DATE)?.version as string;
+    const deps = (field: string, pkgs: readonly string[]): Record<string, unknown> => ({
+      name: 'component',
+      [field]: Object.fromEntries(pkgs.map((pkg) => [pkg, 'catalog:'])),
+    });
+    // Web page: web-only at tier 0 gets date and list data for ar-XB. Worker: web-mobile-worker at tier 3 gets all four.
+    const cases = [
+      { label: 'web page', fixture: 'web-only', component: 'frontend', tier: undefined, pkgs: [DATE, '@formatjs/intl-listformat'] },
+      { label: 'Worker', fixture: 'web-mobile-worker', component: 'workers/api', tier: 3, pkgs: DATA_PACKAGES.map((d) => d.pkg) },
+    ];
+    for (const { label, fixture, component, tier, pkgs } of cases) {
+      const product = (json?: Record<string, unknown>): string => {
+        const root = copyFixture(fixture, { formatJs: false });
+        if (tier !== undefined) {
+          const spec = readJson<{ i18n: Record<string, unknown> }>(root, '.gco.spec.json');
+          spec.i18n['maxTier'] = tier;
+          writeJson(root, '.gco.spec.json', spec);
+        }
+        if (json !== undefined) writeJson(root, `${component}/package.json`, json);
+        return root;
+      };
+      const refused = (root: string): string[] =>
+        runPreflight(root, 'sync').filter((p) => p.file === `${component}/package.json`).map((p) => `${p.key}: ${p.problem.split(';')[0] as string}`);
+      const notInstalled = pkgs.map((pkg) => `${pkg}: not installed`);
+      // Declared in dependencies or devDependencies, nothing installed: the install provides them, so nothing is refused.
+      const declared = product(deps('dependencies', pkgs));
+      expect(refused(declared), label).toEqual([]);
+      expect(refused(product(deps('devDependencies', pkgs))), label).toEqual([]);
+      // And sync runs, as in a scaffold not yet installed, once every web page and Worker in it declares its packages.
+      if (fixture === 'web-mobile-worker') writeJson(declared, 'frontend/package.json', deps('dependencies', DATA_PACKAGES.map((d) => d.pkg)));
+      expect(() => runSync(declared), label).not.toThrow();
+      // Neither declared nor installed: refused, with no package.json, with one that declares nothing, and with a
+      // declaration only in peerDependencies, which an install does not provide.
+      expect(refused(product()), label).toEqual(notInstalled);
+      expect(refused(product({ name: 'component' })), label).toEqual(notInstalled);
+      expect(refused(product(deps('peerDependencies', pkgs))), label).toEqual(notInstalled);
+      // A declaration counts only in the component's own package.json: one in the product root's alone is refused.
+      const atRoot = product();
+      writeJson(atRoot, 'package.json', deps('dependencies', pkgs));
+      expect(refused(atRoot), label).toEqual(notInstalled);
+      // A byte-order mark is read past, as Node reads a package.json.
+      const bom = product();
+      writeFileSync(path.join(bom, component, 'package.json'), `\uFEFF${JSON.stringify(deps('dependencies', pkgs))}`);
+      expect(refused(bom), label).toEqual([]);
+      // A package.json that is not a readable JSON object is refused once, naming the file and asking for a repair.
+      const unreadable = (root: string): string[] =>
+        runPreflight(root, 'sync').filter((p) => p.file === `${component}/package.json`).map((p) => `${p.key ?? '-'}: ${p.problem} | ${p.fix}`);
+      const repair = (why: string): string =>
+        `-: ${why}; gco-i18n reads it for the FormatJS packages ${component === 'frontend' ? 'web' : 'api'} declares. | repair ${component}/package.json so it is a JSON object, then run gco-i18n again.`;
+      const comma = product();
+      writeFileSync(path.join(comma, component, 'package.json'), `{ "dependencies": { "${DATE}": "catalog:", } }`);
+      expect(unreadable(comma), label).toEqual([repair('is not valid JSON')]);
+      const nil = product();
+      writeFileSync(path.join(nil, component, 'package.json'), 'null');
+      expect(unreadable(nil), label).toEqual([repair('is not a JSON object')]);
+      const array = product();
+      writeFileSync(path.join(array, component, 'package.json'), '[]');
+      expect(unreadable(array), label).toEqual([repair('is not a JSON object')]);
+      // A dangling symlink is no package.json: nothing is declared, so each package is refused as not installed.
+      const dangling = product();
+      symlinkSync(path.join(dangling, 'nowhere.json'), path.join(dangling, component, 'package.json'));
+      expect(refused(dangling), label).toEqual(notInstalled);
+      const folder = product();
+      mkdirSync(path.join(folder, component, 'package.json'));
+      expect(unreadable(folder), label).toEqual([repair('cannot be read (EISDIR)')]);
+      // One declared, the rest not: only the rest are refused, with the same message and fix as before.
+      const partial = product(deps('dependencies', [DATE]));
+      const rest = runPreflight(partial, 'sync').filter((p) => p.file === `${component}/package.json`);
+      expect(rest.map((p) => p.key), label).toEqual(pkgs.filter((pkg) => pkg !== DATE));
+      for (const p of rest) expect(p.fix, label).toMatch(new RegExp(`^install ${p.key} \\^[\\d.]+ there\\.$`));
+      // Declared and installed below the writer's release: still refused as old.
+      const old = product(deps('dependencies', pkgs));
+      install(old, component, DATE, '7.5.2');
+      expect(refused(old), label).toEqual([`${DATE}: installed 7.5.2`]);
+      // Control: declared and installed at the writer's release passes.
+      const current = product(deps('dependencies', pkgs));
+      install(current, component, DATE, writer);
+      expect(refused(current), label).toEqual([]);
+    }
+  });
+
+  it('Versions: refuses a mobile app a language the tool’s FormatJS has no locale-data file for, plural rules of a plurals: other language exempt', () => {
+    // A fixture FormatJS install: every package with en.js, intl-listformat without it; nothing for ba.
+    const dir = mkdtempSync(path.join(tmpdir(), 'gco-i18n-formatjs-'));
+    try {
+      const PKGS = ['intl-pluralrules', 'intl-numberformat', 'intl-datetimeformat', 'intl-relativetimeformat', 'intl-listformat'];
+      for (const pkg of PKGS) {
+        const at = path.join(dir, 'node_modules', '@formatjs', pkg);
+        mkdirSync(path.join(at, 'locale-data'), { recursive: true });
+        writeFileSync(path.join(at, 'package.json'), JSON.stringify({ name: `@formatjs/${pkg}`, version: '0.0.0' }));
+        if (pkg !== 'intl-listformat') writeFileSync(path.join(at, 'locale-data', 'en.js'), '');
+        // ba is plurals: other, so FormatJS has no pluralrules file for it; give it every other package's.
+        if (pkg !== 'intl-pluralrules') writeFileSync(path.join(at, 'locale-data', 'ba.js'), '');
+        // mi is plurals: other too, but lacks its date and list files: only the plural rules are exempt.
+        if (pkg === 'intl-numberformat' || pkg === 'intl-relativetimeformat') writeFileSync(path.join(at, 'locale-data', 'mi.js'), '');
+      }
+      // The fixture's files only: Node's own resolution would also search NODE_PATH, which reaches the workspace's.
+      const resolve = (id: string): string => {
+        const file = path.join(dir, 'node_modules', id);
+        if (!existsSync(file)) throw new Error(`Cannot find module '${id}'`);
+        return file;
+      };
+      expect(missingData('en', resolve)).toEqual(['@formatjs/intl-listformat']);
+      expect(missingData('ba', resolve)).toEqual([]);
+      expect(missingData('mi', resolve)).toEqual(['@formatjs/intl-datetimeformat', '@formatjs/intl-listformat']);
+      // The tool's own install has every file: no shipped tag is refused (see the kmr test).
+      expect(missingData('en')).toEqual([]);
       const root = copyFixture('web-mobile-worker');
-      const spec = readJson<{ i18n: Record<string, unknown>; components: Record<string, unknown>[] }>(root, '.gco.spec.json');
-      spec.i18n['maxTier'] = 2;
-      const app = spec.components.find((c) => c['type'] === 'mobile') as Record<string, unknown>;
-      app['i18n'] = appAdd.length > 0 ? { maxTier: 0, add: [...appAdd] } : { maxTier: 0 };
-      writeJson(root, '.gco.spec.json', spec);
-      return root;
-    };
-    const root = product(['kmr']);
-    expect(lines(runPreflight(root, 'sync'))).toEqual([
-      '.gco.spec.json components.app.i18n: app (mobile) ships kmr, but its date-data lookup finds no @formatjs/intl-datetimeformat file for it (gco-devkit#652). | stop app shipping kmr until gco-devkit#652 lands: take kmr out of its add, or lower its maxTier below kmr\'s tier.',
-    ]);
-    expect(runPreflight(root, 'check').map((p) => p.language)).toContain('kmr');
-    expect(() => runSync(root)).toThrow(/gco-devkit#652/);
-    expect(existsSync(path.join(root, 'mobile/app/src/utils/i18n/intl-data.ts'))).toBe(false);
-    // Control: the web page and the Worker ship kmr here too, and are not refused; the app without kmr syncs.
-    const control = product([]);
-    expect(runPreflight(control, 'sync')).toEqual([]);
-    runSync(control);
-    expect(read(control, 'mobile/app/src/utils/i18n/intl-data.ts')).not.toContain('kmr');
+      const product = readProduct(root);
+      const sets = resolveSpec(product, 'development').sets;
+      const problems = versionProblems(product, sets, resolve).filter((p) => p.key === 'components.app.i18n');
+      expect(problems.map((p) => p.language)).toContain('en');
+      expect(lines(problems.filter((p) => p.language === 'en'))).toEqual([
+        ".gco.spec.json components.app.i18n: app (mobile) ships en, but gco-i18n's FormatJS has no locale-data file for it in @formatjs/intl-listformat. | install a gco-i18n whose FormatJS has en's data, or stop app shipping en.",
+      ]);
+      // Control: the tool's own install refuses nothing.
+      expect(versionProblems(product, sets).filter((p) => p.key === 'components.app.i18n')).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('Spec: an unknown field, an unknown language, an excluded language in add and a widening component, at once', () => {

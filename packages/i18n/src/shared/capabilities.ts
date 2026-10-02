@@ -9,10 +9,22 @@
  * finds out the polyfill did not run — at startup, loudly, instead of shipping
  * a subtly wrong date to a market nobody on the team reads.
  *
+ * Call it on React Native only. A web page or a Worker formats a set its engine
+ * lacks through the FormatJS classes `registerFormatData` holds, which the probe
+ * cannot see: there it would refuse 45 registry languages that format correctly.
+ *
  * `Intl.PluralRules` is required even though this package ships no plural
- * helper: the message runtimes on both platforms pluralize through it.
+ * helper: the message runtimes on both platforms pluralize through it. Its
+ * locale data is not checked for a language whose plurals are only `other`:
+ * that language pluralizes through `pluralRuleFor`'s fixed rule instead.
+ *
+ * `Collator` must exist, but its locale data is never checked: a language with
+ * no collation of its own (ba, mi and about half the registry) reports none,
+ * and sorts correctly in root order.
  */
 
+import { hasOtherOnlyPlurals, resolveFormatLocale } from '../registry/format-locale.js';
+import type { FormatDataSet } from '../registry/sets.js';
 import { IntlCapabilityError } from './errors.js';
 import type { LocaleTag } from './locale.js';
 
@@ -38,11 +50,22 @@ export interface IntlCapabilityReport {
   readonly missingApis: readonly RequiredIntlApi[];
   /**
    * `<Api>:<locale>` pairs whose constructor exists but reports no data for the
-   * locale. This is the polyfill-installed-but-locale-data-forgotten case, the
-   * single most common React Native i18n defect.
+   * locale (never `Collator`, nor `PluralRules` for a plurals: other language).
+   * A data-bearing constructor is checked, and named, at the locale that formats
+   * the set: `DateTimeFormat:id` for `ace`, whose dates format as Indonesian.
+   * This is the polyfill-installed-but-locale-data-forgotten case, the single
+   * most common React Native i18n defect.
    */
   readonly missingLocaleData: readonly string[];
 }
+
+/** The data set each data-bearing constructor formats, checked at the locale that formats it (PD-112). */
+const DATA_SET: Partial<Record<RequiredIntlApi, FormatDataSet>> = {
+  DateTimeFormat: 'date',
+  ListFormat: 'list',
+  NumberFormat: 'number',
+  RelativeTimeFormat: 'relativeTime',
+};
 
 function readConstructor(api: RequiredIntlApi): LocaleAwareConstructor | undefined {
   const candidate = (Intl as unknown as Record<string, unknown>)[api];
@@ -57,7 +80,7 @@ function readConstructor(api: RequiredIntlApi): LocaleAwareConstructor | undefin
  * `de` is fine) rather than "best fit" guesswork. A constructor that throws on
  * the call is treated as having no data.
  */
-function hasLocaleData(constructor: LocaleAwareConstructor, locale: LocaleTag): boolean {
+function hasLocaleData(constructor: LocaleAwareConstructor, locale: string): boolean {
   try {
     return constructor.supportedLocalesOf([locale], { localeMatcher: 'lookup' }).length > 0;
   } catch {
@@ -80,8 +103,17 @@ export function detectIntlCapabilities(locales: readonly LocaleTag[] = []): Intl
       continue;
     }
     for (const locale of locales) {
-      if (!hasLocaleData(constructor, locale)) {
-        missingLocaleData.push(`${api}:${locale}`);
+      // A plurals: other language formats through pluralRuleFor's other-only rule, never PluralRules' data,
+      // and FormatJS ships none for it (PD-107).
+      if (api === 'PluralRules' && hasOtherOnlyPlurals(locale)) continue;
+      // A language without its own collation sorts in root order, which is correct for it (PD-112).
+      if (api === 'Collator') continue;
+      // A language CLDR has no data for in a set formats it with its registry format locale (ace's dates as id's),
+      // so that locale's data is the one it needs.
+      const set = DATA_SET[api];
+      const formatsAs = set === undefined ? locale : resolveFormatLocale(locale, set);
+      if (!hasLocaleData(constructor, formatsAs)) {
+        missingLocaleData.push(`${api}:${formatsAs}`);
       }
     }
   }

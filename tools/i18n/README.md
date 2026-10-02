@@ -23,8 +23,9 @@ gco-i18n pseudo-scan [--wrangler-log <f>] [--dir <dir>]…
 ```
 
 Exit 0: nothing to report. Exit 1: problems, printed to stderr (or as `{ "problems": [...] }` on stdout with
-`--json`). Exit 2: a usage error, a lock `lock import` cannot find, or a [build gate](#build-gates) that could not
-check anything. `translate`'s codes are under [`translate`](#translate).
+`--json`). Exit 2: a usage error, a lock `lock import` cannot find, a [build gate](#build-gates) that could not
+check anything, or scope shrink refusing to judge: a `--base` that is not a commit, or a shallow history
+([Scope shrink in CI](#scope-shrink-in-ci)). `translate`'s codes are under [`translate`](#translate).
 
 Install it as a root devDependency: `pnpm add -D -w @galanov-and-co/i18n-tool`.
 
@@ -58,11 +59,10 @@ releases of the same major. Keep them there.
   `RangeError: Calendar "persian" is not supported`. So the preflight's Versions row refuses an app that ships
   either language while it resolves an older `intl-datetimeformat`. See `@galanov-and-co/i18n`'s README, "Use
   intl-datetimeformat 7.8.0 or later".
-- The tool finds a language's date file by trimming the registry's format locale, then the tag. It misses the
-  canonical alias that `@galanov-and-co/i18n`'s own lookup follows. `kmr` has no date file of its own. The web page
-  and the Worker read `ku`'s through i18n, but the tool finds none for the app. Until gco-devkit#652 gives the tool
-  i18n's lookup, the preflight refuses an app that ships `kmr` (tier 2). It names the language, the app and the
-  ticket, and `sync` writes nothing.
+- The tool finds a language's file along `@galanov-and-co/i18n`'s `localeChain`, the lookup the web page and the
+  Worker take: the registry's format locale, its truncations and its canonical alias, then the tag's. `kmr` has no
+  file of its own and reads `ku`'s, on every platform; in the app, the `./react-native` polyfill canonicalizes `kmr`
+  to `ku`, so that data formats it. A pseudo-locale goes by its own tag: `ar-XB` reads `ar`'s.
 
 A web page and a Worker load the FormatJS data `sync` writes, not their own install's. The tool writes that data
 with the FormatJS release `@galanov-and-co/i18n` resolves, and an older runtime may reject it. Measured on the data
@@ -73,8 +73,16 @@ the tool writes today, for all 218 tags:
   (`as`, `bho`, `mni-Mtei`, `mr`, `nqo`, `sat`); 9.4.1 reads it;
 - `relativeTime` and `list` data read on i18n's lowest admitted releases, 12.3.13 and 8.3.13.
 
-So the Versions row refuses a web page or a Worker whose `intl-datetimeformat` or `intl-numberformat` is older than
-the release that wrote the data it gets. A component that gets none of that package's data is not checked.
+So the Versions row refuses a web page or a Worker whose `intl-datetimeformat` or `intl-numberformat` is older than the
+release that wrote the data it gets. It also refuses one that gets a package's data and neither declares that package in
+its own `dependencies` or `devDependencies` nor installs it, naming it. A declared package passes while it is not
+installed: before the first install, as `create-gco-app` syncs a product before installing it, or under a filtered
+install such as the template Dockerfile's. Once installed, `intl-datetimeformat` and `intl-numberformat` are held to the
+release that wrote the data; the other packages are not version-checked. A declaration counts only in the component's
+own package.json. When a package it gets data for is not installed, a package.json that cannot be read as a JSON object
+is refused, naming the file; a dangling symlink counts as no package.json. Every web page outside production gets date
+and list data, through `ar-XB`, which formats as `ar`; so it declares `intl-datetimeformat` and `intl-listformat`
+whatever its languages. A component that gets none of a package's data is not checked for it.
 
 A committed file `sync` writes is refused by the preflight when edited by hand: change `.gco.spec.json` and run
 `sync`. One equal to what `sync` writes now passes whatever hash the lock records, as a merge leaves it, and the next
@@ -101,12 +109,15 @@ one per line, and `/expo-locales.json`.
 Every command runs it first and acts only when it finds nothing. It reports every problem at once, each with its
 file, key or language, the problem and the fix. The rows run in this order:
 
-1. Installed versions. The product must run the gco-i18n it installed. Each installed `@galanov-and-co/i18n` must
-   have the same major as the one the tool compiles with, and no older a minor. A web page or a Worker must resolve
-   an `intl-datetimeformat` and an `intl-numberformat` no older than the release that wrote the data `sync` gives
-   it. A mobile app that ships `haw` or `ps` must resolve `intl-datetimeformat` 7.8.0 or later. Each reads the
-   nearest install from the component's directory up to the product root, as Node and Metro resolve it. A mobile
-   app must not ship a language the tool finds no date file for: today `kmr` (gco-devkit#652).
+1. Installed versions. The product must run the gco-i18n it installed. Each installed `@galanov-and-co/i18n` must have
+   the same major as the one the tool compiles with, and no older a minor. A web page or a Worker must resolve an
+   `intl-datetimeformat` and an `intl-numberformat` no older than the release that wrote the data `sync` gives it, and
+   declare or install every FormatJS package whose data it gets. A mobile app that ships `haw` or `ps` must resolve
+   `intl-datetimeformat` 7.8.0 or later, and the tool's FormatJS must have a `locale-data` file for each language it
+   ships, in every package but `intl-pluralrules` for a `plurals: other` language. Every version, the tool's and each
+   component's i18n included, is read from the nearest install up to the filesystem root, as Node and Metro resolve it,
+   so a product nested in a workspace takes the workspace's hoisted install. An i18n at the product root is read there
+   only; one above it is read only through a component that loads it.
 2. The spec.
 3. Hand-edited owned files, and any `"manual": true` value in a pseudo-locale's catalog.
 4. The catalogs:
@@ -157,7 +168,8 @@ of 9.
 
 ### Scope shrink in CI
 
-A CI checkout is shallow, and the class needs the base and every commit since it. Fetch both before the check:
+A CI checkout is shallow, and the class needs the base and every commit of the pull request. Fetch the full history
+of the merge ref, then the base, before the check:
 
 ```yaml
 - uses: actions/checkout@v7
@@ -166,17 +178,21 @@ A CI checkout is shallow, and the class needs the base and every commit since it
 - name: Scope shrink
   env:
     BASE: ${{ github.base_ref }}
-    COMMITS: ${{ github.event.pull_request.commits }}
     PR: ${{ github.event.pull_request.number }}
   run: |
-    git fetch --no-tags --depth=1 origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
-    git fetch --no-tags --deepen=$((COMMITS + 1)) origin "+refs/pull/$PR/merge:refs/remotes/pull/$PR/merge"
+    git fetch --no-tags --unshallow origin "+refs/pull/$PR/merge:refs/remotes/pull/$PR/merge"
+    git fetch --no-tags origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
     pnpm exec gco-i18n check --class scope-shrink --base "origin/$BASE"
 ```
 
 The base is the pull request's own, `github.base_ref`, so a PR into a branch other than `main` is compared with that
-branch. Without the deepen, `origin/$BASE..HEAD` holds only the merge commit, and a trailer on a branch commit is not
-seen.
+branch. With the full history, `origin/$BASE..HEAD` holds the merge commit and the pull request's own commits, and
+nothing the base already has. A partial deepen cannot promise that: git treats the commit where shallow history ends
+as parentless, so when the base has moved further than the deepen reached, the range runs on into the branch point,
+and that base commit's trailer would count. The same happens when the base alone is shallow (a complete clone, then
+the base fetched at depth 1). So when a language left a set and the message being written carries no trailer, the
+check refuses (exit 2) any history in which a shallow checkout's edge is reachable from the base or from HEAD, and asks
+for `git fetch --unshallow`. When no language left a set, no trailer is read and the check passes.
 
 ## `translate`
 

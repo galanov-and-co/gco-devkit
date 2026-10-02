@@ -3,7 +3,8 @@
  * workflow — demonstrated rather than reasoned about.
  *
  * Several steps carry it, added by different phases and to different ends — the
- * catalog drift check, the two dist sweeps, and the gate status report. They are
+ * catalog drift check, the two dist sweeps, the gate status report, and the
+ * built-output tests (`test:build`, decisions.md PD-111 gap 6). They are
  * covered together because the guard is the same mechanism with the same failure
  * modes, and a copy of it that nobody executed is exactly how the next one would
  * rot. The table below is the arity: a guarded step missing from it is executed
@@ -76,11 +77,37 @@ const GUARDED_STEPS = [
     script: 'i18n:pseudo:status',
     skipPhrase: 'scaffolded before the pseudo-locale gate status report',
   },
+  // Not a pseudo-locale step: it reads the build's output (`dist/`) in the build job itself.
+  {
+    step: 'Built-output tests',
+    script: 'test:build',
+    skipPhrase: 'scaffolded before the built-output tests',
+  },
 ] as const;
 
+/**
+ * The guarded scripts the frontend template on `main` does not declare yet, so the
+ * step skips on every scaffold until it does. `test:build` arrives with the Phase 11
+ * template PR (create-gco-app i18n, phase-11-scaffolder.md); the tie test below
+ * goes red the day the template declares it, so the entry is removed here and the
+ * tie pinned, rather than the exemption outliving its reason.
+ */
+const NOT_YET_IN_TEMPLATE: ReadonlySet<string> = new Set(['test:build']);
+
+interface WorkflowStep {
+  name?: string;
+  run?: string;
+  uses?: string;
+  if?: unknown;
+  'continue-on-error'?: unknown;
+  'working-directory'?: string;
+}
+
 interface WorkflowJob {
+  if?: unknown;
+  'continue-on-error'?: unknown;
   defaults?: { run?: { 'working-directory'?: string } };
-  steps?: { name?: string; run?: string; 'working-directory'?: string }[];
+  steps?: WorkflowStep[];
 }
 
 interface WorkflowShape {
@@ -88,9 +115,15 @@ interface WorkflowShape {
 }
 
 /** Every job carrying the step, with the working directory that step resolves to. */
-async function findGuard(
-  stepName: string,
-): Promise<{ job: string; run: string; workingDirectory: string | undefined }[]> {
+async function findGuard(stepName: string): Promise<
+  {
+    job: string;
+    run: string;
+    workingDirectory: string | undefined;
+    step: WorkflowStep;
+    jobBody: WorkflowJob;
+  }[]
+> {
   const doc = parseYaml(await readFile(WORKFLOW, 'utf-8')) as WorkflowShape;
   return Object.entries(doc.jobs).flatMap(([job, body]) =>
     (body.steps ?? [])
@@ -101,6 +134,8 @@ async function findGuard(
         // A step-level `working-directory` wins over the job default; neither
         // present means the repository root.
         workingDirectory: step['working-directory'] ?? body.defaults?.run?.['working-directory'],
+        step,
+        jobBody: body,
       })),
   );
 }
@@ -134,18 +169,32 @@ async function makeProject(scripts: Record<string, string>): Promise<string> {
 }
 
 /**
+ * GitHub's default `run:` shell on Linux, minus the `{0}` script path. The
+ * workflow sets no `shell:`, so this is what CI runs each body under; `sh -e`
+ * would differ on `pipefail` and read a piped script (`| tee`) as swallowed.
+ */
+const STEP_SHELL = ['bash', '--noprofile', '--norc', '-eo', 'pipefail', '-c'] as const;
+
+/**
  * Run a guard with `pnpm` stubbed by a recorder, so the assertion is on what the
  * guard DECIDED — skip, or hand over to the script — without needing an
- * installed project.
+ * installed project. `pnpmExit` is the status the stubbed script returns, so a
+ * failing script can be shown to fail the step. `edit` rewrites the body before
+ * it runs, for controls on the harness itself.
  */
 async function runGuard(
   stepName: string,
   cwd: string,
+  pnpmExit = 0,
+  edit: (body: string) => string = (body) => body,
 ): Promise<{ status: number; out: string; ranPnpm: boolean }> {
-  await writeFile(path.join(cwd, 'pnpm'), '#!/bin/sh\necho "PNPM-INVOKED $*"\nexit 0\n', {
-    mode: 0o755,
-  });
-  const result = spawnSync('sh', ['-e', '-c', await readGuard(stepName)], {
+  await writeFile(
+    path.join(cwd, 'pnpm'),
+    `#!/bin/sh\necho "PNPM-INVOKED $*"\nexit ${pnpmExit}\n`,
+    { mode: 0o755 },
+  );
+  const [shell, ...flags] = STEP_SHELL;
+  const result = spawnSync(shell, [...flags, edit(await readGuard(stepName))], {
     cwd,
     encoding: 'utf-8',
     env: { ...process.env, PATH: `${cwd}:${process.env['PATH'] ?? ''}` },
@@ -174,8 +223,43 @@ async function runGuard(
  */
 const PSEUDO_STEP_NAME = /^Pseudo-locale\b/;
 
-describe('the guarded-step table covers every pseudo-locale step in the workflow', () => {
-  it('matches the workflow’s own set, both ways', async () => {
+/**
+ * The guard itself, as the body's first line: whatever a step is named, a body
+ * opening with the script-presence test is a guarded step, and one missing from
+ * `GUARDED_STEPS` is executed by nothing. The captured group is the script.
+ *
+ * **The residual bound:** this matches ONE spelling of the guard, byte for byte.
+ * A guard written any other way — `test` for `[`, double quotes inside `node -p`,
+ * a `scripts?.` chain, a leading comment line — is invisible here; a step so
+ * guarded is still seen only if it is a `Pseudo-locale …` step, by the name
+ * derivation above. That is a spelling
+ * this file enforces for the guards that exist, not a property it can prove of a
+ * guard written differently.
+ */
+const GUARD_OPENING =
+  /^if \[ "\$\(node -p "!!\(require\('\.\/package\.json'\)\.scripts \|\| \{\}\)\['([^']+)'\]"\)" != "true" \]; then$/;
+
+describe('the guarded-step table covers every guarded step in the workflow', () => {
+  it('registers every step whose body opens with the script-presence guard, both ways', async () => {
+    const doc = parseYaml(await readFile(WORKFLOW, 'utf-8')) as WorkflowShape;
+    const guarded = Object.values(doc.jobs)
+      .flatMap((body) => body.steps ?? [])
+      .flatMap((step) => {
+        const script = GUARD_OPENING.exec((step.run ?? '').split('\n')[0] ?? '')?.[1];
+        return script === undefined ? [] : [`${step.name ?? ''} -> ${script}`];
+      });
+
+    // Denominator: the shape must match the registered guards, or a drifted
+    // regex would read as "no guarded steps" and the equality below as complete.
+    expect(guarded.length, 'no step body opens with the script-presence guard').toBeGreaterThan(0);
+    expect(
+      new Set(guarded),
+      'a step guarded on a script is not in `GUARDED_STEPS` — so nothing executes its guard — ' +
+        'or a registered one is gone from the workflow or guards another script',
+    ).toEqual(new Set(GUARDED_STEPS.map((entry) => `${entry.step} -> ${entry.script}`)));
+  });
+
+  it('registers every `Pseudo-locale …` step', async () => {
     const doc = parseYaml(await readFile(WORKFLOW, 'utf-8')) as WorkflowShape;
     const named = Object.values(doc.jobs)
       .flatMap((body) => body.steps ?? [])
@@ -193,7 +277,9 @@ describe('the guarded-step table covers every pseudo-locale step in the workflow
       new Set(named),
       'a `Pseudo-locale …` step exists in the workflow that `GUARDED_STEPS` does not register — ' +
         'so nothing executes its guard — or a registered one is gone from the workflow',
-    ).toEqual(new Set(GUARDED_STEPS.map((entry) => entry.step)));
+    ).toEqual(
+      new Set(GUARDED_STEPS.map((entry) => entry.step).filter((step) => PSEUDO_STEP_NAME.test(step))),
+    );
   });
 
   it('hands over to a script whose name the frontend template declares', async () => {
@@ -243,7 +329,14 @@ describe.each(GUARDED_STEPS)(
         path.join(PACKAGE_ROOT, 'templates/components/frontend/package.json.eta'),
         'utf-8',
       );
-      expect(template).toContain(`"${script}":`);
+      if (NOT_YET_IN_TEMPLATE.has(script)) {
+        expect(
+          template,
+          `the frontend template now declares \`${script}\`: remove it from NOT_YET_IN_TEMPLATE so this tie is pinned`,
+        ).not.toContain(`"${script}":`);
+      } else {
+        expect(template).toContain(`"${script}":`);
+      }
     });
 
     it('NO-OPS with a named reason on a project scaffolded before this plan', async () => {
@@ -267,6 +360,59 @@ describe.each(GUARDED_STEPS)(
       // Positive control on the negative above: the skip message must be absent
       // here, or "SKIPPED" would be an assertion about nothing.
       expect(result.out).not.toContain('SKIPPED');
+    });
+
+    it('FAILS with the script’s own status when the script fails', async () => {
+      // The HANDS OVER case above stubs a passing script, so it cannot tell a step
+      // that reports the script's result from one that swallows it (`|| true`).
+      // A distinctive status (not 1, which `pnpm run <missing>` also returns)
+      // shows the step's exit IS the script's.
+      const result = await runGuard(step, await makeProject({ [script]: 'tsx some-cli.ts' }), 3);
+
+      expect(result.ranPnpm).toBe(true);
+      expect(result.status).toBe(3);
+    });
+
+    it('still fails when the script is piped through `tee` (control on the shell)', async () => {
+      // A control on the harness, not the workflow: piping the script's output
+      // is a legitimate edit, and under GitHub's `pipefail` it still fails the
+      // step. Were the body run under a shell without it, this would read 0 and
+      // the case above would reject a step that is correct in CI.
+      const result = await runGuard(
+        step,
+        await makeProject({ [script]: 'tsx some-cli.ts' }),
+        3,
+        (body) => {
+          const piped = body.replace(`pnpm run ${script}\n`, `pnpm run ${script} | tee guard.log\n`);
+          expect(piped, 'the body no longer ends its hand-over line as expected').not.toBe(body);
+          return piped;
+        },
+      );
+
+      expect(result.ranPnpm).toBe(true);
+      expect(result.status).toBe(3);
+    });
+
+    it('is neither conditional nor allowed to fail', async () => {
+      // A body that fails correctly is still no gate if the step never runs
+      // (`if:`) or its failure is ignored (`continue-on-error`): the job stays
+      // green and nothing that executes the body can see it. Asserted on the
+      // step's own keys and on the owning job's, where either key does the same.
+      const [found] = await findGuard(step);
+
+      expect(found, `${step} is gone from the workflow`).toBeDefined();
+      expect(Object.keys(found!.step), `${step} carries a condition`).not.toContain('if');
+      expect(Object.keys(found!.step), `${step} may fail without failing CI`).not.toContain(
+        'continue-on-error',
+      );
+      expect(
+        Object.keys(found!.jobBody),
+        `${found!.job}, the job running ${step}, carries a condition`,
+      ).not.toContain('if');
+      expect(
+        Object.keys(found!.jobBody),
+        `${found!.job}, the job running ${step}, may fail without failing CI`,
+      ).not.toContain('continue-on-error');
     });
   },
 );
@@ -403,5 +549,26 @@ describe('the downloaded dist artifact, and the steps that read it', () => {
         download,
       );
     }
+  });
+});
+
+/**
+ * `test:build` reads the pages the build writes, so its step must follow the
+ * build in the build's own job: before it, or in a job that never built, there
+ * is no `dist/` and the tests fail on a missing directory rather than on a page.
+ */
+describe('the built-output tests run on the build they test', () => {
+  it('follows the `Build Frontend` step in the same job', async () => {
+    const doc = parseYaml(await readFile(WORKFLOW, 'utf-8')) as WorkflowShape;
+    const owners = Object.entries(doc.jobs).filter(([, body]) =>
+      (body.steps ?? []).some((step) => step.name === 'Built-output tests'),
+    );
+    expect(owners.map(([job]) => job)).toEqual(['build_frontend']);
+    const steps = owners[0]![1].steps ?? [];
+    const names = steps.map((step) => step.name);
+    const build = names.indexOf('Build Frontend');
+    expect(build, 'build_frontend has no `Build Frontend` step').toBeGreaterThanOrEqual(0);
+    expect(steps[build]!.uses ?? '').toMatch(/\/\.github\/actions\/build-frontend@/);
+    expect(names.indexOf('Built-output tests')).toBeGreaterThan(build);
   });
 });
