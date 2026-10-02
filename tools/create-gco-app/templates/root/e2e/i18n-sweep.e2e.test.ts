@@ -15,6 +15,14 @@ import path from 'node:path';
  * pseudo-localized text and no word of an English catalog message outside a pseudo-localized run,
  * and must not throw. `<html lang>` is `en-XA`.
  *
+ * Coverage, on both pseudo-locales (decisions.md PD-111): every string a reader or a crawler gets
+ * must be pseudo-localized, so once every pseudo-localized run is removed no letter is left. It reads
+ * the body's text, the user-facing attributes (`alt`, `aria-label`, `label`, `placeholder`,
+ * `title`), `<title>`, the `content` of every copy-bearing `<meta>`, and the string leaves of the
+ * JSON-LD. A `<meta>` in neither list below is reported, so a new metadata surface cannot go
+ * unread. Hidden elements are not read, nor is text inside an element whose own `lang` differs from
+ * the page's (a language name in its own language), nor the site name.
+ *
  * `ar-XB`: the same routes in `ar-XB`. `<html>` carries `lang="ar-XB"` and `dir="rtl"`; every
  * rendered element resolves to `direction: rtl` unless it, or an ancestor below `<html>`, sets
  * its own `dir` (a language name in its own script and direction); the page does not scroll
@@ -42,6 +50,8 @@ interface Frontend {
   readonly dir: string;
   /** The path the frontend is served under: `/` when it is the only one, `/<name>/` otherwise. */
   readonly base: string;
+  /** The site's name, `package.json`'s `config.PROJECT_NAME`: configuration, never a message. */
+  readonly siteName: string;
 }
 
 interface Spec {
@@ -59,6 +69,9 @@ const FRONTENDS: readonly Frontend[] = declared.map((component) => ({
   name: component.name,
   dir: component.path,
   base: declared.length === 1 ? '/' : `/${component.name}/`,
+  siteName: readJson<{ config: { PROJECT_NAME: string } }>(
+    path.join(component.path, 'package.json'),
+  ).config.PROJECT_NAME,
 }));
 
 const PAGE_EXTENSIONS = /\.(astro|md|mdx|html)$/;
@@ -117,11 +130,164 @@ function englishOutsidePseudo(text: string, words: readonly string[]): string[] 
   return words.filter((word) => new RegExp(`(?<!\\p{L})${word}(?!\\p{L})`, 'u').test(rest));
 }
 
+/** The user-facing attributes (portfolio/rules/i18n.md §2), as `local/no-hardcoded-user-string` reads them. */
+const USER_FACING_ATTRIBUTES = ['alt', 'aria-label', 'label', 'placeholder', 'title'];
+
+/** `<meta>` whose `content` is prose a reader sees, keyed by `name`, `property` or `itemprop`. */
+const COPY_BEARING_META = [
+  'description',
+  'author',
+  'apple-mobile-web-app-title',
+  'og:title',
+  'og:description',
+  'og:site_name',
+  'og:image:alt',
+  'twitter:title',
+  'twitter:description',
+  'twitter:image:alt',
+];
+
+/** `<meta>` whose `content` is a machine value: a URL, a tag, a dimension, a directive. */
+const NON_COPY_META = [
+  'viewport',
+  'generator',
+  'robots',
+  'theme-color',
+  'og:type',
+  'og:url',
+  'og:image',
+  'og:image:url',
+  'og:image:width',
+  'og:image:height',
+  'og:locale',
+  'og:locale:alternate',
+  'twitter:card',
+  'twitter:image',
+  'twitter:site',
+  'twitter:creator',
+];
+
+/** JSON-LD keys whose string value is not copy, besides `@` keywords and absolute URLs. */
+const NON_COPY_JSON_LD_KEYS = ['inLanguage'];
+
+interface Locus {
+  readonly kind: 'text' | 'attribute' | 'title' | 'meta' | 'json-ld';
+  readonly where: string;
+  readonly value: string;
+}
+
+interface Surfaces {
+  readonly loci: Locus[];
+  /** Every `<meta content>` in neither list, by its key. */
+  readonly unclassified: string[];
+}
+
+/** Every string on the page a reader or a crawler gets. Self-contained: it runs in the page. */
+function readSurfaces(lists: {
+  attributes: string[];
+  copyMeta: string[];
+  nonCopyMeta: string[];
+  nonCopyLdKeys: string[];
+}): Surfaces {
+  const loci: Locus[] = [];
+  const unclassified: string[] = [];
+  const pageLang = document.documentElement.lang;
+  const skipped = (element: Element): boolean =>
+    element.closest('[hidden], [aria-hidden="true"]') !== null ||
+    (element.closest('[lang]')?.getAttribute('lang') ?? pageLang) !== pageLang;
+  const push = (kind: Locus['kind'], where: string, value: string): void => {
+    if (value.trim() !== '') loci.push({ kind, where, value });
+  };
+
+  push('title', 'title', document.title);
+  for (const meta of Array.from(document.querySelectorAll('meta[content]'))) {
+    const key = ['name', 'property', 'itemprop']
+      .map((attribute) => meta.getAttribute(attribute) ?? '')
+      .find((value) => value !== '');
+    if (key === undefined) {
+      if ((meta.getAttribute('http-equiv') ?? '') === '') unclassified.push('(no key)');
+      continue;
+    }
+    if (lists.copyMeta.includes(key))
+      push('meta', `meta ${key}`, meta.getAttribute('content') ?? '');
+    else if (!lists.nonCopyMeta.includes(key)) unclassified.push(key);
+  }
+  const leaves = (value: unknown, pointer: string, key: string): void => {
+    if (typeof value === 'string') {
+      if (key.startsWith('@') || lists.nonCopyLdKeys.includes(key)) return;
+      if (/^[a-z][a-z0-9+.-]*:\S/i.test(value.trim())) return;
+      push('json-ld', `json-ld ${pointer}`, value);
+    } else if (Array.isArray(value)) {
+      value.forEach((item, index) => {
+        leaves(item, `${pointer}[${String(index)}]`, key);
+      });
+    } else if (value !== null && typeof value === 'object') {
+      for (const [child, item] of Object.entries(value)) leaves(item, `${pointer}.${child}`, child);
+    }
+  };
+  for (const script of Array.from(
+    document.querySelectorAll('script[type="application/ld+json"]'),
+  )) {
+    leaves(JSON.parse(script.textContent ?? 'null'), '$', '');
+  }
+  for (const element of Array.from(document.querySelectorAll('*'))) {
+    if (skipped(element)) continue;
+    const tag = element.tagName.toLowerCase();
+    for (const attribute of lists.attributes) {
+      const value = element.getAttribute(attribute);
+      if (value !== null) push('attribute', `${tag}[${attribute}]`, value);
+    }
+    if (
+      !document.body.contains(element) ||
+      ['script', 'style', 'template', 'noscript'].includes(tag)
+    )
+      continue;
+    for (const child of Array.from(element.childNodes)) {
+      if (child.nodeType === Node.TEXT_NODE) push('text', tag, child.textContent ?? '');
+    }
+  }
+  return { loci, unclassified };
+}
+
+/**
+ * The innermost pseudo-localized message, so that a message nested in another, through an argument, is removed
+ * first: `en-XA`'s sentinel and bracket pair, or `ar-XB`'s sentinel and right-to-left marks, around everything the
+ * message rendered, its arguments included.
+ */
+const INNERMOST_RUN =
+  /\u2063\u2063(?:\[(?:(?!\u2063\u2063)[^\]])*\]|\u200f(?:(?!\u2063\u2063)[^\u200f])*\u200f)/gu;
+
+/** The loci with a letter left once every pseudo-localized run and the site name are removed. */
+function uncovered(loci: readonly Locus[], siteName: string): string[] {
+  const name = new RegExp(
+    `(?<!\\p{L})${siteName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\p{L})`,
+    'gu',
+  );
+  return loci.flatMap((locus) => {
+    let rest = locus.value;
+    for (let before = ''; before !== rest;) {
+      before = rest;
+      rest = rest.replace(INNERMOST_RUN, ' ');
+    }
+    rest = rest.replace(name, ' ');
+    return /\p{L}/u.test(rest) ? [`${locus.where}: ${JSON.stringify(locus.value)}`] : [];
+  });
+}
+
+const SURFACE_LISTS = {
+  attributes: USER_FACING_ATTRIBUTES,
+  copyMeta: COPY_BEARING_META,
+  nonCopyMeta: NON_COPY_META,
+  nonCopyLdKeys: NON_COPY_JSON_LD_KEYS,
+};
+
 interface Visit {
   readonly islands: number;
   readonly hydrated: number;
   readonly clicked: number;
   readonly pseudoRuns: number;
+  /** What the page carried on load and after each click. */
+  readonly surfaces: Surfaces[];
 }
 
 /** Hydrate every island, click each control inside one, and return what the page showed. */
@@ -131,6 +297,7 @@ async function exercise(page: Page): Promise<Visit & { texts: string[] }> {
   // Astro removes `ssr` from an island once it has hydrated; a `client:only` one renders nothing before.
   await expect(page.locator('astro-island[ssr]')).toHaveCount(0);
   const texts = [await page.locator('body').innerText()];
+  const surfaces = [await page.evaluate(readSurfaces, SURFACE_LISTS)];
   let clicked = 0;
   const controls = page.locator(
     'astro-island button:not([disabled]), astro-island [role="button"], astro-island [role="tab"], astro-island summary',
@@ -141,6 +308,7 @@ async function exercise(page: Page): Promise<Visit & { texts: string[] }> {
     await control.click();
     clicked += 1;
     texts.push(await page.locator('body').innerText());
+    surfaces.push(await page.evaluate(readSurfaces, SURFACE_LISTS));
   }
   const pseudoRuns = texts.join('\n').match(PSEUDO_RUN)?.length ?? 0;
   return {
@@ -148,8 +316,29 @@ async function exercise(page: Page): Promise<Visit & { texts: string[] }> {
     hydrated: count - (await page.locator('astro-island[ssr]').count()),
     clicked,
     pseudoRuns,
+    surfaces,
     texts,
   };
+}
+
+/** Assert every surface pseudo-localized, and that each kind the scaffold always has was read. */
+function expectCovered(visit: Visit, frontend: Frontend, label: string): void {
+  const loci = visit.surfaces.flatMap((surface) => surface.loci);
+  const kinds = Object.fromEntries(
+    (['text', 'attribute', 'title', 'meta', 'json-ld'] as const).map((kind) => [
+      kind,
+      loci.filter((locus) => locus.kind === kind).length,
+    ]),
+  );
+  console.log(`i18n-sweep coverage ${label}: loci read ${JSON.stringify(kinds)}`);
+  for (const kind of ['text', 'title', 'meta', 'json-ld']) {
+    expect(kinds[kind], `no ${kind} read on ${label}`).toBeGreaterThan(0);
+  }
+  expect(
+    [...new Set(visit.surfaces.flatMap((surface) => surface.unclassified))],
+    '<meta> in neither COPY_BEARING_META nor NON_COPY_META',
+  ).toEqual([]);
+  expect([...new Set(uncovered(loci, frontend.siteName))], 'copy not pseudo-localized').toEqual([]);
 }
 
 for (const frontend of FRONTENDS) {
@@ -182,6 +371,7 @@ for (const frontend of FRONTENDS) {
         expect(visit.hydrated).toBe(visit.islands);
         expect(visit.pseudoRuns, 'no pseudo-localized text on the page').toBeGreaterThan(0);
         expect(visit.texts.flatMap((text) => englishOutsidePseudo(text, words))).toEqual([]);
+        expectCovered(visit, frontend, `en-XA ${frontend.base}en-XA/${route}`);
         expect(errors).toEqual([]);
       });
 
@@ -222,6 +412,7 @@ for (const frontend of FRONTENDS) {
         expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth + 1);
         expect(visit.hydrated).toBe(visit.islands);
         expect(visit.texts.flatMap((text) => englishOutsidePseudo(text, words))).toEqual([]);
+        expectCovered(visit, frontend, `ar-XB ${frontend.base}ar-XB/${route}`);
         expect(errors).toEqual([]);
       });
     }
