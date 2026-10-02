@@ -99,7 +99,7 @@ describe('lock import (step 9)', () => {
     expect(runPreflight(target)).toEqual([]);
   });
 
-  it('control: importing the sync-owned and pseudo hashes as well is caught by the hand-edit refusal', () => {
+  it('control: importing the sync-owned hashes as well is caught by the hand-edit refusal', () => {
     const { source, target } = flow();
     const src = readLock(path.join(source, LOCK));
     const own = readLock(path.join(target, LOCK));
@@ -115,8 +115,9 @@ describe('lock import (step 9)', () => {
     Object.assign(broken.files, src.files);
     writeLock(path.join(target, LOCK), broken);
     const refused = runPreflight(target).filter((p) => p.problem.startsWith('edited by hand')).map((p) => p.file);
-    // Every copied hash that differs is refused, and nothing else.
-    expect(refused.sort()).toEqual(differing);
+    // Every copied sync hash that differs is refused, and nothing else. A pseudo-locale's catalog still agrees with
+    // its own entries, and the Owned row decides a catalog per key, never by its recorded hash.
+    expect(refused.sort()).toEqual(differing.filter((file) => !/^i18n\/[^/]+\.json$/.test(file) || file === 'i18n/resolved-sets.json'));
   });
 
   it('refuses a missing --from, then a missing --into, naming the path; no file is created', () => {

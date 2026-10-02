@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import path from 'node:path';
 
@@ -18,8 +19,6 @@ type Catalog = Record<string, string | { message: string; manual?: boolean }>;
 
 const deleteAdvice = (keys: string[], file = 'i18n/en-XA.json'): string =>
   `delete ${keys.join(', ')} from ${file}, then run gco-i18n translate, which writes each from English.`;
-
-const LOCK_ADVICE = `restore ${LOCK_FILE} (git checkout -- ${LOCK_FILE}): no value in the catalog differs from the lock's entries, so the lock's record of the file changed.`;
 
 function del(root: string, file: string, keys: string[]): void {
   const catalog = readJson<Catalog>(root, file);
@@ -132,7 +131,7 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     const root = translatedFixture('web-only');
     del(root, 'i18n/fr.json', ['home.title']);
     expect(lines(runPreflight(root))).toEqual([
-      'i18n/fr.json: edited by hand; translate owns this file. | mark each edited value "manual": true, or restore the file (git checkout -- i18n/fr.json).',
+      'i18n/fr.json: edited by hand (home.title); translate owns this file. | mark each edited value "manual": true, or restore the file (git checkout -- i18n/fr.json).',
     ]);
   });
 
@@ -156,30 +155,54 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     ]);
   });
 
-  it('records a catalog as the Owned row compares it: a pseudo-locale with a deleted key, and fr', () => {
+  it('takes a deleted manual value in a real language as no edit: translate writes the key again', () => {
     const root = translatedFixture('web-only');
+    const file = 'i18n/fr.json';
+    const catalog = readJson<Catalog>(root, file);
+    catalog['home.title'] = { message: 'Bienvenue', manual: true };
+    writeJson(root, file, catalog);
     const lockFile = path.join(root, LOCK_FILE);
-    for (const tag of ['en-XA', 'fr']) {
-      const file = `i18n/${tag}.json`;
-      del(root, file, ['home.title']);
-      const lock = readLock(lockFile);
-      recordCatalog(lock, tag, readJson<TranslationCatalog>(root, file));
-      writeLock(lockFile, lock);
-    }
+    const lock = readLock(lockFile);
+    const entries = lock.entries['fr'] ?? {};
+    entries['home.title'] = { source: entries['home.title']?.source ?? '', value: valueHash('Bienvenue'), kind: 'manual' };
+    writeLock(lockFile, lock);
+    del(root, file, ['home.title']);
     expect(runPreflight(root)).toEqual([]);
   });
 
-  // With a lock translate wrote, a pseudo catalog's hash moves only with a value editedKeys names (a deleted key counts
-  // as recorded, a mark as its record), so a refusal naming no key means the lock's own record changed.
-  it('a pseudo-locale refusal naming no key sends you to the lock', () => {
+  it('decides per key: a catalog whose values all agree with the lock passes whatever hash the lock records for it', () => {
     const root = translatedFixture('web-only');
     const lockFile = path.join(root, LOCK_FILE);
     const lock = readLock(lockFile);
     lock.files['i18n/en-XA.json'] = lock.files['i18n/ru.json'] as string;
+    lock.files['i18n/fr.json'] = lock.files['i18n/ru.json'] as string;
     writeLock(lockFile, lock);
-    expect(lines(runPreflight(root))).toEqual([
-      `i18n/en-XA.json: edited by hand; translate owns this file. | ${LOCK_ADVICE}`,
-    ]);
+    // A pseudo-locale's deleted key is no edit.
+    del(root, 'i18n/en-XA.json', ['home.title']);
+    expect(runPreflight(root)).toEqual([]);
+  });
+
+  // PD-113: the lock is no tamper seal. A value edited together with its entry is what a merge of two translates leaves.
+  it('passes a value edited together with its lock entry', () => {
+    const root = translatedFixture('web-only');
+    const catalog = readJson<Catalog>(root, 'i18n/fr.json');
+    catalog['home.title'] = 'Bienvenue';
+    writeJson(root, 'i18n/fr.json', catalog);
+    const lockFile = path.join(root, LOCK_FILE);
+    const lock = readLock(lockFile);
+    (lock.entries['fr']?.['home.title'] as { value: string }).value = valueHash('Bienvenue');
+    writeLock(lockFile, lock);
+    expect(runPreflight(root)).toEqual([]);
+  });
+
+  it.each(['en-XA', 'fr'])('names an added key with no entry in %s', (tag) => {
+    const root = translatedFixture('web-only');
+    const file = `i18n/${tag}.json`;
+    const catalog = readJson<Catalog>(root, file);
+    catalog['home.extra'] = 'Extra';
+    writeJson(root, file, catalog);
+    const fix = tag === 'fr' ? `mark each edited value "manual": true, or restore the file (git checkout -- ${file}).` : deleteAdvice(['home.extra'], file);
+    expect(lines(runPreflight(root))).toEqual([`${file}: edited by hand (home.extra); translate owns this file. | ${fix}`]);
   });
 
   describe('a pseudo-locale mark already committed: one delete, then translate, clears it', () => {
@@ -292,6 +315,50 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       const again = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS });
       expect(again.problems).toEqual([]);
       expect(runPreflight(root)).toEqual([]);
+    });
+  });
+
+  // decisions.md PD-12: a lock conflict is resolved by taking either side and running translate again.
+  describe('two branches translate different English changes; the merge conflicts only in the catalogs\' records', () => {
+    const git = (cwd: string, ...args: string[]): string =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.test', '-c', 'commit.gpgsign=false', ...args], {
+        cwd,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    const tr = async (root: string) => translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS });
+
+    async function branch(root: string, name: string, key: string, message: string): Promise<void> {
+      git(root, 'switch', '-q', '-c', name, 'main');
+      const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
+      (en[key] as { message: string }).message = message;
+      writeJson(root, 'i18n/en.json', en);
+      runSync(root);
+      expect((await tr(root)).problems).toEqual([]);
+      runSync(root);
+      git(root, 'commit', '-q', '-a', '-m', name);
+    }
+
+    it.each(['ours', 'theirs'])('-X %s: the preflight passes, translate runs clean, check is clean', async (strategy) => {
+      const root = copyFixture('web-only');
+      runSync(root);
+      await tr(root);
+      runSync(root);
+      git(root, 'init', '-q', '-b', 'main');
+      git(root, 'add', '-A');
+      git(root, 'commit', '-q', '-m', 'base');
+      await branch(root, 'a', 'home.greeting', 'Hi there, {name}!');
+      await branch(root, 'b', 'seo.home.title', 'Nightale: stories at night');
+      expect(() => git(root, 'merge', '-q', '--no-edit', 'a')).toThrow();
+      expect(git(root, 'diff', '--name-only', '--diff-filter=U').trim()).toBe(LOCK_FILE);
+      const conflicted = git(root, 'diff').split('\n').filter((line) => /^[+-]{2}/.test(line) === false && /^[ +-][ +-]\s+"i18n\//.test(line));
+      for (const tag of ['en-XA', 'fr']) expect(conflicted.some((line) => line.includes(`"i18n/${tag}.json"`))).toBe(true);
+      git(root, 'merge', '--abort');
+      git(root, 'merge', '-q', '--no-edit', '-X', strategy, 'a');
+      expect(runPreflight(root)).toEqual([]);
+      expect((await tr(root)).problems).toEqual([]);
+      expect(runPreflight(root)).toEqual([]);
+      expect(lines(runCheck(root))).toEqual([]);
     });
   });
 

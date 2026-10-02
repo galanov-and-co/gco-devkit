@@ -77,7 +77,8 @@ So the Versions row refuses a web page or a Worker whose `intl-datetimeformat` o
 the release that wrote the data it gets. A component that gets none of that package's data is not checked.
 
 A committed file `sync` writes is refused by the preflight when edited by hand: change `.gco.spec.json` and run
-`sync`. A catalog value edited by hand is refused unless it carries `"manual": true`. A pseudo-locale's catalog
+`sync`. A catalog value that no longer matches its lock entry (edited, added, or deleted outside a pseudo-locale) is
+refused, naming the key, unless it carries `"manual": true`. A pseudo-locale's catalog
 (`en-XA`, `ar-XB`) takes no `"manual"` value and no hand edit: delete the keys the preflight names, and `translate`
 writes them again from English.
 
@@ -248,6 +249,10 @@ complete, prints `stopped: go-ahead <id> is spent: …` and exits 1. A further r
 | `{ "message": …, "manual": true }` | keeps it, kind `manual`; not translated or reviewed. In a pseudo-locale the preflight refuses it |
 | a `manual` value whose English changed | translates it again with the manual text as reference; the result is a plain value |
 | a `manual` value the validators reject | keeps it and lists it under `manual` in the summary |
+| a `manual` value whose key English dropped | removes it from the catalog and the lock, like any key English dropped |
+
+The lock records what `translate` wrote; it is no tamper seal. A value edited together with its lock entry passes the
+preflight, so keep a value of your own with `"manual": true`.
 
 ### Derived languages
 
@@ -363,8 +368,8 @@ JSON, keys sorted, one record per line, so branches that translate different key
 - `entries`: per language and key, the source hash (message, context, placeholders, `maxLength`, tone), the value
   hash, the kind (`model`, `manual`, `copy`, `transliterated`, `pseudo`), and for `model` values the translator's and
   reviewer's row, provider and model.
-- `files`: the hash of every file the preflight protects: the committed `sync` outputs and the catalogs `translate`
-  wrote.
+- `files`: the hash of each committed `sync` output, which the preflight compares, and of each catalog `translate`
+  wrote. The preflight checks a recorded catalog key by key against `entries`, never by this hash.
 - `languages`: each language's qualification signals and latest verdict, each naming the row that produced it.
 - `ledger`: calls and output tokens spent under each owner go-ahead id, with each call's record.
 

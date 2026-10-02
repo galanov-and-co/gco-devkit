@@ -39,6 +39,8 @@ describe('check', () => {
     const root = translatedFixture('web-only');
     const lock = readLock(path.join(root, 'i18n/translate.lock'));
     delete lock.entries['fr']?.['home.title'];
+    // A catalog the lock records is the Owned row's, which names a value with no entry as a hand edit.
+    delete lock.files['i18n/fr.json'];
     writeLock(path.join(root, 'i18n/translate.lock'), lock);
     expect(lines(runCheck(root))).toContain(`i18n/fr.json home.title: stale: not recorded in translate.lock. | ${RETRANSLATE}`);
   });
