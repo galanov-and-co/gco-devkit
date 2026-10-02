@@ -63,7 +63,10 @@ export interface RunOptions {
   readonly budget?: number;
   /** The language identifier for Tiers 2–3; a run that would label a language refuses without one. */
   readonly lid?: LanguageId;
-  /** Review rounds per batch: 2. A test sets 0 to write translations no review round reached. */
+  /**
+   * Review rounds per batch on the default row: 2 (the option-C retry keeps 1). A test sets 0 to write translations
+   * no review round reached.
+   */
   readonly rounds?: number;
   // quality-check: both
   /** The experimental quality checks (quality/); absent, neither runs and a run's prompts and lockfile are unchanged. */
