@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v3.1.0...gco-doctor-v3.2.0) (2026-10-02)
+
+
+### Features
+
+* **gco-doctor:** ask maxTier-shape Worker builds for the bundle-input gate ([#682](https://github.com/galanov-and-co/gco-devkit/issues/682)) ([9ecd5c6](https://github.com/galanov-and-co/gco-devkit/commit/9ecd5c68b23ec13aac770aed06c3eff2d6350733))
+
 ## [3.1.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v3.0.0...gco-doctor-v3.1.0) (2026-09-30)
 
 
