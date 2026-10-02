@@ -35,7 +35,7 @@
  * the product's source catalog.
  */
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -129,6 +129,25 @@ const LIVE_LOCALE = 'uk';
 const TAGLINE_KEY = 'web.home.tagline';
 /** The Dockerfile line that brings the product's languages and messages into the frontend image. */
 const COPY_I18N_LINE = 'COPY i18n/ ./i18n/';
+
+/** Remove the one `COPY i18n/ ./i18n/` line from a Dockerfile, refusing a file without it. */
+async function removeCopyI18nLine(file: string): Promise<void> {
+  const lines = (await readFile(file, 'utf-8')).split('\n');
+  const at = lines.findIndex((line) => line.trim() === COPY_I18N_LINE);
+  if (at === -1) throw new Error(`${file} has no \`${COPY_I18N_LINE}\` line to remove`);
+  lines.splice(at, 1);
+  await writeFile(file, lines.join('\n'), 'utf-8');
+}
+
+async function fileExists(file: string): Promise<boolean> {
+  try {
+    await stat(file);
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw err;
+  }
+}
 
 /** A catalog value is a message or `{ message, … }`. */
 function messageText(value: unknown): string {
@@ -471,15 +490,13 @@ describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
         scaffold.projectDir,
         async (copy) => {
           const dockerfile = path.join(copy, 'frontend', LIVE_FRONTEND, 'Dockerfile');
-          const canonical = await readFile(dockerfile, 'utf-8');
-          const lines = canonical.split('\n');
-          const at = lines.findIndex((line) => line.trim() === COPY_I18N_LINE);
-          if (at === -1) throw new Error(`${dockerfile} has no \`${COPY_I18N_LINE}\` line to remove`);
-          lines.splice(at, 1);
-          await writeFile(dockerfile, lines.join('\n'), 'utf-8');
-          // The overlay is derived from the canonical Dockerfile, so it is prepared after the mutation.
-          await prepareLiveStack(copy);
-          const overlayText = await readFile(`${dockerfile}.acceptance`, 'utf-8');
+          await removeCopyI18nLine(dockerfile);
+          // The shared scaffold already ran the live stack, so the copy holds its derived overlay, and
+          // `prepareLiveStack` does not rewrite an overlay once the links are vendored: the line goes from both.
+          const overlay = `${dockerfile}.acceptance`;
+          if (await fileExists(overlay)) await removeCopyI18nLine(overlay);
+          else await prepareLiveStack(copy);
+          const overlayText = await readFile(overlay, 'utf-8');
           const project = `${liveStackProjectName(copy)}-noi18n`;
           const compose = ['compose', '-p', project, '-f', 'compose.yaml', '-f', 'compose.acceptance.yaml'];
           try {
