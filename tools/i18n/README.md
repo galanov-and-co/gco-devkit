@@ -23,8 +23,9 @@ gco-i18n pseudo-scan [--wrangler-log <f>] [--dir <dir>]…
 ```
 
 Exit 0: nothing to report. Exit 1: problems, printed to stderr (or as `{ "problems": [...] }` on stdout with
-`--json`). Exit 2: a usage error, a lock `lock import` cannot find, or a [build gate](#build-gates) that could not
-check anything. `translate`'s codes are under [`translate`](#translate).
+`--json`). Exit 2: a usage error, a lock `lock import` cannot find, a [build gate](#build-gates) that could not
+check anything, or scope shrink refusing to judge: a `--base` that is not a commit, or a shallow history
+([Scope shrink in CI](#scope-shrink-in-ci)). `translate`'s codes are under [`translate`](#translate).
 
 Install it as a root devDependency: `pnpm add -D -w @galanov-and-co/i18n-tool`.
 
@@ -151,7 +152,8 @@ of 9.
 
 ### Scope shrink in CI
 
-A CI checkout is shallow, and the class needs the base and every commit since it. Fetch both before the check:
+A CI checkout is shallow, and the class needs the base and every commit of the pull request. Fetch the full history
+of the merge ref, then the base, before the check:
 
 ```yaml
 - uses: actions/checkout@v7
@@ -160,17 +162,21 @@ A CI checkout is shallow, and the class needs the base and every commit since it
 - name: Scope shrink
   env:
     BASE: ${{ github.base_ref }}
-    COMMITS: ${{ github.event.pull_request.commits }}
     PR: ${{ github.event.pull_request.number }}
   run: |
-    git fetch --no-tags --depth=1 origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
-    git fetch --no-tags --deepen=$((COMMITS + 1)) origin "+refs/pull/$PR/merge:refs/remotes/pull/$PR/merge"
+    git fetch --no-tags --unshallow origin "+refs/pull/$PR/merge:refs/remotes/pull/$PR/merge"
+    git fetch --no-tags origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
     pnpm exec gco-i18n check --class scope-shrink --base "origin/$BASE"
 ```
 
 The base is the pull request's own, `github.base_ref`, so a PR into a branch other than `main` is compared with that
-branch. Without the deepen, `origin/$BASE..HEAD` holds only the merge commit, and a trailer on a branch commit is not
-seen.
+branch. With the full history, `origin/$BASE..HEAD` holds the merge commit and the pull request's own commits, and
+nothing the base already has. A partial deepen cannot promise that: git treats the commit where shallow history ends
+as parentless, so when the base has moved further than the deepen reached, the range runs on into the branch point,
+and that base commit's trailer would count. The same happens when the base alone is shallow (a complete clone, then
+the base fetched at depth 1). So when a language left a set and the message being written carries no trailer, the
+check refuses (exit 2) any history in which a shallow checkout's edge is reachable from the base or from HEAD, and asks
+for `git fetch --unshallow`. When no language left a set, no trailer is read and the check passes.
 
 ## `translate`
 

@@ -133,6 +133,72 @@ describe('check --class scope-shrink', () => {
     expect(scope(root)).toEqual([`${SETS_FILE}: missing, so scope shrink cannot be checked. | run gco-i18n sync.`]);
   });
 
+  it('refuses a shallow range that holds a base commit, and reads the PR alone from full history', () => {
+    // gco-devkit#686: the branch point carries a trailer, the base moved 5 past it, the PR has 3 commits, and CI
+    // checks out the merge commit at depth 1 and deepens it by the PR's commits + 1, which ends on the branch point.
+    const { top, root } = repo();
+    git(top, 'switch', '-q', 'main');
+    git(top, 'commit', '-q', '--allow-empty', '-m', 'feat: ship fr\n\ni18n-scope: a base commit reason');
+    for (let i = 1; i <= 5; i += 1) git(top, 'commit', '-q', '--allow-empty', '-m', `main ${i}`);
+    git(top, 'switch', '-q', '-C', 'work', 'main~5');
+    omit(root, 'ru');
+    commit(top, 'narrow');
+    git(top, 'commit', '-q', '--allow-empty', '-m', 'pr 2');
+    git(top, 'commit', '-q', '--allow-empty', '-m', 'pr 3');
+    git(top, 'switch', '-q', '-c', 'merge', 'main');
+    git(top, 'merge', '-q', '--no-ff', '-m', 'merge', 'work');
+    const ci = path.join(top, 'ci');
+    git(top, 'clone', '-q', '--depth=1', '--branch', 'merge', `file://${top}`, ci);
+    git(ci, 'fetch', '-q', '--no-tags', '--depth=1', 'origin', '+refs/heads/main:refs/remotes/origin/main');
+    git(ci, 'fetch', '-q', '--no-tags', '--deepen=4', 'origin', '+refs/heads/merge:refs/remotes/origin/merge');
+    expect(git(ci, 'log', '--format=%s', 'origin/main..HEAD')).toContain('feat: ship fr');
+    const check = (): string[] => lines(checkGitClass(ci, 'scope-shrink', { base: 'origin/main' }));
+    expect(check).toThrow(/reaches a shallow checkout's edge at [0-9a-f]{12}.*git fetch --unshallow/);
+    git(ci, 'fetch', '-q', '--no-tags', '--unshallow', 'origin', '+refs/heads/merge:refs/remotes/origin/merge');
+    git(ci, 'fetch', '-q', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main');
+    expect(check()).toHaveLength(1);
+  });
+
+  it('refuses when the base is shallow though HEAD is complete, so the range cannot run into base history', () => {
+    // A complete clone, then the base fetched at depth 1: the base tip is written to .git/shallow, so git treats it
+    // as parentless, base..HEAD runs on into the base's own history and the branch point's trailer would count.
+    const { top, root } = repo();
+    git(top, 'switch', '-q', 'main');
+    git(top, 'commit', '-q', '--allow-empty', '-m', 'feat: ship fr\n\ni18n-scope: a base commit reason');
+    git(top, 'switch', '-q', '-C', 'work');
+    omit(root, 'ru');
+    commit(top, 'narrow');
+    git(top, 'switch', '-q', 'main');
+    for (let i = 1; i <= 5; i += 1) git(top, 'commit', '-q', '--allow-empty', '-m', `main ${i}`);
+    git(top, 'switch', '-q', '-c', 'merge');
+    git(top, 'merge', '-q', '--no-ff', '-m', 'merge', 'work');
+    const ci = path.join(top, 'ci');
+    git(top, 'clone', '-q', '--branch', 'merge', `file://${top}`, ci);
+    const check = (): string[] => lines(checkGitClass(ci, 'scope-shrink', { base: 'origin/main' }));
+    expect(check()).toHaveLength(1);
+    git(ci, 'fetch', '-q', '--no-tags', '--depth=1', 'origin', '+refs/heads/main:refs/remotes/origin/main');
+    expect(git(ci, 'log', '--format=%s', 'origin/main..HEAD')).toContain('feat: ship fr');
+    expect(check).toThrow(/reaches a shallow checkout's edge at [0-9a-f]{12}.*git fetch --unshallow/);
+  });
+
+  it('a trailer in the message being written settles a shallow range; without one, the range is refused', () => {
+    const { top, root } = repo();
+    omit(root, 'ru');
+    commit(top, 'narrow');
+    git(top, 'commit', '-q', '--allow-empty', '-m', 'pr 2');
+    const ci = path.join(top, 'ci');
+    git(top, 'clone', '-q', '--depth=1', '--branch', 'work', `file://${top}`, ci);
+    git(ci, 'fetch', '-q', '--no-tags', '--depth=1', 'origin', '+refs/heads/main:refs/remotes/origin/main');
+    const message = path.join(top, 'msg');
+    write(top, 'msg', 'narrow\n\ni18n-scope: ru is not ready\n');
+    expect(scopeReasons(ci, 'origin/main', message)).toEqual(['ru is not ready']);
+    expect(lines(checkGitClass(ci, 'scope-shrink', { base: 'origin/main', messageFile: message }))).toEqual([]);
+    write(top, 'msg', 'narrow\n');
+    expect(() => checkGitClass(ci, 'scope-shrink', { base: 'origin/main', messageFile: message })).toThrow(/shallow checkout's edge/);
+    const cli = spawnSync(process.execPath, [CLI, 'check', '--root', ci, '--class', 'scope-shrink', '--base', 'origin/main', '--message-file', message], { encoding: 'utf8' });
+    expect(cli).toMatchObject({ status: 2, stderr: expect.stringMatching(/^gco-i18n: scope shrink: the history of origin\/main or HEAD reaches a shallow checkout's edge/) });
+  });
+
   it('refuses a base that is not a commit', () => {
     const { root } = repo();
     expect(() => checkGitClass(root, 'scope-shrink', { base: 'nope' })).toThrow('the base nope is not a commit here');
