@@ -143,19 +143,12 @@ reason = "CC-BY-4.0 on the browser-support dataset, not on code. Correctly repor
 
 # Metadata gaps. Each of these carries a real, allowlisted licence in its own
 # LICENSE file that deps.dev holds no identifier for, so the scan reports
-# UNKNOWN. Two distinct causes sit in this block and each entry's `reason` names
-# its own: a package.json declaring the licence through npm's deprecated
-# `licenses` array, which deps.dev does not read, and a package.json carrying no
-# `license` field at all. `license.override` records the identifier read from
-# the package itself — the form `portfolio/rules/devops/licenses.md` §4 reserves for
+# UNKNOWN: each package.json declares the licence through npm's deprecated
+# `licenses` array, which deps.dev does not read. `license.override` records the
+# identifier read from the package itself — the form `portfolio/rules/devops/licenses.md` §4 reserves for
 # exactly this case, where the real licence is on the allowlist and only the
 # metadata source is missing it. A republish or a deps.dev correction would make
 # these unnecessary, and the entry stops firing when it does.
-
-[[PackageOverrides]]
-name = "@inlang/plugin-message-format"
-license.override = ["MIT"]
-reason = "MIT per the LICENSE file in its published tarball (Copyright (c) 2024 Opral US Inc.); its package.json carries no `license` field at all, so deps.dev holds no identifier and reports UNKNOWN. Direct frontend devDependency: the inlang module `project.inlang/settings.json` loads so `paraglide-js compile` can read `messages/{locale}.json`."
 
 [[PackageOverrides]]
 name = "exit"
@@ -166,11 +159,6 @@ reason = "MIT per its bundled LICENSE-MIT, declared through npm's deprecated `li
 name = "parse-cache-control"
 license.override = ["BSD-3-Clause"]
 reason = "BSD-3-Clause per its bundled LICENSE (the hapi/Walmart three-clause text), declared through npm's deprecated `licenses` array as a bare 'BSD' so deps.dev reports UNKNOWN."
-
-[[PackageOverrides]]
-name = "sqlite-wasm-kysely"
-license.override = ["MIT"]
-reason = "MIT per the LICENSE file in its published tarball (Copyright (c) 2024 Opral US Inc., the same publisher as inlang); its package.json carries no `license` field at all, so deps.dev holds no identifier and reports UNKNOWN. Reached transitively from the frontend's @inlang/paraglide-js, through both @inlang/sdk and @lix-js/sdk."
 
 [[PackageOverrides]]
 name = "svg-tags"

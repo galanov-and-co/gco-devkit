@@ -1,11 +1,4 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["local>galanov-and-co/gco-devkit//configs/renovate/default"],
-  "packageRules": [
-    {
-      "description": "Holds `@inlang/paraglide-js` below 2.24.0 in this project's catalog (gco-devkit#313). This project inherits the shared preset, whose routine 'npm non-major dependencies' group would otherwise bump the catalog entry to 2.24.x within a week of scaffolding and break `pnpm install` here. WHY 2.24.x is excluded: it moves `@inlang/sdk` from ^2.10 to ^3, and `@inlang/sdk@3` swaps the WASM/JS backend for `@lix-js/sdk@0.12`, a NATIVE ADDON. Its linux binaries are published and install correctly on arm64 and x64 alike — the problem is not a missing binary and not an architecture — but they require up to GLIBC_2.39 and fail to `dlopen` on anything older. glibc 2.39 first ships in Ubuntu 24.04 / Debian trixie, so on Debian 12 or Ubuntu 22.04 (LTS into 2027) `pnpm install` in this project dies in the frontend's `prepare` step at `paraglide-js compile`, reported by lix as a missing optional native binary package rather than as the glibc floor it is. WHERE THE PIN ITSELF LIVES: `pnpm-workspace.yaml`'s catalog, at `~2.23.2`, with the full reasoning in the comment above it. RETIRE — delete this entry and lift the catalog cap together, when EITHER `@lix-js/sdk` ships linux binaries built against an older glibc, OR every host this project is built on is at glibc >= 2.39. Upstream this cap is also carried in gco-devkit's own `renovate.json` for the template source, so a newly scaffolded project inherits the corrected catalog either way; this entry is what protects a project that has ALREADY been scaffolded.",
-      "matchPackageNames": ["@inlang/paraglide-js"],
-      "allowedVersions": "<2.24.0"
-    }
-  ]
+  "extends": ["local>galanov-and-co/gco-devkit//configs/renovate/default"]
 }

@@ -42,60 +42,6 @@ catalog:
   '@gluestack-ui/core': ^5.0.15
   '@gluestack-ui/utils': ^5.0.6
   '@hono/zod-validator': ^0.8.0
-  # ── Paraglide JS: the frontend message runtime ────────────────────────────
-  # FLOORS, never exact latest. The scaffolded workspace runs a 7-day
-  # `minimumReleaseAge` gate, and an exact pin on a version younger than that
-  # hard-fails `pnpm install` with ERR_PNPM_NO_MATURE_MATCHING_VERSION. A floor
-  # lets pnpm fall back to the newest MATURE match, so it survives a release
-  # published during the window.
-  #
-  # CAPPED BELOW 2.24.0, AND THE CAP IS THE POINT OF THIS ENTRY (gco-devkit#313).
-  # `~2.23.2` is still a floor in the sense above — pnpm may fall back across the
-  # 2.23 patch line — it is only the 2.24 line that is excluded. What is behind it:
-  #
-  #   2.24.0 moves `@inlang/sdk` from ^2.10 to ^3, and `@inlang/sdk@3` replaces the
-  #   WASM/JS backend (`sqlite-wasm-kysely`, no native code) with `@lix-js/sdk@0.12`,
-  #   whose engine is a NATIVE ADDON shipped as four per-platform optional binaries.
-  #   The binaries exist and install correctly — `@lix-js/sdk-linux-arm64@0.12.0` is
-  #   published, declares `os: [linux] / cpu: [arm64]`, and resolves. They do not
-  #   LOAD: every linux binary (arm64 AND x64 alike, so this is not an architecture
-  #   question) requires up to GLIBC_2.39, and `dlopen` fails on anything older with
-  #   `version 'GLIBC_2.38' not found`. lix wraps that in a message about a "missing
-  #   optional native binary package", which is why it reads like a resolution fault.
-  #
-  #   glibc 2.39 first ships in Ubuntu 24.04 / Debian trixie. The CI fleet's runner
-  #   image is `node:26.5.0-bookworm-slim` — Debian 12, glibc 2.36 — and so is every
-  #   developer machine on Debian 12 or Ubuntu 22.04, an LTS supported into 2027. A
-  #   generated project that cannot run `prepare` there is a scaffolder output that
-  #   does not build, which is why the cap lives here and not in the fleet's image.
-  #
-  #   MEASURED 2026-08-22: 2.24.0 (published 2026-08-15T06:50Z) cleared the 7-day
-  #   gate at 2026-08-22T06:50Z, and `Build & Test` on gco-devkit main went from
-  #   green at 04:33Z to red at 12:36Z on an unchanged commit because of it.
-  #
-  # RETIRE: when EITHER `@lix-js/sdk` ships linux binaries built against an older
-  # glibc, OR the projects this scaffolds no longer support a glibc < 2.39 host —
-  # which means the runner image AND the documented developer floor both move to
-  # Ubuntu 24.04 / Debian trixie or newer. Held by `allowedVersions: '<2.24.0'` in
-  # this repo's `renovate.json` and in `templates/root/renovate.json`, and asserted
-  # by `paraglide-glibc-cap.test.ts`; lifting the cap means deleting all four.
-  '@inlang/paraglide-js': ~2.23.2
-  # The two MARKUP-RENDERER adapters — not framework integrations. The old
-  # integration packages (`@inlang/paraglide-astro`, `-sveltekit`, `-next`) are
-  # deprecated; Astro integration is `paraglideVitePlugin` + `src/middleware.ts`
-  # with no adapter package at all. These render an inline-markup message into
-  # framework nodes, which is the only alternative to concatenating translated
-  # fragments (`portfolio/rules/i18n.md` §2 forbids that).
-  '@inlang/paraglide-js-react': ^1.0.2
-  '@inlang/paraglide-js-svelte': ^1.0.3
-  # The inlang plugin that READS `messages/<locale>.json`. Not optional and not
-  # transitive: `@inlang/paraglide-js` does not bundle a file-format plugin, and
-  # a `project.inlang/settings.json` with no `modules` entry COMPILES CLEAN,
-  # EXITS 0 AND EMITS ZERO MESSAGE FUNCTIONS — measured, not assumed. It is a
-  # direct dependency rather than a CDN URL in `settings.json` because the
-  # documented jsDelivr form is a build-time network fetch outside the lockfile,
-  # outside this maturity gate and outside the supply-chain scan.
-  '@inlang/plugin-message-format': ^4.4.0
   '@legendapp/motion': ^2.5.3
   '@lhci/cli': ^0.15.1
   '@playwright/cli': ^0.1.11
