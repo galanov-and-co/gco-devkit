@@ -1,10 +1,10 @@
 /**
- * The single definition of a well-formed locale tag.
+ * The scaffolder's definition of a well-formed locale tag.
  *
- * Three callers need one and must not disagree: the `create --locale` flags, the
- * `gco-doctor` i18n rule that checks a hand-edited `.gco.spec.json`, and the T1
- * acceptance sweep over every scaffold's emitted manifest. A second definition
- * is how `--locale` came to reject tags the doctor accepted.
+ * Two callers share it: the `create --locale` flags and the T1 acceptance sweep
+ * over every scaffold's emitted manifest. `gco-doctor` keeps its own copy for
+ * the i18n rule that checks a hand-edited `.gco.spec.json`; no gate holds the
+ * two together.
  *
  * `Intl.getCanonicalLocales` alone is not enough, in either direction:
  *
@@ -28,7 +28,7 @@ const WELL_FORMED_TAG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
  * spelling in the manifest and in every surface derived from it.
  *
  * Returns `null` when the tag is not a well-formed BCP 47 locale tag. Callers
- * decide what that means: the CLI refuses to scaffold, the doctor reports it.
+ * decide what that means: the CLI refuses to scaffold, the T1 sweep fails.
  */
 export function canonicalizeLocaleTag(tag: string): string | null {
   let canonical: string | undefined;

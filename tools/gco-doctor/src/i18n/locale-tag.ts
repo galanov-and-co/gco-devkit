@@ -1,5 +1,5 @@
 /**
- * The single definition of a well-formed locale tag.
+ * The doctor's definition of a well-formed locale tag.
  *
  * The `i18n` rule checks the locales a `.gco.spec.json` declares against it.
  *
@@ -24,8 +24,8 @@ const WELL_FORMED_TAG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
  * Canonicalize a locale tag (`pt-br` → `pt-BR`), so a tag has exactly one
  * spelling in the manifest and in every surface derived from it.
  *
- * Returns `null` when the tag is not a well-formed BCP 47 locale tag. Callers
- * decide what that means: the CLI refuses to scaffold, the doctor reports it.
+ * Returns `null` when the tag is not a well-formed BCP 47 locale tag, which the
+ * `i18n` rule reports.
  */
 export function canonicalizeLocaleTag(tag: string): string | null {
   let canonical: string | undefined;

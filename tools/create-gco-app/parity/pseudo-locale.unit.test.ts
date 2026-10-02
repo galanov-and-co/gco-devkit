@@ -1,6 +1,6 @@
 /**
- * The private-use-region predicate has THREE implementations. This is the gate
- * that keeps them one definition, and the gate that keeps them THREE.
+ * The private-use-region predicate has THREE implementations. This gate holds
+ * (1) and (2) to one definition by value, and counts all three.
  *
  * Why this file is not under `src/`: it imports a **template** module, and the
  * frontend template's `tsconfig.json` extends `astro/tsconfigs/strict`, a preset
@@ -136,9 +136,8 @@ describe('the private-use-region predicate — three implementations, counted', 
     expect(
       found,
       'the set of files declaring PRIVATE_USE_REGION changed. A NEW copy must be ' +
-        'registered here AND given a parity gate — byte parity if it is a whole ' +
-        'standalone file, value parity if it is a function inside a larger ' +
-        'module. A REMOVED copy must be deregistered. Do not add one ' +
+        'registered here, and held to the verdict table below if create-gco-app ' +
+        'or its templates call it. A REMOVED copy must be deregistered. Do not add one ' +
         'speculatively: the mobile template has no runtime consumer, and a ' +
         'registered copy with no caller is a dead entry in a gate whose whole ' +
         'value is countability.',
@@ -169,9 +168,9 @@ describe('value parity — the in-module template source', () => {
 
   /**
    * `userFacingLocales` has no caller until Phase 3 wires the narrowing
-   * surfaces, and an untested export in a byte-parity-locked pair is the worst
-   * of both: it ships in two published packages and nothing describes it. Drive
-   * it off the SAME table, so the narrowing and the predicate cannot disagree.
+   * surfaces, and an untested export ships in a published package with nothing
+   * describing it. Drive it off the SAME table, so the narrowing and the
+   * predicate cannot disagree.
    */
   it('drops exactly the tags the predicate recognizes, preserving order', () => {
     const all = VERDICTS.map(([tag]) => tag);

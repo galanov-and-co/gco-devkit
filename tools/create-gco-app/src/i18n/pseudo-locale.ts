@@ -43,10 +43,9 @@ const PSEUDO_LOCALE_DEFAULT = 'en';
  * built with it satisfies §1's region bound and its default-locale bound by
  * construction — the alternative is a third literal that can drift from either.
  *
- * Both packages read it, which is why it lives in the byte-duplicated file
- * rather than in one of them: `create-gco-app` appends it to the declaration a
- * scaffold emits, and `gco-doctor` recognizes the resulting declaration as the
- * one a fresh scaffold produces.
+ * `create-gco-app` appends it to the declaration a scaffold emits. `gco-doctor`
+ * defines the same tag in its own copy of this module, and no gate holds the two
+ * together.
  */
 export const PSEUDO_LOCALE_TAG = `${PSEUDO_LOCALE_DEFAULT}-${SANCTIONED_PSEUDO_REGION}`;
 
@@ -72,10 +71,9 @@ export function isPseudoLocale(tag: string): boolean {
  * `portfolio/rules/i18n.md` §1 makes every reader-, crawler- and OS-visible surface
  * derive from.
  *
- * Both packages call it: the scaffolder narrows its render-time locale lists
- * with it, and `gco-doctor` resolves the mobile surfaces' expected list from it.
- * It is covered by the parity gates' verdict table, so the narrowing and the
- * predicate cannot disagree.
+ * The scaffolder narrows its render-time locale lists with it.
+ * `parity/pseudo-locale.unit.test.ts` drives it off the predicate's verdict
+ * table, so the narrowing and the predicate cannot disagree.
  */
 export function userFacingLocales(locales: readonly string[]): string[] {
   return locales.filter((tag) => !isPseudoLocale(tag));
