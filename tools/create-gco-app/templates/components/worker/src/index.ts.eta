@@ -1,10 +1,10 @@
-import { toLocaleTag } from '@galanov-and-co/i18n';
-import { catalogFor } from '@galanov-and-co/i18n/workers';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 
 import type { AppBindings } from './env.js';
 import { validateEnv } from './env.js';
+import { ApiError, ERROR_STATUS, errorEnvelope } from './errors.js';
+import { requestT } from './i18n/request.js';
 
 export function createApp(): Hono<AppBindings> {
   // basePath('/edge/<%= it.componentName %>') matches the Cloudflare route pattern (domain.com/edge/<%= it.componentName %>/*).
@@ -20,12 +20,26 @@ export function createApp(): Hono<AppBindings> {
     return next();
   });
 
-  app.onError((error) => {
+  // An `ApiError` answers with its code's envelope, the message in the request's language; anything else unexpected
+  // is rethrown to the runtime (the hybrid error model).
+  app.onError(async (error, c) => {
     if (error instanceof HTTPException) {
       return error.getResponse();
     }
+    if (error instanceof ApiError) {
+      const t = await requestT(c);
+      return c.json(errorEnvelope(t, error.code, error.message), ERROR_STATUS[error.code]);
+    }
 
     throw error;
+  });
+
+  app.notFound(async (c) => {
+    const t = await requestT(c);
+    return c.json(
+      errorEnvelope(t, 'not_found', `No route for ${c.req.method} ${c.req.path}`),
+      ERROR_STATUS.not_found,
+    );
   });
 
   // Health check endpoint
@@ -33,12 +47,15 @@ export function createApp(): Hono<AppBindings> {
     return c.json({ status: 'healthy', version: 'dev' });
   });
 
-  // A message rendered through the message runtime: `catalogFor` reads the compiled catalog
-  // `public/_i18n/en.json` through the ASSETS binding and returns this request's `t`, in the
-  // environment's mode (wrangler.toml `I18N_MODE`).
+  // A message in the request's language (`Accept-Language`), from the catalogs `gco-i18n sync` builds into
+  // `public/_i18n/`; without a name it answers `invalid_request`.
   app.get('/greeting', async (c) => {
-    const t = await catalogFor(c.env, toLocaleTag('en'), { mode: c.env.I18N_MODE });
-    return c.text(t('greeting', { name: c.req.query('name') ?? 'there' }));
+    const name = c.req.query('name');
+    if (name === undefined || name.trim() === '') {
+      throw new ApiError('invalid_request', 'The name query parameter is required');
+    }
+    const t = await requestT(c);
+    return c.text(t('api.greeting', { name }));
   });
 
   return app;

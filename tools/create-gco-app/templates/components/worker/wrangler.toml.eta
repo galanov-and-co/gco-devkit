@@ -49,6 +49,8 @@ routes = [
     { pattern = "staging.<%= it.domain %>/edge/<%= it.componentName %>/*", zone_name = "<%= it.domain %>" }
 ]
 vars = { I18N_MODE = "staging" }
+# A release ships dist/ alone: the build copies public/ (catalogs and .assetsignore) to dist/assets/.
+assets = { directory = "./dist/assets", binding = "ASSETS" }
 
 [env.staging.observability]
 enabled = true
@@ -77,6 +79,8 @@ routes = [
     { pattern = "<%= it.domain %>/edge/<%= it.componentName %>/*", zone_name = "<%= it.domain %>" }
 ]
 vars = { I18N_MODE = "production" }
+# A release ships dist/ alone: the build copies public/ (catalogs and .assetsignore) to dist/assets/.
+assets = { directory = "./dist/assets", binding = "ASSETS" }
 
 [env.production.observability]
 enabled = true

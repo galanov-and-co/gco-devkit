@@ -1,3 +1,6 @@
 src/generated/orval/
 src/generated/clients/
 CHANGELOG.md
+# Written by `gco-i18n sync`, which refuses a reformatted copy as a hand edit
+/src/i18n/locales.ts
+/src/i18n/messages.d.ts
