@@ -42,6 +42,11 @@ yarn-error.*
 # drift gate diffs the committed output against a fresh regen. It is excluded
 # from lint (eslint.config.mjs) and coverage (jest), not from git.
 
+# Built by gco-i18n sync from i18n/ (`pnpm i18n:sync`); the scripts that need
+# them run it first, and EAS runs it in `eas-build-post-install`.
+/src/utils/i18n/catalogs/
+/native-strings/
+
 # Coverage
 coverage/
 

@@ -12,6 +12,9 @@ module.exports = {
   // source does.
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
+    // `src/app/_layout.tsx` imports the Uniwind token entry (`global.css`),
+    // which only Metro compiles; a test that renders the layout gets a stub.
+    '\\.css$': '<rootDir>/tests/setup/css-stub.ts',
   },
   // MSW (`msw/native`) and its interceptor deps ship `.mjs` ESM; jest-expo's
   // preset transform only matches `.[jt]sx?`. Add an `.mjs → babel-jest`

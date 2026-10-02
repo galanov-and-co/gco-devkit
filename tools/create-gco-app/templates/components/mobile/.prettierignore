@@ -5,3 +5,10 @@ ios/
 android/
 src/generated/
 expo-env.d.ts
+# Written by gco-i18n sync: a formatter's rewrite reads as a hand edit and the
+# tool refuses it. The built catalogs and native strings are in .gitignore.
+/src/utils/i18n/locales.ts
+/src/utils/i18n/messages.d.ts
+/src/utils/i18n/catalogs.ts
+/src/utils/i18n/intl-data.ts
+/expo-locales.json

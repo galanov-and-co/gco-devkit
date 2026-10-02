@@ -21,6 +21,11 @@
         "source": "viJH6XxUinL_HatT",
         "value": "NvHQH72gNMZIiAM8"
       },
+      "app.home.language": {
+        "kind": "pseudo",
+        "source": "45i4MAUlyuXCoBbx",
+        "value": "5MF1pDi87_ZNjJNW"
+      },
       "app.home.title": {
         "kind": "pseudo",
         "source": "eYfu8OTvtvLcjfQC",
@@ -123,6 +128,11 @@
         "source": "viJH6XxUinL_HatT",
         "value": "xcb5i9vW2Q1s4vc0"
       },
+      "app.home.language": {
+        "kind": "pseudo",
+        "source": "45i4MAUlyuXCoBbx",
+        "value": "iSiletCmX1i_n2kM"
+      },
       "app.home.title": {
         "kind": "pseudo",
         "source": "eYfu8OTvtvLcjfQC",
@@ -206,8 +216,8 @@
     }
   },
   "files": {
-    "i18n/ar-XB.json": "8S7TGq-ICSppeKLA",
-    "i18n/en-XA.json": "Dg8BmA4kztnp5ptt"
+    "i18n/ar-XB.json": "liihR_NFO88ldsf1",
+    "i18n/en-XA.json": "wAkkwaVno6mTxZlX"
   },
   "languages": {},
   "ledger": {},

@@ -1,22 +1,8 @@
 // This must remain the first application import: the React Native polyfills
-// install the Intl constructors before Expo Router imports app modules.
+// install the Intl constructors before Expo Router imports app modules. Each
+// language's FormatJS data is registered when it becomes active
+// (`loadIntlData`, written by `gco-i18n sync`), never all at startup.
 import '@galanov-and-co/i18n/polyfill/react-native';
-
-<% for (const localeDataTag of it.formatJsLocaleData.pluralRules) { -%>
-import '@formatjs/intl-pluralrules/locale-data/<%= localeDataTag %>.js';
-<% } -%>
-<% for (const localeDataTag of it.formatJsLocaleData.numberFormat) { -%>
-import '@formatjs/intl-numberformat/locale-data/<%= localeDataTag %>.js';
-<% } -%>
-<% for (const localeDataTag of it.formatJsLocaleData.dateTimeFormat) { -%>
-import '@formatjs/intl-datetimeformat/locale-data/<%= localeDataTag %>.js';
-<% } -%>
-<% for (const localeDataTag of it.formatJsLocaleData.relativeTimeFormat) { -%>
-import '@formatjs/intl-relativetimeformat/locale-data/<%= localeDataTag %>.js';
-<% } -%>
-<% for (const localeDataTag of it.formatJsLocaleData.listFormat) { -%>
-import '@formatjs/intl-listformat/locale-data/<%= localeDataTag %>.js';
-<% } -%>
 // `formatDate` accepts named time zones, so ship FormatJS's compact golden
 // time-zone data rather than relying on platform ICU data.
 import '@formatjs/intl-datetimeformat/add-golden-tz.js';
@@ -28,20 +14,14 @@ import '@formatjs/intl-datetimeformat/add-golden-tz.js';
 // still exits 0 and prints nothing, so the failure is silent by construction.
 import '../global.css';
 
-import { assertIntlCapabilities, toLocaleTag } from '@galanov-and-co/i18n';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { I18nextProvider } from 'react-i18next';
 import { SafeAreaListener } from 'react-native-safe-area-context';
 import { Uniwind } from 'uniwind';
 
 import { GluestackUIProvider } from '@/components/ui/gluestack-ui-provider';
-import { SUPPORTED_LOCALES, i18n, useDeviceLocale } from '@/utils/i18n';
+import { I18nProvider } from '@/utils/i18n';
 import { Sentry, initSentry } from '@/utils/sentry';
-
-// A constructor without matching locale data is still a broken runtime. Fail
-// at startup with the named missing capability instead of degrading on Hermes.
-assertIntlCapabilities(SUPPORTED_LOCALES.map(toLocaleTag));
 
 // Initialize crash reporting before the app renders. No-op (no network) until a
 // DSN is set via EXPO_PUBLIC_SENTRY_DSN (design §5.16).
@@ -71,22 +51,19 @@ initSentry();
  * NOT a ThemeProvider — styling.md §4). Add more components with `gluestack-ui
  * add <component>`; never run `gluestack-ui init`.
  *
- * i18n is mounted app-wide here: `I18nextProvider` puts the message runtime in
- * context for every `useTranslation()` below it, and `useDeviceLocale()` re-reads
- * the device language on foreground transitions — the Android case, where the
- * user changes language without the app restarting (tech-stack.md §1).
+ * `I18nProvider` resolves the language (the stored choice, then the device's,
+ * through the registry), loads that language's catalog and `Intl` data, and
+ * sets the layout direction from it (`@/utils/i18n`).
  */
 function RootLayout() {
-  useDeviceLocale();
-
   return (
     <SafeAreaListener onChange={({ insets }) => Uniwind.updateInsets(insets)}>
-      <I18nextProvider i18n={i18n}>
+      <I18nProvider>
         <GluestackUIProvider mode="system">
           <Stack screenOptions={{ headerShown: false }} />
           <StatusBar style="auto" />
         </GluestackUIProvider>
-      </I18nextProvider>
+      </I18nProvider>
     </SafeAreaListener>
   );
 }

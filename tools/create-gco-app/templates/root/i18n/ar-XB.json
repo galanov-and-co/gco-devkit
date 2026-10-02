@@ -15,6 +15,7 @@
   "app.home.body": "⁣⁣‏‮Edit ‬{path}‮ to get started.‬‏",
   "app.home.cta": "⁣⁣‏‮Get started‬‏",
   "app.home.apiCaption": "⁣⁣‏‮API: ‬{apiBaseUrl}‏",
+  "app.home.language": "⁣⁣‏‮Change language‬‏",
   "app.language.title": "⁣⁣‏‮Language‬‏",
   "app.language.restartTitle": "⁣⁣‏‮Restart to change the layout‬‏",
   "app.language.restartBody": "⁣⁣‏‮The app restarts to lay out its screens for this language.‬‏",

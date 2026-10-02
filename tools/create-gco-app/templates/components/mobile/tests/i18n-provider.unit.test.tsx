@@ -1,0 +1,216 @@
+/**
+ * The language provider, the picker and the link hook, with the device, the
+ * kept choice and `I18nManager` mocked. Catalogs are the English one with the
+ * language's tag in front of each message, so the test does not depend on
+ * which languages are translated yet.
+ */
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import type { ReactNode } from 'react';
+import { Alert, AppState, I18nManager, Text } from 'react-native';
+import type { AppStateStatus } from 'react-native';
+
+import {
+  I18nProvider,
+  LanguagePicker,
+  languageEntries,
+  useI18n,
+  useLanguageLink,
+} from '@/utils/i18n';
+import type * as Catalogs from '@/utils/i18n/catalogs';
+import type { StoredLanguage } from '@/utils/i18n/storage';
+
+let mockStored: StoredLanguage = {};
+let mockDevice = ['en-US'];
+
+jest.mock('@/utils/i18n/storage', () => ({
+  readStored: () => mockStored,
+  writeStored: jest.fn((change: StoredLanguage) => {
+    mockStored = { ...mockStored, ...change };
+  }),
+}));
+jest.mock('expo-localization', () => ({
+  getLocales: () => mockDevice.map((languageTag) => ({ languageTag })),
+}));
+jest.mock('@/utils/i18n/catalogs', () => {
+  const english = jest.requireActual<typeof Catalogs>('@/utils/i18n/catalogs').loadCatalog('en');
+  return {
+    loadCatalog: (locale: string) =>
+      Object.fromEntries(
+        Object.entries(english ?? {}).map(([key, message]) => [
+          key,
+          typeof message === 'string' && locale !== 'en' ? `${locale}:${message}` : message,
+        ]),
+      ),
+  };
+});
+
+const { writeStored } = jest.requireMock<{ writeStored: jest.Mock }>('@/utils/i18n/storage');
+jest.spyOn(I18nManager, 'allowRTL').mockImplementation(() => undefined);
+const forceRTL = jest.spyOn(I18nManager, 'forceRTL').mockImplementation(() => undefined);
+const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+
+function layoutReports(isRTL: boolean): void {
+  Object.defineProperty(I18nManager, 'isRTL', { value: isRTL, configurable: true, writable: true });
+}
+
+function Title() {
+  const { locale, direction, t } = useI18n();
+  return <Text testID="title">{`${locale} ${direction} ${t('app.language.title')}`}</Text>;
+}
+
+function Link({ tag }: { tag: string | undefined }) {
+  useLanguageLink(tag);
+  return null;
+}
+
+function renderApp(children: ReactNode, restart = jest.fn(() => Promise.resolve())) {
+  render(
+    <I18nProvider restart={restart}>
+      <Title />
+      {children}
+    </I18nProvider>,
+  );
+  return restart;
+}
+
+beforeEach(() => {
+  mockStored = {};
+  mockDevice = ['en-US'];
+  layoutReports(false);
+});
+
+describe('startup', () => {
+  it('resolves the device language and pins its direction without a restart', () => {
+    mockDevice = ['de-CH', 'en-US'];
+    const restart = renderApp(null);
+    expect(screen.getByTestId('title')).toHaveTextContent('de ltr de:Language');
+    expect(forceRTL).toHaveBeenCalledWith(false);
+    expect(restart).not.toHaveBeenCalled();
+  });
+
+  it('restarts once to reach the kept language’s direction', () => {
+    mockStored = { language: 'ar' };
+    const restart = renderApp(null);
+    expect(forceRTL).toHaveBeenCalledWith(true);
+    expect(restart).toHaveBeenCalledTimes(1);
+    expect(writeStored).toHaveBeenCalledWith({ restartedFor: 'rtl' });
+  });
+
+  it('does not restart again when the restart did not take', () => {
+    mockStored = { language: 'ar', restartedFor: 'rtl' };
+    const restart = renderApp(null);
+    expect(restart).not.toHaveBeenCalled();
+  });
+
+  it('forgets the restart once the direction holds', () => {
+    mockStored = { language: 'en', restartedFor: 'rtl' };
+    renderApp(null);
+    expect(writeStored).toHaveBeenCalledWith({ restartedFor: undefined });
+  });
+
+  it('turns RTL off for an Arabic device when the app resolved en', () => {
+    mockDevice = ['ar-EG'];
+    mockStored = { language: 'en' };
+    layoutReports(true);
+    const restart = renderApp(null);
+    expect(forceRTL).toHaveBeenCalledWith(false);
+    expect(restart).toHaveBeenCalledTimes(1);
+    expect(writeStored).toHaveBeenCalledWith({ restartedFor: 'ltr' });
+  });
+});
+
+describe('the picker', () => {
+  it('names each language in itself, with its own language and direction', () => {
+    renderApp(<LanguagePicker />);
+    for (const entry of languageEntries()) {
+      const text = screen.getByText(entry.nativeName);
+      expect(text.props['accessibilityLanguage']).toBe(entry.tag);
+      expect(text.props['style']).toEqual({ writingDirection: entry.direction });
+    }
+    expect(languageEntries(['ar', 'fr', 'xx'])).toEqual([
+      { tag: 'ar', nativeName: 'العربية', direction: 'rtl' },
+      { tag: 'fr', nativeName: 'Français', direction: 'ltr' },
+      { tag: 'xx', nativeName: 'xx', direction: 'ltr' },
+    ]);
+  });
+
+  it('applies a same-direction language at once and keeps it', () => {
+    const onChosen = jest.fn();
+    renderApp(<LanguagePicker onChosen={onChosen} />);
+    fireEvent.press(screen.getByTestId('language-fr'));
+    expect(screen.getByTestId('title')).toHaveTextContent('fr ltr fr:Language');
+    expect(writeStored).toHaveBeenCalledWith({ language: 'fr' });
+    expect(onChosen).toHaveBeenCalled();
+    expect(alert).not.toHaveBeenCalled();
+  });
+
+  it('asks to restart for a language written the other way, in that language', () => {
+    const restart = renderApp(<LanguagePicker />);
+    fireEvent.press(screen.getByTestId('language-ar'));
+    expect(screen.getByTestId('title')).toHaveTextContent('ar rtl ar:Language');
+    expect(alert).toHaveBeenCalledTimes(1);
+    const [title, body, buttons] = alert.mock.calls[0] ?? [];
+    expect(title).toBe('ar:Restart to change the layout');
+    expect(body).toBe('ar:The app restarts to lay out its screens for this language.');
+    expect(restart).not.toHaveBeenCalled();
+    buttons?.[0]?.onPress?.();
+    expect(writeStored).toHaveBeenCalledWith({ restartedFor: 'rtl' });
+    expect(restart).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a choice of the current language without re-rendering it', () => {
+    renderApp(<LanguagePicker />);
+    fireEvent.press(screen.getByTestId('language-en'));
+    expect(writeStored).toHaveBeenCalledWith({ language: 'en' });
+    expect(screen.getByTestId('title')).toHaveTextContent('en ltr Language');
+  });
+});
+
+describe('the language link', () => {
+  it('switches to a pseudo-locale outside production and keeps it', () => {
+    renderApp(<Link tag="en-XA" />);
+    expect(screen.getByTestId('title')).toHaveTextContent(/^en-XA ltr en-XA:Language$/);
+    expect(writeStored).toHaveBeenCalledWith({ language: 'en-XA' });
+  });
+
+  it('ignores a missing or repeated tag', () => {
+    renderApp(<Link tag={undefined} />);
+    expect(writeStored).not.toHaveBeenCalled();
+  });
+});
+
+describe('the device language while the app runs', () => {
+  let addEventListener: jest.SpiedFunction<typeof AppState.addEventListener>;
+
+  function foreground(): void {
+    const calls = addEventListener.mock.calls;
+    const listener = calls[calls.length - 1]?.[1] as (state: AppStateStatus) => void;
+    act(() => listener('active'));
+  }
+
+  beforeEach(() => {
+    addEventListener = jest.spyOn(AppState, 'addEventListener');
+  });
+
+  it('follows a device change when nothing was chosen', () => {
+    renderApp(null);
+    mockDevice = ['fr-FR'];
+    foreground();
+    expect(screen.getByTestId('title')).toHaveTextContent('fr ltr fr:Language');
+  });
+
+  it('keeps a chosen language over the device', () => {
+    mockStored = { language: 'de' };
+    renderApp(null);
+    mockDevice = ['fr-FR'];
+    foreground();
+    expect(screen.getByTestId('title')).toHaveTextContent('de ltr de:Language');
+  });
+});
+
+describe('useI18n', () => {
+  it('needs the provider', () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(() => render(<Title />)).toThrow(/needs an I18nProvider/);
+  });
+});

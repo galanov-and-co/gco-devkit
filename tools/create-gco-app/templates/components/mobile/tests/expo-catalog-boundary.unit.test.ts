@@ -107,6 +107,7 @@ describe('the derivation is anchored to the installed SDK, not to a list', () =>
       'eslint-config-expo',
       'expo',
       'expo-constants',
+      'expo-file-system',
       'expo-linking',
       'expo-localization',
       'expo-router',

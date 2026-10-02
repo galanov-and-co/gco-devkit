@@ -14,7 +14,7 @@ export function initSentry(): void {
   Sentry.init({
     dsn,
     enabled: Boolean(dsn),
-    environment: process.env.EXPO_PUBLIC_ENV ?? 'development',
+    environment: process.env.EXPO_PUBLIC_APP_ENV ?? 'development',
     // Performance tracing is opt-in — keep it off by default to avoid overhead
     // and unnecessary PII surface; turn on per app if needed.
     tracesSampleRate: 0,

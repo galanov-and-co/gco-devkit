@@ -179,6 +179,7 @@ catalogs:
     # release wave, reproduced at 57.98 min.
     expo: '57.0.20'
     expo-constants: '~57.0.17'
+    expo-file-system: '~57.0.6'
     expo-linking: '~57.0.9'
     # Device locale reads + the NATIVE locale declaration (CFBundleLocalizations /
     # localeConfig) via its config plugin. Tilde, never caret: a caret admits
