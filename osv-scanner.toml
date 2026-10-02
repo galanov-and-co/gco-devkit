@@ -389,49 +389,6 @@ id = "GHSA-w5hq-g745-h8pq"
 ignoreUntil = 2027-02-01T00:00:00Z
 reason = "uuid@7.0.3 via expo -> @expo/config-plugins -> xcode@3.0.1, a devkit-only devDependency that is never published and never resolved by a scaffolded project. The advisory affects the v3/v5/v6 API methods when given a caller-supplied output buffer; xcode calls uuid.v4() exclusively, which validates bounds and throws, so the vulnerable path is unreachable here."
 
-# image-size@1.2.1, reached only as
-# `expo -> @expo/metro@56.0.0 -> metro@0.84.4 -> image-size@1.2.1`
-# (and the equivalent `react-native -> @react-native/community-cli-plugin ->
-# metro` edge). `metro` — the React Native bundler — is the sole consumer, and
-# it declares `image-size: ^1.0.2`, so the whole 1.x line is what it can take.
-#
-# THERE IS NO UPGRADE THAT CLEARS THESE. Both advisories affect EVERY released
-# version through 2.0.2, which is the latest release of the package, and neither
-# carries a fixed version — confirmed on osv.dev. 1.2.1 is also the highest 1.x,
-# so even ignoring metro's range cap there is nowhere to go. This is the one
-# shape where a suppression is the only available action, not the cheap one.
-#
-# `expo` is a devDependency of `tools/create-gco-app`; it is excluded from the
-# published package (`files` lists src, scripts, dependencies, templates,
-# README.md) and no scaffolded project resolves this edge. So metro, and with it
-# image-size, is build-time-only tooling that nothing here ships.
-#
-# Impact class. Both advisories are the same defect in two parsers: a
-# zero-valued box/entry length field makes the offset stop advancing, so the
-# JXL/HEIF parser (GHSA-5p2g-fcmc-qvqq) and the ICNS parser
-# (GHSA-w3rx-r6r6-pgpr) spin forever and block the Node event loop. That is a
-# denial of service, and the only images metro asks image-size to measure are
-# the repository's own asset files at bundle time. There is no runtime path and
-# no attacker-supplied input: the worst case is a developer's own build hanging
-# on an asset they themselves committed.
-#
-# Time-bound as a REVIEW date rather than an expectation of a fix: `ignoreUntil`
-# is the only date key osv-scanner v2.3.8 accepts on `[[IgnoredVulns]]`, and an
-# unknown key makes it reject this whole file and report zero rows — a
-# could-not-run that reads exactly like a clean scan. Re-derive on 2027-02-28:
-# check whether image-size has published a fixed release, and whether metro
-# still pins the 1.x line. Do not extend the date without re-checking both.
-
-[[IgnoredVulns]]
-id = "GHSA-5p2g-fcmc-qvqq"
-ignoreUntil = 2027-02-28T00:00:00Z
-reason = "image-size@1.2.1 via expo -> @expo/metro -> metro@0.84.4, a devkit-only devDependency that is never published and never resolved by a scaffolded project. No released version fixes this: the advisory affects all versions through 2.0.2, the latest release, and lists no fixed version. Infinite-loop DoS in the JXL/HEIF parser on a crafted zero-length box field; metro only measures this repository's own asset files at bundle time, so there is no attacker-supplied input and the impact ceiling is a hung local build. Review 2027-02-28."
-
-[[IgnoredVulns]]
-id = "GHSA-w3rx-r6r6-pgpr"
-ignoreUntil = 2027-02-28T00:00:00Z
-reason = "image-size@1.2.1 via expo -> @expo/metro -> metro@0.84.4, a devkit-only devDependency that is never published and never resolved by a scaffolded project. No released version fixes this: the advisory affects all versions through 2.0.2, the latest release, and lists no fixed version. Infinite-loop DoS in the ICNS parser on a crafted zero-valued entry length field; metro only measures this repository's own asset files at bundle time, so there is no attacker-supplied input and the impact ceiling is a hung local build. Review 2027-02-28."
-
 # node-forge@1.4.0, reached only through `expo@57.0.20 -> @expo/cli@57.0.24`,
 # directly and through `@expo/code-signing-certificates@0.0.6` (both from
 # `pnpm why -r node-forge`). Same devDependency as the two entries above: `expo`
