@@ -4,12 +4,15 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { writeFormatData } from '@galanov-and-co/i18n/build';
+import { browserFormatDataSets, writeFormatData } from '@galanov-and-co/i18n/build';
 import { formatDataSets, LANGUAGES, PSEUDO_LOCALES } from '@galanov-and-co/i18n/registry';
 
-import { browserWrites, readsCatalogsOf, RUNTIME, TOOL, WRITTEN } from '../src/preflight/versions.js';
+import { resolveSpec } from '../src/preflight/spec.js';
+import { DATA_PACKAGES, readsCatalogsOf, RUNTIME, TOOL, versionProblems, WRITTEN } from '../src/preflight/versions.js';
+import { readProduct } from '../src/product.js';
+import { dateData, missingData } from '../src/sync/mobile.js';
 import { formatReport } from '../src/problem.js';
-import { copyFixture, lines, read, readJson, runPreflight, runSync, translatedFixture, write, writeJson } from './helpers.js';
+import { copyFixture, install, lines, read, readJson, runPreflight, runSync, translatedFixture, write, writeJson } from './helpers.js';
 
 describe('preflight', () => {
   it('passes a synced, translated product', () => {
@@ -136,7 +139,7 @@ describe('preflight', () => {
     const workerNumber = LANGUAGES.filter((l) => l.tier <= 2 && formatDataSets(l.code, 'workerd').includes('number')).map((l) => l.code);
     expect(workerNumber.length).toBeGreaterThan(0);
     expect(formatDataSets('cy', 'workerd')).not.toContain('number');
-    expect(browserWrites('cy', 'number')).toBe(true);
+    expect(browserFormatDataSets('cy')).toContain('number');
     expect(runPreflight(product([], { 'number:workers/api': '9.3.14' }, { tier: 2, omit: workerNumber, web: [] }), 'sync')).toEqual([]);
     // Both packages old on one install: one refusal each.
     expect(lines(runPreflight(product([], { frontend: '7.5.2', 'number:frontend': '9.3.14' }), 'sync'))).toEqual([
@@ -164,19 +167,23 @@ describe('preflight', () => {
     expect(lines(runPreflight(product(['haw'], { 'mobile/app': '6.9.0' }), 'sync'))).toEqual([
       refusal('mobile/app/package.json', '6.9.0', apps('haw', HAW)),
     ]);
-    // Control: at tier 0 no component gets FormatJS data or ships haw or ps, so 7.5.2 and 9.3.14 pass everywhere.
+    // Control: at tier 0 the Worker gets no FormatJS data and the app ships neither haw nor ps, so 7.5.2 and 9.3.14
+    // pass there. The web page's ar-XB page bundles ar's date and list data (PD-108), so only its date install is refused.
     const old = { ...own, '.': '7.5.2', 'number:frontend': '9.3.14', 'number:workers/api': '9.3.14' };
-    expect(runPreflight(product([], old, { tier: 0 }), 'sync')).toEqual([]);
+    expect(lines(runPreflight(product([], old, { tier: 0 }), 'sync'))).toEqual([
+      refusal('frontend/package.json', '7.5.2', loads('web loads', 'date', DATE)),
+    ]);
+    expect(browserFormatDataSets('ar-XB')).toEqual(['date', 'list']);
   });
 
-  it("Versions: which sets a browser module carries agrees with i18n's writeFormatData, for every tag", () => {
+  it("Versions: a browser module imports exactly the packages of i18n's browserFormatDataSets, for every tag", () => {
     const tags = [...LANGUAGES.map((l) => l.code), ...PSEUDO_LOCALES.map((p) => p.code)];
     const dir = mkdtempSync(path.join(tmpdir(), 'gco-i18n-browser-'));
     try {
       writeFormatData(tags, 'browser', dir);
       const disagree = tags.flatMap((tag) => {
         const module = readFileSync(path.join(dir, `${tag}.js`), 'utf8');
-        return WRITTEN.filter(({ set, pkg }) => module.includes(`from '${pkg}'`) !== browserWrites(tag, set)).map(({ set }) => `${tag} ${set}`);
+        return WRITTEN.filter(({ set, pkg }) => module.includes(`from '${pkg}'`) !== browserFormatDataSets(tag).includes(set)).map(({ set }) => `${tag} ${set}`);
       });
       expect(tags.length).toBe(218);
       expect(disagree).toEqual([]);
@@ -185,29 +192,86 @@ describe('preflight', () => {
     }
   });
 
-  it('Versions: refuses a mobile app shipping a language its date-data lookup has no file for, and writes nothing', () => {
-    // kmr (tier 2) has no date file of its own; web and Worker reach ku's through i18n, the app finds none (gco-devkit#652).
-    const product = (appAdd: readonly string[]): string => {
+  it('Versions: a mobile app shipping kmr syncs, its Intl loader reading ku’s data as web and Worker do (gco-devkit#652)', () => {
+    // kmr (tier 2) has no locale-data file of its own; its canonical alias ku has. Every tag finds a date file.
+    const tags = [...LANGUAGES.map((l) => l.code), ...PSEUDO_LOCALES.map((p) => p.code)];
+    expect(tags.filter((tag) => dateData(tag) === undefined)).toEqual([]);
+    expect(dateData('kmr')).toBe('@formatjs/intl-datetimeformat/locale-data/ku.js');
+    const root = copyFixture('web-mobile-worker');
+    const spec = readJson<{ i18n: Record<string, unknown>; components: Record<string, unknown>[] }>(root, '.gco.spec.json');
+    spec.i18n['maxTier'] = 2;
+    const app = spec.components.find((c) => c['type'] === 'mobile') as Record<string, unknown>;
+    app['i18n'] = { maxTier: 0, add: ['kmr'] };
+    writeJson(root, '.gco.spec.json', spec);
+    expect(runPreflight(root, 'sync')).toEqual([]);
+    runSync(root);
+    const intl = read(root, 'mobile/app/src/utils/i18n/intl-data.ts');
+    const loader = intl.slice(intl.indexOf("case 'kmr':")).split('return;')[0] ?? '';
+    expect(loader.match(/require\(/g)).toHaveLength(5);
+    for (const pkg of ['intl-pluralrules', 'intl-numberformat', 'intl-datetimeformat', 'intl-relativetimeformat', 'intl-listformat']) {
+      expect(loader).toContain(`require('@formatjs/${pkg}/locale-data/ku.js');`);
+    }
+  });
+
+  it('Versions: refuses a web page or Worker that gets a FormatJS package’s data without installing it (PD-110)', () => {
+    // web-only at tier 0: the page ships ar-XB outside production, which bundles ar's date and list data (PD-108).
+    const root = copyFixture('web-only', { formatJs: false });
+    const missing = (pkg: string, set: string, version: string): string =>
+      `frontend/package.json ${pkg}: not installed; web loads the ${set} data sync writes for ar-XB, which needs ${pkg}. | install ${pkg} ^${version} there.`;
+    const version = (pkg: string): string => DATA_PACKAGES.find((d) => d.pkg === pkg)?.version as string;
+    const DATE = '@formatjs/intl-datetimeformat';
+    const LIST = '@formatjs/intl-listformat';
+    expect(lines(runPreflight(root, 'sync'))).toEqual([missing(DATE, 'date', version(DATE)), missing(LIST, 'list', version(LIST))]);
+    expect(() => runSync(root)).toThrow(/not installed/);
+    // Control: the two packages installed in the component (number and relative time it gets no data for) pass.
+    install(root, 'frontend', DATE, version(DATE));
+    install(root, 'frontend', LIST, version(LIST));
+    expect(runPreflight(root, 'sync')).toEqual([]);
+    // A Worker at tier 3 gets all four sets' data, and is refused each package it lacks.
+    const worker = copyFixture('web-mobile-worker', { formatJs: false });
+    const spec = readJson<{ i18n: Record<string, unknown> }>(worker, '.gco.spec.json');
+    spec.i18n['maxTier'] = 3;
+    writeJson(worker, '.gco.spec.json', spec);
+    const refused = runPreflight(worker, 'sync').filter((p) => p.file === 'workers/api/package.json').map((p) => p.key);
+    expect(refused).toEqual(DATA_PACKAGES.map((d) => d.pkg));
+  });
+
+  it('Versions: refuses a mobile app a language the tool’s FormatJS has no locale-data file for, plural rules of a plurals: other language exempt', () => {
+    // A fixture FormatJS install: every package with en.js, intl-listformat without it; nothing for ba.
+    const dir = mkdtempSync(path.join(tmpdir(), 'gco-i18n-formatjs-'));
+    try {
+      const PKGS = ['intl-pluralrules', 'intl-numberformat', 'intl-datetimeformat', 'intl-relativetimeformat', 'intl-listformat'];
+      for (const pkg of PKGS) {
+        const at = path.join(dir, 'node_modules', '@formatjs', pkg);
+        mkdirSync(path.join(at, 'locale-data'), { recursive: true });
+        writeFileSync(path.join(at, 'package.json'), JSON.stringify({ name: `@formatjs/${pkg}`, version: '0.0.0' }));
+        if (pkg !== 'intl-listformat') writeFileSync(path.join(at, 'locale-data', 'en.js'), '');
+        // ba is plurals: other, so FormatJS has no pluralrules file for it; give it every other package's.
+        if (pkg !== 'intl-pluralrules') writeFileSync(path.join(at, 'locale-data', 'ba.js'), '');
+      }
+      // The fixture's files only: Node's own resolution would also search NODE_PATH, which reaches the workspace's.
+      const resolve = (id: string): string => {
+        const file = path.join(dir, 'node_modules', id);
+        if (!existsSync(file)) throw new Error(`Cannot find module '${id}'`);
+        return file;
+      };
+      expect(missingData('en', resolve)).toEqual(['@formatjs/intl-listformat']);
+      expect(missingData('ba', resolve)).toEqual([]);
+      // The tool's own install has every file: no shipped tag is refused (see the kmr test).
+      expect(missingData('en')).toEqual([]);
       const root = copyFixture('web-mobile-worker');
-      const spec = readJson<{ i18n: Record<string, unknown>; components: Record<string, unknown>[] }>(root, '.gco.spec.json');
-      spec.i18n['maxTier'] = 2;
-      const app = spec.components.find((c) => c['type'] === 'mobile') as Record<string, unknown>;
-      app['i18n'] = appAdd.length > 0 ? { maxTier: 0, add: [...appAdd] } : { maxTier: 0 };
-      writeJson(root, '.gco.spec.json', spec);
-      return root;
-    };
-    const root = product(['kmr']);
-    expect(lines(runPreflight(root, 'sync'))).toEqual([
-      '.gco.spec.json components.app.i18n: app (mobile) ships kmr, but its date-data lookup finds no @formatjs/intl-datetimeformat file for it (gco-devkit#652). | stop app shipping kmr until gco-devkit#652 lands: take kmr out of its add, or lower its maxTier below kmr\'s tier.',
-    ]);
-    expect(runPreflight(root, 'check').map((p) => p.language)).toContain('kmr');
-    expect(() => runSync(root)).toThrow(/gco-devkit#652/);
-    expect(existsSync(path.join(root, 'mobile/app/src/utils/i18n/intl-data.ts'))).toBe(false);
-    // Control: the web page and the Worker ship kmr here too, and are not refused; the app without kmr syncs.
-    const control = product([]);
-    expect(runPreflight(control, 'sync')).toEqual([]);
-    runSync(control);
-    expect(read(control, 'mobile/app/src/utils/i18n/intl-data.ts')).not.toContain('kmr');
+      const product = readProduct(root);
+      const sets = resolveSpec(product, 'development').sets;
+      const problems = versionProblems(product, sets, resolve).filter((p) => p.key === 'components.app.i18n');
+      expect(problems.map((p) => p.language)).toContain('en');
+      expect(lines(problems.filter((p) => p.language === 'en'))).toEqual([
+        ".gco.spec.json components.app.i18n: app (mobile) ships en, but gco-i18n's FormatJS has no locale-data file for it in @formatjs/intl-listformat. | install a gco-i18n whose FormatJS has en's data, or stop app shipping en.",
+      ]);
+      // Control: the tool's own install refuses nothing.
+      expect(versionProblems(product, sets).filter((p) => p.key === 'components.app.i18n')).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('Spec: an unknown field, an unknown language, an excluded language in add and a widening component, at once', () => {

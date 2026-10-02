@@ -63,6 +63,15 @@ describe('the forced FormatJS path in Node', () => {
     }).toEqual(KMR);
   });
 
+  it('formats an ar-XB page’s bundled sets with ar’s data, as ar (PD-108)', () => {
+    const sets = ['date', 'list'] as const;
+    registerFormatData('ar-XB', readFormatData('ar-XB', sets), CLASSES);
+    registerFormatData('ar', readFormatData('ar', sets), CLASSES);
+    const print = (code: string) => ({ date: formatDate(DAY, tag(code), DATE_OPTIONS), list: formatList(['A', 'B', 'C'], tag(code)) });
+    expect(print('ar-XB')).toEqual(print('ar'));
+    expect(print('ar-XB').list).toContain(' و');
+  });
+
   it('prints the he list’s FormatJS form beside ICU’s, and both agree on Hebrew items', () => {
     expect(new Intl.ListFormat('he').format(['A', 'B'])).toBe(HE_LIST.native.latin2);
     force('he');

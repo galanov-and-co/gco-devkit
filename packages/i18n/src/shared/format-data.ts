@@ -36,7 +36,8 @@ export function formatJsFor(set: FormatDataSet, locale: string): FormatJsClass |
 
 /**
  * `locale`, its truncations, then its canonical alias and the alias's (`kmr` → `ku`): what a formatter may resolve
- * to, and the order `./build` looks for a FormatJS data file in.
+ * to, and the order `./build` and `gco-i18n sync`'s mobile app data look for a FormatJS data file in. Exported from
+ * `./build`.
  */
 export function localeChain(locale: string): string[] {
   const out: string[] = [];

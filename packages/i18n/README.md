@@ -274,8 +274,15 @@ with, in every engine; every other set keeps the engine's own `Intl`. Each runti
 |---|---|
 | Worker | `writeFormatData(tags, 'workerd', 'public/_i18n/intl')` (`./build`) writes `<tag>.json` exactly for the languages whose `formatDataSets(tag, 'workerd')` is non-empty. `catalogFor` reads it through `ASSETS` with the catalog and registers it. |
 | Node, at build | `await loadFormatData(tag)` (`./build`) before the build formats in `tag`. |
-| Browser | `writeFormatData(tags, 'browser', outDir, { sets })` writes `<tag>.js`, a module the page's island imports. It registers the page's sets that are off the browser allowlist, and is empty when none is. The allowlist holds, per Tier 0 language, the sets every browser engine the registry probed printed CLDR's data for. |
+| Browser | `writeFormatData(tags, 'browser', outDir, { sets })` writes `<tag>.js`, a module the page's island imports. It registers the page's sets that are off the browser allowlist, `browserFormatDataSets(tag)` (`./build`), and is empty when none is. The allowlist holds, per Tier 0 language, the sets every browser engine the registry probed printed CLDR's data for. |
 | React Native | The `./react-native` entry and the locale data it is given (see "React Native"). |
+
+- **Pseudo-locales.** A pseudo page formats by its own tag, so its data follows that tag's language, not its English
+  source: `formatDataLanguage(tag)` (`./registry`) reads `ar-XB` as `ar` and `en-XA` as `en`, on every runtime. An
+  `ar-XB` page bundles `ar`'s date and list data.
+- **Which data file a locale reads.** `localeChain(locale)` (`./build`) is the order `writeFormatData`,
+  `loadFormatData` and `gco-i18n sync`'s mobile app data look for a FormatJS `locale-data` file in: the locale, its
+  truncations, then its canonical alias and the alias's. `kmr` has no file of its own and reads `ku.js`.
 
 - **The island rule.** Formatted values passed to an island as props are the default: the page formats them at
   build, where `loadFormatData` has registered the data, and the island imports nothing. An island that formats at

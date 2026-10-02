@@ -12,7 +12,8 @@ export type {
   TranslationCatalog,
 } from './compile.js';
 export { generateTypes } from './types.js';
-export { loadFormatData, writeFormatData } from './format-data.js';
+export { browserFormatDataSets, loadFormatData, writeFormatData } from './format-data.js';
+export { localeChain } from '../shared/format-data.js';
 export type { WriteFormatDataOptions } from './format-data.js';
 export { COMPILED_PATTERN_TYPES, writeCompiledNumber } from './compiled-number.js';
 export type { PatternType } from './compiled-number.js';

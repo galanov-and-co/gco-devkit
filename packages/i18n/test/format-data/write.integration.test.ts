@@ -9,6 +9,7 @@ import path from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import * as build from '../../src/build/index.js';
 import { browserFormatDataSets, readTimeZoneData, writeFormatData } from '../../src/build/format-data.js';
 import { formatDataSets } from '../../src/registry/format-data-sets.js';
 import { BROWSER_ALLOWLIST, LANGUAGES } from '../../src/registry/languages.js';
@@ -58,7 +59,7 @@ describe('writeFormatData for workerd', () => {
     expect(locales(read('hy'), 'date')).toEqual(['hy']);
   });
 
-  it('writes nothing for ace (every set resolves to id) or a pseudo tag', () => {
+  it('writes nothing for ace (every set resolves to id) or a pseudo tag, whose own language (en, ar) workerd prints', () => {
     expect(writeFormatData(['ace', 'en-XA', 'ar-XB'], 'workerd', path.join(root, 'none'))).toEqual([]);
   });
 });
@@ -87,10 +88,28 @@ describe('writeFormatData for a browser page', () => {
     expect(browserFormatDataSets('hy')).toEqual(['number', 'date', 'relativeTime', 'list']);
   });
 
-  it('bundles a pseudo-locale’s page as its source language’s: en-XA and ar-XB as en, which bundles nothing', () => {
-    expect(browserFormatDataSets('en')).toEqual([]);
+  it('bundles a pseudo-locale’s page as its own language’s: ar-XB as ar (date and list), en-XA as en (nothing; PD-108)', () => {
+    expect(browserFormatDataSets('ar-XB')).toEqual(['date', 'list']);
+    expect(browserFormatDataSets('ar-XB')).toEqual(browserFormatDataSets('ar'));
     expect(browserFormatDataSets('en-XA')).toEqual([]);
-    expect(browserFormatDataSets('ar-XB')).toEqual([]);
+    expect(browserFormatDataSets('en-XA')).toEqual(browserFormatDataSets('en'));
+    const [file] = writeFormatData(['ar-XB'], 'browser', dir);
+    const module = readFileSync(file ?? '', 'utf8');
+    expect(module).toContain(`import { DateTimeFormat } from '@formatjs/intl-datetimeformat';`);
+    expect(module).toContain(`import ListFormat from '@formatjs/intl-listformat';`);
+    expect(module).toMatch(/^registerFormatData\("ar-XB", \{"date":\[\{"data":.*"locale":"ar"\}\],"list":\[/m);
+  });
+
+  it('takes a tag that is not a pseudo-locale as itself: pt-BR, outside the registry and the allowlist, bundles every set', () => {
+    expect(browserFormatDataSets('pt-BR')).toEqual(['number', 'date', 'relativeTime', 'list']);
+    expect(browserFormatDataSets('pt')).toEqual([]);
+  });
+
+  it('is what the ./build entry exports, with localeChain, the order every data file is looked up in', () => {
+    expect(build.browserFormatDataSets).toBe(browserFormatDataSets);
+    expect(build.localeChain('kmr')).toEqual(['kmr', 'ku']);
+    expect(build.localeChain('zh-Hant-HK')).toEqual(['zh-Hant-HK', 'zh-Hant', 'zh']);
+    expect(build.localeChain('ar-XB')).toEqual(['ar-XB', 'ar']);
   });
 
   it('bundles FormatJS’s time-zone data with a date module only when asked: timeZones (PD-88)', () => {
