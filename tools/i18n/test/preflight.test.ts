@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -289,6 +289,89 @@ describe('preflight', () => {
     writeJson(worker, '.gco.spec.json', spec);
     const refused = runPreflight(worker, 'sync').filter((p) => p.file === 'workers/api/package.json').map((p) => p.key);
     expect(refused).toEqual(DATA_PACKAGES.map((d) => d.pkg));
+  });
+
+  it('Versions: accepts a FormatJS package a web page or Worker declares before it is installed, as create-gco-app syncs before installing', () => {
+    const DATE = '@formatjs/intl-datetimeformat';
+    const writer = DATA_PACKAGES.find((d) => d.pkg === DATE)?.version as string;
+    const deps = (field: string, pkgs: readonly string[]): Record<string, unknown> => ({
+      name: 'component',
+      [field]: Object.fromEntries(pkgs.map((pkg) => [pkg, 'catalog:'])),
+    });
+    // Web page: web-only at tier 0 gets date and list data for ar-XB. Worker: web-mobile-worker at tier 3 gets all four.
+    const cases = [
+      { label: 'web page', fixture: 'web-only', component: 'frontend', tier: undefined, pkgs: [DATE, '@formatjs/intl-listformat'] },
+      { label: 'Worker', fixture: 'web-mobile-worker', component: 'workers/api', tier: 3, pkgs: DATA_PACKAGES.map((d) => d.pkg) },
+    ];
+    for (const { label, fixture, component, tier, pkgs } of cases) {
+      const product = (json?: Record<string, unknown>): string => {
+        const root = copyFixture(fixture, { formatJs: false });
+        if (tier !== undefined) {
+          const spec = readJson<{ i18n: Record<string, unknown> }>(root, '.gco.spec.json');
+          spec.i18n['maxTier'] = tier;
+          writeJson(root, '.gco.spec.json', spec);
+        }
+        if (json !== undefined) writeJson(root, `${component}/package.json`, json);
+        return root;
+      };
+      const refused = (root: string): string[] =>
+        runPreflight(root, 'sync').filter((p) => p.file === `${component}/package.json`).map((p) => `${p.key}: ${p.problem.split(';')[0] as string}`);
+      const notInstalled = pkgs.map((pkg) => `${pkg}: not installed`);
+      // Declared in dependencies or devDependencies, nothing installed: the install provides them, so nothing is refused.
+      const declared = product(deps('dependencies', pkgs));
+      expect(refused(declared), label).toEqual([]);
+      expect(refused(product(deps('devDependencies', pkgs))), label).toEqual([]);
+      // And sync runs, as in a scaffold not yet installed, once every web page and Worker in it declares its packages.
+      if (fixture === 'web-mobile-worker') writeJson(declared, 'frontend/package.json', deps('dependencies', DATA_PACKAGES.map((d) => d.pkg)));
+      expect(() => runSync(declared), label).not.toThrow();
+      // Neither declared nor installed: refused, with no package.json, with one that declares nothing, and with a
+      // declaration only in peerDependencies, which an install does not provide.
+      expect(refused(product()), label).toEqual(notInstalled);
+      expect(refused(product({ name: 'component' })), label).toEqual(notInstalled);
+      expect(refused(product(deps('peerDependencies', pkgs))), label).toEqual(notInstalled);
+      // A declaration counts only in the component's own package.json: one in the product root's alone is refused.
+      const atRoot = product();
+      writeJson(atRoot, 'package.json', deps('dependencies', pkgs));
+      expect(refused(atRoot), label).toEqual(notInstalled);
+      // A byte-order mark is read past, as Node reads a package.json.
+      const bom = product();
+      writeFileSync(path.join(bom, component, 'package.json'), `\uFEFF${JSON.stringify(deps('dependencies', pkgs))}`);
+      expect(refused(bom), label).toEqual([]);
+      // A package.json that is not a readable JSON object is refused once, naming the file and asking for a repair.
+      const unreadable = (root: string): string[] =>
+        runPreflight(root, 'sync').filter((p) => p.file === `${component}/package.json`).map((p) => `${p.key ?? '-'}: ${p.problem} | ${p.fix}`);
+      const repair = (why: string): string =>
+        `-: ${why}; gco-i18n reads it for the FormatJS packages ${component === 'frontend' ? 'web' : 'api'} declares. | repair ${component}/package.json so it is a JSON object, then run gco-i18n again.`;
+      const comma = product();
+      writeFileSync(path.join(comma, component, 'package.json'), `{ "dependencies": { "${DATE}": "catalog:", } }`);
+      expect(unreadable(comma), label).toEqual([repair('is not valid JSON')]);
+      const nil = product();
+      writeFileSync(path.join(nil, component, 'package.json'), 'null');
+      expect(unreadable(nil), label).toEqual([repair('is not a JSON object')]);
+      const array = product();
+      writeFileSync(path.join(array, component, 'package.json'), '[]');
+      expect(unreadable(array), label).toEqual([repair('is not a JSON object')]);
+      // A dangling symlink is no package.json: nothing is declared, so each package is refused as not installed.
+      const dangling = product();
+      symlinkSync(path.join(dangling, 'nowhere.json'), path.join(dangling, component, 'package.json'));
+      expect(refused(dangling), label).toEqual(notInstalled);
+      const folder = product();
+      mkdirSync(path.join(folder, component, 'package.json'));
+      expect(unreadable(folder), label).toEqual([repair('cannot be read (EISDIR)')]);
+      // One declared, the rest not: only the rest are refused, with the same message and fix as before.
+      const partial = product(deps('dependencies', [DATE]));
+      const rest = runPreflight(partial, 'sync').filter((p) => p.file === `${component}/package.json`);
+      expect(rest.map((p) => p.key), label).toEqual(pkgs.filter((pkg) => pkg !== DATE));
+      for (const p of rest) expect(p.fix, label).toMatch(new RegExp(`^install ${p.key} \\^[\\d.]+ there\\.$`));
+      // Declared and installed below the writer's release: still refused as old.
+      const old = product(deps('dependencies', pkgs));
+      install(old, component, DATE, '7.5.2');
+      expect(refused(old), label).toEqual([`${DATE}: installed 7.5.2`]);
+      // Control: declared and installed at the writer's release passes.
+      const current = product(deps('dependencies', pkgs));
+      install(current, component, DATE, writer);
+      expect(refused(current), label).toEqual([]);
+    }
   });
 
   it('Versions: refuses a mobile app a language the tool’s FormatJS has no locale-data file for, plural rules of a plurals: other language exempt', () => {
