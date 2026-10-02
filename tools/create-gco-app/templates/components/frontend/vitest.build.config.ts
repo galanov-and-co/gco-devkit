@@ -20,5 +20,8 @@ export default defineConfig({
     environment: 'node',
     include: ssr ? [] : ['tests/build/**/*.build.test.ts'],
     passWithNoTests: ssr,
+    // A test here parses every built page: a page per shipped language and route, some hundreds at tier 3. The
+    // default 5 s is a unit test's budget, and a loaded host spent 7 s parsing 156 pages once.
+    testTimeout: 60_000,
   },
 });

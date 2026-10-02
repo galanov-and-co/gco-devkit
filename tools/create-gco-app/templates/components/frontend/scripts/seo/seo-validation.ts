@@ -12,6 +12,7 @@ import {
   validateSitemapAlternates,
   type SitemapEntry,
 } from './sitemap-validation.ts';
+import { COMPONENT_ROOT } from '../../src/i18n/component-root.ts';
 import { DEFAULT_LOCALE, INDEXED_LOCALES, LOCALES } from '../../src/i18n/locales.ts';
 import { SEO_LENGTH_LANGUAGE } from '../../src/i18n/seo-thresholds.ts';
 import { validateSEOData } from '../../src/utils/seo.ts';
@@ -196,11 +197,16 @@ export function validateSitemap(
   return issues;
 }
 
-/** Every `<url>` of the sitemap files `dist/sitemap-index.xml` lists. */
+/**
+ * Every `<url>` of the sitemap files the sitemap index lists. The index sits in Astro's `outDir`, which is `dist/`
+ * for the only frontend and `dist/<name>/` for one of several, so it is read from `dist` joined with the component
+ * root.
+ */
 async function readSitemaps(distDir: string): Promise<SitemapEntry[]> {
-  const index = await readFile(join(distDir, 'sitemap-index.xml'), 'utf-8');
+  const outDir = join(distDir, COMPONENT_ROOT);
+  const index = await readFile(join(outDir, 'sitemap-index.xml'), 'utf-8');
   const files = parseSitemapIndex(index).map((loc) =>
-    join(distDir, basename(new URL(loc).pathname)),
+    join(outDir, basename(new URL(loc).pathname)),
   );
   const entries: SitemapEntry[] = [];
   for (const file of files) entries.push(...parseSitemap(await readFile(file, 'utf-8')));
@@ -626,7 +632,11 @@ export async function runSEOValidation(): Promise<ValidationSummary> {
     config.processing.maxConcurrency,
   );
 
-  const sitemap: SEOValidationResult = { file: 'dist/sitemap-index.xml', issues: [], warnings: [] };
+  const sitemap: SEOValidationResult = {
+    file: join('dist', COMPONENT_ROOT, 'sitemap-index.xml'),
+    issues: [],
+    warnings: [],
+  };
   try {
     sitemap.issues.push(...validateSitemap(await readSitemaps(distDir), results));
   } catch (error) {

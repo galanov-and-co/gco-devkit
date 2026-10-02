@@ -31,6 +31,7 @@ describe('frontend SEO validation import order', () => {
       [
         './seo-validation.config.ts',
         './sitemap-validation.ts',
+        '../../src/i18n/component-root.ts',
         '../../src/i18n/locales.ts',
         '../../src/i18n/seo-thresholds.ts',
         '../../src/utils/seo.ts',
