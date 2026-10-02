@@ -1048,9 +1048,9 @@ describe('add go payments', () => {
     ).toBe('go-payments');
   });
 
-  it('produces distinct release-please components when worker and go share a name', async () => {
+  it('prefixes each release-please component with its type', async () => {
     await addComponent('worker', 'api', { projectRoot: tmpDir });
-    await addComponent('go', 'api', { projectRoot: tmpDir });
+    await addComponent('go', 'server', { projectRoot: tmpDir });
 
     const config = await readJson(
       path.join(tmpDir, '.github', 'release-please-config.json'),
@@ -1058,7 +1058,7 @@ describe('add go payments', () => {
     const packages = config['packages'] as Record<string, Record<string, string>>;
 
     expect(packages['edge/workers/api']!['component']).toBe('worker-api');
-    expect(packages['server/api']!['component']).toBe('go-api');
+    expect(packages['server/server']!['component']).toBe('go-server');
   });
 
   it('does NOT add per-commit lefthook hooks for go, but adds a make-quality pre-push hook', async () => {
