@@ -97,15 +97,21 @@ export function readPage(html: string): { lang: string | undefined; h1: string |
 /**
  * The variables a vitest worker adds to its environment, which a user's shell
  * does not have (vitest 4.1.11: `VITEST*`, `TEST`, `NODE_ENV ??= 'test'`,
- * `DEV`, `PROD`, `SSR`). Unset them for every server and build a row runs.
- * Astro's dev server plugin returns before it registers its request handler
- * when `VITEST` is set (`astro/dist/vite-plugin-astro-server/plugin.js`,
- * 7.3.5), so `astro dev` started from a test worker answers every page with
- * connect's `Cannot GET` 404. The rest would build and serve with
- * `NODE_ENV=test`, which `pnpm build` never has.
+ * `DEV`, `PROD`, `SSR`, `MODE`, `BASE_URL`). Unset them for every server and
+ * build a row runs. Astro's dev server plugin returns before it registers its
+ * request handler when `VITEST` is set
+ * (`astro/dist/vite-plugin-astro-server/plugin.js`, 7.3.5), so `astro dev`
+ * started from a test worker answers every page with connect's `Cannot GET`
+ * 404. An SSR build inlines the environment's `BASE_URL` (`/`) as
+ * `import.meta.env.BASE_URL` in server code, so a Worker built under `base:
+ * '/main'` reads its catalogs at `/_i18n/` and answers every page 500. The rest
+ * would build and serve with `NODE_ENV=test`, which `pnpm build` never has.
  */
 export function isTestRunnerEnv(name: string): boolean {
-  return name.startsWith('VITEST') || ['TEST', 'NODE_ENV', 'DEV', 'PROD', 'SSR'].includes(name);
+  return (
+    name.startsWith('VITEST') ||
+    ['TEST', 'NODE_ENV', 'DEV', 'PROD', 'SSR', 'MODE', 'BASE_URL'].includes(name)
+  );
 }
 
 function serverEnv(): NodeJS.ProcessEnv {
