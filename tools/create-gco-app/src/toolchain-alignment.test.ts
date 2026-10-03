@@ -272,6 +272,24 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
     }
   });
 
+  it("starts every node image on its build's install, never a reinstall", () => {
+    // pnpm 11 defaults `verifyDepsBeforeRun` to `install`: a `pnpm run`/`exec` whose
+    // `package.json` is newer than `node_modules` reinstalls, as the image's `node`
+    // user, which cannot write /app. The switch sits in the `node` stage every other
+    // stage builds on, so no CMD and no build-time RUN can reach that path.
+    for (const relPath of NODE_DOCKERFILE_TEMPLATES) {
+      const df = dockerfiles.find((d) => d.relPath === relPath);
+      expect(df, `${relPath} is not among the Dockerfile templates`).toBeDefined();
+      const nodeStage = df!.contents
+        .split(/^(?=FROM\s)/m)
+        .find((stage) => IS_NODE_IMAGE.test(stage));
+      expect(
+        nodeStage,
+        `${relPath}: the stage FROM node: must set pnpm_config_verify_deps_before_run=false`,
+      ).toMatch(/^ENV pnpm_config_verify_deps_before_run=false$/m);
+    }
+  });
+
   it('never uses a bare `corepack enable` (absent from node:25+ images)', () => {
     for (const df of dockerfiles) {
       expect(
