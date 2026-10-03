@@ -212,7 +212,7 @@ jobs:
 
       - uses: actions/setup-node@v6
         with:
-          node-version: 26.5.0
+          node-version: 26.9.0
           # `devkit/rules/reusable-workflows.md` §11 — the ordering is load-bearing; the
           # inverse resolves to caching-on everywhere. This job is hosted, so the cache is
           # always on in practice; the expression stays correct if the route ever moves.

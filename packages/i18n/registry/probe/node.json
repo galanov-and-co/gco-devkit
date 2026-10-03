@@ -1,9 +1,9 @@
 {
   "engine": "node",
-  "build": "node v26.5.0 (ICU 78.3, CLDR 48.0)",
-  "measuredAt": "2026-09-28T02:18:02.437Z",
-  "judgedAgainst": "CLDR 48.0.0 (cldr-json); collator reference node v26.5.0 ICU 78.3",
-  "wallMs": 491,
+  "build": "node v26.9.0 (ICU 78.3, CLDR 48.0)",
+  "measuredAt": "2026-10-03T09:30:29.298Z",
+  "judgedAgainst": "CLDR 48.0.0 (cldr-json); collator reference node v26.9.0 ICU 78.3",
+  "wallMs": 1255,
   "sets": [
     "plural",
     "number",
