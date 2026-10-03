@@ -10,9 +10,10 @@ import { compileTranslation, generateTypes, writeFormatData } from '@galanov-and
 import type { CompiledMessage } from '@galanov-and-co/i18n/build';
 import { PSEUDO_LOCALES, resolveSets } from '@galanov-and-co/i18n/registry';
 
-import { createFile, replaceFile } from '../atomic.js';
+import { replaceFile, writerOf } from '../atomic.js';
 import type { Lock } from '../lock/format.js';
 import { catalogPath, textHash } from '../lock/hash.js';
+import { HoldTimeout, isAlive } from '../lock/hold.js';
 import { updateLock } from '../lock/shared.js';
 import type { Ready } from '../preflight/index.js';
 import { LOCK_FILE, SETS_FILE } from '../product.js';
@@ -194,9 +195,11 @@ export interface SyncResult {
  * scopes the run to the named components and the product-level files: every other component's files are neither
  * written nor pruned, and the lock keeps their recorded hashes (decisions.md PD-114).
  *
- * Scoped runs go concurrently (lefthook's parallel hooks, `pnpm -r`), so every file is written by rename, a catalog
- * sync creates is created only if still absent, and the lock is re-read under its hold and given this run's changes
- * alone (lock/shared.ts): the lock the preflight read may be another run's behind.
+ * Scoped runs go concurrently (lefthook's parallel hooks, `pnpm -r`), so every file is written by rename, pruning
+ * leaves a live writer's temporary alone, and the lock is re-read under its hold and given this run's changes alone
+ * (lock/shared.ts): the lock the preflight read may be another run's behind.
+ *
+ * @throws HoldTimeout when the lock's hold stays taken: the files are written, the lock is not.
  */
 export function sync(product: Product, ready: Ready, options: { readonly components?: readonly string[] } = {}): SyncResult {
   const scope = scoped(product, options.components);
@@ -205,14 +208,17 @@ export function sync(product: Product, ready: Ready, options: { readonly compone
   const removed: string[] = [];
   for (const output of outputs) {
     const file = path.join(product.root, output.file);
-    if (output.kind !== 'created' && existsSync(file) && readFileSync(file, 'utf8') === output.content) continue;
+    if (output.kind === 'created' && existsSync(file)) continue;
     mkdirSync(path.dirname(file), { recursive: true });
-    if (output.kind === 'created' ? createFile(file, output.content) : replaceFile(file, output.content)) written.push(output.file);
+    if (replaceFile(file, output.content)) written.push(output.file);
   }
   const generated = new Set(outputs.map((o) => o.file));
   for (const dir of builtDirectories(scope)) {
     for (const file of listFiles(product.root, dir)) {
       if (generated.has(file)) continue;
+      // Another sync of the same component may be writing here now; a dead writer's temporary is litter.
+      const writer = writerOf(file);
+      if (writer !== undefined && isAlive(writer)) continue;
       rmSync(path.join(product.root, file));
       removed.push(file);
     }
@@ -237,7 +243,16 @@ export function sync(product: Product, ready: Ready, options: { readonly compone
     }
     for (const [file, hash] of committed) lock.files[file] = hash;
   };
-  if (updateLock(path.join(product.root, LOCK_FILE), record).written) written.push(LOCK_FILE);
+  let updated: boolean;
+  try {
+    updated = updateLock(path.join(product.root, LOCK_FILE), record).written;
+  } catch (error) {
+    if (!(error instanceof HoldTimeout)) throw error;
+    throw new HoldTimeout(
+      `${error.message} This sync wrote its outputs (${written.length} changed) but not ${LOCK_FILE}, so the lock does not record them yet: run gco-i18n sync again once the hold is free.`,
+    );
+  }
+  if (updated) written.push(LOCK_FILE);
   return { written, removed };
 }
 

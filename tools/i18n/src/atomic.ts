@@ -5,9 +5,10 @@
  * part, and two writers never share a temporary.
  */
 import { randomUUID } from 'node:crypto';
-import { existsSync, linkSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+/** `.<name>.<pid>.<uuid>.tmp`: the writer's pid in the name, so a pruner can leave a live writer's temporary alone. */
 const temporaryOf = (file: string): string => path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.${randomUUID()}.tmp`);
 
 function discard(temporary: string): void {
@@ -31,18 +32,8 @@ export function replaceFile(file: string, text: string): boolean {
   return true;
 }
 
-/** Creates `file` holding `text` unless it exists, in one step (a hard link), so it never replaces a file written since. */
-export function createFile(file: string, text: string): boolean {
-  if (existsSync(file)) return false;
-  const temporary = temporaryOf(file);
-  try {
-    writeFileSync(temporary, text);
-    linkSync(temporary, file);
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
-    throw error;
-  } finally {
-    discard(temporary);
-  }
+/** The pid of the process writing `file` when it is one of `replaceFile`'s temporaries, else undefined. */
+export function writerOf(file: string): number | undefined {
+  const pid = /^\..+\.(\d+)\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/.exec(path.basename(file))?.[1];
+  return pid === undefined ? undefined : Number(pid);
 }

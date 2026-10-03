@@ -289,8 +289,8 @@ Exit 0: every language written and within the qualification threshold. Exit 1: t
    a note naming the language the identifier read.
 7. Retries once on `max-intelligence` a key still disputed, a passage still mislabelled, or a whole batch with a
    `cannot` verdict, unless `--category` is given.
-8. Writes each batch's catalog and lock entries by rename, so a kill leaves `check`-valid files, and the next run
-   picks up where it stopped.
+8. Writes each batch's lock entries, then its catalog, by rename, so a kill leaves `check`-valid files, and the next
+   run picks up where it stopped.
 
 The summary prints the cells, then per language what was written, disputed, not written, failing language-ID and
 retried, and the verdict. Paste the `disputed` lines into the PR as review comments. A `doubt` line is the
@@ -486,14 +486,27 @@ its own where both changed one. One `translate` runs at a time on a product: a s
 `i18n/.translate.run.held`, since both would spend on the same keys and write the same ledger record.
 
 A command killed while holding leaves the file. A later command on the same host finds that the process named in it
-is gone and removes it. A holder on another host cannot be checked, so after 60 s the command refuses and names the
-file; remove it only when no `gco-i18n` command runs. A killed command can also leave a temporary (`.<name>.tmp`, or
-`.<name>.<pid>.<id>.tmp`) beside a file it was writing. Keep both out of git:
+is gone and removes it. The check is keyed on the hostname and the pid, so it cannot judge a holder whose host was
+renamed since, or one in another PID namespace with the same hostname (containers sharing a hostname and a checkout).
+Those, a holder on another host and an unreadable file are waited on: after 60 s the command refuses and names the
+file; remove it only when no `gco-i18n` command runs. A `sync` refused there has written its outputs but not the
+lock, and says to run it again.
+
+A `translate` killed between its writes is completed by the next run. Each batch writes the lock before the catalog,
+so a lock temporary left behind was never committed, and the next run discards it; a catalog temporary is renamed
+into place only when the lock on disk records its hash, and discarded otherwise.
+
+A killed command can also leave a temporary (`.<name>.tmp`, or `.<name>.<pid>.<id>.tmp`) beside a file it was
+writing; `sync` removes a dead writer's from its built directories and leaves a live one's. The holds and their
+steal guards are all `i18n/.<name>.held`. Keep both out of git:
 
 ```gitignore
 .*.tmp
 i18n/.*.held
 ```
+
+Products scaffolded before these lines need them added to the root `.gitignore`: the create-gco-app template's root
+`gitignore` (gco-devkit#715), gco-iam and nightale.
 
 ## Pre-commit
 

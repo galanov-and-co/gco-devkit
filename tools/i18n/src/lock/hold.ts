@@ -5,12 +5,15 @@
  *
  * The hold is a file beside the lock, `.<name>.held`, created by hard-linking a fully written temporary to its name:
  * `link` fails when the name exists, so exactly one process creates it, and a reader never sees it half written. It
- * names the holder's pid, host and a token, and the holder removes it when done.
+ * names the holder's pid, host and a token, and the holder removes it when done. A waiter writes its temporary once
+ * and links it on each attempt, so polling leaves nothing behind.
  *
  * A holder killed while holding leaves the file. A waiter on the same host whose `kill(pid, 0)` finds no such process
- * removes it, under a second hold (`.<name>.held.steal`) and only when the file still carries the dead holder's token,
- * so two waiters never both remove it and neither removes a live successor's. Another host's holder cannot be probed,
- * and an unreadable file has no holder to probe: those are waited on, and after `timeoutMs` the run refuses, naming the
+ * removes it, under a second hold (`.<name>.steal.held`) and only when the file still carries the dead holder's token,
+ * so two waiters never both remove it and neither removes a live successor's. Recovery is keyed on the hostname and the
+ * pid: a holder whose host was since renamed, or one in another PID namespace that shares the hostname (containers
+ * with a shared hostname and a shared checkout), cannot be judged. Another host's holder cannot be probed, and an
+ * unreadable file names no holder to probe: those are waited on, and after `timeoutMs` the run refuses, naming the
  * file to remove. A hold lasts for one read-change-write of the lock, so a live holder never comes near the timeout.
  *
  * This module is Node-only. It is reached from the CLI's commands and the library's sync, translate and lock import,
@@ -21,7 +24,7 @@ import { linkSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import path from 'node:path';
 
-interface Holder {
+export interface Holder {
   readonly pid: number;
   readonly host: string;
   readonly token: string;
@@ -39,11 +42,17 @@ export interface Hold {
   release(): void;
 }
 
+/** The hold was still held when the wait ran out. */
+export class HoldTimeout extends Error {}
+
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_POLL_MS = 10;
 
 /** The hold file of `file`: `.<name>.held` beside it. */
 export const holdFileOf = (file: string): string => path.join(path.dirname(file), `.${path.basename(file)}.held`);
+
+/** The steal hold of a hold file: `.<name>.steal.held`, so `.*.held` matches it too. */
+export const stealFileOf = (held: string): string => held.replace(/\.held$/, '.steal.held');
 
 const codeOf = (error: unknown): unknown => (error as NodeJS.ErrnoException).code;
 
@@ -51,18 +60,34 @@ function sleep(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-/** Creates `file` holding `holder`, whole; false when it exists. */
-function claim(file: string, holder: Holder): boolean {
-  const staged = `${file}.${holder.pid}.${randomUUID()}.tmp`;
+/** True when `pid` is a live process on this host. EPERM is another user's live process. */
+export function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return codeOf(error) !== 'ESRCH';
+  }
+}
+
+/** True when `holder` is a process on this host that no longer exists. */
+const isDead = (holder: Holder): boolean => holder.host === hostname() && !isAlive(holder.pid);
+
+/** Writes `holder` whole to a temporary beside `held`, to be linked into place; returns its path. */
+export function stageHolder(held: string, holder: Holder): string {
+  const staged = `${held}.${holder.pid}.${randomUUID()}.tmp`;
   writeFileSync(staged, `${JSON.stringify(holder)}\n`);
+  return staged;
+}
+
+/** Links `staged` to `file`; false when `file` exists. */
+function claim(file: string, staged: string): boolean {
   try {
     linkSync(staged, file);
     return true;
   } catch (error) {
     if (codeOf(error) === 'EEXIST') return false;
     throw error;
-  } finally {
-    unlinkSync(staged);
   }
 }
 
@@ -77,17 +102,6 @@ function holderOf(file: string): Holder | undefined {
   }
 }
 
-/** True when `holder` is a process on this host that no longer exists. EPERM is another user's live process. */
-function isDead(holder: Holder): boolean {
-  if (holder.host !== hostname()) return false;
-  try {
-    process.kill(holder.pid, 0);
-    return false;
-  } catch (error) {
-    return codeOf(error) === 'ESRCH';
-  }
-}
-
 function removeQuietly(file: string): void {
   try {
     unlinkSync(file);
@@ -97,18 +111,19 @@ function removeQuietly(file: string): void {
 }
 
 /**
- * Removes `file` when it still carries `dead`'s token, under the steal hold. A steal hold whose holder died (killed
- * inside these few statements) is removed on sight; the next attempt takes it.
+ * Removes the hold file `held` when it still carries `dead`'s token, under the steal hold, which `staged` (the
+ * waiter's own holder record) claims. A steal hold whose holder died (killed inside these few statements) is removed
+ * on sight; the next attempt takes it. Exported for its tests.
  */
-function steal(file: string, dead: Holder, me: Holder): void {
-  const guard = `${file}.steal`;
-  if (!claim(guard, me)) {
+export function steal(held: string, dead: Pick<Holder, 'token'>, staged: string): void {
+  const guard = stealFileOf(held);
+  if (!claim(guard, staged)) {
     const other = holderOf(guard);
     if (other !== undefined && isDead(other)) removeQuietly(guard);
     return;
   }
   try {
-    if (holderOf(file)?.token === dead.token) removeQuietly(file);
+    if (holderOf(held)?.token === dead.token) removeQuietly(held);
   } finally {
     removeQuietly(guard);
   }
@@ -117,32 +132,35 @@ function steal(file: string, dead: Holder, me: Holder): void {
 /**
  * Takes the hold on `file` (a lock file's path), waiting while another live process has it.
  *
- * @throws Error naming the hold file when it is still held after `timeoutMs`.
+ * @throws HoldTimeout naming the hold file when it is still held after `timeoutMs`.
  */
 export function takeHold(file: string, options: HoldOptions = {}): Hold {
   const held = holdFileOf(file);
   const me: Holder = { pid: process.pid, host: hostname(), token: randomUUID() };
   const deadline = Date.now() + (options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-  for (;;) {
-    if (claim(held, me)) {
-      return {
-        release: () => {
-          if (holderOf(held)?.token === me.token) removeQuietly(held);
-        },
-      };
+  const staged = stageHolder(held, me);
+  try {
+    for (;;) {
+      if (claim(held, staged)) {
+        return {
+          release: () => {
+            if (holderOf(held)?.token === me.token) removeQuietly(held);
+          },
+        };
+      }
+      const holder = holderOf(held);
+      if (holder !== undefined && isDead(holder)) {
+        steal(held, holder, staged);
+        continue;
+      }
+      if (Date.now() >= deadline) {
+        const who = holder === undefined ? 'is present but names no holder it can read' : `is held by pid ${holder.pid} on ${holder.host}`;
+        throw new HoldTimeout(`${held} ${who}. If no gco-i18n command runs, remove ${held} and run again.`);
+      }
+      sleep(options.pollMs ?? DEFAULT_POLL_MS);
     }
-    const holder = holderOf(held);
-    if (holder !== undefined && isDead(holder)) {
-      steal(held, holder, me);
-      continue;
-    }
-    if (Date.now() >= deadline) {
-      const who = holder === undefined ? 'an unreadable holder' : `pid ${holder.pid} on ${holder.host}`;
-      throw new Error(
-        `${held}: held by ${who}, another gco-i18n command. If no gco-i18n command runs, remove ${held} and run again.`,
-      );
-    }
-    sleep(options.pollMs ?? DEFAULT_POLL_MS);
+  } finally {
+    removeQuietly(staged);
   }
 }
 

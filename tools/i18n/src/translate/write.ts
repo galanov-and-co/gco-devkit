@@ -2,11 +2,16 @@
  * Writing (design §4.4: "a failed or interrupted run leaves valid files; the next run translates only what is still
  * missing"). Each file is written whole to a temporary file beside it and renamed over it, so a kill leaves the old
  * bytes or the new, never a part. A language's catalog and the lock recording its hash change together: both
- * temporaries are written first, the catalog's before the lock's, then the catalog is renamed, then the lock. The lock
- * alone is written before each call, so the spend of a call that never returns is on disk (budget.ts).
+ * temporaries are written first, then the lock is renamed, then the catalog. The lock alone is written before each
+ * call, so the spend of a call that never returns is on disk (budget.ts).
  *
- * A kill between the two renames would leave a catalog the lock does not record, which the preflight refuses as a
- * hand edit; `recover` runs first in every translate run and finishes or undoes what a killed run left.
+ * The lock goes first because a killed run's lock temporary can never be trusted later: a sync may have written the
+ * lock since, and renaming the temporary over it would roll that back. A catalog temporary can be judged instead: the
+ * lock it was written with is on disk exactly when the lock records the temporary's hash. So `recover`, which runs
+ * first in every translate run, discards every lock temporary, and renames a catalog temporary into place when the
+ * lock records its hash, discarding it otherwise. A kill before the lock's rename loses that write whole; a kill
+ * between the renames leaves a lock ahead of its catalog, which `recover` completes. A lock-only write lost to a kill
+ * held a call's reservation, and the call it reserved for was never made.
  *
  * Every lock write, and `recover`, runs under the lock's hold (lock/hold.ts), so the fixed temporary names are this
  * process's alone while it writes, and a concurrent sync's changes to the lock are folded in first (lock/shared.ts).
@@ -17,7 +22,8 @@ import path from 'node:path';
 import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 
 import { parseLock, serializeLock } from '../lock/format.js';
-import { catalogPath, recordCatalog } from '../lock/hash.js';
+import type { Lock } from '../lock/format.js';
+import { catalogHash, catalogPath, recordCatalog } from '../lock/hash.js';
 import { holding } from '../lock/hold.js';
 import { lockText, reconcile } from '../lock/shared.js';
 import type { Tracked } from '../lock/shared.js';
@@ -96,16 +102,15 @@ export function writeLanguage(root: string, tracked: Tracked, language: WrittenL
   return underHold(root, tracked, (lockFile, text) => {
     const catalogChanged = stage(catalogFile, `${JSON.stringify(catalog, null, 2)}\n`);
     const lockChanged = stage(lockFile, text);
-    if (catalogChanged) commit(catalogFile);
     if (lockChanged) commit(lockFile);
+    if (catalogChanged) commit(catalogFile);
     return [...(catalogChanged ? [file] : []), ...(lockChanged ? [LOCK_FILE] : [])];
   });
 }
 
 /**
- * Finishes or undoes a killed run's write. A catalog temporary still present means no rename happened: every
- * temporary is removed. Otherwise a lock temporary that parses is the lock of a catalog already renamed (or of a
- * lock-only write) and is renamed into place; one that does not parse was cut short and is removed. Returns the
+ * Finishes or undoes a killed run's write: a lock temporary is removed; a catalog temporary is renamed into place when
+ * the lock records its hash (the lock was renamed, the catalog not), and removed otherwise. Returns the
  * product-relative paths it renamed or removed.
  */
 export function recover(root: string): string[] {
@@ -115,29 +120,46 @@ export function recover(root: string): string[] {
   return holding(lockFile, () => recoverHeld(root, lockFile));
 }
 
+/** True when `text` is a catalog whose hash the lock records for `tag`. */
+function catalogMatches(lock: Lock | undefined, tag: string, text: string): boolean {
+  if (lock === undefined) return false;
+  let catalog: unknown;
+  try {
+    catalog = JSON.parse(text);
+  } catch {
+    return false;
+  }
+  if (typeof catalog !== 'object' || catalog === null || Array.isArray(catalog)) return false;
+  return lock.files[catalogPath(tag)] === catalogHash(catalog as TranslationCatalog, lock.entries[tag]);
+}
+
 function recoverHeld(root: string, lockFile: string): string[] {
   const dir = path.join(root, 'i18n');
-  const lockTemporary = temporaryOf(lockFile);
-  const catalogs = readdirSync(dir).filter((name) => /^\..+\.json\.tmp$/.test(name));
   const touched: string[] = [];
-  const remove = (file: string): void => {
-    unlinkSync(file);
-    touched.push(path.relative(root, file));
-  };
-  for (const name of catalogs) remove(path.join(dir, name));
-  if (!existsSync(lockTemporary)) return touched;
-  let complete = catalogs.length === 0;
-  if (complete) {
-    try {
-      parseLock(readFileSync(lockTemporary, 'utf8'), LOCK_FILE);
-    } catch {
-      complete = false;
-    }
+  const lockTemporary = temporaryOf(lockFile);
+  if (existsSync(lockTemporary)) {
+    unlinkSync(lockTemporary);
+    touched.push(path.relative(root, lockTemporary));
   }
-  if (!complete) remove(lockTemporary);
-  else {
-    renameSync(lockTemporary, lockFile);
-    touched.push(LOCK_FILE);
+  const catalogs = readdirSync(dir).filter((name) => /^\..+\.json\.tmp$/.test(name));
+  if (catalogs.length === 0) return touched;
+  let lock: Lock | undefined;
+  try {
+    lock = existsSync(lockFile) ? parseLock(readFileSync(lockFile, 'utf8'), LOCK_FILE) : undefined;
+  } catch {
+    lock = undefined;
+  }
+  for (const name of catalogs) {
+    const temporary = path.join(dir, name);
+    const file = path.join(dir, name.slice(1, -'.tmp'.length));
+    const tag = path.basename(file, '.json');
+    if (catalogMatches(lock, tag, readFileSync(temporary, 'utf8'))) {
+      renameSync(temporary, file);
+      touched.push(path.relative(root, file));
+    } else {
+      unlinkSync(temporary);
+      touched.push(path.relative(root, temporary));
+    }
   }
   return touched;
 }

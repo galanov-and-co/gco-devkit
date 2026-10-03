@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -74,30 +74,52 @@ describe('translate: atomic write and resume', () => {
       expect(runPreflight(root, 'translate')).toEqual([]);
     });
 
-    it('the catalog renamed, the lock not: the lock is renamed into place and the preflight accepts the catalog', async () => {
+    it('the lock renamed, the catalog not: the catalog the lock records is renamed into place', async () => {
       const { root, lock, catalog } = await staged();
-      writeFileSync(path.join(root, 'i18n/fr.json'), catalog);
-      writeFileSync(path.join(root, 'i18n/.translate.lock.tmp'), lock);
+      writeFileSync(path.join(root, LOCK_FILE), lock);
+      writeFileSync(path.join(root, 'i18n/.fr.json.tmp'), catalog);
       expect(runPreflight(root, 'translate').map((p) => p.file)).toContain('i18n/fr.json');
-      expect(recover(root)).toEqual([LOCK_FILE]);
+      expect(recover(root)).toEqual(['i18n/fr.json']);
+      expect(read(root, 'i18n/fr.json')).toBe(catalog);
       expect(read(root, LOCK_FILE)).toBe(lock);
+      expect(temporaries(root)).toEqual([]);
       expect(runPreflight(root, 'translate')).toEqual([]);
     });
 
-    it('a lock temporary cut short is removed', async () => {
-      const { root, lock } = await staged();
-      writeFileSync(path.join(root, 'i18n/.translate.lock.tmp'), lock.slice(0, lock.length / 2));
-      expect(recover(root)).toEqual(['i18n/.translate.lock.tmp']);
-      expect(existsSync(path.join(root, 'i18n/.translate.lock.tmp'))).toBe(false);
+    it('a catalog temporary the lock does not record, or one cut short, is removed', async () => {
+      const { root, catalog } = await staged();
+      const before = read(root, 'i18n/fr.json');
+      writeFileSync(path.join(root, 'i18n/.fr.json.tmp'), catalog);
+      writeFileSync(path.join(root, 'i18n/.ru.json.tmp'), catalog.slice(0, catalog.length / 2));
+      expect(recover(root).sort()).toEqual(['i18n/.fr.json.tmp', 'i18n/.ru.json.tmp']);
+      expect(read(root, 'i18n/fr.json')).toBe(before);
+      expect(temporaries(root)).toEqual([]);
+    });
+
+    it('a lock temporary is removed, never renamed over a lock a sync wrote since (gco-devkit#719 review)', async () => {
+      const { root } = await staged();
+      // A lock-only write (the ledger before a call), staged, then the run killed before the rename.
+      const killed = readLock(path.join(root, LOCK_FILE));
+      killed.ledger['owner-go'] = { calls: 1, outputTokens: 100, log: [] } as never;
+      writeFileSync(path.join(root, 'i18n/.translate.lock.tmp'), serializeLock(killed));
+      // A sync, meanwhile, after a new key: it records new hashes for the sync outputs.
+      const en = readJson<Record<string, unknown>>(root, 'i18n/en.json');
+      writeFileSync(path.join(root, 'i18n/en.json'), `${JSON.stringify({ ...en, 'home.added': { message: 'Added', context: 'A key added.' } }, null, 2)}\n`);
+      runSync(root);
+      const synced = read(root, LOCK_FILE);
+      const touched = recover(root);
+      expect(read(root, LOCK_FILE)).toBe(synced);
+      expect(touched).toEqual(['i18n/.translate.lock.tmp']);
+      expect(temporaries(root)).toEqual([]);
     });
 
     it('a translate run recovers first', async () => {
       const { root, lock, catalog } = await staged();
-      writeFileSync(path.join(root, 'i18n/fr.json'), catalog);
-      writeFileSync(path.join(root, 'i18n/.translate.lock.tmp'), lock);
+      writeFileSync(path.join(root, LOCK_FILE), lock);
+      writeFileSync(path.join(root, 'i18n/.fr.json.tmp'), catalog);
       const result = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS });
       expect(result.problems).toEqual([]);
-      expect(result.recovered).toEqual([LOCK_FILE]);
+      expect(result.recovered).toEqual(['i18n/fr.json']);
     });
   });
 });
