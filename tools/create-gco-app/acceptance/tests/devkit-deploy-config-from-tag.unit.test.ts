@@ -196,6 +196,82 @@ describe('route-change reaches deploy-workers (D2)', () => {
   });
 });
 
+describe('the route guard runs before any D1 migration (D2)', () => {
+  // A refused deploy must change nothing, the database included. Strict on purpose: the check
+  // has to be an earlier, unconditional step of the same job, so no `needs`/`if` reasoning can
+  // let a migration run after a refusal.
+  const APPLY = '/.github/actions/apply-d1-migrations@';
+  const GUARD = '/.github/actions/check-routes@';
+
+  function unguardedApplies(wf: Workflow): string[] {
+    const offending: string[] = [];
+    for (const [jobId, job] of Object.entries(wf.jobs)) {
+      const steps = (job.steps ?? []) as (Step & { if?: unknown })[];
+      steps.forEach((step, i) => {
+        if (!step.uses?.includes(APPLY)) return;
+        const guarded = steps
+          .slice(0, i)
+          .some((s) => s.uses?.includes(GUARD) === true && s.if === undefined);
+        if (!guarded) offending.push(`${jobId} step ${i}`);
+      });
+    }
+    return offending;
+  }
+
+  function workflowFiles(): string[] {
+    const dir = path.join(DEVKIT_ROOT, '.github/workflows');
+    return readdirSync(dir)
+      .filter((f) => /\.ya?ml$/.test(f))
+      .map((f) => `.github/workflows/${f}`);
+  }
+
+  it('every apply-d1-migrations step in .github/workflows follows an unconditional check-routes step', () => {
+    let applies = 0;
+    const offending: string[] = [];
+    for (const rel of workflowFiles()) {
+      const wf = workflow(rel);
+      for (const job of Object.values(wf.jobs ?? {})) {
+        applies += (job.steps ?? []).filter((s) => s.uses?.includes(APPLY)).length;
+      }
+      if (wf.jobs !== undefined) offending.push(...unguardedApplies(wf).map((o) => `${rel}: ${o}`));
+    }
+    expect(applies, 'the scan found no D1 migration step at all').toBeGreaterThan(0);
+    expect(offending).toEqual([]);
+  });
+
+  it('the workers deploy guards with the dispatch inputs', () => {
+    const job = workflow(WORKERS).jobs['migrate-d1'];
+    const guard = job?.steps?.find((s) => s.uses?.includes(GUARD));
+    expect(guard?.with).toMatchObject({
+      'service-path': '${{ inputs.service-path }}',
+      environment: '${{ inputs.environment }}',
+      'route-change': '${{ inputs.route-change }}',
+    });
+  });
+
+  it('check-routes runs the guard in pre mode, unconditionally', () => {
+    const action = parseYaml(
+      readFileSync(path.join(DEVKIT_ROOT, '.github/actions/check-routes/action.yml'), 'utf-8'),
+    ) as { runs: { steps: (Step & { if?: unknown })[] } };
+    const last = action.runs.steps.at(-1);
+    expect(last?.run).toBe('node "$GITHUB_ACTION_PATH/../deploy-workers/route-guard.mjs" pre');
+    expect(action.runs.steps.filter((s) => s.if !== undefined)).toEqual([]);
+  });
+
+  it.each([
+    ['no guard', [{ uses: `x${APPLY}v1` }], 'm step 0'],
+    ['the guard after the apply', [{ uses: `x${APPLY}v1` }, { uses: `x${GUARD}v1` }], 'm step 0'],
+    ['a conditional guard', [{ uses: `x${GUARD}v1`, if: 'false' }, { uses: `x${APPLY}v1` }], 'm step 1'],
+  ])('the detector flags %s', (_label, steps, expected) => {
+    expect(unguardedApplies({ jobs: { m: { steps } } })).toEqual([expected]);
+  });
+
+  it('the detector accepts a guard ahead of the apply', () => {
+    const steps = [{ uses: `x${GUARD}v1` }, { uses: `x${APPLY}v1` }];
+    expect(unguardedApplies({ jobs: { m: { steps } } })).toEqual([]);
+  });
+});
+
 describe('no proof-run pin reaches main (D11)', () => {
   function files(dir: string): string[] {
     const out: string[] = [];

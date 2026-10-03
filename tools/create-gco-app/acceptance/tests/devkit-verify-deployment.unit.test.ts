@@ -43,6 +43,7 @@ interface VerifyModule {
   runChecks: (options: Options, deps?: Record<string, unknown>) => Promise<Row[]>;
   hasNoindex: (headers: Headers, body: string) => boolean;
   spawnDetached: (command: string, args: string[]) => ChildProcess;
+  FETCH_TIMEOUT_MS: number;
 }
 const verify = (await import(pathToFileURL(SCRIPT).href)) as VerifyModule;
 
@@ -271,10 +272,11 @@ describe('version probe', () => {
     expect(row.detail).toMatch(/no tail event from version v1 carried the marker within 1\.2 s/);
   });
 
-  it('a tail that exits names the Workers Tail Read permission', async () => {
+  it('a tail that exits names the failing command and its output, without asserting the cause', async () => {
     const row = await check('Version probe', { versionId: 'v1', hasMain: true }, { spawnTail: stubTail('auth-fail', 0) });
     expect(row.result).toBe('fail');
-    expect(row.detail).toMatch(/wrangler tail exited 1[\s\S]*code: 10000[\s\S]*Account › Workers Tail › Read/);
+    expect(row.detail).toMatch(/wrangler tail exited 1[\s\S]*code: 10000[\s\S]*`wrangler tail --env production --version-id v1`/);
+    expect(row.detail).not.toMatch(/lacks|Workers Tail › Read/);
   });
 
   // npx leaves wrangler as a grandchild sharing the output pipe. The proof run hung for the
@@ -300,6 +302,35 @@ describe('version probe', () => {
     expect(alive(pid), `grandchild ${pid} survived`).toBe(false);
   });
 
+  it('bounds every request with a 15 s abort signal', async () => {
+    const signals: unknown[] = [];
+    const recording = (url: string, init?: RequestInit) => {
+      signals.push(init?.signal);
+      return wwwFetch(url, init);
+    };
+    await check(
+      'Version probe',
+      { versionId: 'v1', hasMain: true, expectWwwRedirect: true, marker: 'run-signal-1' },
+      { fetch: recording, spawnTail: stubTail('events', 0) },
+    );
+    expect(signals.length).toBeGreaterThanOrEqual(3);
+    expect(signals.every((s) => s instanceof AbortSignal)).toBe(true);
+    expect(verify.FETCH_TIMEOUT_MS).toBe(15_000);
+  });
+
+  it('every fetch in the deploy scripts carries AbortSignal.timeout', () => {
+    for (const rel of [
+      '.github/actions/verify-deployment/verify.mjs',
+      '.github/actions/deploy-workers/route-guard.mjs',
+      '.github/actions/deploy-workers/read-back.mjs',
+    ]) {
+      const text = readFileSync(path.join(DEVKIT_ROOT, rel), 'utf-8');
+      const calls = text.match(/\bfetch\((?:url|from)\b/g) ?? [];
+      const bounded = text.match(/signal: AbortSignal\.timeout\(FETCH_TIMEOUT_MS\)/g) ?? [];
+      expect(bounded.length, rel).toBe(calls.length);
+    }
+  });
+
   it('requests the probe path with the marker header', async () => {
     await check(
       'Version probe',
@@ -317,23 +348,44 @@ describe('project hook', () => {
     expect((await check('Project hook', {})).detail).toBe('no scripts/verify-deploy.sh');
   });
 
-  it('runs with the site URL and DEPLOY_ENVIRONMENT, and without the Cloudflare token', async () => {
+  it('runs with the site URL and an allowlisted environment: no TOKEN or SECRET variable reaches it', async () => {
     const record = path.join(work, 'hook-env.txt');
     const dir = service('hook-ok', `#!/usr/bin/env bash\n{ echo "ARG=$1"; env; } > '${record}'\n`);
-    const saved = process.env['CLOUDFLARE_API_TOKEN'];
-    process.env['CLOUDFLARE_API_TOKEN'] = 'must-not-leak';
+    const planted: Record<string, string> = {
+      CLOUDFLARE_API_TOKEN: 'must-not-leak-1',
+      GH_PACKAGES_TOKEN: 'must-not-leak-2',
+      GITHUB_TOKEN: 'must-not-leak-3',
+      SOME_SECRET: 'must-not-leak-4',
+      GITHUB_APP_SECRET: 'must-not-leak-5',
+      UNRELATED_SETTING: 'must-not-leak-6',
+      GITHUB_RUN_ID: '4242',
+    };
+    const saved = Object.fromEntries(Object.keys(planted).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, planted);
     try {
       const row = await check('Project hook', { servicePath: dir, environment: 'staging' });
       expect(row.result).toBe('pass');
     } finally {
-      if (saved === undefined) delete process.env['CLOUDFLARE_API_TOKEN'];
-      else process.env['CLOUDFLARE_API_TOKEN'] = saved;
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
     }
     const text = readFileSync(record, 'utf-8');
     expect(text).toContain(`ARG=${origin}\n`);
     expect(text).toContain('DEPLOY_ENVIRONMENT=staging\n');
-    expect(text).not.toContain('CLOUDFLARE_API_TOKEN');
+    expect(text).toContain('GITHUB_RUN_ID=4242\n');
     expect(text).not.toContain('must-not-leak');
+    const names = text
+      .split('\n')
+      .slice(1)
+      .map((l) => /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(l)?.[1])
+      .filter((n): n is string => n !== undefined);
+    expect(names.filter((n) => /TOKEN|SECRET/i.test(n))).toEqual([]);
+    // What bash adds itself, beside the allowlist.
+    const BASH_OWN = new Set(['PWD', 'OLDPWD', 'SHLVL', '_']);
+    const allowed = (n: string) => ['PATH', 'HOME', 'DEPLOY_ENVIRONMENT'].includes(n) || n.startsWith('GITHUB_') || BASH_OWN.has(n);
+    expect(names.filter((n) => !allowed(n))).toEqual([]);
   });
 
   it('a failing hook fails the row', async () => {

@@ -181,6 +181,9 @@ jobs:
     runs-on: ubuntu-latest
     # An environment declaration with no protection rules (reusable production deploy plan, D9).
     environment: ${{ inputs.environment }}
+    # §13, derived (the route check has no run history). Measured: the longest job is 65 s (n=4 gco-iam runs,
+    #   2026-08-13 to 2026-08-28). Analytic bound for the route check, in minutes: wrangler reader install 2,
+    #   route guard 1. Worst case about 4 min; doubled and rounded up to 5: 10.
     timeout-minutes: 10
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
@@ -209,6 +212,16 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ needs.validate.outputs.tag }}
+
+      # Before the migration: a deploy the route guard refuses must change nothing, the database
+      # included. `deploy-workers` checks again before it uploads.
+      - name: Check routes before the migration
+        uses: galanov-and-co/gco-devkit/.github/actions/check-routes@v1
+        with:
+          service-path: ${{ inputs.service-path }}
+          environment: ${{ inputs.environment }}
+          route-change: ${{ inputs.route-change }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Apply D1 migrations
         uses: galanov-and-co/gco-devkit/.github/actions/apply-d1-migrations@v1
@@ -285,11 +298,12 @@ jobs:
     runs-on: ubuntu-latest
     # An environment declaration with no protection rules (reusable production deploy plan, D9).
     environment: ${{ inputs.environment }}
-    # §13, derived (the guard and read-back steps have no run history). Measured: the longest deploy job is
-    #   46 s (n=11 successful Cloudflare deploy jobs in nightale and gco-iam, 2026-08-28 to 2026-10-03).
-    #   Analytic bound for the new steps, in minutes: wrangler reader install 2, route guard twice 1, read-back
-    #   with its retries 1. Worst case about 5 min; doubled: 10.
-    timeout-minutes: 10
+    # §13, derived (the guard and read-back steps have no run history here). Measured: the longest deploy job is
+    #   46 s (n=11 successful Cloudflare deploy jobs in nightale and gco-iam, 2026-08-28 to 2026-10-03). Analytic
+    #   bound for the new steps, in minutes: wrangler reader install 2, route guard twice 1 (15 s per request),
+    #   read-back with its retries 2 (a status read is cut at 60 s and not retried). Worst case about 6 min; doubled
+    #   and rounded up to 5: 15.
+    timeout-minutes: 15
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under

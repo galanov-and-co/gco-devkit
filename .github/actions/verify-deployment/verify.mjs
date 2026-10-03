@@ -31,8 +31,31 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const HOOK = 'scripts/verify-deploy.sh';
 export const MARKER_HEADER = 'x-deploy-check';
 
-const TAIL_AUTH_HINT =
-  'If this is an authentication error, the CLOUDFLARE_API_TOKEN lacks Account › Workers Tail › Read.';
+/** Every request this script makes is bounded: a hung connection fails its check instead of the job. */
+export const FETCH_TIMEOUT_MS = 15_000;
+
+function tailFailureHint(o) {
+  return (
+    `Failing command: \`wrangler tail --env ${o.environment} --version-id ${o.versionId}\`. ` +
+    'A Cloudflare authentication error (code 10000) in its output means the API refused the token for it.'
+  );
+}
+
+/**
+ * The project hook's whole environment: PATH, HOME, the GITHUB_* run context and
+ * DEPLOY_ENVIRONMENT. An allowlist, so no deploy credential reaches a project script: a
+ * GITHUB_* name carrying TOKEN or SECRET is dropped too.
+ */
+export function hookEnv(source, environment) {
+  const env = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (value === undefined) continue;
+    const allowed = key === 'PATH' || key === 'HOME' || key.startsWith('GITHUB_');
+    if (allowed && !/TOKEN|SECRET/i.test(key)) env[key] = value;
+  }
+  env.DEPLOY_ENVIRONMENT = environment;
+  return env;
+}
 
 /** Spawns a command in its own process group, so `stopTree` can reach its descendants. */
 export function spawnDetached(command, args, options = {}) {
@@ -78,7 +101,7 @@ async function checkStatus(o, d) {
   let last = 'no response';
   for (;;) {
     try {
-      const response = await d.fetch(url, { redirect: 'follow' });
+      const response = await d.fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
       const body = await response.text();
       if (response.status === 200) {
         return { row: { result: 'pass', detail: `${url} answered 200` }, response, body };
@@ -113,7 +136,7 @@ async function checkWww(o, d) {
   const from = `https://www.${host}/verify-path?q=1`;
   const want = `https://${host}/verify-path?q=1`;
   try {
-    const response = await d.fetch(from, { redirect: 'manual' });
+    const response = await d.fetch(from, { redirect: 'manual', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     const location = response.headers.get('location');
     if ((response.status === 301 || response.status === 308) && location === want) {
       return { result: 'pass', detail: `${from} -> ${response.status} ${want}` };
@@ -160,7 +183,7 @@ async function checkVersion(o, d) {
       }
       if (exited !== undefined) {
         const tail = stderr.trim().split('\n').slice(-3).join(' / ') || '(no output)';
-        return { result: 'fail', detail: `wrangler tail exited ${exited} before the marker arrived: ${tail}. ${TAIL_AUTH_HINT}` };
+        return { result: 'fail', detail: `wrangler tail exited ${exited} before the marker arrived: ${tail}. ${tailFailureHint(o)}` };
       }
       if (d.now() >= deadline) {
         return {
@@ -171,7 +194,11 @@ async function checkVersion(o, d) {
       if (d.now() >= nextSend) {
         sent += 1;
         nextSend = d.now() + d.probeIntervalMs;
-        d.fetch(url, { headers: { [MARKER_HEADER]: o.marker }, redirect: 'manual' })
+        d.fetch(url, {
+          headers: { [MARKER_HEADER]: o.marker },
+          redirect: 'manual',
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        })
           .then((r) => r.arrayBuffer())
           .catch(() => {});
       }
@@ -185,9 +212,7 @@ async function checkVersion(o, d) {
 function checkHook(o, d) {
   const hook = path.join(o.servicePath, HOOK);
   if (!existsSync(hook)) return { result: 'skip', detail: `no ${HOOK}` };
-  const env = { ...process.env, DEPLOY_ENVIRONMENT: o.environment };
-  delete env.CLOUDFLARE_API_TOKEN;
-  const result = d.runHook(hook, [o.siteUrl], { cwd: o.servicePath, env });
+  const result = d.runHook(hook, [o.siteUrl], { cwd: o.servicePath, env: hookEnv(process.env, o.environment) });
   return result.status === 0
     ? { result: 'pass', detail: `${HOOK} exited 0` }
     : { result: 'fail', detail: `${HOOK} exited ${result.status ?? result.signal}` };

@@ -23,6 +23,33 @@ export class ReadBackError extends Error {
   }
 }
 
+/** A status read that did not finish in STATUS_TIMEOUT_MS. Not retried: a retry is for a status that trails the deploy. */
+export class StatusHungError extends ReadBackError {
+  constructor(message) {
+    super(message);
+    this.name = 'StatusHungError';
+  }
+}
+
+/** The hard bound on one `wrangler deployments status` call. */
+export const STATUS_TIMEOUT_MS = 60_000;
+
+/** Runs one status read and returns its stdout, bounded by `timeoutMs`. */
+export function runStatusCommand(command, args, timeoutMs = STATUS_TIMEOUT_MS) {
+  const result = spawnSync(command, args, {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+    timeout: timeoutMs,
+  });
+  if (result.error?.code === 'ETIMEDOUT') {
+    throw new StatusHungError(`\`wrangler deployments status\` did not finish within ${timeoutMs / 1000} s.`);
+  }
+  if (result.status !== 0) {
+    throw new ReadBackError(`\`wrangler deployments status\` exited ${result.status ?? result.signal}.`);
+  }
+  return result.stdout;
+}
+
 /** The last `type: "deploy"` entry of wrangler's ND-JSON output file. */
 export function parseDeployEntry(text) {
   let entry;
@@ -80,7 +107,7 @@ export async function readBack({ versionId, runStatus, attempts = 4, delayMs = 5
       checkStatus(parseStatusOutput(runStatus()), versionId);
       return;
     } catch (error) {
-      if (!(error instanceof ReadBackError)) throw error;
+      if (!(error instanceof ReadBackError) || error instanceof StatusHungError) throw error;
       last = error;
       if (attempt < attempts) await sleep(delayMs);
     }
@@ -103,16 +130,8 @@ async function main() {
   console.log(`Uploaded version: ${versionId}`);
   console.log(`Targets: ${targets.join(', ') || '(none)'}`);
 
-  const runStatus = () => {
-    const result = spawnSync('npx', ['--yes', spec, 'deployments', 'status', '--env', environment, '--json'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'inherit'],
-    });
-    if (result.status !== 0) {
-      throw new ReadBackError(`\`wrangler deployments status\` exited ${result.status ?? result.signal}.`);
-    }
-    return result.stdout;
-  };
+  const runStatus = () =>
+    runStatusCommand('npx', ['--yes', spec, 'deployments', 'status', '--env', environment, '--json']);
   await readBack({ versionId, runStatus });
   console.log(`The active deployment routes ${versionId} at 100%.`);
   writeOutput('version-id', versionId);

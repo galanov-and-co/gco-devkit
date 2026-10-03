@@ -37,6 +37,9 @@ export class GuardError extends Error {
 
 export const DEFAULT_API_BASE = 'https://api.cloudflare.com/client/v4';
 
+/** A hung Cloudflare API call fails the guard instead of holding the job to its timeout. */
+export const FETCH_TIMEOUT_MS = 15_000;
+
 const ROUTE_CHANGE_HELP =
   'Re-dispatch with `route-change: true`, using a CLOUDFLARE_API_TOKEN that has ' +
   'Zone › Workers Routes › Edit on the zone (the shared org token has it).';
@@ -121,6 +124,7 @@ export function diffRoutes(declared, live, script) {
 async function cloudflareGet(url, { fetch, token }) {
   const response = await fetch(url, {
     headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   let body;
   try {

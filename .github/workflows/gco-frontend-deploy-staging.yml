@@ -116,11 +116,15 @@ jobs:
     runs-on: ubuntu-latest
     # An environment declaration with no protection rules (reusable production deploy plan, D9).
     environment: staging
-    # §13, derived (the guard, read-back and verify steps have no run history). Measured: the longest deploy
-    #   job is 46 s (n=11 successful Cloudflare deploy jobs in nightale and gco-iam, 2026-08-28 to 2026-10-03).
-    #   Analytic bound for the new steps, in minutes: wrangler reader install 2, route guard twice 1, read-back
-    #   with its retries 1, site status retry 1, tail probe 2, project hook 3 (verify.mjs kills it at 3).
-    #   Worst case about 11 min; doubled and rounded up to 5: 25.
+    # §13, derived. Measured with the guard, read-back and verify steps: one run, 56 s (nightale staging, run
+    #   37111240386, 2026-10-03). Excluded: the 1516 s timeout kill before it (run 37109602142, job 111164819230), a
+    #   fixed defect: the `wrangler tail` grandchild kept the step's pipe open after its parent was killed.
+    #   verify.mjs now kills the whole process group, and devkit-verify-deployment.unit.test.ts ("stops the whole
+    #   tail process tree, grandchildren included") guards it. Departs from 2 x measured (5): one success exercises
+    #   no retry or wait. Analytic bound of the bounded waits, in minutes: wrangler reader install 2, route guard
+    #   twice 1 (15 s per request), read-back with its retries 2 (a status read is cut at 60 s and not retried),
+    #   site status retry 1, tail probe 2, project hook 3 (verify.mjs kills it at 3). Worst case about 12 min;
+    #   doubled and rounded up to 5: 25.
     timeout-minutes: 25
     defaults:
       run:

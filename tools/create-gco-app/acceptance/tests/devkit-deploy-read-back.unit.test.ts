@@ -25,6 +25,9 @@ interface ReadBackModule {
   checkStatus: (status: unknown, versionId: string) => void;
   parseStatusOutput: (stdout: string) => unknown;
   readBack: (options: { versionId: string; runStatus: () => string; attempts?: number; delayMs?: number }) => Promise<void>;
+  runStatusCommand: (command: string, args: string[], timeoutMs?: number) => string;
+  StatusHungError: new (message: string) => Error;
+  STATUS_TIMEOUT_MS: number;
 }
 const m = (await import(pathToFileURL(SCRIPT).href)) as ReadBackModule;
 
@@ -104,6 +107,41 @@ describe('readBack', () => {
       }),
     ).rejects.toThrow(/not .* at 100%/);
     expect(calls).toBe(3);
+  });
+
+  it('does not retry a status read that hung', async () => {
+    let calls = 0;
+    await expect(
+      m.readBack({
+        versionId: V,
+        runStatus: () => {
+          calls += 1;
+          throw new m.StatusHungError('hung');
+        },
+        delayMs: 1,
+      }),
+    ).rejects.toThrow('hung');
+    expect(calls).toBe(1);
+  });
+});
+
+describe('runStatusCommand', () => {
+  it('is bounded at 60 s', () => {
+    expect(m.STATUS_TIMEOUT_MS).toBe(60_000);
+  });
+
+  // The grandchild holds stdout open, as wrangler under npx does: the bound must still hold.
+  it('fails a command that outlives its bound, grandchildren included', () => {
+    const started = Date.now();
+    expect(() => m.runStatusCommand('bash', ['-c', 'sleep 3 & sleep 3'], 300)).toThrow(
+      /did not finish within 0.3 s/,
+    );
+    expect(Date.now() - started).toBeLessThan(2_500);
+  });
+
+  it('returns stdout of a command that exits 0, and names the exit code otherwise', () => {
+    expect(m.runStatusCommand('bash', ['-c', 'echo ok'])).toBe('ok\n');
+    expect(() => m.runStatusCommand('bash', ['-c', 'exit 3'])).toThrow(/exited 3/);
   });
 });
 
