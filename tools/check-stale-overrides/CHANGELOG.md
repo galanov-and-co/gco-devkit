@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.0.1](https://github.com/galanov-and-co/gco-devkit/compare/check-stale-overrides-v3.0.0...check-stale-overrides-v3.0.1) (2026-10-03)
+
+
+### Bug Fixes
+
+* **check-stale-overrides:** grade version-keyed overrides soundly and never remove an undecidable one ([#484](https://github.com/galanov-and-co/gco-devkit/issues/484)) ([89d4b11](https://github.com/galanov-and-co/gco-devkit/commit/89d4b119fb2673739ec9dd4b2e87a28cc29bb707)), closes [#342](https://github.com/galanov-and-co/gco-devkit/issues/342)
+* **check-stale-overrides:** withhold removable verdicts from a cap or hold-down override ([#515](https://github.com/galanov-and-co/gco-devkit/issues/515)) ([72e3295](https://github.com/galanov-and-co/gco-devkit/commit/72e32957d8850f172e6c154731db6187cd2bc31f))
+
 ## [3.0.0](https://github.com/galanov-and-co/gco-devkit/compare/check-stale-overrides-v2.0.1...check-stale-overrides-v3.0.0) (2026-08-22)
 
 
