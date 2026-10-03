@@ -4,8 +4,8 @@
  * nothing there, the hold included (decisions.md PD-119). And the upgrade from 2.4.1, which held inside `i18n/`.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync, watch, writeFileSync } from 'node:fs';
-import { hostname, tmpdir } from 'node:os';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync, watch, writeFileSync } from 'node:fs';
+import { hostname } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -76,7 +76,8 @@ const untouched = { events: [] as string[] };
 
 describe('the hold location', () => {
   it("is the lock's directory's parent: the product root for i18n/translate.lock", () => {
-    const root = path.join(tmpdir(), 'product');
+    // The lock's directory is resolved through symlinks (the system temp dir is one on macOS).
+    const root = realpathSync(copyFixture('web-only'));
     expect(holdFileOf(path.join(root, LOCK_FILE))).toBe(path.join(root, '.i18n.translate.lock.held'));
     expect(holdFileOf(path.join(root, RUN_FILE))).toBe(path.join(root, '.i18n.translate.run.held'));
     expect(stealFileOf(holdFileOf(path.join(root, LOCK_FILE)))).toBe(path.join(root, '.i18n.translate.lock.steal.held'));
