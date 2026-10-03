@@ -36,12 +36,6 @@ COPY packages/ ./packages/
 # Copy frontend manifest
 COPY <%= it.componentPath %>/package.json ./<%= it.componentPath %>/package.json
 
-# The product's languages and messages: `dev` and `build` run `gco-i18n sync`, which reads
-# them to write the routing, the compiled catalogs and the format data into the component.
-# Dev and build inherit them from this stage.
-COPY .gco.spec.json ./
-COPY i18n/ ./i18n/
-
 # Install all workspace dependencies
 # The lockfile pins every @galanov-and-co/* tarball to npm.pkg.github.com, and a
 # `docker build` sees NEITHER the runner's ~/.npmrc NOR any Actions secret — so this
@@ -51,6 +45,13 @@ COPY i18n/ ./i18n/
 # $HOME/.npmrc (the same file setup-node-pnpm writes on a CI runner).
 RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
     pnpm install --frozen-lockfile --filter ./<%= it.componentPath %>...
+
+# The product's languages and messages: `dev` and `build` run `gco-i18n sync`, which reads
+# them to write the routing, the compiled catalogs and the format data into the component.
+# Dev and build inherit them from this stage. They come after the install, which reads
+# neither, so a message edit rebuilds from here and keeps the install layer.
+COPY .gco.spec.json ./
+COPY i18n/ ./i18n/
 
 # --- Dev stage: run Astro dev server with HMR ---
 FROM base AS dev

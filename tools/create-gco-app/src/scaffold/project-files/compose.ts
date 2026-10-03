@@ -119,6 +119,15 @@ function postgresDevUrl(dbName: string): string {
   return `postgres://app:dev_password@${postgresServiceKeyFor(dbName)}:5432/${postgresDevDbName(dbName)}?sslmode=disable`;
 }
 
+/**
+ * The watch rules for the product's i18n inputs. A frontend or Worker image runs `gco-i18n sync` at build, so the
+ * container reads `i18n/` and `.gco.spec.json` from its image, never the host: a change to either rebuilds it.
+ */
+const I18N_REBUILD_WATCH = [
+  { action: 'rebuild', path: './i18n' },
+  { action: 'rebuild', path: './.gco.spec.json' },
+] as const;
+
 function buildFrontendService(component: Component): Record<string, unknown> {
   const routerKey = serviceKeyFor(component);
   return {
@@ -145,6 +154,7 @@ function buildFrontendService(component: Component): Record<string, unknown> {
           action: 'rebuild',
           path: `./${component.path}/package.json`,
         },
+        ...I18N_REBUILD_WATCH,
       ],
     },
   };
@@ -198,6 +208,7 @@ function buildWorkerService(
           action: 'rebuild',
           path: `./${component.path}/package.json`,
         },
+        ...I18N_REBUILD_WATCH,
       ],
     },
   };
