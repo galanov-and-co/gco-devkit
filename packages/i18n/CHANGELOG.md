@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.9.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v2.8.0...i18n-v2.9.0) (2026-10-03)
+
+
+### Features
+
+* **i18n:** add the ./routing export, the frontend locale router ([#716](https://github.com/galanov-and-co/gco-devkit/issues/716)) ([c6b2ab6](https://github.com/galanov-and-co/gco-devkit/commit/c6b2ab64ae0d2c76c3595cb6185a98441b90c740))
+
 ## [2.8.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v2.7.0...i18n-v2.8.0) (2026-10-03)
 
 
