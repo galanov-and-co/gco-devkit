@@ -505,7 +505,7 @@ A killed command can also leave a temporary (`.<name>.tmp`, or `.<name>.<pid>.<i
 writing. `sync` removes a dead writer's from its built directories and leaves a live one's, and each command that
 takes a hold first removes the staged holders (`.<dir>.<name>.held.<pid>.<id>.tmp`) of waiters on this host killed
 or interrupted before it. The holds and their steal guards are all `.<dir>.<name>[.steal].held` in the parent of the
-lock's directory. Keep both out of git with unanchored lines, which match them wherever the lock is:
+lock's directory. Unanchored lines match them wherever the lock is. Keep both out of git:
 
 ```gitignore
 .*.tmp
