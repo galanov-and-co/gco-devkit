@@ -181,9 +181,10 @@ jobs:
     runs-on: ubuntu-latest
     # An environment declaration with no protection rules (reusable production deploy plan, D9).
     environment: ${{ inputs.environment }}
-    # §13, derived (the route check has no run history). Measured: the longest job is 65 s (n=4 gco-iam runs,
-    #   2026-08-13 to 2026-08-28). Analytic bound for the route check, in minutes: wrangler reader install 2,
-    #   route guard 1. Worst case about 4 min; doubled and rounded up to 5: 10.
+    # §13, derived. Measured with the route check: one run, 79 s (gco-iam staging, run 37125932557, 2026-10-03);
+    #   before it, the longest was 65 s (n=4 gco-iam runs, 2026-08-13 to 2026-08-28). Departs from 2 x measured (5):
+    #   one success exercises no wait. Analytic bound for the route check, in minutes: wrangler reader install 2,
+    #   route guard 1 (15 s per request). Worst case about 4 min; doubled and rounded up to 5: 10.
     timeout-minutes: 10
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
@@ -298,11 +299,12 @@ jobs:
     runs-on: ubuntu-latest
     # An environment declaration with no protection rules (reusable production deploy plan, D9).
     environment: ${{ inputs.environment }}
-    # §13, derived (the guard and read-back steps have no run history here). Measured: the longest deploy job is
-    #   46 s (n=11 successful Cloudflare deploy jobs in nightale and gco-iam, 2026-08-28 to 2026-10-03). Analytic
-    #   bound for the new steps, in minutes: wrangler reader install 2, route guard twice 1 (15 s per request),
-    #   read-back with its retries 2 (a status read is cut at 60 s and not retried). Worst case about 6 min; doubled
-    #   and rounded up to 5: 15.
+    # §13, derived. Measured with the guard and read-back steps: one run, 42 s (gco-iam staging, run 37125932557,
+    #   2026-10-03); before them, the longest was 46 s (n=11 successful Cloudflare deploy jobs in nightale and
+    #   gco-iam, 2026-08-28 to 2026-10-03). Departs from 2 x measured (5): one success exercises no retry or wait.
+    #   Analytic bound for the new steps, in minutes: wrangler reader install 2, route guard twice 1 (15 s per
+    #   request), read-back with its retries 2 (a status read is cut at 60 s and not retried). Worst case about 6
+    #   min; doubled and rounded up to 5: 15.
     timeout-minutes: 15
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
