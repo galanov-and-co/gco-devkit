@@ -83,7 +83,12 @@ describe('self-check: the boundary catches what it must', () => {
     expect(allowed.violations).toEqual([]);
   });
 
-  it('has the limits boundary.ts names: destructured and computed reads unseen, a typeof probe reported', async () => {
+  it('reports a computed read with a string-literal key, through globalThis or self', async () => {
+    const report = await findBoundaryViolations(path.join(FIXTURES, 'node-globals-computed.js'), [], PACKAGE_ROOT);
+    expect(report.violations.map((v) => v.specifier)).toEqual(['Buffer', 'setImmediate']);
+  });
+
+  it('has the limits boundary.ts names: destructured and variable-keyed reads unseen, typeof flagged', async () => {
     const report = await findBoundaryViolations(path.join(FIXTURES, 'node-globals-limits.js'), [], PACKAGE_ROOT);
     expect(report.inputs).toContain('test/fixtures/boundary/node-globals-limits.js');
     expect(report.violations.map((v) => v.specifier)).toEqual(['process']);

@@ -88,11 +88,13 @@ export const NODE_GLOBALS = ['Buffer', 'clearImmediate', 'global', 'process', 'r
  * esbuild's `define` replaces only a FREE reference, bare or through `globalThis` or `self`: one bound by a local
  * declaration of the same name is left alone. Each becomes a marker, and the marker in the bundle is the violation.
  *
- * What it does not see, by choice: a name destructured from the global object (`const { Buffer } = globalThis`) or
- * reached by a computed key (`globalThis['process']`), which `define` does not match. What it flags that would be
- * safe: a feature probe, `typeof process !== 'undefined'`, since the marker replaces the operand too. No entry point
- * probes for a Node global today; one that must would need an allowlist here, a cost taken over a check that reads
- * the AST. `import-boundary.integration.test.ts` pins both limits, so a change in either is seen.
+ * A computed read with a string-literal key (`globalThis['process']`, `self['Buffer']`) is caught too: `define`
+ * matches it as it matches the dotted form. What it does not see, by choice: a name destructured from the global
+ * object (`const { Buffer } = globalThis`) or reached through a key held in a variable (`globalThis[key]`). What it
+ * flags that would be safe: a feature probe, `typeof process !== 'undefined'`, since the marker replaces the operand
+ * too. No entry point probes for a Node global today; one that must would need an allowlist here, a cost taken over
+ * a check that reads the AST. `import-boundary.integration.test.ts` pins each limit on a name of its own, so a
+ * change in any one is seen.
  */
 const NODE_GLOBAL_MARKERS: Record<string, string> = Object.fromEntries(
   NODE_GLOBALS.flatMap((name) => [
