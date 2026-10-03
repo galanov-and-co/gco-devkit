@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/i18n",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "type": "module",
   "description": "The message runtime and its compiler, locale-aware Intl wrappers, a BCP 47 tag type, an Intl capability probe, and the language registry with its matcher",
   "repository": {
