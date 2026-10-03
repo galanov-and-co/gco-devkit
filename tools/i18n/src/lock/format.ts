@@ -7,7 +7,9 @@
  * experimental quality checks' totals (translate/quality/) beside a language's signals and in the ledger.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+
+import { replaceFile } from '../atomic.js';
 
 export const LOCK_VERSION = 1;
 
@@ -134,10 +136,9 @@ export function readLock(file: string): Lock {
   return existsSync(file) ? parseLock(readFileSync(file, 'utf8'), file) : emptyLock();
 }
 
-/** Writes `lock` only when its bytes differ from the file's, so a run that changed nothing writes nothing. */
-export function writeLock(file: string, lock: Lock): boolean {
-  const text = serializeLock(lock);
-  if (existsSync(file) && readFileSync(file, 'utf8') === text) return false;
-  writeFileSync(file, text);
-  return true;
-}
+/**
+ * Writes `lock` only when its bytes differ from the file's, so a run that changed nothing writes nothing; by rename, so
+ * a concurrent reader never sees a part. It takes no hold: a writer that read the lock first uses `updateLock`
+ * (shared.ts).
+ */
+export const writeLock = (file: string, lock: Lock): boolean => replaceFile(file, serializeLock(lock));

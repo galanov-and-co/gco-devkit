@@ -14,8 +14,10 @@ import { existsSync } from 'node:fs';
 
 import { getPseudoLocale } from '@galanov-and-co/i18n/registry';
 
-import { canonical, readLock, writeLock } from './format.js';
+import { canonical, readLock } from './format.js';
+import type { Lock } from './format.js';
 import { catalogPath } from './hash.js';
+import { updateLock } from './shared.js';
 
 export interface ImportResult {
   /** `<language> <unit>` for each entry the import added or changed, sorted. */
@@ -30,21 +32,24 @@ export function importLock(from: string, into: string): ImportResult {
     if (!existsSync(file)) throw new Error(`${file}: no such lock; lock import creates no file`);
   }
   const source = readLock(from);
-  const target = readLock(into);
   const changed: string[] = [];
-  const languages = Object.keys(source.entries).filter((tag) => getPseudoLocale(tag) === undefined);
-  for (const tag of languages) {
-    const entries = (target.entries[tag] ??= {});
-    for (const [unit, entry] of Object.entries(source.entries[tag] ?? {})) {
-      const before = entries[unit];
-      if (before === undefined || canonical(before) !== canonical(entry)) changed.push(`${tag} ${unit}`);
-      entries[unit] = entry;
+  const merge = (target: Lock): void => {
+    const languages = Object.keys(source.entries).filter((tag) => getPseudoLocale(tag) === undefined);
+    for (const tag of languages) {
+      const entries = (target.entries[tag] ??= {});
+      for (const [unit, entry] of Object.entries(source.entries[tag] ?? {})) {
+        const before = entries[unit];
+        if (before === undefined || canonical(before) !== canonical(entry)) changed.push(`${tag} ${unit}`);
+        entries[unit] = entry;
+      }
+      const hash = source.files[catalogPath(tag)];
+      if (hash !== undefined) target.files[catalogPath(tag)] = hash;
     }
-    const hash = source.files[catalogPath(tag)];
-    if (hash !== undefined) target.files[catalogPath(tag)] = hash;
-  }
-  for (const [tag, record] of Object.entries(source.languages)) {
-    if (getPseudoLocale(tag) === undefined) target.languages[tag] = record;
-  }
-  return { changed: changed.sort(), written: writeLock(into, target) };
+    for (const [tag, record] of Object.entries(source.languages)) {
+      if (getPseudoLocale(tag) === undefined) target.languages[tag] = record;
+    }
+  };
+  // The target is read under its hold, so a sync writing it at the same time keeps its update (shared.ts).
+  const { written } = updateLock(into, merge);
+  return { changed: changed.sort(), written };
 }

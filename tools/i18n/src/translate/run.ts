@@ -7,13 +7,18 @@
  * after it. Nothing that fails a validator is written. Each batch is written with its lock entries before the next
  * call, and each call is recorded in the go-ahead's ledger before it is made (budget.ts).
  */
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+
 import { compileTranslation } from '@galanov-and-co/i18n/build';
 import type { CompiledSource, SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 
 import { textOf } from '../check/validate.js';
 
+import { serializeLock } from '../lock/format.js';
 import type { Entry, Lock } from '../lock/format.js';
 import { sourceHash, valueHash } from '../lock/hash.js';
+import { takeHold } from '../lock/hold.js';
 import { preflight } from '../preflight/index.js';
 import type { Problem } from '../problem.js';
 import { LOCK_FILE, readProduct } from '../product.js';
@@ -157,6 +162,8 @@ interface Session {
   readonly source: CompiledSource;
   readonly keep: readonly string[];
   readonly lock: Lock;
+  /** The lock as this run last read or wrote it (lock/shared.ts), so each write folds in what a concurrent sync wrote. */
+  base: string | undefined;
   readonly options: RunOptions;
   /** Every catalog as this run last wrote it: a transliterated language reads its source's here. */
   readonly catalogs: Map<string, TranslationCatalog | string>;
@@ -218,7 +225,7 @@ interface Made {
 
 /** Writes the lock alone: the ledger before and after a call, and an abort. */
 function writeLock(session: Session): void {
-  if (writeLockFile(session.root, session.lock)) session.written.add(LOCK_FILE);
+  if (writeLockFile(session.root, session)) session.written.add(LOCK_FILE);
 }
 
 /** One model call: recorded in the ledger (and the lock written) before it is made, settled after. */
@@ -540,7 +547,7 @@ function write(session: Session, tag: string, catalog: TranslationCatalog): void
     // quality-check: plants
     ...(session.quality?.plants === undefined ? {} : { planted: session.quality.plants.planted }),
   };
-  for (const file of writeLanguage(session.root, session.lock, language)) session.written.add(file);
+  for (const file of writeLanguage(session.root, session, language)) session.written.add(file);
 }
 
 /** What a language's run has done so far: a stopped run still reports it. */
@@ -661,8 +668,25 @@ export function labelledNeeds(root: string, only?: readonly string[]): string[] 
     .map((p) => p.tag);
 }
 
+/**
+ * The file whose hold one translate run keeps for its whole length (lock/hold.ts). A second run on the product refuses
+ * at once: both would spend on the same keys, and both write the go-ahead's ledger record, which the lock's per-record
+ * merge (lock/shared.ts) would settle by dropping one run's calls.
+ */
+export const RUN_FILE = 'i18n/translate.run';
+
 /** Runs `translate` on the product at `root`. */
 export async function translate(root: string, options: RunOptions): Promise<RunResult> {
+  if (!existsSync(path.join(root, 'i18n'))) return translateAlone(root, options);
+  const hold = takeHold(path.join(root, RUN_FILE), { timeoutMs: 0 });
+  try {
+    return await translateAlone(root, options);
+  } finally {
+    hold.release();
+  }
+}
+
+async function translateAlone(root: string, options: RunOptions): Promise<RunResult> {
   const recovered = recover(root);
   const product = readProduct(root);
   const { problems, ready } = preflight(product, 'translate');
@@ -676,6 +700,7 @@ export async function translate(root: string, options: RunOptions): Promise<RunR
     source: ready.source,
     keep: spec.i18n.keep ?? [],
     lock: ready.lock,
+    base: serializeLock(ready.lock),
     options,
     catalogs: new Map(product.catalogs),
     calls: 0,

@@ -7,6 +7,9 @@
  *
  * A kill between the two renames would leave a catalog the lock does not record, which the preflight refuses as a
  * hand edit; `recover` runs first in every translate run and finishes or undoes what a killed run left.
+ *
+ * Every lock write, and `recover`, runs under the lock's hold (lock/hold.ts), so the fixed temporary names are this
+ * process's alone while it writes, and a concurrent sync's changes to the lock are folded in first (lock/shared.ts).
  */
 import { existsSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -14,8 +17,10 @@ import path from 'node:path';
 import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 
 import { parseLock, serializeLock } from '../lock/format.js';
-import type { Lock } from '../lock/format.js';
 import { catalogPath, recordCatalog } from '../lock/hash.js';
+import { holding } from '../lock/hold.js';
+import { lockText, reconcile } from '../lock/shared.js';
+import type { Tracked } from '../lock/shared.js';
 import { LOCK_FILE } from '../product.js';
 
 const temporaryOf = (file: string): string => path.join(path.dirname(file), `.${path.basename(file)}.tmp`);
@@ -29,14 +34,28 @@ function stage(file: string, text: string): boolean {
 
 const commit = (file: string): void => renameSync(temporaryOf(file), file);
 
-/** Writes `text` to `file` by rename; false when the file already holds it. */
-export function writeAtomic(file: string, text: string): boolean {
-  if (!stage(file, text)) return false;
-  commit(file);
-  return true;
+/**
+ * Under the lock's hold: folds into `tracked.lock` what another process wrote since this run last read or wrote it,
+ * runs `write` with the lock's text, and records that text as the new base.
+ */
+function underHold<T>(root: string, tracked: Tracked, write: (lockFile: string, text: string) => T): T {
+  const lockFile = path.join(root, LOCK_FILE);
+  return holding(lockFile, () => {
+    reconcile(tracked, lockText(lockFile));
+    const text = serializeLock(tracked.lock);
+    const result = write(lockFile, text);
+    tracked.base = text;
+    return result;
+  });
 }
 
-export const writeLockFile = (root: string, lock: Lock): boolean => writeAtomic(path.join(root, LOCK_FILE), serializeLock(lock));
+/** Writes the tracked lock by rename; false when the file already holds it. */
+export const writeLockFile = (root: string, tracked: Tracked): boolean =>
+  underHold(root, tracked, (lockFile, text) => {
+    if (!stage(lockFile, text)) return false;
+    commit(lockFile);
+    return true;
+  });
 
 /** A catalog in English key order, keys English no longer has dropped: the order translate writes. */
 export function ordered(catalog: TranslationCatalog, en: SourceCatalog): Record<string, TranslationCatalog[string]> {
@@ -61,7 +80,8 @@ export interface WrittenLanguage {
  * Writes `tag`'s catalog and then the lock, whose entries the caller has set for it, recording the catalog's hash.
  * Returns the product-relative paths written.
  */
-export function writeLanguage(root: string, lock: Lock, language: WrittenLanguage): string[] {
+export function writeLanguage(root: string, tracked: Tracked, language: WrittenLanguage): string[] {
+  const { lock } = tracked;
   const file = catalogPath(language.tag);
   // quality-check: plants
   // A planted key reaches neither the catalog nor the lock.
@@ -73,12 +93,13 @@ export function writeLanguage(root: string, lock: Lock, language: WrittenLanguag
   catalog = Object.fromEntries(Object.entries(catalog).filter(([key]) => !planted.has(key)));
   recordCatalog(lock, language.tag, catalog);
   const catalogFile = path.join(root, file);
-  const lockFile = path.join(root, LOCK_FILE);
-  const catalogChanged = stage(catalogFile, `${JSON.stringify(catalog, null, 2)}\n`);
-  const lockChanged = stage(lockFile, serializeLock(lock));
-  if (catalogChanged) commit(catalogFile);
-  if (lockChanged) commit(lockFile);
-  return [...(catalogChanged ? [file] : []), ...(lockChanged ? [LOCK_FILE] : [])];
+  return underHold(root, tracked, (lockFile, text) => {
+    const catalogChanged = stage(catalogFile, `${JSON.stringify(catalog, null, 2)}\n`);
+    const lockChanged = stage(lockFile, text);
+    if (catalogChanged) commit(catalogFile);
+    if (lockChanged) commit(lockFile);
+    return [...(catalogChanged ? [file] : []), ...(lockChanged ? [LOCK_FILE] : [])];
+  });
 }
 
 /**
@@ -91,6 +112,11 @@ export function recover(root: string): string[] {
   const dir = path.join(root, 'i18n');
   if (!existsSync(dir)) return [];
   const lockFile = path.join(root, LOCK_FILE);
+  return holding(lockFile, () => recoverHeld(root, lockFile));
+}
+
+function recoverHeld(root: string, lockFile: string): string[] {
+  const dir = path.join(root, 'i18n');
   const lockTemporary = temporaryOf(lockFile);
   const catalogs = readdirSync(dir).filter((name) => /^\..+\.json\.tmp$/.test(name));
   const touched: string[] = [];

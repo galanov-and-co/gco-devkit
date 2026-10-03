@@ -7,6 +7,7 @@ export { emptyLock, parseLock, readLock, serializeLock, writeLock, LOCK_VERSION 
 export type { Entry, EntryKind, LanguageRecord, LedgerRecord, Lock, ModelCell, Review } from './lock/format.js';
 export { catalogHash, catalogPath, recordCatalog, sourceHash, textHash, valueHash } from './lock/hash.js';
 export { importLock } from './lock/import.js';
+export { updateLock } from './lock/shared.js';
 export type { ImportResult } from './lock/import.js';
 export { preflight } from './preflight/index.js';
 export type { Command, Preflight, Ready } from './preflight/index.js';
