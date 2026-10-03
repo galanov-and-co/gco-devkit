@@ -26,6 +26,13 @@ on:
         required: false
         type: string
         default: ''
+      verify-url:
+        description: >-
+          Origin to verify after a FRONTEND deploy (status, noindex, the version answering, the project hook).
+          Ignored for any other target. Empty (default) skips the verify.
+        required: false
+        type: string
+        default: ''
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
@@ -55,7 +62,19 @@ jobs:
     #   write-capable to production infrastructure (DA-7), both hand-rotated.
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
-    timeout-minutes: 15
+    # §13, derived. Measured with the guard, read-back and verify steps: one run, 56 s (nightale staging, run
+    #   37111240386, 2026-10-03, through the frontend staging reusable, which runs the same steps). Excluded: the
+    #   1516 s timeout kill before it (run 37109602142, job 111164819230), a fixed defect: the `wrangler tail`
+    #   grandchild kept the step's pipe open after its parent was killed. verify.mjs now kills the whole process
+    #   group, and devkit-verify-deployment.unit.test.ts ("stops the whole tail process tree, grandchildren
+    #   included") guards it. Departs from 2 x measured (5): one success exercises no retry or wait. Analytic bound
+    #   of each step at its limits, in minutes: the job's other steps 0.5; wrangler reader install 2; route guard 1
+    #   per declared zone (2 requests per zone in each of the two checks, 15 s each; every frontend caller declares
+    #   one zone today); read-back 4.25 (4 status reads cut at 60 s, 5 s apart: 255 s); site status 1.5 (the 60 s
+    #   window, a 5 s pause and a last 15 s request); www redirect 0.25; tail probe 1.25 (the 60 s window plus 5 s
+    #   to stop the tail); project hook 3 (verify.mjs kills it at 3). Worst case about 13.75 min (14.75 with two
+    #   zones); doubled and rounded up to 5: 30.
+    timeout-minutes: 30
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
@@ -79,6 +98,8 @@ jobs:
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
 
+      # Not pinned to the release tag (reusable production deploy plan, D1): this reusable runs on the push
+      # that created the release, so `github.sha` already is the release commit.
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -118,11 +139,13 @@ jobs:
           SERVICE_TYPE: ${{ steps.type.outputs.type }}
         run: |
           MODE_FILE="$SERVICE_PATH/src/config/frontend-mode.ts"
+          FRONTEND=false
           if [[ "$SERVICE_TYPE" == "go" ]]; then
             TARGET=docker
           elif [[ -f "$MODE_FILE" ]]; then
             if grep -q 'modes/static' "$MODE_FILE" || grep -q 'modes/ssr-workers' "$MODE_FILE"; then
               TARGET=workers
+              FRONTEND=true
             else
               echo "::error::Unknown frontend mode in $MODE_FILE — expected modes/static or modes/ssr-workers"
               exit 1
@@ -136,6 +159,8 @@ jobs:
 
           echo "Deploy target for $SERVICE_PATH: $TARGET"
           echo "target=$TARGET" >> "$GITHUB_OUTPUT"
+          # `verify-url` applies to a frontend only.
+          echo "frontend=$FRONTEND" >> "$GITHUB_OUTPUT"
 
       - name: Derive release metadata
         id: meta
@@ -210,11 +235,22 @@ jobs:
           tar -xzf "$ARCHIVE_NAME" -C "$SERVICE_PATH/dist/"
 
       - name: Deploy Workers service
+        id: deploy-workers
         if: steps.route.outputs.target == 'workers'
         uses: galanov-and-co/gco-devkit/.github/actions/deploy-workers@v1
         with:
           service-path: ${{ inputs.service-path }}
           environment: ${{ inputs.environment }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      - name: Verify the live site
+        if: inputs.verify-url != '' && steps.route.outputs.target == 'workers' && steps.route.outputs.frontend == 'true'
+        uses: galanov-and-co/gco-devkit/.github/actions/verify-deployment@v1
+        with:
+          site-url: ${{ inputs.verify-url }}
+          environment: ${{ inputs.environment }}
+          version-id: ${{ steps.deploy-workers.outputs.version-id }}
+          service-path: ${{ inputs.service-path }}
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Post-deploy smoke check

@@ -1,0 +1,430 @@
+/**
+ * UNIT — the `deploy-workers` route guard, EXECUTED (reusable production deploy plan, D2–D5).
+ *
+ * The guard is `.github/actions/deploy-workers/route-guard.mjs`. These rows run it:
+ *
+ * - the pure comparison and form checks;
+ * - `runGuard` against wrangler's real config reader (`unstable_readConfig` from the
+ *   workspace's own wrangler) and a local HTTP server standing in for Cloudflare's zone
+ *   and route reads, in both modes;
+ * - the script's command line once per mode, so the step's `::error::` text, exit code
+ *   and `routes` output are what CI would see.
+ *
+ * nightale's web `wrangler.toml` is copied in verbatim (origin/main 2bc7447): staging must
+ * give its one route, and production, which declares none, must fail.
+ *
+ * The script is loaded through a computed `import()`: it is plain JavaScript run by node in
+ * the composite, outside this package's TypeScript project.
+ */
+
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { DEVKIT_ROOT } from '../harness/devkit-root.js';
+
+const ACTION = path.join(DEVKIT_ROOT, '.github/actions/deploy-workers');
+const GUARD = path.join(ACTION, 'route-guard.mjs');
+
+interface Route {
+  pattern: string;
+  zone_name: string;
+}
+interface LiveRoute {
+  pattern: string;
+  script?: string;
+  zone_name: string;
+}
+interface Diff {
+  added: Route[];
+  removed: LiveRoute[];
+  unchanged: Route[];
+  foreign: (Route & { holder: string })[];
+}
+type Read = (configPath: string, env: string) => unknown;
+interface GuardModule {
+  checkForms: (routes: unknown[]) => { ok: Route[]; errors: string[] };
+  diffRoutes: (declared: Route[], live: LiveRoute[], script: string) => Diff;
+  readRoutes: (read: Read, configPath: string, env: string) => { script?: string; routes: unknown[] };
+  runGuard: (options: {
+    mode: 'pre' | 'post';
+    environment: string;
+    routeChange: boolean;
+    configPath: string;
+    read: Read;
+    fetch: typeof fetch;
+    token: string;
+    base: string;
+  }) => Promise<{ lines: string[]; routes: Route[] }>;
+}
+interface ReaderModule {
+  loadReader: (dir: string) => Promise<{ version: string; read: Read }>;
+}
+
+const guard = (await import(pathToFileURL(GUARD).href)) as GuardModule;
+const readerModule = (await import(pathToFileURL(path.join(ACTION, 'wrangler-reader.mjs')).href)) as ReaderModule;
+
+/** nightale `frontend/nightale/wrangler.toml` at origin/main 2bc7447, comments trimmed. */
+const NIGHTALE_WEB = `name = "nightale-web"
+main = "src/locale-router.ts"
+compatibility_date = "2026-08-15"
+workers_dev = false
+preview_urls = false
+
+[assets]
+directory = "dist"
+binding = "ASSETS"
+run_worker_first = ["/"]
+not_found_handling = "404-page"
+
+[env.staging]
+name = "nightale-web-staging"
+workers_dev = false
+preview_urls = false
+routes = [ { pattern = "staging.nightale.co/*", zone_name = "nightale.co" } ]
+
+[env.production]
+name = "nightale-web-production"
+workers_dev = false
+preview_urls = false
+# NO routes. Going live adds { pattern = "nightale.co/*", zone_name = "nightale.co" } — owner-only (README § Go-live).
+`;
+
+/** The workspace's own wrangler, the one `packages/i18n` declares. */
+function workspaceWrangler(): string {
+  return realpathSync(path.join(DEVKIT_ROOT, 'packages/i18n/node_modules/wrangler'));
+}
+
+// ---- a stand-in for Cloudflare's zone and route reads ------------------------------------
+
+interface Zone {
+  id: string;
+  routes: { pattern: string; script?: string }[];
+  status?: number;
+  routesStatus?: number;
+}
+let zones: Record<string, Zone> = {};
+const requests: { url: string; auth: string | undefined }[] = [];
+let server: Server;
+let base = '';
+
+let work = '';
+let readerDir = '';
+let read: Read;
+
+beforeAll(async () => {
+  server = createServer((req, res) => {
+    requests.push({ url: req.url ?? '', auth: req.headers.authorization });
+    const url = new URL(req.url ?? '/', 'http://x');
+    res.setHeader('content-type', 'application/json');
+    if (url.pathname === '/zones') {
+      const name = url.searchParams.get('name') ?? '';
+      const zone = zones[name];
+      if (zone?.status === 403) {
+        res.statusCode = 403;
+        res.end(JSON.stringify({ success: false, errors: [{ code: 9109, message: 'Unauthorized to access requested resource' }] }));
+        return;
+      }
+      res.end(JSON.stringify({ success: true, result: zone ? [{ id: zone.id, name }] : [] }));
+      return;
+    }
+    const match = /^\/zones\/([^/]+)\/workers\/routes$/.exec(url.pathname);
+    const zone = Object.values(zones).find((z) => z.id === match?.[1]);
+    if (zone === undefined) {
+      res.statusCode = 404;
+      res.end(JSON.stringify({ success: false, errors: [{ code: 7003, message: 'no route' }] }));
+      return;
+    }
+    if (zone.routesStatus === 403) {
+      res.statusCode = 403;
+      res.end(JSON.stringify({ success: false, errors: [{ code: 10000, message: 'Authentication error' }] }));
+      return;
+    }
+    res.end(
+      JSON.stringify({
+        success: true,
+        result: zone.routes.map((r, i) => ({ id: `r${i}`, pattern: r.pattern, ...(r.script ? { script: r.script } : {}) })),
+      }),
+    );
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  work = mkdtempSync(path.join(tmpdir(), 'gco-route-guard-'));
+  readerDir = path.join(work, 'reader');
+  mkdirSync(path.join(readerDir, 'node_modules'), { recursive: true });
+  symlinkSync(workspaceWrangler(), path.join(readerDir, 'node_modules', 'wrangler'));
+  read = (await readerModule.loadReader(readerDir)).read;
+});
+
+afterAll(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  if (work) rmSync(work, { recursive: true, force: true });
+});
+
+beforeEach(() => {
+  zones = {};
+  requests.length = 0;
+});
+
+function config(name: string, toml: string): string {
+  const dir = path.join(work, name);
+  mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'wrangler.toml');
+  writeFileSync(file, toml);
+  return file;
+}
+
+function run(mode: 'pre' | 'post', environment: string, configPath: string, routeChange = false) {
+  return guard.runGuard({ mode, environment, routeChange, configPath, read, fetch, token: 'test-token', base });
+}
+
+const R = (pattern: string, zone_name = 'example.com'): Route => ({ pattern, zone_name });
+
+// ---- pure functions -----------------------------------------------------------------------
+
+describe('diffRoutes', () => {
+  const declared = [R('example.com/*'), R('example.com/api/*')];
+
+  it('no change', () => {
+    const d = guard.diffRoutes(declared, [
+      { ...R('example.com/*'), script: 'w' },
+      { ...R('example.com/api/*'), script: 'w' },
+      { ...R('example.com/auth/*'), script: 'other' },
+    ], 'w');
+    expect(d).toEqual({ added: [], removed: [], unchanged: declared, foreign: [] });
+  });
+
+  it('an addition', () => {
+    const d = guard.diffRoutes(declared, [{ ...R('example.com/*'), script: 'w' }], 'w');
+    expect(d.added).toEqual([R('example.com/api/*')]);
+    expect(d.removed).toEqual([]);
+  });
+
+  it('a removal', () => {
+    const d = guard.diffRoutes([R('example.com/*')], [
+      { ...R('example.com/*'), script: 'w' },
+      { ...R('example.com/old/*'), script: 'w' },
+    ], 'w');
+    expect(d.removed.map((r) => r.pattern)).toEqual(['example.com/old/*']);
+    expect(d.added).toEqual([]);
+  });
+
+  it('a pattern bound to another script, or to no Worker', () => {
+    const d = guard.diffRoutes(declared, [
+      { ...R('example.com/*'), script: 'other' },
+      { ...R('example.com/api/*') },
+    ], 'w');
+    expect(d.foreign.map((r) => [r.pattern, r.holder])).toEqual([
+      ['example.com/*', 'other'],
+      ['example.com/api/*', '(no Worker)'],
+    ]);
+  });
+});
+
+describe('checkForms', () => {
+  it('accepts pattern + zone_name', () => {
+    expect(guard.checkForms([R('example.com/*')])).toEqual({ ok: [R('example.com/*')], errors: [] });
+  });
+
+  it.each([
+    ['zero routes', [], /declares no route/],
+    ['custom_domain', [{ pattern: 'example.com', custom_domain: true }], /custom domain/],
+    ['zone_id', [{ pattern: 'example.com/*', zone_id: 'abc' }], /zone_id/],
+    ['a bare string', ['example.com/*'], /bare string/],
+    ['no zone at all', [{ pattern: 'example.com/*' }], /no zone_name/],
+  ])('refuses %s', (_label, routes, message) => {
+    const { ok, errors } = guard.checkForms(routes);
+    expect(ok).toEqual([]);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(message);
+  });
+});
+
+// ---- wrangler's reader on real configs ----------------------------------------------------
+
+describe('readRoutes through unstable_readConfig', () => {
+  it("nightale web: staging gives its one route, production gives none", () => {
+    const file = config('nightale-web', NIGHTALE_WEB);
+    expect(guard.readRoutes(read, file, 'staging')).toEqual({
+      script: 'nightale-web-staging',
+      routes: [{ pattern: 'staging.nightale.co/*', zone_name: 'nightale.co' }],
+    });
+    expect(guard.readRoutes(read, file, 'production')).toEqual({ script: 'nightale-web-production', routes: [] });
+  });
+
+  it('top-level routes inherit into an environment that declares none', () => {
+    const file = config(
+      'inherit',
+      [
+        'name = "w"',
+        'main = "x.ts"',
+        'compatibility_date = "2026-01-01"',
+        'routes = [ { pattern = "example.com/*", zone_name = "example.com" } ]',
+        '[env.staging]',
+        '[env.production]',
+        'routes = [ { pattern = "prod.example.com/*", zone_name = "example.com" } ]',
+        '',
+      ].join('\n'),
+    );
+    expect(guard.readRoutes(read, file, 'staging').routes).toEqual([R('example.com/*')]);
+    expect(guard.readRoutes(read, file, 'production').routes).toEqual([R('prod.example.com/*')]);
+  });
+});
+
+// ---- runGuard against the stand-in Cloudflare ----------------------------------------------
+
+const TWO_ENVS = [
+  'name = "w"',
+  'main = "x.ts"',
+  'compatibility_date = "2026-01-01"',
+  '[env.staging]',
+  'routes = [ { pattern = "staging.example.com/*", zone_name = "example.com" } ]',
+  '[env.production]',
+  'routes = [ { pattern = "example.com/*", zone_name = "example.com" } ]',
+  '',
+].join('\n');
+
+describe('pre mode', () => {
+  it('nightale web production fails before upload: it declares no route', async () => {
+    await expect(run('pre', 'production', config('nightale-web-pre', NIGHTALE_WEB))).rejects.toThrow(
+      /nightale-web-production \(--env production\) cannot be deployed:[\s\S]*declares no route/,
+    );
+    expect(requests).toEqual([]);
+  });
+
+  it('a production difference fails without route-change, naming what to do', async () => {
+    zones['example.com'] = { id: 'z1', routes: [] };
+    await expect(run('pre', 'production', config('prod-diff', TWO_ENVS))).rejects.toThrow(
+      /To add: example\.com\/\* \(example\.com\)[\s\S]*Nothing has been uploaded[\s\S]*route-change: true[\s\S]*Zone › Workers Routes › Edit/,
+    );
+  });
+
+  it('the same difference passes with route-change', async () => {
+    zones['example.com'] = { id: 'z1', routes: [] };
+    const result = await run('pre', 'production', config('prod-diff-ok', TWO_ENVS), true);
+    expect(result.lines.join('\n')).toMatch(/To add: example\.com\/\*[\s\S]*The deploy applies this difference/);
+  });
+
+  it('production with no difference passes without route-change', async () => {
+    zones['example.com'] = { id: 'z1', routes: [{ pattern: 'example.com/*', script: 'w-production' }] };
+    const result = await run('pre', 'production', config('prod-same', TWO_ENVS));
+    expect(result.lines.at(-1)).toBe('Live routes already match.');
+  });
+
+  it('a staging difference passes and is printed', async () => {
+    zones['example.com'] = { id: 'z1', routes: [{ pattern: 'old.example.com/*', script: 'w-staging' }] };
+    const result = await run('pre', 'staging', config('staging-diff', TWO_ENVS));
+    const text = result.lines.join('\n');
+    expect(text).toContain('To add: staging.example.com/* (example.com)');
+    expect(text).toContain('To remove: old.example.com/* (example.com)');
+    expect(result.routes).toEqual([R('staging.example.com/*')]);
+  });
+
+  it('a declared pattern another Worker holds fails, in staging too', async () => {
+    zones['example.com'] = { id: 'z1', routes: [{ pattern: 'staging.example.com/*', script: 'someone-else' }] };
+    await expect(run('pre', 'staging', config('foreign', TWO_ENVS))).rejects.toThrow(
+      /"staging\.example\.com\/\*" in example\.com is bound to someone-else, not w-staging/,
+    );
+  });
+
+  it('sends the token as a bearer credential', async () => {
+    zones['example.com'] = { id: 'z1', routes: [] };
+    await run('pre', 'staging', config('auth', TWO_ENVS));
+    expect(requests.map((r) => r.auth)).toEqual(['Bearer test-token', 'Bearer test-token']);
+    expect(requests[0]?.url).toBe('/zones?name=example.com');
+  });
+
+  it.each([
+    ['returns nothing', undefined, /returned nothing[\s\S]*Zone › Zone › Read on example\.com/],
+    ['returns 403', 403, /returned HTTP 403[\s\S]*Zone › Zone › Read on example\.com[\s\S]*code: 9109/],
+  ])('a zone lookup that %s fails with the Zone Read message', async (_label, status, message) => {
+    if (status !== undefined) zones['example.com'] = { id: 'z1', routes: [], status };
+    await expect(run('pre', 'staging', config(`zone-${String(status)}`, TWO_ENVS))).rejects.toThrow(message);
+  });
+
+  it('a refused route listing names Workers Routes Read', async () => {
+    zones['example.com'] = { id: 'z1', routes: [], routesStatus: 403 };
+    await expect(run('pre', 'staging', config('routes-403', TWO_ENVS))).rejects.toThrow(
+      /Worker routes of "example\.com" returned HTTP 403[\s\S]*Zone › Workers Routes › Read/,
+    );
+  });
+});
+
+describe('post mode', () => {
+  it('passes when live equals declared', async () => {
+    zones['example.com'] = { id: 'z1', routes: [{ pattern: 'example.com/*', script: 'w-production' }] };
+    const result = await run('post', 'production', config('post-ok', TWO_ENVS));
+    expect(result.lines.at(-1)).toBe('Live routes match the declared routes.');
+  });
+
+  it('a route left behind by a removal gives the dashboard message', async () => {
+    zones['example.com'] = {
+      id: 'z1',
+      routes: [
+        { pattern: 'example.com/*', script: 'w-production' },
+        { pattern: 'example.com/old/*', script: 'w-production' },
+      ],
+    };
+    await expect(run('post', 'production', config('post-stale', TWO_ENVS))).rejects.toThrow(
+      /no longer declares example\.com\/old\/\* \(example\.com\)[\s\S]*never deletes them[\s\S]*Delete it in the Cloudflare dashboard/,
+    );
+  });
+
+  it('a declared route that is not live fails', async () => {
+    zones['example.com'] = { id: 'z1', routes: [] };
+    await expect(run('post', 'production', config('post-missing', TWO_ENVS))).rejects.toThrow(
+      /these declared routes are not bound to w-production: example\.com\/\*/,
+    );
+  });
+});
+
+// ---- the command line the composite runs ----------------------------------------------------
+
+describe('route-guard.mjs as the composite runs it', () => {
+  // Asynchronous: the stand-in Cloudflare lives in this process, so a synchronous child
+  // would wait forever on a server that cannot answer.
+  async function cli(mode: string, environment: string, configToml: string, routeChange = 'false') {
+    const dir = path.dirname(config(`cli-${mode}-${environment}-${routeChange}`, configToml));
+    const outFile = path.join(dir, 'github-output');
+    writeFileSync(outFile, '');
+    const env = {
+      ...process.env,
+      READER_DIR: readerDir,
+      ENVIRONMENT: environment,
+      ROUTE_CHANGE: routeChange,
+      CLOUDFLARE_API_TOKEN: 'test-token',
+      CLOUDFLARE_API_BASE_URL: base,
+      GITHUB_OUTPUT: outFile,
+    };
+    try {
+      const { stdout } = await promisify(execFile)('node', [GUARD, mode], { cwd: dir, env, encoding: 'utf-8' });
+      return { status: 0, out: stdout, outputs: readFileSync(outFile, 'utf-8') };
+    } catch (error) {
+      const e = error as { code?: unknown; stdout?: string };
+      if (typeof e.code !== 'number') throw error;
+      return { status: e.code, out: e.stdout ?? '', outputs: readFileSync(outFile, 'utf-8') };
+    }
+  }
+
+  it('pre: a refused production change exits 1 with ::error:: lines and no routes output', async () => {
+    zones['example.com'] = { id: 'z1', routes: [] };
+    const r = await cli('pre', 'production', TWO_ENVS);
+    expect(r.status).toBe(1);
+    expect(r.out).toMatch(/^::error::Route guard: .*route-change: true/m);
+    expect(r.outputs).toBe('');
+  });
+
+  it('post: a match exits 0 and writes the routes output', async () => {
+    zones['example.com'] = { id: 'z1', routes: [{ pattern: 'staging.example.com/*', script: 'w-staging' }] };
+    const r = await cli('post', 'staging', TWO_ENVS);
+    expect(r.status, r.out).toBe(0);
+    expect(r.out).toMatch(/config read by wrangler \d+\.\d+\.\d+/);
+    expect(r.outputs).toBe('routes=staging.example.com/*\n');
+  });
+});

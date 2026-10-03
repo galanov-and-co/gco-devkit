@@ -1,0 +1,440 @@
+/**
+ * UNIT — the `verify-deployment` composite, EXECUTED (reusable production deploy plan, D6, D7).
+ *
+ * `.github/actions/verify-deployment/verify.mjs` runs against a local HTTP server. The www
+ * check's `https://www.<host>/…` request is rewritten onto that server by an injected
+ * `fetch`. The version probe's `wrangler tail` is a stub node process that "connects" after a
+ * delay and then prints a JSON event for every marked request the server received after
+ * that moment, which is what a real tail filtered by version does.
+ *
+ * The last block runs the script as the composite does, and requires a run with several
+ * failures to list every one and exit 1.
+ */
+
+import { type ChildProcess, execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
+import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { DEVKIT_ROOT } from '../harness/devkit-root.js';
+
+const SCRIPT = path.join(DEVKIT_ROOT, '.github/actions/verify-deployment/verify.mjs');
+
+interface Row {
+  check: string;
+  result: 'pass' | 'fail' | 'skip';
+  detail: string;
+}
+interface Options {
+  siteUrl: string;
+  environment: string;
+  expectWwwRedirect?: boolean;
+  versionId?: string;
+  versionProbePath?: string;
+  servicePath: string;
+  hasMain?: boolean;
+  marker: string;
+}
+interface VerifyModule {
+  runChecks: (options: Options, deps?: Record<string, unknown>) => Promise<Row[]>;
+  hasNoindex: (headers: Headers, body: string) => boolean;
+  spawnDetached: (command: string, args: string[]) => ChildProcess;
+  FETCH_TIMEOUT_MS: number;
+}
+const verify = (await import(pathToFileURL(SCRIPT).href)) as VerifyModule;
+
+// ---- the site --------------------------------------------------------------------------------
+
+interface Site {
+  status: number;
+  headers: Record<string, string>;
+  body: string;
+  www: { status: number; location?: string };
+}
+let site: Site;
+const marked: { marker: string; at: number }[] = [];
+const seenHeaders: IncomingHttpHeaders[] = [];
+let server: Server;
+let origin = '';
+let work = '';
+
+beforeAll(async () => {
+  server = createServer((req, res) => {
+    const url = new URL(req.url ?? '/', 'http://x');
+    if (url.pathname === '/__seen') {
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify(marked));
+      return;
+    }
+    seenHeaders.push(req.headers);
+    const marker = req.headers['x-deploy-check'];
+    if (typeof marker === 'string') marked.push({ marker, at: Date.now() });
+    if (url.pathname.startsWith('/__www/')) {
+      res.statusCode = site.www.status;
+      if (site.www.location !== undefined) res.setHeader('location', site.www.location);
+      res.end();
+      return;
+    }
+    res.statusCode = site.status;
+    for (const [k, v] of Object.entries(site.headers)) res.setHeader(k, v);
+    res.end(site.body);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  work = mkdtempSync(path.join(tmpdir(), 'gco-verify-'));
+});
+
+afterAll(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  if (work) rmSync(work, { recursive: true, force: true });
+});
+
+const PAGE = '<!doctype html><html><head><title>t</title></head><body>ok</body></html>';
+const NOINDEX_META = '<!doctype html><html><head><meta content="noindex, nofollow" name="robots"></head></html>';
+
+beforeEach(() => {
+  site = { status: 200, headers: {}, body: PAGE, www: { status: 404 } };
+  marked.length = 0;
+  seenHeaders.length = 0;
+});
+
+/** `https://www.<host>/…` goes to this server's `/__www/…`; everything else passes through. */
+const wwwFetch: typeof fetch = (input, init) => {
+  const url = input instanceof Request ? input.url : input.toString();
+  const host = new URL(origin).host;
+  const rewritten = url.startsWith(`https://www.${host}/`) ? url.replace(`https://www.${host}/`, `${origin}/__www/`) : url;
+  return fetch(rewritten, init);
+};
+
+/** A stub `wrangler tail`: connects after `connectMs`, then prints events seen since then. */
+function stubTailCode(mode: 'events' | 'silent' | 'auth-fail', connectMs: number): string {
+  return `
+    const mode = ${JSON.stringify(mode)};
+    if (mode === 'auth-fail') {
+      console.error('✘ [ERROR] A request to the Cloudflare API (/accounts/a/workers/scripts/w/tails) failed.');
+      console.error('  Authentication error [code: 10000]');
+      process.exit(1);
+    }
+    const connected = Date.now() + ${connectMs};
+    const printed = new Set();
+    setInterval(async () => {
+      if (Date.now() < connected) return;
+      if (mode === 'silent') { console.log(JSON.stringify({ event: { request: { url: '/other' } } }, null, 2)); return; }
+      const seen = await (await fetch(${JSON.stringify(origin)} + '/__seen')).json();
+      for (const s of seen) {
+        if (s.at < connected || printed.has(s.marker + s.at)) continue;
+        printed.add(s.marker + s.at);
+        console.log(JSON.stringify({ event: { request: { headers: { 'x-deploy-check': s.marker } } } }, null, 2));
+      }
+    }, 100);
+    process.on('SIGINT', () => process.exit(0));
+  `;
+}
+
+function stubTail(mode: 'events' | 'silent' | 'auth-fail', connectMs: number) {
+  const code = stubTailCode(mode, connectMs);
+  return () => spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const FAST = { statusDeadlineMs: 600, statusIntervalMs: 100, tailTimeoutMs: 3000, probeIntervalMs: 400, pollMs: 50 };
+
+function service(name: string, hook?: string): string {
+  const dir = path.join(work, name);
+  mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  if (hook !== undefined) {
+    writeFileSync(path.join(dir, 'scripts/verify-deploy.sh'), hook);
+    chmodSync(path.join(dir, 'scripts/verify-deploy.sh'), 0o755);
+  }
+  return dir;
+}
+
+async function check(name: string, options: Partial<Options>, deps: Record<string, unknown> = {}): Promise<Row> {
+  const rows = await verify.runChecks(
+    { siteUrl: origin, environment: 'production', servicePath: service('plain'), marker: 'run-1-1', ...options },
+    { fetch: wwwFetch, ...FAST, ...deps },
+  );
+  const row = rows.find((r) => r.check === name);
+  if (row === undefined) throw new Error(`no row ${name}`);
+  return row;
+}
+
+// ---- status and indexing -------------------------------------------------------------------
+
+describe('status', () => {
+  it('a 200 passes', async () => {
+    expect((await check('Status', {})).result).toBe('pass');
+  });
+
+  it('a 503 for the whole window fails and retries', async () => {
+    site.status = 503;
+    const row = await check('Status', {});
+    expect(row).toMatchObject({ result: 'fail' });
+    expect(row.detail).toContain('HTTP 503');
+    expect(seenHeaders.length).toBeGreaterThan(2);
+  });
+});
+
+describe('indexing', () => {
+  it('production without noindex passes', async () => {
+    expect((await check('Indexing', {})).result).toBe('pass');
+  });
+
+  it('production with noindex in X-Robots-Tag fails', async () => {
+    site.headers = { 'x-robots-tag': 'noindex' };
+    expect((await check('Indexing', {})).result).toBe('fail');
+  });
+
+  it('production with noindex in the meta tag fails, attribute order either way', async () => {
+    site.body = NOINDEX_META;
+    expect((await check('Indexing', {})).result).toBe('fail');
+  });
+
+  it('staging requires noindex: present passes, absent fails', async () => {
+    site.headers = { 'x-robots-tag': 'noindex' };
+    expect((await check('Indexing', { environment: 'staging' })).result).toBe('pass');
+    site.headers = {};
+    expect((await check('Indexing', { environment: 'staging' })).result).toBe('fail');
+  });
+
+  it('a meta robots without noindex does not count', () => {
+    expect(verify.hasNoindex(new Headers(), '<meta name="robots" content="index, follow">')).toBe(false);
+    expect(verify.hasNoindex(new Headers(), '<meta name="description" content="noindex">')).toBe(false);
+  });
+});
+
+// ---- www --------------------------------------------------------------------------------------
+
+describe('www redirect', () => {
+  const host = () => new URL(origin).host;
+
+  it('is skipped unless expected', async () => {
+    expect((await check('www redirect', {})).result).toBe('skip');
+  });
+
+  it.each([301, 308])('a %i to the apex with path and query passes', async (status) => {
+    site.www = { status, location: `https://${host()}/verify-path?q=1` };
+    expect((await check('www redirect', { expectWwwRedirect: true })).result).toBe('pass');
+  });
+
+  it('a redirect that drops the query fails', async () => {
+    site.www = { status: 301, location: `https://${host()}/verify-path` };
+    const row = await check('www redirect', { expectWwwRedirect: true });
+    expect(row.result).toBe('fail');
+    expect(row.detail).toContain('expected 301 or 308');
+  });
+
+  it('a 302 fails', async () => {
+    site.www = { status: 302, location: `https://${host()}/verify-path?q=1` };
+    expect((await check('www redirect', { expectWwwRedirect: true })).result).toBe('fail');
+  });
+});
+
+// ---- version probe ----------------------------------------------------------------------------
+
+describe('version probe', () => {
+  it('is skipped without a version id, and for a Worker with no main', async () => {
+    expect((await check('Version probe', {})).detail).toBe('no version-id given');
+    expect((await check('Version probe', { versionId: 'v1', hasMain: false })).result).toBe('skip');
+  });
+
+  it('a tail that connects late still sees a resent request', async () => {
+    const row = await check(
+      'Version probe',
+      { versionId: 'v1', hasMain: true, marker: 'run-late-1' },
+      { spawnTail: stubTail('events', 1000) },
+    );
+    expect(row.result, row.detail).toBe('pass');
+    // The first request went out before the tail connected and was not seen.
+    expect(Number(/\((\d+) request/.exec(row.detail)?.[1])).toBeGreaterThan(1);
+    expect(marked.filter((m) => m.marker === 'run-late-1').length).toBeGreaterThan(1);
+  });
+
+  it('a tail that never shows the marker fails after the timeout', async () => {
+    const row = await check(
+      'Version probe',
+      { versionId: 'v1', hasMain: true },
+      { spawnTail: stubTail('silent', 0), tailTimeoutMs: 1200 },
+    );
+    expect(row.result).toBe('fail');
+    expect(row.detail).toMatch(/no tail event from version v1 carried the marker within 1\.2 s/);
+  });
+
+  it('a tail that exits names the failing command and its output, without asserting the cause', async () => {
+    const row = await check('Version probe', { versionId: 'v1', hasMain: true }, { spawnTail: stubTail('auth-fail', 0) });
+    expect(row.result).toBe('fail');
+    expect(row.detail).toMatch(/wrangler tail exited 1[\s\S]*code: 10000[\s\S]*`wrangler tail --env production --version-id v1`/);
+    expect(row.detail).not.toMatch(/lacks|Workers Tail › Read/);
+  });
+
+  // npx leaves wrangler as a grandchild sharing the output pipe. The proof run hung for the
+  // job's whole timeout after every check had passed, because that grandchild outlived the probe.
+  it('stops the whole tail process tree, grandchildren included', { timeout: 30_000 }, async () => {
+    const pidFile = path.join(work, 'grandchild.pid');
+    const code = stubTailCode('events', 0);
+    // bash ignores SIGINT for its background job, as npx's grandchild may; only SIGKILL to the group ends it.
+    const script = `sleep 300 & echo $! > '${pidFile}'; exec '${process.execPath}' -e "$STUB_CODE"`;
+    const row = await check(
+      'Version probe',
+      { versionId: 'v1', hasMain: true },
+      {
+        spawnTail: () => {
+          process.env['STUB_CODE'] = code;
+          return verify.spawnDetached('bash', ['-c', script]);
+        },
+      },
+    );
+    expect(row.result, row.detail).toBe('pass');
+    const pid = Number(readFileSync(pidFile, 'utf-8').trim());
+    for (let i = 0; i < 40 && alive(pid); i += 1) await new Promise((r) => setTimeout(r, 50));
+    expect(alive(pid), `grandchild ${pid} survived`).toBe(false);
+  });
+
+  it('bounds every request with a 15 s abort signal', async () => {
+    const signals: unknown[] = [];
+    const recording = (url: string, init?: RequestInit) => {
+      signals.push(init?.signal);
+      return wwwFetch(url, init);
+    };
+    await check(
+      'Version probe',
+      { versionId: 'v1', hasMain: true, expectWwwRedirect: true, marker: 'run-signal-1' },
+      { fetch: recording, spawnTail: stubTail('events', 0) },
+    );
+    expect(signals.length).toBeGreaterThanOrEqual(3);
+    expect(signals.every((s) => s instanceof AbortSignal)).toBe(true);
+    expect(verify.FETCH_TIMEOUT_MS).toBe(15_000);
+  });
+
+  it('every fetch in the deploy scripts carries AbortSignal.timeout', () => {
+    for (const rel of [
+      '.github/actions/verify-deployment/verify.mjs',
+      '.github/actions/deploy-workers/route-guard.mjs',
+      '.github/actions/deploy-workers/read-back.mjs',
+    ]) {
+      const text = readFileSync(path.join(DEVKIT_ROOT, rel), 'utf-8');
+      const calls = text.match(/\bfetch\((?:url|from)\b/g) ?? [];
+      const bounded = text.match(/signal: AbortSignal\.timeout\(FETCH_TIMEOUT_MS\)/g) ?? [];
+      expect(bounded.length, rel).toBe(calls.length);
+    }
+  });
+
+  it('requests the probe path with the marker header', async () => {
+    await check(
+      'Version probe',
+      { versionId: 'v1', hasMain: true, marker: 'run-path-1', versionProbePath: '/en/' },
+      { spawnTail: stubTail('events', 0) },
+    );
+    expect(seenHeaders.some((h) => h['x-deploy-check'] === 'run-path-1')).toBe(true);
+  });
+});
+
+// ---- project hook ----------------------------------------------------------------------------
+
+describe('project hook', () => {
+  it('is skipped when absent', async () => {
+    expect((await check('Project hook', {})).detail).toBe('no scripts/verify-deploy.sh');
+  });
+
+  it('runs with the site URL and an allowlisted environment: no TOKEN or SECRET variable reaches it', async () => {
+    const record = path.join(work, 'hook-env.txt');
+    const dir = service('hook-ok', `#!/usr/bin/env bash\n{ echo "ARG=$1"; env; } > '${record}'\n`);
+    const planted: Record<string, string> = {
+      CLOUDFLARE_API_TOKEN: 'must-not-leak-1',
+      GH_PACKAGES_TOKEN: 'must-not-leak-2',
+      GITHUB_TOKEN: 'must-not-leak-3',
+      SOME_SECRET: 'must-not-leak-4',
+      GITHUB_APP_SECRET: 'must-not-leak-5',
+      UNRELATED_SETTING: 'must-not-leak-6',
+      GITHUB_RUN_ID: '4242',
+    };
+    const saved = Object.fromEntries(Object.keys(planted).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, planted);
+    try {
+      const row = await check('Project hook', { servicePath: dir, environment: 'staging' });
+      expect(row.result).toBe('pass');
+    } finally {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+    const text = readFileSync(record, 'utf-8');
+    expect(text).toContain(`ARG=${origin}\n`);
+    expect(text).toContain('DEPLOY_ENVIRONMENT=staging\n');
+    expect(text).toContain('GITHUB_RUN_ID=4242\n');
+    expect(text).not.toContain('must-not-leak');
+    const names = text
+      .split('\n')
+      .slice(1)
+      .map((l) => /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(l)?.[1])
+      .filter((n): n is string => n !== undefined);
+    expect(names.filter((n) => /TOKEN|SECRET/i.test(n))).toEqual([]);
+    // What bash adds itself, beside the allowlist.
+    const BASH_OWN = new Set(['PWD', 'OLDPWD', 'SHLVL', '_']);
+    const allowed = (n: string) => ['PATH', 'HOME', 'DEPLOY_ENVIRONMENT'].includes(n) || n.startsWith('GITHUB_') || BASH_OWN.has(n);
+    expect(names.filter((n) => !allowed(n))).toEqual([]);
+  });
+
+  it('a failing hook fails the row', async () => {
+    const dir = service('hook-fail', '#!/usr/bin/env bash\nexit 3\n');
+    expect(await check('Project hook', { servicePath: dir })).toMatchObject({ result: 'fail', detail: 'scripts/verify-deploy.sh exited 3' });
+  });
+});
+
+// ---- the command line the composite runs ----------------------------------------------------
+
+describe('verify.mjs as the composite runs it', () => {
+  // Asynchronous: the site lives in this process, so a synchronous child would wait forever.
+  async function cli(env: Record<string, string>): Promise<{ code: number; out: string }> {
+    try {
+      const { stdout } = await promisify(execFile)('node', [SCRIPT], { env: { ...process.env, ...env }, encoding: 'utf-8' });
+      return { code: 0, out: stdout };
+    } catch (error) {
+      const e = error as { code?: unknown; stdout?: string };
+      if (typeof e.code !== 'number') throw error;
+      return { code: e.code, out: e.stdout ?? '' };
+    }
+  }
+
+  it('runs every check, lists every failure and exits 1 at the end', async () => {
+    // Production with noindex (fail), a www redirect that cannot be reached (fail) and a
+    // failing hook (fail); status passes, so the run is not cut short by the first failure.
+    site.headers = { 'x-robots-tag': 'noindex' };
+    const dir = service('cli-hook', '#!/usr/bin/env bash\nexit 2\n');
+    const summary = path.join(work, 'summary.md');
+    writeFileSync(summary, '');
+    const { code, out } = await cli({
+      SITE_URL: `${origin}/`,
+      ENVIRONMENT: 'production',
+      EXPECT_WWW_REDIRECT: 'true',
+      VERSION_ID: '',
+      SERVICE_PATH: dir,
+      GITHUB_STEP_SUMMARY: summary,
+    });
+    expect(code).toBe(1);
+    expect(out).toMatch(/\| Status \| pass \|/);
+    expect(out).toMatch(/\| Version probe \| skip \|/);
+    const errors = out.split('\n').filter((l) => l.startsWith('::error::'));
+    expect(errors.map((l) => /^::error::Verify ([^:]+):/.exec(l)?.[1])).toEqual(['Indexing', 'www redirect', 'Project hook']);
+    expect(readFileSync(summary, 'utf-8')).toContain('## Deployment verification (production)');
+  });
+
+  it('refuses a site URL that is not an origin', async () => {
+    const { code, out } = await cli({ SITE_URL: `${origin}/en/`, ENVIRONMENT: 'production' });
+    expect(code).toBe(1);
+    expect(out).toMatch(/::error::Verify: SITE_URL .* is not an origin URL/);
+  });
+});

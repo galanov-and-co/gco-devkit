@@ -284,6 +284,14 @@ describe('the validate job — the workflow’s own steps, executed', () => {
     expect(r.outputs['package-name']).toBe(packageName);
   });
 
+  it('splits a component that itself contains `-v` (gco-devkit#357)', () => {
+    // `${TAG#*-v}` cut at the FIRST `-v` and gave `ault-v1.0.0`.
+    const r = validate('frontend-vault-v1.0.0', '@frontend/vault', 'frontend-vault');
+    expect(r.exitCode, r.stdout).toBe(0);
+    expect(r.outputs['is-valid']).toBe('true');
+    expect(r.outputs['version']).toBe('1.0.0');
+  });
+
   it('refuses malformed tags and accepts a prerelease', () => {
     expect(validate('frontend-2.0.0', 'frontend-template', 'frontend').exitCode).not.toBe(0);
     expect(validate('frontend-v2.0', 'frontend-template', 'frontend').exitCode).not.toBe(0);

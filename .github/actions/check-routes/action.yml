@@ -1,0 +1,51 @@
+name: Check Worker Routes
+description: >-
+  The route guard's pre-deploy check, on its own: fails on a config the guard refuses, or on a
+  production route change the dispatch did not declare. Changes nothing.
+
+# Reusable production deploy plan, D2, D4, D5. `deploy-workers` runs the same check before it
+# uploads. This action exists for the step that has to come earlier: `gco-workers-deploy.yml`
+# runs it before the D1 migration, so a refused deploy changes neither the database nor the
+# code. The scripts are `deploy-workers`' own, so the two checks cannot diverge.
+
+inputs:
+  service-path:
+    description: 'Service directory containing the wrangler config'
+    required: true
+  environment:
+    description: 'Target environment (staging or production)'
+    required: true
+  cloudflare-api-token:
+    description: 'Cloudflare API token, read access to the Workers routes of every zone the config names'
+    required: true
+  route-change:
+    description: "'true' allows a production route change. Ignored on any other environment"
+    required: false
+    default: 'false'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Resolve the wrangler version from the repository's lockfile
+      id: wrangler
+      uses: galanov-and-co/gco-devkit/.github/actions/resolve-locked-tool@v1
+      with:
+        tool: wrangler
+        importer: ${{ inputs.service-path }}
+
+    - name: Install the wrangler config reader
+      id: reader
+      shell: bash
+      env:
+        WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
+      run: bash "$GITHUB_ACTION_PATH/../deploy-workers/install-wrangler-reader.sh"
+
+    - name: Check routes
+      shell: bash
+      working-directory: ${{ inputs.service-path }}
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        ROUTE_CHANGE: ${{ inputs.route-change }}
+        READER_DIR: ${{ steps.reader.outputs.dir }}
+      run: node "$GITHUB_ACTION_PATH/../deploy-workers/route-guard.mjs" pre
