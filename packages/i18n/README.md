@@ -13,6 +13,7 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 |---|---|---|
 | `.` | The message runtime (`createT`, `t`, `t.html`), formatters, the `LocaleTag` type, the capability probe (React Native), and `registerFormatData` with its types `FormatData`, `FormatJsClass` and `FormatJsClasses`, which the generated page modules import (`src/shared/`) | Everywhere: browser, Cloudflare Worker, build step, React Native |
 | `./workers` | `catalogFor`: a language's `t` read through the `ASSETS` binding, with a per-isolate cache bounded by bytes (`src/workers/`) | Cloudflare Worker |
+| `./routing` | A frontend's root negotiation: `createLocaleRouter`, `localeRedirect` and `LOCALE_COOKIE_NAME` (see [Routing](#routing)) (`src/routing/`) | Cloudflare Worker, SSR middleware |
 | `./react` | `withJsx`: `t.jsx` for React and React Native; React is an optional peer (`src/react/`) | React, React Native |
 | `./build` | The catalog compiler and the type generator `gco-i18n sync` runs, the pseudo-locale and transliteration transforms `gco-i18n translate` runs, and the [build gates](#build-gates) (`src/build/`) | Build step (Node) |
 | `./registry` | The language registry, the matcher, format resolution and the `.gco.spec.json` language sets (`src/registry/`) | Everywhere |
@@ -422,6 +423,43 @@ Locale data is **not** imported by that entry, and cannot be: which locales exis
 consuming project, and a static list here would either ship every locale's data in every bundle or
 silently ship the wrong one. The assertion above is what turns that split into a startup failure
 instead of a wrong number on a screen.
+
+## Routing
+
+`./routing` answers a frontend's root: the redirect from `/` (or a component root such as `/marketing/`) to the
+reader's language, as `portfolio/rules/i18n.md` §8 sets it. A frontend imports it rather than keeping a copy, so a
+fix here reaches each one at its next dependency update. It imports neither Node nor React and reads no `document` or
+`window`: the same module runs as a static frontend's Worker entry and inside an SSR middleware.
+
+```ts
+// src/locale-router.ts, the static frontend's Worker entry: a default export only, since workerd refuses a
+// named export that is not a handler on an entry module.
+import { createLocaleRouter } from '@galanov-and-co/i18n/routing';
+
+export default createLocaleRouter({ locales: USER_FACING_LOCALES, componentRoot: '/marketing/' });
+```
+
+```ts
+// An SSR middleware: undefined for any path but the root.
+import { localeRedirect } from '@galanov-and-co/i18n/routing';
+
+const redirect = localeRedirect(request, { locales: USER_FACING_LOCALES, componentRoot: '/' });
+```
+
+- **The order.** The stored choice, the cookie `LOCALE_COOKIE_NAME` (`locale`), comes first; then
+  `Accept-Language`, by quality and then position, wildcards and `q=0` dropped (`acceptLanguageTags`). The tags
+  go through the registry matcher over `locales` in `production` mode; nothing matched is `en`.
+- **Pseudo-locales.** `en-XA` and `ar-XB` are dropped from the cookie and the header before matching, in any
+  case, so `ar-XB` never reaches `ar`. Pass `locales` as the user-facing languages only.
+- **The root.** `componentRoot` is leading- and trailing-slashed; `isComponentRoot` also takes it without the
+  trailing slash (`/marketing`). A deep link such as `/marketing/de/about/` is not redirected:
+  `localeRedirect` returns `undefined` and `createLocaleRouter`'s handler serves it from `env.ASSETS`.
+- **The response.** A `302` to `<componentRoot><locale>/` with the request's query string kept,
+  `Cache-Control: no-store` and `Vary: Accept-Language, Cookie`.
+- **The cookie name.** A language switcher writes the cookie under `LOCALE_COOKIE_NAME` from this entry point,
+  so the side that writes it and the side that reads it share one name. It sits in a module of its own, so a
+  browser island importing only the name carries neither the router nor the registry. Writing the cookie, its
+  `Path` and `Max-Age`, stays the frontend's.
 
 ## The language registry
 

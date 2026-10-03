@@ -26,6 +26,10 @@
       "types": "./dist/workers/index.d.ts",
       "default": "./dist/workers/index.js"
     },
+    "./routing": {
+      "types": "./dist/routing/index.d.ts",
+      "default": "./dist/routing/index.js"
+    },
     "./react": {
       "types": "./dist/react/index.d.ts",
       "default": "./dist/react/index.js"

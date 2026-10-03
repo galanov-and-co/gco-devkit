@@ -160,6 +160,35 @@ describe('the message runtime', () => {
   });
 });
 
+describe('the locale cookie name', () => {
+  // A language switcher in a browser island imports `LOCALE_COOKIE_NAME` alone; through the router's module it
+  // carried the registry's language rows (esbuild 0.28.2, 29 984 B minified; 31 B from its own module).
+  it('reaches a browser bundle that imports only it without the router or the registry', async () => {
+    const entry = `./${path.relative(PACKAGE_ROOT, sourceOf('./routing'))}`;
+    const { metafile, outputFiles } = await build({
+      stdin: {
+        contents: `import { LOCALE_COOKIE_NAME } from '${entry}';\nconsole.log(LOCALE_COOKIE_NAME);\n`,
+        resolveDir: PACKAGE_ROOT,
+      },
+      absWorkingDir: PACKAGE_ROOT,
+      bundle: true,
+      minify: true,
+      format: 'esm',
+      platform: 'browser',
+      write: false,
+      metafile: true,
+      logLevel: 'silent',
+    });
+    // `metafile.inputs` lists every file read; what the bundle carries is an output's inputs with bytes in it.
+    const output = Object.values(metafile.outputs)[0];
+    const carried = Object.entries(output?.inputs ?? {})
+      .filter(([, input]) => input.bytesInOutput > 0)
+      .map(([file]) => file);
+    expect(carried.filter((file) => file.startsWith('src/')).sort()).toEqual(['src/routing/cookie.ts']);
+    expect(outputFiles[0]?.text).toContain('"locale"');
+  });
+});
+
 describe('sideEffects', () => {
   // A bundler drops an unused module only when the package says it has no side effects: without the field,
   // `resolveFormatLocale` from `./registry` carried the whole row table (esbuild 0.28.2, 31715 B minified; 1954 B

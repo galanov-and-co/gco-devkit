@@ -256,6 +256,40 @@ describe('a consumer of the installed tarball', () => {
     SLOW,
   );
 
+  // The README's every-entry probe proves `./routing` resolves; this proves it routes, from the installed `dist/`.
+  it(
+    'negotiates a root redirect through the installed ./routing',
+    async () => {
+      await writeFile(
+        path.join(consumer, 'routing.mjs'),
+        [
+          `import { LOCALE_COOKIE_NAME, createLocaleRouter } from '${manifest.name}/routing';`,
+          "const router = createLocaleRouter({ locales: ['en', 'de', 'fr'], componentRoot: '/' });",
+          "const assets = { ASSETS: { fetch: async () => new Response('asset') } };",
+          'const redirect = await router.fetch(',
+          "  new Request('https://example.test/', {",
+          "    headers: { Cookie: `${LOCALE_COOKIE_NAME}=de`, 'Accept-Language': 'fr' },",
+          '  }),',
+          '  assets,',
+          ');',
+          "const asset = await router.fetch(new Request('https://example.test/de/'), assets);",
+          'console.log(JSON.stringify({',
+          `  resolved: import.meta.resolve('${manifest.name}/routing'),`,
+          '  status: redirect.status,',
+          "  location: redirect.headers.get('Location'),",
+          '  asset: await asset.text(),',
+          '}));',
+          '',
+        ].join('\n'),
+      );
+      const output = JSON.parse(await run(process.execPath, ['routing.mjs'], consumer)) as Record<string, unknown>;
+      const installed = await realpath(path.join(consumer, 'node_modules', manifest.name));
+      expect(fileURLToPath(String(output['resolved']))).toBe(path.join(installed, 'dist', 'routing', 'index.js'));
+      expect(output).toMatchObject({ status: 302, location: 'https://example.test/de/', asset: 'asset' });
+    },
+    SLOW,
+  );
+
   it.each(['nodenext', 'bundler'])(
     'finds the types of every documented path under moduleResolution %s',
     async (resolution) => {
