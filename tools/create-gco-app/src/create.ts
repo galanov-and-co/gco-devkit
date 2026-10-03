@@ -14,7 +14,7 @@
  * 9. Render GitHub workflows from templates/.github/workflows/, then seed the
  *    project's wiki section when a gco-wiki checkout is reachable
  * 10. pnpm install (if options.install), then `pnpm openapi:codegen` when a worker or go is present
- * 11. git init + initial commit (if options.git)
+ * 11. git init + initial commit (if options.git), then the git hooks (if options.install too)
  * 12. Preview the work-tracking schema for the new repository (if options.git) —
  *     ALWAYS a dry run, never `--apply`; the outcome is reported, never thrown
  */
@@ -104,6 +104,11 @@ export interface CreateOptions {
    * deleted with every gate still green.
    */
   runIssueSchemaCommand?: CommandRunner;
+  /**
+   * Runs one `pnpm` command in the target directory: steps 10 and 11 call it. Injected by tests,
+   * which stand in for the registry install; production passes nothing and spawns `pnpm`.
+   */
+  runPnpmCommand?: (targetDir: string, args: string[]) => Promise<void>;
 }
 
 // ─── File helpers ────────────────────────────────────────────────────────────
@@ -468,10 +473,21 @@ export interface CreateProjectResult {
    * tells the operator to run `pnpm openapi:codegen` before the first commit (gco-devkit#659).
    */
   openapiCodegenPending: boolean;
+  /**
+   * True when step 11 made the repository but `lefthook install` failed: the caller tells the
+   * operator to run it, because until then no hook refuses a commit.
+   */
+  gitHooksPending: boolean;
 }
+
+/** Printed when `createProject` returns `gitHooksPending`. */
+export const GIT_HOOKS_PENDING_NOTICE =
+  'The git hooks are not installed: run `pnpm exec lefthook install` in the project. Until then no ' +
+  'hook checks a commit, the catalog check and the branch guards included.';
 
 export async function createProject(options: CreateOptions): Promise<CreateProjectResult> {
   const { projectName, org, domain, targetDir, components, databases, install, git } = options;
+  const pnpm = options.runPnpmCommand ?? runPnpm;
   const seedWiki = options.seedWiki ?? true;
   const i18n: I18nBlock = options.i18n ?? DEFAULT_I18N;
   requireMaxTierShape(i18n, 'the i18n option');
@@ -648,7 +664,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // 10. pnpm install
   let openapiCodegenPending = false;
   if (install) {
-    await runPnpm(targetDir, ['install']);
+    await pnpm(targetDir, ['install']);
     // 10.1 The generated OpenAPI artifacts (the Worker's `src/generated/orval`, each caller's
     // `src/generated/clients`) are committed, and `openapi-codegen-check` refuses any commit that
     // touches the API specs while they are missing, a first commit made through the hooks included
@@ -658,7 +674,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     // machine may lack, and the tree is already written. It is reported instead.
     if (hasOpenapiConsumer(rootContext)) {
       try {
-        await runPnpm(targetDir, ['openapi:codegen']);
+        await pnpm(targetDir, ['openapi:codegen']);
       } catch {
         openapiCodegenPending = true;
       }
@@ -667,9 +683,21 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     openapiCodegenPending = hasOpenapiConsumer(rootContext);
   }
 
-  // 11. git init
+  // 11. git init, then the hooks. The install above ran lefthook's postinstall before the tree was
+  // a repository, so it installed nothing, and the scaffold would refuse no commit: not an
+  // incomplete catalog (`i18n-check`), not a commit to `main`. The hooks go in AFTER the initial
+  // commit, which they would refuse: it is made on `main`. A `--no-install` scaffold has no
+  // lefthook yet; its first `pnpm install` runs the postinstall inside the repository.
+  let gitHooksPending = false;
   if (git) {
     await runGitInit(targetDir);
+    if (install) {
+      try {
+        await pnpm(targetDir, ['exec', 'lefthook', 'install']);
+      } catch {
+        gitHooksPending = true;
+      }
+    }
   }
 
   // 12. Preview the work-tracking schema for the new repository — ALWAYS a dry run, never
@@ -690,6 +718,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   return {
     unboundComponents,
     openapiCodegenPending,
+    gitHooksPending,
     ...(issueSchema === undefined ? {} : { issueSchema }),
   };
 }
