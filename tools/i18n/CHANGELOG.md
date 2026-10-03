@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-tool-v2.4.0...i18n-tool-v2.4.1) (2026-10-03)
+
+
+### Bug Fixes
+
+* **i18n-tool:** keep concurrent lock updates; scope-shrink without origin ([#719](https://github.com/galanov-and-co/gco-devkit/issues/719)) ([575b0c6](https://github.com/galanov-and-co/gco-devkit/commit/575b0c6de2c9db5821575041698550bf1c54db00))
+
 ## [2.4.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-tool-v2.3.0...i18n-tool-v2.4.0) (2026-10-03)
 
 
