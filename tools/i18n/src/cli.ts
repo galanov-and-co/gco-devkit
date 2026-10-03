@@ -2,7 +2,9 @@
 /**
  * gco-i18n <command> [--root <dir>]
  *
- *   sync                     write every locale surface; a second run writes nothing
+ *   sync [--component <name>]…
+ *                            write every locale surface; a second run writes nothing. --component scopes the run to
+ *                            the named components and the product-level files (an image's build context)
  *   check [--json] [--base <ref> [--message-file <f>]] [--class <name>]
  *                            every check class (scope shrink only with --base), or one; never calls a model
  *   preflight [--json]       the shared preflight alone (gco-doctor runs it with --json)
@@ -27,12 +29,12 @@ import { importLock } from './lock/import.js';
 import { preflight } from './preflight/index.js';
 import { formatReport } from './problem.js';
 import type { Problem } from './problem.js';
-import { LOCK_FILE, readProduct } from './product.js';
+import { LOCK_FILE, readProduct, SPEC_FILE } from './product.js';
 import { sync } from './sync/index.js';
 
 const CHECK_USAGE = `usage: gco-i18n check [--json] [--base <ref> [--message-file <file>]] [--class ${CHECK_CLASSES.join(' | ')}] [--root <dir>]\n`;
 const USAGE =
-  'usage: gco-i18n sync | check [--json] [--base <ref> [--message-file <f>]] [--class <name>] | preflight [--json] | lock import --from <lock> [--into <lock>] | translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> … | bundle-inputs … | pseudo-scan …  [--root <dir>]\n';
+  'usage: gco-i18n sync [--component <name>]… | check [--json] [--base <ref> [--message-file <f>]] [--class <name>] | preflight [--json] | lock import --from <lock> [--into <lock>] | translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> … | bundle-inputs … | pseudo-scan …  [--root <dir>]\n';
 
 function report(problems: readonly Problem[], header: string, json: boolean): number {
   if (json) process.stdout.write(`${JSON.stringify({ problems }, null, 2)}\n`);
@@ -52,10 +54,17 @@ function run(argv: readonly string[]): number {
       base: { type: 'string' },
       class: { type: 'string' },
       'message-file': { type: 'string' },
+      component: { type: 'string', multiple: true },
     },
   });
+  const scope = values.component;
   const root = path.resolve(values.root);
   const [command, sub] = positionals;
+  // Only sync is scoped: check and preflight judge the whole checkout, and would otherwise ignore it in silence.
+  if (scope !== undefined && command !== 'sync') {
+    process.stderr.write(USAGE);
+    return 2;
+  }
   if (command === 'lock' && sub === 'import' && values.from !== undefined) {
     const result = importLock(path.resolve(values.from), values.into === undefined ? path.join(root, LOCK_FILE) : path.resolve(values.into));
     for (const pair of result.changed) process.stdout.write(`${pair}\n`);
@@ -75,9 +84,16 @@ function run(argv: readonly string[]): number {
   }
   const product = readProduct(root);
   if (command === 'sync') {
-    const { problems, ready } = preflight(product, 'sync');
+    // An unreadable spec names no component; the Spec row reports it.
+    const unknown = typeof product.spec === 'string' ? [] : (scope ?? []).filter((name) => !product.components.some((c) => c.name === name));
+    if (unknown.length > 0) {
+      const names = product.components.map((c) => c.name).join(', ') || 'none';
+      process.stderr.write(`gco-i18n sync: ${SPEC_FILE} has no component ${unknown.map((name) => `"${name}"`).join(', ')}; its components are ${names}.\n`);
+      return 2;
+    }
+    const { problems, ready } = preflight(product, 'sync', { components: scope });
     if (ready === undefined) return report(problems, 'nothing was changed', false);
-    const result = sync(product, ready);
+    const result = sync(product, ready, { components: scope });
     process.stdout.write(`i18n sync: ${result.written.length} written, ${result.removed.length} removed\n`);
     return 0;
   }

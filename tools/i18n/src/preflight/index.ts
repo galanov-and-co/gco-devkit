@@ -13,7 +13,7 @@ import type { Lock } from '../lock/format.js';
 import type { Problem } from '../problem.js';
 import { BRIEF_FILE, EN_FILE, LOCK_FILE } from '../product.js';
 import type { Product } from '../product.js';
-import { generate } from '../sync/index.js';
+import { generate, scoped } from '../sync/index.js';
 import { CONFLICT_MARKER, lockedPaths, RESOLVE_ENGLISH, TAKE_ONE_SIDE, tracked, unmergedPaths, withRecovery } from './merge.js';
 import { ownedProblems } from './owned.js';
 import { productLanguages, resolveSpec } from './spec.js';
@@ -142,10 +142,14 @@ function catalogProblems(product: Product): { problems: Problem[]; source?: Comp
   return source === undefined ? { problems } : { problems, source };
 }
 
-/** The rows in the design's order: versions, spec, owned files, catalogs, language files. */
-export function preflight(product: Product, command: Command): Preflight {
+/**
+ * The rows in the design's order: versions, spec, owned files, catalogs, language files. `components` (`sync
+ * --component`) narrows the Versions row to the named components: an image's build context holds its own component
+ * alone. The other rows judge the whole product (decisions.md PD-114).
+ */
+export function preflight(product: Product, command: Command, options: { readonly components?: readonly string[] } = {}): Preflight {
   const spec = resolveSpec(product, 'development');
-  const problems: Problem[] = [...versionProblems(product, spec.sets), ...spec.problems];
+  const problems: Problem[] = [...versionProblems(scoped(product, options.components), spec.sets), ...spec.problems];
   const catalogs = catalogProblems(product);
   const languages = spec.sets === undefined ? [] : productLanguages(spec.sets);
   if (typeof product.lock === 'object') {

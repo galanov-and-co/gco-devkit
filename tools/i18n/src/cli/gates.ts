@@ -76,7 +76,8 @@ export function bundleInputsCommand(argv: readonly string[], io: GateIo): number
 /**
  * `pseudo-scan`: refuse an upload or an exported app that carries a pseudo-locale, by path or by the transform's
  * sentinel. `--wrangler-log` scans the assets wrangler uploads; each `--dir` scans every file under it (a Worker's
- * dry-run outdir, an `expo export` directory).
+ * dry-run outdir, an `expo export` directory). A path written in a file whose whole quoted string names a file the
+ * same dry run ignored is not a finding (decisions.md PD-115): with `--wrangler-log`, in the upload and in each `--dir`.
  */
 export function pseudoScanCommand(argv: readonly string[], io: GateIo): number {
   const { values } = parseArgs({
@@ -91,15 +92,16 @@ export function pseudoScanCommand(argv: readonly string[], io: GateIo): number {
   const findings: { source: string; finding: PseudoFinding }[] = [];
   let files = 0;
   let bytes = 0;
+  const upload = values['wrangler-log'] === undefined ? undefined : uploadListFromWranglerLog(readFileSync(values['wrangler-log'], 'utf8'));
+  const ignored = new Set(upload?.ignored ?? []);
   const scan = (source: string, dir: string, list: readonly string[]): void => {
-    const result = scanFiles(dir, list);
+    const result = scanFiles(dir, list, ignored);
     files += result.files;
     bytes += result.bytes;
     for (const finding of result.findings) findings.push({ source, finding });
     io.out(`pseudo-scan: ${source}: ${result.files} files, ${result.bytes} bytes, ${result.findings.length} findings\n`);
   };
-  if (values['wrangler-log'] !== undefined) {
-    const upload = uploadListFromWranglerLog(readFileSync(values['wrangler-log'], 'utf8'));
+  if (upload !== undefined) {
     scan(`upload from ${upload.assetsDir} (${upload.ignored.length} ignored)`, upload.assetsDir, upload.files);
   }
   for (const dir of dirs) scan(dir, dir, listFiles(dir));

@@ -9,6 +9,10 @@
  * message has after it), and the escapes a bundler or an HTML serializer writes for it. A pseudo path is a path segment named for a pseudo-locale (`en-XA/`, `en-XA.json`), in
  * the upload list or written in a file (`/en-XA/`, `en-XA.json`): a tag alone is not one, since the registry and a
  * `LOCALES` list name the pseudo-locales legitimately.
+ *
+ * A path written in a file is not a finding when the whole quoted string holding it names a file the same dry run
+ * ignored (decisions.md PD-115): an Astro SSR build lists every `public/` file in its server manifest, the pseudo
+ * catalogs `.assetsignore` keeps out of the upload among them, and a request for one is a 404.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -65,15 +69,41 @@ export function pseudoPathSegment(relative: string): string | undefined {
   return undefined;
 }
 
-/** What `content` carries of a pseudo-locale: the sentinel's forms and the pseudo paths written in it. */
-export function scanContent(file: string, bytes: Uint8Array): PseudoFinding[] {
+const QUOTES = ['"', "'", '`'];
+
+/**
+ * The text between the nearest quote before `text[start, end)` and the same quote after it; undefined when there is
+ * none. It is only ever compared whole with an ignored file's path, which holds no quote or line break, so a span
+ * that crosses one, outside any string literal, never matches.
+ */
+function quotedAround(text: string, start: number, end: number): string | undefined {
+  let open = start - 1;
+  while (open >= 0 && !QUOTES.includes(text[open] as string)) open -= 1;
+  if (open < 0) return undefined;
+  const close = text.indexOf(text[open] as string, end);
+  return close === -1 ? undefined : text.slice(open + 1, close);
+}
+
+/**
+ * What `content` carries of a pseudo-locale: the sentinel's forms and the pseudo paths written in it. `ignored` holds
+ * the files the same dry run kept back, relative to the assets root (`_i18n/en-XA.json`, `main/en-XA/index.html`): a
+ * path whose whole quoted string is one of them, read from the assets root with one leading `/` dropped, is not a
+ * finding. A base is not stripped: Astro writes it into the manifest and wrangler into the ignored path alike.
+ */
+export function scanContent(file: string, bytes: Uint8Array, ignored: ReadonlySet<string> = new Set()): PseudoFinding[] {
   const content = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const findings: PseudoFinding[] = [];
   const forms = new Set<string>();
   for (const [form, bytes] of SENTINEL_FORMS) if (content.includes(bytes)) forms.add(form);
   for (const form of forms) findings.push({ file, kind: 'sentinel', found: form });
-  const texts = new Set(content.toString('latin1').match(PATH_TEXT) ?? []);
-  for (const text of texts) findings.push({ file, kind: 'path-in-text', found: text });
+  const text = content.toString('latin1');
+  const texts = new Set<string>();
+  for (const match of text.matchAll(PATH_TEXT)) {
+    const quoted = quotedAround(text, match.index, match.index + match[0].length);
+    if (quoted !== undefined && ignored.has(quoted.startsWith('/') ? quoted.slice(1) : quoted)) continue;
+    texts.add(match[0]);
+  }
+  for (const found of texts) findings.push({ file, kind: 'path-in-text', found });
   return findings;
 }
 
@@ -83,8 +113,8 @@ export interface ScanResult {
   readonly findings: readonly PseudoFinding[];
 }
 
-/** Scan `files` (relative to `dir`): each path, then each file's bytes. */
-export function scanFiles(dir: string, files: readonly string[]): ScanResult {
+/** Scan `files` (relative to `dir`): each path, then each file's bytes; `ignored` as for `scanContent`. */
+export function scanFiles(dir: string, files: readonly string[], ignored: ReadonlySet<string> = new Set()): ScanResult {
   const findings: PseudoFinding[] = [];
   let bytes = 0;
   for (const file of files) {
@@ -97,7 +127,7 @@ export function scanFiles(dir: string, files: readonly string[]): ScanResult {
       throw new I18nError(`pseudo scan: cannot read ${path.join(dir, file)}: ${(error as Error).message}`);
     }
     bytes += content.length;
-    findings.push(...scanContent(file, content));
+    findings.push(...scanContent(file, content, ignored));
   }
   return { files: files.length, bytes, findings };
 }
@@ -125,7 +155,10 @@ export interface UploadList {
   readonly assetsDir: string;
   /** The files it uploads, relative to `assetsDir`. */
   readonly files: readonly string[];
-  /** The files `.assetsignore` kept back. */
+  /**
+   * The files `.assetsignore` kept back. wrangler logs an ignored directory too (`en-XA/about` under `en-XA/`); it is
+   * left out, so a link to it (`"/en-XA/about"`, a page without its trailing slash) stays a finding.
+   */
   readonly ignored: readonly string[];
 }
 
@@ -157,6 +190,7 @@ export function uploadListFromWranglerLog(log: string): UploadList {
   }
   const ignored = [...log.matchAll(/^Ignoring asset: (.+?)\s*$/gm)].map((m) => (m[1] as string).replace(/^\//, ''));
   const ignoredSet = new Set(ignored);
+  const listedFiles = new Set<string>();
   const files: string[] = [];
   for (const entry of listed) {
     let isFile: boolean;
@@ -165,7 +199,9 @@ export function uploadListFromWranglerLog(log: string): UploadList {
     } catch (error) {
       throw new I18nError(`pseudo scan: the listed asset ${entry} is not in ${assetsDir}: ${(error as Error).message}`);
     }
-    if (isFile && !ignoredSet.has(entry)) files.push(entry);
+    if (!isFile) continue;
+    listedFiles.add(entry);
+    if (!ignoredSet.has(entry)) files.push(entry);
   }
-  return { assetsDir, files: files.sort(), ignored };
+  return { assetsDir, files: files.sort(), ignored: ignored.filter((entry) => listedFiles.has(entry)) };
 }

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -78,6 +78,85 @@ describe('gco-i18n pseudo-scan', () => {
     const red = run('pseudo-scan', '--dir', dir);
     expect(red.status).toBe(1);
     expect(red.stderr).toBe(`  ${dir}: _expo/b.hbc: sentinel "UTF-16LE"\n  ${dir}: ar-XB/index.html: path "ar-XB"\n`);
+  });
+
+  /**
+   * An Astro SSR frontend's production dry run (decisions.md PD-115): the upload holds the real catalogs, `.assetsignore`
+   * keeps the pseudo ones back, and the outdir's entrypoint chunk carries the server manifest, which names every
+   * `public/` file. `ignore` is what the log reports ignored.
+   */
+  function ssrDryRun(name: string, ignore: readonly string[]): { log: string; out: string } {
+    const assets = path.join(scratch, name, 'client');
+    const out = path.join(scratch, name, 'outdir');
+    const files = ['.assetsignore', '_headers', '_i18n/en.json', '_i18n/en-XA.json', '_i18n/ar-XB.json'];
+    mkdirSync(path.join(assets, '_i18n'), { recursive: true });
+    mkdirSync(path.join(out, 'chunks'), { recursive: true });
+    for (const file of files) writeFileSync(path.join(assets, file), '{}');
+    copyFileSync(path.join(import.meta.dirname, 'fixtures/pseudo-scan/entrypoints.mjs'), path.join(out, 'chunks/entrypoints_DONh-Mex.mjs'));
+    const log = path.join(scratch, name, 'wrangler.log');
+    const listing = ['/.assetsignore', '/_headers', '/_i18n', ...files.slice(2).map((file) => `/${file}`)];
+    writeFileSync(
+      log,
+      [
+        `✨ Read ${listing.length} files from the assets directory ${assets}`,
+        ...listing,
+        ...['.assetsignore', '_headers', ...ignore].map((file) => `Ignoring asset: ${file}`),
+        'Total Upload: 1 KiB / gzip: 1 KiB',
+        '',
+      ].join('\n'),
+    );
+    return { log, out };
+  }
+
+  it("passes an SSR build's manifest naming the pseudo catalogs the same dry run ignored (PD-115)", () => {
+    const { log, out } = ssrDryRun('ssr', ['_i18n/ar-XB.json', '_i18n/en-XA.json']);
+    const green = run('pseudo-scan', '--wrangler-log', log, '--dir', out);
+    expect(green).toMatchObject({ status: 0, stderr: '' });
+    expect(green.stdout).toMatch(/\(4 ignored\): 1 files, 2 bytes, 0 findings\n.*outdir: 1 files, \d+ bytes, 0 findings\n/);
+    // Without the dry run's log nothing is known to be ignored, so the manifest's names stay findings.
+    const alone = run('pseudo-scan', '--dir', out);
+    expect(alone.status).toBe(1);
+    expect(alone.stderr).toBe(
+      `  ${out}: chunks/entrypoints_DONh-Mex.mjs: path-in-text "ar-XB.json"\n  ${out}: chunks/entrypoints_DONh-Mex.mjs: path-in-text "en-XA.json"\n`,
+    );
+  });
+
+  it('refuses a manifest naming a pseudo catalog that was uploaded, and the upload itself', () => {
+    const { log, out } = ssrDryRun('ssr-uploaded', ['_i18n/ar-XB.json']);
+    const red = run('pseudo-scan', '--wrangler-log', log, '--dir', out);
+    expect(red.status).toBe(1);
+    expect(red.stderr).toMatch(/: _i18n\/en-XA\.json: path "en-XA\.json"\n/);
+    expect(red.stderr).toMatch(/outdir: chunks\/entrypoints_DONh-Mex\.mjs: path-in-text "en-XA\.json"\n$/);
+    expect(red.stderr).not.toContain('ar-XB');
+  });
+
+  it('keeps a link without its trailing slash to a pseudo page, at the root and under a base', () => {
+    // The listing and the "Ignoring asset:" lines in the order wrangler 4.124.0 prints them for pages kept back by
+    // `**/en-XA/`: it logs each page's folder below the pseudo one (`en-XA/about`) as ignored too.
+    const assets = path.join(scratch, 'pages', 'client');
+    const out = path.join(scratch, 'pages', 'outdir');
+    const pages = ['en-XA/index.html', 'en-XA/about/index.html', 'main/en-XA/index.html', 'main/en-XA/about/index.html'];
+    for (const file of ['.assetsignore', 'index.html', ...pages]) {
+      mkdirSync(path.dirname(path.join(assets, file)), { recursive: true });
+      writeFileSync(path.join(assets, file), 'x');
+    }
+    const listing = ['/.assetsignore', '/en-XA', '/index.html', '/main', '/main/en-XA', '/main/en-XA/about', '/main/en-XA/index.html'];
+    listing.push('/main/en-XA/about/index.html', '/en-XA/about', '/en-XA/index.html', '/en-XA/about/index.html');
+    const ignored = ['.assetsignore', 'main/en-XA/about', 'main/en-XA/index.html', 'main/en-XA/about/index.html'];
+    ignored.push('en-XA/about', 'en-XA/index.html', 'en-XA/about/index.html');
+    const log = path.join(scratch, 'pages', 'wrangler.log');
+    writeFileSync(
+      log,
+      [`✨ Read ${listing.length} files from the assets directory ${assets}`, ...listing, ...ignored.map((f) => `Ignoring asset: ${f}`), ''].join('\n'),
+    );
+    mkdirSync(out);
+    writeFileSync(path.join(out, 'manifest.mjs'), `export const assets = ${JSON.stringify(pages.map((page) => `/${page}`))};\n`);
+    writeFileSync(path.join(out, 'link-root.mjs'), 'export const about = "/en-XA/about";\n');
+    writeFileSync(path.join(out, 'link-based.mjs'), 'export const about = "/main/en-XA/about";\n');
+    const red = run('pseudo-scan', '--wrangler-log', log, '--dir', out);
+    expect(red.status).toBe(1);
+    expect(red.stdout).toContain(`upload from ${assets} (5 ignored): 1 files, 1 bytes, 0 findings\n`);
+    expect(red.stderr).toBe(`  ${out}: link-based.mjs: path-in-text "/en-XA/"\n  ${out}: link-root.mjs: path-in-text "/en-XA/"\n`);
   });
 
   it('exits 2 when it cannot check: no source, an empty directory, a log without the upload list', () => {

@@ -5,7 +5,9 @@ translations. It reads the `i18n` block of the `maxTier` shape (`@galanov-and-co
 catalog in `i18n/`.
 
 ```
-gco-i18n sync                    write every locale surface; a second run writes nothing
+gco-i18n sync [--component <name>]…
+                                 write every locale surface; a second run writes nothing.
+                                 --component: the named components' surfaces only
 gco-i18n check [--json] [--base <ref> [--message-file <f>]] [--class <name>]
                                  every check class (scope shrink only with --base), or one;
                                  never calls a model
@@ -41,6 +43,47 @@ Install it as a root devDependency: `pnpm add -D -w @galanov-and-co/i18n-tool`.
 | frontend and Worker `src/i18n/locales.ts`, `src/i18n/messages.d.ts`, `public/.assetsignore`; frontend `src/i18n/astro-i18n.ts` | `sync` | yes |
 | mobile `src/utils/i18n/{locales.ts,messages.d.ts,catalogs.ts,intl-data.ts}`, `expo-locales.json` | `sync` | yes |
 | frontend and Worker `public/_i18n/`, frontend `src/i18n/intl/`, mobile `src/utils/i18n/catalogs/`, `native-strings/` | `sync`, built from the catalogs | no: the template's `.gitignore` lists them |
+
+`public/.assetsignore` keeps the pseudo-locales' pages and catalogs out of the upload. Its patterns are anchored with
+`**/`, one pair per pseudo-locale the registry knows:
+
+```
+**/en-XA/
+**/ar-XB/
+**/_i18n/en-XA.json
+**/_i18n/ar-XB.json
+```
+
+wrangler reads `.assetsignore` at the root of the assets directory only, and its matcher (the `ignore` package)
+applies the patterns there and under any directory. A frontend built under `base: '/<name>'` keeps `<name>/en-XA/`
+and `<name>/_i18n/en-XA.json` back as well when the file sits at that root, as in an SSR build's `dist/<name>/client/`.
+A static build under a base copies it to `dist/<name>/.assetsignore` instead, where wrangler does not read it, until
+the template moves it to `dist/.assetsignore` (decisions.md PD-114). Releases up to 2.3.0
+anchored them at the root (`/en-XA/`), which a based frontend's files never match. The next `sync` rewrites the file:
+the old one still matches its recorded hash, so it is `sync`'s output, not a hand edit.
+
+### One component: `--component`
+
+A component's image builds from a context that holds that component alone: the root manifests, `.gco.spec.json`,
+`i18n/` and the component's directory. It still runs `sync`, because the compiled catalogs and the format data are
+built, not committed. A plain `sync` there refuses each absent frontend or Worker sibling that gets FormatJS locale
+data: the Versions row finds no `package.json` declaring the packages. An absent mobile app or server is not refused.
+So the image runs
+
+```sh
+gco-i18n sync --root ../.. --component <name>
+```
+
+`--component` (repeatable) scopes the run to the named components and the product-level files:
+
+- the Versions row checks the named components only; the Spec, Owned files and Catalogs rows judge the whole
+  product, as a plain `sync` does;
+- `sync` writes and prunes the named components' files, creates any missing `i18n/<tag>.json` and writes
+  `i18n/resolved-sets.json`;
+- the lock records the named components' hashes and keeps every other recorded hash.
+
+A name the spec does not list exits 2. Without the flag `sync` is unchanged. `check` and `preflight` take no
+`--component` (exit 2): they judge the whole checkout, and a check that skipped a component could pass a stale one.
 
 The mobile `intl-data.ts` is built from the tool's own FormatJS install. It names, for each language, the first
 `locale-data` file along the language's chain that the tool's FormatJS has. The app then `require`s those files
@@ -467,10 +510,17 @@ pnpm exec gco-i18n bundle-inputs --metafile /tmp/meta.json --outdir /tmp/out
 ```
 
 **`pseudo-scan`** refuses an upload or an exported app that carries a pseudo-locale (`en-XA`, `ar-XB`): a path
-segment named for one in any case, or the pseudo transform's sentinel in any file. `--wrangler-log` reads the asset upload list
-from a `WRANGLER_LOG=debug` dry run's log and scans the files wrangler would upload, not those `.assetsignore`
-keeps back; each `--dir` scans
-every file under it.
+segment named for one in any case, such a path written in a file (`/en-XA/`, `en-XA.json`), or the pseudo transform's
+sentinel in any file. `--wrangler-log` reads the asset upload list from a `WRANGLER_LOG=debug` dry run's log and scans
+the files wrangler would upload, not those `.assetsignore` keeps back; each `--dir` scans every file under it.
+
+A path written in a file is not a finding when the whole quoted string holding it names a file the same dry run
+ignored (decisions.md PD-115). An Astro SSR build lists every `public/` file in its server manifest, the pseudo
+catalogs among them, and a request for one is a 404. The string is read from the assets root, with one leading `/`
+dropped; a base is not stripped, because Astro writes it into the manifest (`"/main/_i18n/en-XA.json"`) and wrangler
+into the ignored path (`main/_i18n/en-XA.json`) alike. A link to `/en-XA/`, a path inside a longer string, and a path
+to a catalog that was uploaded stay findings, and so does every upload path and sentinel. Without `--wrangler-log`
+nothing is known to be ignored, so every path written in a file is a finding.
 
 ```sh
 WRANGLER_LOG=debug pnpm exec wrangler deploy --dry-run --env production --outdir /tmp/out > /tmp/wrangler.log 2>&1
@@ -482,4 +532,6 @@ pnpm exec gco-i18n pseudo-scan --dir /tmp/ios
 In CI, set `enable-pseudo-scan: true` on gco-devkit's `gco-frontend-ci`, `gco-workers-ci` and `gco-mobile-ci`
 reusables (the PR scan) and on `gco-frontend-deploy-production` and `gco-workers-deploy` (the deploy scan, which
 fails the deploy; the Worker's only for `environment: production`). They run the `pseudo-scan` composite action, which
-needs this package among the product's devDependencies.
+needs this package among the product's devDependencies. On a dist/ without wrangler's `.wrangler/deploy/config.json`
+pointer, the action dry-runs the Worker config the Astro SSR build wrote, `dist/server/wrangler.json` or, under a
+`base`, `dist/<name>/server/wrangler.json`; it refuses a dist/ holding more than one.

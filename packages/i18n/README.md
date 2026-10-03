@@ -355,7 +355,10 @@ command line.
   `ar-XB.json`, in any case), such a path written in a file, or `PSEUDO_SENTINEL` in any encoding a build leaves it in
   (`SENTINEL_FORMS`: UTF-8, Hermes's UTF-16, and the JavaScript and HTML escapes). It never matches accents,
   brackets or bidi marks, so real French, Vietnamese, Arabic and Hebrew pass. `uploadListFromWranglerLog` reads the
-  files a `WRANGLER_LOG=debug` dry run would upload; `listFiles(dir)` lists a directory.
+  files a `WRANGLER_LOG=debug` dry run would upload and those it ignored; `listFiles(dir)` lists a directory. Pass the
+  ignored files as `scanFiles(dir, files, ignored)`: a path written in a file whose whole quoted string names one of
+  them, read from the assets root with one leading `/` dropped, is not a finding (an Astro server manifest lists every
+  `public/` file).
 
 ## The capability probe
 

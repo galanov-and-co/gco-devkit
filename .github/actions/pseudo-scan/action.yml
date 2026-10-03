@@ -49,13 +49,25 @@ runs:
         echo "dir=$out" >> "$GITHUB_OUTPUT"
         case "$TARGET" in
           wrangler)
-            # An Astro SSR build writes its Worker's config to dist/server/wrangler.json and points wrangler at
-            # it from .wrangler/deploy/config.json, outside dist/. A dist/ downloaded as an artifact or extracted
-            # from a release lacks that pointer, and wrangler.toml's entry point exists only in the build.
+            # An Astro SSR build writes its Worker's config to dist/server/wrangler.json, or under a `base` to
+            # dist/<name>/server/wrangler.json, and points wrangler at it from .wrangler/deploy/config.json, outside
+            # dist/. A dist/ downloaded as an artifact or extracted from a release lacks that pointer, and
+            # wrangler.toml's entry point exists only in the build. More than one written config is refused: the
+            # scan would otherwise check a Worker chosen by glob order.
             config=()
-            if [[ ! -f .wrangler/deploy/config.json && -f dist/server/wrangler.json ]]; then
-              config=(--config dist/server/wrangler.json)
-              echo "Using dist/server/wrangler.json, the config the build wrote"
+            if [[ ! -f .wrangler/deploy/config.json ]]; then
+              written=()
+              for candidate in dist/server/wrangler.json dist/*/server/wrangler.json; do
+                if [[ -f "$candidate" ]]; then written+=("$candidate"); fi
+              done
+              if (( ${#written[@]} > 1 )); then
+                echo "::error::the build wrote more than one Worker config (${written[*]}); a frontend's dist/ holds one"
+                exit 1
+              fi
+              if (( ${#written[@]} == 1 )); then
+                config=(--config "${written[0]}")
+                echo "Using ${written[0]}, the config the build wrote"
+              fi
             fi
             # The upload list is printed only at debug level; the dry run holds no Cloudflare token.
             if ! WRANGLER_LOG=debug WRANGLER_SEND_METRICS=false pnpm exec wrangler deploy --dry-run ${config[@]+"${config[@]}"} --env "$WRANGLER_ENV" --outdir "$out/outdir" > "$out/wrangler.log" 2>&1; then
