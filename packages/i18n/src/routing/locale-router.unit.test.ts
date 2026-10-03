@@ -38,6 +38,11 @@ describe('locale router', () => {
     expect(cookieValue('locale=%E0%A4%A', 'locale')).toBeUndefined();
   });
 
+  it('reads no cookie from an absent header, null (Headers.get) or undefined (Hono)', () => {
+    expect(cookieValue(null, 'locale')).toBeUndefined();
+    expect(cookieValue(undefined, 'locale')).toBeUndefined();
+  });
+
   it.each([
     ['/', '/', true],
     ['/favicon.svg', '/', false],
@@ -142,6 +147,25 @@ describe('locale router', () => {
       'en',
     ]);
     expect(acceptLanguageTags(null)).toEqual([]);
+    expect(acceptLanguageTags(undefined)).toEqual([]);
+  });
+
+  it('reads the weight case-insensitively, as RFC 9110 does', () => {
+    // `Q=0.1` read as no weight at all would be quality 1 and put `de` first.
+    expect(acceptLanguageTags('de;Q=0.1, en;q=0.5, fr;Q=0')).toEqual(['en', 'de']);
+  });
+
+  it.each([
+    ['a qvalue at its bounds', 'de;q=1.000, en;q=0.001, fr;q=1, it;q=0.', ['de', 'fr', 'en']],
+    ['a hexadecimal weight', 'de;q=0x1, en;q=0.5', ['en']],
+    ['a weight above 1', 'de;q=1.001, en;q=0.5', ['en']],
+    ['four decimals', 'de;q=0.1234, en;q=0.5', ['en']],
+    ['a leading dot', 'de;q=.5, en;q=0.5', ['en']],
+    ['an empty weight', 'de;q=, en;q=0.5', ['en']],
+    ['an exponent', 'de;q=1e0, en;q=0.5', ['en']],
+    ['a sign', 'de;q=+0.5, en;q=0.5', ['en']],
+  ])('keeps only a range whose weight is an RFC 9110 qvalue: %s', (_label, header, expected) => {
+    expect(acceptLanguageTags(header)).toEqual(expected);
   });
 
   it.each([
