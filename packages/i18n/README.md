@@ -13,7 +13,7 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 |---|---|---|
 | `.` | The message runtime (`createT`, `t`, `t.html`), formatters, the `LocaleTag` type, the capability probe (React Native), and `registerFormatData` with its types `FormatData`, `FormatJsClass` and `FormatJsClasses`, which the generated page modules import (`src/shared/`) | Everywhere: browser, Cloudflare Worker, build step, React Native |
 | `./workers` | `catalogFor`: a language's `t` read through the `ASSETS` binding, with a per-isolate cache bounded by bytes (`src/workers/`) | Cloudflare Worker |
-| `./routing` | A frontend's root negotiation, `createLocaleRouter`, `localeRedirect`, `isComponentRoot`, `acceptLanguageTags` and `cookieValue`, and the stored preference it reads, `LOCALE_COOKIE_NAME`, `LOCALE_COOKIE_MAX_AGE_SECONDS` and `localeCookie` (see [Routing](#routing)) (`src/routing/`) | Cloudflare Worker, SSR middleware, browser (the cookie writer) |
+| `./routing` | A frontend's root negotiation, `createLocaleRouter`, `localeRedirect`, `isComponentRoot`, `acceptLanguageTags` and `cookieValue`; the cookie it reads the stored preference from, `LOCALE_COOKIE_NAME`; and that cookie's writer for a language switcher, `localeCookie` with `LOCALE_COOKIE_MAX_AGE_SECONDS` (see [Routing](#routing)) (`src/routing/`) | Cloudflare Worker, SSR middleware, browser (the cookie writer) |
 | `./react` | `withJsx`: `t.jsx` for React and React Native; React is an optional peer (`src/react/`) | React, React Native |
 | `./build` | The catalog compiler and the type generator `gco-i18n sync` runs, the pseudo-locale and transliteration transforms `gco-i18n translate` runs, and the [build gates](#build-gates) (`src/build/`) | Build step (Node) |
 | `./registry` | The language registry, the matcher, format resolution and the `.gco.spec.json` language sets (`src/registry/`) | Everywhere |
@@ -23,8 +23,9 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 Only a `./react` or `./react-native` entry point may import React, and only a `./build` entry point may
 import Node. `test/import-boundary.integration.test.ts` bundles every exported entry point with esbuild
 and fails on any other `node:*`, `react` or `react-native` import, its dependencies' included, and on a free
-reference to Node's `Buffer`, `process`, `global` or `require` outside `./build`: a Worker without
-`nodejs_compat` has none of them. An export that is not declared in `test/boundary.ts` fails it too.
+reference to Node's `Buffer`, `process`, `global`, `require`, `setImmediate` or `clearImmediate` outside
+`./build`: a Worker without `nodejs_compat` has none of them. An export that is not declared in
+`test/boundary.ts` fails it too.
 
 ## Why it exists
 
@@ -449,9 +450,10 @@ const redirect = localeRedirect(request, { locales: USER_FACING_LOCALES, compone
 
 - **The order.** The stored choice, the cookie `LOCALE_COOKIE_NAME` (`locale`, read by `cookieValue`), comes
   first; then `Accept-Language`, by quality and then position (`acceptLanguageTags`). Wildcards and `q=0` are
-  dropped, and so is a range whose weight is not an RFC 9110 `qvalue` (`q=0x1`, `q=1.5`); `Q=` counts as `q=`.
-  Both parsers take a header that is `null` (`Headers.get`) or `undefined` (Hono's `c.req.header()`). The tags
-  go through the registry matcher over `locales` in `production` mode; nothing matched is `en`.
+  dropped, and so is a range whose weight is not an RFC 9110 `qvalue` (`q=0x1`, `q=1.5`, `q = 0.5`); `Q=`
+  counts as `q=`. Both parsers take a header that is `null` (`Headers.get`) or `undefined` (Hono's
+  `c.req.header()`). The tags go through the registry matcher over `locales` in `production` mode; nothing
+  matched is `en`.
 - **Pseudo-locales.** `en-XA` and `ar-XB` are dropped from the cookie and the header before matching, in any
   case, so `ar-XB` never reaches `ar`. Pass `locales` as the user-facing languages only.
 - **The root.** `componentRoot` is leading- and trailing-slashed; `isComponentRoot` also matches a request
@@ -460,11 +462,12 @@ const redirect = localeRedirect(request, { locales: USER_FACING_LOCALES, compone
   handler serves it from `env.ASSETS`.
 - **The response.** A `302` to `<componentRoot><locale>/` with the request's query string kept,
   `Cache-Control: no-store` and `Vary: Accept-Language, Cookie`.
-- **The cookie.** A language switcher stores the reader's choice with `document.cookie = localeCookie(locale)`:
-  the value percent-encoded under `LOCALE_COOKIE_NAME`, `Path=/` (the root is where it is read, above every
-  frontend's base), `Max-Age` of `LOCALE_COOKIE_MAX_AGE_SECONDS` (a year) and `SameSite=Lax`. The writer and
-  `localeRedirect` take the name from one module, so they cannot drift. It is a module of its own: a browser island importing the
-  writer carries neither the router nor the registry (145 B minified).
+- **The cookie.** A language switcher stores the reader's choice with
+  `document.cookie = localeCookie(locale)`: the value percent-encoded under `LOCALE_COOKIE_NAME`, `Path=/`
+  (the root is where it is read, above every frontend's base), `Max-Age` of `LOCALE_COOKIE_MAX_AGE_SECONDS`
+  (a year) and `SameSite=Lax`. The writer and `localeRedirect` take the name from one module, so they cannot
+  drift. It is a module of its own: a browser island importing the writer carries neither the router nor the
+  registry (145 B minified).
 
 ## The language registry
 
@@ -568,8 +571,9 @@ pnpm quality:local   # lint:tsc, build, test
 
 Unit tests live beside their sources as `*.unit.test.ts`. `tsconfig.json` covers them so the
 `@ts-expect-error` assertions in `src/shared/explicit-locale.unit.test.ts` are type-checked;
-`tsconfig.build.json` excludes them from `dist/`. `tsconfig.json` loads no ambient types, so a Node
-global in runtime code is a type error.
+`tsconfig.build.json` excludes them from `dist/`. `tsconfig.json` names no ambient types, but `./build`
+references Node's, so they reach the whole compile and a Node global in runtime code type-checks. The
+import-boundary test is what refuses one outside `./build` (see [Entry points](#entry-points)).
 
 The package-level tests live in `test/`, type-checked by `test/tsconfig.json` with Node's types:
 

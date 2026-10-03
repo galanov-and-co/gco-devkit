@@ -47,7 +47,9 @@ const QVALUE = /^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/;
  * `null` (`Headers.get`) or `undefined` (Hono's `c.req.header()`). A wildcard, an empty range and a range with
  * quality 0 are dropped. The weight's `q` is case-insensitive (RFC 9110 §12.4.2); a range whose weight is not a
  * `qvalue` is dropped too, as no preference rather than a guessed one: the header is malformed, and reading `q=0x1`
- * as 1 or as 0 would each claim to know what the client meant.
+ * as 1 or as 0 would each claim to know what the client meant. RFC 9110 allows no space around the weight's `=`, so
+ * `q = 0.5` is such a weight: it is read as one, and dropped, rather than ignored, which would leave the range at
+ * quality 1.
  */
 export function acceptLanguageTags(header: string | null | undefined): string[] {
   if (header == null) return [];
@@ -56,8 +58,8 @@ export function acceptLanguageTags(header: string | null | undefined): string[] 
     .map((part, position) => {
       const [rawTag, ...parameters] = part.trim().split(';');
       const tag = rawTag?.trim() ?? '';
-      const weight = parameters.map((p) => p.trim()).find((p) => /^q=/i.test(p));
-      const value = weight?.slice(2);
+      const weight = parameters.map((p) => p.trim()).find((p) => /^q\s*=/i.test(p));
+      const value = weight?.replace(/^q=/i, '');
       const quality = value === undefined ? 1 : QVALUE.test(value) ? Number(value) : Number.NaN;
       return { tag, quality, position };
     })

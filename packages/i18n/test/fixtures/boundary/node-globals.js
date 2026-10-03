@@ -4,3 +4,5 @@ export const bytes = Buffer.from('x');
 export const env = globalThis.process.env;
 export const root = global;
 export const load = (name) => require(name);
+export const later = self.setImmediate(() => undefined);
+export const cancel = () => clearImmediate(later);

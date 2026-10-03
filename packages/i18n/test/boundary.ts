@@ -82,16 +82,23 @@ export function forbiddenClass(specifier: string, allowed: readonly ImportClass[
  * turns `nodejs_compat` on in its pool from 2026-08-04, so a workerd test passes over the same code. An import is
  * caught by its specifier; these are reached without one.
  */
-export const NODE_GLOBALS = ['Buffer', 'global', 'process', 'require'] as const;
+export const NODE_GLOBALS = ['Buffer', 'clearImmediate', 'global', 'process', 'require', 'setImmediate'] as const;
 
 /**
- * esbuild's `define` replaces only a FREE reference, bare or through `globalThis`: one bound by a local declaration
- * of the same name is left alone. Each becomes a marker, and the marker in the bundle is the violation.
+ * esbuild's `define` replaces only a FREE reference, bare or through `globalThis` or `self`: one bound by a local
+ * declaration of the same name is left alone. Each becomes a marker, and the marker in the bundle is the violation.
+ *
+ * What it does not see, by choice: a name destructured from the global object (`const { Buffer } = globalThis`) or
+ * reached by a computed key (`globalThis['process']`), which `define` does not match. What it flags that would be
+ * safe: a feature probe, `typeof process !== 'undefined'`, since the marker replaces the operand too. No entry point
+ * probes for a Node global today; one that must would need an allowlist here, a cost taken over a check that reads
+ * the AST. `import-boundary.integration.test.ts` pins both limits, so a change in either is seen.
  */
 const NODE_GLOBAL_MARKERS: Record<string, string> = Object.fromEntries(
   NODE_GLOBALS.flatMap((name) => [
     [name, `__gcoNodeGlobal_${name}__`],
     [`globalThis.${name}`, `__gcoNodeGlobal_${name}__`],
+    [`self.${name}`, `__gcoNodeGlobal_${name}__`],
   ]),
 );
 const NODE_GLOBAL_MARKER = /__gcoNodeGlobal_(\w+?)__/g;

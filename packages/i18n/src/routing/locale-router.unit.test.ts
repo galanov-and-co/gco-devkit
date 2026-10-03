@@ -164,6 +164,8 @@ describe('locale router', () => {
     ['an empty weight', 'de;q=, en;q=0.5', ['en']],
     ['an exponent', 'de;q=1e0, en;q=0.5', ['en']],
     ['a sign', 'de;q=+0.5, en;q=0.5', ['en']],
+    ['spaces around =', 'de;q = 0.5, en;q=0.5', ['en']],
+    ['a space before =', 'de;Q =1, en;q=0.5', ['en']],
   ])('keeps only a range whose weight is an RFC 9110 qvalue: %s', (_label, header, expected) => {
     expect(acceptLanguageTags(header)).toEqual(expected);
   });

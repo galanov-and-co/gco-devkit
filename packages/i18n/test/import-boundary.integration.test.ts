@@ -73,12 +73,20 @@ describe('self-check: the boundary catches what it must', () => {
     const report = await findBoundaryViolations(path.join(FIXTURES, 'node-globals.js'), [], PACKAGE_ROOT);
     expect(report.violations.map((v) => `${v.importClass}:${v.specifier}`)).toEqual([
       'node:Buffer',
+      'node:clearImmediate',
       'node:global',
       'node:process',
       'node:require',
+      'node:setImmediate',
     ]);
     const allowed = await findBoundaryViolations(path.join(FIXTURES, 'node-globals.js'), ['node'], PACKAGE_ROOT);
     expect(allowed.violations).toEqual([]);
+  });
+
+  it('has the limits boundary.ts names: destructured and computed reads unseen, a typeof probe reported', async () => {
+    const report = await findBoundaryViolations(path.join(FIXTURES, 'node-globals-limits.js'), [], PACKAGE_ROOT);
+    expect(report.inputs).toContain('test/fixtures/boundary/node-globals-limits.js');
+    expect(report.violations.map((v) => v.specifier)).toEqual(['process']);
   });
 
   it('reports no Node global a local declaration of the same name shadows', async () => {
