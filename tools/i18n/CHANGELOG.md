@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-tool-v2.3.0...i18n-tool-v2.4.0) (2026-10-03)
+
+
+### Features
+
+* **i18n:** sync one component with --component; ignore pseudo-locale assets under any base ([#710](https://github.com/galanov-and-co/gco-devkit/issues/710)) ([3a21d43](https://github.com/galanov-and-co/gco-devkit/commit/3a21d43f05acb95e08c9f969b930ec6acd9edf01))
+
 ## [2.3.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-tool-v2.2.1...i18n-tool-v2.3.0) (2026-10-02)
 
 
