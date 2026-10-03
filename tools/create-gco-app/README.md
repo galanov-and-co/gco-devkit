@@ -26,8 +26,10 @@ npx @galanov-and-co/create-gco-app create <project-name> [options]
 | `--frontend <name>` | Add a frontend component (repeatable) | `--frontend main` |
 | `--worker <name>` | Add a Cloudflare Worker component (repeatable) | `--worker api` |
 | `--go <name>` | Add a Go service component (repeatable) | `--go svc` |
+| `--mobile <name>` | Add an Expo/React Native app component (repeatable) | `--mobile app` |
 | `--d1 <name>` | Add a Cloudflare D1 database component (repeatable) | `--d1 main` |
 | `--postgres <name>` | Add a Postgres database (repeatable) | `--postgres core` |
+| `--max-tier <n>` | Ship English and every language of tiers 0 to n (0–3, default 1); sets the spec's `i18n.maxTier` | `--max-tier 2` |
 | `--no-install` | Skip `pnpm install` after scaffolding | |
 | `--no-git` | Skip `git init` and initial commit | |
 | `--no-seed-wiki` | Do not seed the project section into a `gco-wiki` checkout | |

@@ -18,6 +18,8 @@ COMMANDS
       --mobile <name>        Add mobile (Expo/React Native) component (repeatable)
       --d1 <name>            Add D1 database (repeatable)
       --postgres <name>      Add Postgres database (repeatable)
+      --max-tier <n>         Ship English and every language of tiers 0 to n
+                             (0-3; default 1): the spec's i18n.maxTier
       --no-install           Skip pnpm install
       --no-git               Skip git init
       --no-seed-wiki         Do not seed the project section into a

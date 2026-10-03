@@ -1,8 +1,26 @@
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { Command } from 'commander';
 import { describe, expect, it } from 'vitest';
+import { registerCreate } from './create.js';
 import { HELP_TEXT } from './help.js';
+
+/** The long flags `create` registers: the source both the overview and the README must list. */
+function createFlags(): string[] {
+  const program = new Command();
+  registerCreate(program);
+  const create = program.commands.find((cmd) => cmd.name() === 'create');
+  return (create?.options ?? []).map((option) => option.long).filter((flag): flag is string => Boolean(flag));
+}
+
+/** The README's `create` options table: the first cell of each row. */
+function readmeCreateFlags(): string[] {
+  const readme = readFileSync(path.join(import.meta.dirname, '..', '..', 'README.md'), 'utf8');
+  const table = readme.slice(readme.indexOf('**Options**'), readme.indexOf('**Examples**'));
+  return [...table.matchAll(/^\| `(--[a-z0-9-]+)/gm)].map((match) => match[1]!);
+}
 
 const ENTRYPOINT = path.join(import.meta.dirname, '..', 'index.ts');
 const TSX_BIN = path.join(
@@ -41,24 +59,19 @@ describe('HELP_TEXT content', () => {
     }
   });
 
-  it('documents every create flag', () => {
-    const flags = [
-      '--org',
-      '--domain',
-      '--frontend',
-      '--worker',
-      '--go',
-      '--d1',
-      '--postgres',
-      '--no-install',
-      '--no-git',
-      // gco-devkit#227 — a flag whose whole purpose is a discoverable refusal
-      // is useless on a surface that does not list it.
-      '--no-seed-wiki',
-    ];
+  // gco-devkit#227: a flag whose whole purpose is a discoverable refusal is useless on a
+  // surface that does not list it. The list is what `create` registers, never a copy of it.
+  it('documents every flag create registers', () => {
+    const flags = createFlags();
+    // Denominator: a lookup that found no command would pass vacuously.
+    expect(flags).toEqual(expect.arrayContaining(['--org', '--max-tier', '--no-seed-wiki']));
     for (const flag of flags) {
-      expect(HELP_TEXT).toContain(flag);
+      expect(HELP_TEXT, flag).toMatch(new RegExp(`^\\s+${flag}\\b`, 'm'));
     }
+  });
+
+  it('lists every flag create registers in the README options table', () => {
+    expect(readmeCreateFlags().sort()).toEqual(createFlags().sort());
   });
 
   it('documents every add verb', () => {
