@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.2](https://github.com/galanov-and-co/gco-devkit/compare/i18n-tool-v2.4.1...i18n-tool-v2.4.2) (2026-10-03)
+
+
+### Bug Fixes
+
+* **i18n-tool:** keep the lock hold out of i18n/ ([#729](https://github.com/galanov-and-co/gco-devkit/issues/729)) ([56a2dda](https://github.com/galanov-and-co/gco-devkit/commit/56a2ddacbf7b590d720488377fc72c190e931cc6))
+
 ## [2.4.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-tool-v2.4.0...i18n-tool-v2.4.1) (2026-10-03)
 
 
