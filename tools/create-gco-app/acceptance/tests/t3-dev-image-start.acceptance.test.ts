@@ -11,8 +11,13 @@
  *
  * Per image the row builds, sets the component's `package.json` mtime to now with its content unchanged, adds one
  * file beside it, rebuilds, and starts it. The Worker and the frontend must answer HTTP; the Postgres migration
- * image, whose CMD needs a database, must run `pnpm exec` as its `node` user. The Worker row also proves its image
- * holds the stale state the check reacts to, so the row cannot pass on a cold build that never produced it.
+ * image (`postgres-migrate-main`), whose CMD needs a database, must run `pnpm exec` as its `node` user.
+ *
+ * Only the Worker row proves the defect on its own: it also reads the stale stamp out of its image, so it cannot
+ * pass on a build that never produced it. The frontend re-links after its COPY and the Postgres migration image
+ * copies its package before installing, so neither image holds that state; their rows show only that each starts.
+ * They count toward the fix together with the static test that every Node image sets the ENV
+ * (`src/toolchain-alignment.test.ts`).
  */
 
 import { readFile, utimes, writeFile } from 'node:fs/promises';
@@ -130,8 +135,8 @@ describe('T3 — dev images start after a warm rebuild with a newer package.json
 
         if (image.service === 'worker-api') {
           // Non-vacuity: the rebuilt image holds a manifest newer than its install's stamp, the state pnpm 11
-          // reinstalls on. The frontend re-links after its COPY and the migration image copies before installing,
-          // so only the Worker carries it; they are held to the same start.
+          // reinstalls on. Only the Worker carries it (see the header): the frontend and the Postgres migration
+          // image (`postgres-migrate-main`) rows rest on the static ENV test.
           const { manifest: mtime, validated } = await staleness(image);
           expect(mtime, 'the Worker image must carry the newer manifest the check reacts to').toBeGreaterThan(validated);
         }
