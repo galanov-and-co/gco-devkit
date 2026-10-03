@@ -1,10 +1,11 @@
 /**
- * Where the lock's hold lives (src/lock/hold.ts): beside `i18n/`, never in it. A scaffold's dev stack rebuilds every
- * image on any change in `i18n/` (Compose's `rebuild` watch rule), so a run that changes nothing there must touch
- * nothing there, the hold included (decisions.md PD-119). And the upgrade from 2.4.1, which held inside `i18n/`.
+ * Where the lock's hold lives (src/lock/hold.ts): for a product's lock, beside `i18n/`, never in it; for any other,
+ * beside the lock. A scaffold's dev stack rebuilds every image on any change in `i18n/` (Compose's `rebuild` watch
+ * rule), so a run that changes nothing there must touch nothing there, the hold included (decisions.md PD-119). And the
+ * upgrade from 2.4.1, which held inside `i18n/`.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, watch, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, symlinkSync, watch, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -12,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { check } from '../src/check/index.js';
-import { holdFileOf, holding, stealFileOf } from '../src/lock/hold.js';
+import { HoldTimeout, holdFileOf, holding, stealFileOf, takeHold } from '../src/lock/hold.js';
 import { importLock } from '../src/lock/import.js';
 import { LOCK_FILE, readProduct } from '../src/product.js';
 import { fakeClient } from '../src/translate/client.js';
@@ -87,6 +88,23 @@ describe('the hold location', () => {
     const root = realpathSync(copyFixture('web-only'));
     expect(holdFileOf(path.join(root, 'locks', 'translate.lock'))).toBe(path.join(root, 'locks', '.translate.lock.held'));
     expect(holdFileOf(path.join(root, 'translate.lock'))).toBe(path.join(root, '.translate.lock.held'));
+  });
+
+  it('is one hold for one lock reached through a symlinked i18n/ and through its target', () => {
+    const root = realpathSync(copyFixture('web-only'));
+    const target = path.join(root, 'store', 'product-a', 'i18n');
+    mkdirSync(path.dirname(target), { recursive: true });
+    renameSync(path.join(root, 'i18n'), target);
+    symlinkSync(target, path.join(root, 'i18n'));
+    const viaLink = path.join(root, LOCK_FILE);
+    const viaTarget = path.join(target, 'translate.lock');
+    expect(holdFileOf(viaLink)).toBe(holdFileOf(viaTarget));
+    const hold = takeHold(viaLink);
+    try {
+      expect(() => takeHold(viaTarget, { timeoutMs: 0 })).toThrow(HoldTimeout);
+    } finally {
+      hold.release();
+    }
   });
 
   it('lets lock import --into name a lock whose folder is writable and whose folder\'s parent is not', async () => {
