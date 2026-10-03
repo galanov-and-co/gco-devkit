@@ -143,6 +143,20 @@ describe('the hold', () => {
     expect(JSON.parse(readFileSync(holdFileOf(file), 'utf8'))).toEqual(successor);
   });
 
+  it("removes the staged holders killed waiters left, and keeps a live one's and other temporaries", () => {
+    const file = path.join(scratch(), 'translate.lock');
+    const held = holdFileOf(file);
+    const uuid = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    const dead = `${held}.${deadPid()}.${uuid}.tmp`;
+    const live = `${held}.${process.pid}.${uuid}.tmp`;
+    const other = path.join(path.dirname(file), `.translate.lock.${deadPid()}.${uuid}.tmp`);
+    for (const name of [dead, live, other]) writeFileSync(name, '{}');
+    holding(file, () => undefined);
+    expect(existsSync(dead)).toBe(false);
+    expect(existsSync(live)).toBe(true);
+    expect(existsSync(other)).toBe(true);
+  });
+
   it('leaves no staged holder behind however long it waits', () => {
     const file = path.join(scratch(), 'translate.lock');
     holderFile(file, { pid: deadPid(), host: `not-${hostname()}`, token: 'remote' });

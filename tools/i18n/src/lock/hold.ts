@@ -6,7 +6,9 @@
  * The hold is a file beside the lock, `.<name>.held`, created by hard-linking a fully written temporary to its name:
  * `link` fails when the name exists, so exactly one process creates it, and a reader never sees it half written. It
  * names the holder's pid, host and a token, and the holder removes it when done. A waiter writes its temporary once
- * and links it on each attempt, so polling leaves nothing behind.
+ * and links it on each attempt, so polling leaves nothing behind. A waiter killed while waiting (SIGKILL, or a SIGINT,
+ * whose default handler skips `finally`) leaves its temporary, `.<name>.held.<pid>.<id>.tmp`; the next `takeHold`
+ * removes every such temporary whose pid is no longer a process on this host.
  *
  * A holder killed while holding leaves the file. A waiter on the same host whose `kill(pid, 0)` finds no such process
  * removes it, under a second hold (`.<name>.steal.held`) and only when the file still carries the dead holder's token,
@@ -20,9 +22,11 @@
  * never from `@galanov-and-co/i18n`, which the Worker runtime imports.
  */
 import { randomUUID } from 'node:crypto';
-import { linkSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { linkSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import path from 'node:path';
+
+import { writerOf } from '../atomic.js';
 
 export interface Holder {
   readonly pid: number;
@@ -78,6 +82,23 @@ export function stageHolder(held: string, holder: Holder): string {
   const staged = `${held}.${holder.pid}.${randomUUID()}.tmp`;
   writeFileSync(staged, `${JSON.stringify(holder)}\n`);
   return staged;
+}
+
+/** Removes the staged holders beside `held` that a killed waiter or holder left: those whose pid is not alive. */
+function sweepStaged(held: string): void {
+  const prefix = `${path.basename(held)}.`;
+  let names: string[];
+  try {
+    names = readdirSync(path.dirname(held));
+  } catch (error) {
+    if (codeOf(error) === 'ENOENT') return;
+    throw error;
+  }
+  for (const name of names) {
+    if (!name.startsWith(prefix)) continue;
+    const writer = writerOf(name);
+    if (writer !== undefined && !isAlive(writer)) removeQuietly(path.join(path.dirname(held), name));
+  }
 }
 
 /** Links `staged` to `file`; false when `file` exists. */
@@ -138,6 +159,7 @@ export function takeHold(file: string, options: HoldOptions = {}): Hold {
   const held = holdFileOf(file);
   const me: Holder = { pid: process.pid, host: hostname(), token: randomUUID() };
   const deadline = Date.now() + (options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  sweepStaged(held);
   const staged = stageHolder(held, me);
   try {
     for (;;) {

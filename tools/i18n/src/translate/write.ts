@@ -11,7 +11,8 @@
  * first in every translate run, discards every lock temporary, and renames a catalog temporary into place when the
  * lock records its hash, discarding it otherwise. A kill before the lock's rename loses that write whole; a kill
  * between the renames leaves a lock ahead of its catalog, which `recover` completes. A lock-only write lost to a kill
- * held a call's reservation, and the call it reserved for was never made.
+ * is one of a call's two (run.ts): the reserve write before the call, whose call was then never made, or the settle
+ * write after it, whose loss leaves the call's output estimate in the ledger in place of the real figure.
  *
  * Every lock write, and `recover`, runs under the lock's hold (lock/hold.ts), so the fixed temporary names are this
  * process's alone while it writes, and a concurrent sync's changes to the lock are folded in first (lock/shared.ts).
