@@ -88,7 +88,7 @@ describe('the hold', () => {
     const file = path.join(scratch(), 'translate.lock');
     holderFile(file, { pid: deadPid(), host: `not-${hostname()}`, token: 'remote' });
     expect(() => holding(file, () => 'ran', { timeoutMs: 50 })).toThrow(`${holdFileOf(file)}: held by pid`);
-    expect(() => holding(file, () => 'ran', { timeoutMs: 50 })).toThrow(`If no gco-i18n runs, remove ${holdFileOf(file)} and run again.`);
+    expect(() => holding(file, () => 'ran', { timeoutMs: 50 })).toThrow(`If no gco-i18n command runs, remove ${holdFileOf(file)} and run again.`);
     writeFileSync(holdFileOf(file), 'not json');
     expect(() => holding(file, () => 'ran', { timeoutMs: 50 })).toThrow(`${holdFileOf(file)}: held by an unreadable holder`);
     expect(readFileSync(holdFileOf(file), 'utf8')).toBe('not json');

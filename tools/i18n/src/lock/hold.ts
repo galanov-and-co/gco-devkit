@@ -139,7 +139,7 @@ export function takeHold(file: string, options: HoldOptions = {}): Hold {
     if (Date.now() >= deadline) {
       const who = holder === undefined ? 'an unreadable holder' : `pid ${holder.pid} on ${holder.host}`;
       throw new Error(
-        `${held}: held by ${who}, which another gco-i18n run takes while it writes ${path.basename(file)}. If no gco-i18n runs, remove ${held} and run again.`,
+        `${held}: held by ${who}, another gco-i18n command. If no gco-i18n command runs, remove ${held} and run again.`,
       );
     }
     sleep(options.pollMs ?? DEFAULT_POLL_MS);
