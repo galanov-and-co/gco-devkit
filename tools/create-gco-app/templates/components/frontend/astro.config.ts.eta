@@ -44,6 +44,7 @@ import { modeConfig } from './src/config/frontend-mode.ts';
 <% if (!isSoleFrontend) { -%>
 import { stagingNoindexHeaders } from './src/config/staging-headers.ts';
 <% } -%>
+import { assetsIgnoreAtAssetsRoot } from './src/i18n/assets-ignore.ts';
 import { i18n } from './src/i18n/astro-i18n.ts';
 import { assertFontStacks } from './src/i18n/fonts.ts';
 import { isIndexable, pageOf, sitemapEntryLimit } from './src/i18n/indexing.ts';
@@ -99,6 +100,8 @@ export default defineConfig({
 <% } -%>
     // The resolved config declares no `i18n.fallback` (`src/i18n/no-fallback.ts`).
     noI18nFallback(),
+    // A static build's `.assetsignore` goes to the root of `dist/`, where wrangler reads it.
+    assetsIgnoreAtAssetsRoot(),
     svelte(),
     react(),
     sitemap({

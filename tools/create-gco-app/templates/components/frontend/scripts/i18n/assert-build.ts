@@ -10,7 +10,10 @@
  *   one Node build, and `loadFormatData` loads FormatJS data only for the sets it says Node lacks, so a Node whose
  *   ICU lost a language would print another language's dates with no error;
  * - the output holds fewer than 80,000 files, 80% of the 100,000 a Workers static-assets upload takes;
- * - every sitemap file stays under `SITEMAP_FILE_BYTES`.
+ * - every sitemap file stays under `SITEMAP_FILE_BYTES`;
+ * - the `.assetsignore` wrangler reads, at the root of the assets directory, holds every pattern of
+ *   `public/.assetsignore`: anywhere else, the pseudo-locale pages and catalogs upload (decisions.md PD-114). An SSR
+ *   build's adapter adds its own patterns to the file.
  */
 import {
   DATA_SETS,
@@ -116,6 +119,40 @@ export function sitemapProblems(
     .map(({ file, bytes }) => `${file} is ${bytes} bytes, over ${limit}`);
 }
 
+/**
+ * The assets directory wrangler uploads, relative to `dist`: the one an SSR build's `server/wrangler.json` names, or
+ * `dist` itself, which `wrangler.static.template.toml` names for a static build.
+ */
+export function assetsRoot(dist: string, files: readonly string[]): string {
+  const config = files.find((file) =>
+    /(^|\/)server\/wrangler\.json$/.test(file.split(path.sep).join('/')),
+  );
+  if (config === undefined) return '';
+  const { assets } = JSON.parse(readFileSync(path.join(dist, config), 'utf8')) as {
+    assets?: { directory?: string };
+  };
+  return path.join(path.dirname(config), assets?.directory ?? '.');
+}
+
+/** A problem when the `.assetsignore` at the assets root is missing or lacks a pattern of `expected`. */
+export function assetsIgnoreProblems(
+  dist: string,
+  files: readonly string[],
+  expected: string,
+): string[] {
+  const file = path.join(assetsRoot(dist, files), '.assetsignore');
+  if (!files.includes(file)) {
+    return [`dist/${file} is missing, so the pseudo-locale pages and catalogs upload`];
+  }
+  const patterns = (text: string) =>
+    text.split('\n').filter((line) => line.trim() !== '' && !line.startsWith('#'));
+  const actual = new Set(patterns(readFileSync(path.join(dist, file), 'utf8')));
+  const missing = patterns(expected).filter((pattern) => !actual.has(pattern));
+  return missing.length === 0
+    ? []
+    : [`dist/${file} lacks ${missing.join(', ')}, which public/.assetsignore ignores`];
+}
+
 export function assertBuild(root: string): void {
   const source = JSON.parse(
     readFileSync(path.join(productRoot(root), 'i18n/en.json'), 'utf8'),
@@ -142,6 +179,11 @@ export function assertBuild(root: string): void {
       ? [`dist/ holds ${files.length} files, ${MAX_OUTPUT_FILES} or more`]
       : []),
     ...sitemapProblems(dist, files),
+    ...assetsIgnoreProblems(
+      dist,
+      files,
+      readFileSync(path.join(root, 'public/.assetsignore'), 'utf8'),
+    ),
   ];
   if (problems.length > 0) {
     throw new Error(`Build assert failed:\n- ${problems.join('\n- ')}`);

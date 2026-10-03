@@ -243,6 +243,7 @@ export const FRONTEND_BASE_DEPENDENT_ETA: readonly string[] = [
 export const FRONTEND_I18N_CLOSURE: readonly string[] = [
   'scripts/i18n/assert-build.ts',
   'scripts/i18n/product-root.ts',
+  'src/i18n/assets-ignore.ts',
   'src/i18n/component-root.ts.eta',
   'src/i18n/document-locale.ts',
   'src/i18n/fonts.ts',

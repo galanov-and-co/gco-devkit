@@ -7,8 +7,10 @@
  * and emits under `dist/<name>/`, so it checks that each language's page is
  * emitted there, that the sitemap's alternates carry the prefix, that the
  * static → SSR → static round-trip leaves no managed-file drift, that a
- * language the spec omits loses its route, and that the static-mode Worker
- * boots and redirects.
+ * language the spec omits loses its route, that the static-mode Worker
+ * boots and redirects, and that each frontend's production upload, static and
+ * SSR, leaves the pseudo-locale pages and catalogs behind (decisions.md PD-114
+ * and PD-115): the CI `pseudo-scan` action's dry run and scan, run here.
  *
  * What it no longer owns, and where that went:
  *  - hydration probes and the catalog-parity guard: the template ships no
@@ -25,7 +27,7 @@
  *    `enable-pseudo-scan`. The switcher is gone.
  */
 import { existsSync } from "node:fs";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -35,6 +37,7 @@ import {
   generateViaCreate,
   getScenario,
   commandFailureMessage,
+  isTestRunnerEnv,
   mutations,
   requireTier,
   runCommand,
@@ -141,6 +144,51 @@ async function assertSitemapAlternates(
     ),
     `${frontend}: sitemap has no x-default alternate`,
   ).toBe(true);
+}
+
+interface ScanResult {
+  exitCode: number;
+  output: string;
+  /** The `pseudo-scan` summary's file count, or 0 when it printed none. */
+  files: number;
+}
+
+/**
+ * What `.github/actions/pseudo-scan` runs for a frontend: a production-env
+ * `wrangler deploy --dry-run` at debug level into a fresh directory, then
+ * `gco-i18n pseudo-scan` over its log and outdir. The dry run must succeed;
+ * the scan's exit is the result.
+ */
+async function pseudoScan(cwd: string, scratch: string): Promise<ScanResult> {
+  const out = await mkdtemp(path.join(scratch, "pseudo-scan-"));
+  const log = path.join(out, "wrangler.log");
+  const dry = await runCommand(
+    "pnpm",
+    ["exec", "wrangler", "deploy", "--dry-run", "--env", "production", "--outdir", path.join(out, "outdir")],
+    {
+      cwd,
+      timeout: 5 * 60_000,
+      env: { WRANGLER_LOG: "debug", WRANGLER_SEND_METRICS: "false" },
+      unsetEnv: isTestRunnerEnv,
+    },
+  );
+  await writeFile(log, dry.output, "utf-8");
+  expect(dry.exitCode, `wrangler deploy --dry-run in ${cwd}:\n${dry.output.slice(-3000)}`).toBe(0);
+  const scan = await runCommand(
+    "pnpm",
+    ["exec", "gco-i18n", "pseudo-scan", "--wrangler-log", log, "--dir", path.join(out, "outdir")],
+    { cwd, timeout: 5 * 60_000 },
+  );
+  const files = /pseudo-scan: .*?: (\d+) files/.exec(scan.output);
+  return { exitCode: scan.exitCode, output: scan.output, files: files ? Number(files[1]) : 0 };
+}
+
+/** `build:production` without vitest's variables, which Astro would read as its own (`isTestRunnerEnv`). */
+async function buildProduction(cwd: string): Promise<void> {
+  await rm(path.join(cwd, "dist"), { recursive: true, force: true });
+  const timeout = 12 * 60_000;
+  const result = await runCommand("pnpm", ["run", "build:production"], { cwd, timeout, unsetEnv: isTestRunnerEnv });
+  if (result.exitCode !== 0) throw new Error(commandFailureMessage(`${cwd} build:production`, result, timeout));
 }
 
 describe("T3 — two-frontend i18n build artifacts [Phase 8 / T3]", () => {
@@ -402,6 +450,44 @@ describe("T3 — two-frontend i18n build artifacts [Phase 8 / T3]", () => {
       );
     },
     75 * 60_000,
+  );
+  // ─── The production upload leaves the pseudo-locales behind ─────────────
+  //
+  // Under a base the static build emits under `dist/<name>/`, but wrangler
+  // reads `.assetsignore` only at the root of `dist/`; the template's
+  // `assetsIgnoreAtAssetsRoot` moves it there (PD-114). The SSR build lists
+  // every `public/` file in its manifest, which `pseudo-scan` passes only
+  // because the same dry run ignored those files (PD-115). Both modes, both
+  // frontends, through the CI action's own commands.
+  it.skipIf(gate.skip)(
+    `each frontend's static and SSR production dry runs pass pseudo-scan, and a static .assetsignore left under dist/<name>/ fails it (${gate.reason})`,
+    async () => {
+      for (const frontend of FRONTENDS) {
+        const cwd = frontendPath(scaffold, frontend);
+        for (const mode of ["static", "ssr"] as const) {
+          await runOrThrow(cwd, "pnpm", ["run", `mode:${mode}`], `${frontend} mode:${mode}`);
+          await buildProduction(cwd);
+          // The pseudo-locale catalog is in the build, so the scan has something to leave out.
+          const built = await readdir(path.join(cwd, "dist"), { recursive: true });
+          expect(
+            built.filter((file) => file.endsWith(path.join("_i18n", "en-XA.json"))),
+            `${frontend} ${mode}: no pseudo-locale catalog under dist/`,
+          ).toHaveLength(1);
+          const scan = await pseudoScan(cwd, scaffold.scenarioDir);
+          expect(scan.exitCode, `${frontend} ${mode} pseudo-scan:\n${scan.output.slice(-3000)}`).toBe(0);
+          expect(scan.files, `${frontend} ${mode}: the scan read no files`).toBeGreaterThan(0);
+        }
+        // The negative, on the static build: the file where Astro left it.
+        await runOrThrow(cwd, "pnpm", ["run", "mode:static"], `${frontend} mode:static`);
+        await buildProduction(cwd);
+        await rename(path.join(cwd, "dist", ".assetsignore"), path.join(cwd, "dist", frontend, ".assetsignore"));
+        const leaked = await pseudoScan(cwd, scaffold.scenarioDir);
+        expect(leaked.exitCode, `${frontend}: a static .assetsignore under dist/${frontend}/ passed:\n${leaked.output.slice(-3000)}`).toBe(1);
+        expect(leaked.output).toContain("en-XA");
+        await buildProduction(cwd);
+      }
+    },
+    60 * 60_000,
   );
 });
 

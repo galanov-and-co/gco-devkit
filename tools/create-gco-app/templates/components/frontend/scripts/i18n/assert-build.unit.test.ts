@@ -3,7 +3,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { catalogProblems, engineProblems, listFiles, sitemapProblems } from './assert-build.ts';
+import {
+  assetsIgnoreProblems,
+  catalogProblems,
+  engineProblems,
+  listFiles,
+  sitemapProblems,
+} from './assert-build.ts';
 
 describe('compiled catalogs against en.json', () => {
   it('passes a catalog with exactly the source keys', () => {
@@ -63,6 +69,51 @@ describe('output files and sitemaps', () => {
     ]);
     expect(sitemapProblems(dir, listFiles(dir), 10)).toEqual([
       'sitemap-0.xml is 11 bytes, over 10',
+    ]);
+  });
+});
+
+describe('the .assetsignore wrangler reads', () => {
+  const IGNORE = '**/en-XA/\n';
+
+  function dist(files: Record<string, string>): string {
+    const dir = mkdtempSync(path.join(tmpdir(), 'assets-ignore-'));
+    for (const [file, content] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      writeFileSync(path.join(dir, file), content);
+    }
+    return dir;
+  }
+
+  function problems(files: Record<string, string>): string[] {
+    const dir = dist(files);
+    return assetsIgnoreProblems(dir, listFiles(dir), IGNORE);
+  }
+
+  it('passes a static build with the file at the root of dist', () => {
+    expect(problems({ '.assetsignore': IGNORE, 'main/index.html': '' })).toEqual([]);
+  });
+
+  it('names a based static build that left the file under dist/<name>/', () => {
+    expect(problems({ 'main/.assetsignore': IGNORE, 'main/index.html': '' })).toEqual([
+      'dist/.assetsignore is missing, so the pseudo-locale pages and catalogs upload',
+    ]);
+  });
+
+  it("reads an SSR build's file beside the client directory its wrangler.json names", () => {
+    const config = JSON.stringify({ assets: { directory: '../client' } });
+    expect(
+      problems({ 'main/server/wrangler.json': config, 'main/client/.assetsignore': IGNORE }),
+    ).toEqual([]);
+    expect(problems({ 'main/server/wrangler.json': config, '.assetsignore': IGNORE })).toEqual([
+      'dist/main/client/.assetsignore is missing, so the pseudo-locale pages and catalogs upload',
+    ]);
+  });
+
+  it("passes an adapter's own patterns beside sync's, and names a pattern of sync's that is missing", () => {
+    expect(problems({ '.assetsignore': `_worker.js\n${IGNORE}_routes.json\n` })).toEqual([]);
+    expect(problems({ '.assetsignore': '# a comment\n/en-XA/\n' })).toEqual([
+      'dist/.assetsignore lacks **/en-XA/, which public/.assetsignore ignores',
     ]);
   });
 });
