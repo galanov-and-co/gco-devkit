@@ -478,12 +478,12 @@ other file hashes, prints each changed `<language> <key>`, and writes nothing on
 ### Concurrent writers
 
 Every command that writes the lock (`sync`, `translate`, `lock import`) takes its hold first: the file
-`.i18n.translate.lock.held` at the product root, created whole by a hard link, so exactly one process has it. While holding it, the
-command re-reads the lock, applies its own changes to what it finds there, and writes the lock by rename. A hold lasts
-one read-change-write. `translate` keeps its changes in memory for a whole run, so at each write it takes, record by
-record, every entry, file hash, language and ledger record another process changed since it last wrote, and keeps
-its own where both changed one. One `translate` runs at a time on a product: a second refuses at once on
-`.i18n.translate.run.held`, since both would spend on the same keys and write the same ledger record.
+`.i18n.translate.lock.held` at the product root, created whole by a hard link, so exactly one process has it. While
+holding it, the command re-reads the lock, applies its own changes to what it finds there, and writes the lock by
+rename. A hold lasts one read-change-write. `translate` keeps its changes in memory for a whole run, so at each write
+it takes, record by record, every entry, file hash, language and ledger record another process changed since it last
+wrote, and keeps its own where both changed one. One `translate` runs at a time on a product: a second refuses at
+once on `.i18n.translate.run.held`, since both would spend on the same keys and write the same ledger record.
 
 A hold is a file in the parent of the lock's directory, named for both (`.<dir>.<name>.held`), never in `i18n/`: a
 build copies `i18n/` and a dev stack rebuilds its images on any change there, so a run that changes nothing leaves
