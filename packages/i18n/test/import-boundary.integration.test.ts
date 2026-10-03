@@ -69,6 +69,37 @@ describe('self-check: the boundary catches what it must', () => {
     expect(report.inputs).toContain('test/fixtures/boundary/clean-helper.js');
   });
 
+  it('reports every free reference to a Node global for an entry that may not use Node', async () => {
+    const report = await findBoundaryViolations(path.join(FIXTURES, 'node-globals.js'), [], PACKAGE_ROOT);
+    expect(report.violations.map((v) => `${v.importClass}:${v.specifier}`)).toEqual([
+      'node:Buffer',
+      'node:clearImmediate',
+      'node:global',
+      'node:process',
+      'node:require',
+      'node:setImmediate',
+    ]);
+    const allowed = await findBoundaryViolations(path.join(FIXTURES, 'node-globals.js'), ['node'], PACKAGE_ROOT);
+    expect(allowed.violations).toEqual([]);
+  });
+
+  it('reports a computed read with a string-literal key, through globalThis or self', async () => {
+    const report = await findBoundaryViolations(path.join(FIXTURES, 'node-globals-computed.js'), [], PACKAGE_ROOT);
+    expect(report.violations.map((v) => v.specifier)).toEqual(['Buffer', 'setImmediate']);
+  });
+
+  it('has the limits boundary.ts names: destructured and variable-keyed reads unseen, typeof flagged', async () => {
+    const report = await findBoundaryViolations(path.join(FIXTURES, 'node-globals-limits.js'), [], PACKAGE_ROOT);
+    expect(report.inputs).toContain('test/fixtures/boundary/node-globals-limits.js');
+    expect(report.violations.map((v) => v.specifier)).toEqual(['process']);
+  });
+
+  it('reports no Node global a local declaration of the same name shadows', async () => {
+    const report = await findBoundaryViolations(path.join(FIXTURES, 'shadowed-globals.js'), [], PACKAGE_ROOT);
+    expect(report.inputs).toContain('test/fixtures/boundary/shadowed-globals.js');
+    expect(report.violations).toEqual([]);
+  });
+
   it('refuses an export the design does not declare', () => {
     expect(() => allowedClasses('./server')).toThrow(/not an entry point the design declares/);
   });
@@ -157,6 +188,36 @@ describe('the message runtime', () => {
     expect(violations).toEqual([]);
     expect(inputs).toContain('vendor/icu-minify/esm/production/compile.js');
     expect(inputs.some((input) => input.includes('icu-messageformat-parser'))).toBe(true);
+  });
+});
+
+describe('the locale cookie', () => {
+  // A language switcher in a browser island imports the cookie's name and writer alone; through the router's module
+  // they carried the registry's language rows (esbuild 0.28.2: 29 984 B minified for the name alone).
+  it.each([
+    ['the name', 'LOCALE_COOKIE_NAME', 'console.log(LOCALE_COOKIE_NAME);'],
+    ['the writer', 'localeCookie', "console.log(localeCookie('de'));"],
+  ])('reaches a browser bundle that imports only %s without the router or the registry', async (_label, name, use) => {
+    const entry = `./${path.relative(PACKAGE_ROOT, sourceOf('./routing'))}`;
+    const { metafile, outputFiles } = await build({
+      stdin: { contents: `import { ${name} } from '${entry}';\n${use}\n`, resolveDir: PACKAGE_ROOT },
+      absWorkingDir: PACKAGE_ROOT,
+      bundle: true,
+      minify: true,
+      format: 'esm',
+      platform: 'browser',
+      write: false,
+      metafile: true,
+      logLevel: 'silent',
+    });
+    // `metafile.inputs` lists every file read; what the bundle carries is an output's inputs with bytes in it.
+    const output = Object.values(metafile.outputs)[0];
+    const carried = Object.entries(output?.inputs ?? {})
+      .filter(([, input]) => input.bytesInOutput > 0)
+      .map(([file]) => file);
+    expect(carried.filter((file) => file.startsWith('src/')).sort()).toEqual(['src/routing/cookie.ts']);
+    expect(outputFiles[0]?.text).toContain('"locale"');
+    expect(output?.bytes).toBeLessThan(256);
   });
 });
 
