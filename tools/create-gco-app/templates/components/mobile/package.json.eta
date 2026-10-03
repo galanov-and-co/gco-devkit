@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "i18n:sync": "gco-i18n sync --root ../..",
+    "i18n:sync": "gco-i18n sync --root ../.. --component <%= it.componentName %>",
     "eas-build-post-install": "pnpm i18n:sync",
     "dev": "pnpm i18n:sync && expo start",
     "android": "pnpm i18n:sync && expo start --android",

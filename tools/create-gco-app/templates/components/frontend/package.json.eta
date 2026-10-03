@@ -9,7 +9,7 @@
     "STAGING_SITE_URL": "https://staging.<%= it.domain %>"
   },
   "scripts": {
-    "i18n:sync": "gco-i18n sync --root <%= _productRoot %>",
+    "i18n:sync": "gco-i18n sync --root <%= _productRoot %> --component <%= it.componentName %>",
     "dev": "pnpm i18n:sync && dotenv -- astro dev",
     "build": "pnpm i18n:sync && dotenv -- astro build && tsx scripts/i18n/assert-build.ts",
     "build:staging": "pnpm i18n:sync && dotenv -- astro build --mode staging && tsx scripts/i18n/assert-build.ts",

@@ -57,9 +57,10 @@ RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
 
 WORKDIR /app/<%= it.componentPath %>
 
-# `gco-i18n sync` writes every component's outputs, siblings included, and the `node` user below
-# owns only this component's tree. So it runs here, as root, as the Worker image's does. The
-# server starts without re-running it: a change under `i18n/` needs an image rebuild.
+# `pnpm i18n:sync` syncs this component alone (`--component`): the context holds no other
+# component's `package.json`. It runs here, as root, because it also records the component's
+# hashes in `/app/i18n/translate.lock`, which the `node` user below does not own. The server
+# starts without re-running it: a change under `i18n/` needs an image rebuild.
 RUN pnpm i18n:sync
 
 EXPOSE 4321

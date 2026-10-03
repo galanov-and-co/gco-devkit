@@ -43,10 +43,12 @@ RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
 # The product's languages and messages: `gco-i18n sync` reads them to build the Worker's catalogs and
 # format data into `public/_i18n/`, which wrangler serves through ASSETS. The catalogs are generated, never
 # committed. Sync runs here, on this stage's install (the component's own devDependency provides gco-i18n, since
-# the install is filtered to it), before the component's sources are copied over it.
+# the install is filtered to it), before the component's sources are copied over it. `--component` scopes it to
+# this Worker: the context holds no other component's `package.json`, and a plain sync refuses each sibling it
+# cannot version-check.
 COPY .gco.spec.json ./
 COPY i18n/ ./i18n/
-RUN pnpm --dir <%= it.componentPath %> exec gco-i18n sync --root /app
+RUN pnpm --dir <%= it.componentPath %> exec gco-i18n sync --root /app --component <%= it.componentName %>
 
 # --- Dev stage: run wrangler dev server ---
 FROM base AS dev

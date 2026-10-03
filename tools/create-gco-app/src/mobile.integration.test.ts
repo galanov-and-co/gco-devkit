@@ -542,8 +542,8 @@ describe('createProject — mobile component', () => {
     const targetDir = await scaffoldMobileOnly();
     const pkg = await readJson(path.join(targetDir, 'mobile', 'app', 'package.json'));
     const scripts = pkg['scripts'] as Record<string, string>;
-    // The component sits two levels below the product root, where `i18n/` is.
-    expect(scripts['i18n:sync']).toBe('gco-i18n sync --root ../..');
+    // The component sits two levels below the product root, where `i18n/` is, and syncs itself alone (PD-114).
+    expect(scripts['i18n:sync']).toBe('gco-i18n sync --root ../.. --component app');
     // EAS installs on its own builder, where no earlier script ran.
     expect(scripts['eas-build-post-install']).toBe('pnpm i18n:sync');
     for (const name of ['dev', 'ios', 'android', 'lint:tsc', 'test:unit', 'test:integration']) {
