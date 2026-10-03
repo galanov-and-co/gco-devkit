@@ -121,11 +121,13 @@ jobs:
     #   fixed defect: the `wrangler tail` grandchild kept the step's pipe open after its parent was killed.
     #   verify.mjs now kills the whole process group, and devkit-verify-deployment.unit.test.ts ("stops the whole
     #   tail process tree, grandchildren included") guards it. Departs from 2 x measured (5): one success exercises
-    #   no retry or wait. Analytic bound of the bounded waits, in minutes: wrangler reader install 2, route guard
-    #   twice 1 (15 s per request), read-back with its retries 2 (a status read is cut at 60 s and not retried),
-    #   site status retry 1, tail probe 2, project hook 3 (verify.mjs kills it at 3). Worst case about 12 min;
-    #   doubled and rounded up to 5: 25.
-    timeout-minutes: 25
+    #   no retry or wait. Analytic bound of each step at its limits, in minutes: the job's other steps 0.5; wrangler
+    #   reader install 2; route guard 1 per declared zone (2 requests per zone in each of the two checks, 15 s each;
+    #   every frontend caller declares one zone today); read-back 4.25 (4 status reads cut at 60 s, 5 s apart: 255
+    #   s); site status 1.5 (the 60 s window, a 5 s pause and a last 15 s request); www redirect 0.25; tail probe
+    #   1.25 (the 60 s window plus 5 s to stop the tail); project hook 3 (verify.mjs kills it at 3). Worst case
+    #   about 13.75 min (14.75 with two zones); doubled and rounded up to 5: 30.
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: ${{ inputs.frontend-path }}

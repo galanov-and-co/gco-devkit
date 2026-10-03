@@ -34,13 +34,18 @@ export class StatusHungError extends ReadBackError {
 /** The hard bound on one `wrangler deployments status` call. */
 export const STATUS_TIMEOUT_MS = 60_000;
 
-/** Runs one status read and returns its stdout, bounded by `timeoutMs`. */
+/**
+ * Runs one status read and returns its stdout, bounded by `timeoutMs`. stderr is piped and
+ * forwarded after the call, never inherited: npx leaves wrangler as a grandchild, and one that
+ * outlives the kill would otherwise hold the step's own stderr open (the `wrangler tail` hang).
+ */
 export function runStatusCommand(command, args, timeoutMs = STATUS_TIMEOUT_MS) {
   const result = spawnSync(command, args, {
     encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'inherit'],
+    stdio: ['ignore', 'pipe', 'pipe'],
     timeout: timeoutMs,
   });
+  if (result.stderr) process.stderr.write(result.stderr);
   if (result.error?.code === 'ETIMEDOUT') {
     throw new StatusHungError(`\`wrangler deployments status\` did not finish within ${timeoutMs / 1000} s.`);
   }

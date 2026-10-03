@@ -10,7 +10,7 @@
  * The last block runs the script as the composite does, with a stub `npx` first on PATH.
  */
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -137,6 +137,21 @@ describe('runStatusCommand', () => {
       /did not finish within 0.3 s/,
     );
     expect(Date.now() - started).toBeLessThan(2_500);
+  });
+
+  // The step's own stderr: a grandchild that inherited it would hold the job log open after the
+  // read returned. Run the read in a child process and time when that process's stderr closes.
+  it('leaves no grandchild holding the stderr of the caller', { timeout: 20_000 }, async () => {
+    const code =
+      `const m = await import(${JSON.stringify(pathToFileURL(SCRIPT).href)});` +
+      `try { m.runStatusCommand('bash', ['-c', 'echo to-stderr >&2; sleep 4 & sleep 4'], 300); } catch {}`;
+    const started = Date.now();
+    const child = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['ignore', 'ignore', 'pipe'] });
+    let stderr = '';
+    child.stderr.on('data', (chunk) => (stderr += chunk));
+    await new Promise((resolve) => child.stderr.on('close', resolve));
+    expect(Date.now() - started).toBeLessThan(3_000);
+    expect(stderr).toContain('to-stderr');
   });
 
   it('returns stdout of a command that exits 0, and names the exit code otherwise', () => {
