@@ -4,11 +4,12 @@
  * A component's image builds from a context holding that component alone, and a plain `gco-i18n sync` there
  * refuses each absent web or Worker sibling. So every `i18n:sync` script and every `gco-i18n sync` in a Dockerfile
  * names its component with `--component`, and the name is the one `.gco.spec.json` lists for that path: a name the
- * spec does not list exits 2. Render-only, on both entry points.
+ * spec does not list exits 2. So does every script in the component that calls `gco-i18n sync` itself; one that
+ * reaches it through `i18n:sync` inherits the script's scope. Render-only, on both entry points.
  */
 
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -35,7 +36,51 @@ async function specComponents(scaffold: GeneratedScaffold): Promise<SpecComponen
   return spec.components;
 }
 
-/** Asserts one component's script and Dockerfile; returns how many sync invocations it read. */
+/** The component's script files: everything a `node`, `tsx` or shell step can run, outside `node_modules`. */
+const SCRIPT_FILE = /\.(?:c|m)?(?:j|t)s$|\.sh$/;
+
+/** A line that calls `gco-i18n sync` directly, as a shell word pair or as an argument list. */
+const DIRECT_SYNC = /gco-i18n['"]?\s*,?\s*['"]?sync\b/;
+
+/** A line that runs the component's own `i18n:sync` script. */
+const VIA_SCRIPT = /['"]i18n:sync['"]/;
+
+/** A comment line, in JavaScript, TypeScript or shell. */
+const COMMENT = /^\s*(?:\/\/|\/?\*|#)/;
+
+async function scriptFiles(dir: string): Promise<string[]> {
+  const files: string[] = [];
+  for (const entry of await readdir(dir, { withFileTypes: true, recursive: true })) {
+    const full = path.join(entry.parentPath, entry.name);
+    if (!entry.isFile() || full.split(path.sep).includes('node_modules')) continue;
+    if (SCRIPT_FILE.test(entry.name)) files.push(full);
+  }
+  return files;
+}
+
+/**
+ * Asserts every script file in the component that syncs: a direct call names the component, as
+ * `--component <name>` or as the argument pair `'--component', '<name>'`. Returns how many it read.
+ */
+async function assertScriptsScoped(dir: string, name: string, label: string): Promise<number> {
+  const argPair = new RegExp(`['"]--component['"],\\s*['"]${name}['"]`);
+  let invocations = 0;
+  for (const file of await scriptFiles(dir)) {
+    const lines = (await readFile(file, 'utf-8')).split('\n').filter((line) => !COMMENT.test(line));
+    for (const line of lines) {
+      if (DIRECT_SYNC.test(line)) {
+        const where = `${label}: ${path.relative(dir, file)}: ${line.trim()}`;
+        expect(line.includes(`--component ${name}`) || argPair.test(line), where).toBe(true);
+        invocations++;
+      } else if (VIA_SCRIPT.test(line)) {
+        invocations++;
+      }
+    }
+  }
+  return invocations;
+}
+
+/** Asserts one component's script, Dockerfile and script files; returns how many sync invocations it read. */
 async function assertScoped(scaffold: GeneratedScaffold, component: SpecComponent): Promise<number> {
   const label = `${scaffold.scenario.slug} (${scaffold.mode}) ${component.path}`;
   const dir = path.join(scaffold.projectDir, component.path);
@@ -46,7 +91,12 @@ async function assertScoped(scaffold: GeneratedScaffold, component: SpecComponen
     scripts: Record<string, string>;
   };
   expect(pkg.scripts['i18n:sync'], `${label}: i18n:sync`).toBe(`gco-i18n sync --root ${root} ${scope}`);
-  let invocations = 1;
+  let invocations = 1 + (await assertScriptsScoped(dir, component.name, label));
+  if (component.type === 'worker') {
+    // `pnpm build` syncs in `scripts/build.js`, through the scoped script: guard that it still syncs at all.
+    const build = await readFile(path.join(dir, 'scripts/build.js'), 'utf-8');
+    expect(build, `${label}: scripts/build.js syncs through i18n:sync`).toMatch(/\['run', 'i18n:sync'\]/);
+  }
 
   const dockerfile = path.join(dir, 'Dockerfile');
   if (component.type === 'mobile') {
