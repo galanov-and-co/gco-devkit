@@ -498,8 +498,8 @@ into place only when the lock on disk records its hash, and discarded otherwise.
 
 A killed command can also leave a temporary (`.<name>.tmp`, or `.<name>.<pid>.<id>.tmp`) beside a file it was
 writing. `sync` removes a dead writer's from its built directories and leaves a live one's, and each command that
-takes a hold first removes the staged holders (`.<name>.held.<pid>.<id>.tmp`) of waiters killed or interrupted
-before it. The holds and their steal guards are all `.<name>.held` beside the lock, which is outside `i18n/` when
+takes a hold first removes the staged holders (`.<name>.held.<pid>.<id>.tmp`) of waiters on this host killed or
+interrupted before it. The holds and their steal guards are all `.<name>.held` beside the lock, which is outside `i18n/` when
 `lock import --into` names a lock elsewhere. Keep both out of git:
 
 ```gitignore

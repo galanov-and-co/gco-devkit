@@ -26,6 +26,7 @@ import { CELLS, KEEP } from './translate/prompts.js';
 
 const CLI = path.join(import.meta.dirname, '..', 'dist', 'cli.js');
 const WRITE = path.join(import.meta.dirname, '..', 'dist', 'translate', 'write.js');
+const HOLD = path.join(import.meta.dirname, '..', 'dist', 'lock', 'hold.js');
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -150,11 +151,47 @@ describe('the hold', () => {
     const dead = `${held}.${deadPid()}.${uuid}.tmp`;
     const live = `${held}.${process.pid}.${uuid}.tmp`;
     const other = path.join(path.dirname(file), `.translate.lock.${deadPid()}.${uuid}.tmp`);
-    for (const name of [dead, live, other]) writeFileSync(name, '{}');
+    writeFileSync(dead, JSON.stringify({ pid: deadPid(), host: hostname(), token: 'dead' }));
+    writeFileSync(live, JSON.stringify({ pid: process.pid, host: hostname(), token: 'live' }));
+    writeFileSync(other, '{}');
+    // A waiter killed between creating its record and writing it.
+    const empty = `${held}.${deadPid()}.${uuid}.tmp`;
+    writeFileSync(empty, '');
     holding(file, () => undefined);
+    expect(existsSync(empty)).toBe(false);
     expect(existsSync(dead)).toBe(false);
     expect(existsSync(live)).toBe(true);
     expect(existsSync(other)).toBe(true);
+  });
+
+  it("keeps another host's staged holder, whose pid it cannot probe", () => {
+    const file = path.join(scratch(), 'translate.lock');
+    const pid = deadPid();
+    const remote = `${holdFileOf(file)}.${pid}.0f8fad5b-d9cb-469f-a165-70867728950e.tmp`;
+    writeFileSync(remote, JSON.stringify({ pid, host: `not-${hostname()}`, token: 'remote' }));
+    holding(file, () => undefined);
+    expect(existsSync(remote)).toBe(true);
+  });
+
+  it('is still taken by a waiter whose staged holder another process removed mid-wait', async () => {
+    const file = path.join(scratch(), 'translate.lock');
+    const held = holdFileOf(file);
+    const hold = takeHold(file);
+    const script = `import(${JSON.stringify(pathToFileURL(HOLD).href)}).then((m) => { m.takeHold(${JSON.stringify(file)}, { timeoutMs: 20000 }).release(); process.stdout.write('taken'); })`;
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()));
+    child.stderr.on('data', (chunk: Buffer) => (out += chunk.toString()));
+    const exited = new Promise<number | null>((resolve) => child.on('close', resolve));
+    const stagedOf = () => readdirSync(path.dirname(file)).filter((name) => name.startsWith(`${path.basename(held)}.${child.pid}.`));
+    for (let i = 0; i < 100 && stagedOf().length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(stagedOf()).toHaveLength(1);
+    rmSync(path.join(path.dirname(file), stagedOf()[0] as string));
+    hold.release();
+    const code = await exited;
+    expect(out).toBe('taken');
+    expect(code).toBe(0);
+    expect(leftovers(file)).toEqual([]);
   });
 
   it('leaves no staged holder behind however long it waits', () => {

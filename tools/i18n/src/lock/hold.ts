@@ -8,7 +8,8 @@
  * names the holder's pid, host and a token, and the holder removes it when done. A waiter writes its temporary once
  * and links it on each attempt, so polling leaves nothing behind. A waiter killed while waiting (SIGKILL, or a SIGINT,
  * whose default handler skips `finally`) leaves its temporary, `.<name>.held.<pid>.<id>.tmp`; the next `takeHold`
- * removes every such temporary whose pid is no longer a process on this host.
+ * removes every such temporary whose pid is no longer a process, unless it names another host. A waiter whose
+ * temporary was removed all the same (one in another PID namespace with this hostname) writes it again before it links.
  *
  * A holder killed while holding leaves the file. A waiter on the same host whose `kill(pid, 0)` finds no such process
  * removes it, under a second hold (`.<name>.steal.held`) and only when the file still carries the dead holder's token,
@@ -22,7 +23,7 @@
  * never from `@galanov-and-co/i18n`, which the Worker runtime imports.
  */
 import { randomUUID } from 'node:crypto';
-import { linkSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import path from 'node:path';
 
@@ -77,14 +78,25 @@ export function isAlive(pid: number): boolean {
 /** True when `holder` is a process on this host that no longer exists. */
 const isDead = (holder: Holder): boolean => holder.host === hostname() && !isAlive(holder.pid);
 
-/** Writes `holder` whole to a temporary beside `held`, to be linked into place; returns its path. */
-export function stageHolder(held: string, holder: Holder): string {
-  const staged = `${held}.${holder.pid}.${randomUUID()}.tmp`;
-  writeFileSync(staged, `${JSON.stringify(holder)}\n`);
+/** A holder record written beside the hold, to be linked into place: its path and its text. */
+export interface Staged {
+  readonly path: string;
+  readonly text: string;
+}
+
+/** Writes `holder` whole to a temporary beside `held`, to be linked into place. */
+export function stageHolder(held: string, holder: Holder): Staged {
+  const staged = { path: `${held}.${holder.pid}.${randomUUID()}.tmp`, text: `${JSON.stringify(holder)}\n` };
+  writeFileSync(staged.path, staged.text);
   return staged;
 }
 
-/** Removes the staged holders beside `held` that a killed waiter or holder left: those whose pid is not alive. */
+/**
+ * Removes the staged holders beside `held` that a killed waiter or holder left: those whose pid is not alive and that
+ * name this host, or name none (a process killed between creating its record and writing it leaves it empty). Another
+ * host's pid cannot be probed, so its record stays. A record removed all the same (a process in another PID namespace
+ * with this hostname, or one still writing its record) is written again by `claim`.
+ */
 function sweepStaged(held: string): void {
   const prefix = `${path.basename(held)}.`;
   let names: string[];
@@ -97,19 +109,24 @@ function sweepStaged(held: string): void {
   for (const name of names) {
     if (!name.startsWith(prefix)) continue;
     const writer = writerOf(name);
-    if (writer !== undefined && !isAlive(writer)) removeQuietly(path.join(path.dirname(held), name));
+    if (writer === undefined || isAlive(writer)) continue;
+    const file = path.join(path.dirname(held), name);
+    const holder = holderOf(file);
+    if (holder === undefined || holder.host === hostname()) removeQuietly(file);
   }
 }
 
-/** Links `staged` to `file`; false when `file` exists. */
-function claim(file: string, staged: string): boolean {
+/** Links `staged` to `file`; false when `file` exists. A record another process's sweep removed is written again. */
+function claim(file: string, staged: Staged): boolean {
   try {
-    linkSync(staged, file);
+    linkSync(staged.path, file);
     return true;
   } catch (error) {
     if (codeOf(error) === 'EEXIST') return false;
-    throw error;
+    if (codeOf(error) !== 'ENOENT' || existsSync(staged.path)) throw error;
   }
+  writeFileSync(staged.path, staged.text);
+  return claim(file, staged);
 }
 
 /** The holder `file` names; undefined when it is gone or unreadable. */
@@ -136,7 +153,7 @@ function removeQuietly(file: string): void {
  * waiter's own holder record) claims. A steal hold whose holder died (killed inside these few statements) is removed
  * on sight; the next attempt takes it. Exported for its tests.
  */
-export function steal(held: string, dead: Pick<Holder, 'token'>, staged: string): void {
+export function steal(held: string, dead: Pick<Holder, 'token'>, staged: Staged): void {
   const guard = stealFileOf(held);
   if (!claim(guard, staged)) {
     const other = holderOf(guard);
@@ -182,7 +199,7 @@ export function takeHold(file: string, options: HoldOptions = {}): Hold {
       sleep(options.pollMs ?? DEFAULT_POLL_MS);
     }
   } finally {
-    removeQuietly(staged);
+    removeQuietly(staged.path);
   }
 }
 
