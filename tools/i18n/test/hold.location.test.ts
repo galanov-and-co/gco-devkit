@@ -107,6 +107,17 @@ describe('the hold location', () => {
     }
   });
 
+  it('is beside the lock, inside the target, for an i18n/ that is a symlink to a folder with another name', () => {
+    // The folder's name is read after the symlink is resolved, so such a product keeps the 2.4.1 location.
+    const root = realpathSync(copyFixture('web-only'));
+    const target = path.join(root, 'store', 'catalogs');
+    mkdirSync(path.dirname(target), { recursive: true });
+    renameSync(path.join(root, 'i18n'), target);
+    symlinkSync(target, path.join(root, 'i18n'));
+    expect(holdFileOf(path.join(root, LOCK_FILE))).toBe(path.join(target, '.translate.lock.held'));
+    expect(holdFileOf(path.join(target, 'translate.lock'))).toBe(path.join(target, '.translate.lock.held'));
+  });
+
   it('lets lock import --into name a lock whose folder is writable and whose folder\'s parent is not', async () => {
     const root = copyFixture('web-only');
     runSync(root);
