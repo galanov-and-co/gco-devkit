@@ -15,8 +15,7 @@ import path from 'node:path';
 import localPlugin from '@galanov-and-co/eslint-rules';
 import * as astroParser from 'astro-eslint-parser';
 import { Linter } from 'eslint';
-import { Eta } from 'eta';
-import * as svelteParser from 'svelte-eslint-parser';
+import { parser as tsParser } from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 
 const exported = localPlugin.rules?.['no-hardcoded-user-string'];
@@ -29,45 +28,23 @@ const rule = exported;
 // The real template. Not a synthetic file: the copy that ships today.
 // ---------------------------------------------------------------------------
 
-const TEMPLATE_PATH = path.resolve(
+const FRONTEND_PAGES = path.resolve(
   import.meta.dirname,
-  // The authored page lives under a LOCALE DIRECTORY. `prefixDefaultLocale: true`
-  // puts every locale in the URL, so Astro expects the source one level down and
-  // the scaffolder renders `__defaultLocale__` to the project's default locale.
-  '../templates/components/frontend/src/pages/__defaultLocale__/index.astro.eta',
+  // `[locale]` is a dynamic route: `getStaticPaths` serves one page per declared locale from this one source.
+  '../templates/components/frontend/src/pages/[locale]',
 );
 
 /**
- * The scaffolder lints `index.astro`, which is the Eta render of
- * `index.astro.eta`. The raw template cannot be parsed — `<%= it.componentName %>`
- * is a syntax error to every JSX-derived parser — so the fixture is rendered
- * with the same engine and settings `create-gco-app/src/engine/template.ts`
- * uses, and what is asserted is exactly the file a generated project gets.
+ * The pages are plain `.astro`, not `.eta`, and `create-gco-app/src/engine/template.ts` renders only `.eta`
+ * files, copying the rest byte for byte. So the file read here is exactly the file a generated project gets,
+ * with no render step to mirror.
  */
-async function renderTemplateFixture(componentName = 'main'): Promise<string> {
-  const source = await readFile(TEMPLATE_PATH, 'utf-8');
-  const eta = new Eta({ tags: ['<%', '%>'], varName: 'it', autoEscape: false, autoTrim: false });
-  // Keep this rendering context aligned with the scaffolder: the template
-  // conditionally mounts the locale switcher from the USER-FACING locale set,
-  // which is the declared set minus any pseudo-locale.
-  //
-  // `locales` and `userFacingLocales` are derived from one array here so the two
-  // cannot disagree with each other. They are still a hand-kept mirror of
-  // `engine/template.ts`'s real context — and that mirror has already fallen
-  // behind once: the template began reading `it.userFacingLocales` and this
-  // fixture kept passing only `i18n`, so every render threw `Cannot read
-  // properties of undefined`. If the template starts reading another `it.*`
-  // variable, add it here.
-  const locales = ['en'];
-  return eta.renderString(source, {
-    componentName,
-    i18n: { defaultLocale: 'en', locales },
-    userFacingLocales: locales.filter((tag) => !/-(?:AA|Q[M-Z]|X[A-Z]|ZZ)$/i.test(tag)),
-  });
+function readShippedPage(name: 'index.astro' | 'languages.astro'): Promise<string> {
+  return readFile(path.join(FRONTEND_PAGES, name), 'utf-8');
 }
 
-/** Lint a rendered `.astro` source and return its reports, in order. */
-function lintAstro(source: string): Linter.LintMessage[] {
+/** Lint an `.astro` source and return its reports, in order. */
+function lintAstro(source: string, filename = 'index.astro'): Linter.LintMessage[] {
   return new Linter().verify(
     source,
     {
@@ -76,43 +53,18 @@ function lintAstro(source: string): Linter.LintMessage[] {
       // matches the glob. Either omission yields one "no matching
       // configuration" message, which reads as "nothing to report".
       files: ['**/*.astro'],
-      languageOptions: { parser: astroParser, ecmaVersion: 2022, sourceType: 'module' },
-      plugins: { local: { rules: { 'no-hardcoded-user-string': rule } } },
-      rules: { 'local/no-hardcoded-user-string': 'error' },
-    } as never,
-    'index.astro',
-  );
-}
-
-/** Lint a Svelte island source with the parser the scaffold's ESLint config uses. */
-function lintSvelte(source: string): Linter.LintMessage[] {
-  return new Linter().verify(
-    source,
-    {
-      files: ['**/*.svelte'],
-      languageOptions: { parser: svelteParser, ecmaVersion: 2022, sourceType: 'module' },
-      plugins: { local: { rules: { 'no-hardcoded-user-string': rule } } },
-      rules: { 'local/no-hardcoded-user-string': 'error' },
-    } as never,
-    'Counter.svelte',
-  );
-}
-
-/** Lint JSX after removing the two TypeScript-only tokens espree cannot parse. */
-function lintTsx(source: string): Linter.LintMessage[] {
-  return new Linter().verify(
-    source,
-    {
-      files: ['**/*.tsx'],
       languageOptions: {
+        parser: astroParser,
         ecmaVersion: 2022,
         sourceType: 'module',
-        parserOptions: { ecmaFeatures: { jsx: true } },
+        // The frontmatter parser the scaffold's `eslint-plugin-astro` config picks. The pages end their
+        // frontmatter with a top-level `return` (Astro allows it), which espree rejects outright.
+        parserOptions: { parser: tsParser },
       },
       plugins: { local: { rules: { 'no-hardcoded-user-string': rule } } },
       rules: { 'local/no-hardcoded-user-string': 'error' },
-    },
-    'markup-message.react.tsx',
+    } as never,
+    filename,
   );
 }
 
@@ -127,116 +79,69 @@ function reportedTextOf(message: { messageId?: string | undefined; message: stri
 }
 
 describe('no-hardcoded-user-string against the shipped frontend template', () => {
-  it('reports nothing: every visible string on the page is an expression', async () => {
-    const rendered = await renderTemplateFixture();
+  it('reports nothing on the home page: every visible string is an expression', async () => {
+    const page = await readShippedPage('index.astro');
 
     // Sanity, and the reason this test can be trusted: the page really does
     // still carry the two visible strings, and it carries them as EXPRESSIONS.
     // Without these, a template edit that deleted the copy outright would leave
     // the assertion below passing against a page with nothing to report.
-    expect(rendered).toContain("{m['home.tagline']()}");
-    expect(rendered).toContain('{siteName}');
-    // The English literal moved to `messages/<locale>.json` and is gone from
-    // the markup. A regression that inlines it again reddens here.
-    expect(rendered).not.toContain('Your application is ready. Start building here.');
-    // No directive silences anything — the whole point of routing the heading
-    // through an expression is that none is needed. See the name matrix below.
-    expect(rendered).not.toContain('eslint-disable');
+    expect(page).toContain("{t('web.home.tagline')}");
+    expect(page).toContain('{siteName}');
+    // The English literal lives in the catalog and is gone from the markup.
+    // A regression that inlines it again reddens here.
+    expect(page).not.toContain('Your application is ready. Start building here.');
+    // No directive silences anything.
+    expect(page).not.toContain('eslint-disable');
 
-    expect(lintAstro(rendered).map(reportedTextOf)).toEqual([]);
+    expect(lintAstro(page).map(reportedTextOf)).toEqual([]);
+  });
+
+  it('reports nothing on the Languages page: the heading and every language name are expressions', async () => {
+    const page = await readShippedPage('languages.astro');
+
+    expect(page).toContain("{t('web.languages.heading')}");
+    expect(page).toContain('{entry.name}');
+    expect(page).not.toContain('eslint-disable');
+
+    expect(lintAstro(page, 'languages.astro').map(reportedTextOf)).toEqual([]);
   });
 
   /**
-   * The heading used to be `<%= it.componentName %>` — an interpolation the Eta
-   * render turns into a TEXT NODE, so whether the rule reported it depended on
-   * the name the project's owner chose. `create-gco-app` does not validate
-   * component names at all (`addComponent` checks only for a duplicate
-   * type+name; the sole name regex, `VALID_DB_NAME`, governs databases), so
-   * `main` reported and `shop.io` and `2048` did not.
-   *
-   * That is why the answer is an expression and not an `eslint-disable`
-   * comment. A directive on a line that reports for `main` but not for `2048`
-   * is UNUSED for the second, and `reportUnusedDisableDirectives` (flat-config
-   * default `warn`) turns an unused directive into the warning that fails
-   * `eslint . --max-warnings 0` — a scaffold failing its own lint gate because
-   * of its owner's choice of name.
-   *
-   * The matrix is kept, inverted: the name must now make NO difference. The
-   * names that used to report and the names that never did are both listed, so
-   * a regression in either direction reddens.
+   * The heading was once `<%= it.componentName %>`, an Eta interpolation the render turned into a TEXT
+   * NODE, so whether the rule reported depended on the name the project's owner chose (`main` did,
+   * `shop.io` and `2048` did not). A matrix of names guarded that. The heading is now `{siteName}`, read
+   * from `package.json` at build time, and neither page is an Eta template, so no name the owner chooses
+   * reaches the source the rule sees. What still holds, and is asserted: the pages carry no Eta tag.
    */
-  it.each([
-    // Names that reported when the heading was a text node.
-    ['main'],
-    ['my-app'],
-    ['storefront'],
-    ['admin-portal'],
-    // Names that did not — a dotted token, and one with no letters.
-    ['shop.io'],
-    ['2048'],
-  ])('reports nothing for component name %s', async (componentName) => {
-    const rendered = await renderTemplateFixture(componentName);
-
-    // The name reaches the page only inside a string literal in the
-    // frontmatter, never as markup text.
-    expect(rendered).toContain(`'${componentName}'`);
-    expect(lintAstro(rendered).map(reportedTextOf)).toEqual([]);
+  it('no component name can change what the rule sees: the pages are not Eta templates', async () => {
+    for (const name of ['index.astro', 'languages.astro'] as const) {
+      const page = await readShippedPage(name);
+      expect(page, name).not.toContain('<%');
+    }
   });
 
-  it('rejects literal seeds and preserves the expression boundary in the real Astro, Svelte, and JSX examples', async () => {
-    const renderedAstro = await renderTemplateFixture();
-    const sveltePath = path.resolve(
-      import.meta.dirname,
-      '../templates/components/frontend/src/modules/counter/components/Counter.svelte',
-    );
-    const reactPath = path.resolve(
-      import.meta.dirname,
-      '../templates/components/frontend/src/i18n/markup-message.react.tsx',
-    );
-    // The tested Svelte/JSX remain the template's real component bodies. Strip
-    // only TypeScript syntax because these focused parser fixtures use espree;
-    // this rule sees markup, not type annotations.
-    const svelte = (await readFile(sveltePath, 'utf-8'))
-      .replace("  import type { CounterProps } from '../types';\n", '')
-      .replace('  let { label }: CounterProps = $props();', '  let { label } = $props();')
-      .replace('  function increment(): void {', '  function increment() {');
-    const jsx = (await readFile(reactPath, 'utf-8'))
-      .replace("import type { ReactNode } from 'react';\n", '')
-      .replace('(): ReactNode {', '() {');
+  /**
+   * The template ships no Svelte or React island since the frontend moved to sync's locale modules (the
+   * counter module and `markup-message.react.tsx` were removed with it). Those dialects stay covered by the
+   * `.svelte` and `.tsx` RuleTester suites of `packages/eslint-rules`; no fixture is invented here for a file that
+   * ships nowhere.
+   */
+  it('rejects a literal seed and preserves the expression boundary in the real Astro page', async () => {
+    const page = await readShippedPage('index.astro');
 
-    const astroLiteralReports = lintAstro(
-      renderedAstro.replace("{m['home.tagline']()}", 'New Astro copy'),
+    expect(lintAstro(page.replace("{t('web.home.tagline')}", 'New Astro copy'))).toEqual(
+      expect.arrayContaining([expect.objectContaining({ ruleId: 'local/no-hardcoded-user-string' })]),
     );
-    const svelteLiteralReports = lintSvelte(
-      svelte.replace("{label ?? m['home.counterLabel']()}", 'New Svelte copy'),
-    );
-    const jsxLiteralReports = lintTsx(`${jsx}\nconst seed = <span>New JSX copy</span>;`);
-    for (const reports of [astroLiteralReports, svelteLiteralReports, jsxLiteralReports]) {
-      expect(reports).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ ruleId: 'local/no-hardcoded-user-string' }),
-        ]),
-      );
-    }
 
-    // The expression forms are the documented deliberate boundary. Include
-    // both text children and user-facing attributes in each parser dialect.
+    // The expression forms are the documented deliberate boundary: a text child
+    // and a user-facing attribute.
     expect(
       lintAstro(
-        renderedAstro
-          .replace("{m['home.tagline']()}", "{'New Astro copy'}")
+        page
+          .replace("{t('web.home.tagline')}", "{'New Astro copy'}")
           .concat("\n<input placeholder={'Search'} />"),
       ),
-    ).toEqual([]);
-    expect(
-      lintSvelte(
-        svelte
-          .replace("{label ?? m['home.counterLabel']()}", "{'New Svelte copy'}")
-          .concat("\n<input placeholder={'Search'} />"),
-      ),
-    ).toEqual([]);
-    expect(
-      lintTsx(`${jsx}\nconst seed = <><span>{'New JSX copy'}</span><input placeholder={'Search'} /></>;`),
     ).toEqual([]);
   });
 });
