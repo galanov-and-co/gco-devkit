@@ -3,27 +3,34 @@
  * concurrently (lefthook's parallel hooks, `pnpm -r`), and each must apply its changes to the lock as the last writer
  * left it (gco-devkit#715 review, decisions.md PD-114).
  *
- * The hold is a file beside the lock, `.<name>.held`, created by hard-linking a fully written temporary to its name:
- * `link` fails when the name exists, so exactly one process creates it, and a reader never sees it half written. It
- * names the holder's pid, host and a token, and the holder removes it when done. A waiter writes its temporary once
- * and links it on each attempt, so polling leaves nothing behind. A waiter killed while waiting (SIGKILL, or a SIGINT,
- * whose default handler skips `finally`) leaves its temporary, `.<name>.held.<pid>.<id>.tmp`; the next `takeHold`
- * removes every such temporary whose pid is no longer a process, unless it names another host. A waiter whose
- * temporary was removed all the same (one in another PID namespace with this hostname) writes it again before it links.
+ * The hold is a file in the parent of the lock's directory, `.<dir>.<name>.held` (for `i18n/translate.lock`, the
+ * product root's `.i18n.translate.lock.held`), created by hard-linking a fully written temporary to its name: `link`
+ * fails when the name exists, so exactly one process creates it, and a reader never sees it half written. It names the
+ * holder's pid, host and a token, and the holder removes it when done. It stays out of the lock's own directory because
+ * builds copy `i18n/` and a dev stack rebuilds every image on any change there (decisions.md PD-119), so a run that
+ * changes nothing must touch nothing in it. A waiter writes its temporary once and links it on each attempt, so polling
+ * leaves nothing behind. A waiter killed while waiting (SIGKILL, or a SIGINT, whose default handler skips `finally`)
+ * leaves its temporary, `.<dir>.<name>.held.<pid>.<id>.tmp`; the next `takeHold` removes every such temporary whose
+ * pid is no longer a process, unless it names another host. A waiter whose temporary was removed all the same (one in
+ * another PID namespace with this hostname) writes it again before it links.
  *
  * A holder killed while holding leaves the file. A waiter on the same host whose `kill(pid, 0)` finds no such process
- * removes it, under a second hold (`.<name>.steal.held`) and only when the file still carries the dead holder's token,
- * so two waiters never both remove it and neither removes a live successor's. Recovery is keyed on the hostname and the
- * pid: a holder whose host was since renamed, or one in another PID namespace that shares the hostname (containers
- * with a shared hostname and a shared checkout), cannot be judged. Another host's holder cannot be probed, and an
+ * removes it, under a second hold (`.<dir>.<name>.steal.held`) and only when the file still carries the dead holder's
+ * token, so two waiters never both remove it and neither removes a live successor's. Recovery is keyed on the hostname
+ * and the pid: a holder whose host was since renamed, or one in another PID namespace that shares the hostname
+ * (containers with a shared hostname and a shared checkout), cannot be judged. Another host's holder cannot be probed, and an
  * unreadable file names no holder to probe: those are waited on, and after `timeoutMs` the run refuses, naming the
  * file to remove. A hold lasts for one read-change-write of the lock, so a live holder never comes near the timeout.
+ *
+ * 2.4.1 held beside the lock (`i18n/.translate.lock.held`). A newer process neither waits on such a hold nor takes it:
+ * it removes it only when its holder is dead, by the same rule and under the same steal hold as its own, and leaves a
+ * live, unprobeable or unreadable one alone.
  *
  * This module is Node-only. It is reached from the CLI's commands and the library's sync, translate and lock import,
  * never from `@galanov-and-co/i18n`, which the Worker runtime imports.
  */
 import { randomUUID } from 'node:crypto';
-import { existsSync, linkSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, readdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import path from 'node:path';
 
@@ -53,13 +60,34 @@ export class HoldTimeout extends Error {}
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_POLL_MS = 10;
 
-/** The hold file of `file`: `.<name>.held` beside it. */
-export const holdFileOf = (file: string): string => path.join(path.dirname(file), `.${path.basename(file)}.held`);
+const codeOf = (error: unknown): unknown => (error as NodeJS.ErrnoException).code;
+
+/** `file`'s directory, through any symlink, so every path to one lock names one hold; as given when it is missing. */
+function directoryOf(file: string): string {
+  const dir = path.dirname(path.resolve(file));
+  try {
+    return realpathSync(dir);
+  } catch (error) {
+    if (codeOf(error) === 'ENOENT') return dir;
+    throw error;
+  }
+}
+
+/**
+ * The hold file of `file`: `.<dir>.<name>.held` in the parent of its directory `<dir>`, so nothing the hold does
+ * touches the directory the lock lives in. The name keeps `<dir>`, so two locks of one name in sibling directories
+ * never share a hold.
+ */
+export function holdFileOf(file: string): string {
+  const dir = directoryOf(file);
+  return path.join(path.dirname(dir), `.${path.basename(dir)}.${path.basename(file)}.held`);
+}
+
+/** The hold 2.4.1 took on `file`: `.<name>.held` beside it. */
+const legacyHoldFileOf = (file: string): string => path.join(directoryOf(file), `.${path.basename(file)}.held`);
 
 /** The steal hold of a hold file: `.<name>.steal.held`, so `.*.held` matches it too. */
 export const stealFileOf = (held: string): string => held.replace(/\.held$/, '.steal.held');
-
-const codeOf = (error: unknown): unknown => (error as NodeJS.ErrnoException).code;
 
 function sleep(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -168,6 +196,24 @@ export function steal(held: string, dead: Pick<Holder, 'token'>, staged: Staged)
 }
 
 /**
+ * Removes what a killed 2.4.1 process left beside `file`: its staged holders, and its hold when the holder is dead, by
+ * `steal`, which stages this process's record there for the steal hold. One attempt: a live 2.4.1 stealer finishes the
+ * removal itself, and anything left is tried again by the next run.
+ */
+function sweepLegacy(file: string, me: Holder): void {
+  const held = legacyHoldFileOf(file);
+  sweepStaged(held);
+  const holder = holderOf(held);
+  if (holder === undefined || !isDead(holder)) return;
+  const staged = stageHolder(held, me);
+  try {
+    steal(held, holder, staged);
+  } finally {
+    removeQuietly(staged.path);
+  }
+}
+
+/**
  * Takes the hold on `file` (a lock file's path), waiting while another live process has it.
  *
  * @throws HoldTimeout naming the hold file when it is still held after `timeoutMs`.
@@ -177,6 +223,7 @@ export function takeHold(file: string, options: HoldOptions = {}): Hold {
   const me: Holder = { pid: process.pid, host: hostname(), token: randomUUID() };
   const deadline = Date.now() + (options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   sweepStaged(held);
+  sweepLegacy(file, me);
   const staged = stageHolder(held, me);
   try {
     for (;;) {

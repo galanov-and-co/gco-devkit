@@ -39,6 +39,13 @@ function scratch(): string {
   return dir;
 }
 
+/** A lock path in its own directory of a scratch root, so its hold lands in the scratch root. */
+function lockPath(): string {
+  const dir = path.join(scratch(), 'i18n');
+  mkdirSync(dir);
+  return path.join(dir, 'translate.lock');
+}
+
 /** A pid that existed and has exited. */
 function deadPid(): number {
   const child = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], { encoding: 'utf8' });
@@ -48,15 +55,15 @@ function deadPid(): number {
 const holderFile = (lockFile: string, holder: { pid: number; host: string; token: string }): void =>
   writeFileSync(holdFileOf(lockFile), `${JSON.stringify(holder)}\n`);
 
-/** Files beside `file` the hold machinery left: staged holders and steal holds. */
+/** Files beside `file`'s hold the hold machinery left: staged holders and steal holds. */
 const leftovers = (file: string): string[] =>
-  readdirSync(path.dirname(file)).filter((name) => name.endsWith('.tmp') || name.endsWith('.steal.held'));
+  readdirSync(path.dirname(holdFileOf(file))).filter((name) => name.endsWith('.tmp') || name.endsWith('.steal.held'));
 
 const sample = (hash: string): Lock => ({ ...emptyLock(), files: { 'a/messages.d.ts': hash } });
 
 describe('the hold', () => {
   it('is one process at a time, and is gone once released', () => {
-    const file = path.join(scratch(), 'translate.lock');
+    const file = lockPath();
     const hold = takeHold(file);
     expect(existsSync(holdFileOf(file))).toBe(true);
     expect(() => takeHold(file, { timeoutMs: 50 })).toThrow(`${holdFileOf(file)} is held by pid ${process.pid} on ${hostname()}.`);
@@ -67,7 +74,7 @@ describe('the hold', () => {
   });
 
   it('is given up when the work throws', () => {
-    const file = path.join(scratch(), 'translate.lock');
+    const file = lockPath();
     expect(() =>
       holding(file, () => {
         throw new Error('boom');
@@ -77,7 +84,7 @@ describe('the hold', () => {
   });
 
   it("recovers a dead holder's file on this host", () => {
-    const file = path.join(scratch(), 'translate.lock');
+    const file = lockPath();
     holderFile(file, { pid: deadPid(), host: hostname(), token: 'dead' });
     expect(holding(file, () => readFileSync(holdFileOf(file), 'utf8'))).toContain(`"pid":${process.pid}`);
     expect(existsSync(holdFileOf(file))).toBe(false);
@@ -86,7 +93,7 @@ describe('the hold', () => {
   });
 
   it("recovers a dead holder's file when a dead stealer's file is also left", () => {
-    const file = path.join(scratch(), 'translate.lock');
+    const file = lockPath();
     holderFile(file, { pid: deadPid(), host: hostname(), token: 'dead' });
     writeFileSync(stealFileOf(holdFileOf(file)), JSON.stringify({ pid: deadPid(), host: hostname(), token: 'dead stealer' }));
     expect(holding(file, () => 'ran', { timeoutMs: 1000 })).toBe('ran');
@@ -94,7 +101,7 @@ describe('the hold', () => {
   });
 
   it("refuses after the wait, naming the file, when the holder is another host's, another user's or unreadable", () => {
-    const file = path.join(scratch(), 'translate.lock');
+    const file = lockPath();
     // pid 1 is alive and not ours to signal: kill(1, 0) fails with EPERM, which is a live holder, never a dead one.
     for (const holder of [
       { pid: deadPid(), host: `not-${hostname()}`, token: 'remote' },
@@ -112,7 +119,7 @@ describe('the hold', () => {
   });
 
   it("is not removed by a waiter that read a dead holder's token after a live successor took it", () => {
-    const file = path.join(scratch(), 'translate.lock');
+    const file = lockPath();
     const held = holdFileOf(file);
     // The waiter read the dead holder's token A; since then the steal ran elsewhere and a live process took the hold.
     const successor = { pid: process.pid, host: hostname(), token: 'B' };
@@ -124,7 +131,7 @@ describe('the hold', () => {
   });
 
   it("is not removed by a waiter while a live waiter's steal is in progress", () => {
-    const file = path.join(scratch(), 'translate.lock');
+    const file = lockPath();
     const held = holdFileOf(file);
     holderFile(file, { pid: deadPid(), host: hostname(), token: 'dead' });
     const stealer = `${JSON.stringify({ pid: process.pid, host: hostname(), token: 'live stealer' })}\n`;
@@ -136,7 +143,7 @@ describe('the hold', () => {
   });
 
   it('is released only by its own holder', () => {
-    const file = path.join(scratch(), 'translate.lock');
+    const file = lockPath();
     const hold = takeHold(file);
     const successor = { pid: process.pid, host: hostname(), token: 'successor' };
     holderFile(file, successor);
@@ -145,12 +152,12 @@ describe('the hold', () => {
   });
 
   it("removes the staged holders killed waiters left, and keeps a live one's and other temporaries", () => {
-    const file = path.join(scratch(), 'translate.lock');
+    const file = lockPath();
     const held = holdFileOf(file);
     const uuid = '0f8fad5b-d9cb-469f-a165-70867728950e';
     const dead = `${held}.${deadPid()}.${uuid}.tmp`;
     const live = `${held}.${process.pid}.${uuid}.tmp`;
-    const other = path.join(path.dirname(file), `.translate.lock.${deadPid()}.${uuid}.tmp`);
+    const other = path.join(path.dirname(held), `.i18n.translate.lock.${deadPid()}.${uuid}.tmp`);
     writeFileSync(dead, JSON.stringify({ pid: deadPid(), host: hostname(), token: 'dead' }));
     writeFileSync(live, JSON.stringify({ pid: process.pid, host: hostname(), token: 'live' }));
     writeFileSync(other, '{}');
@@ -165,7 +172,7 @@ describe('the hold', () => {
   });
 
   it("keeps another host's staged holder, whose pid it cannot probe", () => {
-    const file = path.join(scratch(), 'translate.lock');
+    const file = lockPath();
     const pid = deadPid();
     const remote = `${holdFileOf(file)}.${pid}.0f8fad5b-d9cb-469f-a165-70867728950e.tmp`;
     writeFileSync(remote, JSON.stringify({ pid, host: `not-${hostname()}`, token: 'remote' }));
@@ -174,7 +181,7 @@ describe('the hold', () => {
   });
 
   it('is still taken by a waiter whose staged holder another process removed mid-wait', async () => {
-    const file = path.join(scratch(), 'translate.lock');
+    const file = lockPath();
     const held = holdFileOf(file);
     const hold = takeHold(file);
     const script = `import(${JSON.stringify(pathToFileURL(HOLD).href)}).then((m) => { m.takeHold(${JSON.stringify(file)}, { timeoutMs: 20000 }).release(); process.stdout.write('taken'); })`;
@@ -183,10 +190,10 @@ describe('the hold', () => {
     child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()));
     child.stderr.on('data', (chunk: Buffer) => (out += chunk.toString()));
     const exited = new Promise<number | null>((resolve) => child.on('close', resolve));
-    const stagedOf = () => readdirSync(path.dirname(file)).filter((name) => name.startsWith(`${path.basename(held)}.${child.pid}.`));
+    const stagedOf = () => readdirSync(path.dirname(held)).filter((name) => name.startsWith(`${path.basename(held)}.${child.pid}.`));
     for (let i = 0; i < 100 && stagedOf().length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 50));
     expect(stagedOf()).toHaveLength(1);
-    rmSync(path.join(path.dirname(file), stagedOf()[0] as string));
+    rmSync(path.join(path.dirname(held), stagedOf()[0] as string));
     hold.release();
     const code = await exited;
     expect(out).toBe('taken');
@@ -195,7 +202,7 @@ describe('the hold', () => {
   });
 
   it('leaves no staged holder behind however long it waits', () => {
-    const file = path.join(scratch(), 'translate.lock');
+    const file = lockPath();
     holderFile(file, { pid: deadPid(), host: `not-${hostname()}`, token: 'remote' });
     expect(() => takeHold(file, { timeoutMs: 200, pollMs: 1 })).toThrow('is held by pid');
     expect(leftovers(file)).toEqual([]);
@@ -267,7 +274,7 @@ describe('waiting on the hold', () => {
 
 describe('writes by rename', () => {
   it('replaces the lock file rather than writing into it', () => {
-    const file = path.join(scratch(), 'translate.lock');
+    const file = lockPath();
     writeLock(file, sample('one'));
     const inode = statSync(file).ino;
     expect(writeLock(file, sample('two'))).toBe(true);
@@ -318,7 +325,7 @@ describe('writes by rename', () => {
 
 describe('updateLock', () => {
   it('applies the change to the lock on disk, not to a copy read before', () => {
-    const file = path.join(scratch(), 'translate.lock');
+    const file = lockPath();
     writeLock(file, { ...emptyLock(), files: { 'a/messages.d.ts': 'old a', 'b/messages.d.ts': 'old b' } });
     writeLock(file, { ...emptyLock(), files: { 'a/messages.d.ts': 'old a', 'b/messages.d.ts': 'new b' } });
     const { written } = updateLock(file, (lock) => {

@@ -478,12 +478,17 @@ other file hashes, prints each changed `<language> <key>`, and writes nothing on
 ### Concurrent writers
 
 Every command that writes the lock (`sync`, `translate`, `lock import`) takes its hold first: the file
-`i18n/.translate.lock.held`, created whole by a hard link, so exactly one process has it. While holding it, the
+`.i18n.translate.lock.held` at the product root, created whole by a hard link, so exactly one process has it. While holding it, the
 command re-reads the lock, applies its own changes to what it finds there, and writes the lock by rename. A hold lasts
 one read-change-write. `translate` keeps its changes in memory for a whole run, so at each write it takes, record by
 record, every entry, file hash, language and ledger record another process changed since it last wrote, and keeps
 its own where both changed one. One `translate` runs at a time on a product: a second refuses at once on
-`i18n/.translate.run.held`, since both would spend on the same keys and write the same ledger record.
+`.i18n.translate.run.held`, since both would spend on the same keys and write the same ledger record.
+
+A hold is a file in the parent of the lock's directory, named for both (`.<dir>.<name>.held`), never in `i18n/`: a
+build copies `i18n/` and a dev stack rebuilds its images on any change there, so a run that changes nothing leaves
+`i18n/` untouched. A hold 2.4.1 left in `i18n/` (`.translate.lock.held`) is neither waited on nor taken: the next
+command removes it when its holder is dead, as below, and leaves any other alone.
 
 A command killed while holding leaves the file. A later command on the same host finds that the process named in it
 is gone and removes it. The check is keyed on the hostname and the pid, so it cannot judge a holder whose host was
@@ -498,9 +503,9 @@ into place only when the lock on disk records its hash, and discarded otherwise.
 
 A killed command can also leave a temporary (`.<name>.tmp`, or `.<name>.<pid>.<id>.tmp`) beside a file it was
 writing. `sync` removes a dead writer's from its built directories and leaves a live one's, and each command that
-takes a hold first removes the staged holders (`.<name>.held.<pid>.<id>.tmp`) of waiters on this host killed or
-interrupted before it. The holds and their steal guards are all `.<name>.held` beside the lock, which is outside `i18n/` when
-`lock import --into` names a lock elsewhere. Keep both out of git:
+takes a hold first removes the staged holders (`.<dir>.<name>.held.<pid>.<id>.tmp`) of waiters on this host killed
+or interrupted before it. The holds and their steal guards are all `.<dir>.<name>[.steal].held` in the parent of the
+lock's directory. Keep both out of git with unanchored lines, which match them wherever the lock is:
 
 ```gitignore
 .*.tmp
