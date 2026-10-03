@@ -111,6 +111,9 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
     '`gco-i18n sync` writes in the generated project',
   'templates/components/frontend/scripts/a11y/check-accessibility.unit.test.ts':
     'keeps the real `ConfigLoadError` from `config-manager.ts`, which imports `zod`, a generated frontend runtime dependency',
+  'templates/components/frontend/src/locale-router.unit.test.ts':
+    'imports `src/i18n/component-root.ts`, which the scaffolder renders from its `.eta`, and ' +
+    '`src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project',
   'templates/components/frontend/src/middleware.unit.test.ts':
     'its subject `src/middleware.ts` imports the `astro:middleware` virtual module, which only Astro resolves',
   'templates/components/frontend/scripts/i18n/assert-build.unit.test.ts':

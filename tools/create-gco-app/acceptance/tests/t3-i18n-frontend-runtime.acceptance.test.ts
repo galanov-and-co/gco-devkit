@@ -20,9 +20,9 @@
  *  - head hreflang alternates: the head names no other language now
  *    (`tests/build/head.build.test.ts`, run by `t3-frontend-checks`);
  *  - the pseudo-locale scaffold (negotiation, switcher, noindex, sitemap,
- *    leak sweep, string coverage): negotiation ships as
- *    `src/i18n/locale-router.unit.test.ts` and `src/middleware.unit.test.ts`
- *    (the unit suite), noindex as the head build test, the sitemap filter in
+ *    leak sweep, string coverage): negotiation is `@galanov-and-co/i18n/routing`,
+ *    tested there, and its wiring ships as `src/locale-router.unit.test.ts` and
+ *    `src/middleware.unit.test.ts` (the unit suite), noindex as the head build test, the sitemap filter in
  *    `seo:check`, and the sweeps moved to `gco-i18n check` and the CI's
  *    `enable-pseudo-scan`. The switcher is gone.
  */

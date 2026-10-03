@@ -221,9 +221,9 @@ describe('frontend component templates', () => {
       fixtureContext,
     );
 
+    expect(localeRouter.indexOf("from '@galanov-and-co/i18n/routing'"))
+      .toBeLessThan(localeRouter.indexOf("from './i18n/component-root.ts'"));
     expect(localeRouter.indexOf("from './i18n/component-root.ts'"))
-      .toBeLessThan(localeRouter.indexOf("from './i18n/locale-router.ts'"));
-    expect(localeRouter.indexOf("from './i18n/locale-router.ts'"))
       .toBeLessThan(localeRouter.indexOf("from './i18n/locales.ts'"));
     expect(seoUnit.indexOf("from '../../src/i18n/seo-thresholds.ts'"))
       .toBeLessThan(seoUnit.indexOf("from '../../src/utils/seo'"));

@@ -251,8 +251,6 @@ export const FRONTEND_I18N_CLOSURE: readonly string[] = [
   'src/i18n/indexing.ts',
   'src/i18n/language-list.ts',
   'src/i18n/locale-path.ts',
-  'src/i18n/locale-preference.ts',
-  'src/i18n/locale-router.ts',
   'src/i18n/no-fallback.ts',
   'src/i18n/self-hosted-fonts.ts',
   'src/i18n/seo-thresholds.ts',

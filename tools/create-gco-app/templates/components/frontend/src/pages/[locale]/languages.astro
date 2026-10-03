@@ -45,7 +45,7 @@ const servingBasePath = `/${basePrefixFromLocalizedPath(Astro.url.pathname, Astr
 </BaseLayout>
 
 <script>
-  import { localeCookie } from '@/i18n/locale-preference.ts';
+  import { localeCookie } from '@galanov-and-co/i18n/routing';
 
   // The chosen language becomes the stored preference, which outranks Accept-Language at the root
   // (`portfolio/rules/i18n.md` §8). The link itself navigates.

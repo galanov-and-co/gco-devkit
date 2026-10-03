@@ -1,5 +1,6 @@
+import { createLocaleRouter } from '@galanov-and-co/i18n/routing';
+
 import { COMPONENT_ROOT } from './i18n/component-root.ts';
-import { createLocaleRouter } from './i18n/locale-router.ts';
 import { USER_FACING_LOCALES } from './i18n/locales.ts';
 
 // THE WORKER ENTRY POINT of static mode. Its only export is the default handler: workerd registers every named

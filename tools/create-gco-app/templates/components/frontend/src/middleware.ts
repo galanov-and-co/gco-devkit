@@ -1,8 +1,8 @@
+import { localeRedirect } from '@galanov-and-co/i18n/routing';
 import type { APIContext, MiddlewareNext } from 'astro';
 import { defineMiddleware } from 'astro:middleware';
 
 import pkg from '#pkg';
-import { localeRedirect } from '@/i18n/locale-router.ts';
 import { USER_FACING_LOCALES } from '@/i18n/locales.ts';
 import { withStagingNoindex } from '@/utils/staging-noindex.ts';
 
