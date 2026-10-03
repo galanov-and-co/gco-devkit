@@ -100,6 +100,15 @@ describe('the hold', () => {
     expect(existsSync(holdFileOf(file))).toBe(false);
   });
 
+  it("recovers a dead holder's file past a dead stealer's guard with no wait at all, as translate's run hold does", () => {
+    const file = lockPath();
+    holderFile(file, { pid: deadPid(), host: hostname(), token: 'dead' });
+    writeFileSync(stealFileOf(holdFileOf(file)), JSON.stringify({ pid: deadPid(), host: hostname(), token: 'dead stealer' }));
+    expect(holding(file, () => 'ran', { timeoutMs: 0 })).toBe('ran');
+    expect(existsSync(holdFileOf(file))).toBe(false);
+    expect(leftovers(file)).toEqual([]);
+  });
+
   it("refuses after the wait, naming the file, when the holder is another host's, another user's or unreadable", () => {
     const file = lockPath();
     // pid 1 is alive and not ours to signal: kill(1, 0) fails with EPERM, which is a live holder, never a dead one.

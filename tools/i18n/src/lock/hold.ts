@@ -180,14 +180,16 @@ function removeQuietly(file: string): void {
 /**
  * Removes the hold file `held` when it still carries `dead`'s token, under the steal hold, which `staged` (the
  * waiter's own holder record) claims. A steal hold whose holder died (killed inside these few statements) is removed
- * on sight; the next attempt takes it. True when it removed the hold file. Exported for its tests.
+ * on sight. True when it removed the hold file or a dead stealer's guard: either way the next attempt can take it at
+ * once. Exported for its tests.
  */
 export function steal(held: string, dead: Pick<Holder, 'token'>, staged: Staged): boolean {
   const guard = stealFileOf(held);
   if (!claim(guard, staged)) {
     const other = holderOf(guard);
-    if (other !== undefined && isDead(other)) removeQuietly(guard);
-    return false;
+    if (other === undefined || !isDead(other)) return false;
+    removeQuietly(guard);
+    return true;
   }
   try {
     if (holderOf(held)?.token !== dead.token) return false;
@@ -238,7 +240,7 @@ export function takeHold(file: string, options: HoldOptions = {}): Hold {
         };
       }
       const holder = holderOf(held);
-      // Only a removed hold is retried at once; a steal in progress elsewhere is waited on like a live holder.
+      // Retried at once only after a removal; a steal in progress elsewhere is waited on like a live holder.
       if (holder !== undefined && isDead(holder) && steal(held, holder, staged)) continue;
       if (Date.now() >= deadline) {
         const who = holder === undefined ? 'is present but names no holder it can read' : `is held by pid ${holder.pid} on ${holder.host}`;
