@@ -218,6 +218,22 @@ function sweepLegacy(file: string, me: Holder): void {
   }
 }
 
+/** How a refusal describes the holder a hold or steal guard names. */
+const described = (holder: Holder | undefined): string =>
+  holder === undefined ? 'is present but names no holder it can read' : `is held by pid ${holder.pid} on ${holder.host}`;
+
+/**
+ * Why the wait for `held` ran out, naming the file that blocks it: the hold, or, when the hold's holder is dead and
+ * another waiter's removal of it is in progress, that waiter's steal guard.
+ */
+function refusal(held: string, holder: Holder | undefined): string {
+  const guard = stealFileOf(held);
+  const stealing = holder !== undefined && isDead(holder) && existsSync(guard);
+  const file = stealing ? guard : held;
+  const who = stealing ? `${described(holderOf(guard))}, which is removing ${held}, whose holder is gone` : described(holder);
+  return `${file} ${who}. If no gco-i18n command runs, remove ${file} and run again.`;
+}
+
 /**
  * Takes the hold on `file` (a lock file's path), waiting while another live process has it.
  *
@@ -242,10 +258,7 @@ export function takeHold(file: string, options: HoldOptions = {}): Hold {
       const holder = holderOf(held);
       // Retried at once only after a removal; a steal in progress elsewhere is waited on like a live holder.
       if (holder !== undefined && isDead(holder) && steal(held, holder, staged)) continue;
-      if (Date.now() >= deadline) {
-        const who = holder === undefined ? 'is present but names no holder it can read' : `is held by pid ${holder.pid} on ${holder.host}`;
-        throw new HoldTimeout(`${held} ${who}. If no gco-i18n command runs, remove ${held} and run again.`);
-      }
+      if (Date.now() >= deadline) throw new HoldTimeout(refusal(held, holder));
       sleep(options.pollMs ?? DEFAULT_POLL_MS);
     }
   } finally {

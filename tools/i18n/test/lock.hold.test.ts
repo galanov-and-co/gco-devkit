@@ -165,12 +165,21 @@ describe('the hold', () => {
       `const m = await import(${JSON.stringify(pathToFileURL(HOLD).href)});`,
       'const started = Date.now();',
       `try { m.takeHold(${JSON.stringify(file)}, { timeoutMs: 300, pollMs: 10 }); process.stdout.write('taken'); }`,
-      'catch (error) { process.stdout.write(JSON.stringify({ timeout: error instanceof m.HoldTimeout, polls, ms: Date.now() - started })); }',
+      'catch (error) {',
+      '  const result = { timeout: error instanceof m.HoldTimeout, message: error.message, polls, ms: Date.now() - started };',
+      '  process.stdout.write(JSON.stringify(result));',
+      '}',
     ].join('\n');
     const child = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 10_000 });
     expect(child.signal, 'the wait never ended').toBeNull();
-    const result = JSON.parse(child.stdout) as { timeout: boolean; polls: number; ms: number };
+    const result = JSON.parse(child.stdout) as { timeout: boolean; message: string; polls: number; ms: number };
     expect(result.timeout).toBe(true);
+    // The refusal names what blocks the wait, the live stealer's guard, not the dead holder's file.
+    const guard = stealFileOf(holdFileOf(file));
+    expect(result.message).toBe(
+      `${guard} is held by pid ${process.pid} on ${hostname()}, which is removing ${holdFileOf(file)}, whose holder is gone. ` +
+        `If no gco-i18n command runs, remove ${guard} and run again.`,
+    );
     expect(result.ms).toBeGreaterThanOrEqual(300);
     // 300 ms of 10 ms polls: about 30, never thousands of attempts with no sleep between.
     expect(result.polls).toBeGreaterThanOrEqual(5);
