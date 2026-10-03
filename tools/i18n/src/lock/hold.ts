@@ -229,16 +229,23 @@ function sweepLegacy(file: string, me: Holder): void {
 const described = (holder: Holder | undefined): string =>
   holder === undefined ? 'is present but names no holder it can read' : `is held by pid ${holder.pid} on ${holder.host}`;
 
+/** The way out a refusal offers. */
+const removal = (file: string): string => `If no gco-i18n command runs, remove ${file} and run again.`;
+
 /**
- * Why the wait for `held` ran out, naming the file that blocks it: the hold, or, when the hold's holder is dead and
- * another waiter's removal of it is in progress, that waiter's steal guard.
+ * Why the wait for `held` ran out, naming the file that blocks it: the hold, or, when the hold's holder is dead, the
+ * steal guard that blocks its removal.
  */
 function refusal(held: string, holder: Holder | undefined): string {
   const guard = stealFileOf(held);
   const stealing = holder !== undefined && isDead(holder) && existsSync(guard);
-  const file = stealing ? guard : held;
-  const who = stealing ? `${described(holderOf(guard))}, which is removing ${held}, whose holder is gone` : described(holder);
-  return `${file} ${who}. If no gco-i18n command runs, remove ${file} and run again.`;
+  if (!stealing) return `${held} ${described(holder)}. ${removal(held)}`;
+  const stealer = holderOf(guard);
+  const why =
+    stealer === undefined
+      ? `${guard}, a steal guard that names no holder it can read, blocks the removal of ${held}`
+      : `${guard} ${described(stealer)}, which is removing ${held}`;
+  return `${why}, whose holder is gone. ${removal(guard)}`;
 }
 
 /**

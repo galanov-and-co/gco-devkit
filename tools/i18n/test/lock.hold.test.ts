@@ -109,6 +109,19 @@ describe('the hold', () => {
     expect(leftovers(file)).toEqual([]);
   });
 
+  it("refuses after the wait, naming a steal guard that names no holder it can read, when it blocks a dead holder's removal", () => {
+    const file = lockPath();
+    const held = holdFileOf(file);
+    const guard = stealFileOf(held);
+    holderFile(file, { pid: deadPid(), host: hostname(), token: 'dead' });
+    writeFileSync(guard, 'not json');
+    expect(() => holding(file, () => 'ran', { timeoutMs: 50 })).toThrow(
+      `${guard}, a steal guard that names no holder it can read, blocks the removal of ${held}, whose holder is gone. ` +
+        `If no gco-i18n command runs, remove ${guard} and run again.`,
+    );
+    expect(readFileSync(guard, 'utf8')).toBe('not json');
+  });
+
   it("refuses after the wait, naming the file, when the holder is another host's, another user's or unreadable", () => {
     const file = lockPath();
     // pid 1 is alive and not ours to signal: kill(1, 0) fails with EPERM, which is a live holder, never a dead one.
