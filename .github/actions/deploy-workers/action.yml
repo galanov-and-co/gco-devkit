@@ -11,6 +11,20 @@ inputs:
   cloudflare-api-token:
     description: 'Cloudflare API token'
     required: true
+  route-change:
+    description: >-
+      'true' allows a production deploy to change the Worker's routes. Ignored on any other
+      environment, where a route difference is printed and applied.
+    required: false
+    default: 'false'
+
+outputs:
+  version-id:
+    description: 'The Worker version this deploy uploaded and now routes at 100%'
+    value: ${{ steps.read-back.outputs.version-id }}
+  routes:
+    description: 'The route patterns bound to the Worker after the deploy, comma-separated'
+    value: ${{ steps.guard-post.outputs.routes }}
 
 runs:
   using: 'composite'
@@ -86,20 +100,10 @@ runs:
     # outside every checkout). `inputs.service-path` is already the lockfile
     # importer path, so no caller changes.
     #
-    # WHICH REF THAT LOCKFILE COMES FROM: the one the job CHECKED OUT, which is
-    # not always the ref being deployed. Only `gco-workers-deploy.yml` pins it —
-    # `:233-237`, `ref: needs.validate.outputs.tag`, with its own comment saying
-    # it does so "so wrangler.toml matches the build version". The other three
-    # (`gco-release-deploy-staging.yml:83`, `gco-frontend-deploy-staging.yml:131`,
-    # `gco-frontend-deploy-production.yml:207`) use a bare `actions/checkout@v7`
-    # while deploying an artifact named by an arbitrary release tag.
-    #
-    # That is fine, and the reason is worth stating rather than glossing: the
-    # `wrangler.toml` this step deploys with comes from the SAME checkout, so the
-    # tool and the configuration it reads always agree. The alternative — a
-    # lockfile from the tag and a wrangler.toml from the branch — is the mismatch
-    # that would actually bite. Pinning the checkout is `gco-workers-deploy.yml`'s
-    # call to make and it already makes it; nothing here needs to reach into it.
+    # WHICH REF THAT LOCKFILE COMES FROM: the release tag. Every caller checks the tag
+    # out (reusable production deploy plan, D1; `gco-release-deploy-staging.yml` runs on
+    # the release commit itself), so the lockfile, `wrangler.toml` and the archive all
+    # come from the release being deployed.
     #
     # This also closes the divergence the literal could not: in a single
     # `gco-workers-deploy.yml` run, `apply-d1-migrations` runs the wrangler the
@@ -119,6 +123,32 @@ runs:
         tool: wrangler
         importer: ${{ inputs.service-path }}
 
+    # wrangler's config reader, for the route guard (D3). Installed in $RUNNER_TEMP from
+    # the same resolved spec, never in the checkout.
+    - name: Install the wrangler config reader
+      id: reader
+      shell: bash
+      env:
+        WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
+      run: bash "$GITHUB_ACTION_PATH/install-wrangler-reader.sh"
+
+    # Fails before anything uploads on a config with no route, a custom domain, a zone_id
+    # or bare-string route, a pattern another Worker holds, or a production route change
+    # the dispatch did not declare with `route-change` (D2, D4, D5).
+    - name: Check routes before the deploy
+      shell: bash
+      working-directory: ${{ inputs.service-path }}
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        ROUTE_CHANGE: ${{ inputs.route-change }}
+        READER_DIR: ${{ steps.reader.outputs.dir }}
+      run: node "$GITHUB_ACTION_PATH/route-guard.mjs" pre
+
+    # wrangler uploads the version first and publishes routes after. When the route
+    # publish is refused with Cloudflare's authentication error (code 10000), the token
+    # cannot write routes: say so. The match is on the routes call, because a refused
+    # upload also returns 10000 and must not get this message.
     - name: Deploy to ${{ inputs.environment }}
       shell: bash
       working-directory: ${{ inputs.service-path }}
@@ -127,9 +157,45 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
       run: |
-        set -euo pipefail
+        # Not -e: the exit status is read from PIPESTATUS after tee.
+        set +e -uo pipefail
+        # The read-back step reads this file; the path is fixed so the two agree.
+        export WRANGLER_OUTPUT_FILE_PATH="$RUNNER_TEMP/gco-wrangler-output.ndjson"
+        log="$RUNNER_TEMP/gco-wrangler-deploy.log"
+        rm -f "$WRANGLER_OUTPUT_FILE_PATH" "$log"
         echo "Deploying with $WRANGLER_SPEC (from the repository's lockfile; no project install)"
-        npx --yes "$WRANGLER_SPEC" deploy --env "$ENVIRONMENT"
+        npx --yes "$WRANGLER_SPEC" deploy --env "$ENVIRONMENT" 2>&1 | tee "$log"
+        status=${PIPESTATUS[0]}
+        if [[ "$status" -ne 0 ]]; then
+          if grep -Eq '/(workers/scripts/[^/)]+|zones/[^/)]+/workers)/routes\)' "$log" &&
+            grep -q '\[code: 10000\]' "$log"; then
+            echo "::error::The route publish was refused (Cloudflare authentication error 10000): this token cannot write the Worker's routes. The new version is uploaded but serves on the old routes. Re-dispatch with a CLOUDFLARE_API_TOKEN that has Zone › Workers Routes › Edit on the zone (the shared org token has it)."
+          fi
+          exit "$status"
+        fi
+
+    # D6: the version wrangler uploaded must be the one the deployment routes at 100%.
+    - name: Read back the deployed version
+      id: read-back
+      shell: bash
+      working-directory: ${{ inputs.service-path }}
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
+        OUTPUT_FILE: ${{ runner.temp }}/gco-wrangler-output.ndjson
+      run: node "$GITHUB_ACTION_PATH/read-back.mjs"
+
+    # Live must now equal declared; a route wrangler's fallback left behind is named.
+    - name: Check routes after the deploy
+      id: guard-post
+      shell: bash
+      working-directory: ${{ inputs.service-path }}
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        READER_DIR: ${{ steps.reader.outputs.dir }}
+      run: node "$GITHUB_ACTION_PATH/route-guard.mjs" post
 
     - name: Publish summary
       shell: bash
@@ -137,8 +203,14 @@ runs:
         SERVICE_PATH: ${{ inputs.service-path }}
         ENVIRONMENT: ${{ inputs.environment }}
         WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
+        VERSION_ID: ${{ steps.read-back.outputs.version-id }}
+        TARGETS: ${{ steps.read-back.outputs.targets }}
+        ROUTES: ${{ steps.guard-post.outputs.routes }}
       run: |
         echo "## Service Deployment" >> "$GITHUB_STEP_SUMMARY"
         echo "**Service:** $SERVICE_PATH" >> "$GITHUB_STEP_SUMMARY"
         echo "**Environment:** $ENVIRONMENT" >> "$GITHUB_STEP_SUMMARY"
         echo "**Wrangler:** $WRANGLER_SPEC" >> "$GITHUB_STEP_SUMMARY"
+        echo "**Version:** $VERSION_ID (100%)" >> "$GITHUB_STEP_SUMMARY"
+        echo "**Routes:** $ROUTES" >> "$GITHUB_STEP_SUMMARY"
+        echo "**Targets:** $TARGETS" >> "$GITHUB_STEP_SUMMARY"

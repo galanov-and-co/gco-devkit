@@ -1,0 +1,68 @@
+name: Verify Deployment
+description: >-
+  Verify a deployed site: status, indexing, the www redirect, which Worker version answers, and
+  the project's own scripts/verify-deploy.sh. Every check runs; the step fails at the end if any failed.
+
+# Reusable production deploy plan, D6 and D7. `verify.mjs` holds the checks and their reasons.
+# wrangler, needed only for the version probe, is resolved from the repository's lockfile
+# exactly as `deploy-workers` does, and its config reader is the one `deploy-workers` installs.
+
+inputs:
+  site-url:
+    description: 'Origin to verify, e.g. https://nightale.co'
+    required: true
+  environment:
+    description: 'Deployed environment. `production` forbids noindex; any other value requires it'
+    required: true
+  expect-www-redirect:
+    description: "'true' requires https://www.<host>/… to redirect 301 or 308 to the apex, path and query kept"
+    required: false
+    default: 'false'
+  version-id:
+    description: 'Worker version the deploy routes at 100%. Empty skips the version probe'
+    required: false
+    default: ''
+  service-path:
+    description: 'Service directory: its wrangler config, and scripts/verify-deploy.sh if present'
+    required: true
+  version-probe-path:
+    description: 'Path the version probe requests; it must invoke the Worker and change nothing'
+    required: false
+    default: '/'
+  cloudflare-api-token:
+    description: 'Cloudflare API token, used only by `wrangler tail` for the version probe'
+    required: false
+    default: ''
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Resolve the wrangler version from the repository's lockfile
+      id: wrangler
+      if: inputs.version-id != ''
+      uses: galanov-and-co/gco-devkit/.github/actions/resolve-locked-tool@v1
+      with:
+        tool: wrangler
+        importer: ${{ inputs.service-path }}
+
+    - name: Install the wrangler config reader
+      id: reader
+      if: inputs.version-id != ''
+      shell: bash
+      env:
+        WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
+      run: bash "$GITHUB_ACTION_PATH/../deploy-workers/install-wrangler-reader.sh"
+
+    - name: Verify ${{ inputs.site-url }}
+      shell: bash
+      env:
+        SITE_URL: ${{ inputs.site-url }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        EXPECT_WWW_REDIRECT: ${{ inputs.expect-www-redirect }}
+        VERSION_ID: ${{ inputs.version-id }}
+        VERSION_PROBE_PATH: ${{ inputs.version-probe-path }}
+        SERVICE_PATH: ${{ inputs.service-path }}
+        WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
+        READER_DIR: ${{ steps.reader.outputs.dir }}
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+      run: node "$GITHUB_ACTION_PATH/verify.mjs"

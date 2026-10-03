@@ -12,6 +12,13 @@ on:
         required: false
         type: string
         default: 'frontend'
+      verify-url:
+        description: >-
+          Origin to verify after the deploy (status, noindex, the version answering, the project hook). Empty
+          (default) skips the verify.
+        required: false
+        type: string
+        default: ''
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
@@ -62,6 +69,8 @@ jobs:
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
 
+      # The dispatched ref, deliberately: this job computes the tag from release-please-config.json
+      # and the version input, and then proves the tag exists. Every later job checks out that tag (D1).
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -90,6 +99,11 @@ jobs:
           echo "  Version: $VERSION"
           echo "  Package: $PACKAGE_NAME"
 
+          if ! git ls-remote --exit-code --tags origin "refs/tags/$TAG_NAME" >/dev/null; then
+            echo "::error::Release tag $TAG_NAME does not exist, so there is no release of $FRONTEND_PATH at version $VERSION to deploy"
+            exit 1
+          fi
+
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "package-name=$PACKAGE_NAME" >> $GITHUB_OUTPUT
           echo "tag-name=$TAG_NAME" >> $GITHUB_OUTPUT
@@ -100,7 +114,14 @@ jobs:
     # runner-class: credential-bearing (write-capable organisation secret)
     #   Consumes `CLOUDFLARE_API_TOKEN` directly (DA-7).
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # An environment declaration with no protection rules (reusable production deploy plan, D9).
+    environment: staging
+    # §13, derived (the guard, read-back and verify steps have no run history). Measured: the longest deploy
+    #   job is 46 s (n=11 successful Cloudflare deploy jobs in nightale and gco-iam, 2026-08-28 to 2026-10-03).
+    #   Analytic bound for the new steps, in minutes: wrangler reader install 2, route guard twice 1, read-back
+    #   with its retries 1, site status retry 1, tail probe 2, project hook 3 (verify.mjs kills it at 3).
+    #   Worst case about 11 min; doubled and rounded up to 5: 25.
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: ${{ inputs.frontend-path }}
@@ -127,8 +148,10 @@ jobs:
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
 
-      - name: Checkout
+      - name: Checkout at release tag
         uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate-inputs.outputs.tag-name }}
 
       - name: Download release artifacts
         env:
@@ -166,10 +189,21 @@ jobs:
           ls -la dist/
 
       - name: Deploy to staging
+        id: deploy
         uses: galanov-and-co/gco-devkit/.github/actions/deploy-workers@v1
         with:
           service-path: ${{ inputs.frontend-path }}
           environment: staging
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      - name: Verify the live site
+        if: inputs.verify-url != ''
+        uses: galanov-and-co/gco-devkit/.github/actions/verify-deployment@v1
+        with:
+          site-url: ${{ inputs.verify-url }}
+          environment: staging
+          version-id: ${{ steps.deploy.outputs.version-id }}
+          service-path: ${{ inputs.frontend-path }}
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Publish summary
@@ -180,6 +214,8 @@ jobs:
           COMMIT_SHA: ${{ github.sha }}
           GH_REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
+          VERSION_ID: ${{ steps.deploy.outputs.version-id }}
+          ROUTES: ${{ steps.deploy.outputs.routes }}
         run: |
           echo "## Frontend Staging Deployment" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
@@ -187,6 +223,8 @@ jobs:
           echo "**Package:** $PACKAGE_NAME" >> $GITHUB_STEP_SUMMARY
           echo "**Tag:** $TAG_NAME" >> $GITHUB_STEP_SUMMARY
           echo "**Commit:** $COMMIT_SHA" >> $GITHUB_STEP_SUMMARY
+          echo "**Version id:** $VERSION_ID" >> $GITHUB_STEP_SUMMARY
+          echo "**Routes:** $ROUTES" >> $GITHUB_STEP_SUMMARY
           echo "**Source:** GitHub Release (pre-built artifact)" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "### Links" >> $GITHUB_STEP_SUMMARY

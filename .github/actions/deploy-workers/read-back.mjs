@@ -1,0 +1,128 @@
+#!/usr/bin/env node
+/**
+ * The version read-back (reusable production deploy plan, D6; `portfolio/how-to/deploy.md`).
+ *
+ * 1. Reads the `type: "deploy"` entry wrangler wrote to WRANGLER_OUTPUT_FILE_PATH: the
+ *    version it uploaded and the targets it published.
+ * 2. Requires `wrangler deployments status --env <env> --json` to route exactly that
+ *    version at 100%. Retried briefly, because the status read can trail the deploy.
+ *
+ * Runs in the service directory. Environment: OUTPUT_FILE, ENVIRONMENT, WRANGLER_SPEC,
+ * CLOUDFLARE_API_TOKEN. Writes the step outputs `version-id` and `targets`.
+ */
+
+import { spawnSync } from 'node:child_process';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+
+export class ReadBackError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'ReadBackError';
+  }
+}
+
+/** The last `type: "deploy"` entry of wrangler's ND-JSON output file. */
+export function parseDeployEntry(text) {
+  let entry;
+  for (const line of text.split('\n')) {
+    if (line.trim() === '') continue;
+    let parsed;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (parsed?.type === 'deploy') entry = parsed;
+  }
+  if (entry === undefined) {
+    throw new ReadBackError('wrangler wrote no "deploy" entry to its output file, so the uploaded version is unknown.');
+  }
+  if (typeof entry.version_id !== 'string' || entry.version_id === '') {
+    throw new ReadBackError(`wrangler's "deploy" entry carries no version_id: ${JSON.stringify(entry)}`);
+  }
+  return {
+    versionId: entry.version_id,
+    targets: Array.isArray(entry.targets) ? entry.targets.filter((t) => typeof t === 'string') : [],
+  };
+}
+
+/** Throws unless the status routes exactly `versionId` at 100%. */
+export function checkStatus(status, versionId) {
+  const versions = status?.versions;
+  if (!Array.isArray(versions) || versions.length === 0) {
+    throw new ReadBackError(`the deployment status lists no versions: ${JSON.stringify(status)}`);
+  }
+  const shares = versions.map((v) => `${v.version_id} at ${v.percentage}%`).join(', ');
+  if (versions.length !== 1 || versions[0].version_id !== versionId || Number(versions[0].percentage) !== 100) {
+    throw new ReadBackError(`the active deployment routes ${shares}, not ${versionId} at 100%.`);
+  }
+}
+
+/** The JSON object in wrangler's stdout, tolerating text around it. */
+export function parseStatusOutput(stdout) {
+  const start = stdout.indexOf('{');
+  const end = stdout.lastIndexOf('}');
+  if (start === -1 || end < start) throw new ReadBackError(`no JSON in the status output: ${stdout.trim()}`);
+  try {
+    return JSON.parse(stdout.slice(start, end + 1));
+  } catch {
+    throw new ReadBackError(`the status output is not JSON: ${stdout.trim()}`);
+  }
+}
+
+/** Runs the status read until it agrees or the attempts run out. */
+export async function readBack({ versionId, runStatus, attempts = 4, delayMs = 5000 }) {
+  let last;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      checkStatus(parseStatusOutput(runStatus()), versionId);
+      return;
+    } catch (error) {
+      if (!(error instanceof ReadBackError)) throw error;
+      last = error;
+      if (attempt < attempts) await sleep(delayMs);
+    }
+  }
+  throw last;
+}
+
+function writeOutput(name, value) {
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
+}
+
+async function main() {
+  const outputFile = process.env.OUTPUT_FILE ?? '';
+  const environment = process.env.ENVIRONMENT ?? '';
+  const spec = process.env.WRANGLER_SPEC ?? '';
+  if (!existsSync(outputFile)) throw new ReadBackError(`wrangler's output file ${outputFile} does not exist.`);
+  if (environment === '' || spec === '') throw new ReadBackError('ENVIRONMENT and WRANGLER_SPEC must be set.');
+
+  const { versionId, targets } = parseDeployEntry(readFileSync(outputFile, 'utf8'));
+  console.log(`Uploaded version: ${versionId}`);
+  console.log(`Targets: ${targets.join(', ') || '(none)'}`);
+
+  const runStatus = () => {
+    const result = spawnSync('npx', ['--yes', spec, 'deployments', 'status', '--env', environment, '--json'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    if (result.status !== 0) {
+      throw new ReadBackError(`\`wrangler deployments status\` exited ${result.status ?? result.signal}.`);
+    }
+    return result.stdout;
+  };
+  await readBack({ versionId, runStatus });
+  console.log(`The active deployment routes ${versionId} at 100%.`);
+  writeOutput('version-id', versionId);
+  writeOutput('targets', targets.join(', '));
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  main().catch((error) => {
+    const text = error instanceof ReadBackError ? error.message : String(error?.stack ?? error);
+    for (const line of text.split('\n')) console.log(`::error::Version read-back: ${line}`);
+    process.exit(1);
+  });
+}

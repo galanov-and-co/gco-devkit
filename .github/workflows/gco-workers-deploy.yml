@@ -42,6 +42,14 @@ on:
         required: false
         type: boolean
         default: false
+      route-change:
+        description: >-
+          Set true to let a production deploy change the Worker's routes. Without it a production deploy whose
+          declared routes differ from the live ones fails before upload. Setting it states that the Cloudflare token
+          has Zone › Workers Routes › Edit on every zone the routes name. Staging applies route changes without it.
+        required: false
+        type: boolean
+        default: false
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
@@ -171,7 +179,8 @@ jobs:
     #   Consumes `CLOUDFLARE_API_TOKEN` (DA-7) and applies migrations to a production D1
     #   database.
     runs-on: ubuntu-latest
-    environment: ${{ inputs.environment }}  # Label only — no protection rules on free plan
+    # An environment declaration with no protection rules (reusable production deploy plan, D9).
+    environment: ${{ inputs.environment }}
     timeout-minutes: 10
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
@@ -274,8 +283,13 @@ jobs:
     # runner-class: credential-bearing (write-capable organisation secret)
     #   Consumes `CLOUDFLARE_API_TOKEN` directly (DA-7).
     runs-on: ubuntu-latest
-    environment: ${{ inputs.environment }}  # Label only — no protection rules on free plan
-    timeout-minutes: 15
+    # An environment declaration with no protection rules (reusable production deploy plan, D9).
+    environment: ${{ inputs.environment }}
+    # §13, derived (the guard and read-back steps have no run history). Measured: the longest deploy job is
+    #   46 s (n=11 successful Cloudflare deploy jobs in nightale and gco-iam, 2026-08-28 to 2026-10-03).
+    #   Analytic bound for the new steps, in minutes: wrangler reader install 2, route guard twice 1, read-back
+    #   with its retries 1. Worst case about 5 min; doubled: 10.
+    timeout-minutes: 10
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
@@ -334,6 +348,7 @@ jobs:
         with:
           service-path: ${{ inputs.service-path }}
           environment: ${{ inputs.environment }}
+          route-change: ${{ inputs.route-change }}
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Post-deploy smoke check

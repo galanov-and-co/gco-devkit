@@ -1,0 +1,168 @@
+/**
+ * UNIT — the `deploy-workers` version read-back, EXECUTED (reusable production deploy plan, D6).
+ *
+ * `.github/actions/deploy-workers/read-back.mjs` reads the version wrangler uploaded from its
+ * ND-JSON output file and requires `wrangler deployments status --json` to route exactly that
+ * version at 100%. The shapes below are wrangler 4.124.0's: the output entry is
+ * `{ type: "deploy", version: 1, worker_name, version_id, targets, … }` and the status is the
+ * latest deployment, `JSON.stringify`-ed, with `versions: [{ version_id, percentage }]`.
+ *
+ * The last block runs the script as the composite does, with a stub `npx` first on PATH.
+ */
+
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DEVKIT_ROOT } from '../harness/devkit-root.js';
+
+const SCRIPT = path.join(DEVKIT_ROOT, '.github/actions/deploy-workers/read-back.mjs');
+
+interface ReadBackModule {
+  parseDeployEntry: (text: string) => { versionId: string; targets: string[] };
+  checkStatus: (status: unknown, versionId: string) => void;
+  parseStatusOutput: (stdout: string) => unknown;
+  readBack: (options: { versionId: string; runStatus: () => string; attempts?: number; delayMs?: number }) => Promise<void>;
+}
+const m = (await import(pathToFileURL(SCRIPT).href)) as ReadBackModule;
+
+const V = '3f2a9c1e-0000-4000-8000-000000000001';
+const OTHER = '3f2a9c1e-0000-4000-8000-000000000002';
+
+const ndjson = (...entries: unknown[]) => entries.map((e) => JSON.stringify(e)).join('\n') + '\n';
+const DEPLOY = {
+  type: 'deploy',
+  version: 1,
+  worker_name: 'nightale-web',
+  worker_tag: 'abc',
+  version_id: V,
+  targets: ['staging.nightale.co/*'],
+  wrangler_environment: 'staging',
+};
+const status = (...versions: [string, number][]) => ({
+  id: 'd1',
+  source: 'wrangler',
+  strategy: 'percentage',
+  versions: versions.map(([version_id, percentage]) => ({ version_id, percentage })),
+});
+
+describe('parseDeployEntry', () => {
+  it('reads version_id and targets from the deploy entry among others', () => {
+    const text = ndjson({ type: 'wrangler-session', version: 1 }, DEPLOY, { type: 'other' });
+    expect(m.parseDeployEntry(text)).toEqual({ versionId: V, targets: ['staging.nightale.co/*'] });
+  });
+
+  it('skips lines that are not JSON', () => {
+    expect(m.parseDeployEntry(`garbage\n${ndjson(DEPLOY)}`).versionId).toBe(V);
+  });
+
+  it('a missing deploy entry fails', () => {
+    expect(() => m.parseDeployEntry(ndjson({ type: 'wrangler-session' }))).toThrow(/no "deploy" entry/);
+    expect(() => m.parseDeployEntry('')).toThrow(/no "deploy" entry/);
+  });
+
+  it('a deploy entry without a version_id fails', () => {
+    expect(() => m.parseDeployEntry(ndjson({ ...DEPLOY, version_id: undefined }))).toThrow(/no version_id/);
+  });
+});
+
+describe('checkStatus', () => {
+  it('exactly the uploaded version at 100% passes', () => {
+    expect(() => m.checkStatus(status([V, 100]), V)).not.toThrow();
+  });
+
+  it.each([
+    ['a split', status([V, 90], [OTHER, 10]), /routes .* at 90%, .* at 10%, not .* at 100%/],
+    ['a different version', status([OTHER, 100]), new RegExp(`routes ${OTHER} at 100%, not ${V}`)],
+    ['no versions', { id: 'd1', versions: [] }, /lists no versions/],
+  ])('%s fails', (_label, value, message) => {
+    expect(() => m.checkStatus(value, V)).toThrow(message);
+  });
+});
+
+describe('readBack', () => {
+  it('retries until the status agrees', async () => {
+    const answers = [JSON.stringify(status([OTHER, 100])), JSON.stringify(status([V, 100]))];
+    let calls = 0;
+    await m.readBack({ versionId: V, runStatus: () => answers[calls++] ?? '', delayMs: 1 });
+    expect(calls).toBe(2);
+  });
+
+  it('fails with the last disagreement once the attempts run out', async () => {
+    let calls = 0;
+    await expect(
+      m.readBack({
+        versionId: V,
+        runStatus: () => {
+          calls += 1;
+          return `Some banner\n${JSON.stringify(status([OTHER, 100]))}\n`;
+        },
+        attempts: 3,
+        delayMs: 1,
+      }),
+    ).rejects.toThrow(/not .* at 100%/);
+    expect(calls).toBe(3);
+  });
+});
+
+describe('read-back.mjs as the composite runs it', () => {
+  let work = '';
+  beforeAll(() => {
+    work = mkdtempSync(path.join(tmpdir(), 'gco-read-back-'));
+  });
+  afterAll(() => {
+    if (work) rmSync(work, { recursive: true, force: true });
+  });
+
+  function run(statusJson: unknown) {
+    const bin = path.join(work, `bin-${Math.random().toString(36).slice(2)}`);
+    execFileSync('mkdir', ['-p', bin]);
+    const argsFile = path.join(bin, 'args');
+    // The stub records its arguments and prints the status JSON.
+    writeFileSync(
+      path.join(bin, 'npx'),
+      `#!/usr/bin/env bash\nprintf '%s\\n' "$@" > '${argsFile}'\ncat <<'JSON'\n${JSON.stringify(statusJson)}\nJSON\n`,
+    );
+    chmodSync(path.join(bin, 'npx'), 0o755);
+    const outputFile = path.join(bin, 'output.ndjson');
+    writeFileSync(outputFile, ndjson(DEPLOY));
+    const githubOutput = path.join(bin, 'github-output');
+    writeFileSync(githubOutput, '');
+    const env = {
+      ...process.env,
+      PATH: `${bin}:${process.env['PATH'] ?? ''}`,
+      OUTPUT_FILE: outputFile,
+      ENVIRONMENT: 'staging',
+      WRANGLER_SPEC: 'wrangler@0.0.0-test',
+      GITHUB_OUTPUT: githubOutput,
+    };
+    let code = 0;
+    let out = '';
+    try {
+      out = execFileSync('node', [SCRIPT], { cwd: work, env, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (error) {
+      const e = error as { status?: number; stdout?: string };
+      if (typeof e.status !== 'number') throw error;
+      code = e.status;
+      out = e.stdout ?? '';
+    }
+    return { code, out, outputs: readFileSync(githubOutput, 'utf-8'), args: readFileSync(argsFile, 'utf-8') };
+  }
+
+  it('a matching status exits 0 and writes version-id and targets', () => {
+    const r = run(status([V, 100]));
+    expect(r.code, r.out).toBe(0);
+    expect(r.args.trim().split('\n')).toEqual(['--yes', 'wrangler@0.0.0-test', 'deployments', 'status', '--env', 'staging', '--json']);
+    expect(r.outputs).toBe(`version-id=${V}\ntargets=staging.nightale.co/*\n`);
+  });
+
+  // Four attempts five seconds apart: a disagreeing status takes ~15 s to fail.
+  it('a disagreeing status exits 1 with an ::error:: line and no outputs', { timeout: 60_000 }, () => {
+    const r = run(status([OTHER, 100]));
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/^::error::Version read-back: the active deployment routes/m);
+    expect(r.outputs).toBe('');
+  });
+});
