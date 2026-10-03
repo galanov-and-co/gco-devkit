@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.5.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.5.0...create-gco-app-v4.5.1) (2026-10-03)
+
+
+### Bug Fixes
+
+* **create-gco-app:** sync published internal dependencies ([6ff788d](https://github.com/galanov-and-co/gco-devkit/commit/6ff788d00c20957f286f36a9becf5a4bf9097c4e))
+
 ## [4.5.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.4.1...create-gco-app-v4.5.0) (2026-10-03)
 
 
