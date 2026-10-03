@@ -75,6 +75,15 @@ export const NOT_WRITTEN_BY_ANY_CHECK: ReadonlySet<string> = new Set([
   // mid-probe and the tree may be sitting on the stripped copy, which is
   // exactly what a full run should go red on. Protected deliberately.
   '*.override-check-backup',
+  // `gco-i18n`'s lock hold (`.<name>.held`, its steal guard and staged holders)
+  // and its write-by-rename temporaries (`.<name>[.<pid>.<id>].tmp`). `sync`
+  // writes them beside `i18n/translate.lock` on every run against the shared
+  // scaffold, but only for one read-change-write, and removes them on every
+  // exit. One that OUTLIVES the command means it was killed mid-write, with the
+  // lock possibly unwritten — what a full run should go red on. Protected
+  // deliberately, like the override backups above.
+  '.*.tmp',
+  '.*.held',
 ]);
 
 /** One gitignore line, located by the gitignore's project-relative POSIX dir. */

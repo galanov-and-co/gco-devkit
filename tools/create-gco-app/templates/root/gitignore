@@ -51,3 +51,9 @@ bin/
 # the recovery copy of a file stripped of every justification comment: ignored so it is
 # never committed, kept on disk so it can be restored by hand.
 *.override-check-backup
+
+# `gco-i18n`'s lock hold and its temporaries. Every command that writes `i18n/translate.lock`
+# takes `.<name>.held` beside it and writes through `.<name>[.<pid>.<id>].tmp` temporaries; it
+# removes them on exit, so only a killed command leaves one.
+.*.tmp
+.*.held
