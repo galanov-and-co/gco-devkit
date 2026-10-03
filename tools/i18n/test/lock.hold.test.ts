@@ -125,7 +125,7 @@ describe('the hold', () => {
     const successor = { pid: process.pid, host: hostname(), token: 'B' };
     holderFile(file, successor);
     const staged = stageHolder(held, { pid: process.pid, host: hostname(), token: 'waiter' });
-    steal(held, { token: 'A' }, staged);
+    expect(steal(held, { token: 'A' }, staged)).toBe(false);
     expect(JSON.parse(readFileSync(held, 'utf8'))).toEqual(successor);
     expect(existsSync(stealFileOf(held))).toBe(false);
   });
@@ -137,9 +137,36 @@ describe('the hold', () => {
     const stealer = `${JSON.stringify({ pid: process.pid, host: hostname(), token: 'live stealer' })}\n`;
     writeFileSync(stealFileOf(held), stealer);
     const staged = stageHolder(held, { pid: process.pid, host: hostname(), token: 'waiter' });
-    steal(held, { token: 'dead' }, staged);
+    expect(steal(held, { token: 'dead' }, staged)).toBe(false);
     expect(JSON.parse(readFileSync(held, 'utf8'))).toMatchObject({ token: 'dead' });
     expect(readFileSync(stealFileOf(held), 'utf8')).toBe(stealer);
+  });
+
+  it("waits, polling, while a live waiter's steal is in progress, and refuses at the deadline", () => {
+    const file = lockPath();
+    holderFile(file, { pid: deadPid(), host: hostname(), token: 'dead' });
+    // The steal guard names this test's process, which lives for the whole wait.
+    writeFileSync(stealFileOf(holdFileOf(file)), JSON.stringify({ pid: process.pid, host: hostname(), token: 'live stealer' }));
+    // A child, so a loop that never sleeps or never reaches its deadline is killed rather than hanging the suite. It
+    // counts the polls (each one sleeps through Atomics.wait).
+    const script = [
+      'let polls = 0;',
+      'const wait = Atomics.wait;',
+      'Atomics.wait = (...args) => { polls += 1; return wait(...args); };',
+      `const m = await import(${JSON.stringify(pathToFileURL(HOLD).href)});`,
+      'const started = Date.now();',
+      `try { m.takeHold(${JSON.stringify(file)}, { timeoutMs: 300, pollMs: 10 }); process.stdout.write('taken'); }`,
+      'catch (error) { process.stdout.write(JSON.stringify({ timeout: error instanceof m.HoldTimeout, polls, ms: Date.now() - started })); }',
+    ].join('\n');
+    const child = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 10_000 });
+    expect(child.signal, 'the wait never ended').toBeNull();
+    const result = JSON.parse(child.stdout) as { timeout: boolean; polls: number; ms: number };
+    expect(result.timeout).toBe(true);
+    expect(result.ms).toBeGreaterThanOrEqual(300);
+    // 300 ms of 10 ms polls: about 30, never thousands of attempts with no sleep between.
+    expect(result.polls).toBeGreaterThanOrEqual(5);
+    expect(result.polls).toBeLessThanOrEqual(40);
+    expect(existsSync(holdFileOf(file))).toBe(true);
   });
 
   it('is released only by its own holder', () => {

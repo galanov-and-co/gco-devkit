@@ -18,9 +18,10 @@
  * removes it, under a second hold (`.<dir>.<name>.steal.held`) and only when the file still carries the dead holder's
  * token, so two waiters never both remove it and neither removes a live successor's. Recovery is keyed on the hostname
  * and the pid: a holder whose host was since renamed, or one in another PID namespace that shares the hostname
- * (containers with a shared hostname and a shared checkout), cannot be judged. Another host's holder cannot be probed, and an
- * unreadable file names no holder to probe: those are waited on, and after `timeoutMs` the run refuses, naming the
- * file to remove. A hold lasts for one read-change-write of the lock, so a live holder never comes near the timeout.
+ * (containers with a shared hostname and a shared checkout), cannot be judged. Another host's holder cannot be
+ * probed, and an unreadable file names no holder to probe: those are waited on, and after `timeoutMs` the run refuses,
+ * naming the file to remove. So is a dead holder's file while another waiter's steal of it is in progress. A hold
+ * lasts for one read-change-write of the lock, so a live holder never comes near the timeout.
  *
  * 2.4.1 held beside the lock (`i18n/.translate.lock.held`). A newer process neither waits on such a hold nor takes it:
  * it removes it only when its holder is dead, by the same rule and under the same steal hold as its own, and leaves a
@@ -179,17 +180,19 @@ function removeQuietly(file: string): void {
 /**
  * Removes the hold file `held` when it still carries `dead`'s token, under the steal hold, which `staged` (the
  * waiter's own holder record) claims. A steal hold whose holder died (killed inside these few statements) is removed
- * on sight; the next attempt takes it. Exported for its tests.
+ * on sight; the next attempt takes it. True when it removed the hold file. Exported for its tests.
  */
-export function steal(held: string, dead: Pick<Holder, 'token'>, staged: Staged): void {
+export function steal(held: string, dead: Pick<Holder, 'token'>, staged: Staged): boolean {
   const guard = stealFileOf(held);
   if (!claim(guard, staged)) {
     const other = holderOf(guard);
     if (other !== undefined && isDead(other)) removeQuietly(guard);
-    return;
+    return false;
   }
   try {
-    if (holderOf(held)?.token === dead.token) removeQuietly(held);
+    if (holderOf(held)?.token !== dead.token) return false;
+    removeQuietly(held);
+    return true;
   } finally {
     removeQuietly(guard);
   }
@@ -235,10 +238,8 @@ export function takeHold(file: string, options: HoldOptions = {}): Hold {
         };
       }
       const holder = holderOf(held);
-      if (holder !== undefined && isDead(holder)) {
-        steal(held, holder, staged);
-        continue;
-      }
+      // Only a removed hold is retried at once; a steal in progress elsewhere is waited on like a live holder.
+      if (holder !== undefined && isDead(holder) && steal(held, holder, staged)) continue;
       if (Date.now() >= deadline) {
         const who = holder === undefined ? 'is present but names no holder it can read' : `is held by pid ${holder.pid} on ${holder.host}`;
         throw new HoldTimeout(`${held} ${who}. If no gco-i18n command runs, remove ${held} and run again.`);
