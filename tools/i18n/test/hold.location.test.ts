@@ -4,7 +4,7 @@
  * nothing there, the hold included (decisions.md PD-119). And the upgrade from 2.4.1, which held inside `i18n/`.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync, watch, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, watch, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -75,12 +75,34 @@ async function settled(): Promise<string> {
 const untouched = { events: [] as string[] };
 
 describe('the hold location', () => {
-  it("is the lock's directory's parent: the product root for i18n/translate.lock", () => {
+  it("is the i18n/ folder's parent for a lock in an i18n/ folder: the product root for i18n/translate.lock", () => {
     // The lock's directory is resolved through symlinks (the system temp dir is one on macOS).
     const root = realpathSync(copyFixture('web-only'));
     expect(holdFileOf(path.join(root, LOCK_FILE))).toBe(path.join(root, '.i18n.translate.lock.held'));
     expect(holdFileOf(path.join(root, RUN_FILE))).toBe(path.join(root, '.i18n.translate.run.held'));
     expect(stealFileOf(holdFileOf(path.join(root, LOCK_FILE)))).toBe(path.join(root, '.i18n.translate.lock.steal.held'));
+  });
+
+  it('is beside the lock, as in 2.4.1, for a lock in any other folder', () => {
+    const root = realpathSync(copyFixture('web-only'));
+    expect(holdFileOf(path.join(root, 'locks', 'translate.lock'))).toBe(path.join(root, 'locks', '.translate.lock.held'));
+    expect(holdFileOf(path.join(root, 'translate.lock'))).toBe(path.join(root, '.translate.lock.held'));
+  });
+
+  it('lets lock import --into name a lock whose folder is writable and whose folder\'s parent is not', async () => {
+    const root = copyFixture('web-only');
+    runSync(root);
+    const parent = path.join(root, 'read-only');
+    const into = path.join(parent, 'locks', 'translate.lock');
+    mkdirSync(path.dirname(into), { recursive: true });
+    copyFileSync(path.join(root, LOCK_FILE), into);
+    chmodSync(parent, 0o555);
+    try {
+      expect(await gcoI18n(root, ['lock', 'import', '--from', path.join(root, LOCK_FILE), '--into', into])).toEqual({ status: 0, stderr: '' });
+    } finally {
+      chmodSync(parent, 0o755);
+    }
+    expect(readdirSync(path.dirname(into))).toEqual(['translate.lock']);
   });
 
   it('follows the lock path, not the working directory', () => {
