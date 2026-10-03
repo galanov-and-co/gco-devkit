@@ -28,19 +28,29 @@ const rule = exported;
 // The real template. Not a synthetic file: the copy that ships today.
 // ---------------------------------------------------------------------------
 
-const FRONTEND_PAGES = path.resolve(
+const FRONTEND_SRC = path.resolve(
   import.meta.dirname,
-  // `[locale]` is a dynamic route: `getStaticPaths` serves one page per declared locale from this one source.
-  '../templates/components/frontend/src/pages/[locale]',
+  '../templates/components/frontend/src',
 );
 
 /**
- * The pages are plain `.astro`, not `.eta`, and `create-gco-app/src/engine/template.ts` renders only `.eta`
+ * Every `.astro` file the frontend template ships with visible text: the two pages and the layout every page
+ * renders inside. `[locale]` is a dynamic route: `getStaticPaths` serves one page per declared locale from one
+ * source.
+ */
+const SHIPPED_ASTRO = [
+  'pages/[locale]/index.astro',
+  'pages/[locale]/languages.astro',
+  'layouts/BaseLayout.astro',
+] as const;
+
+/**
+ * The files are plain `.astro`, not `.eta`, and `create-gco-app/src/engine/template.ts` renders only `.eta`
  * files, copying the rest byte for byte. So the file read here is exactly the file a generated project gets,
  * with no render step to mirror.
  */
-function readShippedPage(name: 'index.astro' | 'languages.astro'): Promise<string> {
-  return readFile(path.join(FRONTEND_PAGES, name), 'utf-8');
+function readShipped(file: (typeof SHIPPED_ASTRO)[number]): Promise<string> {
+  return readFile(path.join(FRONTEND_SRC, file), 'utf-8');
 }
 
 /** Lint an `.astro` source and return its reports, in order. */
@@ -80,7 +90,7 @@ function reportedTextOf(message: { messageId?: string | undefined; message: stri
 
 describe('no-hardcoded-user-string against the shipped frontend template', () => {
   it('reports nothing on the home page: every visible string is an expression', async () => {
-    const page = await readShippedPage('index.astro');
+    const page = await readShipped('pages/[locale]/index.astro');
 
     // Sanity, and the reason this test can be trusted: the page really does
     // still carry the two visible strings, and it carries them as EXPRESSIONS.
@@ -98,7 +108,7 @@ describe('no-hardcoded-user-string against the shipped frontend template', () =>
   });
 
   it('reports nothing on the Languages page: the heading and every language name are expressions', async () => {
-    const page = await readShippedPage('languages.astro');
+    const page = await readShipped('pages/[locale]/languages.astro');
 
     expect(page).toContain("{t('web.languages.heading')}");
     expect(page).toContain('{entry.name}');
@@ -107,17 +117,28 @@ describe('no-hardcoded-user-string against the shipped frontend template', () =>
     expect(lintAstro(page, 'languages.astro').map(reportedTextOf)).toEqual([]);
   });
 
+  it('reports nothing on the layout: the Languages link and the machine-translation notice are expressions', async () => {
+    const layout = await readShipped('layouts/BaseLayout.astro');
+
+    // The layout's own visible strings, both rendered on every page.
+    expect(layout).toContain("{t('web.nav.languages')}");
+    expect(layout).toContain("{t('web.notice.machineTranslation')}");
+    expect(layout).not.toContain('eslint-disable');
+
+    expect(lintAstro(layout, 'BaseLayout.astro').map(reportedTextOf)).toEqual([]);
+  });
+
   /**
    * The heading was once `<%= it.componentName %>`, an Eta interpolation the render turned into a TEXT
    * NODE, so whether the rule reported depended on the name the project's owner chose (`main` did,
    * `shop.io` and `2048` did not). A matrix of names guarded that. The heading is now `{siteName}`, read
-   * from `package.json` at build time, and neither page is an Eta template, so no name the owner chooses
-   * reaches the source the rule sees. What still holds, and is asserted: the pages carry no Eta tag.
+   * from `package.json` at build time, and no shipped `.astro` file is an Eta template, so no name the
+   * owner chooses reaches the source the rule sees. What still holds, and is asserted: no shipped file
+   * carries an Eta tag.
    */
-  it('no component name can change what the rule sees: the pages are not Eta templates', async () => {
-    for (const name of ['index.astro', 'languages.astro'] as const) {
-      const page = await readShippedPage(name);
-      expect(page, name).not.toContain('<%');
+  it('no component name can change what the rule sees: the shipped files are not Eta templates', async () => {
+    for (const file of SHIPPED_ASTRO) {
+      expect(await readShipped(file), file).not.toContain('<%');
     }
   });
 
@@ -128,7 +149,7 @@ describe('no-hardcoded-user-string against the shipped frontend template', () =>
    * ships nowhere.
    */
   it('rejects a literal seed and preserves the expression boundary in the real Astro page', async () => {
-    const page = await readShippedPage('index.astro');
+    const page = await readShipped('pages/[locale]/index.astro');
 
     expect(lintAstro(page.replace("{t('web.home.tagline')}", 'New Astro copy'))).toEqual(
       expect.arrayContaining([expect.objectContaining({ ruleId: 'local/no-hardcoded-user-string' })]),
