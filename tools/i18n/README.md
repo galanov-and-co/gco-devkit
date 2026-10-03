@@ -82,8 +82,16 @@ gco-i18n sync --root ../.. --component <name>
   `i18n/resolved-sets.json`;
 - the lock records the named components' hashes and keeps every other recorded hash.
 
-A name the spec does not list exits 2. Without the flag `sync` is unchanged. `check` and `preflight` take no
-`--component` (exit 2): they judge the whole checkout, and a check that skipped a component could pass a stale one.
+A name the spec does not list exits 2. Without the flag `sync` is unchanged.
+
+Scoped runs may go at the same time: lefthook's parallel hooks run each component's `i18n:sync`, and so does
+`pnpm -r`. Each writes every file by rename, so a reader never sees a part, and two runs that both write
+`i18n/resolved-sets.json` write the same bytes. Each re-reads the lock while it holds it and gives that copy its own
+hashes, so once every component has run, the lock is what one unscoped `sync` writes. See
+[Concurrent writers](#concurrent-writers).
+
+`check` and `preflight` take no `--component` (exit 2): they judge the whole checkout, and a check that skipped a
+component could pass a stale one.
 
 The mobile `intl-data.ts` is built from the tool's own FormatJS install. It names, for each language, the first
 `locale-data` file along the language's chain that the tool's FormatJS has. The app then `require`s those files
@@ -202,7 +210,8 @@ At 216 languages x 1,000 keys `check` takes 0.74 s on an Apple M4 (`pnpm -C tool
 - **`scope-shrink`**, only with `--base <ref>`. It compares `i18n/resolved-sets.json` with the base's and names every
   language that left a component's shipped or indexed set. A removal passes when the registry excludes the
   language, or when a commit in `<base>..HEAD` or the message in `--message-file` carries a non-empty
-  `i18n-scope: <reason>` trailer. `check` without `--base` runs every class but this one.
+  `i18n-scope: <reason>` trailer. `check` without `--base` runs every class but this one. A base on a remote with
+  nothing to compare with passes with a notice ([Pre-commit](#pre-commit)); one that cannot be fetched is refused.
 
 At 216 languages x 1,000 keys, `--class scope-shrink --base main --message-file <f>` takes 0.16 s, `--class budget`
 0.09 s and the full `check --base main` 1.3 s on an Apple M4 (medians of five runs, before the per-file limit). With
@@ -280,8 +289,8 @@ Exit 0: every language written and within the qualification threshold. Exit 1: t
    a note naming the language the identifier read.
 7. Retries once on `max-intelligence` a key still disputed, a passage still mislabelled, or a whole batch with a
    `cannot` verdict, unless `--category` is given.
-8. Writes each batch's catalog and lock entries by rename, so a kill leaves `check`-valid files, and the next run
-   picks up where it stopped.
+8. Writes each batch's lock entries, then its catalog, by rename, so a kill leaves `check`-valid files, and the next
+   run picks up where it stopped.
 
 The summary prints the cells, then per language what was written, disputed, not written, failing language-ID and
 retried, and the verdict. Paste the `disputed` lines into the PR as review comments. A `doubt` line is the
@@ -466,6 +475,41 @@ field named here.
 imported `i18n/<tag>.json`, whose catalog the caller copies beside the lock. It drops the source's ledger and its
 other file hashes, prints each changed `<language> <key>`, and writes nothing on a re-import.
 
+### Concurrent writers
+
+Every command that writes the lock (`sync`, `translate`, `lock import`) takes its hold first: the file
+`i18n/.translate.lock.held`, created whole by a hard link, so exactly one process has it. While holding it, the
+command re-reads the lock, applies its own changes to what it finds there, and writes the lock by rename. A hold lasts
+one read-change-write. `translate` keeps its changes in memory for a whole run, so at each write it takes, record by
+record, every entry, file hash, language and ledger record another process changed since it last wrote, and keeps
+its own where both changed one. One `translate` runs at a time on a product: a second refuses at once on
+`i18n/.translate.run.held`, since both would spend on the same keys and write the same ledger record.
+
+A command killed while holding leaves the file. A later command on the same host finds that the process named in it
+is gone and removes it. The check is keyed on the hostname and the pid, so it cannot judge a holder whose host was
+renamed since, or one in another PID namespace with the same hostname (containers sharing a hostname and a checkout).
+Those, a holder on another host and an unreadable file are waited on: after 60 s the command refuses and names the
+file; remove it only when no `gco-i18n` command runs. A `sync` refused there has written its outputs but not the
+lock, and says to run it again.
+
+A `translate` killed between its writes is completed by the next run. Each batch writes the lock before the catalog,
+so a lock temporary left behind was never committed, and the next run discards it; a catalog temporary is renamed
+into place only when the lock on disk records its hash, and discarded otherwise.
+
+A killed command can also leave a temporary (`.<name>.tmp`, or `.<name>.<pid>.<id>.tmp`) beside a file it was
+writing. `sync` removes a dead writer's from its built directories and leaves a live one's, and each command that
+takes a hold first removes the staged holders (`.<name>.held.<pid>.<id>.tmp`) of waiters on this host killed or
+interrupted before it. The holds and their steal guards are all `.<name>.held` beside the lock, which is outside `i18n/` when
+`lock import --into` names a lock elsewhere. Keep both out of git:
+
+```gitignore
+.*.tmp
+.*.held
+```
+
+Products scaffolded before these lines need them added to the root `.gitignore`: the create-gco-app template's root
+`gitignore` (gco-devkit#715), gco-iam and nightale.
+
 ## Pre-commit
 
 Wire `check` into lefthook, so a commit that leaves the catalogs or a `sync` output stale is refused with the fix:
@@ -491,6 +535,17 @@ commit-msg:
 ```
 
 A missing `origin/main` is fetched once. `--message-file` needs `--base`; alone it is a usage error (exit 2).
+
+When the base names a remote's branch that is not here, there may be nothing to compare with:
+
+| The repository | Result |
+|---|---|
+| has no remote at all (a scaffold not pushed yet) | passes, with a notice on stderr |
+| has the remote, which answers that it has no such branch (added, nothing pushed yet) | passes, with a notice on stderr |
+| has the remote, which cannot be fetched (offline, no access) | refused, exit 2: a network failure never passes a pull request |
+| has remotes, none of them the one the base names | refused, exit 2 |
+
+A base with no remote part (`main`) that is not a commit is refused, exit 2.
 
 ## Build gates
 

@@ -5,8 +5,13 @@
  * being written (`--message-file`, lefthook's `commit-msg`), carries an `i18n-scope: <reason>` trailer. The range is
  * read only from complete history: unless the message carries a trailer, a shallow checkout's edge reachable from the
  * base or from HEAD is refused.
+ *
+ * A base that names a remote's branch has no commit to compare with in a repository that has no remote at all (a
+ * scaffold not yet pushed), or when the remote answers that it has no such branch (a remote added, nothing pushed
+ * yet). There is no published baseline to compare with, so scope shrink passes with a notice on stderr. A remote that
+ * does not answer is still a refusal: a network failure must not pass a pull request.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -38,17 +43,35 @@ function tryGit(root: string, args: readonly string[]): string | undefined {
   }
 }
 
-/** The base's commit, fetching `origin/<branch>` once when it is missing (a fresh clone, a hook on a new worktree). */
-function resolveBase(root: string, base: string): string {
+/**
+ * The base's commit, fetching `<remote>/<branch>` once when it is missing (a fresh clone, a hook on a new worktree);
+ * a notice instead when there is nothing to compare with: the repository has no remote, or the remote has no such
+ * branch.
+ *
+ * @throws Error when the base is not a commit, names no remote this repository has, or its remote cannot be fetched.
+ */
+function resolveBase(root: string, base: string): { readonly sha: string } | { readonly notice: string } {
   const verify = (): string | undefined => tryGit(root, ['rev-parse', '--verify', '--quiet', `${base}^{commit}`])?.trim();
-  let sha = verify();
-  const remote = /^origin\/(.+)$/.exec(base);
-  if (sha === undefined && remote !== null) {
-    tryGit(root, ['fetch', '--quiet', 'origin', `${remote[1] as string}:refs/remotes/origin/${remote[1] as string}`]);
-    sha = verify();
+  const found = verify();
+  if (found !== undefined) return { sha: found };
+  const refused = `scope shrink: the base ${base} is not a commit here`;
+  if (!base.includes('/')) throw new Error(`${refused}.`);
+  const remotes = (tryGit(root, ['remote']) ?? '').split('\n').filter((name) => name !== '');
+  if (remotes.length === 0) {
+    return { notice: `scope shrink: this repository has no remote, so ${base} has no commit to compare with; nothing was checked.` };
   }
-  if (sha === undefined) throw new Error(`scope shrink: the base ${base} is not a commit here, and fetching it failed.`);
-  return sha;
+  const remote = remotes.filter((name) => base.startsWith(`${name}/`)).sort((a, b) => b.length - a.length)[0];
+  if (remote === undefined) throw new Error(`${refused}, and this repository has no remote it names (its remotes: ${remotes.join(', ')}).`);
+  const branch = base.slice(remote.length + 1);
+  tryGit(root, ['fetch', '--quiet', remote, `${branch}:refs/remotes/${remote}/${branch}`]);
+  const fetched = verify();
+  if (fetched !== undefined) return { sha: fetched };
+  // `ls-remote --exit-code` exits 2 when the remote answered and has no such branch, and otherwise on a failure.
+  const listed = spawnSync('git', ['-C', root, 'ls-remote', '--exit-code', remote, `refs/heads/${branch}`], { stdio: 'ignore' });
+  if (listed.status === 2) {
+    return { notice: `scope shrink: ${remote} has no branch ${branch} yet, so ${base} has no commit to compare with; nothing was checked.` };
+  }
+  throw new Error(`${refused}, and fetching it failed.`);
 }
 
 function components(text: string, where: string): Sets {
@@ -119,7 +142,12 @@ export function scopeShrink(root: string, options: ScopeOptions): Problem[] {
     return [{ file: SETS_FILE, problem: 'missing, so scope shrink cannot be checked.', fix: 'run gco-i18n sync.' }];
   }
   const now = components(readFileSync(current, 'utf8'), SETS_FILE);
-  const sha = resolveBase(root, options.base);
+  const resolved = resolveBase(root, options.base);
+  if ('notice' in resolved) {
+    process.stderr.write(`${resolved.notice}\n`);
+    return [];
+  }
+  const { sha } = resolved;
   const before = tryGit(root, ['show', `${sha}:./${SETS_FILE}`]);
   if (before === undefined) return [];
   const then = components(before, `${options.base}:${SETS_FILE}`);

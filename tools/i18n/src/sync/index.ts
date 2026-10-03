@@ -2,7 +2,7 @@
  * `gco-i18n sync`: every locale surface, generated from the spec, the registry and the catalogs. A second run
  * writes nothing: each file is written only when its bytes differ, and the lock only when a hash changed.
  */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -10,8 +10,11 @@ import { compileTranslation, generateTypes, writeFormatData } from '@galanov-and
 import type { CompiledMessage } from '@galanov-and-co/i18n/build';
 import { PSEUDO_LOCALES, resolveSets } from '@galanov-and-co/i18n/registry';
 
-import { writeLock } from '../lock/format.js';
+import { replaceFile, writerOf } from '../atomic.js';
+import type { Lock } from '../lock/format.js';
 import { catalogPath, textHash } from '../lock/hash.js';
+import { HoldTimeout, isAlive } from '../lock/hold.js';
+import { updateLock } from '../lock/shared.js';
 import type { Ready } from '../preflight/index.js';
 import { LOCK_FILE, SETS_FILE } from '../product.js';
 import type { Product } from '../product.js';
@@ -191,6 +194,12 @@ export interface SyncResult {
  * Writes what `generate` returns where it differs, prunes the built directories, and records the hashes. `components`
  * scopes the run to the named components and the product-level files: every other component's files are neither
  * written nor pruned, and the lock keeps their recorded hashes (decisions.md PD-114).
+ *
+ * Scoped runs go concurrently (lefthook's parallel hooks, `pnpm -r`), so every file is written by rename, pruning
+ * leaves a live writer's temporary alone, and the lock is re-read under its hold and given this run's changes alone
+ * (lock/shared.ts): the lock the preflight read may be another run's behind.
+ *
+ * @throws HoldTimeout when the lock's hold stays taken: the files are written, the lock is not.
  */
 export function sync(product: Product, ready: Ready, options: { readonly components?: readonly string[] } = {}): SyncResult {
   const scope = scoped(product, options.components);
@@ -199,40 +208,51 @@ export function sync(product: Product, ready: Ready, options: { readonly compone
   const removed: string[] = [];
   for (const output of outputs) {
     const file = path.join(product.root, output.file);
-    const exists = existsSync(file);
-    if (output.kind === 'created' ? exists : exists && readFileSync(file, 'utf8') === output.content) continue;
+    if (output.kind === 'created' && existsSync(file)) continue;
     mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, output.content);
-    written.push(output.file);
+    if (replaceFile(file, output.content)) written.push(output.file);
   }
   const generated = new Set(outputs.map((o) => o.file));
   for (const dir of builtDirectories(scope)) {
     for (const file of listFiles(product.root, dir)) {
       if (generated.has(file)) continue;
+      // Another sync of the same component may be writing here now; a dead writer's temporary is litter.
+      const writer = writerOf(file);
+      if (writer !== undefined && isAlive(writer)) continue;
       rmSync(path.join(product.root, file));
       removed.push(file);
     }
   }
-  const { lock } = ready;
   const committed = new Map(outputs.filter((o) => o.kind === 'committed').map((o) => [o.file, textHash(o.content)]));
   const shipped = new Set(ready.languages);
   // A scoped run answers for its own components' files (the sets file it always writes); another component's hash is
   // not its to drop.
   const inScope = new Set(scope.components.map((component) => component.name));
   const owns = (file: string): boolean => options.components === undefined || inScope.has(ownerOf(product.components, file) ?? '');
-  for (const file of Object.keys(lock.files)) {
-    // Catalog hashes are translate's; every other hash is sync's, and goes with the surface.
-    if (!file.startsWith('i18n/') || file === SETS_FILE) {
-      if (!committed.has(file) && owns(file)) delete lock.files[file];
-      continue;
+  const record = (lock: Lock): void => {
+    for (const file of Object.keys(lock.files)) {
+      // Catalog hashes are translate's; every other hash is sync's, and goes with the surface.
+      if (!file.startsWith('i18n/') || file === SETS_FILE) {
+        if (!committed.has(file) && owns(file)) delete lock.files[file];
+        continue;
+      }
+      // A catalog no component ships leaves the lock with its file. One that ships keeps its hash while missing, so a
+      // copy restored from git and edited by hand is still judged against what translate wrote.
+      const tag = /^i18n\/([^/]+)\.json$/.exec(file)?.[1];
+      if (tag === undefined || !shipped.has(tag)) delete lock.files[file];
     }
-    // A catalog no component ships leaves the lock with its file. One that ships keeps its hash while missing, so a
-    // copy restored from git and edited by hand is still judged against what translate wrote.
-    const tag = /^i18n\/([^/]+)\.json$/.exec(file)?.[1];
-    if (tag === undefined || !shipped.has(tag)) delete lock.files[file];
+    for (const [file, hash] of committed) lock.files[file] = hash;
+  };
+  let updated: boolean;
+  try {
+    updated = updateLock(path.join(product.root, LOCK_FILE), record).written;
+  } catch (error) {
+    if (!(error instanceof HoldTimeout)) throw error;
+    throw new HoldTimeout(
+      `${error.message} This sync wrote its outputs (${written.length} changed) but not ${LOCK_FILE}, so the lock does not record them yet: run gco-i18n sync again once the hold is free.`,
+    );
   }
-  for (const [file, hash] of committed) lock.files[file] = hash;
-  if (writeLock(path.join(product.root, LOCK_FILE), lock)) written.push(LOCK_FILE);
+  if (updated) written.push(LOCK_FILE);
   return { written, removed };
 }
 
