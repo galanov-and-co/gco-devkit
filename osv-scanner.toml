@@ -436,19 +436,27 @@ reason = "node-forge@1.4.0 via expo -> @expo/cli@57.0.24 (directly and through @
 # braces on the registry, and micromatch 4.0.8 is the latest micromatch. The fix
 # is pending upstream as micromatch/braces#72, open and unmerged.
 #
-# Impact class: CWE-674 — a deeply nested brace PATTERN overflows the recursive
-# parse/compile/expand walkers and kills the process. braces expands patterns,
-# never the path being matched. The only callers here, `common.js` in both
-# file-map packages, pass the literal `**/*` or the watcher's configured globs —
-# Metro config written by the developer, never request data. The bundled app
-# carries neither Metro nor braces.
+# Impact class: CWE-674 — a deeply nested brace PATTERN overflows braces'
+# recursive parse/compile/expand walkers and kills the process.
+#
+# braces IS LOADED BUT NEVER CALLED ON THIS PATH. The only callers, the
+# `watchers/common.js` of both file-map packages, use `micromatch.some` alone.
+# In micromatch 4.0.8 `some` compiles through picomatch only. braces is called
+# solely from `.parse`, `.braces` and `.braceExpand` (index.js:427, :456,
+# :465), and nothing on this chain calls those. A probe with braces' export
+# replaced by a counting Proxy recorded 0 braces calls for Metro's glob set and
+# 0 for a 20,000-deep pattern through `some`, and 1 for `micromatch.braces`
+# itself, the positive control. Those globs are Metro config the developer
+# writes, never request data. The bundled app carries neither Metro nor braces.
 #
 # A short review date, not a long one: the upstream fix exists as an open pull
 # request, so a patched release is plausible soon. Re-derive on the date — a
 # braces release above 3.0.3 that the graph resolves retires the entry;
-# otherwise re-check the micromatch callers above.
+# otherwise re-check that every micromatch caller above still uses `some` (or
+# another picomatch-only entry point) and never `parse`, `braces` or
+# `braceExpand`.
 
 [[IgnoredVulns]]
 id = "GHSA-vfj7-8cjw-p6xm"
 ignoreUntil = 2026-11-01T00:00:00Z
-reason = "braces@3.0.3 via micromatch@4.0.8 from metro-file-map and @expo/metro-file-map, under the expo and react-native devDependencies of tools/create-gco-app; never published, and Metro never runs over this repo's graph. No patched version exists (all versions through 3.0.3, the latest release). Stack exhaustion from a deeply nested pattern; the only callers pass '**/*' or the developer's own Metro watcher globs, never attacker input. Review 2026-11-01."
+reason = "braces@3.0.3 via micromatch@4.0.8 from metro-file-map and @expo/metro-file-map, under the expo and react-native devDependencies of tools/create-gco-app; never published. No patched version exists (all versions through 3.0.3, the latest release). braces is loaded but never called on this path: both file-map packages call only micromatch.some, which compiles through picomatch; micromatch calls braces only from parse, braces and braceExpand. Review 2026-11-01."
