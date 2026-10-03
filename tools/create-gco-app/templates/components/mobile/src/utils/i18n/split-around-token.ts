@@ -3,12 +3,12 @@
  * can be rendered differently — an emphasised file path, a highlighted code
  * span — without putting markup in the catalog.
  *
- * WHY NOT `<Trans>`: `portfolio/rules/i18n.md` §3 restricts message syntax to plain
+ * WHY NOT INLINE MARKUP: `portfolio/rules/i18n.md` §3 restricts message syntax to plain
  * interpolation and ICU plural/select, and permits inline markup ONLY where the
  * alternative is concatenation. It is not, here: the message stays ONE key
  * (`Edit {path} to get started.`), the translator controls the whole sentence
  * including where the placeholder sits, and this function slices the string
- * i18next already produced. Nothing translated is ever concatenated, so word
+ * the message runtime already resolved. Nothing translated is ever concatenated, so word
  * order cannot drift — which is the property §2's no-concatenation rule exists
  * to protect. Keeping markup out of the catalog is also what keeps it readable
  * by the web runtime, which speaks a different markup syntax
