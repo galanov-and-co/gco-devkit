@@ -238,3 +238,72 @@ describe('gco-i18n check --class', () => {
     expect(run(root, '--message-file', path.join(top, 'msg'))).toMatchObject({ status: 2, stderr: expect.stringMatching(/^usage: gco-i18n check/) });
   });
 });
+
+describe('check --class scope-shrink --base <remote>/<branch> when the base is not here', () => {
+  const run = (root: string, ...args: string[]) => spawnSync(process.execPath, [CLI, 'check', '--root', root, '--class', 'scope-shrink', ...args], { encoding: 'utf8' });
+
+  /** A narrowing on `work`, uncommitted, with a message that carries no trailer: red whenever a base is compared. */
+  function narrowed(): { top: string; root: string; message: string } {
+    const { top, root } = repo();
+    omit(root, 'ru');
+    write(top, 'msg', 'narrow\n');
+    return { top, root, message: path.join(top, 'msg') };
+  }
+
+  it('fetches a missing branch of a remote once, then compares with it', () => {
+    const { top, message } = narrowed();
+    const clone = path.join(top, 'clone');
+    git(top, 'clone', '-q', '--branch', 'work', `file://${top}`, clone);
+    git(clone, 'update-ref', '-d', 'refs/remotes/origin/main');
+    omit(clone, 'ru');
+    expect(run(clone, '--base', 'origin/main', '--message-file', message)).toMatchObject({ status: 1, stderr: expect.stringMatching(/scope shrink: ru left web shipped/) });
+    expect(git(clone, 'rev-parse', 'origin/main').trim()).toBe(git(top, 'rev-parse', 'main').trim());
+  });
+
+  it('passes with a notice when the repository has no remote (a scaffold not yet pushed)', () => {
+    const { root, message } = narrowed();
+    expect(run(root, '--base', 'origin/main', '--message-file', message)).toMatchObject({
+      status: 0,
+      stdout: '',
+      stderr: 'scope shrink: this repository has no remote, so origin/main has no commit to compare with; nothing was checked.\n',
+    });
+    // A base that is a commit here is still compared.
+    expect(lines(checkGitClass(root, 'scope-shrink', { base: 'main' }))).toHaveLength(1);
+  });
+
+  it('passes with a notice when the remote answers that it has no such branch (added, nothing pushed yet)', () => {
+    const { top, root, message } = narrowed();
+    const bare = path.join(top, 'remote.git');
+    git(top, 'init', '-q', '--bare', bare);
+    git(top, 'remote', 'add', 'origin', `file://${bare}`);
+    expect(run(root, '--base', 'origin/main', '--message-file', message)).toMatchObject({
+      status: 0,
+      stderr: 'scope shrink: origin has no branch main yet, so origin/main has no commit to compare with; nothing was checked.\n',
+    });
+  });
+
+  it('refuses when the remote cannot be fetched, so a network failure never passes', () => {
+    const { top, root, message } = narrowed();
+    git(top, 'remote', 'add', 'origin', `file://${path.join(top, 'no-such-remote.git')}`);
+    expect(run(root, '--base', 'origin/main', '--message-file', message)).toMatchObject({
+      status: 2,
+      stderr: 'gco-i18n: scope shrink: the base origin/main is not a commit here, and fetching it failed.\n',
+    });
+  });
+
+  it('refuses a base naming a remote the repository does not have, when it has one', () => {
+    const { top, root, message } = narrowed();
+    git(top, 'remote', 'add', 'upstream', `file://${top}`);
+    expect(run(root, '--base', 'origin/main', '--message-file', message)).toMatchObject({
+      status: 2,
+      stderr: 'gco-i18n: scope shrink: the base origin/main is not a commit here, and this repository has no remote it names (its remotes: upstream).\n',
+    });
+  });
+
+  it('refuses a base with no remote part that is not a commit, remote or none', () => {
+    const { top, root, message } = narrowed();
+    expect(run(root, '--base', 'mian', '--message-file', message)).toMatchObject({ status: 2, stderr: 'gco-i18n: scope shrink: the base mian is not a commit here.\n' });
+    git(top, 'remote', 'add', 'origin', `file://${top}`);
+    expect(run(root, '--base', 'mian', '--message-file', message).status).toBe(2);
+  });
+});
