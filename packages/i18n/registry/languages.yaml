@@ -17,7 +17,8 @@ meta:
 # written by `scripts/registry-probe.ts write`, never by hand; `glotlid` is the GlotLID v3 seed label,
 # `glotlid_accepted` the labels GlotLID gives the language's own text (its seed alone when absent) and `lid` the
 # language-ID switch. The Phase 12 drill wrote `glotlid_accepted` and `lid: off` from native text
-# (tools/i18n-cli/drill/labels.ts).
+# (tools/i18n-cli/drill/labels.ts); `glotlid_accepted` only where `lid` is on, since language-ID never reads the
+# labels of a `lid: off` language. `tet`'s seed is `tdt_Latn`, Tetun Dili, the variety Timor-Leste made official.
 languages:
   - code: ar
     name: "Arabic (Modern Standard)"
@@ -1109,8 +1110,7 @@ languages:
       hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
       hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
     glotlid: zsm_Latn
-    glotlid_accepted: [zsm_Latn, ind_Latn]
-    lid: on
+    lid: off
     reach: "~90M L1 across MY/BN/SG/ID (incl. local Malay), ~30M in Malaysia+Brunei+Singapore; ~30M est. digitally reachable outside Indonesia"
     translation_confidence: high
     summary: "Official language of Malaysia, Brunei, Singapore; ~30M reachable in those markets at ~98% internet use; CLDR Modern and strong MT, kept separate from Indonesian; Jawi not a separate locale."
@@ -1425,7 +1425,6 @@ languages:
       hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
       hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
     glotlid: srp_Latn
-    glotlid_accepted: [bos_Latn]
     lid: off
     reach: "same population as sr; ~7M est. digitally reachable"
     translation_confidence: high
@@ -2830,7 +2829,6 @@ languages:
       hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
     glotlid: ady_Cyrl
-    glotlid_accepted: [kbd_Cyrl, ady_Cyrl]
     lid: off
     reach: "~610k incl. Turkish diaspora; ~120k in Adygea (Russia); ~300k est. digitally reachable"
     translation_confidence: low
@@ -2986,7 +2984,6 @@ languages:
       hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
     glotlid: bis_Latn
-    glotlid_accepted: [bis_Latn, tpi_Latn, pis_Latn]
     lid: off
     reach: "~10k L1, ~200k+ L2 across Vanuatu; ~200k est. digitally reachable (Vanuatu rate uncertain)"
     translation_confidence: low
@@ -3030,7 +3027,6 @@ languages:
       hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
       hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
     glotlid: bod_Tibt
-    glotlid_accepted: [bod_Tibt, dzo_Tibt]
     lid: off
     reach: "~1.2M Lhasa/Standard L1, ~6M Tibetic total (China, India, Nepal, diaspora); ~1M est. digitally reachable"
     translation_confidence: low
@@ -3597,7 +3593,6 @@ languages:
       hermes-ios: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
       hermes-android: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
     glotlid: kaa_Latn
-    glotlid_accepted: [crh_Latn, kaa_Latn, uig_Latn]
     lid: off
     reach: "~870k speakers, Karakalpakstan (Uzbekistan); ~800k est. digitally reachable"
     translation_confidence: low
@@ -3707,7 +3702,6 @@ languages:
       hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
     glotlid: kng_Latn
-    glotlid_accepted: [ktu_Latn, kng_Latn]
     lid: off
     reach: "~5M+ Kikongo proper across DRC, Angola, Congo-B; ~1e6 est. reachable"
     translation_confidence: low
@@ -3902,7 +3896,6 @@ languages:
       hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
     glotlid: mad_Latn
-    glotlid_accepted: [mad_Latn, jav_Latn]
     lid: off
     reach: "~13.6M L1 (2000), East Java/Madura; ~1e7 est. digitally reachable"
     translation_confidence: low
@@ -4079,7 +4072,6 @@ languages:
       hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
     glotlid: nhe_Latn
-    glotlid_accepted: [nah_Latn, nch_Latn]
     lid: off
     reach: "~1.6M Nahuatl speakers in Mexico overall; Eastern Huasteca variety ~400k; ~300k est. digitally reachable for the variety"
     translation_confidence: low
@@ -4316,7 +4308,6 @@ languages:
       hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
       hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
     glotlid: sag_Latn
-    glotlid_accepted: [sag_Latn, kmr_Latn, lij_Latn, yle_Latn]
     lid: off
     reach: "~5M mostly L2 in Central African Republic; ~6e5 est. reachable"
     translation_confidence: low
@@ -4339,7 +4330,6 @@ languages:
       hermes-ios: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
       hermes-android: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
     glotlid: skr_Arab
-    glotlid_accepted: [pnb_Arab, skr_Arab]
     lid: off
     reach: "~26–29M L1 (southern Punjab, Pakistan); ~16M est. digitally reachable"
     translation_confidence: low
@@ -4449,8 +4439,7 @@ languages:
       gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-    glotlid: tet_Latn
-    glotlid_accepted: [tdt_Latn, tet_Latn, kea_Latn]
+    glotlid: tdt_Latn
     lid: off
     reach: "~0.9M L1 (TL + Indonesian West Timor); ~3e5 est. digitally reachable"
     translation_confidence: low
@@ -4647,7 +4636,6 @@ languages:
       hermes-ios: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
       hermes-android: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
     glotlid: zgh_Tfng
-    glotlid_accepted: [tzm_Tfng, taq_Tfng, zgh_Tfng]
     lid: off
     reach: "~14M Berber speakers in Morocco (shi, tzm, rif); ~10M est. reachable"
     translation_confidence: medium

@@ -53,6 +53,7 @@ describe('readRegistrySource', () => {
     ['accepted labels not shaped like a label', aceAccepted('[ace]'), 'languages.ace: "glotlid_accepted" must be a non-empty list of labels like xxx_Scrp'],
     ['an empty accepted-label list', aceAccepted('[]'), 'languages.ace: "glotlid_accepted" must be a non-empty list'],
     ['an accepted label listed twice', aceAccepted('[ace_Latn, ace_Latn]'), 'languages.ace: "glotlid_accepted" lists a label twice'],
+    ['accepted labels on a lid: off language', bare.replace('    glotlid: bod_Tibt\n', '    glotlid: bod_Tibt\n    glotlid_accepted: [bod_Tibt, dzo_Tibt]\n'), 'languages.bo: "glotlid_accepted" is written only where "lid" is on'],
   ])('refuses %s', (_label, text, expected) => {
     expect(problems(text).some((problem) => problem.includes(expected))).toBe(true);
   });
