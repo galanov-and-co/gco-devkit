@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.6.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.5.1...create-gco-app-v4.6.0) (2026-10-04)
+
+
+### Features
+
+* **deploy:** route guard, version read-back and site verification ([#717](https://github.com/galanov-and-co/gco-devkit/issues/717)) ([1d3dacd](https://github.com/galanov-and-co/gco-devkit/commit/1d3dacd23356ee8d64214f13c32ce7de459daa1c))
+
 ## [4.5.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.5.0...create-gco-app-v4.5.1) (2026-10-03)
 
 
