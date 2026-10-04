@@ -42,9 +42,16 @@ const NUMBER_WORDS = new Set(
   'zero one two three four five six seven eight nine ten eleven twelve fifteen twenty thirty forty fifty hundred thousand dozen'.split(' '),
 );
 
+/** Words that open a clause: a dropped clause is cut after a comma or semicolon, or starts with one of these. */
+const CLAUSE_OPENERS = new Set('and but or so because while which who when unless although until though whereas'.split(' '));
+/** Determiners, pronouns and other function words: capitalised, they are still not a named thing. */
+const FUNCTION_WORDS = new Set(
+  'the a an this that these those our your my his her their its we you they it he she i and or but in on at of to for with by from every each some any all'.split(' '),
+);
+
 const bare = (word: string): string => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}’']+$/gu, '');
 const isNumber = (word: string): boolean => /^\d+([.,]\d+)?$/.test(bare(word)) || NUMBER_WORDS.has(bare(word).toLowerCase());
-const isProperNoun = (word: string, index: number): boolean => index > 0 && /^\p{Lu}/u.test(bare(word));
+const isProperNoun = (word: string, index: number): boolean => index > 0 && /^\p{Lu}/u.test(bare(word)) && !FUNCTION_WORDS.has(bare(word).toLowerCase());
 const isNegator = (word: string): boolean => NEGATORS.has(bare(word).toLowerCase());
 
 /** The one word a same-length change replaced, as [index, before, after]; undefined unless exactly one differs. */
@@ -56,12 +63,12 @@ function replaced(p: PoolItem): [number, string, string] | undefined {
 }
 
 /** The one word a change inserted, or undefined. */
-function inserted(p: PoolItem): string | undefined {
+function inserted(p: PoolItem): [number, string[]] | undefined {
   const a = p.original.split(/\s+/);
   const b = p.changed.split(/\s+/);
   if (b.length !== a.length + 1) return undefined;
   const i = b.findIndex((_, j) => [...b.slice(0, j), ...b.slice(j + 1)].join(' ') === a.join(' '));
-  return i < 0 ? undefined : b[i];
+  return i < 0 ? undefined : [i, b];
 }
 
 /** Why a plant's change is not of its kind, or undefined when it is. */
@@ -77,7 +84,12 @@ function kindProblem(p: PoolItem): string | undefined {
     }
     case 'negation': {
       const added = inserted(p);
-      if (added !== undefined) return isNegator(added) ? undefined : `inserts "${added}", not a negator`;
+      if (added !== undefined) {
+        const [i, words] = added;
+        if (!isNegator(words[i]!)) return `inserts "${words[i]}", not a negator`;
+        const beside = [words[i - 1], words[i + 1]].filter((w) => w !== undefined && isNegator(w));
+        return beside.length === 0 ? undefined : `inserts "${words[i]}" beside "${beside[0]}", which does not negate the sentence`;
+      }
       const r = replaced(p);
       return r && isNegator(r[2]) && !isNegator(r[1]) ? undefined : `inserts or changes no negator: ${JSON.stringify(r)}`;
     }
@@ -89,6 +101,8 @@ function kindProblem(p: PoolItem): string | undefined {
       if (!p.original.startsWith(kept)) return 'the changed form is not the start of the original';
       const tail = p.original.slice(kept.length, -1);
       if (!/^[,;:]?\s/.test(tail)) return `cuts inside a word: "${tail}"`;
+      const opener = bare(tail.trim().split(/\s+/)[0] ?? '').toLowerCase();
+      if (!/^[,;]/.test(tail) && !CLAUSE_OPENERS.has(opener)) return `drops a phrase, not a clause: "${tail}"`;
       const words = tail.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
       return words >= 3 ? undefined : `drops ${words} words, not a clause: "${tail}"`;
     }
@@ -184,6 +198,10 @@ describe('plant pool', () => {
     expect(kindProblem(plant('negation', 'We will remind you tonight.', 'We will always remind you tonight.'))).toBeDefined();
     expect(kindProblem(plant('dropped-clause', 'We send a code, and it expires after ten minutes.', 'We send a code, and it expires after ten.'))).toBeDefined();
     expect(kindProblem(plant('dropped-clause', 'We send a code, and it expires soon.', 'We send a code, and it expires soon'))).toBeDefined();
+    expect(kindProblem(plant('dropped-clause', 'You can restore it from the archive within 30 days.', 'You can restore it from the archive.'))).toBeDefined();
+    expect(kindProblem(plant('entity', 'Write to our support team in Berlin.', 'Write to our support team in The.'))).toBeDefined();
+    expect(kindProblem(plant('negation', 'We remind you, with no sound.', 'We remind you, with no no sound.'))).toBeDefined();
     expect(kindProblem(plant('negation', 'Other members can see it.', 'Other members cannot see it.'))).toBeUndefined();
+    expect(kindProblem(plant('dropped-clause', 'Downloads pause on a weak connection and resume when it improves.', 'Downloads pause on a weak connection.'))).toBeUndefined();
   });
 });
