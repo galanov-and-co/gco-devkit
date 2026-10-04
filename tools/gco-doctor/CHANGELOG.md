@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.4.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v3.3.1...gco-doctor-v3.4.0) (2026-10-04)
+
+
+### Features
+
+* **i18n-cli:** rename i18n-tool to i18n-cli ([#734](https://github.com/galanov-and-co/gco-devkit/issues/734)) ([05c7399](https://github.com/galanov-and-co/gco-devkit/commit/05c73997f6ac450d4f805af291b8f5194a1dbb57))
+
 ## [3.3.1](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v3.3.0...gco-doctor-v3.3.1) (2026-10-02)
 
 
