@@ -14,7 +14,9 @@
  * - each deploy job declares `environment:` (D9);
  * - `route-change` reaches `deploy-workers` from both production paths (D2);
  * - no composite reference other than `@v1` exists, which catches the proof-run pin
- *   commit (D11) if it is not reverted.
+ *   commit (D11) if it is not reverted;
+ * - the production site to verify: `verify-url` may carry a path, while the
+ *   `config.PROD_SITE_URL` fallback stays an origin (its step is run with bash).
  */
 
 import { execFileSync } from 'node:child_process';
@@ -304,5 +306,56 @@ describe('no proof-run pin reaches main (D11)', () => {
   it('the detector flags a sha pin', () => {
     const pinned = 'uses: galanov-and-co/gco-devkit/.github/actions/deploy-workers@0123abc';
     expect([...pinned.matchAll(REF)].map((m) => m[1])).toEqual(['0123abc']);
+  });
+});
+
+describe('the production site to verify', () => {
+  const step = (): string => {
+    const run = workflow(PRODUCTION)
+      .jobs['validate-inputs']?.steps?.find((s) => s.id === 'site-url')?.run;
+    if (run === undefined) throw new Error('validate-inputs has no site-url step');
+    return run;
+  };
+
+  function resolve(verifyUrl: string, prodSiteUrl: string): { status: number; output: string; log: string } {
+    const dir = mkdtempSync(path.join(tmpdir(), 'site-url-'));
+    try {
+      mkdirSync(path.join(dir, 'frontend'));
+      writeFileSync(
+        path.join(dir, 'frontend', 'package.json'),
+        JSON.stringify({ config: { PROD_SITE_URL: prodSiteUrl } }),
+      );
+      writeFileSync(path.join(dir, 'out'), '');
+      try {
+        const log = execFileSync('bash', ['-e', '-c', step()], {
+          cwd: dir,
+          env: { ...process.env, VERIFY_URL: verifyUrl, FRONTEND_PATH: 'frontend', GITHUB_OUTPUT: path.join(dir, 'out') },
+          encoding: 'utf-8',
+        });
+        return { status: 0, output: readFileSync(path.join(dir, 'out'), 'utf-8'), log };
+      } catch (error) {
+        const e = error as { status: number; stdout: string };
+        return { status: e.status, output: '', log: e.stdout };
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it('verify-url may carry a path; PROD_SITE_URL is used, as an origin, only without one', () => {
+    expect(resolve('https://example.com/admin/', 'https://example.com').output).toBe(
+      'site-url=https://example.com/admin\n',
+    );
+    expect(resolve('', 'https://example.com/').output).toBe('site-url=https://example.com\n');
+  });
+
+  it('refuses a PROD_SITE_URL with a path, and a verify-url with a query, naming what takes a path', () => {
+    const prod = resolve('', 'https://example.com/admin/');
+    expect(prod.status).toBe(1);
+    expect(prod.log).toContain('pass verify-url (an origin, or an origin and a path)');
+    expect(prod.log).toContain('config.PROD_SITE_URL in frontend/package.json to an origin');
+    const query = resolve('https://example.com/admin/?x=1', 'https://example.com');
+    expect(query.status).toBe(1);
+    expect(query.log).toContain('verify-url must be an origin');
   });
 });

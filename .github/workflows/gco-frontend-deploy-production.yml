@@ -229,14 +229,20 @@ jobs:
           VERIFY_URL: ${{ inputs.verify-url }}
           FRONTEND_PATH: ${{ inputs.frontend-path }}
         run: |
-          SITE_URL="$VERIFY_URL"
-          if [[ -z "$SITE_URL" ]]; then
+          # verify-url is an origin, or an origin and a path (several frontends on one host);
+          # config.PROD_SITE_URL stays an origin. Neither takes a query or fragment.
+          if [[ -n "$VERIFY_URL" ]]; then
+            SITE_URL="$VERIFY_URL"
+            if [[ ! "$SITE_URL" =~ ^https?://[^/?#]+(/[^?#]*)?$ ]]; then
+              echo "::error::verify-url must be an origin such as https://example.com, or an origin and a path such as https://example.com/admin/ (found '$SITE_URL')"
+              exit 1
+            fi
+          else
             SITE_URL=$(jq -r '.config.PROD_SITE_URL // ""' "$FRONTEND_PATH/package.json")
-          fi
-          # An origin, or an origin and a path (several frontends on one host); no query or fragment.
-          if [[ ! "$SITE_URL" =~ ^https?://[^/?#]+(/[^?#]*)?$ ]]; then
-            echo "::error::No site to verify: pass verify-url, or set config.PROD_SITE_URL in $FRONTEND_PATH/package.json to an origin such as https://example.com, or an origin and a path such as https://example.com/admin/ (found '$SITE_URL')"
-            exit 1
+            if [[ ! "$SITE_URL" =~ ^https?://[^/?#]+/?$ ]]; then
+              echo "::error::No site to verify: pass verify-url (an origin, or an origin and a path), or set config.PROD_SITE_URL in $FRONTEND_PATH/package.json to an origin such as https://example.com (found '$SITE_URL')"
+              exit 1
+            fi
           fi
           echo "Site to verify: ${SITE_URL%/}"
           echo "site-url=${SITE_URL%/}" >> "$GITHUB_OUTPUT"
