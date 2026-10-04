@@ -127,4 +127,13 @@ describe('startLiveStack builds before it starts', () => {
     );
     expect(await calls()).toEqual(['config --format json', 'build frontend-main']);
   });
+
+  it('takes the deadline from the environment when the caller sets none', async () => {
+    // An invalid value is refused only if the environment is read, and it is refused before any call.
+    vi.stubEnv('GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES', 'nope');
+    await expect(startLiveStack(projectDir, { routeTimeoutMs: 5_000 })).rejects.toThrow(
+      /GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES must be a positive integer/,
+    );
+    await expect(readFile(path.join(dir, 'calls.log'), 'utf-8')).rejects.toThrow(/ENOENT/);
+  });
 });

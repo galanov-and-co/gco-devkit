@@ -35,6 +35,7 @@ import { routedHealthPaths, waitForRoutedHealth, type RouteWait } from './live-s
 import {
   ACCEPTANCE_LIVE_STACK_TIMEOUT_ENV,
   acceptanceLiveStackBuildConcurrency,
+  acceptanceLiveStackTimeoutMs,
 } from './live-stack-timeout.js';
 
 /** Stat-or-undefined: returns `undefined` on any error (file missing, …). */
@@ -629,7 +630,7 @@ export async function startLiveStack(
   opts: { timeoutMs?: number; routeTimeoutMs?: number } = {},
 ): Promise<StartedLiveStack> {
   const projectName = liveStackProjectName(projectDir);
-  const deadline = Date.now() + (opts.timeoutMs ?? 10 * 60_000);
+  const deadline = Date.now() + (opts.timeoutMs ?? acceptanceLiveStackTimeoutMs());
   const compose = [
     'compose',
     '-p',
