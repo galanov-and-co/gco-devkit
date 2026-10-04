@@ -7,16 +7,16 @@ import {
 } from './live-stack-timeout.js';
 
 describe('acceptanceLiveStackTimeoutMs', () => {
-  it('defaults to ten minutes', () => {
-    expect(acceptanceLiveStackTimeoutMs({})).toBe(10 * 60_000);
+  it('defaults to twenty minutes', () => {
+    expect(acceptanceLiveStackTimeoutMs({})).toBe(20 * 60_000);
   });
 
   it('accepts a positive integer minute override', () => {
     expect(
       acceptanceLiveStackTimeoutMs({
-        [ACCEPTANCE_LIVE_STACK_TIMEOUT_ENV]: '20',
+        [ACCEPTANCE_LIVE_STACK_TIMEOUT_ENV]: '30',
       }),
-    ).toBe(20 * 60_000);
+    ).toBe(30 * 60_000);
   });
 
   it.each(['0', '-1', '1.5', 'nope'])('rejects invalid value %s', (value) => {

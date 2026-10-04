@@ -1,7 +1,10 @@
 export const ACCEPTANCE_LIVE_STACK_TIMEOUT_ENV =
   'GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES';
 
-const DEFAULT_LIVE_STACK_TIMEOUT_MINUTES = 10;
+// A hang detector, not a performance gate. Uncontended, the setup took about
+// 6.6 min (2026-10-04); with another suite loading the shared Docker Desktop
+// VM it ran past 10 min twice (2026-10-05).
+const DEFAULT_LIVE_STACK_TIMEOUT_MINUTES = 20;
 export const ACCEPTANCE_LIVE_STACK_HOOK_GRACE_MS = 5 * 60_000;
 const MAX_TIMER_MS = 2_147_483_647;
 
