@@ -32,6 +32,11 @@ running it:
 - **Codex** — `codex` on `PATH`, logged in (`codex login status`). Probed against `codex-cli`
   0.153.4.
 
+Check `command -v codex` and `command -v claude` in the environment that starts the host process
+(for example, the MCP client), since its `PATH` may differ from an interactive shell. A missing
+executable ends `prompt()` with a `fatal` error event containing the spawn failure, rather than
+leaving the stream waiting for a model response.
+
 Nothing in this package reads or writes a login directory's credentials; it only spawns the CLI
 and speaks its existing session. `tests/probes.integration.test.ts` (below) additionally asserts
 that bare mode (`tooling.builtin: false`) creates no new file under `~/.claude/projects` or
@@ -204,7 +209,7 @@ depends only on `e`, so the same error always classifies the same way. It recogn
 vendor error codes (`rate_limit`/`overloaded` → `limit`; `authentication_failed`/
 `oauth_org_not_allowed`/`invalid_request` → `fatal`), Codex's `CodexErrorInfo`
 (`rateLimitExceeded`/`usageLimitExceeded` → `limit`; `unauthorized`/`badRequest` → `fatal`) and raw
-Node/HTTP-shaped errors (status `429` → `limit`; `401`/`403` → `fatal`; `5xx`/`ECONNRESET` →
+Node/HTTP-shaped errors (`ENOENT` → `fatal`; status `429` → `limit`; `401`/`403` → `fatal`; `5xx`/`ECONNRESET` →
 `transient`); anything else — including a shape neither vendor sends today — falls back to
 `transient`, so the caller's own retry budget (up to two more attempts, RFC §20), not this
 function, bounds how long a genuinely bad but unrecognisable error keeps retrying.
