@@ -262,7 +262,7 @@ export interface EffectUnit {
   readonly reason?: string;
   /** The drill had retried it on the retry row: it takes no second retry. */
   readonly alreadyRetried?: true;
-  readonly retried?: { readonly translation: string; readonly reviewed: 'pass' | 'corrected' | 'unanswered' };
+  readonly retried?: Retried;
   readonly stillFlagged: boolean;
   readonly finalReason?: string;
 }
@@ -288,34 +288,66 @@ export async function runEffect(spender: Spender, tag: string, cells: { judge: C
     return { key, source: 'unit', id: key, english: unit.message, context: unit.context, translation };
   };
   const first = await judge(spender, tag, cells.judge, input.product, keys.map((k) => unitItem(k, messageOf(input.catalog[k] as TranslationCatalog[string]))), 'effect');
-  const toRetry = keys.filter((k) => first.flags.has(k) && !input.retriedKeys.has(k));
-  const retried = new Map<string, { translation: string; reviewed: 'pass' | 'corrected' | 'unanswered' }>();
-  if (toRetry.length > 0) {
-    const context = { en: input.en, product: input.product, keep: [] as string[], catalog: input.catalog };
-    const features = [...new Set(toRetry.map((k) => k.split('.')[0] as string))];
-    const brief = briefFor(context, tag, { keys: toRetry, features });
-    const items: Item[] = toRetry.map((k) => itemOf({ key: k, english: input.en[k] } as Unit, `A reviewer with a back-translation flagged this translation: ${first.flags.get(k) ?? ''}`));
-    const english = items.map((i) => i.english);
-    const translated = parseTranslate((await spender.call('translate', 'effect-retry-translate', tag, cells.translator, translatePrompt(brief, items), english)).text);
-    const written = new Map(translated.items.map((i) => [i.key, i.message]));
-    const reviewable: ReviewItem[] = items.filter((i) => written.has(i.key)).map((i) => ({ ...i, translation: written.get(i.key) as string }));
-    const reviewed = reviewable.length === 0 ? undefined : parseReview((await spender.call('review', 'effect-retry-review', tag, cells.reviewer, reviewPrompt(brief, reviewable), reviewable.map((i) => i.english))).text);
-    for (const item of reviewable) {
-      const answer = reviewed?.items.find((a) => a.key === item.key);
-      const corrected = answer?.result === 'corrected' && answer.message !== undefined;
-      retried.set(item.key, { translation: corrected ? (answer.message as string) : item.translation, reviewed: answer === undefined ? 'unanswered' : answer.result });
-    }
-  }
+  const retried = await retryFlagged(spender, tag, cells, input, first.flags, 'A reviewer with a back-translation flagged this translation');
   const again = retried.size === 0 ? undefined : await judge(spender, tag, cells.judge, input.product, [...retried].map(([k, r]) => unitItem(k, r.translation)), 'effect-rejudge');
+  return effectUnits(keys, first.flags, input.retriedKeys, retried, again?.flags);
+}
+
+/** A unit's option-C retry: its translation on the retry row, and the review's result. */
+export interface Retried {
+  readonly translation: string;
+  readonly reviewed: 'pass' | 'corrected' | 'unanswered';
+}
+
+/**
+ * The option-C retry of each flagged unit the drill had not retried: one translate call on the retry row's translator
+ * with the flag as the note (`why: <reason>`), then one review on its reviewer, keeping a correction.
+ */
+export async function retryFlagged(
+  spender: Spender,
+  tag: string,
+  cells: { translator: Cell; reviewer: Cell },
+  input: EffectInput,
+  flags: ReadonlyMap<string, string>,
+  why: string,
+): Promise<Map<string, Retried>> {
+  const toRetry = sentenceKeys(input.en).filter((k) => flags.has(k) && !input.retriedKeys.has(k));
+  const retried = new Map<string, Retried>();
+  if (toRetry.length === 0) return retried;
+  const context = { en: input.en, product: input.product, keep: [] as string[], catalog: input.catalog };
+  const features = [...new Set(toRetry.map((k) => k.split('.')[0] as string))];
+  const brief = briefFor(context, tag, { keys: toRetry, features });
+  const items: Item[] = toRetry.map((k) => itemOf({ key: k, english: input.en[k] } as Unit, `${why}: ${flags.get(k) ?? ''}`));
+  const english = items.map((i) => i.english);
+  const translated = parseTranslate((await spender.call('translate', 'effect-retry-translate', tag, cells.translator, translatePrompt(brief, items), english)).text);
+  const written = new Map(translated.items.map((i) => [i.key, i.message]));
+  const reviewable: ReviewItem[] = items.filter((i) => written.has(i.key)).map((i) => ({ ...i, translation: written.get(i.key) as string }));
+  const reviewed = reviewable.length === 0 ? undefined : parseReview((await spender.call('review', 'effect-retry-review', tag, cells.reviewer, reviewPrompt(brief, reviewable), reviewable.map((i) => i.english))).text);
+  for (const item of reviewable) {
+    const answer = reviewed?.items.find((a) => a.key === item.key);
+    const corrected = answer?.result === 'corrected' && answer.message !== undefined;
+    retried.set(item.key, { translation: corrected ? (answer.message as string) : item.translation, reviewed: answer === undefined ? 'unanswered' : answer.result });
+  }
+  return retried;
+}
+
+/** Each unit's course: flagged or not, retried or already retried, and still flagged after the arm judged it again. */
+export function effectUnits(
+  keys: readonly string[],
+  flags: ReadonlyMap<string, string>,
+  retriedKeys: ReadonlySet<string>,
+  retried: ReadonlyMap<string, Retried>,
+  again: ReadonlyMap<string, string> | undefined,
+): EffectUnit[] {
   return keys.map((key) => {
-    const flagged = first.flags.has(key);
-    const base = { key, flagged, ...(flagged ? { reason: first.flags.get(key) as string } : {}) };
+    const flagged = flags.has(key);
+    const base = { key, flagged, ...(flagged ? { reason: flags.get(key) as string } : {}) };
     if (!flagged) return { ...base, stillFlagged: false };
-    if (input.retriedKeys.has(key)) return { ...base, alreadyRetried: true as const, stillFlagged: true, finalReason: first.flags.get(key) as string };
+    if (retriedKeys.has(key)) return { ...base, alreadyRetried: true as const, stillFlagged: true, finalReason: flags.get(key) as string };
     const r = retried.get(key);
     if (r === undefined) return { ...base, stillFlagged: true, finalReason: 'the retry wrote no translation' };
-    const still = again?.flags.has(key) === true;
-    return { ...base, retried: r, stillFlagged: still, ...(still ? { finalReason: again?.flags.get(key) as string } : {}) };
+    const still = again?.has(key) === true;
+    return { ...base, retried: r, stillFlagged: still, ...(still ? { finalReason: again?.get(key) as string } : {}) };
   });
 }
 

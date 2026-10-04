@@ -7,11 +7,13 @@
  * the peak resident memory.
  *
  * `pnpm exec tsx drill/metricx.ts probe <segments.jsonl> <out.json> [variant…]` tries each bfloat16 variant in order
- * and keeps the first that loads and scores every segment, recording its load time, peak memory and rate.
+ * and keeps the first that loads and scores every segment, recording its load time, peak memory and rate. A variant
+ * whose weights alone exceed the host's physical memory is recorded as not attempted: loading it could only page, on a
+ * host other work shares.
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, totalmem } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -51,10 +53,14 @@ export const WORKER = [
   '',
 ].join('\n');
 
-/** `uv run`'s arguments: Python 3.11 and the repository's pinned `transformers` and `sentencepiece`. */
+/**
+ * `uv run`'s arguments: Python 3.11 and the repository's pinned `transformers` and `sentencepiece`. The repository pins
+ * no protobuf; `transformers` 4.30.2 converts mT5's sentencepiece tokenizer through generated `_pb2` modules that
+ * protobuf 4 and later refuse ("regenerate your protos"), so it takes 3.20.3, the last release they load under.
+ */
 export const uvArgs = (worker: string, variant: Variant): string[] => [
   'run', '--no-project', '--python', '3.11',
-  '--with', 'torch==2.5.1', '--with', 'transformers==4.30.2', '--with', 'sentencepiece==0.1.99', '--with', 'protobuf<5', '--with', 'numpy<2',
+  '--with', 'torch==2.5.1', '--with', 'transformers==4.30.2', '--with', 'sentencepiece==0.1.99', '--with', 'protobuf==3.20.3', '--with', 'numpy<2',
   'python', worker, TOKENIZER, VARIANTS[variant].model, VARIANTS[variant].revision,
 ];
 
@@ -106,6 +112,9 @@ export async function metricx(variant: Variant): Promise<Scorer> {
   };
 }
 
+/** Whether `variant`'s weights fit in `memory` bytes (the host's physical memory by default). */
+export const fits = (variant: Variant, memory: number = totalmem()): boolean => VARIANTS[variant].weightBytes < memory;
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [command, input, out, ...named] = process.argv.slice(2);
   if (command !== 'probe' || input === undefined || out === undefined) throw new Error('usage: tsx drill/metricx.ts probe <segments.jsonl> <out.json> [variant…]');
@@ -113,6 +122,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const tried: Record<string, unknown>[] = [];
   for (const variant of (named.length > 0 ? named : Object.keys(VARIANTS)) as Variant[]) {
     const startedAt = new Date().toISOString();
+    if (!fits(variant)) {
+      tried.push({ variant, ...VARIANTS[variant], startedAt, loaded: false, attempted: false, totalMemoryBytes: totalmem(), why: 'its weights exceed physical memory' });
+      continue;
+    }
     try {
       const scorer = await metricx(variant);
       const t0 = performance.now();

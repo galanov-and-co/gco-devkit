@@ -25,8 +25,16 @@ export function labelled(tag: string): boolean {
 
 /** The labels a passage of `tag` may carry: the registry's accepted labels (its seed label until the drill measured them). */
 export function acceptedLabels(tag: string): readonly string[] {
-  return getLanguage(tag)?.glotlidAccepted ?? [];
+  const language = getLanguage(tag);
+  return language === undefined ? [] : acceptedOf(language);
 }
+
+/**
+ * A registry language's accepted labels, or its seed label alone where the registry carries none: `glotlidAccepted`
+ * is new in `@galanov-and-co/i18n` 2.10, and this package's `^2.9.0` range also admits an older registry.
+ */
+export const acceptedOf = (language: { readonly glotlid: string; readonly glotlidAccepted?: readonly string[] | undefined }): readonly string[] =>
+  language.glotlidAccepted ?? [language.glotlid];
 
 /** The minimum passage length, in code points. */
 export const PASSAGE = 60;

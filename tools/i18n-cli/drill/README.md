@@ -16,15 +16,21 @@ checks. The plan is the AI-first localization plan's `phase-12-drill.md`, in gco
 | `product.ts` | a drill product: the sample, the brief and a spec of the named languages |
 | `run.ts` | the runner: `translate` under one go-ahead whose caps are cumulative over every lock it spends in |
 | `arms.ts` | step 4–5's arms: back-translation, arm 2 (an independent review of planted translations) and its control, and arm 2's qualification effect |
-| `metricx.ts` | arm 3's scorer, MetricX-24 Hybrid in QE mode, in a `uv` child process under the user cache directory |
+| `metricx.ts` | arm 3's scorer, MetricX-24 Hybrid in QE mode, in a `uv` child process under the user cache directory; its probe skips a variant whose weights exceed physical memory |
+| `arm3.ts` | arm 3: scores the sentence-length units and plants, flags those above the real units' 90th percentile, and runs its qualification effect through the option-C retry `arms.ts` shares |
 
 ## Accepted labels and `lid`
 
 `pnpm exec tsx drill/labels.ts <native-text.json> <out.json>` keeps the sentences whose letters are mostly in the
 registry script, pools them into passages of at least 60 code points and labels each. The language itself is its
-seed label or a member of the macrolanguage it names, in its script; a drift language is any other Tier 0–1
-language. `lid` goes `off` when under 80% of passages are itself or a drift language leads. The accepted labels
-are the most frequent until they cover 90%, less drift languages' labels.
+seed label or a member of the macrolanguage it names, in its script, unless that member is another registry
+language's seed (`ind_Latn` is not `ms`); a drift language is any other Tier 0–1 language. `lid` goes `off` when
+under 80% of passages are itself or a drift language leads. The accepted labels are the most frequent until they
+cover 90%, less drift languages' labels; labels with equal counts are taken in label order, so a run is
+deterministic. The output records the Node version, the commit and whether the tree was dirty, each language's
+edition, and `<out>.passages.json` holds each passage with its label. The registry takes the accepted labels only
+where `lid` is on (decisions.md PD-125); step 8 judges language-ID against each language's native baseline,
+1 − its accepted labels' cover.
 
 ## Sizes
 

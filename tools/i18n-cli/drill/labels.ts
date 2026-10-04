@@ -6,14 +6,17 @@
  *   Wikipedia carries citations and names in other scripts, which no translation into the language is written in),
  *   pooled into passages of at least 60 code points by `passages()`, as `translate` pools a language's translations.
  * - Itself: the registry's seed label, or the label of a member of the ISO 639-3 macrolanguage the registry code names
- *   (`macrolanguages.json`), in the registry script.
+ *   (`macrolanguages.json`), in the registry script, unless that member is another registry language's seed (`ind_Latn`
+ *   is Indonesian, not Malay; decisions.md PD-125).
  * - A drift language: a Tier 0–1 registry language other than itself, which models drift into.
  * - `lid: off` when under 80% of the passages are labelled as itself, or the most frequent label is a drift language's.
  * - Accepted labels: the most frequent labels, in order, until they cover at least 90% of the passages, less any drift
  *   language's label, which would let the drift language-ID exists to catch pass.
  *
- * `pnpm exec tsx drill/labels.ts <native-text.json> <out.json>`.
+ * `pnpm exec tsx drill/labels.ts <native-text.json> <out.json>` also writes `<out>.passages.json`: each language's
+ * passages with their label and probability.
  */
+import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 import { getLanguage, LANGUAGES } from '@galanov-and-co/i18n/registry';
@@ -36,7 +39,10 @@ export interface LabelShare {
   readonly share: number;
 }
 
-/** Label counts as shares, most frequent first (ties by label), and the labels that first reach `ACCEPTED_COVER`. */
+/**
+ * Label counts as shares, most frequent first, and the labels that first reach `ACCEPTED_COVER`. Ties go by the label's
+ * code-unit order (`localeCompare` on ASCII labels), so one set of labels always gives one result.
+ */
 export function shares(labels: readonly string[]): { shares: LabelShare[]; accepted: string[] } {
   const counts = new Map<string, number>();
   for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
@@ -64,12 +70,13 @@ export function inScript(text: string, script: string): boolean {
   return letters.filter((ch) => own.test(ch)).length * 2 >= letters.length;
 }
 
-/** The labels that read as `code` itself: its seed, and its macrolanguage's members in its script. */
+/** The labels that read as `code` itself: its seed, and its macrolanguage's members in its script that seed no other registry language. */
 export function itselfLabels(code: string, members: Readonly<Record<string, { readonly members: readonly string[] }>>): Set<string> {
   const language = getLanguage(code);
   if (language === undefined) return new Set();
   const script = language.glotlid.split('_')[1] as string;
-  return new Set([language.glotlid, ...(members[code]?.members ?? []).map((m) => `${m}_${script}`)]);
+  const others = new Set(LANGUAGES.filter((l) => l.code !== code).map((l) => l.glotlid));
+  return new Set([language.glotlid, ...(members[code]?.members ?? []).map((m) => `${m}_${script}`).filter((label) => !others.has(label))]);
 }
 
 /** The drift languages' labels as seen from `code`: every Tier 0–1 seed label not among its own. */
@@ -112,16 +119,21 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const members = (JSON.parse(readFileSync(MACROLANGUAGES, 'utf8')) as { languages: Record<string, { members: string[] }> }).languages;
   const lid = await glotlid(modelPath());
   const startedAt = new Date().toISOString();
+  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const dirty = execFileSync('git', ['status', '--porcelain', '--', '.', '../../packages/i18n'], { encoding: 'utf8' }).trim() !== '';
   const rows = [];
+  const perPassage: Record<string, { label: string; p: number; text: string }[]> = {};
   try {
     for (const text of languages) {
       const language = getLanguage(text.code);
       if (language === undefined) throw new Error(`${text.code} is not a registry language`);
       const kept = text.sentences.filter((s) => inScript(s, language.script));
       const pooled = passages(kept.map((s, i) => ({ key: String(i), text: s })));
-      const labels = (await lid.label(pooled.map((p) => p.text), text.code)).map((l) => l.label);
+      const answers = await lid.label(pooled.map((p) => p.text), text.code);
+      const labels = answers.map((l) => l.label);
+      perPassage[text.code] = answers.map((a, i) => ({ label: a.label, p: a.p, text: (pooled[i] as { text: string }).text }));
       const itself = itselfLabels(text.code, members);
-      const base = { code: text.code, tier: language.tier, seed: language.glotlid, registryLid: language.lid, sentences: text.sentences.length, inScript: kept.length, passages: pooled.length, itself: [...itself] };
+      const base = { code: text.code, tier: language.tier, seed: language.glotlid, registryLid: language.lid, edition: text.source ?? null, variant: text.variant ?? null, sentences: text.sentences.length, inScript: kept.length, passages: pooled.length, itself: [...itself] };
       if (pooled.length === 0) {
         rows.push({ ...base, decision: null, why: 'no native text' });
         process.stderr.write(`${text.code} no native text\n`);
@@ -134,5 +146,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   } finally {
     await lid.close();
   }
-  writeFileSync(out, `${JSON.stringify({ startedAt, finishedAt: new Date().toISOString(), model: modelPath(), rows }, null, 1)}\n`);
+  writeFileSync(out, `${JSON.stringify({ startedAt, finishedAt: new Date().toISOString(), node: process.version, commit, dirty, model: modelPath(), rows }, null, 1)}\n`);
+  writeFileSync(out.replace(/\.json$/, '.passages.json'), `${JSON.stringify(perPassage, null, 1)}\n`);
 }

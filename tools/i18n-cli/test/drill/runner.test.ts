@@ -16,6 +16,8 @@ import { SpendStop } from '../../src/translate/budget.js';
 import type { Cell, ModelClient, Reply } from '../../src/translate/client.js';
 import { loadPool } from '../../src/translate/quality/plants.js';
 import { armItems, BACK_TRANSLATION_NOTE, backTranslationPrompt, parseBackTranslation, reportedPlants, retriedOn, runArms, runEffect, seeded, sentenceKeys, Spender, wilsonLower } from '../../drill/arms.js';
+import { arm3Items, cutoffOf, flags } from '../../drill/arm3.js';
+import { fits } from '../../drill/metricx.js';
 import { ACCEPTED_COVER, decide, driftLabels, inScript, itselfLabels, ITSELF, shares } from '../../drill/labels.js';
 import { editionOf, EDITIONS, sentencesOf } from '../../drill/native-text.js';
 import { drillSpec } from '../../drill/product.js';
@@ -62,11 +64,12 @@ describe('accepted labels', () => {
     expect([inScript('Привет мир', 'Cyrl'), inScript('Привет world wide', 'Cyrl'), inScript('1999', 'Latn'), inScript('中文字 ab', 'Hans')]).toEqual([true, false, false, true]);
   });
 
-  it('reads itself as the seed or a macrolanguage member in its script, and drift as another Tier 0–1 seed', () => {
+  it('reads itself as the seed or a macrolanguage member in its script that seeds no other language, and drift as another Tier 0–1 seed', () => {
+    expect([...itselfLabels('ar', { ar: { members: ['arb', 'arz', 'ary'] } })].sort()).toEqual(['arb_Arab', 'ary_Arab', 'arz_Arab']);
     const itself = itselfLabels('ms', { ms: { members: ['zsm', 'ind'] } });
-    expect([...itself].sort()).toEqual(['ind_Latn', 'zsm_Latn']);
+    expect([...itself]).toEqual(['zsm_Latn']);
     const drift = driftLabels(itself);
-    expect([drift.has('ind_Latn'), drift.has('eng_Latn'), drift.has('gug_Latn')]).toEqual([false, true, false]);
+    expect([drift.has('ind_Latn'), drift.has('eng_Latn'), drift.has('gug_Latn')]).toEqual([true, true, false]);
   });
 
   it(`turns lid off under ${ITSELF * 100}% itself or when a drift language leads, and drops drift labels from the accepted set`, () => {
@@ -178,6 +181,29 @@ describe('arm 2 and the control', () => {
     const spender = new Spender(path.join(dir, 'arms.lock'), { goAhead: 'g', maxCalls: 2, maxOutputTokens: 100_000 }, scripted(() => false));
     await expect(runArms(spender, 'gn', cell('high-intelligence', 'codex'), 'brief', items)).rejects.toThrow(SpendStop);
     expect(spender.calls).toHaveLength(2);
+  });
+});
+
+describe('arm 3', () => {
+  it('scores the sentence-length units with a translation, then the plants against their original English', () => {
+    const items = arm3Items('gn', en, catalog(), pool, plantsReport);
+    expect(items.filter((i) => i.source === 'unit').map((i) => i.id)).toEqual(sentenceKeys(en));
+    const plants = items.filter((i) => i.source === 'plant');
+    expect(plants).toHaveLength(20);
+    expect(plants[0]).toEqual({ language: 'gn', source: 'plant', id: pool[0]?.id, english: pool[0]?.original, translation: `plant ${pool[0]?.id}` });
+  });
+
+  it('flags a score above the real units\' 90th percentile, MetricX\'s worse end', () => {
+    const scores = Array.from({ length: 11 }, (_, i) => i);
+    expect(cutoffOf(scores)).toBe(9);
+    expect(cutoffOf([1, 2])).toBeCloseTo(1.9);
+    expect([flags(9, 9), flags(9.01, 9)]).toEqual([false, true]);
+    expect(() => cutoffOf([])).toThrow(/no real unit/);
+  });
+
+  it('does not attempt a MetricX variant whose weights exceed physical memory', () => {
+    const gib24 = 24 * 2 ** 30;
+    expect([fits('xxl', gib24), fits('xl', gib24), fits('large', gib24)]).toEqual([false, true, true]);
   });
 });
 
