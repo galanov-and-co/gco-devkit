@@ -55,11 +55,20 @@ export interface PlantSize {
   /** The changed English, which the translator gets. */
   readonly bytes: number;
   readonly words: number;
+  /** The original English, which the review and the quality report carry. */
+  readonly originalBytes: number;
   readonly originalWords: number;
 }
 
 export const plantSizes = (pool: readonly PoolItem[]): PlantSize[] =>
-  pool.map((p) => ({ id: p.id, kind: p.kind, bytes: bytesOf(p.changed), words: wordsOf(p.changed), originalWords: wordsOf(p.original) }));
+  pool.map((p) => ({
+    id: p.id,
+    kind: p.kind,
+    bytes: bytesOf(p.changed),
+    words: wordsOf(p.changed),
+    originalBytes: bytesOf(p.original),
+    originalWords: wordsOf(p.original),
+  }));
 
 export const readSample = (): SourceCatalog => JSON.parse(readFileSync(SAMPLE, 'utf8')) as SourceCatalog;
 
@@ -82,6 +91,7 @@ export function summary(units: readonly UnitSize[], plants: readonly PlantSize[]
     sentenceLengthBytes: sum(units.filter((u) => u.sentenceLength)),
     plants: plants.length,
     plantBytes: sum(plants),
+    plantOriginalBytes: plants.reduce((n, p) => n + p.originalBytes, 0),
   };
 }
 
