@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/galanov-and-co/gco-devkit/compare/llm-v0.3.1...llm-v0.3.2) (2026-10-04)
+
+
+### Bug Fixes
+
+* **llm:** settle missing harness launch failures ([#732](https://github.com/galanov-and-co/gco-devkit/issues/732)) ([15deb83](https://github.com/galanov-and-co/gco-devkit/commit/15deb8362ef92d7cdbe56d82beb92b38616a9d6d))
+
 ## [0.3.1](https://github.com/galanov-and-co/gco-devkit/compare/llm-v0.3.0...llm-v0.3.1) (2026-10-01)
 
 
