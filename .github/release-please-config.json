@@ -87,8 +87,7 @@
     "tools/i18n-cli": {
       "release-type": "node",
       "component": "i18n-cli",
-      "changelog-path": "CHANGELOG.md",
-      "release-as": "3.0.0"
+      "changelog-path": "CHANGELOG.md"
     },
     "tools/d1-migrate": {
       "release-type": "node",

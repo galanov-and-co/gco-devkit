@@ -343,7 +343,7 @@ Each runtime gets the data one way:
 ## Build gates
 
 `./build` checks what a build produced, so a production upload carries no catalog in its script and no
-pseudo-locale. `gco-i18n bundle-inputs` and `gco-i18n pseudo-scan` (`@galanov-and-co/i18n-tool`) run them from the
+pseudo-locale. `gco-i18n bundle-inputs` and `gco-i18n pseudo-scan` (`@galanov-and-co/i18n-cli`) run them from the
 command line.
 
 - **Bundle inputs.** `bundleInputProblems(inputs, { productRoot, baseDir })` names every input a Worker script may

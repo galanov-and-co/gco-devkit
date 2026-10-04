@@ -53,7 +53,7 @@ export interface ResolvedSets {
   readonly components: Readonly<Record<string, ComponentSets>>;
 }
 
-/** `budget` raises the i18n tool's repository budget; the tool validates its shape (tools/i18n check/budget.ts). */
+/** `budget` raises the i18n tool's repository budget; the tool validates its shape (tools/i18n-cli check/budget.ts). */
 const PRODUCT_KEYS = new Set(['defaultLocale', 'maxTier', 'omit', 'index', 'keep', 'budget']);
 const INDEX_KEYS = new Set(['maxTier']);
 const COMPONENT_KEYS = new Set(['maxTier', 'add']);
