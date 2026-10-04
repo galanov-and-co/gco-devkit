@@ -28,8 +28,9 @@ on:
         default: ''
       verify-url:
         description: >-
-          Origin to verify after a FRONTEND deploy (status, noindex, the version answering, the project hook).
-          Ignored for any other target. Empty (default) skips the verify.
+          Origin to verify after a FRONTEND deploy (status, noindex, the version answering, the project hook), or
+          an origin and a path when several frontends share the host. Ignored for any other target. Empty
+          (default) skips the verify.
         required: false
         type: string
         default: ''
@@ -251,6 +252,9 @@ jobs:
           environment: ${{ inputs.environment }}
           version-id: ${{ steps.deploy-workers.outputs.version-id }}
           service-path: ${{ inputs.service-path }}
+          # The probe requests `/` under the site URL's path: the root a sole frontend serves, or
+          # https://example.com/admin/ for a frontend that serves a path (several on one host).
+          version-probe-path: /
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Post-deploy smoke check

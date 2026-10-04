@@ -29,7 +29,7 @@ on:
         type: boolean
         default: false
       verify-url:
-        description: 'Origin the post-deploy verify checks. Empty (default) means config.PROD_SITE_URL in the tag''s frontend package.json.'
+        description: 'Origin the post-deploy verify checks, or an origin and a path when several frontends share the host (https://example.com/admin/). Empty (default) means config.PROD_SITE_URL in the tag''s frontend package.json.'
         required: false
         type: string
         default: ''
@@ -68,7 +68,7 @@ on:
         type: boolean
         default: false
       verify-url:
-        description: 'Origin the post-deploy verify checks. Empty means config.PROD_SITE_URL from the tag.'
+        description: 'Origin, or origin and path, the post-deploy verify checks. Empty means config.PROD_SITE_URL from the tag.'
         required: false
         type: string
         default: ''
@@ -233,8 +233,9 @@ jobs:
           if [[ -z "$SITE_URL" ]]; then
             SITE_URL=$(jq -r '.config.PROD_SITE_URL // ""' "$FRONTEND_PATH/package.json")
           fi
-          if [[ ! "$SITE_URL" =~ ^https?://[^/?#]+/?$ ]]; then
-            echo "::error::No site to verify: pass verify-url, or set config.PROD_SITE_URL in $FRONTEND_PATH/package.json to an origin such as https://example.com (found '$SITE_URL')"
+          # An origin, or an origin and a path (several frontends on one host); no query or fragment.
+          if [[ ! "$SITE_URL" =~ ^https?://[^/?#]+(/[^?#]*)?$ ]]; then
+            echo "::error::No site to verify: pass verify-url, or set config.PROD_SITE_URL in $FRONTEND_PATH/package.json to an origin such as https://example.com, or an origin and a path such as https://example.com/admin/ (found '$SITE_URL')"
             exit 1
           fi
           echo "Site to verify: ${SITE_URL%/}"
@@ -451,6 +452,9 @@ jobs:
           expect-www-redirect: ${{ inputs.expect-www-redirect }}
           version-id: ${{ steps.deploy.outputs.version-id }}
           service-path: ${{ inputs.frontend-path }}
+          # The probe requests `/` under the site URL's path: the root a sole frontend serves, or
+          # https://example.com/admin/ for a frontend that serves a path (several on one host).
+          version-probe-path: /
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Production deployment summary

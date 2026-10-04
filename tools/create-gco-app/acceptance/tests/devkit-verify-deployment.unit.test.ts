@@ -58,6 +58,8 @@ interface Site {
 let site: Site;
 const marked: { marker: string; at: number }[] = [];
 const seenHeaders: IncomingHttpHeaders[] = [];
+/** Every request's path and query, in order. */
+const seenPaths: string[] = [];
 let server: Server;
 let origin = '';
 let work = '';
@@ -71,6 +73,7 @@ beforeAll(async () => {
       return;
     }
     seenHeaders.push(req.headers);
+    seenPaths.push(`${url.pathname}${url.search}`);
     const marker = req.headers['x-deploy-check'];
     if (typeof marker === 'string') marked.push({ marker, at: Date.now() });
     if (url.pathname.startsWith('/__www/')) {
@@ -100,6 +103,7 @@ beforeEach(() => {
   site = { status: 200, headers: {}, body: PAGE, www: { status: 404 } };
   marked.length = 0;
   seenHeaders.length = 0;
+  seenPaths.length = 0;
 });
 
 /** `https://www.<host>/…` goes to this server's `/__www/…`; everything else passes through. */
@@ -341,6 +345,52 @@ describe('version probe', () => {
   });
 });
 
+// ---- a site URL with a path --------------------------------------------------------------------
+
+describe('a site URL with a path (several frontends on one host)', () => {
+  it('an origin is requested at `/`, as before', async () => {
+    expect((await check('Status', {})).result).toBe('pass');
+    expect(seenPaths).toEqual(['/']);
+  });
+
+  it('status and indexing read the path, with or without its trailing slash', async () => {
+    for (const siteUrl of [`${origin}/admin/`, `${origin}/admin`]) {
+      seenPaths.length = 0;
+      site.headers = { 'x-robots-tag': 'noindex' };
+      const rows = await verify.runChecks(
+        { siteUrl, environment: 'staging', servicePath: service('plain'), marker: 'run-p' },
+        { fetch: wwwFetch, ...FAST },
+      );
+      expect(rows.find((r) => r.check === 'Status')).toMatchObject({ result: 'pass', detail: `${origin}/admin/ answered 200` });
+      expect(rows.find((r) => r.check === 'Indexing')?.result).toBe('pass');
+      expect(seenPaths).toEqual(['/admin/']);
+    }
+  });
+
+  it('the version probe path is joined under the site URL path', async () => {
+    for (const [probe, want] of [
+      ['/', '/admin/'],
+      ['/en/', '/admin/en/'],
+    ] as const) {
+      seenPaths.length = 0;
+      await check(
+        'Version probe',
+        { siteUrl: `${origin}/admin/`, versionId: 'v1', hasMain: true, marker: `run-join-${probe}`, versionProbePath: probe },
+        { spawnTail: stubTail('events', 0) },
+      );
+      expect(seenPaths).toContain(want);
+    }
+  });
+
+  it('the www redirect is checked at the host, not under the path', async () => {
+    const host = new URL(origin).host;
+    site.www = { status: 301, location: `https://${host}/verify-path?q=1` };
+    const row = await check('www redirect', { siteUrl: `${origin}/admin/`, expectWwwRedirect: true });
+    expect(row.result).toBe('pass');
+    expect(seenPaths).toContain('/__www/verify-path?q=1');
+  });
+});
+
 // ---- project hook ----------------------------------------------------------------------------
 
 describe('project hook', () => {
@@ -432,9 +482,18 @@ describe('verify.mjs as the composite runs it', () => {
     expect(readFileSync(summary, 'utf-8')).toContain('## Deployment verification (production)');
   });
 
-  it('refuses a site URL that is not an origin', async () => {
-    const { code, out } = await cli({ SITE_URL: `${origin}/en/`, ENVIRONMENT: 'production' });
-    expect(code).toBe(1);
-    expect(out).toMatch(/::error::Verify: SITE_URL .* is not an origin URL/);
+  it('accepts an origin and a path', async () => {
+    site.headers = { 'x-robots-tag': 'noindex' };
+    const { code, out } = await cli({ SITE_URL: `${origin}/admin/`, ENVIRONMENT: 'staging', SERVICE_PATH: service('cli-path') });
+    expect(out).toMatch(/\| Status \| pass \| .*\/admin\/ answered 200 \|/);
+    expect(code).toBe(0);
+  });
+
+  it('refuses a site URL with a query or fragment, or no scheme', async () => {
+    for (const siteUrl of [`${origin}/?q=1`, `${origin}/admin#top`, 'example.com']) {
+      const { code, out } = await cli({ SITE_URL: siteUrl, ENVIRONMENT: 'production' });
+      expect(code, siteUrl).toBe(1);
+      expect(out, siteUrl).toMatch(/::error::Verify: SITE_URL .* is not an origin, or an origin and a path/);
+    }
   });
 });
