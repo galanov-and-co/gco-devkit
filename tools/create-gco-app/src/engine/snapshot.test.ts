@@ -444,9 +444,10 @@ describe('worker component templates', () => {
     const output = await renderTemplate(tplPath, fixtureContext);
 
     assertNoUnprocessedTags(output, 'components/worker/wrangler.toml.eta');
-    expect(output).toContain('name = "api"');
+    expect(output).toContain('name = "test-project-api"');
     expect(output).toContain('test.dev');
-    expect(output).toContain('api-staging');
+    expect(output).toContain('name = "test-project-api-staging"');
+    expect(output).toContain('name = "test-project-api-production"');
   });
 
   it('renders Dockerfile.eta with component path', async () => {

@@ -30,6 +30,7 @@ import {
 } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -510,6 +511,13 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     ...((components.go ?? []).map((name) => ['go', name] as [ComponentType, string])),
     ...((components.mobile ?? []).map((name) => ['mobile', name] as [ComponentType, string])),
   ];
+
+  // Fail before creating the target directory: Cloudflare rejects a Worker name over 63
+  // characters, and every frontend and Worker deploys as `<project>-<component>-production`.
+  assertWorkerNamesFit(
+    projectName,
+    componentEntries.map(([type, name]) => ({ type, name })),
+  );
 
   // Fail before creating the target directory: mobile must be able to emit a
   // real static locale-data import for every declared locale and Intl package.

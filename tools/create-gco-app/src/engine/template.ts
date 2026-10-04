@@ -7,6 +7,7 @@ import type { DatabaseResource, I18nConfig } from '../manifest/read.js';
 import { resolveFormatJsLocaleData } from '../i18n/formatjs-locale-data.js';
 import type { FormatJsLocaleData } from '../i18n/formatjs-locale-data.js';
 import { userFacingLocales } from '../i18n/pseudo-locale.js';
+import { workerPrefix } from './worker-names.js';
 
 /** A single project component (frontend, worker, go). */
 export interface Component {
@@ -194,6 +195,8 @@ export async function renderTemplate(
       // supply a stale narrowing. Every `.eta` template can reach
       // `it.userFacingLocales`; whether it should is decided per argument.
       userFacingLocales: userFacingLocales(context.i18n.locales),
+      // The project part of every Cloudflare Worker name (`./worker-names.ts`).
+      workerPrefix: workerPrefix(context.projectName),
       ...(isMobileRootLayout
         ? { formatJsLocaleData: resolveFormatJsLocaleData(context.i18n.locales) }
         : {}),
