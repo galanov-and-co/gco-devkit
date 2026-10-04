@@ -25,6 +25,10 @@ const edit = (from: string, to: string): string => {
   return yamlText.replace(from, to);
 };
 
+/** The source with no accepted labels, and `ace`'s set to `value`. */
+const bare = yamlText.replace(/    glotlid_accepted: .*\n/g, '');
+const aceAccepted = (value: string): string => bare.replace('    glotlid: ace_Latn\n', `    glotlid: ace_Latn\n    glotlid_accepted: ${value}\n`);
+
 describe('readRegistrySource', () => {
   it('reads the registry: 216 languages, 2 pseudo-locales, 98 excluded, 7 probed engines', () => {
     const source = readRegistrySource(yamlText);
@@ -46,8 +50,17 @@ describe('readRegistrySource', () => {
     ['plurals cldr where CLDR has no plural data', edit('    plurals: other\n    format_locale: id\n    cldr: { plural: false', '    plurals: cldr\n    format_locale: id\n    cldr: { plural: false'), 'cldr.plural is false, so "plurals" must be other'],
     ['a pseudo-locale sourced from a non-language', edit('    source: en\n', '    source: xx\n'), 'pseudo.en-XA: source "xx" is not a registry language'],
     ['an unknown top-level key', `${yamlText}holds: []\n`, 'document: unknown key "holds"'],
+    ['accepted labels not shaped like a label', aceAccepted('[ace]'), 'languages.ace: "glotlid_accepted" must be a non-empty list of labels like xxx_Scrp'],
+    ['an empty accepted-label list', aceAccepted('[]'), 'languages.ace: "glotlid_accepted" must be a non-empty list'],
+    ['an accepted label listed twice', aceAccepted('[ace_Latn, ace_Latn]'), 'languages.ace: "glotlid_accepted" lists a label twice'],
   ])('refuses %s', (_label, text, expected) => {
     expect(problems(text).some((problem) => problem.includes(expected))).toBe(true);
+  });
+
+  it('reads accepted labels where the drill set them, and none where it did not', () => {
+    const ace = readRegistrySource(aceAccepted('[ace_Latn, min_Latn]')).languages.find((l) => l.code === 'ace');
+    expect(ace?.glotlidAccepted).toEqual(['ace_Latn', 'min_Latn']);
+    expect(readRegistrySource(bare).languages.every((l) => l.glotlidAccepted === undefined)).toBe(true);
   });
 
   it('refuses an excluded code listed as a language', () => {

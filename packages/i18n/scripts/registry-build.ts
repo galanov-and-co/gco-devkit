@@ -203,6 +203,7 @@ function languageRow(l: SourceLanguage): string {
     ENGINES.map((engine) => mask(CAPABILITY_SETS, l.capabilities[engine])),
     l.glotlid,
     l.lid,
+    l.glotlidAccepted ?? [l.glotlid],
   ]);
 }
 

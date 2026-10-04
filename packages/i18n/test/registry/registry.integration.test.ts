@@ -75,6 +75,13 @@ describe('the generated modules', () => {
     expect(Object.keys(BROWSER_ALLOWLIST)).toEqual(LANGUAGES.filter((l) => l.tier === 0).map((l) => l.code));
   }, PROBE_TIMEOUT_MS);
 
+  it('carry accepted GlotLID labels: the seed alone by default, the drill-measured set where listed', () => {
+    expect(getLanguage('fr')?.glotlidAccepted).toEqual(['fra_Latn']);
+    expect(getLanguage('kmr')?.glotlidAccepted).toEqual(['kmr_Latn', 'kiu_Latn']);
+    expect(Object.isFrozen(getLanguage('kmr')?.glotlidAccepted)).toBe(true);
+    expect(LANGUAGES.every((l) => l.glotlidAccepted.length > 0)).toBe(true);
+  });
+
   it('never list a pseudo-locale among the languages', () => {
     const codes = new Set(LANGUAGES.map((language) => language.code));
     expect(PSEUDO_LOCALES.map((pseudo) => pseudo.code)).toEqual(['en-XA', 'ar-XB']);

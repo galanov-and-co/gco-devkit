@@ -27,7 +27,7 @@ function flags<K extends string>(sets: readonly K[], bits: SetMask): Readonly<Re
 }
 
 function decode(row: LanguageRow): RegistryLanguage {
-  const [code, name, nativeName, tier, script, direction, plurals, formatLocale, cldr, capabilities, glotlid, lid] =
+  const [code, name, nativeName, tier, script, direction, plurals, formatLocale, cldr, capabilities, glotlid, lid, glotlidAccepted] =
     row;
   return Object.freeze({
     code,
@@ -47,6 +47,7 @@ function decode(row: LanguageRow): RegistryLanguage {
     ),
     glotlid,
     lid,
+    glotlidAccepted: Object.freeze([...glotlidAccepted]),
   });
 }
 

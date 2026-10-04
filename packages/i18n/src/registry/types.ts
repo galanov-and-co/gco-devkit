@@ -29,6 +29,11 @@ export interface RegistryLanguage {
   /** The GlotLID label the language-ID drill starts from. */
   readonly glotlid: string;
   readonly lid: 'on' | 'off';
+  /**
+   * The GlotLID labels a passage in this language may carry: those the drill measured on native text (the most
+   * frequent, covering at least 90% of it), else `[glotlid]`.
+   */
+  readonly glotlidAccepted: readonly string[];
 }
 
 /** A pseudo-locale (decisions.md PD-10): never among the languages, never in a production set. */
@@ -71,6 +76,7 @@ export type LanguageRow = readonly [
   capabilities: readonly SetMask[],
   glotlid: string,
   lid: 'on' | 'off',
+  glotlidAccepted: readonly string[],
 ];
 
 export type PseudoRow = readonly [code: string, source: string, script: string, direction: Direction];
