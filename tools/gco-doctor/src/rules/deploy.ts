@@ -16,7 +16,7 @@ import type { Rule, RuleResult } from '../types.js';
  * would hand the production hosts to staging. Other environments are not deployed by
  * the shared workflows and are not checked.
  *
- * A frontend's `PROD_SITE_URL` must be served by a production route, since the
+ * A frontend's `PROD_SITE_URL` must be an origin a production route serves, since the
  * production verify fetches it. Its `STAGING_SITE_URL` is only a warning: a staging
  * host may differ on purpose (gco-iam routes `auth-staging.` while the shared staging
  * name stays).
@@ -54,6 +54,18 @@ function patternHost(pattern: string): string {
   return slash === -1 ? pattern : pattern.slice(0, slash);
 }
 
+/** A pattern's path matches `path`, each `*` standing for any run of characters. */
+function pathMatches(pattern: string, requestPath: string): boolean {
+  const slash = pattern.indexOf('/');
+  if (slash === -1) return false;
+  const source = pattern
+    .slice(slash)
+    .split('*')
+    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+    .join('.*');
+  return new RegExp(`^${source}$`).test(requestPath);
+}
+
 /** A pattern host matches literally, or by suffix when it begins with `*`. */
 function hostMatches(pattern: string, host: string): boolean {
   const routeHost = patternHost(pattern);
@@ -85,32 +97,37 @@ function report(context: Context, message: string, action: string, line?: number
   });
 }
 
-/** The `{ pattern, zone_name }` routes of one environment, reporting every other form. */
+/**
+ * The `{ pattern, zone_name }` routes of one environment, reporting every other form.
+ * `route` holding one such table is read like a one-entry `routes`, as the guard does.
+ */
 function checkRoutes(context: Context, env: string, table: Table, line?: number): string[] {
   const patterns: string[] = [];
-  if (table['route'] !== undefined) {
-    report(
-      context,
-      `[env.${env}] declares \`route\`, a bare string the route guard does not read`,
-      'Declare `routes = [ { pattern = "<host>/*", zone_name = "<zone>" } ]` instead',
-      line,
-    );
-  }
   const routes = table['routes'];
-  if (routes === undefined || (Array.isArray(routes) && routes.length === 0)) {
+  if (routes !== undefined && !Array.isArray(routes)) {
     report(
       context,
-      `[env.${env}] declares no routes`,
-      `Add \`routes = [ { pattern = "<host>/*", zone_name = "<zone>" } ]\` to [env.${env}]`,
+      `[env.${env}] \`routes\` is not an array`,
+      'Make `routes` an array of `{ pattern, zone_name }` tables',
       line,
     );
+  }
+  const entries: unknown[] = [
+    ...(Array.isArray(routes) ? routes : []),
+    ...(table['route'] === undefined ? [] : [table['route']]),
+  ];
+  if (entries.length === 0) {
+    if (routes === undefined || Array.isArray(routes)) {
+      report(
+        context,
+        `[env.${env}] declares no routes`,
+        `Add \`routes = [ { pattern = "<host>/*", zone_name = "<zone>" } ]\` to [env.${env}]`,
+        line,
+      );
+    }
     return patterns;
   }
-  if (!Array.isArray(routes)) {
-    report(context, `[env.${env}] \`routes\` is not an array`, 'Make `routes` an array of `{ pattern, zone_name }` tables', line);
-    return patterns;
-  }
-  for (const route of routes) {
+  for (const route of entries) {
     if (typeof route === 'string') {
       report(
         context,
@@ -121,27 +138,47 @@ function checkRoutes(context: Context, env: string, table: Table, line?: number)
       continue;
     }
     if (!isTable(route)) {
-      report(context, `[env.${env}] has a route that is not a table`, 'Write each route as `{ pattern, zone_name }`', line);
+      report(
+        context,
+        `[env.${env}] has a route that is not a table`,
+        'Write each route as `{ pattern, zone_name }`',
+        line,
+      );
       continue;
     }
     const pattern = typeof route['pattern'] === 'string' ? route['pattern'] : undefined;
     const name = pattern ?? '(no pattern)';
-    if (route['custom_domain'] !== undefined) {
+    if (route['custom_domain'] === true) {
       report(
         context,
-        `[env.${env}] route ${name} uses \`custom_domain\``,
+        `[env.${env}] route ${name} is a custom domain`,
         'Use a zone route `{ pattern, zone_name }`: the deploys manage routes, not custom domains',
         line,
       );
     }
     if (route['zone_id'] !== undefined) {
-      report(context, `[env.${env}] route ${name} uses \`zone_id\``, 'Name the zone with `zone_name` instead', line);
+      report(
+        context,
+        `[env.${env}] route ${name} uses \`zone_id\``,
+        'Name the zone with `zone_name` instead',
+        line,
+      );
     }
     if (pattern === undefined) {
-      report(context, `[env.${env}] has a route with no string \`pattern\``, 'Give the route a `pattern`', line);
+      report(
+        context,
+        `[env.${env}] has a route with no string \`pattern\``,
+        'Give the route a `pattern`',
+        line,
+      );
     }
     if (typeof route['zone_name'] !== 'string') {
-      report(context, `[env.${env}] route ${name} has no \`zone_name\``, 'Add the `zone_name` that owns the host', line);
+      report(
+        context,
+        `[env.${env}] route ${name} has no \`zone_name\``,
+        'Add the `zone_name` that owns the host',
+        line,
+      );
     }
     if (pattern !== undefined) patterns.push(pattern);
   }
@@ -174,35 +211,68 @@ async function siteUrls(componentDir: string): Promise<Record<string, unknown> |
   }
 }
 
-function checkSiteUrl(
-  context: Context,
-  config: Record<string, unknown>,
-  key: 'PROD_SITE_URL' | 'STAGING_SITE_URL',
-  env: string,
-  patterns: string[],
-): void {
-  const value = config[key];
-  const warn = key === 'STAGING_SITE_URL';
-  const host = typeof value === 'string' ? siteHost(value) : undefined;
-  if (host === undefined) {
-    if (key === 'PROD_SITE_URL') {
-      context.results.push({
-        resource: context.resource,
-        file: 'package.json',
-        message: `config.${key} is ${value === undefined ? 'not set' : 'not a URL'}`,
-        action: `Set config.${key} to the site's origin, which the production verify fetches`,
-        severity: 'warn',
-      });
-    }
+function packageResult(context: Context, message: string, action: string): void {
+  context.results.push({ resource: context.resource, file: 'package.json', message, action });
+}
+
+/**
+ * `PROD_SITE_URL` is the origin the production verify fetches at `/`: it must be an
+ * origin (the deploy refuses anything else before the upload) and a production route
+ * must serve its host. A host served only under a path prefix, as several frontends
+ * sharing one host are, leaves `/` unserved, and the verify fails after the upload:
+ * a warning, since no route layout of such a frontend can satisfy it.
+ */
+function checkProdSiteUrl(context: Context, config: Record<string, unknown>, patterns: string[]): void {
+  const value = config['PROD_SITE_URL'];
+  const action = "Set config.PROD_SITE_URL to the site's origin, which the production verify fetches";
+  if (typeof value !== 'string') {
+    packageResult(context, 'config.PROD_SITE_URL is not set', action);
     return;
   }
-  if (patterns.length > 0 && !patterns.some((pattern) => hostMatches(pattern, host))) {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    packageResult(context, `config.PROD_SITE_URL ${value} is not a URL`, action);
+    return;
+  }
+  if (url.pathname !== '/' || url.search !== '' || url.hash !== '') {
+    packageResult(context, `config.PROD_SITE_URL ${value} is not an origin`, action);
+    return;
+  }
+  if (patterns.length === 0) return;
+  const line = lineOf(context.text, '[env.production]');
+  const onHost = patterns.filter((pattern) => hostMatches(pattern, url.host));
+  if (onHost.length === 0) {
     report(
       context,
-      `config.${key} host ${host} is served by no [env.${env}] route (${patterns.join(', ')})`,
-      `Route ${host} in [env.${env}], or point config.${key} at a routed host`,
-      lineOf(context.text, `[env.${env}]`),
-      warn,
+      `config.PROD_SITE_URL host ${url.host} is served by no [env.production] route (${patterns.join(', ')})`,
+      `Route ${url.host} in [env.production], or point config.PROD_SITE_URL at a routed host`,
+      line,
+    );
+  } else if (!onHost.some((pattern) => pathMatches(pattern, '/'))) {
+    report(
+      context,
+      `The production verify fetches ${url.origin}/, which no [env.production] route serves (${onHost.join(', ')})`,
+      'Expect the verify to fail after each production upload until it can check a path',
+      line,
+      true,
+    );
+  }
+}
+
+/** A `STAGING_SITE_URL` host no staging route serves: a warning, since a staging host may differ on purpose. */
+function checkStagingSiteUrl(context: Context, config: Record<string, unknown>, patterns: string[]): void {
+  const value = config['STAGING_SITE_URL'];
+  const host = typeof value === 'string' ? siteHost(value) : undefined;
+  if (host === undefined || patterns.length === 0) return;
+  if (!patterns.some((pattern) => hostMatches(pattern, host))) {
+    report(
+      context,
+      `config.STAGING_SITE_URL host ${host} is served by no [env.staging] route (${patterns.join(', ')})`,
+      `Route ${host} in [env.staging], or point config.STAGING_SITE_URL at a routed host`,
+      lineOf(context.text, '[env.staging]'),
+      true,
     );
   }
 }
@@ -278,8 +348,8 @@ async function checkComponent(projectRoot: string, component: Component): Promis
   if (component.type === 'frontend') {
     const config = await siteUrls(componentDir);
     if (config) {
-      checkSiteUrl(context, config, 'PROD_SITE_URL', 'production', patterns['production'] ?? []);
-      checkSiteUrl(context, config, 'STAGING_SITE_URL', 'staging', patterns['staging'] ?? []);
+      checkProdSiteUrl(context, config, patterns['production'] ?? []);
+      checkStagingSiteUrl(context, config, patterns['staging'] ?? []);
     }
   }
   return results;
