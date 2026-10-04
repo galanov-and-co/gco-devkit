@@ -38,7 +38,7 @@ on:
         description: >-
           When environment is production, scan a production-env wrangler dry run of the release artifact for a
           pseudo-locale (gco-i18n pseudo-scan) and deploy only if it is clean. The product installs
-          @galanov-and-co/i18n-tool, so the caller maps PACKAGES_READ_TOKEN.
+          @galanov-and-co/i18n-cli, so the caller maps PACKAGES_READ_TOKEN.
         required: false
         type: boolean
         default: false

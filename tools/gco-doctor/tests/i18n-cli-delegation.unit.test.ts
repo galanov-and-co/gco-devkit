@@ -13,7 +13,7 @@ import { formatResults } from '../src/output.js';
 import { i18nRule } from '../src/rules/i18n.js';
 
 const FIXTURES = path.join(import.meta.dirname, 'fixtures');
-const TOOL = path.dirname(createRequire(import.meta.url).resolve('@galanov-and-co/i18n-tool/package.json'));
+const TOOL = path.dirname(createRequire(import.meta.url).resolve('@galanov-and-co/i18n-cli/package.json'));
 
 const FORMATJS = ['@formatjs/intl-datetimeformat', '@formatjs/intl-numberformat', '@formatjs/intl-relativetimeformat', '@formatjs/intl-listformat'];
 
@@ -61,7 +61,7 @@ function newShapeProduct(installed: boolean): string {
   }
   if (installed) {
     fs.mkdirSync(path.join(root, 'node_modules/@galanov-and-co'), { recursive: true });
-    fs.symlinkSync(TOOL, path.join(root, 'node_modules/@galanov-and-co/i18n-tool'));
+    fs.symlinkSync(TOOL, path.join(root, 'node_modules/@galanov-and-co/i18n-cli'));
   }
   return root;
 }
@@ -129,8 +129,8 @@ describe('i18n rule — the maxTier shape', () => {
       resource: 'project',
       file: 'package.json',
       message:
-        'the .gco.spec.json i18n block has the maxTier shape, which @galanov-and-co/i18n-tool checks, and it is not installed',
-      action: 'Add @galanov-and-co/i18n-tool to the root devDependencies (pnpm add -D -w @galanov-and-co/i18n-tool)',
+        'the .gco.spec.json i18n block has the maxTier shape, which @galanov-and-co/i18n-cli checks, and it is not installed',
+      action: 'Add @galanov-and-co/i18n-cli to the root devDependencies (pnpm add -D -w @galanov-and-co/i18n-cli)',
     },
   ];
 
@@ -143,10 +143,10 @@ describe('i18n rule — the maxTier shape', () => {
     const outer = fs.mkdtempSync(path.join(os.tmpdir(), 'gco-doctor-i18n-outer-'));
     roots.push(outer);
     fs.mkdirSync(path.join(outer, 'node_modules/@galanov-and-co'), { recursive: true });
-    fs.symlinkSync(TOOL, path.join(outer, 'node_modules/@galanov-and-co/i18n-tool'));
+    fs.symlinkSync(TOOL, path.join(outer, 'node_modules/@galanov-and-co/i18n-cli'));
     const inner = path.join(outer, 'product');
     fs.renameSync(root, inner);
-    expect(fs.existsSync(path.join(outer, 'node_modules/@galanov-and-co/i18n-tool/package.json'))).toBe(true);
+    expect(fs.existsSync(path.join(outer, 'node_modules/@galanov-and-co/i18n-cli/package.json'))).toBe(true);
     expect(await run(inner)).toEqual(NOT_INSTALLED);
   });
 });

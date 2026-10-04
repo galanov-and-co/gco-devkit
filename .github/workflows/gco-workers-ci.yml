@@ -27,7 +27,7 @@ on:
       enable-pseudo-scan:
         description: >-
           Scan a production-env wrangler dry run of the built Worker for a pseudo-locale (gco-i18n pseudo-scan).
-          The product installs @galanov-and-co/i18n-tool. Off by default, so the moving `v1` tag reddens nothing.
+          The product installs @galanov-and-co/i18n-cli. Off by default, so the moving `v1` tag reddens nothing.
         required: false
         type: boolean
         default: false

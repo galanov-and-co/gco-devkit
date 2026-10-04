@@ -1,4 +1,4 @@
-# @galanov-and-co/i18n-tool
+# @galanov-and-co/i18n-cli
 
 `gco-i18n` keeps a product's locale files in step with `.gco.spec.json`, translates them, and checks the
 translations. It reads the `i18n` block of the `maxTier` shape (`@galanov-and-co/i18n`'s registry) and the product
@@ -29,7 +29,7 @@ Exit 0: nothing to report. Exit 1: problems, printed to stderr (or as `{ "proble
 check anything, or scope shrink refusing to judge: a `--base` that is not a commit, or a shallow history
 ([Scope shrink in CI](#scope-shrink-in-ci)). `translate`'s codes are under [`translate`](#translate).
 
-Install it as a root devDependency: `pnpm add -D -w @galanov-and-co/i18n-tool`.
+Install it as a root devDependency: `pnpm add -D -w @galanov-and-co/i18n-cli`.
 
 ## The product's files
 
@@ -190,7 +190,7 @@ value with no review record), out-of-date `sync` output, and a shipped language 
 The pseudo-locales skip the script, identical and `keep` checks, and an invalid pseudo value's fix is `translate`
 alone.
 
-At 216 languages x 1,000 keys `check` takes 0.74 s on an Apple M4 (`pnpm -C tools/i18n bench`; the budget is 3 s).
+At 216 languages x 1,000 keys `check` takes 0.74 s on an Apple M4 (`pnpm -C tools/i18n-cli bench`; the budget is 3 s).
 
 `--class <name>` runs one class: `preflight`, `missing`, `stale`, `orphan`, `empty`, `invalid`, `unreviewed`,
 `stale-sync`, `qualification`, `budget` or `scope-shrink`. Two classes read git as well as the files:

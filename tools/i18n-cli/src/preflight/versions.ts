@@ -55,7 +55,7 @@ function packageVersion(entry: string, name: string): string {
   throw new Error(`no ${name} package.json above ${entry}`);
 }
 
-export const TOOL = { name: '@galanov-and-co/i18n-tool', version: versionAt(require.resolve('../../package.json')) ?? '' };
+export const TOOL = { name: '@galanov-and-co/i18n-cli', version: versionAt(require.resolve('../../package.json')) ?? '' };
 export const RUNTIME = {
   name: '@galanov-and-co/i18n',
   version: packageVersion(require.resolve('@galanov-and-co/i18n/build'), '@galanov-and-co/i18n'),

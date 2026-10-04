@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { RuleResult } from '../types.js';
 
 /**
- * The new-shape `i18n` block (`maxTier`, no `locales`) is `@galanov-and-co/i18n-tool`'s: its preflight checks the
+ * The new-shape `i18n` block (`maxTier`, no `locales`) is `@galanov-and-co/i18n-cli`'s: its preflight checks the
  * spec, every file `gco-i18n sync` owns and the catalogs, so the doctor runs it rather than repeating it.
  *
  * The doctor runs the PRODUCT's installed `gco-i18n` bin and does not depend on the tool: the tool's `translate`
@@ -17,7 +17,7 @@ export function isNewShape(i18n: unknown): boolean {
   return typeof i18n === 'object' && i18n !== null && 'maxTier' in i18n && !('locales' in i18n);
 }
 
-const PACKAGE = '@galanov-and-co/i18n-tool';
+const PACKAGE = '@galanov-and-co/i18n-cli';
 
 interface ToolProblem {
   file: string;

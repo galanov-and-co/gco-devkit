@@ -229,7 +229,7 @@ jobs:
       - name: Benchmark gco-i18n check (216 x 1,000)
         env:
           GCO_I18N_BENCH_BUDGET_MS: 13460
-        run: pnpm -C tools/i18n bench
+        run: pnpm -C tools/i18n-cli bench
 
   # Validate the shared Renovate preset that every portfolio repo extends via
   # `local>galanov-and-co/gco-devkit//configs/renovate/default` with NO ref, so a

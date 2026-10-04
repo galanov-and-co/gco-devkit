@@ -1,12 +1,12 @@
 {
-  "name": "@galanov-and-co/i18n-tool",
+  "name": "@galanov-and-co/i18n-cli",
   "version": "2.4.2",
   "type": "module",
   "description": "gco-i18n: the localization tool's preflight, sync, check and translate.lock for a GCO product.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
-    "directory": "tools/i18n"
+    "directory": "tools/i18n-cli"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

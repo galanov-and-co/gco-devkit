@@ -3,7 +3,7 @@
  * built CLI in a fresh Node process, wall clock). Also times `sync` (first run and the no-op second run) and reports
  * the lockfile's size. Prints one JSON record with the machine; exits 1 when `check` is over the budget.
  *
- *   pnpm -C tools/i18n build && pnpm -C tools/i18n bench
+ *   pnpm -C tools/i18n-cli build && pnpm -C tools/i18n-cli bench
  *
  * Budget: GCO_I18N_BENCH_BUDGET_MS, default 3000 (PD-13, the development machine). The CI step sets its own.
  */
