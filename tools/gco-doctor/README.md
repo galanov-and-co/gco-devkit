@@ -15,16 +15,19 @@ Rules: `scaffold`, `assets`, `seo`, `db-structure`, `i18n`, `project-profile`,
 
 `deploy` reads the `wrangler.toml` of each frontend and Worker. `[env.staging]` and
 `[env.production]` must each declare routes, every one written `{ pattern, zone_name }`
-in `routes` or as a one-entry `route` table (never a bare string, a custom domain or
-`zone_id`), and `workers_dev` and `preview_urls` must be `false` in each, set there or at
-the top level. A top-level `route` or `routes` is an error, since every environment
-inherits it. A frontend's `config.PROD_SITE_URL` must be an origin whose host a production
-route serves (an error); when those routes serve only a path prefix, so the production
-verify's `GET /` reaches no route, it warns. Its `STAGING_SITE_URL` host is matched
-against the staging routes as a warning only. A pattern host matches when equal, or by
-suffix when it begins with `*`. A frontend with no `wrangler.toml` yet (before
-`pnpm mode:static` or `mode:ssr`) and a `wrangler.json(c)` are warnings; a Worker with no
-config is an error. Other environments are not checked.
+in `routes` or as a one-entry `route` table, never both (never a bare string, a custom
+domain, `zone_id` or an empty `zone_name`), and `workers_dev` and `preview_urls` must be
+`false` in each, set there or at the top level. A top-level `route` or `routes` is an
+error, since every environment inherits it. A frontend's `config.PROD_SITE_URL` must be an
+origin whose host a production route serves (an error). The production verify fetches the
+literal `verify-url` its production caller in `.github/workflows/` passes, else
+`PROD_SITE_URL`: a `verify-url` on an unrouted host, or with a query or fragment, is an
+error, and a path no production route serves warns. Its `STAGING_SITE_URL` host is matched
+against the staging routes as a warning only. Hosts match case-insensitively, when equal,
+or by suffix when the pattern host begins with `*`; a scheme in front of a pattern is
+ignored. A frontend with no `wrangler.toml` yet (before `pnpm mode:static` or `mode:ssr`)
+and a `wrangler.json(c)` are warnings; a Worker with no config is an error. Other
+environments are not checked.
 
 `expo-notifier` (H1 of the adoptable-SDK notifier's heartbeat) errors on any
 repository whose pnpm workspace declares a named catalog containing an `expo`

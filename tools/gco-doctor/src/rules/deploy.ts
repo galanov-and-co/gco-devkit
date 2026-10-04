@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parse } from 'smol-toml';
+import { parse as parseYaml } from 'yaml';
 import type { Component } from '../manifest.js';
 import type { Rule, RuleResult } from '../types.js';
 
@@ -16,10 +17,11 @@ import type { Rule, RuleResult } from '../types.js';
  * would hand the production hosts to staging. Other environments are not deployed by
  * the shared workflows and are not checked.
  *
- * A frontend's `PROD_SITE_URL` must be an origin a production route serves, since the
- * production verify fetches it. Its `STAGING_SITE_URL` is only a warning: a staging
- * host may differ on purpose (gco-iam routes `auth-staging.` while the shared staging
- * name stays).
+ * A frontend's `PROD_SITE_URL` must be an origin a production route serves. The
+ * production verify fetches it, or the `verify-url` its production caller passes, which
+ * may carry the path a frontend serves when several share the host. Its
+ * `STAGING_SITE_URL` is only a warning: a staging host may differ on purpose (gco-iam
+ * routes `auth-staging.` while the shared staging name stays).
  */
 
 const ENVIRONMENTS = ['staging', 'production'] as const;
@@ -48,17 +50,24 @@ function topLevelLine(text: string, key: string): number | undefined {
   return undefined;
 }
 
-/** The host part of a route pattern: everything before the first `/`. */
+/** A route pattern without the scheme Cloudflare allows in front of it. */
+function withoutScheme(pattern: string): string {
+  return pattern.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+}
+
+/** The host part of a route pattern, lowercased: everything before the first `/`. */
 function patternHost(pattern: string): string {
-  const slash = pattern.indexOf('/');
-  return slash === -1 ? pattern : pattern.slice(0, slash);
+  const bare = withoutScheme(pattern);
+  const slash = bare.indexOf('/');
+  return (slash === -1 ? bare : bare.slice(0, slash)).toLowerCase();
 }
 
 /** A pattern's path matches `path`, each `*` standing for any run of characters. */
 function pathMatches(pattern: string, requestPath: string): boolean {
-  const slash = pattern.indexOf('/');
+  const bare = withoutScheme(pattern);
+  const slash = bare.indexOf('/');
   if (slash === -1) return false;
-  const source = pattern
+  const source = bare
     .slice(slash)
     .split('*')
     .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
@@ -66,15 +75,15 @@ function pathMatches(pattern: string, requestPath: string): boolean {
   return new RegExp(`^${source}$`).test(requestPath);
 }
 
-/** A pattern host matches literally, or by suffix when it begins with `*`. */
-function hostMatches(pattern: string, host: string): boolean {
+/** A pattern host matches a URL's (lowercase) hostname literally, or by suffix when it begins with `*`. */
+function hostMatches(pattern: string, hostname: string): boolean {
   const routeHost = patternHost(pattern);
-  return routeHost.startsWith('*') ? host.endsWith(routeHost.slice(1)) : routeHost === host;
+  return routeHost.startsWith('*') ? hostname.endsWith(routeHost.slice(1)) : routeHost === hostname;
 }
 
 function siteHost(url: string): string | undefined {
   try {
-    return new URL(url).host;
+    return new URL(url).hostname;
   } catch {
     return undefined;
   }
@@ -104,6 +113,14 @@ function report(context: Context, message: string, action: string, line?: number
 function checkRoutes(context: Context, env: string, table: Table, line?: number): string[] {
   const patterns: string[] = [];
   const routes = table['routes'];
+  if (routes !== undefined && table['route'] !== undefined) {
+    report(
+      context,
+      `[env.${env}] declares both \`route\` and \`routes\``,
+      'Keep one: move the `route` entry into `routes`',
+      line,
+    );
+  }
   if (routes !== undefined && !Array.isArray(routes)) {
     report(
       context,
@@ -172,7 +189,7 @@ function checkRoutes(context: Context, env: string, table: Table, line?: number)
         line,
       );
     }
-    if (typeof route['zone_name'] !== 'string') {
+    if (typeof route['zone_name'] !== 'string' || route['zone_name'].trim() === '') {
       report(
         context,
         `[env.${env}] route ${name} has no \`zone_name\``,
@@ -192,7 +209,7 @@ function checkPublishedHosts(context: Context, env: string, top: Table, table: T
     if (value !== false) {
       report(
         context,
-        `[env.${env}] ${key} is ${value === undefined ? 'not set' : String(value)}`,
+        `[env.${env}] ${key} is ${value === undefined ? 'not set' : JSON.stringify(value)}`,
         `Set \`${key} = false\` in [env.${env}]: otherwise wrangler can publish the Worker beside its routes`,
         line,
       );
@@ -215,14 +232,63 @@ function packageResult(context: Context, message: string, action: string): void 
   context.results.push({ resource: context.resource, file: 'package.json', message, action });
 }
 
+/** A `verify-url` read off a production caller, with the workflow file that passes it. */
+interface VerifyUrl {
+  readonly value: string;
+  readonly file: string;
+}
+
+const PRODUCTION_DEPLOY = /\/gco-frontend-deploy-production\.ya?ml@/;
+
 /**
- * `PROD_SITE_URL` is the origin the production verify fetches at `/`: it must be an
- * origin (the deploy refuses anything else before the upload) and a production route
- * must serve its host. A host served only under a path prefix, as several frontends
- * sharing one host are, leaves `/` unserved, and the verify fails after the upload:
- * a warning, since no route layout of such a frontend can satisfy it.
+ * The literal `verify-url` a workflow passes to the shared production deploy for this
+ * frontend, if any. An expression (`${{ … }}`) cannot be read here and is skipped.
  */
-function checkProdSiteUrl(context: Context, config: Record<string, unknown>, patterns: string[]): void {
+async function callerVerifyUrl(projectRoot: string, componentPath: string): Promise<VerifyUrl | undefined> {
+  const dir = path.join(projectRoot, '.github', 'workflows');
+  let names: string[];
+  try {
+    names = (await readdir(dir)).filter((name) => /\.ya?ml$/.test(name)).sort();
+  } catch {
+    return undefined;
+  }
+  const wanted = componentPath.replace(/^\.\//, '').replace(/\/+$/, '');
+  for (const name of names) {
+    let doc: unknown;
+    try {
+      doc = parseYaml(await readFile(path.join(dir, name), 'utf-8'));
+    } catch {
+      continue;
+    }
+    const jobs = isTable(doc) && isTable(doc['jobs']) ? doc['jobs'] : {};
+    for (const job of Object.values(jobs)) {
+      if (!isTable(job) || typeof job['uses'] !== 'string' || !PRODUCTION_DEPLOY.test(job['uses'])) continue;
+      const inputs = isTable(job['with']) ? job['with'] : {};
+      const frontendPath = inputs['frontend-path'];
+      if (typeof frontendPath !== 'string') continue;
+      if (frontendPath.replace(/^\.\//, '').replace(/\/+$/, '') !== wanted) continue;
+      const value = inputs['verify-url'];
+      if (typeof value === 'string' && value.trim() !== '' && !value.includes('${{')) {
+        return { value: value.trim(), file: path.posix.join('.github', 'workflows', name) };
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * `PROD_SITE_URL` must be an origin (canonical URLs and the sitemap build from it), and
+ * a production route must serve its host. The production verify fetches the caller's
+ * `verify-url` when one is passed, else `PROD_SITE_URL`, at its path: a URL whose path no
+ * production route serves fails the verify after each upload. Several frontends sharing
+ * a host each serve only a path prefix, so their callers pass `verify-url` with it.
+ */
+function checkProdSiteUrl(
+  context: Context,
+  config: Record<string, unknown>,
+  patterns: string[],
+  verifyUrl: VerifyUrl | undefined,
+): void {
   const value = config['PROD_SITE_URL'];
   const action = "Set config.PROD_SITE_URL to the site's origin, which the production verify fetches";
   if (typeof value !== 'string') {
@@ -242,19 +308,53 @@ function checkProdSiteUrl(context: Context, config: Record<string, unknown>, pat
   }
   if (patterns.length === 0) return;
   const line = lineOf(context.text, '[env.production]');
-  const onHost = patterns.filter((pattern) => hostMatches(pattern, url.host));
+  const onHost = patterns.filter((pattern) => hostMatches(pattern, url.hostname));
   if (onHost.length === 0) {
     report(
       context,
-      `config.PROD_SITE_URL host ${url.host} is served by no [env.production] route (${patterns.join(', ')})`,
-      `Route ${url.host} in [env.production], or point config.PROD_SITE_URL at a routed host`,
+      `config.PROD_SITE_URL host ${url.hostname} is served by no [env.production] route (${patterns.join(', ')})`,
+      `Route ${url.hostname} in [env.production], or point config.PROD_SITE_URL at a routed host`,
       line,
     );
-  } else if (!onHost.some((pattern) => pathMatches(pattern, '/'))) {
+    return;
+  }
+
+  let target = url;
+  if (verifyUrl !== undefined) {
+    let parsed: URL | undefined;
+    try {
+      parsed = new URL(verifyUrl.value);
+    } catch {
+      parsed = undefined;
+    }
+    if (parsed === undefined || parsed.search !== '' || parsed.hash !== '') {
+      context.results.push({
+        resource: context.resource,
+        file: verifyUrl.file,
+        message: `verify-url ${verifyUrl.value} is not an origin, or an origin and a path`,
+        action: 'Pass the origin, or the origin and the path this frontend serves, e.g. https://example.com/admin/',
+      });
+      return;
+    }
+    target = parsed;
+    if (!patterns.some((pattern) => hostMatches(pattern, parsed.hostname))) {
+      report(
+        context,
+        `verify-url host ${target.hostname} (${verifyUrl.file}) is served by no [env.production] route (${patterns.join(', ')})`,
+        `Route ${target.hostname} in [env.production], or point verify-url at a routed host`,
+        line,
+      );
+      return;
+    }
+  }
+  const routed = patterns.filter((pattern) => hostMatches(pattern, target.hostname));
+  const requestPath = target.pathname.replace(/\/*$/, '/');
+  if (!routed.some((pattern) => pathMatches(pattern, requestPath))) {
+    const source = verifyUrl === undefined ? 'config.PROD_SITE_URL' : `verify-url in ${verifyUrl.file}`;
     report(
       context,
-      `The production verify fetches ${url.origin}/, which no [env.production] route serves (${onHost.join(', ')})`,
-      'Expect the verify to fail after each production upload until it can check a path',
+      `The production verify fetches ${target.origin}${requestPath} (${source}), which no [env.production] route serves (${routed.join(', ')})`,
+      'Pass `verify-url` in the production caller with the path this frontend serves, e.g. https://example.com/admin/',
       line,
       true,
     );
@@ -296,7 +396,7 @@ async function checkComponent(projectRoot: string, component: Component): Promis
         resource: component.path,
         file: WRANGLER,
         message: `No ${WRANGLER}: the frontend has not chosen a mode yet`,
-        action: 'Run `pnpm mode:static` or `pnpm mode:ssr` to write it, then commit it',
+        action: 'Run `pnpm mode:static` or `pnpm mode:ssr` to write it, then commit everything the switch changed',
         severity: 'warn',
       });
     } else {
@@ -348,7 +448,8 @@ async function checkComponent(projectRoot: string, component: Component): Promis
   if (component.type === 'frontend') {
     const config = await siteUrls(componentDir);
     if (config) {
-      checkProdSiteUrl(context, config, patterns['production'] ?? []);
+      const verifyUrl = await callerVerifyUrl(projectRoot, component.path);
+      checkProdSiteUrl(context, config, patterns['production'] ?? [], verifyUrl);
       checkStagingSiteUrl(context, config, patterns['staging'] ?? []);
     }
   }

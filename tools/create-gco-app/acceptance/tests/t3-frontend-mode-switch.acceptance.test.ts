@@ -510,14 +510,13 @@ describe('T3 — the frontend mode switch keeps Worker names [gco-devkit#229]', 
             }
             const clean = await doctor();
             succeeded(clean, `(xi) gco-doctor --rule deploy after ${mode}`);
-            // Two frontends each serve a path prefix, so the production verify's `GET /` reaches
-            // neither: one warning per frontend is expected, and nothing else.
+            // Two frontends each serve a path prefix, and each production caller passes that path
+            // as `verify-url`, which the rule reads: no error and no warning.
             expect(clean.stdout, `(xi) ${mode} no error`).not.toContain('✗');
-            const warned = clean.stdout.split('\n').filter((line) => line.includes('⚠'));
-            expect(warned, `(xi) ${mode} warnings`).toHaveLength(2);
-            for (const line of warned) {
-              expect(line, `(xi) ${mode} warning kind`).toContain('The production verify fetches');
-            }
+            expect(
+              clean.stdout.split('\n').filter((line) => line.includes('⚠')),
+              `(xi) ${mode} warnings`,
+            ).toEqual([]);
           }
 
           const wrangler = path.join(copy, frontendDir(FRONTEND), 'wrangler.toml');
