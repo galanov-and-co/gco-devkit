@@ -95,7 +95,7 @@ function languageProblems(tag: string, catalog: TranslationCatalog, ready: Ready
     if (text === undefined || pseudo) continue;
     const limit = english['maxLength'];
     if (typeof limit === 'number' && codePoints(text) > limit) {
-      add(key, `invalid: ${codePoints(text)} characters, over maxLength ${limit}.`, fix);
+      add(key, `invalid: ${codePoints(text)} code points, over maxLength ${limit}.`, fix);
     }
     const script = scriptProblem(text, tag, keep);
     if (script !== undefined) add(key, `invalid: ${script}.`, fix);

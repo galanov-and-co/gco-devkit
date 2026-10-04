@@ -24,7 +24,7 @@ describe('maxLength', () => {
     ['ml', 'ഡൗൺ 👨‍👩‍👧', 9, 4],
   ])('refuses %s %j over a limit its graphemes fit: %i code points', (tag, translation, points, seen) => {
     expect(graphemes(translation)).toBe(seen);
-    expect(problems(tag, translation, points - 1)).toContain(`${points} characters, over maxLength ${points - 1}`);
+    expect(problems(tag, translation, points - 1)).toContain(`${points} code points, over maxLength ${points - 1}`);
     expect(problems(tag, translation, points)).toEqual([]);
   });
 

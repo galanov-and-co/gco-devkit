@@ -123,7 +123,7 @@ describe('check', () => {
   it('invalid: over maxLength, counted in code points', () => {
     const root = translatedFixture('web-only');
     translateWrite(root, 'ru', 'seo.home.title', 'д'.repeat(61));
-    expect(lines(runCheck(root))).toEqual([`i18n/ru.json seo.home.title: invalid: 61 characters, over maxLength 60. | ${CORRECT}`]);
+    expect(lines(runCheck(root))).toEqual([`i18n/ru.json seo.home.title: invalid: 61 code points, over maxLength 60. | ${CORRECT}`]);
   });
 
   it('invalid: identical to English on a model entry, and a dropped keep term', () => {
