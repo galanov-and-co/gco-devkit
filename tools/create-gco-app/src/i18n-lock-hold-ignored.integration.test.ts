@@ -1,11 +1,14 @@
 /**
- * A scaffold keeps `gco-i18n`'s lock hold and its temporaries out of git.
+ * A scaffold keeps `gco-i18n`'s lock holds and its temporaries out of git.
  *
- * Every command that writes `i18n/translate.lock` takes a hold beside it (`.<name>.held`, a steal guard
- * `.<name>.steal.held`, a staged holder `.<name>.held.<pid>.<id>.tmp`) and writes by rename through a temporary
- * (`.<name>.<pid>.<id>.tmp`). A killed command leaves them, and one that `git status` lists is one a `git add .`
- * commits. The scaffold is real (`createProject`, git on); the files sit at the names `@galanov-and-co/i18n-tool`
- * writes, since a real leftover needs a command killed mid-write.
+ * Every command that writes `i18n/translate.lock` takes a hold at the project root, `.i18n.translate.lock.held`
+ * (`translate` also `.i18n.translate.run.held`), with its steal guard `.<hold>.steal.held` and a waiter's staged
+ * holder `<hold>.<pid>.<id>.tmp` beside it, and writes every file by rename through a temporary beside it
+ * (`.<name>[.<pid>.<id>].tmp`). i18n-tool 2.4.1 kept the holds in `i18n/` (`.translate.lock.held`), and a project
+ * upgraded from it can still have one there. A killed command leaves these files, and one git does not ignore is one
+ * a `git add .` commits. The scaffold is real (`createProject`, git on), and `git check-ignore` judges each name
+ * against its own `.gitignore`; the names are the ones `@galanov-and-co/i18n-tool` writes, since a real leftover needs
+ * a command killed mid-write.
  */
 
 import { execFile } from 'node:child_process';
@@ -78,24 +81,46 @@ async function git(...args: string[]): Promise<string> {
   return stdout;
 }
 
+/**
+ * The paths among `paths` the scaffold's ignore rules match. `--no-index` judges a tracked path by the patterns too,
+ * so a pattern wide enough to match the lock shows here instead of hiding behind the index.
+ */
+async function checkIgnore(paths: readonly string[]): Promise<string[]> {
+  try {
+    return (await git('check-ignore', '--no-index', '--', ...paths)).trim().split('\n').filter(Boolean);
+  } catch (error) {
+    // Exit 1 is git's answer "none of them is ignored", not a failure.
+    if ((error as { code?: number }).code === 1) return [];
+    throw error;
+  }
+}
+
 describe("the scaffold's root .gitignore — the i18n lock hold", () => {
-  it('hides every hold and temporary a killed gco-i18n command leaves in i18n/', async () => {
+  it('ignores every hold and temporary a killed gco-i18n command leaves, at the root and in i18n/', async () => {
     const id = `${process.pid}.${randomUUID()}`;
     const leftovers = [
-      '.translate.lock.held',
-      '.translate.run.held',
-      '.translate.lock.steal.held',
-      `.translate.lock.held.${id}.tmp`,
-      `.translate.lock.${id}.tmp`,
-      '.translate.lock.tmp',
-      `.en.json.${id}.tmp`,
+      // 2.4.2 and later: the holds at the project root, beside `i18n/`.
+      '.i18n.translate.lock.held',
+      '.i18n.translate.run.held',
+      '.i18n.translate.lock.steal.held',
+      '.i18n.translate.run.steal.held',
+      `.i18n.translate.lock.held.${id}.tmp`,
+      `.i18n.translate.run.held.${id}.tmp`,
+      // 2.4.1: the same holds in `i18n/`, which an upgraded project can still have.
+      'i18n/.translate.lock.held',
+      'i18n/.translate.run.held',
+      'i18n/.translate.lock.steal.held',
+      `i18n/.translate.lock.held.${id}.tmp`,
+      // Every version: the write-by-rename temporaries beside the lock and the catalogs.
+      `i18n/.translate.lock.${id}.tmp`,
+      'i18n/.translate.lock.tmp',
+      `i18n/.en.json.${id}.tmp`,
     ];
-    // An untracked file the patterns must not hide, so an empty listing means "ignored", not "git saw nothing".
-    const control = 'control.json';
-    for (const name of [...leftovers, control]) await writeFile(path.join(targetDir, 'i18n', name), '{}\n', 'utf-8');
+    // Paths the patterns must not match, so a green run means "ignored", not "git ignores everything here".
+    const kept = ['i18n/translate.lock', 'i18n/en.json', 'i18n/control.json', '.gco.spec.json'];
 
-    const status = (await git('status', '--porcelain', '--untracked-files=all')).trim().split('\n');
-    expect(status).toEqual([`?? i18n/${control}`]);
+    const ignored = await checkIgnore([...leftovers, ...kept]);
+    expect(ignored.sort()).toEqual([...leftovers].sort());
   });
 
   it('still tracks the lock, the catalog and the spec it reads', async () => {
