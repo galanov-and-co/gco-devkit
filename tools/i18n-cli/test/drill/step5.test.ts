@@ -13,9 +13,9 @@ import { emptyLock, writeLock } from '../../src/lock/format.js';
 import { loadPool } from '../../src/translate/quality/plants.js';
 import { barInput, readProduct } from '../../drill/evidence.js';
 import { PLANTS } from '../../drill/sizes.js';
-import { barRun, effectAfterBars } from '../../drill/step5.js';
+import { barRun, effectAfterBars, mSteps } from '../../drill/step5.js';
 import type { BarRun } from '../../drill/step5.js';
-import { ARM_BASE, whole } from './bar-fixtures.js';
+import { ARM_BASE, arms, L23, l23Tag, whole } from './bar-fixtures.js';
 
 const scratch = (): string => mkdtempSync(path.join(tmpdir(), 'gco-i18n-step5-'));
 const pool = loadPool(PLANTS);
@@ -53,6 +53,31 @@ describe('step 5’s bar run', () => {
     barRun(whole({ ...ARM_BASE, missed: (j) => (j < 10 ? 2 : 0) }), file);
     await effectAfterBars(file, runners);
     expect(calls).toEqual([]);
+  });
+});
+
+describe('M at each size of the arms\' sample', () => {
+  const sampleAt = (k: number): string[] => Array.from({ length: Math.min(36 + 18 * k, L23) }, (_, j) => l23Tag(j));
+
+  it('extends while M less its top share is under 30, and reads unmeasurable at all of L23', () => {
+    const steps = mSteps(arms({ missed: () => 0, outcome: () => ({}) }), sampleAt);
+    expect(steps.map((s) => [s.sample, s.m, s.top, s.state])).toEqual([
+      [36, 0, null, 'extend'],
+      [L23, 0, null, 'unmeasurable'],
+    ]);
+  });
+
+  it('stops at the first size it can judge, naming the top language and its share', () => {
+    const steps = mSteps(arms({ missed: (j) => (j < 36 ? (j === 3 ? 2 : 1) : 0), outcome: () => ({}) }), sampleAt);
+    expect(steps.map((s) => [s.sample, s.m, s.top, s.topShare, s.mLessTop, s.state])).toEqual([[36, 37, l23Tag(3), 2, 35, 'judge']]);
+  });
+
+  it('records the steps in the bar run', () => {
+    const file = path.join(scratch(), 'bar-run.json');
+    const input = arms({ missed: () => 0, outcome: () => ({}) });
+    const steps = mSteps(input, sampleAt);
+    const record = barRun({ ...input, arms: { ...input.arms, sample: sampleAt(steps.length - 1) } }, file, undefined, steps);
+    expect([record.verdicts.m.state, record.mSteps?.length, record.verdicts.arm2, record.effectArms]).toEqual(['unmeasurable', 2, undefined, []]);
   });
 });
 
