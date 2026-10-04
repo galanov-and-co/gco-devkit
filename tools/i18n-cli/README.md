@@ -337,8 +337,9 @@ preflight, so keep a value of your own with `"manual": true`.
 
 ### Language-ID
 
-Tier 2–3 values are pooled into passages of at least 60 characters and labelled by the GlotLID V3 model through `uv
-run`. The model is 1.7 GB, free, and not shipped. Download it once; `translate` refuses without it and prints this
+Tier 2–3 values of languages with `lid: on` are pooled into passages of at least 60 characters and labelled by the
+GlotLID V3 model through `uv run`. A passage is mislabelled when its label is not among the registry's accepted
+labels for the language (`glotlidAccepted`). The model is 1.7 GB, free, and not shipped. Download it once; `translate` refuses without it and prints this
 command with the path:
 
 ```sh

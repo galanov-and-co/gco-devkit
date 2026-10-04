@@ -1,0 +1,227 @@
+/**
+ * The drill's runner pieces (phase-12-drill.md steps 2–4): native text's sentence split and editions, the accepted
+ * labels' cover, the drill product's spec, the runner's cumulative caps, and arm 2 with its control and its
+ * qualification effect, every model call answered by a scripted client and spent through the budget module.
+ */
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import type { TranslationCatalog } from '@galanov-and-co/i18n/build';
+import { LANGUAGES } from '@galanov-and-co/i18n/registry';
+import { describe, expect, it } from 'vitest';
+
+import { emptyLock, parseLock, writeLock } from '../../src/lock/format.js';
+import { SpendStop } from '../../src/translate/budget.js';
+import type { Cell, ModelClient, Reply } from '../../src/translate/client.js';
+import { loadPool } from '../../src/translate/quality/plants.js';
+import { armItems, BACK_TRANSLATION_NOTE, backTranslationPrompt, parseBackTranslation, reportedPlants, retriedOn, runArms, runEffect, seeded, sentenceKeys, Spender, wilsonLower } from '../../drill/arms.js';
+import { ACCEPTED_COVER, decide, driftLabels, inScript, itselfLabels, ITSELF, shares } from '../../drill/labels.js';
+import { editionOf, EDITIONS, sentencesOf } from '../../drill/native-text.js';
+import { drillSpec } from '../../drill/product.js';
+import { remaining, spentIn } from '../../drill/run.js';
+import { PLANTS, readSample } from '../../drill/sizes.js';
+
+const scratch = (): string => mkdtempSync(path.join(tmpdir(), 'gco-i18n-drill-'));
+const en = readSample();
+const pool = loadPool(PLANTS);
+const cell = (row: string, provider: 'claude' | 'codex'): Cell => ({ row, provider, model: `${provider}-model`, effort: 'high' });
+
+describe('native text', () => {
+  it('splits on each script’s sentence marks and keeps 30–300 code points', () => {
+    const text = 'Short. This sentence is long enough to be kept as one. ' + 'ሰላም ነው። '.repeat(1) + 'ይህ ዓረፍተ ነገር በቂ ርዝመት ያለው ነው፣ ስለዚህ ይቀመጣል። ' + 'ဤစာကြောင်းသည် လုံလောက်သော အရှည်ရှိသည်၊ ထို့ကြောင့် သိမ်းထားသည်။';
+    expect(sentencesOf(text)).toEqual(['This sentence is long enough to be kept as one.', 'ይህ ዓረፍተ ነገር በቂ ርዝመት ያለው ነው፣ ስለዚህ ይቀመጣል።', 'ဤစာကြောင်းသည် လုံလောက်သော အရှည်ရှိသည်၊ ထို့ကြောင့် သိမ်းထားသည်။']);
+  });
+
+  it('cuts a piece longer than 300 code points at spaces', () => {
+    const words = Array.from({ length: 120 }, (_, i) => `word${i}`).join(' ');
+    const out = sentencesOf(words);
+    expect(out.length).toBeGreaterThan(1);
+    expect(out.every((s) => [...s].length <= 300 && [...s].length >= 30)).toBe(true);
+    expect(out.join(' ')).toBe(words);
+  });
+
+  it('maps every registry language to an edition, and kl to none', () => {
+    for (const code of Object.keys(EDITIONS)) expect(LANGUAGES.some((l) => l.code === code)).toBe(true);
+    expect(editionOf('fr')).toEqual({ edition: 'fr' });
+    expect(editionOf('sr-Latn')).toEqual({ edition: 'sr', variant: 'sr-el' });
+    expect(editionOf('hmn')).toEqual({ edition: 'mww', incubator: true });
+    expect(editionOf('kl')).toBeNull();
+  });
+});
+
+describe('accepted labels', () => {
+  it('takes the most frequent labels until they cover 90%', () => {
+    expect(ACCEPTED_COVER).toBe(0.9);
+    expect(shares([...Array(9).fill('a'), 'b']).accepted).toEqual(['a']);
+    expect(shares([...Array(8).fill('a'), 'b', 'c']).accepted).toEqual(['a', 'b']);
+    expect(shares(['b', 'a', 'a', 'b', 'c']).shares.map((s) => s.label)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('keeps a sentence when at least half its letters are in the registry script, Han for Hans', () => {
+    expect([inScript('Привет мир', 'Cyrl'), inScript('Привет world wide', 'Cyrl'), inScript('1999', 'Latn'), inScript('中文字 ab', 'Hans')]).toEqual([true, false, false, true]);
+  });
+
+  it('reads itself as the seed or a macrolanguage member in its script, and drift as another Tier 0–1 seed', () => {
+    const itself = itselfLabels('ms', { ms: { members: ['zsm', 'ind'] } });
+    expect([...itself].sort()).toEqual(['ind_Latn', 'zsm_Latn']);
+    const drift = driftLabels(itself);
+    expect([drift.has('ind_Latn'), drift.has('eng_Latn'), drift.has('gug_Latn')]).toEqual([false, true, false]);
+  });
+
+  it(`turns lid off under ${ITSELF * 100}% itself or when a drift language leads, and drops drift labels from the accepted set`, () => {
+    const drift = new Set(['eng_Latn']);
+    const own = new Set(['ton_Latn']);
+    const kept = decide([...Array(88).fill('ton_Latn'), ...Array(12).fill('eng_Latn')], own, drift);
+    expect([kept.lid, kept.covering, kept.accepted, kept.removed, kept.acceptedCover]).toEqual(['on', ['ton_Latn', 'eng_Latn'], ['ton_Latn'], ['eng_Latn'], 0.88]);
+    const low = decide([...Array(79).fill('ton_Latn'), ...Array(21).fill('smo_Latn')], own, drift);
+    expect([low.lid, low.accepted]).toEqual(['off', ['ton_Latn', 'smo_Latn']]);
+    expect(decide([...Array(51).fill('eng_Latn'), ...Array(49).fill('ton_Latn')], own, drift).why).toMatch(/under 80%/);
+    const split = new Set(['a_Latn', 'b_Latn', 'c_Latn', 'd_Latn', 'e_Latn']);
+    const led = decide([...[...split].flatMap((l) => Array(16).fill(l) as string[]), ...Array(20).fill('eng_Latn')], split, drift);
+    expect([led.itselfShare, led.top, led.lid, led.why]).toEqual([0.8, 'eng_Latn', 'off', 'labelled mostly as eng_Latn, a drift language']);
+  });
+});
+
+describe('the drill product', () => {
+  it('omits every registry language but English and the ones named', () => {
+    const spec = drillSpec(['fr', 'gn']) as { i18n: { maxTier: number; omit: string[] } };
+    expect(spec.i18n.maxTier).toBe(3);
+    expect(spec.i18n.omit).toHaveLength(LANGUAGES.length - 3);
+    expect(spec.i18n.omit).not.toContain('gn');
+    expect(() => drillSpec(['xx'])).toThrow(/not registry languages: xx/);
+  });
+});
+
+describe('the runner’s caps', () => {
+  it('passes what is left of the go-ahead after the other locks’ ledgers', () => {
+    const dir = scratch();
+    const lock = emptyLock();
+    lock.ledger['g1'] = { calls: 5, outputTokens: 900, log: [] };
+    writeLock(path.join(dir, 'a.lock'), lock);
+    expect(spentIn(path.join(dir, 'a.lock'), 'g1')).toEqual({ calls: 5, outputTokens: 900 });
+    expect(spentIn(path.join(dir, 'a.lock'), 'other')).toEqual({ calls: 0, outputTokens: 0 });
+    expect(spentIn(path.join(dir, 'missing.lock'), 'g1')).toEqual({ calls: 0, outputTokens: 0 });
+    expect(remaining({ calls: 78, outputTokens: 245_000 }, [{ calls: 5, outputTokens: 900 }, { calls: 3, outputTokens: 100 }])).toEqual({ calls: 70, outputTokens: 244_000 });
+  });
+});
+
+/** A scripted client: back-translations echo, reviews correct the keys `flag` names. */
+function scripted(flag: (prompt: string, key: string) => boolean): ModelClient & { prompts: string[] } {
+  const prompts: string[] = [];
+  const keysOf = (prompt: string): string[] => [...prompt.matchAll(/"key": "([^"]+)"/g)].map((m) => m[1] as string);
+  const reply = (text: string): Reply => ({ text, inputTokens: 100, outputTokens: 50 });
+  return {
+    prompts,
+    loggedIn: () => Promise.resolve(['claude', 'codex']),
+    translate: async (request) => {
+      prompts.push(request.prompt);
+      const keys = [...new Set(keysOf(request.prompt))];
+      if (request.prompt.includes('into English')) return reply(JSON.stringify({ items: keys.map((key) => ({ key, english: `back ${key}` })) }));
+      return reply(JSON.stringify({ verdict: { value: 'usable' }, items: keys.map((key) => ({ key, message: `retried ${key}` })) }));
+    },
+    review: async (request) => {
+      prompts.push(request.prompt);
+      const keys = [...new Set(keysOf(request.prompt.slice(request.prompt.indexOf('# Review'))))];
+      return reply(JSON.stringify({ verdict: { value: 'usable' }, items: keys.map((key) => (flag(request.prompt, key) ? { key, result: 'corrected', message: 'x', reason: `wrong ${key}` } : { key, result: 'pass' })) }));
+    },
+  };
+}
+
+const catalog = (): TranslationCatalog => Object.fromEntries(Object.keys(en).map((key) => [key, `gn ${key}`]));
+const plantsReport = pool.map((p, i) => JSON.stringify({ type: 'plant', language: 'gn', key: `x.${i}`, id: p.id, translation: `plant ${p.id}` })).join('\n');
+
+describe('arm 2 and the control', () => {
+  it('draws 20 plants and 20 length-matched decoys, shuffled under neutral keys, the same for one seed', () => {
+    const plants = reportedPlants(`${JSON.stringify({ type: 'go-ahead', id: 'g' })}\n${plantsReport}\n`, 'gn');
+    expect(plants).toHaveLength(20);
+    const items = armItems({ en, catalog: catalog(), pool, plants, random: seeded(7) });
+    expect(items).toHaveLength(40);
+    expect(items.filter((i) => i.source === 'plant')).toHaveLength(20);
+    const decoys = items.filter((i) => i.source === 'decoy');
+    expect(new Set(decoys.map((d) => d.id)).size).toBe(20);
+    expect(decoys.every((d) => sentenceKeys(en).includes(d.id))).toBe(true);
+    expect(items.map((i) => i.key)).toEqual(Array.from({ length: 40 }, (_, i) => `item.${String(i + 1).padStart(2, '0')}`));
+    expect(armItems({ en, catalog: catalog(), pool, plants, random: seeded(7) })).toEqual(items);
+    expect(items.find((i) => i.source === 'plant')?.english).toBe(pool.find((p) => p.id === items.find((i) => i.source === 'plant')?.id)?.original);
+  });
+
+  it('leaves out a plant the translator dropped, and its decoy', () => {
+    const plants = reportedPlants(plantsReport, 'gn').map((p, i) => (i === 0 ? { ...p, translation: null } : p));
+    expect(armItems({ en, catalog: catalog(), pool, plants, random: seeded(1) })).toHaveLength(38);
+  });
+
+  it('back-translates, reviews with the back-translation and reviews plainly: three calls on the ledger', async () => {
+    const dir = scratch();
+    const plants = reportedPlants(plantsReport, 'gn');
+    const items = armItems({ en, catalog: catalog(), pool, plants, random: seeded(3) });
+    const flagged = items[0]?.key as string;
+    const client = scripted((prompt, key) => key === flagged && prompt.includes(BACK_TRANSLATION_NOTE));
+    const spender = new Spender(path.join(dir, 'arms.lock'), { goAhead: 'g', maxCalls: 10, maxOutputTokens: 100_000 }, client);
+    const outcomes = await runArms(spender, 'gn', cell('high-intelligence', 'codex'), 'brief', items);
+    expect(client.prompts[0]).toContain('into English');
+    expect(client.prompts[1]).toContain(`"backTranslation": "back ${items[1]?.key as string}"`);
+    expect(client.prompts[2]).not.toContain('backTranslation');
+    expect(outcomes.find((o) => o.key === flagged)).toMatchObject({ arm2: 'corrected', control: 'pass', arm2Reason: `wrong ${flagged}` });
+    expect(outcomes.filter((o) => o.arm2 === 'corrected')).toHaveLength(1);
+    const ledger = parseLock(readFileSync(path.join(dir, 'arms.lock'), 'utf8'), 'arms.lock').ledger['g'] as { calls: number; outputTokens: number; log: { kind: string; estimated?: true }[] };
+    expect(ledger.calls).toBe(3);
+    expect(ledger.outputTokens).toBe(150);
+    expect(ledger.log.map((r) => r.kind)).toEqual(['back-translation', 'review', 'review']);
+    expect(ledger.log.every((r) => r.estimated === undefined)).toBe(true);
+    expect(spender.calls.map((c) => c.role)).toEqual(['arm2-back-translation', 'arm2-review', 'control-review']);
+  });
+
+  it('stops before a call past the cap', async () => {
+    const dir = scratch();
+    const items = armItems({ en, catalog: catalog(), pool, plants: reportedPlants(plantsReport, 'gn'), random: seeded(3) });
+    const spender = new Spender(path.join(dir, 'arms.lock'), { goAhead: 'g', maxCalls: 2, maxOutputTokens: 100_000 }, scripted(() => false));
+    await expect(runArms(spender, 'gn', cell('high-intelligence', 'codex'), 'brief', items)).rejects.toThrow(SpendStop);
+    expect(spender.calls).toHaveLength(2);
+  });
+});
+
+describe('arm 2’s qualification effect', () => {
+  it('retries each flag once on the retry row and judges the retried text again; an earlier retry takes none', async () => {
+    const dir = scratch();
+    const keys = sentenceKeys(en);
+    const [a, b, c] = keys as [string, string, string];
+    // Judged first: a, b and c flagged; after the retry only b still is.
+    const client = scripted((prompt, key) => (prompt.includes('retried ') ? key === b : [a, b, c].includes(key) && prompt.includes(BACK_TRANSLATION_NOTE)));
+    const spender = new Spender(path.join(dir, 'arms.lock'), { goAhead: 'g', maxCalls: 10, maxOutputTokens: 100_000 }, client);
+    const units = await runEffect(spender, 'gn', { judge: cell('high-intelligence', 'codex'), translator: cell('max-intelligence', 'claude'), reviewer: cell('max-intelligence', 'codex') }, { en, product: 'brief', catalog: catalog(), retriedKeys: new Set([c]) });
+    expect(units).toHaveLength(keys.length);
+    expect(units.find((u) => u.key === a)).toMatchObject({ flagged: true, stillFlagged: false, retried: { translation: `retried ${a}` } });
+    expect(units.find((u) => u.key === b)).toMatchObject({ flagged: true, stillFlagged: true });
+    expect(units.find((u) => u.key === c)).toMatchObject({ flagged: true, alreadyRetried: true, stillFlagged: true });
+    expect(units.filter((u) => u.flagged)).toHaveLength(3);
+    expect(spender.calls.map((call) => `${call.role}:${call.row}`)).toEqual([
+      'effect-back-translation:high-intelligence',
+      'effect-review:high-intelligence',
+      'effect-retry-translate:max-intelligence',
+      'effect-retry-review:max-intelligence',
+      'effect-rejudge-back-translation:high-intelligence',
+      'effect-rejudge-review:high-intelligence',
+    ]);
+  });
+
+  it('reads the units the drill retried from the lock', () => {
+    const lock = emptyLock();
+    lock.entries['gn'] = {
+      'a.x': { source: 's', value: 'v', kind: 'model', translator: { row: 'max-intelligence', provider: 'claude', model: 'm' } },
+      'a.y': { source: 's', value: 'v', kind: 'model', translator: { row: 'high-intelligence', provider: 'claude', model: 'm' } },
+    };
+    expect([...retriedOn(lock, 'gn', 'max-intelligence')]).toEqual(['a.x']);
+  });
+
+  it('bounds a still-flagged share by Wilson: 7 of 33 reaches 0.10, 6 does not', () => {
+    expect(wilsonLower(6, 33)).toBeCloseTo(0.0861, 3);
+    expect(wilsonLower(7, 33)).toBeCloseTo(0.1068, 3);
+    expect(wilsonLower(0, 0)).toBe(0);
+  });
+
+  it('parses back-translations, skipping malformed items', () => {
+    expect([...parseBackTranslation('```json\n{"items": [{"key": "a", "english": "x"}, {"key": 1}, "z"]}\n```')]).toEqual([['a', 'x']]);
+    expect(backTranslationPrompt('gn', [{ key: 'item.01', source: 'unit', id: 'k', english: 'E', context: 'c', translation: 'T' }])).toContain('"text": "T"');
+  });
+});

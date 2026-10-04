@@ -10,6 +10,21 @@ checks. The plan is the AI-first localization plan's `phase-12-drill.md`, in gco
 | `sample/i18n/brief.md` | the brief every drill call carries |
 | `plants.json` | the planted-error pool: 20 items, five per change kind (`negation`, `number`, `entity`, `dropped-clause`), each at least 10 words. The build copies it to `dist/quality/plants.json`, which product runs read |
 | `sizes.ts` | each unit's English bytes and words, and each plant's, changed and original |
+| `native-text.ts` | step 2: 200 sentences of each language's own Wikipedia (article leads through the MediaWiki API), its edition, or `null` where none has text |
+| `macrolanguages.json` | the ISO 639-3 macrolanguages registry codes name, with their members (SIL tables, sha256 recorded), which count as the language itself |
+| `labels.ts` | step 3: GlotLID over the native text in the registry script, pooled as `translate` pools; the accepted labels and `lid` |
+| `product.ts` | a drill product: the sample, the brief and a spec of the named languages |
+| `run.ts` | the runner: `translate` under one go-ahead whose caps are cumulative over every lock it spends in |
+| `arms.ts` | step 4–5's arms: back-translation, arm 2 (an independent review of planted translations) and its control, and arm 2's qualification effect |
+| `metricx.ts` | arm 3's scorer, MetricX-24 Hybrid in QE mode, in a `uv` child process under the user cache directory |
+
+## Accepted labels and `lid`
+
+`pnpm exec tsx drill/labels.ts <native-text.json> <out.json>` keeps the sentences whose letters are mostly in the
+registry script, pools them into passages of at least 60 code points and labels each. The language itself is its
+seed label or a member of the macrolanguage it names, in its script; a drift language is any other Tier 0–1
+language. `lid` goes `off` when under 80% of passages are itself or a drift language leads. The accepted labels
+are the most frequent until they cover 90%, less drift languages' labels.
 
 ## Sizes
 

@@ -41,9 +41,11 @@ describe('language-ID: passages', () => {
     expect(passages([{ key: 'a', text: 'Hola' }, { key: 'b', text: 'mundo' }])).toEqual([]);
   });
 
-  it('labels Tiers 2–3 with lid on; accepted labels are the registry seed', () => {
-    expect([labelled('gn'), labelled('ace'), labelled('uz'), labelled('fr'), labelled('xx')]).toEqual([true, true, false, false, false]);
+  it("labels Tiers 2–3 with lid on; accepted labels are the registry's (the seed alone when it lists none)", () => {
+    expect([labelled('gn'), labelled('ace'), labelled('uz'), labelled('fr'), labelled('xx'), labelled('bo')]).toEqual([true, true, false, false, false, false]);
     expect(acceptedLabels('gn')).toEqual(['gug_Latn']);
+    expect(acceptedLabels('kmr')).toEqual(['kmr_Latn', 'kiu_Latn']);
+    expect(acceptedLabels('xx')).toEqual([]);
     expect(correctiveNote('gn', 'grn_Latn')).toMatch(/read this text as grn_Latn, not gug_Latn: write it in .+ \(gn\)/);
   });
 });
