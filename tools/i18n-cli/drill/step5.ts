@@ -4,7 +4,8 @@
  * run, for an arm that cleared (a)–(c). An arm that failed any of them, or arms M left unjudged, makes no effect call.
  *
  * - `bars --products <root,…> --template <en.json> --sample <tag,…> [--arms <json,…>] [--arm3 <json,…>]
- *   [--arm3-ran] [--lid-rates <json>] --out <bar-run.json>`: writes the bar run.
+ *   [--arm3-ran] [--lid-rates <json>] [--passes <json>] --out <bar-run.json>`: writes the bar run. `--lid-rates` is
+ *   `lid-rates.ts`' output (its `rates`), `--passes` maps each tag to whether step 8's threshold passes it.
  * - `effect-arms --bar-run <bar-run.json>`: prints the arms the effect may run for, one per line.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -54,6 +55,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       arm3: { type: 'string' },
       'arm3-ran': { type: 'boolean' },
       'lid-rates': { type: 'string' },
+      passes: { type: 'string' },
       out: { type: 'string' },
       'bar-run': { type: 'string' },
     },
@@ -71,7 +73,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       template: json(values.template) as never,
       arms: { sample: list(values.sample), records: list(values.arms).map(json) as never },
       ...(values.arm3 === undefined ? {} : { arm3: { scores: list(values.arm3).map(json) as never, ranAsRequired: values['arm3-ran'] === true } }),
-      ...(values['lid-rates'] === undefined ? {} : { lidRates: json(values['lid-rates']) as Record<string, number> }),
+      ...(values['lid-rates'] === undefined ? {} : { lidRates: (json(values['lid-rates']) as { rates: Record<string, number> }).rates }),
+      ...(values.passes === undefined ? {} : { passes: json(values.passes) as Record<string, boolean> }),
     });
     writeFileSync(`${values.out}.input.json`, `${JSON.stringify(input, null, 1)}\n`);
     const run = barRun(input, values.out);

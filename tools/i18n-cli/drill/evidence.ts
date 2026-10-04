@@ -10,7 +10,8 @@
  * - A unit's index is its position in the sample's catalog order (`en.json`), so odd and even halves are fixed by
  *   the sample, not by which units a language's review answered.
  * - The language-ID rate is the passage-level one (orchestrator ruling under PD-125 item 1) when `lidRates` gives it,
- *   else the lock's key-level `lid.failed / keys`.
+ *   else the lock's key-level `lid.failed / keys`. Whether the existing signals pass a language is `passes`' answer
+ *   when given (step 8's threshold, `report.ts`), else the lock's key-level threshold.
  * - Plants' cost (d): each plant's tokens are its translation's characters times its language's translate calls'
  *   tokens per character (the calls that carried plants); at 3 plants per language against step 10's key count, the
  *   template catalog's English bytes times the language's translate output per English byte, pooled over L23.
@@ -86,6 +87,8 @@ export interface EvidenceInput {
   readonly pool: readonly PoolItem[];
   /** Passage-level language-ID failure rates by language (Tiers 2–3 with `lid: on`). */
   readonly lidRates?: Readonly<Record<string, number>>;
+  /** Whether the existing signals pass each language, as step 8 judges them (`report.ts`). */
+  readonly passes?: Readonly<Record<string, boolean>>;
   /** Step 10's English: the template catalog. */
   readonly template: SourceCatalog;
   readonly arms?: { readonly sample: readonly string[]; readonly records: readonly { readonly languages: Readonly<Record<string, unknown>>; readonly calls: readonly Row[] }[] };
@@ -94,7 +97,8 @@ export interface EvidenceInput {
 }
 
 /** A language's units, plants and signals. */
-function languageData(tag: string, tier: number, product: Product, pool: readonly PoolItem[], lidRates: Readonly<Record<string, number>> | undefined): LanguageData {
+function languageData(tag: string, tier: number, product: Product, input: EvidenceInput): LanguageData {
+  const { pool, lidRates, passes } = input;
   const order = new Map(Object.keys(product.en).map((k, i) => [k, i + 1]));
   const units: UnitScore[] = [...lastBy(product.report, 'item').values()]
     .filter((r) => r['language'] === tag && order.has(String(r['key'])) && Array.isArray(r['spans']))
@@ -120,7 +124,7 @@ function languageData(tag: string, tier: number, product: Product, pool: readonl
     units,
     disputeRate: keys === 0 ? 0 : (record.disputed?.count ?? 0) / keys,
     lidRate: tier >= 2 ? lid : null,
-    passesSignals: overThreshold(record) === undefined,
+    passesSignals: passes?.[tag] ?? overThreshold(record) === undefined,
     plants,
   };
 }
@@ -220,7 +224,7 @@ export function effectOf(products: readonly Product[], records: readonly { reado
 
 export function barInput(input: EvidenceInput): BarInput {
   return {
-    languages: drillLanguages(input.products).map((l) => languageData(l.tag, l.tier, l.product, input.pool, input.lidRates)),
+    languages: drillLanguages(input.products).map((l) => languageData(l.tag, l.tier, l.product, input)),
     arms: { sample: input.arms?.sample ?? [], items: armItemsOf(input) },
     costs: costs(input),
     ...(input.effect === undefined ? {} : { effect: input.effect }),

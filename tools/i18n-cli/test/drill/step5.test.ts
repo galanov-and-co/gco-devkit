@@ -106,4 +106,9 @@ describe('the evidence builder', () => {
     const input = barInput({ products: [readProduct(product())], pool, template: {} as never, lidRates: { gn: 0.25 } });
     expect(input.languages[0]?.lidRate).toBe(0.25);
   });
+
+  it('takes whether the signals pass from step 8’s threshold when given', () => {
+    const read = (passes?: Record<string, boolean>) => barInput({ products: [readProduct(product())], pool, template: {} as never, ...(passes === undefined ? {} : { passes }) }).languages[0]?.passesSignals;
+    expect([read(), read({ gn: false })]).toEqual([true, false]);
+  });
 });

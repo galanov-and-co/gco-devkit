@@ -4,8 +4,11 @@
  * `passages()` as `translate` pools it, labelled by GlotLID and compared with the registry's accepted labels. A
  * passage outside them has failed; the rate and its Wilson 95% bounds are over passages, the native baseline's unit.
  *
- * `pnpm exec tsx drill/lid-rates.ts <out.json> <product root>…` writes `{ rates, rows }`: `rates` maps each tag to
- * its rate (the bars' `lidRates`), `rows` carries the counts, bounds and each failed passage's label.
+ * With `--all`, Tiers 0–1 and `lid: off` languages are labelled too, against the same accepted labels, and marked
+ * not `counted`: Tiers 0–1 are the drift measurement (Design "D14 sample and retry", "Signals and proposal").
+ *
+ * `pnpm exec tsx drill/lid-rates.ts [--all] <out.json> <product root>…` writes `{ rates, rows }`: `rates` maps each
+ * counted tag to its rate (the bars' `lidRates`), `rows` carries the counts, bounds and each failed passage's label.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -21,6 +24,8 @@ import { wilson } from './bars.js';
 
 export interface LidRow {
   readonly tag: string;
+  /** Labelled by `translate` (Tiers 2–3, `lid: on`): the rate counts toward the threshold. */
+  readonly counted: boolean;
   readonly passages: number;
   readonly failed: number;
   /** Failed passages over passages; null with no passage. */
@@ -47,11 +52,12 @@ export function literalTexts(root: string, tags: readonly string[]): Record<stri
   return out;
 }
 
-/** Labels each language's passages; the tags `translate` labels only (Tiers 2–3, `lid: on`). */
-export async function lidRates(lid: LanguageId, texts: Readonly<Record<string, readonly { key: string; text: string }[]>>): Promise<LidRow[]> {
+/** Labels each language's passages: the tags `translate` labels (Tiers 2–3, `lid: on`), or with `all` every one. */
+export async function lidRates(lid: LanguageId, texts: Readonly<Record<string, readonly { key: string; text: string }[]>>, options: { readonly all?: boolean } = {}): Promise<LidRow[]> {
   const rows: LidRow[] = [];
   for (const [tag, values] of Object.entries(texts)) {
-    if (!labelled(tag)) continue;
+    const counted = labelled(tag);
+    if (!counted && options.all !== true) continue;
     const pooled = passages(values);
     const answers = pooled.length === 0 ? [] : await lid.label(pooled.map((p) => p.text), tag);
     const accepted = acceptedLabels(tag);
@@ -60,6 +66,7 @@ export async function lidRates(lid: LanguageId, texts: Readonly<Record<string, r
     const bounds = pooled.length === 0 ? null : wilson(failed, pooled.length);
     rows.push({
       tag,
+      counted,
       passages: pooled.length,
       failed,
       rate: pooled.length === 0 ? null : failed / pooled.length,
@@ -72,8 +79,10 @@ export async function lidRates(lid: LanguageId, texts: Readonly<Record<string, r
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const [out, ...roots] = process.argv.slice(2);
-  if (out === undefined || roots.length === 0) throw new Error('usage: tsx drill/lid-rates.ts <out.json> <product root>…');
+  const args = process.argv.slice(2);
+  const all = args[0] === '--all';
+  const [out, ...roots] = all ? args.slice(1) : args;
+  if (out === undefined || roots.length === 0) throw new Error('usage: tsx drill/lid-rates.ts [--all] <out.json> <product root>…');
   const { readLock } = await import('../src/lock/format.js');
   const { glotlid } = await import('../src/translate/lid/runtime.js');
   const { modelPath } = await import('../src/translate/lid/model.js');
@@ -82,13 +91,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const rows: LidRow[] = [];
   try {
     for (const root of roots) {
-      const tags = Object.keys(readLock(path.join(root, 'i18n/translate.lock')).languages).filter((t) => getLanguage(t) !== undefined && labelled(t));
-      rows.push(...(await lidRates(lid, literalTexts(root, tags))));
+      const tags = Object.keys(readLock(path.join(root, 'i18n/translate.lock')).languages).filter((t) => getLanguage(t) !== undefined && (all || labelled(t)));
+      rows.push(...(await lidRates(lid, literalTexts(root, tags), { all })));
     }
   } finally {
     await lid.close();
   }
-  const rates = Object.fromEntries(rows.flatMap((r) => (r.rate === null ? [] : [[r.tag, r.rate]])));
-  writeFileSync(out, `${JSON.stringify({ startedAt, finishedAt: new Date().toISOString(), node: process.version, model: modelPath(), roots, rates, rows }, null, 1)}\n`);
-  process.stdout.write(`${rows.length} languages labelled, ${rows.filter((r) => r.failed > 0).length} with a failed passage\n`);
+  const rates = Object.fromEntries(rows.flatMap((r) => (r.rate === null || !r.counted ? [] : [[r.tag, r.rate]])));
+  writeFileSync(out, `${JSON.stringify({ startedAt, all, finishedAt: new Date().toISOString(), node: process.version, model: modelPath(), roots, rates, rows }, null, 1)}\n`);
+  process.stdout.write(`${rows.length} languages labelled (${rows.filter((r) => r.counted).length} counted), ${rows.filter((r) => r.failed > 0).length} with a failed passage\n`);
 }

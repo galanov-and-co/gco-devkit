@@ -29,6 +29,7 @@ describe('the passage-level language-ID rate', () => {
       { key: 'd', text: sentence(3) },
     ];
     const [row] = await lidRates(fake, { [on.code]: values });
+    expect(row?.counted).toBe(true);
     expect(row?.passages).toBe(3);
     expect(row?.failed).toBe(1);
     expect(row?.rate).toBeCloseTo(1 / 3);
@@ -36,8 +37,10 @@ describe('the passage-level language-ID rate', () => {
     expect(row?.lower).toBeLessThan(1 / 3);
   });
 
-  it('labels only the languages translate labels', async () => {
+  it('labels only the languages translate labels, unless all are asked for, which are marked not counted', async () => {
     expect(await lidRates(fake, { [off.code]: [{ key: 'a', text: sentence(1) }] })).toEqual([]);
+    const [row] = await lidRates(fake, { [off.code]: [{ key: 'a', text: sentence(1) }] }, { all: true });
+    expect([row?.counted, row?.passages, row?.failed]).toEqual([false, 1, 0]);
   });
 
   it('reads the final catalog as literal text in en.json order', () => {
