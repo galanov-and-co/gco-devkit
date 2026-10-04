@@ -31,7 +31,7 @@ export function acceptedLabels(tag: string): readonly string[] {
 
 /**
  * A registry language's accepted labels, or its seed label alone where the registry carries none: `glotlidAccepted`
- * is new in `@galanov-and-co/i18n` 2.10, and this package's `^2.9.0` range also admits an older registry.
+ * is new in `@galanov-and-co/i18n` 2.10, and an older or hand-edited registry may carry none.
  */
 export const acceptedOf = (language: { readonly glotlid: string; readonly glotlidAccepted?: readonly string[] | undefined }): readonly string[] =>
   language.glotlidAccepted ?? [language.glotlid];
