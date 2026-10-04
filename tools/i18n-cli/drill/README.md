@@ -18,6 +18,13 @@ checks. The plan is the AI-first localization plan's `phase-12-drill.md`, in gco
 | `arms.ts` | step 4–5's arms: back-translation, arm 2 (an independent review of planted translations) and its control, and arm 2's qualification effect |
 | `metricx.ts` | arm 3's scorer, MetricX-24 Hybrid in QE mode, in a `uv` child process under the user cache directory; its probe skips a variant whose weights exceed physical memory |
 | `arm3.ts` | arm 3: scores the sentence-length units and plants, flags those above the real units' 90th percentile, and runs its qualification effect through the option-C retry `arms.ts` shares |
+| `arms-sample.ts` | the arms' sample: 36 Tier 2–3 languages drawn by stratum (tier and script group) under the seed, and its extension by 18 |
+| `bars.ts` | the quality checks' bars: error reports, plants, M and each arm's limbs (a)–(d), each limb with its figures, and the verdicts |
+| `evidence.ts` | the bars' input from the drill's quality reports, locks, the arms' records and arm 3's scores |
+| `step5.ts` | step 5's bar run: judges and writes the verdicts before any qualification-effect call, and names the arms the effect may run for |
+| `lid-rates.ts` | the language-ID failure rate per language in passages, from the final catalogs, the native baseline's unit; `--all` labels Tiers 0–1 for drift |
+| `report.ts` | step 8's report: signals with the row behind each, the proposal (the language-ID limb against the native baseline), drift, the threshold distribution and the both-row comparison |
+| `translit.ts` | step 6: `uz-Cyrl` and `sr-Latn` transliteration against the UDHR's parallel editions, per 1,000 words |
 
 ## Accepted labels and `lid`
 
@@ -46,3 +53,18 @@ tool's error reports count them: each ICU argument is one word, and a plural or 
 The pool's order matters: a product run takes `--plants-per-language` plants at a time in pool order, and the drill
 compares plants 1–10 with 11–20, so each half holds two or three of every kind. `test/drill/sample.test.ts` holds
 the sample and the pool to this shape.
+
+## Bars and verdicts
+
+The bars are the plan's (phase-12-drill.md Design "Quality checks"), written down before the drill's first run.
+`step5.ts bars` judges the error-report bar, the plants' bar, M (the plants the reviewer missed in the arms' sample)
+and each arm's limbs (a)–(c), writes them to its `--out` file, and only then may `step5.ts effect-arms` name an arm
+for its qualification effect: one that failed any limb gets no effect call. With M under 30 once its top language's
+share is dropped, the sample extends by 18; at all of L23 still under 30, both arms are left off. Step 13 judges
+every check again, with the arms' limb (d), and a difference from the bar run stops for an amendment.
+
+A language's language-ID failure rate is counted in passages (`lid-rates.ts`): one failed passage marks all its keys,
+so a key count inflates the rate and its Wilson n. A language whose native baseline (1 − its accepted labels' cover
+on native text) is under 5% is judged by the limb as written; one at or above it is proposed on language-ID only
+when its rate's Wilson 95% lower bound exceeds the baseline; one with no native text in its own variety is never
+proposed on language-ID alone.
