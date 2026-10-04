@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.0.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v2.4.2...i18n-cli-v3.0.0) (2026-10-04)
+
+
+### Features
+
+* **i18n-cli:** rename i18n-tool to i18n-cli ([#734](https://github.com/galanov-and-co/gco-devkit/issues/734)) ([05c7399](https://github.com/galanov-and-co/gco-devkit/commit/05c73997f6ac450d4f805af291b8f5194a1dbb57))
+
+
+### Bug Fixes
+
+* **create-gco-app:** republish with resolvable dependency specifiers ([#69](https://github.com/galanov-and-co/gco-devkit/issues/69)) ([becd898](https://github.com/galanov-and-co/gco-devkit/commit/becd898102e0e9bb2257ac4b28acd2a57213c9bd))
+
 ## [2.4.2](https://github.com/galanov-and-co/gco-devkit/compare/i18n-tool-v2.4.1...i18n-tool-v2.4.2) (2026-10-03)
 
 
