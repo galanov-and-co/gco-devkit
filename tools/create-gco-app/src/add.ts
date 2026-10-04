@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
+import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { findProjectRoot } from './manifest/find.js';
 import { readManifest } from './manifest/read.js';
 import {
@@ -12,6 +13,7 @@ import {
 import {
   FRONTEND_BASE_DEPENDENT_ETA,
   rescaffoldComponentEta,
+  removeUnchangedSoleFrontendFiles,
   rescaffoldComponentEtaFiles,
   scaffoldComponent,
 } from './scaffold/component.js';
@@ -311,6 +313,12 @@ export interface AddComponentResult {
    */
   removedBuildOutput: string[];
   /**
+   * Generated files deleted in SIBLING frontend components because only a sole
+   * frontend has them (`SOLE_FRONTEND_ONLY_ETA`) and they were unedited. An
+   * edited one is reported in `staleAfterRebase` instead.
+   */
+  removedFiles: string[];
+  /**
    * Files the same transition invalidated that the scaffolder deliberately did
    * NOT rewrite, because they are user-owned rather than generated. Empty
    * whenever `rebasedFiles` is. See `staleAfterRebase`.
@@ -369,6 +377,9 @@ export async function addComponent(
       `Component "${type}/${name}" already exists in the manifest (path: ${duplicate.path})`,
     );
   }
+
+  // Before anything is written: the Worker names this component deploys to must fit Cloudflare.
+  assertWorkerNamesFit(manifest.name, [{ type, name }]);
 
   // 4. Resolve component path
   const componentPath = resolveComponentPath(type, name);
@@ -458,7 +469,7 @@ export async function addComponent(
   // that were rendered as the sole one have to be re-rendered, and the build
   // output they emitted under the old base has to go. See
   // `rebaseSiblingFrontends`.
-  const { rebasedFiles, removedBuildOutput } = await rebaseSiblingFrontends(
+  const { rebasedFiles, removedBuildOutput, removedFiles } = await rebaseSiblingFrontends(
     projectRoot,
     component,
     manifest.spec.components,
@@ -510,6 +521,7 @@ export async function addComponent(
     workflowFiles,
     rebasedFiles,
     removedBuildOutput,
+    removedFiles,
     staleAfterRebase: staleAfterRebase(
       projectRoot,
       rebasedFiles,
@@ -549,9 +561,15 @@ export const FRONTEND_BASE_STALE_AFTER_REBASE: readonly string[] = [
  * Per-frontend generated files that become stale when a sole frontend moves
  * from `/` to `/<name>/`. Unlike the root-level list above, these paths are
  * relative to each existing frontend because every component owns its own
- * `wrangler.toml`.
+ * `wrangler.toml`. `public/_headers` is listed only while it survives the
+ * transition, that is when it was edited by hand: an unedited one is deleted
+ * (`removeUnchangedSoleFrontendFiles`), since with several frontends the build
+ * writes the staging rule and the old file would be served as a public asset.
  */
-export const FRONTEND_COMPONENT_BASE_STALE_AFTER_REBASE: readonly string[] = ['wrangler.toml'];
+export const FRONTEND_COMPONENT_BASE_STALE_AFTER_REBASE: readonly string[] = [
+  'wrangler.toml',
+  'public/_headers',
+];
 
 /**
  * The subset of `FRONTEND_BASE_STALE_AFTER_REBASE` this project actually has.
@@ -612,10 +630,15 @@ async function rebaseSiblingFrontends(
   added: Component,
   componentsBefore: readonly Component[],
   context: TemplateContext,
-): Promise<{ rebasedFiles: string[]; removedBuildOutput: string[] }> {
-  const nothingToDo = (): { rebasedFiles: string[]; removedBuildOutput: string[] } => ({
+): Promise<{ rebasedFiles: string[]; removedBuildOutput: string[]; removedFiles: string[] }> {
+  const nothingToDo = (): {
+    rebasedFiles: string[];
+    removedBuildOutput: string[];
+    removedFiles: string[];
+  } => ({
     rebasedFiles: [],
     removedBuildOutput: [],
+    removedFiles: [],
   });
   if (added.type !== 'frontend') return nothingToDo();
 
@@ -624,23 +647,28 @@ async function rebaseSiblingFrontends(
 
   const rebasedFiles: string[] = [];
   const removedBuildOutput: string[] = [];
+  const removedFiles: string[] = [];
   for (const sibling of priorFrontends) {
+    const siblingContext = {
+      ...context,
+      componentName: sibling.name,
+      componentPath: sibling.path,
+      componentDatabases: [],
+    };
     rebasedFiles.push(
       ...(await rescaffoldComponentEtaFiles(
         projectRoot,
         sibling,
-        {
-          ...context,
-          componentName: sibling.name,
-          componentPath: sibling.path,
-          componentDatabases: [],
-        },
+        siblingContext,
         FRONTEND_BASE_DEPENDENT_ETA,
       )),
     );
     removedBuildOutput.push(...(await discardStaleBuildOutput(projectRoot, sibling)));
+    removedFiles.push(
+      ...(await removeUnchangedSoleFrontendFiles(projectRoot, sibling, siblingContext)),
+    );
   }
-  return { rebasedFiles, removedBuildOutput };
+  return { rebasedFiles, removedBuildOutput, removedFiles };
 }
 
 /**

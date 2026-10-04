@@ -289,13 +289,27 @@ describe('the callers pass the deploy inputs', () => {
     );
   });
 
-  it('several frontends pass no staging verify (it checks the origin root)', async () => {
+  it('a sole frontend verifies production at PROD_SITE_URL, so passes no verify-url', async () => {
+    const production = await workflow(soloDir, 'frontend-main-deploy-production.yml');
+    expect(production.jobs['deploy']?.with).not.toHaveProperty('verify-url');
+  });
+
+  it('several frontends each verify their own path: none serves the host root', async () => {
     for (const frontend of ['main', 'admin']) {
       const staging = await workflow(duoDir, `frontend-${frontend}-deploy-staging.yml`);
-      expect(staging.jobs['deploy']?.with).not.toHaveProperty('verify-url');
+      expect(staging.jobs['deploy']?.with['verify-url']).toBe(
+        `https://staging.callers-duo.dev/${frontend}/`,
+      );
+      const production = await workflow(duoDir, `frontend-${frontend}-deploy-production.yml`);
+      expect(production.jobs['deploy']?.with['verify-url']).toBe(
+        `https://callers-duo.dev/${frontend}/`,
+      );
     }
     const release = await workflow(duoDir, 'release.yml');
-    expect(release.jobs['deploy-staging']?.with).not.toHaveProperty('verify-url');
+    expect(release.jobs['deploy-staging']?.with['verify-url']).toBe(
+      "${{ matrix.path == 'frontend/main' && 'https://staging.callers-duo.dev/main/' || " +
+        "matrix.path == 'frontend/admin' && 'https://staging.callers-duo.dev/admin/' || '' }}",
+    );
   });
 });
 
@@ -311,17 +325,88 @@ describe('the frontend deploys by script and keeps staging out of the index', ()
       scripts: Record<string, string>;
     };
     for (const env of ['staging', 'production']) {
+      // CLOUDFLARE_ENV makes an SSR build write the environment's name and routes into the
+      // config it redirects wrangler to, where `--env` is ignored; a static build ignores it.
       expect(pkg.scripts[`deploy:${env}`]).toBe(
-        `pnpm build:${env} && wrangler deploy --env ${env}`,
+        `CLOUDFLARE_ENV=${env} pnpm build:${env} && wrangler deploy --env ${env}`,
       );
       expect(pkg.scripts[`build:${env}`]).toBeDefined();
     }
   });
 
-  it('`_headers` marks every staging asset noindex', async () => {
+  it('a sole frontend marks every staging asset noindex in `public/_headers`', async () => {
     expect(await readFile(path.join(frontendDir, 'public', '_headers'), 'utf-8')).toBe(
       'https://staging.scripts-solo.dev/*\n  X-Robots-Tag: noindex\n',
     );
+    const config = await readFile(path.join(frontendDir, 'astro.config.ts'), 'utf-8');
+    expect(config).not.toContain('stagingNoindexHeaders');
+  });
+
+  it('several frontends have no `public/_headers`: each build writes its rule at the assets root', async () => {
+    // Under `dist/<name>/` Cloudflare ignores `_headers` and serves it as a public asset.
+    const duoDir = await scaffold('scripts-duo', ['main', 'admin']);
+    for (const frontend of ['main', 'admin']) {
+      const dir = path.join(duoDir, 'frontend', frontend);
+      await expect(readFile(path.join(dir, 'public', '_headers'), 'utf-8')).rejects.toThrow(
+        /ENOENT/,
+      );
+      const config = await readFile(path.join(dir, 'astro.config.ts'), 'utf-8');
+      expect(config).toContain(
+        "import { stagingNoindexHeaders } from './src/config/staging-headers.ts';",
+      );
+      expect(config).toContain('stagingNoindexHeaders(pkg.config.STAGING_SITE_URL),');
+      await expect(
+        readFile(path.join(dir, 'src', 'config', 'staging-headers.ts'), 'utf-8'),
+      ).resolves.toContain('export function stagingNoindexHeaders');
+    }
+  });
+});
+
+describe('m3 — Worker names carry the project and fit Cloudflare', () => {
+  async function workerConfig(projectName: string): Promise<Record<string, unknown>> {
+    const dir = path.join(suiteRoot, projectName);
+    await createProject({
+      projectName,
+      org: 'galanov-and-co',
+      domain: `${projectName}.dev`,
+      targetDir: dir,
+      components: { worker: ['api'] },
+      databases: {},
+      install: false,
+      git: false,
+      seedWiki: false,
+    });
+    return parseToml(await readFile(path.join(dir, 'edge', 'workers', 'api', 'wrangler.toml'), 'utf-8'));
+  }
+
+  it('two projects with the same Worker deploy to distinct, project-qualified Workers', async () => {
+    const alpha = workerNames(await workerConfig('alpha-edge'));
+    const beta = workerNames(await workerConfig('beta-edge'));
+    expect(alpha).toEqual(['alpha-edge-api', 'alpha-edge-api-staging', 'alpha-edge-api-production']);
+    expect(alpha.filter((name) => beta.includes(name))).toEqual([]);
+  });
+
+  it('refuses a frontend whose production Worker name would pass 63 characters, writing nothing', async () => {
+    // `<project>-main-production` is the project plus 16 characters.
+    const projectName = 'p'.repeat(48);
+    const targetDir = path.join(suiteRoot, 'too-long');
+    await expect(
+      createProject({
+        projectName,
+        org: 'galanov-and-co',
+        domain: 'too-long.dev',
+        targetDir,
+        components: { frontend: ['main'] },
+        databases: {},
+        install: false,
+        git: false,
+        seedWiki: false,
+      }),
+    ).rejects.toThrow(
+      `frontend/main would deploy as the Cloudflare Worker "${projectName}-main-production", 64 characters; ` +
+        'Cloudflare allows 63. Shorten the project or component name by 1.',
+    );
+    await expect(readFile(path.join(targetDir, 'package.json'), 'utf-8')).rejects.toThrow(/ENOENT/);
   });
 });
 
@@ -346,16 +431,9 @@ describe('gco-doctor `deploy` passes what the scaffold renders', () => {
     });
 
     for (const template of TEMPLATES) {
-      // A sole frontend serves the site root. Several each serve a path prefix, so the production
-      // verify's `GET /` reaches none of them: the rule warns once per frontend, and nothing errs.
-      const expected =
-        frontends.length === 1
-          ? []
-          : frontends.map((f) => [
-              `frontend/${f}`,
-              'warn',
-              `The production verify fetches https://${projectName}.dev/, which no [env.production] route serves (${projectName}.dev/${f}, ${projectName}.dev/${f}/*)`,
-            ]);
+      // A sole frontend serves the site root, which the production verify fetches. Several each
+      // serve a path prefix, and their production callers pass `verify-url` with it.
+      const expected: string[][] = [];
       it(`each frontend's switched config has no error (${frontends.join(', ')}; ${template})`, async () => {
         for (const frontend of frontends) {
           const frontendDir = path.join(projectDir, 'frontend', frontend);

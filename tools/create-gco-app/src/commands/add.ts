@@ -127,6 +127,16 @@ export function registerAdd(program: Command): void {
               }
             }
 
+            if (result.removedFiles.length > 0) {
+              console.warn(
+                `\nAlso deleted, unedited: with several frontends the build ` +
+                  `writes the staging noindex rule instead:`,
+              );
+              for (const file of result.removedFiles) {
+                console.warn(`  ${file}`);
+              }
+            }
+
             if (result.staleAfterRebase.length > 0) {
               console.warn(
                 `\nUpdate by hand — these are yours to own, so they were left ` +

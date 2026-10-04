@@ -278,8 +278,13 @@ export function buildUpdatedScripts(mode: Mode, current: PackageJsonScripts): Pa
 
   const deployScripts = {
     // The same as `package.json.eta`, so a switch leaves a fresh scaffold's scripts as they are.
-    'deploy:staging': 'pnpm build:staging && wrangler deploy --env staging',
-    'deploy:production': 'pnpm build:production && wrangler deploy --env production',
+    // CLOUDFLARE_ENV reaches the build because in SSR mode the Cloudflare adapter flattens the
+    // config into `dist/<...>/server/wrangler.json` and `.wrangler/deploy/config.json` points
+    // `wrangler deploy` at it: built without it, `--env` is ignored and the top-level Worker,
+    // with no routes, is deployed. Static mode reads `wrangler.toml` and is unaffected.
+    'deploy:staging': 'CLOUDFLARE_ENV=staging pnpm build:staging && wrangler deploy --env staging',
+    'deploy:production':
+      'CLOUDFLARE_ENV=production pnpm build:production && wrangler deploy --env production',
   };
 
   if (mode === 'static') {

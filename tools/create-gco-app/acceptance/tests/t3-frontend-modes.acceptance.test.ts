@@ -21,6 +21,20 @@
  *  |        |                                | prerendered HTML document       |
  *  | ssr    | the built Worker, `wrangler    | 200, `lang`, `<h1>`             |
  *  |        | dev`                           |                                 |
+ *  | ssr    | `pnpm run deploy:staging       | exit 0; the config wrangler     |
+ *  |        | --dry-run`                     | deploys is `[env.staging]`'s    |
+ *  |        |                                | name and routes; the assets     |
+ *  |        |                                | root `_headers` holds the       |
+ *  |        |                                | staging noindex rule            |
+ *
+ * The static rows also hold the staging noindex rule at the assets root,
+ * `dist/_headers`: `fullMultiStack` has several frontends, so the build writes
+ * it there (`src/config/staging-headers.ts`) and `public/_headers` is absent.
+ *
+ * The SSR build redirects `wrangler deploy` to `dist/<name>/server/wrangler.json`,
+ * where `--env` is ignored: only a build run with `CLOUDFLARE_ENV` writes the
+ * environment's name and routes there. Built without it, `deploy:staging`
+ * uploaded the top-level Worker with no routes.
  *
  * Both starts are held to everything. The first `astro dev` after `mode:ssr`
  * is the one a mid-request dependency discovery shows on: before the SSR
@@ -39,6 +53,7 @@
 import { existsSync } from 'node:fs';
 import { readdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
+import { parse as parseToml } from 'smol-toml';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   commandFailureMessage,
@@ -117,6 +132,14 @@ async function devTwice(cwd: string, mode: string, locales: readonly string[]): 
   }
 }
 
+/** The staging noindex rule the build writes for this frontend, from its `STAGING_SITE_URL`. */
+async function stagingRule(cwd: string): Promise<string> {
+  const pkg = JSON.parse(await readFile(path.join(cwd, 'package.json'), 'utf-8')) as {
+    config: { STAGING_SITE_URL: string };
+  };
+  return `${new URL(pkg.config.STAGING_SITE_URL).origin}/${FRONTEND}/*\n  X-Robots-Tag: noindex\n`;
+}
+
 async function build(cwd: string, mode: string): Promise<void> {
   await rm(path.join(cwd, 'dist'), { recursive: true, force: true });
   await runOrThrow(cwd, ['run', 'build'], `${mode} astro build`);
@@ -143,6 +166,8 @@ describe('T3 — each frontend mode serves every locale route [gco-devkit#552]',
           const locales = await declaredLocales(cwd);
           await devTwice(cwd, 'static', locales);
           await build(cwd, 'static');
+          expect(existsSync(path.join(cwd, 'public/_headers')), 'a frontend of several has public/_headers').toBe(false);
+          expect(await readFile(path.join(cwd, 'dist/_headers'), 'utf-8')).toBe(await stagingRule(cwd));
           const preview = await serveAndFetch({
             cwd,
             args: (port) => ['astro', 'preview', '--ignore-lock', '--host', '127.0.0.1', '--port', String(port)],
@@ -183,6 +208,26 @@ describe('T3 — each frontend mode serves every locale route [gco-devkit#552]',
             paths: routesFor(locales),
           });
           expectEveryRoute('ssr wrangler dev (built Worker)', worker, locales);
+
+          // `deploy:staging` builds with CLOUDFLARE_ENV, so the config wrangler is redirected to
+          // carries [env.staging]; `--dry-run` stops before any upload and needs no account.
+          await runOrThrow(cwd, ['run', 'deploy:staging', '--dry-run'], 'ssr deploy:staging --dry-run');
+          const declared = (parseToml(await readFile(path.join(cwd, 'wrangler.toml'), 'utf-8')) as {
+            env: { staging: { name: string; routes: unknown[] } };
+          }).env.staging;
+          const deployed = JSON.parse(await readFile(path.join(dist, 'server/wrangler.json'), 'utf-8')) as {
+            name: string;
+            routes: unknown;
+            targetEnvironment: unknown;
+          };
+          expect(declared.name).toMatch(/-main-staging$/);
+          expect(
+            { name: deployed.name, routes: deployed.routes, targetEnvironment: deployed.targetEnvironment },
+            'the config deploy:staging uploads',
+          ).toEqual({ name: declared.name, routes: declared.routes, targetEnvironment: 'staging' });
+          const headers = await readFile(path.join(dist, 'client/_headers'), 'utf-8');
+          expect(headers, 'the assets root _headers').toContain(await stagingRule(cwd));
+          expect(headers, "the adapter's own rules are kept").toContain('Cache-Control');
         },
         { label: 'frontend-modes-ssr', excludeNodeModules: false },
       );
