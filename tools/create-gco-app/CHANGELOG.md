@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.7.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.6.0...create-gco-app-v4.7.0) (2026-10-04)
+
+
+### Features
+
+* scaffold deploy defaults and add the gco-doctor deploy rule ([#738](https://github.com/galanov-and-co/gco-devkit/issues/738)) ([570a7f9](https://github.com/galanov-and-co/gco-devkit/commit/570a7f960e9e901ef610a4455a4c9f628bc786bf))
+
 ## [4.6.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.5.1...create-gco-app-v4.6.0) (2026-10-04)
 
 
