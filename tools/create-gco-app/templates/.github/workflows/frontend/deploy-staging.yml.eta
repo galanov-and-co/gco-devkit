@@ -24,4 +24,10 @@ jobs:
     with:
       version: ${{ inputs.version }}
       frontend-path: <%= it.componentPath %>
+<% if (it.components.filter((c) => c.type === 'frontend').length === 1) { -%>
+      verify-url: https://staging.<%= it.domain %>
+<% } else { -%>
+      # Several frontends share the host and none serves its `/`, so the verify checks this one's path.
+      verify-url: https://staging.<%= it.domain %>/<%= it.componentName %>/
+<% } -%>
     secrets: inherit

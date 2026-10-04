@@ -9,7 +9,7 @@ description: >-
 
 inputs:
   site-url:
-    description: 'Origin to verify, e.g. https://nightale.co'
+    description: 'Origin to verify, e.g. https://nightale.co, or an origin and a path when several frontends share the host, e.g. https://example.com/admin/'
     required: true
   environment:
     description: 'Deployed environment. `production` forbids noindex; any other value requires it'
@@ -26,7 +26,7 @@ inputs:
     description: 'Service directory: its wrangler config, and scripts/verify-deploy.sh if present'
     required: true
   version-probe-path:
-    description: 'Path the version probe requests; it must invoke the Worker and change nothing'
+    description: 'Path the version probe requests, under the site-url path (/ with https://example.com/admin/ requests https://example.com/admin/); it must invoke the Worker and change nothing'
     required: false
     default: '/'
   cloudflare-api-token:

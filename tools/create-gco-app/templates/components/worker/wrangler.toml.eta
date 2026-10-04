@@ -1,4 +1,11 @@
-name = "<%= it.componentName %>"
+<%
+/*
+ * Worker names are `<project>-<component>`, `-staging` and `-production`, so two projects in
+ * one Cloudflare account never claim the same Worker. `it.workerPrefix` is computed in
+ * `src/engine/template.ts` from `src/engine/worker-names.ts`, which also checks the length.
+ */
+-%>
+name = "<%= it.workerPrefix %>-<%= it.componentName %>"
 main = "src/index.ts"
 upload_source_maps = true
 compatibility_date = "2026-01-30"
@@ -24,7 +31,7 @@ head_sampling_rate = 1
 # --- Environments ---
 
 [env.staging]
-name = "<%= it.componentName %>-staging"
+name = "<%= it.workerPrefix %>-<%= it.componentName %>-staging"
 main = "dist/index.js"
 no_bundle = true
 workers_dev = false
@@ -52,7 +59,7 @@ database_id = "placeholder-replace-with-staging-id"
 
 <% } -%>
 [env.production]
-name = "<%= it.componentName %>-production"
+name = "<%= it.workerPrefix %>-<%= it.componentName %>-production"
 main = "dist/index.js"
 no_bundle = true
 workers_dev = false

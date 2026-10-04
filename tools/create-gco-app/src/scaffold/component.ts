@@ -6,6 +6,8 @@ import {
   symlink,
   lstat,
   readlink,
+  readFile,
+  rm,
 } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -185,6 +187,10 @@ export async function scaffoldComponent(
 
     await mkdir(path.dirname(destPath), { recursive: true });
 
+    if (component.type === 'frontend' && isSoleFrontendOnly(relPath, context)) {
+      continue;
+    }
+
     // Skip .gitkeep — component root dirs are populated with real files, so
     // an empty `.gitkeep` next to `src/`, `cmd/`, etc. is just noise.
     // Database scaffolder keeps `.gitkeep` because `migrations/` is empty.
@@ -224,6 +230,87 @@ export async function scaffoldComponent(
   }
 
   return { componentFiles };
+}
+
+/**
+ * Frontend templates written only while the project has one frontend.
+ *
+ * `public/_headers` holds the staging `noindex` rule, and Cloudflare reads `_headers` only at the
+ * assets root. A sole frontend's `public/` lands there; with several, each build emits under
+ * `dist/<name>/`, where the file would be ignored and served as a public asset, so the build
+ * writes the rule instead (`src/config/staging-headers.ts`, wired in `astro.config.ts.eta`).
+ * On the 1 → 2 transition the existing frontend's copy is removed or reported:
+ * `removeUnchangedSoleFrontendFiles`, called from `rebaseSiblingFrontends` in `src/add.ts`.
+ *
+ * Paths are relative to `templates/components/frontend/`.
+ */
+export const SOLE_FRONTEND_ONLY_ETA: readonly string[] = ['public/_headers.eta'];
+
+/**
+ * Deletes a frontend's `SOLE_FRONTEND_ONLY_ETA` files that are still exactly as the scaffold
+ * rendered them, and returns their project-relative paths. One edited by hand is left in place
+ * for the caller to report.
+ */
+export async function removeUnchangedSoleFrontendFiles(
+  projectRoot: string,
+  component: Component,
+  context: TemplateContext,
+): Promise<string[]> {
+  const templateDir = path.join(TEMPLATES_DIR, 'components', component.type);
+  const removed: string[] = [];
+  for (const relPath of SOLE_FRONTEND_ONLY_ETA) {
+    const destRelPath = path.join(component.path, templateDestPath(relPath));
+    const destPath = path.join(projectRoot, destRelPath);
+    if (!existsSync(destPath)) continue;
+    const scaffolded = await renderTemplate(path.join(templateDir, relPath), context);
+    if ((await readFile(destPath, 'utf-8')) !== scaffolded) continue;
+    await rm(destPath);
+    removed.push(destRelPath);
+  }
+  return removed;
+}
+
+/**
+ * Files a frontend's `astro.config.ts` imports only once the project has several frontends.
+ *
+ * A frontend scaffolded before one of them existed lacks it, and the 1 → 2 rebase re-renders
+ * its `astro.config.ts` with the import, so `rebaseSiblingFrontends` in `src/add.ts` writes any
+ * that are absent (`writeMissingComponentFiles`). Paths are relative to
+ * `templates/components/frontend/`; none is an Eta template.
+ */
+export const FRONTEND_MULTI_SUPPORT_FILES: readonly string[] = [
+  'src/config/staging-headers.ts',
+  'src/config/staging-headers.unit.test.ts',
+];
+
+/**
+ * Copies each of `relPaths` from the component's templates into the component when it is
+ * absent, and returns the project-relative paths written. A file already present, edited or
+ * not, is left alone.
+ */
+export async function writeMissingComponentFiles(
+  projectRoot: string,
+  component: Component,
+  relPaths: readonly string[],
+): Promise<string[]> {
+  const templateDir = path.join(TEMPLATES_DIR, 'components', component.type);
+  const written: string[] = [];
+  for (const relPath of relPaths) {
+    const destRelPath = path.join(component.path, relPath);
+    const destPath = path.join(projectRoot, destRelPath);
+    if (existsSync(destPath)) continue;
+    await mkdir(path.dirname(destPath), { recursive: true });
+    await copyFile(path.join(templateDir, relPath), destPath);
+    written.push(destRelPath);
+  }
+  return written;
+}
+
+function isSoleFrontendOnly(relPath: string, context: TemplateContext): boolean {
+  return (
+    SOLE_FRONTEND_ONLY_ETA.includes(relPath) &&
+    context.components.filter((c) => c.type === 'frontend').length > 1
+  );
 }
 
 /**
@@ -377,6 +464,7 @@ export async function rescaffoldComponentEta(
     // locale nobody declared, which `gco-doctor --rule i18n` then reports as
     // drift. Catalogs are translated content and no binding change owns them.
     if (isLocaleFanout(relPath)) continue;
+    if (component.type === 'frontend' && isSoleFrontendOnly(relPath, context)) continue;
 
     const srcPath = path.join(templateDir, relPath);
     const destRelPath = applyDefaultLocaleToken(

@@ -493,7 +493,10 @@ describe("T3 — shared two-locale frontend build artifacts [Phase 8 / T3]", () 
         expect(wrangler).toContain(
           `run_worker_first = ["/${frontend}", "/${frontend}/"]`,
         );
-        expect(wrangler).not.toContain("/*");
+        // The env `routes` carry `/*` by design; the Worker-first list must not.
+        expect(
+          wrangler.split("\n").find((line) => line.startsWith("run_worker_first")),
+        ).not.toContain("*");
         expect(wrangler).not.toContain("{{");
         await build(scaffold.projectDir, frontend);
       }

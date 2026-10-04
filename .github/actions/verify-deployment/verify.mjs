@@ -3,6 +3,10 @@
  * Verifies a deployed site (reusable production deploy plan, D6 and D7). Every check runs,
  * a table is printed, and the run fails at the end if any check failed.
  *
+ * The site URL is an origin, or an origin and a path when several frontends share a host and
+ * none serves its `/` (https://example.com/admin/). Every request below is made under that path,
+ * except the www redirect, which is a zone rule and is checked at the host.
+ *
  * 1. Status: GET <site-url>/ follows redirects to a 200, retried for 60 s.
  * 2. Indexing: on production no `noindex` in X-Robots-Tag or <meta name="robots">;
  *    on any other environment `noindex` is required.
@@ -10,7 +14,7 @@
  *    Location https://<host>/verify-path?q=1.
  * 4. Version probe (when a version id is given and the Worker has a `main`): `wrangler tail
  *    --format json --version-id <id>` runs while a request marked `x-deploy-check: <marker>`
- *    goes to the probe path every 5 s; a tail event carrying the marker passes, 60 s without
+ *    goes to <site-url><probe path> every 5 s (the probe path is under the site URL's path); a tail event carrying the marker passes, 60 s without
  *    one fails. The JSON tail prints nothing when it connects, so probing starts with the
  *    tail and the resend covers the connection race. The tail runs in its own process group
  *    and the whole group is killed afterwards: `npx` leaves wrangler as a grandchild, which
@@ -29,6 +33,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 export const HOOK = 'scripts/verify-deploy.sh';
+
+/** An origin, optionally followed by a path; no query or fragment. */
+export const SITE_URL = /^https?:\/\/[^/?#]+(\/[^?#]*)?$/;
 export const MARKER_HEADER = 'x-deploy-check';
 
 /** Every request this script makes is bounded: a hung connection fails its check instead of the job. */
@@ -274,7 +281,7 @@ async function main() {
   const env = process.env;
   const siteUrl = env.SITE_URL ?? '';
   const environment = env.ENVIRONMENT ?? '';
-  if (!/^https?:\/\/[^/?#]+\/?$/.test(siteUrl)) throw new Error(`SITE_URL "${siteUrl}" is not an origin URL.`);
+  if (!SITE_URL.test(siteUrl)) throw new Error(`SITE_URL "${siteUrl}" is not an origin, or an origin and a path.`);
   if (environment === '') throw new Error('ENVIRONMENT is not set.');
   const servicePath = path.resolve(env.SERVICE_PATH || '.');
   const versionId = env.VERSION_ID ?? '';

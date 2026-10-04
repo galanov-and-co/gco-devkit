@@ -19,6 +19,8 @@
     "build": "dotenv -- astro build",
     "build:staging": "dotenv -- astro build --mode staging",
     "build:production": "dotenv -- astro build --mode production",
+    "deploy:staging": "CLOUDFLARE_ENV=staging pnpm build:staging && wrangler deploy --env staging",
+    "deploy:production": "CLOUDFLARE_ENV=production pnpm build:production && wrangler deploy --env production",
     "preview": "astro preview",
     "format:write": "prettier --write .",
     "format:check": "prettier --check .",

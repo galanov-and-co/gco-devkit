@@ -14,7 +14,8 @@ on:
         default: 'frontend'
       verify-url:
         description: >-
-          Origin to verify after the deploy (status, noindex, the version answering, the project hook). Empty
+          Origin to verify after the deploy (status, noindex, the version answering, the project hook), or an
+          origin and a path when several frontends share the host (https://staging.example.com/admin/). Empty
           (default) skips the verify.
         required: false
         type: string
@@ -210,6 +211,9 @@ jobs:
           environment: staging
           version-id: ${{ steps.deploy.outputs.version-id }}
           service-path: ${{ inputs.frontend-path }}
+          # The probe requests `/` under the site URL's path: the root a sole frontend serves, or
+          # https://example.com/admin/ for a frontend that serves a path (several on one host).
+          version-probe-path: /
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Publish summary

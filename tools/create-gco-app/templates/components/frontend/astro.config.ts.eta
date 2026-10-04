@@ -59,6 +59,9 @@ import { mergeConfig } from 'vite';
 import pkg from './package.json';
 import { resolveDevProxy } from './src/config/dev-proxy';
 import { modeConfig } from './src/config/frontend-mode.ts';
+<% if (!isSoleFrontend) { -%>
+import { stagingNoindexHeaders } from './src/config/staging-headers.ts';
+<% } -%>
 import { assertOGFontCoverage } from './src/i18n/font-coverage.ts';
 import { DEFAULT_LOCALE, LOCALES } from './src/i18n/locales.ts';
 import { localeUrlPatterns } from './src/i18n/url-patterns.ts';
@@ -161,6 +164,10 @@ export default defineConfig({
 <% } -%>
   ...modeConfig.astro,
   integrations: [
+<% if (!isSoleFrontend) { -%>
+    // A sole frontend's `public/_headers` reaches the assets root; this one's would not.
+    stagingNoindexHeaders(pkg.config.STAGING_SITE_URL),
+<% } -%>
     svelte(),
     react(),
     sitemap({

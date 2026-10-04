@@ -406,6 +406,83 @@ describe('addComponent — a second frontend rebases the first', () => {
     expect(result.removedBuildOutput).toEqual(['frontend/main/dist']);
   });
 
+  it('deletes the unedited staging `_headers` of the rebased frontend: the build writes the rule', async () => {
+    // Cloudflare reads `_headers` only at the assets root. Under `dist/main/` the old file would
+    // be ignored and served as a public asset, so each frontend's build writes the rule instead.
+    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    const headersPath = path.join(tmpDir, 'frontend', 'main', 'public', '_headers');
+    expect(await readText(headersPath)).toContain('X-Robots-Tag: noindex');
+
+    const result = await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+
+    expect(result.removedFiles).toEqual(['frontend/main/public/_headers']);
+    expect(await fileExists(headersPath)).toBe(false);
+    expect(await fileExists(path.join(tmpDir, 'frontend', 'admin', 'public', '_headers'))).toBe(
+      false,
+    );
+    expect(result.staleAfterRebase).toEqual([]);
+    for (const name of ['main', 'admin']) {
+      expect(
+        await readText(path.join(tmpDir, 'frontend', name, 'astro.config.ts')),
+      ).toContain('stagingNoindexHeaders(pkg.config.STAGING_SITE_URL)');
+      // The callers are re-rendered for every frontend, so the moved one verifies its new path too.
+      expect(
+        await readText(
+          path.join(tmpDir, '.github', 'workflows', `frontend-${name}-deploy-production.yml`),
+        ),
+      ).toContain(`verify-url: https://test.example.com/${name}/`);
+    }
+  });
+
+  it('writes the files the re-rendered astro.config imports into a frontend scaffolded before them', async () => {
+    // A project made before `staging-headers.ts` existed: the rebase re-renders `astro.config.ts`
+    // with its import, so without the file the frontend would not build.
+    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    const configDir = path.join(tmpDir, 'frontend', 'main', 'src', 'config');
+    const helper = path.join(configDir, 'staging-headers.ts');
+    const helperTest = path.join(configDir, 'staging-headers.unit.test.ts');
+    await rm(helper);
+    await rm(helperTest);
+
+    const result = await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+
+    expect(
+      await readText(path.join(tmpDir, 'frontend', 'main', 'astro.config.ts')),
+    ).toContain("import { stagingNoindexHeaders } from './src/config/staging-headers.ts';");
+    expect(await readText(helper)).toContain('export function stagingNoindexHeaders');
+    expect(await fileExists(helperTest)).toBe(true);
+    expect(result.rebasedFiles).toEqual(
+      expect.arrayContaining([
+        'frontend/main/src/config/staging-headers.ts',
+        'frontend/main/src/config/staging-headers.unit.test.ts',
+      ]),
+    );
+  });
+
+  it('leaves an existing staging-headers.ts alone on the rebase', async () => {
+    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    const helper = path.join(tmpDir, 'frontend', 'main', 'src', 'config', 'staging-headers.ts');
+    const edited = `${await readText(helper)}// edited\n`;
+    await writeFile(helper, edited, 'utf-8');
+
+    const result = await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+
+    expect(await readText(helper)).toBe(edited);
+    expect(result.rebasedFiles).not.toContain('frontend/main/src/config/staging-headers.ts');
+  });
+
+  it('reports an edited staging `_headers` as stale instead of deleting it', async () => {
+    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    const headersPath = path.join(tmpDir, 'frontend', 'main', 'public', '_headers');
+    await writeFile(headersPath, '/*\n  X-Frame-Options: DENY\n', 'utf-8');
+
+    const result = await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+
+    expect(result.removedFiles).toEqual([]);
+    expect(result.staleAfterRebase).toContain('frontend/main/public/_headers');
+    expect(await readText(headersPath)).toBe('/*\n  X-Frame-Options: DENY\n');
+  });
+
   it('reports no removed build output when the frontend was never built', async () => {
     await addComponent('frontend', 'main', { projectRoot: tmpDir });
 
@@ -1435,6 +1512,16 @@ describe('error handling', () => {
     } finally {
       await rm(emptyDir, { recursive: true, force: true });
     }
+  });
+
+  it('refuses a Worker whose deployed name would pass 63 characters, before writing anything', async () => {
+    // `test-project-<name>-production` is the name plus 24 characters.
+    const name = 'w'.repeat(40);
+    await expect(addComponent('worker', name, { projectRoot: tmpDir })).rejects.toThrow(
+      `worker/${name} would deploy as the Cloudflare Worker "test-project-${name}-production", 64 characters`,
+    );
+    expect(await fileExists(path.join(tmpDir, 'edge', 'workers', name))).toBe(false);
+    await expect(addComponent('worker', 'w'.repeat(39), { projectRoot: tmpDir })).resolves.toBeDefined();
   });
 });
 
