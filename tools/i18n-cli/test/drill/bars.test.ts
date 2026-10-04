@@ -19,114 +19,9 @@ import {
   spearmanBrown,
   wilson,
 } from '../../drill/bars.js';
-import type { ArmItemResult, BarInput, Costs, EffectResult, LanguageData, PlantResult, UnitScore, Verdict } from '../../drill/bars.js';
-
-// --- builders
-
-/** Ten units of ten words; odd-numbered units carry `odd` points, even-numbered `even`. Score: 5 × (odd + even). */
-const units = (odd: number, even: number): UnitScore[] => Array.from({ length: 10 }, (_, k) => ({ index: k + 1, words: 10, points: k % 2 === 0 ? odd : even }));
-
-/** Twenty plants: the first `first` of 1–10 and the first `second` of 11–20 caught; the last `unjudged` not judged. */
-const plantSet = (first: number, second: number, o: { unjudged?: number; byCorrection?: boolean } = {}): PlantResult[] =>
-  Array.from({ length: 20 }, (_, k) => {
-    const position = k + 1;
-    const caught = position <= 10 ? position <= first : position - 10 <= second;
-    return { position, id: `p${position}`, judged: position <= 20 - (o.unjudged ?? 0), caught, caughtByCorrection: caught && (o.byCorrection ?? true) };
-  });
-
-const tagOf = (i: number): string => `l${String(i).padStart(2, '0')}`;
-/** 4 Tier 1 languages, then 25 Tier 2 and 25 Tier 3: L1 is 54 languages, L23 50. */
-const tierOf = (i: number): number => (i < 4 ? 1 : i < 29 ? 2 : 3);
-const N = 54;
-const L23 = 50;
-/** L23's j-th language. */
-const l23Tag = (j: number): string => tagOf(j + 4);
-
-const COSTS: Costs = {
-  errorReports: { spanTokens: 10, firstReviewTokens: 100 },
-  plants: { plantTokens: 10, translateTokens: 100 },
-  arm2: { addedPerKey: 45, translateReviewPerKey: 100 },
-  arm3: { ranAsRequired: true, templateWallMinutes: 10 },
-};
-
-const OUTLIERS = new Set([5, 20, 40]);
-
-/** Error reports' base: scores 10 × (i mod 10), three outliers at 300, halves equal, disputes and language-ID scrambled. */
-function language(i: number, over: Partial<LanguageData> = {}): LanguageData {
-  const p = OUTLIERS.has(i) ? 30 : i % 10;
-  return {
-    tag: tagOf(i),
-    tier: tierOf(i),
-    units: units(p, p),
-    disputeRate: ((i * 7) % 11) / 100,
-    lidRate: tierOf(i) >= 2 ? ((i * 5) % 13) / 100 : null,
-    passesSignals: true,
-    plants: plantSet(10, 10),
-    ...over,
-  };
-}
-
-const input = (languages: LanguageData[], over: Partial<BarInput> = {}): BarInput => ({ languages, arms: { sample: [], items: {} }, costs: COSTS, ...over });
-const errorBase = (): LanguageData[] => Array.from({ length: N }, (_, i) => language(i));
-const limb = (v: Verdict, name: string) => v.limbs.find((l) => l.limb.startsWith(name)) as Verdict['limbs'][number];
-
-/** Plants' base: L23 language j catches 6 + (j mod 5) in each half; j = 1, 15, 30 catch none. */
-const LOW = new Set([1, 15, 30]);
-const plantBase = (pick: (j: number) => PlantResult[] = (j) => (LOW.has(j) ? plantSet(0, 0) : plantSet(6 + (j % 5), 6 + (j % 5)))): LanguageData[] =>
-  Array.from({ length: N }, (_, i) => language(i, { plants: i < 4 ? [] : pick(i - 4) }));
-
-// --- arms
-
-interface Flags {
-  arm2: boolean;
-  control: boolean;
-  arm3: boolean;
-}
-const NONE: Flags = { arm2: false, control: false, arm3: false };
-
-interface ArmSpec {
-  /** Missed plants of L23 language j (the last `missed` positions); unsampled languages miss none unless given. */
-  missed: (j: number) => number;
-  /** Flags on L23 language j's k-th missed plant; `g` counts M's plants in sample order. */
-  outcome: (j: number, k: number, g: number) => Partial<Flags>;
-  /** Flags on L23 language j's decoy d of 10. */
-  decoy?: (j: number, d: number) => Partial<Flags>;
-  sample?: number;
-  costs?: Partial<Costs>;
-  effect?: BarInput['effect'];
-  /** L23's size; L1 adds 4 Tier 1 languages. */
-  l23?: number;
-}
-
-function arms(spec: ArmSpec): BarInput {
-  const l23 = spec.l23 ?? L23;
-  const sampleSize = spec.sample ?? 36;
-  const languages: LanguageData[] = Array.from({ length: 4 + l23 }, (_, i) => {
-    if (i < 4) return language(i, { plants: [] });
-    const m = spec.missed(i - 4);
-    return language(i, { tier: i - 4 < l23 / 2 ? 2 : 3, plants: Array.from({ length: 20 }, (_, k) => ({ position: k + 1, id: `p${k + 1}`, judged: true, caught: k < 20 - m, caughtByCorrection: k < 20 - m })) });
-  });
-  const sample = Array.from({ length: sampleSize }, (_, j) => l23Tag(j));
-  const items: Record<string, ArmItemResult[]> = {};
-  let g = 0;
-  sample.forEach((tag, j) => {
-    const m = spec.missed(j);
-    const plants = Array.from({ length: m }, (_, k) => ({ source: 'plant' as const, id: `p${20 - m + k + 1}`, ...NONE, ...spec.outcome(j, k, g++) }));
-    const decoys = Array.from({ length: 10 }, (_, d) => ({ source: 'decoy' as const, id: `d${d}`, ...NONE, ...(spec.decoy ?? ((_j, dd) => (dd === 0 ? { arm2: true, control: true, arm3: true } : {})))(j, d) }));
-    items[tag] = [...plants, ...decoys];
-  });
-  return { languages, arms: { sample, items }, costs: { ...COSTS, ...spec.costs }, effect: spec.effect ?? { arm2: quiet(l23), arm3: quiet(l23) } };
-}
-
-/** Nothing newly failed; every L23 language at 2 of 33 units still flagged. */
-const quiet = (l23 = L23, over: Record<string, { still: number; of: number }> = {}): EffectResult => ({
-  newlyFailed: [],
-  stillFlagged: { ...Object.fromEntries(Array.from({ length: l23 }, (_, j) => [l23Tag(j), { still: 2, of: 33 }])), ...over },
-});
-
-/** Arms' base: each sampled language misses 3; arm 2 catches the first two, the control the first, arm 3 the first. */
-const ARM_BASE: ArmSpec = { missed: (j) => (j < 36 ? 3 : 0), outcome: (_j, k) => ({ arm2: k < 2, control: k === 0, arm3: k === 0 }) };
-const ORDER = Array.from({ length: 4 + L23 }, (_, i) => tagOf(i));
+import type { BarInput, PlantResult, UnitScore, Verdict } from '../../drill/bars.js';
+import { ARM_BASE, arms, COSTS, errorBase, input, L23, l23Tag, language, limb, LOW, ORDER, OUTLIERS, plantBase, plantSet, quiet, tagOf, units, whole } from './bar-fixtures.js';
+import type { ArmSpec, Flags } from './bar-fixtures.js';
 
 // --- statistics
 
@@ -368,7 +263,7 @@ describe('arm 2', () => {
   });
 
   it('(c) fails alone with added output at 70%', () => {
-    expect(bar({ costs: { arm2: { addedPerKey: 70, translateReviewPerKey: 100 } } }).failed).toEqual(['(c) cost']);
+    expect(bar({ costs: { arm2: { addedPerByte: 70, translateReviewPerByte: 100 } } }).failed).toEqual(['(c) cost']);
   });
 
   it('(d) fails alone with 6% of L23 newly failed', () => {
@@ -459,17 +354,6 @@ describe('arm 3', () => {
 // --- the whole run
 
 describe('evaluate', () => {
-  /**
-   * Error reports' and arms' bases together. Odd-numbered sampled languages miss one more plant in each half (in M,
-   * caught by no arm), so the halves vary together; three unsampled languages catch none, so the plants rank.
-   */
-  const whole = (spec: Partial<ArmSpec> = {}): BarInput => {
-    const base = arms({ ...ARM_BASE, ...spec });
-    const languages = base.languages.map((l, i) =>
-      i < 4 ? l : i < 4 + 36 ? { ...l, plants: plantSet(10 - ((i - 4) % 2), 7 - ((i - 4) % 2)) } : { ...l, plants: [44, 45, 46].includes(i) ? plantSet(0, 0) : plantSet(6 + (i % 5), 6 + (i % 5)) },
-    );
-    return { ...base, languages };
-  };
 
   it('keeps every check that clears its bar, the arms with their qualification effect', () => {
     const v = evaluate(whole(), { withEffect: true });
@@ -479,7 +363,7 @@ describe('evaluate', () => {
   });
 
   it('judges no effect for an arm that fails a limb of (a)–(c)', () => {
-    const v = evaluate(whole({ costs: { arm2: { addedPerKey: 70, translateReviewPerKey: 100 } } }), { withEffect: true });
+    const v = evaluate(whole({ costs: { arm2: { addedPerByte: 70, translateReviewPerByte: 100 } } }), { withEffect: true });
     expect(v.arm2?.failed).toEqual(['(c) cost']);
     expect(v.arm2?.limbs).toHaveLength(3);
     expect(v.arm3?.limbs).toHaveLength(4);

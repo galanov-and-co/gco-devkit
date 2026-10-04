@@ -79,8 +79,12 @@ export interface Costs {
   readonly errorReports: { readonly spanTokens: number; readonly firstReviewTokens: number };
   /** Plants (d): at 3 plants per language and step 10's key count, the plants' tokens and a Tier 2–3 language's translate output. */
   readonly plants: { readonly plantTokens: number; readonly translateTokens: number };
-  /** Arm 2 (c): per key, its back-translation and the review's added output, and the Tier 2–3 translate and review output. */
-  readonly arm2: { readonly addedPerKey: number; readonly translateReviewPerKey: number };
+  /**
+   * Arm 2 (c): its back-translation and the review's added output, and the Tier 2–3 translate and review output, each
+   * per English byte: the arms judge sentence-length items, longer than the average key, so a per-key ratio would
+   * read their length as cost ("Pricing" prices by byte).
+   */
+  readonly arm2: { readonly addedPerByte: number; readonly translateReviewPerByte: number };
   /** Arm 3 (b) and (c). */
   readonly arm3: { readonly ranAsRequired: boolean; readonly templateWallMinutes: number };
 }
@@ -359,7 +363,7 @@ export function arm2Bar(input: BarInput, errorReportsKept: boolean, order: reado
   const decoys = decoysOf(input, input.arms.sample);
   const arm2Rate = flagRate(decoys, (i) => i.arm2);
   const controlRate = flagRate(decoys, (i) => i.control);
-  const cost = input.costs.arm2.translateReviewPerKey === 0 ? Infinity : input.costs.arm2.addedPerKey / input.costs.arm2.translateReviewPerKey;
+  const cost = input.costs.arm2.translateReviewPerByte === 0 ? Infinity : input.costs.arm2.addedPerByte / input.costs.arm2.translateReviewPerByte;
   const limbs: Limb[] = [
     { limb: '(a) catches what the reviewer missed', holds: all.holds && dropped.holds, figures: { all: all.figures, topContributor: top ?? null, withoutTop: dropped.figures } },
     { limb: '(b) false flags', holds: arm2Rate <= controlRate + 0.05, figures: { decoys: decoys.length, arm2: arm2Rate, control: controlRate } },

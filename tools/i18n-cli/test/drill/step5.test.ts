@@ -1,0 +1,109 @@
+/**
+ * Step 5's bar run (phase-12-drill.md Q2): over a synthetic report it records the error-report verdict and the arms'
+ * limbs (a)–(c) before the qualification effect starts, and an arm failing (a) makes no qualification-effect call.
+ * The evidence builder reads the quality report, the lock and the arms' records into the bars' input.
+ */
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { emptyLock, writeLock } from '../../src/lock/format.js';
+import { loadPool } from '../../src/translate/quality/plants.js';
+import { barInput, readProduct } from '../../drill/evidence.js';
+import { PLANTS } from '../../drill/sizes.js';
+import { barRun, effectAfterBars } from '../../drill/step5.js';
+import type { BarRun } from '../../drill/step5.js';
+import { ARM_BASE, whole } from './bar-fixtures.js';
+
+const scratch = (): string => mkdtempSync(path.join(tmpdir(), 'gco-i18n-step5-'));
+const pool = loadPool(PLANTS);
+
+describe('step 5’s bar run', () => {
+  it('records the error-report verdict and the arms’ limbs (a)–(c) before the effect starts', async () => {
+    const file = path.join(scratch(), 'bar-run.json');
+    const record = barRun(whole(), file, () => '2026-10-05T00:00:00Z');
+    expect(record.verdicts.errorReports.kept).toBe(true);
+    expect(record.verdicts.arm2?.limbs.map((l) => l.limb.slice(0, 3))).toEqual(['(a)', '(b)', '(c)']);
+    expect(record.effectArms).toEqual(['arm2', 'arm3']);
+    const seen: string[] = [];
+    const runner = (arm: string) => async (): Promise<void> => {
+      seen.push(`${arm}:${String(existsSync(file))}:${(JSON.parse(readFileSync(file, 'utf8')) as BarRun).at}`);
+    };
+    await effectAfterBars(file, { arm2: runner('arm2'), arm3: runner('arm3') });
+    expect(seen).toEqual(['arm2:true:2026-10-05T00:00:00Z', 'arm3:true:2026-10-05T00:00:00Z']);
+  });
+
+  it('makes no effect call for an arm failing (a)', async () => {
+    const file = path.join(scratch(), 'bar-run.json');
+    const record = barRun(whole({ outcome: (_j, k) => ({ arm2: k === 0, control: k === 0, arm3: k === 0 }) }), file);
+    expect(record.verdicts.arm2?.failed).toEqual(['(a) catches what the reviewer missed']);
+    const calls: string[] = [];
+    await effectAfterBars(file, { arm2: async () => void calls.push('arm2'), arm3: async () => void calls.push('arm3') });
+    expect(calls).toEqual(['arm3']);
+  });
+
+  it('makes no effect call while M leaves the arms unjudged, nor before a bar run is written', async () => {
+    const dir = scratch();
+    const file = path.join(dir, 'bar-run.json');
+    const calls: string[] = [];
+    const runners = { arm2: async () => void calls.push('arm2'), arm3: async () => void calls.push('arm3') };
+    await expect(effectAfterBars(file, runners)).rejects.toThrow(/no bar run/);
+    barRun(whole({ ...ARM_BASE, missed: (j) => (j < 10 ? 2 : 0) }), file);
+    await effectAfterBars(file, runners);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('the evidence builder', () => {
+  /** One product holding gn (Tier 3): two units, two plants, one read twice, and one dropped by the translator. */
+  function product(): string {
+    const root = scratch();
+    mkdirSync(path.join(root, 'i18n'));
+    const en = { 'a.one': { message: 'One two three', context: 'c' }, 'a.two': { message: 'Four five', context: 'c' } };
+    writeFileSync(path.join(root, 'i18n/en.json'), JSON.stringify(en));
+    const lock = emptyLock();
+    lock.languages['gn'] = { keys: 2, failing: 1, disputed: { row: 'r', provider: 'p', model: 'm', count: 1 } };
+    writeLock(path.join(root, 'i18n/translate.lock'), lock);
+    const [p1, p2, p3] = pool as [(typeof pool)[number], (typeof pool)[number], (typeof pool)[number]];
+    const rows = [
+      { type: 'go-ahead', id: 'g' },
+      { type: 'call', kind: 'translate', language: 'gn', outputTokens: 100, englishBytes: 50, responseCharacters: 200, plants: 2 },
+      { type: 'call', kind: 'review', language: 'gn', outputTokens: 80, englishBytes: 50, responseCharacters: 400, spanCharacters: 100 },
+      { type: 'item', language: 'gn', key: 'a.two', words: 2, spans: [{ severity: 'major', category: 'accuracy', span: 'x' }] },
+      { type: 'item', language: 'gn', key: 'a.one', words: 3, spans: [] },
+      { type: 'item', language: 'gn', key: 'a.one', words: 3, spans: [{ severity: 'minor', category: 'style', span: 'y' }] },
+      { type: 'plant', language: 'gn', key: 'p.1', id: p2.id, translation: 'xx', characters: 2, caught: true, caughtByCorrection: false },
+      { type: 'plant', language: 'gn', key: 'p.2', id: p1.id, translation: 'yyyy', characters: 4, caught: false, caughtByCorrection: false },
+      { type: 'plant', language: 'gn', key: 'p.3', id: p3.id, translation: null, characters: 0, caught: false, caughtByCorrection: false },
+    ];
+    writeFileSync(path.join(root, 'quality-report.jsonl'), `${rows.map((r) => JSON.stringify(r)).join('\n')}\n`);
+    return root;
+  }
+
+  it('reads units in catalog order, the last record of each, plants in pool order, and the signals', () => {
+    const input = barInput({ products: [readProduct(product())], pool, template: { 'x.y': { message: 'Hello there', context: '' } } as never });
+    expect(input.languages.map((l) => l.tag)).toEqual(['gn']);
+    const gn = input.languages[0];
+    expect(gn?.units).toEqual([
+      { index: 1, words: 3, points: 1 },
+      { index: 2, words: 2, points: 5 },
+    ]);
+    expect(gn?.plants.map((p) => [p.position, p.judged, p.caught])).toEqual([
+      [1, true, false],
+      [2, true, true],
+      [3, false, false],
+    ]);
+    expect([gn?.disputeRate, gn?.lidRate, gn?.passesSignals]).toEqual([0.5, null, true]);
+    expect(input.costs.errorReports).toEqual({ spanTokens: 20, firstReviewTokens: 80 });
+    // Plants: (2 + 4) / 2 characters × 0.5 tokens per character × 3 plants, against 11 template bytes × 2 tokens per byte.
+    expect(input.costs.plants).toEqual({ plantTokens: 4.5, translateTokens: 22 });
+    expect(input.costs.arm2.translateReviewPerByte).toBeCloseTo(180 / 50);
+  });
+
+  it('prefers the passage-level language-ID rate', () => {
+    const input = barInput({ products: [readProduct(product())], pool, template: {} as never, lidRates: { gn: 0.25 } });
+    expect(input.languages[0]?.lidRate).toBe(0.25);
+  });
+});
