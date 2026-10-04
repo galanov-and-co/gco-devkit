@@ -37,9 +37,9 @@
   // Derived from the prop, as Svelte requires of a value read from one. The
   // href is each locale's root rather than the current address (see
   // `LocaleLink.href`). Nothing here reads the active locale — that is asked per
-  // render, in the markup below. The page passes
-  // `localeChoices(USER_FACING_LOCALES)`: the offered set, with no
-  // pseudo-locale (`portfolio/rules/i18n.md` §3).
+  // render, in the markup below. The page passes the choices it narrowed from
+  // `USER_FACING_LOCALES`: the offered set, with no pseudo-locale
+  // (`portfolio/rules/i18n.md` §3).
   const links: LocaleLink[] = $derived(
     choices.map((choice) => ({
       ...choice,
