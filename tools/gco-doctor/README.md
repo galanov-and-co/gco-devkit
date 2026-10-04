@@ -11,7 +11,18 @@ gco-doctor --list            # list available rules
 ```
 
 Rules: `scaffold`, `assets`, `seo`, `db-structure`, `i18n`, `project-profile`,
-`expo-notifier`. Exits non-zero if any rule reports an error.
+`expo-notifier`, `supply-chain-gate`, `deploy`. Exits non-zero if any rule reports an error.
+
+`deploy` reads the `wrangler.toml` of each frontend and Worker. `[env.staging]` and
+`[env.production]` must each declare routes, every one written `{ pattern, zone_name }`
+(never a bare string, `route`, `custom_domain` or `zone_id`), and `workers_dev` and
+`preview_urls` must be `false` in each, set there or at the top level. A top-level `route`
+or `routes` is an error, since every environment inherits it. A frontend's
+`config.PROD_SITE_URL` host must match a production route (an error); its
+`STAGING_SITE_URL` host is matched against the staging routes as a warning only. A
+pattern host matches when equal, or by suffix when it begins with `*`. A frontend with no
+`wrangler.toml` yet (before `pnpm mode:static` or `mode:ssr`) and a `wrangler.json(c)`
+are warnings; a Worker with no config is an error. Other environments are not checked.
 
 `expo-notifier` (H1 of the adoptable-SDK notifier's heartbeat) errors on any
 repository whose pnpm workspace declares a named catalog containing an `expo`

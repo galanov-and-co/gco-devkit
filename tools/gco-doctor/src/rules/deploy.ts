@@ -1,0 +1,298 @@
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { parse } from 'smol-toml';
+import type { Component } from '../manifest.js';
+import type { Rule, RuleResult } from '../types.js';
+
+/**
+ * What a frontend or Worker deploys to, read off its `wrangler.toml`.
+ *
+ * The shared deploys run `wrangler deploy --env staging|production`, and each one's
+ * route guard compares the environment's declared routes with Cloudflare's. So each
+ * of the two environments must declare its own routes, every route in the
+ * `{ pattern, zone_name }` form the guard reads, and no `*.workers.dev` host or preview
+ * URL may publish the Worker beside them. `routes` is inheritable, so a top-level array
+ * would hand the production hosts to staging. Other environments are not deployed by
+ * the shared workflows and are not checked.
+ *
+ * A frontend's `PROD_SITE_URL` must be served by a production route, since the
+ * production verify fetches it. Its `STAGING_SITE_URL` is only a warning: a staging
+ * host may differ on purpose (gco-iam routes `auth-staging.` while the shared staging
+ * name stays).
+ */
+
+const ENVIRONMENTS = ['staging', 'production'] as const;
+const WRANGLER = 'wrangler.toml';
+
+type Table = Record<string, unknown>;
+
+function isTable(value: unknown): value is Table {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The 1-based line of the first line equal to `header`, if any. */
+function lineOf(text: string, header: string): number | undefined {
+  const index = text.split('\n').findIndex((line) => line.trim() === header);
+  return index === -1 ? undefined : index + 1;
+}
+
+/** The 1-based line of a top-level `key =`: top-level keys precede the first table header. */
+function topLevelLine(text: string, key: string): number | undefined {
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!.trim();
+    if (line.startsWith('[')) return undefined;
+    if (new RegExp(`^${key}\\s*=`).test(line)) return i + 1;
+  }
+  return undefined;
+}
+
+/** The host part of a route pattern: everything before the first `/`. */
+function patternHost(pattern: string): string {
+  const slash = pattern.indexOf('/');
+  return slash === -1 ? pattern : pattern.slice(0, slash);
+}
+
+/** A pattern host matches literally, or by suffix when it begins with `*`. */
+function hostMatches(pattern: string, host: string): boolean {
+  const routeHost = patternHost(pattern);
+  return routeHost.startsWith('*') ? host.endsWith(routeHost.slice(1)) : routeHost === host;
+}
+
+function siteHost(url: string): string | undefined {
+  try {
+    return new URL(url).host;
+  } catch {
+    return undefined;
+  }
+}
+
+interface Context {
+  readonly resource: string;
+  readonly text: string;
+  readonly results: RuleResult[];
+}
+
+function report(context: Context, message: string, action: string, line?: number, warn = false): void {
+  context.results.push({
+    resource: context.resource,
+    file: WRANGLER,
+    ...(line === undefined ? {} : { line }),
+    message,
+    action,
+    ...(warn ? { severity: 'warn' as const } : {}),
+  });
+}
+
+/** The `{ pattern, zone_name }` routes of one environment, reporting every other form. */
+function checkRoutes(context: Context, env: string, table: Table, line?: number): string[] {
+  const patterns: string[] = [];
+  if (table['route'] !== undefined) {
+    report(
+      context,
+      `[env.${env}] declares \`route\`, a bare string the route guard does not read`,
+      'Declare `routes = [ { pattern = "<host>/*", zone_name = "<zone>" } ]` instead',
+      line,
+    );
+  }
+  const routes = table['routes'];
+  if (routes === undefined || (Array.isArray(routes) && routes.length === 0)) {
+    report(
+      context,
+      `[env.${env}] declares no routes`,
+      `Add \`routes = [ { pattern = "<host>/*", zone_name = "<zone>" } ]\` to [env.${env}]`,
+      line,
+    );
+    return patterns;
+  }
+  if (!Array.isArray(routes)) {
+    report(context, `[env.${env}] \`routes\` is not an array`, 'Make `routes` an array of `{ pattern, zone_name }` tables', line);
+    return patterns;
+  }
+  for (const route of routes) {
+    if (typeof route === 'string') {
+      report(
+        context,
+        `[env.${env}] route "${route}" is a bare string`,
+        `Write it as \`{ pattern = "${route}", zone_name = "<zone>" }\``,
+        line,
+      );
+      continue;
+    }
+    if (!isTable(route)) {
+      report(context, `[env.${env}] has a route that is not a table`, 'Write each route as `{ pattern, zone_name }`', line);
+      continue;
+    }
+    const pattern = typeof route['pattern'] === 'string' ? route['pattern'] : undefined;
+    const name = pattern ?? '(no pattern)';
+    if (route['custom_domain'] !== undefined) {
+      report(
+        context,
+        `[env.${env}] route ${name} uses \`custom_domain\``,
+        'Use a zone route `{ pattern, zone_name }`: the deploys manage routes, not custom domains',
+        line,
+      );
+    }
+    if (route['zone_id'] !== undefined) {
+      report(context, `[env.${env}] route ${name} uses \`zone_id\``, 'Name the zone with `zone_name` instead', line);
+    }
+    if (pattern === undefined) {
+      report(context, `[env.${env}] has a route with no string \`pattern\``, 'Give the route a `pattern`', line);
+    }
+    if (typeof route['zone_name'] !== 'string') {
+      report(context, `[env.${env}] route ${name} has no \`zone_name\``, 'Add the `zone_name` that owns the host', line);
+    }
+    if (pattern !== undefined) patterns.push(pattern);
+  }
+  return patterns;
+}
+
+/** `workers_dev` and `preview_urls` must resolve to `false`: the env's value, else the top level's. */
+function checkPublishedHosts(context: Context, env: string, top: Table, table: Table, line?: number): void {
+  for (const key of ['workers_dev', 'preview_urls']) {
+    const value = table[key] ?? top[key];
+    if (value !== false) {
+      report(
+        context,
+        `[env.${env}] ${key} is ${value === undefined ? 'not set' : String(value)}`,
+        `Set \`${key} = false\` in [env.${env}]: otherwise wrangler can publish the Worker beside its routes`,
+        line,
+      );
+    }
+  }
+}
+
+async function siteUrls(componentDir: string): Promise<Record<string, unknown> | undefined> {
+  try {
+    const pkg = JSON.parse(await readFile(path.join(componentDir, 'package.json'), 'utf-8')) as {
+      config?: unknown;
+    };
+    return isTable(pkg.config) ? pkg.config : {};
+  } catch {
+    return undefined;
+  }
+}
+
+function checkSiteUrl(
+  context: Context,
+  config: Record<string, unknown>,
+  key: 'PROD_SITE_URL' | 'STAGING_SITE_URL',
+  env: string,
+  patterns: string[],
+): void {
+  const value = config[key];
+  const warn = key === 'STAGING_SITE_URL';
+  const host = typeof value === 'string' ? siteHost(value) : undefined;
+  if (host === undefined) {
+    if (key === 'PROD_SITE_URL') {
+      context.results.push({
+        resource: context.resource,
+        file: 'package.json',
+        message: `config.${key} is ${value === undefined ? 'not set' : 'not a URL'}`,
+        action: `Set config.${key} to the site's origin, which the production verify fetches`,
+        severity: 'warn',
+      });
+    }
+    return;
+  }
+  if (patterns.length > 0 && !patterns.some((pattern) => hostMatches(pattern, host))) {
+    report(
+      context,
+      `config.${key} host ${host} is served by no [env.${env}] route (${patterns.join(', ')})`,
+      `Route ${host} in [env.${env}], or point config.${key} at a routed host`,
+      lineOf(context.text, `[env.${env}]`),
+      warn,
+    );
+  }
+}
+
+async function checkComponent(projectRoot: string, component: Component): Promise<RuleResult[]> {
+  const results: RuleResult[] = [];
+  const componentDir = path.join(projectRoot, component.path);
+  const file = path.join(componentDir, WRANGLER);
+  if (!existsSync(file)) {
+    const json = ['wrangler.json', 'wrangler.jsonc'].find((name) => existsSync(path.join(componentDir, name)));
+    if (json) {
+      results.push({
+        resource: component.path,
+        file: json,
+        message: `${json} is not checked; the deploy rule reads ${WRANGLER}`,
+        action: `Check its routes by hand, or move the config to ${WRANGLER}`,
+        severity: 'warn',
+      });
+    } else if (component.type === 'frontend') {
+      results.push({
+        resource: component.path,
+        file: WRANGLER,
+        message: `No ${WRANGLER}: the frontend has not chosen a mode yet`,
+        action: 'Run `pnpm mode:static` or `pnpm mode:ssr` to write it, then commit it',
+        severity: 'warn',
+      });
+    } else {
+      results.push({
+        resource: component.path,
+        file: WRANGLER,
+        message: `No ${WRANGLER}`,
+        action: 'Add the Worker config the deploys read',
+      });
+    }
+    return results;
+  }
+
+  const text = await readFile(file, 'utf-8');
+  const context: Context = { resource: component.path, text, results };
+  let top: Table;
+  try {
+    top = parse(text) as Table;
+  } catch (error) {
+    report(context, `${WRANGLER} does not parse: ${(error as Error).message.split('\n')[0]}`, 'Fix the TOML syntax');
+    return results;
+  }
+
+  for (const key of ['route', 'routes']) {
+    if (top[key] !== undefined) {
+      report(
+        context,
+        `Top-level \`${key}\` is inherited by every environment, so staging would claim the production hosts`,
+        `Move \`${key}\` into [env.staging] and [env.production] as \`routes\``,
+        topLevelLine(text, key),
+      );
+    }
+  }
+
+  const envs = isTable(top['env']) ? top['env'] : {};
+  const patterns: Record<string, string[]> = {};
+  for (const env of ENVIRONMENTS) {
+    const table = envs[env];
+    const line = lineOf(text, `[env.${env}]`);
+    if (!isTable(table)) {
+      report(context, `No [env.${env}]`, `Declare [env.${env}] with its own name and routes`);
+      patterns[env] = [];
+      continue;
+    }
+    patterns[env] = checkRoutes(context, env, table, line);
+    checkPublishedHosts(context, env, top, table, line);
+  }
+
+  if (component.type === 'frontend') {
+    const config = await siteUrls(componentDir);
+    if (config) {
+      checkSiteUrl(context, config, 'PROD_SITE_URL', 'production', patterns['production'] ?? []);
+      checkSiteUrl(context, config, 'STAGING_SITE_URL', 'staging', patterns['staging'] ?? []);
+    }
+  }
+  return results;
+}
+
+export const deployRule: Rule = {
+  name: 'deploy',
+  async run(projectRoot, manifest) {
+    const results: RuleResult[] = [];
+    for (const component of manifest.spec.components) {
+      if (component.type !== 'frontend' && component.type !== 'worker') continue;
+      results.push(...(await checkComponent(projectRoot, component)));
+    }
+    return results;
+  },
+};
