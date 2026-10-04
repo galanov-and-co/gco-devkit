@@ -212,10 +212,35 @@ describe('CodexTransport', () => {
   it('names the spawn error in the rejection reason when the process could not start', async () => {
     const { CodexTransport } = await import('../../src/backends/transport.js');
     const transport = new CodexTransport();
-    fakeChild.emit('error', new Error('ENOENT: codex not found'));
     const pending = transport.request('thread/start', {});
-    fakeChild.emit('exit', 1, null);
-    await expect(pending).rejects.toMatchObject({ message: 'ENOENT: codex not found' });
+    const onClose = vi.fn();
+    transport.onClose(onClose);
+    fakeChild.emit(
+      'error',
+      Object.assign(new Error('ENOENT: codex not found'), { code: 'ENOENT' }),
+    );
+    await expect(pending).rejects.toMatchObject({
+      message: 'ENOENT: codex not found',
+      data: { systemCode: 'ENOENT' },
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'ENOENT: codex not found' }),
+    );
+    await expect(transport.request('thread/start', {})).rejects.toThrow(/connection closed/);
+  });
+
+  it('settles only once if a spawn error is followed by close or exit', async () => {
+    const { CodexTransport } = await import('../../src/backends/transport.js');
+    const transport = new CodexTransport();
+    const onClose = vi.fn();
+    transport.onClose(onClose);
+    const pending = transport.request('initialize', {});
+    fakeChild.emit('error', new Error('ENOENT'));
+    fakeChild.emit('close', -2, null);
+    fakeChild.emit('exit', -2, null);
+    await expect(pending).rejects.toMatchObject({ message: 'ENOENT' });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('rejects a request made after the process has already exited', async () => {

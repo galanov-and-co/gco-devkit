@@ -32,6 +32,11 @@ describe('classifyError', () => {
     });
   });
 
+  it('classifies a missing local harness as fatal', () => {
+    const error = Object.assign(new Error('spawn codex ENOENT'), { code: 'ENOENT' });
+    expect(classifyError(error)).toMatchObject({ kind: 'fatal', cause: error });
+  });
+
   it('classifies null as transient', () => {
     expect(classifyError(null)).toMatchObject({ kind: 'transient', cause: null });
   });
@@ -85,6 +90,17 @@ describe('classifyError', () => {
   });
 
   describe('Codex vendor shapes (CodexErrorInfo)', () => {
+    it('classifies a wrapped missing app-server executable as fatal', () => {
+      const cause = {
+        code: -32000,
+        message: 'spawn codex ENOENT',
+        data: { systemCode: 'ENOENT' },
+      };
+      expect(classifyError({ provider: 'codex', info: null, cause })).toMatchObject({
+        kind: 'fatal',
+        cause,
+      });
+    });
     it.each(['rateLimitExceeded', 'usageLimitExceeded'])('classifies "%s" as limit', (info) => {
       expect(classifyError({ provider: 'codex', info, cause: 'x' })).toMatchObject({
         kind: 'limit',

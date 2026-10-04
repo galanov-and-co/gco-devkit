@@ -115,30 +115,37 @@ export class CodexTransport implements CodexTransportLike {
 
     // A write to stdin after the child has already died (EPIPE) would
     // otherwise surface as an uncaught 'error' event on the stream and
-    // crash the host process; the 'exit' handler below is what actually
-    // reports the failure (rejecting pending calls, firing onClose), so
-    // this handler only needs to keep the EPIPE from becoming uncaught.
+    // crash the host process; finish() below reports the failure, so this
+    // handler only needs to keep the EPIPE from becoming uncaught.
     this.child.stdin.on('error', () => {
       // Swallowed — see comment above.
     });
 
     this.child.on('error', (error) => {
       this.closeError = error;
+      // An executable missing from PATH emits `error` and `close`, but no
+      // `exit`. Waiting for `exit` here leaves every pending request stuck.
+      this.finish();
     });
-    this.child.on('exit', () => {
-      this.closed = true;
-      const reason: JsonRpcErrorShape = {
-        code: -32000,
-        message: this.closeError?.message ?? 'codex app-server exited',
-      };
-      for (const [, call] of this.pending) {
-        call.reject(reason);
-      }
-      this.pending.clear();
-      for (const handler of this.closeHandlers) {
-        handler(reason);
-      }
-    });
+    this.child.on('exit', () => this.finish());
+    this.child.on('close', () => this.finish());
+  }
+
+  private finish(): void {
+    if (this.closed) return;
+    this.closed = true;
+    const systemCode =
+      this.closeError && 'code' in this.closeError && typeof this.closeError.code === 'string'
+        ? this.closeError.code
+        : undefined;
+    const reason: JsonRpcErrorShape = {
+      code: -32000,
+      message: this.closeError?.message ?? 'codex app-server exited',
+      ...(systemCode === undefined ? {} : { data: { systemCode } }),
+    };
+    for (const [, call] of this.pending) call.reject(reason);
+    this.pending.clear();
+    for (const handler of this.closeHandlers) handler(reason);
   }
 
   private handleLine(line: string): void {
@@ -214,7 +221,7 @@ export class CodexTransport implements CodexTransportLike {
     this.requestHandlers.set(method, handler);
   }
 
-  /** See the interface doc comment. Fired at most once, from the child's `exit` handler. */
+  /** See the interface doc comment. Fired at most once when the child fails or closes. */
   onClose(handler: (reason: JsonRpcErrorShape) => void): void {
     this.closeHandlers.push(handler);
   }

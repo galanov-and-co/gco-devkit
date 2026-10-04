@@ -97,6 +97,15 @@ function httpStatusOf(info: Record<string, unknown>): number | undefined {
 }
 
 function classifyCodex(error: CodexVendorError): ClassifiedError {
+  // A failed local spawn is wrapped in a JSON-RPC close reason before it gets
+  // here. Preserve its system code so the caller does not retry a missing CLI.
+  if (
+    isRecord(error.cause) &&
+    isRecord(error.cause['data']) &&
+    error.cause['data']['systemCode'] === 'ENOENT'
+  ) {
+    return { kind: 'fatal', cause: error.cause };
+  }
   if (typeof error.info === 'string') {
     if (CODEX_LIMIT_INFO.has(error.info)) return { kind: 'limit', cause: error.cause };
     if (CODEX_FATAL_INFO.has(error.info)) return { kind: 'fatal', cause: error.cause };
@@ -115,6 +124,8 @@ function classifyCodex(error: CodexVendorError): ClassifiedError {
 }
 
 function classifySystemLike(error: SystemLikeError, cause: unknown): ClassifiedError {
+  // A missing local harness cannot recover by retrying the same process launch.
+  if (error.code === 'ENOENT') return { kind: 'fatal', cause };
   if (error.status === 429) return { kind: 'limit', cause };
   if (error.status === 401 || error.status === 403) return { kind: 'fatal', cause };
   // A 5xx, ECONNRESET, or anything else this shape can carry (a status this

@@ -1,4 +1,5 @@
 import { claude, codex } from './backends/index.js';
+import { classifyError } from './errors.js';
 import type { PromptArgs, TurnEvent } from './types.js';
 
 /**
@@ -25,14 +26,18 @@ export async function* prompt(args: PromptArgs): AsyncGenerator<TurnEvent> {
     );
   }
 
-  switch (args.provider) {
-    case 'claude':
-      yield* claude.run(args);
-      return;
-    case 'codex':
-      yield* codex.run(args);
-      return;
-    default:
-      throw new Error(`prompt(): unknown provider "${String(args.provider)}"`);
+  const backend =
+    args.provider === 'claude' ? claude : args.provider === 'codex' ? codex : undefined;
+  if (backend === undefined) {
+    throw new Error(`prompt(): unknown provider "${String(args.provider)}"`);
+  }
+
+  // A harness can fail before it emits a terminal event (for example, an
+  // executable missing from PATH). Keep the public stream's error contract
+  // for both current providers and any backend added to this dispatch.
+  try {
+    yield* backend.run(args);
+  } catch (error) {
+    yield { kind: 'error', classified: classifyError(error) };
   }
 }

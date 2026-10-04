@@ -57,6 +57,24 @@ describe('prompt()', () => {
     expect(claudeRun).not.toHaveBeenCalled();
   });
 
+  it.each(['claude', 'codex'] as const)(
+    'emits a terminal error when the %s harness throws before reporting a turn',
+    async (provider) => {
+      const cause = Object.assign(new Error(`spawn ${provider} ENOENT`), { code: 'ENOENT' });
+      async function* failed(): AsyncGenerator<TurnEvent> {
+        await Promise.resolve();
+        throw cause;
+      }
+      (provider === 'claude' ? claudeRun : codexRun).mockReturnValueOnce(failed());
+      const { prompt } = await import('../src/prompt.js');
+
+      const events: TurnEvent[] = [];
+      for await (const event of prompt(baseArgs({ provider }))) events.push(event);
+
+      expect(events).toEqual([{ kind: 'error', classified: { kind: 'fatal', cause } }]);
+    },
+  );
+
   it('rejects resumeId together with tooling.builtin: false before any backend runs', async () => {
     claudeRun.mockClear();
     codexRun.mockClear();
