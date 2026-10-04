@@ -28,7 +28,7 @@ on:
         type: boolean
         default: true
       enable-pseudo-scan:
-        description: 'Scan a production-env wrangler dry run of the built dist/ for a pseudo-locale (gco-i18n pseudo-scan). The product installs @galanov-and-co/i18n-tool.'
+        description: 'Scan a production-env wrangler dry run of the built dist/ for a pseudo-locale (gco-i18n pseudo-scan). The product installs @galanov-and-co/i18n-cli.'
         required: false
         type: boolean
         default: false

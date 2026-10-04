@@ -53,7 +53,7 @@ describe('preflight', () => {
     pkg('frontend', RUNTIME.name, '0.0.1');
     pkg('.', RUNTIME.name, RUNTIME.version);
     expect(lines(runPreflight(root))).toEqual([
-      `package.json @galanov-and-co/i18n-tool: this is gco-i18n ${TOOL.version}; the product resolves 9.9.9. | run the product's own tool: pnpm install, then pnpm exec gco-i18n.`,
+      `package.json @galanov-and-co/i18n-cli: this is gco-i18n ${TOOL.version}; the product resolves 9.9.9. | run the product's own tool: pnpm install, then pnpm exec gco-i18n.`,
       `frontend/package.json @galanov-and-co/i18n: installed 0.0.1; gco-i18n ${TOOL.version} compiles for ${RUNTIME.version}. | install @galanov-and-co/i18n ^${RUNTIME.version} there, or the gco-i18n release built on 0.0.1.`,
     ]);
   });
@@ -72,7 +72,7 @@ describe('preflight', () => {
     install(top, '.', TOOL.name, '9.9.9');
     install(top, '.', RUNTIME.name, '0.0.1');
     expect(lines(runPreflight(nested))).toEqual([
-      `../../package.json @galanov-and-co/i18n-tool: this is gco-i18n ${TOOL.version}; the product resolves 9.9.9. | run the product's own tool: pnpm install, then pnpm exec gco-i18n.`,
+      `../../package.json @galanov-and-co/i18n-cli: this is gco-i18n ${TOOL.version}; the product resolves 9.9.9. | run the product's own tool: pnpm install, then pnpm exec gco-i18n.`,
       `../../package.json @galanov-and-co/i18n: installed 0.0.1; gco-i18n ${TOOL.version} compiles for ${RUNTIME.version}. | install @galanov-and-co/i18n ^${RUNTIME.version} there, or the gco-i18n release built on 0.0.1.`,
     ]);
     // An old i18n above the product that no component loads is not the product's: the component links its own.

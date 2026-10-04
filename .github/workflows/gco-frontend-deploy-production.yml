@@ -15,7 +15,7 @@ on:
       enable-pseudo-scan:
         description: >-
           Before the deploy, scan a production-env wrangler dry run of the release artifact for a pseudo-locale
-          (gco-i18n pseudo-scan) and deploy only if it is clean. The product installs @galanov-and-co/i18n-tool,
+          (gco-i18n pseudo-scan) and deploy only if it is clean. The product installs @galanov-and-co/i18n-cli,
           so the caller maps PACKAGES_READ_TOKEN.
         required: false
         type: boolean
@@ -58,7 +58,7 @@ on:
       enable-pseudo-scan:
         description: >-
           Before the deploy, scan a production-env wrangler dry run of the release artifact for a pseudo-locale
-          (gco-i18n pseudo-scan) and deploy only if it is clean. The product installs @galanov-and-co/i18n-tool.
+          (gco-i18n pseudo-scan) and deploy only if it is clean. The product installs @galanov-and-co/i18n-cli.
         required: false
         type: boolean
         default: false

@@ -35,7 +35,7 @@
   },
   "devDependencies": {
     "@galanov-and-co/config-typescript": "workspace:*",
-    "@galanov-and-co/i18n-tool": "workspace:*",
+    "@galanov-and-co/i18n-cli": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/node": "^24.0.0",
     "typescript": "^6.0.0",

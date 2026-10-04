@@ -558,9 +558,9 @@ importers:
       '@galanov-and-co/config-typescript':
         specifier: workspace:*
         version: link:../../configs/typescript
-      '@galanov-and-co/i18n-tool':
+      '@galanov-and-co/i18n-cli':
         specifier: workspace:*
-        version: link:../i18n
+        version: link:../i18n-cli
       '@galanov-and-co/vitest-no-skips':
         specifier: workspace:*
         version: link:../../packages/vitest-no-skips
@@ -580,7 +580,7 @@ importers:
         specifier: ^8.20.0
         version: 8.20.0
 
-  tools/i18n:
+  tools/i18n-cli:
     dependencies:
       '@formatjs/intl-datetimeformat':
         specifier: ^7.8.0

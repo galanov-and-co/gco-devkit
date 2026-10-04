@@ -7,7 +7,7 @@ import type { Component, I18nConfig } from '../manifest.js';
 import { canonicalizeLocaleTag } from '../i18n/locale-tag.js';
 import { bundleInputGate } from './i18n-bundle-inputs.js';
 import { pseudoWiring } from './i18n-pseudo-wiring.js';
-import { isNewShape, toolPreflight } from './i18n-tool.js';
+import { isNewShape, toolPreflight } from './i18n-cli.js';
 import {
   PSEUDO_LOCALE_TAG,
   checkPseudoLocaleBounds,

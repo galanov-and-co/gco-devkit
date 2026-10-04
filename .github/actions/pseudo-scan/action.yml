@@ -3,7 +3,7 @@ description: >-
   Fail when a production upload or an exported app carries a pseudo-locale (en-XA, ar-XB), by path or by the pseudo
   transform's sentinel: `gco-i18n pseudo-scan` over a WRANGLER_LOG=debug `wrangler deploy --dry-run` (its asset
   upload list and its script outdir) or over an `expo export` of one platform. The product installs
-  @galanov-and-co/i18n-tool; the job has installed the product's dependencies.
+  @galanov-and-co/i18n-cli; the job has installed the product's dependencies.
 
 inputs:
   working-directory:
@@ -30,7 +30,7 @@ runs:
       run: |
         set -euo pipefail
         if ! pnpm exec sh -c 'command -v gco-i18n' >/dev/null; then
-          echo "::error::enable-pseudo-scan needs @galanov-and-co/i18n-tool, which provides gco-i18n; add it to the product's devDependencies."
+          echo "::error::enable-pseudo-scan needs @galanov-and-co/i18n-cli, which provides gco-i18n; add it to the product's devDependencies."
           exit 1
         fi
 
