@@ -3,7 +3,8 @@
  * step 13 code before any quality check existed, and compared byte for byte ever since, so the checks change nothing
  * while their flag is absent. The run covers Tier 0 (fr), Tier 1 (uz, and uz-Cyrl by table), Tier 3 (ace, gn, with
  * language-ID), an option-C retry, the pseudo-locales and a go-ahead ledger; its go-ahead id is fixed and the fake is
- * deterministic, so the bytes are.
+ * deterministic, so the bytes are. A change to the brief's wording moves only the ledger's input token estimates; it
+ * is re-recorded then, with every other byte unchanged (the maxLength code-point wording, phase-12-drill.md step 1).
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
