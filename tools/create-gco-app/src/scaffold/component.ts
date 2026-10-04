@@ -262,6 +262,7 @@ export const FRONTEND_I18N_CLOSURE: readonly string[] = [
   'src/i18n/server-t/time-zone.ts',
   'src/locale-router.ts',
   'src/middleware.ts',
+  'src/utils/staging-noindex.ts',
 ];
 
 /** The files the closure imports that `gco-i18n sync` writes, never a template. */
