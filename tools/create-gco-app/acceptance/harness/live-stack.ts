@@ -32,6 +32,10 @@ import path from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 
 import { routedHealthPaths, waitForRoutedHealth, type RouteWait } from './live-stack-routes.js';
+import {
+  ACCEPTANCE_LIVE_STACK_TIMEOUT_ENV,
+  acceptanceLiveStackBuildConcurrency,
+} from './live-stack-timeout.js';
 
 /** Stat-or-undefined: returns `undefined` on any error (file missing, …). */
 async function statOrUndefined(target: string): Promise<Awaited<ReturnType<typeof stat>> | undefined> {
@@ -42,15 +46,19 @@ async function statOrUndefined(target: string): Promise<Awaited<ReturnType<typeo
   }
 }
 
-/** Run a command, capture stdout+stderr, never throw on non-zero exit. */
+/**
+ * Run a command, capture stdout+stderr (`output`) and stdout alone, never
+ * throw on non-zero exit.
+ */
 function runCapture(
   cmd: string,
   args: string[],
   opts: { cwd: string; timeoutMs?: number; env?: Record<string, string> },
-): Promise<{ exitCode: number; output: string; timedOut: boolean }> {
+): Promise<{ exitCode: number; output: string; stdout: string; timedOut: boolean }> {
   const timeoutMs = opts.timeoutMs ?? 5 * 60_000;
   return new Promise((resolve, reject) => {
     let output = '';
+    let stdout = '';
     let timedOut = false;
     const child = spawn(cmd, args, {
       cwd: opts.cwd,
@@ -63,6 +71,7 @@ function runCapture(
     }, timeoutMs);
     child.stdout?.on('data', (chunk: Buffer) => {
       output += chunk.toString('utf-8');
+      stdout += chunk.toString('utf-8');
     });
     child.stderr?.on('data', (chunk: Buffer) => {
       output += chunk.toString('utf-8');
@@ -80,6 +89,7 @@ function runCapture(
       resolve({
         exitCode: code ?? (timedOut ? 124 : 1),
         output,
+        stdout,
         timedOut,
       });
     });
@@ -541,7 +551,62 @@ export function liveStackProjectName(projectDir: string): string {
 }
 
 /**
- * Bring the live stack up with `docker compose up -d --wait --build`,
+ * Build the stack's images `acceptanceLiveStackBuildConcurrency()` services
+ * at a time. `up --build` builds them all at once, four `pnpm install` steps
+ * at 0.55–1.05 GiB each among them: the BuildKit container peaked at 3.9 GiB
+ * and ran a shared 4.8 GiB Docker Desktop VM out of memory. One at a time it
+ * peaked at 2.0 GiB (2026-10-04). Compose v5 builds through bake, which
+ * ignores `COMPOSE_PARALLEL_LIMIT`, so only the services named per
+ * `compose build` call bound it.
+ */
+async function buildLiveStackImages(
+  projectDir: string,
+  compose: readonly string[],
+  deadline: number,
+): Promise<void> {
+  const config = await runCapture(
+    'docker',
+    [...compose, 'config', '--format', 'json'],
+    { cwd: projectDir, timeoutMs: 60_000 },
+  );
+  if (config.exitCode !== 0) {
+    throw new Error(
+      `live-stack: docker compose config failed in ${projectDir} ` +
+        `(exit ${config.exitCode}):\n${config.output.slice(-3000)}`,
+    );
+  }
+  const { services } = JSON.parse(config.stdout) as {
+    services: Record<string, { build?: unknown }>;
+  };
+  const built = Object.keys(services).filter(
+    (name) => services[name]?.build !== undefined,
+  );
+  const concurrency = acceptanceLiveStackBuildConcurrency();
+  for (let i = 0; i < built.length; i += concurrency) {
+    const batch = built.slice(i, i + concurrency);
+    const result = await runCapture('docker', [...compose, 'build', ...batch], {
+      cwd: projectDir,
+      timeoutMs: Math.max(deadline - Date.now(), 1),
+    });
+    if (result.exitCode !== 0) {
+      throw new Error(
+        `live-stack: docker compose build ${batch.join(' ')} ${failure(result)} in ` +
+          `${projectDir} (exit ${result.exitCode}):\n${result.output.slice(-3000)}`,
+      );
+    }
+  }
+}
+
+/** How a setup step ended: killed at the live-stack deadline, or failed on its own. */
+function failure(result: { timedOut: boolean }): string {
+  return result.timedOut
+    ? `hit the live-stack setup deadline (${ACCEPTANCE_LIVE_STACK_TIMEOUT_ENV}) and was killed`
+    : 'failed';
+}
+
+/**
+ * Build the live stack's images (`buildLiveStackImages`), then bring it up
+ * with `docker compose up -d --wait --no-build`,
  * applying both the canonical `compose.yaml` and the overlay
  * `compose.acceptance.yaml`. Throws on a non-zero exit; the caller's
  * `afterAll` should still call `stopLiveStack` with the same
@@ -564,48 +629,38 @@ export async function startLiveStack(
   opts: { timeoutMs?: number; routeTimeoutMs?: number } = {},
 ): Promise<StartedLiveStack> {
   const projectName = liveStackProjectName(projectDir);
-  const timeoutMs = opts.timeoutMs ?? 10 * 60_000;
-  const result = await runCapture(
-    'docker',
-    [
-      'compose',
-      '-p',
-      projectName,
-      '-f',
-      'compose.yaml',
-      '-f',
-      'compose.acceptance.yaml',
-      'up',
-      '-d',
-      '--wait',
-      '--build',
-    ],
-    { cwd: projectDir, timeoutMs },
-  );
+  const deadline = Date.now() + (opts.timeoutMs ?? 10 * 60_000);
+  const compose = [
+    'compose',
+    '-p',
+    projectName,
+    '-f',
+    'compose.yaml',
+    '-f',
+    'compose.acceptance.yaml',
+  ];
+  await buildLiveStackImages(projectDir, compose, deadline);
+  // `--no-build`: an image the loop above did not build fails here by name,
+  // rather than Compose building it alongside the stack's other services.
+  const result = await runCapture('docker', [...compose, 'up', '-d', '--wait', '--no-build'], {
+    cwd: projectDir,
+    timeoutMs: Math.max(deadline - Date.now(), 1),
+  });
   if (result.exitCode !== 0) {
     // `docker compose up --wait` reports only the service lifecycle in its
     // own failure output (for example, "postgres-migrate-main ... exit 1").
     // The actionable error is in the one-shot service's container log, so
     // collect it before the caller's `afterAll` tears the partially started
     // project down. Diagnostics must never mask the original `up` failure.
-    const diagnosticArgs = [
-      'compose',
-      '-p',
-      projectName,
-      '-f',
-      'compose.yaml',
-      '-f',
-      'compose.acceptance.yaml',
-    ];
     const [status, logs] = await Promise.allSettled([
-      runCapture('docker', [...diagnosticArgs, 'ps', '--all'], {
+      runCapture('docker', [...compose, 'ps', '--all'], {
         cwd: projectDir,
         timeoutMs: 30_000,
       }),
       runCapture(
         'docker',
         [
-          ...diagnosticArgs,
+          ...compose,
           'logs',
           '--no-color',
           '--tail',
@@ -634,7 +689,7 @@ export async function startLiveStack(
       return `${label} (exit ${capture.value.exitCode}):\n${capture.value.output.slice(-tail)}`;
     };
     throw new Error(
-      `live-stack: docker compose up failed in ${projectDir} ` +
+      `live-stack: docker compose up ${failure(result)} in ${projectDir} ` +
         `(exit ${result.exitCode}):\n${result.output.slice(-3000)}\n\n` +
         `${formatDiagnostic('compose ps --all', status, 3000)}\n\n` +
         formatDiagnostic('migration logs --tail 200', logs, 12_000),

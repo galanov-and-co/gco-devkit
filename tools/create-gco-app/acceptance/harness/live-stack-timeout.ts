@@ -6,9 +6,9 @@ export const ACCEPTANCE_LIVE_STACK_HOOK_GRACE_MS = 5 * 60_000;
 const MAX_TIMER_MS = 2_147_483_647;
 
 /**
- * Resolve the live Compose setup timeout. Resource-constrained developer
- * machines may serialize image builds, which is slower but avoids Docker
- * Desktop exhausting memory.
+ * Resolve the live Compose setup timeout, which covers the image builds and
+ * `up --wait`. The builds run `acceptanceLiveStackBuildConcurrency()` at a
+ * time, one by default: slower, but within a shared Docker Desktop VM's memory.
  */
 export function acceptanceLiveStackTimeoutMs(
   env: NodeJS.ProcessEnv = process.env,
@@ -30,4 +30,23 @@ export function acceptanceLiveStackTimeoutMs(
     );
   }
   return milliseconds;
+}
+
+export const ACCEPTANCE_LIVE_STACK_BUILD_CONCURRENCY_ENV =
+  'GCO_ACCEPTANCE_LIVE_STACK_BUILD_CONCURRENCY';
+
+const DEFAULT_LIVE_STACK_BUILD_CONCURRENCY = 1;
+
+/** Resolve how many live-stack images `startLiveStack` builds at once. */
+export function acceptanceLiveStackBuildConcurrency(
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  const raw = env[ACCEPTANCE_LIVE_STACK_BUILD_CONCURRENCY_ENV];
+  if (raw === undefined) return DEFAULT_LIVE_STACK_BUILD_CONCURRENCY;
+  if (!/^[1-9]\d*$/.test(raw)) {
+    throw new Error(
+      `${ACCEPTANCE_LIVE_STACK_BUILD_CONCURRENCY_ENV} must be a positive integer number of images; received ${JSON.stringify(raw)}.`,
+    );
+  }
+  return Number(raw);
 }
