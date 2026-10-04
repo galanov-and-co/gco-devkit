@@ -1,11 +1,11 @@
 import type { APIContext, MiddlewareNext } from 'astro';
 import { defineMiddleware } from 'astro:middleware';
 
+import pkg from '#pkg';
 import { localeRedirect, normalizeFallbackRewriteResponse } from '@/i18n/locale-router.ts';
 import { DEFAULT_LOCALE, USER_FACING_LOCALES } from '@/i18n/locales.ts';
 import { paraglideMiddleware } from '@/paraglide/server.js';
 import { withStagingNoindex } from '@/utils/staging-noindex.ts';
-import pkg from '#pkg';
 
 const componentRoot = import.meta.env.BASE_URL.endsWith('/')
   ? import.meta.env.BASE_URL

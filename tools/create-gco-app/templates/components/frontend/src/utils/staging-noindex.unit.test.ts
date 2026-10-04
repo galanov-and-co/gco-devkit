@@ -6,8 +6,15 @@ const STAGING = 'https://staging.example.com';
 
 describe('withStagingNoindex', () => {
   it('marks a response on the staging host noindex, keeping status and body', async () => {
-    const response = new Response('page', { status: 201, headers: { 'Content-Type': 'text/html' } });
-    const marked = withStagingNoindex(response, new URL('https://staging.example.com/en/'), STAGING);
+    const response = new Response('page', {
+      status: 201,
+      headers: { 'Content-Type': 'text/html' },
+    });
+    const marked = withStagingNoindex(
+      response,
+      new URL('https://staging.example.com/en/'),
+      STAGING,
+    );
     expect(marked.headers.get('X-Robots-Tag')).toBe('noindex');
     expect(marked.headers.get('Content-Type')).toBe('text/html');
     expect(marked.status).toBe(201);
