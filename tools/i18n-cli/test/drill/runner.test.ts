@@ -15,7 +15,8 @@ import { emptyLock, parseLock, writeLock } from '../../src/lock/format.js';
 import { SpendStop } from '../../src/translate/budget.js';
 import type { Cell, ModelClient, Reply } from '../../src/translate/client.js';
 import { loadPool } from '../../src/translate/quality/plants.js';
-import { armItems, BACK_TRANSLATION_NOTE, backTranslationPrompt, parseBackTranslation, reportedPlants, retriedOn, runArms, runEffect, seeded, sentenceKeys, Spender, wilsonLower } from '../../drill/arms.js';
+import { armItems, BACK_TRANSLATION_NOTE, backTranslationPrompt, parseBackTranslation, reportedPlants, retriedOn, runArms, runEffect, runLanguages, seeded, sentenceKeys, Spender, wilsonLower } from '../../drill/arms.js';
+import type { ArmsRecord } from '../../drill/arms.js';
 import { arm3Items, cutoffOf, flags } from '../../drill/arm3.js';
 import { fits } from '../../drill/metricx.js';
 import { ACCEPTED_COVER, decide, driftLabels, inScript, itselfLabels, ITSELF, shares } from '../../drill/labels.js';
@@ -249,5 +250,51 @@ describe('arm 2’s qualification effect', () => {
   it('parses back-translations, skipping malformed items', () => {
     expect([...parseBackTranslation('```json\n{"items": [{"key": "a", "english": "x"}, {"key": 1}, "z"]}\n```')]).toEqual([['a', 'x']]);
     expect(backTranslationPrompt('gn', [{ key: 'item.01', source: 'unit', id: 'k', english: 'E', context: 'c', translation: 'T' }])).toContain('"text": "T"');
+  });
+});
+
+describe('the arms’ runs', () => {
+  const cells = { judge: cell('high-intelligence', 'codex'), translator: cell('max-intelligence', 'claude'), reviewer: cell('max-intelligence', 'codex') };
+  const report = ['gn', 'gd'].flatMap((tag) => pool.map((p, i) => JSON.stringify({ type: 'plant', language: tag, key: `x.${i}`, id: p.id, translation: `plant ${p.id}` }))).join('\n');
+  const run = (dir: string, client: ModelClient, maxCalls: number) =>
+    runLanguages(new Spender(path.join(dir, 'arms.lock'), { goAhead: 'g', maxCalls, maxOutputTokens: 100_000 }, client), {
+      mode: 'arms',
+      tags: ['gn', 'gd'],
+      en,
+      product: 'brief',
+      catalogOf: catalog,
+      cells,
+      report,
+      pool,
+      seed: 3,
+      out: path.join(dir, 'arms.json'),
+    });
+
+  it('under --max-calls 5 abort before the sixth call and log it; a resume under the same id makes no call', async () => {
+    const dir = scratch();
+    const client = scripted(() => false);
+    await expect(run(dir, client, 5)).rejects.toThrow(SpendStop);
+    expect(client.prompts).toHaveLength(5);
+    const record = JSON.parse(readFileSync(path.join(dir, 'arms.json'), 'utf8')) as ArmsRecord;
+    expect(record.aborted).toMatch(/./);
+    expect(Object.keys(record.languages)).toEqual(['gn']);
+    expect(record.calls).toHaveLength(5);
+    const again = scripted(() => false);
+    await expect(run(dir, again, 5)).rejects.toThrow(SpendStop);
+    expect(again.prompts).toHaveLength(0);
+  });
+
+  it('resumes at the next language with the items an unbroken run draws', async () => {
+    const whole = scratch();
+    await run(whole, scripted(() => false), 10);
+    const broken = scratch();
+    await expect(run(broken, scripted(() => false), 4)).rejects.toThrow(SpendStop);
+    const client = scripted(() => false);
+    const record = await run(broken, client, 10);
+    expect(client.prompts).toHaveLength(3);
+    expect(record.resumed).toHaveLength(1);
+    expect(record.calls).toHaveLength(7);
+    const unbroken = JSON.parse(readFileSync(path.join(whole, 'arms.json'), 'utf8')) as ArmsRecord;
+    expect(record.languages).toEqual(unbroken.languages);
   });
 });

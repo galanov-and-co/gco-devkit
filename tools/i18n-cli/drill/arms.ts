@@ -369,11 +369,98 @@ export const isTier23 = (tag: string): boolean => (getLanguage(tag)?.tier ?? 0) 
 
 export const writeJson = (file: string, value: unknown): void => writeFileSync(file, `${JSON.stringify(value, null, 1)}\n`);
 
+/** What a run of the arms or the effect writes to `--out`, read back to resume. */
+export interface ArmsRecord {
+  readonly mode: 'arms' | 'effect';
+  readonly startedAt: string;
+  readonly finishedAt?: string;
+  readonly goAhead: string;
+  /** The judge's cell, and the retry row's translator and reviewer. */
+  readonly cells: { readonly judge: Cell; readonly translator: Cell; readonly reviewer: Cell };
+  readonly aborted?: string;
+  readonly calls: readonly ArmCall[];
+  readonly languages: Readonly<Record<string, unknown>>;
+  /** Earlier runs' start times, oldest first, when this one resumed them. */
+  readonly resumed?: readonly string[];
+}
+
+/** What a run needs besides the spender: the product, the languages in order, and the mode's own inputs. */
+export interface ArmsRunInput {
+  readonly mode: 'arms' | 'effect';
+  readonly tags: readonly string[];
+  readonly en: SourceCatalog;
+  readonly product: string;
+  readonly catalogOf: (tag: string) => TranslationCatalog;
+  readonly cells: { judge: Cell; translator: Cell; reviewer: Cell };
+  /** `arms`: the default row's quality report, the plant pool and the seed. */
+  readonly report?: string;
+  readonly pool?: readonly PoolItem[];
+  readonly seed?: number;
+  /** `effect`: the product's lock, for the units the drill retried on `retryRow`. */
+  readonly lock?: Lock;
+  readonly retryRow?: string;
+  /** The record file: written after each language; a language it already holds is skipped, so a re-run resumes. */
+  readonly out: string;
+  readonly now?: () => string;
+}
+
+/**
+ * Runs the arms or the effect language by language, writing the record after each. A language the record already
+ * holds is skipped with no call; `arms` still draws its items, so the seeded shuffle of every later language is the
+ * one an unbroken run draws. An abort (a cap, a failed call) is written to the record before it is rethrown.
+ */
+export async function runLanguages(spender: Spender, input: ArmsRunInput): Promise<ArmsRecord> {
+  const now = input.now ?? ((): string => new Date().toISOString());
+  const prior = existsSync(input.out) ? (JSON.parse(readFileSync(input.out, 'utf8')) as ArmsRecord) : undefined;
+  if (prior !== undefined && prior.mode !== input.mode) throw new Error(`${input.out} holds a ${prior.mode} record, not ${input.mode}`);
+  if (prior !== undefined && prior.goAhead !== spender.spend.goAhead) throw new Error(`${input.out} was written under ${prior.goAhead}, not ${spender.spend.goAhead}`);
+  const startedAt = now();
+  const results: Record<string, unknown> = { ...(prior?.languages ?? {}) };
+  const resumed = prior === undefined ? undefined : [...(prior.resumed ?? []), prior.startedAt];
+  const record = (aborted?: string): ArmsRecord => ({
+    mode: input.mode,
+    startedAt,
+    finishedAt: now(),
+    goAhead: spender.spend.goAhead,
+    cells: input.cells,
+    ...(resumed === undefined ? {} : { resumed }),
+    ...(aborted === undefined ? {} : { aborted }),
+    calls: [...(prior?.calls ?? []), ...spender.calls],
+    languages: results,
+  });
+  const save = (aborted?: string): ArmsRecord => {
+    const r = record(aborted);
+    writeJson(input.out, r);
+    return r;
+  };
+  try {
+    const random = input.mode === 'arms' ? seeded(input.seed as number) : undefined;
+    for (const tag of input.tags) {
+      if (input.mode === 'arms') {
+        const items = armItems({ en: input.en, catalog: input.catalogOf(tag), pool: input.pool as PoolItem[], plants: reportedPlants(input.report as string, tag), random: random as () => number });
+        if (tag in results) continue;
+        results[tag] = await runArms(spender, tag, input.cells.judge, input.product, items);
+      } else {
+        if (tag in results) continue;
+        const units = await runEffect(spender, tag, input.cells, { en: input.en, product: input.product, catalog: input.catalogOf(tag), retriedKeys: retriedOn(input.lock as Lock, tag, input.retryRow as string) });
+        const still = units.filter((u) => u.stillFlagged).length;
+        results[tag] = { units, flagged: units.filter((u) => u.flagged).length, retried: units.filter((u) => u.retried !== undefined).length, stillFlagged: still, of: units.length, wilsonLower: wilsonLower(still, units.length) };
+      }
+      save();
+    }
+    return save();
+  } catch (error) {
+    save((error as Error).message);
+    throw error;
+  }
+}
+
 /**
  * `pnpm exec tsx drill/arms.ts <arms|effect> --root <product> --ledger <lock file> --go-ahead <id> --max-calls <n>
  * --max-output-tokens <n> --languages <tag,…> --out <json> [--report <quality report>] [--seed <n>]`: the caps are
- * what is left of the go-ahead's. `arms` needs the default row's quality report and the seed; `effect` reads the
- * product's lock for the units the drill retried.
+ * what is left of the go-ahead's after the other locks' ledgers (this ledger's own calls count against them too).
+ * `arms` needs the default row's quality report and the seed; `effect` reads the product's lock for the units the
+ * drill retried. Re-run with the same `--out` to resume: a language it holds makes no call.
  */
 if (import.meta.url === `file://${process.argv[1]}`) {
   const { parseArgs } = await import('node:util');
@@ -418,33 +505,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const product = readFileSync(path.join(root, 'i18n/brief.md'), 'utf8');
   const catalogOf = (tag: string): TranslationCatalog => JSON.parse(readFileSync(path.join(root, `i18n/${tag}.json`), 'utf8')) as TranslationCatalog;
   const spender = new Spender(path.resolve(need('ledger')), spend, client);
-  const startedAt = new Date().toISOString();
-  const results: Record<string, unknown> = {};
-  const out = path.resolve(need('out'));
-  const save = (aborted?: string): void =>
-    writeJson(out, { mode, startedAt, finishedAt: new Date().toISOString(), goAhead: spend.goAhead, judge: cells.reviewer, retry, ...(aborted === undefined ? {} : { aborted }), calls: spender.calls, languages: results });
-  try {
-    if (mode === 'arms') {
-      const report = readFileSync(need('report'), 'utf8');
-      const pool = loadPool(PLANTS);
-      const random = seeded(Number(need('seed')));
-      for (const tag of tags) {
-        const items = armItems({ en, catalog: catalogOf(tag), pool, plants: reportedPlants(report, tag), random });
-        results[tag] = await runArms(spender, tag, cells.reviewer, product, items);
-        save();
-      }
-    } else {
-      const lock = readLock(path.join(root, 'i18n/translate.lock'));
-      for (const tag of tags) {
-        const units = await runEffect(spender, tag, { judge: cells.reviewer, translator: retry.translator, reviewer: retry.reviewer }, { en, product, catalog: catalogOf(tag), retriedKeys: retriedOn(lock, tag, RETRY_ROW) });
-        const still = units.filter((u) => u.stillFlagged).length;
-        results[tag] = { units, flagged: units.filter((u) => u.flagged).length, retried: units.filter((u) => u.retried !== undefined).length, stillFlagged: still, of: units.length, wilsonLower: wilsonLower(still, units.length) };
-        save();
-      }
-    }
-    save();
-  } catch (error) {
-    save((error as Error).message);
-    throw error;
-  }
+  await runLanguages(spender, {
+    mode,
+    tags,
+    en,
+    product,
+    catalogOf,
+    cells: { judge: cells.reviewer, translator: retry.translator, reviewer: retry.reviewer },
+    out: path.resolve(need('out')),
+    ...(mode === 'arms' ? { report: readFileSync(need('report'), 'utf8'), pool: loadPool(PLANTS), seed: Number(need('seed')) } : { lock: readLock(path.join(root, 'i18n/translate.lock')), retryRow: RETRY_ROW }),
+  });
 }
