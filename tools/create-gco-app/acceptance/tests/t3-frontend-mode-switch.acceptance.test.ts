@@ -25,7 +25,8 @@
  *  |        |         | and also when it rejects the current file too        |
  *  | (ix)   | E3/E4   | unparseable `package.json`, missing template          |
  *  | (x)    | E6      | wrangler not installed for the frontend               |
- *  | (xi)   | —       | both modes' configs pass `gco-doctor --rule deploy`;  |
+ *  | (xi)   | —       | both modes' configs pass `gco-doctor --rule deploy`   |
+ *  |        |         | (warning only that `/` is unrouted);                  |
  *  |        |         | a published workers.dev host fails it                 |
  *
  * E7 (a wrangler that answers wrongly) stays at unit level
@@ -509,8 +510,14 @@ describe('T3 — the frontend mode switch keeps Worker names [gco-devkit#229]', 
             }
             const clean = await doctor();
             succeeded(clean, `(xi) gco-doctor --rule deploy after ${mode}`);
-            // The summary line, not a resource's `✓ All checks passed`: no warning either.
-            expect(clean.stdout, `(xi) ${mode} summary`).toMatch(/\nAll checks passed\s*$/);
+            // Two frontends each serve a path prefix, so the production verify's `GET /` reaches
+            // neither: one warning per frontend is expected, and nothing else.
+            expect(clean.stdout, `(xi) ${mode} no error`).not.toContain('✗');
+            const warned = clean.stdout.split('\n').filter((line) => line.includes('⚠'));
+            expect(warned, `(xi) ${mode} warnings`).toHaveLength(2);
+            for (const line of warned) {
+              expect(line, `(xi) ${mode} warning kind`).toContain('The production verify fetches');
+            }
           }
 
           const wrangler = path.join(copy, frontendDir(FRONTEND), 'wrangler.toml');

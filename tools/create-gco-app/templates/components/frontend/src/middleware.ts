@@ -1,8 +1,11 @@
+import type { APIContext, MiddlewareNext } from 'astro';
 import { defineMiddleware } from 'astro:middleware';
 
 import { localeRedirect, normalizeFallbackRewriteResponse } from '@/i18n/locale-router.ts';
 import { DEFAULT_LOCALE, USER_FACING_LOCALES } from '@/i18n/locales.ts';
 import { paraglideMiddleware } from '@/paraglide/server.js';
+import { withStagingNoindex } from '@/utils/staging-noindex.ts';
+import pkg from '#pkg';
 
 const componentRoot = import.meta.env.BASE_URL.endsWith('/')
   ? import.meta.env.BASE_URL
@@ -61,7 +64,15 @@ const componentRoot = import.meta.env.BASE_URL.endsWith('/')
  *    as it arrived, before any rewrite, and is what `effectiveRequestUrl` must
  *    carry.
  */
-export const onRequest = defineMiddleware((context, next) => {
+export const onRequest = defineMiddleware(async (context, next) => {
+  const response = await resolve(context, next);
+  // SSR only: a prerendered page is an asset, which `public/_headers` covers.
+  return context.isPrerendered
+    ? response
+    : withStagingNoindex(response, context.url, pkg.config.STAGING_SITE_URL);
+});
+
+async function resolve(context: APIContext, next: MiddlewareNext): Promise<Response> {
   // Runtime negotiation owns only this component's root. The same response
   // builder and pure negotiator power the static Worker entrypoint, so cookie,
   // Accept-Language, status and cache semantics cannot drift between modes.
@@ -91,4 +102,4 @@ export const onRequest = defineMiddleware((context, next) => {
   return paraglideMiddleware(request, async () => normalizeFallbackRewriteResponse(await next()), {
     effectiveRequestUrl,
   });
-});
+}

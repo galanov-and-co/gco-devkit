@@ -346,7 +346,17 @@ describe('gco-doctor `deploy` passes what the scaffold renders', () => {
     });
 
     for (const template of TEMPLATES) {
-      it(`each frontend's switched config is clean (${frontends.join(', ')}; ${template})`, async () => {
+      // A sole frontend serves the site root. Several each serve a path prefix, so the production
+      // verify's `GET /` reaches none of them: the rule warns once per frontend, and nothing errs.
+      const expected =
+        frontends.length === 1
+          ? []
+          : frontends.map((f) => [
+              `frontend/${f}`,
+              'warn',
+              `The production verify fetches https://${projectName}.dev/, which no [env.production] route serves (${projectName}.dev/${f}, ${projectName}.dev/${f}/*)`,
+            ]);
+      it(`each frontend's switched config has no error (${frontends.join(', ')}; ${template})`, async () => {
         for (const frontend of frontends) {
           const frontendDir = path.join(projectDir, 'frontend', frontend);
           const pkg = JSON.parse(
@@ -363,7 +373,8 @@ describe('gco-doctor `deploy` passes what the scaffold renders', () => {
               .replaceAll('{{COMPATIBILITY_DATE}}', '2026-10-04'),
           );
         }
-        expect(await deployRule.run(projectDir, await readManifest(projectDir))).toEqual([]);
+        const results = await deployRule.run(projectDir, await readManifest(projectDir));
+        expect(results.map((r) => [r.resource, r.severity, r.message])).toEqual(expected);
       });
     }
   }
