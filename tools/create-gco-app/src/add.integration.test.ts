@@ -434,6 +434,43 @@ describe('addComponent — a second frontend rebases the first', () => {
     }
   });
 
+  it('writes the files the re-rendered astro.config imports into a frontend scaffolded before them', async () => {
+    // A project made before `staging-headers.ts` existed: the rebase re-renders `astro.config.ts`
+    // with its import, so without the file the frontend would not build.
+    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    const configDir = path.join(tmpDir, 'frontend', 'main', 'src', 'config');
+    const helper = path.join(configDir, 'staging-headers.ts');
+    const helperTest = path.join(configDir, 'staging-headers.unit.test.ts');
+    await rm(helper);
+    await rm(helperTest);
+
+    const result = await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+
+    expect(
+      await readText(path.join(tmpDir, 'frontend', 'main', 'astro.config.ts')),
+    ).toContain("import { stagingNoindexHeaders } from './src/config/staging-headers.ts';");
+    expect(await readText(helper)).toContain('export function stagingNoindexHeaders');
+    expect(await fileExists(helperTest)).toBe(true);
+    expect(result.rebasedFiles).toEqual(
+      expect.arrayContaining([
+        'frontend/main/src/config/staging-headers.ts',
+        'frontend/main/src/config/staging-headers.unit.test.ts',
+      ]),
+    );
+  });
+
+  it('leaves an existing staging-headers.ts alone on the rebase', async () => {
+    await addComponent('frontend', 'main', { projectRoot: tmpDir });
+    const helper = path.join(tmpDir, 'frontend', 'main', 'src', 'config', 'staging-headers.ts');
+    const edited = `${await readText(helper)}// edited\n`;
+    await writeFile(helper, edited, 'utf-8');
+
+    const result = await addComponent('frontend', 'admin', { projectRoot: tmpDir });
+
+    expect(await readText(helper)).toBe(edited);
+    expect(result.rebasedFiles).not.toContain('frontend/main/src/config/staging-headers.ts');
+  });
+
   it('reports an edited staging `_headers` as stale instead of deleting it', async () => {
     await addComponent('frontend', 'main', { projectRoot: tmpDir });
     const headersPath = path.join(tmpDir, 'frontend', 'main', 'public', '_headers');

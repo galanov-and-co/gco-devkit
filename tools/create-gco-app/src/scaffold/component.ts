@@ -270,6 +270,42 @@ export async function removeUnchangedSoleFrontendFiles(
   return removed;
 }
 
+/**
+ * Files a frontend's `astro.config.ts` imports only once the project has several frontends.
+ *
+ * A frontend scaffolded before one of them existed lacks it, and the 1 → 2 rebase re-renders
+ * its `astro.config.ts` with the import, so `rebaseSiblingFrontends` in `src/add.ts` writes any
+ * that are absent (`writeMissingComponentFiles`). Paths are relative to
+ * `templates/components/frontend/`; none is an Eta template.
+ */
+export const FRONTEND_MULTI_SUPPORT_FILES: readonly string[] = [
+  'src/config/staging-headers.ts',
+  'src/config/staging-headers.unit.test.ts',
+];
+
+/**
+ * Copies each of `relPaths` from the component's templates into the component when it is
+ * absent, and returns the project-relative paths written. A file already present, edited or
+ * not, is left alone.
+ */
+export async function writeMissingComponentFiles(
+  projectRoot: string,
+  component: Component,
+  relPaths: readonly string[],
+): Promise<string[]> {
+  const templateDir = path.join(TEMPLATES_DIR, 'components', component.type);
+  const written: string[] = [];
+  for (const relPath of relPaths) {
+    const destRelPath = path.join(component.path, relPath);
+    const destPath = path.join(projectRoot, destRelPath);
+    if (existsSync(destPath)) continue;
+    await mkdir(path.dirname(destPath), { recursive: true });
+    await copyFile(path.join(templateDir, relPath), destPath);
+    written.push(destRelPath);
+  }
+  return written;
+}
+
 function isSoleFrontendOnly(relPath: string, context: TemplateContext): boolean {
   return (
     SOLE_FRONTEND_ONLY_ETA.includes(relPath) &&

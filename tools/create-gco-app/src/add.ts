@@ -12,10 +12,12 @@ import {
 } from './manifest/write.js';
 import {
   FRONTEND_BASE_DEPENDENT_ETA,
+  FRONTEND_MULTI_SUPPORT_FILES,
   rescaffoldComponentEta,
   removeUnchangedSoleFrontendFiles,
   rescaffoldComponentEtaFiles,
   scaffoldComponent,
+  writeMissingComponentFiles,
 } from './scaffold/component.js';
 import { scaffoldDatabaseResource, scaffoldSchemaDirectory } from './scaffold/database.js';
 import { runGoModTidy } from './scaffold/go-mod-tidy.js';
@@ -662,6 +664,11 @@ async function rebaseSiblingFrontends(
         siblingContext,
         FRONTEND_BASE_DEPENDENT_ETA,
       )),
+    );
+    // The re-rendered `astro.config.ts` imports these; a frontend scaffolded before they
+    // existed lacks them and would not build.
+    rebasedFiles.push(
+      ...(await writeMissingComponentFiles(projectRoot, sibling, FRONTEND_MULTI_SUPPORT_FILES)),
     );
     removedBuildOutput.push(...(await discardStaleBuildOutput(projectRoot, sibling)));
     removedFiles.push(
