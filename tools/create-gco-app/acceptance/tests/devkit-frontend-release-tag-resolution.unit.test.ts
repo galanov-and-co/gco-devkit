@@ -355,7 +355,11 @@ describe('the resolution contract, across the workflows that share it', () => {
 
   it('the scaffolded caller documents the component form the reusable accepts', () => {
     expect(
-      readDevkit(PROD_CALLER_TEMPLATE).includes('<%= it.componentName %>-v1.3.0'),
+      // Anchored on `(e.g., `: the bare `<component>-v1.3.0` this pinned before is a
+      // substring of the fixed form, and it shipped as gco-devkit#568.
+      // `frontend-deploy-defaults.test.ts` compares the RENDERED example with the
+      // release-please component.
+      readDevkit(PROD_CALLER_TEMPLATE).includes('(e.g., frontend-<%= it.componentName %>-v1.3.0)'),
       `${PROD_CALLER_TEMPLATE} no longer offers a component-form release_tag example — the ` +
         'caller and the reusable have drifted apart again',
     ).toBe(true);

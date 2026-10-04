@@ -36,6 +36,11 @@ on:
 <% if (d1) { -%>
         default: '<%= d1.name %>-db'
 <% } -%>
+      route-change:
+        description: 'Allow a production deploy to change the Worker routes. Needs a token with Zone › Workers Routes › Edit on the zone. Staging applies route changes without it.'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -49,4 +54,5 @@ jobs:
       version: ${{ inputs.version }}
       migrations-path: ${{ inputs.migrations-path }}
       database-name: ${{ inputs.database-name }}
+      route-change: ${{ inputs.route-change }}
     secrets: inherit

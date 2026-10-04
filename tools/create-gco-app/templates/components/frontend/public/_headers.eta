@@ -1,0 +1,10 @@
+<%
+/*
+ * Staging is never indexed: Workers Static Assets apply this header to every
+ * asset response on the staging host. Production carries no rule here, so its
+ * robots policy stays with `noindex` and `robots.txt`. Cloudflare reads
+ * `_headers` only at the assets root, which a sole frontend's `dist/` is.
+ */
+-%>
+https://staging.<%= it.domain %>/*
+  X-Robots-Tag: noindex

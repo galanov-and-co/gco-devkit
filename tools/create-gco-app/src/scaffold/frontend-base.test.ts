@@ -141,6 +141,13 @@ const LOCALE_DECLARATIONS: readonly { label: string; locales: string[] }[] = [
   { label: 'a declared pseudo-locale', locales: ['en', 'en-XA'] },
 ];
 
+/** The `run_worker_first` line of a rendered wrangler template. */
+function workerFirstLine(rendered: string): string {
+  const line = rendered.split('\n').find((l) => l.startsWith('run_worker_first'));
+  if (line === undefined) throw new Error('no run_worker_first line');
+  return line;
+}
+
 function contextFor(components: Component[], locales: string[] = ['en']): TemplateContext {
   return {
     projectName: 'acceptance-app',
@@ -337,7 +344,8 @@ describe('frontend base — locale router mounts only at the component root', ()
     expect(rendered).toContain('binding = "ASSETS"');
     expect(rendered).toContain('run_worker_first = ["/"]');
     expect(rendered).toContain('not_found_handling = "404-page"');
-    expect(rendered).not.toContain('/*');
+    // The env `routes` carry `/*` by design; the Worker-first list must not.
+    expect(workerFirstLine(rendered)).not.toContain('*');
     expect(rendered).not.toContain('/main/');
   });
 
@@ -381,8 +389,7 @@ describe('frontend base — locale router mounts only at the component root', ()
       const rendered = await renderWrangler(template, [MAIN, ADMIN]);
       expect(rendered).toContain('run_worker_first = ["/main", "/main/"]');
       expect(rendered).not.toContain('run_worker_first = ["/"]');
-      expect(rendered).not.toContain('/*');
-
+      expect(workerFirstLine(rendered)).not.toContain('*');
     }
   });
 });

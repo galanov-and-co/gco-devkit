@@ -4,9 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Frontend release tag to deploy (e.g., <%= it.componentName %>-v1.3.0). Find available releases in the GitHub Releases page'
+        description: 'Frontend release tag to deploy (e.g., frontend-<%= it.componentName %>-v1.3.0). Find available releases in the GitHub Releases page'
         required: true
         type: string
+      route-change:
+        description: 'Allow this deploy to change the production routes. Needs a token with Zone › Workers Routes › Edit on <%= it.domain %>.'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,4 +22,7 @@ jobs:
     with:
       frontend-path: <%= it.componentPath %>
       release_tag: ${{ inputs.release_tag }}
+      route-change: ${{ inputs.route-change }}
+      # www.<%= it.domain %> redirects to the apex by a zone Single Redirect rule; verify checks it.
+      expect-www-redirect: true
     secrets: inherit

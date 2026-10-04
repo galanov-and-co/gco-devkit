@@ -25,6 +25,8 @@
  *  |        |         | and also when it rejects the current file too        |
  *  | (ix)   | E3/E4   | unparseable `package.json`, missing template          |
  *  | (x)    | E6      | wrangler not installed for the frontend               |
+ *  | (xi)   | —       | both modes' configs pass `gco-doctor --rule deploy`;  |
+ *  |        |         | a published workers.dev host fails it                 |
  *
  * E7 (a wrangler that answers wrongly) stays at unit level
  * (`wrangler-worker-names.unit.test.ts`, case (k)): no wrongly-answering
@@ -193,9 +195,13 @@ function refusal(options: {
   ].join('\n');
 }
 
-const DERIVED = { 'top-level': 'main', staging: 'main-staging', production: 'main' };
+const DERIVED = {
+  'top-level': 'acceptance-app-main',
+  staging: 'acceptance-app-main-staging',
+  production: 'acceptance-app-main-production',
+};
 const UNCHANGED_DERIVED =
-  '[0/7] Worker names unchanged: top-level=main, staging=main-staging, production=main';
+  '[0/7] Worker names unchanged: top-level=acceptance-app-main, staging=acceptance-app-main-staging, production=acceptance-app-main-production';
 
 describe('T3 — the frontend mode switch keeps Worker names [gco-devkit#229]', () => {
   let scaffold: GeneratedScaffold;
@@ -229,9 +235,9 @@ describe('T3 — the frontend mode switch keeps Worker names [gco-devkit#229]', 
           expect(stderrOf(refused), '(i) refusal').toBe(
             refusal({
               changes: [
-                '  top-level: "acme-web" -> "main"',
-                '  [env.staging]: "acme-web-staging" -> "main-staging"',
-                '  [env.production]: "acme-web-production" -> "main"',
+                '  top-level: "acme-web" -> "acceptance-app-main"',
+                '  [env.staging]: "acme-web-staging" -> "acceptance-app-main-staging"',
+                '  [env.production]: "acme-web-production" -> "acceptance-app-main-production"',
               ],
               mode: 'ssr',
               packageName: '@frontend/main',
@@ -356,9 +362,9 @@ describe('T3 — the frontend mode switch keeps Worker names [gco-devkit#229]', 
           succeeded(moved, '(ii) mode:ssr -- --retarget-workers');
           const notice = [
             '[0/7] Retargeting Workers (--retarget-workers):',
-            '  top-level: "acme-web" -> "main"',
-            '  [env.staging]: "acme-web-staging" -> "main-staging"',
-            '  [env.production]: "acme-web-production" -> "main"',
+            '  top-level: "acme-web" -> "acceptance-app-main"',
+            '  [env.staging]: "acme-web-staging" -> "acceptance-app-main-staging"',
+            '  [env.production]: "acme-web-production" -> "acceptance-app-main-production"',
             '  "acme-web", "acme-web-staging", "acme-web-production" stay deployed and serving their last version until you delete them in Cloudflare.',
           ];
           const out = moved.stdout.split('\n');
@@ -421,13 +427,14 @@ describe('T3 — the frontend mode switch keeps Worker names [gco-devkit#229]', 
           expect(stderrOf(refused), '(iii) refusal').toBe(
             refusal({
               changes: [
-                '  top-level: "main" -> "storefront"',
-                '  [env.staging]: "main-staging" -> "storefront-staging"',
-                '  [env.production]: "main" -> "storefront"',
+                '  top-level: "acceptance-app-main" -> "acceptance-app-storefront"',
+                '  [env.staging]: "acceptance-app-main-staging" -> "acceptance-app-storefront-staging"',
+                '  [env.production]: "acceptance-app-main-production" -> "acceptance-app-storefront-production"',
               ],
               mode: 'static',
               packageName: '@acme/storefront',
-              oldNames: '"main", "main-staging"',
+              oldNames:
+                '"acceptance-app-main", "acceptance-app-main-staging", "acceptance-app-main-production"',
             }),
           );
           expect(await snapshot(frontend), '(iii) tree').toEqual(renamed);
@@ -477,6 +484,47 @@ describe('T3 — the frontend mode switch keeps Worker names [gco-devkit#229]', 
           });
         },
         { label: 'mode-switch-green' },
+      );
+    },
+    40 * 60_000,
+  );
+
+  it.skipIf(gate.skip)(
+    `(xi) each mode's config passes the doctor's deploy rule, and a workers.dev host fails it (${gate.reason})`,
+    async () => {
+      await withMutatedCopy(
+        scaffold.projectDir,
+        async (copy) => {
+          const doctor = (): Promise<CommandResult> =>
+            runCommand('pnpm', ['exec', 'gco-doctor', '--rule', 'deploy'], {
+              cwd: copy,
+              timeout: 4 * 60_000,
+            });
+          for (const mode of ['mode:static', 'mode:ssr']) {
+            for (const frontend of ['main', 'admin']) {
+              succeeded(
+                await switchMode(path.join(copy, frontendDir(frontend)), [mode]),
+                `(xi) ${frontend} ${mode}`,
+              );
+            }
+            const clean = await doctor();
+            succeeded(clean, `(xi) gco-doctor --rule deploy after ${mode}`);
+            // The summary line, not a resource's `✓ All checks passed`: no warning either.
+            expect(clean.stdout, `(xi) ${mode} summary`).toMatch(/\nAll checks passed\s*$/);
+          }
+
+          const wrangler = path.join(copy, frontendDir(FRONTEND), 'wrangler.toml');
+          await edit(wrangler, (text) => {
+            const at = text.indexOf('[env.production]');
+            return text.slice(0, at) + text.slice(at).replace('workers_dev = false', 'workers_dev = true');
+          });
+          const published = await doctor();
+          expect(published.exitCode, '(xi) negative exit').toBe(1);
+          expect(published.stdout, '(xi) negative names the key').toContain(
+            '[env.production] workers_dev is true',
+          );
+        },
+        { label: 'mode-switch-doctor' },
       );
     },
     40 * 60_000,

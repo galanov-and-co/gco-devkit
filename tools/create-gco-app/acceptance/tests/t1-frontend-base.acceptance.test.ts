@@ -185,8 +185,10 @@ async function assertFrontendBase(
       template,
     );
     expect(wrangler, `${label}: ${template} exact component-root routes`).toContain(workerFirst);
-    expect(wrangler, `${label}: ${template} must not intercept localized assets`).not.toContain(
-      '/*',
+    // The env `routes` carry `/*` by design; the Worker-first list must not.
+    const workerFirstLine = wrangler.split('\n').find((line) => line.startsWith('run_worker_first'));
+    expect(workerFirstLine, `${label}: ${template} must not intercept localized assets`).not.toContain(
+      '*',
     );
   }
 

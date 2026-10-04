@@ -24,4 +24,10 @@ jobs:
     with:
       version: ${{ inputs.version }}
       frontend-path: <%= it.componentPath %>
+<% if (it.components.filter((c) => c.type === 'frontend').length === 1) { -%>
+      verify-url: https://staging.<%= it.domain %>
+<% } else { -%>
+      # No verify: it checks the origin's `/`, which no frontend serves when several
+      # share the host, and `_headers` (the staging noindex) is read only at the assets root.
+<% } -%>
     secrets: inherit
