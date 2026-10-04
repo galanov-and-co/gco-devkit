@@ -22,6 +22,19 @@ WORKDIR /app
 # Copy workspace manifests
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 
+# Deny ffmpeg-static's build in this image only. pnpm installs the workspace root's
+# devDependencies under any `--filter`, and the root's dev-only
+# @galanov-and-co/capture-animation brings ffmpeg-static, whose postinstall downloads
+# a binary from GitHub releases that no image uses. The host's pnpm-workspace.yaml
+# keeps `true`. A workspace that never mentions ffmpeg-static has nothing to deny and is
+# left alone; any mention of ffmpeg-static other than the template's line fails the build,
+# so the deny cannot lapse silently.
+RUN if grep -q 'ffmpeg-static' pnpm-workspace.yaml; then \
+      perl -pi -e 's/^  ffmpeg-static: true$/  ffmpeg-static: false/' pnpm-workspace.yaml && \
+      grep -qx '  ffmpeg-static: false' pnpm-workspace.yaml && \
+      ! grep 'ffmpeg-static' pnpm-workspace.yaml | grep -vqx '  ffmpeg-static: false'; \
+    fi
+
 # Copy internal packages referenced by the D1 package
 COPY packages/ packages/
 
