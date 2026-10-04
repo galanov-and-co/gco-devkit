@@ -13,7 +13,7 @@ coverage/
 src/generated/
 
 # The committed files `gco-i18n sync` writes: a formatter's rewrite would count as a hand edit, and `gco-i18n
-# check` would report it (the i18n-tool README). The built ones are in .gitignore, which prettier also reads.
+# check` would report it (the i18n-cli README). The built ones are in .gitignore, which prettier also reads.
 /src/i18n/locales.ts
 /src/i18n/messages.d.ts
 /src/i18n/astro-i18n.ts

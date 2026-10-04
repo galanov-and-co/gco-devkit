@@ -55,7 +55,7 @@ bin/
 # `gco-i18n`'s lock holds and its temporaries. Every command that writes `i18n/translate.lock`
 # takes `.i18n.translate.lock.held` at the project root (`translate` also `.i18n.translate.run.held`)
 # and writes every file through a `.<name>[.<pid>.<id>].tmp` temporary beside it; it removes
-# them on exit, so only a killed command leaves one. i18n-tool 2.4.1 kept its holds in
+# them on exit, so only a killed command leaves one. `gco-i18n` 2.4.1 kept its holds in
 # `i18n/` (`.translate.lock.held`); the patterns are unanchored, so they match both.
 .*.tmp
 .*.held

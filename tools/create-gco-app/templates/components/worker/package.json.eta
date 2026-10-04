@@ -51,7 +51,7 @@
     "@galanov-and-co/config-prettier": "catalog:",
     "@galanov-and-co/config-typescript": "catalog:",
     "@galanov-and-co/eslint-rules": "catalog:",
-    "@galanov-and-co/i18n-tool": "catalog:",
+    "@galanov-and-co/i18n-cli": "catalog:",
     "@galanov-and-co/openapi-toolkit": "catalog:",
     "@vitest/coverage-istanbul": "catalog:",
     "@vitest/runner": "catalog:",

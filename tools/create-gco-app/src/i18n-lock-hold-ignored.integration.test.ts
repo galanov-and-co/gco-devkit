@@ -4,10 +4,10 @@
  * Every command that writes `i18n/translate.lock` takes a hold at the project root, `.i18n.translate.lock.held`
  * (`translate` also `.i18n.translate.run.held`), with its steal guard `.<hold>.steal.held` and a waiter's staged
  * holder `<hold>.<pid>.<id>.tmp` beside it, and writes every file by rename through a temporary beside it
- * (`.<name>[.<pid>.<id>].tmp`). i18n-tool 2.4.1 kept the holds in `i18n/` (`.translate.lock.held`), and a project
+ * (`.<name>[.<pid>.<id>].tmp`). `gco-i18n` 2.4.1 kept the holds in `i18n/` (`.translate.lock.held`), and a project
  * upgraded from it can still have one there. A killed command leaves these files, and one git does not ignore is one
  * a `git add .` commits. The scaffold is real (`createProject`, git on), and `git check-ignore` judges each name
- * against its own `.gitignore`; the names are the ones `@galanov-and-co/i18n-tool` writes, since a real leftover needs
+ * against its own `.gitignore`; the names are the ones `@galanov-and-co/i18n-cli` writes, since a real leftover needs
  * a command killed mid-write.
  */
 
@@ -25,7 +25,7 @@ import type { CommandOutcome } from './scaffold/apply-issue-schema.js';
 const execFileAsync = promisify(execFile);
 
 const ROOT_GITIGNORE = path.join(import.meta.dirname, '..', 'templates', 'root', 'gitignore');
-const I18N_TOOL_README = createRequire(import.meta.url).resolve('@galanov-and-co/i18n-tool/package.json').replace(
+const I18N_CLI_README = createRequire(import.meta.url).resolve('@galanov-and-co/i18n-cli/package.json').replace(
   /package\.json$/,
   'README.md',
 );
@@ -130,10 +130,10 @@ describe("the scaffold's root .gitignore — the i18n lock hold", () => {
     expect((await git('ls-files', '--cached', '--ignored', '--exclude-standard')).trim()).toBe('');
   });
 
-  it("carries every line i18n-tool's README says to keep out of git", async () => {
-    const readme = await readFile(I18N_TOOL_README, 'utf-8');
+  it("carries every line i18n-cli's README says to keep out of git", async () => {
+    const readme = await readFile(I18N_CLI_README, 'utf-8');
     const block = /Keep both out of git:\s*```gitignore\n([\s\S]*?)```/.exec(readme)?.[1];
-    expect(block, `${I18N_TOOL_README}: the "Keep both out of git" gitignore block`).toBeTruthy();
+    expect(block, `${I18N_CLI_README}: the "Keep both out of git" gitignore block`).toBeTruthy();
     const wanted = block!.split('\n').map((l) => l.trim()).filter(Boolean);
     expect(wanted.length).toBeGreaterThan(0);
     const lines = new Set((await readFile(ROOT_GITIGNORE, 'utf-8')).split('\n').map((l) => l.trim()));

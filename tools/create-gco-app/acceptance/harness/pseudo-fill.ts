@@ -25,7 +25,7 @@ export interface PseudoFillSummary {
  * run wrote nothing, which on a fresh scaffold means it filled nothing.
  */
 export async function pseudoFill(projectRoot: string, scratchDir: string): Promise<PseudoFillSummary> {
-  const source = path.join(DEVKIT_ROOT, 'tools', 'i18n', 'src', 'translate');
+  const source = path.join(DEVKIT_ROOT, 'tools', 'i18n-cli', 'src', 'translate');
   const script = path.join(scratchDir, `pseudo-fill-${process.pid}-${Date.now()}.mts`);
   await writeFile(
     script,

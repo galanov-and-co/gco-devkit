@@ -11,10 +11,16 @@ import { parse } from 'yaml';
  */
 const REQUIRED: readonly { name: string; floor: string; because: string; source: string }[] = [
   {
-    name: '@galanov-and-co/i18n-tool',
-    floor: '2.4.0',
-    because: 'every `i18n:sync` script and both Dockerfiles run `gco-i18n sync --component` (PD-114)',
-    source: 'tools/i18n/package.json',
+    name: '@galanov-and-co/i18n-cli',
+    floor: '3.0.0',
+    because: 'the tool is published under this name from 3.0.0, `gco-i18n sync --component` included (PD-114, PD-121)',
+    source: 'tools/i18n-cli/package.json',
+  },
+  {
+    name: '@galanov-and-co/gco-doctor',
+    floor: '3.4.0',
+    because: 'its i18n rule recognises `@galanov-and-co/i18n-cli`, the only name the templates declare (PD-121)',
+    source: 'tools/gco-doctor/package.json',
   },
   {
     name: '@galanov-and-co/i18n',

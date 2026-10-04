@@ -43,7 +43,7 @@
   },
   "dependencies": {
     "@clack/prompts": "^1.3.0",
-    "@galanov-and-co/i18n-tool": "workspace:^",
+    "@galanov-and-co/i18n-cli": "workspace:^",
     "commander": "^15.0.0",
     "eta": "^4.0.0",
     "smol-toml": "catalog:",

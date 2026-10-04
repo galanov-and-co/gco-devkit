@@ -104,7 +104,7 @@ pnpm exec gco-doctor    # Scan for placeholder config, assets, SEO markers, and 
 `.gco.spec.json`'s `i18n` block says which languages the product ships: `maxTier: 1` is English and every Tier 0 and
 Tier 1 language of the `@galanov-and-co/i18n` registry. Every string a user reads is a key in `i18n/en.json`, with a
 `context` saying what it is and where it appears; `i18n/brief.md` tells the translator who the product is for.
-`gco-i18n` (`@galanov-and-co/i18n-tool`) owns the rest of `i18n/` and every locale file a component carries:
+`gco-i18n` (`@galanov-and-co/i18n-cli`) owns the rest of `i18n/` and every locale file a component carries:
 
 ```bash
 pnpm exec gco-i18n sync        # after any change to .gco.spec.json or i18n/en.json; commit what it writes

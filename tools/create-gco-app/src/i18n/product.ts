@@ -3,8 +3,8 @@
  * serve, and it runs `gco-i18n sync` once the components exist, so a scaffold holds every file `sync` commits and
  * builds before its first install (`devkit/how-to/sync-and-check-locales.md` §2).
  */
-import { formatReport, isNewShape, preflight, readProduct, sync } from '@galanov-and-co/i18n-tool';
-import type { SyncResult } from '@galanov-and-co/i18n-tool';
+import { formatReport, isNewShape, preflight, readProduct, sync } from '@galanov-and-co/i18n-cli';
+import type { SyncResult } from '@galanov-and-co/i18n-cli';
 
 import type { I18nBlock } from '../manifest/read.js';
 

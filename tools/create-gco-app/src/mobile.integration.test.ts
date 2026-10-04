@@ -529,7 +529,7 @@ describe('createProject — mobile component', () => {
     expect(deps['@galanov-and-co/i18n']).toBe('catalog:');
     // `i18n:sync` runs the product's own tool, so the version that builds the
     // catalogs is the one the lockfile pins.
-    expect(devDeps['@galanov-and-co/i18n-tool']).toBe('catalog:');
+    expect(devDeps['@galanov-and-co/i18n-cli']).toBe('catalog:');
     // The language choice persists in the app's document directory.
     expect(deps['expo-file-system']).toBe('catalog:expo');
     for (const gone of ['i18next', 'react-i18next']) {

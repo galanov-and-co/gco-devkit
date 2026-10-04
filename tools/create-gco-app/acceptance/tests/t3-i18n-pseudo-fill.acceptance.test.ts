@@ -18,7 +18,7 @@
 import { cp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { readLock, recordCatalog, writeLock } from '@galanov-and-co/i18n-tool';
+import { readLock, recordCatalog, writeLock } from '@galanov-and-co/i18n-cli';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import {

@@ -11,7 +11,7 @@
  * The lock keeps only the catalog hashes: every other hash in it is `sync`'s, of a file the scaffold's own `sync`
  * writes for its own components.
  *
- * `translate` is not in `@galanov-and-co/i18n-tool`'s exports, so it is imported from the tool's source in this
+ * `translate` is not in `@galanov-and-co/i18n-cli`'s exports, so it is imported from the tool's source in this
  * repository, by a path the type checker does not follow. The client it gets throws on any call: a pseudo-locale
  * needs none, and a call would mean a run that spends.
  *
@@ -25,7 +25,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { preflight, readProduct, sync, formatReport } from '@galanov-and-co/i18n-tool';
+import { preflight, readProduct, sync, formatReport } from '@galanov-and-co/i18n-cli';
 
 /** `tools/create-gco-app`. */
 export const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -49,7 +49,7 @@ type Translate = (
 
 /** The tool's `translate`, from its source beside this package. */
 async function loadTranslate(): Promise<Translate> {
-  const source = path.resolve(PACKAGE_ROOT, '../i18n/src/translate/run.ts');
+  const source = path.resolve(PACKAGE_ROOT, '../i18n-cli/src/translate/run.ts');
   const module = (await import(pathToFileURL(source).href)) as { translate: Translate };
   return module.translate;
 }
