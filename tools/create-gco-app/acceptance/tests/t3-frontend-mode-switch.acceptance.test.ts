@@ -266,7 +266,9 @@ describe('T3 — the frontend mode switch keeps Worker names [gco-devkit#229]', 
           await writeFile(path.join(frontend, 'wrangler.toml'), pinnedWrangler, 'utf-8');
 
           // (viii) E10 — the rendered template is rejected; the flag does not bypass it.
+          const templateTexts = new Map<string, string>();
           for (const template of [STATIC_TEMPLATE, SSR_TEMPLATE]) {
+            templateTexts.set(template, await readFile(path.join(frontend, template), 'utf-8'));
             await edit(path.join(frontend, template), topLevelNameFive);
           }
           for (const args of [['mode:ssr'], ['mode:ssr', '--retarget-workers']]) {
@@ -300,10 +302,8 @@ describe('T3 — the frontend mode switch keeps Worker names [gco-devkit#229]', 
           );
           expect(await snapshot(frontend), '(viii) both rejected tree').toEqual(bothRejected);
           await writeFile(path.join(frontend, 'wrangler.toml'), pinnedWrangler, 'utf-8');
-          for (const template of [STATIC_TEMPLATE, SSR_TEMPLATE]) {
-            await edit(path.join(frontend, template), (text) =>
-              text.replace(/^name = 5$/m, 'name = "{{WORKER_NAME}}"'),
-            );
+          for (const [template, text] of templateTexts) {
+            await writeFile(path.join(frontend, template), text, 'utf-8');
           }
 
           // (ix) E3 — an unparseable package.json. pnpm cannot start the
