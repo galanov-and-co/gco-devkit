@@ -1,8 +1,9 @@
 /**
  * The registry's engine columns, probed live: workerd, Chromium and Gecko print now what their committed verdicts
- * (`registry/probe/<engine>.json`) say, both ways, on the build each names, under their default locale and under a
- * German one; and `ny`'s and `iu`'s dates format
- * with their `format_locale` inside workerd itself (phase-5-registry.md step 7). Node's column is re-probed in
+ * (`registry/probe/<engine>.json`) say, both ways, on the build each names, started under their default locale,
+ * a German one and a Czech one, each judged against a second run under `SECOND_DEFAULT` (decisions.md PD-141);
+ * `ny`'s and `iu`'s dates format with their `format_locale` inside workerd itself (phase-5-registry.md step 7);
+ * and `createComparator` sorts `ny` in root order inside a workerd started under Czech. Node's column is re-probed in
  * `registry.integration.test.ts`; Hermes is re-probed at release (decisions.md PD-05).
  *
  * WebKit is held to its build, not re-probed (decisions.md PD-70). Its verdicts are measured on macOS, the WebKit
@@ -27,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 
-import { fetchFromWorkerd, playwrightBuild, runNode, runPlaywright, runWorkerd } from '../../scripts/probe/engines.ts';
+import { SECOND_DEFAULT, fetchFromWorkerd, playwrightBuild, runNode, runPlaywright, runWorkerd } from '../../scripts/probe/engines.ts';
 import type { EngineRun } from '../../scripts/probe/engines.ts';
 import { buildInputs } from '../../scripts/probe/judge.ts';
 import { CLDR_SNAPSHOT, PROBE_DIR, REGISTRY_YAML, openCldr, registryCodes, toResult } from '../../scripts/registry-probe.ts';
@@ -69,11 +70,44 @@ function requireEngines(): void {
   }
 }
 
-/** Probe `engine` live; `other` runs it under a German default locale (`LC_ALL` for workerd, the context's locale for a browser). */
-async function probeLive(engine: (typeof LIVE_ENGINES)[number], other = false): Promise<EngineRun> {
+/** Probe `engine` live; `locale` starts it under that default locale (`LC_ALL` for workerd, the context's locale for a browser). */
+async function probeLive(engine: (typeof LIVE_ENGINES)[number], locale?: string): Promise<EngineRun> {
   requireEngines();
-  if (engine === 'workerd') return runWorkerd(WORKERD, workerdCompatibilityDate(), codes, inputs, other ? 'de_DE.UTF-8' : undefined);
-  return runPlaywright(ENGINES_DIR, engine === 'gecko' ? 'firefox' : engine, codes, inputs, other ? 'de-DE' : undefined);
+  if (engine === 'workerd') {
+    const lcAll = locale === undefined ? undefined : `${locale.replace('-', '_')}.UTF-8`;
+    return runWorkerd(WORKERD, workerdCompatibilityDate(), codes, inputs, lcAll);
+  }
+  return runPlaywright(ENGINES_DIR, engine === 'gecko' ? 'firefox' : engine, codes, inputs, locale);
+}
+
+/** The engine's run under the second default locale, which every judgement here compares with (decisions.md PD-141). */
+const secondRuns = new Map<string, Promise<EngineRun>>();
+function secondRun(engine: (typeof LIVE_ENGINES)[number]): Promise<EngineRun> {
+  const running = secondRuns.get(engine) ?? probeLive(engine, SECOND_DEFAULT.locale);
+  secondRuns.set(engine, running);
+  return running;
+}
+
+/** What `run` and the engine's second run judge to, set against the committed verdicts and the sets that moved. */
+async function againstCommitted(engine: (typeof LIVE_ENGINES)[number], run: EngineRun, under: string): Promise<string[]> {
+  const probe = committed(engine);
+  const second = await secondRun(engine);
+  expect(second.raw.defaultLocale).toBe(probe.secondDefaultLocale);
+  expect(second.build).toBe(run.build);
+  const live = toResult(engine, run, codes, cldr, reference, 0, undefined, second.raw);
+  expect(Object.keys(live.verdicts).sort()).toEqual(Object.keys(probe.verdicts).sort());
+  const differing: string[] = [];
+  for (const code of codes) {
+    CAPABILITY_SETS.forEach((set, i) => {
+      if (live.verdicts[code]?.[set] !== probe.verdicts[code]?.[i]) {
+        differing.push(`${code}.${set}: committed ${String(probe.verdicts[code]?.[i])}, ${under} ${String(live.verdicts[code]?.[set])}`);
+      }
+    });
+    const moved = (live.moved[code] ?? []).join(',');
+    const recorded = (probe.moved[code] ?? []).join(',');
+    if (moved !== recorded) differing.push(`${code}: committed as moving [${recorded}], ${under} [${moved}]`);
+  }
+  return differing;
 }
 
 /** How WebKit's column is re-probed: on macOS, never on Linux (decisions.md PD-70). */
@@ -88,39 +122,21 @@ describe.each(LIVE_ENGINES)('%s, probed live', (engine) => {
       const probe = committed(engine);
       const run = await probeLive(engine);
       expect(run.build, `the ${engine} column was probed on another build: re-run registry:probe`).toBe(probe.build);
-      const live = toResult(engine, run, codes, cldr, reference, 0);
-      expect(Object.keys(live.verdicts).sort()).toEqual(Object.keys(probe.verdicts).sort());
-      const moved: string[] = [];
-      for (const code of codes) {
-        CAPABILITY_SETS.forEach((set, i) => {
-          if (live.verdicts[code]?.[set] !== probe.verdicts[code]?.[i]) {
-            moved.push(`${code}.${set}: committed ${String(probe.verdicts[code]?.[i])}, now ${String(live.verdicts[code]?.[set])}`);
-          }
-        });
-      }
-      expect(moved).toEqual([]);
+      expect(await againstCommitted(engine, run, 'now')).toEqual([]);
     },
     ENGINE_TIMEOUT_MS,
   );
 
-  // portfolio/rules/i18n.md §4: a verdict that follows the engine's default locale is not a capability.
-  it(
-    'moves no verdict under a German default locale',
-    async () => {
-      const probe = committed(engine);
-      const run = await probeLive(engine, true);
+  // portfolio/rules/i18n.md §4: a verdict that follows the engine's default locale is not a capability. German
+  // sorts in root order and selects plurals as English does; Czech tailors its collation (ch after h) and has
+  // the few and many categories.
+  it.each(['de-DE', 'cs-CZ'])(
+    'judges the same when started under another default locale: %s',
+    async (locale) => {
+      const run = await probeLive(engine, locale);
       // Not vacuous: the engine did run under the other default.
-      expect(run.raw.defaultLocale).toBe('de-DE');
-      const live = toResult(engine, run, codes, cldr, reference, 0);
-      const moved: string[] = [];
-      for (const code of codes) {
-        CAPABILITY_SETS.forEach((set, i) => {
-          if (live.verdicts[code]?.[set] !== probe.verdicts[code]?.[i]) {
-            moved.push(`${code}.${set}: committed ${String(probe.verdicts[code]?.[i])}, under de-DE ${String(live.verdicts[code]?.[set])}`);
-          }
-        });
-      }
-      expect(moved).toEqual([]);
+      expect(run.raw.defaultLocale).toBe(locale);
+      expect(await againstCommitted(engine, run, `under ${locale}`)).toEqual([]);
     },
     ENGINE_TIMEOUT_MS,
   );
@@ -180,6 +196,47 @@ describe('workerd, formatting live', () => {
         expect(live[code], `${code} in workerd`).toEqual({ printed: live.en, locale: 'en' });
         expect(live[code].printed).not.toMatch(/M\d\d/);
       }
+    },
+    ENGINE_TIMEOUT_MS,
+  );
+
+  // The runtime's side of decisions.md PD-139, inside the engine: workerd does not claim ny for collation, so
+  // under a Czech default its own collator sorts ch after h; the package's comparator sorts in root order.
+  it(
+    'sorts ny in root order with createComparator when workerd starts under a Czech default locale',
+    async () => {
+      requireEngines();
+      const bundled = await build({
+        stdin: {
+          contents:
+            "import { createComparator, getCollator, toLocaleTag } from './src/shared/index.ts';\n" +
+            "const words = ['iwe', 'hatchi', 'chakudya', 'dzina', 'cz'];\n" +
+            "const ny = toLocaleTag('ny');\n" +
+            'export default { async fetch() { return new Response(JSON.stringify({\n' +
+            '  defaultLocale: new Intl.DateTimeFormat().resolvedOptions().locale,\n' +
+            "  claimed: Intl.Collator.supportedLocalesOf(['ny'], { localeMatcher: 'lookup' }).length > 0,\n" +
+            "  native: [...words].sort(new Intl.Collator('ny').compare),\n" +
+            '  sorted: [...words].sort(createComparator(ny)),\n' +
+            '  collator: getCollator(ny).resolvedOptions().locale,\n' +
+            '})); } };\n',
+          resolveDir: packageRoot,
+          loader: 'ts',
+        },
+        bundle: true,
+        format: 'esm',
+        platform: 'neutral',
+        write: false,
+        logLevel: 'silent',
+      });
+      const body = await fetchFromWorkerd(WORKERD, workerdCompatibilityDate(), bundled.outputFiles[0]?.text ?? '', 'cs_CZ.UTF-8');
+      expect(JSON.parse(body)).toEqual({
+        defaultLocale: 'cs-CZ',
+        claimed: false,
+        // Not vacuous: the engine's own collator for ny is Czech here.
+        native: ['cz', 'dzina', 'hatchi', 'chakudya', 'iwe'],
+        sorted: ['chakudya', 'cz', 'dzina', 'hatchi', 'iwe'],
+        collator: 'en',
+      });
     },
     ENGINE_TIMEOUT_MS,
   );

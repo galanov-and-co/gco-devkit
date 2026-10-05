@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { cldrFlags, pluralsOf } from '../../scripts/probe/cldr.ts';
-import { runNode } from '../../scripts/probe/engines.ts';
+import { SECOND_DEFAULT, runNode, runNodeUnder } from '../../scripts/probe/engines.ts';
 import { USABLE, buildInputs } from '../../scripts/probe/judge.ts';
 import type { Verdict } from '../../scripts/probe/judge.ts';
 import { DATA_MODULE, FORMAT_MODULE, REGISTRY_YAML, browserAllowlist, generate, readCldrCore } from '../../scripts/registry-build.ts';
@@ -109,7 +109,7 @@ describe('capabilities', () => {
     expect(mismatches).toEqual([]);
   });
 
-  it.each(ENGINES)('judge %s hostDefault exactly where its committed claims lack the set, never usable', (engine) => {
+  it.each(ENGINES)('judge %s hostDefault exactly where it does not claim the set or the set moved with the default, never usable', (engine) => {
     const probe = committed.get(engine);
     expect(probe?.defaultLocale).toMatch(/^[a-z]{2,3}(-[A-Za-z0-9]+)*$/);
     expect(Object.keys(probe?.claimed ?? {}).sort()).toEqual(LANGUAGES.map((l) => l.code).sort());
@@ -117,11 +117,16 @@ describe('capabilities', () => {
     let hostDefault = 0;
     for (const language of LANGUAGES) {
       const claims = probe?.claimed[language.code];
+      const moved = probe?.moved[language.code] ?? [];
+      // A set is recorded as moving only where the engine claims it (decisions.md PD-141).
+      for (const set of moved) {
+        if (claims?.[CAPABILITY_SETS.indexOf(set)] !== true) wrong.push(`${language.code}.${set}: recorded as moving, yet not claimed`);
+      }
       CAPABILITY_SETS.forEach((set, i) => {
         const verdict = probe?.verdicts[language.code]?.[i];
         if (verdict === 'hostDefault') hostDefault++;
         // A row with no claim on record (the Hermes columns' mni-Mtei) is neither hostDefault nor usable.
-        const expected = claims === null ? verdict !== 'hostDefault' && !language.capabilities[engine][set] : (verdict === 'hostDefault') === (claims?.[i] === false);
+        const expected = claims === null ? verdict !== 'hostDefault' && !language.capabilities[engine][set] : (verdict === 'hostDefault') === (claims?.[i] === false || moved.includes(set));
         if (!expected) wrong.push(`${language.code}.${set}: verdict ${String(verdict)}, claimed ${JSON.stringify(claims?.[i] ?? null)}`);
         if (verdict === 'hostDefault' && language.capabilities[engine][set]) wrong.push(`${language.code}.${set}: hostDefault yet capability true`);
       });
@@ -131,6 +136,17 @@ describe('capabilities', () => {
     expect(hostDefault).toBeGreaterThan(100);
     const unrecorded = LANGUAGES.filter((l) => probe?.claimed[l.code] === null).map((l) => l.code);
     expect(unrecorded).toEqual(engine.startsWith('hermes-') ? ['mni-Mtei'] : []);
+    // Every engine but Hermes ran twice, the second time under another default locale.
+    if (engine.startsWith('hermes-')) expect([probe?.secondDefaultLocale, probe?.moved]).toEqual([null, {}]);
+    else expect(probe?.secondDefaultLocale?.startsWith('ar')).toBe(true);
+    expect(probe?.secondDefaultLocale).not.toBe(probe?.defaultLocale);
+  });
+
+  it('record the sets that moved with the default locale: ak and seven more in workerd and Chromium, none elsewhere', () => {
+    const MOVED = { az: ['number', 'date'], kk: ['number', 'date'], pa: ['number', 'date'], uz: ['number', 'date'], ak: ['number', 'date'], bs: ['number', 'date'], sd: ['number', 'date'], kok: ['number', 'date'] };
+    for (const engine of ENGINES) {
+      expect(committed.get(engine)?.moved, engine).toEqual(engine === 'workerd' || engine === 'chromium' ? MOVED : {});
+    }
   });
 
   it('name the builds they were measured on', () => {
@@ -145,7 +161,10 @@ describe('capabilities', () => {
     const { inputs } = buildInputs(codes, scripts, cldr);
     const run = runNode(codes, inputs);
     expect(run.build, 'the node column was probed on another build: re-run registry:probe').toBe(node?.build);
-    const live = toResult('node', run, codes, cldr, run.raw, 0);
+    const second = runNodeUnder(SECOND_DEFAULT.lcAll, codes, inputs);
+    expect(second.raw.defaultLocale).toBe(node?.secondDefaultLocale);
+    const live = toResult('node', run, codes, cldr, run.raw, 0, undefined, second.raw);
+    expect(live.moved).toEqual(node?.moved);
     const moved: string[] = [];
     for (const code of codes) {
       CAPABILITY_SETS.forEach((set, i) => {
@@ -158,7 +177,8 @@ describe('capabilities', () => {
   }, PROBE_TIMEOUT_MS);
 
   // The control of portfolio/rules/i18n.md §4: a verdict that follows the host's locale is not a capability. ICU
-  // reads LC_ALL once at startup, so the probe runs again as a process of its own.
+  // reads LC_ALL once at startup, so the probe runs again as a process of its own, which judges itself against a
+  // run under SECOND_DEFAULT as the committed column was.
   it.each([
     ['de_DE.UTF-8', 'de-DE'],
     ['cs_CZ.UTF-8', 'cs-CZ'],
@@ -170,9 +190,17 @@ describe('capabilities', () => {
       encoding: 'utf8',
       maxBuffer: 16 * 1024 * 1024,
     });
-    const live = JSON.parse(out) as { defaultLocale: string; build: string; verdicts: Record<string, Record<string, Verdict>> };
-    // Not vacuous: the child did run under the other default.
+    const live = JSON.parse(out) as {
+      defaultLocale: string;
+      secondDefaultLocale: string;
+      build: string;
+      verdicts: Record<string, Record<string, Verdict>>;
+      moved: Record<string, string[]>;
+    };
+    // Not vacuous: the child did run under the other default, and its second run under the committed one.
     expect(live.defaultLocale).toBe(defaultLocale);
+    expect(live.secondDefaultLocale).toBe(node?.secondDefaultLocale);
+    expect(live.moved).toEqual(node?.moved);
     expect(live.build).toBe(node?.build);
     const moved: string[] = [];
     for (const language of LANGUAGES) {

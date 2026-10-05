@@ -1,10 +1,11 @@
 {
   "engine": "gecko",
   "build": "firefox 155.0",
-  "measuredAt": "2026-10-05T21:20:39.796Z",
+  "measuredAt": "2026-10-05T22:43:27.722Z",
   "judgedAgainst": "CLDR 48.0.0 (cldr-json); collator reference node v26.9.0 ICU 78.3",
-  "wallMs": 9162,
+  "wallMs": 7757,
   "defaultLocale": "en",
+  "secondDefaultLocale": "ar-EG",
   "sets": [
     "plural",
     "number",
@@ -398,5 +399,6 @@
     "uz-Cyrl": [true,true,true,true,true,true],
     "yi": [true,true,true,true,true,true],
     "zgh": [true,true,true,true,true,false]
-  }
+  },
+  "moved": {}
 }

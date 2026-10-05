@@ -92,7 +92,7 @@ describe('catalogFor reads a language’s format data once, and pins it', () => 
       perLanguage[code] = intlReads();
     }
     const written = new Set(inject('assets').formatDataWritten);
-    expect(written.size).toBe(112);
+    expect(written.size).toBe(113);
     expect(perLanguage).toEqual(
       Object.fromEntries(LANGUAGES.map(({ code }) => [code, written.has(code) ? [`/_i18n/intl/${code}.json`] : []])),
     );

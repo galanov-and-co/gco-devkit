@@ -1630,8 +1630,8 @@ languages:
     cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
     capabilities:
       node: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
-      workerd: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
-      chromium: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
+      workerd: { plural: true, number: false, date: false, relativeTime: true, list: true, collator: false }
+      chromium: { plural: true, number: false, date: false, relativeTime: true, list: true, collator: false }
       webkit: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
       gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
       hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
@@ -4731,19 +4731,19 @@ excluded:
 probed:
   - engine: node
     build: node v26.9.0 (ICU 78.3, CLDR 48.0)
-    measured: 2026-10-05T21:19:39.546Z
+    measured: 2026-10-05T22:42:59.608Z
   - engine: workerd
     build: workerd 2026-09-20 (compatibility date 2026-09-20)
-    measured: 2026-10-05T21:20:00.564Z
+    measured: 2026-10-05T22:43:03.613Z
   - engine: chromium
     build: chromium 153.0.8010.12
-    measured: 2026-10-05T21:20:16.519Z
+    measured: 2026-10-05T22:43:10.180Z
   - engine: webkit
     build: webkit 26.6 (playwright webkit v2359)
-    measured: 2026-10-05T21:20:28.284Z
+    measured: 2026-10-05T22:43:18.518Z
   - engine: gecko
     build: firefox 155.0
-    measured: 2026-10-05T21:20:39.796Z
+    measured: 2026-10-05T22:43:27.722Z
   - engine: hermes-ios
     build: hermes {"Bytecode Version":98,"Static Hermes":true,"Builtins Frozen":false,"VM Experiments":0,"Build":"Release","GC":"hades (concurrent)","OSS Release Version":"250829098.0.17","Debugger Enabled":false,"CommonJS Modules":"None"} on ios 26.5 (FormatJS polyfill-force, collator native; p3-b run1 raw, re-judged)
     measured: 2026-09-27T22:00:31.549Z

@@ -5,6 +5,7 @@
   "judgedAgainst": "CLDR 48.0.0 (cldr-json); collator reference node v26.5.0 ICU 78.3",
   "wallMs": 29628,
   "defaultLocale": "hi",
+  "secondDefaultLocale": null,
   "sets": [
     "plural",
     "number",
@@ -398,5 +399,6 @@
     "yi": [true,true,true,true,true,true],
     "zgh": [false,true,true,true,true,true],
     "mni-Mtei": null
-  }
+  },
+  "moved": {}
 }

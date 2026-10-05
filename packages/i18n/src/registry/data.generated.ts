@@ -86,7 +86,7 @@ export const LANGUAGE_ROWS: readonly LanguageRow[] = [
   ["uz","Uzbek","Oʻzbekcha",1,"Latn","ltr","cldr",null,31,[63,1,1,63,63,63,63],"uzn_Latn","on",["uzn_Latn"]],
   ["yo","Yoruba","Èdè Yorùbá",1,"Latn","ltr","cldr",null,31,[63,1,1,63,63,31,63],"yor_Latn","on",["yor_Latn"]],
   ["zu","Zulu","isiZulu",1,"Latn","ltr","cldr",null,31,[63,1,1,63,63,63,63],"zul_Latn","on",["zul_Latn"]],
-  ["ak","Akan (Twi)","Akan / Twi",2,"Latn","ltr","cldr",null,31,[31,31,31,31,31,63,63],"twi_Latn","on",["twi_Latn"]],
+  ["ak","Akan (Twi)","Akan / Twi",2,"Latn","ltr","cldr",null,31,[31,25,25,31,31,63,63],"twi_Latn","on",["twi_Latn"]],
   ["as","Assamese","অসমীয়া",2,"Beng","ltr","cldr",null,31,[63,1,1,63,31,31,63],"asm_Beng","on",["asm_Beng"]],
   ["ba","Bashkir","Башҡорт теле",2,"Cyrl","ltr","other","ru",31,[30,0,0,31,31,54,22],"bak_Cyrl","on",["bak_Cyrl"]],
   ["be","Belarusian","Беларуская",2,"Cyrl","ltr","cldr",null,31,[63,1,1,63,63,63,63],"bel_Cyrl","on",["bel_Cyrl"]],
@@ -335,11 +335,11 @@ export const EXCLUDED_ROWS: readonly ExcludedRow[] = [
 ];
 
 export const PROBED_ROWS: readonly ProbedRow[] = [
-  ["node","node v26.9.0 (ICU 78.3, CLDR 48.0)","2026-10-05T21:19:39.546Z"],
-  ["workerd","workerd 2026-09-20 (compatibility date 2026-09-20)","2026-10-05T21:20:00.564Z"],
-  ["chromium","chromium 153.0.8010.12","2026-10-05T21:20:16.519Z"],
-  ["webkit","webkit 26.6 (playwright webkit v2359)","2026-10-05T21:20:28.284Z"],
-  ["gecko","firefox 155.0","2026-10-05T21:20:39.796Z"],
+  ["node","node v26.9.0 (ICU 78.3, CLDR 48.0)","2026-10-05T22:42:59.608Z"],
+  ["workerd","workerd 2026-09-20 (compatibility date 2026-09-20)","2026-10-05T22:43:03.613Z"],
+  ["chromium","chromium 153.0.8010.12","2026-10-05T22:43:10.180Z"],
+  ["webkit","webkit 26.6 (playwright webkit v2359)","2026-10-05T22:43:18.518Z"],
+  ["gecko","firefox 155.0","2026-10-05T22:43:27.722Z"],
   ["hermes-ios","hermes {\"Bytecode Version\":98,\"Static Hermes\":true,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"250829098.0.17\",\"Debugger Enabled\":false,\"CommonJS Modules\":\"None\"} on ios 26.5 (FormatJS polyfill-force, collator native; p3-b run1 raw, re-judged)","2026-09-27T22:00:31.549Z"],
   ["hermes-android","hermes {\"Bytecode Version\":98,\"Static Hermes\":true,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"250829098.0.17\",\"Debugger Enabled\":false,\"CommonJS Modules\":\"None\"} on android 36 (FormatJS polyfill-force, collator native; p3-b run1 raw, re-judged)","2026-09-27T23:14:35.889Z"],
 ];

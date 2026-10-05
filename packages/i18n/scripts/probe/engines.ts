@@ -13,7 +13,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 
 import type { ProbeInput, RawProbe } from './probe-intl.ts';
@@ -37,6 +37,24 @@ export function runNode(codes: readonly string[], inputs: Inputs): EngineRun {
     build: `node ${process.version} (ICU ${process.versions['icu']}, CLDR ${process.versions['cldr']})`,
     raw: probeIntl(codes, inputs),
   };
+}
+
+/**
+ * The second default locale every engine that can be started under one is probed under (decisions.md PD-141):
+ * Arabic as written in Egypt, whose script and digits are not English's, so output borrowed from the default shows.
+ * `lcAll` is the `LC_ALL` Node and workerd read at startup, `locale` a browser context's.
+ */
+export const SECOND_DEFAULT = { lcAll: 'ar_EG.UTF-8', locale: 'ar-EG' } as const;
+
+/** This Node as a fresh process under `lcAll`: ICU reads the default locale once, at startup. */
+export function runNodeUnder(lcAll: string, codes: readonly string[], inputs: Inputs): EngineRun {
+  const out = execFileSync(process.execPath, [fileURLToPath(new URL('./node-child.ts', import.meta.url))], {
+    env: { ...process.env, LC_ALL: lcAll, LANG: lcAll },
+    input: JSON.stringify({ codes, inputs }),
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  return JSON.parse(out) as EngineRun;
 }
 
 /**
@@ -74,7 +92,7 @@ export function runFake(kind: 'english' | 'root', codes: readonly string[], inpu
         return { format: (a: string[]) => a.join(', ') };
       }),
       Collator: claimAll(function () {
-        return new Intl.Collator('und');
+        return new Intl.Collator('en');
       }),
     };
   }

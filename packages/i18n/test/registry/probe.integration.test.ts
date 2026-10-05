@@ -84,6 +84,44 @@ describe('a set the engine does not claim (decisions.md PD-139)', () => {
   });
 });
 
+describe('a claimed set whose output moves with the default locale (decisions.md PD-141)', () => {
+  const de = node.raw.languages['de'];
+  if (de === undefined) throw new Error('no de output');
+  /** Node's run as if under another default locale, with de's `set` printing something else there. */
+  const secondWith = (set: (typeof CAPABILITY_SETS)[number] | null): typeof node.raw => ({
+    ...node.raw,
+    defaultLocale: 'ar-EG',
+    languages: set === null ? node.raw.languages : { ...node.raw.languages, de: { ...de, [set]: { ...de[set], host: 'moved' } } },
+  });
+
+  it('carries a host sample for every set of every language', () => {
+    for (const code of codes) for (const set of CAPABILITY_SETS) expect(typeof node.raw.languages[code]?.[set].host, `${code}.${set}`).toBe('string');
+  });
+
+  it('keeps its verdict where the second run prints the same', () => {
+    expect(judge(node.raw, codes, cldr, node.raw, secondWith(null))).toEqual(nodeJudged);
+  });
+
+  it.each(CAPABILITY_SETS)('is hostDefault, never usable, where the second run prints another %s', (set) => {
+    const judged = judge(node.raw, codes, cldr, node.raw, secondWith(set));
+    expect(USABLE.has(nodeJudged['de']?.[set].verdict ?? 'hostDefault')).toBe(true);
+    expect(judged['de']?.[set].verdict).toBe('hostDefault');
+    // That set alone: every other verdict stands.
+    expect({ ...judged, de: { ...judged['de'], [set]: nodeJudged['de']?.[set] } }).toEqual(nodeJudged);
+  });
+
+  it('leaves a set the engine does not claim hostDefault whatever the second run prints', () => {
+    expect(node.raw.languages['ny']?.number.claimed).toBe(false);
+    expect(judge(node.raw, codes, cldr, node.raw, secondWith('number'))['ny']?.number.verdict).toBe('hostDefault');
+  });
+
+  it('refuses a second run under the same default locale, which measures nothing', () => {
+    expect(() => judge(node.raw, codes, cldr, node.raw, node.raw)).toThrow(
+      `both runs had the default locale ${node.raw.defaultLocale}; the second run must start under another`,
+    );
+  });
+});
+
 describe('the digits an engine prints', () => {
   it('are judged: Latin digits where CLDR gives a language native ones are not usable', () => {
     expect(nodeJudged['bn']?.number.verdict).toBe('own');
