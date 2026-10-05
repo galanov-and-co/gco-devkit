@@ -407,7 +407,10 @@ class RunEngine implements Stoppable, Orchestration {
     if (harness === undefined) {
       const factory = this.setup.registry.adapters[id];
       if (factory === undefined) throw invalid(`${id} has no adapter`);
-      harness = factory({ runId: this.runId });
+      harness = factory({
+        runId: this.runId,
+        ...(this.setup.logDir === undefined ? {} : { logDir: this.setup.logDir }),
+      });
       this.harnesses.set(id, harness);
     }
     return harness;

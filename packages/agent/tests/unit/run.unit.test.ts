@@ -244,6 +244,23 @@ describe('runId (RFC §10)', () => {
     );
     expect(fake.callsOf('start')[0]).toMatchObject({ spec: { keepTranscript: true } });
   });
+
+  it('tells the harness factory the run id and the agent’s log directory', async () => {
+    const dir = join(scratch, 'context-logs');
+    const { agent, fake } = fakeSetup({
+      attempts: [oneShot('x')],
+      config: { eventLog: [eventLogDir(dir)] },
+    });
+    await collect(agent.run({ input: 'x', model: exact(), runId: 'r-context' }));
+    expect(fake.contexts).toEqual([{ runId: 'r-context', logDir: dir }]);
+  });
+
+  it('names no log directory to the factory of an agent without one', async () => {
+    const { agent, fake } = fakeSetup({ attempts: [oneShot('x')] });
+    await collect(agent.run({ input: 'x', model: exact(), runId: 'r-plain' }));
+    expect(fake.contexts).toEqual([{ runId: 'r-plain' }]);
+    expect(fake.contexts[0]).not.toHaveProperty('logDir');
+  });
 });
 
 describe('the run folder (D16)', () => {

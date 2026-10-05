@@ -202,6 +202,8 @@ export interface Harness {
 
 export interface HarnessContext {
   readonly runId: string;
+  /** The agent's `eventLogDir`, when it has one: a harness that stores its own sessions keeps them under it. */
+  readonly logDir?: string;
 }
 
 export type HarnessFactory = (context: HarnessContext) => Harness;

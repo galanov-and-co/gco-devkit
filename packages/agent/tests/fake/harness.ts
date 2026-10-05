@@ -3,6 +3,7 @@ import type { FakeAttempt, FakeEnd, FakeInterrupt, FakeStep } from './script.js'
 import type {
   Cost,
   Harness,
+  HarnessContext,
   HarnessDeclaration,
   HarnessEvent,
   HarnessFactory,
@@ -359,7 +360,15 @@ export class FakeHarness {
     return this.calls.filter((call): call is Extract<FakeCall, { type: T }> => call.type === type);
   }
 
-  readonly factory: HarnessFactory = (): Harness => ({
+  /** What the core passed the factory, one per run that used this harness. */
+  readonly contexts: HarnessContext[] = [];
+
+  readonly factory: HarnessFactory = (context): Harness => {
+    this.contexts.push(context);
+    return this.harness();
+  };
+
+  private harness = (): Harness => ({
     start: (spec, input) => {
       const index = this.sessions.length;
       const script = this.attempts.shift() ?? {
