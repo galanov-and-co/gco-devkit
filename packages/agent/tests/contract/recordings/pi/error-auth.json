@@ -1,7 +1,7 @@
 {
   "vendor": "@earendil-works/pi-durable",
   "version": "1.0.3",
-  "recordedAt": "2026-10-05T21:45:47.104Z",
+  "recordedAt": "2026-10-05T22:23:44.867Z",
   "source": "live",
   "case": "error-auth",
   "frames": [
@@ -12,7 +12,7 @@
         "headers": {
           "accept": "application/json",
           "content-type": "application/json",
-          "x-session-id": "01a10e07-ad89-7616-a58c-3641a3ad6ff9"
+          "x-session-id": "01a10e2a-6f17-7249-8ec6-474515485104"
         },
         "body": {
           "model": "openai/gpt-5-nano",

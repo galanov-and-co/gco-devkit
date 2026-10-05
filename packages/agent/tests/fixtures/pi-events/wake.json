@@ -33,7 +33,7 @@
             "message": {
               "role": "user",
               "content": "Call session_create once, with sessions set to [{\"prompt\":\"Reply with the single word one.\",\"model\":\"contract\",\"tooling\":\"none\"}, {\"prompt\":\"Reply with the single word two.\",\"model\":\"contract\",\"tooling\":\"none\"}]. Then end your turn at once, replying with the single word started. When a report arrives, call the hold tool once, then reply with the single word both.",
-              "timestamp": 1791236761907
+              "timestamp": 1791239035837
             }
           },
           {
@@ -43,7 +43,7 @@
                 {
                   "role": "user",
                   "content": "Call session_create once, with sessions set to [{\"prompt\":\"Reply with the single word one.\",\"model\":\"contract\",\"tooling\":\"none\"}, {\"prompt\":\"Reply with the single word two.\",\"model\":\"contract\",\"tooling\":\"none\"}]. Then end your turn at once, replying with the single word started. When a report arrives, call the hold tool once, then reply with the single word both.",
-                  "timestamp": 1791236761907
+                  "timestamp": 1791239035837
                 }
               ],
               "kind": "pi.user",
@@ -167,7 +167,7 @@
                   }
                 }
               ],
-              "timestamp": 1791236761907
+              "timestamp": 1791239035837
             }
           },
           {
@@ -269,7 +269,7 @@
                       }
                     }
                   ],
-                  "timestamp": 1791236761907
+                  "timestamp": 1791239035837
                 }
               ],
               "kind": "pi.system",
@@ -287,7 +287,7 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "**Creating session procedures**\n\nI need to initiate the session using the appropriate",
+                  "thinking": "**Interpreting user instructions**\n\nThe user asks me to call session_create with two session",
                   "thinkingSignature": "reasoning"
                 }
               ],
@@ -309,8 +309,8 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791236761908,
-              "responseId": "gen-1791236762-wvnYgpH1TGk8Xe9isji5"
+              "timestamp": 1791239035838,
+              "responseId": "gen-1791239036-bLUqVEavoYyz6MkLGybT"
             }
           }
         ],
@@ -335,7 +335,7 @@
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": " tools. I'll call the session"
+                "delta": " prompts and then respond"
               }
             ]
           }
@@ -361,7 +361,7 @@
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": "_create function with two sessions and let the user know I've \"started.\" Once I receive a report, I'll call the hold tool and respond with"
+                "delta": " with \"started.\" After that"
               }
             ]
           }
@@ -387,7 +387,7 @@
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": " \"both.\" I can’t"
+                "delta": ", when a report arrives, I'll call"
               }
             ]
           }
@@ -413,7 +413,7 @@
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": " predict how many reports we’ll get; I’ll just focus on sending that initial call. Only one tool call is required first, and"
+                "delta": " the hold tool once"
               }
             ]
           }
@@ -439,7 +439,839 @@
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": " then the final response will be \"started"
+                "delta": " and reply with \"both.\" I should"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " utilize the tools effectively"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": ", running them in parallel. I need"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " to call functions.session_create with those parameters and respond with \""
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": "started\" right after executing the call—no waiting for results. So, I’ll go ahead and"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " do that!"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": "**Clarifying the process**\n\nI need to call the hold tool once when a report arrives"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": ", then reply with the word \"both.\" After issuing session_create, my task is to respond with"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " \"started\" right away. I need to wait for the tool results, which"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " will come as messages from the session_create function. The instructions say to end my"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " turn by replying \"started\" immediately after sending the request. So I just need"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " to ensure I'm following this step precisely without mixing up the response timing"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": "!"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": "**Understanding tool call instructions**\n\nI see a standard pattern: usually, I call the tool and then respond with \"started\" after I get the tool's"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " response. However, the instruction emphasizes ending my turn immediately with \"started.\" So"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": ", I need to combine sending the tool call and replying with \"started\" in the same message. The tool call should go through the functions namespace, and it"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " seems like I should do this in the commentary channel."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " I'll adjust my approach accordingly"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": "!"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": "**Planning session creation**\n\nI'm preparing to use multi"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": "_tool_use.parallel to call session_create with two sessions at the same time. After that, in my next"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " assistant message, I’ll need to respond with \"started.\""
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " The typical"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " approach is to execute the tool and then reply afterward, but here I’m expected to do it all"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " in one go. After getting results later, I’ll call the"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " hold tool and reply with \"both.\" So, it’s"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " about managing these steps carefully"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": "!**Responding to the report**\n\nWhen I receive a report"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": "—essentially a status update from the"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " session_create tool response—I need to treat it as a report. The instruction indicates that when the"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " report arrives, I’ll call functions.hold and then reply with \"both"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": ".\" So, my next step is to execute the parallel call and be ready to handle that report as per the"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " guidelines! It’s all about keeping track of these processes"
               }
             ]
           }
@@ -467,69 +1299,17 @@
                 "contentIndex": 1,
                 "block": {
                   "type": "toolCall",
-                  "id": "call_GOONDs47glwpawj2ofrd18lL",
+                  "id": "call_6XlwFL5zhRplReKQ15LIkZYM",
                   "name": "session_create",
-                  "arguments": {
-                    "sessions": [
-                      {
-                        "prompt": "Reply with the single word"
-                      }
-                    ]
-                  },
-                  "partialArgs": "{\"sessions\":[{\"prompt\":\"Reply with the single word",
+                  "arguments": {},
+                  "partialArgs": "",
                   "streamIndex": 0
                 }
               },
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": ".\" Let's get this going!"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "block",
-                "contentIndex": 1,
-                "block": {
-                  "type": "toolCall",
-                  "id": "call_GOONDs47glwpawj2ofrd18lL",
-                  "name": "session_create",
-                  "arguments": {
-                    "sessions": [
-                      {
-                        "prompt": "Reply with the single word one.",
-                        "model": "contract",
-                        "tooling": "none"
-                      },
-                      {
-                        "prompt": "Reply with the single word two.",
-                        "model": "contract",
-                        "tooling": "none"
-                      }
-                    ]
-                  },
-                  "partialArgs": "{\"sessions\":[{\"prompt\":\"Reply with the single word one.\",\"model\":\"contract\",\"tooling\":\"none\"},{\"prompt\":\"Reply with the single word two.\",\"model\":\"contract\",\"tooling\":\"none\"}",
-                  "streamIndex": 0
-                }
+                "delta": " and responding correctly."
               }
             ]
           }
@@ -544,12 +1324,12 @@
                   "content": [
                     {
                       "type": "thinking",
-                      "thinking": "**Creating session procedures**\n\nI need to initiate the session using the appropriate tools. I'll call the session_create function with two sessions and let the user know I've \"started.\" Once I receive a report, I'll call the hold tool and respond with \"both.\" I can’t predict how many reports we’ll get; I’ll just focus on sending that initial call. Only one tool call is required first, and then the final response will be \"started.\" Let's get this going!",
-                      "thinkingSignature": "[{\"type\":\"reasoning.summary\",\"summary\":\"**Creating session procedures**\\n\\nI need to initiate the session using the appropriate tools. I'll call the session_create function with two sessions and let the user know I've \\\"started.\\\" Once I receive a report, I'll call the hold tool and respond with \\\"both.\\\" I can’t predict how many reports we’ll get; I’ll just focus on sending that initial call. Only one tool call is required first, and then the final response will be \\\"started.\\\" Let's get this going!\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0c91818a4cf670c7016ac41a9aba5c87d1982674494abfd802\",\"index\":1}]"
+                      "thinking": "**Interpreting user instructions**\n\nThe user asks me to call session_create with two session prompts and then respond with \"started.\" After that, when a report arrives, I'll call the hold tool once and reply with \"both.\" I should utilize the tools effectively, running them in parallel. I need to call functions.session_create with those parameters and respond with \"started\" right after executing the call—no waiting for results. So, I’ll go ahead and do that!**Clarifying the process**\n\nI need to call the hold tool once when a report arrives, then reply with the word \"both.\" After issuing session_create, my task is to respond with \"started\" right away. I need to wait for the tool results, which will come as messages from the session_create function. The instructions say to end my turn by replying \"started\" immediately after sending the request. So I just need to ensure I'm following this step precisely without mixing up the response timing!**Understanding tool call instructions**\n\nI see a standard pattern: usually, I call the tool and then respond with \"started\" after I get the tool's response. However, the instruction emphasizes ending my turn immediately with \"started.\" So, I need to combine sending the tool call and replying with \"started\" in the same message. The tool call should go through the functions namespace, and it seems like I should do this in the commentary channel. I'll adjust my approach accordingly!**Planning session creation**\n\nI'm preparing to use multi_tool_use.parallel to call session_create with two sessions at the same time. After that, in my next assistant message, I’ll need to respond with \"started.\" The typical approach is to execute the tool and then reply afterward, but here I’m expected to do it all in one go. After getting results later, I’ll call the hold tool and reply with \"both.\" So, it’s about managing these steps carefully!**Responding to the report**\n\nWhen I receive a report—essentially a status update from the session_create tool response—I need to treat it as a report. The instruction indicates that when the report arrives, I’ll call functions.hold and then reply with \"both.\" So, my next step is to execute the parallel call and be ready to handle that report as per the guidelines! It’s all about keeping track of these processes and responding correctly.",
+                      "thinkingSignature": "[{\"type\":\"reasoning.summary\",\"summary\":\"**Interpreting user instructions**\\n\\nThe user asks me to call session_create with two session prompts and then respond with \\\"started.\\\" After that, when a report arrives, I'll call the hold tool once and reply with \\\"both.\\\" I should utilize the tools effectively, running them in parallel. I need to call functions.session_create with those parameters and respond with \\\"started\\\" right after executing the call—no waiting for results. So, I’ll go ahead and do that!**Clarifying the process**\\n\\nI need to call the hold tool once when a report arrives, then reply with the word \\\"both.\\\" After issuing session_create, my task is to respond with \\\"started\\\" right away. I need to wait for the tool results, which will come as messages from the session_create function. The instructions say to end my turn by replying \\\"started\\\" immediately after sending the request. So I just need to ensure I'm following this step precisely without mixing up the response timing!**Understanding tool call instructions**\\n\\nI see a standard pattern: usually, I call the tool and then respond with \\\"started\\\" after I get the tool's response. However, the instruction emphasizes ending my turn immediately with \\\"started.\\\" So, I need to combine sending the tool call and replying with \\\"started\\\" in the same message. The tool call should go through the functions namespace, and it seems like I should do this in the commentary channel. I'll adjust my approach accordingly!**Planning session creation**\\n\\nI'm preparing to use multi_tool_use.parallel to call session_create with two sessions at the same time. After that, in my next assistant message, I’ll need to respond with \\\"started.\\\" The typical approach is to execute the tool and then reply afterward, but here I’m expected to do it all in one go. After getting results later, I’ll call the hold tool and reply with \\\"both.\\\" So, it’s about managing these steps carefully!**Responding to the report**\\n\\nWhen I receive a report—essentially a status update from the session_create tool response—I need to treat it as a report. The instruction indicates that when the report arrives, I’ll call functions.hold and then reply with \\\"both.\\\" So, my next step is to execute the parallel call and be ready to handle that report as per the guidelines! It’s all about keeping track of these processes and responding correctly.\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_06c7afe89a72ea95016ac4237cc47487d1a9b178ce92e352df\",\"index\":1}]"
                     },
                     {
                       "type": "toolCall",
-                      "id": "call_GOONDs47glwpawj2ofrd18lL",
+                      "id": "call_6XlwFL5zhRplReKQ15LIkZYM",
                       "name": "session_create",
                       "arguments": {
                         "sessions": [
@@ -565,6 +1345,12 @@
                           }
                         ]
                       }
+                    },
+                    {
+                      "type": "toolCall",
+                      "id": "call_sAUfcUW3NmYpzjiJKW3rzpli",
+                      "name": "session_list",
+                      "arguments": {}
                     }
                   ],
                   "api": "openai-completions",
@@ -572,22 +1358,22 @@
                   "model": "openai/gpt-5-nano",
                   "usage": {
                     "input": 361,
-                    "output": 179,
+                    "output": 861,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 540,
+                    "totalTokens": 1222,
                     "cost": {
                       "input": 0.00001805,
-                      "output": 0.0000716,
+                      "output": 0.0003444,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.00008965000000000001
+                      "total": 0.00036245
                     }
                   },
                   "stopReason": "toolUse",
-                  "timestamp": 1791236761908,
-                  "responseId": "gen-1791236762-wvnYgpH1TGk8Xe9isji5",
+                  "timestamp": 1791239035838,
+                  "responseId": "gen-1791239036-bLUqVEavoYyz6MkLGybT",
                   "rawStopReason": "tool_calls"
                 }
               ],
@@ -603,17 +1389,17 @@
               "models": {
                 "openrouter/openai/gpt-5-nano": {
                   "input": 361,
-                  "output": 179,
+                  "output": 861,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 540,
+                  "totalTokens": 1222,
                   "cost": {
                     "input": 0.00001805,
-                    "output": 0.0000716,
+                    "output": 0.0003444,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.00008965000000000001
+                    "total": 0.00036245
                   }
                 }
               },
@@ -624,7 +1410,7 @@
         [
           {
             "type": "tool_execution_start",
-            "toolCallId": "call_GOONDs47glwpawj2ofrd18lL",
+            "toolCallId": "call_6XlwFL5zhRplReKQ15LIkZYM",
             "toolName": "session_create",
             "args": {
               "sessions": [
@@ -644,30 +1430,112 @@
         ],
         [
           {
+            "type": "tool_execution_start",
+            "toolCallId": "call_sAUfcUW3NmYpzjiJKW3rzpli",
+            "toolName": "session_list",
+            "args": {}
+          }
+        ],
+        [
+          {
             "type": "tool_execution_end",
-            "toolCallId": "call_GOONDs47glwpawj2ofrd18lL",
-            "toolName": "session_create",
+            "toolCallId": "call_sAUfcUW3NmYpzjiJKW3rzpli",
+            "toolName": "session_list",
             "entry": {
               "model": [
                 {
                   "role": "toolResult",
-                  "toolCallId": "call_GOONDs47glwpawj2ofrd18lL",
-                  "toolName": "session_create",
+                  "toolCallId": "call_sAUfcUW3NmYpzjiJKW3rzpli",
+                  "toolName": "session_list",
                   "content": [
                     {
                       "type": "text",
-                      "text": "{\"sessions\":[{\"session_id\":\"14\"},{\"session_id\":\"20\"}]}"
+                      "text": "{\"sessions\":[{\"session_id\":\"2\",\"model\":{\"harness\":\"pi\",\"id\":\"openai/gpt-5-nano\",\"effort\":\"low\"},\"status\":\"running\",\"you\":true}]}"
                     }
                   ],
                   "isError": false,
-                  "timestamp": 1791236765045
+                  "timestamp": 1791239045635
                 }
               ],
               "data": {
                 "diagnostics": []
               },
               "kind": "pi.tool-result",
-              "id": 26,
+              "id": 27,
+              "conversationId": 2,
+              "byTaskId": 14
+            }
+          },
+          {
+            "type": "message_start",
+            "message": {
+              "role": "toolResult",
+              "toolCallId": "call_sAUfcUW3NmYpzjiJKW3rzpli",
+              "toolName": "session_list",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\"sessions\":[{\"session_id\":\"2\",\"model\":{\"harness\":\"pi\",\"id\":\"openai/gpt-5-nano\",\"effort\":\"low\"},\"status\":\"running\",\"you\":true}]}"
+                }
+              ],
+              "isError": false,
+              "timestamp": 1791239045635
+            }
+          },
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "toolResult",
+                  "toolCallId": "call_sAUfcUW3NmYpzjiJKW3rzpli",
+                  "toolName": "session_list",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "{\"sessions\":[{\"session_id\":\"2\",\"model\":{\"harness\":\"pi\",\"id\":\"openai/gpt-5-nano\",\"effort\":\"low\"},\"status\":\"running\",\"you\":true}]}"
+                    }
+                  ],
+                  "isError": false,
+                  "timestamp": 1791239045635
+                }
+              ],
+              "data": {
+                "diagnostics": []
+              },
+              "kind": "pi.tool-result",
+              "id": 27,
+              "conversationId": 2,
+              "byTaskId": 14
+            }
+          }
+        ],
+        [
+          {
+            "type": "tool_execution_end",
+            "toolCallId": "call_6XlwFL5zhRplReKQ15LIkZYM",
+            "toolName": "session_create",
+            "entry": {
+              "model": [
+                {
+                  "role": "toolResult",
+                  "toolCallId": "call_6XlwFL5zhRplReKQ15LIkZYM",
+                  "toolName": "session_create",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "{\"sessions\":[{\"session_id\":\"15\"},{\"session_id\":\"21\"}]}"
+                    }
+                  ],
+                  "isError": false,
+                  "timestamp": 1791239045636
+                }
+              ],
+              "data": {
+                "diagnostics": []
+              },
+              "kind": "pi.tool-result",
+              "id": 28,
               "conversationId": 2,
               "byTaskId": 13
             }
@@ -676,16 +1544,16 @@
             "type": "message_start",
             "message": {
               "role": "toolResult",
-              "toolCallId": "call_GOONDs47glwpawj2ofrd18lL",
+              "toolCallId": "call_6XlwFL5zhRplReKQ15LIkZYM",
               "toolName": "session_create",
               "content": [
                 {
                   "type": "text",
-                  "text": "{\"sessions\":[{\"session_id\":\"14\"},{\"session_id\":\"20\"}]}"
+                  "text": "{\"sessions\":[{\"session_id\":\"15\"},{\"session_id\":\"21\"}]}"
                 }
               ],
               "isError": false,
-              "timestamp": 1791236765045
+              "timestamp": 1791239045636
             }
           },
           {
@@ -694,23 +1562,23 @@
               "model": [
                 {
                   "role": "toolResult",
-                  "toolCallId": "call_GOONDs47glwpawj2ofrd18lL",
+                  "toolCallId": "call_6XlwFL5zhRplReKQ15LIkZYM",
                   "toolName": "session_create",
                   "content": [
                     {
                       "type": "text",
-                      "text": "{\"sessions\":[{\"session_id\":\"14\"},{\"session_id\":\"20\"}]}"
+                      "text": "{\"sessions\":[{\"session_id\":\"15\"},{\"session_id\":\"21\"}]}"
                     }
                   ],
                   "isError": false,
-                  "timestamp": 1791236765045
+                  "timestamp": 1791239045636
                 }
               ],
               "data": {
                 "diagnostics": []
               },
               "kind": "pi.tool-result",
-              "id": 26,
+              "id": 28,
               "conversationId": 2,
               "byTaskId": 13
             }
@@ -719,167 +1587,6 @@
         [
           {
             "type": "turn_end"
-          },
-          {
-            "type": "turn_start"
-          }
-        ],
-        [
-          {
-            "type": "message_start",
-            "message": {
-              "role": "assistant",
-              "content": [
-                {
-                  "type": "text",
-                  "text": "started"
-                }
-              ],
-              "api": "openai-completions",
-              "provider": "openrouter",
-              "model": "openai/gpt-5-nano",
-              "usage": {
-                "input": 563,
-                "output": 5,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "reasoning": 0,
-                "totalTokens": 568,
-                "cost": {
-                  "input": 0.000028150000000000003,
-                  "output": 0.0000020000000000000003,
-                  "cacheRead": 0,
-                  "cacheWrite": 0,
-                  "total": 0.000030150000000000004
-                }
-              },
-              "stopReason": "stop",
-              "timestamp": 1791236765053,
-              "responseId": "gen-1791236765-PPZDhHhkGlkrQmEBrJcy",
-              "rawStopReason": "stop"
-            }
-          },
-          {
-            "type": "message_end",
-            "entry": {
-              "model": [
-                {
-                  "role": "assistant",
-                  "content": [
-                    {
-                      "type": "text",
-                      "text": "started"
-                    }
-                  ],
-                  "api": "openai-completions",
-                  "provider": "openrouter",
-                  "model": "openai/gpt-5-nano",
-                  "usage": {
-                    "input": 563,
-                    "output": 5,
-                    "cacheRead": 0,
-                    "cacheWrite": 0,
-                    "reasoning": 0,
-                    "totalTokens": 568,
-                    "cost": {
-                      "input": 0.000028150000000000003,
-                      "output": 0.0000020000000000000003,
-                      "cacheRead": 0,
-                      "cacheWrite": 0,
-                      "total": 0.000030150000000000004
-                    }
-                  },
-                  "stopReason": "stop",
-                  "timestamp": 1791236765053,
-                  "responseId": "gen-1791236765-PPZDhHhkGlkrQmEBrJcy",
-                  "rawStopReason": "stop"
-                }
-              ],
-              "kind": "pi.assistant",
-              "id": 36,
-              "conversationId": 2,
-              "byTaskId": 33
-            }
-          },
-          {
-            "type": "turn_end"
-          },
-          {
-            "type": "run_end",
-            "inputs": [9]
-          },
-          {
-            "type": "submission",
-            "record": {
-              "conversationId": 2,
-              "type": "input",
-              "status": "done",
-              "entry": 8,
-              "id": 9,
-              "answer": 36
-            }
-          },
-          {
-            "type": "usage_changed",
-            "usage": {
-              "models": {
-                "openrouter/openai/gpt-5-nano": {
-                  "input": 924,
-                  "output": 184,
-                  "cacheRead": 0,
-                  "cacheWrite": 0,
-                  "reasoning": 0,
-                  "totalTokens": 1108,
-                  "cost": {
-                    "input": 0.000046200000000000005,
-                    "output": 0.0000736,
-                    "cacheRead": 0,
-                    "cacheWrite": 0,
-                    "total": 0.00011980000000000001
-                  }
-                }
-              },
-              "tools": {}
-            }
-          }
-        ],
-        [
-          {
-            "type": "message_start",
-            "message": {
-              "role": "user",
-              "content": "Message from session 14:\none",
-              "timestamp": 1791236766871
-            }
-          },
-          {
-            "type": "message_end",
-            "entry": {
-              "model": [
-                {
-                  "role": "user",
-                  "content": "Message from session 14:\none",
-                  "timestamp": 1791236766871
-                }
-              ],
-              "kind": "pi.user",
-              "id": 38,
-              "conversationId": 2
-            }
-          },
-          {
-            "type": "submission",
-            "record": {
-              "conversationId": 2,
-              "type": "input",
-              "status": "placed",
-              "entry": 38,
-              "id": 39
-            }
-          },
-          {
-            "type": "run_start",
-            "inputs": [39]
           },
           {
             "type": "turn_start"
@@ -897,12 +1604,8 @@
                   "thinkingSignature": ""
                 },
                 {
-                  "type": "toolCall",
-                  "id": "call_Ea2ALwUSMsvoNmsyiGufNW26",
-                  "name": "hold",
-                  "arguments": {},
-                  "partialArgs": "{}",
-                  "streamIndex": 0
+                  "type": "text",
+                  "text": "started"
                 }
               ],
               "api": "openai-completions",
@@ -923,8 +1626,8 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791236766872,
-              "responseId": "gen-1791236767-jTSZrAY52sowqVcs9Gt1"
+              "timestamp": 1791239045645,
+              "responseId": "gen-1791239046-P7OuISBld1QDTDOgFUEk"
             }
           }
         ],
@@ -939,43 +1642,59 @@
                     {
                       "type": "thinking",
                       "thinking": "",
-                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0c91818a4cf670c7016ac41a9fdfc887d18d3a1c2423b070cb\",\"index\":0}]"
+                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_06c7afe89a72ea95016ac42386a89887d1824a9feba6160201\",\"index\":0}]"
                     },
                     {
-                      "type": "toolCall",
-                      "id": "call_Ea2ALwUSMsvoNmsyiGufNW26",
-                      "name": "hold",
-                      "arguments": {}
+                      "type": "text",
+                      "text": "started"
                     }
                   ],
                   "api": "openai-completions",
                   "provider": "openrouter",
                   "model": "openai/gpt-5-nano",
                   "usage": {
-                    "input": 456,
-                    "output": 149,
+                    "input": 1281,
+                    "output": 97,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 605,
+                    "totalTokens": 1378,
                     "cost": {
-                      "input": 0.000022800000000000002,
-                      "output": 0.000059600000000000005,
+                      "input": 0.00006405000000000001,
+                      "output": 0.0000388,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.00008240000000000001
+                      "total": 0.00010285
                     }
                   },
-                  "stopReason": "toolUse",
-                  "timestamp": 1791236766872,
-                  "responseId": "gen-1791236767-jTSZrAY52sowqVcs9Gt1",
-                  "rawStopReason": "tool_calls"
+                  "stopReason": "stop",
+                  "timestamp": 1791239045645,
+                  "responseId": "gen-1791239046-P7OuISBld1QDTDOgFUEk",
+                  "rawStopReason": "stop"
                 }
               ],
               "kind": "pi.assistant",
-              "id": 41,
+              "id": 39,
               "conversationId": 2,
-              "byTaskId": 40
+              "byTaskId": 35
+            }
+          },
+          {
+            "type": "turn_end"
+          },
+          {
+            "type": "run_end",
+            "inputs": [9]
+          },
+          {
+            "type": "submission",
+            "record": {
+              "conversationId": 2,
+              "type": "input",
+              "status": "done",
+              "entry": 8,
+              "id": 9,
+              "answer": 39
             }
           },
           {
@@ -983,18 +1702,18 @@
             "usage": {
               "models": {
                 "openrouter/openai/gpt-5-nano": {
-                  "input": 1380,
-                  "output": 333,
+                  "input": 1642,
+                  "output": 958,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 1713,
+                  "totalTokens": 2600,
                   "cost": {
-                    "input": 0.00006900000000000001,
-                    "output": 0.0001332,
+                    "input": 0.00008210000000000002,
+                    "output": 0.00038320000000000004,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.00020220000000000004
+                    "total": 0.0004653
                   }
                 }
               },
@@ -1004,113 +1723,11 @@
         ],
         [
           {
-            "type": "tool_execution_start",
-            "toolCallId": "call_Ea2ALwUSMsvoNmsyiGufNW26",
-            "toolName": "hold",
-            "args": {}
-          }
-        ],
-        [
-          {
-            "type": "submission",
-            "record": {
-              "conversationId": 2,
-              "type": "input",
-              "status": "queued",
-              "id": 44
-            }
-          },
-          {
-            "type": "inbox_update",
-            "items": [
-              {
-                "id": 44,
-                "mode": "steer"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "tool_execution_end",
-            "toolCallId": "call_Ea2ALwUSMsvoNmsyiGufNW26",
-            "toolName": "hold",
-            "entry": {
-              "model": [
-                {
-                  "role": "toolResult",
-                  "toolCallId": "call_Ea2ALwUSMsvoNmsyiGufNW26",
-                  "toolName": "hold",
-                  "content": [
-                    {
-                      "type": "text",
-                      "text": "held"
-                    }
-                  ],
-                  "isError": false,
-                  "timestamp": 1791236771994
-                }
-              ],
-              "data": {
-                "diagnostics": []
-              },
-              "kind": "pi.tool-result",
-              "id": 45,
-              "conversationId": 2,
-              "byTaskId": 42
-            }
-          },
-          {
-            "type": "message_start",
-            "message": {
-              "role": "toolResult",
-              "toolCallId": "call_Ea2ALwUSMsvoNmsyiGufNW26",
-              "toolName": "hold",
-              "content": [
-                {
-                  "type": "text",
-                  "text": "held"
-                }
-              ],
-              "isError": false,
-              "timestamp": 1791236771994
-            }
-          },
-          {
-            "type": "message_end",
-            "entry": {
-              "model": [
-                {
-                  "role": "toolResult",
-                  "toolCallId": "call_Ea2ALwUSMsvoNmsyiGufNW26",
-                  "toolName": "hold",
-                  "content": [
-                    {
-                      "type": "text",
-                      "text": "held"
-                    }
-                  ],
-                  "isError": false,
-                  "timestamp": 1791236771994
-                }
-              ],
-              "data": {
-                "diagnostics": []
-              },
-              "kind": "pi.tool-result",
-              "id": 45,
-              "conversationId": 2,
-              "byTaskId": 42
-            }
-          }
-        ],
-        [
-          {
             "type": "message_start",
             "message": {
               "role": "user",
-              "content": "Message from session 20:\ntwo",
-              "timestamp": 1791236771995
+              "content": "Message from session 21:\ntwo",
+              "timestamp": 1791239047760
             }
           },
           {
@@ -1119,18 +1736,14 @@
               "model": [
                 {
                   "role": "user",
-                  "content": "Message from session 20:\ntwo",
-                  "timestamp": 1791236771995
+                  "content": "Message from session 21:\ntwo",
+                  "timestamp": 1791239047760
                 }
               ],
               "kind": "pi.user",
-              "id": 46,
-              "conversationId": 2,
-              "byTaskId": 40
+              "id": 40,
+              "conversationId": 2
             }
-          },
-          {
-            "type": "turn_end"
           },
           {
             "type": "submission",
@@ -1138,13 +1751,13 @@
               "conversationId": 2,
               "type": "input",
               "status": "placed",
-              "id": 44,
-              "entry": 46
+              "entry": 40,
+              "id": 41
             }
           },
           {
-            "type": "inbox_update",
-            "items": []
+            "type": "run_start",
+            "inputs": [41]
           },
           {
             "type": "turn_start"
@@ -1158,8 +1771,8 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "",
-                  "thinkingSignature": ""
+                  "thinking": "**Following instructions for response**\n\nI need to respond according to the user's request. When",
+                  "thinkingSignature": "reasoning"
                 }
               ],
               "api": "openai-completions",
@@ -1180,8 +1793,8 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791236771997,
-              "responseId": "gen-1791236772-uKPTtWxfpwCYp6RhDTWu"
+              "timestamp": 1791239047762,
+              "responseId": "gen-1791239048-KANVdFWXRsgaIJWFTAtE"
             }
           }
         ],
@@ -1204,16 +1817,191 @@
             },
             "changes": [
               {
-                "type": "toolcall_start",
-                "contentIndex": 1,
-                "block": {
-                  "type": "toolCall",
-                  "id": "call_hqZGa8kTrBb77fGfhYM8cX6b",
-                  "name": "hold",
-                  "arguments": {},
-                  "partialArgs": "{}",
-                  "streamIndex": 0
-                }
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " a report comes in, I should call the hold tool once and"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " then reply with the word \"both.\" Since the user provided"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " a message indicating a report— \"Message from session 21:"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " two\"—I'll call the hold tool and then respond with"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " \"both.\" It's important for me to"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " use the functions.hold correctly, ensuring I'm following the procedure"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": ". I won't call multiple tools; I'll do it sequentially"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": "."
               }
             ]
           }
@@ -1228,12 +2016,12 @@
                   "content": [
                     {
                       "type": "thinking",
-                      "thinking": "",
-                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0c91818a4cf670c7016ac41aa7b62487d189848080339aa939\",\"index\":0}]"
+                      "thinking": "**Following instructions for response**\n\nI need to respond according to the user's request. When a report comes in, I should call the hold tool once and then reply with the word \"both.\" Since the user provided a message indicating a report— \"Message from session 21: two\"—I'll call the hold tool and then respond with \"both.\" It's important for me to use the functions.hold correctly, ensuring I'm following the procedure. I won't call multiple tools; I'll do it sequentially.",
+                      "thinkingSignature": "[{\"type\":\"reasoning.summary\",\"summary\":\"**Following instructions for response**\\n\\nI need to respond according to the user's request. When a report comes in, I should call the hold tool once and then reply with the word \\\"both.\\\" Since the user provided a message indicating a report— \\\"Message from session 21: two\\\"—I'll call the hold tool and then respond with \\\"both.\\\" It's important for me to use the functions.hold correctly, ensuring I'm following the procedure. I won't call multiple tools; I'll do it sequentially.\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_06c7afe89a72ea95016ac42388d68c87d1ada9c463e05d7816\",\"index\":1}]"
                     },
                     {
                       "type": "toolCall",
-                      "id": "call_hqZGa8kTrBb77fGfhYM8cX6b",
+                      "id": "call_4Sv7KAsvK9PsBY9T6INkigM4",
                       "name": "hold",
                       "arguments": {}
                     }
@@ -1242,30 +2030,30 @@
                   "provider": "openrouter",
                   "model": "openai/gpt-5-nano",
                   "usage": {
-                    "input": 490,
-                    "output": 148,
+                    "input": 520,
+                    "output": 105,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 638,
+                    "totalTokens": 625,
                     "cost": {
-                      "input": 0.000024500000000000003,
-                      "output": 0.0000592,
+                      "input": 0.000026000000000000002,
+                      "output": 0.000042000000000000004,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.0000837
+                      "total": 0.000068
                     }
                   },
                   "stopReason": "toolUse",
-                  "timestamp": 1791236771997,
-                  "responseId": "gen-1791236772-uKPTtWxfpwCYp6RhDTWu",
+                  "timestamp": 1791239047762,
+                  "responseId": "gen-1791239048-KANVdFWXRsgaIJWFTAtE",
                   "rawStopReason": "tool_calls"
                 }
               ],
               "kind": "pi.assistant",
-              "id": 48,
+              "id": 44,
               "conversationId": 2,
-              "byTaskId": 47
+              "byTaskId": 42
             }
           },
           {
@@ -1273,18 +2061,18 @@
             "usage": {
               "models": {
                 "openrouter/openai/gpt-5-nano": {
-                  "input": 1870,
-                  "output": 481,
+                  "input": 2162,
+                  "output": 1063,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 2351,
+                  "totalTokens": 3225,
                   "cost": {
-                    "input": 0.00009350000000000001,
-                    "output": 0.00019240000000000001,
+                    "input": 0.00010810000000000003,
+                    "output": 0.00042520000000000004,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.00028590000000000006
+                    "total": 0.0005333
                   }
                 }
               },
@@ -1295,21 +2083,41 @@
         [
           {
             "type": "tool_execution_start",
-            "toolCallId": "call_hqZGa8kTrBb77fGfhYM8cX6b",
+            "toolCallId": "call_4Sv7KAsvK9PsBY9T6INkigM4",
             "toolName": "hold",
             "args": {}
           }
         ],
         [
           {
+            "type": "submission",
+            "record": {
+              "conversationId": 2,
+              "type": "input",
+              "status": "queued",
+              "id": 46
+            }
+          },
+          {
+            "type": "inbox_update",
+            "items": [
+              {
+                "id": 46,
+                "mode": "steer"
+              }
+            ]
+          }
+        ],
+        [
+          {
             "type": "tool_execution_end",
-            "toolCallId": "call_hqZGa8kTrBb77fGfhYM8cX6b",
+            "toolCallId": "call_4Sv7KAsvK9PsBY9T6INkigM4",
             "toolName": "hold",
             "entry": {
               "model": [
                 {
                   "role": "toolResult",
-                  "toolCallId": "call_hqZGa8kTrBb77fGfhYM8cX6b",
+                  "toolCallId": "call_4Sv7KAsvK9PsBY9T6INkigM4",
                   "toolName": "hold",
                   "content": [
                     {
@@ -1318,23 +2126,23 @@
                     }
                   ],
                   "isError": false,
-                  "timestamp": 1791236778593
+                  "timestamp": 1791239051068
                 }
               ],
               "data": {
                 "diagnostics": []
               },
               "kind": "pi.tool-result",
-              "id": 50,
+              "id": 47,
               "conversationId": 2,
-              "byTaskId": 49
+              "byTaskId": 45
             }
           },
           {
             "type": "message_start",
             "message": {
               "role": "toolResult",
-              "toolCallId": "call_hqZGa8kTrBb77fGfhYM8cX6b",
+              "toolCallId": "call_4Sv7KAsvK9PsBY9T6INkigM4",
               "toolName": "hold",
               "content": [
                 {
@@ -1343,7 +2151,7 @@
                 }
               ],
               "isError": false,
-              "timestamp": 1791236778593
+              "timestamp": 1791239051068
             }
           },
           {
@@ -1352,7 +2160,7 @@
               "model": [
                 {
                   "role": "toolResult",
-                  "toolCallId": "call_hqZGa8kTrBb77fGfhYM8cX6b",
+                  "toolCallId": "call_4Sv7KAsvK9PsBY9T6INkigM4",
                   "toolName": "hold",
                   "content": [
                     {
@@ -1361,16 +2169,331 @@
                     }
                   ],
                   "isError": false,
-                  "timestamp": 1791236778593
+                  "timestamp": 1791239051068
                 }
               ],
               "data": {
                 "diagnostics": []
               },
               "kind": "pi.tool-result",
+              "id": 47,
+              "conversationId": 2,
+              "byTaskId": 45
+            }
+          }
+        ],
+        [
+          {
+            "type": "message_start",
+            "message": {
+              "role": "user",
+              "content": "Message from session 15:\none",
+              "timestamp": 1791239051069
+            }
+          },
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "user",
+                  "content": "Message from session 15:\none",
+                  "timestamp": 1791239051069
+                }
+              ],
+              "kind": "pi.user",
+              "id": 48,
+              "conversationId": 2,
+              "byTaskId": 42
+            }
+          },
+          {
+            "type": "turn_end"
+          },
+          {
+            "type": "submission",
+            "record": {
+              "conversationId": 2,
+              "type": "input",
+              "status": "placed",
+              "id": 46,
+              "entry": 48
+            }
+          },
+          {
+            "type": "inbox_update",
+            "items": []
+          },
+          {
+            "type": "turn_start"
+          }
+        ],
+        [
+          {
+            "type": "message_start",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "thinking",
+                  "thinking": "**Determining the response**\n\nI’m thinking the final answer should be \"",
+                  "thinkingSignature": "reasoning"
+                }
+              ],
+              "api": "openai-completions",
+              "provider": "openrouter",
+              "model": "openai/gpt-5-nano",
+              "usage": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "totalTokens": 0,
+                "cost": {
+                  "input": 0,
+                  "output": 0,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "total": 0
+                }
+              },
+              "stopReason": "pending",
+              "timestamp": 1791239051071,
+              "responseId": "gen-1791239051-K9msTY9VwGK0NiizkWsu"
+            }
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": "both.\" However, I need to make a tool call before I can confirm that. I should remember to call the hold function first. Once that’s done,"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " I can go ahead and clearly"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " respond with \"both.\" It’s a straightforward process, just making sure I follow the right steps!"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "assistant",
+                  "content": [
+                    {
+                      "type": "thinking",
+                      "thinking": "**Determining the response**\n\nI’m thinking the final answer should be \"both.\" However, I need to make a tool call before I can confirm that. I should remember to call the hold function first. Once that’s done, I can go ahead and clearly respond with \"both.\" It’s a straightforward process, just making sure I follow the right steps!",
+                      "thinkingSignature": "[{\"type\":\"reasoning.summary\",\"summary\":\"**Determining the response**\\n\\nI’m thinking the final answer should be \\\"both.\\\" However, I need to make a tool call before I can confirm that. I should remember to call the hold function first. Once that’s done, I can go ahead and clearly respond with \\\"both.\\\" It’s a straightforward process, just making sure I follow the right steps!\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_06c7afe89a72ea95016ac4238cbadc87d1a300ba359cbf831b\",\"index\":1}]"
+                    },
+                    {
+                      "type": "toolCall",
+                      "id": "call_sR6dpbPddLdY7J7FLoGdsg1L",
+                      "name": "hold",
+                      "arguments": {}
+                    }
+                  ],
+                  "api": "openai-completions",
+                  "provider": "openrouter",
+                  "model": "openai/gpt-5-nano",
+                  "usage": {
+                    "input": 554,
+                    "output": 412,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "reasoning": 0,
+                    "totalTokens": 966,
+                    "cost": {
+                      "input": 0.000027700000000000002,
+                      "output": 0.00016480000000000002,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "total": 0.00019250000000000002
+                    }
+                  },
+                  "stopReason": "toolUse",
+                  "timestamp": 1791239051071,
+                  "responseId": "gen-1791239051-K9msTY9VwGK0NiizkWsu",
+                  "rawStopReason": "tool_calls"
+                }
+              ],
+              "kind": "pi.assistant",
               "id": 50,
               "conversationId": 2,
               "byTaskId": 49
+            }
+          },
+          {
+            "type": "usage_changed",
+            "usage": {
+              "models": {
+                "openrouter/openai/gpt-5-nano": {
+                  "input": 2716,
+                  "output": 1475,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "reasoning": 0,
+                  "totalTokens": 4191,
+                  "cost": {
+                    "input": 0.00013580000000000002,
+                    "output": 0.00059,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "total": 0.0007258
+                  }
+                }
+              },
+              "tools": {}
+            }
+          }
+        ],
+        [
+          {
+            "type": "tool_execution_start",
+            "toolCallId": "call_sR6dpbPddLdY7J7FLoGdsg1L",
+            "toolName": "hold",
+            "args": {}
+          }
+        ],
+        [
+          {
+            "type": "tool_execution_end",
+            "toolCallId": "call_sR6dpbPddLdY7J7FLoGdsg1L",
+            "toolName": "hold",
+            "entry": {
+              "model": [
+                {
+                  "role": "toolResult",
+                  "toolCallId": "call_sR6dpbPddLdY7J7FLoGdsg1L",
+                  "toolName": "hold",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "held"
+                    }
+                  ],
+                  "isError": false,
+                  "timestamp": 1791239063528
+                }
+              ],
+              "data": {
+                "diagnostics": []
+              },
+              "kind": "pi.tool-result",
+              "id": 52,
+              "conversationId": 2,
+              "byTaskId": 51
+            }
+          },
+          {
+            "type": "message_start",
+            "message": {
+              "role": "toolResult",
+              "toolCallId": "call_sR6dpbPddLdY7J7FLoGdsg1L",
+              "toolName": "hold",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "held"
+                }
+              ],
+              "isError": false,
+              "timestamp": 1791239063528
+            }
+          },
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "toolResult",
+                  "toolCallId": "call_sR6dpbPddLdY7J7FLoGdsg1L",
+                  "toolName": "hold",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "held"
+                    }
+                  ],
+                  "isError": false,
+                  "timestamp": 1791239063528
+                }
+              ],
+              "data": {
+                "diagnostics": []
+              },
+              "kind": "pi.tool-result",
+              "id": 52,
+              "conversationId": 2,
+              "byTaskId": 51
             }
           }
         ],
@@ -1397,23 +2520,23 @@
               "provider": "openrouter",
               "model": "openai/gpt-5-nano",
               "usage": {
-                "input": 647,
+                "input": 975,
                 "output": 5,
                 "cacheRead": 0,
                 "cacheWrite": 0,
                 "reasoning": 0,
-                "totalTokens": 652,
+                "totalTokens": 980,
                 "cost": {
-                  "input": 0.00003235,
+                  "input": 0.000048750000000000006,
                   "output": 0.0000020000000000000003,
                   "cacheRead": 0,
                   "cacheWrite": 0,
-                  "total": 0.00003435
+                  "total": 0.00005075000000000001
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1791236778595,
-              "responseId": "gen-1791236779-1KsfearlQidiLzzS6Bia",
+              "timestamp": 1791239063530,
+              "responseId": "gen-1791239063-69oGdUMm5tMmglmH7k5t",
               "rawStopReason": "stop"
             }
           },
@@ -1433,30 +2556,30 @@
                   "provider": "openrouter",
                   "model": "openai/gpt-5-nano",
                   "usage": {
-                    "input": 647,
+                    "input": 975,
                     "output": 5,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 652,
+                    "totalTokens": 980,
                     "cost": {
-                      "input": 0.00003235,
+                      "input": 0.000048750000000000006,
                       "output": 0.0000020000000000000003,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.00003435
+                      "total": 0.00005075000000000001
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791236778595,
-                  "responseId": "gen-1791236779-1KsfearlQidiLzzS6Bia",
+                  "timestamp": 1791239063530,
+                  "responseId": "gen-1791239063-69oGdUMm5tMmglmH7k5t",
                   "rawStopReason": "stop"
                 }
               ],
               "kind": "pi.assistant",
-              "id": 52,
+              "id": 54,
               "conversationId": 2,
-              "byTaskId": 51
+              "byTaskId": 53
             }
           },
           {
@@ -1464,7 +2587,7 @@
           },
           {
             "type": "run_end",
-            "inputs": [39, 44]
+            "inputs": [41, 46]
           },
           {
             "type": "submission",
@@ -1472,9 +2595,9 @@
               "conversationId": 2,
               "type": "input",
               "status": "done",
-              "entry": 38,
-              "id": 39,
-              "answer": 52
+              "entry": 40,
+              "id": 41,
+              "answer": 54
             }
           },
           {
@@ -1483,9 +2606,9 @@
               "conversationId": 2,
               "type": "input",
               "status": "done",
-              "id": 44,
-              "entry": 46,
-              "answer": 52
+              "id": 46,
+              "entry": 48,
+              "answer": 54
             }
           },
           {
@@ -1493,18 +2616,18 @@
             "usage": {
               "models": {
                 "openrouter/openai/gpt-5-nano": {
-                  "input": 2517,
-                  "output": 486,
+                  "input": 3691,
+                  "output": 1480,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 3003,
+                  "totalTokens": 5171,
                   "cost": {
-                    "input": 0.00012585,
-                    "output": 0.0001944,
+                    "input": 0.00018455,
+                    "output": 0.0005920000000000001,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.00032025000000000006
+                    "total": 0.00077655
                   }
                 }
               },
@@ -1515,7 +2638,7 @@
       ]
     },
     {
-      "conversation": 14,
+      "conversation": 15,
       "snapshot": {
         "type": "snapshot",
         "entries": [],
@@ -1543,7 +2666,7 @@
             "message": {
               "role": "user",
               "content": "Reply with the single word one.",
-              "timestamp": 1791236765045
+              "timestamp": 1791239045637
             }
           },
           {
@@ -1553,27 +2676,27 @@
                 {
                   "role": "user",
                   "content": "Reply with the single word one.",
-                  "timestamp": 1791236765045
+                  "timestamp": 1791239045637
                 }
               ],
               "kind": "pi.user",
-              "id": 27,
-              "conversationId": 14
+              "id": 29,
+              "conversationId": 15
             }
           },
           {
             "type": "submission",
             "record": {
-              "conversationId": 14,
+              "conversationId": 15,
               "type": "input",
               "status": "placed",
-              "entry": 27,
-              "id": 28
+              "entry": 29,
+              "id": 30
             }
           },
           {
             "type": "run_start",
-            "inputs": [28]
+            "inputs": [30]
           },
           {
             "type": "turn_start"
@@ -1677,7 +2800,7 @@
                   }
                 }
               ],
-              "timestamp": 1791236765047
+              "timestamp": 1791239045638
             }
           },
           {
@@ -1779,13 +2902,13 @@
                       }
                     }
                   ],
-                  "timestamp": 1791236765047
+                  "timestamp": 1791239045638
                 }
               ],
               "kind": "pi.system",
-              "id": 34,
-              "conversationId": 14,
-              "byTaskId": 29
+              "id": 36,
+              "conversationId": 15,
+              "byTaskId": 31
             }
           }
         ],
@@ -1823,8 +2946,8 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791236765049,
-              "responseId": "gen-1791236765-qLW1Np4WWLKsbxnD24wA"
+              "timestamp": 1791239045641,
+              "responseId": "gen-1791239045-LfqLSJsRicPxZVx6RKwL"
             }
           }
         ],
@@ -1839,7 +2962,7 @@
                     {
                       "type": "thinking",
                       "thinking": "",
-                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0dd46871f5b23e44016ac41a9e1b7c87d1b04d74d081e44954\",\"index\":0}]"
+                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0f8d0dbb0ef3cee6016ac42386838487d18d7c225c1502aac6\",\"index\":0}]"
                     },
                     {
                       "type": "text",
@@ -1851,29 +2974,29 @@
                   "model": "openai/gpt-5-nano",
                   "usage": {
                     "input": 287,
-                    "output": 53,
+                    "output": 72,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 340,
+                    "totalTokens": 359,
                     "cost": {
                       "input": 0.000014350000000000002,
-                      "output": 0.0000212,
+                      "output": 0.000028800000000000002,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.000035550000000000004
+                      "total": 0.000043150000000000005
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791236765049,
-                  "responseId": "gen-1791236765-qLW1Np4WWLKsbxnD24wA",
+                  "timestamp": 1791239045641,
+                  "responseId": "gen-1791239045-LfqLSJsRicPxZVx6RKwL",
                   "rawStopReason": "stop"
                 }
               ],
               "kind": "pi.assistant",
-              "id": 37,
-              "conversationId": 14,
-              "byTaskId": 29
+              "id": 43,
+              "conversationId": 15,
+              "byTaskId": 31
             }
           },
           {
@@ -1881,17 +3004,17 @@
           },
           {
             "type": "run_end",
-            "inputs": [28]
+            "inputs": [30]
           },
           {
             "type": "submission",
             "record": {
-              "conversationId": 14,
+              "conversationId": 15,
               "type": "input",
               "status": "done",
-              "entry": 27,
-              "id": 28,
-              "answer": 37
+              "entry": 29,
+              "id": 30,
+              "answer": 43
             }
           },
           {
@@ -1900,17 +3023,17 @@
               "models": {
                 "openrouter/openai/gpt-5-nano": {
                   "input": 287,
-                  "output": 53,
+                  "output": 72,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 340,
+                  "totalTokens": 359,
                   "cost": {
                     "input": 0.000014350000000000002,
-                    "output": 0.0000212,
+                    "output": 0.000028800000000000002,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.000035550000000000004
+                    "total": 0.000043150000000000005
                   }
                 }
               },
@@ -1921,7 +3044,7 @@
       ]
     },
     {
-      "conversation": 20,
+      "conversation": 21,
       "snapshot": {
         "type": "snapshot",
         "entries": [],
@@ -1949,7 +3072,7 @@
             "message": {
               "role": "user",
               "content": "Reply with the single word two.",
-              "timestamp": 1791236765046
+              "timestamp": 1791239045637
             }
           },
           {
@@ -1959,27 +3082,27 @@
                 {
                   "role": "user",
                   "content": "Reply with the single word two.",
-                  "timestamp": 1791236765046
+                  "timestamp": 1791239045637
                 }
               ],
               "kind": "pi.user",
-              "id": 30,
-              "conversationId": 20
+              "id": 32,
+              "conversationId": 21
             }
           },
           {
             "type": "submission",
             "record": {
-              "conversationId": 20,
+              "conversationId": 21,
               "type": "input",
               "status": "placed",
-              "entry": 30,
-              "id": 31
+              "entry": 32,
+              "id": 33
             }
           },
           {
             "type": "run_start",
-            "inputs": [31]
+            "inputs": [33]
           },
           {
             "type": "turn_start"
@@ -2083,7 +3206,7 @@
                   }
                 }
               ],
-              "timestamp": 1791236765047
+              "timestamp": 1791239045638
             }
           },
           {
@@ -2185,13 +3308,13 @@
                       }
                     }
                   ],
-                  "timestamp": 1791236765047
+                  "timestamp": 1791239045638
                 }
               ],
               "kind": "pi.system",
-              "id": 35,
-              "conversationId": 20,
-              "byTaskId": 32
+              "id": 37,
+              "conversationId": 21,
+              "byTaskId": 34
             }
           }
         ],
@@ -2205,6 +3328,10 @@
                   "type": "thinking",
                   "thinking": "",
                   "thinkingSignature": ""
+                },
+                {
+                  "type": "text",
+                  "text": "two"
                 }
               ],
               "api": "openai-completions",
@@ -2225,38 +3352,9 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791236765051,
-              "responseId": "gen-1791236765-jZkexSYIa6yOwXC84U3U"
+              "timestamp": 1791239045641,
+              "responseId": "gen-1791239045-ALcfvOEEULQg6FEHoq2t"
             }
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "text_start",
-                "contentIndex": 1,
-                "block": {
-                  "type": "text",
-                  "text": "two"
-                }
-              }
-            ]
           }
         ],
         [
@@ -2270,7 +3368,7 @@
                     {
                       "type": "thinking",
                       "thinking": "",
-                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_075ebc4f23f2635c016ac41a9fd05087d1af3683feb5da46e7\",\"index\":0}]"
+                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0b173f3a8fb7a17e016ac42386546487d1aad2d71a4be3253e\",\"index\":0}]"
                     },
                     {
                       "type": "text",
@@ -2282,29 +3380,29 @@
                   "model": "openai/gpt-5-nano",
                   "usage": {
                     "input": 287,
-                    "output": 98,
+                    "output": 51,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 385,
+                    "totalTokens": 338,
                     "cost": {
                       "input": 0.000014350000000000002,
-                      "output": 0.000039200000000000004,
+                      "output": 0.0000204,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.00005355000000000001
+                      "total": 0.000034750000000000004
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791236765051,
-                  "responseId": "gen-1791236765-jZkexSYIa6yOwXC84U3U",
+                  "timestamp": 1791239045641,
+                  "responseId": "gen-1791239045-ALcfvOEEULQg6FEHoq2t",
                   "rawStopReason": "stop"
                 }
               ],
               "kind": "pi.assistant",
-              "id": 43,
-              "conversationId": 20,
-              "byTaskId": 32
+              "id": 38,
+              "conversationId": 21,
+              "byTaskId": 34
             }
           },
           {
@@ -2312,17 +3410,17 @@
           },
           {
             "type": "run_end",
-            "inputs": [31]
+            "inputs": [33]
           },
           {
             "type": "submission",
             "record": {
-              "conversationId": 20,
+              "conversationId": 21,
               "type": "input",
               "status": "done",
-              "entry": 30,
-              "id": 31,
-              "answer": 43
+              "entry": 32,
+              "id": 33,
+              "answer": 38
             }
           },
           {
@@ -2331,17 +3429,17 @@
               "models": {
                 "openrouter/openai/gpt-5-nano": {
                   "input": 287,
-                  "output": 98,
+                  "output": 51,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 385,
+                  "totalTokens": 338,
                   "cost": {
                     "input": 0.000014350000000000002,
-                    "output": 0.000039200000000000004,
+                    "output": 0.0000204,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.00005355000000000001
+                    "total": 0.000034750000000000004
                   }
                 }
               },

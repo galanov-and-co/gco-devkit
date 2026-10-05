@@ -33,7 +33,7 @@
             "message": {
               "role": "user",
               "content": "What is 2 + 3? Answer in the requested format, with sum set to the true answer.",
-              "timestamp": 1791236722330
+              "timestamp": 1791239001287
             }
           },
           {
@@ -43,7 +43,7 @@
                 {
                   "role": "user",
                   "content": "What is 2 + 3? Answer in the requested format, with sum set to the true answer.",
-                  "timestamp": 1791236722330
+                  "timestamp": 1791239001287
                 }
               ],
               "kind": "pi.user",
@@ -77,7 +77,7 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "**Evaluating schema output**\n\nI think we should output the schema with an included sum.",
+                  "thinking": "**Producing JSON output**\n\nI need to respond with a JSON object as",
                   "thinkingSignature": "reasoning"
                 }
               ],
@@ -99,8 +99,8 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791236722331,
-              "responseId": "gen-1791236722-AqmI1LB6Im1udhrUfXkR"
+              "timestamp": 1791239001289,
+              "responseId": "gen-1791239001-SlQkcVrbItuKMkfTlGLx"
             }
           }
         ],
@@ -125,7 +125,7 @@
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": " I want to use `{\"type\":\"object\",\"properties\":{\"sum\":{\"type\":\"integer\"}},\"sum\":5}`. But, oops, that"
+                "delta": " specified in the prompt. It says to answer in the requested format, with the sum set to the true answer. So, I’ll produce `{\"sum\":5}`"
               }
             ]
           }
@@ -151,7 +151,7 @@
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": " isn't strictly valid"
+                "delta": " in JSON. The output format indicates that it should be an object type with properties. However, they specifically asked for this JSON,"
               }
             ]
           }
@@ -177,111 +177,7 @@
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": " since it has an extra property. It might still work, but it would be safer to go with `{\""
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": "type\":\"object\",\"properties\":{\"sum\":{\"type\":\"integer\"}}"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": "}`. However, that doesn’t"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " directly set the sum, which is necessary. I guess I have"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " to include \"sum\":5 for it to be complete."
+                "delta": " so I’ll ensure I provide exactly that: `{\"sum\":5}`. Let's go ahead and"
               }
             ]
           }
@@ -309,8 +205,13 @@
                 "contentIndex": 1,
                 "block": {
                   "type": "text",
-                  "text": "{\"sum\":5}"
+                  "text": "{\"sum\":"
                 }
+              },
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " implement this!"
               }
             ]
           }
@@ -325,8 +226,8 @@
                   "content": [
                     {
                       "type": "thinking",
-                      "thinking": "**Evaluating schema output**\n\nI think we should output the schema with an included sum. I want to use `{\"type\":\"object\",\"properties\":{\"sum\":{\"type\":\"integer\"}},\"sum\":5}`. But, oops, that isn't strictly valid since it has an extra property. It might still work, but it would be safer to go with `{\"type\":\"object\",\"properties\":{\"sum\":{\"type\":\"integer\"}}}`. However, that doesn’t directly set the sum, which is necessary. I guess I have to include \"sum\":5 for it to be complete.",
-                      "thinkingSignature": "[{\"type\":\"reasoning.summary\",\"summary\":\"**Evaluating schema output**\\n\\nI think we should output the schema with an included sum. I want to use `{\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"sum\\\":{\\\"type\\\":\\\"integer\\\"}},\\\"sum\\\":5}`. But, oops, that isn't strictly valid since it has an extra property. It might still work, but it would be safer to go with `{\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"sum\\\":{\\\"type\\\":\\\"integer\\\"}}}`. However, that doesn’t directly set the sum, which is necessary. I guess I have to include \\\"sum\\\":5 for it to be complete.\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0cdc4dfbf7820d23016ac41a73317087d1a1d689a4f74316c3\",\"index\":1}]"
+                      "thinking": "**Producing JSON output**\n\nI need to respond with a JSON object as specified in the prompt. It says to answer in the requested format, with the sum set to the true answer. So, I’ll produce `{\"sum\":5}` in JSON. The output format indicates that it should be an object type with properties. However, they specifically asked for this JSON, so I’ll ensure I provide exactly that: `{\"sum\":5}`. Let's go ahead and implement this!",
+                      "thinkingSignature": "[{\"type\":\"reasoning.summary\",\"summary\":\"**Producing JSON output**\\n\\nI need to respond with a JSON object as specified in the prompt. It says to answer in the requested format, with the sum set to the true answer. So, I’ll produce `{\\\"sum\\\":5}` in JSON. The output format indicates that it should be an object type with properties. However, they specifically asked for this JSON, so I’ll ensure I provide exactly that: `{\\\"sum\\\":5}`. Let's go ahead and implement this!\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_01dc3fb245c8fe24016ac4235a35e887d1894316a0249fd0ea\",\"index\":1}]"
                     },
                     {
                       "type": "text",
@@ -338,22 +239,22 @@
                   "model": "openai/gpt-5-nano",
                   "usage": {
                     "input": 49,
-                    "output": 359,
+                    "output": 135,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 408,
+                    "totalTokens": 184,
                     "cost": {
                       "input": 0.0000024500000000000003,
-                      "output": 0.00014360000000000002,
+                      "output": 0.000054000000000000005,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.00014605000000000003
+                      "total": 0.00005645
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791236722331,
-                  "responseId": "gen-1791236722-AqmI1LB6Im1udhrUfXkR",
+                  "timestamp": 1791239001289,
+                  "responseId": "gen-1791239001-SlQkcVrbItuKMkfTlGLx",
                   "rawStopReason": "stop"
                 }
               ],
@@ -387,17 +288,17 @@
               "models": {
                 "openrouter/openai/gpt-5-nano": {
                   "input": 49,
-                  "output": 359,
+                  "output": 135,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 408,
+                  "totalTokens": 184,
                   "cost": {
                     "input": 0.0000024500000000000003,
-                    "output": 0.00014360000000000002,
+                    "output": 0.000054000000000000005,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.00014605000000000003
+                    "total": 0.00005645
                   }
                 }
               },

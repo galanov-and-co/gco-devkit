@@ -33,7 +33,7 @@
             "message": {
               "role": "user",
               "content": "Count from 1 to 300, one number per line, with nothing else.",
-              "timestamp": 1791236795037
+              "timestamp": 1791239078061
             }
           },
           {
@@ -43,7 +43,7 @@
                 {
                   "role": "user",
                   "content": "Count from 1 to 300, one number per line, with nothing else.",
-                  "timestamp": 1791236795037
+                  "timestamp": 1791239078061
                 }
               ],
               "kind": "pi.user",
@@ -77,12 +77,8 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "",
-                  "thinkingSignature": ""
-                },
-                {
-                  "type": "text",
-                  "text": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12"
+                  "thinking": "**Generating number list**\n\nI'm looking to output the numbers from 1 to 300, each on its own line. That means quite a",
+                  "thinkingSignature": "reasoning"
                 }
               ],
               "api": "openai-completions",
@@ -103,9 +99,69 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791236795038,
-              "responseId": "gen-1791236795-D1oPA7dZYdJAWezf2dlg"
+              "timestamp": 1791239078062,
+              "responseId": "gen-1791239078-elT5QkYAswV2M7IBMT75"
             }
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " few lines, but it seems manageable. I want to ensure there is no extra formatting or trailing spaces. I'll start at 1 and go all the way to 300, focusing on getting it just right"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "text_start",
+                "contentIndex": 1,
+                "block": {
+                  "type": "text",
+                  "text": "1"
+                }
+              },
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " and clean. Let's create this list smoothly!"
+              }
+            ]
           }
         ],
         [
@@ -118,12 +174,12 @@
                   "content": [
                     {
                       "type": "thinking",
-                      "thinking": "",
-                      "thinkingSignature": ""
+                      "thinking": "**Generating number list**\n\nI'm looking to output the numbers from 1 to 300, each on its own line. That means quite a few lines, but it seems manageable. I want to ensure there is no extra formatting or trailing spaces. I'll start at 1 and go all the way to 300, focusing on getting it just right and clean. Let's create this list smoothly!",
+                      "thinkingSignature": "reasoning"
                     },
                     {
                       "type": "text",
-                      "text": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12"
+                      "text": "1"
                     }
                   ],
                   "api": "openai-completions",
@@ -144,8 +200,8 @@
                     }
                   },
                   "stopReason": "aborted",
-                  "timestamp": 1791236795038,
-                  "responseId": "gen-1791236795-D1oPA7dZYdJAWezf2dlg"
+                  "timestamp": 1791239078062,
+                  "responseId": "gen-1791239078-elT5QkYAswV2M7IBMT75"
                 }
               ],
               "kind": "pi.assistant",

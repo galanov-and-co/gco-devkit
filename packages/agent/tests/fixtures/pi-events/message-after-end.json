@@ -33,7 +33,7 @@
             "message": {
               "role": "user",
               "content": "Reply with the single word ok.",
-              "timestamp": 1791236759883
+              "timestamp": 1791239034168
             }
           },
           {
@@ -43,7 +43,7 @@
                 {
                   "role": "user",
                   "content": "Reply with the single word ok.",
-                  "timestamp": 1791236759883
+                  "timestamp": 1791239034168
                 }
               ],
               "kind": "pi.user",
@@ -79,6 +79,10 @@
                   "type": "thinking",
                   "thinking": "",
                   "thinkingSignature": ""
+                },
+                {
+                  "type": "text",
+                  "text": "ok"
                 }
               ],
               "api": "openai-completions",
@@ -99,68 +103,9 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791236759885,
-              "responseId": "gen-1791236760-7L935WYn9FSxYDLtDWDv"
+              "timestamp": 1791239034169,
+              "responseId": "gen-1791239034-xnL0gfA9suiuFvSuZJjf"
             }
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "message",
-                "message": {
-                  "role": "assistant",
-                  "content": [
-                    {
-                      "type": "thinking",
-                      "thinking": "",
-                      "thinkingSignature": ""
-                    },
-                    {
-                      "type": "text",
-                      "text": "ok"
-                    }
-                  ],
-                  "api": "openai-completions",
-                  "provider": "openrouter",
-                  "model": "openai/gpt-5-nano",
-                  "usage": {
-                    "input": 0,
-                    "output": 0,
-                    "cacheRead": 0,
-                    "cacheWrite": 0,
-                    "totalTokens": 0,
-                    "cost": {
-                      "input": 0,
-                      "output": 0,
-                      "cacheRead": 0,
-                      "cacheWrite": 0,
-                      "total": 0
-                    }
-                  },
-                  "stopReason": "stop",
-                  "timestamp": 1791236759885,
-                  "responseId": "gen-1791236760-7L935WYn9FSxYDLtDWDv",
-                  "rawStopReason": "stop"
-                }
-              }
-            ]
           }
         ],
         [
@@ -174,7 +119,7 @@
                     {
                       "type": "thinking",
                       "thinking": "",
-                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0f2e7db97086ecc3016ac41a98ccd487d18aae8ecbbb3acd34\",\"index\":0}]"
+                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_085dbfdc18043019016ac4237b0dc087d1914654787927a8a6\",\"index\":0}]"
                     },
                     {
                       "type": "text",
@@ -186,22 +131,22 @@
                   "model": "openai/gpt-5-nano",
                   "usage": {
                     "input": 13,
-                    "output": 49,
+                    "output": 38,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 62,
+                    "totalTokens": 51,
                     "cost": {
                       "input": 6.5e-7,
-                      "output": 0.000019600000000000002,
+                      "output": 0.000015200000000000002,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.00002025
+                      "total": 0.000015850000000000002
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791236759885,
-                  "responseId": "gen-1791236760-7L935WYn9FSxYDLtDWDv",
+                  "timestamp": 1791239034169,
+                  "responseId": "gen-1791239034-xnL0gfA9suiuFvSuZJjf",
                   "rawStopReason": "stop"
                 }
               ],
@@ -235,17 +180,17 @@
               "models": {
                 "openrouter/openai/gpt-5-nano": {
                   "input": 13,
-                  "output": 49,
+                  "output": 38,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 62,
+                  "totalTokens": 51,
                   "cost": {
                     "input": 6.5e-7,
-                    "output": 0.000019600000000000002,
+                    "output": 0.000015200000000000002,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.00002025
+                    "total": 0.000015850000000000002
                   }
                 }
               },

@@ -185,7 +185,7 @@ export const ENCRYPTED = '<encrypted>';
 const VALUE_PATTERNS: readonly ValuePattern[] = [
   // A vendor's encrypted reasoning (OpenRouter's `reasoning.encrypted` item: a Fernet token and its routing suffix):
   // a ciphertext only the vendor reads, which a replay never does, and in which a secret scanner reads a key by
-  // chance. First, so that no later pattern takes a piece of it.
+  // chance.
   {
     class: 'ciphertext',
     pattern: /\bgAAAAA[A-Za-z0-9_-]{60,}={0,2}(?:\.[A-Za-z0-9_-]+={0,2})?/g,

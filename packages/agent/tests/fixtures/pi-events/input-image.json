@@ -43,7 +43,7 @@
                   "mimeType": "image/png"
                 }
               ],
-              "timestamp": 1791236728632
+              "timestamp": 1791239006944
             }
           },
           {
@@ -63,7 +63,7 @@
                       "mimeType": "image/png"
                     }
                   ],
-                  "timestamp": 1791236728632
+                  "timestamp": 1791239006944
                 }
               ],
               "kind": "pi.user",
@@ -97,7 +97,7 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "**Identifying the color**\n\nThe user has asked about an image showing a red square. They want me to",
+                  "thinking": "**Identifying image color**\n\nI have an image that is a small 50x",
                   "thinkingSignature": "reasoning"
                 }
               ],
@@ -119,8 +119,8 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791236728634,
-              "responseId": "gen-1791236728-cktllYq6eXFmj8erK7hP"
+              "timestamp": 1791239006946,
+              "responseId": "gen-1791239007-tUGln4OwZM8NBkdaUp6G"
             }
           }
         ],
@@ -145,7 +145,7 @@
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": " identify the single color filling the image and specify that I should reply with just one lowercase word. So, the answer is"
+                "delta": "50 red square. The user is asking, \"What single color fills this image?\" and the answer is straightforward since it's a solid red square. I just need to remember to reply with one lowercase word"
               }
             ]
           }
@@ -169,61 +169,17 @@
             },
             "changes": [
               {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " straightforward: \"red.\" I need to make sure"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
+                "type": "text_start",
+                "contentIndex": 1,
+                "block": {
+                  "type": "text",
+                  "text": "red"
+                }
+              },
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": " I provide only that, without any extra details. Keeping it simple is"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " key here, just \"red.\""
+                "delta": ": \"red.\" That makes it simple. So, I'll finalize my response as \"red.\""
               }
             ]
           }
@@ -238,8 +194,8 @@
                   "content": [
                     {
                       "type": "thinking",
-                      "thinking": "**Identifying the color**\n\nThe user has asked about an image showing a red square. They want me to identify the single color filling the image and specify that I should reply with just one lowercase word. So, the answer is straightforward: \"red.\" I need to make sure I provide only that, without any extra details. Keeping it simple is key here, just \"red.\"",
-                      "thinkingSignature": "[{\"type\":\"reasoning.summary\",\"summary\":\"**Identifying the color**\\n\\nThe user has asked about an image showing a red square. They want me to identify the single color filling the image and specify that I should reply with just one lowercase word. So, the answer is straightforward: \\\"red.\\\" I need to make sure I provide only that, without any extra details. Keeping it simple is key here, just \\\"red.\\\"\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_010f6ac8e332a551016ac41a796a1487d1a349c2172ec9047a\",\"index\":1}]"
+                      "thinking": "**Identifying image color**\n\nI have an image that is a small 50x50 red square. The user is asking, \"What single color fills this image?\" and the answer is straightforward since it's a solid red square. I just need to remember to reply with one lowercase word: \"red.\" That makes it simple. So, I'll finalize my response as \"red.\"",
+                      "thinkingSignature": "[{\"type\":\"reasoning.summary\",\"summary\":\"**Identifying image color**\\n\\nI have an image that is a small 50x50 red square. The user is asking, \\\"What single color fills this image?\\\" and the answer is straightforward since it's a solid red square. I just need to remember to reply with one lowercase word: \\\"red.\\\" That makes it simple. So, I'll finalize my response as \\\"red.\\\"\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0a9610b3c52855f1016ac4235fa40887d1ba2936e0dfa6ccfc\",\"index\":1}]"
                     },
                     {
                       "type": "text",
@@ -251,22 +207,22 @@
                   "model": "openai/gpt-5-nano",
                   "usage": {
                     "input": 21,
-                    "output": 58,
+                    "output": 64,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 79,
+                    "totalTokens": 85,
                     "cost": {
                       "input": 0.0000010500000000000001,
-                      "output": 0.0000232,
+                      "output": 0.000025600000000000002,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.00002425
+                      "total": 0.000026650000000000004
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791236728634,
-                  "responseId": "gen-1791236728-cktllYq6eXFmj8erK7hP",
+                  "timestamp": 1791239006946,
+                  "responseId": "gen-1791239007-tUGln4OwZM8NBkdaUp6G",
                   "rawStopReason": "stop"
                 }
               ],
@@ -300,17 +256,17 @@
               "models": {
                 "openrouter/openai/gpt-5-nano": {
                   "input": 21,
-                  "output": 58,
+                  "output": 64,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 79,
+                  "totalTokens": 85,
                   "cost": {
                     "input": 0.0000010500000000000001,
-                    "output": 0.0000232,
+                    "output": 0.000025600000000000002,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.00002425
+                    "total": 0.000026650000000000004
                   }
                 }
               },

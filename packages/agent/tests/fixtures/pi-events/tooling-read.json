@@ -33,7 +33,7 @@
             "message": {
               "role": "user",
               "content": "Reply with the single word ok.",
-              "timestamp": 1791236710786
+              "timestamp": 1791238992065
             }
           },
           {
@@ -43,7 +43,7 @@
                 {
                   "role": "user",
                   "content": "Reply with the single word ok.",
-                  "timestamp": 1791236710786
+                  "timestamp": 1791238992065
                 }
               ],
               "kind": "pi.user",
@@ -107,7 +107,7 @@
                   }
                 }
               ],
-              "timestamp": 1791236710788
+              "timestamp": 1791238992066
             }
           },
           {
@@ -149,7 +149,7 @@
                       }
                     }
                   ],
-                  "timestamp": 1791236710788
+                  "timestamp": 1791238992066
                 }
               ],
               "kind": "pi.system",
@@ -193,8 +193,8 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791236710789,
-              "responseId": "gen-1791236711-LVXY1MebpQW9vKfewdfk"
+              "timestamp": 1791238992067,
+              "responseId": "gen-1791238992-R0CLGfMWMhHFnqaFvJ8Q"
             }
           }
         ],
@@ -209,7 +209,7 @@
                     {
                       "type": "thinking",
                       "thinking": "",
-                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0d1edb5704e845fa016ac41a67a99087d188195eec4251feb7\",\"index\":0}]"
+                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0797c758aa9adc53016ac423512a5487d1a108877556aff0ba\",\"index\":0}]"
                     },
                     {
                       "type": "text",
@@ -235,8 +235,8 @@
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791236710789,
-                  "responseId": "gen-1791236711-LVXY1MebpQW9vKfewdfk",
+                  "timestamp": 1791238992067,
+                  "responseId": "gen-1791238992-R0CLGfMWMhHFnqaFvJ8Q",
                   "rawStopReason": "stop"
                 }
               ],

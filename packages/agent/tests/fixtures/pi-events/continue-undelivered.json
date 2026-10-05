@@ -33,7 +33,7 @@
             "message": {
               "role": "user",
               "content": "Call session_create once, with sessions set to [{\"prompt\": \"Reply with the single word ok.\", \"model\": \"contract\", \"tooling\": \"none\"}]. Then end your turn at once, replying with the single word started.",
-              "timestamp": 1791236784896
+              "timestamp": 1791239069422
             }
           },
           {
@@ -43,7 +43,7 @@
                 {
                   "role": "user",
                   "content": "Call session_create once, with sessions set to [{\"prompt\": \"Reply with the single word ok.\", \"model\": \"contract\", \"tooling\": \"none\"}]. Then end your turn at once, replying with the single word started.",
-                  "timestamp": 1791236784896
+                  "timestamp": 1791239069422
                 }
               ],
               "kind": "pi.user",
@@ -159,7 +159,7 @@
                   }
                 }
               ],
-              "timestamp": 1791236784900
+              "timestamp": 1791239069449
             }
           },
           {
@@ -253,7 +253,7 @@
                       }
                     }
                   ],
-                  "timestamp": 1791236784900
+                  "timestamp": 1791239069449
                 }
               ],
               "kind": "pi.system",
@@ -276,7 +276,7 @@
                 },
                 {
                   "type": "toolCall",
-                  "id": "call_qL62KBQYRzOqiGwdqF7ObKzs",
+                  "id": "call_KKv6qxhSqOPTck0fNCjLLxLU",
                   "name": "session_create",
                   "arguments": {
                     "sessions": [{}]
@@ -303,8 +303,8 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791236784903,
-              "responseId": "gen-1791236785-5BQaoEzfMobk0Y4lNpgP"
+              "timestamp": 1791239069466,
+              "responseId": "gen-1791239069-0E1FhXMTiVg12V8mOCEN"
             }
           }
         ],
@@ -319,11 +319,11 @@
                     {
                       "type": "thinking",
                       "thinking": "",
-                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0a422929ece6d007016ac41ab1f94487d19326c93e213a219a\",\"index\":0}]"
+                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_042057ea2ad86649016ac4239e7eb087d1a111191de1b042af\",\"index\":0}]"
                     },
                     {
                       "type": "toolCall",
-                      "id": "call_qL62KBQYRzOqiGwdqF7ObKzs",
+                      "id": "call_KKv6qxhSqOPTck0fNCjLLxLU",
                       "name": "session_create",
                       "arguments": {
                         "sessions": [
@@ -341,22 +341,22 @@
                   "model": "openai/gpt-5-nano",
                   "usage": {
                     "input": 311,
-                    "output": 232,
+                    "output": 190,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 543,
+                    "totalTokens": 501,
                     "cost": {
                       "input": 0.000015550000000000002,
-                      "output": 0.0000928,
+                      "output": 0.000076,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.00010835
+                      "total": 0.00009155
                     }
                   },
                   "stopReason": "toolUse",
-                  "timestamp": 1791236784903,
-                  "responseId": "gen-1791236785-5BQaoEzfMobk0Y4lNpgP",
+                  "timestamp": 1791239069466,
+                  "responseId": "gen-1791239069-0E1FhXMTiVg12V8mOCEN",
                   "rawStopReason": "tool_calls"
                 }
               ],
@@ -372,17 +372,17 @@
               "models": {
                 "openrouter/openai/gpt-5-nano": {
                   "input": 311,
-                  "output": 232,
+                  "output": 190,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 543,
+                  "totalTokens": 501,
                   "cost": {
                     "input": 0.000015550000000000002,
-                    "output": 0.0000928,
+                    "output": 0.000076,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.00010835
+                    "total": 0.00009155
                   }
                 }
               },
@@ -393,7 +393,7 @@
         [
           {
             "type": "tool_execution_start",
-            "toolCallId": "call_qL62KBQYRzOqiGwdqF7ObKzs",
+            "toolCallId": "call_KKv6qxhSqOPTck0fNCjLLxLU",
             "toolName": "session_create",
             "args": {
               "sessions": [
@@ -409,13 +409,13 @@
         [
           {
             "type": "tool_execution_end",
-            "toolCallId": "call_qL62KBQYRzOqiGwdqF7ObKzs",
+            "toolCallId": "call_KKv6qxhSqOPTck0fNCjLLxLU",
             "toolName": "session_create",
             "entry": {
               "model": [
                 {
                   "role": "toolResult",
-                  "toolCallId": "call_qL62KBQYRzOqiGwdqF7ObKzs",
+                  "toolCallId": "call_KKv6qxhSqOPTck0fNCjLLxLU",
                   "toolName": "session_create",
                   "content": [
                     {
@@ -424,7 +424,7 @@
                     }
                   ],
                   "isError": false,
-                  "timestamp": 1791236787998
+                  "timestamp": 1791239072030
                 }
               ],
               "data": {
@@ -440,7 +440,7 @@
             "type": "message_start",
             "message": {
               "role": "toolResult",
-              "toolCallId": "call_qL62KBQYRzOqiGwdqF7ObKzs",
+              "toolCallId": "call_KKv6qxhSqOPTck0fNCjLLxLU",
               "toolName": "session_create",
               "content": [
                 {
@@ -449,7 +449,7 @@
                 }
               ],
               "isError": false,
-              "timestamp": 1791236787998
+              "timestamp": 1791239072030
             }
           },
           {
@@ -458,7 +458,7 @@
               "model": [
                 {
                   "role": "toolResult",
-                  "toolCallId": "call_qL62KBQYRzOqiGwdqF7ObKzs",
+                  "toolCallId": "call_KKv6qxhSqOPTck0fNCjLLxLU",
                   "toolName": "session_create",
                   "content": [
                     {
@@ -467,7 +467,7 @@
                     }
                   ],
                   "isError": false,
-                  "timestamp": 1791236787998
+                  "timestamp": 1791239072030
                 }
               ],
               "data": {
@@ -503,23 +503,23 @@
               "provider": "openrouter",
               "model": "openai/gpt-5-nano",
               "usage": {
-                "input": 561,
+                "input": 519,
                 "output": 5,
                 "cacheRead": 0,
                 "cacheWrite": 0,
                 "reasoning": 0,
-                "totalTokens": 566,
+                "totalTokens": 524,
                 "cost": {
-                  "input": 0.00002805,
+                  "input": 0.00002595,
                   "output": 0.0000020000000000000003,
                   "cacheRead": 0,
                   "cacheWrite": 0,
-                  "total": 0.000030050000000000002
+                  "total": 0.000027950000000000002
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1791236788026,
-              "responseId": "gen-1791236788-u4rCdDFicOVmrfcDgMNi",
+              "timestamp": 1791239072078,
+              "responseId": "gen-1791239072-hxNQR8iCZcHOS2EuspbW",
               "rawStopReason": "stop"
             }
           },
@@ -539,23 +539,23 @@
                   "provider": "openrouter",
                   "model": "openai/gpt-5-nano",
                   "usage": {
-                    "input": 561,
+                    "input": 519,
                     "output": 5,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 566,
+                    "totalTokens": 524,
                     "cost": {
-                      "input": 0.00002805,
+                      "input": 0.00002595,
                       "output": 0.0000020000000000000003,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.000030050000000000002
+                      "total": 0.000027950000000000002
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791236788026,
-                  "responseId": "gen-1791236788-u4rCdDFicOVmrfcDgMNi",
+                  "timestamp": 1791239072078,
+                  "responseId": "gen-1791239072-hxNQR8iCZcHOS2EuspbW",
                   "rawStopReason": "stop"
                 }
               ],
@@ -588,18 +588,18 @@
             "usage": {
               "models": {
                 "openrouter/openai/gpt-5-nano": {
-                  "input": 872,
-                  "output": 237,
+                  "input": 830,
+                  "output": 195,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 1109,
+                  "totalTokens": 1025,
                   "cost": {
-                    "input": 0.0000436,
-                    "output": 0.0000948,
+                    "input": 0.000041500000000000006,
+                    "output": 0.000078,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.0001384
+                    "total": 0.0001195
                   }
                 }
               },
@@ -638,7 +638,7 @@
             "message": {
               "role": "user",
               "content": "Reply with the single word ok.",
-              "timestamp": 1791236788001
+              "timestamp": 1791239072040
             }
           },
           {
@@ -648,7 +648,7 @@
                 {
                   "role": "user",
                   "content": "Reply with the single word ok.",
-                  "timestamp": 1791236788001
+                  "timestamp": 1791239072040
                 }
               ],
               "kind": "pi.user",
@@ -764,7 +764,7 @@
                   }
                 }
               ],
-              "timestamp": 1791236788011
+              "timestamp": 1791239072053
             }
           },
           {
@@ -858,7 +858,7 @@
                       }
                     }
                   ],
-                  "timestamp": 1791236788011
+                  "timestamp": 1791239072053
                 }
               ],
               "kind": "pi.system",
@@ -878,10 +878,6 @@
                   "type": "thinking",
                   "thinking": "",
                   "thinkingSignature": ""
-                },
-                {
-                  "type": "text",
-                  "text": "ok"
                 }
               ],
               "api": "openai-completions",
@@ -902,9 +898,38 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791236788021,
-              "responseId": "gen-1791236788-c1ktKt7BV9ta0DbcG771"
+              "timestamp": 1791239072071,
+              "responseId": "gen-1791239072-nAcdk6xmAcutAQCefbGN"
             }
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "text_start",
+                "contentIndex": 1,
+                "block": {
+                  "type": "text",
+                  "text": "ok"
+                }
+              }
+            ]
           }
         ],
         [
@@ -918,7 +943,7 @@
                     {
                       "type": "thinking",
                       "thinking": "",
-                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0bbeca8762c94da2016ac41ab4ed8c87d1a03e8407f24f16d5\",\"index\":0}]"
+                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_08c76e0b38aaa2c0016ac423a16cd487d1aec7cbc72eaf7cda\",\"index\":0}]"
                     },
                     {
                       "type": "text",
@@ -930,22 +955,22 @@
                   "model": "openai/gpt-5-nano",
                   "usage": {
                     "input": 270,
-                    "output": 34,
+                    "output": 61,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 304,
+                    "totalTokens": 331,
                     "cost": {
                       "input": 0.000013500000000000001,
-                      "output": 0.000013600000000000002,
+                      "output": 0.000024400000000000004,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.0000271
+                      "total": 0.000037900000000000006
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791236788021,
-                  "responseId": "gen-1791236788-c1ktKt7BV9ta0DbcG771",
+                  "timestamp": 1791239072071,
+                  "responseId": "gen-1791239072-nAcdk6xmAcutAQCefbGN",
                   "rawStopReason": "stop"
                 }
               ],
@@ -979,17 +1004,17 @@
               "models": {
                 "openrouter/openai/gpt-5-nano": {
                   "input": 270,
-                  "output": 34,
+                  "output": 61,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 304,
+                  "totalTokens": 331,
                   "cost": {
                     "input": 0.000013500000000000001,
-                    "output": 0.000013600000000000002,
+                    "output": 0.000024400000000000004,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.0000271
+                    "total": 0.000037900000000000006
                   }
                 }
               },
@@ -1009,7 +1034,7 @@
               {
                 "role": "user",
                 "content": "Call session_create once, with sessions set to [{\"prompt\": \"Reply with the single word ok.\", \"model\": \"contract\", \"tooling\": \"none\"}]. Then end your turn at once, replying with the single word started.",
-                "timestamp": 1791236784896
+                "timestamp": 1791239069422
               }
             ],
             "kind": "pi.user",
@@ -1105,7 +1130,7 @@
                     }
                   }
                 ],
-                "timestamp": 1791236784900
+                "timestamp": 1791239069449
               }
             ],
             "kind": "pi.system",
@@ -1121,11 +1146,11 @@
                   {
                     "type": "thinking",
                     "thinking": "",
-                    "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0a422929ece6d007016ac41ab1f94487d19326c93e213a219a\",\"index\":0}]"
+                    "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_042057ea2ad86649016ac4239e7eb087d1a111191de1b042af\",\"index\":0}]"
                   },
                   {
                     "type": "toolCall",
-                    "id": "call_qL62KBQYRzOqiGwdqF7ObKzs",
+                    "id": "call_KKv6qxhSqOPTck0fNCjLLxLU",
                     "name": "session_create",
                     "arguments": {
                       "sessions": [
@@ -1143,22 +1168,22 @@
                 "model": "openai/gpt-5-nano",
                 "usage": {
                   "input": 311,
-                  "output": 232,
+                  "output": 190,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 543,
+                  "totalTokens": 501,
                   "cost": {
                     "input": 0.000015550000000000002,
-                    "output": 0.0000928,
+                    "output": 0.000076,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.00010835
+                    "total": 0.00009155
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1791236784903,
-                "responseId": "gen-1791236785-5BQaoEzfMobk0Y4lNpgP",
+                "timestamp": 1791239069466,
+                "responseId": "gen-1791239069-0E1FhXMTiVg12V8mOCEN",
                 "rawStopReason": "tool_calls"
               }
             ],
@@ -1171,7 +1196,7 @@
             "model": [
               {
                 "role": "toolResult",
-                "toolCallId": "call_qL62KBQYRzOqiGwdqF7ObKzs",
+                "toolCallId": "call_KKv6qxhSqOPTck0fNCjLLxLU",
                 "toolName": "session_create",
                 "content": [
                   {
@@ -1180,7 +1205,7 @@
                   }
                 ],
                 "isError": false,
-                "timestamp": 1791236787998
+                "timestamp": 1791239072030
               }
             ],
             "data": {
@@ -1205,23 +1230,23 @@
                 "provider": "openrouter",
                 "model": "openai/gpt-5-nano",
                 "usage": {
-                  "input": 561,
+                  "input": 519,
                   "output": 5,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 566,
+                  "totalTokens": 524,
                   "cost": {
-                    "input": 0.00002805,
+                    "input": 0.00002595,
                     "output": 0.0000020000000000000003,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.000030050000000000002
+                    "total": 0.000027950000000000002
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1791236788026,
-                "responseId": "gen-1791236788-u4rCdDFicOVmrfcDgMNi",
+                "timestamp": 1791239072078,
+                "responseId": "gen-1791239072-hxNQR8iCZcHOS2EuspbW",
                 "rawStopReason": "stop"
               }
             ],
@@ -1246,18 +1271,18 @@
         "usage": {
           "models": {
             "openrouter/openai/gpt-5-nano": {
-              "input": 872,
-              "output": 237,
+              "input": 830,
+              "output": 195,
               "cacheRead": 0,
               "cacheWrite": 0,
               "reasoning": 0,
-              "totalTokens": 1109,
+              "totalTokens": 1025,
               "cost": {
-                "input": 0.0000436,
-                "output": 0.0000948,
+                "input": 0.000041500000000000006,
+                "output": 0.000078,
                 "cacheRead": 0,
                 "cacheWrite": 0,
-                "total": 0.0001384
+                "total": 0.0001195
               }
             }
           },
@@ -1280,7 +1305,7 @@
                   "text": "Message from session 14:\nok"
                 }
               ],
-              "timestamp": 1791236790323
+              "timestamp": 1791239074292
             }
           },
           {
@@ -1299,7 +1324,7 @@
                       "text": "Message from session 14:\nok"
                     }
                   ],
-                  "timestamp": 1791236790323
+                  "timestamp": 1791239074292
                 }
               ],
               "kind": "pi.user",
@@ -1334,7 +1359,7 @@
                 {
                   "type": "thinking",
                   "thinking": "",
-                  "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0a422929ece6d007016ac41ab757fc87d1bb6f553ba535cd08\",\"index\":0}]"
+                  "thinkingSignature": ""
                 },
                 {
                   "type": "text",
@@ -1345,26 +1370,27 @@
               "provider": "openrouter",
               "model": "openai/gpt-5-nano",
               "usage": {
-                "input": 390,
-                "output": 70,
+                "input": 0,
+                "output": 0,
                 "cacheRead": 0,
                 "cacheWrite": 0,
-                "reasoning": 0,
-                "totalTokens": 460,
+                "totalTokens": 0,
                 "cost": {
-                  "input": 0.000019500000000000003,
-                  "output": 0.000028000000000000003,
+                  "input": 0,
+                  "output": 0,
                   "cacheRead": 0,
                   "cacheWrite": 0,
-                  "total": 0.0000475
+                  "total": 0
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1791236790330,
-              "responseId": "gen-1791236790-D0Ge2jpwYCSAC1jOktPn",
+              "timestamp": 1791239074297,
+              "responseId": "gen-1791239074-h34onbcJIYX1vzJqcPlA",
               "rawStopReason": "stop"
             }
-          },
+          }
+        ],
+        [
           {
             "type": "message_end",
             "entry": {
@@ -1375,7 +1401,7 @@
                     {
                       "type": "thinking",
                       "thinking": "",
-                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0a422929ece6d007016ac41ab757fc87d1bb6f553ba535cd08\",\"index\":0}]"
+                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_042057ea2ad86649016ac423a3a9a887d1925ec8ae46f463e3\",\"index\":0}]"
                     },
                     {
                       "type": "text",
@@ -1387,22 +1413,22 @@
                   "model": "openai/gpt-5-nano",
                   "usage": {
                     "input": 390,
-                    "output": 70,
+                    "output": 66,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 460,
+                    "totalTokens": 456,
                     "cost": {
                       "input": 0.000019500000000000003,
-                      "output": 0.000028000000000000003,
+                      "output": 0.0000264,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.0000475
+                      "total": 0.000045900000000000004
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791236790330,
-                  "responseId": "gen-1791236790-D0Ge2jpwYCSAC1jOktPn",
+                  "timestamp": 1791239074297,
+                  "responseId": "gen-1791239074-h34onbcJIYX1vzJqcPlA",
                   "rawStopReason": "stop"
                 }
               ],
@@ -1435,18 +1461,18 @@
             "usage": {
               "models": {
                 "openrouter/openai/gpt-5-nano": {
-                  "input": 1262,
-                  "output": 307,
+                  "input": 1220,
+                  "output": 261,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 1569,
+                  "totalTokens": 1481,
                   "cost": {
-                    "input": 0.0000631,
-                    "output": 0.0001228,
+                    "input": 0.000061000000000000005,
+                    "output": 0.0001044,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.00018590000000000002
+                    "total": 0.0001654
                   }
                 }
               },

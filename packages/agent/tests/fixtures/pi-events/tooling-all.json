@@ -33,7 +33,7 @@
             "message": {
               "role": "user",
               "content": "Reply with the single word ok.",
-              "timestamp": 1791236712437
+              "timestamp": 1791238993884
             }
           },
           {
@@ -43,7 +43,7 @@
                 {
                   "role": "user",
                   "content": "Reply with the single word ok.",
-                  "timestamp": 1791236712437
+                  "timestamp": 1791238993884
                 }
               ],
               "kind": "pi.user",
@@ -175,7 +175,7 @@
                   }
                 }
               ],
-              "timestamp": 1791236712438
+              "timestamp": 1791238993885
             }
           },
           {
@@ -285,7 +285,7 @@
                       }
                     }
                   ],
-                  "timestamp": 1791236712438
+                  "timestamp": 1791238993885
                 }
               ],
               "kind": "pi.system",
@@ -303,8 +303,12 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "**Determining response format**\n\nI need to respond with \"ok\" as the",
-                  "thinkingSignature": "reasoning"
+                  "thinking": "",
+                  "thinkingSignature": ""
+                },
+                {
+                  "type": "text",
+                  "text": "ok"
                 }
               ],
               "api": "openai-completions",
@@ -324,62 +328,11 @@
                   "total": 0
                 }
               },
-              "stopReason": "pending",
-              "timestamp": 1791236712440,
-              "responseId": "gen-1791236712-qjBzTRi9ueqpspHrcsao"
+              "stopReason": "stop",
+              "timestamp": 1791238993886,
+              "responseId": "gen-1791238994-2OSh4FLKUiNFG6D1FBIn",
+              "rawStopReason": "stop"
             }
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " user requested. It's just one word, and they specified lowercase. So, I should keep it simple and just say \"ok\" without any punctuation. This feels straightforward enough"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " — no"
-              }
-            ]
           }
         ],
         [
@@ -392,8 +345,8 @@
                   "content": [
                     {
                       "type": "thinking",
-                      "thinking": "**Determining response format**\n\nI need to respond with \"ok\" as the user requested. It's just one word, and they specified lowercase. So, I should keep it simple and just say \"ok\" without any punctuation. This feels straightforward enough — no need to complicate it further.",
-                      "thinkingSignature": "[{\"type\":\"reasoning.summary\",\"summary\":\"**Determining response format**\\n\\nI need to respond with \\\"ok\\\" as the user requested. It's just one word, and they specified lowercase. So, I should keep it simple and just say \\\"ok\\\" without any punctuation. This feels straightforward enough — no need to complicate it further.\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0596ffddc701bebf016ac41a69727c87d1a1ce5bb5e05df89d\",\"index\":1}]"
+                      "thinking": "",
+                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_09f300fcf16ba96a016ac42352e7a487d1a7b5a95ebfbff9ea\",\"index\":0}]"
                     },
                     {
                       "type": "text",
@@ -405,22 +358,22 @@
                   "model": "openai/gpt-5-nano",
                   "usage": {
                     "input": 484,
-                    "output": 43,
+                    "output": 45,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 527,
+                    "totalTokens": 529,
                     "cost": {
                       "input": 0.000024200000000000002,
-                      "output": 0.0000172,
+                      "output": 0.000018,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.000041400000000000003
+                      "total": 0.0000422
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791236712440,
-                  "responseId": "gen-1791236712-qjBzTRi9ueqpspHrcsao",
+                  "timestamp": 1791238993886,
+                  "responseId": "gen-1791238994-2OSh4FLKUiNFG6D1FBIn",
                   "rawStopReason": "stop"
                 }
               ],
@@ -454,17 +407,17 @@
               "models": {
                 "openrouter/openai/gpt-5-nano": {
                   "input": 484,
-                  "output": 43,
+                  "output": 45,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 527,
+                  "totalTokens": 529,
                   "cost": {
                     "input": 0.000024200000000000002,
-                    "output": 0.0000172,
+                    "output": 0.000018,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.000041400000000000003
+                    "total": 0.0000422
                   }
                 }
               },

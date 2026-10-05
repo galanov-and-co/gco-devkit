@@ -1,7 +1,7 @@
 {
   "vendor": "@earendil-works/pi-durable",
   "version": "1.0.3",
-  "recordedAt": "2026-10-05T21:45:28.605Z",
+  "recordedAt": "2026-10-05T22:23:26.934Z",
   "source": "live",
   "case": "input-text",
   "frames": [
@@ -12,7 +12,7 @@
         "headers": {
           "accept": "application/json",
           "content-type": "application/json",
-          "x-session-id": "01a10e07-6180-7616-a58c-36361193b7b5"
+          "x-session-id": "01a10e2a-2225-7249-8ec6-473b53a2a858"
         },
         "body": {
           "model": "openai/gpt-5-nano",
@@ -38,7 +38,7 @@
         "headers": {
           "content-type": "text/event-stream; charset=utf-8"
         },
-        "body": ": OPENROUTER PROCESSING\n\ndata: {\"id\":\"gen-1791236727-M0fvRe40I1DKKBpE13OK\",\"object\":\"chat.completion.chunk\",\"created\":1791236727,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null,\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0d898e23f1382ecf016ac41a77f9bc87d18e06cc04709cf262\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791236727-M0fvRe40I1DKKBpE13OK\",\"object\":\"chat.completion.chunk\",\"created\":1791236727,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"P\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791236727-M0fvRe40I1DKKBpE13OK\",\"object\":\"chat.completion.chunk\",\"created\":1791236727,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ONG\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791236727-M0fvRe40I1DKKBpE13OK\",\"object\":\"chat.completion.chunk\",\"created\":1791236727,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}]}\n\ndata: {\"id\":\"gen-1791236727-M0fvRe40I1DKKBpE13OK\",\"object\":\"chat.completion.chunk\",\"created\":1791236727,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}],\"usage\":{\"prompt_tokens\":17,\"completion_tokens\":29,\"total_tokens\":46,\"cost\":0.00001245,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0}}}\n\ndata: [DONE]\n\n"
+        "body": ": OPENROUTER PROCESSING\n\n: OPENROUTER PROCESSING\n\ndata: {\"id\":\"gen-1791239004-stLzJFB807Ebw7B4rM50\",\"object\":\"chat.completion.chunk\",\"created\":1791239004,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null,\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0b77b0073e8203d5016ac4235ddd5c87d1bdcb5e32f43f334b\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791239004-stLzJFB807Ebw7B4rM50\",\"object\":\"chat.completion.chunk\",\"created\":1791239004,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"P\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791239004-stLzJFB807Ebw7B4rM50\",\"object\":\"chat.completion.chunk\",\"created\":1791239004,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ONG\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791239004-stLzJFB807Ebw7B4rM50\",\"object\":\"chat.completion.chunk\",\"created\":1791239004,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}]}\n\ndata: {\"id\":\"gen-1791239004-stLzJFB807Ebw7B4rM50\",\"object\":\"chat.completion.chunk\",\"created\":1791239004,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}],\"usage\":{\"prompt_tokens\":17,\"completion_tokens\":88,\"total_tokens\":105,\"cost\":0.00003605,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0}}}\n\ndata: [DONE]\n\n"
       }
     }
   ]

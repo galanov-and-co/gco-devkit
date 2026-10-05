@@ -33,7 +33,7 @@
             "message": {
               "role": "user",
               "content": "Reply with exactly the word PONG and nothing else.",
-              "timestamp": 1791236727170
+              "timestamp": 1791239004712
             }
           },
           {
@@ -43,7 +43,7 @@
                 {
                   "role": "user",
                   "content": "Reply with exactly the word PONG and nothing else.",
-                  "timestamp": 1791236727170
+                  "timestamp": 1791239004712
                 }
               ],
               "kind": "pi.user",
@@ -103,8 +103,8 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791236727171,
-              "responseId": "gen-1791236727-M0fvRe40I1DKKBpE13OK"
+              "timestamp": 1791239004714,
+              "responseId": "gen-1791239004-stLzJFB807Ebw7B4rM50"
             }
           }
         ],
@@ -119,7 +119,7 @@
                     {
                       "type": "thinking",
                       "thinking": "",
-                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0d898e23f1382ecf016ac41a77f9bc87d18e06cc04709cf262\",\"index\":0}]"
+                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"<encrypted>\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0b77b0073e8203d5016ac4235ddd5c87d1bdcb5e32f43f334b\",\"index\":0}]"
                     },
                     {
                       "type": "text",
@@ -131,22 +131,22 @@
                   "model": "openai/gpt-5-nano",
                   "usage": {
                     "input": 17,
-                    "output": 29,
+                    "output": 88,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 46,
+                    "totalTokens": 105,
                     "cost": {
                       "input": 8.500000000000001e-7,
-                      "output": 0.0000116,
+                      "output": 0.0000352,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.000012450000000000001
+                      "total": 0.00003605
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791236727171,
-                  "responseId": "gen-1791236727-M0fvRe40I1DKKBpE13OK",
+                  "timestamp": 1791239004714,
+                  "responseId": "gen-1791239004-stLzJFB807Ebw7B4rM50",
                   "rawStopReason": "stop"
                 }
               ],
@@ -180,17 +180,17 @@
               "models": {
                 "openrouter/openai/gpt-5-nano": {
                   "input": 17,
-                  "output": 29,
+                  "output": 88,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 46,
+                  "totalTokens": 105,
                   "cost": {
                     "input": 8.500000000000001e-7,
-                    "output": 0.0000116,
+                    "output": 0.0000352,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.000012450000000000001
+                    "total": 0.00003605
                   }
                 }
               },
