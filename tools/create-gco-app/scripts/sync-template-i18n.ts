@@ -16,11 +16,13 @@
  *
  * No model is called here, so a translated language cannot be repaired here, only checked. `--check` makes a scratch
  * product of the template directory, shipping exactly the languages the template holds, and runs the tool's own
- * `sync` and `check` on it: whatever `gco-i18n check` refuses in a product, it refuses in the template. Three things
+ * `sync` and `check` on it: whatever `gco-i18n check` refuses in a product, it refuses in the template. Four things
  * are held here because the tool does not own them: a language the registry no longer has or whose catalog is gone,
  * which a write refuses too, since it would otherwise carry its entries along; a translated catalog whose recorded
- * file hash is missing or is not the catalog's (the tool compares values with entries, never the hash); and a
- * go-ahead ledger or the hash of any other file, neither of which belongs in a scaffold.
+ * file hash is missing or is not the catalog's (the tool holds a catalog's values to its entries only where the lock
+ * records a hash for it, so one with none is skipped); a value marked `"manual": true`, the one hand edit the tool
+ * accepts in a product and a template never ships; and a go-ahead ledger or the hash of any other file, neither of
+ * which belongs in a scaffold.
  *
  * `translate` is not in `@galanov-and-co/i18n-cli`'s exports, so it is imported from the tool's source in this
  * repository, by a path the type checker does not follow. The client it gets throws on any call: a pseudo-locale
@@ -124,9 +126,10 @@ function refusal({ tag, reason }: Refused): string {
 }
 
 /**
- * The translated catalogs that are not a catalog at all: not JSON, not an object, or holding a value that is neither
- * a string nor an object with a string `message`. The tool's preflight throws on a `null` value, naming no file,
- * so these are reported here and left out of the product it reads.
+ * The translated catalogs the template cannot hold as they are, each with why. Not a catalog at all: not JSON, not
+ * an object, or holding a value that is neither a string nor an object with a string `message`; the tool's
+ * preflight throws on a `null` value, naming no file. Or holding a value marked `"manual": true`. Each is reported
+ * here and left out of the product the tool reads.
  */
 function unreadable(i18nDir: string, tags: readonly string[]): Map<string, string> {
   const found = new Map<string, string>();
@@ -145,7 +148,14 @@ function unreadable(i18nDir: string, tags: readonly string[]): Map<string, strin
     const bad = Object.entries(catalog).filter(
       ([, value]) => typeof value !== 'string' && (typeof value !== 'object' || value === null || typeof (value as { message?: unknown }).message !== 'string'),
     );
-    if (bad.length > 0) found.set(tag, `holds ${bad.length} value(s) that are no message (${bad.slice(0, 3).map(([key]) => key).join(', ')})`);
+    const manual = Object.entries(catalog).filter(([, value]) => typeof value === 'object' && value !== null && (value as { manual?: unknown }).manual === true);
+    const keys = (found: readonly [string, unknown][]): string =>
+      found
+        .slice(0, 3)
+        .map(([key]) => key)
+        .join(', ');
+    if (bad.length > 0) found.set(tag, `holds ${bad.length} value(s) that are no message (${keys(bad)})`);
+    else if (manual.length > 0) found.set(tag, `holds ${manual.length} value(s) marked "manual": true (${keys(manual)}), and a template ships no hand-edited value`);
   }
   return found;
 }
@@ -160,16 +170,8 @@ function toolProblems(i18nDir: string, lock: Lock, out: ReadonlySet<string>): re
   const scratch = mkdtempSync(path.join(tmpdir(), 'cga-template-i18n-check-'));
   try {
     const held = translatedTags(i18nDir, lock).filter((tag) => !out.has(tag));
-    cpSync(i18nDir, path.join(scratch, 'i18n'), { recursive: true, filter: (file) => !out.has(path.basename(file, '.json')) });
-    if (out.size > 0) {
-      const kept = structuredClone(lock);
-      for (const tag of out) {
-        delete kept.entries[tag];
-        delete kept.languages[tag];
-        delete kept.files[catalogPath(tag)];
-      }
-      writeFileSync(path.join(scratch, 'i18n', LOCK), serializeLock(kept));
-    }
+    // The lock goes as it stands: the tool reads no lock record of a language that is neither shipped nor on disk.
+    cpSync(i18nDir, path.join(scratch, 'i18n'), { recursive: true, filter: (file) => file === i18nDir || !out.has(path.basename(file, '.json')) });
     const omit = [...REGISTRY].filter((tag) => tag !== SPEC.i18n.defaultLocale && !held.includes(tag));
     writeFileSync(path.join(scratch, '.gco.spec.json'), `${JSON.stringify({ ...SPEC, i18n: { ...SPEC.i18n, maxTier: 3, omit } }, null, 2)}\n`);
     const product = readProduct(scratch);
@@ -224,9 +226,12 @@ function lockProblems(i18nDir: string, lock: Lock, refused: readonly Refused[]):
   const found = toolProblems(i18nDir, lock, out);
   if (found.length > 0) {
     problems.push(
-      `${TEMPLATE_I18N}: gco-i18n check refuses the template as a product (below). No model is called here: where a fix says ` +
-        '"gco-i18n translate", translate in the translation scaffold, copy the catalogs and run gco-i18n lock import ' +
-        '(phase-12-drill.md "Template catalogs"), then pnpm sync:template-i18n.',
+      `${TEMPLATE_I18N}: gco-i18n check refuses the template as a product (below). Its fixes are written for a product. ` +
+        'A catalog is never edited in the template, not to delete a key and not to mark a value "manual", and a template has ' +
+        `no .gco.spec.json to omit a language in. A language is dropped by removing ${TEMPLATE_I18N}/<tag>.json and entries.<tag>, ` +
+        `languages.<tag> and files["i18n/<tag>.json"] from ${RELATIVE_LOCK}. Every other repair goes through the translation ` +
+        'scaffold: translate there, copy the catalogs and run gco-i18n lock import (phase-12-drill.md "Template catalogs"), ' +
+        'then pnpm sync:template-i18n.',
       formatReport(found, 'in a scratch product of the template').trimEnd(),
     );
   }

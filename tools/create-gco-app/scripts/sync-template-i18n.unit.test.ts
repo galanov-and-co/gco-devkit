@@ -8,6 +8,7 @@ import type { Entry } from '@galanov-and-co/i18n-cli';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  AUTHORED,
   GENERATED,
   PACKAGE_ROOT,
   TEMPLATE_I18N,
@@ -21,10 +22,15 @@ const TEMPLATE = path.join(PACKAGE_ROOT, TEMPLATE_I18N);
 const PSEUDO_CATALOGS = ['i18n/en-XA.json', 'i18n/ar-XB.json'];
 const scratch: string[] = [];
 
-function copyTemplate(): string {
+/**
+ * A template of the authored files and what a generate writes from them: the two pseudo-locales, no translated
+ * language. Never a copy of what the template holds, so that no test below depends on which languages that is.
+ */
+async function copyTemplate(): Promise<string> {
   const dir = mkdtempSync(path.join(tmpdir(), 'cga-template-i18n-test-'));
   scratch.push(dir);
-  cpSync(TEMPLATE, dir, { recursive: true });
+  for (const file of AUTHORED) cpSync(path.join(TEMPLATE, file), path.join(dir, file));
+  for (const [file, content] of Object.entries(await generateTemplateI18n(dir))) writeFileSync(path.join(dir, file), content);
   return dir;
 }
 
@@ -39,7 +45,7 @@ describe('the root template catalogs', () => {
   }, 60_000);
 
   it('goes red on an en.json edit without a re-run, naming every generated file', async () => {
-    const dir = copyTemplate();
+    const dir = await copyTemplate();
     const en = JSON.parse(readFileSync(path.join(dir, 'en.json'), 'utf8')) as Record<string, { message: string }>;
     (en['web.home.tagline'] as { message: string }).message = 'Your site is ready.';
     writeFileSync(path.join(dir, 'en.json'), `${JSON.stringify(en, null, 2)}\n`);
@@ -109,15 +115,15 @@ describe('the root template catalogs', () => {
     }
 
     /** A copy of the template with `fr` imported. */
-    function imported(): string {
-      const dir = copyTemplate();
+    async function imported(): Promise<string> {
+      const dir = await copyTemplate();
       importLanguage(dir, 'fr');
       return dir;
     }
 
     // `ace` is a Tier 3 language: the scratch product ships the whole registry, not the scaffold default's Tier 1.
     it('passes a sound Tier 1 and a sound Tier 3 language, and a generate carries their entries, signals and catalog hashes', async () => {
-      const dir = imported();
+      const dir = await imported();
       importLanguage(dir, 'ace');
       const before = readLock(dir);
       const lock = parseLock((await generateTemplateI18n(dir))['translate.lock']!, 'generated');
@@ -130,16 +136,16 @@ describe('the root template catalogs', () => {
     }, 60_000);
 
     it('heads the tool\'s report with how a template is repaired', async () => {
-      const dir = imported();
+      const dir = await imported();
       writeJson(dir, 'fr', { ...readCatalog(dir, 'fr'), 'web.home.tagline': 'edited by hand' });
       const problems = await checkTemplateI18n(dir);
       const head = problems.findIndex((problem) => problem.includes('gco-i18n check refuses the template as a product'));
-      expect(problems[head]).toMatch(/translation scaffold, copy the catalogs and run gco-i18n lock import/);
+      expect(problems[head]).toMatch(/translate there, copy the catalogs and run gco-i18n lock import/);
       expect(problems[head + 1]).toContain('i18n/fr.json');
     }, 60_000);
 
     it('fails --check on a catalog edited by hand and missing keys', async () => {
-      const dir = imported();
+      const dir = await imported();
       const kept = Object.keys(readCatalog(dir, 'fr'))[0]!;
       writeJson(dir, 'fr', { [kept]: 'edited by hand' });
       const problems = await check(dir);
@@ -149,7 +155,7 @@ describe('the root template catalogs', () => {
     }, 60_000);
 
     it('fails --check on a recorded file hash that is not the catalog\'s, and on none', async () => {
-      const dir = imported();
+      const dir = await imported();
       const lock = readLock(dir);
       lock.files['i18n/fr.json'] = 'stale00000000000';
       writeLock(dir, lock);
@@ -160,14 +166,14 @@ describe('the root template catalogs', () => {
     }, 60_000);
 
     it('fails --check, and refuses to write, when a catalog is gone and the lock keeps its entries', async () => {
-      const dir = imported();
+      const dir = await imported();
       rmSync(path.join(dir, 'fr.json'));
       expect(await check(dir)).toMatch(/^fr: .*fr\.json is missing/);
       await expect(generateTemplateI18n(dir)).rejects.toThrow(/nothing was written[\s\S]*fr\.json is missing[\s\S]*remove entries\.fr/);
     }, 60_000);
 
     it('fails --check on a catalog with no lock entries, and on one whose entries are an empty object', async () => {
-      const dir = imported();
+      const dir = await imported();
       cpSync(path.join(dir, 'fr.json'), path.join(dir, 'de.json'));
       expect(await check(dir)).toMatch(/i18n\/de\.json {2}web\.home\.tagline\n\s+stale: not recorded in translate\.lock/);
       const lock = readLock(dir);
@@ -178,7 +184,7 @@ describe('the root template catalogs', () => {
     }, 60_000);
 
     it('fails --check on a catalog value with no lock entry', async () => {
-      const dir = imported();
+      const dir = await imported();
       const lock = readLock(dir);
       delete lock.entries['fr']!['web.home.tagline'];
       writeLock(dir, lock);
@@ -186,13 +192,13 @@ describe('the root template catalogs', () => {
     }, 60_000);
 
     it('fails --check on a catalog key English does not have', async () => {
-      const dir = imported();
+      const dir = await imported();
       rewrite(dir, 'fr', 'web.home.gone', 'Disparu', { source: 'gone000000000000', kind: 'model', translator: CELL, review: { ...CELL, result: 'pass' } });
       expect(await check(dir)).toMatch(/i18n\/fr\.json {2}web\.home\.gone\n\s+is not in i18n\/en\.json/);
     }, 60_000);
 
     it('fails --check, and refuses to write, on a language the registry excludes, and reports it once', async () => {
-      const dir = imported();
+      const dir = await imported();
       importLanguage(dir, 'aii');
       const problems = await checkTemplateI18n(dir);
       // The refusal alone: the scratch product leaves `aii` out, so the tool reports nothing of it, and `fr` is sound.
@@ -204,7 +210,7 @@ describe('the root template catalogs', () => {
     }, 60_000);
 
     it('fails --check on a translatable English key edited and synced: the translation is of the old English', async () => {
-      const dir = imported();
+      const dir = await imported();
       const en = readEnglish(dir);
       en['web.home.tagline']!.message = 'Your site is ready.';
       writeJson(dir, 'en', en);
@@ -216,7 +222,7 @@ describe('the root template catalogs', () => {
     }, 60_000);
 
     it('fails --check on a `translate: false` key that is not the English', async () => {
-      const dir = imported();
+      const dir = await imported();
       rewrite(dir, 'fr', 'app.home.apiCaption', 'API : {apiBaseUrl}', { kind: 'model', translator: CELL, review: { ...CELL, result: 'pass' } });
       const problems = await check(dir);
       expect(problems).toMatch(/app\.home\.apiCaption\n\s+invalid: translate is false, so it must equal the English/);
@@ -224,7 +230,7 @@ describe('the root template catalogs', () => {
     }, 60_000);
 
     it('fails --check on a copy of the English once its key is translatable: the flag removed after the import', async () => {
-      const dir = imported();
+      const dir = await imported();
       const en = readEnglish(dir);
       delete en['app.home.apiCaption']!.translate;
       writeJson(dir, 'en', en);
@@ -234,7 +240,7 @@ describe('the root template catalogs', () => {
     }, 60_000);
 
     it('fails --check on a model translation with no review record', async () => {
-      const dir = imported();
+      const dir = await imported();
       const lock = readLock(dir);
       const unreviewed: Record<string, unknown> = { ...lock.entries['fr']!['web.home.tagline']! };
       delete unreviewed['review'];
@@ -246,13 +252,13 @@ describe('the root template catalogs', () => {
     }, 60_000);
 
     it('fails --check on an empty value recorded as written', async () => {
-      const dir = imported();
+      const dir = await imported();
       rewrite(dir, 'fr', 'web.home.tagline', '');
       expect(await check(dir)).toMatch(/i18n\/fr\.json {2}web\.home\.tagline\n\s+empty/);
     }, 60_000);
 
     it('fails --check on a language over the qualification threshold', async () => {
-      const dir = imported();
+      const dir = await imported();
       const lock = readLock(dir);
       lock.languages['fr'] = { keys: 19, failing: 0, verdict: { value: 'cannot', row: 'max-intelligence', provider: 'claude', model: 'fable' } } as never;
       writeLock(dir, lock);
@@ -267,17 +273,59 @@ describe('the root template catalogs', () => {
         [{ 'web.home.tagline': { manual: true } }, /^fr: .*fr\.json holds 1 value\(s\) that are no message/],
       ];
       for (const [broken, expected] of cases) {
-        const dir = imported();
+        const dir = await imported();
         writeJson(dir, 'fr', broken === null ? null : { ...readCatalog(dir, 'fr'), ...broken });
         expect(await checkTemplateI18n(dir), JSON.stringify(broken)).toEqual([expect.stringMatching(expected)]);
       }
-      const dir = imported();
+      const dir = await imported();
       writeFileSync(path.join(dir, 'fr.json'), '{ "web.home.tagline": ');
       expect(await checkTemplateI18n(dir)).toEqual([expect.stringMatching(/^fr: .*fr\.json is not JSON/)]);
     }, 60_000);
 
+    it('fails --check on a value marked "manual": true, which the tool accepts in a product: a template ships no hand-edited value', async () => {
+      const dir = await imported();
+      writeJson(dir, 'fr', { ...readCatalog(dir, 'fr'), 'web.home.tagline': { message: 'Corrigé à la main', manual: true } });
+      expect(await checkTemplateI18n(dir)).toEqual([expect.stringMatching(/^fr: .*fr\.json holds 1 value\(s\) marked "manual": true \(web\.home\.tagline\)/)]);
+    }, 60_000);
+
+    it('says, above the tool\'s report, that a template catalog is never edited and how a language is dropped', async () => {
+      const dir = await imported();
+      const lock = readLock(dir);
+      lock.languages['fr'] = { keys: 19, failing: 0, verdict: { value: 'cannot', row: 'max-intelligence', provider: 'claude', model: 'fable' } } as never;
+      writeLock(dir, lock);
+      const [head] = await checkTemplateI18n(dir);
+      expect(head).toMatch(/never edited in the template/);
+      expect(head).toMatch(/dropped by removing templates\/root\/i18n\/<tag>\.json and entries\.<tag>, languages\.<tag> and files\["i18n\/<tag>\.json"\]/);
+      expect(head).toMatch(/Every other repair goes through the translation scaffold/);
+    }, 60_000);
+
+    // One leftover alone is enough: a write would carry signals along, and nothing else reports a lone hash.
+    it.each(['entries', 'languages', 'files'] as const)('fails --check on a removed language of which only its lock %s are left', async (left) => {
+      const dir = await imported();
+      rmSync(path.join(dir, 'fr.json'));
+      const lock = readLock(dir);
+      if (left !== 'entries') delete lock.entries['fr'];
+      if (left !== 'languages') delete lock.languages['fr'];
+      if (left !== 'files') delete lock.files['i18n/fr.json'];
+      writeLock(dir, lock);
+      expect(await checkTemplateI18n(dir)).toEqual([expect.stringMatching(/^fr: .*fr\.json is missing/)]);
+    }, 60_000);
+
+    it('reports a file named i18n.json as a language the registry does not have, and still checks the rest', async () => {
+      // In a directory named `i18n`, as the template's is: the name the stray file's tag shares.
+      const parent = mkdtempSync(path.join(tmpdir(), 'cga-template-i18n-test-'));
+      scratch.push(parent);
+      const dir = path.join(parent, 'i18n');
+      cpSync(await imported(), dir, { recursive: true });
+      writeJson(dir, 'i18n', {});
+      writeJson(dir, 'fr', { ...readCatalog(dir, 'fr'), 'web.home.tagline': 'edited by hand' });
+      const problems = await check(dir);
+      expect(problems).toMatch(/^i18n: not a language the registry has/);
+      expect(problems).toMatch(/i18n\/fr\.json\n\s+edited by hand \(web\.home\.tagline\)/);
+    }, 60_000);
+
     it('fails --check on a ledger and on the hash of a file the template does not carry; a write drops both and says so', async () => {
-      const dir = imported();
+      const dir = await imported();
       const lock = readLock(dir);
       lock.ledger['some-go-ahead'] = { calls: 3, outputTokens: 10, log: [] };
       lock.files['frontend/web/src/i18n/locales.ts'] = 'DDDDDDDDDDDDDDDD';
@@ -297,7 +345,7 @@ describe('the root template catalogs', () => {
     }, 60_000);
 
     it('a write says it drops the hash of a catalog with no lock entries, and nothing of a sound template', async () => {
-      const dir = imported();
+      const dir = await imported();
       expect((await buildTemplateI18n(dir)).dropped).toEqual([]);
       cpSync(path.join(dir, 'fr.json'), path.join(dir, 'de.json'));
       const lock = readLock(dir);
@@ -307,14 +355,14 @@ describe('the root template catalogs', () => {
     }, 60_000);
 
     it('says how to recover from a lock that does not parse', async () => {
-      const dir = imported();
+      const dir = await imported();
       writeFileSync(path.join(dir, 'translate.lock'), '<<<<<<< HEAD\n{}\n');
       await expect(checkTemplateI18n(dir)).rejects.toThrow(/not JSON[\s\S]*Resolve the conflict[\s\S]*pnpm sync:template-i18n[\s\S]*lock import/);
       await expect(generateTemplateI18n(dir)).rejects.toThrow(/Resolve the conflict/);
     }, 60_000);
 
     it('still fails --check on a tampered pseudo-locale entry', async () => {
-      const dir = imported();
+      const dir = await imported();
       const lock = readLock(dir);
       const entry = lock.entries['en-XA']!['web.home.tagline']!;
       lock.entries['en-XA']!['web.home.tagline'] = { ...entry, value: 'tampered0000000a' };
@@ -324,7 +372,7 @@ describe('the root template catalogs', () => {
     }, 60_000);
 
     it('still fails --check on a stale pseudo-locale catalog hash', async () => {
-      const dir = imported();
+      const dir = await imported();
       const lock = readLock(dir);
       lock.files['i18n/en-XA.json'] = 'stale00000000000';
       writeLock(dir, lock);
