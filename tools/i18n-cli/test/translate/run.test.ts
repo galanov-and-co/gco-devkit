@@ -2,6 +2,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { foldLookalikes } from '../../src/check/validate.js';
 import { readLock } from '../../src/lock/format.js';
 import { LOCK_FILE } from '../../src/product.js';
 import { estimate, outputRatio } from '../../src/translate/batch.js';
@@ -62,6 +63,38 @@ describe('translate: translate, validate, review', () => {
       expect(second.items.map((i) => [i.key, i.note !== undefined])).toEqual([[key, true]]);
     });
   }
+
+  it("writes a look-alike letter of another script as the script's own, from the translator and from the reviewer", async () => {
+    // Step 10, `os`: both models wrote Latin æ (U+00E6) for Ossetian's Cyrillic ӕ (U+04D5), and 17 of 19 keys ended disputed.
+    const root = synced();
+    const client = fakeClient({
+      keep: KEEP,
+      translate: (item, request) => ({ message: item.key === 'home.greeting' ? 'Æгас цу, {name}, дæ бон хорз!' : fakeTranslation(item.english, request.language, KEEP) }),
+      review: (item, request) =>
+        item.key === 'home.title' && request.items.length > 1 ? { key: item.key, result: 'corrected', message: 'Nightale: æгас цу', reason: 'warmer' } : { key: item.key, result: 'pass' },
+    });
+    const result = await translate(root, { client, cells: CELLS, only: ['ru'] });
+    expect(result.languages['ru']).toMatchObject({ failed: [], disputed: [] });
+    const ru = readJson<Record<string, string>>(root, 'i18n/ru.json');
+    expect(ru['home.greeting']).toBe('Ӕгас цу, {name}, дӕ бон хорз!');
+    expect(ru['home.title']).toBe('Nightale: ӕгас цу');
+    // The reviewer reads the letter as written: the translator's key passes in round 1, with nothing for it to correct.
+    expect((client.requests[1] as ReviewRequest).items.find((i) => i.key === 'home.greeting')).toMatchObject({ translation: 'Ӕгас цу, {name}, дӕ бон хорз!' });
+    expect(lockOf(root).entries['ru']?.['home.greeting']?.review).toMatchObject({ result: 'pass' });
+    expect(lockOf(root).entries['ru']?.['home.title']?.review).toMatchObject({ result: 'corrected' });
+  });
+
+  it('leaves a foreign letter with no look-alike in the script, and a keep term, as written', async () => {
+    const root = synced();
+    const client = fakeClient({
+      keep: KEEP,
+      translate: (item, request) => ({ message: item.key === 'home.greeting' ? 'Привет, {name}, ça va?' : fakeTranslation(item.english, request.language, KEEP) }),
+    });
+    const result = await translate(root, { client, cells: CELLS, only: ['ru'] });
+    expect(result.languages['ru']?.failed).toEqual([{ key: 'home.greeting', reason: 'has "ç", which is not Cyrl script' }]);
+    expect(foldLookalikes('Nightalæ дæ', 'ru', ['Nightalæ'])).toBe('Nightalæ дӕ');
+    expect(foldLookalikes('æble', 'da', [])).toBe('æble');
+  });
 
   it('a correction that passes the validators is reviewed once more, and a pass then records it corrected', async () => {
     const root = synced();

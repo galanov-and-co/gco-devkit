@@ -289,7 +289,9 @@ redoes the batch. `@galanov-and-co/llm`'s `prompt` takes no abort yet (gco-devki
    describes it (script, direction, plural categories; every exact `=N` branch is kept), the `keep` terms, the
    language's current catalog, the English of the batch's features, and each key's English, `context`,
    `maxLength`, `placeholders` and `tone`.
-4. Validates every translation with `check`'s validators. A value that fails one is never written.
+4. Validates every translation with `check`'s validators. A value that fails one is never written. Before that, a
+   letter of another script that looks like one of the language's own is written as its own outside the `keep`
+   terms: Latin æ as Cyrillic ӕ, in a translation and in a reviewer's correction.
 5. Reviews each batch in a fresh session with the same brief. A pass is recorded; a correction is validated and
    reviewed once more; a key still corrected or failing is written with the best valid version, if any, marked
    `disputed` with the reason.

@@ -13,7 +13,7 @@ import path from 'node:path';
 import { compileTranslation } from '@galanov-and-co/i18n/build';
 import type { CompiledSource, SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 
-import { textOf } from '../check/validate.js';
+import { foldLookalikes, textOf } from '../check/validate.js';
 
 import { serializeLock } from '../lock/format.js';
 import type { Entry, Lock } from '../lock/format.js';
@@ -228,7 +228,8 @@ async function runBatch(session: Session, tag: string, batch: BatchRun): Promise
   if (doubts.size > 0) session.doubts.set(tag, doubts);
   const states: State[] = batch.units
     .map((unit) => {
-      const message = byKey.get(unit.key) ?? '';
+      // A look-alike letter is written as the script's own before anything reads the message.
+      const message = foldLookalikes(byKey.get(unit.key) ?? '', tag, session.keep);
       const problems = byKey.has(unit.key) ? check(session, tag, unit, message) : ['the translator returned no translation'];
       return { unit, first: message, current: message, problems, cells: batch.cells, ...(problems.length === 0 ? { valid: message } : {}) };
     });
@@ -251,9 +252,10 @@ async function runBatch(session: Session, tag: string, batch: BatchRun): Promise
         continue;
       }
       if (answer?.result === 'corrected' && answer.message !== undefined) {
-        state.current = answer.message;
-        state.problems = check(session, tag, state.unit, answer.message);
-        if (state.problems.length === 0) state.valid = answer.message;
+        const message = foldLookalikes(answer.message, tag, session.keep);
+        state.current = message;
+        state.problems = check(session, tag, state.unit, message);
+        if (state.problems.length === 0) state.valid = message;
         state.reason = answer.reason ?? 'corrected without a reason';
       } else if (answer === undefined) state.reason = 'the reviewer returned no judgement';
       else state.reason = `passed, but ${state.problems.join('; ')}`;

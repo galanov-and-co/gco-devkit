@@ -75,6 +75,23 @@ export function scriptProblem(text: string, tag: string, keep: readonly string[]
   return found === null ? undefined : `has "${found[0]}", which is not ${script} script`;
 }
 
+/**
+ * Per registry script, the letters of another script a model writes for one of its own that looks the same: Latin
+ * æ (U+00E6) for the Cyrillic ӕ (U+04D5) that CLDR's Ossetian alphabet has.
+ */
+const LOOKALIKES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  Cyrl: { æ: 'ӕ', Æ: 'Ӕ' },
+};
+
+/** `text` with each look-alike letter outside the `keep` terms written as the letter of `tag`'s script. */
+export function foldLookalikes(text: string, tag: string, keep: readonly string[]): string {
+  const table = LOOKALIKES[scriptOf(tag) ?? ''];
+  if (table === undefined) return text;
+  const terms = keep.filter((term) => term !== '');
+  const parts = terms.reduce<string[]>((all, term) => all.flatMap((part) => (terms.includes(part) ? [part] : part.split(term).flatMap((rest, i) => (i === 0 ? [rest] : [term, rest])))), [text]);
+  return parts.map((part) => (terms.includes(part) ? part : [...part].map((letter) => table[letter] ?? letter).join(''))).join('');
+}
+
 export const hasLetters = (text: string): boolean => /\p{L}/u.test(text);
 
 export const codePoints = (text: string): number => [...text].length;
