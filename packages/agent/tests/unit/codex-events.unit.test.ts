@@ -458,6 +458,47 @@ describe('the turn’s events', () => {
     });
   });
 
+  it('a report naming another turn, arriving once the current turn’s id is known, is not counted in it', async () => {
+    const started = startCodex();
+    await flush(5);
+    const server = started.server();
+    server.emit('turn/started', onThread({ turn: { id: TURN, status: 'inProgress', items: [] } }));
+    server.emit(
+      'thread/tokenUsage/updated',
+      tokens({ inputTokens: 50, cachedInputTokens: 0, outputTokens: 3 }),
+    );
+    server.emit('thread/tokenUsage/updated', {
+      ...tokens({ inputTokens: 100, cachedInputTokens: 40, outputTokens: 7 }),
+      turnId: '019a0000-0000-7000-8000-00000000eeee',
+    });
+    server.emit('turn/completed', completed('completed'));
+    await flush(3);
+    expect(started.events.at(-1)).toMatchObject({
+      type: 'turnEnd',
+      usage: { input: 50, cached: 0, output: 3 },
+    });
+  });
+
+  it('a report naming the turn that arrives after its turn/completed, while the clean is out, is counted in its turn end', async () => {
+    const started = startCodex(codexSpec(), 'hi', {
+      setup: (server) => server.hold('thread/backgroundTerminals/clean'),
+    });
+    await flush(5);
+    const server = started.server();
+    server.emit('turn/completed', completed('completed'));
+    await flush(3);
+    server.emit(
+      'thread/tokenUsage/updated',
+      tokens({ inputTokens: 30, cachedInputTokens: 10, outputTokens: 2 }),
+    );
+    server.release('thread/backgroundTerminals/clean');
+    await flush(3);
+    expect(started.events.at(-1)).toMatchObject({
+      type: 'turnEnd',
+      usage: { input: 20, cached: 10, output: 2 },
+    });
+  });
+
   it('an exit during the clean, after the turn end reported the tokens, reports none again', async () => {
     const started = startCodex(codexSpec(), 'hi', {
       setup: (server) => server.hold('thread/backgroundTerminals/clean'),

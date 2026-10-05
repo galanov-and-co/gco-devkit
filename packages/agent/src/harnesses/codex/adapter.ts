@@ -429,6 +429,19 @@ class CodexSession implements HarnessSession {
     if (p?.threadId !== undefined && p.threadId !== this.threadId) return;
     // The thread's id is set in the same task as its first `turn/start`, so there is a current turn.
     const current = this.active!;
+    if (method === 'thread/tokenUsage/updated') {
+      // Counted under the turn the report names, never under the current one: a resumed thread replays its
+      // previous turn's report before the new turn's id is known, and that turn's tokens are logged already. One
+      // that follows its turn's `turn/completed` is still counted: the turn end goes out after the clean.
+      const { turnId, tokenUsage } = params as ThreadTokenUsageUpdatedNotification;
+      const { last } = tokenUsage;
+      const spent = this.spent.get(turnId) ?? { input: 0, cached: 0, output: 0 };
+      spent.input += last.inputTokens - last.cachedInputTokens;
+      spent.cached += last.cachedInputTokens;
+      spent.output += last.outputTokens;
+      this.spent.set(turnId, spent);
+      return;
+    }
     if (current.done) return;
     switch (method) {
       case 'turn/started':
@@ -443,18 +456,6 @@ class CodexSession implements HarnessSession {
       case 'item/completed':
         this.onItem(current, (params as { item: ThreadItem }).item, method === 'item/completed');
         return;
-      case 'thread/tokenUsage/updated': {
-        // Counted under the turn the report names, never under the current one: a resumed thread replays its
-        // previous turn's report before the new turn's id is known, and that turn's tokens are logged already.
-        const { turnId, tokenUsage } = params as ThreadTokenUsageUpdatedNotification;
-        const { last } = tokenUsage;
-        const spent = this.spent.get(turnId) ?? { input: 0, cached: 0, output: 0 };
-        spent.input += last.inputTokens - last.cachedInputTokens;
-        spent.cached += last.cachedInputTokens;
-        spent.output += last.outputTokens;
-        this.spent.set(turnId, spent);
-        return;
-      }
       case 'turn/completed':
         void this.onCompleted(current, p!.turn!);
         return;
