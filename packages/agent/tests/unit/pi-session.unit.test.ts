@@ -313,6 +313,29 @@ describe('a Pi session’s turns (D4)', () => {
     expect(turnEnds(events).map((e) => [e.text, e.continues])).toEqual([['both', false]]);
   });
 
+  it('a steer whose run ended before its submit() answered leaves the session between turns: the next turn() wake is submitted', async () => {
+    const { fake, session, events } = start();
+    await flush();
+    const c = fake.conversation(1);
+    const answering = (c.submitGate = gate());
+    const sent = session.message('steered');
+    await flush();
+    // Pi ran the steer in the running turn and ended it, naming the steer, before submit() answered its id.
+    await c.batch([...answer('both'), runEnd(100, 101)]);
+    expect(turnEnds(events).map((e) => [e.text, e.continues])).toEqual([['both', false]]);
+    c.submitGate = undefined;
+    answering.release();
+    expect(await sent).toBe(true);
+    session.turn('the wake');
+    await flush();
+    expect(c.submitted.map((each) => each.content)).toEqual(['the input', 'steered', 'the wake']);
+    await c.batch([...answer('woken'), runEnd(102)]);
+    expect(turnEnds(events).map((e) => [e.text, e.continues])).toEqual([
+      ['both', false],
+      ['woken', false],
+    ]);
+  });
+
   it('a background compaction still live at run_end gives continues: false', async () => {
     const { fake, events } = start();
     await flush();

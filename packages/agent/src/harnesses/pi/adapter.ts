@@ -272,8 +272,10 @@ class PiSession implements HarnessSession {
         context,
       );
       // Admitted: steered into the running turn, or queued for a turn of its own (D4).
-      this.accepted.push(String(submission.id));
-      this.afterEnd = false;
+      const id = String(submission.id);
+      this.accepted.push(id);
+      // A run that named it may have ended before this answer: the session is then between turns already.
+      if (!this.covered.has(id)) this.afterEnd = false;
       return true;
     } catch {
       return false;

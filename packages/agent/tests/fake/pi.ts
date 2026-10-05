@@ -55,6 +55,8 @@ export interface FakeConversation {
   readonly configured: unknown[];
   /** Set to make `abort()` wait, or reject. */
   abortGate: Gate | undefined;
+  /** Set to make `submit()` wait before it answers: Pi has the submission, the caller not yet its id. */
+  submitGate: Gate | undefined;
   /** Set to make `submit()` reject. */
   submitError: Error | undefined;
   /** The attach snapshot the next `watch` gives. */
@@ -101,6 +103,7 @@ export function fakePi(): FakePi {
       aborts: [],
       configured: [],
       abortGate: undefined,
+      submitGate: undefined,
       submitError: undefined,
       snapshot: snapshotOf(),
       stops: 0,
@@ -123,7 +126,7 @@ export function fakePi(): FakePi {
         fake.configured.push(change);
         return Promise.resolve();
       },
-      submit: (draft: { content: unknown; whenBusy?: string }) => {
+      submit: async (draft: { content: unknown; whenBusy?: string }) => {
         calls.push(`submit:${String(fake.id)}`);
         if (fake.submitError !== undefined) return Promise.reject(fake.submitError);
         const id = nextSubmission++;
@@ -132,7 +135,8 @@ export function fakePi(): FakePi {
           ...(draft.whenBusy === undefined ? {} : { whenBusy: draft.whenBusy }),
           id,
         });
-        return Promise.resolve({ id });
+        await fake.submitGate?.held;
+        return { id };
       },
       abort: async (_context: Context, options: unknown) => {
         calls.push(`abort:${String(fake.id)}`);
