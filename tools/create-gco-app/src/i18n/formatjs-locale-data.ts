@@ -61,17 +61,15 @@ function lookupPrefixes(locale: string): string[] {
   return prefixes;
 }
 
+/**
+ * The file the `./react-native` entry's PluralRules lookup reaches: the minimized tag or a truncation of it, then the
+ * tag or a truncation of it (`pt-Latn-PT` → `pt-PT`, `uz-Cyrl` → `uz`, `sr-Latn` → `sr`). An equivalent the lookup
+ * never reaches is no answer: FormatJS keys `sh`'s data under `sh` and canonicalizes every request for it to `sr-Latn`.
+ */
 function resolvePluralRulesTag(packageName: PackageName, locale: string): string | null {
-  const canonical = new Intl.Locale(Intl.getCanonicalLocales(locale)[0]!).baseName;
-  const available = availableTags[packageName];
-  if (available.has(canonical)) return canonical;
-
-  const equivalent = equivalentTags[packageName].get(
-    new Intl.Locale(canonical).maximize().baseName,
-  );
-  if (equivalent?.[0]) return equivalent[0];
-
-  return lookupPrefixes(canonical).find((candidate) => available.has(candidate)) ?? null;
+  const canonical = new Intl.Locale(Intl.getCanonicalLocales(locale)[0]!);
+  const candidates = [...lookupPrefixes(canonical.minimize().baseName), ...lookupPrefixes(canonical.baseName)];
+  return candidates.find((candidate) => availableTags[packageName].has(candidate)) ?? null;
 }
 
 function resolveFormatterTag(packageName: PackageName, locale: string): string | null {

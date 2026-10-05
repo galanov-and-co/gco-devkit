@@ -421,6 +421,11 @@ Hermes's partial native implementation so iOS and Android agree. The order and t
 documented in `src/react-native/index.ts`. `@galanov-and-co/i18n/polyfill/react-native`, the path
 earlier releases documented, is an alias of the same module and keeps working.
 
+`Intl.PluralRules` resolves a locale by lookup unless a caller passes `localeMatcher`: the minimized tag, then the
+tag, each cut back one subtag at a time. FormatJS's default best fit can pick another loaded language's rules
+(`uz-Cyrl` beside `ru` took Russian's). A tag therefore needs the plural file on that path: `uz.js` for `uz-Cyrl`,
+`sr.js` for `sr-Latn`, `pt-PT.js` for `pt-Latn-PT`. create-gco-app imports exactly that file.
+
 Locale data is **not** imported by that entry, and cannot be: which locales exist is a property of the
 consuming project, and a static list here would either ship every locale's data in every bundle or
 silently ship the wrong one. The assertion above is what turns that split into a startup failure

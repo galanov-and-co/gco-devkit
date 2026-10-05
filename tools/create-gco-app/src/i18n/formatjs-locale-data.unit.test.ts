@@ -20,6 +20,9 @@ describe('FormatJS locale-data resolution', () => {
     ['zh-Hans-HK', 'zh', 'zh-Hans-HK'],
     ['zh-TW', 'zh', 'zh-Hant'],
     ['kok-Latn', 'kok-Latn', 'kok-Latn'],
+    // The ./react-native entry's PluralRules lookup reaches uz's and sr's files, never ru's or sh's.
+    ['uz-Cyrl', 'uz', 'uz-Cyrl'],
+    ['sr-Latn', 'sr', 'sr-Latn'],
   ])('maps %s without inventing a package filename', (locale, plural, formatter) => {
     const resolved = resolveFormatJsLocaleData([locale]);
     expect(resolved.pluralRules).toEqual([plural]);
@@ -40,7 +43,7 @@ describe('FormatJS locale-data resolution', () => {
     );
   });
 
-  it('resolves every package filename and its minimized/maximized forms back into that package', () => {
+  it('resolves every package filename and its minimized/maximized forms back into that package, plural rules by lookup', () => {
     const metadata = getFormatJsLocaleDataMetadata();
     for (const packageName of Object.values(FORMAT_JS_LOCALE_DATA_PACKAGES)) {
       const available = new Set(metadata.packages[packageName].tags);
@@ -52,6 +55,16 @@ describe('FormatJS locale-data resolution', () => {
         for (const candidate of [tag, locale.minimize().baseName, locale.maximize().baseName]) {
           const resolved = resolveFormatJsLocaleDataTag(packageName, candidate);
           expect(available.has(resolved), `${packageName}: ${candidate} -> ${resolved}`).toBe(true);
+          if (packageName === FORMAT_JS_LOCALE_DATA_PACKAGES.pluralRules) {
+            // The file the runtime's lookup reaches: on the minimized tag's or the tag's truncation path. `sh`
+            // maximizes like sr-Latn, yet FormatJS never answers a request from it, so equivalence is no answer here.
+            const canonical = new Intl.Locale(Intl.getCanonicalLocales(candidate)[0]!);
+            const reachable = [canonical.minimize().baseName, canonical.baseName].some(
+              (tag) => tag === resolved || tag.startsWith(`${resolved}-`),
+            );
+            expect(reachable, `${packageName}: ${candidate} -> ${resolved}`).toBe(true);
+            continue;
+          }
           const hasEquivalent = availableMaximized.has(
             new Intl.Locale(candidate).maximize().baseName,
           );
