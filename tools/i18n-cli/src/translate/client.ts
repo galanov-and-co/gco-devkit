@@ -286,29 +286,54 @@ export interface LlmClient extends ModelClient {
 }
 
 /**
- * The client on `@galanov-and-co/llm`: every call a fresh bare-mode session (no tools, no project settings) on the
- * request's cell. A call that ends in an error rejects; `run` stops there.
+ * How long one call may run before it fails: the drill's longest calls took minutes, and a vendor process that stops
+ * answering otherwise holds the run for ever (step 9's re-review waited 35 minutes on one, PD-134).
  */
-export async function llmClient(): Promise<LlmClient> {
+export const CALL_TIMEOUT_MS = 20 * 60_000;
+
+/**
+ * The client on `@galanov-and-co/llm`: every call a fresh bare-mode session (no tools, no project settings) on the
+ * request's cell. A call that ends in an error, or runs past `callTimeoutMs`, rejects; `run` stops there.
+ */
+export async function llmClient(options: { readonly callTimeoutMs?: number } = {}): Promise<LlmClient> {
   const llm = await import('@galanov-and-co/llm');
+  const timeoutMs = options.callTimeoutMs ?? CALL_TIMEOUT_MS;
   let calls = 0;
   const call = async (request: Request): Promise<Reply> => {
     calls += 1;
+    const name = `${request.cell.provider} ${request.cell.model}`;
+    const stream = llm
+      .prompt({
+        provider: request.cell.provider,
+        model: request.cell.model,
+        effort: request.cell.effort as Parameters<typeof llm.prompt>[0]['effort'],
+        input: request.prompt,
+        tooling: { builtin: false },
+      })
+      [Symbol.asyncIterator]();
+    let timer: NodeJS.Timeout | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${name}: no result after ${timeoutMs / 1000} s; the call timed out`)), timeoutMs);
+    });
     let text = '';
-    for await (const event of llm.prompt({
-      provider: request.cell.provider,
-      model: request.cell.model,
-      effort: request.cell.effort as Parameters<typeof llm.prompt>[0]['effort'],
-      input: request.prompt,
-      tooling: { builtin: false },
-    })) {
-      if (event.kind === 'text') text += event.text;
-      else if (event.kind === 'done') return { text, inputTokens: event.usage.input + event.usage.cached, outputTokens: event.usage.output };
-      else if (event.kind === 'error') {
-        throw new Error(`${request.cell.provider} ${request.cell.model}: ${event.classified.kind} error: ${causeText(event.classified.cause)}`);
+    try {
+      for (;;) {
+        const step = await Promise.race([stream.next(), deadline]);
+        if (step.done === true) break;
+        const event = step.value;
+        if (event.kind === 'text') text += event.text;
+        else if (event.kind === 'done') return { text, inputTokens: event.usage.input + event.usage.cached, outputTokens: event.usage.output };
+        else if (event.kind === 'error') throw new Error(`${name}: ${event.classified.kind} error: ${causeText(event.classified.cause)}`);
       }
+    } catch (error) {
+      // Not awaited: a generator's return waits behind the `next` that never settled. `prompt` takes no abort, so a
+      // timed-out call's vendor process runs on, and holds this process open, until it ends or is killed by its PID.
+      void stream.return?.(undefined).catch(() => undefined);
+      throw error;
+    } finally {
+      clearTimeout(timer);
     }
-    throw new Error(`${request.cell.provider} ${request.cell.model}: the stream ended without a result`);
+    throw new Error(`${name}: the stream ended without a result`);
   };
   return { calls: () => calls, loggedIn: cliLogins, translate: call, review: call };
 }

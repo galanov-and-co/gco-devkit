@@ -205,6 +205,22 @@ describe('the verdict rule', () => {
     ]);
   });
 
+  it('counts a re-review batch that holds only some of step 5\'s last batch\'s keys, though another batch runs after it', async () => {
+    // sat's step 5 cut its last batch as the 8 article keys. With 4 of them retried, the first-pass article keys pack
+    // with the marketing keys into one batch (partly in step 5's last), and the retried article keys' batch runs last.
+    const all = Object.keys(sample);
+    const retriedArticle = all.filter((k) => k.startsWith('article.')).slice(0, 4);
+    const first = all.filter((k) => !retriedArticle.includes(k));
+    const partial = { verdict: (r: { items: readonly { key: string }[] }) => (r.items.some((i) => i.key.startsWith('marketing.')) ? { value: 'cannot' as const, reason: 'unreadable' } : { value: 'usable' as const }) };
+    const sat = await rereview(spenderFor(partial, 200), step5({ tag: 'sat', keys: all, first, recorded: { ...fromCodexRecord, keys: all.length } }), cells, undefined);
+    expect(sat.batches.map((b) => [b.group, b.verdict.value, b.keys.some((k) => k.startsWith('marketing.')) && b.keys.some((k) => k.startsWith('article.'))])).toEqual([
+      ['first-pass', 'usable', false],
+      ['first-pass', 'cannot', true],
+      ['retried', 'usable', false],
+    ]);
+    expect([sat.lastBatch.value, sat.verdict.value]).toEqual(['cannot', 'cannot']);
+  });
+
   it('leaves out the re-review batches holding none of step 5\'s last batch\'s keys', async () => {
     // sat's 128 keys took step 5 three batches; its last holds the article keys alone.
     const all = Object.keys(sample);
@@ -281,7 +297,10 @@ describe('the run', () => {
     const selfRetry: RereviewCells = { first: cells.first, retry: { translator: OPUS_HIGH, reviewer: OPUS_HIGH, singleProvider: true } };
     const spender = new Spender(path.join(out, 'i18n/translate.lock'), { goAhead: 'g', maxCalls: 10, maxOutputTokens: 1_000_000 }, fakeClient({ verdict: (r) => (r.cell.model === 'fable' ? { value: 'cannot', reason: 'x' } : { value: 'native' }) }));
     await expect(runRereview(spender, { step5: drill, tags: [tag, 'other'], out, cells: selfRetry, lid: undefined })).rejects.toThrow(/5 entries reviewed on their translator's model/);
-    expect((JSON.parse(readFileSync(path.join(out, 'rereview.json'), 'utf8')) as RereviewRecord).aborted).toMatch(/PD-129/);
+    const record = JSON.parse(readFileSync(path.join(out, 'rereview.json'), 'utf8')) as RereviewRecord;
+    expect(record.aborted).toMatch(/PD-129/);
+    // Not saved, so a resume re-reviews it rather than skipping it.
+    expect(Object.keys(record.languages)).toEqual([]);
   });
 
   it('keeps the go-ahead\'s total across shards, reading the other shards\' ledgers at each call', async () => {

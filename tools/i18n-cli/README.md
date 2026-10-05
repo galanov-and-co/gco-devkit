@@ -275,6 +275,10 @@ Exit 0: every language written and within the qualification threshold. Exit 1: t
 (nothing changed), left a key unwritten or a language over the threshold. Exit 2: a usage error or an unknown
 `--category` row.
 
+A call with no result after 20 minutes fails and stops the run, which saves what it finished. The vendor process
+is not stopped with it, and the command exits only once that process ends; kill it by its PID, and the next run
+redoes the batch.
+
 ### What a run does
 
 1. Plans each language's work from the lock: a model translation, a copy of a `translate: false` key, a

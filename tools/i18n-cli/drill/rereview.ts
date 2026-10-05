@@ -380,7 +380,7 @@ export function acrossShards(id: string, total: { readonly calls: number; readon
  * language's catalog, and `i18n/translate.lock` (the spender's: the ledger, the entries and the records), with
  * `rereview.json` written after each language. A language `rereview.json` holds is skipped with no call, so a re-run
  * resumes; one stopped part way is re-reviewed from its start. A second run on `out` while one holds `translate`'s run
- * file refuses at once. A self-review in the lock after a language stops the run. An abort (a cap, a failed call, a
+ * file refuses at once. A self-review in the lock after a language stops the run before that language is saved. An abort (a cap, a failed call, a
  * self-review) is written to the record, and a cap's to the ledger as `translate` writes it, before it is rethrown.
  */
 export async function runRereview(
@@ -434,10 +434,11 @@ async function runRereviewAlone(
       spender.lock.entries[tag] = entries;
       spender.lock.languages[tag] = done.record;
       writeLock(spender.file, spender.lock);
-      results[tag] = kept;
-      save();
+      // Read back before the language is saved: one that fails stays out of the record, so a resume re-reviews it.
       const self = selfReviews(spender.lock, true);
       if (self.length > 0) throw new Error(`${self.length} entries reviewed on their translator's model, PD-129: ${self.slice(0, 3).join(', ')}`);
+      results[tag] = kept;
+      save();
     }
     return save();
   } catch (error) {
