@@ -54,4 +54,15 @@ describe('the Pi declaration', () => {
     // The same agent starts Pi at builtin: the refusal is the level's, not the agent's.
     expect(() => agent.run({ input: 'x', model, tooling: 'builtin' }).kill()).not.toThrow();
   });
+
+  it('a Pi session at full on an agent with no workspace settings and no mcp servers starts, as at builtin', () => {
+    const model = { harness: 'pi', id: 'openai/gpt-5-nano' } as const;
+    const pi = { pi: { auth: { provider: 'fal', apiKey: 'a-key' } } } as const;
+    expect(() =>
+      createAgent({ harnesses: pi }).run({ input: 'x', model, tooling: 'full' }).kill(),
+    ).not.toThrow();
+    expect(() =>
+      createAgent({ harnesses: pi, workspace: true }).run({ input: 'x', model, tooling: 'full' }),
+    ).toThrow("pi does not support workspace settings or mcp servers; start it at 'builtin'");
+  });
 });
