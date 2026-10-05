@@ -93,7 +93,11 @@ const DESCRIPTION_KEY = 'seo.home.description';
 
 /** The 1-based line of `field` inside the entry of `key`, or the key's own line, or 1. */
 function lineOf(lines: readonly string[], key: string, field: string): number {
-  const start = lines.findIndex((line) => line.trimStart().startsWith(`${JSON.stringify(key)}:`));
+  const name = JSON.stringify(key);
+  const start = lines.findIndex((line) => {
+    const text = line.trimStart();
+    return text.startsWith(name) && text.slice(name.length).trimStart().startsWith(':');
+  });
   if (start === -1) return 1;
   const offset = lines.slice(start).findIndex((line) => line.includes(`"${field}"`));
   return start + (offset === -1 ? 0 : offset) + 1;

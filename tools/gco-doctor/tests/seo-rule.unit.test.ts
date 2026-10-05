@@ -96,6 +96,13 @@ describe('seo rule: placeholder meta description', () => {
     expect(await run(productWith([{ name: 'main', type: 'frontend', path: 'app/main' }], broken))).toEqual([]);
   });
 
+  it('finds the line of a key written with a space before its colon', async () => {
+    const catalog = `{\n  "web.home.tagline" : { "message": "Ready." },\n  "seo.home.description" : {\n    "message" : "${TOKEN}",\n    "translate": false\n  }\n}\n`;
+    const found = await run(productWith([{ name: 'main', type: 'frontend', path: 'app/main' }], catalog));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ file: 'i18n/en.json', line: 4 });
+  });
+
   it('reports the catalog once for a product with two frontends', async () => {
     const components = [
       { name: 'main', type: 'frontend', path: 'app/main' },
