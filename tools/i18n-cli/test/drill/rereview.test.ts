@@ -35,7 +35,7 @@ const cells: RereviewCells = { first: { translator: OPUS_HIGH, reviewer: FABLE_M
 const codex = { row: 'high-intelligence', provider: 'codex', model: 'gpt' };
 const tag = 'gn';
 
-function step5(overrides: { catalog?: Record<string, string>; recorded?: LanguageRecord } = {}): Step5Language {
+function step5(overrides: { catalog?: Record<string, string>; recorded?: LanguageRecord; first?: readonly string[] } = {}): Step5Language {
   const catalog: TranslationCatalog = Object.fromEntries(KEYS.map((k) => [k, overrides.catalog?.[k] ?? fakeTranslation((en[k] as { message: string }).message, tag)]));
   const entries: Record<string, Entry> = Object.fromEntries(
     KEYS.map((k) => [
@@ -44,7 +44,7 @@ function step5(overrides: { catalog?: Record<string, string>; recorded?: Languag
         source: sourceHash(en[k] as SourceCatalog[string]),
         value: valueHash(catalog[k] as string),
         kind: 'model',
-        translator: FIRST.includes(k) ? { row: 'high-intelligence', provider: 'claude', model: 'opus' } : { row: 'max-intelligence', provider: 'claude', model: 'fable' },
+        translator: (overrides.first ?? FIRST).includes(k) ? { row: 'high-intelligence', provider: 'claude', model: 'opus' } : { row: 'max-intelligence', provider: 'claude', model: 'fable' },
         review: { ...codex, result: 'pass' },
       } satisfies Entry,
     ]),
@@ -147,16 +147,20 @@ describe('the verdict rule', () => {
     expect(translatorVerdict({ keys: 1, failing: 0, verdict: { row: 'high-intelligence', provider: 'claude', model: 'opus', value: 'usable' } }).verdict).toMatchObject({ value: 'usable', model: 'opus' });
   });
 
-  it('is the lower of the translator\'s verdict and every re-review batch\'s', async () => {
+  it('is the lower of the translator\'s verdict and the latest batch\'s, with the strictest beside it', async () => {
     const opusUsable: LanguageRecord = { keys: KEYS.length, failing: 0, verdict: { row: 'high-intelligence', provider: 'claude', model: 'opus', value: 'usable' } };
     const native = await rereview(spenderFor({}), step5({ recorded: opusUsable }), cells, undefined);
-    expect([native.reviewVerdict.value, native.verdict.value, native.verdict.model, native.record.verdict?.value]).toEqual(['native', 'usable', 'opus', 'usable']);
-    // A Codex verdict gives no translator verdict: the reviews' stands.
+    expect([native.lastBatch.value, native.verdict.value, native.verdict.model, native.record.verdict?.value, native.strictest.value]).toEqual(['native', 'usable', 'opus', 'usable', 'usable']);
+    // A Codex verdict gives no translator verdict: the latest batch's stands (the retried keys', reviewed by Opus).
     const fromCodex = await rereview(spenderFor({}), step5({ recorded: { keys: KEYS.length, failing: 0, verdict: { ...codex, value: 'usable' } } }), cells, undefined);
-    expect([fromCodex.verdict.value, fromCodex.verdict.model]).toEqual(['native', 'fable']);
-    // The lower of the batches, not the latest: the first-pass batch's usable over the retried batch's native.
-    const mixed = await rereview(spenderFor({ verdict: (r) => ({ value: r.cell.model === 'fable' ? 'usable' : 'native' }) }), step5(), cells, undefined);
-    expect([mixed.verdict.value, mixed.lastBatch.value]).toEqual(['usable', 'native']);
+    expect([fromCodex.verdict.value, fromCodex.verdict.model]).toEqual(['native', 'opus']);
+    // The latest batch, not the strictest: the retried keys come last, so their native stands over the first-pass usable.
+    const fableUsable = { verdict: (r: { cell: Cell }) => ({ value: r.cell.model === 'fable' ? ('usable' as const) : ('native' as const) }) };
+    const mixed = await rereview(spenderFor(fableUsable), step5(), cells, undefined);
+    expect([mixed.verdict.value, mixed.strictest.value, mixed.batches.map((b) => b.group)]).toEqual(['native', 'usable', ['first-pass', 'retried']]);
+    // Batches run in the order of their last key: with the first-pass keys last, theirs is the latest.
+    const swapped = await rereview(spenderFor(fableUsable), step5({ first: RETRIED }), cells, undefined);
+    expect([swapped.verdict.value, swapped.batches.map((b) => b.group)]).toEqual(['usable', ['retried', 'first-pass']]);
   });
 });
 

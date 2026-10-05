@@ -15,8 +15,10 @@
  *
  * A correction is kept only when it passes `translate`'s validators. A batch's verdict is the lower of its calls'
  * (`lower`), a `cannot` replaced by its retry's, as in `translate`. The language's verdict is the lower of step 5's
- * translator's own verdict (`translatorVerdict`) and every re-review batch's: step 5 kept the latest batch's verdict
- * alone, so the re-review reads the strictest of its own batches (`lastBatch` keeps the latest, for comparison).
+ * translator's own verdict (`translatorVerdict`) and the latest re-review batch's, step 5's rule, so the 34 are judged as
+ * the other languages were (the coordinator's ruling on PD-134). The batches run in the order of their last key in
+ * `en.json`, as step 5's ran by feature, so the latest is the one holding the last keys. `strictest` keeps the lower of
+ * the translator's and every batch's beside it.
  *
  * Every call goes through `Spender`: the go-ahead's ledger, in a lock of the re-review's own, written before and
  * after each call. The lock also takes each language's entries and record, so `lid-rates.ts` and `judge()` read the
@@ -33,6 +35,7 @@ import { readLock, writeLock } from '../src/lock/format.js';
 import type { Entry, LanguageRecord, Lock, ModelCell } from '../src/lock/format.js';
 import { messageOf, sourceHash, valueHash } from '../src/lock/hash.js';
 import { batches, outputRatio } from '../src/translate/batch.js';
+import type { Batch } from '../src/translate/batch.js';
 import { briefFor, itemOf, translatePrompt } from '../src/translate/brief.js';
 import type { Cell, Item, ReviewItem } from '../src/translate/client.js';
 import { correctiveNote, labelled, mislabelled, passages } from '../src/translate/lid/index.js';
@@ -112,12 +115,12 @@ export interface Rereviewed {
   readonly tag: string;
   readonly groups: { readonly firstPass: readonly string[]; readonly retried: readonly string[] };
   readonly translatorVerdict: { readonly verdict?: Verdict; readonly why: string };
-  /** The lower of every re-review batch's verdict, without step 5's translator's. */
-  readonly reviewVerdict: Verdict;
-  /** The language's verdict: the lower of `translatorVerdict` and `reviewVerdict`. */
-  readonly verdict: Verdict;
-  /** The latest batch's verdict, step 5's rule. */
+  /** The latest re-review batch's verdict, without step 5's translator's. */
   readonly lastBatch: Verdict;
+  /** The language's verdict, step 5's rule: the lower of `translatorVerdict` and `lastBatch`. */
+  readonly verdict: Verdict;
+  /** The lower of `translatorVerdict` and every re-review batch's verdict, recorded beside `verdict`. */
+  readonly strictest: Verdict;
   readonly batches: readonly BatchRecord[];
   /** The record `judge()` reads, from the re-reviewed entries. */
   readonly record: LanguageRecord;
@@ -220,7 +223,7 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
   };
   const ratio = { ratio: outputRatio(tag) };
 
-  for (const batch of batches(firstPass.map(unitOf), ratio)) {
+  async function firstPassBatch(batch: Batch): Promise<void> {
     const states = batch.units.map((u) => fromCatalog(u.key));
     const byKey = new Map(states.map((s) => [s.unit.key, s]));
     let verdict = (await review(states, batch.features, cells.first.reviewer, 2, 'review')) as Judged;
@@ -250,7 +253,7 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
     records.push({ group: 'first-pass', keys: batch.units.map((u) => u.key), verdict: recordedVerdict(verdict), corrective, retried: failing.map((s) => s.unit.key) });
   }
 
-  for (const batch of batches(retried.map(unitOf), ratio)) {
+  async function retriedBatch(batch: Batch): Promise<void> {
     const states = batch.units.map((u) => fromCatalog(u.key));
     const byKey = new Map(states.map((s) => [s.unit.key, s]));
     const verdict = (await review(states, batch.features, cells.retry.reviewer, 1, 'retried-review')) as Judged;
@@ -258,6 +261,15 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
     write(states);
     records.push({ group: 'retried', keys: batch.units.map((u) => u.key), verdict: recordedVerdict(verdict), corrective: [], retried: [] });
   }
+
+  // Both groups' batches in the order of their last key in `en.json`; on a tie, the first-pass batch first.
+  const order = new Map(Object.keys(en).map((k, i) => [k, i]));
+  const end = (b: Batch): number => Math.max(...b.units.map((u) => order.get(u.key) as number));
+  const planned = [
+    ...batches(firstPass.map(unitOf), ratio).map((b) => ({ b, run: firstPassBatch })),
+    ...batches(retried.map(unitOf), ratio).map((b) => ({ b, run: retriedBatch })),
+  ].sort((x, y) => end(x.b) - end(y.b));
+  for (const { b, run } of planned) await run(b);
 
   const entries: Record<string, Entry> = {};
   for (const key of keys) {
@@ -274,15 +286,16 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
     };
   }
   const own = translatorVerdict(language.recorded);
-  const reviewVerdict = records.map((r) => r.verdict).reduce<Verdict | undefined>((a, b) => lower(a, b), undefined) as Verdict;
-  const verdict = lower(own.verdict, reviewVerdict);
+  const lastBatch = records.at(-1)?.verdict as Verdict;
+  const verdict = lower(own.verdict, lastBatch);
+  const strictest = records.map((r) => r.verdict).reduce<Verdict | undefined>((a, b) => lower(a, b), own.verdict) as Verdict;
   return {
     tag,
     groups: { firstPass, retried },
     translatorVerdict: own,
-    reviewVerdict,
+    lastBatch,
     verdict,
-    lastBatch: records.at(-1)?.verdict as Verdict,
+    strictest,
     batches: records,
     record: languageRecord(tag, entries, verdict),
     step5: language.recorded,
