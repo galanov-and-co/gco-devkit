@@ -52,4 +52,13 @@ function plurals(tag: string, counts: readonly number[]): unknown {
 printed['plural ceb 3'] = [new Intl.PluralRules('ceb').select(3), pluralRuleFor('ceb').select(3)];
 printed['plural uz-Cyrl 1,3,21,0.5'] = plurals('uz-Cyrl', [1, 3, 21, 0.5]);
 printed['plural sr-Latn 1,3,5,21'] = plurals('sr-Latn', [1, 3, 5, 21]);
+/** The locale a PluralRules built from `locales` resolves to, for the shapes FormatJS accepts beside strings and arrays. */
+function resolvedLocale(locales: unknown): unknown {
+  try {
+    return new Intl.PluralRules(locales as string).resolvedOptions().locale;
+  } catch (error) {
+    return { threw: (error as Error).message };
+  }
+}
+printed['resolved array-like, sparse, number'] = [{ length: 1, 0: 'uz-Cyrl' }, [, 'uz-Cyrl'], 5].map(resolvedLocale);
 process.stdout.write(JSON.stringify(printed));

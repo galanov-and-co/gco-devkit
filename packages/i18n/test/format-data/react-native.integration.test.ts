@@ -35,6 +35,9 @@ describe('the ./react-native entry in a fresh realm', () => {
         ['one', 'few', 'other', 'one'],
         ['one', 'few', 'other', 'one'],
       ],
+      // Shapes the lookup subclass passes through untouched, resolved as FormatJS resolves them: an array-like's and a
+      // sparse array's uz-Cyrl by lookup, and a number (no locales) to the default, the first data loaded.
+      'resolved array-like, sparse, number': ['uz', 'uz', 'ceb'],
     };
     expect(printed).toEqual(expected);
   }, WALK_TIMEOUT_MS);

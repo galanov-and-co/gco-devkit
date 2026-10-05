@@ -40,6 +40,16 @@ describe('minimizedFirst', () => {
     expect(minimizedFirst(undefined)).toBeUndefined();
     expect(minimizedFirst(['x'])).toEqual(['x']);
   });
+
+  it('skips a sparse array’s holes, as FormatJS does, and keeps an element Intl.Locale refuses', () => {
+    expect(minimizedFirst([, 'pt-Latn-PT'])).toEqual(['pt-PT', 'pt-Latn-PT']);
+    expect(minimizedFirst(['uz', 5])).toEqual(['uz', 'uz', 5]);
+  });
+
+  it('passes any value other than a string, an Intl.Locale or an array through untouched', () => {
+    const arrayLike = { length: 1, 0: 'pt-Latn-PT' };
+    for (const value of [arrayLike, 5, null, true, Symbol.for('x')]) expect(minimizedFirst(value)).toBe(value);
+  });
 });
 
 describe('installPluralRulesLookup', () => {
