@@ -8,7 +8,7 @@
  * retry), GlotLID for Tiers 2–3, the go-ahead's caps (budget.ts), and the exclusion issue for each language the run
  * leaves over the qualification threshold (issue.ts; `--issues-dry-run` prints the request instead of sending it).
  * `--providers` limits the run to the providers named, as if only they were logged in (PD-129); with one, each row
- * is reviewed on that provider's cell of the partner row (route.ts).
+ * is reviewed on that provider's cell of the partner row (route.ts), so it is a usage error on a row with none.
  *
  * Exit 0 when every language is written and qualifies, 1 when the run stopped at a cap, refused, failed a key or left
  * a language over the threshold, 2 on a usage error.
@@ -157,6 +157,11 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
     return 2;
   }
   const row = parsed.category ?? DEFAULT_ROW;
+  if (parsed.providers?.length === 1 && partnerRow(row) === undefined) {
+    // One provider on a row with no partner row would review its own translation on the same cell.
+    deps.err(`gco-i18n: --providers with one provider runs on ${DEFAULT_ROW} or ${RETRY_ROW} only, not --category ${row}\n${TRANSLATE_USAGE}`);
+    return 2;
+  }
   let rowCells: readonly RowCell[];
   try {
     rowCells = await deps.models(row);

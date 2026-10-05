@@ -118,6 +118,15 @@ describe('gco-i18n translate', () => {
     }
   });
 
+  it('refuses one --providers provider on a row with no partner row, which would review its own translation', async () => {
+    const { injected, client, err } = deps();
+    expect(await translateCommand([...FLAGS, '--providers', 'claude', '--category', 'medium-intelligence', '--root', synced()], injected)).toBe(2);
+    expect(err.join('')).toMatch(/^gco-i18n: --providers with one provider runs on high-intelligence or max-intelligence only, not --category medium-intelligence\n/);
+    expect(client.requests).toEqual([]);
+    const both = deps();
+    expect(await translateCommand([...FLAGS, '--providers', 'claude,codex', '--category', 'medium-intelligence', '--only', 'fr', '--root', synced()], both.injected)).toBe(0);
+  });
+
   it("lists the translator's doubt notes under their language, so the English can be clarified", async () => {
     const root = synced();
     const { injected, out } = deps({

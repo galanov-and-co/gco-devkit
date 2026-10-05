@@ -308,9 +308,10 @@ rows. With one provider logged in, review runs on the translator's cell in a new
 review `"single-provider": true`, and the summary says so.
 
 `--providers <claude,codex>` runs on the providers named, as if only they were logged in (PD-129). With one named, each
-row is reviewed by that provider's cell on the other row, so no model reviews its own first-pass translation (round 2 re-reviews the reviewer's own correction on the same cell): `--providers claude`
-has Opus translate and Fable review on `high-intelligence`, the reverse on `max-intelligence`. Those reviews are marked
-`"single-provider": true` too.
+row is reviewed by that provider's cell on the other row, so no model reviews its own first-pass translation (round 2
+re-reviews the reviewer's own correction on the same cell): `--providers claude` has Opus translate and Fable review
+on `high-intelligence`, the reverse on `max-intelligence`. Those reviews are marked `"single-provider": true` too. Only
+those two rows partner each other, so one provider with any other `--category` is a usage error.
 
 ### Spend
 
