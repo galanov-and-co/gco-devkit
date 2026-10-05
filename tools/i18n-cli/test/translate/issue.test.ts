@@ -5,6 +5,7 @@ import path from 'node:path';
 import { loadSchema } from '@galanov-and-co/issues';
 import { describe, expect, it } from 'vitest';
 
+import { overThreshold } from '../../src/check/qualify.js';
 import { fakeClient } from '../../src/translate/client.js';
 import type { ReviewItem } from '../../src/translate/client.js';
 import { fileExclusion, ghTransport, ISSUE_LABEL_KEY, issueBody, issueTitle, vocabulary } from '../../src/translate/issue.js';
@@ -206,6 +207,19 @@ describe('exclusion issue', () => {
     expect(ruled).not.toContain('gco-i18n translate');
     expect(ruled).toContain('gn is excluded under decisions.md PD-133. The registry PR adding its `excluded` entry closes this issue.');
     expect(ruled).not.toContain('The owner rules on it');
+  });
+
+  it('ends its first line with one full stop when a "cannot" verdict\'s own reason already ends a sentence, and lists no keys when none fails', () => {
+    // The shape translate files for a language every key of which passed review: the reason is the model's sentence.
+    const verdict = { row: 'max-intelligence', provider: 'claude', model: 'fable', value: 'cannot', reason: 'My grammar is unreliable. A speaker should review before shipping.' } as const;
+    const record = { keys: 19, failing: 0, disputed: { row: 'high-intelligence', provider: 'claude', model: 'opus', count: 0 }, verdict };
+    const body = issueBody({ ...EVIDENCE, tag: 'kbp', over: overThreshold(record) as string, record, failing: [] });
+    expect(body.split('\n')[0]).toBe(
+      '`kbp` is over the qualification threshold in nightale (gco-i18n translate, 2026-09-30): a "cannot" verdict from max-intelligence (claude fable): ' +
+        'My grammar is unreliable. A speaker should review before shipping.',
+    );
+    expect(body).toContain('| Failing keys | 0 | |');
+    expect(body).not.toContain('Failing keys in this run');
   });
 
   it('an over-threshold run produces the payload (dry run)', async () => {
