@@ -47,6 +47,15 @@ export function stillRunning(entries: readonly ProcessEntry[]): ProcessEntry[] {
   });
 }
 
+/**
+ * The entries whose pid still runs from the same start, whatever its command line now says: a shell that `exec`s its
+ * last command keeps its pid and start and changes its command line. A recycled pid starts at another time.
+ */
+export function survivors(entries: readonly ProcessEntry[]): ProcessEntry[] {
+  const now = new Map(listProcesses().map((entry) => [entry.pid, entry]));
+  return entries.filter((entry) => now.get(entry.pid)?.lstart === entry.lstart);
+}
+
 /** The descendants of `root` (default: this process). */
 export function descendants(root: number = process.pid): ProcessEntry[] {
   const all = listProcesses();

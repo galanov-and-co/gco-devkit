@@ -11,7 +11,7 @@ import {
   descendants,
   innermost,
   runningCommand,
-  stillRunning,
+  survivors,
   until,
   type ProcessEntry,
 } from './processes.js';
@@ -118,21 +118,33 @@ it.skipIf(!live)(
         await until(() => existsSync(pidFile), 10_000),
         callOutput(mock.bodies, 'call_bg'),
       ).toBe(true);
-      // Linux's sandbox runs the command in its own pid namespace, where `$$` is not this host's pid.
+      // Linux's sandbox runs the command in its own pid namespace, where `$$` is not this host's pid. Found once by
+      // its command line, the shell is then tracked by pid and start, with what it runs (the `sleep`): the command
+      // ends in a builtin, so the shell cannot `exec` it, and a clean that ended only the shell leaves the `sleep`.
       const running = runningCommand(appServer, cmd);
-      expect(innermost(running), JSON.stringify(running)).toHaveLength(1);
+      const shells = innermost(running);
+      expect(shells, JSON.stringify(running)).toHaveLength(1);
+      // The `sleep` itself: during its login startup the shell forks short-lived `(zsh)` children first.
+      const sleeping = () =>
+        descendants(shells[0]!.pid).some((entry) => entry.command === 'sleep 20');
+      expect(await until(sleeping, 10_000)).toBe(true);
+      const tracked = [...running, ...descendants(shells[0]!.pid)];
       const listed = (await transport.request('thread/backgroundTerminals/list', { threadId })) as {
         data: { command: string }[];
       };
       expect(listed.data.map((terminal) => terminal.command)).toEqual([cmd]);
       await transport.request('thread/backgroundTerminals/clean', { threadId });
+      const cleaned = Date.now();
       const after = (await transport.request('thread/backgroundTerminals/list', { threadId })) as {
         data: unknown[];
       };
       expect(after.data).toEqual([]);
-      // The clean answers once it has signalled the command; its shell is reaped a few ms later (11-12 ms measured).
-      expect(await until(() => stillRunning(running).length === 0, 2_000)).toBe(true);
-      expect(stillRunning(running)).toEqual([]);
+      // The clean answers once it has signalled the command; its processes are reaped after that.
+      const reaped = await until(() => survivors(tracked).length === 0, 2_000);
+      console.log(
+        `codex L23 tracked ${JSON.stringify(tracked.map((entry) => entry.command.slice(0, 40)))}: ${reaped ? `all gone by ${String(Date.now() - cleaned)} ms after the clean answered, polled every 100 ms` : 'not all gone 2 s after the clean answered'}`,
+      );
+      expect(survivors(tracked)).toEqual([]);
     } finally {
       const pid = transport.pid;
       if (pid !== undefined) children = descendants(pid);
@@ -140,7 +152,7 @@ it.skipIf(!live)(
       await exited;
       await mock.close();
     }
-    expect(stillRunning(children)).toEqual([]);
+    expect(survivors(children)).toEqual([]);
     expect(existsSync(marker)).toBe(false);
   },
 );

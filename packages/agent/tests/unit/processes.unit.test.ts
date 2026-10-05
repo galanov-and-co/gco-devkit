@@ -28,10 +28,12 @@ vi.mock('node:child_process', async (importOriginal) => {
 const {
   alive,
   appendCaptured,
+  descendants,
   innermost,
   listProcesses,
   runningCommand,
   stillRunning,
+  survivors,
   until,
   untilExited,
 } = await import('../../tests/live/processes.js');
@@ -67,7 +69,19 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  for (const child of children.splice(0)) child.kill('SIGKILL');
+  vi.useRealTimers();
+  // The whole tree, children first: a killed parent's children would leave its descendants and outlive the test.
+  for (const child of children.splice(0)) {
+    if (child.pid !== undefined)
+      for (const entry of descendants(child.pid).reverse()) {
+        try {
+          process.kill(entry.pid, 'SIGKILL');
+        } catch {
+          // Exited since the listing.
+        }
+      }
+    child.kill('SIGKILL');
+  }
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -196,9 +210,39 @@ describe('runningCommand and innermost (a sandbox wraps the shell, and its `$$` 
     const child = wrapped();
     expect(await until(() => runningCommand(process.pid, command).length === 2, 5_000)).toBe(true);
     expect(runningCommand(child.pid! + 1_000_000, command)).toEqual([]);
-    child.kill('SIGKILL');
-    for (const entry of runningCommand(process.pid, command)) process.kill(entry.pid, 'SIGKILL');
-    expect(await until(() => runningCommand(process.pid, command).length === 0, 5_000)).toBe(true);
+    const captured = runningCommand(process.pid, command);
+    // The inner shell and its `sleep`, by pid; the outer shell then runs its `:` and exits by itself.
+    const inner = innermost(captured)[0]!;
+    for (const entry of [...descendants(inner.pid), inner]) process.kill(entry.pid, 'SIGKILL');
+    expect(await until(() => stillRunning(captured).length === 0, 5_000)).toBe(true);
+    expect(runningCommand(process.pid, command)).toEqual([]);
+  });
+
+  it('matches no command line that holds the command anywhere but at its end', async () => {
+    const child = spawn('sh', ['-c', `${command}; echo after`]);
+    children.push(child);
+    expect(await until(() => descendants().some((entry) => entry.pid === child.pid), 5_000)).toBe(
+      true,
+    );
+    expect(runningCommand(process.pid, command).map((entry) => entry.pid)).not.toContain(child.pid);
+  });
+});
+
+describe('survivors (a process is its pid and start time, whatever it now runs)', () => {
+  it('keeps an entry whose pid runs from the same start under another command line', () => {
+    const child = sleeper();
+    const entry = listProcesses().find((e) => e.pid === child.pid)!;
+    const renamed = { ...entry, command: 'zsh -lc sleep 30' };
+    const moved = { ...entry, lstart: 'Thu Jan  1 00:00:00 1970' };
+    expect(survivors([renamed, moved])).toEqual([renamed]);
+  });
+
+  it('keeps none whose pid has exited', async () => {
+    const child = spawn('sleep', ['0.1']);
+    children.push(child);
+    const entry = listProcesses().find((e) => e.pid === child.pid)!;
+    await new Promise((resolve) => child.once('exit', resolve));
+    expect(survivors([entry])).toEqual([]);
   });
 });
 
@@ -210,6 +254,20 @@ describe('until', () => {
     const started = Date.now();
     expect(await until(() => false, 250)).toBe(false);
     expect(Date.now() - started).toBeGreaterThanOrEqual(250);
+  });
+
+  it('checks once more after the deadline, and answers true when only that check holds', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
+    const start = Date.now();
+    const checked: number[] = [];
+    const held = until(() => {
+      checked.push(Date.now() - start);
+      return Date.now() - start >= 250;
+    }, 250);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(await held).toBe(true);
+    // Polled at 0, 100 and 200 ms; the poll that wakes at 300 ms is past the deadline, so only the last check holds.
+    expect(checked).toEqual([0, 100, 200, 300]);
   });
 });
 

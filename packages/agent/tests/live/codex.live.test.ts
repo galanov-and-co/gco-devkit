@@ -23,7 +23,7 @@ import {
   descendants,
   innermost,
   runningCommand,
-  stillRunning,
+  survivors,
   until,
   type ProcessEntry,
 } from './processes.js';
@@ -800,7 +800,9 @@ it.skipIf(!live)('codex L21 background terminals cleaned at turn end', async () 
   const dir = liveTempDir('agent-live-c21');
   process.chdir(dir);
   const pidFile = join(dir, 'shell.pid');
-  const command = `echo $$ > ${pidFile}; sleep 120`;
+  const marker = join(dir, 'marker');
+  // Ends in a builtin, so the shell cannot `exec` the `sleep`: it keeps running as itself, with the `sleep` its child.
+  const command = `echo $$ > ${pidFile}; sleep 120; echo done > ${marker}`;
   const direct = directSession(
     `Start the shell command \`${command}\` with exec_command and yield_time_ms 1000. Do not wait for it to finish and do not poll it: once the call has yielded, reply with the single word started.`,
   );
@@ -809,15 +811,25 @@ it.skipIf(!live)('codex L21 background terminals cleaned at turn end', async () 
     for await (const event of direct.session.events) seen.push(event);
   })();
   // Found while the turn runs, by its command line among the app-server's descendants: Linux's sandbox runs the
-  // command in its own pid namespace, where `$$` is not this host's pid.
+  // command in its own pid namespace, where `$$` is not this host's pid. Then tracked by pid and start, with what the
+  // shell runs (the `sleep`), so a clean that ended only the shell would leave the `sleep` and fail the case.
   let running: ProcessEntry[] = [];
+  let tracked: ProcessEntry[] = [];
   const found = await until(() => {
     const appServer = direct.recorder.transports[0]?.pid;
     running = appServer === undefined ? [] : runningCommand(appServer, command);
-    return innermost(running).length === 1 || seen.some((e) => e.type === 'turnEnd');
+    const shells = innermost(running);
+    const runs = shells.length === 1 ? descendants(shells[0]!.pid) : [];
+    // The `sleep` itself: during its login startup the shell forks short-lived `(zsh)` children first.
+    if (runs.some((entry) => entry.command === 'sleep 120')) tracked = [...running, ...runs];
+    return tracked.length > 0 || seen.some((e) => e.type === 'turnEnd');
   }, 180_000);
   expect(found).toBe(true);
   expect(innermost(running), JSON.stringify(running)).toHaveLength(1);
+  expect(
+    tracked.map((entry) => entry.command),
+    JSON.stringify(running),
+  ).toContain('sleep 120');
   expect(await until(() => seen.some((e) => e.type === 'turnEnd'), 180_000)).toBe(true);
   const frames = direct.recorder.frames();
   const threadId = threadIds(frames, 'thread/start')[0]!;
@@ -826,14 +838,14 @@ it.skipIf(!live)('codex L21 background terminals cleaned at turn end', async () 
     threadId,
   })) as { data: unknown[] };
   expect(existsSync(pidFile)).toBe(true);
-  // Reaped a few ms after the clean answers (11-12 ms measured on codex L23).
-  const gone = await until(() => stillRunning(running).length === 0, 2_000);
+  // The clean answered before the turn's end was reported; its processes are reaped after that.
+  const gone = await until(() => survivors(tracked).length === 0, 2_000);
   console.log(
-    `codex L21 at turnEnd: list ${JSON.stringify(listed.data)}, shell gone ${String(gone)}`,
+    `codex L21 at turnEnd: list ${JSON.stringify(listed.data)}, tracked ${JSON.stringify(tracked.map((entry) => entry.command.slice(0, 40)))}, all gone ${String(gone)}`,
   );
   expect(listed.data).toEqual([]);
   expect(gone).toBe(true);
-  expect(stillRunning(running)).toEqual([]);
+  expect(survivors(tracked)).toEqual([]);
   // `sleep 120` would outlive the turn by minutes; the adapter sent the clean after turn/completed, once.
   const completedAt = frames.findIndex(
     (f) => 'received' in f && f.received['method'] === 'turn/completed',
@@ -846,6 +858,7 @@ it.skipIf(!live)('codex L21 background terminals cleaned at turn end', async () 
   expect(requestsOf(frames, 'thread/backgroundTerminals/clean')).toEqual([{ threadId }]);
   await direct.session.close();
   await reading;
+  expect(existsSync(marker)).toBe(false);
 });
 
 it.skipIf(!live)('codex L22 an output schema the vendor refuses fails invalid', async () => {
