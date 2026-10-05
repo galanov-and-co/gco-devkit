@@ -196,6 +196,12 @@ jobs:
       - name: Build packages (if build scripts exist)
         run: pnpm -r --if-present run build
 
+      # packages/agent's tests read process start times with `ps`. The fleet image is
+      # bookworm-slim, which ships no procps until gco-infra#474; hosted ubuntu-latest has it.
+      - name: Install procps (if ps is absent)
+        run: |
+          command -v ps || { apt-get update && apt-get install -y --no-install-recommends procps; }
+
       # ONE PACKAGE AT A TIME (gco-devkit#638). Uncapped, pnpm tests min(4, CPUs) packages
       # at once and each vitest starts CPUs - 1 workers. The fleet slot reports all 4 CPUs
       # of its box (no cpu.max quota, so Node's availableParallelism() is 4), while four
@@ -220,12 +226,6 @@ jobs:
       # integration suites that serialise on purpose. A `--maxWorkers` above 1 undoes this
       # cap from inside each package. acceptance/tests/devkit-test-fanout-contract.unit.test.ts
       # holds the cap on every recursive test command in this file, and bans both levers.
-      # packages/agent's tests read process start times with `ps`. The fleet image is
-      # bookworm-slim, which ships no procps; hosted ubuntu-latest already has `ps`.
-      - name: Install procps (if ps is absent)
-        run: |
-          command -v ps || { apt-get update && apt-get install -y --no-install-recommends procps; }
-
       - name: Run tests (if test scripts exist)
         run: pnpm -r --workspace-concurrency=1 --if-present run test
 
