@@ -8,7 +8,7 @@ import path from 'node:path';
 
 import { compileTranslation, generateTypes, writeFormatData } from '@galanov-and-co/i18n/build';
 import type { CompiledMessage } from '@galanov-and-co/i18n/build';
-import { PSEUDO_LOCALES, getLanguage, getPseudoLocale, resolveSets } from '@galanov-and-co/i18n/registry';
+import { PSEUDO_LOCALES, isExcluded, resolveSets } from '@galanov-and-co/i18n/registry';
 
 import { replaceFile, writerOf } from '../atomic.js';
 import type { Lock } from '../lock/format.js';
@@ -188,7 +188,7 @@ export interface SyncResult {
   /** The files written, product-relative; empty on a run that changed nothing. */
   readonly written: readonly string[];
   readonly removed: readonly string[];
-  /** The languages whose lock records this run dropped: those the registry no longer ships, sorted. */
+  /** The languages whose lock records this run dropped: those the registry excludes, sorted. */
   readonly dropped: readonly string[];
 }
 
@@ -244,11 +244,12 @@ export function sync(product: Product, ready: Ready, options: { readonly compone
       if (tag === undefined || !shipped.has(tag)) delete lock.files[file];
     }
     for (const [file, hash] of committed) lock.files[file] = hash;
-    // A language the registry excluded since, or never had, can ship in no spec: its entries and signals go with its
-    // hash. One the spec omits or `maxTier` leaves out keeps them, so shipping it again costs no translation. The
-    // ledger is the spend's record and stays.
+    // A language the registry excludes can ship in no spec: its entries and signals go with its hash. One the spec
+    // omits or `maxTier` leaves out keeps them, so shipping it again costs no translation; so does a tag this registry
+    // does not know, which may be a language a newer tool admitted and a teammate paid for. The ledger is the spend's
+    // record and stays.
     for (const tag of new Set([...Object.keys(lock.entries), ...Object.keys(lock.languages)])) {
-      if (getLanguage(tag) !== undefined || getPseudoLocale(tag) !== undefined) continue;
+      if (!isExcluded(tag)) continue;
       delete lock.entries[tag];
       delete lock.languages[tag];
       dropped.add(tag);

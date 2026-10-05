@@ -48,7 +48,7 @@ describe('gco-i18n', () => {
     });
   });
 
-  it('sync and lock import each name a language the registry no longer ships: dropped from the lock, skipped by the import', () => {
+  it('sync and lock import each name a language the registry excludes: dropped from the lock, skipped by the import', () => {
     const root = translatedFixture('web-only');
     leaveLanguage(root, 'fr', 'kbp');
     const target = translatedFixture('web-only');
@@ -63,7 +63,7 @@ describe('gco-i18n', () => {
       status: 0,
       stdout:
         'i18n sync: 1 written, 0 removed\n' +
-        'i18n sync: kbp is not in the registry; dropped its entries from i18n/translate.lock. Delete i18n/kbp.json if it is still there.\n',
+        'i18n sync: the registry excludes kbp; dropped its entries from i18n/translate.lock. Delete i18n/kbp.json if it is still there.\n',
       stderr: '',
     });
     expect(run('sync', '--root', root)).toEqual({ status: 0, stdout: 'i18n sync: 0 written, 0 removed\n', stderr: '' });

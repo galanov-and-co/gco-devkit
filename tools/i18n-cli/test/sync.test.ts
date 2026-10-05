@@ -8,7 +8,9 @@ import { describe, expect, it } from 'vitest';
 
 import { readLock, writeLock } from '../src/lock/format.js';
 import { textHash } from '../src/lock/hash.js';
-import { listFiles } from '../src/sync/index.js';
+import { preflight } from '../src/preflight/index.js';
+import { readProduct } from '../src/product.js';
+import { listFiles, sync } from '../src/sync/index.js';
 import { copyFixture, leaveLanguage, lines, read, readJson, runCheck, runPreflight, runSync, translatedFixture, writeJson } from './helpers.js';
 
 const TIER0 = LANGUAGES.filter((l) => l.tier === 0).map((l) => l.code);
@@ -207,11 +209,11 @@ describe('sync surfaces', () => {
     expect(Object.keys(lock.files).filter((f) => f.startsWith('mobile/') || f.startsWith('workers/'))).toEqual([]);
   });
 
-  it("drops the lock's records of a language the registry no longer ships, and check passes once its catalog is deleted", () => {
+  it("drops the lock's records of a language the registry excludes, and check passes once its catalog is deleted", () => {
     const LOCK = 'i18n/translate.lock';
-    const GONE = ['kbp', 'zz-ZZ'];
-    // kbp was translated, then excluded (gco-devkit#783); zz-ZZ is a tag the registry never had.
-    expect([isExcluded('kbp'), getLanguage('kbp'), getLanguage('zz-ZZ')]).toEqual([true, undefined, undefined]);
+    const GONE = ['kbp'];
+    // kbp was translated, then excluded (gco-devkit#783).
+    expect([isExcluded('kbp'), getLanguage('kbp')]).toEqual([true, undefined]);
     const root = translatedFixture('web-only', SIGNALLED);
     for (const tag of GONE) leaveLanguage(root, 'fr', tag);
     const seeded = readLock(path.join(root, LOCK));
@@ -245,6 +247,37 @@ describe('sync surfaces', () => {
     expect(runCheck(root)).toEqual([]);
     // Nothing is left to drop.
     expect(runSync(root)).toEqual({ written: [], removed: [], dropped: [] });
+  });
+
+  it('keeps the records of a tag this registry does not know, which a newer registry may: whole runs and scoped ones', () => {
+    const LOCK = 'i18n/translate.lock';
+    // An older tool in node_modules beside a lock a teammate's newer tool wrote: the language is unknown here, not excluded.
+    const UNKNOWN = ['zz-ZZ', 'FR', 'pt-BR', 'zh-TW', 'no', 'tl', 'iw', 'sr-Cyrl', 'en-GB'].filter((tag) => getLanguage(tag) === undefined);
+    expect(UNKNOWN).toEqual(expect.arrayContaining(['zz-ZZ', 'FR']));
+    expect(UNKNOWN.filter(isExcluded)).toEqual([]);
+    for (const scoped of [false, true]) {
+      const root = translatedFixture('web-only', SIGNALLED);
+      for (const tag of UNKNOWN) leaveLanguage(root, 'fr', tag);
+      const before = readLock(path.join(root, LOCK));
+      const product = readProduct(root);
+      const { ready } = preflight(product, 'sync', scoped ? { components: ['web'] } : {});
+      const result = sync(product, ready as NonNullable<typeof ready>, scoped ? { components: ['web'] } : {});
+      expect(result.dropped, String(scoped)).toEqual([]);
+      const after = readLock(path.join(root, LOCK));
+      for (const tag of UNKNOWN) {
+        expect(after.entries[tag], tag).toEqual(before.entries['fr']);
+        expect(after.languages[tag], tag).toEqual(before.languages['fr']);
+      }
+    }
+  });
+
+  it('a scoped run drops an excluded language too: the registry is the same for every component', () => {
+    const root = translatedFixture('web-only', SIGNALLED);
+    leaveLanguage(root, 'fr', 'kbp');
+    const product = readProduct(root);
+    const { ready } = preflight(product, 'sync', { components: ['web'] });
+    expect(sync(product, ready as NonNullable<typeof ready>, { components: ['web'] }).dropped).toEqual(['kbp']);
+    expect(readLock(path.join(root, 'i18n/translate.lock')).entries['kbp']).toBeUndefined();
   });
 
   it('keeps the entries of a language the spec omits or maxTier leaves out, which a later spec may ship again', () => {

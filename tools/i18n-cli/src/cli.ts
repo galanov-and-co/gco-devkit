@@ -98,7 +98,7 @@ function run(argv: readonly string[]): number {
     const result = sync(product, ready, { components: scope });
     process.stdout.write(`i18n sync: ${result.written.length} written, ${result.removed.length} removed\n`);
     for (const tag of result.dropped) {
-      process.stdout.write(`i18n sync: ${tag} is not in the registry; dropped its entries from ${LOCK_FILE}. Delete i18n/${tag}.json if it is still there.\n`);
+      process.stdout.write(`i18n sync: the registry excludes ${tag}; dropped its entries from ${LOCK_FILE}. Delete i18n/${tag}.json if it is still there.\n`);
     }
     return 0;
   }
