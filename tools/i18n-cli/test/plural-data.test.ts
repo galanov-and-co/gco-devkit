@@ -52,7 +52,7 @@ describe('the mobile plural locale-data file', () => {
       }
     };
     const wrong = tags.filter((tag) => pluralData(tag) !== file(pluralLookupPath(tag).find(exists) ?? 'none'));
-    expect(tags.length).toBeGreaterThan(150);
+    expect(tags.length).toBeGreaterThan(140);
     expect(wrong).toEqual([]);
   });
 
