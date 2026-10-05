@@ -87,7 +87,7 @@ export interface WrittenLanguage {
 export function writeLanguage(root: string, tracked: Tracked, language: WrittenLanguage): string[] {
   const { lock } = tracked;
   const file = catalogPath(language.tag);
-  let { catalog } = language;
+  const { catalog } = language;
   recordCatalog(lock, language.tag, catalog);
   const catalogFile = path.join(root, file);
   return underHold(root, tracked, (lockFile, text) => {

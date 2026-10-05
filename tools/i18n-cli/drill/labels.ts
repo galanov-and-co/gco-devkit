@@ -4,7 +4,8 @@
  *
  * - The text: the sentences `native-text.ts` saved whose letters are mostly in the language's registry script (a
  *   Wikipedia carries citations and names in other scripts, which no translation into the language is written in),
- *   pooled into passages of at least 60 code points by `passages()`, as `translate` pools a language's translations.
+ *   pooled into passages of at least 60 code points by `translate`'s `passages()`, over all of a language's sentences
+ *   at once (per language, phase-9-translate.md "Language-ID"; `translate` itself pools each batch apart).
  * - Itself: the registry's seed label, or the label of a member of the ISO 639-3 macrolanguage the registry code names
  *   (`macrolanguages.json`), in the registry script, unless that member is another registry language's seed (`ind_Latn`
  *   is Indonesian, not Malay; decisions.md PD-125).

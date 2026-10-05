@@ -63,7 +63,6 @@ export interface RunOptions {
   readonly rounds?: number;
 }
 
-
 /** A key written disputed, or not written at all because no version passed the validators. */
 export interface Outcome {
   readonly key: string;
@@ -105,7 +104,6 @@ export interface RunResult {
 
 const ORDER: Readonly<Record<Mode, number>> = { model: 0, transliterated: 1, pseudo: 2 };
 
-
 /** A unit's state through the review rounds. */
 interface State {
   readonly unit: Unit;
@@ -143,10 +141,6 @@ interface Session {
   /** Per language, the translator's latest `doubt` note by key. */
   readonly doubts: Map<string, Map<string, string>>;
 }
-
-
-
-
 
 /** Writes the lock alone: the ledger before and after a call, and an abort. */
 function writeLock(session: Session): void {
@@ -188,12 +182,12 @@ const check = (session: Session, tag: string, unit: Unit, message: string): stri
 
 /** One review call over `states`; returns the answer per key and the verdict. */
 async function review(session: Session, tag: string, batch: { states: State[]; features: readonly string[]; catalog: TranslationCatalog; cells: Cells; first?: true }) {
-  let items: ReviewItem[] = batch.states.map((s) => ({
+  const items: ReviewItem[] = batch.states.map((s) => ({
     ...itemOf(s.unit, s.problems.length > 0 ? s.problems.join('; ') : undefined),
     translation: s.current,
   }));
   const input = briefFor(contextOf(session, batch.catalog), tag, { keys: items.map((i) => i.key), features: batch.features });
-  let prompt = reviewPrompt(input, items);
+  const prompt = reviewPrompt(input, items);
   const request = {
     kind: 'review' as const,
     language: tag,
@@ -270,7 +264,6 @@ async function runBatch(session: Session, tag: string, batch: BatchRun): Promise
   }
   return { states, verdict };
 }
-
 
 /** The literal text of `message` as `key`'s translation: what language-ID reads. */
 function literalText(session: Session, tag: string, state: State): { key: string; text: string } {
@@ -428,8 +421,6 @@ function doubtsOf(session: Session, tag: string): Pick<LanguageResult, 'doubts'>
   return doubts === undefined ? {} : { doubts: [...doubts].map(([key, reason]) => ({ key, reason })) };
 }
 
-
-
 async function runLanguage(session: Session, language: LanguagePlan, tally: Tally): Promise<void> {
   const { tag } = language;
   const catalog: Record<string, TranslationCatalog[string]> = { ...(session.catalogs.get(tag) as TranslationCatalog) };
@@ -444,7 +435,7 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
   }
   const units = language.mode === 'model' ? language.needed : [];
   const batching = { ratio: outputRatio(tag), budget: session.options.budget ?? OUTPUT_BUDGET };
-  let planned = batches(units, batching);
+  const planned = batches(units, batching);
   for (const batch of planned) {
     const run: BatchRun = {
       ...batch,

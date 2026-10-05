@@ -12,9 +12,9 @@ checks. The plan is the AI-first localization plan's `phase-12-drill.md`, in gco
 | `sizes.ts` | each unit's English bytes and words, and each plant's, changed and original |
 | `native-text.ts` | step 2: 200 sentences of each language's own Wikipedia (article leads through the MediaWiki API), its edition, or `null` where none has text |
 | `macrolanguages.json` | the ISO 639-3 macrolanguages registry codes name, with their members (SIL tables, sha256 recorded), which count as the language itself |
-| `labels.ts` | step 3: GlotLID over the native text in the registry script, pooled as `translate` pools; the accepted labels and `lid` |
+| `labels.ts` | step 3: GlotLID over the native text in the registry script, pooled per language by `translate`'s `passages()`; the accepted labels and `lid` |
 | `product.ts` | a drill product: the sample, the brief and a spec of the named languages |
-| `run.ts` | the runner: `translate` under one go-ahead whose caps are cumulative over every lock it spends in; it stops a run whose routing is not cross-provider, or under `--cross-model` (PD-129) one where a model reviews its own translation |
+| `run.ts` | the runner: `translate` under one go-ahead whose caps are cumulative over every lock it spends in; it stops a run whose routing is not cross-provider, or under `--cross-model` (PD-129) one where a model reviews its own first-pass translation (round 2 re-reviews the reviewer's own correction on the same cell); after the run it reads the same rule back from the lock |
 | `arms.ts` | step 4–5's arms: back-translation, arm 2 (an independent review of planted translations) and its control, and arm 2's qualification effect |
 | `metricx.ts` | arm 3's scorer, MetricX-24 Hybrid in QE mode, in a `uv` child process under the user cache directory; its probe skips a variant whose weights exceed physical memory |
 | `arm3.ts` | arm 3: scores the sentence-length units and plants, flags those above the real units' 90th percentile, and runs its qualification effect through the option-C retry `arms.ts` shares |
@@ -62,6 +62,15 @@ and each arm's limbs (a)–(c), writes them to its `--out` file, and only then m
 for its qualification effect: one that failed any limb gets no effect call. With M under 30 once its top language's
 share is dropped, the sample extends by 18; at all of L23 still under 30, both arms are left off. Step 13 judges
 every check again, with the arms' limb (d), and a difference from the bar run stops for an amendment.
+
+The drill kept neither check and left both arms off (results.md Phase 12 steps 5 and 13). Error reports failed limb (c):
+only fj and os scored over C + 5. Plants failed limbs (b) and (c): only nv and sc missed a judged plant, each one of
+plants 1–10, so the split-half correlation is undefined and 2 languages, 1.4% of L23, rank below the pooled rate. Both
+arms are off because M held 2 plants, 1 without its top language's, at all of L23 (PD-127).
+
+The tool no longer writes the quality reports these verdicts read (decisions.md PD-131). `a1eff6cf^` is the last
+commit that writes them whole; `222803a8^` writes their call and plant records but not the error reports' item
+records, which `evidence.ts` reads for a plant's judged state as well as for the error-report scores.
 
 A language's language-ID failure rate is counted in passages (`lid-rates.ts`): one failed passage marks all its keys,
 so a key count inflates the rate and its Wilson n. A language whose native baseline (1 − its accepted labels' cover

@@ -1,8 +1,9 @@
 /**
  * The drill's language-ID failure rate per language, counted in passages (decisions.md PD-125 item 1, the S-B
  * ruling): each `lid: on` Tier 2–3 language's final catalog, as literal text in `en.json` order, pooled by
- * `passages()` as `translate` pools it, labelled by GlotLID and compared with the registry's accepted labels. A
- * passage outside them has failed; the rate and its Wilson 95% bounds are over passages, the native baseline's unit.
+ * `passages()` over the whole catalog at once, per language as phase-9-translate.md "Language-ID" specifies (`translate`
+ * pools each batch apart, so its passages differ), labelled by GlotLID and compared with the registry's accepted
+ * labels. A passage outside them has failed; the rate and its Wilson 95% bounds are over passages, the native baseline's unit.
  *
  * With `--all`, Tiers 0–1 and `lid: off` languages are labelled too, against the same accepted labels, and marked
  * not `counted`: Tiers 0–1 are the drift measurement (Design "D14 sample and retry", "Signals and proposal").

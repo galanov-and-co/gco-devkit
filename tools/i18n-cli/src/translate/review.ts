@@ -29,7 +29,7 @@ export function reviewPrompt(
   items: readonly ReviewItem[],
 ): string {
   const units = items.map((item) => ({ ...itemView(item), translation: item.translation }));
-  let answer = REVIEW_ANSWER;
+  const answer = REVIEW_ANSWER;
   return [...briefSections(input), `# Review\n\n${REVIEW_INSTRUCTIONS}\n\n${JSON.stringify(units, null, 2)}`, `# Answer\n\n${answer}`].join('\n\n') + '\n';
 }
 

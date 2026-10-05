@@ -1,6 +1,7 @@
 /**
  * The plant pool and plant insertion the drill reads (decisions.md PD-131): moved from the tool's plants check, which
- * step 13 removes, with only the imports and the pool's default path changed, so the drill's runs stay reproducible.
+ * step 13 removes, with the imports changed and the parts the drill never read (the pool's default path, the default
+ * plant count, the per-run outcomes) dropped, so the drill's runs stay reproducible.
  */
 import { readFileSync } from 'node:fs';
 
@@ -25,11 +26,8 @@ export interface PoolItem {
   readonly changed: string;
 }
 
-/** The drill's pool, `drill/plants.json`, beside this file. */
-export const DEFAULT_POOL = new URL('./plants.json', import.meta.url);
-
 /** @throws Error naming the file when it is not a list of pool items. */
-export function loadPool(file: string | URL = DEFAULT_POOL): PoolItem[] {
+export function loadPool(file: string | URL): PoolItem[] {
   const raw = JSON.parse(readFileSync(file, 'utf8')) as unknown;
   const valid = (item: unknown): item is PoolItem => {
     if (typeof item !== 'object' || item === null) return false;
@@ -42,37 +40,24 @@ export function loadPool(file: string | URL = DEFAULT_POOL): PoolItem[] {
 
 export interface PlantOptions {
   readonly pool: readonly PoolItem[];
-  /** `--plants-per-language` (default 3). */
+  /** Plants per language. */
   readonly perLanguage: number;
   /** In [0, 1): the synthetic keys' letters and the plants' places. Injected, so a test's run is deterministic. */
   readonly random: () => number;
 }
-
-export const PLANTS_PER_LANGUAGE = 3;
 
 export interface Plant {
   readonly key: string;
   readonly item: PoolItem;
 }
 
-export interface PlantOutcome {
-  readonly caught: number;
-  readonly missed: number;
-  readonly caughtByCorrection: number;
-}
-
-/** One run's plants: every synthetic key it drew, and each language's outcomes in this run. */
+/** One run's plants: every synthetic key it drew. */
 export interface PlantRun {
   readonly options: PlantOptions;
   readonly planted: Map<string, Plant>;
-  readonly outcomes: Map<string, PlantOutcome>;
 }
 
-export const plantRun = (options: PlantOptions): PlantRun => ({
-  options,
-  planted: new Map(),
-  outcomes: new Map(),
-});
+export const plantRun = (options: PlantOptions): PlantRun => ({ options, planted: new Map() });
 
 /** Whether `tag` is planted: Tiers 2–3. */
 export const plantsFor = (tag: string): boolean => (getLanguage(tag)?.tier ?? 0) >= 2;
