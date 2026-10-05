@@ -1,14 +1,15 @@
 /**
  * The matcher against the oracle of `scripts/match-oracle.ts` (decisions.md PD-75), on a fixed sample of its
  * sweep: seed 20260928, a reservoir of 60 rows per step of the algorithm and one of 60 whose answer turns on
- * step 0's registry script, 360 rows in all, drawn from 1,151,398 cases. `node scripts/match-oracle.ts` redraws it; results.md
- * "Review cycle 4" has the whole sweep, 0 differences.
+ * step 0's registry script, 360 rows in all, drawn from 1,151,398 cases. `node scripts/match-oracle.ts` redraws it,
+ * and a test here redraws it too, so a stale fixture fails; results.md "Review cycle 4" has the whole sweep, 0
+ * differences.
  */
 import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { FIXTURE, PER_FLAG, PER_STEP, SEED, createOracle } from '../../scripts/match-oracle.ts';
+import { FIXTURE, PER_FLAG, PER_STEP, SEED, createOracle, draw } from '../../scripts/match-oracle.ts';
 import type { Fixture, Step } from '../../scripts/match-oracle.ts';
 import { PARENT_LOCALES } from '../../src/registry/data.generated.js';
 import { match } from '../../src/registry/match.js';
@@ -23,6 +24,15 @@ describe('the matcher on the differential sample', () => {
     expect([fixture.seed, fixture.perStep, fixture.perFlag]).toEqual([SEED, PER_STEP, PER_FLAG]);
     expect([SEED, fixture.size, fixture.rows.length, fixture.cases]).toEqual([20260928, 360, 360, 1151398]);
   });
+
+  it('is the sample the oracle draws from the registry now, so a registry change cannot leave it stale', () => {
+    // The checks above read the recorded rows only: a registry change that drifts no sampled row, or that moves the
+    // sweep's size, left them green while the fixture no longer was the draw (gco-devkit 4feab048). Redrawn here.
+    const { rows, ...head } = draw(oracle);
+    const { rows: recorded, ...recordedHead } = fixture;
+    expect(recordedHead).toEqual(head);
+    expect(recorded).toEqual(rows);
+  }, 120_000);
 
   it('covers every step of the algorithm, and step 0 by the rows its registry script decides', () => {
     for (const step of STEPS) expect(fixture.rows.filter((row) => row.step === step).length).toBeGreaterThanOrEqual(PER_STEP);
