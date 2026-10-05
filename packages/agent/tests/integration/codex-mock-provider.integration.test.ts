@@ -6,7 +6,6 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   readdirSync,
   realpathSync,
   rmSync,
@@ -293,41 +292,57 @@ describe('the workspace’s AGENTS.md (D11)', () => {
 
 // No thread or user config refuses it on 0.157.1, so the adapter cleans the thread's background terminals when a turn
 // completes (D29 Phase 4 execution); this pins that the vendor's clean ends the command, as the adapter calls it.
+/** What the model's call `callId` returned, as the turn's last request body carries it back: the command's own output. */
+function callOutput(bodies: readonly Record<string, unknown>[], callId: string): string {
+  const input = (bodies.at(-1)?.['input'] ?? []) as {
+    type?: string;
+    call_id?: string;
+    output?: unknown;
+  }[];
+  const item = input.find(
+    (entry) => entry.type === 'custom_tool_call_output' && entry.call_id === callId,
+  );
+  if (item === undefined) return `no output for ${callId} in the turn's last request`;
+  const parts = Array.isArray(item.output) ? (item.output as { text?: string }[]) : [];
+  return parts.map((part) => part.text ?? '').join('\n');
+}
+
 describe('a command the model leaves running (D29)', () => {
   it('outlives turn/completed as a background terminal until thread/backgroundTerminals/clean ends it', async () => {
     const marker = join(scratch, 'marker');
     const pidFile = join(scratch, 'shell.pid');
+    const cmd = `echo $$ > ${pidFile}; sleep 20; echo done > ${marker}`;
     const run = await thread(spec({ tooling: 'builtin', builtin: 'all' }), {
       answers: [
         execCall(
           'call_bg',
-          `const r = await tools.exec_command({ cmd: "echo $$ > ${pidFile}; sleep 20; echo done > ${marker}", yield_time_ms: 500 }); text(JSON.stringify(r));`,
+          `const r = await tools.exec_command({ cmd: ${JSON.stringify(cmd)}, yield_time_ms: 500 }); text(JSON.stringify(r));`,
         ),
       ],
     });
-    // The command's shell writes its pid as it starts, which under load can be after the call yielded; the command
-    // runs for 20 s, so the file appears within that or the call failed, its output then in the next request body.
+    // The command's shell writes the file as it starts, which under load can be after the call yielded; the command
+    // runs for 20 s, so the file appears within that or the call failed, and its output says why.
     for (let waited = 0; !existsSync(pidFile) && waited < 10_000; waited += 50)
       await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(existsSync(pidFile), JSON.stringify(run.bodies.at(-1)?.['input'])).toBe(true);
-    // `kill -0` needs no `ps`.
-    const shell = Number(readFileSync(pidFile, 'utf8'));
-    expect(alive(shell)).toBe(true);
+    expect(existsSync(pidFile), callOutput(run.bodies, 'call_bg')).toBe(true);
+    // Linux's sandbox runs the command in its own pid namespace, where `$$` is not this host's pid: the shell is the
+    // app-server's descendant that runs the command and has no such descendant itself.
+    const running = descendants(run.transport.pid).filter((entry) => entry.command.endsWith(cmd));
+    const shells = running.filter((entry) => !running.some((child) => child.ppid === entry.pid));
+    expect(shells, JSON.stringify(running)).toHaveLength(1);
     const listed = (await run.transport.request('thread/backgroundTerminals/list', {
       threadId: run.threadId,
     })) as { data: { command: string }[] };
-    expect(listed.data.map((terminal) => terminal.command)).toEqual([
-      `echo $$ > ${pidFile}; sleep 20; echo done > ${marker}`,
-    ]);
+    expect(listed.data.map((terminal) => terminal.command)).toEqual([cmd]);
     await run.transport.request('thread/backgroundTerminals/clean', { threadId: run.threadId });
     const after = (await run.transport.request('thread/backgroundTerminals/list', {
       threadId: run.threadId,
     })) as { data: unknown[] };
     expect(after.data).toEqual([]);
     // The clean answers once it has signalled the command; its shell is reaped a few ms later (11-12 ms measured).
-    for (let waited = 0; alive(shell) && waited < 2_000; waited += 10)
+    for (let waited = 0; stillRunning(running).length > 0 && waited < 2_000; waited += 10)
       await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(alive(shell)).toBe(false);
+    expect(stillRunning(running)).toEqual([]);
     await run.close();
     expect(existsSync(marker)).toBe(false);
   }, 60_000);
