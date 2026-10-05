@@ -1,6 +1,7 @@
 /**
- * The `seo` rule's meta-description check: the placeholder is reported where a product keeps it, in the English
- * source catalog at the product root, and in a frontend's own sources.
+ * The `seo` rule's meta-description checks: the placeholder is reported where a product keeps it (as the message of a
+ * key in the English source catalog at the product root, and in a frontend's own sources), and a written description
+ * still flagged `"translate": false` is reported, since it would reach every language in English.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -16,24 +17,29 @@ afterEach(() => {
 
 const TOKEN = '__PLACEHOLDER_SITE_DESCRIPTION__';
 
-/** A product with one component of `type`, whose `i18n/en.json` describes the home page as `description`. */
-function product(type: string, description: string): string {
+type Component = { name: string; type: string; path: string };
+
+/** A product with `components`, whose `i18n/en.json` is `catalog` (a string is written as it stands; `null` writes no `i18n/`). */
+function productWith(components: Component[], catalog: Record<string, unknown> | string | null): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gco-doctor-seo-'));
   roots.push(root);
-  const spec = {
-    name: 'demo',
-    org: 'galanov-and-co',
-    domain: 'demo.dev',
-    i18n: { defaultLocale: 'en', maxTier: 1 },
-    components: [{ name: 'main', type, path: 'app/main' }],
-  };
+  const spec = { name: 'demo', org: 'galanov-and-co', domain: 'demo.dev', i18n: { defaultLocale: 'en', maxTier: 1 }, components };
   fs.writeFileSync(path.join(root, '.gco.spec.json'), JSON.stringify(spec));
-  fs.mkdirSync(path.join(root, 'app/main/src'), { recursive: true });
+  for (const component of components) fs.mkdirSync(path.join(root, component.path, 'src'), { recursive: true });
+  if (catalog === null) return root;
   fs.mkdirSync(path.join(root, 'i18n'));
-  const catalog = { 'web.home.tagline': { message: 'Ready.' }, 'seo.home.description': { message: description, translate: false } };
-  fs.writeFileSync(path.join(root, 'i18n/en.json'), `${JSON.stringify(catalog, null, 2)}\n`);
+  fs.writeFileSync(path.join(root, 'i18n/en.json'), typeof catalog === 'string' ? catalog : `${JSON.stringify(catalog, null, 2)}\n`);
   return root;
 }
+
+/** A product with one component of `type`, whose `i18n/en.json` describes the home page as `description`, copied or translated. */
+function product(type: string, description: string, copied = true): string {
+  const entry = copied ? { message: description, translate: false } : { message: description };
+  return productWith([{ name: 'main', type, path: 'app/main' }], { 'web.home.tagline': { message: 'Ready.' }, 'seo.home.description': entry });
+}
+
+const COPIED = 'Meta description is copied into every language instead of translated';
+const run = async (root: string) => seoRule.run(root, await readManifest(root));
 
 const descriptions = async (root: string) =>
   (await seoRule.run(root, await readManifest(root))).filter((result) => result.message === 'Meta description is placeholder');
@@ -46,8 +52,58 @@ describe('seo rule: placeholder meta description', () => {
     expect(found[0]?.action).toContain(TOKEN);
   });
 
-  it('reports nothing once the description is written', async () => {
-    expect(await descriptions(product('frontend', 'Recipes for a small kitchen.'))).toEqual([]);
+  it('tells the developer to remove "translate": false in the edit that replaces the placeholder', async () => {
+    const found = await descriptions(product('frontend', TOKEN));
+    expect(found[0]?.action).toBe(`Replace ${TOKEN} with your site description and remove "translate": false from that key, then run gco-i18n translate`);
+  });
+
+  it('reports nothing once the description is written and the flag is gone', async () => {
+    expect(await run(product('frontend', 'Recipes for a small kitchen.', false))).toEqual([]);
+  });
+
+  it('reports a written description that still carries "translate": false, as an error', async () => {
+    const found = await run(product('frontend', 'Recipes for a small kitchen.'));
+    expect(found).toEqual([
+      {
+        resource: 'project',
+        file: 'i18n/en.json',
+        line: 7,
+        message: COPIED,
+        action: 'Remove "translate": false from seo.home.description in i18n/en.json, then run gco-i18n translate',
+      },
+    ]);
+    expect(found[0]?.severity ?? 'error').toBe('error');
+  });
+
+  it('does not report the flag while the message is the placeholder: that is the scaffolded state', async () => {
+    expect((await run(product('frontend', TOKEN))).map((result) => result.message)).toEqual(['Meta description is placeholder']);
+  });
+
+  it('reports the placeholder only as the message of a key, never a line that merely holds it', async () => {
+    const catalog = {
+      'seo.home.description': { message: 'Recipes for a small kitchen.', context: `Was ${TOKEN} when the product was scaffolded.` },
+      'web.home.note': { message: `The token ${TOKEN} appears in prose here.` },
+    };
+    expect(await run(productWith([{ name: 'main', type: 'frontend', path: 'app/main' }], catalog))).toEqual([]);
+  });
+
+  it('reports nothing, and does not throw, with no i18n directory', async () => {
+    expect(await run(productWith([{ name: 'main', type: 'frontend', path: 'app/main' }], null))).toEqual([]);
+  });
+
+  it('reports nothing, and does not throw, on an en.json that is not JSON: the i18n rule owns that', async () => {
+    const broken = `{\n  "seo.home.description": { "message": "${TOKEN}", \n`;
+    expect(await run(productWith([{ name: 'main', type: 'frontend', path: 'app/main' }], broken))).toEqual([]);
+  });
+
+  it('reports the catalog once for a product with two frontends', async () => {
+    const components = [
+      { name: 'main', type: 'frontend', path: 'app/main' },
+      { name: 'docs', type: 'frontend', path: 'app/docs' },
+    ];
+    const found = await run(productWith(components, { 'seo.home.description': { message: TOKEN, translate: false } }));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ resource: 'project', file: 'i18n/en.json', line: 3 });
   });
 
   it('does not ask a product with no frontend for a meta description', async () => {
@@ -55,7 +111,7 @@ describe('seo rule: placeholder meta description', () => {
   });
 
   it('still reports the placeholder in a frontend source file', async () => {
-    const root = product('frontend', 'Recipes for a small kitchen.');
+    const root = product('frontend', 'Recipes for a small kitchen.', false);
     fs.writeFileSync(path.join(root, 'app/main/src/Layout.astro'), `---\nconst description = '${TOKEN}';\n---\n`);
     const found = await descriptions(root);
     expect(found).toHaveLength(1);

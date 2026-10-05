@@ -88,20 +88,53 @@ const DESCRIPTION_PLACEHOLDER = '__PLACEHOLDER_SITE_DESCRIPTION__';
 /** The product's English source catalog, where a frontend's meta description is a message. */
 const SOURCE_CATALOG = 'i18n/en.json';
 
-/** Flag the placeholder meta description in the English source catalog at the product root. */
+/** The key the template's home page reads its meta description from. */
+const DESCRIPTION_KEY = 'seo.home.description';
+
+/** The 1-based line of `field` inside the entry of `key`, or the key's own line, or 1. */
+function lineOf(lines: readonly string[], key: string, field: string): number {
+  const start = lines.findIndex((line) => line.trimStart().startsWith(`${JSON.stringify(key)}:`));
+  if (start === -1) return 1;
+  const offset = lines.slice(start).findIndex((line) => line.includes(`"${field}"`));
+  return start + (offset === -1 ? 0 : offset) + 1;
+}
+
+/**
+ * The meta description in the English source catalog at the product root: the placeholder as the message of a key,
+ * and a written description still flagged `"translate": false`. A missing or malformed catalog reports nothing
+ * here; the `i18n` rule owns that.
+ */
 async function checkSourceCatalog(projectRoot: string): Promise<RuleResult[]> {
   const content = await readFile(path.join(projectRoot, SOURCE_CATALOG), 'utf-8').catch(() => '');
+  let catalog: unknown;
+  try {
+    catalog = JSON.parse(content);
+  } catch {
+    return [];
+  }
+  if (typeof catalog !== 'object' || catalog === null || Array.isArray(catalog)) return [];
   const lines = content.split('\n');
   const results: RuleResult[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    if (!lines[i]!.includes(DESCRIPTION_PLACEHOLDER)) continue;
-    results.push({
-      resource: 'project',
-      file: SOURCE_CATALOG,
-      line: i + 1,
-      message: 'Meta description is placeholder',
-      action: `Replace ${DESCRIPTION_PLACEHOLDER} with your site description`,
-    });
+  for (const [key, entry] of Object.entries(catalog as Record<string, unknown>)) {
+    if (typeof entry !== 'object' || entry === null) continue;
+    const { message, translate } = entry as { message?: unknown; translate?: unknown };
+    if (message === DESCRIPTION_PLACEHOLDER) {
+      results.push({
+        resource: 'project',
+        file: SOURCE_CATALOG,
+        line: lineOf(lines, key, 'message'),
+        message: 'Meta description is placeholder',
+        action: `Replace ${DESCRIPTION_PLACEHOLDER} with your site description and remove "translate": false from that key, then run gco-i18n translate`,
+      });
+    } else if (key === DESCRIPTION_KEY && translate === false) {
+      results.push({
+        resource: 'project',
+        file: SOURCE_CATALOG,
+        line: lineOf(lines, key, 'translate'),
+        message: 'Meta description is copied into every language instead of translated',
+        action: `Remove "translate": false from ${DESCRIPTION_KEY} in ${SOURCE_CATALOG}, then run gco-i18n translate`,
+      });
+    }
   }
   return results;
 }
