@@ -39,7 +39,8 @@ jobs:
     name: i18n registry engines
     # runner-class: otherwise excluded (browser downloads)
     #   The fleet image bakes only the chromium of its `ARG PLAYWRIGHT_VERSION`, and routes every
-    #   other Playwright download to a `.invalid` host (infra/how-to/operate-runner-fleet.md §9).
+    #   other Playwright download to a `.invalid` host (infra/how-to/operate-runner-fleet.md,
+    #   "Update the runner image and agent").
     #   WebKit and Firefox cannot be installed there: job 108782534338 on `gco-runner-6-2` failed
     #   with "getaddrinfo ENOTFOUND" at the browser download. Not credential-bearing:
     #   `contents: read` and no secret.

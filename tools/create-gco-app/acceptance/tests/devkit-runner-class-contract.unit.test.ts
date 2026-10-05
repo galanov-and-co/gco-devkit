@@ -76,9 +76,9 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-issues-schema-verify.yml#verify",
   // Not credential-bearing — `contents: read`, no secret — but it installs Playwright's WebKit
   // and Firefox, and the fleet image bakes only the chromium of its `ARG PLAYWRIGHT_VERSION`
-  // and routes every other Playwright download to a `.invalid` host (operate-runner-fleet.md
-  // §9). Measured on the fleet: job 108782534338 failed with "getaddrinfo ENOTFOUND" at the
-  // browser download. Hosted by that exclusion.
+  // and routes every other Playwright download to a `.invalid` host (operate-runner-fleet.md,
+  // "Update the runner image and agent"). Measured on the fleet: job 108782534338 failed with
+  // "getaddrinfo ENOTFOUND" at the browser download. Hosted by that exclusion.
   "devkit-i18n-engines.yml#registry-engines",
   "gco-cleanup-storage.yml#cleanup-artifacts",
   "gco-cleanup-storage.yml#cleanup-caches",
