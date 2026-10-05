@@ -15,8 +15,15 @@
 import { I18nError } from './errors.js';
 
 type Locales = string | Intl.Locale | readonly (string | Intl.Locale)[] | undefined;
-type RuleFn = (operand: string, isOrdinal?: unknown, exponent?: unknown, ...rest: unknown[]) => string;
-type RangeRules = Intl.PluralRules & { selectRange(start: number, end: number): Intl.LDMLPluralRule };
+type RuleFn = (
+  operand: string,
+  isOrdinal?: unknown,
+  exponent?: unknown,
+  ...rest: unknown[]
+) => string;
+type RangeRules = Intl.PluralRules & {
+  selectRange(start: number, end: number): Intl.LDMLPluralRule;
+};
 type PluralRulesClass = typeof Intl.PluralRules & {
   __addLocaleData?: unknown;
   localeData?: Record<string, { fn?: unknown }>;
@@ -25,9 +32,12 @@ type PluralRulesClass = typeof Intl.PluralRules & {
 const installed = new WeakSet<object>();
 const repaired = new WeakSet<object>();
 
-/** The digit options a PluralRules rounds its count by before selecting, which `resolvedOptions` reports. */
+/**
+ * The options a PluralRules rounds its count by before selecting, which `resolvedOptions` reports. Two it reports are
+ * left out, as they change no operand: `minimumIntegerDigits` only pads the integer with zeros, which CLDR's operands
+ * ignore, and ICU selects the same under either `compactDisplay` for every registry language.
+ */
 const DIGIT_OPTIONS = [
-  'minimumIntegerDigits',
   'minimumFractionDigits',
   'maximumFractionDigits',
   'minimumSignificantDigits',
@@ -38,45 +48,48 @@ const DIGIT_OPTIONS = [
   'trailingZeroDisplay',
 ] as const;
 
-/** An instance's notation and the formatter its operands are built by; `null` when that formatter cannot be built. */
-interface Plan {
-  notation: string;
-  format: Intl.NumberFormat | null;
-}
-const plans = new WeakMap<object, Plan>();
+/** Each instance's notation, read from its options at construction. */
+const notations = new WeakMap<object, string>();
+const formats = new WeakMap<object, Intl.NumberFormat>();
 /** A count pending for the rule function: its instance and value. */
 interface Pending {
   rules: Intl.PluralRules;
-  value: number | bigint;
+  value: unknown;
 }
 /** The counts of the `select` or `selectRange` running now, in the order FormatJS calls the rule for them. */
 let pending: Pending[] = [];
 
 /**
- * Built once per instance. The formatter is FormatJS's `NumberFormat` with the instance's resolved digit options and
- * notation, which rounds by the same abstract operations. Its digits are the same in every locale's data, so any loaded
- * locale serves; compact notation takes en's thresholds, by which every registry language selects what ICU does by its
- * own (the fraction sweep's compact cell). The startup assertion requires number data, so a formatter that cannot be
- * built is a state the app never starts in; it is cached as `null`, not retried, and the rule then reads FormatJS's
- * string, as before the repair.
+ * The instance's formatter: FormatJS's `NumberFormat` with its digit options and notation, which rounds by the same
+ * abstract operations, in its resolved locale, so a compact exponent is that language's. The startup assertion requires
+ * that locale's number data. `undefined` while it is not loaded (FormatJS would format in another language's)
+ * or the formatter cannot be built: the rule then reads FormatJS's string, as before the repair. That is a state of
+ * the imports still running, so it is not cached, and the next count tries again.
  */
-function planOf(rules: Intl.PluralRules): Plan {
-  let plan = plans.get(rules);
-  if (plan !== undefined) return plan;
+function formatOf(rules: Intl.PluralRules): Intl.NumberFormat | undefined {
+  let format = formats.get(rules);
+  if (format !== undefined) return format;
   const resolved = rules.resolvedOptions() as unknown as Record<string, unknown>;
-  const notation = typeof resolved['notation'] === 'string' ? resolved['notation'] : 'standard';
-  const digits = Object.fromEntries(
-    [...DIGIT_OPTIONS, 'compactDisplay'].filter((key) => resolved[key] !== undefined).map((key) => [key, resolved[key]]),
-  );
-  let format: Intl.NumberFormat | null = null;
   try {
-    format = new Intl.NumberFormat('en', { ...digits, notation, useGrouping: false, numberingSystem: 'latn' } as Intl.NumberFormatOptions);
+    const [locale] = Intl.NumberFormat.supportedLocalesOf([resolved['locale'] as string], {
+      localeMatcher: 'lookup',
+    });
+    if (locale === undefined) return undefined;
+    const digits = Object.fromEntries(
+      DIGIT_OPTIONS.filter((key) => resolved[key] !== undefined).map((key) => [key, resolved[key]]),
+    );
+    const notation = notations.get(rules) ?? 'standard';
+    format = new Intl.NumberFormat(locale, {
+      ...digits,
+      notation,
+      useGrouping: false,
+      numberingSystem: 'latn',
+    } as Intl.NumberFormatOptions);
   } catch {
-    // Left null: see above.
+    return undefined;
   }
-  plan = { notation, format };
-  plans.set(rules, plan);
-  return plan;
+  formats.set(rules, format);
+  return format;
 }
 
 /** `decimal` (`1.5`) with its point moved `by` places right (`1500`, `0.0015`), leading integer zeros dropped. */
@@ -101,15 +114,14 @@ function shift(decimal: string, by: number): string {
  * the mantissa, which rounding moves by under a factor of 2. `undefined` when the formatter cannot run.
  */
 function operandOf({ rules, value }: Pending): [string, number] | undefined {
-  const { notation, format } = planOf(rules);
-  if (format === null) return undefined;
-  let parts: Intl.NumberFormatPart[];
-  try {
-    parts = format.formatToParts(value);
-  } catch {
-    return undefined;
-  }
-  const join = (type: string): string => parts.filter((part) => part.type === type).map((part) => part.value).join('');
+  const notation = notations.get(rules) ?? 'standard';
+  const parts = partsOf(rules, value);
+  if (parts === undefined) return undefined;
+  const join = (type: string): string =>
+    parts
+      .filter((part) => part.type === type)
+      .map((part) => part.value)
+      .join('');
   const fraction = join('fraction');
   const mantissa = fraction === '' ? join('integer') : `${join('integer')}.${fraction}`;
   if (notation === 'standard') return [mantissa, 0];
@@ -118,20 +130,40 @@ function operandOf({ rules, value }: Pending): [string, number] | undefined {
       ? Number(mantissa) === 0
         ? 0
         : Math.round(Math.log10(Math.abs(Number(value)) / Number(mantissa)))
-      : Number(join('exponentMinusSign') + join('exponentInteger'));
+      : // The sign's glyph is the locale's (fa writes U+2212 with bidi marks), so only its presence is read.
+        (join('exponentMinusSign') === '' ? 1 : -1) * Number(join('exponentInteger'));
   return [shift(mantissa, power), power];
 }
 
+/** `value` formatted to parts by the instance's formatter; `undefined` when it cannot be. */
+function partsOf(rules: Intl.PluralRules, value: unknown): Intl.NumberFormatPart[] | undefined {
+  try {
+    return formatOf(rules)?.formatToParts(value as number);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
- * Runs `select`, FormatJS's, with each value pending for the rule function, in call order. FormatJS calls no rule for
- * a non-finite number, so none is pending for it; a value other than a number or bigint leaves the whole call
- * FormatJS's strings.
+ * Whether FormatJS calls the rule for `value`: for a finite count only, which for a string (`'1.5'`) or other value
+ * its own conversion decides, so the formatter, which converts alike, is asked; `undefined` when it cannot be.
+ */
+function finite(rules: Intl.PluralRules, value: unknown): boolean | undefined {
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (typeof value === 'bigint') return true;
+  return partsOf(rules, value)?.every(({ type }) => type !== 'nan' && type !== 'infinity');
+}
+
+/**
+ * Runs `select`, FormatJS's, with each value FormatJS calls the rule for pending, in call order. A value whose
+ * finiteness cannot be told leaves the whole call FormatJS's strings.
  */
 function withOperands<T>(rules: Intl.PluralRules, values: readonly unknown[], select: () => T): T {
   const outer = pending;
-  pending = values.every((value) => typeof value === 'number' || typeof value === 'bigint')
-    ? (values as (number | bigint)[]).filter((value) => typeof value === 'bigint' || Number.isFinite(value)).map((value) => ({ rules, value }))
-    : [];
+  const called = values.map((value) => finite(rules, value));
+  pending = called.includes(undefined)
+    ? []
+    : values.filter((_, index) => called[index]).map((value) => ({ rules, value }));
   try {
     return select();
   } finally {
@@ -150,7 +182,7 @@ function withOperands<T>(rules: Intl.PluralRules, values: readonly unknown[], se
  * compact notation for a locale whose plural data carries compact exponents; ICU rounds the mantissa and keeps the
  * exponent. Exactly when the notation is standard and FormatJS's string has no point, it is ICU's already: FormatJS
  * rounded it by the same options, and only a fraction is mangled. It then goes to the rule unformatted.
- * Delete this, `planOf`, `operandOf`, `withOperands` and the subclass's `select` and `selectRange` once FormatJS hands
+ * Delete this, `formatOf`, `operandOf`, `withOperands` and the subclass's `select` and `selectRange` once FormatJS hands
  * the rule its formatted string and exponent. A call outside them (an instance built before the install) reads
  * FormatJS's string, as before.
  */
@@ -160,7 +192,10 @@ function repairRules(localeData: PluralRulesClass['localeData']): void {
     if (typeof fn !== 'function' || repaired.has(fn)) continue;
     const wrapped: RuleFn = (operand, isOrdinal, exponent = 0, ...rest) => {
       const count = pending.shift();
-      if (count === undefined || (!operand.includes('.') && planOf(count.rules).notation === 'standard')) {
+      if (
+        count === undefined ||
+        (!operand.includes('.') && notations.get(count.rules) === 'standard')
+      ) {
         return (fn as RuleFn)(operand, isOrdinal, exponent, ...rest);
       }
       const [repairedOperand, repairedExponent] = operandOf(count) ?? [operand, exponent];
@@ -192,8 +227,11 @@ export function minimizedFirst(locales: unknown): unknown {
 /** `options` with `localeMatcher: 'lookup'` when it sets none; anything else, `null` included, goes through as given. */
 export function withLookup(options: unknown): unknown {
   if (options === undefined) return { localeMatcher: 'lookup' };
-  if (options === null || (options as { localeMatcher?: unknown }).localeMatcher !== undefined) return options;
-  return Object.create(Object(options) as object, { localeMatcher: { value: 'lookup', enumerable: true } }) as unknown;
+  if (options === null || (options as { localeMatcher?: unknown }).localeMatcher !== undefined)
+    return options;
+  return Object.create(Object(options) as object, {
+    localeMatcher: { value: 'lookup', enumerable: true },
+  }) as unknown;
 }
 
 /** Replaces `intl.PluralRules`, a FormatJS class, with its lookup subclass, once; throws when the class is not FormatJS's. */
@@ -201,13 +239,21 @@ export function installPluralRulesLookup(intl: { PluralRules: PluralRulesClass }
   const Base = intl.PluralRules;
   if (installed.has(Base)) return;
   if (typeof Base.__addLocaleData !== 'function') {
-    throw new I18nError('Intl.PluralRules lacks a function __addLocaleData; install @formatjs/intl-pluralrules/polyfill-force.js first');
+    throw new I18nError(
+      'Intl.PluralRules lacks a function __addLocaleData; install @formatjs/intl-pluralrules/polyfill-force.js first',
+    );
   }
   const addLocaleData = Base.__addLocaleData as (...data: unknown[]) => void;
   const PluralRules = class PluralRules extends Base {
     constructor(locales?: Locales, options?: Intl.PluralRulesOptions) {
       const lookup = withLookup(options) as Intl.PluralRulesOptions | undefined;
-      super((lookup?.localeMatcher === 'lookup' ? minimizedFirst(locales) : locales) as Locales, lookup);
+      const given = lookup?.localeMatcher === 'lookup' ? minimizedFirst(locales) : locales;
+      super(given as Locales, lookup);
+      // FormatJS accepted the options, so they convert to an object and name a valid notation or none.
+      notations.set(
+        this,
+        String((Object(lookup) as { notation?: unknown }).notation ?? 'standard'),
+      );
     }
 
     select(value: number): Intl.LDMLPluralRule {
@@ -215,7 +261,9 @@ export function installPluralRulesLookup(intl: { PluralRules: PluralRulesClass }
     }
 
     selectRange(start: number, end: number): Intl.LDMLPluralRule {
-      return withOperands(this, [start, end], () => (Base.prototype as RangeRules).selectRange.call(this, start, end));
+      return withOperands(this, [start, end], () =>
+        (Base.prototype as RangeRules).selectRange.call(this, start, end),
+      );
     }
 
     /** FormatJS's registration, then the operand repair over every locale's rules, the new data's included. */

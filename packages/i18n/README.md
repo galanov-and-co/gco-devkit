@@ -431,10 +431,11 @@ does not minimize first: Node and Chrome resolve `pt-Latn-PT` to `pt`, where 0 s
 The same entry repairs a FormatJS 6.3.15 defect: a fraction reached a language's rule as `1.0.5` for 1.5, without
 its trailing zeros, and rounded in standard notation whatever the instance's, so `uz` selected `one` for 1.5, `hr`
 `one` for 1.10 at two fraction digits and `en` ordinal `one` for 1000.5 in compact notation (ICU reads 1K as 1000).
-Every locale's rule, imported before or after the entry, now gets the count as FormatJS's `NumberFormat` rounds it
-under the instance's digit options and notation, with the compact or scientific exponent beside it. With no number
-data loaded, the rule gets FormatJS's string as before. One upstream defect remains: FormatJS tests a CLDR integer range as an interval, so 17 languages still differ
-from ICU on some fractions (`ar`'s 11.5 selects `many`). The list is in
+Every locale's rule, imported before or after the entry, now gets the count as FormatJS's `NumberFormat` rounds it in
+that tag's language, under the instance's digit options and notation, with the compact or scientific exponent
+beside it. Until that language's number data is loaded, the rule gets FormatJS's string as before. One upstream
+defect remains: FormatJS tests a CLDR integer range as an interval, so 17 languages still differ from ICU on some
+fractions (`ar`'s 11.5 selects `many`). The list is in
 `test/format-data/react-native-plural-fractions.integration.test.ts`.
 
 Locale data is **not** imported by that entry, and cannot be: which locales exist is a property of the

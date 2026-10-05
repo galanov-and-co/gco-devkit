@@ -68,32 +68,54 @@ const RANGE_DEFECT: Record<string, string> = {
 };
 const exempt = new Set(Object.entries(RANGE_DEFECT).flatMap(([key, samples]) => samples.split(' ').map((sample) => `${key} ${sample}`)));
 
-it('selects on the ./react-native entry what Node’s ICU does, in every cell, but where the range defect holds', () => {
-  const tags = LANGUAGES.map((language) => language.code).filter((tag) => !hasOtherOnlyPlurals(tag));
-  const cells = Object.values(CELLS);
-  const printed = JSON.parse(
-    execFileSync(TSX, [path.join(here, 'react-native-plural-realm.ts'), JSON.stringify({ tags, samples: SAMPLES, cells })], {
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-    }),
-  ) as Record<string, Record<Intl.PluralRuleType, string[]>>[];
-  // ICU must hold each language's own rules, or agreeing with it proves nothing.
-  expect(tags.filter((tag) => new Intl.Locale(new Intl.PluralRules(tag).resolvedOptions().locale).language !== new Intl.Locale(tag).language)).toEqual([]);
-  expect(tags.length).toBe(151);
-  const differing = new Set<string>();
-  const unexpected = Object.keys(CELLS).flatMap((name, cell) =>
-    tags.flatMap((tag) =>
+type Selections = Record<string, Record<Intl.PluralRuleType, string[]>>;
+const TAGS = LANGUAGES.map((language) => language.code).filter((tag) => !hasOtherOnlyPlurals(tag));
+
+/** Each cell's selections on the entry and by FormatJS's own class, in a fresh realm. */
+function realm(cells: Intl.PluralRulesOptions[], numberData?: string[]): { entry: Selections; plain: Selections }[] {
+  const input = JSON.stringify({ tags: TAGS, samples: SAMPLES, cells, numberData });
+  return JSON.parse(
+    execFileSync(TSX, [path.join(here, 'react-native-plural-realm.ts'), input], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }),
+  ) as { entry: Selections; plain: Selections }[];
+}
+
+/** Every `[cell name, tag type sample, entry, plain, ICU]` where the entry differs from Node's ICU. */
+function differences(names: string[], cells: Intl.PluralRulesOptions[], printed: ReturnType<typeof realm>): string[][] {
+  return names.flatMap((name, cell) =>
+    TAGS.flatMap((tag) =>
       (['cardinal', 'ordinal'] as const).flatMap((type) => {
         const icu = new Intl.PluralRules(tag, { ...cells[cell], type });
         return SAMPLES.flatMap((n, index) => {
-          if (printed[cell]?.[tag]?.[type]?.[index] === icu.select(n)) return [];
-          const key = `${tag} ${type[0]} ${n}`;
-          differing.add(key);
-          return exempt.has(key) ? [] : [`${name}: ${key}`];
+          const [entry, plain] = [printed[cell]?.entry[tag]?.[type]?.[index], printed[cell]?.plain[tag]?.[type]?.[index]];
+          const rule = icu.select(n);
+          return entry === rule ? [] : [[name, `${tag} ${type[0]} ${n}`, String(entry), String(plain), rule]];
         });
       }),
     ),
   );
-  expect(unexpected).toEqual([]);
-  expect([...exempt].filter((key) => !differing.has(key))).toEqual([]);
+}
+
+it('selects on the ./react-native entry what Node’s ICU does, in every cell, but where the range defect holds', () => {
+  // ICU must hold each language's own rules, or agreeing with it proves nothing.
+  expect(TAGS.filter((tag) => new Intl.Locale(new Intl.PluralRules(tag).resolvedOptions().locale).language !== new Intl.Locale(tag).language)).toEqual([]);
+  expect(TAGS.length).toBe(151);
+  const cells = Object.values(CELLS);
+  const differing = differences(Object.keys(CELLS), cells, realm(cells));
+  expect(differing.filter(([, key]) => !exempt.has(key!)).map(([name, key]) => `${name}: ${key}`)).toEqual([]);
+  const keys = new Set(differing.map(([, key]) => key));
+  expect([...exempt].filter((key) => !keys.has(key))).toEqual([]);
+}, WALK_TIMEOUT_MS);
+
+/**
+ * An app loads only its own languages' number data, and FormatJS formats any other locale in the first one loaded: a
+ * count must never take that language's compact digits. With one language's number data alone, no selection is worse
+ * than FormatJS's own, and that language's own selections are ICU's but where the range defect holds; uz-Cyrl's number
+ * file serves its counts, whose rules are uz's.
+ */
+it.each(['bn', 'hi', 'ja', 'de', 'fr', 'uz-Cyrl'])('selects no worse than FormatJS alone with %s’s number data only', (only) => {
+  const names = ['default', 'compact', 'scientific'];
+  const cells = names.map((name) => CELLS[name]!);
+  const differing = differences(names, cells, realm(cells, [only]));
+  expect(differing.filter(([, , , plain, rule]) => plain === rule).map((row) => row.join(' '))).toEqual([]);
+  expect(differing.filter(([, key]) => key!.split(' ')[0] === only && !exempt.has(key!)).map((row) => row.join(' '))).toEqual([]);
 }, WALK_TIMEOUT_MS);

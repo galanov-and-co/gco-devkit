@@ -32,10 +32,9 @@ async function load(pkg: string, tag: string): Promise<void> {
 }
 
 for (const tag of [...HERMES_TEN, ...EXTRA_PLURALS]) await load('intl-pluralrules', tag);
-for (const tag of HERMES_TEN) {
-  await load('intl-numberformat', tag);
-  await load('intl-relativetimeformat', tag);
-}
+// Number data for the fraction cases' languages too: the repair formats a count in its own language.
+for (const tag of [...HERMES_TEN, ...new Set(FRACTION_CASES.map(([, tag]) => tag))]) await load('intl-numberformat', tag);
+for (const tag of HERMES_TEN) await load('intl-relativetimeformat', tag);
 const printed: Record<string, unknown> = {};
 for (const tag of HERMES_TEN) {
   try {

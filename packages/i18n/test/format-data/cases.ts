@@ -83,6 +83,8 @@ export const zoneRefusal = (code: string, zone: string): string =>
  */
 export const FRACTION_CASES: readonly (readonly [string, string, number, Intl.PluralRulesOptions, number | undefined, string])[] = [
   ['uz 1.5', 'uz', 1.5, {}, undefined, 'other'],
+  // A numeric string, which FormatJS converts as a decimal.
+  ['uz "1.5"', 'uz', '1.5' as unknown as number, {}, undefined, 'other'],
   ['da 0.5', 'da', 0.5, {}, undefined, 'one'],
   ['cy 2.5', 'cy', 2.5, {}, undefined, 'other'],
   ['da -0.5', 'da', -0.5, {}, undefined, 'one'],
