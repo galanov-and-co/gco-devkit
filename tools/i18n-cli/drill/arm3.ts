@@ -17,7 +17,7 @@ import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/bui
 
 import { messageOf } from '../src/lock/hash.js';
 import type { Spend } from '../src/translate/budget.js';
-import type { PoolItem } from '../src/translate/quality/plants.js';
+import type { PoolItem } from './plant-pool.js';
 import { effectUnits, reportedPlants, retriedOn, retryFlagged, sentenceKeys, Spender, wilsonLower, writeJson } from './arms.js';
 import { metricx, VARIANTS } from './metricx.js';
 import type { Variant } from './metricx.js';
@@ -93,7 +93,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (mode === 'score') {
     const variant = need('variant') as Variant;
     if (!(variant in VARIANTS)) throw new Error(`unknown variant ${variant}`);
-    const { loadPool } = await import('../src/translate/quality/plants.js');
+    const { loadPool } = await import('./plant-pool.js');
     const { PLANTS } = await import('./sizes.js');
     const pool = loadPool(PLANTS);
     const report = readFileSync(need('report'), 'utf8');

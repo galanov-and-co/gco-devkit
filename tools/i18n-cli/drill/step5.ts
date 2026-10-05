@@ -95,7 +95,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const json = (f: string): unknown => JSON.parse(readFileSync(f, 'utf8'));
   if (positionals[0] === 'bars') {
     const { barInput, readProduct } = await import('./evidence.js');
-    const { loadPool } = await import('../src/translate/quality/plants.js');
+    const { loadPool } = await import('./plant-pool.js');
     const { PLANTS } = await import('./sizes.js');
     if (values.out === undefined || values.template === undefined) throw new Error('--out and --template are required');
     const { armsSample, l23Candidates } = await import('./arms-sample.js');

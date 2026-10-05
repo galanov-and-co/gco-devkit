@@ -9,9 +9,9 @@ import { compileSource } from '@galanov-and-co/i18n/build';
 import type { ArgumentKind } from '@galanov-and-co/i18n/build';
 import { describe, expect, it } from 'vitest';
 
-import { wordsOf } from '../../src/translate/quality/error-report.js';
-import { KINDS, loadPool } from '../../src/translate/quality/plants.js';
-import type { PoolItem } from '../../src/translate/quality/plants.js';
+import { wordsOf } from '../../drill/spans.js';
+import { KINDS, loadPool } from '../../drill/plant-pool.js';
+import type { PoolItem } from '../../drill/plant-pool.js';
 import { categoryOf, PLANTS, plantSizes, readSample, SENTENCE_WORDS, summary, unitSizes } from '../../drill/sizes.js';
 
 const en = readSample();

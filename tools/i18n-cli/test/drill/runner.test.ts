@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyLock, parseLock, writeLock } from '../../src/lock/format.js';
 import { SpendStop } from '../../src/translate/budget.js';
 import type { Cell, ModelClient, Reply } from '../../src/translate/client.js';
-import { loadPool } from '../../src/translate/quality/plants.js';
+import { loadPool } from '../../drill/plant-pool.js';
 import { armItems, BACK_TRANSLATION_NOTE, backTranslationPrompt, parseBackTranslation, reportedPlants, retriedOn, runArms, runEffect, runLanguages, seeded, sentenceKeys, Spender, wilsonLower } from '../../drill/arms.js';
 import type { ArmsRecord } from '../../drill/arms.js';
 import { arm3Items, cutoffOf, flags } from '../../drill/arm3.js';

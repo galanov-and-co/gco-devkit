@@ -30,7 +30,7 @@ import { reserve, settleCall } from '../src/translate/budget.js';
 import type { CallRecord, Spend } from '../src/translate/budget.js';
 import type { Cell, Item, ModelClient, Reply, ReviewItem } from '../src/translate/client.js';
 import type { Unit } from '../src/translate/plan.js';
-import type { PoolItem } from '../src/translate/quality/plants.js';
+import type { PoolItem } from './plant-pool.js';
 import { jsonOf, parseReview, parseTranslate, REVIEW_ANSWER, REVIEW_INSTRUCTIONS, reviewPrompt } from '../src/translate/review.js';
 import { unitSizes } from './sizes.js';
 
@@ -493,7 +493,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const { models } = await import('@galanov-and-co/llm');
   const { route, DEFAULT_ROW, RETRY_ROW } = await import('../src/translate/route.js');
   const { readLock } = await import('../src/lock/format.js');
-  const { loadPool } = await import('../src/translate/quality/plants.js');
+  const { loadPool } = await import('./plant-pool.js');
   const { PLANTS } = await import('./sizes.js');
   const client = await llmClient();
   const loggedIn = await client.loggedIn();

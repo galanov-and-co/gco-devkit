@@ -10,7 +10,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { emptyLock, writeLock } from '../../src/lock/format.js';
-import { loadPool } from '../../src/translate/quality/plants.js';
+import { loadPool } from '../../drill/plant-pool.js';
 import { barInput, readProduct } from '../../drill/evidence.js';
 import { PLANTS } from '../../drill/sizes.js';
 import { barRun, effectAfterBars, mSteps } from '../../drill/step5.js';

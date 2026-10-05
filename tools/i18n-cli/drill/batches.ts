@@ -9,7 +9,7 @@ import { emptyLock } from '../src/lock/format.js';
 import { batches, estimate } from '../src/translate/batch.js';
 import type { Batch } from '../src/translate/batch.js';
 import type { Unit } from '../src/translate/plan.js';
-import { insertPlants, loadPool, plantRun } from '../src/translate/quality/plants.js';
+import { insertPlants, loadPool, plantRun } from './plant-pool.js';
 import { PLANTS, readSample } from './sizes.js';
 
 const RATIOS = { A: 0.62, B: 1.86 } as const;

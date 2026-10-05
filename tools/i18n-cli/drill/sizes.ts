@@ -9,9 +9,9 @@ import { readFileSync } from 'node:fs';
 
 import type { SourceCatalog } from '@galanov-and-co/i18n/build';
 
-import { wordsOf } from '../src/translate/quality/error-report.js';
-import { loadPool } from '../src/translate/quality/plants.js';
-import type { PoolItem } from '../src/translate/quality/plants.js';
+import { wordsOf } from './spans.js';
+import { loadPool } from './plant-pool.js';
+import type { PoolItem } from './plant-pool.js';
 
 export const SAMPLE = new URL('./sample/i18n/en.json', import.meta.url);
 export const PLANTS = new URL('./plants.json', import.meta.url);
