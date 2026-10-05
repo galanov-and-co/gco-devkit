@@ -1,6 +1,6 @@
 /** The bars' fixtures (phase-12-drill.md Q2 "Q2 quality checks"), shared by the bar evaluator's and step 5's tests. */
 import type { ArmItemResult, BarInput, Costs, EffectResult, LanguageData, PlantResult, UnitScore, Verdict } from '../../drill/bars.js';
-
+import { plantsOf } from '../../drill/evidence.js';
 
 /** Ten units of ten words; odd-numbered units carry `odd` points, even-numbered `even`. Score: 5 × (odd + even). */
 export const units = (odd: number, even: number): UnitScore[] => Array.from({ length: 10 }, (_, k) => ({ index: k + 1, words: 10, points: k % 2 === 0 ? odd : even }));
@@ -12,6 +12,23 @@ export const plantSet = (first: number, second: number, o: { unjudged?: number; 
     const caught = position <= 10 ? position <= first : position - 10 <= second;
     return { position, id: `p${position}`, judged: position <= 20 - (o.unjudged ?? 0), caught, caughtByCorrection: caught && (o.byCorrection ?? true) };
   });
+
+/**
+ * `plantSet(first, second)` read from a quality report through the evidence builder, the last `cannot` plants translated
+ * in a second batch whose review answered none of its items (a `cannot` batch): those are not judged.
+ */
+export function reportedPlantSet(first: number, second: number, cannot: number): PlantResult[] {
+  const set = plantSet(first, second);
+  const plant = (p: PlantResult) => ({ type: 'plant', language: 'x', key: `p.${p.position}`, id: p.id, translation: 't', characters: 1, caught: p.caught, caughtByCorrection: p.caughtByCorrection });
+  const batch = (plants: PlantResult[], spans: unknown) => [
+    { type: 'call', kind: 'translate', language: 'x' },
+    { type: 'call', kind: 'review', language: 'x' },
+    ...plants.map(plant),
+    { type: 'item', language: 'x', key: `k.${plants[0]?.position}`, words: 1, spans },
+  ];
+  const report = [...batch(set.slice(0, 20 - cannot), []), ...batch(set.slice(20 - cannot), null)];
+  return plantsOf(report, 'x', set);
+}
 
 export const tagOf = (i: number): string => `l${String(i).padStart(2, '0')}`;
 /** 4 Tier 1 languages, then 25 Tier 2 and 25 Tier 3: L1 is 54 languages, L23 50. */

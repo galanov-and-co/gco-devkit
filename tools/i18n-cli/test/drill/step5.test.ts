@@ -82,7 +82,10 @@ describe('M at each size of the arms\' sample', () => {
 });
 
 describe('the evidence builder', () => {
-  /** One product holding gn (Tier 3): two units, two plants, one read twice, and one dropped by the translator. */
+  /**
+   * One product holding gn (Tier 3): two units, read twice; two judged plants; one dropped by the translator; and one
+   * translated in a batch whose review answered none of its items (a `cannot` batch), so not judged either.
+   */
   function product(): string {
     const root = scratch();
     mkdirSync(path.join(root, 'i18n'));
@@ -91,7 +94,7 @@ describe('the evidence builder', () => {
     const lock = emptyLock();
     lock.languages['gn'] = { keys: 2, failing: 1, disputed: { row: 'r', provider: 'p', model: 'm', count: 1 } };
     writeLock(path.join(root, 'i18n/translate.lock'), lock);
-    const [p1, p2, p3] = pool as [(typeof pool)[number], (typeof pool)[number], (typeof pool)[number]];
+    const [p1, p2, p3, p4] = pool as [(typeof pool)[number], (typeof pool)[number], (typeof pool)[number], (typeof pool)[number]];
     const rows = [
       { type: 'go-ahead', id: 'g' },
       { type: 'call', kind: 'translate', language: 'gn', outputTokens: 100, englishBytes: 50, responseCharacters: 200, plants: 2 },
@@ -102,6 +105,10 @@ describe('the evidence builder', () => {
       { type: 'plant', language: 'gn', key: 'p.1', id: p2.id, translation: 'xx', characters: 2, caught: true, caughtByCorrection: false },
       { type: 'plant', language: 'gn', key: 'p.2', id: p1.id, translation: 'yyyy', characters: 4, caught: false, caughtByCorrection: false },
       { type: 'plant', language: 'gn', key: 'p.3', id: p3.id, translation: null, characters: 0, caught: false, caughtByCorrection: false },
+      { type: 'call', kind: 'translate', language: 'gn', outputTokens: 0, englishBytes: 0, responseCharacters: 0, plants: 1 },
+      { type: 'call', kind: 'review', language: 'gn', outputTokens: 0, englishBytes: 0, responseCharacters: 0, spanCharacters: 0 },
+      { type: 'plant', language: 'gn', key: 'p.4', id: p4.id, translation: 'zzz', characters: 3, caught: false, caughtByCorrection: false },
+      { type: 'item', language: 'gn', key: 'b.three', words: 1, spans: null },
     ];
     writeFileSync(path.join(root, 'quality-report.jsonl'), `${rows.map((r) => JSON.stringify(r)).join('\n')}\n`);
     return root;
@@ -119,10 +126,11 @@ describe('the evidence builder', () => {
       [1, true, false],
       [2, true, true],
       [3, false, false],
+      [4, false, false],
     ]);
     expect([gn?.disputeRate, gn?.lidRate, gn?.passesSignals]).toEqual([0.5, null, true]);
     expect(input.costs.errorReports).toEqual({ spanTokens: 20, firstReviewTokens: 80 });
-    // Plants: (2 + 4) / 2 characters × 0.5 tokens per character × 3 plants, against 11 template bytes × 2 tokens per byte.
+    // Plants: (2 + 4 + 3) / 3 characters × 0.5 tokens per character × 3 plants, against 11 template bytes × 2 tokens per byte.
     expect(input.costs.plants).toEqual({ plantTokens: 4.5, translateTokens: 22 });
     expect(input.costs.arm2.translateReviewPerByte).toBeCloseTo(180 / 50);
   });

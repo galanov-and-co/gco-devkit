@@ -13,7 +13,7 @@
  * - Quartiles interpolate linearly between closest ranks (Hyndman and Fan's type 7, numpy's default).
  * - McNemar's exact test is two-sided: twice the binomial(b + c, 1/2) tail at min(b, c), capped at 1.
  * - Arm 3's binomial test is one-sided: P(X ≥ catches) for X ~ binomial(|M|, decoy rate).
- * - A plant is judged when the quality report carries its translation (`translation` not null).
+ * - A plant is judged when its first review answered for it: `drill/evidence.ts` `plantsOf` decides it.
  */
 
 /** One sample unit's first review, as the quality report records it. */
@@ -226,9 +226,11 @@ export function cutoffC(scores: readonly number[]): number {
 
 export function errorReportBar(input: BarInput): Verdict {
   const langs = l1(input);
-  const odd = langs.map((l) => scoreOf(l.units.filter((u) => u.index % 2 === 1)) ?? 0);
-  const even = langs.map((l) => scoreOf(l.units.filter((u) => u.index % 2 === 0)) ?? 0);
-  const halves = spearman(odd, even);
+  // A language with an empty half has no split-half score: it is left out of (a), not scored 0 there.
+  const split = langs
+    .map((l) => [scoreOf(l.units.filter((u) => u.index % 2 === 1)), scoreOf(l.units.filter((u) => u.index % 2 === 0))] as const)
+    .filter((pair): pair is readonly [number, number] => pair[0] !== undefined && pair[1] !== undefined);
+  const halves = spearman(split.map((h) => h[0]), split.map((h) => h[1]));
   const reliability = halves === undefined ? undefined : spearmanBrown(halves);
   const scores = langs.map((l) => scoreOf(l.units) as number);
   const withDisputes = spearman(scores, langs.map((l) => l.disputeRate));
@@ -238,7 +240,7 @@ export function errorReportBar(input: BarInput): Verdict {
   const separated = langs.filter((l) => l.passesSignals && (scoreOf(l.units) as number) >= c + 5).map((l) => l.tag);
   const share = input.costs.errorReports.firstReviewTokens === 0 ? 0 : input.costs.errorReports.spanTokens / input.costs.errorReports.firstReviewTokens;
   return verdict('error-reports', [
-    { limb: '(a) reliable', holds: reliability !== undefined && reliability >= 0.6, figures: { languages: langs.length, halves: halves ?? null, corrected: reliability ?? null } },
+    { limb: '(a) reliable', holds: reliability !== undefined && reliability >= 0.6, figures: { languages: split.length, halves: halves ?? null, corrected: reliability ?? null } },
     {
       limb: '(b) not redundant',
       holds: (withDisputes === undefined || Math.abs(withDisputes) < 0.8) && (withLid === undefined || Math.abs(withLid) < 0.8),

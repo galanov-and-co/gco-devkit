@@ -19,8 +19,8 @@ import {
   spearmanBrown,
   wilson,
 } from '../../drill/bars.js';
-import type { BarInput, PlantResult, UnitScore, Verdict } from '../../drill/bars.js';
-import { ARM_BASE, arms, COSTS, errorBase, input, L23, l23Tag, language, limb, LOW, ORDER, OUTLIERS, plantBase, plantSet, quiet, tagOf, units, whole } from './bar-fixtures.js';
+import type { BarInput, LanguageData, PlantResult, UnitScore, Verdict } from '../../drill/bars.js';
+import { ARM_BASE, arms, COSTS, errorBase, input, L23, l23Tag, language, limb, LOW, N, ORDER, OUTLIERS, plantBase, plantSet, quiet, reportedPlantSet, tagOf, units, whole } from './bar-fixtures.js';
 import type { ArmSpec, Flags } from './bar-fixtures.js';
 
 // --- statistics
@@ -97,6 +97,21 @@ describe('error reports', () => {
     expect(errorReportBar(input(langs)).failed).toEqual(['(b) not redundant']);
   });
 
+  it('(a) leaves out a language with an empty half rather than scoring that half 0', () => {
+    const langs = errorBase().map((l, i) => (i === 7 ? { ...l, units: units(9, 9).slice(0, 1) } : l));
+    const v = errorReportBar(input(langs));
+    expect(limb(v, '(a)').figures).toMatchObject({ languages: N - 1, halves: 1 });
+    expect(v.failed).toEqual([]);
+  });
+
+  it('(b) fails alone when the score ranks in reverse of the dispute rate (rho about -0.9)', () => {
+    const score = (l: LanguageData): number => 5 * ((l.units[0] as UnitScore).points + (l.units[1] as UnitScore).points);
+    const langs = errorBase().map((l, i) => ({ ...l, disputeRate: (400 - score(l) + 4 * ((i * 7) % 11)) / 1000 }));
+    const v = errorReportBar(input(langs));
+    expect(limb(v, '(b)').figures['withDisputeRate']).toBeCloseTo(-0.916, 3);
+    expect(v.failed).toEqual(['(b) not redundant']);
+  });
+
   it('(b) fails alone when the score equals the language-ID failure rate over L23', () => {
     const langs = errorBase().map((l) => ({ ...l, lidRate: l.tier >= 2 ? 5 * ((l.units[0] as UnitScore).points + (l.units[1] as UnitScore).points) : null }));
     expect(errorReportBar(input(langs)).failed).toEqual(['(b) not redundant']);
@@ -145,7 +160,7 @@ describe('plants', () => {
   });
 
   it('(a) fails alone with 8% of L23 at 17 judged, a cannot batch among them', () => {
-    const v = plantsBar(input(plantBase((j) => (LOW.has(j) ? plantSet(0, 0) : plantSet(6 + (j % 5), 6 + (j % 5), { unjudged: j < 5 && j !== 1 ? 3 : 0 })))), true);
+    const v = plantsBar(input(plantBase((j) => (LOW.has(j) ? plantSet(0, 0) : j === 0 || j === 2 ? plantSet(6 + (j % 5), 6 + (j % 5), { unjudged: 3 }) : j === 3 || j === 4 ? reportedPlantSet(6 + (j % 5), 6 + (j % 5), 3) : plantSet(6 + (j % 5), 6 + (j % 5))))), true);
     expect(limb(v, '(a)').figures['withAtLeast18Judged']).toBe(46);
     expect(v.failed).toEqual(['(a) measurable']);
   });

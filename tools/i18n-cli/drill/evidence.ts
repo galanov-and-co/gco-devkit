@@ -5,8 +5,10 @@
  *
  * Choices the records leave open, fixed here:
  * - A resumed run appends to its quality report, so a language's item or plant record read twice keeps the last.
- * - A plant is judged when the report carries its translation: the report does not say whether the review answered
- *   for it (a plant the translator dropped is reported with no translation).
+ * - A plant is judged when its first review answered for it (plants limb (a)): not when the translator dropped it (no
+ *   translation), nor when that review answered none of its batch's real items with a span list, the test a unit's
+ *   record passes or fails (a `cannot` batch or a failed reply). The report keeps no per-plant answer, so the review
+ *   call the plant's record follows stands for it.
  * - A unit's index is its position in the sample's catalog order (`en.json`), so odd and even halves are fixed by
  *   the sample, not by which units a language's review answered.
  * - The language-ID rate is the passage-level one (orchestrator ruling under PD-125 item 1) when `lidRates` gives it,
@@ -96,6 +98,34 @@ export interface EvidenceInput {
   readonly effect?: BarInput['effect'];
 }
 
+/**
+ * `tag`'s plants in pool order, the last record of each. A plant's record follows its first review's call record
+ * (`run.ts` writes them after that call); a plant is judged when it has a translation and that review answered at
+ * least one real item of its batch with a span list. A translate call ends the review before it, so a plant the
+ * translator dropped, written before its batch's review, follows none.
+ */
+export function plantsOf(report: readonly Row[], tag: string, pool: readonly Pick<PoolItem, 'id'>[]): PlantResult[] {
+  const position = new Map(pool.map((p, i) => [p.id, i + 1]));
+  const reviewOf = new Map<Row, { answered: boolean }>();
+  let review: { answered: boolean } | undefined;
+  for (const r of report) {
+    if (r['language'] !== tag) continue;
+    if (r['type'] === 'call') review = r['kind'] === 'review' ? { answered: false } : undefined;
+    else if (r['type'] === 'item' && review !== undefined && Array.isArray(r['spans'])) review.answered = true;
+    else if (r['type'] === 'plant' && review !== undefined) reviewOf.set(r, review);
+  }
+  return [...lastBy(report, 'plant').values()]
+    .filter((r) => r['language'] === tag)
+    .map((r) => ({
+      position: position.get(String(r['id'])) ?? 0,
+      id: String(r['id']),
+      judged: typeof r['translation'] === 'string' && reviewOf.get(r)?.answered === true,
+      caught: r['caught'] === true,
+      caughtByCorrection: r['caughtByCorrection'] === true,
+    }))
+    .sort((a, b) => a.position - b.position);
+}
+
 /** A language's units, plants and signals. */
 function languageData(tag: string, tier: number, product: Product, input: EvidenceInput): LanguageData {
   const { pool, lidRates, passes } = input;
@@ -104,17 +134,7 @@ function languageData(tag: string, tier: number, product: Product, input: Eviden
     .filter((r) => r['language'] === tag && order.has(String(r['key'])) && Array.isArray(r['spans']))
     .map((r) => ({ index: order.get(String(r['key'])) as number, words: num(r['words']), points: points(r['spans'] as ErrorSpan[]) }))
     .sort((a, b) => a.index - b.index);
-  const position = new Map(pool.map((p, i) => [p.id, i + 1]));
-  const plants: PlantResult[] = [...lastBy(product.report, 'plant').values()]
-    .filter((r) => r['language'] === tag)
-    .map((r) => ({
-      position: position.get(String(r['id'])) ?? 0,
-      id: String(r['id']),
-      judged: typeof r['translation'] === 'string',
-      caught: r['caught'] === true,
-      caughtByCorrection: r['caughtByCorrection'] === true,
-    }))
-    .sort((a, b) => a.position - b.position);
+  const plants = plantsOf(product.report, tag, pool);
   const record = product.lock.languages[tag] ?? { keys: 0, failing: 0 };
   const keys = record.keys;
   const lid = lidRates?.[tag] ?? (record.lid === undefined || keys === 0 ? null : record.lid.failed / keys);
