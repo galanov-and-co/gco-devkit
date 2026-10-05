@@ -36,13 +36,18 @@ describe('the root template catalogs', () => {
     expect(await staleTemplateI18n(dir)).toEqual([...GENERATED]);
   }, 60_000);
 
-  it('writes every English key in both pseudo-locales, each marked, and a lock whose other hashes are the committed ones', async () => {
+  it('writes every English key in both pseudo-locales, each marked or, for a `translate: false` key, the English itself, and a lock whose other hashes are the committed ones', async () => {
     const files = await generateTemplateI18n(TEMPLATE);
-    const en = JSON.parse(readFileSync(path.join(TEMPLATE, 'en.json'), 'utf8')) as Record<string, unknown>;
+    const en = JSON.parse(readFileSync(path.join(TEMPLATE, 'en.json'), 'utf8')) as Record<string, { message: string; translate?: boolean }>;
+    const copied = Object.keys(en).filter((key) => en[key]?.translate === false);
+    expect(copied).toEqual(['seo.home.description', 'app.home.apiCaption']);
     for (const tag of ['en-XA', 'ar-XB']) {
       const catalog = JSON.parse(files[`${tag}.json`]!) as Record<string, string>;
       expect(Object.keys(catalog).sort()).toEqual(Object.keys(en).sort());
-      for (const value of Object.values(catalog)) expect(value.startsWith(PSEUDO_SENTINEL)).toBe(true);
+      for (const [key, value] of Object.entries(catalog)) {
+        if (copied.includes(key)) expect(value, key).toBe(en[key]?.message);
+        else expect(value.startsWith(PSEUDO_SENTINEL), key).toBe(true);
+      }
     }
     const lock = parseLock(files['translate.lock']!, 'generated');
     const committed = parseLock(readFileSync(path.join(TEMPLATE, 'translate.lock'), 'utf8'), 'committed');

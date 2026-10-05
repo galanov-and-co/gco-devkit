@@ -889,6 +889,12 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
         /placeholder/i.test(result.output),
         `gco-doctor failure should name the un-replaced placeholders`,
       ).toBe(true);
+      // The meta description's placeholder is a message in the product's English source catalog, and the other
+      // placeholders would satisfy the assertion above without it.
+      expect(result.output, 'gco-doctor should name the placeholder meta description').toContain(
+        'Meta description is placeholder',
+      );
+      expect(result.output, 'gco-doctor should name the source catalog').toContain('i18n/en.json');
     },
     6 * 60_000,
   );
@@ -904,6 +910,17 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
           // product's next translate run: the fake one, as in globalSetup.
           const fill = await pseudoFill(copy, path.dirname(copy));
           console.log(`[t3-root-checks] gco-doctor-pos re-filled: ${JSON.stringify(fill)}`);
+          // The description was translated, not copied: the flag went with the token, so the fake client was
+          // called, and the pseudo-locale holds its own form of the new copy.
+          const english = JSON.parse(await readFile(path.join(copy, 'i18n/en.json'), 'utf-8')) as Record<
+            string,
+            { message: string; translate?: boolean }
+          >;
+          const pseudo = JSON.parse(await readFile(path.join(copy, 'i18n/en-XA.json'), 'utf-8')) as Record<string, string>;
+          expect(english['seo.home.description']?.translate, 'the flag is removed with the token').toBeUndefined();
+          expect(fill.calls, 'the fake translate run called no model').toBeGreaterThan(0);
+          expect(pseudo['seo.home.description']).not.toBe(english['seo.home.description']?.message);
+          expect(pseudo['seo.home.description']).toMatch(/^\u2063\u2063\[/);
           // gco-doctor grades `minimumReleaseAge` against its floor, and the fixture's
           // value is the harness's own (`relaxMaturityGate`, 0 by default). Write the
           // harness constant back, as the deps:maturity-gate rows above do. It equals the
@@ -1072,6 +1089,35 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
  *     detected by content hash; replaced with distinct (non-template) bytes so
  *     they no longer match the template.
  */
+/** A source catalog entry, as far as the placeholder edit reads it. */
+interface SourceEntry {
+  message: string;
+  translate?: boolean;
+}
+
+/**
+ * Write the copy a product writes over a `__PLACEHOLDER_*__` message in `i18n/en.json`, as the key's own
+ * `context` tells the developer to: the token replaced and, in the same edit, `"translate": false` removed, so
+ * that translate translates the new copy. With the flag left in, translate would copy the English into every
+ * language and `check` would accept it, so this row would pass on a path the template tells nobody to take.
+ * A key with no token keeps its flag.
+ */
+async function writeSourceCatalogCopy(file: string): Promise<void> {
+  const catalog = JSON.parse(await readFile(file, 'utf-8')) as Record<string, SourceEntry>;
+  let written = 0;
+  for (const entry of Object.values(catalog)) {
+    if (!/__PLACEHOLDER_[A-Z_]+__/.test(entry.message)) continue;
+    entry.message = entry.message.replace(
+      /__PLACEHOLDER_[A-Z_]+__/g,
+      'A real production value for acceptance testing purposes here.',
+    );
+    delete entry.translate;
+    written += 1;
+  }
+  if (written === 0) throw new Error(`${file} holds no __PLACEHOLDER_*__ message: the edit this models is gone`);
+  await writeFile(file, `${JSON.stringify(catalog, null, 2)}\n`, 'utf-8');
+}
+
 async function replacePlaceholders(projectDir: string): Promise<void> {
   const { readdir } = await import('node:fs/promises');
   const catalogDir = path.join(projectDir, 'i18n');
@@ -1093,6 +1139,10 @@ async function replacePlaceholders(projectDir: string): Promise<void> {
       // English placeholder's translation: `check` reports an edit there as made by hand. The English source is
       // the one a product edits; the caller re-runs translate.
       if (dir === catalogDir && entry.name.endsWith('.json') && entry.name !== 'en.json') continue;
+      if (dir === catalogDir && entry.name === 'en.json') {
+        await writeSourceCatalogCopy(abs);
+        continue;
+      }
       // (2) Frontend logo/favicon AND mobile app-icon/splash image files —
       // overwrite with distinct bytes so gco-doctor's template-content (hash)
       // match no longer fires. A 1×1 PNG / trivial SVG / `.ico` stub is enough —

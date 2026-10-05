@@ -1,5 +1,5 @@
 {
-  "seo.home.description": "⁣⁣‏‮__PLACEHOLDER_SITE_DESCRIPTION__‬‏",
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
   "seo.languages.title": "⁣⁣‏‮Languages · ‬{site}‏",
   "seo.languages.description": "⁣⁣‏‮Read ‬{site}‮ in your own language. Every language the site is available in, each named in itself.‬‏",
   "seo.ogImageAlt": "⁣⁣‏{title}‮: preview image‬‏",
@@ -14,7 +14,7 @@
   "app.home.title": "⁣⁣‏‮Welcome‬‏",
   "app.home.body": "⁣⁣‏‮Edit ‬{path}‮ to get started.‬‏",
   "app.home.cta": "⁣⁣‏‮Get started‬‏",
-  "app.home.apiCaption": "⁣⁣‏‮API: ‬{apiBaseUrl}‏",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
   "app.home.language": "⁣⁣‏‮Change language‬‏",
   "app.language.title": "⁣⁣‏‮Language‬‏",
   "app.language.restartTitle": "⁣⁣‏‮Restart to change the layout‬‏",

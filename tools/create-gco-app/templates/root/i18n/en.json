@@ -1,7 +1,8 @@
 {
   "seo.home.description": {
     "message": "__PLACEHOLDER_SITE_DESCRIPTION__",
-    "context": "The home page's meta description: search results and link previews show it under the page title. Replace the placeholder with one or two sentences on what the site offers.",
+    "translate": false,
+    "context": "The home page's meta description: search results and link previews show it under the page title. Replace the placeholder with one or two sentences on what the site offers, and in the same edit remove \"translate\": false from this key, so that gco-i18n translate translates the description; while the flag stays, the English is copied into every language and gco-i18n check accepts it.",
     "maxLength": 160
   },
   "seo.languages.title": {
@@ -79,6 +80,7 @@
   },
   "app.home.apiCaption": {
     "message": "API: {apiBaseUrl}",
+    "translate": false,
     "context": "A caption on the mobile app's home screen naming the server address the app talks to.",
     "placeholders": {
       "apiBaseUrl": "a URL"

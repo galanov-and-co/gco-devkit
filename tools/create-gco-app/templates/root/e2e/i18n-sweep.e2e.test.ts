@@ -5,6 +5,9 @@ import type { Page } from '@playwright/test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
+import { uncovered } from './helpers/i18n-sweep-coverage.js';
+import type { Locus } from './helpers/i18n-sweep-coverage.js';
+
 /**
  * The pseudo-locale sweeps and the browser's `Intl` capability probe, over every frontend the
  * project declares in `.gco.spec.json`, against the running stack.
@@ -22,6 +25,8 @@ import path from 'node:path';
  * JSON-LD. A `<meta>` in neither list below is reported, so a new metadata surface cannot go
  * unread. Hidden elements are not read, nor is text inside an element whose own `lang` differs from
  * the page's (a language name in its own language), nor the site name.
+ * A `<meta>` or JSON-LD value that is exactly an unreplaced `__PLACEHOLDER_*__` token is not reported:
+ * `gco-doctor` reports it (`helpers/i18n-sweep-coverage.ts`).
  *
  * `ar-XB`: the same routes in `ar-XB`. `<html>` carries `lang="ar-XB"` and `dir="rtl"`; every
  * rendered element resolves to `direction: rtl` unless it, or an ancestor below `<html>`, sets
@@ -170,12 +175,6 @@ const NON_COPY_META = [
 /** JSON-LD keys whose string value is not copy, besides `@` keywords and absolute URLs. */
 const NON_COPY_JSON_LD_KEYS = ['inLanguage'];
 
-interface Locus {
-  readonly kind: 'text' | 'attribute' | 'title' | 'meta' | 'json-ld';
-  readonly where: string;
-  readonly value: string;
-}
-
 interface Surfaces {
   readonly loci: Locus[];
   /** Every `<meta content>` in neither list, by its key. */
@@ -247,31 +246,6 @@ function readSurfaces(lists: {
     }
   }
   return { loci, unclassified };
-}
-
-/**
- * The innermost pseudo-localized message, so that a message nested in another, through an argument, is removed
- * first: `en-XA`'s sentinel and bracket pair, or `ar-XB`'s sentinel and right-to-left marks, around everything the
- * message rendered, its arguments included.
- */
-const INNERMOST_RUN =
-  /\u2063\u2063(?:\[(?:(?!\u2063\u2063)[^\]])*\]|\u200f(?:(?!\u2063\u2063)[^\u200f])*\u200f)/gu;
-
-/** The loci with a letter left once every pseudo-localized run and the site name are removed. */
-function uncovered(loci: readonly Locus[], siteName: string): string[] {
-  const name = new RegExp(
-    `(?<!\\p{L})${siteName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\p{L})`,
-    'gu',
-  );
-  return loci.flatMap((locus) => {
-    let rest = locus.value;
-    for (let before = ''; before !== rest;) {
-      before = rest;
-      rest = rest.replace(INNERMOST_RUN, ' ');
-    }
-    rest = rest.replace(name, ' ');
-    return /\p{L}/u.test(rest) ? [`${locus.where}: ${JSON.stringify(locus.value)}`] : [];
-  });
 }
 
 const SURFACE_LISTS = {
