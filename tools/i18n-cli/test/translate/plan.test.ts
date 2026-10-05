@@ -50,6 +50,28 @@ describe('plan', () => {
     expect(needed({ retryDisputed: true, only: ['fr'] })).toEqual({ fr: ['home.greeting'] });
   });
 
+  it('--retry-disputed plans exactly the disputed: a corrected or passed entry stays, and so does a language whose verdict is "cannot"', () => {
+    const root = translatedFixture('web-only');
+    const file = path.join(root, LOCK_FILE);
+    const lock = readLock(file);
+    const mark = (tag: string, key: string, result: string): void => {
+      const entry = lock.entries[tag]?.[key] as { review: { result: string; reason?: string } };
+      entry.review = { ...entry.review, result, ...(result === 'pass' ? {} : { reason: 'a calque' }) };
+    };
+    for (const tag of ['fr', 'ru']) {
+      mark(tag, 'home.greeting', 'disputed');
+      mark(tag, 'home.title', 'corrected');
+      mark(tag, 'seo.home.title', 'pass');
+    }
+    const cell = { model: 'fake-1', provider: 'fake', row: 'max-intelligence' };
+    lock.languages['ru'] = { keys: 5, failing: 1, disputed: { ...cell, count: 1 }, verdict: { ...cell, value: 'cannot', reason: 'no reliable grammar' } };
+    lock.languages['fr'] = { keys: 5, failing: 1, disputed: { ...cell, count: 1 }, verdict: { ...cell, value: 'usable' } };
+    writeLock(file, lock);
+    const needed = Object.fromEntries(planOf(root, { retryDisputed: true }).map((p) => [p.tag, p.needed.map((u) => u.key)]));
+    // A one-key batch's verdict would replace the "cannot" and check would pass, so nothing translates it again.
+    expect(needed).toEqual({ fr: ['home.greeting'], ru: [], 'en-XA': [], 'ar-XB': [] });
+  });
+
   it('a translated product needs nothing', () => {
     const plans = planOf(translatedFixture('web-only'));
     expect(plans.every((p) => p.needed.length + p.copies.length + p.manual.length + p.orphans.length === 0)).toBe(true);

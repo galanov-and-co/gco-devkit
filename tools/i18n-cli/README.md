@@ -292,12 +292,16 @@ redoes the batch. `@galanov-and-co/llm`'s `prompt` takes no abort yet (gco-devki
    `maxLength`, `placeholders` and `tone`.
 4. Validates every translation with `check`'s validators. A value that fails one is never written. In Ossetian
    (`os`), the one language listed in `src/translate/lookalikes.ts`, a model's Latin æ or Æ is first written as the
-   alphabet's Cyrillic ӕ or Ӕ, in a translation and in a reviewer's correction, and the summary counts the letters.
-   Only literal text is rewritten: placeholders, tags, ICU structure, `keep` terms, URLs and email addresses stay as
-   written. No other language is touched, and `check` and a `manual` value still refuse the Latin letter.
+   alphabet's Cyrillic ӕ or Ӕ, in a translation and in a reviewer's correction, and the summary counts the letters
+   in the values the run wrote. Only literal text is rewritten: placeholders, tags, ICU structure, `keep` terms,
+   URLs and the ASCII part of an email address stay as written. Two cases are rewritten all the same: a letter
+   before an email address's ASCII part (`æme@x.dk`), and the tail of a URL a placeholder splits
+   (`https://x.dk/{id}/æ`). No other language is touched, and `check` and a `manual` value still refuse the Latin
+   letter.
 5. Reviews each batch in a fresh session with the same brief. A pass is recorded; a correction is validated and
    reviewed once more; a key still corrected or failing is written with the best valid version, if any, marked
-   `disputed` with the reason. A correction that only puts a look-alike letter back is a pass.
+   `disputed` with the reason. A correction that only puts a look-alike letter back is a pass when the text it
+   was made to is valid.
 6. Checks Tier 2–3 text with language-ID; a mislabelled passage's keys are translated and reviewed once more with
    a note naming the language the identifier read.
 7. Retries once on `max-intelligence` a key still disputed, a passage still mislabelled, or a whole batch with a
@@ -371,12 +375,15 @@ elsewhere; `GCO_I18N_GLOTLID_MODEL` names another file.
 
 After every batch the lock's `languages` record is recomputed from the language's model entries: the keys
 failing language-ID, the keys disputed, and the latest verdict (`native`, `usable`, `cannot`; the lower of
-translator's and reviewer's). A language is over the threshold with at least 5 failing keys and either 5% failing
+translator's and reviewer's). The verdict is the latest batch's, whatever the batch held: a later run that translates
+two changed keys, or `--retry-disputed`'s keys alone, replaces the verdict a run of the whole catalog gave. A
+language is over the threshold with at least 5 failing keys and either 5% failing
 language-ID or 10% disputed, or with a `cannot` verdict. `check` reads the same threshold, so it fails the product
 until the language is back under it or omitted. Disputed keys are translated again only by a run that asks:
 `gco-i18n translate --only <tag> --retry-disputed` plans them as new work, on the default row with its retry, and a
-key that then passes is disputed no more. Nothing translates a language again after a `cannot` verdict or for keys
-failing language-ID, so `check`'s fix there is to omit it.
+key that then passes is disputed no more. It skips a language whose verdict is `cannot`, and no run translates keys
+again for failing language-ID, so `check`'s fix there is to omit the language. With both shares over, the fix names
+the retry and says the keys failing language-ID can keep the language over.
 
 For each language a run leaves over the threshold, `translate` opens an issue in gco-devkit through `gh api` with
 your credentials, titled "`<tag>` fails language qualification", labelled `language-qualification` and
@@ -467,8 +474,8 @@ field named here.
 `lock import` merges the `entries` and `languages` of every language in the tool's registry, and the source's hash
 of each imported `i18n/<tag>.json`, whose catalog the caller copies beside the lock. It drops the source's ledger and
 its other file hashes, prints each changed `<language> <key>`, and writes nothing on a re-import. A language the
-source holds that the registry does not (excluded since, or unknown) is not imported; it prints
-`skipped <tag>: not in the registry`.
+source holds that the registry does not ship, whether it excludes the language or does not know the tag, is not
+imported, and the target is left as it was for it; it prints `skipped <tag>: not in the registry`.
 
 ### A language the registry excluded
 
@@ -480,8 +487,10 @@ git rm i18n/<tag>.json    # sync never deletes a catalog; until then check repor
 gco-i18n check
 ```
 
-`sync` drops those records only for a language the registry no longer has. A language the spec omits, or one above
-`maxTier`, keeps its entries, so shipping it again costs no translation. The ledger keeps what the language cost.
+`sync` drops those records only for a language its registry lists as excluded. A language the spec omits, one above
+`maxTier`, and a tag the registry does not know (a language a newer release admitted, in a checkout whose installed
+tool is older) keep their entries, so shipping them costs no translation. The ledger keeps what the language cost. An
+older tool still drops a language its own registry excludes and a newer release admitted again.
 
 ### Concurrent writers
 

@@ -98,6 +98,9 @@ export const issueTitle = (tag: string): string => `\`${tag}\` fails language qu
 
 const cellText = (cell: ModelCell | undefined): string => (cell === undefined ? '' : `${cell.row} (${cell.provider} ${cell.model})`);
 
+/** A model's text as one Markdown table cell: its line breaks as spaces, its pipes escaped. */
+const cellOf = (text: string): string => text.trim().replace(/\s*[\r\n]+\s*/g, ' ').replace(/\|/g, '\\|');
+
 /** The issue body, and the comment body on an issue already open. */
 export function issueBody(evidence: Evidence): string {
   const { record } = evidence;
@@ -108,7 +111,7 @@ export function issueBody(evidence: Evidence): string {
     ...(record.disputed === undefined ? [] : [`| Keys disputed after their last review round | ${record.disputed.count} | ${cellText(record.disputed)} |`]),
     ...(record.verdict === undefined
       ? []
-      : [`| Verdict | ${record.verdict.value}${record.verdict.reason === undefined ? '' : `: ${record.verdict.reason}`} | ${cellText(record.verdict)} |`]),
+      : [`| Verdict | ${record.verdict.value}${record.verdict.reason === undefined ? '' : `: ${cellOf(record.verdict.reason)}`} | ${cellText(record.verdict)} |`]),
   ];
   // One line per key: a key failing language-ID and disputed too gives both reasons, so the lines count "Failing keys".
   const reasons = new Map<string, string[]>();

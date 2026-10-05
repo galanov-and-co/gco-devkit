@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { overThreshold } from '../src/check/qualify.js';
+import { closed, overThreshold, remedy } from '../src/check/qualify.js';
 import type { LanguageRecord } from '../src/lock/format.js';
 
 const cell = { row: 'balanced', provider: 'fake', model: 'fake-1' };
@@ -40,5 +40,43 @@ describe('the qualification threshold: at least 5 failing keys and (LID >= 5% or
     const verdict = { ...cell, value: 'cannot' as const, reason: 'no written standard' };
     expect(overThreshold({ keys: 0, failing: 0, verdict })).toBe('a "cannot" verdict from balanced (fake fake-1): no written standard');
     expect(overThreshold({ keys: 0, failing: 0 })).toBeUndefined();
+  });
+
+  it('remedy: names --retry-disputed only where a retry can bring the language back under', () => {
+    const omit = 'omit os in .gco.spec.json.';
+    const retry = 'translate its disputed keys again (gco-i18n translate --only os --retry-disputed)';
+    const cannot = { ...cell, value: 'cannot' as const, reason: 'no written standard' };
+    // The disputed share alone is over.
+    expect(remedy('os', { keys: 19, failing: 17, disputed: disputed(17) })).toBe(`${retry}, or ${omit}`);
+    // After "cannot" nothing translates the language again, whatever is disputed.
+    expect(remedy('os', { keys: 19, failing: 17, disputed: disputed(17), verdict: cannot })).toBe(omit);
+    // Language-ID alone, or too few failing keys for the share to count.
+    expect(remedy('os', { keys: 100, failing: 6, lid: lid(6) })).toBe(omit);
+    expect(remedy('os', { keys: 100, failing: 6, lid: lid(6), disputed: disputed(9) })).toBe(omit);
+    // Both over: a retry passing every disputed key can still leave the language-ID share over.
+    expect(remedy('os', { keys: 100, failing: 16, lid: lid(6), disputed: disputed(10) })).toBe(
+      `${retry}; the keys failing language-ID are not translated again and can keep it over, and then ${omit}`,
+    );
+  });
+
+  it('closed: one sentence end, whatever the reading ends with', () => {
+    const cases: [string, string][] = [
+      ['thin data', 'thin data.'],
+      ['thin data.', 'thin data.'],
+      ['thin data 。', 'thin data 。'],
+      ['thin data！', 'thin data！'],
+      ['thin data.»', 'thin data.»'],
+      // A closing quote or bracket with no sentence end inside takes the full stop after it.
+      ['«thin data»', '«thin data».'],
+      ['thin (very)', 'thin (very).'],
+      // A trailing mark that ends no sentence is dropped for the full stop.
+      ['thin data:', 'thin data.'],
+      ['thin data;', 'thin data.'],
+      ['thin data,', 'thin data.'],
+      ['thin data —', 'thin data.'],
+      ['thin data: ;', 'thin data.'],
+      [' thin data \n', 'thin data.'],
+    ];
+    for (const [reading, end] of cases) expect(closed(reading), JSON.stringify(reading)).toBe(end);
   });
 });

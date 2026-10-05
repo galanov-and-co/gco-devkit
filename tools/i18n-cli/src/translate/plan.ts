@@ -97,6 +97,9 @@ export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready, opti
   const catalog = catalogs.get(tag) as TranslationCatalog;
   const sources = from === undefined ? undefined : (catalogs.get(from) as TranslationCatalog | undefined);
   const entries = ready.lock.entries[tag] ?? {};
+  // A "cannot" language's disputed keys are not planned again: a batch of them alone would give the verdict that
+  // replaces it (run.ts keeps the latest batch's), and check would pass.
+  const retryDisputed = options.retryDisputed === true && ready.lock.languages[tag]?.verdict?.value !== 'cannot';
   const needed: Unit[] = [];
   const copies: string[] = [];
   const manual: string[] = [];
@@ -115,7 +118,7 @@ export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready, opti
       continue;
     }
     if (sources === undefined) {
-      if (stale(value, entry, { hash, mode, ...(options.retryDisputed === true ? { retryDisputed: true } : {}) })) needed.push({ key, english });
+      if (stale(value, entry, { hash, mode, ...(retryDisputed ? { retryDisputed: true } : {}) })) needed.push({ key, english });
       continue;
     }
     const source = sources[key];

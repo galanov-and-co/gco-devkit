@@ -7,24 +7,31 @@ import type { LanguageRecord } from '../lock/format.js';
 /** Whether the share of disputed keys alone is at the threshold's 10%. */
 const disputedOver = ({ disputed, keys }: LanguageRecord): boolean => disputed !== undefined && keys > 0 && disputed.count / keys >= 0.1;
 
+/** Whether the share of keys failing language-ID alone is at the threshold's 5%. */
+const lidOver = ({ lid, keys }: LanguageRecord): boolean => lid !== undefined && keys > 0 && lid.failed / keys >= 0.05;
+
 /**
- * A reading as a closed sentence: trimmed, it keeps a closing mark of its own (with a quote or bracket after it) and
- * takes a full stop when it has none. A "cannot" reading ends with the model's reason, which may be either.
+ * A reading as a closed sentence. It keeps a sentence end of its own (`.`, `!`, `?`, `…`, `。`, `！`, `？`, with any
+ * quote or bracket after it); otherwise the trailing marks that end no sentence (`:`, `;`, `,`, a dash) are dropped
+ * and it takes a full stop. A "cannot" reading ends with the model's reason, which may end either way.
  */
 export function closed(reading: string): string {
   const text = reading.trim();
-  return /[.!?…]["'”’»)\]]*$/u.test(text) ? text : `${text}.`;
+  if (/[.!?…。！？]["'”’»)\]]*$/u.test(text)) return text;
+  return `${text.replace(/[\s:;,\-–—]+$/u, '')}.`;
 }
 
 /**
  * What takes `tag` back under the threshold. Disputed keys are translated again only by a run that asks
- * (`translate --retry-disputed`); nothing translates a language again after a "cannot" verdict or for keys failing
- * language-ID, so there the product omits it.
+ * (`translate --retry-disputed`), which skips a language whose verdict is "cannot"; no run translates keys again for
+ * failing language-ID. There the product omits the language. With both shares over, a retry that passes every disputed key can leave
+ * the language-ID share over, and the fix says so.
  */
 export function remedy(tag: string, record: LanguageRecord): string {
   const omit = `omit ${tag} in .gco.spec.json.`;
   if (record.verdict?.value === 'cannot' || record.failing < 5 || !disputedOver(record)) return omit;
-  return `translate its disputed keys again (gco-i18n translate --only ${tag} --retry-disputed), or ${omit}`;
+  const retry = `translate its disputed keys again (gco-i18n translate --only ${tag} --retry-disputed)`;
+  return lidOver(record) ? `${retry}; the keys failing language-ID are not translated again and can keep it over, and then ${omit}` : `${retry}, or ${omit}`;
 }
 
 /** Why the language is over the threshold, naming the row that produced the deciding signal; undefined when not. */
@@ -37,7 +44,7 @@ export function overThreshold(record: LanguageRecord): string | undefined {
   }
   if (failing < 5 || keys === 0) return undefined;
   const reasons: string[] = [];
-  if (lid !== undefined && lid.failed / keys >= 0.05) {
+  if (lid !== undefined && lidOver(record)) {
     reasons.push(`${lid.failed} of ${keys} keys fail language-ID on ${lid.row} (${lid.provider} ${lid.model})`);
   }
   if (disputedOver(record)) {

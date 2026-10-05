@@ -215,6 +215,20 @@ describe('exclusion issue', () => {
     });
   }
 
+  it('keeps a verdict reason holding a pipe or a line break in its one table cell', () => {
+    const reason = 'thin data | no standard\nreview it\r\n\nwith a speaker';
+    const record = { keys: 19, failing: 0, verdict: { row: 'max-intelligence', provider: 'claude', model: 'fable', value: 'cannot' as const, reason } };
+    const body = issueBody({ ...EVIDENCE, record, over: overThreshold(record) as string, failing: [] });
+    const table = body.split('\n').filter((line) => line.startsWith('|'));
+    expect(table).toEqual([
+      '| Signal | Value | Cell |',
+      '|---|---|---|',
+      '| Keys assessed | 19 | |',
+      '| Failing keys | 0 | |',
+      '| Verdict | cannot: thin data \\| no standard review it with a speaker | max-intelligence (claude fable) |',
+    ]);
+  });
+
   it('names the unit of every count in its table: keys, never passages', () => {
     const rows = issueBody(EVIDENCE)
       .split('\n')
