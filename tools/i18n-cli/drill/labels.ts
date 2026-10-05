@@ -9,7 +9,7 @@
  *   batch apart), which `lid-rates.ts` makes alike for the drill's rates.
  * - Itself: the registry's seed label, or the label of a member of the ISO 639-3 macrolanguage the registry code names
  *   (`macrolanguages.json`), in the registry script, unless that member is another registry language's seed (`ind_Latn`
- *   is Indonesian, not Malay; decisions.md PD-125).
+ *   is Indonesian, not Malay; decisions.md PD-125), or a label the owner ruled is the language (PD-133).
  * - A drift language: a Tier 0–1 registry language other than itself, which models drift into.
  * - `lid: off` when under 80% of the passages are labelled as itself, or the most frequent label is a drift language's.
  * - Accepted labels: the most frequent labels, in order, until they cover at least 90% of the passages, less any drift
@@ -72,13 +72,27 @@ export function inScript(text: string, script: string): boolean {
   return letters.filter((ch) => own.test(ch)).length * 2 >= letters.length;
 }
 
-/** The labels that read as `code` itself: its seed, and its macrolanguage's members in its script that seed no other registry language. */
+/**
+ * Labels the owner ruled are the language itself though neither its seed nor a macrolanguage member (decisions.md
+ * PD-133): `tet_Latn` beside Tetun Dili's seed, and `tzm_Tfng`, Central Atlas Tamazight, whose Tifinagh text is the
+ * standard's.
+ */
+export const RULED_ITSELF: Readonly<Record<string, readonly string[]>> = { tet: ['tet_Latn'], zgh: ['tzm_Tfng'] };
+
+/**
+ * The labels that read as `code` itself: its seed, its macrolanguage's members in its script that seed no other
+ * registry language, and `RULED_ITSELF`'s.
+ */
 export function itselfLabels(code: string, members: Readonly<Record<string, { readonly members: readonly string[] }>>): Set<string> {
   const language = getLanguage(code);
   if (language === undefined) return new Set();
   const script = language.glotlid.split('_')[1] as string;
   const others = new Set(LANGUAGES.filter((l) => l.code !== code).map((l) => l.glotlid));
-  return new Set([language.glotlid, ...(members[code]?.members ?? []).map((m) => `${m}_${script}`).filter((label) => !others.has(label))]);
+  return new Set([
+    language.glotlid,
+    ...(members[code]?.members ?? []).map((m) => `${m}_${script}`).filter((label) => !others.has(label)),
+    ...(RULED_ITSELF[code] ?? []),
+  ]);
 }
 
 /** The drift languages' labels as seen from `code`: every Tier 0–1 seed label not among its own. */

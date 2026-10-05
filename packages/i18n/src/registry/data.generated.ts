@@ -197,7 +197,7 @@ export const LANGUAGE_ROWS: readonly LanguageRow[] = [
   ["srn","Sranan Tongo","Sranantongo",3,"Latn","ltr","other","nl",0,[0,0,0,0,0,0,0],"srn_Latn","on",["srn_Latn"]],
   ["szl","Silesian","Ślōnskŏ gŏdka",3,"Latn","ltr","other","pl",31,[46,32,32,63,63,54,54],"szl_Latn","on",["szl_Latn"]],
   ["tcy","Tulu","ತುಳು",3,"Knda","ltr","other","kn",0,[0,0,0,0,0,0,0],"tcy_Knda","on",["tcy_Knda"]],
-  ["tet","Tetum","Tetun",3,"Latn","ltr","other","pt",0,[0,0,0,0,0,0,0],"tdt_Latn","off",["tdt_Latn"]],
+  ["tet","Tetum","Tetun",3,"Latn","ltr","other","pt",0,[0,0,0,0,0,0,0],"tdt_Latn","on",["tdt_Latn","tet_Latn","kea_Latn"]],
   ["tpi","Tok Pisin","Tok Pisin",3,"Latn","ltr","cldr",null,31,[35,35,35,34,34,63,63],"tpi_Latn","on",["tpi_Latn"]],
   ["tum","Tumbuka","Chitumbuka",3,"Latn","ltr","other","en",0,[0,0,0,0,0,0,0],"tum_Latn","on",["tum_Latn"]],
   ["ty","Tahitian","Reo Tahiti",3,"Latn","ltr","other","fr",0,[0,0,0,0,0,0,0],"tah_Latn","on",["tah_Latn","mri_Latn"]],
@@ -205,7 +205,7 @@ export const LANGUAGE_ROWS: readonly LanguageRow[] = [
   ["udm","Udmurt","удмурт кыл",3,"Cyrl","ltr","other","ru",0,[0,0,0,0,0,0,0],"udm_Cyrl","on",["udm_Cyrl"]],
   ["uz-Cyrl","Uzbek (Cyrillic)","Ўзбекча",3,"Cyrl","ltr","cldr",null,31,[63,47,47,63,63,54,54],"uzn_Cyrl","on",["uzn_Cyrl"]],
   ["yi","Yiddish","ייִדיש",3,"Hebr","rtl","cldr",null,31,[63,3,3,47,63,31,63],"ydd_Hebr","on",["ydd_Hebr"]],
-  ["zgh","Standard Moroccan Tamazight","ⵜⴰⵎⴰⵣⵉⵖⵜ",3,"Tfng","ltr","other","ar",31,[46,32,32,63,63,62,62],"zgh_Tfng","off",["zgh_Tfng"]],
+  ["zgh","Standard Moroccan Tamazight","ⵜⴰⵎⴰⵣⵉⵖⵜ",3,"Tfng","ltr","other","ar",31,[46,32,32,63,63,62,62],"zgh_Tfng","on",["tzm_Tfng","taq_Tfng","zgh_Tfng"]],
 ];
 
 export const PSEUDO_ROWS: readonly PseudoRow[] = [

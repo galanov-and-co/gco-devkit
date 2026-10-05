@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import type { TranslationCatalog } from '@galanov-and-co/i18n/build';
-import { EXCLUDED, LANGUAGES } from '@galanov-and-co/i18n/registry';
+import { EXCLUDED, getLanguage, LANGUAGES } from '@galanov-and-co/i18n/registry';
 import { describe, expect, it } from 'vitest';
 
 import { emptyLock, parseLock, readLock, writeLock } from '../../src/lock/format.js';
@@ -24,7 +24,7 @@ import { armItems, BACK_TRANSLATION_NOTE, backTranslationPrompt, parseBackTransl
 import type { ArmsRecord } from '../../drill/arms.js';
 import { arm3Items, cutoffOf, flags } from '../../drill/arm3.js';
 import { fits } from '../../drill/metricx.js';
-import { ACCEPTED_COVER, decide, driftLabels, inScript, itselfLabels, ITSELF, shares } from '../../drill/labels.js';
+import { ACCEPTED_COVER, decide, driftLabels, inScript, itselfLabels, ITSELF, RULED_ITSELF, shares } from '../../drill/labels.js';
 import { editionOf, EDITIONS, sentencesOf } from '../../drill/native-text.js';
 import { drillSpec } from '../../drill/product.js';
 import { finish, remaining, routingCheck, selfReviews, spentIn } from '../../drill/run.js';
@@ -80,6 +80,16 @@ describe('accepted labels', () => {
     expect([...itself]).toEqual(['zsm_Latn']);
     const drift = driftLabels(itself);
     expect([drift.has('ind_Latn'), drift.has('eng_Latn'), drift.has('gug_Latn')]).toEqual([true, true, false]);
+  });
+
+  it('counts the labels PD-133 ruled are tet and zgh as themselves', () => {
+    expect([...itselfLabels('tet', {})].sort()).toEqual(['tdt_Latn', 'tet_Latn']);
+    expect([...itselfLabels('zgh', {})].sort()).toEqual(['tzm_Tfng', 'zgh_Tfng']);
+    // The registry took the re-derived decision: language-ID on, every ruled label accepted.
+    for (const [code, labels] of Object.entries(RULED_ITSELF)) {
+      const language = getLanguage(code);
+      expect([language?.lid, labels.every((l) => language?.glotlidAccepted?.includes(l))]).toEqual(['on', true]);
+    }
   });
 
   it(`turns lid off under ${ITSELF * 100}% itself or when a drift language leads, and drops drift labels from the accepted set`, () => {

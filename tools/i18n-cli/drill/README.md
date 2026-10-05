@@ -31,7 +31,8 @@ checks. The plan is the AI-first localization plan's `phase-12-drill.md`, in gco
 `pnpm exec tsx drill/labels.ts <native-text.json> <out.json>` keeps the sentences whose letters are mostly in the
 registry script, pools them into passages of at least 60 code points and labels each. The language itself is its
 seed label or a member of the macrolanguage it names, in its script, unless that member is another registry
-language's seed (`ind_Latn` is not `ms`); a drift language is any other Tier 0–1 language. `lid` goes `off` when
+language's seed (`ind_Latn` is not `ms`), or a label decisions.md PD-133 ruled is it (`tet_Latn` for tet, `tzm_Tfng` for
+zgh); a drift language is any other Tier 0–1 language. `lid` goes `off` when
 under 80% of passages are itself or a drift language leads. The accepted labels are the most frequent until they
 cover 90%, less drift languages' labels; labels with equal counts are taken in label order, so a run is
 deterministic. The output records the Node version, the commit and whether the tree was dirty, each language's

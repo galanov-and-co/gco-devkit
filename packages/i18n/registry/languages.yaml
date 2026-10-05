@@ -18,7 +18,8 @@ meta:
 # `glotlid_accepted` the labels GlotLID gives the language's own text (its seed alone when absent) and `lid` the
 # language-ID switch. The Phase 12 drill wrote `glotlid_accepted` and `lid: off` from native text
 # (tools/i18n-cli/drill/labels.ts); `glotlid_accepted` only where `lid` is on, since language-ID never reads the
-# labels of a `lid: off` language. `tet`'s seed is `tdt_Latn`, Tetun Dili, the variety Timor-Leste made official.
+# labels of a `lid: off` language. `tet`'s seed is `tdt_Latn`, Tetun Dili, the variety Timor-Leste made official;
+# decisions.md PD-133 counts `tet_Latn` as tet and `tzm_Tfng` as zgh.
 languages:
   - code: ar
     name: "Arabic (Modern Standard)"
@@ -4025,7 +4026,8 @@ languages:
       hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
     glotlid: tdt_Latn
-    lid: off
+    glotlid_accepted: [tdt_Latn, tet_Latn, kea_Latn]
+    lid: on
     reach: "~0.9M L1 (TL + Indonesian West Timor); ~3e5 est. digitally reachable"
     translation_confidence: low
     summary: "Co-official language of Timor-Leste with INL standard orthography, Google 2024 + MADLAD, small Wikipedia; only ~35% of Timor online, so frontier."
@@ -4199,7 +4201,8 @@ languages:
       hermes-ios: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
       hermes-android: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
     glotlid: zgh_Tfng
-    lid: off
+    glotlid_accepted: [tzm_Tfng, taq_Tfng, zgh_Tfng]
+    lid: on
     reach: "~14M Berber speakers in Morocco (shi, tzm, rif); ~10M est. reachable"
     translation_confidence: medium
     summary: "Morocco's official Amazigh standard in Tifinagh, no CLDR coverage level, in Google Translate and NLLB (tzm_Tfng) with an active Wikipedia; held pending cldr_or_manual evidence."
