@@ -44,18 +44,17 @@ const committed = new Map(
   ]),
 );
 
-/** The 40 languages CLDR 48 has no locale for (decisions.md PD-52). */
+/** The 29 languages CLDR 48 has no locale for (decisions.md PD-52), after PD-133 excluded 11 more of them. */
 const NO_LOCALE = [
-  'ace', 'ady', 'av', 'ay', 'azb', 'ban', 'bcl', 'bi', 'bjn', 'ch', 'crh-Latn', 'crs', 'din', 'diq', 'fj', 'fon',
-  'guc', 'hmn', 'iba', 'ilo', 'kbd', 'kbp', 'kg', 'kv', 'lus', 'mad', 'mh', 'mhr', 'min', 'mos', 'new', 'nhe', 'sm',
-  'srn', 'tcy', 'tet', 'tum', 'ty', 'udm', 'war',
+  'ace', 'ay', 'azb', 'bcl', 'bi', 'bjn', 'crh-Latn', 'crs', 'fj', 'fon', 'hmn', 'iba', 'ilo', 'kbd', 'kbp', 'kv', 'lus',
+  'mad', 'mh', 'mhr', 'min', 'new', 'sm', 'srn', 'tcy', 'tet', 'tum', 'ty', 'udm',
 ];
 /**
- * The 13 whose CLDR 48 month names are root's `M01` placeholders (PD-52's exception), and `mni-Mtei`: the plan
- * counted Meitei under `mni`, whose CLDR locale is Bengali-script with real month names; CLDR 48's `mni-Mtei`
- * has `M01`–`M12` in all four contexts.
+ * The 10 whose CLDR 48 month names are root's `M01` placeholders (PD-52's exception; PD-133 excluded ab, co and
+ * nv), and `mni-Mtei`: the plan counted Meitei under `mni`, whose CLDR locale is Bengali-script with real month
+ * names; CLDR 48's `mni-Mtei` has `M01`–`M12` in all four contexts.
  */
-const ROOT_MONTHS = ['ny', 'ss', 've', 'ab', 'co', 'dv', 'iu', 'kaa-Latn', 'ltg', 'myv', 'nr', 'nv', 'skr', 'mni-Mtei'];
+const ROOT_MONTHS = ['ny', 'ss', 've', 'dv', 'iu', 'kaa-Latn', 'ltg', 'myv', 'nr', 'skr', 'mni-Mtei'];
 
 /** Probing every registry language takes about 1 s here and 10 s on a loaded CI runner. */
 const PROBE_TIMEOUT_MS = 60_000;
@@ -148,12 +147,12 @@ describe('cldr and plurals', () => {
     expect(mismatches).toEqual([]);
   });
 
-  it('mark every set missing for the 40 without a CLDR locale, and nothing else of theirs', () => {
+  it('mark every set missing for the 29 without a CLDR locale, and nothing else of theirs', () => {
     const allMissing = LANGUAGES.filter((l) => DATA_SETS.every((set) => !l.cldr[set])).map((l) => l.code);
     expect(allMissing.sort()).toEqual([...NO_LOCALE].sort());
   });
 
-  it("mark date missing for exactly the 40 and the 13 with root's month names, plus mni-Mtei", () => {
+  it("mark date missing for exactly the 29 and the 10 with root's month names, plus mni-Mtei", () => {
     const dateMissing = LANGUAGES.filter((l) => !l.cldr.date).map((l) => l.code);
     expect(dateMissing.sort()).toEqual([...NO_LOCALE, ...ROOT_MONTHS].sort());
     const otherSetMissing = LANGUAGES.filter(
@@ -162,9 +161,9 @@ describe('cldr and plurals', () => {
     expect(otherSetMissing.map((l) => l.code)).toEqual([]);
   });
 
-  it('give plurals: other to the 40 and the 25 with no CLDR plural rules, 65 in all', () => {
+  it('give plurals: other to the 29 and the 21 with no CLDR plural rules, 50 in all', () => {
     const other = LANGUAGES.filter((l) => l.plurals === 'other').map((l) => l.code);
-    expect(other).toHaveLength(65);
+    expect(other).toHaveLength(50);
     for (const code of NO_LOCALE) expect(other).toContain(code);
   });
 });

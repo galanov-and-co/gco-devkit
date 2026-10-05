@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import type { TranslationCatalog } from '@galanov-and-co/i18n/build';
-import { LANGUAGES } from '@galanov-and-co/i18n/registry';
+import { EXCLUDED, LANGUAGES } from '@galanov-and-co/i18n/registry';
 import { describe, expect, it } from 'vitest';
 
 import { emptyLock, parseLock, readLock, writeLock } from '../../src/lock/format.js';
@@ -52,7 +52,9 @@ describe('native text', () => {
   });
 
   it('maps every registry language to an edition, and kl to none', () => {
-    for (const code of Object.keys(EDITIONS)) expect(LANGUAGES.some((l) => l.code === code)).toBe(true);
+    // The drill's table keeps the languages it read, PD-133's exclusions (kl, nhe) among them.
+    const drilled = new Set([...LANGUAGES, ...EXCLUDED].map((l) => l.code));
+    for (const code of Object.keys(EDITIONS)) expect(drilled.has(code), code).toBe(true);
     expect(editionOf('fr')).toEqual({ edition: 'fr' });
     expect(editionOf('sr-Latn')).toEqual({ edition: 'sr', variant: 'sr-el' });
     expect(editionOf('hmn')).toEqual({ edition: 'mww', incubator: true });

@@ -1766,27 +1766,6 @@ languages:
     reach: "~3.1M speakers; ~3M est. digitally reachable, Bosnia and Herzegovina plus diaspora"
     translation_confidence: medium
     summary: "Bosnian standard has CLDR Modern and Google/NLLB/MADLAD support but only 249 active Wikipedia editors and thin benchmarks; tier 2, kept separate from hr/sr on user expectation."
-  - code: ceb
-    name: "Cebuano"
-    native_name: "Binisaya"
-    tier: 2
-    script: Latn
-    direction: ltr
-    plurals: cldr
-    cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
-    capabilities:
-      node: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      workerd: { plural: true, number: true, date: false, relativeTime: false, list: false, collator: false }
-      chromium: { plural: true, number: true, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-ios: { plural: true, number: true, date: true, relativeTime: false, list: true, collator: true }
-      hermes-android: { plural: true, number: true, date: true, relativeTime: false, list: true, collator: true }
-    glotlid: ceb_Latn
-    lid: on
-    reach: "~25.6M L1 (2020 census), central/southern Philippines; ~2e7 est. digitally reachable"
-    translation_confidence: medium
-    summary: "Second Philippine language with ~17M online, CLDR Moderate, in all three engines; MT mediocre and Wikipedia bot-inflated, so long tail."
   - code: cv
     name: "Chuvash"
     native_name: "Чӑваш чӗлхи"
@@ -1935,27 +1914,6 @@ languages:
     reach: "~72k daily speakers (ROI 2022) and ~1.9M with some ability; Ireland, Northern Ireland; est. 200k digitally reachable"
     translation_confidence: high
     summary: "Official EU and national language with An Caighdeán Oifigiúil standard, CLDR Modern and all engines; tier 2 on daily-user base with strong public-sector demand."
-  - code: gl
-    name: "Galician"
-    native_name: "Galego"
-    tier: 2
-    script: Latn
-    direction: ltr
-    plurals: cldr
-    cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
-    capabilities:
-      node: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      workerd: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
-      chromium: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-    glotlid: glg_Latn
-    lid: on
-    reach: "~2.4M speakers (1.56M L1); Galicia, Spain; est. 2M digitally reachable"
-    translation_confidence: high
-    summary: "Co-official in Galicia with RAG orthography, CLDR Modern and all engines; tier 2 by reach, high confidence; not folded into pt (different standard)."
   - code: ht
     name: "Haitian Creole"
     native_name: "Kreyòl ayisyen"
@@ -2234,27 +2192,6 @@ languages:
     reach: "~36M Ethiopia and Kenya; ~8M est. digitally reachable"
     translation_confidence: medium
     summary: "Ethiopia's largest L1, written in Qubee Latin since 1991, CLDR Basic, all three MT engines, small Wikipedia; large reach and full MT coverage outweigh thin CLDR."
-  - code: pa-Arab
-    name: "Punjabi (Shahmukhi)"
-    native_name: "پنجابی"
-    tier: 2
-    script: Arab
-    direction: rtl
-    plurals: cldr
-    cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
-    capabilities:
-      node: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      workerd: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: false }
-      chromium: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: false }
-      webkit: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: true }
-      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: false }
-      hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-    glotlid: pnb_Arab
-    lid: on
-    reach: "~89M L1 Pakistan (37% of 2023 census); ~50M est. digitally reachable, but most write Urdu online"
-    translation_confidence: medium
-    summary: "Shahmukhi Punjabi of Pakistani Punjab, RTL Perso-Arabic; nominally ~50M reachable but Urdu dominates writing; Google supports Shahmukhi, NLLB does not; CLDR pa_Arab absent from coverage chart, so formats supplied manually from pa."
   - code: pap
     name: "Papiamento"
     native_name: "Papiamentu / Papiamento"
@@ -2767,28 +2704,6 @@ languages:
     reach: "~85M Yue speakers (Guangdong, Guangxi, HK, Macau, diaspora); ~80M est. reachable by formula, but written Cantonese is read routinely mainly in HK/Macau (~8M)"
     translation_confidence: medium
     summary: "Written vernacular Cantonese as used in Hong Kong social, tabloid and advertising text; ~8M habitual readers though ~80M speakers reachable; in Google (2024), NLLB, MADLAD and CLDR Modern, but no trustworthy benchmark and unsettled character conventions."
-  - code: ab
-    name: "Abkhaz"
-    native_name: "аԥсшәа"
-    tier: 3
-    script: Cyrl
-    direction: ltr
-    plurals: other
-    format_locale: ru
-    cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
-    capabilities:
-      node: { plural: false, number: true, date: false, relativeTime: false, list: false, collator: true }
-      workerd: { plural: false, number: true, date: false, relativeTime: false, list: false, collator: true }
-      chromium: { plural: false, number: true, date: false, relativeTime: false, list: false, collator: true }
-      webkit: { plural: false, number: true, date: false, relativeTime: false, list: false, collator: true }
-      gecko: { plural: false, number: true, date: false, relativeTime: false, list: false, collator: true }
-      hermes-ios: { plural: false, number: true, date: true, relativeTime: false, list: true, collator: true }
-      hermes-android: { plural: false, number: true, date: true, relativeTime: false, list: true, collator: true }
-    glotlid: abk_Cyrl
-    lid: on
-    reach: "~190k in Abkhazia and Turkey; ~200k est. digitally reachable"
-    translation_confidence: low
-    summary: "Northwest Caucasian language of Abkhazia in an extended Cyrillic alphabet; Google added it in 2024 and no CLDR coverage level, but the online community is tiny, so frontier; held: fails cldr_or_manual."
   - code: ace
     name: "Acehnese"
     native_name: "Bahsa Acèh"
@@ -2811,28 +2726,6 @@ languages:
     reach: "~3.5M L1 (2000), Aceh; ~3e6 est. digitally reachable"
     translation_confidence: low
     summary: "Aceh's language with ~3M online, Google 2024 + NLLB + MADLAD, live Wikipedia, no CLDR; Latin standard; frontier."
-  - code: ady
-    name: "Adyghe"
-    native_name: "адыгабзэ"
-    tier: 3
-    script: Cyrl
-    direction: ltr
-    plurals: other
-    format_locale: ru
-    cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
-    capabilities:
-      node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      workerd: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-    glotlid: ady_Cyrl
-    lid: off
-    reach: "~610k incl. Turkish diaspora; ~120k in Adygea (Russia); ~300k est. digitally reachable"
-    translation_confidence: low
-    summary: "West Circassian, Cyrillic, official in Adygea; MADLAD covers it and a small Wikipedia writes it, but no CLDR and no Google, so frontier with manual plurals; held: fails cldr_or_manual."
   - code: ast
     name: "Asturian"
     native_name: "Asturianu"
@@ -2854,29 +2747,6 @@ languages:
     reach: "~100k L1 (about a third of Asturians use it), Asturias (ES); est. 100k digitally reachable"
     translation_confidence: medium
     summary: "Regional language with ALLA official orthography, NLLB coverage and a lively Wikipedia (176 editors), CLDR Moderate; not in Google or MADLAD card; tier 3."
-  - code: av
-    name: "Avar"
-    native_name: "авар мацӀ"
-    tier: 3
-    script: Cyrl
-    direction: ltr
-    plurals: other
-    format_locale: ru
-    cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
-    capabilities:
-      node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      workerd: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-    glotlid: ava_Cyrl
-    glotlid_accepted: [ava_Cyrl, inh_Cyrl]
-    lid: on
-    reach: "~1M in Dagestan, Russia; ~900k est. digitally reachable"
-    translation_confidence: low
-    summary: "Largest language of Dagestan, Cyrillic, with Google (2024) and MADLAD coverage but no CLDR and a tiny Wikipedia; frontier with manual plural rules; held: fails cldr_or_manual."
   - code: ay
     name: "Aymara"
     native_name: "Aymar aru"
@@ -2922,28 +2792,6 @@ languages:
     reach: "~11M L1 in Iran (plus Iraq, Turkey); ~9M est. digitally reachable"
     translation_confidence: low
     summary: "Perso-Arabic-script Azerbaijani of Iranian Azerbaijan with ~11M speakers and ~9M reachable, only NLLB covers it and CLDR has nothing, but azb.wikipedia has ~120 active editors so it clears every gate as frontier."
-  - code: ban
-    name: "Balinese"
-    native_name: "Basa Bali"
-    tier: 3
-    script: Latn
-    direction: ltr
-    plurals: other
-    format_locale: id
-    cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
-    capabilities:
-      node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      workerd: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-    glotlid: ban_Latn
-    lid: on
-    reach: "~3.3M L1 (2000), Bali; ~2e6 est. digitally reachable"
-    translation_confidence: low
-    summary: "Balinese has ~2M online, Google 2024 + NLLB + MADLAD and a live Wikipedia; no CLDR; Latin chosen over Balinese script; frontier."
   - code: bcl
     name: "Central Bikol"
     native_name: "Bikol Sentral"
@@ -3052,28 +2900,6 @@ languages:
     reach: "~107k speakers in Brittany, France; est. 90k digitally reachable"
     translation_confidence: medium
     summary: "Celtic language of Brittany with peurunvan standard, Google (2024) and MADLAD support, CLDR Moderate and an active Wikipedia; tier 3 because under 100k reachable and no NLLB benchmark."
-  - code: bua
-    name: "Buryat"
-    native_name: "Буряад хэлэн"
-    tier: 3
-    script: Cyrl
-    direction: ltr
-    plurals: other
-    format_locale: ru
-    cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
-    capabilities:
-      node: { plural: false, number: true, date: true, relativeTime: true, list: false, collator: true }
-      workerd: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: true }
-      chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: true }
-      webkit: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-ios: { plural: false, number: true, date: true, relativeTime: false, list: true, collator: true }
-      hermes-android: { plural: false, number: true, date: true, relativeTime: false, list: true, collator: true }
-    glotlid: bxr_Cyrl
-    lid: on
-    reach: "~440k speakers (Russia, Mongolia, China); ~400k est. digitally reachable"
-    translation_confidence: low
-    summary: "Definitely-endangered Mongolic language of Buryatia with ~440k speakers and ~400k reachable, added to Google Translate in 2024 (code bua), CLDR Basic (bxr), 24 active Wikipedia editors; frontier tier on thin MT evidence."
   - code: ce
     name: "Chechen"
     native_name: "нохчийн мотт"
@@ -3095,29 +2921,6 @@ languages:
     reach: "~1.7M in Chechnya (Russia) and diaspora; ~2M est. digitally reachable"
     translation_confidence: medium
     summary: "Largest Northeast Caucasian language, Cyrillic, official in Chechnya; near 2M reachable at Russian internet rates, Google and MADLAD coverage, no CLDR coverage level; bot-heavy Wikipedia is the caveat; tier 3 after verification."
-  - code: ch
-    name: "Chamorro"
-    native_name: "Finuʼ Chamoru"
-    tier: 3
-    script: Latn
-    direction: ltr
-    plurals: other
-    format_locale: en
-    cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
-    capabilities:
-      node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      workerd: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-    glotlid: cha_Latn
-    glotlid_accepted: [cha_Latn, bcl_Latn, pap_Latn, scn_Latn, ilo_Latn]
-    lid: on
-    reach: "~58k speakers in Guam and Northern Marianas; ~50k est. digitally reachable"
-    translation_confidence: low
-    summary: "Indigenous language of Guam and CNMI with ~58k mostly older speakers, Google (2024) and MADLAD, no CLDR, active small Wikipedia; tier 3, orthography reforms are recent and unevenly adopted."
   - code: chr
     name: "Cherokee"
     native_name: "ᏣᎳᎩ"
@@ -3160,28 +2963,6 @@ languages:
     reach: "~6–7M in Iraqi Kurdistan and Iran; ~6M est. digitally reachable"
     translation_confidence: medium
     summary: "Central Kurdish in the Sorani Perso-Arabic alphabet, the official written Kurdish of Iraqi Kurdistan; millions reachable with active news and Wikipedia; no CLDR coverage level and mid MT keep it long tail; tier 3 after verification."
-  - code: co
-    name: "Corsican"
-    native_name: "Corsu"
-    tier: 3
-    script: Latn
-    direction: ltr
-    plurals: other
-    format_locale: fr
-    cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
-    capabilities:
-      node: { plural: false, number: true, date: false, relativeTime: false, list: false, collator: true }
-      workerd: { plural: false, number: true, date: false, relativeTime: false, list: false, collator: true }
-      chromium: { plural: false, number: true, date: false, relativeTime: false, list: false, collator: true }
-      webkit: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      gecko: { plural: false, number: true, date: false, relativeTime: false, list: false, collator: true }
-      hermes-ios: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-android: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
-    glotlid: cos_Latn
-    lid: on
-    reach: "~105k speakers, Corsica (FR); est. 90k digitally reachable"
-    translation_confidence: low
-    summary: "Corsican: held after verification — fails cldr_or_manual; otherwise as researched (~105k speakers, Corsica (FR); est. 90k digitally reachable)."
   - code: crh-Latn
     name: "Crimean Tatar"
     native_name: "Qırımtatar tili"
@@ -3226,50 +3007,6 @@ languages:
     reach: "~130k speakers in Seychelles; ~100k est. digitally reachable"
     translation_confidence: low
     summary: "Official national language of Seychelles with ~130k speakers, standardized orthography, Google (2024) and MADLAD coverage but no CLDR or Wikipedia; tier 3, small but fully official."
-  - code: din
-    name: "Dinka"
-    native_name: "Thuɔŋjäŋ"
-    tier: 3
-    script: Latn
-    direction: ltr
-    plurals: other
-    format_locale: en
-    cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
-    capabilities:
-      node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      workerd: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-    glotlid: dik_Latn
-    lid: on
-    reach: "~4.2M L1, South Sudan (plus diaspora); ~300k est. digitally reachable"
-    translation_confidence: low
-    summary: "Largest South Sudanese language with Google, NLLB (Southwestern, dik) and MADLAD support and a small active Wikipedia; tier 3 because reach is throttled by ~7% internet use and the five dialect clusters use separate literary standards."
-  - code: diq
-    name: "Zazaki"
-    native_name: "Zazakî"
-    tier: 3
-    script: Latn
-    direction: ltr
-    plurals: other
-    format_locale: tr
-    cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
-    capabilities:
-      node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      workerd: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-    glotlid: diq_Latn
-    lid: on
-    reach: "~1.5–4.5M in eastern Turkey and the German diaspora; ~2M est. digitally reachable"
-    translation_confidence: low
-    summary: "Zaza language of eastern Turkey in a Latin alphabet standardised in 1996; millions nominally reachable but vulnerable and shifting to Turkish; only MADLAD covers it, so frontier with low confidence; held: fails cldr_or_manual."
   - code: dv
     name: "Dhivehi"
     native_name: "ދިވެހި"
@@ -3443,28 +3180,6 @@ languages:
     reach: "~6.5M speakers, ~5.9M in Paraguay (co-official, ~64% bilingual); ~5M est. digitally reachable"
     translation_confidence: medium
     summary: "Co-official majority language of Paraguay with Google, NLLB and MADLAD support and CLDR Basic; held after verification: fails cldr_or_manual."
-  - code: guc
-    name: "Wayuu"
-    native_name: "Wayuunaiki"
-    tier: 3
-    script: Latn
-    direction: ltr
-    plurals: other
-    format_locale: es
-    cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
-    capabilities:
-      node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      workerd: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-    glotlid: guc_Latn
-    lid: off
-    reach: "~420k speakers in Venezuela (~300k) and Colombia (~120k); ~300k est. digitally reachable"
-    translation_confidence: low
-    summary: "Largest indigenous language of Colombia/Venezuela with MADLAD coverage, a single accepted alphabet and a small but live guc; held after verification: fails cldr_or_manual."
   - code: haw
     name: "Hawaiian"
     native_name: "ʻŌlelo Hawaiʻi"
@@ -3684,28 +3399,6 @@ languages:
     reach: "~870k in Cape Verde plus a large diaspora (US/Portugal); ~700k est. digitally reachable"
     translation_confidence: medium
     summary: "First language of nearly all Cape Verdeans with 75% internet penetration; NLLB scores well (chrF++ 42.8), CLDR Basic; held to frontier because ALUPEC orthography is official (2009) but not universally adopted and dialects (Santiago vs São Vicente) diverge."
-  - code: kg
-    name: "Kikongo"
-    native_name: "Kikongo"
-    tier: 3
-    script: Latn
-    direction: ltr
-    plurals: other
-    format_locale: fr
-    cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
-    capabilities:
-      node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      workerd: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-    glotlid: kng_Latn
-    lid: off
-    reach: "~5M+ Kikongo proper across DRC, Angola, Congo-B; ~1e6 est. reachable"
-    translation_confidence: low
-    summary: "Cluster language of the lower Congo with all three MT engines (Google 2024, NLLB kon_Latn, MADLAD kg) and 17 active Wikipedia editors but no CLDR and no single dominant orthography; held after verification: fails cldr_or_manual."
   - code: ki
     name: "Gikuyu"
     native_name: "Gĩkũyũ"
@@ -3728,27 +3421,6 @@ languages:
     reach: "~8M in Kenya; ~3e6 est. reachable"
     translation_confidence: low
     summary: "Kenya's largest L1 language with 21 active Wikipedia editors and NLLB support, but no Google/MADLAD and CLDR not confirmed; tonal-vowel orthography (ĩ ũ) is standard."
-  - code: kl
-    name: "Greenlandic (Kalaallisut)"
-    native_name: "kalaallisut"
-    tier: 3
-    script: Latn
-    direction: ltr
-    plurals: cldr
-    cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
-    capabilities:
-      node: { plural: true, number: true, date: true, relativeTime: true, list: false, collator: true }
-      workerd: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
-      chromium: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-    glotlid: kal_Latn
-    lid: on
-    reach: "~57k L1 in Greenland (+Denmark); ~40k est. reachable at 69.5% internet use (2017 figure)"
-    translation_confidence: low
-    summary: "Greenland; ~40k reachable; Google (2024) and MADLAD (46k docs), not NLLB; CLDR data exists but below Basic; polysynthetic morphology makes MT weak — tier 3, low confidence."
   - code: kok
     name: "Konkani"
     native_name: "कोंकणी"
@@ -3988,28 +3660,6 @@ languages:
     reach: "~1.8M L1 (India: Manipur, Assam; Bangladesh, Myanmar); ~1M est. digitally reachable"
     translation_confidence: medium
     summary: "Scheduled language and sole official language of Manipur; ~1M reachable; in all three engines, CLDR Basic; tier 3 because the Bengali-to-Meitei Mayek script transition is still under way."
-  - code: mos
-    name: "Mooré"
-    native_name: "Mòoré"
-    tier: 3
-    script: Latn
-    direction: ltr
-    plurals: other
-    format_locale: fr
-    cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
-    capabilities:
-      node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      workerd: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-    glotlid: mos_Latn
-    lid: on
-    reach: "~6.5M, Burkina Faso; ~2M est. digitally reachable"
-    translation_confidence: low
-    summary: "Main language of Burkina Faso and Ouagadougou; held after verification: fails cldr_or_manual."
   - code: myv
     name: "Erzya"
     native_name: "эрзянь кель"
@@ -4054,28 +3704,6 @@ languages:
     reach: "~880k Nepal (Kathmandu Valley, 2021 census); ~800k est. digitally reachable"
     translation_confidence: low
     summary: "Newar of the Kathmandu Valley, official in Bagmati Province, written today in Devanagari (Ranjana/Prachalit ceremonial); ~800k reachable; Google 'Newari' and MADLAD support, no CLDR; tier 3."
-  - code: nhe
-    name: "Nahuatl (Eastern Huasteca)"
-    native_name: "Nāhuatl"
-    tier: 3
-    script: Latn
-    direction: ltr
-    plurals: other
-    format_locale: es
-    cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
-    capabilities:
-      node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      workerd: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-    glotlid: nhe_Latn
-    lid: off
-    reach: "~1.6M Nahuatl speakers in Mexico overall; Eastern Huasteca variety ~400k; ~300k est. digitally reachable for the variety"
-    translation_confidence: low
-    summary: "Mexico's largest indigenous language; held after verification: fails cldr_or_manual."
   - code: nqo
     name: "N'Ko (Manding literary standard)"
     native_name: "ߒߞߏ"
@@ -4119,28 +3747,6 @@ languages:
     reach: "~1.1M in South Africa; ~9e5 est. reachable"
     translation_confidence: low
     summary: "Smallest official SA language; Google (2024) and MADLAD, CLDR Basic, 10 active Wikipedia editors; high SA internet rate makes it reachable despite size."
-  - code: nv
-    name: "Navajo"
-    native_name: "Diné bizaad"
-    tier: 3
-    script: Latn
-    direction: ltr
-    plurals: other
-    format_locale: en
-    cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
-    capabilities:
-      node: { plural: false, number: true, date: false, relativeTime: false, list: false, collator: true }
-      workerd: { plural: false, number: true, date: false, relativeTime: false, list: false, collator: true }
-      chromium: { plural: false, number: true, date: false, relativeTime: false, list: false, collator: true }
-      webkit: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      gecko: { plural: false, number: true, date: false, relativeTime: false, list: false, collator: true }
-      hermes-ios: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-android: { plural: false, number: true, date: true, relativeTime: true, list: true, collator: true }
-    glotlid: nav_Latn
-    lid: on
-    reach: "~160k speakers in the US Southwest; ~100k est. digitally reachable"
-    translation_confidence: low
-    summary: "Largest Native North American language, MADLAD-only MT, CLDR Basic, a stable Young-Morgan orthography and an active nv; held after verification: fails cldr_or_manual."
   - code: oc
     name: "Occitan"
     native_name: "Occitan"
@@ -4184,27 +3790,6 @@ languages:
     reach: "~490k in North Ossetia (Russia) and South Ossetia; ~500k est. digitally reachable"
     translation_confidence: low
     summary: "Ossetian in Cyrillic (Iron standard) with official status, Google and MADLAD coverage and CLDR Basic; small online community and thin practical written use make it frontier."
-  - code: pcm
-    name: "Nigerian Pidgin"
-    native_name: "Naijá"
-    tier: 3
-    script: Latn
-    direction: ltr
-    plurals: cldr
-    cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
-    capabilities:
-      node: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      workerd: { plural: true, number: true, date: false, relativeTime: false, list: false, collator: true }
-      chromium: { plural: true, number: true, date: false, relativeTime: false, list: false, collator: true }
-      webkit: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-    glotlid: pcm_Latn
-    lid: on
-    reach: "~80M speakers incl. L2 (Nigeria, Cameroon, Ghana diaspora); ~30M est. digitally reachable"
-    translation_confidence: low
-    summary: "Fails the mt_engine gate (no listed engine); admitted on the LLM-only route: CLDR Modern, BBC News Pidgin and a Wikipedia edition show daily written use, and frontier LLMs handle this English-lexified creole well. Owner ruling 2026-09-25."
   - code: rm
     name: "Romansh"
     native_name: "Rumantsch"
@@ -4575,28 +4160,6 @@ languages:
     reach: "same population as uz; older and print-oriented users"
     translation_confidence: medium
     summary: "Uzbek in Cyrillic, still common among older readers and in print/social feeds; only MADLAD (unscripted) covers it, so tier 3 pending a Cyrillic engine check; transliterate from uz."
-  - code: war
-    name: "Waray"
-    native_name: "Winaray"
-    tier: 3
-    script: Latn
-    direction: ltr
-    plurals: other
-    format_locale: fil
-    cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
-    capabilities:
-      node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      workerd: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-    glotlid: war_Latn
-    lid: on
-    reach: "~2.9M L1 (2020 census), Eastern Visayas; ~2e6 est. digitally reachable"
-    translation_confidence: medium
-    summary: "Eastern Visayas language with ~2M online, Google 2024 + NLLB, live Wikipedia (bot-inflated), no CLDR; long tail. Tier 3 after verification: no CLDR locale data."
   - code: yi
     name: "Yiddish"
     native_name: "ייִדיש"
@@ -4655,6 +4218,16 @@ pseudo:
     direction: rtl
 
 excluded:
+  - code: ab
+    name: "Abkhaz"
+    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict cannot, 1 of the 40 units disputed, language-ID 0 of 11 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
+    ruled: "2026-10-05"
+  - code: ady
+    name: "Adyghe"
+    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict cannot, 3 of the 40 units disputed, language-ID 2 of 11 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
+    ruled: "2026-10-05"
   - code: aii
     name: "Assyrian Neo-Aramaic"
     reason: "MT engine coverage is `syr` (Classical Syriac register risk), not `aii`; online writing thin (arc.wikipedia 18 active users). Reconsider with an NLLB/Google entry or evidence of vernacular MT quality."
@@ -4685,6 +4258,11 @@ excluded:
     reason: "Redundant with `ar` for UI/transactional register; no standard orthography; only NLLB serves it; CLDR absent. Reconsider if marketing/social copy needs colloquial register or user research shows MSA rejection."
     evidence: "research snapshot evidence.jsonl, code arz (portfolio/notes/2026/09/ai-first-localization)"
     ruled: pre-2026-09-27
+  - code: av
+    name: "Avar"
+    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 2 of the 40 units disputed, language-ID 0 of 12 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
+    ruled: "2026-10-05"
   - code: awa
     name: "Awadhi"
     reason: "Redundant readership: its online users already read hi at native level for software and show no preference for this written form (redundancy review, owner ruling 2026-09-25). Returns on evidence of own-language UI uptake."
@@ -4695,6 +4273,11 @@ excluded:
     reason: "Fails online_writing after verification; reconsider on a sourced Wikipedia count, named news site or social-usage source."
     evidence: "research snapshot evidence.jsonl, code bal (portfolio/notes/2026/09/ai-first-localization)"
     ruled: pre-2026-09-27
+  - code: ban
+    name: "Balinese"
+    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): 3 of 59 passages fail language-ID on max-intelligence (claude fable) (5.1%, Wilson lower 1.7%; native baseline 2.2%). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 1 of the 40 units disputed, language-ID 2 of 10 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
+    ruled: "2026-10-05"
   - code: bbc
     name: "Toba Batak"
     reason: "Fails online_writing after verification (evidence is MADLAD crawl presence only, source unsourced); reconsider when a sourced active-editor count, named news site or named social/messaging source in this language is found."
@@ -4725,6 +4308,11 @@ excluded:
     reason: "online_writing not evidenced (no Wikipedia/incubator found, not in MADLAD); reconsider after a social-media/news check."
     evidence: "research snapshot evidence.jsonl, code btx (portfolio/notes/2026/09/ai-first-localization)"
     ruled: pre-2026-09-27
+  - code: bua
+    name: "Buryat"
+    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 2 of the 40 units disputed, language-ID 0 of 12 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
+    ruled: "2026-10-05"
   - code: bug
     name: "Buginese"
     reason: "Redundant readership: its online users already read id at native level for software and show no preference for this written form (redundancy review, owner ruling 2026-09-25). Returns on evidence of own-language UI uptake."
@@ -4735,16 +4323,41 @@ excluded:
     reason: "Fails mt_engine and orthography (multiple competing spellings; city-endorsed etymological standard is recent). Reconsider when an engine adds cbk and the DepEd orthography settles."
     evidence: "research snapshot evidence.jsonl, code cbk (portfolio/notes/2026/09/ai-first-localization)"
     ruled: pre-2026-09-27
+  - code: ceb
+    name: "Cebuano"
+    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 2): 5 of 63 passages fail language-ID on max-intelligence (claude fable) (7.9%, Wilson lower 3.4%; native baseline 0.0%); the full drill also had 46 of 128 keys disputed on max-intelligence (codex gpt-6-astra), which is not the ground of this exclusion. Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 3 of the 40 units disputed, language-ID 2 of 15 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
+    ruled: "2026-10-05"
   - code: cgg
     name: "Chiga"
     reason: "MT engine exists but no sourced evidence of contemporary online writing (no Wikipedia, no news site fetched); reconsider on evidence of an active news site or measurable social/messaging use."
     evidence: "research snapshot evidence.jsonl, code cgg (portfolio/notes/2026/09/ai-first-localization)"
     ruled: pre-2026-09-27
+  - code: ch
+    name: "Chamorro"
+    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 19 of the 40 units disputed, language-ID 2 of 12 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
+    ruled: "2026-10-05"
+  - code: co
+    name: "Corsican"
+    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): 4 of 60 passages fail language-ID on max-intelligence (claude fable) (6.7%, Wilson lower 2.6%; native baseline 1.2%). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 3 of the 40 units disputed, language-ID 2 of 11 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
+    ruled: "2026-10-05"
   - code: dag
     name: "Dagbani"
     reason: "Fails mt_engine (absent from Google, NLLB, MADLAD). Reconsider when any engine adds dag; the Wikipedia community would make QA easy. [verified failing gates: cldr_or_manual, mt_engine]"
     evidence: "research snapshot evidence.jsonl, code dag (portfolio/notes/2026/09/ai-first-localization)"
     ruled: pre-2026-09-27
+  - code: din
+    name: "Dinka"
+    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict cannot, 2 of the 40 units disputed, language-ID 0 of 9 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
+    ruled: "2026-10-05"
+  - code: diq
+    name: "Zazaki"
+    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): 11 of 56 passages fail language-ID on max-intelligence (claude fable) (19.6%, Wilson lower 11.3%; native baseline 1.6%). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 3 of the 40 units disputed, language-ID 11 of 11 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
+    ruled: "2026-10-05"
   - code: dje
     name: "Zarma"
     reason: "Fails gate(s): cldr_or_manual, online_writing after verification. Reconsider when CLDR reaches Basic or a documented plural/format source is cited; a sourced online-use citation (Wikipedia active editors, named news site or social-usage source) is found."
@@ -4800,11 +4413,21 @@ excluded:
     reason: "Fails mt_engine (absent from Google, NLLB, MADLAD); reconsider immediately when any engine adds it."
     evidence: "research snapshot evidence.jsonl, code gil (portfolio/notes/2026/09/ai-first-localization)"
     ruled: pre-2026-09-27
+  - code: gl
+    name: "Galician"
+    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 2): 4 of 59 passages fail language-ID on max-intelligence (claude fable) (6.8%, Wilson lower 2.7%; native baseline 1.2%). Step 7's Claude-only sample (40 units on max-intelligence): verdict native, 1 of the 40 units disputed, language-ID 1 of 13 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
+    ruled: "2026-10-05"
   - code: gor
     name: "Gorontalo"
     reason: "Redundant readership: its online users already read id at native level for software and show no preference for this written form (redundancy review, owner ruling 2026-09-25). Returns on evidence of own-language UI uptake."
     evidence: "research snapshot evidence.jsonl, code gor (portfolio/notes/2026/09/ai-first-localization)"
     ruled: "2026-09-25"
+  - code: guc
+    name: "Wayuu"
+    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict cannot, 1 of the 40 units disputed, language-ID 0 of 12 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
+    ruled: "2026-10-05"
   - code: gv
     name: "Manx"
     reason: "Redundant readership: its online users already read en at native level for software and show no preference for this written form (redundancy review, owner ruling 2026-09-25). Returns on evidence of own-language UI uptake."
@@ -4880,11 +4503,21 @@ excluded:
     reason: "Fails gate(s): cldr_or_manual, online_writing after verification. Reconsider when CLDR reaches Basic or a documented plural/format source is cited; a sourced online-use citation (Wikipedia active editors, named news site or social-usage source) is found."
     evidence: "research snapshot evidence.jsonl, code kek (portfolio/notes/2026/09/ai-first-localization)"
     ruled: pre-2026-09-27
+  - code: kg
+    name: "Kikongo"
+    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict cannot, 1 of the 40 units disputed, language-ID 8 of 11 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
+    ruled: "2026-10-05"
   - code: kha
     name: "Khasi"
     reason: "Fails cldr_or_manual, online_writing after verification; reconsider on a cited plural/format source (grammar or CLDR locale); a sourced Wikipedia count, named news site or social-usage source."
     evidence: "research snapshot evidence.jsonl, code kha (portfolio/notes/2026/09/ai-first-localization)"
     ruled: pre-2026-09-27
+  - code: kl
+    name: "Greenlandic (Kalaallisut)"
+    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 5 of the 40 units disputed, language-ID 0 of 16 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
+    ruled: "2026-10-05"
   - code: koi
     name: "Komi-Permyak"
     reason: "MADLAD has 196 documents — no usable engine; reconsider if Google adds Komi-Permyak or an LLM shows non-Zyrian output in a spot check."
@@ -4980,6 +4613,11 @@ excluded:
     reason: "Fails mt_engine (not in Google, NLLB or MADLAD) and cldr_or_manual; reconsider when any engine adds mnw or LLM output is validated by Mon readers."
     evidence: "research snapshot evidence.jsonl, code mnw (portfolio/notes/2026/09/ai-first-localization)"
     ruled: pre-2026-09-27
+  - code: mos
+    name: "Mooré"
+    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 2 of the 40 units disputed, language-ID 0 of 10 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
+    ruled: "2026-10-05"
   - code: mrj
     name: "Hill Mari"
     reason: "Redundant readership: its online users already read ru (mhr) at native level for software and show no preference for this written form (redundancy review, owner ruling 2026-09-25). Returns on evidence of own-language UI uptake."
@@ -5000,6 +4638,21 @@ excluded:
     reason: "Fails mt_engine; fails single-orthography (Sass in Germany vs Dutch-based in NL; nds-nl is a separate Wikipedia). Reconsider if an engine adds nds and we can pin Sass spelling; users are fully served by de/nl meanwhile."
     evidence: "research snapshot evidence.jsonl, code nds (portfolio/notes/2026/09/ai-first-localization)"
     ruled: pre-2026-09-27
+  - code: nhe
+    name: "Nahuatl (Eastern Huasteca)"
+    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 0 of the 40 units disputed, language-ID 8 of 12 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
+    ruled: "2026-10-05"
+  - code: nv
+    name: "Navajo"
+    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict cannot, 4 of the 40 units disputed, language-ID 0 of 13 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
+    ruled: "2026-10-05"
+  - code: pa-Arab
+    name: "Punjabi (Shahmukhi)"
+    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 2): 3 of 58 passages fail language-ID on max-intelligence (claude fable) (5.2%, Wilson lower 1.8%; native baseline 1.4%). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 0 of the 40 units disputed, language-ID 0 of 12 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
+    ruled: "2026-10-05"
   - code: pag
     name: "Pangasinan"
     reason: "Redundant readership: its online users already read fil / en at native level for software and show no preference for this written form (redundancy review, owner ruling 2026-09-25). Returns on evidence of own-language UI uptake."
@@ -5015,6 +4668,11 @@ excluded:
     reason: "MADLAD-only and no online-writing evidence found; reconsider on Google/NLLB addition or a demonstrated Palauan news site."
     evidence: "research snapshot evidence.jsonl, code pau (portfolio/notes/2026/09/ai-first-localization)"
     ruled: pre-2026-09-27
+  - code: pcm
+    name: "Nigerian Pidgin"
+    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): 15 of 61 passages fail language-ID on max-intelligence (claude fable) (24.6%, Wilson lower 15.5%; native baseline 14.0%); the full drill also had 35 of 128 keys disputed on max-intelligence (codex gpt-6-astra), which is not the ground of this exclusion. Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 3 of the 40 units disputed, language-ID 4 of 11 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
+    ruled: "2026-10-05"
   - code: pms
     name: "Piedmontese"
     reason: "No engine coverage; reconsider when any engine adds pms or an LLM pilot passes QA. Users fully served by it meanwhile."
@@ -5125,6 +4783,11 @@ excluded:
     reason: "Fails cldr_or_manual, online_writing after verification; reconsider on a cited plural/format source (grammar or CLDR locale); a sourced Wikipedia count, named news site or social-usage source."
     evidence: "research snapshot evidence.jsonl, code wal (portfolio/notes/2026/09/ai-first-localization)"
     ruled: pre-2026-09-27
+  - code: war
+    name: "Waray"
+    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): 3 of 60 passages fail language-ID on max-intelligence (claude fable) (5.0%, Wilson lower 1.7%; native baseline 0.0%). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 2 of the 40 units disputed, language-ID 1 of 13 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
+    ruled: "2026-10-05"
   - code: xal
     name: "Kalmyk"
     reason: "Fails mt_engine; reconsider when an engine adds xal."

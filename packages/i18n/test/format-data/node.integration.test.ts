@@ -27,9 +27,9 @@ const tag = toLocaleTag;
 const NODE_GAPS = LANGUAGES.map((l) => l.code).filter((code) => formatDataSets(code, 'node').length > 0);
 
 describe('loadFormatData routes Node through FormatJS for the sets Node lacks', () => {
-  it('covers the 46: the 28 with CLDR plural rules and 18 of the 65', () => {
-    expect(NODE_GAPS).toHaveLength(46);
-    expect(NODE_GAPS.filter((code) => LANGUAGES.find((l) => l.code === code)?.plurals === 'cldr')).toHaveLength(28);
+  it('covers the 41: the 27 with CLDR plural rules and 14 of the 50', () => {
+    expect(NODE_GAPS).toHaveLength(41);
+    expect(NODE_GAPS.filter((code) => LANGUAGES.find((l) => l.code === code)?.plurals === 'cldr')).toHaveLength(27);
   });
 
   it('formats every listed set of each through the FormatJS class, as FormatJS prints its resolved locale', async () => {
@@ -51,8 +51,8 @@ describe('loadFormatData routes Node through FormatJS for the sets Node lacks', 
         checked.push(`${code}.${set}`);
       }
     }
-    // Not vacuous: every language lists its list set, and 9 also their dates or relative time.
-    expect(checked.length).toBeGreaterThanOrEqual(46 + 18);
+    // Not vacuous: 67 sets across the 41.
+    expect(checked).toHaveLength(67);
   }, WALK_TIMEOUT_MS);
 
   it('keeps the engine’s own Intl for a set Node prints', async () => {
@@ -63,8 +63,8 @@ describe('loadFormatData routes Node through FormatJS for the sets Node lacks', 
   });
 });
 
-describe('the production path where the set is a gap: relative time of ab and myv in Node', () => {
-  it.each(['ab', 'myv'])('%s prints CLDR 48’s string, for 1 day and for 3', async (code) => {
+describe('the production path where the set is a gap: relative time of myv in Node', () => {
+  it.each(['myv'])('%s prints CLDR 48’s string, for 1 day and for 3', async (code) => {
     await loadFormatData(code);
     expect(formatRelativeTime({ value: 3, unit: 'day' }, tag(code))).toBe('+3 d');
     expect(formatRelativeTime({ value: 1, unit: 'day' }, tag(code))).toBe('+1 d');
@@ -73,12 +73,13 @@ describe('the production path where the set is a gap: relative time of ab and my
   });
 });
 
-describe('ceb’s message plurals are unchanged by its relative-time data', () => {
-  it('keeps one for 3, through PluralRules and pluralRuleFor, after its data loads', async () => {
-    await loadFormatData('ceb');
-    expect(new Intl.PluralRules('ceb').select(3)).toBe('one');
-    expect(pluralRuleFor('ceb').select(3)).toBe('one');
-    expect(getPluralRules(tag('ceb')).select(3)).toBe('one');
+describe('ts’s message plurals are unchanged by its relative-time data', () => {
+  it('keeps one for 1, through PluralRules and pluralRuleFor, after its data loads', async () => {
+    await loadFormatData('ts');
+    expect(formatDataSets('ts', 'node')).toContain('relativeTime');
+    expect(new Intl.PluralRules('ts').select(1)).toBe('one');
+    expect(pluralRuleFor('ts').select(1)).toBe('one');
+    expect(getPluralRules(tag('ts')).select(1)).toBe('one');
   });
 });
 

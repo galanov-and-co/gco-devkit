@@ -30,11 +30,11 @@ const bare = yamlText.replace(/    glotlid_accepted: .*\n/g, '');
 const aceAccepted = (value: string): string => bare.replace('    glotlid: ace_Latn\n', `    glotlid: ace_Latn\n    glotlid_accepted: ${value}\n`);
 
 describe('readRegistrySource', () => {
-  it('reads the registry: 216 languages, 2 pseudo-locales, 98 excluded, 7 probed engines', () => {
+  it('reads the registry: 196 languages, 2 pseudo-locales, 118 excluded, 7 probed engines', () => {
     const source = readRegistrySource(yamlText);
-    expect(source.languages).toHaveLength(216);
+    expect(source.languages).toHaveLength(196);
     expect(source.pseudo.map((p) => p.code)).toEqual(['en-XA', 'ar-XB']);
-    expect(source.excluded).toHaveLength(98);
+    expect(source.excluded).toHaveLength(118);
     expect(source.probed).toHaveLength(7);
   });
 

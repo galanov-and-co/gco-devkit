@@ -232,7 +232,7 @@ describe('preflight', () => {
         const module = readFileSync(path.join(dir, `${tag}.js`), 'utf8');
         return WRITTEN.filter(({ set, pkg }) => module.includes(`from '${pkg}'`) !== browserFormatDataSets(tag).includes(set)).map(({ set }) => `${tag} ${set}`);
       });
-      expect(tags.length).toBe(218);
+      expect(tags.length).toBe(198);
       expect(disagree).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });

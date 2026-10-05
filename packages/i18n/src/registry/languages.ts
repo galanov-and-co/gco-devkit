@@ -1,7 +1,7 @@
 /**
  * The registry, decoded once from the generated rows.
  *
- * `LANGUAGES` is the 216 in registry order (tier, then code). Pseudo-locales are
+ * `LANGUAGES` is the 196 in registry order (tier, then code). Pseudo-locales are
  * a separate list and never appear in it (decisions.md PD-10).
  */
 import {

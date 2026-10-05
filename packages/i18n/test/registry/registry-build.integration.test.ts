@@ -41,7 +41,7 @@ describe('registryLikelySubtags', () => {
     // CLDR 48 has kmr → ku, and keys Kurmanji's likely subtags as ku; the registry reverses the alias.
     expect(core.likelySubtags['kmr']).toBeUndefined();
     expect([likely['kmr'], likely['kmr-Arab'], likely['kmr-IQ']]).toEqual(['kmr-Latn-TR', 'kmr-Arab-IQ', 'kmr-Arab-IQ']);
-    expect([likely['bcl'], likely['diq'], likely['mhr']]).toEqual(['bcl-Latn-PH', 'diq-Latn-TR', 'mhr-Cyrl-RU']);
+    expect([likely['bcl'], likely['mhr']]).toEqual(['bcl-Latn-PH', 'mhr-Cyrl-RU']);
     expect(likely['ku']).toBeUndefined();
   });
 

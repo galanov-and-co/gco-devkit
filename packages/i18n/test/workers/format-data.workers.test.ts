@@ -83,8 +83,8 @@ describe('catalogFor reads a language’s format data once, and pins it', () => 
     expect(heldCatalogBytes()).toBe(hyData + kmrData + hyCatalog);
   });
 
-  it('reads exactly the files writeFormatData wrote for workerd, over all 216 registry languages', async () => {
-    expect(LANGUAGES).toHaveLength(216);
+  it('reads exactly the files writeFormatData wrote for workerd, over all 196 registry languages', async () => {
+    expect(LANGUAGES).toHaveLength(196);
     const perLanguage: Record<string, string[]> = {};
     for (const { code } of LANGUAGES) {
       reads = [];
@@ -92,7 +92,7 @@ describe('catalogFor reads a language’s format data once, and pins it', () => 
       perLanguage[code] = intlReads();
     }
     const written = new Set(inject('assets').formatDataWritten);
-    expect(written.size).toBe(122);
+    expect(written.size).toBe(113);
     expect(perLanguage).toEqual(
       Object.fromEntries(LANGUAGES.map(({ code }) => [code, written.has(code) ? [`/_i18n/intl/${code}.json`] : []])),
     );
@@ -139,17 +139,18 @@ describe('the production path in workerd', () => {
     expect(formatDate(DAY, tag('new'), DATE_OPTIONS)).not.toMatch(/M\d\d/);
   });
 
-  it.each(['ceb', 'tg'])('prints CLDR 48’s relative time of 3 days for %s, a workerd gap', async (code) => {
+  it.each(['myv', 'tg'])('prints CLDR 48’s relative time of 3 days for %s, a workerd gap', async (code) => {
     await load(code, { mode: 'production' });
     expect(reads).toContain(`/_i18n/intl/${code}.json`);
     expect(formatRelativeTime({ value: 3, unit: 'day' }, tag(code))).toBe(RELATIVE_THREE_DAYS[code]);
   });
 
-  it('keeps ceb’s message plurals: one for 3, after its data loads', async () => {
-    await load('ceb', { mode: 'production' });
-    expect(new Intl.PluralRules('ceb').select(3)).toBe('one');
-    expect(pluralRuleFor('ceb').select(3)).toBe('one');
-    expect(getPluralRules(tag('ceb')).select(3)).toBe('one');
+  it('keeps gd’s message plurals: few for 3, after its data loads', async () => {
+    await load('gd', { mode: 'production' });
+    expect(reads).toContain('/_i18n/intl/gd.json');
+    expect(new Intl.PluralRules('gd').select(3)).toBe('few');
+    expect(pluralRuleFor('gd').select(3)).toBe('few');
+    expect(getPluralRules(tag('gd')).select(3)).toBe('few');
   });
 
   it('formats ny’s date as its format_locale’s, and the root-pattern assert does not fire (PD-52)', async () => {

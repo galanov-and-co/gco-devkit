@@ -34,7 +34,7 @@ describe('resolveFormatLocale', () => {
     ['crh', 'list', 'tr'],
     ['crh-UA', 'list', 'tr'],
     ['mni', 'date', 'en'],
-    ['ab', 'date', 'ru'],
+    ['mhr', 'date', 'ru'],
     ['de', 'date', 'de'],
     ['de-CH', 'date', 'de-CH'],
     ['pt-BR', 'number', 'pt-BR'],
@@ -68,16 +68,16 @@ describe('resolveFormatLocale', () => {
 
 describe('plural rules', () => {
   it('select other for every count where CLDR has no plural rules (plurals: other)', () => {
-    for (const code of ['ace', 'ki', 'zgh', 'mni-Mtei', 'mi', 'ab-GE']) {
+    for (const code of ['ace', 'ki', 'zgh', 'mni-Mtei', 'mi', 'mhr-RU']) {
       expect(hasOtherOnlyPlurals(code), code).toBe(true);
       for (const n of [0, 1, 2, 5, 21]) expect(selectPlural(n, toLocaleTag(code)), `${code} ${n}`).toBe('other');
     }
   });
 
-  it("never borrow the proxy's rules: ady formats with ru, whose 1 is `one`, and still takes other", () => {
-    expect(resolveFormatLocale('ady', 'plural')).toBe('ru');
+  it("never borrow the proxy's rules: mhr formats with ru, whose 1 is `one`, and still takes other", () => {
+    expect(resolveFormatLocale('mhr', 'plural')).toBe('ru');
     expect(new Intl.PluralRules('ru').select(1)).toBe('one');
-    expect(pluralRuleFor('ady').select(1)).toBe('other');
+    expect(pluralRuleFor('mhr').select(1)).toBe('other');
   });
 
   it('select other for a scriptless kaa or crh, as for kaa-Latn and crh-Latn, but not for kaa-Cyrl', () => {
@@ -95,10 +95,10 @@ describe('plural rules', () => {
     expect(getPluralRules(toLocaleTag('ru'))).toBe(getPluralRules(toLocaleTag('ru')));
   });
 
-  it('match the registry: 65 languages take other only', () => {
+  it('match the registry: 50 languages take other only', () => {
     const other = LANGUAGES.filter((language) => hasOtherOnlyPlurals(language.code));
     expect(other.map((l) => l.code)).toEqual(LANGUAGES.filter((l) => l.plurals === 'other').map((l) => l.code));
-    expect(other).toHaveLength(65);
+    expect(other).toHaveLength(50);
   });
 
   it('are other only for every language whose numbers format with a proxy', () => {

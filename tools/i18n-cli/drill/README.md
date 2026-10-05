@@ -80,3 +80,10 @@ so a key count inflates the rate and its Wilson n. A language whose native basel
 on native text) is under 5% is judged by the limb as written; one at or above it is proposed on language-ID only
 when its rate's Wilson 95% lower bound exceeds the baseline; one with no native text in its own variety is never
 proposed on language-ID alone.
+
+## Exclusions
+
+Step 9 moved 20 languages from the registry's `languages` to `excluded` (decisions.md PD-133, which drops PD-49's
+15% stop): 12 on a `cannot` verdict (ab, ady, av, bua, ch, din, guc, kg, kl, mos, nhe, nv) and 8 on the language-ID
+limb (ban, ceb, co, diq, gl, pa-Arab, pcm, war). Each entry's `reason` names its Tier and the drill's cause, and gives
+step 7's Claude-only sample beside it; a Codex dispute is noted where the full drill had one, never as the cause.

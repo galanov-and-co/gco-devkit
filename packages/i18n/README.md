@@ -488,11 +488,15 @@ const redirect = localeRedirect(request, { locales: USER_FACING_LOCALES, compone
 
 ## The language registry
 
-`registry/languages.yaml` is the source: the 216 languages (code, names, tier, script, direction, `plurals`,
+`registry/languages.yaml` is the source: the 196 languages (code, names, tier, script, direction, `plurals`,
 `format_locale`, `cldr`, per-engine `capabilities`, GlotLID seed label, the GlotLID labels its own text carries
 (`glotlid_accepted`, read as `glotlidAccepted`; the seed alone when absent; written only where `lid` is on), `lid`),
 the pseudo-locales `en-XA` and `ar-XB`, the `excluded` codes with their reasons, and the engine builds the
-capabilities were `probed` on.
+capabilities were `probed` on. A code is a language or excluded, never both. `excluded` holds the research's holds
+and the languages the Phase 12 drill failed (decisions.md PD-133): each such entry's `reason` gives its Tier, the
+drill's cause and step 7's Claude-only figures, and its `evidence` names the results that hold them. `lid` is the
+language-ID switch: `off` where under 80% of the language's native passages were labelled as itself or a drift
+language led (`tools/i18n-cli/drill/README.md`), and `translate`'s language-ID never labels an `off` language.
 Runtime code never parses it: `pnpm registry:build` compiles it to `src/registry/data.generated.ts` (everything,
 for `./registry`) and `src/registry/format.generated.ts` (the proxies and `plurals: other` set the `.`
 formatters read). `pnpm registry:check` fails when either is stale, and so does `pnpm test`.
@@ -538,9 +542,9 @@ Step 0 maximizes with the generated likely-subtags table. Where the registry rev
 carries CLDR's entries under the registry's code: CLDR's `ku` = `ku-Latn-TR` becomes `kmr` = `kmr-Latn-TR`, so
 `kmr` against `['kmr-DE', 'kmr-TR']` takes `kmr-TR`.
 
-So `zh-TW` takes `zh-Hant`, `pa-PK` takes `pa-Arab`, `sr` never takes `sr-Latn`, a device's bare `mni` takes
-`mni-Mtei`, `pt-AO` takes `pt-PT` then `pt`, `zh-MO` takes `zh-HK`, `pt-US` takes `pt-BR` over `pt-PT`, and
-`['hi-Latn', 'fr']` takes `fr` before `hi-Latn`'s parent `en-IN`. Pseudo-locales match only their exact tag,
+So `zh-TW` takes `zh-Hant`, `pa-PK` takes `pa` (the registry holds Punjabi in Gurmukhi alone), `sr` never takes
+`sr-Latn`, a device's bare `mni` takes `mni-Mtei`, `pt-AO` takes `pt-PT` then `pt`, `zh-MO` takes `zh-HK`, `pt-US`
+takes `pt-BR` over `pt-PT`, and `['hi-Latn', 'fr']` takes `fr` before `hi-Latn`'s parent `en-IN`. Pseudo-locales match only their exact tag,
 in pass 1, and only outside `production`.
 
 **The spec.** `resolveSets(spec, { mode })` validates `.gco.spec.json`'s `i18n` (`defaultLocale` must be

@@ -31,8 +31,8 @@ const force = (code: string): void => registerFormatData(code, readFormatData(co
 const tag = toLocaleTag;
 
 describe('the forced FormatJS path in Node', () => {
-  it('prints CLDR 48’s relative time of 3 days and of 1 day for the 12 through the other fallback', () => {
-    // Each language and value on its own, so a failure names every one of the 12 it hits.
+  it('prints CLDR 48’s relative time of 3 days and of 1 day for the 9 through the other fallback', () => {
+    // Each language and value on its own, so a failure names every one of the 9 it hits.
     const print = (code: string, value: number) => {
       try {
         return formatRelativeTime({ value, unit: 'day' }, tag(code));
