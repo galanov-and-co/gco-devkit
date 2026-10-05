@@ -7,7 +7,14 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
-import { descendants, stillRunning } from './processes.js';
+import {
+  descendants,
+  innermost,
+  runningCommand,
+  stillRunning,
+  until,
+  type ProcessEntry,
+} from './processes.js';
 import { liveTempDir } from './residue.js';
 import type { SessionSpec } from '../../src/contracts.js';
 import { startParams, turnParams } from '../../src/harnesses/codex/config.js';
@@ -16,16 +23,6 @@ import { live } from '../contract/suite.js';
 import { execCall, startMockResponses } from '../fixtures/mock-responses.js';
 
 const MODEL = { id: 'gpt-5.6-luna', effort: 'low' } as const;
-
-/** Polls `check` every 100 ms until it holds or `ms` passes; returns whether it held. */
-async function until(check: () => boolean, ms: number): Promise<boolean> {
-  const deadline = Date.now() + ms;
-  while (Date.now() < deadline) {
-    if (check()) return true;
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  return check();
-}
 
 /** What the model's call `callId` returned, as the turn's last request body carries it back: the command's own output. */
 function callOutput(bodies: readonly Record<string, unknown>[], callId: string): string {
@@ -86,12 +83,17 @@ it.skipIf(!live)(
       if (method === 'turn/completed') completed(params);
     });
     const exited = new Promise((resolve) => transport.onExit(resolve));
+    // What the app-server spawned, listed as it closes: none of it may outlive it.
+    let children: ProcessEntry[] = [];
     try {
       await transport.request('initialize', {
         clientInfo: { name: '@galanov-and-co/agent', title: null, version: '0.1.0' },
         capabilities: { experimentalApi: true, requestAttestation: false },
       });
       transport.notify('initialized');
+      // Undefined, `descendants()` would search from this test process instead.
+      const appServer = transport.pid;
+      if (appServer === undefined) throw new Error('the app-server has no pid');
       const started = (await transport.request(
         'thread/start',
         startParams(spec, { inherited: [], cwd: scratch }),
@@ -116,11 +118,9 @@ it.skipIf(!live)(
         await until(() => existsSync(pidFile), 10_000),
         callOutput(mock.bodies, 'call_bg'),
       ).toBe(true);
-      // Linux's sandbox runs the command in its own pid namespace, where `$$` is not this host's pid: the shell is the
-      // app-server's descendant that runs the command and has no such descendant itself.
-      const running = descendants(transport.pid).filter((entry) => entry.command.endsWith(cmd));
-      const shells = running.filter((entry) => !running.some((child) => child.ppid === entry.pid));
-      expect(shells, JSON.stringify(running)).toHaveLength(1);
+      // Linux's sandbox runs the command in its own pid namespace, where `$$` is not this host's pid.
+      const running = runningCommand(appServer, cmd);
+      expect(innermost(running), JSON.stringify(running)).toHaveLength(1);
       const listed = (await transport.request('thread/backgroundTerminals/list', { threadId })) as {
         data: { command: string }[];
       };
@@ -134,10 +134,13 @@ it.skipIf(!live)(
       expect(await until(() => stillRunning(running).length === 0, 2_000)).toBe(true);
       expect(stillRunning(running)).toEqual([]);
     } finally {
+      const pid = transport.pid;
+      if (pid !== undefined) children = descendants(pid);
       transport.endInput();
       await exited;
       await mock.close();
     }
+    expect(stillRunning(children)).toEqual([]);
     expect(existsSync(marker)).toBe(false);
   },
 );

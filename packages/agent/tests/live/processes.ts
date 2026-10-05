@@ -66,6 +66,20 @@ export function descendants(root: number = process.pid): ProcessEntry[] {
   return found;
 }
 
+/**
+ * The descendants of `root` whose command line ends with `command`: a shell's `-c` argument, and any wrapper's argv
+ * that passes it on. Under Linux's Codex sandbox the command runs in its own pid namespace, where its `$$` is not
+ * this host's pid, so a test finds the shell here instead.
+ */
+export function runningCommand(root: number, command: string): ProcessEntry[] {
+  return descendants(root).filter((entry) => entry.command.endsWith(command));
+}
+
+/** The entries none of whose children is listed: the shell that runs the command, not a wrapper around it. */
+export function innermost(entries: readonly ProcessEntry[]): ProcessEntry[] {
+  return entries.filter((entry) => !entries.some((child) => child.ppid === entry.pid));
+}
+
 /** Whether `pid` answers `kill -0`. */
 export function alive(pid: number): boolean {
   try {
@@ -77,6 +91,16 @@ export function alive(pid: number): boolean {
 }
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Polls `check` every 100 ms until it holds or `ms` passes; returns whether it held. */
+export async function until(check: () => boolean, ms: number): Promise<boolean> {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (check()) return true;
+    await pause(100);
+  }
+  return check();
+}
 
 /**
  * Waits until every listed process has exited, for a teardown about to remove a folder they write to. One still

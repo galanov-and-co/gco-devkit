@@ -18,7 +18,15 @@ import {
   type Spawned,
 } from './codex-transport.js';
 import { nonce } from './nonce.js';
-import { alive, descendants } from './processes.js';
+import {
+  alive,
+  descendants,
+  innermost,
+  runningCommand,
+  stillRunning,
+  until,
+  type ProcessEntry,
+} from './processes.js';
 import { liveTempDir } from './residue.js';
 import { DECOYS, decoyOf, liveEventLogDir } from './setup.js';
 import { createAgentFrom, type Agent, type AgentConfig, type Run } from '../../src/agent.js';
@@ -60,16 +68,6 @@ const table: RoutingTable = {
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** Polls `check` every 100 ms until it holds or `ms` passes; returns whether it held. */
-async function until(check: () => boolean, ms: number): Promise<boolean> {
-  const deadline = Date.now() + ms;
-  while (Date.now() < deadline) {
-    if (check()) return true;
-    await sleep(100);
-  }
-  return check();
-}
 
 type Call =
   | { call: 'start'; spec: SessionSpec; input: HarnessInput; spawn: Spawned | undefined }
@@ -810,22 +808,32 @@ it.skipIf(!live)('codex L21 background terminals cleaned at turn end', async () 
   const reading = (async () => {
     for await (const event of direct.session.events) seen.push(event);
   })();
+  // Found while the turn runs, by its command line among the app-server's descendants: Linux's sandbox runs the
+  // command in its own pid namespace, where `$$` is not this host's pid.
+  let running: ProcessEntry[] = [];
+  const found = await until(() => {
+    const appServer = direct.recorder.transports[0]?.pid;
+    running = appServer === undefined ? [] : runningCommand(appServer, command);
+    return innermost(running).length === 1 || seen.some((e) => e.type === 'turnEnd');
+  }, 180_000);
+  expect(found).toBe(true);
+  expect(innermost(running), JSON.stringify(running)).toHaveLength(1);
   expect(await until(() => seen.some((e) => e.type === 'turnEnd'), 180_000)).toBe(true);
   const frames = direct.recorder.frames();
   const threadId = threadIds(frames, 'thread/start')[0]!;
-  // At the turn's end: the thread lists no background terminal and the command's shell is gone.
+  // At the turn's end: the thread lists no background terminal and no process runs the command.
   const listed = (await direct.recorder.transports[0]!.request('thread/backgroundTerminals/list', {
     threadId,
   })) as { data: unknown[] };
   expect(existsSync(pidFile)).toBe(true);
-  const shell = Number(readFileSync(pidFile, 'utf8'));
-  // Reaped a few ms after the clean answers (11-12 ms on the mock-provider integration case).
-  const gone = await until(() => !alive(shell), 2_000);
+  // Reaped a few ms after the clean answers (11-12 ms measured on codex L23).
+  const gone = await until(() => stillRunning(running).length === 0, 2_000);
   console.log(
     `codex L21 at turnEnd: list ${JSON.stringify(listed.data)}, shell gone ${String(gone)}`,
   );
   expect(listed.data).toEqual([]);
   expect(gone).toBe(true);
+  expect(stillRunning(running)).toEqual([]);
   // `sleep 120` would outlive the turn by minutes; the adapter sent the clean after turn/completed, once.
   const completedAt = frames.findIndex(
     (f) => 'received' in f && f.received['method'] === 'turn/completed',

@@ -25,8 +25,16 @@ vi.mock('node:child_process', async (importOriginal) => {
   };
 });
 
-const { alive, appendCaptured, listProcesses, stillRunning, untilExited } =
-  await import('../../tests/live/processes.js');
+const {
+  alive,
+  appendCaptured,
+  innermost,
+  listProcesses,
+  runningCommand,
+  stillRunning,
+  until,
+  untilExited,
+} = await import('../../tests/live/processes.js');
 
 /** `ps -ww -o <field>= -p <pid>` in the C locale, trimmed, through the real module, so the mock records nothing. */
 async function reference(field: 'lstart' | 'command', pid: number): Promise<string> {
@@ -162,6 +170,46 @@ describe('listProcesses and stillRunning (a recycled pid is another process)', (
     const entry = listProcesses().find((e) => e.pid === child.pid)!;
     await new Promise((resolve) => child.once('exit', resolve));
     expect(stillRunning([entry])).toEqual([]);
+  });
+});
+
+describe('runningCommand and innermost (a sandbox wraps the shell, and its `$$` is not a host pid)', () => {
+  // The outer shell's argv ends with the command too, as a sandbox's wrapper does; the inner shell runs it.
+  const command = 'sleep 30; :';
+  const wrapped = () => {
+    const child = spawn('sh', ['-c', 'sh -c "$0"; :', command]);
+    children.push(child);
+    return child;
+  };
+
+  it("lists the root's descendants whose command ends with it, and innermost keeps the one that runs it", async () => {
+    const child = wrapped();
+    expect(await until(() => runningCommand(process.pid, command).length === 2, 5_000)).toBe(true);
+    const running = runningCommand(process.pid, command);
+    expect(running.map((entry) => entry.pid)).toContain(child.pid);
+    const inner = innermost(running);
+    expect(inner).toHaveLength(1);
+    expect(inner[0]).toMatchObject({ ppid: child.pid, command: `sh -c ${command}` });
+  });
+
+  it('lists none under another root, and none once the command has exited', async () => {
+    const child = wrapped();
+    expect(await until(() => runningCommand(process.pid, command).length === 2, 5_000)).toBe(true);
+    expect(runningCommand(child.pid! + 1_000_000, command)).toEqual([]);
+    child.kill('SIGKILL');
+    for (const entry of runningCommand(process.pid, command)) process.kill(entry.pid, 'SIGKILL');
+    expect(await until(() => runningCommand(process.pid, command).length === 0, 5_000)).toBe(true);
+  });
+});
+
+describe('until', () => {
+  it('answers true once the check holds, and false when it never does within the bound', async () => {
+    let calls = 0;
+    expect(await until(() => ++calls >= 3, 5_000)).toBe(true);
+    expect(calls).toBe(3);
+    const started = Date.now();
+    expect(await until(() => false, 250)).toBe(false);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(250);
   });
 });
 
