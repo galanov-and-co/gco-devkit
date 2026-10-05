@@ -47,7 +47,7 @@ import {
 import type { AmbiguouslyUnboundComponent, ComponentType } from './add.js';
 import { DEFAULT_I18N } from './manifest/read.js';
 import type { DatabaseResource, DatabaseType, I18nBlock } from './manifest/read.js';
-import { requireMaxTierShape, syncProduct } from './i18n/product.js';
+import { dropUnshippedLanguages, requireMaxTierShape, syncProduct } from './i18n/product.js';
 import { SPEC_FILENAME } from './manifest/find.js';
 import { renderWorkflows } from './scaffold/project-files/workflows.js';
 import { seedProjectWiki } from './scaffold/wiki-seed.js';
@@ -633,7 +633,9 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   await renderWorkflows(targetDir, rootContext);
 
   // 9.2 Write every file `gco-i18n sync` owns, once, over the finished component list: the templates import the
-  // committed ones, and the built ones let a `--no-install` scaffold build after its first install.
+  // committed ones, and the built ones let a `--no-install` scaffold build after its first install. First, the
+  // template's catalogs for languages this product does not ship go: `gco-i18n check` refuses them as orphans.
+  dropUnshippedLanguages(targetDir);
   syncProduct(targetDir);
 
   // `go mod tidy` runs per-component inside addComponent() (step 8) so each
