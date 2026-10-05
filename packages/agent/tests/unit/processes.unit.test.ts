@@ -213,8 +213,18 @@ describe('runningCommand and innermost (a sandbox wraps the shell, and its `$$` 
     const captured = runningCommand(process.pid, command);
     // The inner shell and its `sleep`, by pid; the outer shell then runs its `:` and exits by itself.
     const inner = innermost(captured)[0]!;
-    for (const entry of [...descendants(inner.pid), inner]) process.kill(entry.pid, 'SIGKILL');
-    expect(await until(() => stillRunning(captured).length === 0, 5_000)).toBe(true);
+    // The inner shell forks its `sleep` after it is listed: killed before then, the shell's `sleep` would be orphaned.
+    expect(
+      await until(
+        () => descendants(inner.pid).some((entry) => entry.command === 'sleep 30'),
+        5_000,
+      ),
+    ).toBe(true);
+    const killed = [...descendants(inner.pid), inner];
+    for (const entry of killed) process.kill(entry.pid, 'SIGKILL');
+    expect(await until(() => stillRunning([...captured, ...killed]).length === 0, 5_000)).toBe(
+      true,
+    );
     expect(runningCommand(process.pid, command)).toEqual([]);
   });
 
