@@ -208,6 +208,40 @@ describe('the evidence builder', () => {
     expect(cannotBatches(report, 'gn', { entries: { gn: { ...entries.gn, 'a.four': entry('high-intelligence') } }, languages: verdict('usable'), ledger })).toHaveLength(2);
   });
 
+  it('reads a first pass by call kind and order, not review rows, over the language’s planted batches alone', () => {
+    const H = 'high-intelligence';
+    const X = 'max-intelligence';
+    const log = (kind: string, row: string, plants = 0, language = 'gn') => ({ kind, language, row, provider: 'claude', model: 'm', outputTokens: 1, plants });
+    const T = (row: string, plants = 0) => log('translate', row, plants);
+    const R = (row: string, plants = 0) => log('review', row, plants);
+    // PD-129 labels a review with its partner's row. The retry's translate carries the plants here, so a batch's
+    // ledger calls must not start at it.
+    const retry = [T(X, 7), R(H)];
+    const cases: [readonly ReturnType<typeof log>[], boolean][] = [
+      [[T(H, 7), R(X, 7), ...retry], true],
+      // A second review round: every key may have failed review.
+      [[T(H, 7), R(X, 7), R(X), ...retry], false],
+      // No review.
+      [[T(H, 7), ...retry], false],
+      // Two translates before one review.
+      [[T(H, 7), T(H), R(X, 7), ...retry], false],
+    ];
+    const call = (kind: string, plants: number) => ({ type: 'call', kind, language: 'gn', plants });
+    const item = (key: string) => ({ type: 'item', language: 'gn', key, words: 1, spans: [] });
+    // An unplanted batch, retried whole, is not counted.
+    const report = [call('translate', 0), call('review', 0), item('u.zero'), ...cases.flatMap((_, i) => [call('translate', 7), call('review', 7), item(`k.${i}`)])];
+    const retried = { source: 's', value: 'v', kind: 'model' as const, translator: { row: X, provider: 'claude', model: 'm' } };
+    const entries = { gn: Object.fromEntries(['u.zero', ...cases.map((_, i) => `k.${i}`)].map((k) => [k, retried])) };
+    const ledger = {
+      g: { calls: 0, outputTokens: 0, log: [T(H), R(X), ...cases.flatMap(([calls]) => calls)] },
+      // Another language's batch in the same ledger is not one of gn's.
+      h: { calls: 0, outputTokens: 0, log: [log('translate', H, 7, 'kk'), log('review', X, 7, 'kk')] },
+    };
+    // `native` on the default row is the retry's `lower` verdict, not the `cannot` branch's: it proves nothing.
+    const languages = { gn: { keys: 5, failing: 0, verdict: { row: H, provider: 'claude', model: 'm', value: 'native' as const } } };
+    expect(cannotBatches(report, 'gn', { entries, languages, ledger }).map((b) => b.proven)).toEqual(cases.map(([, proven]) => proven));
+  });
+
   it("counts a plant's cost once per pool id, from its last record", () => {
     const root = product();
     const [, p2] = pool as [(typeof pool)[number], (typeof pool)[number]];
