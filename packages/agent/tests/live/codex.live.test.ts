@@ -812,7 +812,8 @@ it.skipIf(!live)('codex L21 background terminals cleaned at turn end', async () 
   })();
   // Found while the turn runs, by its command line among the app-server's descendants: Linux's sandbox runs the
   // command in its own pid namespace, where `$$` is not this host's pid. Then tracked by pid and start, with what the
-  // shell runs (the `sleep`), so a clean that ended only the shell would leave the `sleep` and fail the case.
+  // shell runs (the `sleep`), so on macOS a clean that ended only the shell would leave the `sleep` and fail the
+  // case; under Linux's sandbox the namespace ends with its shell, and the `sleep` with it.
   let running: ProcessEntry[] = [];
   let tracked: ProcessEntry[] = [];
   const found = await until(() => {

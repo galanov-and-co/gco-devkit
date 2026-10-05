@@ -120,7 +120,8 @@ it.skipIf(!live)(
       ).toBe(true);
       // Linux's sandbox runs the command in its own pid namespace, where `$$` is not this host's pid. Found once by
       // its command line, the shell is then tracked by pid and start, with what it runs (the `sleep`): the command
-      // ends in a builtin, so the shell cannot `exec` it, and a clean that ended only the shell leaves the `sleep`.
+      // ends in a builtin, so the shell cannot `exec` it. On macOS a clean that ended only the shell leaves the
+      // `sleep`; under Linux's sandbox the namespace ends with its shell, so there the `sleep` goes with it.
       const running = runningCommand(appServer, cmd);
       const shells = innermost(running);
       expect(shells, JSON.stringify(running)).toHaveLength(1);
