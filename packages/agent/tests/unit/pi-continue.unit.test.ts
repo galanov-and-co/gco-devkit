@@ -20,6 +20,7 @@ import {
   type Reading,
 } from '../fake/pi-mock.js';
 import { gate, wrappedPi, type Wrapped } from '../fake/pi-wrapped.js';
+import { signalOf } from '../fake/request-signal.js';
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -205,10 +206,11 @@ function compactionsOver(inner: typeof fetch): Compactions {
       if (users[0]?.includes('<conversation>') !== true) return inner(input, init);
       state.count += 1;
       seen();
+      // Held until the caller's own signal aborts (`signalOf`): the `Request` above may be collected first.
+      const signal = signalOf(input, init);
       return new Promise<Response>((_resolve, reject) => {
-        const { signal } = request;
-        if (signal.aborted) reject(signal.reason as Error);
-        signal.addEventListener('abort', () => reject(signal.reason as Error));
+        if (signal?.aborted === true) reject(signal.reason as Error);
+        signal?.addEventListener('abort', () => reject(signal.reason as Error));
       });
     },
   };

@@ -10,6 +10,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 
+import { signalOf, withSignal } from '../../fake/request-signal.js';
 import { scrub } from '../scrub.js';
 
 /** A request as recorded or as the server received it. */
@@ -199,7 +200,8 @@ export function piServer(recording: {
       method: request.method,
       headers,
       body: text,
-      signal: request.signal,
+      // The caller's signal, not this `Request`'s: a held response is cut by it long after `request` is dropped.
+      ...withSignal(signalOf(input, init)),
     });
   };
 

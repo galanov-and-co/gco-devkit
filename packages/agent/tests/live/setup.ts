@@ -6,6 +6,7 @@ import { mkdirSync } from 'node:fs';
 import { afterAll } from 'vitest';
 
 import { removeResidue } from './residue.js';
+import { signalOf, withSignal } from '../fake/request-signal.js';
 
 /** Every credential variable a vendor might read; each is set to `decoy-<name>`, so a run that used one fails. */
 export const DECOYS = [
@@ -85,7 +86,7 @@ export const liveFetch: typeof fetch = async (input, init) => {
   fetched.push(entry);
   if (decoy) throw new Error(`a decoy credential reached a request to ${request.url}`);
   try {
-    const response = await fetch(request);
+    const response = await fetch(request, withSignal(signalOf(input, init)));
     entry.status = response.status;
     entry.headers = Object.fromEntries(response.headers.entries());
     return response;

@@ -3,6 +3,7 @@
 // kept, so no frame holds the key.
 import { thrownEnd } from '../contract/record.js';
 import type { PiFrame, PiRequest, PiResponse } from '../contract/replay/pi-server.js';
+import { signalOf, withSignal } from '../fake/request-signal.js';
 
 /** The key a replay passes as its own: its request log shows it on every request. */
 export const RECORDED_KEY = 'recorded-key';
@@ -78,7 +79,8 @@ export function piRecorderOn(inner: typeof fetch): PiRecorder {
   const recording: typeof fetch = async (input, init) => {
     let request = new Request(input, init);
     const url = new URL(request.url);
-    if (!url.pathname.endsWith(CHAT_PATH)) return inner(request);
+    const signal = withSignal(signalOf(input, init));
+    if (!url.pathname.endsWith(CHAT_PATH)) return inner(request, signal);
     const n = sent++;
     if (redirect?.when(n) === true) {
       request = new Request(`${redirect.baseUrl}${CHAT_PATH}`, request);
@@ -96,7 +98,7 @@ export function piRecorderOn(inner: typeof fetch): PiRecorder {
     mine.push(entry);
     let response: Response;
     try {
-      response = await inner(request);
+      response = await inner(request, signal);
     } catch (error) {
       const end = thrownEnd(error);
       if (end.end === 'throw') entry.throw = { message: end.message, code: end.code ?? '' };
