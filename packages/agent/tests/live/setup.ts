@@ -23,6 +23,18 @@ export const decoyOf = (name: string): string => `decoy-${name}`;
 
 for (const name of DECOYS) process.env[name] = decoyOf(name);
 
+/**
+ * What the OpenAI SDK under Pi would send from the host's environment: the organization, the project and a custom
+ * header. Each holds its decoy value, so a request that carried one is refused like a decoy credential.
+ */
+export const HOST_DECOYS: Readonly<Record<string, string>> = {
+  OPENAI_ORG_ID: decoyOf('OPENAI_ORG_ID'),
+  OPENAI_PROJECT_ID: decoyOf('OPENAI_PROJECT_ID'),
+  OPENAI_CUSTOM_HEADERS: `x-host-decoy: ${decoyOf('OPENAI_CUSTOM_HEADERS')}`,
+};
+
+for (const [name, value] of Object.entries(HOST_DECOYS)) process.env[name] = value;
+
 /** The live run's one event log directory, `<os.tmpdir()>/agent-live-events-XXXXXX` (`mkdtemp`), printed by the config. */
 export const liveEventLogDir: string = (() => {
   const dir = process.env['AGENT_LIVE_EVENT_LOG_DIR'];
@@ -44,6 +56,8 @@ export interface Fetched {
   readonly hash?: string;
   /** The request's JSON body, or its text. */
   readonly body?: unknown;
+  /** The names of the headers the request carried, never a value. */
+  sent: string[];
   /** The response's status and headers, once it arrived (fal's result and pricing calls carry the billed units). */
   status?: number;
   headers?: Record<string, string>;
@@ -73,13 +87,16 @@ function parsed(text: string): unknown {
 export const liveFetch: typeof fetch = async (input, init) => {
   const request = new Request(input, init);
   const values = [request.url, ...[...request.headers.values()]];
-  const decoy = DECOYS.some((name) => values.some((value) => value.includes(decoyOf(name))));
+  const decoy = [...DECOYS, ...Object.keys(HOST_DECOYS)].some((name) =>
+    values.some((value) => value.includes(decoyOf(name))),
+  );
   const [scheme, ...rest] = (request.headers.get('authorization') ?? '').split(' ');
   const body = parsed(await request.clone().text());
   const entry: Fetched = {
     method: request.method,
     url: request.url,
     decoy,
+    sent: [...request.headers.keys()].sort(),
     ...(scheme === undefined || scheme === '' ? {} : { scheme, hash: hashOf(rest.join(' ')) }),
     ...(body === undefined ? {} : { body }),
   };

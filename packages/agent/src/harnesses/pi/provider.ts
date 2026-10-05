@@ -2,7 +2,8 @@
 // the endpoint the core handed over, every model on `openai-completions`. The key reaches a request only through
 // `auth.apiKey.resolve` (D15): as `Authorization: <scheme> <key>`, never a stored setting. The catalog is Pi's
 // OpenRouter model data; no provider factory from `pi-ai/providers/*` is imported, since each pulls in Pi's OAuth
-// loader (W5). Requests go out through the `fetch` the adapter was built with, when it was given one.
+// loader (W5). Requests go out through the `fetch` the adapter was built with, or the platform's, and always through
+// `allowlisted`: the SDK Pi sends with reads the host's environment, and none of it reaches the endpoint.
 import type { Api, Model, ProviderStreams } from '@earendil-works/pi-ai';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { createModels, createProvider, type MutableModels } from '@earendil-works/pi-ai/models';
@@ -54,7 +55,39 @@ const unlisted = (id: string): ChatModel => ({
 export const outputModelId = (model: string, output: JsonSchema): string =>
   `${model}#output-${createHash('sha256').update(JSON.stringify(output)).digest('hex').slice(0, 12)}`;
 
+/**
+ * Every header a request to the endpoint carries. The OpenAI SDK under `pi-ai` adds more from the host: the
+ * organization, the project and any custom header its environment names, and the OS, architecture and runtime
+ * (`x-stainless-*`). None is the caller's to send: the key and the endpoint come in code (D15).
+ * `x-session-id` is Pi's own conversation id, its prompt-cache affinity on an OpenRouter endpoint, and `user-agent`
+ * is Pi's too: `pi (<platform> <OS release>; <architecture>)`.
+ */
+export const SENT_HEADERS = [
+  'accept',
+  'authorization',
+  'content-type',
+  'user-agent',
+  'x-session-id',
+];
+
+/** `inner`, handed each request with the `SENT_HEADERS` it carried and no other. */
+export function allowlisted(inner: typeof fetch): typeof fetch {
+  return (input, init) => {
+    const from = new Headers(
+      init?.headers ?? (input instanceof Request ? input.headers : undefined),
+    );
+    const headers = new Headers();
+    for (const name of SENT_HEADERS) {
+      const value = from.get(name);
+      if (value !== null) headers.set(name, value);
+    }
+    return inner(input, { ...init, headers });
+  };
+}
+
 export function createPiModels(fetchImpl?: typeof fetch): PiModels {
+  // The platform's `fetch` is looked up at each request, as the SDK would have.
+  const send = allowlisted(fetchImpl ?? ((input, init) => globalThis.fetch(input, init)));
   const models = createModels();
   /** Every model registered beyond the catalog, by its registered id, with the id the endpoint knows it by. */
   const extra = new Map<string, { readonly model: ChatModel; readonly real: string }>();
@@ -66,13 +99,9 @@ export function createPiModels(fetchImpl?: typeof fetch): PiModels {
   };
   const api: ProviderStreams = {
     stream: (model, context, options) =>
-      inner.stream(sent(model), context, fetchImpl ? { ...options, fetch: fetchImpl } : options),
+      inner.stream(sent(model), context, { ...options, fetch: send }),
     streamSimple: (model, context, options) =>
-      inner.streamSimple(
-        sent(model),
-        context,
-        fetchImpl ? { ...options, fetch: fetchImpl } : options,
-      ),
+      inner.streamSimple(sent(model), context, { ...options, fetch: send }),
   };
 
   return {

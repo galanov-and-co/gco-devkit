@@ -20,7 +20,7 @@ import {
 import { chatsSince, piRecorder, toFal, toolCalls, type PiRecorder } from './pi-fetch.js';
 import { until } from './processes.js';
 import { liveTempDir } from './residue.js';
-import { DECOYS, decoyOf, fetched, hashOf, liveEventLogDir } from './setup.js';
+import { DECOYS, decoyOf, fetched, HOST_DECOYS, hashOf, liveEventLogDir } from './setup.js';
 import type { Run } from '../../src/agent.js';
 import { RESTART_NOTE } from '../../src/continue.js';
 import type {
@@ -32,6 +32,7 @@ import type {
 import { RETRY_NOTE } from '../../src/declarations/defaults.js';
 import type { LogEvent, RunStreamEvent } from '../../src/events.js';
 import { createPiHarness } from '../../src/harnesses/pi/adapter.js';
+import { SENT_HEADERS } from '../../src/harnesses/pi/provider.js';
 import { fal } from '../../src/providers/fal/provider.js';
 import { builtin, defineTool, sessionTools, taskTools } from '../../src/tools/presets.js';
 import { writeRecording } from '../contract/record.js';
@@ -396,6 +397,15 @@ it.skipIf(!live)('pi L9 decoys', async () => {
   // The shell the model ran saw no decoy either: the child environment is the allowlist's.
   const sent = JSON.stringify(chatsSince(from).map((entry) => entry.body));
   for (const name of DECOYS) expect(sent).not.toContain(decoyOf(name));
+  // Nothing of the host's environment went out: the three variables the OpenAI SDK reads are set, and each chat
+  // request carried the package's allowlisted headers only.
+  for (const [name, value] of Object.entries(HOST_DECOYS)) expect(process.env[name]).toBe(value);
+  const headers = [...new Set(chatsSince(from).flatMap((entry) => entry.sent))].sort();
+  console.log(`pi L9 request headers to fal ${JSON.stringify(headers)}`);
+  expect(headers.filter((name) => !SENT_HEADERS.includes(name))).toEqual([]);
+  expect(headers).toEqual(
+    expect.arrayContaining(['authorization', 'content-type', 'x-session-id']),
+  );
 });
 
 it.skipIf(!live)('pi L11 holder wake after a kill', async () => {

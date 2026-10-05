@@ -31,6 +31,7 @@ const serve = (...users: string[]): PiReplay =>
 
 afterEach(async () => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   await replay?.close();
   replay = undefined;
 });
@@ -150,6 +151,67 @@ describe('the model a session is registered with (D12, D17, D22)', () => {
       `Key ${KEY}`,
       `Key ${KEY}`,
     ]);
+  });
+
+  /** What the host's environment would add to a request through the OpenAI SDK Pi sends with. */
+  const HOST = {
+    OPENAI_ORG_ID: 'decoy-OPENAI_ORG_ID',
+    OPENAI_PROJECT_ID: 'decoy-OPENAI_PROJECT_ID',
+    OPENAI_CUSTOM_HEADERS: 'x-host-custom: decoy-OPENAI_CUSTOM_HEADERS',
+  };
+  const ALLOWED = ['accept', 'authorization', 'content-type', 'user-agent', 'x-session-id'];
+
+  /** A `fetch` that keeps each request's headers as the package handed them over, and refuses the request. */
+  function headersSeen(): { fetch: typeof fetch; seen: Record<string, string>[] } {
+    const seen: Record<string, string>[] = [];
+    return {
+      seen,
+      fetch: (input, init) => {
+        const headers = new Headers(
+          init?.headers ?? (input instanceof Request ? input.headers : undefined),
+        );
+        seen.push(Object.fromEntries(headers.entries()));
+        return Promise.resolve(
+          new Response(JSON.stringify({ error: { message: 'no', code: 400 } }), { status: 400 }),
+        );
+      },
+    };
+  }
+
+  const sentWith = async (made: ReturnType<typeof createPiModels>): Promise<void> => {
+    const ref = made.register(access, 'openai/gpt-5-nano');
+    const model = made.models.getModel(ref.provider, ref.modelId)!;
+    const context = { messages: [{ role: 'user' as const, content: 'hi', timestamp: 0 }] };
+    await made.models.complete(model, context, { sessionId: 'session-1' });
+    await made.models.completeSimple(model, context, { sessionId: 'session-1' });
+  };
+
+  it('nothing of the host’s environment reaches a request: only the allowlisted headers go out, through the passed fetch', async () => {
+    for (const [name, value] of Object.entries(HOST)) vi.stubEnv(name, value);
+    const passed = headersSeen();
+    await sentWith(createPiModels(passed.fetch));
+    expect(passed.seen).toHaveLength(2);
+    for (const headers of passed.seen) {
+      expect(Object.keys(headers).filter((name) => !ALLOWED.includes(name))).toEqual([]);
+      expect(headers['authorization']).toBe(`Key ${KEY}`);
+      expect(headers['x-session-id']).toBe('session-1');
+      expect(headers['content-type']).toBe('application/json');
+      expect(headers['user-agent']).toMatch(/^pi \(\S+ \S+; \S+\)$/);
+      for (const value of Object.values(HOST))
+        expect(JSON.stringify(headers)).not.toContain(value.split(': ').at(-1));
+    }
+  });
+
+  it('with no fetch passed, the platform’s fetch gets the same allowlisted headers', async () => {
+    for (const [name, value] of Object.entries(HOST)) vi.stubEnv(name, value);
+    const platform = headersSeen();
+    vi.stubGlobal('fetch', platform.fetch);
+    await sentWith(createPiModels());
+    expect(platform.seen).toHaveLength(2);
+    for (const headers of platform.seen) {
+      expect(Object.keys(headers).filter((name) => !ALLOWED.includes(name))).toEqual([]);
+      expect(JSON.stringify(headers)).not.toContain('decoy-');
+    }
   });
 
   it('a catalog model is priced, on openai-completions at the endpoint, under provider openrouter', () => {
