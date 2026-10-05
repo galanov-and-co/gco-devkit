@@ -64,13 +64,16 @@ share is dropped, the sample extends by 18; at all of L23 still under 30, both a
 every check again, with the arms' limb (d), and a difference from the bar run stops for an amendment.
 
 The drill kept neither check and left both arms off (results.md Phase 12 steps 5 and 13). Error reports failed limb (c):
-only fj and os scored over C + 5. Plants failed limbs (b) and (c): only nv and sc missed a judged plant, each one of
-plants 1–10, so the split-half correlation is undefined and 2 languages, 1.4% of L23, rank below the pooled rate. Both
-arms are off because M held 2 plants, 1 without its top language's, at all of L23 (PD-127).
+only fj and os scored at least C + 5. Plants failed limbs (a), (b) and (c). A plant counts as judged only when its
+first-pass batch was reviewed and was not `cannot` (PD-132), and 105 of 139 languages have at least 18 judged. Only
+sc missed a judged plant, one of plants 1–10, so the split-half correlation is undefined and 1 language, 0.7% of L23,
+ranks below the pooled rate. Both arms are off because M held 1 plant, none without its top language's, at all of L23
+(PD-127).
 
 The tool no longer writes the quality reports these verdicts read (decisions.md PD-131). `a1eff6cf^` is the last
 commit that writes them whole; `222803a8^` writes their call and plant records but not the error reports' item
-records, which `evidence.ts` reads for a plant's judged state as well as for the error-report scores.
+records, which `evidence.ts` reads for each plant's batch, and so its judged state, as well as for the error-report
+scores.
 
 A language's language-ID failure rate is counted in passages (`lid-rates.ts`): one failed passage marks all its keys,
 so a key count inflates the rate and its Wilson n. A language whose native baseline (1 − its accepted labels' cover
