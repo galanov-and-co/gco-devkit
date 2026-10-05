@@ -154,24 +154,27 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
 - **Structured output.** A session with `output` sends the schema as a strict `response_format`, and the core
   checks the final answer again. The vendor constrains the answer to the schema, so a failing answer cannot be
   provoked on purpose; the `output-invalid` contract case is refused by design and replays a live capture of one.
-- **Messages.** A message sent while the session's turn runs is steered into it or queued for a turn of its own;
-  either way Pi has stored it, so every such message is reported accepted.
+- **Messages.** A message sent while the session's turn runs is steered into it, queued behind it for a turn of
+  its own, or, when the run ended while the message was being stored, placed on the idle conversation with a run
+  started for it. In each case Pi has stored it, so every such message is reported accepted, and the turn's end
+  waits for the answer: a message stored as the turn ends keeps it open (`continues`), and its run is the session's
+  next turn.
 - **Errors and retries.** Pi's own retries are off: a `transient` failure (a refused connection, a cut stream, a
   5xx) ends the turn, and the core retries it on the same conversation ([below](#sessions-and-tasks)). A 401 or 403
   is `auth`, a 400 `invalid`, a 429 `limit`, a content-policy body `refusal`. Pi reports a failed request as one
   string, so no Pi error carries a reset time or a retry delay.
 - **Cost** is estimated (`source: 'estimated'`) from the token counts and the prices in Pi's model catalog, a
   background compaction's included; it is unknown for a model the catalog does not hold, and never 0. A turn an
-  error cut off after a paid request logs the tokens and cost counted up to the cut. A stopped or killed turn
-  logs no usage and no cost: what its requests spent before the abort is not in the log.
+  error cut off after a paid request logs the tokens and cost counted up to the cut, and so does a stopped turn. A
+  killed turn logs none ([Stopping](#sessions-and-tasks)).
 - **Stop and kill.** Both abort the conversation with its background work. `stop()` waits for it to settle; `kill()`
   ends the session at once.
 - **Transcripts.** With `eventLogDir`, a run's conversations are kept as JSONL under `<dir>/<runId>/pi/`, which is
   what continuing the run reads; they stay with the run's log. Without it they live in memory and go with the run.
   A continued run first aborts whatever each stored conversation still had in flight, so a request placed before
   the process died is not sent a second time.
-- **What fal receives.** The request's URL and JSON body, and the headers below, whatever the caller's `fetch`.
-  The package forwards four: `authorization` (the key), `content-type`, `accept` and `x-session-id`, a random id
+- **What fal receives.** The request's URL and JSON body, and the headers below. A host passes no `fetch`: every
+  request goes through the platform's, behind the package's wrapper. The package forwards four: `authorization` (the key), `content-type`, `accept` and `x-session-id`, a random id
   (UUIDv7) Pi makes once per conversation so the endpoint can keep a conversation on one cache; it holds nothing of
   the key, the host or the caller. Every other header Pi and its client library would add is dropped before the
   request leaves the package: `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID` and `OPENAI_CUSTOM_HEADERS` reach no request,
@@ -236,9 +239,14 @@ Every tool entry, with its doc comment, is in `src/tools/presets.ts`.
 - **Stopping:** `run.stop({ timeoutMs })` interrupts every active session and aborts our handlers' signal, waits up
   to `timeoutMs` (default 30 s) for the harnesses to confirm, then kills what is left. `run.kill()` kills at once.
   Both resolve, never reject, with the final event: each open turn is logged `aborted`, then `run.stopped` with
-  `stopped` or `killed`, and the run ends `error{kind:'aborted'}`. A stopped session shows `idle`, not `error`. A stop or kill called while the run is already
-  ending, at the step cap or an error, cuts or joins that wait and keeps that end. A tool result that settles after
-  its turn ended is dropped. A stopped run continues like any other.
+  `stopped` or `killed`, and the run ends `error{kind:'aborted'}`. A stopped turn logs what its harness had
+  counted when it stopped: on Claude the tokens and the cost of the result its CLI answers the interrupt with, on
+  Codex the tokens of the model calls completed before the interrupt and no cost, on Pi the tokens and the
+  estimated cost of the requests answered before the abort. A killed turn logs zero usage and an unknown cost on
+  every harness: what it spent before the kill is not in the log. A stopped session shows `idle`, not `error`. A
+  stop or kill called while the run is already ending, at the step cap or an error, cuts or joins that wait and
+  keeps that end. A tool result that settles after its turn ended is dropped. A stopped run continues like any
+  other.
 
 ## Status
 
