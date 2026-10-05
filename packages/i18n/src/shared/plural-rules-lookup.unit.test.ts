@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { I18nError } from './errors.js';
 import { installPluralRulesLookup, minimizedFirst, withLookup } from './plural-rules-lookup.js';
@@ -54,25 +54,28 @@ describe('minimizedFirst', () => {
 
 /**
  * A stand-in with FormatJS's registry and selection: `localeData` filled by `__addLocaleData`, and `select` and
- * `selectRange` calling uz's rule with FormatJS 6.3.15's composed operand, rules recording the operand they read.
+ * `selectRange` calling uz's rule, for each finite count, with the strings FormatJS 6.3.15 composes (`1.0.5` by
+ * default), rules recording the operand and exponent they read.
  */
-function dataClass(resolved: Record<string, unknown>) {
+function dataClass(resolved: Record<string, unknown>, composed: string[] = ['1.0.5', '1.0.5']) {
   const operands: unknown[] = [];
-  const rules = (): { fn: (operand: unknown) => string } => ({ fn: (operand) => (operands.push(operand), 'other') });
+  const rules = (): { fn: (operand: unknown, isOrdinal?: boolean, exponent?: number) => string } => ({
+    fn: (operand, _isOrdinal, exponent = 0) => (operands.push(exponent === 0 ? operand : [operand, exponent]), 'other'),
+  });
   const Class = class {
-    static localeData: Record<string, { fn: (operand: unknown) => string }> = { uz: rules() };
+    static localeData: Record<string, { fn: (operand: unknown, isOrdinal?: boolean, exponent?: number) => string }> = { uz: rules() };
     static __addLocaleData(...data: { locale: string }[]): void {
       for (const { locale } of data) Class.localeData[locale] = rules();
     }
     resolvedOptions(): Record<string, unknown> {
       return resolved;
     }
-    select(): string {
-      return Class.localeData['uz']!.fn('1.0.5');
+    select(value: number): string {
+      return Number.isFinite(value) ? Class.localeData['uz']!.fn(composed[0]) : 'other';
     }
-    selectRange(): string {
-      Class.localeData['uz']!.fn('1.0.5');
-      return Class.localeData['uz']!.fn('2');
+    selectRange(start: number, end: number): string {
+      if (Number.isFinite(start)) Class.localeData['uz']!.fn(composed[0]);
+      return Number.isFinite(end) ? Class.localeData['uz']!.fn(composed[1]) : 'other';
     }
   };
   return { holder: { PluralRules: Class as unknown as typeof Intl.PluralRules }, Class, operands };
@@ -80,7 +83,7 @@ function dataClass(resolved: Record<string, unknown>) {
 
 describe('installPluralRulesLookup', () => {
   it('hands rules registered before and after it the formatted operand, trailing zeros kept, wrapping each once', () => {
-    const { holder, Class, operands } = dataClass({ minimumFractionDigits: 2, maximumFractionDigits: 3 });
+    const { holder, Class, operands } = dataClass({ minimumFractionDigits: 2, maximumFractionDigits: 3 }, ['1.0.5', '2.0']);
     installPluralRulesLookup(holder);
     const Installed = holder.PluralRules as unknown as typeof Class;
     Installed.__addLocaleData({ locale: 'da' });
@@ -103,12 +106,52 @@ describe('installPluralRulesLookup', () => {
     expect(operands).toEqual(['1.50']);
   });
 
-  it('leaves the rule FormatJS’s string when the formatter cannot run', () => {
+  it('passes a string without a point unformatted in standard notation, and none pending for a non-finite count', () => {
+    const { holder, operands } = dataClass({ minimumFractionDigits: 1, maximumFractionDigits: 1 }, ['7', '2.0.4']);
+    installPluralRulesLookup(holder);
+    const formatToParts = vi.spyOn(Intl.NumberFormat.prototype, 'formatToParts');
+    try {
+      new holder.PluralRules('uz').select(7);
+      expect(formatToParts).not.toHaveBeenCalled();
+    } finally {
+      formatToParts.mockRestore();
+    }
+    // FormatJS calls the rule for the end alone: its operand is 2's, never Infinity's.
+    (new holder.PluralRules('uz') as Intl.PluralRules & { selectRange(start: number, end: number): string }).selectRange(Infinity, 2.4);
+    expect(operands).toEqual(['7', '2.4']);
+  });
+
+  it('writes a scientific or compact mantissa out in full beside its exponent', () => {
+    const scientific = dataClass({ notation: 'scientific', minimumFractionDigits: 0, maximumFractionDigits: 3 }, ['0.002', '1500000']);
+    installPluralRulesLookup(scientific.holder);
+    (new scientific.holder.PluralRules('uz') as Intl.PluralRules & { selectRange(start: number, end: number): string }).selectRange(0.0015, 1_500_000);
+    // FormatJS's compact rounding, as its resolvedOptions reports it.
+    const compactDigits = { minimumFractionDigits: 0, maximumFractionDigits: 0, minimumSignificantDigits: 1, maximumSignificantDigits: 2 };
+    const compact = dataClass({ notation: 'compact', ...compactDigits, roundingPriority: 'morePrecision' }, ['1001', '1234561']);
+    installPluralRulesLookup(compact.holder);
+    (new compact.holder.PluralRules('uz') as Intl.PluralRules & { selectRange(start: number, end: number): string }).selectRange(1000.5, 1_234_561);
+    expect([...scientific.operands, ...compact.operands]).toEqual([
+      ['0.0015', -3],
+      ['1500000', 6],
+      ['1000', 3],
+      ['1200000', 6],
+    ]);
+  });
+
+  it('leaves the rule FormatJS’s string when the formatter cannot be built, and does not retry it', () => {
     // Options NumberFormat refuses (a minimum above the maximum) stand in for FormatJS's missing number data.
     const { holder, operands } = dataClass({ minimumFractionDigits: 3, maximumFractionDigits: 1 });
     installPluralRulesLookup(holder);
-    expect(new holder.PluralRules('uz').select(1.5)).toBe('other');
-    expect(operands).toEqual(['1.0.5']);
+    const NumberFormat = vi.spyOn(Intl, 'NumberFormat');
+    try {
+      const rules = new holder.PluralRules('uz');
+      expect(rules.select(1.5)).toBe('other');
+      rules.select(1.5);
+      expect(NumberFormat).toHaveBeenCalledTimes(1);
+    } finally {
+      NumberFormat.mockRestore();
+    }
+    expect(operands).toEqual(['1.0.5', '1.0.5']);
   });
 
   it('constructs the FormatJS class with lookup and minimized-first tags by default', () => {

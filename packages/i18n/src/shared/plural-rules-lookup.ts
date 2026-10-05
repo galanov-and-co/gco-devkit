@@ -10,12 +10,12 @@
  *
  * The installed subclass defaults `localeMatcher` to `lookup` and keeps an explicit one; its other statics stay the
  * FormatJS class's. create-gco-app and i18n-cli import the file this lookup reaches. It also repairs every locale's
- * rule function, registered before or after it, to read the operand FormatJS meant (`repairRules`).
+ * rule function, registered before or after it, to read the operand ICU reads (`repairRules`).
  */
 import { I18nError } from './errors.js';
 
 type Locales = string | Intl.Locale | readonly (string | Intl.Locale)[] | undefined;
-type RuleFn = (operand: string, ...rest: unknown[]) => string;
+type RuleFn = (operand: string, isOrdinal?: unknown, exponent?: unknown, ...rest: unknown[]) => string;
 type RangeRules = Intl.PluralRules & { selectRange(start: number, end: number): Intl.LDMLPluralRule };
 type PluralRulesClass = typeof Intl.PluralRules & {
   __addLocaleData?: unknown;
@@ -25,7 +25,7 @@ type PluralRulesClass = typeof Intl.PluralRules & {
 const installed = new WeakSet<object>();
 const repaired = new WeakSet<object>();
 
-/** The digit options a PluralRules formats its count by before selecting, which `resolvedOptions` reports. */
+/** The digit options a PluralRules rounds its count by before selecting, which `resolvedOptions` reports. */
 const DIGIT_OPTIONS = [
   'minimumIntegerDigits',
   'minimumFractionDigits',
@@ -37,40 +37,101 @@ const DIGIT_OPTIONS = [
   'roundingPriority',
   'trailingZeroDisplay',
 ] as const;
-const formatters = new WeakMap<object, Intl.NumberFormat>();
-/** The operands of the `select` or `selectRange` running now, in the order FormatJS calls the rule for them. */
-let pending: string[] = [];
+
+/** An instance's notation and the formatter its operands are built by; `null` when that formatter cannot be built. */
+interface Plan {
+  notation: string;
+  format: Intl.NumberFormat | null;
+}
+const plans = new WeakMap<object, Plan>();
+/** A count pending for the rule function: its instance and value. */
+interface Pending {
+  rules: Intl.PluralRules;
+  value: number | bigint;
+}
+/** The counts of the `select` or `selectRange` running now, in the order FormatJS calls the rule for them. */
+let pending: Pending[] = [];
 
 /**
- * The decimal string a rule must read for `value` under `rules`' digit options, trailing zeros kept: `1.10` for 1.1 at
- * two fraction digits, as ICU reads it. `undefined` for a value FormatJS selects `other` for without the rule (NaN,
- * an infinity), or when the formatter cannot run (no `NumberFormat` data loaded), leaving the rule FormatJS's string.
- * The formatter is FormatJS's `NumberFormat`, which rounds by the same abstract operations.
+ * Built once per instance. The formatter is FormatJS's `NumberFormat` with the instance's resolved digit options and
+ * notation, which rounds by the same abstract operations. Its digits are the same in every locale's data, so any loaded
+ * locale serves; compact notation takes en's thresholds, by which every registry language selects what ICU does by its
+ * own (the fraction sweep's compact cell). The startup assertion requires number data, so a formatter that cannot be
+ * built is a state the app never starts in; it is cached as `null`, not retried, and the rule then reads FormatJS's
+ * string, as before the repair.
  */
-function operandOf(rules: Intl.PluralRules, value: unknown): string | undefined {
+function planOf(rules: Intl.PluralRules): Plan {
+  let plan = plans.get(rules);
+  if (plan !== undefined) return plan;
+  const resolved = rules.resolvedOptions() as unknown as Record<string, unknown>;
+  const notation = typeof resolved['notation'] === 'string' ? resolved['notation'] : 'standard';
+  const digits = Object.fromEntries(
+    [...DIGIT_OPTIONS, 'compactDisplay'].filter((key) => resolved[key] !== undefined).map((key) => [key, resolved[key]]),
+  );
+  let format: Intl.NumberFormat | null = null;
+  try {
+    format = new Intl.NumberFormat('en', { ...digits, notation, useGrouping: false, numberingSystem: 'latn' } as Intl.NumberFormatOptions);
+  } catch {
+    // Left null: see above.
+  }
+  plan = { notation, format };
+  plans.set(rules, plan);
+  return plan;
+}
+
+/** `decimal` (`1.5`) with its point moved `by` places right (`1500`, `0.0015`), leading integer zeros dropped. */
+function shift(decimal: string, by: number): string {
+  const [int = '', fraction = ''] = decimal.split('.');
+  const digits = int + fraction;
+  const point = int.length + by;
+  const moved =
+    point <= 0
+      ? `0.${'0'.repeat(-point)}${digits}`
+      : point >= digits.length
+        ? digits + '0'.repeat(point - digits.length)
+        : `${digits.slice(0, point)}.${digits.slice(point)}`;
+  return moved.replace(/^0+(?=\d)/, '');
+}
+
+/**
+ * The operand and exponent ICU selects `value` by: the count rounded as the instance's options round it, trailing
+ * zeros kept (`1.10` for 1.1 at two fraction digits), and in compact, scientific or engineering notation the mantissa
+ * so rounded, written out in full with its exponent beside it, as CLDR's `c` operand has it (`1500000` and 6 for
+ * 1.5M; `0.0015` and -3 for 1.5E-3). A compact format shows no exponent; it is the power of ten nearest the count over
+ * the mantissa, which rounding moves by under a factor of 2. `undefined` when the formatter cannot run.
+ */
+function operandOf({ rules, value }: Pending): [string, number] | undefined {
+  const { notation, format } = planOf(rules);
+  if (format === null) return undefined;
   let parts: Intl.NumberFormatPart[];
   try {
-    let format = formatters.get(rules);
-    if (format === undefined) {
-      const resolved = rules.resolvedOptions() as unknown as Record<string, unknown>;
-      const digits = Object.fromEntries(DIGIT_OPTIONS.filter((key) => resolved[key] !== undefined).map((key) => [key, resolved[key]]));
-      format = new Intl.NumberFormat('en', { ...digits, useGrouping: false, numberingSystem: 'latn' });
-      formatters.set(rules, format);
-    }
-    parts = format.formatToParts(value as number);
+    parts = format.formatToParts(value);
   } catch {
     return undefined;
   }
-  if (parts.some(({ type }) => type === 'nan' || type === 'infinity')) return undefined;
-  const integer = parts.filter(({ type }) => type === 'integer').map(({ value: digits }) => digits).join('');
-  const fraction = parts.find(({ type }) => type === 'fraction')?.value;
-  return fraction === undefined ? integer : `${integer}.${fraction}`;
+  const join = (type: string): string => parts.filter((part) => part.type === type).map((part) => part.value).join('');
+  const fraction = join('fraction');
+  const mantissa = fraction === '' ? join('integer') : `${join('integer')}.${fraction}`;
+  if (notation === 'standard') return [mantissa, 0];
+  const power =
+    notation === 'compact'
+      ? Number(mantissa) === 0
+        ? 0
+        : Math.round(Math.log10(Math.abs(Number(value)) / Number(mantissa)))
+      : Number(join('exponentMinusSign') + join('exponentInteger'));
+  return [shift(mantissa, power), power];
 }
 
-/** Runs `select`, FormatJS's, with each value's operand pending for the rule function, in call order. */
+/**
+ * Runs `select`, FormatJS's, with each value pending for the rule function, in call order. FormatJS calls no rule for
+ * a non-finite number, so none is pending for it; a value other than a number or bigint leaves the whole call
+ * FormatJS's strings.
+ */
 function withOperands<T>(rules: Intl.PluralRules, values: readonly unknown[], select: () => T): T {
   const outer = pending;
-  pending = values.map((value) => operandOf(rules, value)).filter((operand) => operand !== undefined);
+  pending = values.every((value) => typeof value === 'number' || typeof value === 'bigint')
+    ? (values as (number | bigint)[]).filter((value) => typeof value === 'bigint' || Number.isFinite(value)).map((value) => ({ rules, value }))
+    : [];
   try {
     return select();
   } finally {
@@ -79,20 +140,32 @@ function withOperands<T>(rules: Intl.PluralRules, values: readonly unknown[], se
 }
 
 /**
- * Wraps each registered locale's rule function, once, to read the pending operand in place of FormatJS's.
+ * Wraps each registered locale's rule function, once, to read the pending count's operand in place of FormatJS's.
  *
  * Compensates for @formatjs/intl-pluralrules 6.3.15 (index.js). `GetOperands` keeps the point in the fraction,
  * `fv = s.slice(dp, s.length);`, and drops its trailing zeros, `FractionDigits: f.toNumber()`; `PluralRuleSelect` then
  * composes `` `${IntegerDigits}.${FractionDigits}` ``. So 1.5 reached the rule as `1.0.5` (integer 1, fraction `0`),
- * and 1.10 at two fraction digits, had the point been dropped, as `1.1`. Delete this, `withOperands` and the
- * subclass's `select` and `selectRange` once FormatJS hands the rule its formatted string. A call outside them (an
- * instance built before the install) reads FormatJS's string, as before.
+ * and 1.10 at two fraction digits, had the point been dropped, as `1.1`. And `ResolvePluralInternal` rounds the count
+ * in standard notation whatever the instance's (`FormatNumericToString(internalSlots, n)`), with exponent 0 but in
+ * compact notation for a locale whose plural data carries compact exponents; ICU rounds the mantissa and keeps the
+ * exponent. Exactly when the notation is standard and FormatJS's string has no point, it is ICU's already: FormatJS
+ * rounded it by the same options, and only a fraction is mangled. It then goes to the rule unformatted.
+ * Delete this, `planOf`, `operandOf`, `withOperands` and the subclass's `select` and `selectRange` once FormatJS hands
+ * the rule its formatted string and exponent. A call outside them (an instance built before the install) reads
+ * FormatJS's string, as before.
  */
 function repairRules(localeData: PluralRulesClass['localeData']): void {
   for (const data of Object.values(localeData ?? {})) {
     const fn = data.fn;
     if (typeof fn !== 'function' || repaired.has(fn)) continue;
-    const wrapped: RuleFn = (operand, ...rest) => (fn as RuleFn)(pending.shift() ?? operand, ...rest);
+    const wrapped: RuleFn = (operand, isOrdinal, exponent = 0, ...rest) => {
+      const count = pending.shift();
+      if (count === undefined || (!operand.includes('.') && planOf(count.rules).notation === 'standard')) {
+        return (fn as RuleFn)(operand, isOrdinal, exponent, ...rest);
+      }
+      const [repairedOperand, repairedExponent] = operandOf(count) ?? [operand, exponent];
+      return (fn as RuleFn)(repairedOperand, isOrdinal, repairedExponent, ...rest);
+    };
     repaired.add(wrapped);
     data.fn = wrapped;
   }

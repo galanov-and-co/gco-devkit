@@ -89,8 +89,9 @@ export const FRACTION_CASES: readonly (readonly [string, string, number, Intl.Pl
   // Seven fraction digits, plain (`0.0.1000001`) and in the exponent form String gives below 1e-6 (`0.2.1e-7`).
   ['da 0.1000001, 10 fraction digits', 'da', 0.1000001, { maximumFractionDigits: 10 }, undefined, 'one'],
   ['hr 0.00000021, 10 fraction digits', 'hr', 2.1e-7, { maximumFractionDigits: 10 }, undefined, 'one'],
-  // The compact exponent operand (e = 6) beside the fraction 1.5.
-  ['fr 1500000 compact', 'fr', 1_500_000, { notation: 'compact' } as Intl.PluralRulesOptions, undefined, 'many'],
+  // Compact and scientific notation round the mantissa: 1K is 1000, never FormatJS's 1001; 1.5E-3 carries e = -3.
+  ['en ordinal 1000.5 compact', 'en', 1000.5, { type: 'ordinal', notation: 'compact' } as Intl.PluralRulesOptions, undefined, 'other'],
+  ['fr 0.0015 scientific', 'fr', 0.0015, { notation: 'scientific' } as Intl.PluralRulesOptions, undefined, 'many'],
   ['en ordinal 1.5', 'en', 1.5, { type: 'ordinal' }, undefined, 'other'],
   ['uz range 1 to 1.5', 'uz', 1, {}, 1.5, 'other'],
   // A trailing zero the digit options keep: ICU reads 1.10 (f = 10), where 1.1 (f = 1) would select one.
