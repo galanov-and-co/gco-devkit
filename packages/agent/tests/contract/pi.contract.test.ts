@@ -1,6 +1,6 @@
 // The contract suite on Pi's recordings (D3): the replay server plays each case's recorded fal responses to the
 // real adapter on the real `pi-durable`, and a throw frame's request fails at a closed port. A case on
-// `by-design/pi.ts` replays its docs frame. Beside the suite: the replay request log, the replayed connection
+// `by-design/pi.ts` replays its frame: a docs frame, or for `output-invalid` a live capture. Beside the suite: the replay request log, the replayed connection
 // failures (D29 S5), and an abort mid-stream.
 import { Harness } from '@earendil-works/pi-durable';
 import { existsSync, readFileSync } from 'node:fs';
@@ -181,28 +181,31 @@ describe('Pi’s recorded connection failures (D29 S5)', () => {
     }
   });
 
-  it('an abort mid-stream ends within 100 ms, and no further request is sent', async () => {
-    replay = piServer({ name: 'stop', frames: framesOf('stop') });
+  // The replay never ends a response whose frame is `complete: false`, so the session can end only by the abort
+  // cutting it: the order proves it, with no clock.
+  it('an abort mid-stream ends the session on a response the server never ends, and no further request is sent', async () => {
+    const held = framesOf('stop').map((frame) =>
+      'response' in frame ? { ...frame, response: { ...frame.response, complete: false } } : frame,
+    );
+    replay = piServer({ name: 'stop', frames: held });
     const harness = createPiHarness({ open, fetch: replay.fetch })({ runId: 'r1' });
     const first = (
-      framesOf('stop')[0]!.request.body as { messages: { role: string; content: string }[] }
+      held[0]!.request.body as { messages: { role: string; content: string }[] }
     ).messages.find((m) => m.role === 'user')!.content;
     const session = harness.start(spec(), first);
-    let at: number | undefined;
-    let took: number | undefined;
+    let interrupted = false;
     const events: HarnessEvent[] = [];
     for await (const event of session.events) {
       events.push(event);
-      if (event.type === 'text' && at === undefined) {
-        at = performance.now();
+      if (event.type === 'text' && !interrupted) {
+        interrupted = true;
         session.interrupt();
       }
-      if (event.type === 'error') took = performance.now() - at!;
     }
+    expect(interrupted).toBe(true);
     await session.close();
     await harness.end?.();
     expect(events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'aborted' } });
-    expect(took).toBeLessThan(100);
     expect(replay.requests).toHaveLength(1);
   });
 });

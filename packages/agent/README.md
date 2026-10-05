@@ -152,7 +152,8 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
   tool error `unsupported_image` ("reading images is not supported"), measured live on Pi 1.0.3. An image in the
   run's `input` does reach the model.
 - **Structured output.** A session with `output` sends the schema as a strict `response_format`, and the core
-  checks the final answer again.
+  checks the final answer again. The vendor constrains the answer to the schema, so a failing answer cannot be
+  provoked on purpose; the `output-invalid` contract case is refused by design and replays a live capture of one.
 - **Messages.** A message sent while the session's turn runs is steered into it or queued for a turn of its own;
   either way Pi has stored it, so every such message is reported accepted.
 - **Errors and retries.** Pi's own retries are off: a `transient` failure (a refused connection, a cut stream, a
@@ -277,7 +278,8 @@ stays the same throughout the recording. `pnpm test` replays them.
 
 A case nothing can provoke on purpose, such as a spent subscription, is listed in
 `tests/contract/by-design/<harness>.ts` and replays a docs frame: a recording with `source: 'docs'` and a `ref`
-naming the vendor source it was built from, listed in `tests/contract/docs-frames.json`. When a live run meets that
+naming the vendor source it was built from, listed in `tests/contract/docs-frames.json`. Pi's `output-invalid` is
+the exception: its frame is a live capture, so it is not in that list. When a live run meets that
 vendor state, it saves the scrubbed frame to `tests/contract/captured/<harness>/<case>.json` (gitignored). To replace
 the docs frame, move the capture over it, update its entry in `docs-frames.json`, and run `pnpm test`.
 
