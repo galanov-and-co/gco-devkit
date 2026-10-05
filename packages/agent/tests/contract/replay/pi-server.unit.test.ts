@@ -1,0 +1,154 @@
+// The Pi replay server's own guarantees (step 11, D29 S5): a throw frame is a real refused connection, a response
+// frame is played to the next request of its conversation, and a spent recording fails the request by name.
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { closedPort, conversationOf, piServer, type PiFrame, type PiReplay } from './pi-server.js';
+
+const BASE = 'https://fal.run/openrouter/router/openai/v1';
+
+const body = (user: string, extra: object[] = []) => ({
+  model: 'm',
+  messages: [{ role: 'system', content: 's' }, { role: 'user', content: user }, ...extra],
+});
+
+const request = (user: string): PiFrame['request'] => ({
+  method: 'POST',
+  path: '/chat/completions',
+  headers: {},
+  body: body(user),
+});
+
+const thrown = (user = 'hi'): PiFrame => ({
+  request: request(user),
+  throw: { message: 'fetch failed', code: 'ECONNREFUSED' },
+});
+
+const answered = (text: string, user = 'hi', complete?: boolean): PiFrame => ({
+  request: request(user),
+  response: {
+    status: 200,
+    body: `data: ${text}\n\n`,
+    ...(complete === undefined ? {} : { complete }),
+  },
+});
+
+const post = (replay: PiReplay, user = 'hi', init: RequestInit = {}) =>
+  replay.fetch(`${BASE}/chat/completions`, {
+    method: 'POST',
+    headers: { authorization: 'Key the-key', 'content-type': 'application/json' },
+    body: JSON.stringify(body(user)),
+    ...init,
+  });
+
+/** The `cause.code` of a rejected fetch. */
+async function codeOf(promise: Promise<Response>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return ((error as Error).cause as { code?: unknown } | undefined)?.code;
+  }
+  return 'resolved';
+}
+
+let replay: PiReplay | undefined;
+const serve = (frames: PiFrame[], name = 'a-case'): PiReplay =>
+  (replay = piServer({ name, frames }));
+
+afterEach(async () => {
+  await replay?.close();
+  replay = undefined;
+});
+
+describe('the Pi replay server', () => {
+  it('[throw, response]: the first request is refused at the connection, the second gets the response', async () => {
+    const server = serve([thrown(), answered('one')]);
+    expect(await codeOf(post(server))).toBe('ECONNREFUSED');
+    const response = await post(server);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('text/event-stream');
+    expect(await response.text()).toBe('data: one\n\n');
+    expect(server.requests).toHaveLength(1);
+    expect(server.unplayed()).toBe(0);
+  });
+
+  it('[throw, throw, throw, throw]: four refused connections, and nothing served', async () => {
+    const server = serve([thrown(), thrown(), thrown(), thrown()]);
+    for (let i = 0; i < 4; i++) expect(await codeOf(post(server))).toBe('ECONNREFUSED');
+    expect(server.requests).toEqual([]);
+    expect(server.unplayed()).toBe(0);
+  });
+
+  it('a spent recording fails the next request, naming the recording', async () => {
+    const server = serve([answered('one')], 'spent-case');
+    await (await post(server)).text();
+    await expect(post(server)).rejects.toThrow(
+      'recording spent-case has no frame left for a request to /chat/completions',
+    );
+    expect(server.requests).toHaveLength(1);
+  });
+
+  it('logs each request’s method, path, headers and body, without its own routing header', async () => {
+    const server = serve([answered('one')]);
+    await (await post(server)).text();
+    expect(server.requests).toHaveLength(1);
+    const [seen] = server.requests;
+    expect(seen).toMatchObject({ method: 'POST', path: '/chat/completions', body: body('hi') });
+    expect(seen!.headers['authorization']).toBe('Key the-key');
+    expect(Object.keys(seen!.headers).filter((name) => name.startsWith('x-pi-replay'))).toEqual([]);
+  });
+
+  it('plays a conversation’s frames in order, whatever order the conversations’ requests arrive in', async () => {
+    const server = serve([
+      answered('a1', 'a'),
+      answered('b1', 'b'),
+      answered('a2', 'a'),
+      answered('b2', 'b'),
+    ]);
+    const texts: string[] = [];
+    for (const user of ['b', 'b', 'a', 'a']) texts.push(await (await post(server, user)).text());
+    expect(texts).toEqual(['data: b1\n\n', 'data: b2\n\n', 'data: a1\n\n', 'data: a2\n\n']);
+    expect(server.played).toEqual([1, 3, 0, 2]);
+  });
+
+  it('a request of a conversation the recording does not hold is refused by name', async () => {
+    const server = serve([answered('a1', 'a')], 'one-conversation');
+    await expect(post(server, 'other')).rejects.toThrow(
+      'recording one-conversation has no frame left',
+    );
+    expect(server.unplayed()).toBe(1);
+  });
+
+  it('a non-200 frame is played with its status and body', async () => {
+    const server = serve([
+      { request: request('hi'), response: { status: 401, body: '{"detail":"no"}' } },
+    ]);
+    const response = await post(server);
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ detail: 'no' });
+  });
+
+  it('a response recorded cut is played and held open until the client aborts', async () => {
+    const server = serve([answered('partial', 'hi', false)]);
+    const abort = new AbortController();
+    const response = await post(server, 'hi', { signal: abort.signal });
+    const reader = response.body!.getReader();
+    const first = await reader.read();
+    expect(new TextDecoder().decode(first.value)).toBe('data: partial\n\n');
+    const rest = reader.read();
+    abort.abort();
+    await expect(rest).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('names a conversation by its first user message', () => {
+    expect(conversationOf(body('a', [{ role: 'user', content: 'later' }]))).toBe(
+      conversationOf(body('a')),
+    );
+    expect(conversationOf(body('a'))).not.toBe(conversationOf(body('b')));
+    expect(conversationOf({})).toBe('null');
+  });
+
+  it('closedPort gives a port that refuses a connection', async () => {
+    const port = await closedPort();
+    expect(await codeOf(fetch(`http://127.0.0.1:${String(port)}/`))).toBe('ECONNREFUSED');
+  });
+});

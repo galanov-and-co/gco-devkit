@@ -6,9 +6,11 @@ import { defaults } from './defaults.js';
 import { routingTable } from './routing.js';
 import { claude } from '../harnesses/claude/harness.js';
 import { codex } from '../harnesses/codex/harness.js';
+import { pi } from '../harnesses/pi/harness.js';
+import { fal } from '../providers/fal/provider.js';
 
-export const harnesses = [claude, codex] as const satisfies readonly HarnessDeclaration[];
+export const harnesses = [claude, codex, pi] as const satisfies readonly HarnessDeclaration[];
 
-export const providers = [] as const satisfies readonly ProviderDeclaration[];
+export const providers = [fal] as const satisfies readonly ProviderDeclaration[];
 
 export { defaults, routingTable };

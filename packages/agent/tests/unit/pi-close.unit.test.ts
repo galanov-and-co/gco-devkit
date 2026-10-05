@@ -1,0 +1,119 @@
+// A Pi session's release (D20): `close()` stops the stream the session attached, once, and the run's `Harness` is
+// closed once every session on it has closed. On `createPiHarness({ open })` with a wrapped `Harness`, against the
+// mock server.
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { createPiHarness } from '../../src/harnesses/pi/adapter.js';
+import { piServer, type PiFrame, type PiReplay } from '../contract/replay/pi-server.js';
+import { hanging, mockAgent, PI, reading, refusing, specOf } from '../fake/pi-mock.js';
+import { gate, wrappedPi } from '../fake/pi-wrapped.js';
+
+const replays: PiReplay[] = [];
+const serve = (frames: PiFrame[]): PiReplay => {
+  const replay = piServer({ name: 'mock', frames });
+  replays.push(replay);
+  return replay;
+};
+
+afterEach(async () => {
+  for (const replay of replays.splice(0)) await replay.close();
+});
+
+async function received(replay: PiReplay, count: number): Promise<void> {
+  while (replay.requests.length < count) await new Promise((resolve) => setTimeout(resolve, 5));
+}
+
+const stops = (calls: readonly string[]) => calls.filter((call) => call.startsWith('stop:'));
+
+describe('a Pi session’s close (D20)', () => {
+  it('with two sessions, closing the first leaves the Harness open and closing the second closes it', async () => {
+    const server = serve([refusing('one'), refusing('two')]);
+    const wrapped = wrappedPi(server.fetch);
+    const harness = createPiHarness(wrapped.deps)({ runId: 'r1' });
+    const first = reading(harness.start(specOf(), 'one'));
+    const second = reading(harness.start(specOf(), 'two'));
+    await Promise.all([first.ended, second.ended]);
+    expect(wrapped.open).toMatchObject({ now: 1, opened: 1 });
+    await first.session.close();
+    expect(wrapped.open).toMatchObject({ now: 1, closed: 0 });
+    await second.session.close();
+    expect(wrapped.open).toMatchObject({ now: 0, opened: 1, closed: 1 });
+    await harness.end?.();
+    // Each session stopped the stream it attached, once.
+    expect(stops(wrapped.calls).sort()).toEqual(
+      [first, second]
+        .map((read) => `stop:${(read.events[0] as { sessionId: string }).sessionId}`)
+        .sort(),
+    );
+    // A second close() of a session is the first's.
+    await first.session.close();
+    expect(stops(wrapped.calls)).toHaveLength(2);
+    expect(wrapped.open.closed).toBe(1);
+  });
+
+  it('after a kill with two sessions in flight, each killed session’s close() counts and the Harness is closed', async () => {
+    const server = serve([hanging('one'), hanging('two')]);
+    const wrapped = wrappedPi(server.fetch);
+    const harness = createPiHarness(wrapped.deps)({ runId: 'r1' });
+    const first = reading(harness.start(specOf(), 'one'));
+    const second = reading(harness.start(specOf(), 'two'));
+    await received(server, 2);
+    first.session.kill();
+    second.session.kill();
+    await Promise.all([first.ended, second.ended]);
+    expect(first.events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'aborted' } });
+    expect(second.events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'aborted' } });
+    await first.session.close();
+    expect(wrapped.open.now).toBe(1);
+    await second.session.close();
+    expect(wrapped.open).toMatchObject({ now: 0, closed: 1 });
+    await harness.end?.();
+    // A killed session stops its stream exactly once too, and every abort crossed the background boundary.
+    expect(stops(wrapped.calls)).toHaveLength(2);
+    expect(new Set(stops(wrapped.calls)).size).toBe(2);
+    expect(
+      wrapped.aborts.every((options) => (options as { background?: boolean }).background),
+    ).toBe(true);
+  });
+
+  it('a later start reopens the Harness a closed session left closed', async () => {
+    const server = serve([refusing('one'), refusing('one')]);
+    const wrapped = wrappedPi(server.fetch);
+    const harness = createPiHarness(wrapped.deps)({ runId: 'r1' });
+    const first = reading(harness.start(specOf(), 'one'));
+    await first.ended;
+    await first.session.close();
+    expect(wrapped.open).toMatchObject({ now: 0, opened: 1, closed: 1 });
+    const [acknowledged] = first.events;
+    const id = (acknowledged as { sessionId: string }).sessionId;
+    // The retry's start: the same conversation, on the storage the first opening used.
+    const retried = reading(harness.start(specOf({ resumeId: id }), 'again'));
+    await retried.ended;
+    expect(retried.events[0]).toEqual({ type: 'acknowledged', sessionId: id });
+    await retried.session.close();
+    await harness.end?.();
+    expect(wrapped.open).toMatchObject({ now: 0, opened: 2, closed: 2 });
+    expect(server.requests).toHaveLength(2);
+  });
+
+  it('on a one-cell exact model, an abort() rejection at the first start ends the run error with nothing to stop', async () => {
+    const server = serve([refusing('hi')]);
+    const wrapped = wrappedPi(server.fetch);
+    wrapped.abortGate = gate();
+    wrapped.abortGate.reject(new Error('the abort was refused'));
+    const { agent, logged } = mockAgent(wrapped.deps);
+    const events = [];
+    for await (const event of agent.run({ input: 'hi', model: PI, tooling: 'none' }))
+      events.push(event);
+    expect(events.at(-1)).toMatchObject({ type: 'error' });
+    // Before its acknowledgement: no session was created.
+    expect(logged.filter((event) => event.type === 'session.created')).toEqual([]);
+    expect(logged.filter((event) => event.type === 'model.attempted')).toMatchObject([
+      { outcome: 'error' },
+    ]);
+    expect(stops(wrapped.calls)).toEqual([]);
+    expect(logged.filter((event) => event.type === 'session.closeFailed')).toEqual([]);
+    expect(wrapped.open).toMatchObject({ now: 0, opened: 1, closed: 1 });
+    expect(server.requests).toEqual([]);
+  });
+});

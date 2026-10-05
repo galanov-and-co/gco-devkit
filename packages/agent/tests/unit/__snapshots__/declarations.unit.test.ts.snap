@@ -98,8 +98,63 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
       },
       "workspace": true,
     },
+    {
+      "auth": [
+        "apiKey",
+      ],
+      "builds": [
+        "server",
+      ],
+      "env": [],
+      "id": "pi",
+      "knownGaps": [
+        "the \`read\` level has no search tool",
+        "the \`read\` tool refuses an image file (\`unsupported_image\`)",
+      ],
+      "mcp": false,
+      "midTurnInput": true,
+      "needs": "Node",
+      "steerRefusal": false,
+      "structuredOutput": true,
+      "textProtocols": [
+        "openai-chat",
+      ],
+      "toolLevels": [
+        "read",
+        "all",
+      ],
+      "tools": {
+        "all": {
+          "server": [
+            "read",
+            "write",
+            "edit",
+            "bash",
+          ],
+        },
+        "read": {
+          "server": [
+            "read",
+          ],
+        },
+      },
+      "workspace": false,
+    },
   ],
-  "providers": [],
+  "providers": [
+    {
+      "id": "fal",
+      "serves": [
+        "text",
+      ],
+      "text": {
+        "authScheme": "Key",
+        "baseUrl": "https://fal.run/openrouter/router/openai/v1",
+        "flavour": "openrouter",
+        "protocol": "openai-chat",
+      },
+    },
+  ],
   "routingTable": {
     "basic": {
       "cells": [

@@ -1,0 +1,159 @@
+// Pi against the mock server (test-only): frames for the replay server (tests/contract/replay/pi-server.ts), an
+// agent on the real adapter over it, and a session straight on the adapter.
+import { Harness } from '@earendil-works/pi-durable';
+
+import {
+  createAgentFrom,
+  type Agent,
+  type AgentConfig,
+  type AgentInternals,
+} from '../../src/agent.js';
+import type {
+  HarnessEvent,
+  HarnessSession,
+  Registry,
+  RoutingTable,
+  SessionSpec,
+} from '../../src/contracts.js';
+import type { LogEvent } from '../../src/events.js';
+import { createPiHarness, type OpenHarness, type PiDeps } from '../../src/harnesses/pi/adapter.js';
+import { pi } from '../../src/harnesses/pi/harness.js';
+import { serverInternals } from '../../src/host.server.js';
+import { onEvent } from '../../src/log.js';
+import { fal } from '../../src/providers/fal/provider.js';
+import { filterTable } from '../../src/routing.js';
+import type { PiFrame } from '../contract/replay/pi-server.js';
+
+export const KEY = 'the-passed-key';
+export const MODEL = 'openai/gpt-5-nano';
+export const PI = { harness: 'pi', id: MODEL } as const;
+
+export const openPi: OpenHarness = (storage, options, context) =>
+  Harness.open(storage, options, context);
+
+const requestOf = (user: string): PiFrame['request'] => ({
+  method: 'POST',
+  path: '/chat/completions',
+  headers: {},
+  body: { messages: [{ role: 'user', content: user }] },
+});
+
+/** A frame answering the conversation that began with `user` with an error status. */
+export const refusing = (user: string, status = 500): PiFrame => ({
+  request: requestOf(user),
+  response: {
+    status,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ error: { code: status, message: 'the mock server refuses' } }),
+  },
+});
+
+/** A frame that leaves the conversation's request open, answering nothing: a request in flight. */
+export const hanging = (user: string): PiFrame => ({
+  request: requestOf(user),
+  response: { status: 200, body: '', complete: false },
+});
+
+/** A recorded frame, re-addressed to the conversation that begins with `user`. */
+export const readdressed = (frame: PiFrame, user: string): PiFrame => ({
+  ...frame,
+  request: requestOf(user),
+});
+
+export interface MockBody {
+  readonly model: string;
+  readonly messages: readonly { readonly role: string; readonly content: unknown }[];
+  readonly tools?: readonly { readonly function: { readonly name: string } }[];
+  readonly response_format?: unknown;
+  readonly reasoning?: unknown;
+}
+
+/** A chat body's user messages, each as its text. */
+export const usersOf = (body: unknown): string[] =>
+  (body as MockBody).messages
+    .filter((message) => message.role === 'user')
+    .map((message) =>
+      typeof message.content === 'string' ? message.content : JSON.stringify(message.content),
+    );
+
+export const table: RoutingTable = {
+  mock: { kind: 'text', cells: [{ harness: 'pi', model: MODEL, effort: 'low', priority: 0 }] },
+};
+
+export interface MockAgent {
+  readonly agent: Agent;
+  readonly logged: LogEvent[];
+}
+
+/** An agent on Pi alone over `deps`, with the key passed in code and no wait between retries. */
+export function mockAgent(
+  deps: PiDeps,
+  config: Partial<AgentConfig> = {},
+  internals: Partial<AgentInternals> = {},
+): MockAgent {
+  const logged: LogEvent[] = [];
+  const registry: Registry = {
+    build: 'server',
+    harnesses: [pi],
+    providers: [fal],
+    adapters: { pi: createPiHarness(deps) },
+    table,
+    routes: filterTable(table, [pi], 'server'),
+  };
+  const agent = createAgentFrom(
+    registry,
+    {
+      harnesses: { pi: { auth: { provider: 'fal', apiKey: KEY } } },
+      ...config,
+      eventLog: [onEvent((event) => logged.push(event)), ...(config.eventLog ?? [])],
+    },
+    { ...serverInternals(), retryDelaysMs: [0, 0, 0], ...internals },
+  );
+  return { agent, logged };
+}
+
+export const specOf = (over: Partial<SessionSpec> = {}): SessionSpec => ({
+  model: MODEL,
+  access: { kind: 'apiKey', provider: 'fal', apiKey: KEY, endpoint: fal.text },
+  tooling: 'none',
+  builtin: null,
+  tools: { specs: [], call: () => Promise.resolve({ ok: true, text: 'ok' }) },
+  workspace: false,
+  mcp: {},
+  keepTranscript: false,
+  ...over,
+});
+
+export interface Reading {
+  readonly session: HarnessSession;
+  readonly events: HarnessEvent[];
+  /** Resolves once the session's events have ended. */
+  readonly ended: Promise<void>;
+  /** Resolves at the first event of `type`. */
+  next(type: HarnessEvent['type']): Promise<HarnessEvent>;
+}
+
+/** Reads a session's events into an array as they come. */
+export function reading(session: HarnessSession): Reading {
+  const events: HarnessEvent[] = [];
+  const waiting: { type: string; resolve: (event: HarnessEvent) => void }[] = [];
+  const ended = (async () => {
+    for await (const event of session.events) {
+      events.push(event);
+      for (const waiter of waiting.splice(0)) {
+        if (waiter.type === event.type) waiter.resolve(event);
+        else waiting.push(waiter);
+      }
+    }
+  })();
+  return {
+    session,
+    events,
+    ended,
+    next: (type) => {
+      const seen = events.find((event) => event.type === type);
+      if (seen !== undefined) return Promise.resolve(seen);
+      return new Promise((resolve) => waiting.push({ type, resolve }));
+    },
+  };
+}

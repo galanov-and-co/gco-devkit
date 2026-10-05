@@ -43,8 +43,8 @@ describe('the codex declaration (RFC §6, D10, D29)', () => {
 
   it('is in the declarations index and the server registry, with its adapter', () => {
     expect(harnesses).toContain(codex);
-    expect(serverRegistry.harnesses.map((d) => d.id)).toEqual(['claude', 'codex']);
-    expect(Object.keys(serverRegistry.adapters)).toEqual(['claude', 'codex']);
+    expect(serverRegistry.harnesses.map((d) => d.id)).toEqual(['claude', 'codex', 'pi']);
+    expect(Object.keys(serverRegistry.adapters)).toEqual(['claude', 'codex', 'pi']);
     expect(typeof serverRegistry.adapters['codex']).toBe('function');
   });
 });

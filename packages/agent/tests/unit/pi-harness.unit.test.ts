@@ -1,0 +1,57 @@
+// Pi's declaration and what the core refuses from it (D9, D10, D25, D28).
+import { describe, expect, it } from 'vitest';
+
+import { pi } from '../../src/harnesses/pi/harness.js';
+import { serverRegistry } from '../../src/registry.server.js';
+import { createAgent } from '../../src/server.js';
+
+describe('the Pi declaration', () => {
+  it('declares an API-key harness on openai-chat for the server build', () => {
+    expect(pi).toEqual({
+      id: 'pi',
+      builds: ['server'],
+      needs: 'Node',
+      auth: ['apiKey'],
+      textProtocols: ['openai-chat'],
+      toolLevels: ['read', 'all'],
+      tools: {
+        read: { server: ['read'] },
+        all: { server: ['read', 'write', 'edit', 'bash'] },
+      },
+      knownGaps: [
+        'the `read` level has no search tool',
+        'the `read` tool refuses an image file (`unsupported_image`)',
+      ],
+      midTurnInput: true,
+      steerRefusal: false,
+      structuredOutput: true,
+      workspace: false,
+      mcp: false,
+      env: [],
+    });
+  });
+
+  it('is in the server registry with its adapter', () => {
+    expect(serverRegistry.harnesses.map((d) => d.id)).toContain('pi');
+    expect(typeof serverRegistry.adapters['pi']).toBe('function');
+  });
+
+  it('does not accept a subscription', () => {
+    expect(() => createAgent({ harnesses: { pi: { auth: 'subscription' as never } } })).toThrow(
+      'pi does not accept a subscription; it accepts: API key',
+    );
+  });
+
+  it('a Pi session at full on an agent with mcp servers is refused, naming builtin (D9)', () => {
+    const agent = createAgent({
+      harnesses: { pi: { auth: { provider: 'fal', apiKey: 'a-key' } } },
+      mcp: { echo: { command: 'node', args: ['echo.js'] } },
+    });
+    const model = { harness: 'pi', id: 'openai/gpt-5-nano' } as const;
+    expect(() => agent.run({ input: 'x', model, tooling: 'full' })).toThrow(
+      "pi does not support workspace settings or mcp servers; start it at 'builtin'",
+    );
+    // The same agent starts Pi at builtin: the refusal is the level's, not the agent's.
+    expect(() => agent.run({ input: 'x', model, tooling: 'builtin' }).kill()).not.toThrow();
+  });
+});
