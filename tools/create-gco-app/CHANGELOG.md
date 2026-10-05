@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.7.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.7.0...create-gco-app-v4.7.1) (2026-10-05)
+
+
+### Bug Fixes
+
+* **i18n:** resolve React Native plural rules by lookup and repair fraction operands ([#778](https://github.com/galanov-and-co/gco-devkit/issues/778)) ([23b2904](https://github.com/galanov-and-co/gco-devkit/commit/23b2904f7b05686a0f46e94695dcb722b36f2fa9))
+
 ## [4.7.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.6.0...create-gco-app-v4.7.0) (2026-10-04)
 
 
