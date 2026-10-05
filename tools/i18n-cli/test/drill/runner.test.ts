@@ -3,9 +3,11 @@
  * labels' cover, the drill product's spec, the runner's cumulative caps, and arm 2 with its control and its
  * qualification effect, every model call answered by a scripted client and spent through the budget module.
  */
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import type { TranslationCatalog } from '@galanov-and-co/i18n/build';
 import { LANGUAGES } from '@galanov-and-co/i18n/registry';
@@ -25,7 +27,7 @@ import { fits } from '../../drill/metricx.js';
 import { ACCEPTED_COVER, decide, driftLabels, inScript, itselfLabels, ITSELF, shares } from '../../drill/labels.js';
 import { editionOf, EDITIONS, sentencesOf } from '../../drill/native-text.js';
 import { drillSpec } from '../../drill/product.js';
-import { remaining, routingCheck, selfReviews, spentIn } from '../../drill/run.js';
+import { finish, remaining, routingCheck, selfReviews, spentIn } from '../../drill/run.js';
 import { PLANTS, readSample } from '../../drill/sizes.js';
 import { copyFixture, runSync } from '../helpers.js';
 import { CELLS, FABLE, KEEP, OPUS } from '../translate/prompts.js';
@@ -173,6 +175,31 @@ describe('the runner\'s routing check', () => {
     expect(self.length).toBe(Object.values(mutant.entries['fr'] ?? {}).filter((e) => e.review !== undefined).length);
     expect(self.length).toBeGreaterThan(0);
     expect(self.every((s) => s.startsWith('fr '))).toBe(true);
+  });
+
+  /** The runner run end to end on `root` with a stand-in CLI that prints `line` and exits `code`: its exit code and events. */
+  function runner(root: string, line: string, code: number): { status: number | null; events: { event: string }[] } {
+    const dir = mkdtempSync(path.join(tmpdir(), 'gco-i18n-runner-'));
+    const cli = path.join(dir, 'cli.mjs');
+    writeFileSync(cli, `process.stdout.write(${JSON.stringify(`${line}\n`)}); setTimeout(() => process.exit(${String(code)}), 50);\n`);
+    const events = path.join(dir, 'run.events.json');
+    const run = spawnSync(process.execPath, ['--import', 'tsx', fileURLToPath(new URL('../../drill/run.ts', import.meta.url)), '--root', root, '--cli', cli, '--go-ahead', 'g', '--caps', '10,1000', '--marker', '8,800', '--events', events, '--cross-model'], { encoding: 'utf8' });
+    return { status: run.status, events: JSON.parse(readFileSync(events, 'utf8')) as { event: string }[] };
+  }
+
+  it('exits 1 on a self-review the lock shows, and with the run\'s own code when that is not 0', async () => {
+    const claude = 'high-intelligence: claude opus translates, claude fable reviews';
+    const clean = copyFixture('web-only');
+    writeLock(path.join(clean, LOCK_FILE), await lockAfter({ translator: OPUS, reviewer: FABLE, singleProvider: true }));
+    expect(runner(clean, claude, 0).status).toBe(0);
+    expect(runner(clean, claude, 2).status).toBe(2);
+    const selfReviewed = copyFixture('web-only');
+    writeLock(path.join(selfReviewed, LOCK_FILE), await lockAfter({ translator: OPUS, reviewer: OPUS, singleProvider: true }));
+    const run = runner(selfReviewed, claude, 0);
+    expect(run.status).toBe(1);
+    expect(run.events.map((e) => e.event)).toContain('self-reviews');
+    expect(finish(path.join(selfReviewed, LOCK_FILE), null, true).exitCode).toBe(1);
+    expect(finish(path.join(clean, 'none.lock'), null, true)).toEqual({ exitCode: 1, self: [] });
   });
 });
 

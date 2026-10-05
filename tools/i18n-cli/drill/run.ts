@@ -7,7 +7,7 @@
  * routing line is not cross-provider on both rows (PD-95, PD-96); under `--cross-model` (PD-129: Claude only), when a
  * row's translating model also reviews. After the run it reads the same rule back from the lock: each reviewed entry's
  * review cell must differ from its translator's (in provider, or under `--cross-model` in provider and model), and a
- * run with any that do not is logged (`self-reviews`) and exits 1.
+ * run with any that do not is logged (`self-reviews`) and exits 1. It exits with the run's own code when that is not 0.
  *
  * `pnpm exec tsx drill/run.ts --root <product> --cli <dist/cli.js> --go-ahead <id> --caps <calls>,<tokens>
  * --marker <calls>,<tokens> --events <file> [--spent <lock>]… [--cross-model] -- <translate flags>`
@@ -51,6 +51,17 @@ export function selfReviews(lock: Lock, crossModel: boolean): string[] {
       .filter(([, e]) => e.translator !== undefined && e.review !== undefined && same(e.translator, e.review))
       .map(([key]) => `${tag} ${key}`),
   );
+}
+
+/**
+ * The runner's exit code once the child has exited, and the lock's self-reviews: the child's own nonzero code (a stop
+ * at a cap, a refusal, a usage error), 1 when a signal ended it (the routing kill included), else 1 when the lock
+ * shows a self-review, else 0.
+ */
+export function finish(lockFile: string, code: number | null, crossModel: boolean): { exitCode: number; self: string[] } {
+  const self = existsSync(lockFile) ? selfReviews(parseLock(readFileSync(lockFile, 'utf8'), lockFile), crossModel) : [];
+  const exitCode = code === null ? 1 : code !== 0 ? code : self.length > 0 ? 1 : 0;
+  return { exitCode, self };
 }
 
 const pair = (text: string): { calls: number; outputTokens: number } => {
@@ -133,10 +144,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   child.on('exit', (code, signal) => {
     clearInterval(timer);
     event({ event: 'exit', code, signal, inThisLock: spentIn(lockFile, id as string) });
-    const self = existsSync(lockFile) ? selfReviews(parseLock(readFileSync(lockFile, 'utf8'), lockFile), values['cross-model'] === true) : [];
-    if (self.length > 0) {
-      event({ event: 'self-reviews', count: self.length, entries: self.slice(0, 20) });
-      process.exitCode = 1;
-    }
+    const { exitCode, self } = finish(lockFile, code, values['cross-model'] === true);
+    if (self.length > 0) event({ event: 'self-reviews', count: self.length, entries: self.slice(0, 20) });
+    process.exitCode = exitCode;
   });
 }
