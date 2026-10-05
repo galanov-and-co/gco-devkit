@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 import {
   FORMAT_JS_LOCALE_DATA_PACKAGES,
@@ -14,7 +16,8 @@ function truncations(tag: string): string[] {
 
 /**
  * Each tag's plural file: the first the `./react-native` entry's lookup reaches. i18n-cli's `test/plural-data.test.ts`
- * carries these cases verbatim, so the two generators pick the same file.
+ * carries these cases verbatim, so the two generators pick the same file; a test below fails when the copies differ.
+ * Neither package can import the other's tests, and the table is test data, not something `@galanov-and-co/i18n` ships.
  */
 const PLURAL_LOOKUP_CASES = [
   ['uz-Cyrl', 'uz'],
@@ -36,7 +39,20 @@ const PLURAL_LOOKUP_CASES = [
   ['en-XA', 'en'],
 ] as const;
 
+/** A test file's `PLURAL_LOOKUP_CASES` pairs, read from its source. */
+function pluralLookupCases(source: string): string[][] {
+  const table = /const PLURAL_LOOKUP_CASES = \[([\s\S]*?)\] as const;/.exec(source)?.[1] ?? '';
+  return [...table.matchAll(/\['([^']+)', '([^']+)'\]/g)].map(([, tag, file]) => [tag!, file!]);
+}
+
 describe('FormatJS locale-data resolution', () => {
+  it('carries the same plural lookup cases as i18n-cli', () => {
+    const own = pluralLookupCases(readFileSync(new URL(import.meta.url), 'utf8'));
+    const cli = pluralLookupCases(readFileSync(new URL('../../../i18n-cli/test/plural-data.test.ts', import.meta.url), 'utf8'));
+    expect(own).toEqual(PLURAL_LOOKUP_CASES.map((pair) => [...pair]));
+    expect(cli).toEqual(own);
+  });
+
   it.each(PLURAL_LOOKUP_CASES)('resolves %s’s plural rules to the file the runtime lookup reaches: %s', (tag, expected) => {
     expect(resolveFormatJsLocaleDataTag(FORMAT_JS_LOCALE_DATA_PACKAGES.pluralRules, tag)).toBe(expected);
   });
