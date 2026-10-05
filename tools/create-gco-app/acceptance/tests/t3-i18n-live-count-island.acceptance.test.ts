@@ -77,7 +77,8 @@ describe('T3 — the live-count island’s format data follows the browser allow
     root = path.join(scaffold.projectDir, frontendDir('main'));
     await installLiveCountIsland(root, LOCALE);
     await run(scaffold.projectDir, 'pnpm', ['install'], 'install');
-    // The pseudo-filled fixture (PD-32): an unfilled tree's build fails closed.
+    // The pseudo-filled fixture: whatever this scaffold's set or fixture keys leave untranslated is filled, since a
+    // tree short of a key fails its build closed.
     const fill = await pseudoFill(scaffold.projectDir, scaffold.scenarioDir);
     console.log(`[t3-i18n-live-count-island] pseudo-filled: ${fill.calls} fake calls, ${fill.written} catalogs written`);
     await writeLiveCountFormatData(root);

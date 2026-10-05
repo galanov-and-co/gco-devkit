@@ -123,10 +123,11 @@ async function buildSharedScaffold(slug: string): Promise<FixtureEntry> {
         `${install.exitCode}):\n${install.output}`,
     );
   }
-  // The pseudo-filled fixture (decisions.md PD-32): a fresh scaffold's
-  // catalogs are empty, so its build (`t` throws on a missing message) and
-  // `gco-i18n check` fail closed. Filled once here, before the protected set
-  // is digested, so every T2/T3 row reads a filled tree.
+  // The pseudo-filled fixture (decisions.md PD-138): a fresh scaffold ships
+  // its languages translated, so this writes nothing; it throws if a shipped
+  // language lacks a key, where the build (`t` throws on a missing message)
+  // and `gco-i18n check` would fail closed. Run once here, before the
+  // protected set is digested, so every T2/T3 row reads a full tree.
   const fill = await pseudoFill(scaffold.projectDir, scaffold.scenarioDir);
   console.log(
     `[globalSetup] "${slug}" pseudo-filled: ${fill.calls} fake calls, ${fill.written} catalogs written`,

@@ -1368,10 +1368,10 @@ function hookProtocol(mode: GenerationMode): void {
         }
       }
 
-      // The pseudo-filled fixture, inside the baseline commit: a fresh scaffold's
-      // catalogs are empty until its first translate run (PD-32), so
-      // `i18n-check` would refuse every commit below for that reason instead of
-      // for the payload under test.
+      // The pseudo-filled fixture, inside the baseline commit: a tree short of a
+      // translation would have `i18n-check` refuse every commit below for that
+      // reason instead of for the payload under test. A fresh scaffold ships its
+      // languages translated (PD-138), so the run verifies that and writes nothing.
       const fill = await pseudoFill(worktree, path.dirname(worktree));
       console.log(`[t3-lefthook] ${mode} pseudo-filled: ${fill.calls} fake calls, ${fill.written} catalogs written`);
       gitRepo = await initGitScaffold(worktree);

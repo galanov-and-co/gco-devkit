@@ -201,7 +201,8 @@ describe("T3 — two-frontend i18n build artifacts [Phase 8 / T3]", () => {
       i18n: I18N,
     });
     await install(scaffold);
-    // The pseudo-filled fixture (PD-32): an unfilled tree's build fails closed.
+    // The pseudo-filled fixture: whatever this scaffold's set or fixture keys leave untranslated is filled, since a
+    // tree short of a key fails its build closed.
     const fill = await pseudoFill(scaffold.projectDir, scaffold.scenarioDir);
     console.log(`[t3-i18n-frontend-runtime] pseudo-filled: ${fill.calls} fake calls, ${fill.written} catalogs written`);
   }, 30 * 60_000);

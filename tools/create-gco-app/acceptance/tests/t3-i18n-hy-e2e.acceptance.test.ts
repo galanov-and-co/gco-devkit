@@ -67,7 +67,8 @@ describe('T3 — hy end to end: the Worker, a page as props and a runtime island
     worker = path.join(scaffold.projectDir, workerDir('api'));
     await installHyE2e(frontend, worker, LOCALE);
     await run(scaffold.projectDir, 'pnpm', ['install'], 'install');
-    // The pseudo-filled fixture (PD-32): an unfilled tree's build fails closed.
+    // The pseudo-filled fixture: whatever this scaffold's set or fixture keys leave untranslated is filled, since a
+    // tree short of a key fails its build closed.
     const fill = await pseudoFill(scaffold.projectDir, scaffold.scenarioDir);
     console.log(`[t3-i18n-hy-e2e] pseudo-filled: ${fill.calls} fake calls, ${fill.written} catalogs written`);
     const written = await writeHyE2eData(frontend, worker);

@@ -1,29 +1,31 @@
 /**
  * T3 — the pseudo-filled fixture and `gco-i18n check` over it (decisions.md PD-32).
  *
- * A fresh scaffold ships every language's catalog empty until the product's first translate run, so every T2/T3
- * row reads a tree that `harness/pseudo-fill.ts` filled (in globalSetup for the shared scaffolds). These rows prove
- * that fill is what turns `check` green, and that a filled tree does not hide what `check` exists to catch:
+ * A fresh scaffold ships the template's translated catalog for every language of its set (decisions.md PD-138), and
+ * every T2/T3 row reads a tree `harness/pseudo-fill.ts` has been run over (in globalSetup for the shared scaffolds),
+ * which writes whatever a fixture or a row left untranslated. These rows prove that a full tree is what `check`
+ * passes, and that it does not hide what `check` exists to catch:
  *
- *  - Phase 2: `check` passes on the filled full-multi-stack scaffold, which holds a non-empty catalog for every
- *    shipped language.
+ *  - Phase 2: `check` passes on the full-multi-stack scaffold, which holds a non-empty catalog for every shipped
+ *    language.
  *  - Phase 3, each on a `withMutatedCopy` copy:
- *    (a) the scaffolder's own unfilled `i18n/`, written over the copy's: red, naming every shipped language whose
- *        catalog is empty or absent;
+ *    (a) every translation taken out (`emptyTranslations`), the state a product is in for a language nobody has
+ *        translated yet: red, naming every shipped language whose catalog is empty; the fake fill then turns the
+ *        same copy green;
  *    (b) one key removed from `i18n/uk.json`, its lock entry dropped and the file's hash re-recorded the way
  *        translate records a catalog it wrote: red with the `missing` class, naming the key and `uk`. Without the
  *        re-record the check reports the hand edit instead, which is a different class;
  *    (c) `i18n/uk.json` deleted: refused, naming the file and the fix, `run gco-i18n sync`.
  */
-import { cp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { readLock, recordCatalog, writeLock } from '@galanov-and-co/i18n-cli';
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { emptyTranslations, pseudoFill } from '../harness/pseudo-fill.js';
+
 import {
-  cleanupDir,
-  generateViaCreate,
   loadSharedScaffolds,
   requireTier,
   runCommand,
@@ -96,33 +98,31 @@ describe('T3 — pseudo-filled catalogs and gco-i18n check (full-multi-stack) [T
   );
 
   it.skipIf(gate.skip)(
-    '(a) check FAILS on the unfilled catalogs, naming every empty or absent language [Phase 3]',
+    '(a) check FAILS on catalogs emptied of their translations, naming every language; the fake fill turns it green [Phase 3]',
     async () => {
-      // The scaffolder's own output for the same scenario, before any fill: the state PD-32 leaves a product in
-      // until its first translate run.
-      const fresh = await generateViaCreate(scaffold.scenario);
-      try {
-        const { result, unfilled } = await withMutatedCopy(
-          scaffold.projectDir,
-          async (copy) => {
-            await rm(path.join(copy, 'i18n'), { recursive: true, force: true });
-            await cp(path.join(fresh.projectDir, 'i18n'), path.join(copy, 'i18n'), { recursive: true });
-            const empty: string[] = [];
-            for (const tag of await shippedLanguages(copy)) {
-              if (!((await messageCount(copy, tag)) ?? 0)) empty.push(tag);
-            }
-            return { result: await check(copy), unfilled: empty };
-          },
-          { label: 'i18n-unfilled' },
-        );
-        console.log(`[t3-i18n-pseudo-fill] (a) check on the unfilled catalogs:\n${result.output}`);
-        expect(unfilled, 'the unfilled tree has no empty catalog to report').toContain(PROBE_LOCALE);
-        expect(result.exitCode, result.output.slice(-3000)).not.toBe(0);
-        const unnamed = unfilled.filter((tag) => !result.output.includes(`i18n/${tag}.json`));
-        expect(unnamed, `languages the check did not name:\n${result.output.slice(-3000)}`).toEqual([]);
-      } finally {
-        await cleanupDir(fresh.scenarioDir);
-      }
+      const { result, unfilled, fill, refilled } = await withMutatedCopy(
+        scaffold.projectDir,
+        async (copy) => {
+          const emptied = await emptyTranslations(copy);
+          const empty: string[] = [];
+          for (const tag of await shippedLanguages(copy)) {
+            if (!((await messageCount(copy, tag)) ?? 0)) empty.push(tag);
+          }
+          expect(empty).toEqual(emptied);
+          const red = await check(copy);
+          const filled = await pseudoFill(copy, path.dirname(copy));
+          return { result: red, unfilled: empty, fill: filled, refilled: await check(copy) };
+        },
+        { label: 'i18n-unfilled' },
+      );
+      console.log(`[t3-i18n-pseudo-fill] (a) check on the emptied catalogs:\n${result.output}`);
+      expect(unfilled, 'the emptied tree has no empty catalog to report').toContain(PROBE_LOCALE);
+      expect(result.exitCode, result.output.slice(-3000)).not.toBe(0);
+      const unnamed = unfilled.filter((tag) => !result.output.includes(`i18n/${tag}.json`));
+      expect(unnamed, `languages the check did not name:\n${result.output.slice(-3000)}`).toEqual([]);
+      expect(fill.calls, 'the fake translate run called no model').toBeGreaterThan(0);
+      expect(fill.written).toBeGreaterThanOrEqual(unfilled.length);
+      expect(refilled.exitCode, refilled.output.slice(-3000)).toBe(0);
     },
     5 * 60_000,
   );
