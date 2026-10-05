@@ -73,6 +73,10 @@ export interface Evidence {
   readonly failing: readonly Outcome[];
   /** ISO date of the run. */
   readonly date: string;
+  /** The run that found it, named in the first line; `gco-i18n translate` when not given. */
+  readonly source?: string;
+  /** The ruling the exclusion already stands under (`decisions.md PD-133`); without one, the owner rules on it. */
+  readonly ruled?: string;
 }
 
 export interface IssueAction {
@@ -107,14 +111,16 @@ export function issueBody(evidence: Evidence): string {
   ];
   const keys = evidence.failing.map((o) => `- \`${o.key}\`: ${o.reason}`);
   return [
-    `\`${evidence.tag}\` is over the qualification threshold in ${evidence.product} (gco-i18n translate, ${evidence.date}): ${evidence.over}.`,
+    `\`${evidence.tag}\` is over the qualification threshold in ${evidence.product} (${evidence.source ?? 'gco-i18n translate'}, ${evidence.date}): ${evidence.over}.`,
     '',
     '| Signal | Value | Cell |',
     '|---|---|---|',
     ...rows,
     ...(keys.length === 0 ? [] : ['', 'Failing keys in this run:', '', ...keys]),
     '',
-    `The owner rules on it. Excluding ${evidence.tag} is a registry PR adding its \`excluded\` entry, which closes this issue.`,
+    evidence.ruled === undefined
+      ? `The owner rules on it. Excluding ${evidence.tag} is a registry PR adding its \`excluded\` entry, which closes this issue.`
+      : `${evidence.tag} is excluded under ${evidence.ruled}. The registry PR adding its \`excluded\` entry closes this issue.`,
     '',
   ].join('\n');
 }

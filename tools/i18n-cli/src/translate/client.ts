@@ -326,8 +326,9 @@ export async function llmClient(options: { readonly callTimeoutMs?: number } = {
         else if (event.kind === 'error') throw new Error(`${name}: ${event.classified.kind} error: ${causeText(event.classified.cause)}`);
       }
     } catch (error) {
-      // Not awaited: a generator's return waits behind the `next` that never settled. `prompt` takes no abort, so a
-      // timed-out call's vendor process runs on, and holds this process open, until it ends or is killed by its PID.
+      // Not awaited: a generator's return waits behind the `next` that never settled. `prompt` takes no abort
+      // (gco-devkit#747), so a timed-out call's vendor process runs on, and holds this process open, until it ends or
+      // is killed by its PID.
       void stream.return?.(undefined).catch(() => undefined);
       throw error;
     } finally {

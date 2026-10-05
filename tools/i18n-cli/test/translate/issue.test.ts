@@ -180,6 +180,16 @@ describe('exclusion issue', () => {
     expect(body).toContain('- `home.title`: language-ID read grn_Latn');
   });
 
+  it('names the run that found it, and the owner rules on it unless a ruling already stands', () => {
+    const body = issueBody(EVIDENCE);
+    expect(body).toContain('The owner rules on it. Excluding gn is a registry PR adding its `excluded` entry, which closes this issue.');
+    const ruled = issueBody({ ...EVIDENCE, source: 'Phase 12 drill, go-ahead p12-rereview-2026-10-05', ruled: 'decisions.md PD-133' });
+    expect(ruled).toContain('`gn` is over the qualification threshold in nightale (Phase 12 drill, go-ahead p12-rereview-2026-10-05, 2026-09-30)');
+    expect(ruled).not.toContain('gco-i18n translate');
+    expect(ruled).toContain('gn is excluded under decisions.md PD-133. The registry PR adding its `excluded` entry closes this issue.');
+    expect(ruled).not.toContain('The owner rules on it');
+  });
+
   it('an over-threshold run produces the payload (dry run)', async () => {
     const root = copyFixture('web-only');
     runSync(root);

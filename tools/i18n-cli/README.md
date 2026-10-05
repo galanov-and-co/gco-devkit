@@ -277,7 +277,7 @@ Exit 0: every language written and within the qualification threshold. Exit 1: t
 
 A call with no result after 20 minutes fails and stops the run, which saves what it finished. The vendor process
 is not stopped with it, and the command exits only once that process ends; kill it by its PID, and the next run
-redoes the batch.
+redoes the batch. `@galanov-and-co/llm`'s `prompt` takes no abort yet (gco-devkit#747).
 
 ### What a run does
 
