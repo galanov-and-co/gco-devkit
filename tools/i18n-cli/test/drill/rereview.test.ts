@@ -13,12 +13,13 @@ import { describe, expect, it } from 'vitest';
 import { emptyLock, parseLock, serializeLock } from '../../src/lock/format.js';
 import type { Entry, LanguageRecord } from '../../src/lock/format.js';
 import { sourceHash, valueHash } from '../../src/lock/hash.js';
+import { takeHold, HoldTimeout } from '../../src/lock/hold.js';
 import { SpendStop } from '../../src/translate/budget.js';
 import { fakeClient, fakeTranslation } from '../../src/translate/client.js';
 import type { Cell, FakeScript, ReviewRequest } from '../../src/translate/client.js';
 import type { LanguageId } from '../../src/translate/lid/index.js';
 import { Spender } from '../../drill/arms.js';
-import { rereview, runRereview, translatorVerdict } from '../../drill/rereview.js';
+import { acrossShards, rereview, runRereview, translatorVerdict } from '../../drill/rereview.js';
 import type { RereviewCells, RereviewRecord, Step5Language } from '../../drill/rereview.js';
 import { readSample } from '../../drill/sizes.js';
 
@@ -34,14 +35,18 @@ const FABLE_MAX = cell('max-intelligence', 'fable');
 const cells: RereviewCells = { first: { translator: OPUS_HIGH, reviewer: FABLE_MAX, singleProvider: true }, retry: { translator: FABLE_MAX, reviewer: OPUS_HIGH, singleProvider: true } };
 const codex = { row: 'high-intelligence', provider: 'codex', model: 'gpt' };
 const tag = 'gn';
+const fromCodexRecord: LanguageRecord = { keys: KEYS.length, failing: 0, verdict: { ...codex, value: 'usable' } };
 
-function step5(overrides: { catalog?: Record<string, string>; recorded?: LanguageRecord; first?: readonly string[] } = {}): Step5Language {
-  const catalog: TranslationCatalog = Object.fromEntries(KEYS.map((k) => [k, overrides.catalog?.[k] ?? fakeTranslation((en[k] as { message: string }).message, tag)]));
+function step5(overrides: { catalog?: Record<string, string>; recorded?: LanguageRecord; first?: readonly string[]; keys?: readonly string[]; tag?: string } = {}): Step5Language {
+  const keys = overrides.keys ?? KEYS;
+  const at = overrides.tag ?? tag;
+  const source = Object.fromEntries(keys.map((k) => [k, sample[k]])) as SourceCatalog;
+  const catalog: TranslationCatalog = Object.fromEntries(keys.map((k) => [k, overrides.catalog?.[k] ?? fakeTranslation((source[k] as { message: string }).message, at)]));
   const entries: Record<string, Entry> = Object.fromEntries(
-    KEYS.map((k) => [
+    keys.map((k) => [
       k,
       {
-        source: sourceHash(en[k] as SourceCatalog[string]),
+        source: sourceHash(source[k] as SourceCatalog[string]),
         value: valueHash(catalog[k] as string),
         kind: 'model',
         translator: (overrides.first ?? FIRST).includes(k) ? { row: 'high-intelligence', provider: 'claude', model: 'opus' } : { row: 'max-intelligence', provider: 'claude', model: 'fable' },
@@ -49,8 +54,8 @@ function step5(overrides: { catalog?: Record<string, string>; recorded?: Languag
       } satisfies Entry,
     ]),
   );
-  const recorded: LanguageRecord = overrides.recorded ?? { keys: KEYS.length, failing: 0, verdict: { row: 'high-intelligence', provider: 'claude', model: 'opus', value: 'native' } };
-  return { tag, en, product: 'brief', keep: [], catalog, entries, recorded };
+  const recorded: LanguageRecord = overrides.recorded ?? { keys: keys.length, failing: 0, verdict: { row: 'high-intelligence', provider: 'claude', model: 'opus', value: 'native' } };
+  return { tag: at, en: source, product: 'brief', keep: [], catalog, entries, recorded };
 }
 
 /** A marker long enough that five short labels pool into one passage. */
@@ -123,6 +128,28 @@ describe('the re-review', () => {
     expect(done.record.lid).toMatchObject({ failed: RETRIED.length });
   });
 
+  it('reviews the corrective translate in two rounds, as the first pass', async () => {
+    const marked = Object.fromEntries(KEYS.map((k) => [k, `${MARK} ${fakeTranslation((en[k] as { message: string }).message, tag)}`]));
+    // The corrective translate (Opus) writes ZZ; Fable corrects ZZ to YY in its first round and passes YY in its second.
+    const spender = spenderFor({
+      translate: (item, request) => ({ message: `${request.cell.model === 'opus' ? 'ZZ ' : ''}${fakeTranslation(item.english, tag)}` }),
+      review: (item) => (item.translation.startsWith('ZZ ') ? { key: item.key, result: 'corrected', message: item.translation.replace('ZZ ', 'YY '), reason: 'ZZ' } : { key: item.key, result: 'pass' }),
+    });
+    const done = await rereview(spender, step5({ catalog: marked }), cells, lidFake());
+    expect(roles(spender)).toEqual(['review-1:fable', 'corrective-translate:opus', 'corrective-review-1:fable', 'corrective-review-2:fable', 'retried-review-1:opus']);
+    for (const k of FIRST) expect(done.entries[k]).toMatchObject({ translator: { model: 'opus' }, review: { model: 'fable', result: 'corrected', reason: 'ZZ' } });
+    for (const k of FIRST) expect(done.catalog[k]).toMatch(/^YY /);
+  });
+
+  it('refuses before any call a language whose re-reviewer would be step 5\'s translator', async () => {
+    // Step 5 with Fable on the default row: its keys are first-pass, and the default row's reviewer is Fable.
+    const language = step5();
+    const fableDefault = { ...language, entries: Object.fromEntries(Object.entries(language.entries).map(([k, e]) => [k, { ...e, translator: { row: 'high-intelligence', provider: 'claude', model: 'fable' } }])) };
+    const spender = spenderFor({});
+    await expect(rereview(spender, fableDefault, cells, undefined)).rejects.toThrow(/refused before any call: 10 keys/);
+    expect(spender.calls).toEqual([]);
+  });
+
   it('carries the corrective note into the corrective translate', async () => {
     const marked = Object.fromEntries(FIRST.map((k) => [k, `${MARK} ${fakeTranslation((en[k] as { message: string }).message, tag)}`]));
     const client = fakeClient({});
@@ -141,26 +168,51 @@ describe('the re-review', () => {
 });
 
 describe('the verdict rule', () => {
-  it('takes step 5\'s verdict as the translator\'s only from a Claude cell', () => {
-    expect(translatorVerdict({ keys: 1, failing: 0, verdict: { ...codex, value: 'usable' } })).toEqual({ why: expect.stringContaining('a Codex review') });
-    expect(translatorVerdict(undefined).verdict).toBeUndefined();
-    expect(translatorVerdict({ keys: 1, failing: 0, verdict: { row: 'high-intelligence', provider: 'claude', model: 'opus', value: 'usable' } }).verdict).toMatchObject({ value: 'usable', model: 'opus' });
+  it('takes step 5\'s verdict as the translator\'s only from its row\'s translator cell', () => {
+    const of = (row: string, provider: string, model: string) => translatorVerdict({ keys: 1, failing: 0, verdict: { row, provider, model, value: 'usable' } }, cells);
+    expect(of(codex.row, codex.provider, codex.model)).toEqual({ why: expect.stringContaining("not its row's translator") });
+    expect(translatorVerdict(undefined, cells).verdict).toBeUndefined();
+    expect(of('high-intelligence', 'claude', 'opus').verdict).toMatchObject({ value: 'usable', model: 'opus' });
+    expect(of('max-intelligence', 'claude', 'fable').verdict).toMatchObject({ value: 'usable', model: 'fable' });
+    // Claude, but not the row's translator: the default row's reviewer, or the retry row's.
+    expect(of('high-intelligence', 'claude', 'fable').verdict).toBeUndefined();
+    expect(of('max-intelligence', 'claude', 'opus').verdict).toBeUndefined();
   });
 
   it('is the lower of the translator\'s verdict and the latest batch\'s, with the strictest beside it', async () => {
     const opusUsable: LanguageRecord = { keys: KEYS.length, failing: 0, verdict: { row: 'high-intelligence', provider: 'claude', model: 'opus', value: 'usable' } };
     const native = await rereview(spenderFor({}), step5({ recorded: opusUsable }), cells, undefined);
     expect([native.lastBatch.value, native.verdict.value, native.verdict.model, native.record.verdict?.value, native.strictest.value]).toEqual(['native', 'usable', 'opus', 'usable', 'usable']);
-    // A Codex verdict gives no translator verdict: the latest batch's stands (the retried keys', reviewed by Opus).
-    const fromCodex = await rereview(spenderFor({}), step5({ recorded: { keys: KEYS.length, failing: 0, verdict: { ...codex, value: 'usable' } } }), cells, undefined);
-    expect([fromCodex.verdict.value, fromCodex.verdict.model]).toEqual(['native', 'opus']);
-    // The latest batch, not the strictest: the retried keys come last, so their native stands over the first-pass usable.
-    const fableUsable = { verdict: (r: { cell: Cell }) => ({ value: r.cell.model === 'fable' ? ('usable' as const) : ('native' as const) }) };
-    const mixed = await rereview(spenderFor(fableUsable), step5(), cells, undefined);
-    expect([mixed.verdict.value, mixed.strictest.value, mixed.batches.map((b) => b.group)]).toEqual(['native', 'usable', ['first-pass', 'retried']]);
-    // Batches run in the order of their last key: with the first-pass keys last, theirs is the latest.
-    const swapped = await rereview(spenderFor(fableUsable), step5({ first: RETRIED }), cells, undefined);
-    expect([swapped.verdict.value, swapped.batches.map((b) => b.group)]).toEqual(['usable', ['retried', 'first-pass']]);
+    // A Codex verdict gives no translator verdict: the latest batch's stands, both groups' batches standing for step 5's
+    // one, the tie to the earlier (the first-pass keys', reviewed by Fable).
+    const fromCodex = await rereview(spenderFor({}), step5({ recorded: fromCodexRecord }), cells, undefined);
+    expect([fromCodex.verdict.value, fromCodex.verdict.model]).toEqual(['native', 'fable']);
+  });
+
+  it('takes as the latest every re-review batch holding a key of step 5\'s last batch (the so case: split by group)', async () => {
+    // Step 5 translated gn's ten nav keys in one batch; the re-review splits it by group, the retried keys' batch last.
+    // Fable and the retry's Opus say cannot on the first-pass keys; Opus says usable on the retried keys.
+    const split = { verdict: (r: { items: readonly { key: string }[] }) => (r.items.some((i) => FIRST.includes(i.key)) ? { value: 'cannot' as const, reason: 'unreadable' } : { value: 'usable' as const }) };
+    const so = await rereview(spenderFor(split), step5({ recorded: fromCodexRecord }), cells, undefined);
+    expect([so.batches.map((b) => [b.group, b.verdict.value]), so.lastBatch.value, so.verdict.value, so.strictest.value]).toEqual([
+      [
+        ['first-pass', 'cannot'],
+        ['retried', 'usable'],
+      ],
+      'cannot',
+      'cannot',
+      'cannot',
+    ]);
+  });
+
+  it('leaves out the re-review batches holding none of step 5\'s last batch\'s keys', async () => {
+    // sat's 128 keys took step 5 three batches; its last holds the article keys alone.
+    const all = Object.keys(sample);
+    const last = all.filter((k) => k.startsWith('article.'));
+    const notLast = { verdict: (r: { items: readonly { key: string }[] }) => (r.items.some((i) => last.includes(i.key)) ? { value: 'usable' as const } : { value: 'cannot' as const, reason: 'unreadable' }) };
+    const sat = await rereview(spenderFor(notLast, 200), step5({ tag: 'sat', keys: all, first: all, recorded: { ...fromCodexRecord, keys: all.length } }), cells, undefined);
+    expect(sat.batches.length).toBeGreaterThan(1);
+    expect([sat.lastBatch.value, sat.verdict.value, sat.strictest.value]).toEqual(['usable', 'usable', 'cannot']);
   });
 });
 
@@ -188,6 +240,7 @@ describe('the run', () => {
     const stopped = new Spender(lockFile, { goAhead: 'g', maxCalls: 1, maxOutputTokens: 1_000_000 }, fakeClient({}));
     await expect(runRereview(stopped, { step5: drill, tags: [tag], out, cells, lid: undefined })).rejects.toThrow(SpendStop);
     expect((JSON.parse(readFileSync(path.join(out, 'rereview.json'), 'utf8')) as RereviewRecord).aborted).toMatch(/1 of 1 calls/);
+    expect(parseLock(readFileSync(lockFile, 'utf8'), lockFile).ledger['g']?.['aborted']).toMatch(/1 of 1 calls/);
     const resumed = new Spender(lockFile, { goAhead: 'g', maxCalls: 10, maxOutputTokens: 1_000_000 }, fakeClient({}));
     const record = await runRereview(resumed, { step5: drill, tags: [tag], out, cells, lid: undefined });
     expect(Object.keys(record.languages)).toEqual([tag]);
@@ -202,5 +255,47 @@ describe('the run', () => {
     const again = new Spender(lockFile, { goAhead: 'g', maxCalls: 10, maxOutputTokens: 1_000_000 }, fakeClient({}));
     await runRereview(again, { step5: drill, tags: [tag], out, cells, lid: undefined });
     expect(again.calls).toEqual([]);
+  });
+
+  it('refuses a second run on the same out while one runs', async () => {
+    const drill = step5Root();
+    const out = path.join(scratch(), 'out');
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    const fake = fakeClient({});
+    const slow = { ...fake, review: async (r: ReviewRequest) => (await gate, fake.review(r)) };
+    const first = runRereview(new Spender(path.join(out, 'i18n/translate.lock'), { goAhead: 'g', maxCalls: 10, maxOutputTokens: 1_000_000 }, slow), { step5: drill, tags: [tag], out, cells, lid: undefined });
+    const second = new Spender(path.join(scratch(), 'other.lock'), { goAhead: 'g', maxCalls: 10, maxOutputTokens: 1_000_000 }, fakeClient({}));
+    await expect(runRereview(second, { step5: drill, tags: [tag], out, cells, lid: undefined })).rejects.toThrow(HoldTimeout);
+    expect(second.calls).toEqual([]);
+    open();
+    expect(Object.keys((await first).languages)).toEqual([tag]);
+    // Released: a third run takes the hold.
+    takeHold(path.join(out, 'i18n/translate.run'), { timeoutMs: 0 }).release();
+  });
+
+  it('stops after a language whose lock shows a self-review', async () => {
+    const drill = step5Root();
+    const out = path.join(scratch(), 'out');
+    // A retry row reviewing on its own translator's model: the cannot verdict sends every first-pass key to it.
+    const selfRetry: RereviewCells = { first: cells.first, retry: { translator: OPUS_HIGH, reviewer: OPUS_HIGH, singleProvider: true } };
+    const spender = new Spender(path.join(out, 'i18n/translate.lock'), { goAhead: 'g', maxCalls: 10, maxOutputTokens: 1_000_000 }, fakeClient({ verdict: (r) => (r.cell.model === 'fable' ? { value: 'cannot', reason: 'x' } : { value: 'native' }) }));
+    await expect(runRereview(spender, { step5: drill, tags: [tag, 'other'], out, cells: selfRetry, lid: undefined })).rejects.toThrow(/5 entries reviewed on their translator's model/);
+    expect((JSON.parse(readFileSync(path.join(out, 'rereview.json'), 'utf8')) as RereviewRecord).aborted).toMatch(/PD-129/);
+  });
+
+  it('keeps the go-ahead\'s total across shards, reading the other shards\' ledgers at each call', async () => {
+    const drill = step5Root();
+    const out = path.join(scratch(), 'out');
+    const otherLock = path.join(scratch(), 'translate.lock');
+    const other = new Spender(otherLock, { goAhead: 'g', maxCalls: 10, maxOutputTokens: 1_000_000 }, fakeClient({}));
+    const lockFile = path.join(out, 'i18n/translate.lock');
+    // The total is 3 calls; this shard's own cap is 10.
+    const spender = new Spender(lockFile, { goAhead: 'g', maxCalls: 10, maxOutputTokens: 1_000_000 }, fakeClient({}), acrossShards('g', { calls: 3, outputTokens: 1_000_000 }, [otherLock, path.join(scratch(), 'absent.lock')]));
+    await other.call('review', 'r', tag, OPUS_HIGH, 'p', ['x']);
+    await other.call('review', 'r', tag, OPUS_HIGH, 'p', ['x']);
+    await expect(runRereview(spender, { step5: drill, tags: [tag], out, cells, lid: undefined })).rejects.toThrow(/spent across its shards: 1 calls .* here, 2 and \d+ in 2 other shards, of 3 calls/);
+    expect(spender.calls).toHaveLength(1);
+    expect(parseLock(readFileSync(lockFile, 'utf8'), lockFile).ledger['g']?.['aborted']).toMatch(/across its shards/);
   });
 });

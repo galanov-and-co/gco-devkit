@@ -26,8 +26,8 @@ import { messageOf } from '../src/lock/hash.js';
 import { outputRatio, estimate } from '../src/translate/batch.js';
 import { briefFor, briefSections, itemOf, itemView, languageSection, translatePrompt } from '../src/translate/brief.js';
 import type { BriefInput } from '../src/translate/brief.js';
-import { reserve, settleCall } from '../src/translate/budget.js';
-import type { CallRecord, Spend } from '../src/translate/budget.js';
+import { ledgerOf, reserve, settleCall } from '../src/translate/budget.js';
+import type { CallRecord, Ledger, Spend } from '../src/translate/budget.js';
 import type { Cell, Item, ModelClient, Reply, ReviewItem } from '../src/translate/client.js';
 import type { Unit } from '../src/translate/plan.js';
 import type { PoolItem } from './plant-pool.js';
@@ -180,6 +180,8 @@ export class Spender {
     readonly file: string,
     readonly spend: Spend,
     readonly client: ModelClient,
+    /** Runs before each call's reservation with this lock's ledger; throws `SpendStop` to refuse it (a cap kept elsewhere). */
+    readonly before?: (ledger: Ledger) => void,
   ) {
     this.lock = existsSync(file) ? parseLock(readFileSync(file, 'utf8'), file) : emptyLock();
   }
@@ -190,6 +192,7 @@ export class Spender {
    */
   async call(kind: CallRecord['kind'], role: string, tag: string, cell: Cell, prompt: string, english: readonly string[], items: readonly Item[] = []): Promise<Reply> {
     const ratio = kind === 'back-translation' ? 0.55 : outputRatio(tag);
+    this.before?.(ledgerOf(this.lock, this.spend));
     const record = reserve(this.lock, this.spend, {
       kind,
       language: tag,

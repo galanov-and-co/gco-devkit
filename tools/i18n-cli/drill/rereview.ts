@@ -15,10 +15,10 @@
  *
  * A correction is kept only when it passes `translate`'s validators. A batch's verdict is the lower of its calls'
  * (`lower`), a `cannot` replaced by its retry's, as in `translate`. The language's verdict is the lower of step 5's
- * translator's own verdict (`translatorVerdict`) and the latest re-review batch's, step 5's rule, so the 34 are judged as
- * the other languages were (the coordinator's ruling on PD-134). The batches run in the order of their last key in
- * `en.json`, as step 5's ran by feature, so the latest is the one holding the last keys. `strictest` keeps the lower of
- * the translator's and every batch's beside it.
+ * translator's own verdict (`translatorVerdict`) and the latest batch's, step 5's rule, so the 34 are judged as the
+ * other languages were (the coordinator's ruling on PD-134). The latest batch is step 5's last, as `batches` cut the
+ * language's keys for it: the re-review splits that batch by group, so its verdict is the lower of every re-review
+ * batch holding any of its keys. `strictest` keeps the lower of the translator's and every batch's beside it.
  *
  * Every call goes through `Spender`: the go-ahead's ledger, in a lock of the re-review's own, written before and
  * after each call. The lock also takes each language's entries and record, so `lid-rates.ts` and `judge()` read the
@@ -31,10 +31,13 @@ import { compileSource, compileTranslation } from '@galanov-and-co/i18n/build';
 import type { CompiledSource, SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 
 import { textOf } from '../src/check/validate.js';
+import { takeHold } from '../src/lock/hold.js';
 import { readLock, writeLock } from '../src/lock/format.js';
 import type { Entry, LanguageRecord, Lock, ModelCell } from '../src/lock/format.js';
 import { messageOf, sourceHash, valueHash } from '../src/lock/hash.js';
 import { batches, outputRatio } from '../src/translate/batch.js';
+import { ledgerOf, SpendStop } from '../src/translate/budget.js';
+import type { Ledger } from '../src/translate/budget.js';
 import type { Batch } from '../src/translate/batch.js';
 import { briefFor, itemOf, translatePrompt } from '../src/translate/brief.js';
 import type { Cell, Item, ReviewItem } from '../src/translate/client.js';
@@ -45,9 +48,11 @@ import { languageRecord, lower, recordedVerdict } from '../src/translate/qualify
 import type { Judged } from '../src/translate/qualify.js';
 import { parseReview, parseTranslate, reviewPrompt } from '../src/translate/review.js';
 import { RETRY_ROW } from '../src/translate/route.js';
+import { RUN_FILE } from '../src/translate/run.js';
 import type { Cells } from '../src/translate/route.js';
 import { validate } from '../src/translate/validate.js';
 import { retriedOn, Spender, writeJson } from './arms.js';
+import { remaining, selfReviews, spentIn } from './run.js';
 
 /** The re-review's cells: the default row (Opus translates, Fable reviews) and the retry row (Fable translates, Opus reviews). */
 export interface RereviewCells {
@@ -71,15 +76,22 @@ type Verdict = NonNullable<LanguageRecord['verdict']>;
 /**
  * Step 5's translator's own verdict, where the lock can give it. The lock records one verdict per language, the
  * latest batch's lower of its calls', with the cell that returned it (ties to the earlier call, the translator's). A
- * Claude cell there returned the value itself, so no Codex review set it: the value stands as the translator's. A
- * Codex cell's value is a Codex review's, and the lock keeps no translator verdict apart from it, so there is none.
+ * cell that is its row's translator (`cells`: the default row's or the retry row's) returned the value itself, so no
+ * review set it: the value stands as the translator's. Any other cell's value is a review's (step 5's reviews were
+ * Codex's), and the lock keeps no translator verdict apart from it, so there is none.
  */
-export function translatorVerdict(recorded: LanguageRecord | undefined): { verdict?: Verdict; why: string } {
+export function translatorVerdict(recorded: LanguageRecord | undefined, cells: RereviewCells): { verdict?: Verdict; why: string } {
   const verdict = recorded?.verdict;
   if (verdict === undefined) return { why: 'step 5 recorded no verdict' };
-  if (verdict.provider !== 'claude') return { why: `step 5's verdict is ${verdict.provider} ${verdict.model}'s, a Codex review's; the lock keeps no translator verdict apart from it` };
-  return { verdict, why: `step 5's verdict, returned by ${verdict.provider} ${verdict.model} on ${verdict.row}` };
+  const translators = [cells.first.translator, cells.retry.translator];
+  if (!translators.some((t) => t.row === verdict.row && t.provider === verdict.provider && t.model === verdict.model)) {
+    return { why: `step 5's verdict is ${verdict.provider} ${verdict.model}'s on ${verdict.row}, not its row's translator, so a review's; the lock keeps no translator verdict apart from it` };
+  }
+  return { verdict, why: `step 5's verdict, returned by ${verdict.provider} ${verdict.model}, ${verdict.row}'s translator` };
 }
+
+/** Whether `a` and `b` are one provider's one model. */
+const sameModel = (a: { provider: string; model: string }, b: { provider: string; model: string }): boolean => a.provider === b.provider && a.model === b.model;
 
 /** A key's state through the re-review. */
 interface State {
@@ -115,7 +127,7 @@ export interface Rereviewed {
   readonly tag: string;
   readonly groups: { readonly firstPass: readonly string[]; readonly retried: readonly string[] };
   readonly translatorVerdict: { readonly verdict?: Verdict; readonly why: string };
-  /** The latest re-review batch's verdict, without step 5's translator's. */
+  /** The latest batch's verdict, without step 5's translator's: the lower of the re-review batches holding a key of step 5's last batch. */
   readonly lastBatch: Verdict;
   /** The language's verdict, step 5's rule: the lower of `translatorVerdict` and `lastBatch`. */
   readonly verdict: Verdict;
@@ -143,6 +155,12 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
   const firstPass = keys.filter((k) => !retriedKeys.has(k));
   const retried = keys.filter((k) => retriedKeys.has(k));
   const unitOf = (key: string): Unit => ({ key, english: en[key] as SourceCatalog[string] });
+  // PD-129: no model reviews its own translation. Refused before any call when a key's re-reviewer would be step 5's translator.
+  const own = keys.filter((k) => {
+    const translator = language.entries[k]?.translator;
+    return translator === undefined || sameModel(translator, (retriedKeys.has(k) ? cells.retry : cells.first).reviewer);
+  });
+  if (own.length > 0) throw new Error(`${tag}: refused before any call: ${own.length} keys would be reviewed by step 5's translator or have none (${own.slice(0, 3).join(', ')}…)`);
   const labels = lid !== undefined && labelled(tag);
   const context = () => ({ en, product: language.product, keep: language.keep, catalog });
 
@@ -262,14 +280,9 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
     records.push({ group: 'retried', keys: batch.units.map((u) => u.key), verdict: recordedVerdict(verdict), corrective: [], retried: [] });
   }
 
-  // Both groups' batches in the order of their last key in `en.json`; on a tie, the first-pass batch first.
-  const order = new Map(Object.keys(en).map((k, i) => [k, i]));
-  const end = (b: Batch): number => Math.max(...b.units.map((u) => order.get(u.key) as number));
-  const planned = [
-    ...batches(firstPass.map(unitOf), ratio).map((b) => ({ b, run: firstPassBatch })),
-    ...batches(retried.map(unitOf), ratio).map((b) => ({ b, run: retriedBatch })),
-  ].sort((x, y) => end(x.b) - end(y.b));
-  for (const { b, run } of planned) await run(b);
+  // The first-pass keys' batches, then the retried keys'; the verdict reads step 5's batches, not this order.
+  for (const b of batches(firstPass.map(unitOf), ratio)) await firstPassBatch(b);
+  for (const b of batches(retried.map(unitOf), ratio)) await retriedBatch(b);
 
   const entries: Record<string, Entry> = {};
   for (const key of keys) {
@@ -285,14 +298,19 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
       ...(s.lid === undefined ? {} : { lid: 'failed' }),
     };
   }
-  const own = translatorVerdict(language.recorded);
-  const lastBatch = records.at(-1)?.verdict as Verdict;
-  const verdict = lower(own.verdict, lastBatch);
-  const strictest = records.map((r) => r.verdict).reduce<Verdict | undefined>((a, b) => lower(a, b), own.verdict) as Verdict;
+  const mine = translatorVerdict(language.recorded, cells);
+  // Step 5's last batch, as `translate` cut the language's keys; the re-review batches holding any of its keys stand for it.
+  const step5Last = new Set(batches(keys.map(unitOf), ratio).at(-1)?.units.map((u) => u.key));
+  const lastBatch = records
+    .filter((r) => r.keys.some((k) => step5Last.has(k)))
+    .map((r) => r.verdict)
+    .reduce<Verdict | undefined>((a, b) => lower(a, b), undefined) as Verdict;
+  const verdict = lower(mine.verdict, lastBatch);
+  const strictest = records.map((r) => r.verdict).reduce<Verdict | undefined>((a, b) => lower(a, b), mine.verdict) as Verdict;
   return {
     tag,
     groups: { firstPass, retried },
-    translatorVerdict: own,
+    translatorVerdict: mine,
     lastBatch,
     verdict,
     strictest,
@@ -341,12 +359,44 @@ export interface RereviewRecord {
 }
 
 /**
+ * A `Spender.before` keeping the go-ahead `id`'s `total` across its shards: it refuses a call once this shard's ledger
+ * and those of `others` (the other shards' locks, read at each call) reach it. Shards running at once may each pass
+ * the check on the same reading, so the total can be overrun by at most one call per shard (PD-134).
+ */
+export function acrossShards(id: string, total: { readonly calls: number; readonly outputTokens: number }, others: readonly string[]): (ledger: Ledger) => void {
+  return (ledger) => {
+    const left = remaining(total, others.map((file) => spentIn(file, id)));
+    if (ledger.calls < left.calls && ledger.outputTokens < left.outputTokens) return;
+    throw new SpendStop(
+      `go-ahead ${id} is spent across its shards: ${ledger.calls} calls and ${ledger.outputTokens} output tokens here, ${total.calls - left.calls} and ` +
+        `${total.outputTokens - left.outputTokens} in ${others.length} other shards, of ${total.calls} calls and ${total.outputTokens} output tokens. ` +
+        'What was complete is written; a further run needs a new go-ahead from the owner (--go-ahead <new id>).',
+    );
+  };
+}
+
+/**
  * Re-reviews `tags` in order into `out`, a product root `lid-rates.ts` reads: `i18n/en.json`, `i18n/brief.md`, each
  * language's catalog, and `i18n/translate.lock` (the spender's: the ledger, the entries and the records), with
  * `rereview.json` written after each language. A language `rereview.json` holds is skipped with no call, so a re-run
- * resumes. An abort (a cap, a failed call) is written to the record before it is rethrown.
+ * resumes; one stopped part way is re-reviewed from its start. A second run on `out` while one holds `translate`'s run
+ * file refuses at once. A self-review in the lock after a language stops the run. An abort (a cap, a failed call, a
+ * self-review) is written to the record, and a cap's to the ledger as `translate` writes it, before it is rethrown.
  */
 export async function runRereview(
+  spender: Spender,
+  input: { readonly step5: string; readonly tags: readonly string[]; readonly out: string; readonly cells: RereviewCells; readonly lid: LanguageId | undefined; readonly now?: () => string },
+): Promise<RereviewRecord> {
+  mkdirSync(path.join(input.out, 'i18n'), { recursive: true });
+  const hold = takeHold(path.join(input.out, RUN_FILE), { timeoutMs: 0 });
+  try {
+    return await runRereviewAlone(spender, input);
+  } finally {
+    hold.release();
+  }
+}
+
+async function runRereviewAlone(
   spender: Spender,
   input: { readonly step5: string; readonly tags: readonly string[]; readonly out: string; readonly cells: RereviewCells; readonly lid: LanguageId | undefined; readonly now?: () => string },
 ): Promise<RereviewRecord> {
@@ -354,7 +404,6 @@ export async function runRereview(
   const file = path.join(input.out, 'rereview.json');
   const prior = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as RereviewRecord) : undefined;
   if (prior !== undefined && prior.goAhead !== spender.spend.goAhead) throw new Error(`${file} was written under ${prior.goAhead}, not ${spender.spend.goAhead}`);
-  mkdirSync(path.join(input.out, 'i18n'), { recursive: true });
   const startedAt = now();
   const results: Record<string, Omit<Rereviewed, 'catalog' | 'entries'>> = { ...(prior?.languages ?? {}) };
   const save = (aborted?: string): RereviewRecord => {
@@ -387,9 +436,15 @@ export async function runRereview(
       writeLock(spender.file, spender.lock);
       results[tag] = kept;
       save();
+      const self = selfReviews(spender.lock, true);
+      if (self.length > 0) throw new Error(`${self.length} entries reviewed on their translator's model, PD-129: ${self.slice(0, 3).join(', ')}`);
     }
     return save();
   } catch (error) {
+    if (error instanceof SpendStop) {
+      ledgerOf(spender.lock, spender.spend).aborted = error.message;
+      writeLock(spender.file, spender.lock);
+    }
     save((error as Error).message);
     throw error;
   }
@@ -397,9 +452,11 @@ export async function runRereview(
 
 /**
  * `pnpm exec tsx drill/rereview.ts --step5 <step 5's drill dir> --out <product root> --go-ahead <id> --max-calls <n>
- * --max-output-tokens <n> --languages <tag,…>`: the caps are this shard's share of the go-ahead's. Claude alone: the
- * default row's cells route as `translate --providers claude` routes them, and a run whose rows would review on the
- * translator's own model stops before any call. Re-run with the same `--out` to resume.
+ * --max-output-tokens <n> --total <calls>,<tokens> [--spent <other shard's out dir>]… --languages <tag,…>`: the caps
+ * are this shard's, with headroom; `--total` is the go-ahead's, kept across this shard and every `--spent` shard
+ * (`acrossShards`), each of which must exist. Claude alone: the default row's cells route as `translate --providers
+ * claude` routes them, and a run whose rows would review on the translator's own model stops before any call. Re-run
+ * with the same `--out` to resume.
  */
 if (import.meta.url === `file://${process.argv[1]}`) {
   const { parseArgs } = await import('node:util');
@@ -411,6 +468,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       'max-calls': { type: 'string' },
       'max-output-tokens': { type: 'string' },
       languages: { type: 'string' },
+      total: { type: 'string' },
+      spent: { type: 'string', multiple: true, default: [] },
     },
   });
   const need = (name: keyof typeof values): string => {
@@ -419,6 +478,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     return value;
   };
   const out = path.resolve(need('out'));
+  const [totalCalls, totalTokens] = need('total').split(',').map(Number);
+  if (!Number.isInteger(totalCalls) || !Number.isInteger(totalTokens)) throw new Error(`--total is not <calls>,<tokens>: ${values.total}`);
+  const others = (values.spent ?? []).map((dir) => {
+    const resolved = path.resolve(dir);
+    if (resolved === out || !existsSync(resolved)) throw new Error(`--spent ${dir}: not another shard's existing out dir`);
+    return path.join(resolved, 'i18n/translate.lock');
+  });
   const tags = need('languages').split(',').filter((t) => t !== '');
   const { llmClient } = await import('../src/translate/client.js');
   const { models } = await import('@galanov-and-co/llm');
@@ -431,7 +497,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const line = `${DEFAULT_ROW}: ${first.translator.provider} ${first.translator.model} translates, ${first.reviewer.provider} ${first.reviewer.model} reviews; retry ${RETRY_ROW}: ${retry.translator.provider} ${retry.translator.model} translates, ${retry.reviewer.provider} ${retry.reviewer.model} reviews`;
   process.stdout.write(`${line}\n`);
   for (const c of [first, retry]) if (c.translator.model === c.reviewer.model || c.translator.provider !== 'claude' || c.reviewer.provider !== 'claude') throw new Error(`not Claude cross-model: ${line}`);
-  const spender = new Spender(path.join(out, 'i18n/translate.lock'), { goAhead: need('go-ahead'), maxCalls: Number(need('max-calls')), maxOutputTokens: Number(need('max-output-tokens')) }, client);
+  const id = need('go-ahead');
+  const total = { calls: totalCalls as number, outputTokens: totalTokens as number };
+  const spender = new Spender(path.join(out, 'i18n/translate.lock'), { goAhead: id, maxCalls: Number(need('max-calls')), maxOutputTokens: Number(need('max-output-tokens')) }, client, acrossShards(id, total, others));
   const lid = tags.some((t) => labelled(t)) ? await (await import('../src/translate/lid/runtime.js')).glotlid((await import('../src/translate/lid/model.js')).modelPath()) : undefined;
   try {
     const record = await runRereview(spender, { step5: path.resolve(need('step5')), tags, out, cells: { first, retry }, lid });
