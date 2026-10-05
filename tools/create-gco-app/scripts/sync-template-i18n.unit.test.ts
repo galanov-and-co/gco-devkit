@@ -3,11 +3,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { PSEUDO_SENTINEL } from '@galanov-and-co/i18n/build';
+import { parseLock, serializeLock } from '@galanov-and-co/i18n-cli';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { GENERATED, PACKAGE_ROOT, TEMPLATE_I18N, generateTemplateI18n, staleTemplateI18n } from './sync-template-i18n.js';
 
 const TEMPLATE = path.join(PACKAGE_ROOT, TEMPLATE_I18N);
+const PSEUDO_CATALOGS = ['i18n/en-XA.json', 'i18n/ar-XB.json'];
 const scratch: string[] = [];
 
 function copyTemplate(): string {
@@ -34,7 +36,7 @@ describe('the root template catalogs', () => {
     expect(await staleTemplateI18n(dir)).toEqual([...GENERATED]);
   }, 60_000);
 
-  it('writes every English key in both pseudo-locales, each marked, and a lock holding only their hashes', async () => {
+  it('writes every English key in both pseudo-locales, each marked, and a lock whose other hashes are the committed ones', async () => {
     const files = await generateTemplateI18n(TEMPLATE);
     const en = JSON.parse(readFileSync(path.join(TEMPLATE, 'en.json'), 'utf8')) as Record<string, unknown>;
     for (const tag of ['en-XA', 'ar-XB']) {
@@ -42,7 +44,50 @@ describe('the root template catalogs', () => {
       expect(Object.keys(catalog).sort()).toEqual(Object.keys(en).sort());
       for (const value of Object.values(catalog)) expect(value.startsWith(PSEUDO_SENTINEL)).toBe(true);
     }
-    const lock = JSON.parse(files['translate.lock']!) as { files: Record<string, string> };
-    expect(Object.keys(lock.files).sort()).toEqual(['i18n/ar-XB.json', 'i18n/en-XA.json']);
+    const lock = parseLock(files['translate.lock']!, 'generated');
+    const committed = parseLock(readFileSync(path.join(TEMPLATE, 'translate.lock'), 'utf8'), 'committed');
+    const others = (hashes: Record<string, string>): Record<string, string> =>
+      Object.fromEntries(Object.entries(hashes).filter(([file]) => !PSEUDO_CATALOGS.includes(file)));
+    expect(Object.keys(lock.files).filter((file) => PSEUDO_CATALOGS.includes(file)).sort()).toEqual([...PSEUDO_CATALOGS].sort());
+    expect(others(lock.files)).toEqual(others(committed.files));
   }, 60_000);
+
+  describe('a lock that `gco-i18n lock import` merged model languages into', () => {
+    /** A copy of the template whose lock carries an imported `fr`: an entry, its signals and its catalog's hash. */
+    function imported(): string {
+      const dir = copyTemplate();
+      const lock = parseLock(readFileSync(path.join(dir, 'translate.lock'), 'utf8'), 'translate.lock');
+      lock.entries['fr'] = { 'web.home.tagline': { kind: 'model', source: 'AAAAAAAAAAAAAAAA', value: 'BBBBBBBBBBBBBBBB' } as never };
+      lock.languages['fr'] = { keys: 1, failing: 0 };
+      lock.files['i18n/fr.json'] = 'CCCCCCCCCCCCCCCC';
+      writeFileSync(path.join(dir, 'translate.lock'), serializeLock(lock));
+      return dir;
+    }
+
+    it('carries the imported entry, signals and catalog hash through a generate, and --check passes', async () => {
+      const dir = imported();
+      const lock = parseLock((await generateTemplateI18n(dir))['translate.lock']!, 'generated');
+      expect(lock.entries['fr']).toEqual({ 'web.home.tagline': { kind: 'model', source: 'AAAAAAAAAAAAAAAA', value: 'BBBBBBBBBBBBBBBB' } });
+      expect(lock.languages['fr']).toEqual({ keys: 1, failing: 0 });
+      expect(lock.files['i18n/fr.json']).toBe('CCCCCCCCCCCCCCCC');
+      expect(await staleTemplateI18n(dir)).toEqual([]);
+    }, 60_000);
+
+    it('still fails --check on a tampered pseudo-locale entry', async () => {
+      const dir = imported();
+      const lock = parseLock(readFileSync(path.join(dir, 'translate.lock'), 'utf8'), 'translate.lock');
+      const entry = lock.entries['en-XA']!['web.home.tagline']!;
+      lock.entries['en-XA']!['web.home.tagline'] = { ...entry, value: 'tampered0000000a' };
+      writeFileSync(path.join(dir, 'translate.lock'), serializeLock(lock));
+      expect(await staleTemplateI18n(dir)).toEqual(['translate.lock']);
+    }, 60_000);
+
+    it('still fails --check on a stale pseudo-locale catalog hash', async () => {
+      const dir = imported();
+      const lock = parseLock(readFileSync(path.join(dir, 'translate.lock'), 'utf8'), 'translate.lock');
+      lock.files['i18n/en-XA.json'] = 'stale00000000000';
+      writeFileSync(path.join(dir, 'translate.lock'), serializeLock(lock));
+      expect(await staleTemplateI18n(dir)).toEqual(['translate.lock']);
+    }, 60_000);
+  });
 });

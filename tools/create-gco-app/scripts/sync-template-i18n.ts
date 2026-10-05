@@ -8,8 +8,10 @@
  * `translate`, in a scratch product, never typed. `sync:template-i18n:check` is in `quality:local` and
  * `sync-template-i18n.unit.test.ts` runs it on every pull request: an `en.json` edit without a re-run goes red.
  *
- * The lock keeps only the catalog hashes: every other hash in it is `sync`'s, of a file the scaffold's own `sync`
- * writes for its own components.
+ * The pseudo-locales' part of the lock is rebuilt: their entries, and their catalogs' hashes, which are the only
+ * catalog hashes the run keeps (every other hash it writes is `sync`'s, of a file a scaffold's own `sync` writes for
+ * its own components). Everything else in the committed lock is carried over as it stands: the model languages'
+ * entries, signals and catalog hashes `gco-i18n lock import` merged in (phase-12-drill.md step 10), and the ledger.
  *
  * `translate` is not in `@galanov-and-co/i18n-cli`'s exports, so it is imported from the tool's source in this
  * repository, by a path the type checker does not follow. The client it gets throws on any call: a pseudo-locale
@@ -25,7 +27,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { preflight, readProduct, sync, formatReport } from '@galanov-and-co/i18n-cli';
+import { emptyLock, formatReport, parseLock, preflight, readProduct, serializeLock, sync } from '@galanov-and-co/i18n-cli';
 
 /** `tools/create-gco-app`. */
 export const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -80,10 +82,17 @@ export async function generateTemplateI18n(i18nDir: string): Promise<Record<stri
 
     const out: Record<string, string> = {};
     for (const file of GENERATED) out[file] = readFileSync(path.join(scratch, 'i18n', file), 'utf8');
-    const lock = JSON.parse(out['translate.lock']!) as { files: Record<string, string> };
+    const lock = parseLock(out['translate.lock']!, 'translate.lock');
     const catalogs = PSEUDO_LOCALES.map((tag) => `i18n/${tag}.json`);
     for (const file of Object.keys(lock.files)) if (!catalogs.includes(file)) delete lock.files[file];
-    out['translate.lock'] = `${JSON.stringify(lock, null, 2)}\n`;
+    // Carry over everything that is not the pseudo-locales': lock import's model languages and the ledger.
+    const committedFile = path.join(i18nDir, 'translate.lock');
+    const committed = existsSync(committedFile) ? parseLock(readFileSync(committedFile, 'utf8'), committedFile) : emptyLock();
+    for (const [tag, entries] of Object.entries(committed.entries)) if (!PSEUDO_LOCALES.includes(tag)) lock.entries[tag] = entries;
+    for (const [tag, record] of Object.entries(committed.languages)) if (!PSEUDO_LOCALES.includes(tag)) lock.languages[tag] = record;
+    for (const [file, hash] of Object.entries(committed.files)) if (!catalogs.includes(file)) lock.files[file] = hash;
+    Object.assign(lock.ledger, committed.ledger);
+    out['translate.lock'] = serializeLock(lock);
     return out;
   } finally {
     rmSync(scratch, { recursive: true, force: true });
