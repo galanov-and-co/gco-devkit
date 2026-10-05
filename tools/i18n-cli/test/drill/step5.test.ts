@@ -225,6 +225,10 @@ describe('the evidence builder', () => {
       [[T(H, 7), ...retry], false],
       // Two translates before one review.
       [[T(H, 7), T(H), R(X, 7), ...retry], false],
+      // Two translates and no review.
+      [[T(H, 7), T(H), ...retry], false],
+      // No retry translate in the ledger.
+      [[T(H, 7), R(X, 7)], false],
     ];
     const call = (kind: string, plants: number) => ({ type: 'call', kind, language: 'gn', plants });
     const item = (key: string) => ({ type: 'item', language: 'gn', key, words: 1, spans: [] });
@@ -238,8 +242,11 @@ describe('the evidence builder', () => {
       h: { calls: 0, outputTokens: 0, log: [log('translate', H, 7, 'kk'), log('review', X, 7, 'kk')] },
     };
     // `native` on the default row is the retry's `lower` verdict, not the `cannot` branch's: it proves nothing.
-    const languages = { gn: { keys: 5, failing: 0, verdict: { row: H, provider: 'claude', model: 'm', value: 'native' as const } } };
+    const languages = { gn: { keys: cases.length + 1, failing: 0, verdict: { row: H, provider: 'claude', model: 'm', value: 'native' as const } } };
     expect(cannotBatches(report, 'gn', { entries, languages, ledger }).map((b) => b.proven)).toEqual(cases.map(([, proven]) => proven));
+    // gn's calls split over two go-ahead groups, in order: the groups' order is not a call order, so nothing is proven.
+    const split = { ...ledger, g: { ...ledger.g, log: ledger.g.log.slice(0, 6) }, g2: { ...ledger.g, log: ledger.g.log.slice(6) } };
+    expect(cannotBatches(report, 'gn', { entries, languages, ledger: split }).map((b) => b.proven)).toEqual(cases.map(() => false));
   });
 
   it("counts a plant's cost once per pool id, from its last record", () => {

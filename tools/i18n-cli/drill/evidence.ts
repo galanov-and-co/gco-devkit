@@ -144,13 +144,20 @@ const wholeRetried = (lock: Pick<Lock, 'entries'>, tag: string, keys: readonly s
  * - the ledger shows the batch's first pass made one translate and one review call: a key fails review only after a
  *   second review round, or is mislabelled only after a language-ID retranslation, so no key could fail. The first
  *   pass is the batch's calls before its retry-row translate, read by kind and order alone: a review's row is its
- *   partner's under PD-129, so it does not tell a first-pass review from the retry's. The ledger's batches are matched
- *   to the report's in order by their planted calls, and only when their counts agree.
+ *   partner's under PD-129, so it does not tell a first-pass review from the retry's. A batch with no retry-row
+ *   translate in the ledger proves nothing. The ledger's batches are matched to the report's in order by their planted
+ *   calls, and only when their counts agree.
+ * The ledger keeps one group per go-ahead, and joining groups in insertion order need not give call order, so a
+ * language with calls in more than one group gets no ledger proof (it still counts, unproven) rather than an error that
+ * would stop the bar run.
  */
 export function cannotBatches(report: readonly Row[], tag: string, lock: Pick<Lock, 'entries' | 'languages' | 'ledger'>): { keys: string[]; proven: boolean }[] {
   const { batches } = batchesOf(report, tag);
   const planted = batches.filter((b) => num(b.call['plants']) > 0);
-  const log = Object.values(lock.ledger).flatMap((l) => (Array.isArray(l['log']) ? (l['log'] as Row[]) : [])).filter((c) => c['language'] === tag);
+  const groups = Object.values(lock.ledger)
+    .map((l) => (Array.isArray(l['log']) ? (l['log'] as Row[]) : []).filter((c) => c['language'] === tag))
+    .filter((g) => g.length > 0);
+  const log = groups.length === 1 ? (groups[0] as Row[]) : [];
   const segments: Row[][] = [];
   for (const c of log) {
     if (c['kind'] === 'translate' && c['row'] !== RETRY_ROW && num(c['plants']) > 0) segments.push([]);
@@ -160,7 +167,8 @@ export function cannotBatches(report: readonly Row[], tag: string, lock: Pick<Lo
   const oneRound = (segment: readonly Row[] | undefined): boolean => {
     if (segment === undefined) return false;
     const retry = segment.findIndex((c) => c['kind'] === 'translate' && c['row'] === RETRY_ROW);
-    const first = retry === -1 ? segment : segment.slice(0, retry);
+    if (retry === -1) return false;
+    const first = segment.slice(0, retry);
     return first.length === 2 && first[0]?.['kind'] === 'translate' && first[1]?.['kind'] === 'review';
   };
   return batches
