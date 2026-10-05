@@ -33,7 +33,7 @@
             "message": {
               "role": "user",
               "content": "Count from 1 to 300, one number per line, with nothing else.",
-              "timestamp": 1791225740627
+              "timestamp": 1791228618164
             }
           },
           {
@@ -43,7 +43,7 @@
                 {
                   "role": "user",
                   "content": "Count from 1 to 300, one number per line, with nothing else.",
-                  "timestamp": 1791225740627
+                  "timestamp": 1791228618164
                 }
               ],
               "kind": "pi.user",
@@ -77,7 +77,7 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "**Generating number list**\n\nI’m planning to output each number from 1 to",
+                  "thinking": "**Generating number lines**\n\nI need to make sure to output numbers",
                   "thinkingSignature": "reasoning"
                 }
               ],
@@ -99,8 +99,8 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791225740628,
-              "responseId": "gen-1791225740-U9LKyfXyom17cOnUcHPH"
+              "timestamp": 1791228618164,
+              "responseId": "gen-1791228618-YgQrzCie25uAEkUTOFuh"
             }
           }
         ],
@@ -125,7 +125,7 @@
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": " 300 on its own line. It’ll be pretty lengthy, but it’s definitely permitted. I just need to make sure there’s no extra text included"
+                "delta": " from 1 to 300,"
               }
             ]
           }
@@ -151,7 +151,7 @@
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": ", just the"
+                "delta": " each on a separate line, without any extra text. It seems straightforward,"
               }
             ]
           }
@@ -177,7 +177,7 @@
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": " numbers followed by a newline character. It might be a bit heavy, but I think I’ll be able to handle it. Alright, I"
+                "delta": " but I want to double-check that I'm following the instruction correctly"
               }
             ]
           }
@@ -203,7 +203,59 @@
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": "’m ready to move forward with this!"
+                "delta": ". Just numbers — one per line. Okay, I’ll go"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " ahead and craft that list now, keeping it clean and simple. Making sure"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " there’s no extra fluff, just what’s needed for the"
               }
             ]
           }
@@ -233,6 +285,11 @@
                   "type": "text",
                   "text": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12"
                 }
+              },
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " task!"
               }
             ]
           }
@@ -247,7 +304,7 @@
                   "content": [
                     {
                       "type": "thinking",
-                      "thinking": "**Generating number list**\n\nI’m planning to output each number from 1 to 300 on its own line. It’ll be pretty lengthy, but it’s definitely permitted. I just need to make sure there’s no extra text included, just the numbers followed by a newline character. It might be a bit heavy, but I think I’ll be able to handle it. Alright, I’m ready to move forward with this!",
+                      "thinking": "**Generating number lines**\n\nI need to make sure to output numbers from 1 to 300, each on a separate line, without any extra text. It seems straightforward, but I want to double-check that I'm following the instruction correctly. Just numbers — one per line. Okay, I’ll go ahead and craft that list now, keeping it clean and simple. Making sure there’s no extra fluff, just what’s needed for the task!",
                       "thinkingSignature": "reasoning"
                     },
                     {
@@ -273,8 +330,8 @@
                     }
                   },
                   "stopReason": "aborted",
-                  "timestamp": 1791225740628,
-                  "responseId": "gen-1791225740-U9LKyfXyom17cOnUcHPH"
+                  "timestamp": 1791228618164,
+                  "responseId": "gen-1791228618-YgQrzCie25uAEkUTOFuh"
                 }
               ],
               "kind": "pi.assistant",

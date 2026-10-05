@@ -33,7 +33,7 @@
             "message": {
               "role": "user",
               "content": "Reply with the single word ok.",
-              "timestamp": 1791225661053
+              "timestamp": 1791228547995
             }
           },
           {
@@ -43,7 +43,7 @@
                 {
                   "role": "user",
                   "content": "Reply with the single word ok.",
-                  "timestamp": 1791225661053
+                  "timestamp": 1791228547995
                 }
               ],
               "kind": "pi.user",
@@ -175,7 +175,7 @@
                   }
                 }
               ],
-              "timestamp": 1791225661053
+              "timestamp": 1791228547996
             }
           },
           {
@@ -285,7 +285,7 @@
                       }
                     }
                   ],
-                  "timestamp": 1791225661053
+                  "timestamp": 1791228547996
                 }
               ],
               "kind": "pi.system",
@@ -329,8 +329,8 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791225661053,
-              "responseId": "gen-1791225661-PfySiVERkZQaIPZbktI7"
+              "timestamp": 1791228547996,
+              "responseId": "gen-1791228548-OjVgqwKOaNFARP5RQK7M"
             }
           }
         ],
@@ -345,7 +345,7 @@
                     {
                       "type": "thinking",
                       "thinking": "",
-                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw-8-YfV86-OQRbXAekeS7OZQyMo7N87BQ-nYcdDFlZ9Wam7oYOBBtwd3p_xel2IOPloXYaduG9QHdWP8G8_MaIRBeRA3Clc6Jp3a-beit5WYM-BlNj-FsUTsQCdydQxqulHmG00yc4tYZkP9enBZgY1P2Yb2Pk3xvf51CRNZrZYkO0N8KayFuM6oteau1rbP5055T587GEkXoLr5tlDJ-gOan6wLlMg_n5jqDciBbMiYo4_w5sx0xuoJnCqW35ochfEKgv9aQ_E2n0x5PXum8IO1K70j91VAP3m4q6BpUXsipbst1jOlV0UgZl42S1sDfEr_-inw3k0OZZUa0o2ojTUOZoiu5_6D62W_cocT_kci23QPhka0CiikFZE7lMPQKuHUsCLMC5ig2DLM6483jss4qBhH_j_b-QjgE9l22aXGZQe0Q0vAcu8WEXtEIe-p0fi_0w3BZ8ue1NMiz7x6HhxcWD3xdwYGkPVHSen-yL8MSzjpVM_hsVijmdLsV1R5cfK-FE3znkCkiZ-o7Cf0vMlXYKIWrhOSZiY0toNtZN5Z7TLMSAVNjyZwNfQx4n47qINVNhKvXQ08p41WCB-yRHQ0ckSLjShDvxFEHmcBnsN0evNPp0LdGk6r4I7vSpRaqCQN9yg4E9Ch5AXIlNltcgNbqwlfDmmA57lu2lg8OLneRkw1c8dyCk9Yu5Lye78ItdIe4zV2_RwOx04w-OAyZ62qrR80WUiK-9nLIl1FiHgKWO8Z1vn_KAzW4HqjTolKD50o8aaH3ohhfYT0salbaQ0OQfEHmxG6bKs6n4Ovnh9OPV1RfSet3b3tV8JiF2N4g4WELFS75BoMzBzHLJ_oEdRgXKrAJvwIiIO9JkN_gCRVa6CdfqkipB7kjMIepS1KbT--C4iMdaTxfdYHtZj4rpL2OQOCaJ33sZyTJEmKP7kAxDf34r-jnyDzrO11yjeKuTlt5q8lSD5hPzWGoGhy_nhhnEKcZ60voyduN6A9fE-9raq_OGYMm5ZHKNS2ujk99yB9pijzaV5SbE730HMecnsnYx7Dm7Y8eUfHkutw7At1hsDxRA8jLh_jjwJkf1m2lSTZHubVhlavxdXxUGGY8U9fUAMyCjrpviMFrpAkB42ijN56B68PgiAdTegd2ypVpv8FxT-AVek4wDIFVT87s5NBrsxuQbzK_xlBnJcmHXVHwcwV1iL76CPNQEiePUjYwWsPGDXh0Lx62RNmmiVYcu99srxAcOrIcDSiClYFuaEFEO8YMWjf2ITPD65vFLkF9EbGRzMWgIXx-YS0WTFq2AGM7l2gdvM-FkRuCYf-eFnN357uxFPFQpocufgtnC7quwU5hQDnIeN1htk_FdkBdCRcSKC1dTmxTAJsWQj7S21WwbZQsQ2VLGRa9sPl_Uy6bRtwtSCr1AxkLM0nswastyhrI1FMBil4EcrFBo4cVnxb6V-aff4JGJb83arz6P1EOhtNU-DgssV0MiMVI1dEdG8IPA==.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0f4e3a5f726b41c2016ac3ef3e297c87d19d20070f88aa1620\",\"index\":0}]"
+                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw_qF8ceB663dfKyQwGe-xPbCDT0tLxGgIeUj27AdMrEbzP4TytbOsiB95U5TRDb9i21j59dvUh0ttqhN5hLfR6USjtGOo54CU6dhcJ0RJIqMGYGSPhDVYHti9uycCiArUUl78UuzdQ7NG7uiHX197s5uhkjv3WcI1aIoKQ8wwdgfYVBVQoLvq5dz0zzx3fVWUjf0cZGo60WpBRGtsM6Ben-qwvVK5tV0P7N-mNOlDad6l9loTUiI5tI7DXNXGXHAWICLYKv4cSZLWa_jgrvzUfGRgmbpkbj6GqIdo_OSCgQzjiYcP8ZWfo_L95xuC5a-mAFu4TuOJ3o4np3zWvERYzR4kvyIDphLRSMIs0o3CMQbScNpAL03pzFrwEPK0kAP5xZ7FtF45vfxthDw2v_CqNr8NsaOeL5bzZVjoYq6vgyFAa8OzzAX45i1z0iVsf5WQZn735mOeY0Fgljj4az3gHSg6yZz2dZElwUNYA2fuM32ZJvuhwNMWomTZpZKqCF7_itEKMqlvn-Zts4LZ1yUQMRfF5Oeu73myagIMq1IkDAaj8O7LwhWcTMGp3CobhCpe5O27uDcpfplsHVxK2n2CBOKxYBFjquLXT_DX49sPBj-y3u0YVD4jrLl3uMKERM-zJlnVZNZk3dTm_9MpbmwF5esDGRtBP5VxM5__Q_SUe2_qgL_qdqOslRdOEV9ku7T1IW5gYZY79e_hWHJ_L1Y_KJR9AgxgSUxtWYmNaO_0dnUfa-kpGxW6HQFbvt00kEBoaFPWime84d7P6vsK33TCmNIvx8jNzXcD79uAOK8MciKGSga_7e7vfo737xBNPR6FLYXVhPF_NJry49nsJB_Pf7ITxBmJ59S3C-4cCbdZRxxq30cklhdZxymK15oYaa81PK5CLmM3NtNuwoQBKeBTb9RwDxBteJzm_BloNDYQY5rjEMtunZYXz0h06iCq8dVp4_fv8rNo9r8-oDMMLQzUli_IwQAdn0e7K578fgSOJok5DMP09w8FHk81RMSHBPWobQ8rfpr9e5VZ-4oHenIPQdvqZ0UZII1JRQO20uwb-IVSGHMd8bMyKqAkHSZYfDceeH55Rbp7Ni1TsmafE6yqEYq5769CcnSEwn1elP3zMw6szCQUivusrcXYsoj1-ovIx59HZwRc3B15WhU9XX9g_Bfeuc9m3RZu8X2mr5bTxlHvkpsgTLKPDJCGd7oz6qsZb9WJIurweg8PgoV6BtrpjKFiJBEINy7pnfaciPISCKZqL4b3hg6XTzrJZsItf4pRulTg0IjtDrSkojdNKR4J6i2wCzDWlaOlYq9pXjk5NwsvwK2D1PG2DM6_ZfLb6-5JEwpARQNpWPpMh8M-3ER6PBfarQhaGHXfPBqmjYFobNhxqOKIoNNWSG7kHqFG83kshOvTxlnebPSA4Zkxp8bh_h8mNJRLapQ6lJKM5WSR6VV9ljNsdNacxucBqt7o05zZc7qHPAn3QZ-FMiXuLtMfx4__g==.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_00133800afc20088016ac3fa85208c87d1a775d0c90ddec648\",\"index\":0}]"
                     },
                     {
                       "type": "text",
@@ -371,8 +371,8 @@
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791225661053,
-                  "responseId": "gen-1791225661-PfySiVERkZQaIPZbktI7",
+                  "timestamp": 1791228547996,
+                  "responseId": "gen-1791228548-OjVgqwKOaNFARP5RQK7M",
                   "rawStopReason": "stop"
                 }
               ],

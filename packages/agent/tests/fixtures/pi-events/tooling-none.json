@@ -33,7 +33,7 @@
             "message": {
               "role": "user",
               "content": "Reply with the single word ok.",
-              "timestamp": 1791225656051
+              "timestamp": 1791228544393
             }
           },
           {
@@ -43,7 +43,7 @@
                 {
                   "role": "user",
                   "content": "Reply with the single word ok.",
-                  "timestamp": 1791225656051
+                  "timestamp": 1791228544393
                 }
               ],
               "kind": "pi.user",
@@ -85,7 +85,7 @@
                   }
                 }
               ],
-              "timestamp": 1791225656053
+              "timestamp": 1791228544397
             }
           },
           {
@@ -105,7 +105,7 @@
                       }
                     }
                   ],
-                  "timestamp": 1791225656053
+                  "timestamp": 1791228544397
                 }
               ],
               "kind": "pi.system",
@@ -123,8 +123,12 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "**Acknowledging user request**\n\nThe user wants a simple response of \"ok,\"",
-                  "thinkingSignature": "reasoning"
+                  "thinking": "",
+                  "thinkingSignature": ""
+                },
+                {
+                  "type": "text",
+                  "text": "ok"
                 }
               ],
               "api": "openai-completions",
@@ -145,121 +149,9 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791225656083,
-              "responseId": "gen-1791225656-6g6puxk10Ijnvk2XcZmJ"
+              "timestamp": 1791228544438,
+              "responseId": "gen-1791228545-FW9vNl8UaKU0fQyeJqNU"
             }
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " and they've specified that it should just be that single word. I shouldn’t call any tools here or add extra punctuation; just keep it straightforward. So, I’ll focus"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " on delivering"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " exactly what the user asked for without any additional context or fluff. Alright, I’m ready to provide just"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "text_start",
-                "contentIndex": 1,
-                "block": {
-                  "type": "text",
-                  "text": "ok"
-                }
-              },
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " “ok.”"
-              }
-            ]
           }
         ],
         [
@@ -272,8 +164,8 @@
                   "content": [
                     {
                       "type": "thinking",
-                      "thinking": "**Acknowledging user request**\n\nThe user wants a simple response of \"ok,\" and they've specified that it should just be that single word. I shouldn’t call any tools here or add extra punctuation; just keep it straightforward. So, I’ll focus on delivering exactly what the user asked for without any additional context or fluff. Alright, I’m ready to provide just “ok.”",
-                      "thinkingSignature": "[{\"type\":\"reasoning.summary\",\"summary\":\"**Acknowledging user request**\\n\\nThe user wants a simple response of \\\"ok,\\\" and they've specified that it should just be that single word. I shouldn’t call any tools here or add extra punctuation; just keep it straightforward. So, I’ll focus on delivering exactly what the user asked for without any additional context or fluff. Alright, I’m ready to provide just “ok.”\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw-86Cgr6fq-6XyTvZc1H_3-jPhTzfHkKlwg506qKcCu4ckxveRapuJ7nEQuOWFI2l1twPNIrZ-KUQgOOWj3D4VxHkjSobuJuLrMqWEP7y6G6AnPOmZLg0_8KJzBMPSZCh676zqry7atZbhZp90Tm79sopyse7ULo8zpW8tFkguaUqUI_5QqF9jxL3Oolp5D7_9eNEmYB8aw8YPT65dGcYMYR2VSd7Dpc6ueJZrUZs24bNTSzD6X5XMDwE2iXA09Wl592kll7XLbLeNTMyWUMKRH8TaPKK97-1EFB8HSIchfWWcrodx1zYYucYD1R6FHHgy0BqY0k57ekkRKVFOIUM-ojr9ruOw17Lzb4sv_OGQkW2qeXaFoqUwt_RV6aq5yXkl8C_Rc7v_33c80W2T1IQL1KF5BYW-PnEinEVAl4KzVwka8cnv7sLbpQcaG0XTJC8OGiz9bzzdV3VBs8j4SU4VObopu2j3G71zvt69qJJxK49M9KQBgmcuWqoIhTSah7krwfb6uLbJJbLi7MESAdugnuaLcMTGWFdnPMjUgtIMcTi5iQM4Rp-mfBwJuaPOk7SJGyPAWmT_Dfo9W9rypDDFDciHp_wP9iwrPNs9osrqC_yXf_ZWhw_M9Q5rD-TNp0jTSgAZBUmKN95GPQBDICCrBL2IBvZslD7P4M_lkg8Kp5Ke7ABiKN5We8PYRrd7-y5Zg1PXvHeev6f6q_5ridzy7J4D7uN3uCLeIqrrulC7C9kZzJNIuhQLMZLdawK30mDKHHjw7q5-bec0mYa8iGh8WrSmigUDg6nsLUpwjxO7hZvsWOqwGUnWBQt3AHizYHQFSxoXYZwftMwTEtyPtKq4Vt1kbjsY2HDd2OLdt2H9Nyk1M1DNl5wtT4du9b-zGgX7wP0daW7FS4Hbw7bH9QlsPIWXzjux2i0dfDX-fo5XaIyeE6zskoxCk7TWr3v0cjD2lp4cGkJSVmD_V4u-HAorifJzLv1RQmNjEzVYJcLbcybqTcrB8FtoZnm2Aw5kO7OmIusAQ5qIekm24ov8-WNccY9QfpCBrjtvbwb3izy88FcPLJP8SUYgjKs5BG40swlx7uX1T-jjhInhn8mLQJRVeYLl30FYjcHs4n5kWrHn63SnyyXB1Th65Y0lKG0SQ9yVGf4tdsR_lHr-2-4XS_PPbZceymWZXAIXQGTnF5w-UYFU9vNWwOP9DoXdWgA94SHm8kun3vflzJd_w8Huc3Rx03HZxKJWSxUPt8hGzy9CLeS_86Hy9gUtwWRPIxaEKy68AI02MwG7vBW-VBAZiW-ABEGQTjY3hlsLkLY309cu3lq6V_2FSyL9qrkvSNWoB4Y7Il8f2JI6XdPq6uWxQ2fhRhbRfi4phwMT06E0YS4UtoAKPUG0k1EAoUxQGLnQXx2FboUwA1ExFpQtiKmI5GRwt0xvH26KPv193_Q8-cLEEdk4ZL3yXtbU96EhbuOAeAtmFzDsZPr4Kksm9N1xWt5owhKAlqDiU0dDQbPGOIJqc-poeIMOk_C1CeXNpSacFE4tbJX5nV23qIi52cwnVmEVtvcZWjugLG0kyP0104Zh-Lru71kWEpuaJuJzOh_SqCSlEsnRkDYkjrMVPJ4jx-CimWtg==.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_094d8a9370e57724016ac3ef39b84887d1ba1a470282992304\",\"index\":1}]"
+                      "thinking": "",
+                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw_qCqieAfhLIXlnFUpncitcPmScKNrKI9pPf-9Phu7FD6r7pMl8f2TvrBiD1pYsVoMAR_9geIrs2JPAYSXnr0dlrtY3QNYH6sf_K5AoGIYp6G9SiL7WUJqLF2kYl-ZHhuXPYeIlTNkA3NrFBXsS4vwYMWcTDz3R5xZhqzkiGfFhVKDLpN95ohPn15Ajz8MgjMMvlAqH0mj6fj80jt4F5vvS-EY_YbQKX-JGdoNFhqDToY384Y4pyZ--SLNt1gk6SqqZSeF1kn7JApb1ZvMQIjqhNcp-q73ODQbvQNKE81Jg-htR1hsI-rbYVKL_xu1Nrl1tzpUwKMRRThRffoywkcMtJiLEHwK-ijrw8aVIldq-5CmRK2hg49UO2-xXlzDZXMyhFp_vM87k5a25Yf0J6Y16sYelwwXI52JgGurnkOQ_LOrcxMzQtmajsDHC8OdOAAmGDQmmDDeymtOETxcV94ZKM8I11Z7hm5LMbpOloUls9g23Qlh5-BJ2jRd-jiAnJJaWIQVsr_KspFX3E8CocCzmn9g9OtfgDUcwu8_Z5drY3Mm8RdYcMEOliuEqTnYqe5-QrX8zwp2ztpTPa0zdfrobHLljWwbeS1jX9NRoNGBcu3xiupSCH1U1SlxkR-8pcPJjhu0_10TN_LE5_ZwMq47wM9kAtdVnCORwxZeMikF_yKn5UZlW0HYiiJUA43lNXkblngWF8i3v18UuYrSg6sYnzzaLvZU319yO687UI2ZI8yR-nflCI7VSuAlHi20hHBlh9_z1WY8YpDGbpYYwUaNzPOO_MbulHBmc0oJmfQltTvr3BbphGznpC5ucyGV0JQxFttAk1-mpZJOjNGZNgzmk5jfSs8d5Ql9iBpmOYalNr9KxXjV9UuxfDvBX5E-e5aEg-IzDHwh6rEC6Twmm_UqcA--Kc5-80AnDDtJ8-TvQr8LuGmIVOITbn-5qrRwMHFIcJqVb_KV_vek5-nKAsCr2680ZT7u19ynZUVnlDhKaJDQm0VAMyW9-oCFsgASNJ0OIh0XIAjikDQPD5CXqime7jrNpmEeF-KUJHEW9nNIB8fzW0iTcjfhgV8b8Md25F_6AVgwqJrGd1fqzFnhjSH0-372LNMAhoQ83RaqwAiBmy9wFf1kbN1eap_8MZpP8dgio-keQN3f9qoybfINprNN0a7DaHW-be4kb570jiC4741f-kWLpfpV1Lh_mml9ozNu-LK9ZZD2DMgZmUBCHH_Wb4kwfHcYV8I6HfiMMEJTe-5R1kyZzkKCmazM9tBcG2KwcmMJTsNYgHVhKr65VFHeTFAQPxlovSEwIe2zdb6pdS3uDHM4vY8Iyc_XorQvKD9jAzhsx_hihbDw_SKvfhHEskCw5LNqGVzPI8T215fw0SbgyjOsmvJ8mI_OjOnFiVoIgJ--GOHYStgp_9eXUKtJ80jMZaWB_6r2Qbdl0oFcy_TGnFtmHCEzdz5WuN0PdlB7uI_CcMvWYJ4GTGJY558iEwlbNYT6W2tcYaS3d4m8o_qh8v_Ypv6H5JluOSCxEd8CDRCxHFOfcNFZnTVuofKTIqAi9kDIuD0P1g_e78yfgLhbJRN8UZCuCize_t44gagXxt1fGZJGnNMjMYlmCd7buOYxPE_7XFqJXTEc_thHjFJs0=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0a19cceccd219431016ac3fa81cee487d196be12a078105e08\",\"index\":0}]"
                     },
                     {
                       "type": "text",
@@ -285,22 +177,22 @@
                   "model": "openai/gpt-5-nano",
                   "usage": {
                     "input": 47,
-                    "output": 57,
+                    "output": 62,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 104,
+                    "totalTokens": 109,
                     "cost": {
                       "input": 0.0000023500000000000004,
-                      "output": 0.000022800000000000002,
+                      "output": 0.000024800000000000003,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.00002515
+                      "total": 0.000027150000000000003
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791225656083,
-                  "responseId": "gen-1791225656-6g6puxk10Ijnvk2XcZmJ",
+                  "timestamp": 1791228544438,
+                  "responseId": "gen-1791228545-FW9vNl8UaKU0fQyeJqNU",
                   "rawStopReason": "stop"
                 }
               ],
@@ -334,17 +226,17 @@
               "models": {
                 "openrouter/openai/gpt-5-nano": {
                   "input": 47,
-                  "output": 57,
+                  "output": 62,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 104,
+                  "totalTokens": 109,
                   "cost": {
                     "input": 0.0000023500000000000004,
-                    "output": 0.000022800000000000002,
+                    "output": 0.000024800000000000003,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.00002515
+                    "total": 0.000027150000000000003
                   }
                 }
               },
