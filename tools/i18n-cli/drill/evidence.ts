@@ -9,10 +9,10 @@
  * - A plant is judged when its first-pass batch was reviewed and was not a `cannot` batch (Design "Quality checks",
  *   plants limb (a); the orchestrator's ruling, PD-132): not when the translator dropped it (no translation), nor when
  *   no review call record follows its batch's translate call (a failed call). The report records no batch's verdict,
- *   so a batch counts as `cannot` when the lock shows every one of its real keys retried onto the retry row (the
- *   `cannot` branch retries the whole batch), or when it is the language's last batch and the lock's verdict for it
- *   is `cannot`. Where the lock cannot tell a `cannot` batch from one whose every key failed review, or a `cannot`
- *   last batch from a usable one whose retry answered `cannot`, the batch counts unjudged.
+ *   so a batch counts as `cannot` when the lock shows every one of its real keys retried onto the retry row: the
+ *   `cannot` branch retries the whole batch, and a partial retry is the disputed or mislabelled keys alone. A whole
+ *   retry is `cannot` or every key failed review; `cannotBatches` names which the records prove, and either way the
+ *   batch counts unjudged (PD-132).
  * - A unit's index is its position in the sample's catalog order (`en.json`), so odd and even halves are fixed by
  *   the sample, not by which units a language's review answered.
  * - The language-ID rate is the passage-level one (orchestrator ruling under PD-125 item 1) when `lidRates` gives it,
@@ -110,6 +110,63 @@ function plantRecords(report: readonly Row[], tag: string): Row[] {
   return [...out.values()];
 }
 
+/** One reviewed batch in a quality report: its review call record and the real keys of its item records. */
+interface Batch {
+  readonly call: Row;
+  readonly keys: string[];
+}
+
+/** `tag`'s reviewed batches in report order, and the batch each plant record follows (none for a dropped plant). */
+function batchesOf(report: readonly Row[], tag: string): { batches: Batch[]; batchOf: Map<Row, Batch> } {
+  const batches: Batch[] = [];
+  const batchOf = new Map<Row, Batch>();
+  let batch: Batch | undefined;
+  for (const r of report) {
+    if (r['language'] !== tag) continue;
+    if (r['type'] === 'call') {
+      batch = r['kind'] === 'review' ? { call: r, keys: [] } : undefined;
+      if (batch !== undefined) batches.push(batch);
+    } else if (r['type'] === 'item' && batch !== undefined) batch.keys.push(String(r['key']));
+    else if (r['type'] === 'plant' && batch !== undefined) batchOf.set(r, batch);
+  }
+  return { batches, batchOf };
+}
+
+/** Whether every one of `keys` is on the retry row in `tag`'s lock entries: the whole batch was retried. */
+const wholeRetried = (lock: Pick<Lock, 'entries'>, tag: string, keys: readonly string[]): boolean =>
+  keys.length > 0 && keys.every((k) => lock.entries[tag]?.[k]?.translator?.row === RETRY_ROW);
+
+/**
+ * `tag`'s planted `cannot` batches (batches carrying plants, every real key retried whole onto the retry row), each
+ * `proven` when the records rule out every key having failed review instead:
+ * - the lock's verdict is the last batch's, and `native` on the retry row comes only from the `cannot` branch (outside
+ *   it the verdict is `lower(first pass, retry)`, which keeps the first pass's on a tie); or
+ * - the ledger shows the batch's first pass made one translate and one review call: a key fails review only after a
+ *   second review round, or is mislabelled only after a language-ID retranslation, so no key could fail. The ledger's
+ *   batches are matched to the report's in order by their planted calls, and only when their counts agree.
+ */
+export function cannotBatches(report: readonly Row[], tag: string, lock: Pick<Lock, 'entries' | 'languages' | 'ledger'>): { keys: string[]; proven: boolean }[] {
+  const { batches } = batchesOf(report, tag);
+  const planted = batches.filter((b) => num(b.call['plants']) > 0);
+  const log = Object.values(lock.ledger).flatMap((l) => (Array.isArray(l['log']) ? (l['log'] as Row[]) : [])).filter((c) => c['language'] === tag);
+  const segments: Row[][] = [];
+  for (const c of log) {
+    if (c['kind'] === 'translate' && c['row'] !== RETRY_ROW && num(c['plants']) > 0) segments.push([]);
+    segments.at(-1)?.push(c);
+  }
+  const verdict = lock.languages[tag]?.verdict;
+  const oneRound = (segment: readonly Row[] | undefined): boolean =>
+    segment !== undefined && (['translate', 'review'] as const).every((kind) => segment.filter((c) => c['kind'] === kind && c['row'] !== RETRY_ROW).length === 1);
+  return batches
+    .filter((b) => planted.includes(b) && wholeRetried(lock, tag, b.keys))
+    .map((b) => ({
+      keys: b.keys,
+      proven:
+        (b === batches.at(-1) && verdict?.value === 'native' && verdict.row === RETRY_ROW) ||
+        (segments.length === planted.length && oneRound(segments[planted.indexOf(b)])),
+    }));
+}
+
 /**
  * `tag`'s plants in pool order, the last record of each pool id. A plant's record follows its batch's first review
  * call record (`run.ts` writes them after that call), and the item records after it name the batch's real keys; a
@@ -117,29 +174,16 @@ function plantRecords(report: readonly Row[], tag: string): Row[] {
  * follows none. A plant is judged when it has a translation, follows a review and its batch is not `cannot` by `lock`
  * (the header's rule).
  */
-export function plantsOf(report: readonly Row[], tag: string, pool: readonly Pick<PoolItem, 'id'>[], lock: Pick<Lock, 'entries' | 'languages'>): PlantResult[] {
+export function plantsOf(report: readonly Row[], tag: string, pool: readonly Pick<PoolItem, 'id'>[], lock: Pick<Lock, 'entries'>): PlantResult[] {
   const position = new Map(pool.map((p, i) => [p.id, i + 1]));
-  const entries = lock.entries[tag] ?? {};
-  const batchOf = new Map<Row, string[]>();
-  let batch: string[] | undefined;
-  let last: string[] | undefined;
-  for (const r of report) {
-    if (r['language'] !== tag) continue;
-    if (r['type'] === 'call') {
-      batch = r['kind'] === 'review' ? [] : undefined;
-      if (batch !== undefined) last = batch;
-    } else if (r['type'] === 'item' && batch !== undefined) batch.push(String(r['key']));
-    else if (r['type'] === 'plant' && batch !== undefined) batchOf.set(r, batch);
-  }
-  const cannot = (keys: readonly string[]): boolean =>
-    (keys.length > 0 && keys.every((k) => entries[k]?.translator?.row === RETRY_ROW)) || (keys === last && lock.languages[tag]?.verdict?.value === 'cannot');
+  const { batchOf } = batchesOf(report, tag);
   return plantRecords(report, tag)
     .map((r) => {
-      const keys = batchOf.get(r);
+      const batch = batchOf.get(r);
       return {
         position: position.get(String(r['id'])) ?? 0,
         id: String(r['id']),
-        judged: typeof r['translation'] === 'string' && keys !== undefined && !cannot(keys),
+        judged: typeof r['translation'] === 'string' && batch !== undefined && !wholeRetried(lock, tag, batch.keys),
         caught: r['caught'] === true,
         caughtByCorrection: r['caughtByCorrection'] === true,
       };

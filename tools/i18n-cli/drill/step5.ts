@@ -94,7 +94,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const list = (v: string | undefined): string[] => (v ?? '').split(',').filter((x) => x !== '');
   const json = (f: string): unknown => JSON.parse(readFileSync(f, 'utf8'));
   if (positionals[0] === 'bars') {
-    const { barInput, readProduct } = await import('./evidence.js');
+    const { barInput, cannotBatches, readProduct } = await import('./evidence.js');
     const { loadPool } = await import('./plant-pool.js');
     const { PLANTS } = await import('./sizes.js');
     if (values.out === undefined || values.template === undefined) throw new Error('--out and --template are required');
@@ -120,6 +120,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     writeFileSync(`${values.out}.input.json`, `${JSON.stringify(input, null, 1)}\n`);
     const run = barRun(input, values.out, undefined, steps);
     for (const st of steps ?? []) process.stdout.write(`M at ${st.sample} of ${st.l23}: ${st.m} plants, top ${st.top ?? 'none'} with ${st.topShare}, ${st.mLessTop} less it: ${st.state}\n`);
+    const cannot = base.products.flatMap((p) => Object.keys(p.lock.languages).flatMap((tag) => cannotBatches(p.report, tag, p.lock)));
+    process.stdout.write(`cannot batches (unjudged): ${cannot.length}, ${cannot.filter((c) => c.proven).length} proven, ${cannot.filter((c) => !c.proven).length} ambiguous\n`);
     const v = run.verdicts;
     process.stdout.write(
       `error reports ${v.errorReports.kept ? 'kept' : `not kept: ${v.errorReports.failed.join(', ')}`}\nplants ${v.plants.kept ? 'kept' : `not kept: ${v.plants.failed.join(', ')}`}\nM ${v.m.state}: ${v.m.m} plants, ${v.m.mLessTop} less the top share, sample ${v.m.sample} of ${v.m.l23}\n` +

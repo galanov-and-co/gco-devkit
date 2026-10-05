@@ -3,7 +3,7 @@
  * limbs (a)–(c) before the qualification effect starts, and an arm failing (a) makes no qualification-effect call.
  * The evidence builder reads the quality report, the lock and the arms' records into the bars' input.
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 
 import { emptyLock, writeLock } from '../../src/lock/format.js';
 import { loadPool } from '../../drill/plant-pool.js';
-import { barInput, plantsOf, readProduct } from '../../drill/evidence.js';
+import { barInput, cannotBatches, plantsOf, readProduct } from '../../drill/evidence.js';
 import { PLANTS } from '../../drill/sizes.js';
 import { barRun, effectAfterBars, mSteps } from '../../drill/step5.js';
 import type { BarRun } from '../../drill/step5.js';
@@ -85,8 +85,7 @@ describe('the evidence builder', () => {
   /**
    * One product holding gn (Tier 3): two units, read twice; two judged plants, in a batch one of whose keys was
    * retried; one dropped by the translator; and one in a batch whose every key the lock shows retried onto the retry
-   * row (a `cannot` batch), not judged although its review answered with span lists. Another language's call record
-   * between gn's records ends nothing of gn's.
+   * row (a `cannot` batch), not judged. Another language's call record between gn's records ends nothing of gn's.
    */
   function product(): string {
     const root = scratch();
@@ -141,7 +140,7 @@ describe('the evidence builder', () => {
   });
 
   it('judges a plant only in a reviewed batch that was not `cannot`, counting each pool id once', () => {
-    const [p1, p2, p3, p4] = pool as [(typeof pool)[number], (typeof pool)[number], (typeof pool)[number], (typeof pool)[number]];
+    const [p1, p2, p3, p4, p5] = pool as [(typeof pool)[number], (typeof pool)[number], (typeof pool)[number], (typeof pool)[number], (typeof pool)[number]];
     const plant = (id: string, caught = false) => ({ type: 'plant', language: 'gn', key: `p.${id}`, id, translation: 't', characters: 1, caught, caughtByCorrection: caught });
     const call = (kind: string) => ({ type: 'call', kind, language: 'gn' });
     const item = (key: string) => ({ type: 'item', language: 'gn', key, words: 1, spans: [] });
@@ -151,18 +150,70 @@ describe('the evidence builder', () => {
       call('translate'), call('review'), { ...plant(p1.id, true), key: 'p.again' }, item('a.one'),
       // A failed review: the plant follows no review call.
       call('translate'), plant(p2.id),
-      // The last batch, whose verdict the lock records as `cannot`.
-      call('translate'), call('review'), plant(p3.id), plant(p4.id), item('a.two'),
+      // A review with no item record: no key to read as retried, so not `cannot`.
+      call('translate'), call('review'), plant(p5.id),
+      // The last batch, partly retried: its lock verdict `cannot` is the retried keys', not the first pass's.
+      call('translate'), call('review'), plant(p3.id), plant(p4.id), item('a.two'), item('a.three'),
     ];
-    const lock = { entries: {}, languages: { gn: { keys: 2, failing: 0, verdict: { row: 'max-intelligence', provider: 'claude', model: 'fable', value: 'cannot' as const } } } };
+    const entry = (row: string) => ({ source: 's', value: 'v', kind: 'model' as const, translator: { row, provider: 'claude', model: 'm' } });
+    const verdict = { row: 'max-intelligence', provider: 'claude', model: 'm', value: 'cannot' as const };
+    const lock = { entries: { gn: { 'a.one': entry('high-intelligence'), 'a.two': entry('max-intelligence'), 'a.three': entry('high-intelligence') } }, languages: { gn: { keys: 3, failing: 1, verdict } } };
     expect(plantsOf(report, 'gn', pool, lock).map((p) => [p.position, p.judged, p.caught])).toEqual([
       [1, true, true],
       [2, false, false],
-      [3, false, false],
-      [4, false, false],
+      [3, true, false],
+      [4, true, false],
+      [5, true, false],
     ]);
-    const usable = { ...lock, languages: { gn: { ...lock.languages.gn, verdict: { ...lock.languages.gn.verdict, value: 'usable' as const } } } };
-    expect(plantsOf(report, 'gn', pool, usable).map((p) => p.judged)).toEqual([true, false, true, true]);
+    // Every key of the last batch retried: a `cannot` batch, its plants unjudged.
+    const allRetried = { ...lock, entries: { gn: { ...lock.entries.gn, 'a.three': entry('max-intelligence') } } };
+    expect(plantsOf(report, 'gn', pool, allRetried).map((p) => p.judged)).toEqual([true, false, false, false, true]);
+  });
+
+  it('proves a `cannot` batch by a one-round first pass in the ledger, or a retry-row `native` verdict on the last', () => {
+    const call = (kind: string, plants: number) => ({ type: 'call', kind, language: 'gn', plants });
+    const item = (key: string) => ({ type: 'item', language: 'gn', key, words: 1, spans: [] });
+    const report = [
+      ...[call('translate', 7), call('review', 7), item('a.one')],
+      ...[call('translate', 7), call('review', 7), item('a.two')],
+      ...[call('translate', 6), call('review', 6), item('a.three'), item('a.four')],
+    ];
+    const entry = (row: string) => ({ source: 's', value: 'v', kind: 'model' as const, translator: { row, provider: 'claude', model: 'm' } });
+    const retried = entry('max-intelligence');
+    const entries = { gn: { 'a.one': retried, 'a.two': retried, 'a.three': retried, 'a.four': retried } };
+    const log = (kind: string, row: string, plants = 0) => ({ kind, language: 'gn', row, provider: 'claude', model: 'm', outputTokens: 1, plants });
+    const retry = [log('translate', 'max-intelligence'), log('review', 'max-intelligence')];
+    const ledger = {
+      g: {
+        calls: 0,
+        outputTokens: 0,
+        log: [
+          // One round, then the whole batch retried: only `cannot` retries it.
+          ...[log('translate', 'high-intelligence', 7), log('review', 'high-intelligence', 7), ...retry],
+          // A second review round: every key may have failed review.
+          ...[log('translate', 'high-intelligence', 7), log('review', 'high-intelligence', 7), log('review', 'high-intelligence'), ...retry],
+          // A language-ID retranslation: every key may have been mislabelled.
+          ...[log('translate', 'high-intelligence', 6), log('review', 'high-intelligence', 6), log('translate', 'high-intelligence'), log('review', 'high-intelligence'), ...retry],
+        ],
+      },
+    };
+    const verdict = (value: 'native' | 'usable') => ({ gn: { keys: 4, failing: 0, verdict: { row: 'max-intelligence', provider: 'claude', model: 'm', value } } });
+    const proven = (lock: Parameters<typeof cannotBatches>[2]) => cannotBatches(report, 'gn', lock).map((b) => b.proven);
+    expect(proven({ entries, languages: verdict('usable'), ledger })).toEqual([true, false, false]);
+    expect(proven({ entries, languages: verdict('native'), ledger })).toEqual([true, false, true]);
+    // A ledger whose planted batches do not match the report's in number proves nothing (here the second is missing).
+    const short = { g: { ...ledger.g, log: [...ledger.g.log.slice(0, 4), ...ledger.g.log.slice(9)] } };
+    expect(proven({ entries, languages: verdict('usable'), ledger: short })).toEqual([false, false, false]);
+    // A partly retried batch is not `cannot`.
+    expect(cannotBatches(report, 'gn', { entries: { gn: { ...entries.gn, 'a.four': entry('high-intelligence') } }, languages: verdict('usable'), ledger })).toHaveLength(2);
+  });
+
+  it("counts a plant's cost once per pool id, from its last record", () => {
+    const root = product();
+    const [, p2] = pool as [(typeof pool)[number], (typeof pool)[number]];
+    appendFileSync(path.join(root, 'quality-report.jsonl'), `${JSON.stringify({ type: 'plant', language: 'gn', key: 'p.again', id: p2.id, translation: 'x', characters: 11, caught: true, caughtByCorrection: true })}\n`);
+    // (11 + 4 + 3) / 3 characters × 0.5 tokens per character × 3 plants; counting p2 twice would give 7.5.
+    expect(barInput({ products: [readProduct(root)], pool, template: { 'x.y': { message: 'Hello there', context: '' } } as never }).costs.plants.plantTokens).toBe(9);
   });
 
   it('prefers the passage-level language-ID rate', () => {

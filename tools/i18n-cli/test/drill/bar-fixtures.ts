@@ -16,8 +16,7 @@ export const plantSet = (first: number, second: number, o: { unjudged?: number; 
 
 /**
  * `plantSet(first, second)` read from a quality report through the evidence builder, the last `cannot` plants in a
- * second batch whose review answered with span lists but whose every key the lock shows retried onto the retry row (a
- * `cannot` batch): those are not judged.
+ * second batch whose every key the lock shows retried onto the retry row (a `cannot` batch): those are not judged.
  */
 export function reportedPlantSet(first: number, second: number, cannot: number): PlantResult[] {
   const set = plantSet(first, second);
@@ -30,7 +29,7 @@ export function reportedPlantSet(first: number, second: number, cannot: number):
   ];
   const report = [...batch(set.slice(0, 20 - cannot), 'k.first'), ...batch(set.slice(20 - cannot), 'k.cannot')];
   const retried = { source: 's', value: 'v', kind: 'model' as const, translator: { row: RETRY_ROW, provider: 'claude', model: 'fable' } };
-  return plantsOf(report, 'x', set, { entries: { x: { 'k.cannot': retried } }, languages: {} });
+  return plantsOf(report, 'x', set, { entries: { x: { 'k.cannot': retried } } });
 }
 
 export const tagOf = (i: number): string => `l${String(i).padStart(2, '0')}`;
