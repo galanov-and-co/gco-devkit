@@ -39,8 +39,8 @@ describe('writeFormatData for workerd', () => {
   it('writes FormatJS’s golden time-zone data as _tz.json, beside a date set, and no file without one (PD-88)', () => {
     expect(readFileSync(path.join(dir, '_tz.json'), 'utf8')).toBe(JSON.stringify(readTimeZoneData()));
     expect(Object.keys(JSON.parse(readFileSync(path.join(dir, '_tz.json'), 'utf8')) as object)).toEqual(['abbrvs', 'offsets', 'zones']);
-    // ny loads its relative time and list in workerd, and no date set: no time-zone data.
-    expect(formatDataSets('ny', 'workerd')).toEqual(['relativeTime', 'list']);
+    // ny loads its number, relative time and list in workerd, and no date set: no time-zone data.
+    expect(formatDataSets('ny', 'workerd')).toEqual(['number', 'relativeTime', 'list']);
     const noDate = path.join(root, 'workerd-ny');
     expect(writeFormatData(['ny'], 'workerd', noDate).map((file) => path.basename(file))).toEqual(['ny.json']);
   });

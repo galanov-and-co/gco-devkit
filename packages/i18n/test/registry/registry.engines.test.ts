@@ -1,6 +1,7 @@
 /**
  * The registry's engine columns, probed live: workerd, Chromium and Gecko print now what their committed verdicts
- * (`registry/probe/<engine>.json`) say, both ways, on the build each names; and `ny`'s and `iu`'s dates format
+ * (`registry/probe/<engine>.json`) say, both ways, on the build each names, under their default locale and under a
+ * German one; and `ny`'s and `iu`'s dates format
  * with their `format_locale` inside workerd itself (phase-5-registry.md step 7). Node's column is re-probed in
  * `registry.integration.test.ts`; Hermes is re-probed at release (decisions.md PD-05).
  *
@@ -68,10 +69,11 @@ function requireEngines(): void {
   }
 }
 
-async function probeLive(engine: (typeof LIVE_ENGINES)[number]): Promise<EngineRun> {
+/** Probe `engine` live; `other` runs it under a German default locale (`LC_ALL` for workerd, the context's locale for a browser). */
+async function probeLive(engine: (typeof LIVE_ENGINES)[number], other = false): Promise<EngineRun> {
   requireEngines();
-  if (engine === 'workerd') return runWorkerd(WORKERD, workerdCompatibilityDate(), codes, inputs);
-  return runPlaywright(ENGINES_DIR, engine === 'gecko' ? 'firefox' : engine, codes, inputs);
+  if (engine === 'workerd') return runWorkerd(WORKERD, workerdCompatibilityDate(), codes, inputs, other ? 'de_DE.UTF-8' : undefined);
+  return runPlaywright(ENGINES_DIR, engine === 'gecko' ? 'firefox' : engine, codes, inputs, other ? 'de-DE' : undefined);
 }
 
 /** How WebKit's column is re-probed: on macOS, never on Linux (decisions.md PD-70). */
@@ -93,6 +95,28 @@ describe.each(LIVE_ENGINES)('%s, probed live', (engine) => {
         CAPABILITY_SETS.forEach((set, i) => {
           if (live.verdicts[code]?.[set] !== probe.verdicts[code]?.[i]) {
             moved.push(`${code}.${set}: committed ${String(probe.verdicts[code]?.[i])}, now ${String(live.verdicts[code]?.[set])}`);
+          }
+        });
+      }
+      expect(moved).toEqual([]);
+    },
+    ENGINE_TIMEOUT_MS,
+  );
+
+  // portfolio/rules/i18n.md §4: a verdict that follows the engine's default locale is not a capability.
+  it(
+    'moves no verdict under a German default locale',
+    async () => {
+      const probe = committed(engine);
+      const run = await probeLive(engine, true);
+      // Not vacuous: the engine did run under the other default.
+      expect(run.raw.defaultLocale).toBe('de-DE');
+      const live = toResult(engine, run, codes, cldr, reference, 0);
+      const moved: string[] = [];
+      for (const code of codes) {
+        CAPABILITY_SETS.forEach((set, i) => {
+          if (live.verdicts[code]?.[set] !== probe.verdicts[code]?.[i]) {
+            moved.push(`${code}.${set}: committed ${String(probe.verdicts[code]?.[i])}, under de-DE ${String(live.verdicts[code]?.[set])}`);
           }
         });
       }

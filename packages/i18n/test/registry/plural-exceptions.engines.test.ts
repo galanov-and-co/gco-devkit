@@ -1,5 +1,5 @@
 /**
- * decisions.md PD-87's proof, per exception in `plural-exceptions.ts`: the category the engine selects for 0, 1, 2
+ * decisions.md PD-87's proof, per exception in `plural-exceptions.ts` (PD-139's nine included): the category the engine selects for 0, 1, 2
  * and 3, and a plural message carrying exactly the language's CLDR categories, rendered by `createT` in the engine and
  * compared with the CLDR render in Node. Setup as `test/registry/registry.engines.test.ts` describes.
  */
@@ -44,8 +44,8 @@ interface Rendered {
   rendered: string[];
 }
 
-/** The same, and the package's plural category for each count, in `target`. */
-async function renderIn(target: 'webkit' | 'firefox', code: string, catalog: CompiledCatalog): Promise<Rendered> {
+/** The same, and the package's plural category for each count, in a `target` page whose locale is `pageLocale`. */
+async function renderIn(target: 'webkit' | 'firefox', code: string, catalog: CompiledCatalog, pageLocale: string): Promise<Rendered> {
   if (!existsSync(path.join(ENGINES_DIR, 'playwright'))) throw new Error(`the engines are not installed in ${ENGINES_DIR}`);
   const script = await build({
     stdin: {
@@ -69,11 +69,11 @@ globalThis.out = out;`,
   });
   const playwright = (await import(pathToFileURL(path.join(ENGINES_DIR, 'playwright', 'index.mjs')).href)) as Record<
     string,
-    { launch(): Promise<{ newPage(): Promise<{ addScriptTag(o: { content: string }): Promise<unknown>; evaluate<R>(fn: () => R): Promise<R> }>; close(): Promise<void> }> }
+    { launch(): Promise<{ newPage(options: { locale: string }): Promise<{ addScriptTag(o: { content: string }): Promise<unknown>; evaluate<R>(fn: () => R): Promise<R> }>; close(): Promise<void> }> }
   >;
   const browser = await playwright[target]!.launch();
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ locale: pageLocale });
     await page.addScriptTag({ content: script.outputFiles[0]?.text ?? '' });
     return await page.evaluate(() => (globalThis as unknown as { out: Rendered }).out);
   } finally {
@@ -81,7 +81,7 @@ globalThis.out = out;`,
   }
 }
 
-describe.each(PLURAL_EXCEPTIONS)('PD-87: $code’s plurals in $engine', (exception) => {
+describe.each(PLURAL_EXCEPTIONS)('$ruling: $code’s plurals in $engine', (exception) => {
   const { code, cldr, engineSelects, differsFromCldrAt, target } = exception;
 
   it('has CLDR’s categories in Node, the reference render', () => {
@@ -93,7 +93,7 @@ describe.each(PLURAL_EXCEPTIONS)('PD-87: $code’s plurals in $engine', (excepti
     async () => {
       const catalog = catalogFor(code, cldr);
       const expected = renderHere(code, catalog);
-      const engine = await renderIn(target, code, catalog);
+      const engine = await renderIn(target, code, catalog, 'en-US');
       console.info(`${exception.engine} ${code}: selects ${JSON.stringify(engine.selects)}, renders ${JSON.stringify(engine.rendered)}; CLDR (Node) ${JSON.stringify(expected)}`);
       expect(engine.selects).toEqual(engineSelects);
       // Never a missing string: each count renders the form of the category the engine picked, or `other`.
@@ -101,6 +101,15 @@ describe.each(PLURAL_EXCEPTIONS)('PD-87: $code’s plurals in $engine', (excepti
         COUNTS.map((n, i) => `${cldr.includes(engineSelects[i]!) ? engineSelects[i] : 'other'}:${n}`),
       );
       expect(COUNTS.filter((_, i) => engine.rendered[i] !== expected[i])).toEqual(differsFromCldrAt);
+    },
+    ENGINE_TIMEOUT_MS,
+  );
+
+  it(
+    'selects by the page’s locale, not the language: other for every count in a ja-JP page',
+    async () => {
+      const engine = await renderIn(target, code, catalogFor(code, cldr), 'ja-JP');
+      expect(engine.selects).toEqual(COUNTS.map(() => 'other'));
     },
     ENGINE_TIMEOUT_MS,
   );

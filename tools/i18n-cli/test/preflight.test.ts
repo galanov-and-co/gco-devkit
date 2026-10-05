@@ -177,16 +177,17 @@ describe('preflight', () => {
     expect(lines(runPreflight(product([], { 'number:frontend': '9.4.0' }), 'sync'))).toEqual([
       refusal('frontend/package.json', '9.4.0', loads('web loads', 'number', NUMBER), NUMBER, writer(NUMBER)),
     ]);
-    // cy's number data reaches only the browser modules (the Worker files carry none), and the web page is refused.
-    expect(lines(runPreflight(product([], { 'number:frontend': '9.3.14' }, { web: ['cy'] }), 'sync'))).toEqual([
+    // af's number data reaches only the browser modules (the Worker files carry none: workerd claims af and prints
+    // CLDR's numbers), and the web page is refused.
+    expect(lines(runPreflight(product([], { 'number:frontend': '9.3.14' }, { web: ['af'] }), 'sync'))).toEqual([
       refusal('frontend/package.json', '9.3.14', loads('web loads', 'number', NUMBER), NUMBER, writer(NUMBER)),
     ]);
     // Control: a Worker loads no browser module. At tier 2 without the languages whose Worker files carry number data,
-    // cy's number data is browser-only, so the Worker's old number install is left alone.
+    // af's number data is browser-only, so the Worker's old number install is left alone.
     const workerNumber = LANGUAGES.filter((l) => l.tier <= 2 && formatDataSets(l.code, 'workerd').includes('number')).map((l) => l.code);
     expect(workerNumber.length).toBeGreaterThan(0);
-    expect(formatDataSets('cy', 'workerd')).not.toContain('number');
-    expect(browserFormatDataSets('cy')).toContain('number');
+    expect(formatDataSets('af', 'workerd')).not.toContain('number');
+    expect(browserFormatDataSets('af')).toContain('number');
     expect(runPreflight(product([], { 'number:workers/api': '9.3.14' }, { tier: 2, omit: workerNumber, web: [] }), 'sync')).toEqual([]);
     // Both packages old on one install: one refusal each.
     expect(lines(runPreflight(product([], { frontend: '7.5.2', 'number:frontend': '9.3.14' }), 'sync'))).toEqual([

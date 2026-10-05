@@ -51,15 +51,23 @@ describe('loadFormatData routes Node through FormatJS for the sets Node lacks', 
         checked.push(`${code}.${set}`);
       }
     }
-    // Not vacuous: 67 sets across the 41.
-    expect(checked).toHaveLength(67);
+    // Not vacuous: 77 sets across the 41.
+    expect(checked).toHaveLength(77);
   }, WALK_TIMEOUT_MS);
 
   it('keeps the engine’s own Intl for a set Node prints', async () => {
     await loadFormatData('de');
     expect(getNumberFormat(tag('de'))).toBeInstanceOf(Intl.NumberFormat);
     expect(getListFormat(tag('ny'))).not.toBeInstanceOf(Intl.ListFormat);
-    expect(getNumberFormat(tag('ny'))).toBeInstanceOf(Intl.NumberFormat);
+  });
+
+  // Node has no ny locale: its own Intl would format ny with the host's default locale (decisions.md PD-139).
+  it('formats the number of ny, a language Node does not claim, through FormatJS', async () => {
+    expect(Intl.NumberFormat.supportedLocalesOf(['ny'], { localeMatcher: 'lookup' })).toEqual([]);
+    await loadFormatData('ny');
+    expect(formatDataSets('ny', 'node')).toContain('number');
+    expect(getNumberFormat(tag('ny'))).toBeInstanceOf(NumberFormat);
+    expect(getNumberFormat(tag('ny'))).not.toBeInstanceOf(Intl.NumberFormat);
   });
 });
 

@@ -1,11 +1,12 @@
 /**
- * Judging an engine's raw probe output against CLDR (decisions.md PD-52).
+ * Judging an engine's raw probe output against CLDR (decisions.md PD-52, PD-139).
  *
- * A set is usable for a language when the engine's output equals what CLDR
- * resolves for that language and set, inheritance from root included. The
- * engine's claim (`supportedLocalesOf`) is recorded and never decides a
- * verdict.
+ * A set is usable for a language when the engine claims the language for that API (`supportedLocalesOf`,
+ * `lookup`) and its output equals what CLDR resolves for that language and set, inheritance from root included.
+ * The claim is necessary, never sufficient: an engine formats a language it does not claim with its default
+ * locale, which follows the host, so that output is no property of the engine.
  *
+ * - `hostDefault`: the engine does not claim the language for the API (not usable); judged first, whatever it printed.
  * - `own`: CLDR has data that differs from root's, and the output matches it (usable).
  * - `cldrRoot`: CLDR has the locale, its resolved data for the set equals root's, and the output matches (usable).
  * - `rootFallback`: CLDR has non-root data, and the engine printed root's (not usable).
@@ -21,10 +22,7 @@
  * - relativeTime: `format(3, "day")`, long style, equals a CLDR future-day pattern in the default digits.
  * - list: two and three items equal CLDR's standard list pattern (root's is "{0}, {1}").
  * - collator: the sort order equals the reference engine's (Node's full ICU); a reference equal to root order
- *   means CLDR has no tailoring these strings show.
- *
- * Where CLDR's data equals root's, an engine lacking the data prints the same output, so a fallback there
- * cannot be told apart from own data; that is why `cldrRoot` is usable.
+ *   (`en`'s), or a language the reference does not claim, means CLDR has no tailoring these strings show.
  *
  * Ported from the Phase 3 S4 probe (`spike/probe/probe-intl.mjs` at cdb54211).
  */
@@ -34,7 +32,7 @@ import { CAPABILITY_SETS } from '../registry/source.ts';
 import type { Cldr, CldrLocaleData } from './cldr.ts';
 import type { ProbeInput, RawProbe } from './probe-intl.ts';
 
-export type Verdict = 'own' | 'cldrRoot' | 'rootFallback' | 'noLocale' | 'mismatch';
+export type Verdict = 'hostDefault' | 'own' | 'cldrRoot' | 'rootFallback' | 'noLocale' | 'mismatch';
 
 export const USABLE: ReadonlySet<Verdict> = new Set<Verdict>(['own', 'cldrRoot']);
 
@@ -132,7 +130,8 @@ function listOut(p: Readonly<Record<string, string>>): [string, string] {
   ];
 }
 
-function verdictOf(v: CldrLocaleData | null, ownData: boolean, matches: boolean, isRoot: boolean): Verdict {
+function verdictOf(claimed: boolean, v: CldrLocaleData | null, ownData: boolean, matches: boolean, isRoot: boolean): Verdict {
+  if (!claimed) return 'hostDefault';
   if (!v) return 'noLocale';
   if (ownData) return matches ? 'own' : isRoot ? 'rootFallback' : 'mismatch';
   return matches ? 'cldrRoot' : 'mismatch';
@@ -214,19 +213,19 @@ export function judge(raw: RawProbe, codes: readonly string[], cldr: Cldr, refer
       const expected = ownData ? samples.map(([, cat]) => cat) : ROOT_PLURAL_SAMPLES.map(() => 'other');
       const matches = expected.every((cat, i) => r.plural.select[i] === cat);
       const isRoot = r.plural.select.every((x) => x === 'other');
-      row.plural = { verdict: verdictOf(v, ownData, matches, isRoot), detail: r.plural.categories.join(' ') };
+      row.plural = { verdict: verdictOf(r.plural.claimed, v, ownData, matches, isRoot), detail: r.plural.categories.join(' ') };
     }
     {
       const e = v ? expectedNumber(v) : '';
       row.number = {
-        verdict: verdictOf(v, v !== null && e !== rootNumber, r.number.out === e, r.number.out === rootNumber),
+        verdict: verdictOf(r.number.claimed, v, v !== null && e !== rootNumber, r.number.out === e, r.number.out === rootNumber),
         detail: { out: r.number.out, cldr: e },
       };
     }
     {
       const e = v ? expectedDate(v) : '';
       row.date = {
-        verdict: verdictOf(v, v !== null && e !== rootDate, v !== null && fold(r.date.out) === fold(e), isRootDate(r.date.out)),
+        verdict: verdictOf(r.date.claimed, v, v !== null && e !== rootDate, v !== null && fold(r.date.out) === fold(e), isRootDate(r.date.out)),
         detail: { out: r.date.out, cldr: e },
       };
     }
@@ -236,7 +235,7 @@ export function judge(raw: RawProbe, codes: readonly string[], cldr: Cldr, refer
       const fill = (p: string): string => p.replace('{0}', v?.digits[3] ?? '3');
       const matches = own.length ? own.map(fill).includes(r.relativeTime.out) : isRootDay(r.relativeTime.out);
       row.relativeTime = {
-        verdict: verdictOf(v, own.length > 0, matches, isRootDay(r.relativeTime.out)),
+        verdict: verdictOf(r.relativeTime.claimed, v, own.length > 0, matches, isRootDay(r.relativeTime.out)),
         detail: { out: r.relativeTime.out, short: r.relativeTime.short, narrow: r.relativeTime.narrow },
       };
     }
@@ -248,14 +247,16 @@ export function judge(raw: RawProbe, codes: readonly string[], cldr: Cldr, refer
       const icu = (x: string): string => (v?.cldrLocale === 'he' ? x.replace(/ ו(?=[A-Z])/g, ' ו-') : x);
       const matches = v !== null && r.list.out[0] === icu(e[0]) && r.list.out[1] === icu(e[1]);
       const isRoot = r.list.out[0] === rootList[0] && r.list.out[1] === rootList[1];
-      row.list = { verdict: verdictOf(v, ownData, matches, isRoot), detail: { out: r.list.out, cldr: e } };
+      row.list = { verdict: verdictOf(r.list.claimed, v, ownData, matches, isRoot), detail: { out: r.list.out, cldr: e } };
     }
     {
-      const ownData = ref.collator.order !== ref.collator.rootOrder;
+      // A language the reference does not claim has no tailoring in CLDR: its reference order is root's, never
+      // the order the reference's default locale gave it.
+      const ownData = ref.collator.claimed && ref.collator.order !== ref.collator.rootOrder;
       const e = r.collator;
       const matches = ownData ? e.order === ref.collator.order : e.order === e.rootOrder;
       row.collator = {
-        verdict: verdictOf(v, ownData, matches, e.order === e.rootOrder),
+        verdict: verdictOf(e.claimed, v, ownData, matches, e.order === e.rootOrder),
         detail: e.order === e.rootOrder ? 'root order' : 'another order',
       };
     }
@@ -279,7 +280,7 @@ export function usableFlags(judged: Judged): Record<string, Record<CapabilitySet
 export function verdictCounts(judged: Judged): Record<CapabilitySet, Record<Verdict, number>> {
   const out = {} as Record<CapabilitySet, Record<Verdict, number>>;
   for (const set of CAPABILITY_SETS) {
-    const counts: Record<Verdict, number> = { own: 0, cldrRoot: 0, rootFallback: 0, noLocale: 0, mismatch: 0 };
+    const counts: Record<Verdict, number> = { hostDefault: 0, own: 0, cldrRoot: 0, rootFallback: 0, noLocale: 0, mismatch: 0 };
     for (const row of Object.values(judged)) counts[row[set].verdict]++;
     out[set] = counts;
   }

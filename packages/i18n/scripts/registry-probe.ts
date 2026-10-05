@@ -31,7 +31,7 @@ import { cldrFlags, cldrFromSnapshot, loadCldr, pluralsOf, snapshotCldr } from '
 import type { Cldr, CldrSnapshot } from './probe/cldr.ts';
 import { runFake, runFormatjs, runNode, runPlaywright, runWorkerd } from './probe/engines.ts';
 import type { EngineRun } from './probe/engines.ts';
-import { buildInputs, judge, verdictCounts } from './probe/judge.ts';
+import { USABLE, buildInputs, judge, verdictCounts } from './probe/judge.ts';
 import type { Verdict } from './probe/judge.ts';
 import { CAPABILITY_SETS, DATA_SETS, ENGINES } from './registry/source.ts';
 import type { CapabilitySet, Engine } from './registry/source.ts';
@@ -48,9 +48,17 @@ export interface ProbeResult {
   readonly measuredAt: string;
   readonly judgedAgainst: string;
   readonly wallMs: number;
+  /** The engine's default locale during the run. */
+  readonly defaultLocale: string;
   readonly counts: Record<CapabilitySet, Record<Verdict, number>>;
   /** Per code, per set: the verdict. */
   readonly verdicts: Record<string, Record<CapabilitySet, Verdict>>;
+  /**
+   * Per code, per set: whether the engine claims the language for that API; `hostDefault` is exactly a set it
+   * does not. `null` for a code whose row was carried over from a run that never probed it (the Hermes columns'
+   * `mni-Mtei`, re-judged from Phase 3 raw output that predates the code): no claim is on record.
+   */
+  readonly claimed: Record<string, Record<CapabilitySet, boolean> | null>;
   /** Per code, per set, for a verdict other than `own`: what the engine printed. */
   readonly details: Record<string, Partial<Record<CapabilitySet, unknown>>>;
   readonly extra?: unknown;
@@ -92,13 +100,18 @@ export function toResult(
   const judged = judge(run.raw, codes, cldr, reference);
   const verdicts: ProbeResult['verdicts'] = {};
   const details: ProbeResult['details'] = {};
+  const claimed: ProbeResult['claimed'] = {};
   for (const code of codes) {
     const row = judged[code];
-    if (row === undefined) throw new Error(`no verdicts for ${code}`);
+    const raw = run.raw.languages[code];
+    if (row === undefined || raw === undefined) throw new Error(`no verdicts for ${code}`);
     verdicts[code] = {} as Record<CapabilitySet, Verdict>;
     details[code] = {};
+    const claims = {} as Record<CapabilitySet, boolean>;
+    claimed[code] = claims;
     for (const set of CAPABILITY_SETS) {
       verdicts[code][set] = row[set].verdict;
+      claims[set] = raw[set].claimed;
       if (row[set].verdict !== 'own') details[code][set] = row[set].detail;
     }
   }
@@ -108,22 +121,29 @@ export function toResult(
     measuredAt: new Date().toISOString(),
     judgedAgainst: `CLDR ${cldr.version} (cldr-json); collator reference node ${process.version} ICU ${process.versions['icu']}`,
     wallMs: Math.round(wallMs),
+    defaultLocale: run.raw.defaultLocale,
     counts: verdictCounts(judged),
     verdicts,
+    claimed,
     details,
     ...(extra === undefined ? {} : { extra }),
   };
 }
 
-/** The committed form of a result: verdicts in {@link CAPABILITY_SETS} order, without the printed details. */
+/**
+ * The committed form of a result: verdicts and claims in {@link CAPABILITY_SETS} order, without the printed
+ * details. `claimed` and `defaultLocale` are what the `hostDefault` verdict is derived from.
+ */
 export interface CommittedProbe {
   readonly engine: string;
   readonly build: string;
   readonly measuredAt: string;
   readonly judgedAgainst: string;
   readonly wallMs: number;
+  readonly defaultLocale: string;
   readonly sets: readonly CapabilitySet[];
   readonly verdicts: Record<string, readonly Verdict[]>;
+  readonly claimed: Record<string, readonly boolean[] | null>;
 }
 
 /** One line per code, so a re-probe's diff names the languages that moved. */
@@ -134,13 +154,15 @@ export function serializeCommittedProbe(result: ProbeResult): string {
     measuredAt: result.measuredAt,
     judgedAgainst: result.judgedAgainst,
     wallMs: result.wallMs,
+    defaultLocale: result.defaultLocale,
     sets: CAPABILITY_SETS,
   };
-  const rows = Object.entries(result.verdicts).map(
-    ([code, row]) => `    ${JSON.stringify(code)}: ${JSON.stringify(CAPABILITY_SETS.map((set) => row[set]))}`,
-  );
+  const lines = <T>(rows: Record<string, Record<CapabilitySet, T> | null>): string =>
+    Object.entries(rows)
+      .map(([code, row]) => `    ${JSON.stringify(code)}: ${JSON.stringify(row === null ? null : CAPABILITY_SETS.map((set) => row[set]))}`)
+      .join(',\n');
   const top = JSON.stringify(head, null, 2).replace(/\n}$/, ',\n  "verdicts": {\n');
-  return `${top}${rows.join(',\n')}\n  }\n}\n`;
+  return `${top}${lines(result.verdicts)}\n  },\n  "claimed": {\n${lines(result.claimed)}\n  }\n}\n`;
 }
 
 function option(args: string[], name: string): string {
@@ -203,7 +225,7 @@ async function run(args: string[]): Promise<void> {
 
 /**
  * Write `plurals`, `cldr` (from CLDR alone: decisions.md PD-52), `capabilities.<engine>` (usable = own or
- * cldrRoot, from each engine's result) and the `probed` builds into the registry source, in place. Comments and
+ * cldrRoot, which the engine claims: decisions.md PD-139; from each engine's result) and the `probed` builds into the registry source, in place. Comments and
  * every other field are kept.
  */
 export function writeProbe(yamlText: string, cldr: Cldr, results: ReadonlyMap<Engine, ProbeResult>): string {
@@ -221,7 +243,7 @@ export function writeProbe(yamlText: string, cldr: Cldr, results: ReadonlyMap<En
     for (const engine of ENGINES) {
       const verdicts = results.get(engine)?.verdicts[code];
       if (verdicts === undefined) throw new Error(`${engine} has no verdicts for ${code}`);
-      const flags = Object.fromEntries(CAPABILITY_SETS.map((set) => [set, verdicts[set] === 'own' || verdicts[set] === 'cldrRoot']));
+      const flags = Object.fromEntries(CAPABILITY_SETS.map((set) => [set, USABLE.has(verdicts[set])]));
       capabilities.set(engine, flow(flags));
     }
     const cldrRow = cldrFlags(cldr, code);

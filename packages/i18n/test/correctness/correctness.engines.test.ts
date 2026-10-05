@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 
 import { fetchFromWorkerd } from '../../scripts/probe/engines.ts';
 import { PROBE_DIR } from '../../scripts/registry-probe.ts';
+import { PLURAL_EXCEPTIONS } from '../registry/plural-exceptions.ts';
 import { correctnessPlan } from './plan.ts';
 import { describeLoaded, describeSkipped, tier1Misses } from './report.ts';
 import type { CaseResult, CorrectnessPlan } from './suite.ts';
@@ -69,14 +70,11 @@ async function withPage<R>(target: Target, run: (page: Page, version: string) =>
 }
 
 /**
- * Plural sets nothing resolves under option B, awaiting the orchestrator's ruling (results.md "Step 7.8"): the
- * registry test refuses the same three.
+ * Plural sets nothing resolves under option B: the pinned browser plural gaps (`plural-exceptions.ts`; decisions.md
+ * PD-87 and PD-139), which the registry test refuses too.
  */
-const UNRESOLVED_PLURALS: Readonly<Record<'chromium' | 'webkit' | 'gecko', readonly string[]>> = {
-  chromium: [],
-  webkit: ['tpi'],
-  gecko: ['iu', 'tpi'],
-};
+const unresolvedPlurals = (engine: 'chromium' | 'webkit' | 'gecko'): string[] =>
+  PLURAL_EXCEPTIONS.filter((exception) => exception.engine === engine).map((exception) => `${exception.code}.plural`);
 
 describe.each([
   ['chromium', 'chromium'],
@@ -100,7 +98,7 @@ describe.each([
       expect(results.filter((r) => r.actual !== r.expected)).toEqual([]);
       expect(plan.languages.filter((l) => l.number !== undefined).length).toBeGreaterThan(100);
       expect(tier1Misses(results)).toEqual([]);
-      expect(skipped.map((s) => `${s.code}.${s.set}`)).toEqual(UNRESOLVED_PLURALS[engine].map((code) => `${code}.plural`));
+      expect(skipped.map((s) => `${s.code}.${s.set}`).sort()).toEqual(unresolvedPlurals(engine).sort());
       // (iii): an off-allowlist he page lists on the FormatJS path, with its raw pattern.
       expect(results.find((r) => r.name.startsWith('he list'))).toEqual({ name: 'he list (he, FormatJS)', actual: 'A וB', expected: 'A וB' });
     },

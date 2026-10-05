@@ -55,6 +55,35 @@ describe('a fake engine claiming every language', () => {
   }, PROBE_TIMEOUT_MS);
 });
 
+describe('a set the engine does not claim (decisions.md PD-139)', () => {
+  it('is hostDefault, never usable, though the output equals CLDR’s', () => {
+    const de = node.raw.languages['de'];
+    if (de === undefined) throw new Error('no de output');
+    expect(CAPABILITY_SETS.map((set) => nodeJudged['de']?.[set].verdict)).toEqual(['own', 'own', 'own', 'own', 'own', 'cldrRoot']);
+    const unclaimed = Object.fromEntries(CAPABILITY_SETS.map((set) => [set, { ...de[set], claimed: false }])) as unknown as typeof de;
+    const judged = judge({ ...node.raw, languages: { ...node.raw.languages, de: unclaimed } }, codes, cldr, node.raw);
+    expect(CAPABILITY_SETS.map((set) => judged['de']?.[set].verdict)).toEqual(CAPABILITY_SETS.map(() => 'hostDefault'));
+    expect(USABLE.has('hostDefault')).toBe(false);
+  });
+
+  it('is what Node gives ny’s number, which it formats with its default locale', () => {
+    expect(node.raw.languages['ny']?.number.claimed).toBe(false);
+    expect(nodeJudged['ny']?.number.verdict).toBe('hostDefault');
+  });
+
+  it('judges a collation the reference does not claim against root order, not the reference’s default locale', () => {
+    // sv's order differs from root's. A reference that printed it without claiming sv printed its default locale's.
+    const sv = node.raw.languages['sv'];
+    if (sv === undefined) throw new Error('no sv output');
+    expect(sv.collator.order).not.toBe(sv.collator.rootOrder);
+    expect(nodeJudged['sv']?.collator.verdict).toBe('own');
+    const reference = { ...node.raw, languages: { ...node.raw.languages, sv: { ...sv, collator: { ...sv.collator, claimed: false } } } };
+    const rootOrdered = { ...node.raw, languages: { ...node.raw.languages, sv: { ...sv, collator: { ...sv.collator, order: sv.collator.rootOrder } } } };
+    expect(judge(rootOrdered, codes, cldr, node.raw)['sv']?.collator.verdict).toBe('rootFallback');
+    expect(judge(rootOrdered, codes, cldr, reference)['sv']?.collator.verdict).toBe('cldrRoot');
+  });
+});
+
 describe('the digits an engine prints', () => {
   it('are judged: Latin digits where CLDR gives a language native ones are not usable', () => {
     expect(nodeJudged['bn']?.number.verdict).toBe('own');

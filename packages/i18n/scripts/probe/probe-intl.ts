@@ -28,19 +28,24 @@ export interface RawLanguage {
   readonly date: { readonly claimed: boolean; readonly out: string };
   readonly relativeTime: { readonly claimed: boolean; readonly out: string; readonly short: string; readonly narrow: string };
   readonly list: { readonly claimed: boolean; readonly out: readonly [string, string] };
+  /**
+   * `rootOrder` is the order of `en`, which has no tailoring, so it is root's. `und` is no reference: an engine
+   * resolves it to its default locale, whose tailoring follows the host.
+   */
   readonly collator: { readonly claimed: boolean; readonly strings: number; readonly order: string; readonly rootOrder: string };
 }
 
 export interface RawProbe {
   readonly registryCodes: number;
+  /** The engine's default locale during the run: what it formats a language it does not claim with. */
   readonly defaultLocale: string;
   readonly languages: Readonly<Record<string, RawLanguage>>;
 }
 
 export function probeIntl(codes: readonly string[], inputs: Readonly<Record<string, ProbeInput>>): RawProbe {
-  function claimed(C: { supportedLocalesOf(locales: string[]): string[] }, c: string): boolean {
+  function claimed(C: { supportedLocalesOf(locales: string[], options?: { localeMatcher: 'lookup' }): string[] }, c: string): boolean {
     try {
-      return C.supportedLocalesOf([c]).length > 0;
+      return C.supportedLocalesOf([c], { localeMatcher: 'lookup' }).length > 0;
     } catch (e) {
       return false;
     }
@@ -100,7 +105,7 @@ export function probeIntl(codes: readonly string[], inputs: Readonly<Record<stri
         narrow: new Intl.RelativeTimeFormat(c, { style: 'narrow' }).format(3, 'day'),
       },
       list: { claimed: claimed(Intl.ListFormat, c), out: [lf.format(['A', 'B']), lf.format(['A', 'B', 'C'])] },
-      collator: { claimed: claimed(Intl.Collator, c), strings: set.length, order: order(c, set), rootOrder: order('und', set) },
+      collator: { claimed: claimed(Intl.Collator, c), strings: set.length, order: order(c, set), rootOrder: order('en', set) },
     };
   });
   return {
