@@ -14,6 +14,7 @@ import { createPiHarness, ledgerOf } from '../../src/harnesses/pi/adapter.js';
 import { pi } from '../../src/harnesses/pi/harness.js';
 import { sessionTools } from '../../src/harnesses/pi/tools.js';
 import { fal } from '../../src/providers/fal/provider.js';
+import { sessionTools as sessionPreset } from '../../src/tools/presets.js';
 import { piServer, type PiFrame, type PiReplay } from '../contract/replay/pi-server.js';
 import {
   KEY,
@@ -313,7 +314,7 @@ describe('a Pi session’s turns (D4)', () => {
     expect(turnEnds(events).map((e) => [e.text, e.continues])).toEqual([['both', false]]);
   });
 
-  it('a steer whose run ended before its submit() answered leaves the session between turns: the next turn() wake is submitted', async () => {
+  it('a steer whose run ended before its submit() answered: the turn end waits for the answer, then leaves the session between turns', async () => {
     const { fake, session, events } = start();
     await flush();
     const c = fake.conversation(1);
@@ -321,11 +322,14 @@ describe('a Pi session’s turns (D4)', () => {
     const sent = session.message('steered');
     await flush();
     // Pi ran the steer in the running turn and ended it, naming the steer, before submit() answered its id.
-    await c.batch([...answer('both'), runEnd(100, 101)]);
-    expect(turnEnds(events).map((e) => [e.text, e.continues])).toEqual([['both', false]]);
+    const ending = c.batch([...answer('both'), runEnd(100, 101)]);
+    await flush();
+    expect(turnEnds(events)).toEqual([]);
     c.submitGate = undefined;
     answering.release();
     expect(await sent).toBe(true);
+    await ending;
+    expect(turnEnds(events).map((e) => [e.text, e.continues])).toEqual([['both', false]]);
     session.turn('the wake');
     await flush();
     expect(c.submitted.map((each) => each.content)).toEqual(['the input', 'steered', 'the wake']);
@@ -335,6 +339,75 @@ describe('a Pi session’s turns (D4)', () => {
       ['woken', false],
     ]);
   });
+
+  it('a steer answered after a run end that did not name it keeps the turn open: its own run is the next turn, with its usage', async () => {
+    const { fake, session, events } = start();
+    await flush();
+    const c = fake.conversation(1);
+    const answering = (c.submitGate = gate());
+    const sent = session.message('late');
+    await flush();
+    // The commit that ended the run went first: its run_end names the input alone, and the steer's commit is behind it.
+    const ending = c.batch([...answer('one'), usageChanged(ledger(1)), runEnd(100)]);
+    await flush();
+    expect(turnEnds(events)).toEqual([]);
+    c.submitGate = undefined;
+    answering.release();
+    expect(await sent).toBe(true);
+    await ending;
+    expect(turnEnds(events).map((e) => [e.text, e.continues])).toEqual([['one', true]]);
+    // The session is in a turn: a wake submits nothing.
+    session.turn('the wake');
+    await flush();
+    expect(c.submitted.map((each) => each.content)).toEqual(['the input', 'late']);
+    // Pi started a run of its own for the steer.
+    await c.batch([...answer('two'), usageChanged(ledger(3)), runEnd(101)]);
+    expect(turnEnds(events).map((e) => [e.text, e.continues, e.usage.input])).toEqual([
+      ['one', true, UNIT.input],
+      ['two', false, UNIT.input * 2],
+    ]);
+  });
+
+  it('a steer whose submit() rejects after the run ended releases the turn end, continues: false', async () => {
+    const { fake, session, events } = start();
+    await flush();
+    const c = fake.conversation(1);
+    const answering = (c.submitGate = gate());
+    const sent = session.message('refused');
+    await flush();
+    const ending = c.batch([...answer('one'), runEnd(100)]);
+    await flush();
+    expect(turnEnds(events)).toEqual([]);
+    answering.reject(new Error('the storage refused'));
+    expect(await sent).toBe(false);
+    await ending;
+    expect(turnEnds(events).map((e) => [e.text, e.continues])).toEqual([['one', false]]);
+  });
+
+  it.each(['kill', 'interrupt', 'close'] as const)(
+    'a steer whose submit() never answers does not hold the turn end past %s()',
+    async (how) => {
+      const { fake, session, events, ended } = start();
+      await flush();
+      const c = fake.conversation(1);
+      c.submitGate = gate();
+      void session.message('never answered');
+      await flush();
+      const ending = c.batch([...answer('one'), runEnd(100)]);
+      await flush();
+      expect(turnEnds(events)).toEqual([]);
+      if (how === 'kill') session.kill();
+      else if (how === 'interrupt') session.interrupt();
+      else await session.close();
+      // The held batch is let go, and the session's events end with no turn end.
+      await ending;
+      await ended;
+      expect(turnEnds(events)).toEqual([]);
+      expect(events.filter((e) => e.type === 'error').map((e) => e.error.kind)).toEqual(
+        how === 'close' ? [] : ['aborted'],
+      );
+    },
+  );
 
   it('a background compaction still live at run_end gives continues: false', async () => {
     const { fake, events } = start();
@@ -450,6 +523,74 @@ describe('a Pi session’s turns (D4)', () => {
     await flush();
     fake.conversation(1).submitError = new Error('sealed');
     expect(await session.message('x')).toBe(false);
+  });
+});
+
+describe('a child’s report steered as its creator’s run ends, through the core (D4)', () => {
+  it('message.delivered is followed by a turn that answers it, and the run’s totals count that turn', async () => {
+    const fake = fakePi();
+    const { agent, logged } = mockAgent(fake.deps, { tools: [sessionPreset] });
+    const run = agent.run({ input: 'the input', model: PI, tooling: 'builtin' });
+    const events: unknown[] = [];
+    const read = (async () => {
+      for await (const event of run) events.push(event);
+    })();
+    while (fake.conversations.get(1)?.submitted.length !== 1) await flush();
+    const top = fake.conversation(1);
+    // The top session's model creates a child: the tool its extension offers, called as Pi calls it.
+    const offered = (
+      top.configured[0] as { extensions: { tools: ReturnType<typeof sessionTools> }[] }
+    ).extensions[0]!.tools;
+    const create = offered.find((tool) => tool.name === 'session_create')!;
+    await create.execute(
+      { sessions: [{ prompt: 'the child', model: 'mock', tooling: 'none' }] },
+      { callId: 'call-1' } as never,
+      {} as never,
+    );
+    while (fake.conversations.get(2)?.submitted.length !== 1) await flush();
+    // The child's report reaches the top's message() while the commit that ends the top's run is in flight: Pi
+    // answers the steer only after that commit, whose run_end names the input alone.
+    const answering = (top.submitGate = gate());
+    await fake.conversation(2).batch([...answer('CHILD'), usageChanged(ledger(1)), runEnd(101)]);
+    expect(top.submitted.map((each) => each.content)).toEqual([
+      'the input',
+      expect.stringContaining('CHILD'),
+    ]);
+    const ending = top.batch([...answer('one'), usageChanged(ledger(1)), runEnd(100)]);
+    await flush();
+    top.submitGate = undefined;
+    answering.release();
+    await ending;
+    // Pi started a run of its own for the report: the turn that answers it.
+    await top.batch([...answer('two'), usageChanged(ledger(2)), runEnd(102)]);
+    await read;
+    const topId = (
+      logged.find((event) => event.type === 'session.created') as { sessionId: string }
+    ).sessionId;
+    const line = (event: (typeof logged)[number]): string =>
+      event.type === 'turn.finished' || event.type === 'turn.started'
+        ? `${event.type}:${event.sessionId === topId ? 'top' : 'child'}`
+        : event.type;
+    const lines = logged.map(line);
+    expect(lines.slice(lines.indexOf('message.sent'))).toEqual([
+      'message.sent',
+      'message.delivered',
+      'turn.finished:top',
+      'turn.started:top',
+      'turn.finished:top',
+      'run.stopped',
+    ]);
+    const finished = logged.filter((event) => event.type === 'turn.finished');
+    expect(finished.map((event) => event.usage.input)).toEqual([
+      UNIT.input,
+      UNIT.input,
+      UNIT.input,
+    ]);
+    expect(events.at(-1)).toMatchObject({
+      type: 'done',
+      text: 'two',
+      usage: { input: UNIT.input * 3, output: UNIT.output * 3 },
+    });
   });
 });
 

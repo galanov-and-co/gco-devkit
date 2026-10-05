@@ -249,6 +249,11 @@ class PiSession implements HarnessSession {
   private submitted = false;
   private afterEnd = false;
   private over = false;
+  /** The `message()` submits Pi has not answered yet: no turn end goes out while one is open (D4). */
+  private readonly steering = new Set<Promise<boolean>>();
+  /** Resolves when the session's events end: a turn end held for an answer waits no longer than that. */
+  private readonly gone: Promise<void>;
+  private leave: () => void = () => undefined;
   private submitting: Promise<void> | undefined;
   private aborting: Promise<void> | undefined;
   private closing: Promise<void> | undefined;
@@ -258,6 +263,7 @@ class PiSession implements HarnessSession {
     private readonly spec: SessionSpec,
     input: HarnessInput,
   ) {
+    this.gone = new Promise((resolve) => (this.leave = resolve));
     run.enter();
     void this.start(input);
   }
@@ -266,20 +272,33 @@ class PiSession implements HarnessSession {
     const conversation = this.conversation;
     if (conversation === undefined || !this.submitted || this.afterEnd || !this.live())
       return false;
-    try {
-      const submission = await conversation.submit(
-        { type: 'input', content: userInput(input), whenBusy: 'steer' },
-        context,
+    // Admitted, Pi steers it into the running run, queues it behind that run, or, the run's end having been
+    // committed first, places it on the idle conversation and starts a run for it in the same commit (D4). In each
+    // case a `run_end` names its id, and the turn end that waited for this answer counts it.
+    const steer = conversation
+      .submit({ type: 'input', content: userInput(input), whenBusy: 'steer' }, context)
+      .then(
+        (submission) => {
+          this.accepted.push(String(submission.id));
+          return true;
+        },
+        () => false,
       );
-      // Admitted: steered into the running turn, or queued for a turn of its own (D4).
-      const id = String(submission.id);
-      this.accepted.push(id);
-      // A run that named it may have ended before this answer: the session is then between turns already.
-      if (!this.covered.has(id)) this.afterEnd = false;
-      return true;
-    } catch {
-      return false;
+    this.steering.add(steer);
+    try {
+      return await steer;
+    } finally {
+      this.steering.delete(steer);
     }
+  }
+
+  /**
+   * Every `message()` submit has been answered, or the session is over: a stop, a kill or a close ends the wait for
+   * a submit that never answers.
+   */
+  private async settled(): Promise<void> {
+    while (this.steering.size > 0 && !this.over)
+      await Promise.race([Promise.all(this.steering), this.gone]);
   }
 
   turn(input: HarnessInput): void {
@@ -330,6 +349,7 @@ class PiSession implements HarnessSession {
     if (this.over) return;
     this.over = true;
     this.events.end();
+    this.leave();
   }
 
   /** The session's one error, with what the ledger counted for the turn it cut off (D17, D29 S5). */
@@ -427,10 +447,8 @@ class PiSession implements HarnessSession {
       }
       this.stream = stream;
       this.baseline = this.ledger = ledgerOf(stream.snapshot.usage);
-      stream.start((events) => {
-        this.onBatch(events);
-        return Promise.resolve();
-      });
+      // Pi delivers a watch's batches one at a time, each after the listener's promise: a held batch holds the rest.
+      stream.start((events) => this.onBatch(events));
       await this.submit(conversation, input);
     } catch (error) {
       this.fail(
@@ -453,8 +471,13 @@ class PiSession implements HarnessSession {
     return this.submitting;
   }
 
-  /** One commit's events. A turn closes on the whole batch: its ledger and its submission follow its `run_end`. */
-  private onBatch(events: readonly AgentEvent[]): void {
+  /**
+   * One commit's events. A turn closes on the whole batch: its ledger and its submission follow its `run_end`. A
+   * batch that can end a turn waits for the `message()` submits in flight, so `continues` counts each one's id.
+   */
+  private async onBatch(events: readonly AgentEvent[]): Promise<void> {
+    if (events.some((event) => event.type === 'run_end' || event.type === 'snapshot'))
+      await this.settled();
     if (this.over) return;
     let ended: readonly unknown[] | undefined;
     try {
