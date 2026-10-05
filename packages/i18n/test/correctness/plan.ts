@@ -1,7 +1,7 @@
 /**
  * The correctness suite's plan for one engine, built in Node from the registry: each language's number and date
- * formatted at the locale its set resolves to, its plural probe where it has CLDR rules the engine ships, and the
- * always-other probe for every `plurals: other` language. Where the app loads a set's FormatJS data in that runtime
+ * formatted at the locale its set resolves to, its plural probe where it has CLDR rules the engine ships or selects
+ * through its plural locale, and the always-other probe for every `plurals: other` language. Where the app loads a set's FormatJS data in that runtime
  * under D13's option B (Node's and a Worker's gaps, a browser page's allowlist misses), the plan carries the data
  * and FormatJS's own output for it, computed here in Node; otherwise the engine's `Intl` is expected. A set neither
  * shipped nor loaded is skipped and listed.
@@ -18,7 +18,7 @@ import type { RegistryLanguage } from '../../src/registry/types.js';
 import { localeChain } from '../../src/shared/format-data.js';
 import type { FormatData } from '../../src/shared/format-data.js';
 import { HE_LIST } from '../format-data/cases.ts';
-import { CI_ENGINES, loadedSets, resolve } from '../registry/resolve.ts';
+import { CI_ENGINES, loadedSets, pluralLocaleIn, resolve } from '../registry/resolve.ts';
 import type { Way } from '../registry/resolve.ts';
 import { DATE_OPTIONS, DAY, ENGLISH, NUMBER, pluralProbe } from './suite.ts';
 import type { CorrectnessPlan, LanguageCase, Loaded } from './suite.ts';
@@ -77,6 +77,7 @@ function languageCase(language: RegistryLanguage, engine: Engine, skipped: Skipp
     skipped.push({ code, set, way });
     return false;
   };
+  const pluralLocale = resolve(code, 'plural', engine) === 'own gap' ? pluralLocaleIn(code, engine) : undefined;
   const entry: { -readonly [K in keyof LanguageCase]: LanguageCase[K] } = { code };
   const number = loadedCase('number') ?? (ships('number') ? resolveFormatLocale(code, 'number') : undefined);
   if (number !== undefined) entry.number = number;
@@ -89,9 +90,11 @@ function languageCase(language: RegistryLanguage, engine: Engine, skipped: Skipp
   }
   if (Object.keys(formatData).length > 0) entry.formatData = formatData as FormatData;
   if (language.plurals === 'other') entry.plural = 'other';
-  else if (ships('plural')) {
-    const locale = resolveFormatLocale(code, 'plural');
-    const categories = new Intl.PluralRules(locale).resolvedOptions().pluralCategories;
+  else if (pluralLocale !== undefined || ships('plural')) {
+    // The engine's own selection with `locale` is the reference: the language's tag where the engine ships its
+    // rules, its plural locale where the engine does not claim it (decisions.md PD-140).
+    const locale = pluralLocale ?? resolveFormatLocale(code, 'plural');
+    const categories = new Intl.PluralRules(resolveFormatLocale(code, 'plural')).resolvedOptions().pluralCategories;
     const translation = { plural: pluralProbe(categories) };
     const { catalog } = compiled(`${code}'s plural probe`, compileTranslation(translation, { locale: code, source: PROBE_SOURCE }));
     entry.plural = { locale, catalog };

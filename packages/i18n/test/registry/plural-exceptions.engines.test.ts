@@ -1,9 +1,10 @@
 /**
- * decisions.md PD-87's proof, per exception in `plural-exceptions.ts` (PD-139's nine included): the category the engine selects for 0, 1, 2
- * and 3, and a plural message carrying exactly the language's CLDR categories, rendered by `createT` in the engine and
- * compared with the CLDR render in Node. Setup as `test/registry/registry.engines.test.ts` describes.
+ * The pins of `plural-exceptions.ts` (decisions.md PD-140): the list holds exactly the browser pairs with no plural
+ * locale, and per exception the category the engine selects for 0, 1, 2 and 3 and a plural message carrying exactly
+ * the language's CLDR categories, rendered by `createT` in the engine and compared with the CLDR render in Node.
+ * Setup as `test/registry/registry.engines.test.ts` describes.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -11,11 +12,14 @@ import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 
 import { compileSource, compileTranslation } from '../../src/build/compile.js';
+import { LANGUAGES } from '../../src/registry/languages.js';
+import { BROWSER_ENGINES } from '../../src/registry/sets.js';
 import { formattersFor } from '../../src/shared/formatters.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
 import { createT, stripIsolates } from '../../src/shared/t.js';
 import type { CompiledCatalog } from '../../src/shared/t.js';
 import { PLURAL_EXCEPTIONS } from './plural-exceptions.ts';
+import { pluralLocaleIn } from './resolve.ts';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ENGINES_DIR = path.join(packageRoot, 'probe-engines', 'node_modules');
@@ -44,8 +48,8 @@ interface Rendered {
   rendered: string[];
 }
 
-/** The same, and the package's plural category for each count, in a `target` page whose locale is `pageLocale`. */
-async function renderIn(target: 'webkit' | 'firefox', code: string, catalog: CompiledCatalog, pageLocale: string): Promise<Rendered> {
+/** The same, and the package's plural category for each count, in a `target` whose default locale is `defaultLocale`. */
+async function renderIn(target: 'webkit' | 'firefox', code: string, catalog: CompiledCatalog, defaultLocale: string): Promise<Rendered> {
   if (!existsSync(path.join(ENGINES_DIR, 'playwright'))) throw new Error(`the engines are not installed in ${ENGINES_DIR}`);
   const script = await build({
     stdin: {
@@ -73,7 +77,7 @@ globalThis.out = out;`,
   >;
   const browser = await playwright[target]!.launch();
   try {
-    const page = await browser.newPage({ locale: pageLocale });
+    const page = await browser.newPage({ locale: defaultLocale });
     await page.addScriptTag({ content: script.outputFiles[0]?.text ?? '' });
     return await page.evaluate(() => (globalThis as unknown as { out: Rendered }).out);
   } finally {
@@ -81,7 +85,23 @@ globalThis.out = out;`,
   }
 }
 
-describe.each(PLURAL_EXCEPTIONS)('$ruling: $code’s plurals in $engine', (exception) => {
+describe('the plural exceptions', () => {
+  it('are exactly the browser pairs the engine does not claim and the registry names no plural locale for', () => {
+    const unserved = BROWSER_ENGINES.flatMap((engine) => {
+      const probe = JSON.parse(readFileSync(path.join(packageRoot, 'registry', 'probe', `${engine}.json`), 'utf8')) as {
+        sets: string[];
+        claimed: Record<string, boolean[] | null>;
+      };
+      const plural = probe.sets.indexOf('plural');
+      return LANGUAGES.filter((l) => l.plurals === 'cldr' && probe.claimed[l.code]?.[plural] !== true && pluralLocaleIn(l.code, engine) === undefined).map(
+        (l) => `${engine} ${l.code}`,
+      );
+    });
+    expect(unserved.sort()).toEqual(PLURAL_EXCEPTIONS.map((e) => `${e.engine} ${e.code}`).sort());
+  });
+});
+
+describe.each(PLURAL_EXCEPTIONS)('$code’s plurals in $engine ($issue)', (exception) => {
   const { code, cldr, engineSelects, differsFromCldrAt, target } = exception;
 
   it('has CLDR’s categories in Node, the reference render', () => {
@@ -106,7 +126,7 @@ describe.each(PLURAL_EXCEPTIONS)('$ruling: $code’s plurals in $engine', (excep
   );
 
   it(
-    'selects by the page’s locale, not the language: other for every count in a ja-JP page',
+    'selects by the browser’s default locale, not the language: other for every count under ja-JP',
     async () => {
       const engine = await renderIn(target, code, catalogFor(code, cldr), 'ja-JP');
       expect(engine.selects).toEqual(COUNTS.map(() => 'other'));

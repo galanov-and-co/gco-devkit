@@ -70,8 +70,8 @@ async function withPage<R>(target: Target, run: (page: Page, version: string) =>
 }
 
 /**
- * Plural sets nothing resolves under option B: the pinned browser plural gaps (`plural-exceptions.ts`; decisions.md
- * PD-87 and PD-139), which the registry test refuses too.
+ * Plural sets nothing resolves: the pinned plural exceptions (`plural-exceptions.ts`; decisions.md PD-140), which
+ * the registry test refuses too.
  */
 const unresolvedPlurals = (engine: 'chromium' | 'webkit' | 'gecko'): string[] =>
   PLURAL_EXCEPTIONS.filter((exception) => exception.engine === engine).map((exception) => `${exception.code}.plural`);

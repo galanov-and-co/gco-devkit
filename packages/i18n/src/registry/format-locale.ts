@@ -6,7 +6,8 @@
  * own tag. Where CLDR has none, it formats with its `format_locale`, for that
  * set only, so own dates can sit beside proxy list words. Plural rules are the
  * exception: a language without CLDR plural rules takes `other` for every
- * count, never its proxy's rules.
+ * count, never its proxy's rules, and a language with them that the engine
+ * does not claim selects with its plural locale (decisions.md PD-140).
  *
  * This module reads only the compact `format.generated.ts`, so the `.` entry's
  * formatters do not carry the registry.
@@ -15,7 +16,7 @@
  * set CLDR has resolves to the language's own tag whatever the engine prints.
  */
 import { I18nError } from '../shared/errors.js';
-import { FORMAT_PROXIES, PLURALS_OTHER, SCRIPTED_CODES } from './format.generated.js';
+import { FORMAT_PROXIES, PLURAL_LOCALES, PLURALS_OTHER, SCRIPTED_CODES } from './format.generated.js';
 import { DATA_SETS } from './sets.js';
 import type { DataSet } from './sets.js';
 
@@ -26,7 +27,7 @@ const PLURALS_OTHER_SET = new Set(PLURALS_OTHER);
  * subtag at a time (`ny-MW` → `ny`, `sr-Latn-RS` → `sr-Latn`), else, for a tag
  * without a script, the one scripted code the registry holds its language as
  * (`kaa-UZ` → `kaa-Latn`, as `match` resolves it; `kaa-Cyrl` stays unmatched).
- * `undefined` when none is a code the registry proxies or marks `plurals: other`.
+ * `undefined` when none is a code `known` accepts.
  */
 function registryCode(tag: string, known: (code: string) => boolean): string | undefined {
   let candidate = tag;
@@ -77,13 +78,28 @@ export function hasOtherOnlyPlurals(tag: string): boolean {
 }
 
 /**
+ * The locale `Intl.PluralRules` is built with for `tag`: the tag itself where the engine claims it (the `lookup`
+ * matcher, so not through the engine's default locale), else the registry's plural locale for its language, whose
+ * CLDR plural rules are the language's (decisions.md PD-140). An engine builds a language it does not claim with its
+ * default locale's rules, which follow the host: a Russian Firefox selects `one` for 21 in `ny`. The engine is
+ * asked on every call, since a polyfill's claim changes as locale data loads. A tag with no plural locale is
+ * returned unchanged.
+ */
+function pluralLocale(tag: string): string {
+  const code = registryCode(tag, (candidate) => candidate in PLURAL_LOCALES);
+  const named = code === undefined ? undefined : PLURAL_LOCALES[code];
+  if (named === undefined) return tag;
+  return Intl.PluralRules.supportedLocalesOf([tag], { localeMatcher: 'lookup' }).length > 0 ? tag : named;
+}
+
+/**
  * The plural rule for `tag`: `other` for every count where the registry says
- * CLDR has no plural rules for the language (the 65 of decisions.md PD-52),
- * else `Intl.PluralRules` for the tag, built by `create` (the caller's cache).
+ * CLDR has no plural rules for the language (`plurals: other`), else
+ * `Intl.PluralRules` for `pluralLocale(tag)`, built by `create` (the caller's cache).
  */
 export function pluralRuleFor(
   tag: string,
   create: (locale: string) => PluralRule = (locale) => new Intl.PluralRules(locale),
 ): PluralRule {
-  return hasOtherOnlyPlurals(tag) ? OTHER_ONLY : create(tag);
+  return hasOtherOnlyPlurals(tag) ? OTHER_ONLY : create(pluralLocale(tag));
 }

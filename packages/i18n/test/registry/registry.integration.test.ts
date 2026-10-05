@@ -224,10 +224,7 @@ describe('cldr and plurals', () => {
   });
 });
 
-/**
- * Refused by the walk and pinned: the browser plural gaps, three accepted by decisions.md PD-87 and nine recorded
- * under PD-139, each proved in `plural-exceptions.engines.test.ts`.
- */
+/** Refused by the walk and pinned: the plural exceptions of `plural-exceptions.ts` (decisions.md PD-140). */
 const ACCEPTED = PLURAL_EXCEPTION_REFUSALS;
 
 /** Every set of every language in every CI runtime: the refusals, and how many resolve each way per runtime. */

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { formatList } from '../shared/format/list.js';
 import { formatNumber } from '../shared/format/number.js';
@@ -6,7 +6,7 @@ import { getPluralRules, selectPlural } from '../shared/format/plural.js';
 import { formatRelativeTime } from '../shared/format/relative-time.js';
 import { toLocaleTag } from '../shared/locale.js';
 import { hasOtherOnlyPlurals, pluralRuleFor, resolveFormatLocale } from './format-locale.js';
-import { SCRIPTED_CODES } from './format.generated.js';
+import { PLURAL_LOCALES, SCRIPTED_CODES } from './format.generated.js';
 import { LANGUAGES } from './languages.js';
 import { match } from './match.js';
 import { DATA_SETS } from './sets.js';
@@ -63,6 +63,49 @@ describe('resolveFormatLocale', () => {
         expect(resolveFormatLocale(language.code, set as DataSet), `${language.code}.${set}`).toBe(expected);
       }
     }
+  });
+});
+
+describe('the plural locale of a language the engine does not claim (decisions.md PD-140)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** The locale `pluralRuleFor` builds `tag`'s rules with. */
+  const builtWith = (tag: string): string => {
+    let built = '';
+    pluralRuleFor(tag, (locale) => {
+      built = locale;
+      return new Intl.PluralRules(locale);
+    });
+    return built;
+  };
+  const claimNothing = () => vi.spyOn(Intl.PluralRules, 'supportedLocalesOf').mockReturnValue([]);
+
+  it('builds the rules with the registry\'s plural locale, for the code, its region and a scriptless tag', () => {
+    const asked = claimNothing();
+    expect([builtWith('ny'), builtWith('ny-MW'), builtWith('iu'), builtWith('tpi')]).toEqual([
+      PLURAL_LOCALES['ny'],
+      PLURAL_LOCALES['ny'],
+      PLURAL_LOCALES['iu'],
+      PLURAL_LOCALES['tpi'],
+    ]);
+    // The engine is asked with the lookup matcher: best fit may answer through its default locale.
+    expect(asked).toHaveBeenCalledWith(['ny-MW'], { localeMatcher: 'lookup' });
+    expect(selectPlural(21, toLocaleTag('ny'))).toBe('other');
+    expect(selectPlural(2, toLocaleTag('iu'))).toBe('two');
+  });
+
+  it('builds them with the language\'s own tag where the engine claims it, as Node does', () => {
+    expect(Intl.PluralRules.supportedLocalesOf(['ny'], { localeMatcher: 'lookup' })).toEqual(['ny']);
+    expect([builtWith('ny'), builtWith('ny-MW'), builtWith('iu')]).toEqual(['ny', 'ny-MW', 'iu']);
+  });
+
+  it('never asks the engine for a language with no plural locale, and never renames a plurals: other language', () => {
+    const asked = claimNothing();
+    expect(PLURAL_LOCALES['de']).toBeUndefined();
+    expect([builtWith('de'), builtWith('de-AT')]).toEqual(['de', 'de-AT']);
+    expect(asked).not.toHaveBeenCalled();
+    expect(pluralRuleFor('mhr').select(1)).toBe('other');
+    expect(asked).not.toHaveBeenCalled();
   });
 });
 
