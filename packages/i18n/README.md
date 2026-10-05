@@ -421,6 +421,23 @@ Hermes's partial native implementation so iOS and Android agree. The order and t
 documented in `src/react-native/index.ts`. `@galanov-and-co/i18n/polyfill/react-native`, the path
 earlier releases documented, is an alias of the same module and keeps working.
 
+`Intl.PluralRules` resolves a locale by lookup unless a caller passes `localeMatcher`: the minimized tag, then the
+tag, each cut back one subtag at a time. FormatJS's default best fit can pick another loaded language's rules
+(`uz-Cyrl` beside `ru` took Russian's). A tag therefore needs the plural file on that path: `uz.js` for `uz-Cyrl`,
+`sr.js` for `sr-Latn`, `pt-PT.js` for `pt-Latn-PT`. create-gco-app and i18n-cli import exactly that file. V8's ICU
+does not minimize first: Node and Chrome resolve `pt-Latn-PT` to `pt`, where 0 selects `one`; on React Native it takes
+`pt-PT`'s rules, where 0 selects `other`.
+
+The same entry repairs a FormatJS 6.3.15 defect: a fraction reached a language's rule as `1.0.5` for 1.5, without
+its trailing zeros, and rounded in standard notation whatever the instance's, so `uz` selected `one` for 1.5, `hr`
+`one` for 1.10 at two fraction digits and `en` ordinal `one` for 1000.5 in compact notation (ICU reads 1K as 1000).
+Every locale's rule, imported before or after the entry, now gets the count as FormatJS's `NumberFormat` rounds it in
+that tag's language, under the instance's digit options and notation, with the compact or scientific exponent
+beside it. Until that language's number data is loaded, the rule gets FormatJS's string as before. One upstream
+defect remains: FormatJS tests a CLDR integer range as an interval, so 17 languages still differ from ICU on some
+fractions (`ar`'s 11.5 selects `many`). The list is in
+`test/format-data/react-native-plural-fractions.integration.test.ts`.
+
 Locale data is **not** imported by that entry, and cannot be: which locales exist is a property of the
 consuming project, and a static list here would either ship every locale's data in every bundle or
 silently ship the wrong one. The assertion above is what turns that split into a startup failure
