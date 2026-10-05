@@ -94,6 +94,9 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
   subagents, web search, plugins, apps and image generation are off at every level, and a request to run a command
   or edit a file outside the sandbox is declined.
 
+- **Commands on Linux need user namespaces.** Codex runs each command under bubblewrap, which needs unprivileged
+  user namespaces. Under Docker's default seccomp profile, every command at `read-only` or `workspace-write` exits 1
+  with "bwrap: No permissions to create a new namespace".
 - **Background work ends with the turn.** A command the model leaves running past its call's wait would outlive the
   turn, and no thread or user setting turns that off on the pinned version. So when a turn ends, the adapter has the
   app-server clean the thread's background terminals before it reports the end. A clean unanswered within 5 s

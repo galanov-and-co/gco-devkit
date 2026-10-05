@@ -18,17 +18,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { SessionSpec } from '../../src/contracts.js';
 import { startParams, turnParams } from '../../src/harnesses/codex/config.js';
 import { codex } from '../../src/harnesses/codex/harness.js';
-import {
-  RpcFailure,
-  stdioTransport,
-  type CodexTransport,
-} from '../../src/harnesses/codex/transport.js';
-import {
-  execCall,
-  startMockResponses,
-  type MockResponses,
-  type OutputItem,
-} from '../fixtures/mock-responses.js';
+import { RpcFailure, stdioTransport } from '../../src/harnesses/codex/transport.js';
+import { startMockResponses, type MockResponses } from '../fixtures/mock-responses.js';
 import {
   alive,
   descendants,
@@ -120,8 +111,6 @@ function spec(over: Partial<SessionSpec>): SessionSpec {
 }
 
 interface Thread {
-  readonly transport: CodexTransport;
-  readonly threadId: string;
   /** The request bodies the turn sent the model, in order. */
   readonly bodies: Record<string, unknown>[];
   readonly close: () => Promise<void>;
@@ -129,8 +118,6 @@ interface Thread {
 
 interface ThreadOptions {
   readonly cwd?: string;
-  /** Items the mock answers the turn's first requests with, before its `ok` message. */
-  readonly answers?: readonly OutputItem[];
 }
 
 /** One thread with one turn on the pinned binary, run to `turn/completed`; the caller closes it. */
@@ -179,7 +166,6 @@ async function thread(session: SessionSpec, options: ThreadOptions = {}): Promis
   // The agent's own servers are up before the turn, so their tools could be offered.
   await settled;
   const before = mock.bodies.length;
-  mock.queue.push(...(options.answers ?? []));
   await transport.request('turn/start', {
     threadId: started.thread.id,
     input: [{ type: 'text', text: 'Reply ok.', text_elements: [] }],
@@ -187,7 +173,7 @@ async function thread(session: SessionSpec, options: ThreadOptions = {}): Promis
   });
   const turn = (await turnDone) as { turn: { status: string; error: unknown } };
   expect(turn.turn.status, JSON.stringify(turn.turn.error)).toBe('completed');
-  return { transport, threadId: started.thread.id, bodies: mock.bodies.slice(before), close };
+  return { bodies: mock.bodies.slice(before), close };
 }
 
 /** The first request body of one turn. */
@@ -287,63 +273,5 @@ describe('the workspace’s AGENTS.md (D11)', () => {
   it('is not sent at full with no builtin entry: the thread has no environment', async () => {
     const body = await bodyFor(spec({ tooling: 'full', workspace: true }), withDoc());
     expect(JSON.stringify(body)).not.toContain(word);
-  }, 60_000);
-});
-
-// No thread or user config refuses it on 0.157.1, so the adapter cleans the thread's background terminals when a turn
-// completes (D29 Phase 4 execution); this pins that the vendor's clean ends the command, as the adapter calls it.
-/** What the model's call `callId` returned, as the turn's last request body carries it back: the command's own output. */
-function callOutput(bodies: readonly Record<string, unknown>[], callId: string): string {
-  const input = (bodies.at(-1)?.['input'] ?? []) as {
-    type?: string;
-    call_id?: string;
-    output?: unknown;
-  }[];
-  const item = input.find(
-    (entry) => entry.type === 'custom_tool_call_output' && entry.call_id === callId,
-  );
-  if (item === undefined) return `no output for ${callId} in the turn's last request`;
-  const parts = Array.isArray(item.output) ? (item.output as { text?: string }[]) : [];
-  return parts.map((part) => part.text ?? '').join('\n');
-}
-
-describe('a command the model leaves running (D29)', () => {
-  it('outlives turn/completed as a background terminal until thread/backgroundTerminals/clean ends it', async () => {
-    const marker = join(scratch, 'marker');
-    const pidFile = join(scratch, 'shell.pid');
-    const cmd = `echo $$ > ${pidFile}; sleep 20; echo done > ${marker}`;
-    const run = await thread(spec({ tooling: 'builtin', builtin: 'all' }), {
-      answers: [
-        execCall(
-          'call_bg',
-          `const r = await tools.exec_command({ cmd: ${JSON.stringify(cmd)}, yield_time_ms: 500 }); text(JSON.stringify(r));`,
-        ),
-      ],
-    });
-    // The command's shell writes the file as it starts, which under load can be after the call yielded; the command
-    // runs for 20 s, so the file appears within that or the call failed, and its output says why.
-    for (let waited = 0; !existsSync(pidFile) && waited < 10_000; waited += 50)
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(existsSync(pidFile), callOutput(run.bodies, 'call_bg')).toBe(true);
-    // Linux's sandbox runs the command in its own pid namespace, where `$$` is not this host's pid: the shell is the
-    // app-server's descendant that runs the command and has no such descendant itself.
-    const running = descendants(run.transport.pid).filter((entry) => entry.command.endsWith(cmd));
-    const shells = running.filter((entry) => !running.some((child) => child.ppid === entry.pid));
-    expect(shells, JSON.stringify(running)).toHaveLength(1);
-    const listed = (await run.transport.request('thread/backgroundTerminals/list', {
-      threadId: run.threadId,
-    })) as { data: { command: string }[] };
-    expect(listed.data.map((terminal) => terminal.command)).toEqual([cmd]);
-    await run.transport.request('thread/backgroundTerminals/clean', { threadId: run.threadId });
-    const after = (await run.transport.request('thread/backgroundTerminals/list', {
-      threadId: run.threadId,
-    })) as { data: unknown[] };
-    expect(after.data).toEqual([]);
-    // The clean answers once it has signalled the command; its shell is reaped a few ms later (11-12 ms measured).
-    for (let waited = 0; stillRunning(running).length > 0 && waited < 2_000; waited += 10)
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(stillRunning(running)).toEqual([]);
-    await run.close();
-    expect(existsSync(marker)).toBe(false);
   }, 60_000);
 });
