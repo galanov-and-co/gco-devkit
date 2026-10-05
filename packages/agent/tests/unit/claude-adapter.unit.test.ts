@@ -433,6 +433,115 @@ describe('Claude cost (D17)', () => {
   });
 });
 
+describe('what Claude reports for a turn an error cut off (D17)', () => {
+  const errorOf = (events: readonly HarnessEvent[]) =>
+    events.find((e): e is Extract<HarnessEvent, { type: 'error' }> => e.type === 'error')!;
+
+  it('the recorded retry-transient turn, cut off by the CLI’s death: its assistant frame’s tokens, no cost', async () => {
+    // The first query() of the recording: one assistant frame (10 input, 13341 cache-creation, 0 cache-read and 4
+    // output tokens), then the iterator throws. No result frame, so no total_cost_usd.
+    const frames = framesOf('retry-transient').filter((f) => f.q === 0);
+    const { session, reader: events } = open(frames);
+    const error = errorOf(await events.rest());
+    expect(error.error.kind).toBe('transient');
+    expect(error.usage).toEqual({ input: 13351, cached: 0, output: 4 });
+    expect(error).not.toHaveProperty('cost');
+    await session.close();
+  });
+
+  it('counts an assistant message once however many frames carry it, and each message of the turn', async () => {
+    const frame = (id: string, input: number, output: number): SDKMessage =>
+      ({
+        ...TEXT,
+        message: {
+          ...(TEXT as { message: object }).message,
+          id,
+          usage: { input_tokens: input, cache_read_input_tokens: 5, output_tokens: output },
+        },
+      }) as SDKMessage;
+    const { session, reader: events } = open(
+      call([
+        pushedIn('u1'),
+        frame('m1', 100, 1),
+        frame('m1', 100, 1),
+        frame('m2', 20, 3),
+        { q: 0, end: 'throw', message: 'Claude Code process terminated by signal SIGKILL' },
+      ]),
+    );
+    expect(errorOf(await events.rest()).usage).toEqual({ input: 120, cached: 10, output: 4 });
+    await session.close();
+  });
+
+  it('a turn cut off with no assistant frame reports nothing', async () => {
+    const { session, reader: events } = open(
+      call([
+        pushedIn('u1'),
+        { q: 0, end: 'throw', message: 'Claude Code process terminated by signal SIGKILL' },
+      ]),
+    );
+    const error = errorOf(await events.rest());
+    expect(error).not.toHaveProperty('usage');
+    expect(error).not.toHaveProperty('cost');
+    await session.close();
+  });
+
+  it('an error result reports its own usage and its share of the running total', async () => {
+    const { session, reader: events } = open(
+      call([
+        pushedIn('u1'),
+        TEXT,
+        result({
+          subtype: 'error_during_execution',
+          is_error: true,
+          errors: ['the execution failed'],
+          total_cost_usd: 0.35,
+          usage: { input_tokens: 1778, cache_read_input_tokens: 30, output_tokens: 167 },
+        }),
+      ]),
+      { costSoFar: 0.25 },
+    );
+    const error = errorOf(await events.rest());
+    expect(error.error.message).toBe('the execution failed');
+    expect(error.usage).toEqual({ input: 1778, cached: 30, output: 167 });
+    expect(error.cost?.source).toBe('estimated');
+    expect(error.cost?.usd).toBeCloseTo(0.1, 10);
+    await session.close();
+  });
+
+  it('a zeroed error result reports nothing: no tokens, and a total no higher than the baseline', async () => {
+    const { session, reader: events } = open(
+      call([
+        pushedIn('u1'),
+        result({
+          subtype: 'error_during_execution',
+          is_error: true,
+          errors: ['the execution failed'],
+          total_cost_usd: 0,
+          usage: { input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0 },
+        }),
+      ]),
+    );
+    const error = errorOf(await events.rest());
+    expect(error.error.message).toBe('the execution failed');
+    expect(error).not.toHaveProperty('usage');
+    expect(error).not.toHaveProperty('cost');
+    await session.close();
+  });
+
+  it('the frames of a turn that ended do not count toward a later turn’s error', async () => {
+    const { session, reader: events } = open(
+      call([
+        pushedIn('u1'),
+        TEXT,
+        result({ queued_turn_count: 1, user_message_uuids: ['u1'] }),
+        { q: 0, end: 'throw', message: 'Claude Code process terminated by signal SIGKILL' },
+      ]),
+    );
+    expect(errorOf(await events.rest())).not.toHaveProperty('usage');
+    await session.close();
+  });
+});
+
 describe('a gone transcript on a resumed start (D4, D15)', () => {
   /** p7 run 4 as it stands: the error_during_execution result, then the throw. */
   const run4 = (q = 0): ClaudeFrame[] =>

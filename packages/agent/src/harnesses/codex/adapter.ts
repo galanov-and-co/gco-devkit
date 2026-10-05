@@ -107,6 +107,8 @@ interface TurnState {
   readonly items: { id: string; type: string; clientId: string | null }[];
   /** `turn/completed` arrived: anything later for this turn is ignored. */
   done: boolean;
+  /** Its `turnEnd` carried the usage: an error after it reports none again. */
+  reported: boolean;
 }
 
 const newTurn = (): TurnState => ({
@@ -115,6 +117,7 @@ const newTurn = (): TurnState => ({
   usage: { input: 0, cached: 0, output: 0 },
   items: [],
   done: false,
+  reported: false,
 });
 
 class CodexSession implements HarnessSession {
@@ -237,8 +240,17 @@ class CodexSession implements HarnessSession {
     if (!this.over) this.events.push(event);
   }
 
+  /**
+   * Reports the session's one error, with the tokens the turn it cut off had counted and no `turnEnd` carried (D17):
+   * Codex reports them after each completed model call and never a cost.
+   */
   private fail(error: AgentError): void {
-    this.emit({ type: 'error', error });
+    const cut = this.active;
+    const counted =
+      cut !== undefined &&
+      !cut.reported &&
+      cut.usage.input + cut.usage.cached + cut.usage.output > 0;
+    this.emit({ type: 'error', error, ...(counted ? { usage: { ...cut.usage } } : {}) });
     this.end();
   }
 
@@ -495,6 +507,7 @@ class CodexSession implements HarnessSession {
     // The app-server exited during the clean: the turn ends as it ended, with no next turn to continue into, and the
     // exit is then the session's transient error.
     const exited = this.exitedWhileCleaning;
+    current.reported = true;
     this.emit({
       type: 'turnEnd',
       text: current.text,

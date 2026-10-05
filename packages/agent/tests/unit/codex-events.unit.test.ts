@@ -232,6 +232,84 @@ describe('the turn’s events', () => {
     ]);
   });
 
+  const tokens = (last: { inputTokens: number; cachedInputTokens: number; outputTokens: number }) =>
+    onThread({
+      tokenUsage: {
+        total: { ...last, totalTokens: 0, reasoningOutputTokens: 0 },
+        last: { ...last, totalTokens: 0, reasoningOutputTokens: 0 },
+        modelContextWindow: null,
+      },
+    });
+
+  it('an exit that cuts a turn off after a model call reports that call’s tokens on the error, with no cost', async () => {
+    const started = startCodex();
+    await flush(5);
+    const server = started.server();
+    server.emit('turn/started', onThread({ turn: { id: TURN, status: 'inProgress', items: [] } }));
+    server.emit(
+      'thread/tokenUsage/updated',
+      tokens({ inputTokens: 100, cachedInputTokens: 40, outputTokens: 7 }),
+    );
+    server.exit(null, 'SIGKILL');
+    await flush(3);
+    const error = started.events.at(-1)!;
+    expect(error).toMatchObject({ type: 'error', usage: { input: 60, cached: 40, output: 7 } });
+    expect(error).not.toHaveProperty('cost');
+  });
+
+  it('a failed turn reports the tokens its model calls used on the error', async () => {
+    const started = startCodex();
+    await flush(5);
+    const server = started.server();
+    server.emit(
+      'thread/tokenUsage/updated',
+      tokens({ inputTokens: 30, cachedInputTokens: 10, outputTokens: 2 }),
+    );
+    server.emit(
+      'turn/completed',
+      completed('failed', { message: 'boom', codexErrorInfo: 'other' }),
+    );
+    await flush(3);
+    expect(started.events.at(-1)).toMatchObject({
+      type: 'error',
+      usage: { input: 20, cached: 10, output: 2 },
+    });
+  });
+
+  it('an exit before any token report, as the recorded cut-off turns are, reports no usage', async () => {
+    const started = startCodex();
+    await flush(5);
+    started
+      .server()
+      .emit('turn/started', onThread({ turn: { id: TURN, status: 'inProgress', items: [] } }));
+    started.server().exit(null, 'SIGKILL');
+    await flush(3);
+    const error = started.events.at(-1)!;
+    expect(error.type).toBe('error');
+    expect(error).not.toHaveProperty('usage');
+    expect(error).not.toHaveProperty('cost');
+  });
+
+  it('an exit during the clean, after the turn end reported the tokens, reports none again', async () => {
+    const started = startCodex(codexSpec(), 'hi', {
+      setup: (server) => server.hold('thread/backgroundTerminals/clean'),
+    });
+    await flush(5);
+    const server = started.server();
+    server.emit(
+      'thread/tokenUsage/updated',
+      tokens({ inputTokens: 100, cachedInputTokens: 40, outputTokens: 7 }),
+    );
+    server.emit('turn/completed', completed('completed'));
+    await flush(3);
+    server.exit(null, 'SIGKILL');
+    await flush(5);
+    const [end, error] = started.events.slice(-2);
+    expect(end).toMatchObject({ type: 'turnEnd', usage: { input: 60, cached: 40, output: 7 } });
+    expect(error!.type).toBe('error');
+    expect(error).not.toHaveProperty('usage');
+  });
+
   it('ignores a notification for another thread', async () => {
     const started = startCodex();
     await flush(5);

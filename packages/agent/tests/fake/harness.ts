@@ -1,6 +1,7 @@
 // The scripted fake harness (D2). Test-only: it lives in the test tree, never in a registry.
 import type { FakeAttempt, FakeEnd, FakeInterrupt, FakeStep } from './script.js';
 import type {
+  Cost,
   Harness,
   HarnessDeclaration,
   HarnessEvent,
@@ -9,6 +10,7 @@ import type {
   HarnessSession,
   SessionSpec,
   ToolResult,
+  Usage,
 } from '../../src/contracts.js';
 import { AgentError } from '../../src/errors.js';
 import { EventQueue } from '../../src/queue.js';
@@ -245,6 +247,10 @@ class FakeSession implements HarnessSession {
             ...(step.resetsAt ? { resetsAt: step.resetsAt } : {}),
             ...(step.retryAfterMs === undefined ? {} : { retryAfterMs: step.retryAfterMs }),
           }),
+          {
+            ...(step.usage === undefined ? {} : { usage: step.usage }),
+            ...(step.cost === undefined ? {} : { cost: step.cost }),
+          },
         );
         return;
       case 'delay':
@@ -313,11 +319,11 @@ class FakeSession implements HarnessSession {
     this.emitError(new AgentError(how, `${how} after a stop`));
   }
 
-  private emitError(error: AgentError): void {
+  private emitError(error: AgentError, spend: { usage?: Usage; cost?: Cost } = {}): void {
     this.turnOver = true;
     this.finalEnded = true;
     this.halted = true;
-    this.events.push({ type: 'error', error });
+    this.events.push({ type: 'error', error, ...spend });
     this.events.end();
   }
 }

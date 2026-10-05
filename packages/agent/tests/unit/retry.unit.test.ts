@@ -399,6 +399,76 @@ describe('a transient failure before the acknowledgement (D29 S5)', () => {
   });
 });
 
+describe('what a harness reports for a turn its error cut off', () => {
+  const spend = {
+    usage: { input: 700, cached: 40, output: 9 },
+    cost: { usd: 0.0125, source: 'estimated' },
+  } as const;
+
+  it('is logged on the retried turn.finished and counts in the run totals', async () => {
+    random(0.5);
+    const { agent, logged } = fakeSetup({
+      attempts: [
+        { turns: [[{ type: 'text', delta: 'partial' }, transient(spend)]] },
+        oneShot('resumed'),
+      ],
+    });
+    const { events, done } = reading(agent.run({ input: 'x', model: exact() }));
+    await at(10_000);
+    await done;
+    const [cut, resumed] = ofType(logged, 'turn.finished');
+    expect(cut).toMatchObject({ outcome: 'error', retry: { n: 1 }, ...spend });
+    expect(resumed).toMatchObject({ outcome: 'done' });
+    // The resumed turn's own 10/5 tokens and 0.01 USD, added to the cut-off turn's.
+    const end = final(events);
+    expect(end).toMatchObject({ type: 'done', usage: { input: 710, cached: 40, output: 14 } });
+    expect(end).toMatchObject({ cost: { source: 'estimated' } });
+    expect((end as { cost: { usd: number } }).cost.usd).toBeCloseTo(0.0225, 10);
+  });
+
+  it('is logged on the turn.finished of an error that is not retried', async () => {
+    const { agent, logged } = fakeSetup({
+      attempts: [
+        { turns: [[{ type: 'acknowledged' }, { type: 'error', kind: 'invalid', ...spend }]] },
+      ],
+    });
+    const { events, done } = reading(agent.run({ input: 'x', model: exact() }));
+    await at(0);
+    await done;
+    expect(ofType(logged, 'turn.finished')).toMatchObject([{ outcome: 'error', ...spend }]);
+    expect(final(events)).toMatchObject({ type: 'error', kind: 'invalid' });
+  });
+
+  it('usage alone keeps the cost unknown, and cost alone keeps the usage zero', async () => {
+    random(0.5, 0.5);
+    const { agent, logged } = fakeSetup({
+      attempts: [
+        { turns: [[{ type: 'acknowledged' }, transient({ usage: spend.usage })]] },
+        { turns: [[{ type: 'acknowledged' }, transient({ cost: spend.cost })]] },
+        oneShot('resumed'),
+      ],
+    });
+    const { done } = reading(agent.run({ input: 'x', model: exact() }));
+    await at(60_000);
+    await done;
+    const [first, second] = ofType(logged, 'turn.finished');
+    expect(first).toMatchObject({ usage: spend.usage, cost: { source: 'unknown' } });
+    expect(first!.cost).not.toHaveProperty('usd');
+    expect(second).toMatchObject({ usage: { input: 0, cached: 0, output: 0 }, cost: spend.cost });
+  });
+
+  it('an error naming neither keeps zero usage and an unknown cost', async () => {
+    random(0.5);
+    const { agent, logged } = fakeSetup({ attempts: [cutOff(true), oneShot('resumed')] });
+    const { done } = reading(agent.run({ input: 'x', model: exact() }));
+    await at(10_000);
+    await done;
+    const [cut] = ofType(logged, 'turn.finished');
+    expect(cut).toMatchObject({ usage: { input: 0, cached: 0, output: 0 } });
+    expect(cut!.cost).toEqual({ source: 'unknown' });
+  });
+});
+
 function create(...sessions: Record<string, unknown>[]): FakeStep {
   return { type: 'toolCall', name: 'session_create', args: { sessions } };
 }

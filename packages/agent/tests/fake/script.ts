@@ -22,7 +22,16 @@ export type FakeStep =
       continues?: boolean;
       coverage?: 'count';
     }
-  | { type: 'error'; kind: ErrorKind; message?: string; resetsAt?: string; retryAfterMs?: number }
+  | {
+      type: 'error';
+      kind: ErrorKind;
+      message?: string;
+      resetsAt?: string;
+      retryAfterMs?: number;
+      /** What the vendor reported for the cut-off turn, carried on the harness `error` event. */
+      usage?: Usage;
+      cost?: Cost;
+    }
   | { type: 'delay'; ms: number }
   /** Waits mid-turn until a `message()` it accepts, then one macrotask, so the core logs the delivery first. */
   | { type: 'awaitMessage' }

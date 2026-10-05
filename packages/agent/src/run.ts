@@ -702,6 +702,7 @@ class RunEngine implements Stoppable, Orchestration {
       last,
       acknowledged: false,
       noFallback: false,
+      spend: {},
       over: false,
       opened,
       open,
@@ -757,6 +758,7 @@ class RunEngine implements Stoppable, Orchestration {
         this.turnEnded(session, current, event);
         return undefined;
       case 'error':
+        current.spend = event;
         return this.failed(session, current, event.error);
     }
   }
@@ -1012,6 +1014,9 @@ class RunEngine implements Stoppable, Orchestration {
     current: Current,
     reported: AgentError,
   ): AttemptOutcome {
+    // What the harness reported for the cut-off turn; zero and unknown when it reported none (D17).
+    const usage = current.spend.usage ?? zeroUsage;
+    const cost = current.spend.cost ?? { source: 'unknown' };
     this.recordFailure(session, current.attempt, reported);
     const hadTurn = session.turnId !== null;
     const stopping = session.interrupted || this.end !== null;
@@ -1023,12 +1028,7 @@ class RunEngine implements Stoppable, Orchestration {
       const n = session.retries + 1;
       const retry = { n, delayMs: this.retryDelay(n, reported) };
       session.retries = n;
-      this.finishTurn(session, {
-        usage: zeroUsage,
-        cost: { source: 'unknown' },
-        error: reported,
-        retry,
-      });
+      this.finishTurn(session, { usage, cost, error: reported, retry });
       const closed = this.close(session, current.session);
       session.current = null;
       return { type: 'retry', ...retry, closed };
@@ -1038,7 +1038,7 @@ class RunEngine implements Stoppable, Orchestration {
         ? reported.withRetries(session.retries)
         : reported;
     session.retries = 0;
-    this.finishTurn(session, { usage: zeroUsage, cost: { source: 'unknown' }, error });
+    this.finishTurn(session, { usage, cost, error });
     this.markIdle(session);
     if (stopping) return { type: 'over' };
     if (session.isTop) this.stopWith(session, error);

@@ -170,7 +170,13 @@ export type HarnessEvent =
       /** `'count'` when the adapter closed the turn without the vendor naming its inputs (D4). */
       readonly coverage?: 'count';
     }
-  | { readonly type: 'error'; readonly error: AgentError };
+  | {
+      readonly type: 'error';
+      readonly error: AgentError;
+      /** What the vendor reported for the turn the error cut off, when it reported any (D17, D29 S5). */
+      readonly usage?: Usage;
+      readonly cost?: Cost;
+    };
 
 /** One harness conversation. The core calls `close()` exactly once on every session `start()` returned (D20). */
 export interface HarnessSession {
