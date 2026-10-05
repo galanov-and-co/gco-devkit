@@ -350,8 +350,8 @@ export async function runCase(input: RunCaseInput): Promise<void> {
           eventLog: [
             onEvent((event) => {
               seen.logged.push(event);
-              // A live run's reading: what each turn logged, by case.
-              if (mode === 'live' && event.type === 'turn.finished')
+              // A live run's reading, on the vendor alone: what each turn logged, by case.
+              if (live && mode === 'live' && event.type === 'turn.finished')
                 console.log(
                   `${id} ${c.name} turn.finished ${event.outcome}${event.retry ? ' (retried)' : ''} usage ${JSON.stringify(event.usage)}`,
                 );
