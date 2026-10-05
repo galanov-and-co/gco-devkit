@@ -80,7 +80,7 @@ function parse(argv: readonly string[]): Parsed | undefined {
   const maxCalls = count(values['max-calls']);
   const maxOutputTokens = count(values['max-output-tokens']);
   if (goAhead === undefined || !GO_AHEAD.test(goAhead) || maxCalls === undefined || maxOutputTokens === undefined) return undefined;
-  const providers = values.providers?.split(',').filter((p) => p !== '');
+  const providers = values.providers === undefined ? undefined : [...new Set(values.providers.split(',').filter((p) => p !== ''))];
   if (providers !== undefined && (providers.length === 0 || providers.some((p) => !PROVIDERS.includes(p as Provider)))) return undefined;
   return {
     root: path.resolve(values.root),

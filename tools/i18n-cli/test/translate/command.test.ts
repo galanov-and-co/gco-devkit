@@ -123,6 +123,10 @@ describe('gco-i18n translate', () => {
     expect(await translateCommand([...FLAGS, '--providers', 'claude', '--category', 'medium-intelligence', '--root', synced()], injected)).toBe(2);
     expect(err.join('')).toMatch(/^gco-i18n: --providers with one provider runs on high-intelligence or max-intelligence only, not --category medium-intelligence\n/);
     expect(client.requests).toEqual([]);
+    // A provider named twice is still one provider.
+    const twice = deps();
+    expect(await translateCommand([...FLAGS, '--providers', 'claude,claude', '--category', 'medium-intelligence', '--root', synced()], twice.injected)).toBe(2);
+    expect(twice.client.requests).toEqual([]);
     const both = deps();
     expect(await translateCommand([...FLAGS, '--providers', 'claude,codex', '--category', 'medium-intelligence', '--only', 'fr', '--root', synced()], both.injected)).toBe(0);
   });
