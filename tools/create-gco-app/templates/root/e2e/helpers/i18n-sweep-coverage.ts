@@ -14,20 +14,22 @@ export interface Locus {
  * first: `en-XA`'s sentinel and bracket pair, or `ar-XB`'s sentinel and right-to-left marks, around everything the
  * message rendered, its arguments included.
  */
-const INNERMOST_RUN = /⁣⁣(?:\[(?:(?!⁣⁣)[^\]])*\]|‏(?:(?!⁣⁣)[^‏])*‏)/gu;
+const INNERMOST_RUN =
+  /\u2063\u2063(?:\[(?:(?!\u2063\u2063)[^\]])*\]|\u200f(?:(?!\u2063\u2063)[^\u200f])*\u200f)/gu;
 
 /**
- * Metadata that is exactly one unreplaced scaffold token: copy nobody has written yet. Its key is
- * `"translate": false` in `i18n/en.json`, so the pseudo-locales hold the token as it stands, and `gco-doctor`
- * is the gate that reports it. Once it is replaced, the copy must be pseudo-localized like any other.
+ * A meta or JSON-LD value that is exactly the unreplaced description token: copy nobody has written yet. Its
+ * key is `"translate": false` in `i18n/en.json`, so the pseudo-locales hold the token as it stands, and
+ * `gco-doctor` is the gate that reports it. Once it is replaced, the copy must be pseudo-localized like any
+ * other; no other scaffold token is excused.
  */
-const UNWRITTEN = /^__PLACEHOLDER_[A-Z]+(?:_[A-Z]+)*__$/u;
+const UNWRITTEN = '__PLACEHOLDER_SITE_DESCRIPTION__';
 const unwritten = (locus: Locus): boolean =>
-  (locus.kind === 'meta' || locus.kind === 'json-ld') && UNWRITTEN.test(locus.value);
+  (locus.kind === 'meta' || locus.kind === 'json-ld') && locus.value === UNWRITTEN;
 
 /**
- * The loci with a letter left once every pseudo-localized run and the site name are removed, an unwritten
- * token aside.
+ * The loci with a letter left once every pseudo-localized run and the site name are removed, the unwritten
+ * description aside.
  */
 export function uncovered(loci: readonly Locus[], siteName: string): string[] {
   const name = new RegExp(

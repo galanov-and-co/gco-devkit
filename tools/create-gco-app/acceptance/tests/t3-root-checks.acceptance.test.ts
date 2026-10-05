@@ -891,10 +891,16 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
       ).toBe(true);
       // The meta description's placeholder is a message in the product's English source catalog, and the other
       // placeholders would satisfy the assertion above without it.
-      expect(result.output, 'gco-doctor should name the placeholder meta description').toContain(
-        'Meta description is placeholder',
+      // The one line the doctor prints for it (`output.ts`: icon, `file:line`, message), found whole: the token
+      // is the message of `seo.home.description`, so the line is that message's line in the catalog.
+      const catalog = (await readFile(path.join(scaffold.projectDir, 'i18n/en.json'), 'utf-8')).split('\n');
+      const line = catalog.findIndex((text) => text.trim() === '"message": "__PLACEHOLDER_SITE_DESCRIPTION__",') + 1;
+      expect(line, 'the scaffold holds the description token as a message in i18n/en.json').toBeGreaterThan(0);
+      const printed = result.output.split('\n');
+      expect(printed, 'gco-doctor should report the placeholder meta description by file and line').toContain(
+        `  ✗ i18n/en.json:${line} — Meta description is placeholder`,
       );
-      expect(result.output, 'gco-doctor should name the source catalog').toContain('i18n/en.json');
+      expect(printed.filter((text) => text.includes('Meta description is placeholder'))).toHaveLength(1);
     },
     6 * 60_000,
   );
@@ -921,6 +927,13 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
           expect(fill.calls, 'the fake translate run called no model').toBeGreaterThan(0);
           expect(pseudo['seo.home.description']).not.toBe(english['seo.home.description']?.message);
           expect(pseudo['seo.home.description']).toMatch(/^\u2063\u2063\[/);
+          // And in a real language the lock records a model's translation of it, where the scaffold recorded a copy.
+          const lock = JSON.parse(await readFile(path.join(copy, 'i18n/translate.lock'), 'utf-8')) as {
+            entries: Record<string, Record<string, { kind: string }>>;
+          };
+          const real = Object.keys(lock.entries).find((tag) => tag !== 'en-XA' && tag !== 'ar-XB');
+          expect(real, 'the scaffold ships a real language').toBeDefined();
+          expect(lock.entries[real ?? '']?.['seo.home.description']?.kind, `${real}: seo.home.description`).toBe('model');
           // gco-doctor grades `minimumReleaseAge` against its floor, and the fixture's
           // value is the harness's own (`relaxMaturityGate`, 0 by default). Write the
           // harness constant back, as the deps:maturity-gate rows above do. It equals the

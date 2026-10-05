@@ -6,6 +6,9 @@
  * tested here, in `parity/`, the home of a devkit test that imports a template module
  * (`scripts/template-unit-tests.ts`): a test beside the helper would ship into every product's `e2e/`.
  */
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, it } from 'vitest';
 
 import { uncovered } from '../templates/root/e2e/helpers/i18n-sweep-coverage.js';
@@ -17,7 +20,7 @@ const reported = (...loci: Locus[]): string[] => uncovered(loci, 'Demo');
 
 describe('uncovered', () => {
   it('accepts pseudo-localized copy and the site name', () => {
-    expect(reported(meta('⁣⁣[Ŕéåð Ðémö one]'), meta('⁣⁣‏‮Read ‬Demo‏'), meta('Demo'))).toEqual([]);
+    expect(reported(meta('\u2063\u2063[Ŕéåð Ðémö one]'), meta('\u2063\u2063\u200f\u202eRead \u202cDemo\u200f'), meta('Demo'))).toEqual([]);
   });
 
   it('accepts a description that is exactly the unreplaced scaffold token, in a meta and in the JSON-LD', () => {
@@ -28,6 +31,18 @@ describe('uncovered', () => {
     for (const value of [`${TOKEN} and more`, `About ${TOKEN}`, `${TOKEN}${TOKEN}`, ` ${TOKEN}`, '__placeholder_site_description__']) {
       expect(reported(meta(value)), value).toEqual([`meta description: ${JSON.stringify(value)}`]);
     }
+  });
+
+  it('refuses every other scaffold token: the exemption is the description token alone', () => {
+    for (const value of ['__PLACEHOLDER_THEME_COLOR__', '__PLACEHOLDER_SITE_NAME__', '__PLACEHOLDER_DESCRIPTION__', '__PLACEHOLDER_SITE_DESCRIPTION_LONG__']) {
+      expect(reported(meta(value)), value).toEqual([`meta description: ${JSON.stringify(value)}`]);
+      expect(reported({ kind: 'json-ld', where: 'json-ld $.description', value }), value).toHaveLength(1);
+    }
+  });
+
+  it('writes its invisible characters as escapes: the helper ships into every product', () => {
+    const helper = fileURLToPath(new URL('../templates/root/e2e/helpers/i18n-sweep-coverage.ts', import.meta.url));
+    expect(/[\u2000-\u206f\ufeff]/u.exec(readFileSync(helper, 'utf8'))).toBeNull();
   });
 
   it('refuses the token anywhere a reader sees it', () => {
