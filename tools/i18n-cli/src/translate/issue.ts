@@ -103,8 +103,8 @@ export function issueBody(evidence: Evidence): string {
   const rows = [
     `| Keys assessed | ${record.keys} | |`,
     `| Failing keys | ${record.failing} | |`,
-    ...(record.lid === undefined ? [] : [`| Language-ID failures | ${record.lid.failed} | ${cellText(record.lid)} |`]),
-    ...(record.disputed === undefined ? [] : [`| Disputed after two rounds | ${record.disputed.count} | ${cellText(record.disputed)} |`]),
+    ...(record.lid === undefined ? [] : [`| Keys failing language-ID | ${record.lid.failed} | ${cellText(record.lid)} |`]),
+    ...(record.disputed === undefined ? [] : [`| Keys disputed after two rounds | ${record.disputed.count} | ${cellText(record.disputed)} |`]),
     ...(record.verdict === undefined
       ? []
       : [`| Verdict | ${record.verdict.value}${record.verdict.reason === undefined ? '' : `: ${record.verdict.reason}`} | ${cellText(record.verdict)} |`]),

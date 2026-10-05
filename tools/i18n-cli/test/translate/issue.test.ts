@@ -174,10 +174,18 @@ describe('exclusion issue', () => {
   it('the body carries the product, the reason, each signal with its cell and the failing keys', () => {
     const body = issueBody(EVIDENCE);
     expect(body).toContain('`gn` is over the qualification threshold in nightale (gco-i18n translate, 2026-09-30): 6 failing keys');
-    expect(body).toContain('| Language-ID failures | 6 | high-intelligence (claude opus) |');
-    expect(body).toContain('| Disputed after two rounds | 1 | high-intelligence (codex gpt-5.6-sol) |');
+    expect(body).toContain('| Keys failing language-ID | 6 | high-intelligence (claude opus) |');
+    expect(body).toContain('| Keys disputed after two rounds | 1 | high-intelligence (codex gpt-5.6-sol) |');
     expect(body).toContain('| Verdict | usable: stiff | high-intelligence (codex gpt-5.6-sol) |');
     expect(body).toContain('- `home.title`: language-ID read grn_Latn');
+  });
+
+  it('names the unit of every count in its table: keys, never passages', () => {
+    const rows = issueBody(EVIDENCE)
+      .split('\n')
+      .filter((line) => line.startsWith('| ') && !line.startsWith('| Signal') && !line.startsWith('| Verdict'))
+      .map((line) => line.split(' | ')[0]?.slice(2));
+    expect(rows).toEqual(['Keys assessed', 'Failing keys', 'Keys failing language-ID', 'Keys disputed after two rounds']);
   });
 
   it('names the run that found it, and the owner rules on it unless a ruling already stands', () => {
