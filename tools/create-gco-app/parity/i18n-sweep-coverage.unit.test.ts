@@ -42,7 +42,12 @@ describe('uncovered', () => {
 
   it('writes its invisible characters as escapes: the helper ships into every product', () => {
     const helper = fileURLToPath(new URL('../templates/root/e2e/helpers/i18n-sweep-coverage.ts', import.meta.url));
-    expect(/[\u2000-\u206f\ufeff]/u.exec(readFileSync(helper, 'utf8'))).toBeNull();
+    // Zero-width and joiner characters, directional marks, embeddings and isolates, the invisible operators, the
+    // soft hyphen and the byte-order mark; a dash, a curly quote or an ellipsis is visible and is not one of them.
+    const invisible = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/u;
+    for (const character of ['\u2063', '\u200f', '\u202e']) expect(invisible.test(character), character.codePointAt(0)?.toString(16)).toBe(true);
+    for (const character of ['\u2014', '\u2019', '\u2026']) expect(invisible.test(character), character).toBe(false);
+    expect(invisible.exec(readFileSync(helper, 'utf8'))).toBeNull();
   });
 
   it('refuses the token anywhere a reader sees it', () => {
