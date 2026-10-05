@@ -5,10 +5,11 @@
  * loaded data: `uz-Cyrl` beside `uz` and `ru` resolves to `ru` (CLDR's one-way uz → ru match), so 21 selects `one`;
  * `sr-Latn` beside `sh` resolves to data FormatJS never registered, and throws. CLDR keys plural rules by language,
  * so lookup's truncation (`uz-Cyrl` → `uz`) reaches the right data, and it is the matcher `assertIntlCapabilities`
- * checks support with. Each tag is looked up minimized first, so `pt-Latn-PT` reaches `pt-PT`'s rules before `pt`'s.
+ * checks support with. Each tag is looked up minimized first, so `pt-Latn-PT` takes `pt-PT`'s rules when that file is
+ * loaded. V8's ICU resolves the same tag to `pt`, so 0 selects `one` in Node and `other` here.
  *
  * The installed subclass defaults `localeMatcher` to `lookup` and keeps an explicit one; its statics, locale-data
- * registration included, stay the FormatJS class's. create-gco-app imports the file this lookup reaches.
+ * registration included, stay the FormatJS class's. create-gco-app and i18n-cli import the file this lookup reaches.
  */
 import { I18nError } from './errors.js';
 

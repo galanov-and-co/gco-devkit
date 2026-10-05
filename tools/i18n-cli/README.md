@@ -114,6 +114,10 @@ releases of the same major. Keep them there.
   Worker take: the registry's format locale, its truncations and its canonical alias, then the tag's. `kmr` has no
   file of its own and reads `ku`'s, on every platform; in the app, the `./react-native` polyfill canonicalizes `kmr`
   to `ku`, so that data formats it. A pseudo-locale goes by its own tag: `ar-XB` reads `ar`'s.
+- The plural-rules file is the exception: the tool takes the first along the path the `./react-native` entry's
+  `Intl.PluralRules` looks the tag up by, the canonical tag minimized and then as given, each cut back one subtag at
+  a time. `pt-Latn-PT` reads `pt-PT`'s, as create-gco-app's import does. An alias's own file is never on that path:
+  `sh` reads `sr`'s, `mo` `ro`'s and `tl` `fil`'s, because FormatJS canonicalizes every request for them.
 
 A web page and a Worker load the FormatJS data `sync` writes, not their own install's. The tool writes that data
 with the FormatJS release `@galanov-and-co/i18n` resolves, and an older runtime may reject it. Measured on the data

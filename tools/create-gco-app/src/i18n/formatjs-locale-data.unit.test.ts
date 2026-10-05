@@ -6,7 +6,35 @@ import {
   resolveFormatJsLocaleDataTag,
 } from './formatjs-locale-data.js';
 
+/**
+ * Each tag's plural file: the first the `./react-native` entry's lookup reaches. i18n-cli's `test/plural-data.test.ts`
+ * carries these cases verbatim, so the two generators pick the same file.
+ */
+const PLURAL_LOOKUP_CASES = [
+  ['uz-Cyrl', 'uz'],
+  ['sr-Latn', 'sr'],
+  ['sr-Latn-BA', 'sr'],
+  ['sh', 'sr'],
+  ['sh-RS', 'sr'],
+  ['mo', 'ro'],
+  ['ro-RO', 'ro'],
+  ['ro-Latn-RO', 'ro'],
+  ['tl', 'fil'],
+  ['tl-PH', 'fil'],
+  ['pt-Latn-PT', 'pt-PT'],
+  ['pt-BR', 'pt'],
+  ['zh-TW', 'zh'],
+  ['kmr', 'ku'],
+  ['iw', 'he'],
+  ['ar-XB', 'ar'],
+  ['en-XA', 'en'],
+] as const;
+
 describe('FormatJS locale-data resolution', () => {
+  it.each(PLURAL_LOOKUP_CASES)('resolves %s’s plural rules to the file the runtime lookup reaches: %s', (tag, expected) => {
+    expect(resolveFormatJsLocaleDataTag(FORMAT_JS_LOCALE_DATA_PACKAGES.pluralRules, tag)).toBe(expected);
+  });
+
   it.each([
     ['pt-BR', 'pt', 'pt'],
     ['pt-PT', 'pt-PT', 'pt-PT'],
