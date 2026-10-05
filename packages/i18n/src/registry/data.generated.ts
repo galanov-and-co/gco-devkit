@@ -182,7 +182,7 @@ export const LANGUAGE_ROWS: readonly LanguageRow[] = [
   ["nqo","N'Ko (Manding literary standard)","ߒߞߏ",3,"Nkoo","rtl","cldr",null,31,[47,33,33,47,63,63,63],"nqo_Nkoo","on",["nqo_Nkoo"]],
   ["nr","Southern Ndebele","isiNdebele",3,"Latn","ltr","cldr","en",27,[33,33,33,59,33,63,63],"nbl_Latn","on",["nbl_Latn"]],
   ["oc","Occitan","Occitan",3,"Latn","ltr","other","fr",31,[46,32,32,63,63,62,62],"oci_Latn","on",["oci_Latn"]],
-  ["os","Ossetian","ирон æвзаг",3,"Cyrl","ltr","cldr",null,31,[63,33,33,63,63,63,63],"oss_Cyrl","on",["oss_Cyrl"]],
+  ["os","Ossetian","ирон ӕвзаг",3,"Cyrl","ltr","cldr",null,31,[63,33,33,63,63,63,63],"oss_Cyrl","on",["oss_Cyrl"]],
   ["rm","Romansh","Rumantsch",3,"Latn","ltr","cldr",null,31,[63,33,33,63,63,63,63],"roh_Latn","on",["roh_Latn"]],
   ["rn","Kirundi","Ikirundi",3,"Latn","ltr","other","fr",31,[46,32,32,63,63,62,62],"run_Latn","on",["run_Latn","kin_Latn"]],
   ["sc","Sardinian","Sardu",3,"Latn","ltr","cldr",null,31,[63,33,33,63,63,63,63],"srd_Latn","on",["srd_Latn"]],

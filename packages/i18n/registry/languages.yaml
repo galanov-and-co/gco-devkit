@@ -3684,7 +3684,7 @@ languages:
     summary: "Living but fragile; classical orthography (Alibert) chosen; in Google (2024), NLLB and MADLAD; CLDR Basic; ~117 active Wikipedia editors; tier 3 because active written base is small and dialectal."
   - code: os
     name: "Ossetian"
-    native_name: "ирон æвзаг"
+    native_name: "ирон ӕвзаг"
     tier: 3
     script: Cyrl
     direction: ltr
@@ -4402,7 +4402,7 @@ excluded:
     ruled: pre-2026-09-27
   - code: kbp
     name: "Kabiye"
-    reason: "Fails language qualification in Phase 12 step 10's template run (19 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable), after the default row's verdict sent all 19 keys to the retry row. It passed the drill. Step 5: 0 of 128 keys disputed (110 reviewed by Claude Fable, 18 by Codex), verdict usable, language-ID 0 of 53 passages failed. Step 7's Claude-only sample (40 units on max-intelligence): verdict cannot, 0 of the 40 units disputed, language-ID 0 of 9 passages failed. Step 9's re-review on Claude: 0 of 128 keys disputed, verdict usable, language-ID 0 of 53 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in Phase 12 step 10's template run (19 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable), the retry row's translator. The run's ledger holds one translate and two review calls for it on the default row, then one translate and one review call on the retry row; the run reported all 19 keys retried and all 19 entries carry the retry row's cells. The lock does not record the default row's verdict. It passed the drill. Step 5: 0 of 128 keys disputed (110 reviewed by Claude Fable, 18 by Codex), verdict usable, language-ID 0 of 53 passages failed. Step 7's Claude-only sample (40 units on max-intelligence): verdict cannot, 0 of the 40 units disputed, language-ID 0 of 9 passages failed. Step 9's re-review on Claude: 0 of 128 keys disputed, verdict usable, language-ID 0 of 53 passages failed. Excluded under PD-133, with no count stop."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 9 (the re-review) and 10 (the template catalogs, run 3); decisions.md PD-133 and PD-135; phase-12/step-10/run/over-threshold.after-run3.txt and translate.lock.after-run3"
     ruled: "2026-10-05"
   - code: kek
