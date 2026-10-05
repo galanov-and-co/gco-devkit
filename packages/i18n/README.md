@@ -250,7 +250,8 @@ A fractional amount throws — `19.99` minor units is a caller that already divi
 
 `createComparator` exists because bare `localeCompare()` resolves against the runtime's locale, so a
 list sorts differently in a Worker than on a developer's machine and no single-environment test can
-see it.
+see it. A language the runtime has no collation for (`ny`, `ba`) sorts with `en`, whose order is CLDR
+root's: `new Intl.Collator('ny')` resolves to the runtime's default locale, which follows the host.
 
 `maximizeLocale(tag)` gives a tag's language, script and region after CLDR's likely-subtags fill (`ar` →
 `ar`, `Arab`, `EG`), or `undefined` when the runtime cannot parse it. Use it to ask which script a tag writes in or
@@ -263,8 +264,8 @@ registry's `format_locale` for that set only. `formatDate(d, 'ace')` formats as 
 CLDR month names are root's `M01` placeholders, as `en`, while `ny`'s numbers and lists stay `ny`'s. A tag
 the registry does not proxy (`de-CH`, `pt-BR`) formats as itself. A tag without a script reads as the one
 scripted code the registry holds its language as, as the matcher resolves it: `kaa-UZ` formats as `kaa-Latn`,
-`kaa-Cyrl` as itself. Collation always uses the language's own
-tag. A runtime that lacks a set's data formats it through FormatJS once the data is registered, as the next section
+`kaa-Cyrl` as itself. Collation uses the language's own tag where the runtime claims it
+(`Intl.Collator.supportedLocalesOf`), and `en` where it does not. A runtime that lacks a set's data formats it through FormatJS once the data is registered, as the next section
 describes.
 
 ## Format data a runtime lacks
@@ -392,7 +393,7 @@ that formats their set, `resolveFormatLocale(locale, set)`. For example, `ace`'s
 Two checks are constructor-only:
 
 - `Intl.Collator` must exist, but its locale data is never checked. About half the registry has no
-  collation of its own (`ba`, `mi`, …), reports none, and sorts correctly in root order.
+  collation of its own (`ba`, `mi`, …), reports none, and `createComparator` sorts it in root order.
 - `Intl.PluralRules` data is not checked for a `plurals: other` language (`ba`, `mi`, `zgh`, …). It
   pluralizes through `getPluralRules`'s fixed `other` rule, and FormatJS ships no data for it.
 
@@ -556,14 +557,20 @@ fields and excluded codes with every problem at once (`I18nSpecError`), and retu
 shipped, indexed and product sets. A worker always gets the product set. Outside `production` the
 pseudo-locales are added to every shipped set, never to an indexed or product set.
 
-**Re-probing the engines.** `capabilities` is what each engine printed, judged against CLDR by
-`scripts/probe/` (`registry/probe/<engine>.json` holds the verdicts; `registry/probe/cldr.json` the
-CLDR it judged against, so the tests need no cldr-json). The engine builds are pinned in
+**Re-probing the engines.** A capability is `true` where the engine claims the language for that API
+(`supportedLocalesOf`, `lookup`) and printed CLDR's data for it, judged by `scripts/probe/`. A language
+the engine does not claim is `false` (verdict `hostDefault`) whatever it printed: the engine formats it
+with its default locale, which follows the host, so `formatDataSets` lists the set and it formats through
+FormatJS. `registry/probe/<engine>.json` holds the verdicts, the claims and the default locale the probe
+ran under; `registry/probe/cldr.json` the CLDR it judged against, so the tests need no cldr-json. Plural
+rules are not a format-data set: a `plurals: cldr` language a browser does not claim selects by the
+page's locale (`test/registry/plural-exceptions.ts` lists the twelve). The engine builds are pinned in
 `probe-engines/` (Playwright and workerd), a workspace of its own so gco-devkit's install never
 downloads them. CI's `i18n registry engines` workflow runs `pnpm test:engines` when `packages/i18n/`
 changes:
 
-- workerd, Chromium and Gecko are re-probed, and fail when one prints other than its committed verdicts.
+- workerd, Chromium and Gecko are re-probed, under their default locale and under a German one, and
+  fail when one prints other than its committed verdicts.
 - WebKit is held to its build: the test fails when Playwright's WebKit is no longer the build
   `registry/probe/webkit.json` names, version and Playwright browser revision both
   (`webkit 26.6 (playwright webkit v2359)`); Playwright ships new WebKit builds under an unchanged
@@ -605,12 +612,14 @@ The package-level tests live in `test/`, type-checked by `test/tsconfig.json` wi
 - `import-boundary.integration.test.ts` holds each entry point to its runtime (see
   [Entry points](#entry-points)), with a self-check over `test/fixtures/boundary/`.
 - `registry/` holds the registry to its sources: the generated modules to the YAML, `capabilities` to
-  the committed verdicts both ways and the `node` column to this Node probed live, `cldr` and `plurals`
+  the committed verdicts both ways and the `node` column to this Node probed live, under its default
+  locale and under `LC_ALL=de_DE.UTF-8` and `cs_CZ.UTF-8`, `cldr` and `plurals`
   to CLDR, and every data set of every language resolving in every engine (an engine gap for a set CLDR
   has is printed, not refused). `probe.integration.test.ts` holds the probe's controls: a fake engine
   claiming every language while printing root's or English data is never judged usable.
 - `registry/registry.engines.test.ts`, run by `pnpm test:engines` and not by `pnpm test`, re-probes
-  workerd, Chromium and Gecko from `probe-engines/` against their committed verdicts, checks that
+  workerd, Chromium and Gecko from `probe-engines/` against their committed verdicts, under their default
+  locale and a German one, checks that
   Playwright's WebKit is the build `webkit.json` names, and formats `ny`'s and `iu`'s dates inside
   workerd.
 - `correctness/` holds the message runtime's correctness suite (`suite.ts`), which imports only the runtime
