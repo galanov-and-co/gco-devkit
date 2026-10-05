@@ -137,7 +137,7 @@ interface Session {
   readonly written: Set<string>;
   /** Per language, the translator's latest `doubt` note by key. */
   readonly doubts: Map<string, Map<string, string>>;
-  /** Per language, the look-alike letters folded in its answers. */
+  /** Per language, the look-alike letters folded in the values this run wrote. */
   readonly folded: Map<string, number>;
 }
 
@@ -176,14 +176,9 @@ function contextOf(session: Session, catalog: TranslationCatalog): BriefContext 
   return { en: session.en, product: session.product.brief ?? '', keep: session.keep, catalog };
 }
 
-/** How the rounds read a model's message as `unit`'s translation into `tag`: folded, validated, the fold counted. */
+/** How the rounds read a model's message as `unit`'s translation into `tag`: folded, then validated. */
 const readerOf = (session: Session, tag: string, unit: Unit): Read =>
-  reader(
-    tag,
-    session.keep,
-    (message) => validate(message, { key: unit.key, tag, english: unit.english, source: session.source, keep: session.keep }),
-    (letters) => session.folded.set(tag, (session.folded.get(tag) ?? 0) + letters),
-  );
+  reader(tag, session.keep, (message) => validate(message, { key: unit.key, tag, english: unit.english, source: session.source, keep: session.keep }));
 
 /** One review call over `states`; returns the answer per key and the verdict. */
 async function review(session: Session, tag: string, batch: { states: State[]; features: readonly string[]; catalog: TranslationCatalog; cells: Cells; first?: true }) {
@@ -326,6 +321,8 @@ function record(session: Session, tag: string, states: readonly State[], catalog
     const { result } = state;
     if (result === 'disputed') disputed.push({ key, reason: state.reason ?? 'disputed' });
     catalog[key] = state.valid;
+    // Counted where the value is written: a folded answer that is refused or replaced adds nothing.
+    if ((state.folded ?? 0) > 0) session.folded.set(tag, (session.folded.get(tag) ?? 0) + (state.folded as number));
     const cell = (c: Cell) => ({ row: c.row, provider: c.provider, model: c.model });
     const { translator, reviewer, singleProvider } = state.cells;
     const entry: Entry = {

@@ -29,8 +29,7 @@ describe('the look-alike fold: the text', () => {
     expect(fold('Ӕгас цу')).toEqual({ message: 'Ӕгас цу', letters: 0 });
   });
 
-  // E2: each of these was rewritten, and then passed, when the fold ran on the raw ICU string. An email address the
-  // script check exempts is ASCII (`\w`), so it cannot hold the letter.
+  // E2: each of these was rewritten, and then passed, when the fold ran on the raw ICU string.
   const untouched: [string, string, string][] = [
     ['a URL', 'кæс https://www.færøerne.dk/æ', 'кӕс https://www.færøerne.dk/æ'],
     ['a URL in capitals, as the script check exempts it', 'кæс HTTPS://FÆR.dk', 'кӕс HTTPS://FÆR.dk'],
@@ -38,12 +37,31 @@ describe('the look-alike fold: the text', () => {
     ['a tag name', '<bæ>дæ</bæ>', '<bæ>дӕ</bæ>'],
     ['a select key', '{g, select, æ {дæ} other {Æ}}', '{g, select, æ {дӕ} other {Ӕ}}'],
     ['a keep term', 'Færy дæ, Færy', 'Færy дӕ, Færy'],
+    ['an ASCII email address', 'дæ me@faer.dk', 'дӕ me@faer.dk'],
   ];
   for (const [name, message, expected] of untouched) {
     it(`leaves ${name} as written`, () => {
       expect(fold(message).message).toBe(expected);
     });
   }
+
+  // The fold exempts what the script check exempts, and no more. These three are that segmentation's limits.
+  it('folds the letter before the ASCII part of an email address, which is all the script check reads as the address', () => {
+    expect(fold('дæ æme@faer.dk')).toEqual({ message: 'дӕ ӕme@faer.dk', letters: 2 });
+  });
+
+  it('folds the tail of a URL a placeholder splits: the tail alone is no URL', () => {
+    expect(fold('кæс https://faer.dk/{id}/æ')).toEqual({ message: 'кӕс https://faer.dk/{id}/ӕ', letters: 2 });
+  });
+
+  it("folds a keep term whose apostrophe ICU doubles, which the keep-term check then refuses", () => {
+    const keep = ["Fær'y"];
+    const english = { message: "Fær'y says hello, {name}!", context: 'a greeting' };
+    const source = compileSource({ k: english });
+    const folded = foldLookalikes("Fær''y: æгас цу, {name}!", 'os', keep);
+    expect(folded).toEqual({ message: "Fӕr''y: ӕгас цу, {name}!", letters: 2 });
+    expect(validate(folded.message, { key: 'k', tag: 'os', english, source, keep })).not.toEqual([]);
+  });
 
   it('returns a message that is not valid ICU unchanged, for the validators to refuse', () => {
     expect(fold('дæ {')).toEqual({ message: 'дæ {', letters: 0 });
@@ -102,8 +120,41 @@ describe('the look-alike fold: the run', () => {
     expect(client.requests.map((r) => r.kind)).toEqual(['translate', 'review']);
     expect(lockOf(root).entries['os']?.['home.greeting']?.review).toEqual(expect.objectContaining({ result: 'pass' }));
     expect(lockOf(root).entries['os']?.['home.greeting']?.review).not.toHaveProperty('reason');
-    expect(result.languages['os']).toMatchObject({ disputed: [], folded: 2 });
+    // The count is of the letters written: the translator's one, not the discarded correction's.
+    expect(result.languages['os']).toMatchObject({ disputed: [], folded: 1 });
     expect(os(root)['home.greeting']).toBe('Ӕгас цу, {name}!');
+  });
+
+  it('counts no letter of a translation that is not written, and none of a correction a later one replaces', async () => {
+    const root = osProduct();
+    const { result } = await run(root, {
+      // home.greeting: folded, but it drops the placeholder, and the reviewer passes it: never written.
+      translate: (item, request) => (item.key === 'home.greeting' ? { message: 'Æгас цу, дæ бон!' } : others(item, request)),
+      // home.title: round 1 corrects with three letters, round 2 with one; the second is written.
+      review: (item) => {
+        if (item.key !== 'home.title') return { key: item.key, result: 'pass' };
+        return { key: item.key, result: 'corrected', message: item.translation === 'Nightale: ӕ ӕ ӕ' ? 'Nightale: æ' : 'Nightale: æ æ æ', reason: 'shorter' };
+      },
+    });
+    expect(os(root)['home.greeting']).toBeUndefined();
+    expect(os(root)['home.title']).toBe('Nightale: ӕ');
+    expect(result.languages['os']?.failed.map((f) => f.key)).toEqual(['home.greeting']);
+    expect(result.languages['os']?.folded).toBe(1);
+  });
+
+  it('a look-alike-only correction of a text the validators refuse is no pass: both rounds run and nothing is written', async () => {
+    const root = osProduct();
+    const latin = 'Æгас цу!';
+    const { result, client } = await run(root, {
+      translate: (item, request) => (item.key === 'home.greeting' ? { message: latin } : others(item, request)),
+      review: (item) => (item.key === 'home.greeting' ? { key: item.key, result: 'corrected', message: latin, reason: 'the Latin letter' } : { key: item.key, result: 'pass' }),
+    });
+    // Both rounds are spent on it, and nothing is written: it never held the placeholder.
+    expect(client.requests.map((r) => r.kind)).toEqual(['translate', 'review', 'review']);
+    expect(os(root)['home.greeting']).toBeUndefined();
+    expect(result.languages['os']?.failed).toHaveLength(1);
+    expect(result.languages['os']?.failed[0]?.key).toBe('home.greeting');
+    expect(result.languages['os']).not.toHaveProperty('folded');
   });
 
   it('still refuses the same letter in a Cyrillic language whose alphabet has none', async () => {
