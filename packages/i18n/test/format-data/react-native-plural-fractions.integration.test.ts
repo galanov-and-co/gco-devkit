@@ -4,11 +4,12 @@
  * with plural rules, each selects, cardinal and ordinal, what Node's ICU selects for every sample under each option
  * cell, but where FormatJS's range defect holds.
  */
-import { execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it } from 'vitest';
 
 import { hasOtherOnlyPlurals, LANGUAGES } from '../../src/registry/index.ts';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
@@ -90,67 +91,100 @@ const exempt = new Set(
 type Selections = Record<string, Record<Intl.PluralRuleType, string[]>>;
 const TAGS = LANGUAGES.map((language) => language.code).filter((tag) => !hasOtherOnlyPlurals(tag));
 
-/** Each cell's selections on the entry and by FormatJS's own class, in a fresh realm. */
-function realm(
-  cells: Intl.PluralRulesOptions[],
-  numberData?: string[],
-): { entry: Selections; plain: Selections }[] {
-  const input = JSON.stringify({ tags: TAGS, samples: SAMPLES, cells, numberData });
-  return JSON.parse(
-    execFileSync(TSX, [path.join(here, 'react-native-plural-realm.ts'), input], {
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-    }),
-  ) as { entry: Selections; plain: Selections }[];
+interface Printed {
+  entry: Selections;
+  plain?: Selections;
+}
+
+/**
+ * A fresh realm (`react-native-plural-realm.ts`) that imports its files once, then selects each cell asked of it in
+ * turn. A realm that exits fails every cell still waiting.
+ */
+async function openRealm(numberData?: string[]): Promise<{
+  select: (cell: Intl.PluralRulesOptions, plain?: boolean) => Promise<Printed>;
+  close: () => void;
+}> {
+  const input = JSON.stringify({ tags: TAGS, samples: SAMPLES, numberData });
+  const child = spawn(TSX, [path.join(here, 'react-native-plural-realm.ts'), input], {
+    stdio: ['pipe', 'pipe', 'inherit'],
+  });
+  const waiting: { resolve: (line: string) => void; reject: (error: Error) => void }[] = [];
+  createInterface({ input: child.stdout }).on('line', (line) => waiting.shift()?.resolve(line));
+  child.on('exit', (code) => {
+    for (const { reject } of waiting.splice(0))
+      reject(new Error(`the realm exited with ${String(code)}`));
+  });
+  const next = (): Promise<string> =>
+    new Promise((resolve, reject) => {
+      waiting.push({ resolve, reject });
+    });
+  expect(await next()).toBe('ready');
+  return {
+    select: async (cell, plain = false) => {
+      const line = next();
+      child.stdin.write(`${JSON.stringify({ cell, plain })}\n`);
+      return JSON.parse(await line) as Printed;
+    },
+    close: () => child.stdin.end(),
+  };
 }
 
 /** Every `[cell name, tag type sample, entry, plain, ICU]` where the entry differs from Node's ICU. */
-function differences(
-  names: string[],
-  cells: Intl.PluralRulesOptions[],
-  printed: ReturnType<typeof realm>,
-): string[][] {
-  return names.flatMap((name, cell) =>
-    TAGS.flatMap((tag) =>
-      (['cardinal', 'ordinal'] as const).flatMap((type) => {
-        const icu = new Intl.PluralRules(tag, { ...cells[cell], type });
-        return SAMPLES.flatMap((n, index) => {
-          const [entry, plain] = [
-            printed[cell]?.entry[tag]?.[type]?.[index],
-            printed[cell]?.plain[tag]?.[type]?.[index],
-          ];
-          const rule = icu.select(n);
-          return entry === rule
-            ? []
-            : [[name, `${tag} ${type[0]} ${n}`, String(entry), String(plain), rule]];
-        });
-      }),
-    ),
+function differences(name: string, cell: Intl.PluralRulesOptions, printed: Printed): string[][] {
+  return TAGS.flatMap((tag) =>
+    (['cardinal', 'ordinal'] as const).flatMap((type) => {
+      const icu = new Intl.PluralRules(tag, { ...cell, type });
+      return SAMPLES.flatMap((n, index) => {
+        const [entry, plain] = [
+          printed.entry[tag]?.[type]?.[index],
+          printed.plain?.[tag]?.[type]?.[index],
+        ];
+        const rule = icu.select(n);
+        return entry === rule
+          ? []
+          : [[name, `${tag} ${type[0]} ${n}`, String(entry), String(plain), rule]];
+      });
+    }),
   );
 }
 
-it(
-  'selects on the ./react-native entry what Node’s ICU does, in every cell, but where the range defect holds',
-  () => {
-    // ICU must hold each language's own rules, or agreeing with it proves nothing.
+it('compares against an ICU that holds each registry language’s own rules', () => {
+  // ICU must hold each language's own rules, or agreeing with it proves nothing.
+  expect(
+    TAGS.filter(
+      (tag) =>
+        new Intl.Locale(new Intl.PluralRules(tag).resolvedOptions().locale).language !==
+        new Intl.Locale(tag).language,
+    ),
+  ).toEqual([]);
+  expect(TAGS.length).toBe(151);
+});
+
+/** The realm holding every language's number data, shared by the sweep's cells, and each swept cell's differing keys. */
+let everyLanguage: Awaited<ReturnType<typeof openRealm>>;
+const swept = new Map<string, Set<string>>();
+beforeAll(async () => {
+  everyLanguage = await openRealm();
+}, WALK_TIMEOUT_MS);
+afterAll(() => everyLanguage.close());
+
+it.each(Object.keys(CELLS))(
+  'selects on the ./react-native entry what Node’s ICU does in the %s cell, but where the range defect holds',
+  async (name) => {
+    const differing = differences(name, CELLS[name]!, await everyLanguage.select(CELLS[name]!));
+    swept.set(name, new Set(differing.map(([, key]) => key!)));
     expect(
-      TAGS.filter(
-        (tag) =>
-          new Intl.Locale(new Intl.PluralRules(tag).resolvedOptions().locale).language !==
-          new Intl.Locale(tag).language,
-      ),
+      differing.filter(([, key]) => !exempt.has(key!)).map(([, key]) => `${name}: ${key}`),
     ).toEqual([]);
-    expect(TAGS.length).toBe(151);
-    const cells = Object.values(CELLS);
-    const differing = differences(Object.keys(CELLS), cells, realm(cells));
-    expect(
-      differing.filter(([, key]) => !exempt.has(key!)).map(([name, key]) => `${name}: ${key}`),
-    ).toEqual([]);
-    const keys = new Set(differing.map(([, key]) => key));
-    expect([...exempt].filter((key) => !keys.has(key))).toEqual([]);
   },
   WALK_TIMEOUT_MS,
 );
+
+it('lists in the range defect only samples that still differ from ICU in some cell', () => {
+  expect([...swept.keys()]).toEqual(Object.keys(CELLS));
+  const keys = new Set([...swept.values()].flatMap((set) => [...set]));
+  expect([...exempt].filter((key) => !keys.has(key))).toEqual([]);
+});
 
 /**
  * An app loads only its own languages' number data, and FormatJS formats any other locale in the first one loaded: a
@@ -160,18 +194,23 @@ it(
  */
 it.each(['bn', 'hi', 'ja', 'de', 'fr', 'uz-Cyrl'])(
   'selects no worse than FormatJS alone with %s’s number data only',
-  (only) => {
-    const names = ['default', 'compact', 'scientific'];
-    const cells = names.map((name) => CELLS[name]!);
-    const differing = differences(names, cells, realm(cells, [only]));
-    expect(
-      differing.filter(([, , , plain, rule]) => plain === rule).map((row) => row.join(' ')),
-    ).toEqual([]);
-    expect(
-      differing
-        .filter(([, key]) => key!.split(' ')[0] === only && !exempt.has(key!))
-        .map((row) => row.join(' ')),
-    ).toEqual([]);
+  async (only) => {
+    const realm = await openRealm([only]);
+    try {
+      for (const name of ['default', 'compact', 'scientific']) {
+        const differing = differences(name, CELLS[name]!, await realm.select(CELLS[name]!, true));
+        expect(
+          differing.filter(([, , , plain, rule]) => plain === rule).map((row) => row.join(' ')),
+        ).toEqual([]);
+        expect(
+          differing
+            .filter(([, key]) => key!.split(' ')[0] === only && !exempt.has(key!))
+            .map((row) => row.join(' ')),
+        ).toEqual([]);
+      }
+    } finally {
+      realm.close();
+    }
   },
   WALK_TIMEOUT_MS,
 );
@@ -179,17 +218,22 @@ it.each(['bn', 'hi', 'ja', 'de', 'fr', 'uz-Cyrl'])(
 /** With bn's number data loaded first, an fr count still takes fr's compact digits, not bn's lakh and crore. */
 it(
   'selects fr’s compact counts as ICU does with bn’s number data loaded before fr’s',
-  () => {
-    const differing = differences(
-      ['compact'],
-      [CELLS['compact']!],
-      realm([CELLS['compact']!], ['bn', 'fr']),
-    );
-    expect(
-      differing
-        .filter(([, key]) => key!.split(' ')[0] === 'fr' && !exempt.has(key!))
-        .map((row) => row.join(' ')),
-    ).toEqual([]);
+  async () => {
+    const realm = await openRealm(['bn', 'fr']);
+    try {
+      const differing = differences(
+        'compact',
+        CELLS['compact']!,
+        await realm.select(CELLS['compact']!),
+      );
+      expect(
+        differing
+          .filter(([, key]) => key!.split(' ')[0] === 'fr' && !exempt.has(key!))
+          .map((row) => row.join(' ')),
+      ).toEqual([]);
+    } finally {
+      realm.close();
+    }
   },
   WALK_TIMEOUT_MS,
 );
