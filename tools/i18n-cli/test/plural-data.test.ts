@@ -52,7 +52,9 @@ describe('the mobile plural locale-data file', () => {
       }
     };
     const wrong = tags.filter((tag) => pluralData(tag) !== file(pluralLookupPath(tag).find(exists) ?? 'none'));
-    expect(tags.length).toBeGreaterThan(140);
+    // A floor, so a filter that empties the walk fails: 147 of the registry's 191 languages and 2 pseudo-locales have
+    // plural rules, and the floor keeps the slack of 3 it had at 153 of 216.
+    expect(tags.length).toBeGreaterThan(144);
     expect(wrong).toEqual([]);
   });
 
