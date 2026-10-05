@@ -13,7 +13,7 @@ import { FIXTURE, PER_FLAG, PER_STEP, SEED, createOracle, draw } from '../../scr
 import type { Fixture, Step } from '../../scripts/match-oracle.ts';
 import { PARENT_LOCALES } from '../../src/registry/data.generated.js';
 import { match } from '../../src/registry/match.js';
-import { WALK_TIMEOUT_MS } from '../timeouts.ts';
+import { REDRAW_TIMEOUT_MS } from '../timeouts.ts';
 
 const fixture = JSON.parse(readFileSync(FIXTURE, 'utf8')) as Fixture;
 /** Built once: it reads CLDR's JSON and the registry, which each test would otherwise repeat. */
@@ -33,7 +33,7 @@ describe('the matcher on the differential sample', () => {
     const { rows: recorded, ...recordedHead } = fixture;
     expect(recordedHead).toEqual(head);
     expect(recorded).toEqual(rows);
-  }, WALK_TIMEOUT_MS);
+  }, REDRAW_TIMEOUT_MS);
 
   it('covers every step of the algorithm, and step 0 by the rows its registry script decides', () => {
     for (const step of STEPS) expect(fixture.rows.filter((row) => row.step === step).length).toBeGreaterThanOrEqual(PER_STEP);
