@@ -13,7 +13,7 @@
  * - Quartiles interpolate linearly between closest ranks (Hyndman and Fan's type 7, numpy's default).
  * - McNemar's exact test is two-sided: twice the binomial(b + c, 1/2) tail at min(b, c), capped at 1.
  * - Arm 3's binomial test is one-sided: P(X ≥ catches) for X ~ binomial(|M|, decoy rate).
- * - A plant is judged when its first review answered for it: `drill/evidence.ts` `plantsOf` decides it.
+ * - A plant is judged when its first-pass batch was reviewed and was not `cannot`: `drill/evidence.ts` `plantsOf`.
  */
 
 /** One sample unit's first review, as the quality report records it. */

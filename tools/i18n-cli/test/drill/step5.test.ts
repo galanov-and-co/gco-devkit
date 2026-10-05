@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 
 import { emptyLock, writeLock } from '../../src/lock/format.js';
 import { loadPool } from '../../drill/plant-pool.js';
-import { barInput, readProduct } from '../../drill/evidence.js';
+import { barInput, plantsOf, readProduct } from '../../drill/evidence.js';
 import { PLANTS } from '../../drill/sizes.js';
 import { barRun, effectAfterBars, mSteps } from '../../drill/step5.js';
 import type { BarRun } from '../../drill/step5.js';
@@ -83,8 +83,10 @@ describe('M at each size of the arms\' sample', () => {
 
 describe('the evidence builder', () => {
   /**
-   * One product holding gn (Tier 3): two units, read twice; two judged plants; one dropped by the translator; and one
-   * translated in a batch whose review answered none of its items (a `cannot` batch), so not judged either.
+   * One product holding gn (Tier 3): two units, read twice; two judged plants, in a batch one of whose keys was
+   * retried; one dropped by the translator; and one in a batch whose every key the lock shows retried onto the retry
+   * row (a `cannot` batch), not judged although its review answered with span lists. Another language's call record
+   * between gn's records ends nothing of gn's.
    */
   function product(): string {
     const root = scratch();
@@ -93,12 +95,15 @@ describe('the evidence builder', () => {
     writeFileSync(path.join(root, 'i18n/en.json'), JSON.stringify(en));
     const lock = emptyLock();
     lock.languages['gn'] = { keys: 2, failing: 1, disputed: { row: 'r', provider: 'p', model: 'm', count: 1 } };
+    const entry = (row: string) => ({ source: 's', value: 'v', kind: 'model' as const, translator: { row, provider: 'claude', model: 'm' } });
+    lock.entries['gn'] = { 'a.one': entry('high-intelligence'), 'a.two': entry('max-intelligence'), 'b.three': entry('max-intelligence') };
     writeLock(path.join(root, 'i18n/translate.lock'), lock);
     const [p1, p2, p3, p4] = pool as [(typeof pool)[number], (typeof pool)[number], (typeof pool)[number], (typeof pool)[number]];
     const rows = [
       { type: 'go-ahead', id: 'g' },
       { type: 'call', kind: 'translate', language: 'gn', outputTokens: 100, englishBytes: 50, responseCharacters: 200, plants: 2 },
       { type: 'call', kind: 'review', language: 'gn', outputTokens: 80, englishBytes: 50, responseCharacters: 400, spanCharacters: 100 },
+      { type: 'call', kind: 'translate', language: 'yy', outputTokens: 0, englishBytes: 0, responseCharacters: 0, plants: 0 },
       { type: 'item', language: 'gn', key: 'a.two', words: 2, spans: [{ severity: 'major', category: 'accuracy', span: 'x' }] },
       { type: 'item', language: 'gn', key: 'a.one', words: 3, spans: [] },
       { type: 'item', language: 'gn', key: 'a.one', words: 3, spans: [{ severity: 'minor', category: 'style', span: 'y' }] },
@@ -108,7 +113,7 @@ describe('the evidence builder', () => {
       { type: 'call', kind: 'translate', language: 'gn', outputTokens: 0, englishBytes: 0, responseCharacters: 0, plants: 1 },
       { type: 'call', kind: 'review', language: 'gn', outputTokens: 0, englishBytes: 0, responseCharacters: 0, spanCharacters: 0 },
       { type: 'plant', language: 'gn', key: 'p.4', id: p4.id, translation: 'zzz', characters: 3, caught: false, caughtByCorrection: false },
-      { type: 'item', language: 'gn', key: 'b.three', words: 1, spans: null },
+      { type: 'item', language: 'gn', key: 'b.three', words: 1, spans: [] },
     ];
     writeFileSync(path.join(root, 'quality-report.jsonl'), `${rows.map((r) => JSON.stringify(r)).join('\n')}\n`);
     return root;
@@ -133,6 +138,31 @@ describe('the evidence builder', () => {
     // Plants: (2 + 4 + 3) / 3 characters × 0.5 tokens per character × 3 plants, against 11 template bytes × 2 tokens per byte.
     expect(input.costs.plants).toEqual({ plantTokens: 4.5, translateTokens: 22 });
     expect(input.costs.arm2.translateReviewPerByte).toBeCloseTo(180 / 50);
+  });
+
+  it('judges a plant only in a reviewed batch that was not `cannot`, counting each pool id once', () => {
+    const [p1, p2, p3, p4] = pool as [(typeof pool)[number], (typeof pool)[number], (typeof pool)[number], (typeof pool)[number]];
+    const plant = (id: string, caught = false) => ({ type: 'plant', language: 'gn', key: `p.${id}`, id, translation: 't', characters: 1, caught, caughtByCorrection: caught });
+    const call = (kind: string) => ({ type: 'call', kind, language: 'gn' });
+    const item = (key: string) => ({ type: 'item', language: 'gn', key, words: 1, spans: [] });
+    const report = [
+      // A first run's batch: p1 missed; resumed, p1 is drawn again under a new synthetic key and caught.
+      call('translate'), call('review'), plant(p1.id), item('a.one'),
+      call('translate'), call('review'), { ...plant(p1.id, true), key: 'p.again' }, item('a.one'),
+      // A failed review: the plant follows no review call.
+      call('translate'), plant(p2.id),
+      // The last batch, whose verdict the lock records as `cannot`.
+      call('translate'), call('review'), plant(p3.id), plant(p4.id), item('a.two'),
+    ];
+    const lock = { entries: {}, languages: { gn: { keys: 2, failing: 0, verdict: { row: 'max-intelligence', provider: 'claude', model: 'fable', value: 'cannot' as const } } } };
+    expect(plantsOf(report, 'gn', pool, lock).map((p) => [p.position, p.judged, p.caught])).toEqual([
+      [1, true, true],
+      [2, false, false],
+      [3, false, false],
+      [4, false, false],
+    ]);
+    const usable = { ...lock, languages: { gn: { ...lock.languages.gn, verdict: { ...lock.languages.gn.verdict, value: 'usable' as const } } } };
+    expect(plantsOf(report, 'gn', pool, usable).map((p) => p.judged)).toEqual([true, false, true, true]);
   });
 
   it('prefers the passage-level language-ID rate', () => {

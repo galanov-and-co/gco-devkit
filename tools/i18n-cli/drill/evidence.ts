@@ -4,11 +4,15 @@
  * `bars.ts` judges. Nothing here calls a model.
  *
  * Choices the records leave open, fixed here:
- * - A resumed run appends to its quality report, so a language's item or plant record read twice keeps the last.
- * - A plant is judged when its first review answered for it (plants limb (a)): not when the translator dropped it (no
- *   translation), nor when that review answered none of its batch's real items with a span list, the test a unit's
- *   record passes or fails (a `cannot` batch or a failed reply). The report keeps no per-plant answer, so the review
- *   call the plant's record follows stands for it.
+ * - A resumed run appends to its quality report, so a language's item record read twice keeps the last, and a plant
+ *   record read twice (by pool id: a resumed batch draws new synthetic keys) keeps the last.
+ * - A plant is judged when its first-pass batch was reviewed and was not a `cannot` batch (Design "Quality checks",
+ *   plants limb (a); the orchestrator's ruling, PD-132): not when the translator dropped it (no translation), nor when
+ *   no review call record follows its batch's translate call (a failed call). The report records no batch's verdict,
+ *   so a batch counts as `cannot` when the lock shows every one of its real keys retried onto the retry row (the
+ *   `cannot` branch retries the whole batch), or when it is the language's last batch and the lock's verdict for it
+ *   is `cannot`. Where the lock cannot tell a `cannot` batch from one whose every key failed review, or a `cannot`
+ *   last batch from a usable one whose retry answered `cannot`, the batch counts unjudged.
  * - A unit's index is its position in the sample's catalog order (`en.json`), so odd and even halves are fixed by
  *   the sample, not by which units a language's review answered.
  * - The language-ID rate is the passage-level one (orchestrator ruling under PD-125 item 1) when `lidRates` gives it,
@@ -31,6 +35,7 @@ import { LANGUAGES } from '@galanov-and-co/i18n/registry';
 import { overThreshold } from '../src/check/qualify.js';
 import { readLock } from '../src/lock/format.js';
 import type { Lock } from '../src/lock/format.js';
+import { RETRY_ROW } from '../src/translate/route.js';
 import { WEIGHTS, wordsOf } from './spans.js';
 import type { ErrorSpan } from './spans.js';
 import type { PoolItem } from './plant-pool.js';
@@ -98,31 +103,47 @@ export interface EvidenceInput {
   readonly effect?: BarInput['effect'];
 }
 
+/** `tag`'s plant records, the last of each pool id. */
+function plantRecords(report: readonly Row[], tag: string): Row[] {
+  const out = new Map<string, Row>();
+  for (const r of report) if (r['type'] === 'plant' && r['language'] === tag) out.set(String(r['id']), r);
+  return [...out.values()];
+}
+
 /**
- * `tag`'s plants in pool order, the last record of each. A plant's record follows its first review's call record
- * (`run.ts` writes them after that call); a plant is judged when it has a translation and that review answered at
- * least one real item of its batch with a span list. A translate call ends the review before it, so a plant the
- * translator dropped, written before its batch's review, follows none.
+ * `tag`'s plants in pool order, the last record of each pool id. A plant's record follows its batch's first review
+ * call record (`run.ts` writes them after that call), and the item records after it name the batch's real keys; a
+ * translate call ends the batch before it, so a plant the translator dropped, written before its batch's review,
+ * follows none. A plant is judged when it has a translation, follows a review and its batch is not `cannot` by `lock`
+ * (the header's rule).
  */
-export function plantsOf(report: readonly Row[], tag: string, pool: readonly Pick<PoolItem, 'id'>[]): PlantResult[] {
+export function plantsOf(report: readonly Row[], tag: string, pool: readonly Pick<PoolItem, 'id'>[], lock: Pick<Lock, 'entries' | 'languages'>): PlantResult[] {
   const position = new Map(pool.map((p, i) => [p.id, i + 1]));
-  const reviewOf = new Map<Row, { answered: boolean }>();
-  let review: { answered: boolean } | undefined;
+  const entries = lock.entries[tag] ?? {};
+  const batchOf = new Map<Row, string[]>();
+  let batch: string[] | undefined;
+  let last: string[] | undefined;
   for (const r of report) {
     if (r['language'] !== tag) continue;
-    if (r['type'] === 'call') review = r['kind'] === 'review' ? { answered: false } : undefined;
-    else if (r['type'] === 'item' && review !== undefined && Array.isArray(r['spans'])) review.answered = true;
-    else if (r['type'] === 'plant' && review !== undefined) reviewOf.set(r, review);
+    if (r['type'] === 'call') {
+      batch = r['kind'] === 'review' ? [] : undefined;
+      if (batch !== undefined) last = batch;
+    } else if (r['type'] === 'item' && batch !== undefined) batch.push(String(r['key']));
+    else if (r['type'] === 'plant' && batch !== undefined) batchOf.set(r, batch);
   }
-  return [...lastBy(report, 'plant').values()]
-    .filter((r) => r['language'] === tag)
-    .map((r) => ({
-      position: position.get(String(r['id'])) ?? 0,
-      id: String(r['id']),
-      judged: typeof r['translation'] === 'string' && reviewOf.get(r)?.answered === true,
-      caught: r['caught'] === true,
-      caughtByCorrection: r['caughtByCorrection'] === true,
-    }))
+  const cannot = (keys: readonly string[]): boolean =>
+    (keys.length > 0 && keys.every((k) => entries[k]?.translator?.row === RETRY_ROW)) || (keys === last && lock.languages[tag]?.verdict?.value === 'cannot');
+  return plantRecords(report, tag)
+    .map((r) => {
+      const keys = batchOf.get(r);
+      return {
+        position: position.get(String(r['id'])) ?? 0,
+        id: String(r['id']),
+        judged: typeof r['translation'] === 'string' && keys !== undefined && !cannot(keys),
+        caught: r['caught'] === true,
+        caughtByCorrection: r['caughtByCorrection'] === true,
+      };
+    })
     .sort((a, b) => a.position - b.position);
 }
 
@@ -134,7 +155,7 @@ function languageData(tag: string, tier: number, product: Product, input: Eviden
     .filter((r) => r['language'] === tag && order.has(String(r['key'])) && Array.isArray(r['spans']))
     .map((r) => ({ index: order.get(String(r['key'])) as number, words: num(r['words']), points: points(r['spans'] as ErrorSpan[]) }))
     .sort((a, b) => a.index - b.index);
-  const plants = plantsOf(product.report, tag, pool);
+  const plants = plantsOf(product.report, tag, pool, product.lock);
   const record = product.lock.languages[tag] ?? { keys: 0, failing: 0 };
   const keys = record.keys;
   const lid = lidRates?.[tag] ?? (record.lid === undefined || keys === 0 ? null : record.lid.failed / keys);
@@ -172,7 +193,7 @@ export function costs(input: EvidenceInput): Costs {
     const translate = calls(l.product, l.tag, 'translate');
     const withPlants = translate.filter((r) => num(r['plants']) > 0);
     const perChar = sum(withPlants, 'responseCharacters') === 0 ? 0 : sum(withPlants, 'outputTokens') / sum(withPlants, 'responseCharacters');
-    const plants = [...lastBy(l.product.report, 'plant').values()].filter((r) => r['language'] === l.tag && typeof r['translation'] === 'string');
+    const plants = plantRecords(l.product.report, l.tag).filter((r) => typeof r['translation'] === 'string');
     const mean = plants.length === 0 ? 0 : plants.reduce((n, r) => n + num(r['characters']) * perChar, 0) / plants.length;
     const ratio = sum(translate, 'englishBytes') === 0 ? 0 : sum(translate, 'outputTokens') / sum(translate, 'englishBytes');
     plantTokens += 3 * mean;
