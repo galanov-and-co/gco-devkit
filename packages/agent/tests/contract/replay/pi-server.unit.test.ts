@@ -1,6 +1,6 @@
 // The Pi replay server's own guarantees (step 11, D29 S5): a throw frame is a real refused connection, a response
 // frame is played to the next request of its conversation, and a spent recording fails the request by name.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { closedPort, conversationOf, piServer, type PiFrame, type PiReplay } from './pi-server.js';
 
@@ -55,6 +55,7 @@ const serve = (frames: PiFrame[], name = 'a-case'): PiReplay =>
   (replay = piServer({ name, frames }));
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await replay?.close();
   replay = undefined;
 });
@@ -176,6 +177,26 @@ describe('the Pi replay server', () => {
     };
     const server = serve([only]);
     expect(await (await post(server, 'a')).text()).toBe('data: {"finish_reason":"stop"}\n\n');
+  });
+
+  it('hands the platform’s fetch the caller’s own signal, from the init or from a Request, and none when none was passed', async () => {
+    const server = serve([answered('one'), answered('two'), answered('three')]);
+    const platform = vi.spyOn(globalThis, 'fetch');
+    const handed = () => platform.mock.calls.at(-1)![1];
+    const fromInit = new AbortController();
+    await (await post(server, 'hi', { signal: fromInit.signal })).text();
+    // The same object: a signal of a Request the double built stops following the caller's once that Request is
+    // collected.
+    expect(handed()?.signal).toBe(fromInit.signal);
+    const fromRequest = new Request(`${BASE}/chat/completions`, {
+      method: 'POST',
+      body: JSON.stringify(body('hi')),
+      signal: new AbortController().signal,
+    });
+    await (await server.fetch(fromRequest)).text();
+    expect(handed()?.signal).toBe(fromRequest.signal);
+    await (await post(server)).text();
+    expect(handed()).not.toHaveProperty('signal');
   });
 
   it('names a conversation by its first user message', () => {
