@@ -170,14 +170,15 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
   what continuing the run reads; they stay with the run's log. Without it they live in memory and go with the run.
   A continued run first aborts whatever each stored conversation still had in flight, so a request placed before
   the process died is not sent a second time.
-- **What fal receives.** The request's URL and JSON body, and five headers, whatever the caller's `fetch`:
-  `authorization` (the key), `content-type`, `accept`, `user-agent` and `x-session-id`. Pi sets
-  `user-agent` to `pi (<platform> <OS release>; <architecture>)`, so fal learns the host's operating system,
-  its release and its CPU architecture. `x-session-id` is a random id (UUIDv7) Pi makes once per conversation so
-  the endpoint can keep a conversation on one cache; it holds nothing of the key, the host or the caller. Every
-  other header the client library would add is dropped before the request leaves the package, so no variable of
-  the host's environment reaches fal: not `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID` or `OPENAI_CUSTOM_HEADERS`, and
-  not the library's runtime and package-version headers.
+- **What fal receives.** The request's URL and JSON body, and the headers below, whatever the caller's `fetch`.
+  The package forwards four: `authorization` (the key), `content-type`, `accept` and `x-session-id`, a random id
+  (UUIDv7) Pi makes once per conversation so the endpoint can keep a conversation on one cache; it holds nothing of
+  the key, the host or the caller. Every other header Pi and its client library would add is dropped before the
+  request leaves the package: `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID` and `OPENAI_CUSTOM_HEADERS` reach no request,
+  nor do the library's runtime and package-version headers, nor Pi's `user-agent`, which names the host's
+  operating system, its release and its CPU architecture. The platform's `fetch` then adds its own, which name the
+  runtime and nothing of the host: on Node, `user-agent: node`, `accept-language`, `accept-encoding`,
+  `sec-fetch-mode`, `connection`, `content-length` and `host`.
 
 ## Sessions and tasks
 

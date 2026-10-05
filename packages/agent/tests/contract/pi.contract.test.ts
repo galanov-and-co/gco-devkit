@@ -46,6 +46,21 @@ const listeners = (): number =>
   process.getActiveResourcesInfo().filter((resource) => resource === 'TCPServerWrap').length;
 const LISTENING_BEFORE = listeners();
 
+/** Every header name a replayed request arrived with: the four the adapter forwards, and what Node's `fetch` adds. */
+const WIRE_HEADERS = [
+  'accept',
+  'accept-encoding',
+  'accept-language',
+  'authorization',
+  'connection',
+  'content-length',
+  'content-type',
+  'host',
+  'sec-fetch-mode',
+  'user-agent',
+  'x-session-id',
+];
+
 let current: PiReplay | undefined;
 /** Every case's replay, so the request log check reads them all. */
 const replays: { name: string; replay: PiReplay }[] = [];
@@ -116,6 +131,11 @@ describe('the Pi replay’s request log (D15)', () => {
     expect([...schemes]).toEqual([`Key ${RECORDED_KEY}`]);
     const sent = JSON.stringify(requests);
     for (const name of DECOYS) expect(sent).not.toContain(`decoy-${name}`);
+    // What reached the server, the platform's `fetch` included: its own headers name the runtime (`node`) and
+    // nothing of the host.
+    const names = new Set(requests.flatMap((request) => Object.keys(request.headers)));
+    expect([...names].sort()).toEqual(WIRE_HEADERS);
+    for (const request of requests) expect(request.headers['user-agent']).toBe('node');
     // Pi's affinity header is there too: a conversation's own id.
     for (const request of requests)
       expect(request.headers['x-session-id']).toMatch(/^[0-9a-f-]{36}$/);

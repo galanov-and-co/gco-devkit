@@ -159,7 +159,7 @@ describe('the model a session is registered with (D12, D17, D22)', () => {
     OPENAI_PROJECT_ID: 'decoy-OPENAI_PROJECT_ID',
     OPENAI_CUSTOM_HEADERS: 'x-host-custom: decoy-OPENAI_CUSTOM_HEADERS',
   };
-  const ALLOWED = ['accept', 'authorization', 'content-type', 'user-agent', 'x-session-id'];
+  const ALLOWED = ['accept', 'authorization', 'content-type', 'x-session-id'];
 
   /** A `fetch` that keeps each request's headers as the package handed them over, and refuses the request. */
   function headersSeen(): { fetch: typeof fetch; seen: Record<string, string>[] } {
@@ -196,7 +196,8 @@ describe('the model a session is registered with (D12, D17, D22)', () => {
       expect(headers['authorization']).toBe(`Key ${KEY}`);
       expect(headers['x-session-id']).toBe('session-1');
       expect(headers['content-type']).toBe('application/json');
-      expect(headers['user-agent']).toMatch(/^pi \(\S+ \S+; \S+\)$/);
+      // Pi's own user agent names the host's OS, its release and its architecture: it is not sent on.
+      expect(headers['user-agent']).toBeUndefined();
       for (const value of Object.values(HOST))
         expect(JSON.stringify(headers)).not.toContain(value.split(': ').at(-1));
     }

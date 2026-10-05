@@ -56,19 +56,15 @@ export const outputModelId = (model: string, output: JsonSchema): string =>
   `${model}#output-${createHash('sha256').update(JSON.stringify(output)).digest('hex').slice(0, 12)}`;
 
 /**
- * Every header a request to the endpoint carries. The OpenAI SDK under `pi-ai` adds more from the host: the
- * organization, the project and any custom header its environment names, and the OS, architecture and runtime
- * (`x-stainless-*`). None is the caller's to send: the key and the endpoint come in code (D15).
- * `x-session-id` is Pi's own conversation id, its prompt-cache affinity on an OpenRouter endpoint, and `user-agent`
- * is Pi's too: `pi (<platform> <OS release>; <architecture>)`.
+ * The headers the package forwards on a request to the endpoint, and no other. The OpenAI SDK under `pi-ai` adds
+ * more from the host: the organization, the project and any custom header its environment names, and the OS,
+ * architecture and runtime (`x-stainless-*`); Pi's own `user-agent` names the OS, its release and the architecture.
+ * None is the caller's to send: the key and the endpoint come in code (D15). `x-session-id` is Pi's own conversation
+ * id, its prompt-cache affinity on an OpenRouter endpoint. The platform's `fetch` then adds its own, which name the
+ * runtime and nothing of the host: on Node, `user-agent: node`, `accept-language`, `accept-encoding`,
+ * `sec-fetch-mode`, `connection`, `content-length` and `host`.
  */
-export const SENT_HEADERS = [
-  'accept',
-  'authorization',
-  'content-type',
-  'user-agent',
-  'x-session-id',
-];
+export const SENT_HEADERS = ['accept', 'authorization', 'content-type', 'x-session-id'];
 
 /** `inner`, handed each request with the `SENT_HEADERS` it carried and no other. */
 export function allowlisted(inner: typeof fetch): typeof fetch {
