@@ -33,7 +33,7 @@ import { resolveFormatLocale } from '../../src/registry/format-locale.js';
 import { BROWSER_ALLOWLIST, LANGUAGES, PROBED, PSEUDO_LOCALES, getLanguage } from '../../src/registry/languages.js';
 import { CAPABILITY_SETS, DATA_SETS, ENGINES } from '../../src/registry/sets.js';
 import type { DataSet, Engine } from '../../src/registry/sets.js';
-import { TIER1_GAPS, TIER1_NUMBER_GAPS } from '../format-data/cases.ts';
+import { TIER1_GAPS } from '../format-data/cases.ts';
 import { PLURAL_EXCEPTION_REFUSALS } from './plural-exceptions.ts';
 import { CI_ENGINES, appLoads, resolve, resolveIn } from './resolve.ts';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
@@ -290,12 +290,12 @@ describe('format resolution in every engine', () => {
   }, WALK_TIMEOUT_MS);
 
   it.each(['workerd', 'chromium'] as const)(
-    "loads S4's Tier 1 gaps in %s by name: the 22's date, relative time and list, the 15's number",
+    "loads S4's Tier 1 gaps in %s by name: the 22's number, date, relative time and list",
     (engine) => {
-      for (const set of ['date', 'relativeTime', 'list'] as const) {
+      expect(TIER1_GAPS).toHaveLength(22);
+      for (const set of ['number', 'date', 'relativeTime', 'list'] as const) {
         expect(TIER1_GAPS.map((code) => `${code}.${set}: ${resolveIn(code, set, engine)}`)).toEqual(TIER1_GAPS.map((code) => `${code}.${set}: loads`));
       }
-      expect(TIER1_NUMBER_GAPS.map((code) => resolveIn(code, 'number', engine))).toEqual(TIER1_NUMBER_GAPS.map(() => 'loads'));
     },
   );
 
