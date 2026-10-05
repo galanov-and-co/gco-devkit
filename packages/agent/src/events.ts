@@ -160,7 +160,7 @@ export interface ErrorEvent {
   kind: ErrorKind;
   message: string;
   attempts: readonly AttemptError[];
-  /** When the breaker skipped any cell: each skipped harness's reset time (D19). */
+  /** When the breaker skipped any cell: each skipped harness once, with its latest reset time (D19). */
   resets?: readonly SkippedHarness[];
 }
 

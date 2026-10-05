@@ -4,6 +4,7 @@ import { resetBreaker, skippedUntil, trip } from '../../src/breaker.js';
 import type { RoutingTable } from '../../src/contracts.js';
 import { LIMIT_COOLDOWN_MS } from '../../src/declarations/defaults.js';
 import type { RunStreamEvent } from '../../src/events.js';
+import { onEvent } from '../../src/log.js';
 import { collect, fakeSetup, final } from '../fake/agent.js';
 import { fakeDeclaration } from '../fake/harness.js';
 import { failsBeforeAck, oneShot, type FakeAttempt } from '../fake/script.js';
@@ -22,7 +23,10 @@ afterEach(() => {
 
 const attempted = (events: RunStreamEvent[]) =>
   events.flatMap((e) => (e.type === 'model.attempted' ? [`${e.harness}:${e.outcome}`] : []));
-const skipped = (events: RunStreamEvent[]) => events.filter((e) => e.type === 'harness.skipped');
+const skipped = (events: RunStreamEvent[]) =>
+  events.filter(
+    (e): e is Extract<RunStreamEvent, { type: 'harness.skipped' }> => e.type === 'harness.skipped',
+  );
 
 /** A fresh agent with fake-a then fake-b on `review`: the breaker is process-wide, so each is a new agent. */
 const twoCells = (a: FakeAttempt[], b: FakeAttempt[] = [oneShot('b')]) =>
@@ -161,6 +165,64 @@ describe('the breaker (RFC §10, D19)', () => {
         { harness: 'fake-a', until: RESET },
         { harness: 'fake-b', until: resetB },
       ],
+    });
+  });
+
+  it('two skipped cells on one harness give that harness one reset entry, though each skip is logged', async () => {
+    trip('fake-a', 'subscription', RESET);
+    const { agent } = fakeSetup({
+      harnesses: [{ declaration: fakeDeclaration({ id: 'fake-a' }), attempts: [oneShot('a')] }],
+      table: {
+        twice: {
+          kind: 'text',
+          cells: [
+            { harness: 'fake-a', model: 'model-1', effort: 'low', priority: 0 },
+            { harness: 'fake-a', model: 'model-2', effort: 'low', priority: 1 },
+          ],
+        },
+      },
+    });
+    const events = await collect(agent.run({ input: 'x', model: 'twice' }));
+    expect(skipped(events)).toHaveLength(2);
+    expect(final(events)).toMatchObject({
+      type: 'error',
+      kind: 'limit',
+      message: `every harness for this call is skipped until its limit resets: fake-a until ${RESET}`,
+      resets: [{ harness: 'fake-a', until: RESET }],
+    });
+  });
+
+  it('a harness skipped twice, its limit moved later between the two, is named once with the later reset time', async () => {
+    const LATER = '2026-10-03T15:00:00.000Z';
+    trip('fake-a', 'subscription', RESET);
+    let seen = 0;
+    const { agent } = fakeSetup({
+      harnesses: [{ declaration: fakeDeclaration({ id: 'fake-a' }), attempts: [oneShot('a')] }],
+      table: {
+        twice: {
+          kind: 'text',
+          cells: [
+            { harness: 'fake-a', model: 'model-1', effort: 'low', priority: 0 },
+            { harness: 'fake-a', model: 'model-2', effort: 'low', priority: 1 },
+          ],
+        },
+      },
+      config: {
+        eventLog: [
+          onEvent((event) => {
+            if (event.type === 'harness.skipped' && (seen += 1) === 1)
+              trip('fake-a', 'subscription', LATER);
+          }),
+        ],
+      },
+    });
+    const events = await collect(agent.run({ input: 'x', model: 'twice' }));
+    expect(skipped(events).map((event) => event.until)).toEqual([RESET, LATER]);
+    expect(final(events)).toMatchObject({
+      type: 'error',
+      kind: 'limit',
+      message: `every harness for this call is skipped until its limit resets: fake-a until ${LATER}`,
+      resets: [{ harness: 'fake-a', until: LATER }],
     });
   });
 });

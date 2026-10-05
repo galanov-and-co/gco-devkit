@@ -176,6 +176,17 @@ interface StartInput {
 /** A promise that never settles: a `session_create` pending when the run stopped never returns (D29 S12). */
 const never = <T>(): Promise<T> => new Promise<T>(() => undefined);
 
+/**
+ * One entry per skipped harness, in the order first skipped, each with its latest reset time: a harness is skipped
+ * once per cell and per start (D19).
+ */
+function perHarness(skips: readonly SkippedHarness[]): SkippedHarness[] {
+  // A harness's reset time only moves later (`trip`), so its last skip holds the latest.
+  const latest = new Map<string, string>();
+  for (const { harness, until } of skips) latest.set(harness, until);
+  return [...latest].map(([harness, until]) => ({ harness, until }));
+}
+
 class RunEngine implements Stoppable, Orchestration {
   readonly stream = new EventQueue<RunStreamEvent>();
   readonly log: RunLog;
@@ -590,7 +601,11 @@ class RunEngine implements Stoppable, Orchestration {
         lastError ??
         new AgentError(
           'limit',
-          `every harness for this call is skipped until its limit resets: ${session.skips.map((s) => `${s.harness} until ${s.until}`).join(', ')}`,
+          `every harness for this call is skipped until its limit resets: ${perHarness(
+            session.skips,
+          )
+            .map((s) => `${s.harness} until ${s.until}`)
+            .join(', ')}`,
         );
       this.stopWith(session, error);
       return;
@@ -1378,7 +1393,7 @@ class RunEngine implements Stoppable, Orchestration {
         kind: error.kind,
         message: error.message,
         attempts: [...attempts],
-        ...(resets.length > 0 ? { resets: [...resets] } : {}),
+        ...(resets.length > 0 ? { resets: perHarness(resets) } : {}),
       });
     }
     this.finalProduced = true;
