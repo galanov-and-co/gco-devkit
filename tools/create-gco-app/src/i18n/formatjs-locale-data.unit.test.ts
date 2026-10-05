@@ -6,6 +6,12 @@ import {
   resolveFormatJsLocaleDataTag,
 } from './formatjs-locale-data.js';
 
+/** `tag`, then each cut back one subtag: `pt-Latn-PT`, `pt-Latn`, `pt`. */
+function truncations(tag: string): string[] {
+  const parts = tag.split('-');
+  return parts.map((_, index) => parts.slice(0, parts.length - index).join('-'));
+}
+
 /**
  * Each tag's plural file: the first the `./react-native` entry's lookup reaches. i18n-cli's `test/plural-data.test.ts`
  * carries these cases verbatim, so the two generators pick the same file.
@@ -84,13 +90,14 @@ describe('FormatJS locale-data resolution', () => {
           const resolved = resolveFormatJsLocaleDataTag(packageName, candidate);
           expect(available.has(resolved), `${packageName}: ${candidate} -> ${resolved}`).toBe(true);
           if (packageName === FORMAT_JS_LOCALE_DATA_PACKAGES.pluralRules) {
-            // The file the runtime's lookup reaches: on the minimized tag's or the tag's truncation path. `sh`
-            // maximizes like sr-Latn, yet FormatJS never answers a request from it, so equivalence is no answer here.
+            // The file the runtime's lookup reaches: the first available on the minimized tag's truncation path,
+            // then the tag's. `sh` maximizes like sr-Latn, yet FormatJS never answers a request from it, so
+            // equivalence is no answer here; nor is a file further along the path than one available before it.
             const canonical = new Intl.Locale(Intl.getCanonicalLocales(candidate)[0]!);
-            const reachable = [canonical.minimize().baseName, canonical.baseName].some(
-              (tag) => tag === resolved || tag.startsWith(`${resolved}-`),
-            );
-            expect(reachable, `${packageName}: ${candidate} -> ${resolved}`).toBe(true);
+            const path = [...truncations(canonical.minimize().baseName), ...truncations(canonical.baseName)];
+            const at = path.indexOf(resolved);
+            expect(at, `${packageName}: ${candidate} -> ${resolved}, off ${path.join(' ')}`).toBeGreaterThanOrEqual(0);
+            expect(path.slice(0, at).filter((earlier) => available.has(earlier)), `${packageName}: ${candidate} -> ${resolved}`).toEqual([]);
             continue;
           }
           const hasEquivalent = availableMaximized.has(
