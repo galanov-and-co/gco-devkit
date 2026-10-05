@@ -44,10 +44,10 @@ const committed = new Map(
   ]),
 );
 
-/** The 29 languages CLDR 48 has no locale for (decisions.md PD-52), after PD-133 excluded 11 more of them. */
+/** The 26 languages CLDR 48 has no locale for (decisions.md PD-52), after PD-133 excluded 14 more of them. */
 const NO_LOCALE = [
-  'ace', 'ay', 'azb', 'bcl', 'bi', 'bjn', 'crh-Latn', 'crs', 'fj', 'fon', 'hmn', 'iba', 'ilo', 'kbd', 'kbp', 'kv', 'lus',
-  'mad', 'mh', 'mhr', 'min', 'new', 'sm', 'srn', 'tcy', 'tet', 'tum', 'ty', 'udm',
+  'ace', 'azb', 'bcl', 'bi', 'bjn', 'crh-Latn', 'crs', 'fj', 'fon', 'hmn', 'iba', 'ilo', 'kbd', 'kbp', 'lus',
+  'mad', 'mh', 'mhr', 'min', 'new', 'sm', 'srn', 'tcy', 'tet', 'tum', 'udm',
 ];
 /**
  * The 10 whose CLDR 48 month names are root's `M01` placeholders (PD-52's exception; PD-133 excluded ab, co and
@@ -147,12 +147,12 @@ describe('cldr and plurals', () => {
     expect(mismatches).toEqual([]);
   });
 
-  it('mark every set missing for the 29 without a CLDR locale, and nothing else of theirs', () => {
+  it('mark every set missing for the 26 without a CLDR locale, and nothing else of theirs', () => {
     const allMissing = LANGUAGES.filter((l) => DATA_SETS.every((set) => !l.cldr[set])).map((l) => l.code);
     expect(allMissing.sort()).toEqual([...NO_LOCALE].sort());
   });
 
-  it("mark date missing for exactly the 29 and the 10 with root's month names, plus mni-Mtei", () => {
+  it("mark date missing for exactly the 26 and the 10 with root's month names, plus mni-Mtei", () => {
     const dateMissing = LANGUAGES.filter((l) => !l.cldr.date).map((l) => l.code);
     expect(dateMissing.sort()).toEqual([...NO_LOCALE, ...ROOT_MONTHS].sort());
     const otherSetMissing = LANGUAGES.filter(
@@ -161,9 +161,9 @@ describe('cldr and plurals', () => {
     expect(otherSetMissing.map((l) => l.code)).toEqual([]);
   });
 
-  it('give plurals: other to the 29 and the 21 with no CLDR plural rules, 50 in all', () => {
+  it('give plurals: other to the 26 and the 21 with no CLDR plural rules, 47 in all', () => {
     const other = LANGUAGES.filter((l) => l.plurals === 'other').map((l) => l.code);
-    expect(other).toHaveLength(50);
+    expect(other).toHaveLength(47);
     for (const code of NO_LOCALE) expect(other).toContain(code);
   });
 });

@@ -89,3 +89,9 @@ Step 9 moved 20 languages from the registry's `languages` to `excluded` (decisio
 15% stop): 12 on a `cannot` verdict (ab, ady, av, bua, ch, din, guc, kg, kl, mos, nhe, nv) and 8 on the language-ID
 limb (ban, ceb, co, diq, gl, pa-Arab, pcm, war). Each entry's `reason` names its Tier and the drill's cause, and gives
 step 7's Claude-only sample beside it; a Codex dispute is noted where the full drill had one, never as the cause.
+
+The re-review (`rereview.ts`, PD-134) judged 34 more, the remaining dispute targets and step 7's new flags, with
+`judge()`, and moved 4: chr on a `cannot` verdict, ay and kv on disputes, and ty on the language-ID limb. Their
+reasons give the re-review's figures beside step 5's and step 7's. sat and yue-Hant, proposed on keys an Opus reply
+that did not parse left without a judgement, were re-reviewed again in full and stay: every reply parsed, and no
+limb fired.

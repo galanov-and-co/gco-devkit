@@ -1,7 +1,7 @@
 /**
  * The matcher against the oracle of `scripts/match-oracle.ts` (decisions.md PD-75), on a fixed sample of its
  * sweep: seed 20260928, a reservoir of 60 rows per step of the algorithm and one of 60 whose answer turns on
- * step 0's registry script, 360 rows in all, drawn from 1,212,060 cases. `node scripts/match-oracle.ts` redraws it; results.md
+ * step 0's registry script, 360 rows in all, drawn from 1,151,398 cases. `node scripts/match-oracle.ts` redraws it; results.md
  * "Review cycle 4" has the whole sweep, 0 differences.
  */
 import { readFileSync } from 'node:fs';
@@ -19,9 +19,9 @@ const oracle = createOracle();
 const STEPS: readonly Step[] = ['1-region', '1-chain', '1-order', '2-cross', '3-default'];
 
 describe('the matcher on the differential sample', () => {
-  it('is the recorded sample: seed 20260928, 360 rows of 1,212,060 cases', () => {
+  it('is the recorded sample: seed 20260928, 360 rows of 1,151,398 cases', () => {
     expect([fixture.seed, fixture.perStep, fixture.perFlag]).toEqual([SEED, PER_STEP, PER_FLAG]);
-    expect([SEED, fixture.size, fixture.rows.length, fixture.cases]).toEqual([20260928, 360, 360, 1212060]);
+    expect([SEED, fixture.size, fixture.rows.length, fixture.cases]).toEqual([20260928, 360, 360, 1151398]);
   });
 
   it('covers every step of the algorithm, and step 0 by the rows its registry script decides', () => {

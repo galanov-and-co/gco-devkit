@@ -95,10 +95,10 @@ describe('plural rules', () => {
     expect(getPluralRules(toLocaleTag('ru'))).toBe(getPluralRules(toLocaleTag('ru')));
   });
 
-  it('match the registry: 50 languages take other only', () => {
+  it('match the registry: 47 languages take other only', () => {
     const other = LANGUAGES.filter((language) => hasOtherOnlyPlurals(language.code));
     expect(other.map((l) => l.code)).toEqual(LANGUAGES.filter((l) => l.plurals === 'other').map((l) => l.code));
-    expect(other).toHaveLength(50);
+    expect(other).toHaveLength(47);
   });
 
   it('are other only for every language whose numbers format with a proxy', () => {

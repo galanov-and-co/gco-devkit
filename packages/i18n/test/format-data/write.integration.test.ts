@@ -30,10 +30,10 @@ describe('writeFormatData for workerd', () => {
   }, 120_000);
   const read = (code: string) => JSON.parse(readFileSync(path.join(dir, `${code}.json`), 'utf8')) as FormatData;
 
-  it('writes a file exactly for each language whose formatDataSets is non-empty: 113, and the time-zone data', () => {
+  it('writes a file exactly for each language whose formatDataSets is non-empty: 112, and the time-zone data', () => {
     const expected = CODES.filter((code) => formatDataSets(code, 'workerd').length > 0).map((code) => `${code}.json`);
     expect(readdirSync(dir).sort()).toEqual(['_tz.json', ...expected].sort());
-    expect(written).toHaveLength(114);
+    expect(written).toHaveLength(113);
   });
 
   it('writes FormatJS’s golden time-zone data as _tz.json, beside a date set, and no file without one (PD-88)', () => {

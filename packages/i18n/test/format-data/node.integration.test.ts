@@ -27,7 +27,7 @@ const tag = toLocaleTag;
 const NODE_GAPS = LANGUAGES.map((l) => l.code).filter((code) => formatDataSets(code, 'node').length > 0);
 
 describe('loadFormatData routes Node through FormatJS for the sets Node lacks', () => {
-  it('covers the 41: the 27 with CLDR plural rules and 14 of the 50', () => {
+  it('covers the 41: the 27 with CLDR plural rules and 14 of the 47', () => {
     expect(NODE_GAPS).toHaveLength(41);
     expect(NODE_GAPS.filter((code) => LANGUAGES.find((l) => l.code === code)?.plurals === 'cldr')).toHaveLength(27);
   });

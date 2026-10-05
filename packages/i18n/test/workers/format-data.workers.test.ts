@@ -83,8 +83,8 @@ describe('catalogFor reads a language’s format data once, and pins it', () => 
     expect(heldCatalogBytes()).toBe(hyData + kmrData + hyCatalog);
   });
 
-  it('reads exactly the files writeFormatData wrote for workerd, over all 196 registry languages', async () => {
-    expect(LANGUAGES).toHaveLength(196);
+  it('reads exactly the files writeFormatData wrote for workerd, over all 192 registry languages', async () => {
+    expect(LANGUAGES).toHaveLength(192);
     const perLanguage: Record<string, string[]> = {};
     for (const { code } of LANGUAGES) {
       reads = [];
@@ -92,7 +92,7 @@ describe('catalogFor reads a language’s format data once, and pins it', () => 
       perLanguage[code] = intlReads();
     }
     const written = new Set(inject('assets').formatDataWritten);
-    expect(written.size).toBe(113);
+    expect(written.size).toBe(112);
     expect(perLanguage).toEqual(
       Object.fromEntries(LANGUAGES.map(({ code }) => [code, written.has(code) ? [`/_i18n/intl/${code}.json`] : []])),
     );

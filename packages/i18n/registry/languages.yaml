@@ -2748,29 +2748,6 @@ languages:
     reach: "~100k L1 (about a third of Asturians use it), Asturias (ES); est. 100k digitally reachable"
     translation_confidence: medium
     summary: "Regional language with ALLA official orthography, NLLB coverage and a lively Wikipedia (176 editors), CLDR Moderate; not in Google or MADLAD card; tier 3."
-  - code: ay
-    name: "Aymara"
-    native_name: "Aymar aru"
-    tier: 3
-    script: Latn
-    direction: ltr
-    plurals: other
-    format_locale: es
-    cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
-    capabilities:
-      node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      workerd: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-    glotlid: ayr_Latn
-    glotlid_accepted: [ayr_Latn, mlt_Latn, bjn_Latn]
-    lid: on
-    reach: "~1.7M speakers (Bolivia ~1M, Peru ~650k, Chile small); ~1M est. digitally reachable"
-    translation_confidence: medium
-    summary: "Altiplano language of Bolivia and Peru with Google, NLLB and MADLAD coverage and a stable unified alphabet, but no CLDR locale and a very small editing community."
   - code: azb
     name: "South Azerbaijani"
     native_name: "تۆرکجه"
@@ -2922,27 +2899,6 @@ languages:
     reach: "~1.7M in Chechnya (Russia) and diaspora; ~2M est. digitally reachable"
     translation_confidence: medium
     summary: "Largest Northeast Caucasian language, Cyrillic, official in Chechnya; near 2M reachable at Russian internet rates, Google and MADLAD coverage, no CLDR coverage level; bot-heavy Wikipedia is the caveat; tier 3 after verification."
-  - code: chr
-    name: "Cherokee"
-    native_name: "ᏣᎳᎩ"
-    tier: 3
-    script: Cher
-    direction: ltr
-    plurals: cldr
-    cldr: { plural: true, number: true, date: true, relativeTime: true, list: true }
-    capabilities:
-      node: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      workerd: { plural: true, number: true, date: false, relativeTime: false, list: false, collator: false }
-      chromium: { plural: true, number: true, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      gecko: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-ios: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-      hermes-android: { plural: true, number: true, date: true, relativeTime: true, list: true, collator: true }
-    glotlid: chr_Cher
-    lid: on
-    reach: "~10k speakers in Oklahoma and North Carolina; ~9k est. digitally reachable"
-    translation_confidence: low
-    summary: "Tiny speaker base but unusually strong technical readiness: CLDR Modern, Unicode syllabary with Noto font, MADLAD coverage and an active chr.wikipedia; frontier because MT is untested."
   - code: ckb
     name: "Kurdish (Sorani)"
     native_name: "کوردیی ناوەندی"
@@ -3464,28 +3420,6 @@ languages:
     reach: "~7M L1 India (J&K) + small Azad Kashmir population; ~5M est. digitally reachable"
     translation_confidence: low
     summary: "Kashmiri of the Kashmir Valley, official script Perso-Arabic with extra vowel signs, RTL; ~5M reachable; CLDR Modern, in Google/NLLB/MADLAD, but only 30 active wiki editors and Urdu/English dominate writing; tier 3."
-  - code: kv
-    name: "Komi-Zyrian"
-    native_name: "коми кыв"
-    tier: 3
-    script: Cyrl
-    direction: ltr
-    plurals: other
-    format_locale: ru
-    cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
-    capabilities:
-      node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      workerd: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-    glotlid: kpv_Cyrl
-    lid: on
-    reach: "~100k speakers (2020 census ~99k) in Komi Republic; ~100k est. reachable"
-    translation_confidence: low
-    summary: "Komi-Zyrian: held after verification — fails cldr_or_manual; otherwise as researched (~100k speakers (2020 census ~99k) in Komi Republic; ~100k es)."
   - code: lb
     name: "Luxembourgish"
     native_name: "Lëtzebuergesch"
@@ -4074,29 +4008,6 @@ languages:
     reach: "~2M in Malawi and Zambia; ~4e5 est. reachable"
     translation_confidence: low
     summary: "Northern Malawi language with a surprisingly large Wikipedia (19.5k articles, 33 active editors), Google (2024) and NLLB, but no CLDR entry."
-  - code: ty
-    name: "Tahitian"
-    native_name: "Reo Tahiti"
-    tier: 3
-    script: Latn
-    direction: ltr
-    plurals: other
-    format_locale: fr
-    cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
-    capabilities:
-      node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      workerd: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-    glotlid: tah_Latn
-    glotlid_accepted: [tah_Latn, mri_Latn]
-    lid: on
-    reach: "~68k speakers in French Polynesia; ~50k est. digitally reachable"
-    translation_confidence: low
-    summary: "Main indigenous language of French Polynesia with ~68k speakers, Google-only MT since 2024, no CLDR, small active Wikipedia; tier 3, French dominates written use."
   - code: tyv
     name: "Tuvan"
     native_name: "Тыва дыл"
@@ -4271,6 +4182,11 @@ excluded:
     reason: "Redundant readership: its online users already read hi at native level for software and show no preference for this written form (redundancy review, owner ruling 2026-09-25). Returns on evidence of own-language UI uptake."
     evidence: "research snapshot evidence.jsonl, code awa (portfolio/notes/2026/09/ai-first-localization)"
     ruled: "2026-09-25"
+  - code: ay
+    name: "Aymara"
+    reason: "Fails language qualification in the Phase 12 drill's re-review on Claude (128 keys, Tier 3): 17 of 128 keys disputed on high-intelligence (claude opus). Step 5: 42 of 128 keys disputed (Codex review), verdict usable. Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 1 of the 40 units disputed, language-ID 0 of 11 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7 and 9 (the re-review); decisions.md PD-133 and PD-134; step-9-rereview/report/report.json and final.json"
+    ruled: "2026-10-05"
   - code: bal
     name: "Balochi"
     reason: "Fails online_writing after verification; reconsider on a sourced Wikipedia count, named news site or social-usage source."
@@ -4340,6 +4256,11 @@ excluded:
     name: "Chamorro"
     reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 19 of the 40 units disputed, language-ID 2 of 12 passages failed. Excluded under PD-133, with no count stop."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
+    ruled: "2026-10-05"
+  - code: chr
+    name: "Cherokee"
+    reason: "Fails language qualification in the Phase 12 drill's re-review on Claude (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 5: 100 of 128 keys disputed (Codex review), verdict usable. Step 7's Claude-only sample (40 units on max-intelligence): verdict cannot, 1 of the 40 units disputed, language-ID 0 of 10 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7 and 9 (the re-review); decisions.md PD-133 and PD-134; step-9-rereview/report/report.json and final.json"
     ruled: "2026-10-05"
   - code: co
     name: "Corsican"
@@ -4551,6 +4472,11 @@ excluded:
     reason: "No Google/NLLB/MADLAD coverage; reconsider when an engine adds kum or the Incubator Wikipedia launches."
     evidence: "research snapshot evidence.jsonl, code kum (portfolio/notes/2026/09/ai-first-localization)"
     ruled: pre-2026-09-27
+  - code: kv
+    name: "Komi-Zyrian"
+    reason: "Fails language qualification in the Phase 12 drill's re-review on Claude (128 keys, Tier 3): 18 of 128 keys disputed on high-intelligence (claude opus). Step 5: 55 of 128 keys disputed (Codex review), verdict usable. Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 1 of the 40 units disputed, language-ID 0 of 10 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7 and 9 (the re-review); decisions.md PD-133 and PD-134; step-9-rereview/report/report.json and final.json"
+    ruled: "2026-10-05"
   - code: kw
     name: "Cornish"
     reason: "Redundant readership: its online users already read en at native level for software and show no preference for this written form (redundancy review, owner ruling 2026-09-25). Returns on evidence of own-language UI uptake."
@@ -4761,6 +4687,11 @@ excluded:
     reason: "MADLAD-only and no online-writing evidence; reconsider on Google/NLLB addition."
     evidence: "research snapshot evidence.jsonl, code tvl (portfolio/notes/2026/09/ai-first-localization)"
     ruled: pre-2026-09-27
+  - code: ty
+    name: "Tahitian"
+    reason: "Fails language qualification in the Phase 12 drill's re-review on Claude (128 keys, Tier 3): 13 of 63 passages fail language-ID on max-intelligence (claude fable) (20.6%, Wilson lower 12.5%; native baseline 8.0%). Step 5: 20 of 128 keys disputed (Codex review), verdict usable. Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 2 of the 40 units disputed, language-ID 0 of 12 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7 and 9 (the re-review); decisions.md PD-133 and PD-134; step-9-rereview/report/report.json and final.json"
+    ruled: "2026-10-05"
   - code: tzh
     name: "Tzeltal"
     reason: "Fails gate(s): cldr_or_manual, online_writing after verification. Reconsider when CLDR reaches Basic or a documented plural/format source is cited; a sourced online-use citation (Wikipedia active editors, named news site or social-usage source) is found."
