@@ -98,7 +98,7 @@ interface Printed {
 
 /**
  * A fresh realm (`react-native-plural-realm.ts`) that imports its files once, then selects each cell asked of it in
- * turn. A realm that exits fails every cell still waiting.
+ * turn. A realm that exits fails every cell still waiting and every cell asked of it afterwards.
  */
 async function openRealm(numberData?: string[]): Promise<{
   select: (cell: Intl.PluralRulesOptions, plain?: boolean) => Promise<Printed>;
@@ -109,14 +109,19 @@ async function openRealm(numberData?: string[]): Promise<{
     stdio: ['pipe', 'pipe', 'inherit'],
   });
   const waiting: { resolve: (line: string) => void; reject: (error: Error) => void }[] = [];
+  let exited: Error | undefined;
   createInterface({ input: child.stdout }).on('line', (line) => waiting.shift()?.resolve(line));
-  child.on('exit', (code) => {
-    for (const { reject } of waiting.splice(0))
-      reject(new Error(`the realm exited with ${String(code)}`));
+  // `close`, not `exit`: it follows the last line the realm printed, so no answered cell is failed.
+  child.on('close', (code) => {
+    exited = new Error(`the realm exited with ${String(code)}`);
+    for (const { reject } of waiting.splice(0)) reject(exited);
   });
+  // A write to a realm that is gone (EPIPE) is that same failure, which `close` reports.
+  child.stdin.on('error', () => undefined);
   const next = (): Promise<string> =>
     new Promise((resolve, reject) => {
-      waiting.push({ resolve, reject });
+      if (exited === undefined) waiting.push({ resolve, reject });
+      else reject(exited);
     });
   expect(await next()).toBe('ready');
   return {
@@ -129,7 +134,10 @@ async function openRealm(numberData?: string[]): Promise<{
   };
 }
 
-/** Every `[cell name, tag type sample, entry, plain, ICU]` where the entry differs from Node's ICU. */
+/**
+ * Every `[cell name, tag type sample, entry, plain, ICU]` where the entry differs from Node's ICU; `plain` is `-` where
+ * the realm was not asked for FormatJS's own selections.
+ */
 function differences(name: string, cell: Intl.PluralRulesOptions, printed: Printed): string[][] {
   return TAGS.flatMap((tag) =>
     (['cardinal', 'ordinal'] as const).flatMap((type) => {
@@ -137,7 +145,7 @@ function differences(name: string, cell: Intl.PluralRulesOptions, printed: Print
       return SAMPLES.flatMap((n, index) => {
         const [entry, plain] = [
           printed.entry[tag]?.[type]?.[index],
-          printed.plain?.[tag]?.[type]?.[index],
+          printed.plain === undefined ? '-' : printed.plain[tag]?.[type]?.[index],
         ];
         const rule = icu.select(n);
         return entry === rule
@@ -161,17 +169,17 @@ it('compares against an ICU that holds each registry language’s own rules', ()
 });
 
 /** The realm holding every language's number data, shared by the sweep's cells, and each swept cell's differing keys. */
-let everyLanguage: Awaited<ReturnType<typeof openRealm>>;
+let everyLanguage: Awaited<ReturnType<typeof openRealm>> | undefined;
 const swept = new Map<string, Set<string>>();
 beforeAll(async () => {
   everyLanguage = await openRealm();
 }, WALK_TIMEOUT_MS);
-afterAll(() => everyLanguage.close());
+afterAll(() => everyLanguage?.close());
 
 it.each(Object.keys(CELLS))(
   'selects on the ./react-native entry what Node’s ICU does in the %s cell, but where the range defect holds',
   async (name) => {
-    const differing = differences(name, CELLS[name]!, await everyLanguage.select(CELLS[name]!));
+    const differing = differences(name, CELLS[name]!, await everyLanguage!.select(CELLS[name]!));
     swept.set(name, new Set(differing.map(([, key]) => key!)));
     expect(
       differing.filter(([, key]) => !exempt.has(key!)).map(([, key]) => `${name}: ${key}`),
@@ -180,6 +188,8 @@ it.each(Object.keys(CELLS))(
   WALK_TIMEOUT_MS,
 );
 
+// Reads what the cell tests above recorded, so it must run with them: alone (`-t`) it fails on the first assertion
+// rather than pass on a sweep that never ran.
 it('lists in the range defect only samples that still differ from ICU in some cell', () => {
   expect([...swept.keys()]).toEqual(Object.keys(CELLS));
   const keys = new Set([...swept.values()].flatMap((set) => [...set]));
@@ -198,7 +208,10 @@ it.each(['bn', 'hi', 'ja', 'de', 'fr', 'uz-Cyrl'])(
     const realm = await openRealm([only]);
     try {
       for (const name of ['default', 'compact', 'scientific']) {
-        const differing = differences(name, CELLS[name]!, await realm.select(CELLS[name]!, true));
+        const printed = await realm.select(CELLS[name]!, true);
+        // Without FormatJS's own selections the next assertion would pass on anything.
+        expect(printed.plain).toBeDefined();
+        const differing = differences(name, CELLS[name]!, printed);
         expect(
           differing.filter(([, , , plain, rule]) => plain === rule).map((row) => row.join(' ')),
         ).toEqual([]);
