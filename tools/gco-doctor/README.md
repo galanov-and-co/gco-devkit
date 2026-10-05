@@ -39,6 +39,12 @@ not achieve this: it is mobile-gated, so while the catalog was emitted
 unconditionally every non-mobile scaffold failed this rule from birth.
 `src/runner.ts` carries the registration constraint in full.
 
+`seo` reports, for a product with a frontend, the placeholder meta description
+(`__PLACEHOLDER_SITE_DESCRIPTION__`) on the line of the product's English source
+catalog, `i18n/en.json`, that holds it, and in any `.astro`, `.ts`, `.tsx` or
+`.html` file under a frontend's `src/`; and the placeholder theme color in a
+frontend's `public/site.webmanifest`.
+
 `i18n` checks a `.gco.spec.json` `i18n` block of the `locales` shape itself. A block
 of the `maxTier` shape belongs to `@galanov-and-co/i18n-cli`: the rule runs the
 project's installed `gco-i18n preflight --json` and reports its problems, or asks
