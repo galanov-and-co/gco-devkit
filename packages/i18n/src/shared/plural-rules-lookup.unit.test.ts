@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { I18nError } from './errors.js';
-import { installPluralRulesLookup, minimizedFirst, withLookup } from './plural-rules-lookup.js';
+import { installPluralRulesLookup, minimizedFirst, repairOperand, withLookup } from './plural-rules-lookup.js';
 
 /** A stand-in for FormatJS's class: a static `__addLocaleData`, and each construction's arguments recorded. */
 function stubClass() {
@@ -52,7 +52,42 @@ describe('minimizedFirst', () => {
   });
 });
 
+/** A stand-in with FormatJS's registry: `localeData` keyed by locale, filled by `__addLocaleData`, rules recording operands. */
+function dataClass() {
+  const operands: unknown[] = [];
+  const rules = (): { fn: (operand: unknown) => string } => ({ fn: (operand) => (operands.push(operand), 'other') });
+  const Class = class {
+    static localeData: Record<string, { fn: (operand: unknown) => string }> = { uz: rules() };
+    static __addLocaleData(...data: { locale: string }[]): void {
+      for (const { locale } of data) Class.localeData[locale] = rules();
+    }
+  };
+  return { holder: { PluralRules: Class as unknown as typeof Intl.PluralRules }, Class, operands };
+}
+
+describe('repairOperand', () => {
+  it('undoes FormatJS’s `I.0.F` composition, the exponent form String gives a fraction below 1e-6 included', () => {
+    const composed = ['1.0.5', '0.0.25', '21.0.05', '1000000.0.5', '0.1e-7', '0.1.5e-7', '1.2.25e-8'];
+    expect(composed.map(repairOperand)).toEqual(['1.5', '0.25', '21.05', '1000000.5', '0.0000001', '0.00000015', '1.0000000225']);
+  });
+
+  it('keeps an integer, a zero fraction, a well-formed operand and a non-string as given', () => {
+    for (const operand of ['1', '1.0', '1.5', '0.05', '1e+21', 1.5, undefined]) expect(repairOperand(operand)).toBe(operand);
+  });
+});
+
 describe('installPluralRulesLookup', () => {
+  it('repairs the operand for rules registered before and after it, wrapping each once', () => {
+    const { holder, Class, operands } = dataClass();
+    installPluralRulesLookup(holder);
+    (holder.PluralRules as unknown as typeof Class).__addLocaleData({ locale: 'da' });
+    const uz = Class.localeData['uz']!.fn;
+    (holder.PluralRules as unknown as typeof Class).__addLocaleData({ locale: 'cy' });
+    expect(Class.localeData['uz']!.fn).toBe(uz);
+    for (const locale of ['uz', 'da', 'cy']) Class.localeData[locale]!.fn('1.0.5');
+    expect(operands).toEqual(['1.5', '1.5', '1.5']);
+  });
+
   it('constructs the FormatJS class with lookup and minimized-first tags by default', () => {
     const { holder, calls } = stubClass();
     installPluralRulesLookup(holder);

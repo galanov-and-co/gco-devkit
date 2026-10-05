@@ -74,5 +74,6 @@ import { installRelativeTimeFallback } from '../shared/relative-time-fallback.js
 // The relative-time `other` fallback (decisions.md PD-55): FormatJS throws where a language's data lacks the plural
 // category its rules select; every locale-data import after this entry registers through the wrapped class.
 installRelativeTimeFallback(Intl.RelativeTimeFormat as object);
-// Every PluralRules built after this, FormatJS's own formatters' included, resolves its locale by lookup.
+// Every PluralRules built after this, FormatJS's own formatters' included, resolves its locale by lookup, and every
+// locale's rules, loaded before or after, select a fraction by its real operand (1.5, never FormatJS's `1.0.5`).
 installPluralRulesLookup(Intl);

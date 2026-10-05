@@ -428,6 +428,13 @@ tag, each cut back one subtag at a time. FormatJS's default best fit can pick an
 does not minimize first: Node and Chrome resolve `pt-Latn-PT` to `pt`, where 0 selects `one`; on React Native it takes
 `pt-PT`'s rules, where 0 selects `other`.
 
+The same entry repairs a FormatJS 6.3.15 defect: a fraction reached a language's rule as `1.0.5` for 1.5, so `uz`
+selected `one` for 1.5 and `da` `other` for 0.5. Every locale's rule now gets the real operand, data imported before
+or after the entry alike. Two upstream defects remain. A fraction's trailing zeros are dropped before the rule runs
+(`hr`'s 1.10 at two fraction digits selects `one`; ICU says `other`). And FormatJS tests a CLDR integer range as an
+interval, so 17 languages still differ from ICU on some fractions (`ar`'s 11.5 selects `many`). The list is in
+`test/format-data/react-native-plural-fractions.integration.test.ts`.
+
 Locale data is **not** imported by that entry, and cannot be: which locales exist is a property of the
 consuming project, and a static list here would either ship every locale's data in every bundle or
 silently ship the wrong one. The assertion above is what turns that split into a startup failure

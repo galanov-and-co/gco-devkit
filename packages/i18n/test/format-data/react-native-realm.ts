@@ -2,13 +2,15 @@
  * Run in a fresh Node process (`react-native.integration.test.ts`): the `./react-native` entry, then Hermes' 10
  * languages' FormatJS data as a mobile app imports it after the entry, then each one's relative time of 3 days, and
  * message plurals through `Intl.PluralRules` and `pluralRuleFor`. Prints `{ code: string | { threw: message },
- * 'plural <tag> <counts>': [rules, rules] }` as JSON.
+ * 'plural <tag> <counts>': [rules, rules], fractions: { label: rule }, ... }` as JSON.
  */
 import '../../src/react-native/index.ts';
 
 import { createRequire } from 'node:module';
 
 import { pluralRuleFor } from '../../src/registry/format-locale.ts';
+import { FRACTION_CASES, TRAILING_ZERO_CASE } from './cases.ts';
+import type { RangeRules } from './cases.ts';
 
 const require = createRequire(import.meta.url);
 const HERMES_TEN = ['ceb', 'ba', 'tg', 'tt', 'ab', 'bua', 'myv', 'szl', 'tyv', 'uz-Cyrl'];
@@ -17,7 +19,7 @@ const HERMES_TEN = ['ceb', 'ba', 'tg', 'tt', 'ab', 'bua', 'myv', 'szl', 'tyv', '
  * language an Uzbek app ships beside uz-Cyrl: CLDR's one-way uz → ru match made best fit pick ru's rules for uz-Cyrl.
  * sr is sr-Latn's file; sh, which create-gco-app imported for sr-Latn, made best fit throw for sr-Latn.
  */
-const EXTRA_PLURALS = ['uz', 'ru', 'sh', 'sr'];
+const EXTRA_PLURALS = ['uz', 'ru', 'sh', 'sr', ...new Set([...FRACTION_CASES.map(([, tag]) => tag), TRAILING_ZERO_CASE.tag])];
 
 async function load(pkg: string, tag: string): Promise<void> {
   let file: string;
@@ -61,4 +63,11 @@ function resolvedLocale(locales: unknown): unknown {
   }
 }
 printed['resolved array-like, sparse, number'] = [{ length: 1, 0: 'uz-Cyrl' }, [, 'uz-Cyrl'], 5].map(resolvedLocale);
+printed['fractions'] = Object.fromEntries(
+  FRACTION_CASES.map(([label, tag, n, options, end]) => {
+    const rules = new Intl.PluralRules(tag, options) as RangeRules;
+    return [label, end === undefined ? rules.select(n) : rules.selectRange(n, end)];
+  }),
+);
+printed['trailing zero'] = new Intl.PluralRules(TRAILING_ZERO_CASE.tag, TRAILING_ZERO_CASE.options).select(TRAILING_ZERO_CASE.n);
 process.stdout.write(JSON.stringify(printed));

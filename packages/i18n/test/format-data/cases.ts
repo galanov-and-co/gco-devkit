@@ -75,3 +75,32 @@ export const zoneLabel = (format: Intl.DateTimeFormat): string | undefined =>
 /** The refusal for `zone` on `code`'s date set, which formats through FormatJS. */
 export const zoneRefusal = (code: string, zone: string): string =>
   `${code}: its date set formats through FormatJS, which has no data for the time zone "${zone}"`;
+
+/**
+ * Fraction operands on the `./react-native` path, one per state the entry's operand repair meets (`repairOperand`:
+ * FormatJS 6.3.15 composes 1.5 as `1.0.5`), as `[label, tag, n, options, rangeEnd]`, `rangeEnd` for `selectRange`,
+ * with the rule Node's ICU selects. ICU's rule is asserted too, so a change in either shows.
+ */
+export const FRACTION_CASES: readonly (readonly [string, string, number, Intl.PluralRulesOptions, number | undefined, string])[] = [
+  ['uz 1.5', 'uz', 1.5, {}, undefined, 'other'],
+  ['da 0.5', 'da', 0.5, {}, undefined, 'one'],
+  ['cy 2.5', 'cy', 2.5, {}, undefined, 'other'],
+  ['da -0.5', 'da', -0.5, {}, undefined, 'one'],
+  // Seven fraction digits, plain (`0.0.1000001`) and in the exponent form String gives below 1e-6 (`0.2.1e-7`).
+  ['da 0.1000001, 10 fraction digits', 'da', 0.1000001, { maximumFractionDigits: 10 }, undefined, 'one'],
+  ['hr 0.00000021, 10 fraction digits', 'hr', 2.1e-7, { maximumFractionDigits: 10 }, undefined, 'one'],
+  // The compact exponent operand (e = 6) beside the fraction 1.5.
+  ['fr 1500000 compact', 'fr', 1_500_000, { notation: 'compact' } as Intl.PluralRulesOptions, undefined, 'many'],
+  ['en ordinal 1.5', 'en', 1.5, { type: 'ordinal' }, undefined, 'other'],
+  ['uz range 1 to 1.5', 'uz', 1, {}, 1.5, 'other'],
+];
+
+/** `selectRange`, which this TypeScript lib does not declare. */
+export type RangeRules = Intl.PluralRules & { selectRange(start: number, end: number): string };
+
+/**
+ * A fraction's trailing zeros, which the repair cannot restore: FormatJS 6.3.15 drops them (`FractionDigits:
+ * f.toNumber()`) before the rule runs, so hr's 1.10 at two fraction digits reads as 1.1 and selects `one`; ICU reads
+ * f = 10 and selects `other`. Asserted as FormatJS selects it, so an upstream fix turns this red.
+ */
+export const TRAILING_ZERO_CASE = { tag: 'hr', n: 1.1, options: { minimumFractionDigits: 2 }, formatjs: 'one', icu: 'other' } as const;

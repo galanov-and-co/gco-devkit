@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { RELATIVE_THREE_DAYS } from './cases.ts';
+import { FRACTION_CASES, RELATIVE_THREE_DAYS, TRAILING_ZERO_CASE } from './cases.ts';
+import type { RangeRules } from './cases.ts';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -25,7 +26,8 @@ describe('the ./react-native entry in a fresh realm', () => {
       ),
       // ceb's message plurals after its data loads: PluralRules and pluralRuleFor both select one for 3.
       'plural ceb 3': ['one', 'one'],
-      // CLDR's uz rule (one: n = 1) with ru's data loaded too; ru's would give one, few, one, other.
+      // CLDR's uz rule (one: n = 1) with ru's data loaded too; ru's would give one, few, one, other. 0.5 is no fraction
+      // coverage: unrepaired, FormatJS composes it as `0.0.5`, which reads as 0 and selects other by luck.
       'plural uz-Cyrl 1,3,21,0.5': [
         ['one', 'other', 'other', 'other'],
         ['one', 'other', 'other', 'other'],
@@ -38,7 +40,20 @@ describe('the ./react-native entry in a fresh realm', () => {
       // Shapes the lookup subclass passes through untouched, resolved as FormatJS resolves them: an array-like's and a
       // sparse array's uz-Cyrl by lookup, and a number (no locales) to the default, the first data loaded.
       'resolved array-like, sparse, number': ['uz', 'uz', 'ceb'],
+      // The operand repair: each fraction selects what Node's ICU does (asserted below).
+      fractions: Object.fromEntries(FRACTION_CASES.map(([label, , , , , rule]) => [label, rule])),
+      'trailing zero': TRAILING_ZERO_CASE.formatjs,
     };
     expect(printed).toEqual(expected);
   }, WALK_TIMEOUT_MS);
+
+  it('expects of each fraction what Node’s ICU selects, and of the trailing zero what it does not', () => {
+    const icu = FRACTION_CASES.map(([, tag, n, options, end]) => {
+      const rules = new Intl.PluralRules(tag, options) as RangeRules;
+      return end === undefined ? rules.select(n) : rules.selectRange(n, end);
+    });
+    expect(icu).toEqual(FRACTION_CASES.map(([, , , , , rule]) => rule));
+    const { tag, n, options, icu: trailing } = TRAILING_ZERO_CASE;
+    expect(new Intl.PluralRules(tag, options).select(n)).toBe(trailing);
+  });
 });
