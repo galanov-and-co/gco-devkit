@@ -4,10 +4,11 @@
  * has its own product), so the runner passes `translate` what is left: the go-ahead's caps less the calls and output
  * tokens the other locks' ledgers hold for the id. It logs the run's start, the routing line, each call reserved and
  * the overrun marker (1.2×, logged, never a stop: plan.md Execution Setup rule 4, PD-49), and it stops the run when the
- * routing line is not cross-provider on both rows (PD-95, PD-96).
+ * routing line is not cross-provider on both rows (PD-95, PD-96); under `--cross-model` (PD-129: Claude only), when a
+ * row's translating model also reviews.
  *
  * `pnpm exec tsx drill/run.ts --root <product> --cli <dist/cli.js> --go-ahead <id> --caps <calls>,<tokens>
- * --marker <calls>,<tokens> --events <file> [--spent <lock>]… -- <translate flags>`
+ * --marker <calls>,<tokens> --events <file> [--spent <lock>]… [--cross-model] -- <translate flags>`
  */
 import { spawn } from 'node:child_process';
 import { createWriteStream, existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -30,6 +31,15 @@ export const remaining = (caps: { calls: number; outputTokens: number }, spent: 
   outputTokens: caps.outputTokens - spent.reduce((n, s) => n + s.outputTokens, 0),
 });
 
+/** The routing event for `line`: each row's translating and reviewing cell, and whether the run may go on. */
+export function routingCheck(line: string, crossModel: boolean): { pairs: string[][]; crossProvider: boolean; crossModel: boolean; ok: boolean } {
+  const cells = [...line.matchAll(/: (\w+) (\S+) translates, (\w+) (\S+) reviews/g)];
+  const pairs = cells.map((m) => [m[1] as string, m[3] as string]);
+  const crossProvider = pairs.length >= 1 && pairs.every(([t, r]) => t !== r);
+  const models = cells.length >= 1 && cells.every((m) => `${m[1]} ${m[2]}` !== `${m[3]} ${m[4]}`);
+  return { pairs, crossProvider, crossModel: models, ok: crossModel ? models : crossProvider };
+}
+
 const pair = (text: string): { calls: number; outputTokens: number } => {
   const [calls, outputTokens] = text.split(',').map(Number);
   if (!Number.isInteger(calls) || !Number.isInteger(outputTokens)) throw new Error(`not <calls>,<tokens>: ${text}`);
@@ -50,6 +60,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       marker: { type: 'string' },
       events: { type: 'string' },
       spent: { type: 'string', multiple: true, default: [] },
+      'cross-model': { type: 'boolean', default: false },
     },
   });
   const [root, cli, id, capsText, markerText, eventsFile] = [values.root, values.cli, values['go-ahead'], values.caps, values.marker, values.events];
@@ -78,11 +89,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const line = stdout.split('\n').find((l) => / translates, .* reviews/.test(l));
     if (line === undefined) return;
     routed = true;
-    const pairs = [...line.matchAll(/: (\w+) \S+ translates, (\w+) \S+ reviews/g)].map((m) => [m[1], m[2]]);
-    const cross = pairs.length >= 1 && pairs.every(([t, r]) => t !== r);
-    event({ event: 'routing', line, pairs, crossProvider: cross });
-    if (!cross) {
-      event({ event: 'kill', why: 'the routing line is not cross-provider (PD-95, PD-96)' });
+    const check = routingCheck(line, values['cross-model'] === true);
+    event({ event: 'routing', line, pairs: check.pairs, crossProvider: check.crossProvider, crossModel: check.crossModel });
+    if (!check.ok) {
+      event({ event: 'kill', why: values['cross-model'] === true ? 'a row\'s translating model also reviews (PD-129)' : 'the routing line is not cross-provider (PD-95, PD-96)' });
       process.kill(-(child.pid as number), 'SIGKILL');
     }
   });

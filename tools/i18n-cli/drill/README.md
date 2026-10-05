@@ -14,7 +14,7 @@ checks. The plan is the AI-first localization plan's `phase-12-drill.md`, in gco
 | `macrolanguages.json` | the ISO 639-3 macrolanguages registry codes name, with their members (SIL tables, sha256 recorded), which count as the language itself |
 | `labels.ts` | step 3: GlotLID over the native text in the registry script, pooled as `translate` pools; the accepted labels and `lid` |
 | `product.ts` | a drill product: the sample, the brief and a spec of the named languages |
-| `run.ts` | the runner: `translate` under one go-ahead whose caps are cumulative over every lock it spends in |
+| `run.ts` | the runner: `translate` under one go-ahead whose caps are cumulative over every lock it spends in; it stops a run whose routing is not cross-provider, or under `--cross-model` (PD-129) one where a model reviews its own translation |
 | `arms.ts` | step 4–5's arms: back-translation, arm 2 (an independent review of planted translations) and its control, and arm 2's qualification effect |
 | `metricx.ts` | arm 3's scorer, MetricX-24 Hybrid in QE mode, in a `uv` child process under the user cache directory; its probe skips a variant whose weights exceed physical memory |
 | `arm3.ts` | arm 3: scores the sentence-length units and plants, flags those above the real units' 90th percentile, and runs its qualification effect through the option-C retry `arms.ts` shares |

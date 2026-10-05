@@ -1,11 +1,14 @@
 /**
  * gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--category <row>]
+ *   [--providers <claude,codex>]
  *   [--issues-dry-run] [--experimental-quality-checks <list> …] [--root <dir>] (in full: `TRANSLATE_USAGE`)
  *
  * The local runner (design §4.4): the model client on `@galanov-and-co/llm`, routed by the D14 ruling (route.ts:
  * `high-intelligence`, one retry on `max-intelligence`; `--category` runs every batch on that one row, with no
  * retry), GlotLID for Tiers 2–3, the go-ahead's caps (budget.ts), and the exclusion issue for each language the run
  * leaves over the qualification threshold (issue.ts; `--issues-dry-run` prints the request instead of sending it).
+ * `--providers` limits the run to the providers named, as if only they were logged in (PD-129); with one, each row
+ * is reviewed on that provider's cell of the partner row (route.ts).
  * `--experimental-quality-checks` turns on the quality checks the drill measures (translate/quality/); they change
  * no exit code.
  *
@@ -20,11 +23,12 @@ import { formatReport } from '../problem.js';
 import type { Problem } from '../problem.js';
 import { LOCK_FILE } from '../product.js';
 import { GO_AHEAD } from '../translate/budget.js';
-import type { ModelClient } from '../translate/client.js';
+import { PROVIDERS } from '../translate/client.js';
+import type { ModelClient, Provider } from '../translate/client.js';
 import { fileExclusion, ghTransport } from '../translate/issue.js';
 import type { GitHub } from '../translate/issue.js';
 import type { LanguageId } from '../translate/lid/index.js';
-import { DEFAULT_ROW, RETRY_ROW, route } from '../translate/route.js';
+import { DEFAULT_ROW, partnerRow, RETRY_ROW, route } from '../translate/route.js';
 import type { Cells, RowCell } from '../translate/route.js';
 import { labelledNeeds, translate } from '../translate/run.js';
 import type { LanguageResult, QualityOptions, RunResult } from '../translate/run.js';
@@ -46,7 +50,7 @@ const QUALITY_CHECKS: readonly string[] = [
 ];
 
 export const TRANSLATE_USAGE =
-  'usage: gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--category <row>] [--issues-dry-run]' +
+  'usage: gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--category <row>] [--providers <claude,codex>] [--issues-dry-run]' +
   // quality-check: both
   ` [--experimental-quality-checks <${QUALITY_CHECKS.join(',')}>` +
   // quality-check: plants
@@ -81,6 +85,7 @@ interface Parsed {
   readonly maxOutputTokens: number;
   readonly only?: string[];
   readonly category?: string;
+  readonly providers?: Provider[];
   readonly dryRun: boolean;
   // quality-check: both
   readonly quality?: QualityFlags;
@@ -125,6 +130,7 @@ function parse(argv: readonly string[]): Parsed | undefined {
       'max-output-tokens': { type: 'string' },
       only: { type: 'string' },
       category: { type: 'string' },
+      providers: { type: 'string' },
       'issues-dry-run': { type: 'boolean', default: false },
       // quality-check: both
       'experimental-quality-checks': { type: 'string' },
@@ -138,6 +144,8 @@ function parse(argv: readonly string[]): Parsed | undefined {
   const maxCalls = count(values['max-calls']);
   const maxOutputTokens = count(values['max-output-tokens']);
   if (goAhead === undefined || !GO_AHEAD.test(goAhead) || maxCalls === undefined || maxOutputTokens === undefined) return undefined;
+  const providers = values.providers?.split(',').filter((p) => p !== '');
+  if (providers !== undefined && (providers.length === 0 || providers.some((p) => !PROVIDERS.includes(p as Provider)))) return undefined;
   // quality-check: both
   let quality = parseQuality({ checks: values['experimental-quality-checks'], report: values['quality-report'] });
   // quality-check: both
@@ -157,6 +165,7 @@ function parse(argv: readonly string[]): Parsed | undefined {
     maxOutputTokens,
     ...(values.only === undefined ? {} : { only: values.only.split(',').filter((t) => t !== '') }),
     ...(values.category === undefined ? {} : { category: values.category }),
+    ...(providers === undefined ? {} : { providers: providers as Provider[] }),
     dryRun: values['issues-dry-run'],
   };
 }
@@ -178,7 +187,7 @@ function summary(result: RunResult): string {
       ...(language.verdict === undefined ? [] : [`verdict ${language.verdict.value}`]),
     ];
     lines.push(`${tag}: ${parts.join(', ')}`);
-    if (language.singleProvider === true) lines.push(`  single-provider: reviewed on the translator's provider, the only one logged in (PD-18)`);
+    if (language.singleProvider === true) lines.push(`  single-provider: reviewed on the translator's provider, the only one logged in or named by --providers (PD-18, PD-129)`);
     lines.push(...listed('disputed', language.disputed), ...listed('not written', language.failed), ...listed('language-ID', language.lid));
     lines.push(...listed('manual', language.manual), ...listed('doubt', language.doubts ?? []));
     if (language.over !== undefined) lines.push(`  over the qualification threshold: ${language.over}`);
@@ -285,13 +294,14 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
     return 2;
   }
   const client = await deps.client();
-  const loggedIn = await client.loggedIn();
-  const cells = route(row, rowCells, loggedIn);
+  const loggedIn = (await client.loggedIn()).filter((p) => parsed.providers?.includes(p) ?? true);
+  const partner = async (of: string): Promise<readonly RowCell[] | undefined> => (parsed.providers === undefined ? undefined : deps.models(partnerRow(of)));
+  const cells = route(row, rowCells, loggedIn, await partner(row));
   if (cells === undefined) {
     deps.err('gco-i18n: no provider CLI is logged in (claude auth status, codex login status); nothing was changed\n');
     return 1;
   }
-  const retry = parsed.category === undefined ? route(RETRY_ROW, await deps.models(RETRY_ROW), loggedIn) : undefined;
+  const retry = parsed.category === undefined ? route(RETRY_ROW, await deps.models(RETRY_ROW), loggedIn, await partner(RETRY_ROW)) : undefined;
   const needs = labelledNeeds(parsed.root, parsed.only);
   const lid = needs.length === 0 ? undefined : await deps.lid(needs);
   if (Array.isArray(lid)) {

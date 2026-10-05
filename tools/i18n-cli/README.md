@@ -307,6 +307,11 @@ The row's two cells come from `@galanov-and-co/llm`'s `models(row)`: `high-intel
 rows. With one provider logged in, review runs on the translator's cell in a new session: the lock marks each such
 review `"single-provider": true`, and the summary says so.
 
+`--providers <claude,codex>` runs on the providers named, as if only they were logged in (PD-129). With one named, each
+row is reviewed by that provider's cell on the other row, so no model reviews its own translation: `--providers claude`
+has Opus translate and Fable review on `high-intelligence`, the reverse on `max-intelligence`. Those reviews are marked
+`"single-provider": true` too.
+
 ### Spend
 
 Every call is recorded in the lock's `ledger` under the go-ahead id before it is made (its estimate standing in)

@@ -5,7 +5,8 @@
  * both cells of a row come from `models(row)`, the translator is the first logged-in one, and the reviewer is the
  * other provider's cell of the same row. With one provider logged in, review runs on the translator's cell in a new
  * session, a logged exception (PD-18): the route says `singleProvider`, the lockfile marks the review and the run
- * summary names it.
+ * summary names it. Given the partner row's cells (`--providers`, PD-129), that review runs instead on the
+ * translator's provider's cell of the partner row when its model differs, so no model reviews its own translation.
  */
 import type { Cell, Provider } from './client.js';
 
@@ -27,11 +28,19 @@ export interface Cells {
   readonly singleProvider?: boolean;
 }
 
-/** `row`'s translator and reviewer from its cells in `models` order; undefined when no provider is logged in. */
-export function route(row: string, cells: readonly RowCell[], loggedIn: readonly Provider[]): Cells | undefined {
+/** The row whose cells review a single-provider row under `--providers` (PD-129): the retry row's partner is the default row. */
+export const partnerRow = (row: string): string => (row === RETRY_ROW ? DEFAULT_ROW : RETRY_ROW);
+
+/**
+ * `row`'s translator and reviewer from its cells in `models` order; undefined when no provider is logged in. With one
+ * provider usable and `partner` given, the reviewer is that provider's partner cell when its model differs.
+ */
+export function route(row: string, cells: readonly RowCell[], loggedIn: readonly Provider[], partner?: readonly RowCell[]): Cells | undefined {
   const usable = cells.filter((c) => loggedIn.includes(c.provider)).map((c): Cell => ({ row, provider: c.provider, model: c.model, effort: c.effort }));
   const [translator] = usable;
   if (translator === undefined) return undefined;
   const reviewer = usable.find((c) => c.provider !== translator.provider);
-  return reviewer === undefined ? { translator, reviewer: translator, singleProvider: true } : { translator, reviewer };
+  if (reviewer !== undefined) return { translator, reviewer };
+  const other = partner?.find((c) => c.provider === translator.provider && c.model !== translator.model);
+  return { translator, reviewer: other === undefined ? translator : { row, provider: other.provider, model: other.model, effort: other.effort }, singleProvider: true };
 }

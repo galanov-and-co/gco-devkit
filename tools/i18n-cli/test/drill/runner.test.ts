@@ -22,7 +22,7 @@ import { fits } from '../../drill/metricx.js';
 import { ACCEPTED_COVER, decide, driftLabels, inScript, itselfLabels, ITSELF, shares } from '../../drill/labels.js';
 import { editionOf, EDITIONS, sentencesOf } from '../../drill/native-text.js';
 import { drillSpec } from '../../drill/product.js';
-import { remaining, spentIn } from '../../drill/run.js';
+import { remaining, routingCheck, spentIn } from '../../drill/run.js';
 import { PLANTS, readSample } from '../../drill/sizes.js';
 
 const scratch = (): string => mkdtempSync(path.join(tmpdir(), 'gco-i18n-drill-'));
@@ -134,6 +134,21 @@ function scripted(flag: (prompt: string, key: string) => boolean): ModelClient &
 
 const catalog = (): TranslationCatalog => Object.fromEntries(Object.keys(en).map((key) => [key, `gn ${key}`]));
 const plantsReport = pool.map((p, i) => JSON.stringify({ type: 'plant', language: 'gn', key: `x.${i}`, id: p.id, translation: `plant ${p.id}` })).join('\n');
+
+describe('the runner\'s routing check', () => {
+  const both = 'high-intelligence: claude opus translates, codex gpt-5.6-sol reviews; retry max-intelligence: claude fable translates, codex gpt-6-astra reviews';
+  const claude = 'high-intelligence: claude opus translates, claude fable reviews; retry max-intelligence: claude fable translates, claude opus reviews';
+  const self = 'high-intelligence: claude opus translates, claude opus reviews; retry max-intelligence: claude fable translates, claude opus reviews';
+  it('needs another provider on every row by default (PD-95, PD-96)', () => {
+    expect(routingCheck(both, false)).toMatchObject({ pairs: [['claude', 'codex'], ['claude', 'codex']], crossProvider: true, ok: true });
+    expect(routingCheck(claude, false)).toMatchObject({ crossProvider: false, crossModel: true, ok: false });
+  });
+  it('under --cross-model, another model on every row (PD-129)', () => {
+    expect(routingCheck(claude, true).ok).toBe(true);
+    expect(routingCheck(self, true)).toMatchObject({ crossModel: false, ok: false });
+    expect(routingCheck('no routing here', true).ok).toBe(false);
+  });
+});
 
 describe('arm 2 and the control', () => {
   it('draws 20 plants and 20 length-matched decoys, shuffled under neutral keys, the same for one seed', () => {

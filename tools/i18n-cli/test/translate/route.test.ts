@@ -34,6 +34,17 @@ describe('route (D14 option C; the reviewer on the other provider\'s cell of the
     });
   });
 
+  it('one provider and the partner row given: the reviewer is that provider\'s partner cell with another model (PD-129)', () => {
+    expect(route(DEFAULT_ROW, models(DEFAULT_ROW), ['claude'], models(RETRY_ROW))).toEqual({
+      translator: cell(DEFAULT_ROW, 'claude', 'opus'),
+      reviewer: cell(DEFAULT_ROW, 'claude', 'fable'),
+      singleProvider: true,
+    });
+    expect(route(RETRY_ROW, models(RETRY_ROW), ['claude'], models(DEFAULT_ROW))?.reviewer).toEqual(cell(RETRY_ROW, 'claude', 'opus'));
+    expect(route(DEFAULT_ROW, models(DEFAULT_ROW), ['claude'], models(DEFAULT_ROW))?.reviewer).toEqual(cell(DEFAULT_ROW, 'claude', 'opus'));
+    expect(route(DEFAULT_ROW, models(DEFAULT_ROW), ['claude', 'codex'], models(RETRY_ROW))?.reviewer).toEqual(cell(DEFAULT_ROW, 'codex', 'gpt-5.6-sol'));
+  });
+
   it('none logged in: no route', () => {
     expect(route(DEFAULT_ROW, models(DEFAULT_ROW), [])).toBeUndefined();
   });

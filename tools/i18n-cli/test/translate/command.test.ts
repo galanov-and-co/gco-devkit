@@ -95,7 +95,23 @@ describe('gco-i18n translate', () => {
     const { injected, out } = deps({ loggedIn: ['codex'] });
     await translateCommand([...FLAGS, '--only', 'fr', '--root', root], injected);
     expect(out[0]).toBe('high-intelligence: codex gpt-5.6-sol translates, codex gpt-5.6-sol reviews; retry max-intelligence: codex gpt-6-astra translates, codex gpt-6-astra reviews\n');
-    expect(out[1]).toContain("\n  single-provider: reviewed on the translator's provider, the only one logged in (PD-18)\n");
+    expect(out[1]).toContain("\n  single-provider: reviewed on the translator's provider, the only one logged in or named by --providers (PD-18, PD-129)\n");
+  });
+
+  it('--providers claude runs Claude only, each row reviewed by the other Claude model (PD-129); an unknown provider is a usage error', async () => {
+    const root = synced();
+    const { injected, client, out } = deps({ review: disputing });
+    await translateCommand([...FLAGS, '--providers', 'claude', '--only', 'fr', '--root', root], injected);
+    expect(out[0]).toBe('high-intelligence: claude opus translates, claude fable reviews; retry max-intelligence: claude fable translates, claude opus reviews\n');
+    expect(new Set(client.requests.map((r) => r.cell.provider))).toEqual(new Set(['claude']));
+    const fixed = deps();
+    await translateCommand([...FLAGS, '--providers', 'claude', '--category', 'max-intelligence', '--only', 'fr', '--root', synced()], fixed.injected);
+    expect(fixed.out[0]).toBe('max-intelligence: claude fable translates, claude opus reviews\n');
+    for (const value of ['', 'nope', 'claude,nope']) {
+      const refused = deps();
+      expect(await translateCommand([...FLAGS, '--providers', value, '--root', synced()], refused.injected)).toBe(2);
+      expect(refused.client.requests).toEqual([]);
+    }
   });
 
   it("lists the translator's doubt notes under their language, so the English can be clarified", async () => {
