@@ -180,7 +180,7 @@ file, key or language, the problem and the fix. The rows run in this order:
    - the fields of `en.json`: only `message`, `context`, `maxLength` (a positive whole number), `placeholders`
      (names to descriptions), `tone` (a string) and `translate` (true or false);
    - the brief;
-   - unparsable catalogs;
+   - unparsable catalogs, and any catalog value that is neither a string nor an object with a `message` string;
    - the lock.
 5. The language files, for `check` and `translate` only, because `sync` writes them.
 
@@ -464,9 +464,24 @@ says to delete it. The lock:
 Records are open: a reader keeps a field it does not know. Later versions add fields that way and never change a
 field named here.
 
-`lock import` merges the `entries` and `languages` of every non-pseudo language, and the source's hash of each
-imported `i18n/<tag>.json`, whose catalog the caller copies beside the lock. It drops the source's ledger and its
-other file hashes, prints each changed `<language> <key>`, and writes nothing on a re-import.
+`lock import` merges the `entries` and `languages` of every language in the tool's registry, and the source's hash
+of each imported `i18n/<tag>.json`, whose catalog the caller copies beside the lock. It drops the source's ledger and
+its other file hashes, prints each changed `<language> <key>`, and writes nothing on a re-import. A language the
+source holds that the registry does not (excluded since, or unknown) is not imported; it prints
+`skipped <tag>: not in the registry`.
+
+### A language the registry excluded
+
+A release of the tool may exclude a language a product already translated. After upgrading:
+
+```sh
+gco-i18n sync             # drops the language's entries, signals and catalog hash from the lock, and says so
+git rm i18n/<tag>.json    # sync never deletes a catalog; until then check reports it as an orphan
+gco-i18n check
+```
+
+`sync` drops those records only for a language the registry no longer has. A language the spec omits, or one above
+`maxTier`, keeps its entries, so shipping it again costs no translation. The ledger keeps what the language cost.
 
 ### Concurrent writers
 

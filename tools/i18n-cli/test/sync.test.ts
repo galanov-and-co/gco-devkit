@@ -1,18 +1,21 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { compileSource, compileTranslation, generateTypes } from '@galanov-and-co/i18n/build';
 import type { SourceCatalog } from '@galanov-and-co/i18n/build';
-import { LANGUAGES, formatDataSets } from '@galanov-and-co/i18n/registry';
+import { LANGUAGES, formatDataSets, getLanguage, isExcluded } from '@galanov-and-co/i18n/registry';
 import { describe, expect, it } from 'vitest';
 
-import { readLock } from '../src/lock/format.js';
+import { readLock, writeLock } from '../src/lock/format.js';
 import { textHash } from '../src/lock/hash.js';
 import { listFiles } from '../src/sync/index.js';
-import { copyFixture, read, readJson, runSync, translatedFixture, writeJson } from './helpers.js';
+import { copyFixture, leaveLanguage, lines, read, readJson, runCheck, runPreflight, runSync, translatedFixture, writeJson } from './helpers.js';
 
 const TIER0 = LANGUAGES.filter((l) => l.tier === 0).map((l) => l.code);
 const TIER1 = LANGUAGES.filter((l) => l.tier <= 1).map((l) => l.code);
+
+/** A fill that records fr's signals and verdict, as a translate run does. */
+const SIGNALLED = { languages: { fr: { keys: 6, failing: 0, verdict: { model: 'fake-1', provider: 'fake', row: 'balanced', value: 'native' } } } } as const;
 
 describe('sync surfaces', () => {
   it('writes the resolved sets in production mode, per component, committed (PD-11)', () => {
@@ -202,5 +205,66 @@ describe('sync surfaces', () => {
     expect(result.removed).toEqual(['frontend/public/_i18n/de.json']);
     const lock = readLock(path.join(root, 'i18n/translate.lock'));
     expect(Object.keys(lock.files).filter((f) => f.startsWith('mobile/') || f.startsWith('workers/'))).toEqual([]);
+  });
+
+  it("drops the lock's records of a language the registry no longer ships, and check passes once its catalog is deleted", () => {
+    const LOCK = 'i18n/translate.lock';
+    const GONE = ['kbp', 'zz-ZZ'];
+    // kbp was translated, then excluded (gco-devkit#783); zz-ZZ is a tag the registry never had.
+    expect([isExcluded('kbp'), getLanguage('kbp'), getLanguage('zz-ZZ')]).toEqual([true, undefined, undefined]);
+    const root = translatedFixture('web-only', SIGNALLED);
+    for (const tag of GONE) leaveLanguage(root, 'fr', tag);
+    const seeded = readLock(path.join(root, LOCK));
+    seeded.ledger['go-ahead-1'] = { calls: 5, outputTokens: 900 };
+    writeLock(path.join(root, LOCK), seeded);
+    const before = readLock(path.join(root, LOCK));
+    expect(Object.keys(before.entries['kbp'] ?? {})).toEqual(Object.keys(before.entries['fr'] ?? {}));
+    expect(Object.keys(before.entries['kbp'] ?? {}).length).toBeGreaterThan(0);
+    expect(before.languages['kbp']).toEqual(before.languages['fr']);
+    expect(before.languages['kbp']?.verdict?.value).toBe('native');
+
+    expect(runPreflight(root, 'sync')).toEqual([]);
+    expect(runSync(root).dropped).toEqual(GONE);
+    const after = readLock(path.join(root, LOCK));
+    // Everything else the lock held is as it was: the shipped languages, the pseudo-locales and the ledger.
+    const expected = structuredClone(before);
+    for (const tag of GONE) {
+      delete expected.entries[tag];
+      delete expected.languages[tag];
+      delete expected.files[`i18n/${tag}.json`];
+    }
+    expect(after).toEqual(expected);
+    for (const tag of GONE) expect(tag in after.entries || tag in after.languages, tag).toBe(false);
+    expect(after.ledger).toEqual({ 'go-ahead-1': { calls: 5, outputTokens: 900 } });
+
+    // sync never deletes a catalog; check names each, and passes once they are deleted.
+    expect(lines(runCheck(root))).toEqual(
+      GONE.map((tag) => `i18n/${tag}.json: orphan: no component ships this language. | delete i18n/${tag}.json, or add ${tag} to the product set in .gco.spec.json.`),
+    );
+    for (const tag of GONE) rmSync(path.join(root, `i18n/${tag}.json`));
+    expect(runCheck(root)).toEqual([]);
+    // Nothing is left to drop.
+    expect(runSync(root)).toEqual({ written: [], removed: [], dropped: [] });
+  });
+
+  it('keeps the entries of a language the spec omits or maxTier leaves out, which a later spec may ship again', () => {
+    const LOCK = 'i18n/translate.lock';
+    const root = translatedFixture('web-only', SIGNALLED);
+    // de: Tier 0, in the fixture's `omit`. A Tier 1 language: above its `maxTier: 0`.
+    const above = LANGUAGES.find((l) => l.tier === 1)?.code as string;
+    const spec = readJson<{ i18n: { omit: string[]; maxTier: number } }>(root, '.gco.spec.json').i18n;
+    expect([spec.maxTier, spec.omit.includes('de'), getLanguage('de')?.tier]).toEqual([0, true, 0]);
+    for (const tag of ['de', above]) leaveLanguage(root, 'fr', tag);
+    const before = readLock(path.join(root, LOCK));
+    expect(Object.keys(before.entries['fr'] ?? {}).length).toBeGreaterThan(0);
+    expect(runSync(root).dropped).toEqual([]);
+    const after = readLock(path.join(root, LOCK));
+    for (const tag of ['de', above]) {
+      expect(after.entries[tag], tag).toEqual(before.entries['fr']);
+      expect(after.languages[tag], tag).toEqual(before.languages['fr']);
+      expect(after.languages[tag]?.verdict?.value, tag).toBe('native');
+      // The catalog's hash goes with the surface, as before.
+      expect(after.files[`i18n/${tag}.json`], tag).toBeUndefined();
+    }
   });
 });

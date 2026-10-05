@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { TRANSLATE_USAGE } from '../src/cli/translate.js';
-import { copyFixture, read, translatedFixture, write } from './helpers.js';
+import { copyFixture, leaveLanguage, read, translatedFixture, write } from './helpers.js';
 
 const CLI = path.join(import.meta.dirname, '..', 'dist', 'cli.js');
 const run = (...args: string[]): { status: number | null; stdout: string; stderr: string } => {
@@ -46,6 +46,27 @@ describe('gco-i18n', () => {
       stdout: '',
       stderr: 'i18n: 1 problem, nothing was changed\n\n  i18n/brief.md\n    empty.\n    fix: write the product brief.\n',
     });
+  });
+
+  it('sync and lock import each name a language the registry no longer ships: dropped from the lock, skipped by the import', () => {
+    const root = translatedFixture('web-only');
+    leaveLanguage(root, 'fr', 'kbp');
+    const target = translatedFixture('web-only');
+    const bytes = read(target, 'i18n/translate.lock');
+    expect(run('lock', 'import', '--from', path.join(root, 'i18n/translate.lock'), '--root', target)).toEqual({
+      status: 0,
+      stdout: 'skipped kbp: not in the registry\n',
+      stderr: '',
+    });
+    expect(read(target, 'i18n/translate.lock')).toBe(bytes);
+    expect(run('sync', '--root', root)).toEqual({
+      status: 0,
+      stdout:
+        'i18n sync: 1 written, 0 removed\n' +
+        'i18n sync: kbp is not in the registry; dropped its entries from i18n/translate.lock. Delete i18n/kbp.json if it is still there.\n',
+      stderr: '',
+    });
+    expect(run('sync', '--root', root)).toEqual({ status: 0, stdout: 'i18n sync: 0 written, 0 removed\n', stderr: '' });
   });
 
   it('lock import prints the changed pairs, nothing on a re-import, and refuses a missing file with exit 2', () => {
