@@ -65,7 +65,7 @@ every check again, with the arms' limb (d), and a difference from the bar run st
 
 The drill kept neither check and left both arms off (results.md Phase 12 steps 5 and 13). Error reports failed limb (c):
 only fj and os scored at least C + 5. Plants failed limbs (a), (b) and (c). A plant counts as judged only when its
-first-pass batch was reviewed and was not `cannot` (PD-132), and 105 of 139 languages have at least 18 judged. Only
+first-pass batch was reviewed and was not `cannot` (PD-132), and 111 of 139 languages have at least 18 judged. Only
 sc missed a judged plant, one of plants 1–10, so the split-half correlation is undefined and 1 language, 0.7% of L23,
 ranks below the pooled rate. Both arms are off because M held 1 plant, none without its top language's, at all of L23
 (PD-127).
