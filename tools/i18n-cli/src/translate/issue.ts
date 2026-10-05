@@ -17,6 +17,7 @@
  */
 import { execFile } from 'node:child_process';
 
+import { closed } from '../check/qualify.js';
 import type { LanguageRecord, ModelCell } from '../lock/format.js';
 import type { Outcome } from './run.js';
 
@@ -104,7 +105,7 @@ export function issueBody(evidence: Evidence): string {
     `| Keys assessed | ${record.keys} | |`,
     `| Failing keys | ${record.failing} | |`,
     ...(record.lid === undefined ? [] : [`| Keys failing language-ID | ${record.lid.failed} | ${cellText(record.lid)} |`]),
-    ...(record.disputed === undefined ? [] : [`| Keys disputed after two rounds | ${record.disputed.count} | ${cellText(record.disputed)} |`]),
+    ...(record.disputed === undefined ? [] : [`| Keys disputed after their last review round | ${record.disputed.count} | ${cellText(record.disputed)} |`]),
     ...(record.verdict === undefined
       ? []
       : [`| Verdict | ${record.verdict.value}${record.verdict.reason === undefined ? '' : `: ${record.verdict.reason}`} | ${cellText(record.verdict)} |`]),
@@ -114,8 +115,7 @@ export function issueBody(evidence: Evidence): string {
   for (const o of evidence.failing) reasons.set(o.key, [...(reasons.get(o.key) ?? []), o.reason]);
   const keys = [...reasons].map(([key, why]) => `- \`${key}\`: ${why.join('; ')}`);
   return [
-    // A "cannot" reading ends with the model's own reason, a sentence with its full stop: one stop, never two.
-    `\`${evidence.tag}\` is over the qualification threshold in ${evidence.product} (${evidence.source ?? 'gco-i18n translate'}, ${evidence.date}): ${evidence.over.replace(/\.+$/, '')}.`,
+    `\`${evidence.tag}\` is over the qualification threshold in ${evidence.product} (${evidence.source ?? 'gco-i18n translate'}, ${evidence.date}): ${closed(evidence.over)}`,
     '',
     '| Signal | Value | Cell |',
     '|---|---|---|',

@@ -45,7 +45,7 @@ export interface Entry {
 export interface LanguageRecord {
   /** Keys assessed. */
   readonly keys: number;
-  /** Distinct keys failing language-ID or disputed after two rounds. */
+  /** Distinct keys failing language-ID or disputed after their last review round. */
   readonly failing: number;
   readonly lid?: ModelCell & { readonly failed: number };
   readonly disputed?: ModelCell & { readonly count: number };

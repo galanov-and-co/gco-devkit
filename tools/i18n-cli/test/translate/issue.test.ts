@@ -176,7 +176,8 @@ describe('exclusion issue', () => {
     const body = issueBody(EVIDENCE);
     expect(body).toContain('`gn` is over the qualification threshold in nightale (gco-i18n translate, 2026-09-30): 6 failing keys');
     expect(body).toContain('| Keys failing language-ID | 6 | high-intelligence (claude opus) |');
-    expect(body).toContain('| Keys disputed after two rounds | 1 | high-intelligence (codex gpt-5.6-sol) |');
+    // True of a key reviewed in two rounds on the default row and of one reviewed in one on the retry row.
+    expect(body).toContain('| Keys disputed after their last review round | 1 | high-intelligence (codex gpt-5.6-sol) |');
     expect(body).toContain('| Verdict | usable: stiff | high-intelligence (codex gpt-5.6-sol) |');
     expect(body).toContain('- `home.title`: language-ID read grn_Latn');
   });
@@ -191,12 +192,35 @@ describe('exclusion issue', () => {
     expect(lines).toEqual(['- `home.title`: language-ID read grn_Latn; wrong register', '- `home.body`: a calque']);
   });
 
+  // D1: the reason is a model's text. It keeps a closing mark of its own and takes a full stop when it has none.
+  const reasons: [string, string][] = [
+    ['thin data.', 'thin data.'],
+    ['thin data...', 'thin data...'],
+    ['thin data!', 'thin data!'],
+    ['thin data?', 'thin data?'],
+    ['it is "thin."', 'it is "thin."'],
+    ['thin (very.)', 'thin (very.)'],
+    ['thin data…', 'thin data…'],
+    ['thin data. ', 'thin data.'],
+    ['thin data.\n', 'thin data.'],
+    ['thin data', 'thin data.'],
+    ['   ', ''],
+  ];
+  for (const [reason, end] of reasons) {
+    it(`closes its first line once for a "cannot" reason of ${JSON.stringify(reason)}`, () => {
+      const record = { keys: 19, failing: 0, verdict: { row: 'max-intelligence', provider: 'claude', model: 'fable', value: 'cannot' as const, reason } };
+      const first = issueBody({ ...EVIDENCE, record, over: overThreshold(record) as string, failing: [] }).split('\n')[0];
+      const from = 'a "cannot" verdict from max-intelligence (claude fable)';
+      expect(first?.slice(first.indexOf(from))).toBe(end === '' ? `${from}.` : `${from}: ${end}`);
+    });
+  }
+
   it('names the unit of every count in its table: keys, never passages', () => {
     const rows = issueBody(EVIDENCE)
       .split('\n')
       .filter((line) => line.startsWith('| ') && !line.startsWith('| Signal') && !line.startsWith('| Verdict'))
       .map((line) => line.split(' | ')[0]?.slice(2));
-    expect(rows).toEqual(['Keys assessed', 'Failing keys', 'Keys failing language-ID', 'Keys disputed after two rounds']);
+    expect(rows).toEqual(['Keys assessed', 'Failing keys', 'Keys failing language-ID', 'Keys disputed after their last review round']);
   });
 
   it('names the run that found it, and the owner rules on it unless a ruling already stands', () => {
