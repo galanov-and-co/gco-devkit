@@ -8,7 +8,7 @@ streams the events, the text and a final `done` or `error`.
 Design: `devkit/overview/agent.md` in the [gco-wiki](https://github.com/galanov-and-co/gco-wiki) corpus, and the
 RFC and decisions it links.
 
-**Requires Node >= 22.** The root entry, `dist/server.js`, is the server build.
+**Requires Node >= 22.19.0**, the floor Pi's packages declare. The root entry, `dist/server.js`, is the server build.
 
 ## What works
 
@@ -130,10 +130,10 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
 `@earendil-works/pi-ai` and `@earendil-works/pi-durable`, and sends its model requests to fal's OpenRouter endpoint
 (`https://fal.run/openrouter/router/openai/v1`). There is no vendor process and no login.
 
-- **The key is passed in code, and only there.** The package reads no credential from the environment: a fal or
-  OpenRouter key in the host's environment is never used, and `createAgent` throws when `apiKey` is missing or
-  empty. The key reaches a request as `Authorization: Key <key>` and nothing else: no transcript, log event or
-  setting holds it. Pi's subscription logins are not used, and the package's bundle holds none of Pi's OAuth code
+- **The key is passed in code, and only there.** The package reads no credential from the environment: a fal,
+  OpenRouter or OpenAI key in the host's environment is never used, and `createAgent` throws when `apiKey` is
+  missing or empty. The key reaches a request as `Authorization: Key <key>` and nothing else: no transcript, log
+  event or setting holds it. Pi's subscription logins are not used, and the package's bundle holds none of Pi's OAuth code
   (`tests/boundary/pi-imports.unit.test.ts`).
 - **A run names Pi's model exactly:** `model: { harness: 'pi', id: 'openai/gpt-5-nano', effort: 'low' }`, with any
   model id fal's endpoint serves. No routing category resolves to Pi yet.
@@ -143,14 +143,14 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
   | --------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
   | `none`    | none                                                                       | none                                                                                                                                      |
   | `builtin` | `read`: `read`. `all`: `read`, `write`, `edit`, `bash`                     | none                                                                                                                                      |
-  | `full`    | refused                                                                    | Pi has no workspace settings and no MCP servers: `run()` throws "pi does not support workspace settings or mcp servers; start it at 'builtin'" |
+  | `full`    | as `builtin` | nothing more: Pi has no workspace settings and no MCP servers. On an agent with `workspace: true` or `mcp` servers, `run()` throws "pi does not support workspace settings or mcp servers; start it at 'builtin'" |
 
   Our tools are offered at every level, after the built-in ones. The tools run in the host process's working
   directory. `bash` gets an allowlist of the host's environment and nothing else of it.
 
 - **Known gaps.** The `read` level has no search tool. The `read` tool refuses an image file: it answers with the
-  tool error `unsupported_image` ("reading images is not supported"), measured live on Pi 1.0.3. An image in the
-  run's `input` does reach the model.
+  tool error `unsupported_image` ("reading images is not supported"). An image in the run's `input` does reach the
+  model.
 - **Structured output.** A session with `output` sends the schema as a strict `response_format`, and the core
   checks the final answer again. The vendor constrains the answer to the schema, so a failing answer cannot be
   provoked on purpose; the `output-invalid` contract case is refused by design and replays a live capture of one.
@@ -162,23 +162,29 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
   string, so no Pi error carries a reset time or a retry delay.
 - **Cost** is estimated (`source: 'estimated'`) from the token counts and the prices in Pi's model catalog, a
   background compaction's included; it is unknown for a model the catalog does not hold, and never 0. A turn an
-  error cut off after a paid request logs the tokens and cost counted up to the cut.
+  error cut off after a paid request logs the tokens and cost counted up to the cut. A stopped or killed turn
+  logs no usage and no cost: what its requests spent before the abort is not in the log.
 - **Stop and kill.** Both abort the conversation with its background work. `stop()` waits for it to settle; `kill()`
   ends the session at once.
 - **Transcripts.** With `eventLogDir`, a run's conversations are kept as JSONL under `<dir>/<runId>/pi/`, which is
   what continuing the run reads; they stay with the run's log. Without it they live in memory and go with the run.
   A continued run first aborts whatever each stored conversation still had in flight, so a request placed before
   the process died is not sent a second time.
-- **What fal sees besides the request.** Pi adds an `x-session-id` header to every model request: a random id
-  (UUIDv7) it makes once per conversation, so the endpoint can keep a conversation on one cache. It holds nothing
-  of the key, the host or the caller.
+- **What fal receives.** The request's URL and JSON body, and five headers, whatever the caller's `fetch`:
+  `authorization` (the key), `content-type`, `accept`, `user-agent` and `x-session-id`. Pi sets
+  `user-agent` to `pi (<platform> <OS release>; <architecture>)`, so fal learns the host's operating system,
+  its release and its CPU architecture. `x-session-id` is a random id (UUIDv7) Pi makes once per conversation so
+  the endpoint can keep a conversation on one cache; it holds nothing of the key, the host or the caller. Every
+  other header the client library would add is dropped before the request leaves the package, so no variable of
+  the host's environment reaches fal: not `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID` or `OPENAI_CUSTOM_HEADERS`, and
+  not the library's runtime and package-version headers.
 
 ## Sessions and tasks
 
 Every tool entry, with its doc comment, is in `src/tools/presets.ts`.
 
 - **Session ids are the harness's.** A session exists once its harness acknowledges the start, and its id is the
-  one the harness gave it (Claude's `session_id`, Codex's thread id); the package mints none. Before that nothing is created and no
+  one the harness gave it (Claude's `session_id`, Codex's thread id, Pi's conversation id); the package mints none. Before that nothing is created and no
   `session.created` is logged.
 - **`sessionTools`** let a session start a batch of child sessions at once, each on a category of the routing table
   and at most its creator's tooling, send messages to the run's sessions, and list and read them. `session_create`
@@ -235,8 +241,7 @@ Every tool entry, with its doc comment, is in `src/tools/presets.ts`.
 
 ## Status
 
-0.1.0 holds the core, the Claude harness and the Codex harness, on subscription logins only. The Pi harness on a
-fal key is in this tree and ships with the next release. `ask` and media providers come in later releases. Each harness's contract cases run on recordings in CI and live on
+0.1.0 holds the core, the Claude harness and the Codex harness, on subscription logins only. The Pi harness on a fal key is unreleased. `ask` and media providers come in later releases. Each harness's contract cases run on recordings in CI and live on
 the machine's logins before each release; a case the vendor cannot be made to produce is replayed from a docs frame
 ([below](#recordings)).
 
@@ -282,6 +287,20 @@ naming the vendor source it was built from, listed in `tests/contract/docs-frame
 the exception: its frame is a live capture, so it is not in that list. When a live run meets that
 vendor state, it saves the scrubbed frame to `tests/contract/captured/<harness>/<case>.json` (gitignored). To replace
 the docs frame, move the capture over it, update its entry in `docs-frames.json`, and run `pnpm test`.
+
+## Install
+
+Under pnpm, three packages the Pi harness brings carry build scripts, and `pnpm install` ends
+`ERR_PNPM_IGNORED_BUILDS` until the consumer rules on each: `@google/genai` and `protobufjs`, through `pi-ai`, and
+`esbuild`, through `chord`. The package needs none of the scripts, so `false` is enough for each, in the consumer's
+`pnpm-workspace.yaml`:
+
+```yaml
+allowBuilds:
+  '@google/genai': false
+  esbuild: false
+  protobufjs: false
+```
 
 ## Usage
 
