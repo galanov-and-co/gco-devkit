@@ -200,7 +200,7 @@ jobs:
       # bookworm-slim, which ships no procps until gco-infra#474; hosted ubuntu-latest has it.
       - name: Install procps (if ps is absent)
         run: |
-          command -v ps || { apt-get update && apt-get install -y --no-install-recommends procps; }
+          if ! command -v ps; then apt-get update; apt-get install -y --no-install-recommends procps; fi
 
       # ONE PACKAGE AT A TIME (gco-devkit#638). Uncapped, pnpm tests min(4, CPUs) packages
       # at once and each vitest starts CPUs - 1 workers. The fleet slot reports all 4 CPUs
