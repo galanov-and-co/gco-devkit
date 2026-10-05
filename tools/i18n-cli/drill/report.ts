@@ -9,8 +9,8 @@
  * - otherwise it takes at least 5 failing keys (the lock's count) and either at least 10% of keys disputed, or the
  *   language-ID limb on Tiers 2–3: a passage failure rate of at least 5% where the native baseline is under 5%, and
  *   a Wilson 95% lower bound above the baseline where the baseline is at or above it;
- * - a language with no native text in its own variety is never proposed on language-ID alone: the limb is reported
- *   as a note.
+ * - a language with no native text in its own variety, or with no native baseline, is never proposed on language-ID
+ *   alone: the limb is reported as a note.
  */
 import type { LanguageRecord, Lock } from '../src/lock/format.js';
 import type { LidRow } from './lid-rates.js';
@@ -49,12 +49,14 @@ export function judge(record: LanguageRecord, tier: number, lid: LidRow | undefi
   const notes: string[] = [];
   if (disputed !== undefined && disputed.count / keys >= DISPUTE_LIMB) reasons.push(`${disputed.count} of ${keys} keys disputed on ${cell(disputed)}`);
   if (tier >= 2 && lid !== undefined && lid.counted && lid.rate !== null && lid.lower !== null) {
-    const b = base?.baseline ?? 0;
-    const over = b < LID_LIMB ? lid.rate >= LID_LIMB : lid.lower > b;
+    // No baseline reads as none, not as 0: the limb is then judged at its 5% floor and can only be a note.
+    const b = base?.baseline ?? null;
+    const over = b === null || b < LID_LIMB ? lid.rate >= LID_LIMB : lid.lower > b;
     if (over) {
       const row = record.lid === undefined ? '' : ` on ${cell(record.lid)}`;
-      const text = `${lid.failed} of ${lid.passages} passages fail language-ID${row} (${pct(lid.rate)}, Wilson lower ${pct(lid.lower)}; native baseline ${base?.baseline === null || base === undefined ? 'none' : pct(b)})`;
+      const text = `${lid.failed} of ${lid.passages} passages fail language-ID${row} (${pct(lid.rate)}, Wilson lower ${pct(lid.lower)}; native baseline ${b === null ? 'none' : pct(b)})`;
       if (base?.ownVariety === false) notes.push(`${text}: no native text in its own variety, so not proposed on language-ID alone`);
+      else if (b === null) notes.push(`${text}: no native baseline, so not proposed on language-ID alone`);
       else reasons.push(text);
     }
   }
@@ -256,13 +258,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const { overThreshold } = await import('../src/check/qualify.js');
   const { readLock } = await import('../src/lock/format.js');
   const { drillLanguages, readProduct } = await import('./evidence.js');
+  const { NOT_OWN_VARIETY } = await import('./native-text.js');
   const { values } = parseArgs({
     options: {
       drill: { type: 'string' },
       'drill-go-ahead': { type: 'string' },
       lid: { type: 'string' },
       labels: { type: 'string' },
-      'not-own-variety': { type: 'string', default: 'kl,nhe' },
+      'not-own-variety': { type: 'string', default: NOT_OWN_VARIETY.join(',') },
       both: { type: 'string' },
       'both-go-ahead': { type: 'string' },
       'both-lid': { type: 'string' },

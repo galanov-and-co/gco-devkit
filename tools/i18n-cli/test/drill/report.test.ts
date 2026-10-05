@@ -7,6 +7,7 @@ import type { LanguageRecord } from '../../src/lock/format.js';
 import type { LidRow } from '../../drill/lid-rates.js';
 import { distribution, judge, side, signals, spendBy, wallSeconds } from '../../drill/report.js';
 import { wilson } from '../../drill/bars.js';
+import { NOT_OWN_VARIETY } from '../../drill/native-text.js';
 
 const C = { row: 'max-intelligence', provider: 'codex', model: 'm' };
 const record = (over: Partial<LanguageRecord> = {}): LanguageRecord => ({ keys: 128, failing: 13, ...over });
@@ -47,6 +48,19 @@ describe('the threshold with the language-ID limb in passages', () => {
     expect(j.proposed).toBe(false);
     expect(j.notes).toHaveLength(1);
     expect(judge(record({ disputed: { ...C, count: 13 } }), 3, lid(30, 58), { baseline: null, ownVariety: false }).proposed).toBe(true);
+  });
+
+  it('never proposes on language-ID alone without a native baseline, and notes it rather than judging it against 0', () => {
+    for (const base of [own(null), undefined]) {
+      const j = judge(record(), 3, lid(30, 58), base);
+      expect([j.proposed, j.notes.length]).toEqual([false, 1]);
+      expect(j.notes[0]).toMatch(/native baseline none\): no native baseline, so not proposed on language-ID alone$/);
+    }
+    expect(judge(record(), 3, lid(2, 60), own(null)).notes).toEqual([]);
+  });
+
+  it('takes the languages without native text in their own variety from the editions: step 3\'s kl and nhe', () => {
+    expect(NOT_OWN_VARIETY).toEqual(['kl', 'nhe']);
   });
 
   it('does not count language-ID on Tiers 0–1, nor an uncounted row', () => {

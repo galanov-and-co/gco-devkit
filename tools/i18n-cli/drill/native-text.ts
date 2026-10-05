@@ -28,6 +28,8 @@ export interface Edition {
   readonly edition: string;
   readonly variant?: string;
   readonly incubator?: true;
+  /** The edition is written in another variety than the language's own (step 3's ruling: `nah` is generic Nahuatl). */
+  readonly otherVariety?: true;
 }
 
 /** Every language whose source is not `<base subtag>.wikipedia.org` as written. */
@@ -57,7 +59,7 @@ export const EDITIONS: Readonly<Record<string, Edition | null>> = {
   iu: { edition: 'iu', variant: 'ike-cans' },
   ks: { edition: 'ks', variant: 'ks-arab' },
   tg: { edition: 'tg', variant: 'tg-cyrl' },
-  nhe: { edition: 'nah' },
+  nhe: { edition: 'nah', otherVariety: true },
   // No open Wikipedia: Incubator's test Wikipedias. `hmn`'s seed label is White Hmong's (`mww_Latn`).
   crs: { edition: 'crs', incubator: true },
   hmn: { edition: 'mww', incubator: true },
@@ -67,6 +69,12 @@ export const EDITIONS: Readonly<Record<string, Edition | null>> = {
   // Closed with no articles, and one Incubator page.
   kl: null,
 };
+
+/** The languages with no native text in their own variety (PD-125 item 3): no edition, or one in another variety. */
+export const NOT_OWN_VARIETY: readonly string[] = Object.entries(EDITIONS)
+  .filter(([, e]) => e === null || e.otherVariety === true)
+  .map(([code]) => code)
+  .sort();
 
 export const editionOf = (code: string): Edition | null =>
   code in EDITIONS ? (EDITIONS[code] ?? null) : { edition: code.split('-')[0] ?? code };
