@@ -32,8 +32,8 @@ export function seeded(seed = 1): () => number {
 
 export const plantOptions = (perLanguage = 3, random = seeded()): PlantOptions => ({ pool: POOL, perLanguage, random });
 
-/** Both checks on, with the seed pool and a fresh seeded source. */
-export const both = (extra: Partial<QualityOptions> = {}): QualityOptions => ({ errorReports: true, plants: plantOptions(), ...extra });
+/** The plants check on, with the seed pool and a fresh seeded source. */
+export const both = (extra: Partial<QualityOptions> = {}): QualityOptions => ({ plants: plantOptions(), ...extra });
 
 export function synced(fixture = 'tier3'): string {
   const root = copyFixture(fixture);

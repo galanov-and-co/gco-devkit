@@ -36,10 +36,6 @@ import { languagePlan, plan } from './plan.js';
 import type { LanguagePlan, Mode, Unit } from './plan.js';
 import { languageRecord, lower, overThreshold, recordedVerdict } from './qualify.js';
 import type { Judged } from './qualify.js';
-// quality-check: error-reports
-import { errorScore, parseSpans, recordSpans, SPAN_ANSWER, wantsSpans } from './quality/error-report.js';
-// quality-check: error-reports
-import type { ParsedSpans, Score } from './quality/error-report.js';
 // quality-check: plants
 import { insertPlants, missOmitted, plantCount, plantCounts, plantRun, reviewEnglish, splitPlants } from './quality/plants.js';
 // quality-check: plants
@@ -81,8 +77,6 @@ export interface RunOptions {
 // quality-check: both
 /** `--experimental-quality-checks` (phase-9-translate.md Design "Quality checks"). */
 export interface QualityOptions {
-  // quality-check: error-reports
-  readonly errorReports?: boolean;
   // quality-check: plants
   readonly plants?: PlantOptions;
   readonly report?: QualityReport;
@@ -112,9 +106,6 @@ export interface LanguageResult {
   readonly singleProvider?: true;
   /** The translator's `doubt` notes, the English it found ambiguous, by key; absent when it raised none. */
   readonly doubts?: readonly Outcome[];
-  // quality-check: error-reports
-  /** This run's malformed spans and span lists, dropped, and the language's score over its counting cells. */
-  readonly errorReports?: { readonly malformed: number; readonly score?: Score & { readonly cells: readonly (Score & { readonly row: string; readonly provider: string; readonly model: string })[] } };
   // quality-check: plants
   /** This run's plant outcomes, and the language's over its counting cells. */
   readonly plants?: { readonly run?: PlantOutcome; readonly total?: PlantOutcome };
@@ -180,9 +171,6 @@ interface Session {
 /** A run's quality-check state. */
 interface Quality {
   readonly report?: QualityReport;
-  // quality-check: error-reports
-  /** Per language, the malformed spans and span lists this run dropped. */
-  readonly malformed?: Map<string, number>;
   // quality-check: plants
   readonly plants?: PlantRun;
 }
@@ -191,8 +179,6 @@ interface Quality {
 function qualityOf(options: QualityOptions): Quality {
   return {
     ...(options.report === undefined ? {} : { report: options.report }),
-    // quality-check: error-reports
-    ...(options.errorReports === true ? { malformed: new Map<string, number>() } : {}),
     // quality-check: plants
     ...(options.plants === undefined ? {} : { plants: plantRun(options.plants) }),
   };
@@ -208,8 +194,6 @@ function reportCall(session: Session, made: Made): void {
   const extra = {
     // quality-check: plants
     ...(plants === undefined ? {} : { plants: plantCount(plants, made.request.items) }),
-    // quality-check: error-reports
-    ...(made.spans === undefined ? {} : { spanCharacters: made.spans.characters }),
   };
   report.write(callRecord(made.request, made.reply, extra));
 }
@@ -219,8 +203,6 @@ function reportCall(session: Session, made: Made): void {
 interface Made {
   readonly request: Request;
   readonly reply: Reply;
-  // quality-check: error-reports
-  readonly spans?: ParsedSpans;
 }
 
 /** Writes the lock alone: the ledger before and after a call, and an abort. */
@@ -274,41 +256,27 @@ async function review(session: Session, tag: string, batch: { states: State[]; f
   // quality-check: plants
   if (plants !== undefined) items = items.map((item) => reviewEnglish(plants, item));
   const input = briefFor(contextOf(session, batch.catalog), tag, { keys: items.map((i) => i.key), features: batch.features });
-  // quality-check: error-reports
-  const spans = batch.first === true && session.quality?.malformed !== undefined && wantsSpans(tag);
   let prompt = reviewPrompt(input, items);
-  // quality-check: error-reports
-  if (spans) prompt = reviewPrompt(input, items, { extra: SPAN_ANSWER });
   const request = {
     kind: 'review' as const,
     language: tag,
     cell: batch.cells.reviewer,
     prompt,
     items,
-    // quality-check: error-reports
-    ...(spans ? { spans: true as const } : {}),
   };
   const reply = await call(session, request, () => session.options.client.review(request));
   const answer = parseReview(reply.text);
-  // quality-check: error-reports
-  const parsed = spans ? parseSpans(reply.text, items) : undefined;
   // quality-check: both
   if (batch.first === true) {
     reportCall(session, {
       request,
       reply,
-      // quality-check: error-reports
-      ...(parsed === undefined ? {} : { spans: parsed }),
     });
   }
   const verdict: Judged = { ...answer.verdict, cell: request.cell };
   return {
     verdict,
     byKey: new Map(answer.items.map((item) => [item.key, item])),
-    // quality-check: error-reports
-    items,
-    // quality-check: error-reports
-    ...(parsed === undefined ? {} : { spans: parsed }),
   };
 }
 
@@ -388,12 +356,8 @@ async function runBatch(session: Session, tag: string, batch: BatchRun): Promise
         states: pending,
         answers: reviewed.byKey,
         ...(session.quality?.report === undefined ? {} : { report: session.quality.report }),
-        // quality-check: error-reports
-        ...(reviewed.spans === undefined ? {} : { spans: reviewed.spans.byKey }),
       });
     }
-    // quality-check: error-reports
-    if (reviewed.spans !== undefined) recordReviewed(session, tag, { cell: batch.cells.translator, pending, reviewed: { items: reviewed.items, spans: reviewed.spans } });
     verdict = lower(verdict, reviewed.verdict);
     const next: State[] = [];
     for (const state of pending) {
@@ -417,15 +381,6 @@ async function runBatch(session: Session, tag: string, batch: BatchRun): Promise
   return { states, verdict };
 }
 
-// quality-check: error-reports
-/** Adds a first review's items to the language's error-report totals. */
-function recordReviewed(session: Session, tag: string, input: { cell: Cell; pending: readonly State[]; reviewed: { items: readonly ReviewItem[]; spans: ParsedSpans } }): void {
-  const keys = new Set(input.pending.map((s) => s.unit.key));
-  const { report, malformed } = session.quality ?? {};
-  malformed?.set(tag, (malformed.get(tag) ?? 0) + input.reviewed.spans.malformed);
-  const items = input.reviewed.items.filter((item) => keys.has(item.key));
-  recordSpans(session.lock, tag, { cell: input.cell, items, spans: input.reviewed.spans, ...(report === undefined ? {} : { report }) });
-}
 
 /** The literal text of `message` as `key`'s translation: what language-ID reads. */
 function literalText(session: Session, tag: string, state: State): { key: string; text: string } {
@@ -577,8 +532,6 @@ function resultOf(session: Session, tag: string, tally: Tally): LanguageResult {
     ...(over === undefined ? {} : { over }),
     ...(latest !== undefined && singleProvider(session) ? { singleProvider: true as const } : {}),
     ...doubtsOf(session, tag),
-    // quality-check: error-reports
-    ...errorReportsOf(session, tag),
     // quality-check: plants
     ...plantsOf(session, tag),
   };
@@ -589,14 +542,6 @@ function doubtsOf(session: Session, tag: string): Pick<LanguageResult, 'doubts'>
   return doubts === undefined ? {} : { doubts: [...doubts].map(([key, reason]) => ({ key, reason })) };
 }
 
-// quality-check: error-reports
-function errorReportsOf(session: Session, tag: string): Pick<LanguageResult, 'errorReports'> {
-  const malformed = session.quality?.malformed;
-  if (malformed === undefined || !wantsSpans(tag)) return {};
-  const score = errorScore(session.lock, tag);
-  if (score === undefined && !malformed.has(tag)) return {};
-  return { errorReports: { malformed: malformed.get(tag) ?? 0, ...(score === undefined ? {} : { score }) } };
-}
 
 // quality-check: plants
 function plantsOf(session: Session, tag: string): Pick<LanguageResult, 'plants'> {

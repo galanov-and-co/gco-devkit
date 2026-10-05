@@ -32,8 +32,6 @@ import { DEFAULT_ROW, partnerRow, RETRY_ROW, route } from '../translate/route.js
 import type { Cells, RowCell } from '../translate/route.js';
 import { labelledNeeds, translate } from '../translate/run.js';
 import type { LanguageResult, QualityOptions, RunResult } from '../translate/run.js';
-// quality-check: error-reports
-import { ERROR_REPORTS } from '../translate/quality/error-report.js';
 // quality-check: plants
 import { loadPool, PLANTS, PLANTS_PER_LANGUAGE } from '../translate/quality/plants.js';
 // quality-check: plants
@@ -43,8 +41,6 @@ import { qualityReport } from '../translate/quality/report.js';
 
 // quality-check: both
 const QUALITY_CHECKS: readonly string[] = [
-  // quality-check: error-reports
-  ERROR_REPORTS,
   // quality-check: plants
   PLANTS,
 ];
@@ -191,27 +187,12 @@ function summary(result: RunResult): string {
     lines.push(...listed('disputed', language.disputed), ...listed('not written', language.failed), ...listed('language-ID', language.lid));
     lines.push(...listed('manual', language.manual), ...listed('doubt', language.doubts ?? []));
     if (language.over !== undefined) lines.push(`  over the qualification threshold: ${language.over}`);
-    // quality-check: error-reports
-    lines.push(...errorReportLines(language));
     // quality-check: plants
     lines.push(...plantLines(language));
   }
   return `${lines.join('\n')}\n`;
 }
 
-// quality-check: error-reports
-function errorReportLines(language: LanguageResult): string[] {
-  const reports = language.errorReports;
-  if (reports === undefined) return [];
-  const { score, malformed } = reports;
-  const scored =
-    score === undefined
-      ? 'no score yet'
-      : score.score === null
-        ? `no scored words (${score.points} points)`
-        : `score ${score.score.toFixed(1)} per 100 words (${score.points} points over ${score.words} words)`;
-  return [`  error reports (experimental): ${scored}${malformed > 0 ? `; ${malformed} malformed spans or span lists dropped` : ''}`];
-}
 
 // quality-check: plants
 function plantLines(language: LanguageResult): string[] {
@@ -236,8 +217,6 @@ function plantWarnings(result: RunResult): string[] {
 /** The run's quality options from the flags. */
 function qualityOptions(quality: QualityFlags, goAhead: string): QualityOptions {
   return {
-    // quality-check: error-reports
-    ...(quality.checks.has(ERROR_REPORTS) ? { errorReports: true } : {}),
     ...(quality.report === undefined ? {} : { report: qualityReport(quality.report, goAhead) }),
   };
 }

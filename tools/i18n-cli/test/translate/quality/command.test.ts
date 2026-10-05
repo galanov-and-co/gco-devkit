@@ -43,7 +43,6 @@ describe('gco-i18n translate --experimental-quality-checks', () => {
     for (const extra of [
       ['--experimental-quality-checks', 'plants,vibes'],
       ['--experimental-quality-checks', ''],
-      ['--experimental-quality-checks', 'error-reports', '--plants-per-language', '2'],
       ['--experimental-quality-checks', 'plants', '--plants-per-language', '0'],
       ['--plants-per-language', '2'],
       ['--quality-report', 'q.jsonl'],
@@ -55,16 +54,15 @@ describe('gco-i18n translate --experimental-quality-checks', () => {
     }
   });
 
-  it('warns on each language whose plants were missed, prints both checks in the summary, writes the report and keeps the exit code', async () => {
+  it('warns on each language whose plants were missed, prints the plants in the summary, writes the report and keeps the exit code', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'gco-i18n-quality-'));
     try {
       const report = path.join(dir, 'quality.jsonl');
       const { injected, out, err } = deps();
-      const argv = [...FLAGS, '--only', 'gn,uz', '--experimental-quality-checks', 'error-reports,plants', '--plants-per-language', '2', '--quality-report', report];
+      const argv = [...FLAGS, '--only', 'gn,uz', '--experimental-quality-checks', 'plants', '--plants-per-language', '2', '--quality-report', report];
       expect(await translateCommand([...argv, '--root', synced()], injected)).toBe(0);
       expect(err.join('')).toBe('gco-i18n: warning: gn: the review missed 2 of 2 planted errors (caught 0, missed 2, caught by correction 0)\n');
       const text = out.join('');
-      expect(text).toContain('\n  error reports (experimental): score 0.0 per 100 words (0 points over 18 words)\n');
       expect(text).toContain('\n  plants (experimental): this run caught 0, missed 2, caught by correction 0; in total caught 0, missed 2, caught by correction 0\n');
       expect(readFileSync(report, 'utf8').split('\n').filter((l) => l.includes('"type":"plant"'))).toHaveLength(2);
       const plain = deps();
@@ -73,12 +71,6 @@ describe('gco-i18n translate --experimental-quality-checks', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
-
-  it('a language with no scored words prints no score, not an error-free one', async () => {
-    const { injected, out } = deps({ review: (item) => ({ key: item.key, result: 'pass' }) });
-    await translateCommand([...FLAGS, '--only', 'uz', '--experimental-quality-checks', 'error-reports', '--root', synced()], injected);
-    expect(out.join('')).toContain('\n  error reports (experimental): no scored words (0 points); 5 malformed spans or span lists dropped\n');
   });
 
   it('reads the pool two levels above its module, which in the package is dist/quality/plants.json, where the build copies drill/plants.json', () => {

@@ -22,7 +22,7 @@ const bytes = (text: string): number => Buffer.byteLength(text, 'utf8');
 const chars = (text: string): number => [...text].length;
 
 describe('the quality report', () => {
-  it('holds each first-pass call, each first-reviewed item and each plant, with the English bytes of non-ASCII text and plants', async () => {
+  it('holds each first-pass call and each plant, with the English bytes of non-ASCII text and plants', async () => {
     const root = synced();
     const en = readJson<English>(root, 'i18n/en.json');
     (en['home.title'] as { message: string }).message = 'Welcome to Nightale — café';
@@ -31,11 +31,11 @@ describe('the quality report', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'gco-i18n-report-'));
     dirs.push(dir);
     const file = path.join(dir, 'quality.jsonl');
-    // One major span on home.title, a correction of every plant, and a re-review of legal.terms (not reported).
+    // A correction of every plant, and a re-review of legal.terms (not reported).
     const review = (item: ReviewItem, request: Request) => {
       if (!known.has(item.key)) return { key: item.key, result: 'corrected' as const, message: `${item.translation}.`, reason: 'meaning' };
-      if (item.key === 'legal.terms' && request.kind === 'review' && request.spans === true) return { key: item.key, result: 'corrected' as const, message: item.translation, reason: 'tone', errors: [] };
-      return { key: item.key, result: 'pass' as const, errors: item.key === 'home.title' ? [{ severity: 'major', category: 'accuracy', span: item.translation.slice(0, 4) }] : [] };
+      if (item.key === 'legal.terms' && request.items.length > 1) return { key: item.key, result: 'corrected' as const, message: item.translation, reason: 'tone' };
+      return { key: item.key, result: 'pass' as const };
     };
     const fake = fakeClient({ keep: KEEP, review });
     const replies: { request: Request; reply: Reply }[] = [];
@@ -67,12 +67,6 @@ describe('the quality report', () => {
     expect(translateItems.some((i) => !known.has(i.key))).toBe(true);
     expect(calls[0]?.['englishBytes']).toBe(translateItems.reduce((n, i) => n + bytes(i.english), 0));
     expect(bytes('Welcome to Nightale — café')).toBeGreaterThan('Welcome to Nightale — café'.length);
-    const answered = JSON.parse((replies[1] as { reply: Reply }).reply.text) as { items: { key: string; errors?: unknown }[] };
-    expect(calls[1]?.['spanCharacters']).toBe(answered.items.reduce((n, i) => n + (i.errors === undefined ? 0 : chars(JSON.stringify(i.errors))), 0));
-
-    const items = records.filter((r) => r['type'] === 'item');
-    expect(items.map((r) => r['key']).sort()).toEqual([...known].filter((k) => k !== 'brand.name').sort());
-    expect(items.find((r) => r['key'] === 'home.title')).toMatchObject({ language: 'gn', words: 4, spans: [{ severity: 'major', category: 'accuracy' }] });
 
     const plants = records.filter((r) => r['type'] === 'plant');
     expect(plants).toHaveLength(3);

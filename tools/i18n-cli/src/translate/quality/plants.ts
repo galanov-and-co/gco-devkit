@@ -23,8 +23,6 @@ import type { ReviewAnswer, ReviewItem } from '../client.js';
 import type { Unit } from '../plan.js';
 import { addToCell, countingCells } from '../qualify.js';
 import type { CellTotals } from '../qualify.js';
-// quality-check: error-reports
-import type { ErrorSpan } from './error-report.js';
 import { characters } from './report.js';
 import type { QualityReport } from './report.js';
 
@@ -163,17 +161,12 @@ export const reviewEnglish = (run: PlantRun, item: ReviewItem): ReviewItem => {
 /** A plant's first review: its answer, and each other check's findings on it. */
 export interface PlantReview {
   readonly answer: ReviewAnswer['items'][number] | undefined;
-  // quality-check: error-reports
-  readonly spans?: readonly ErrorSpan[];
 }
 
 /** One plant's outcome from its first review. */
 export function judge(review: PlantReview): { caught: boolean; caughtByCorrection: boolean } {
   const byCorrection = review.answer?.result === 'corrected';
   let caught = byCorrection;
-  // quality-check: error-reports
-  // A `major` or `critical` error span catches it; `minor` spans alone do not.
-  if ((review.spans ?? []).some((s) => s.severity !== 'minor')) caught = true;
   return { caught, caughtByCorrection: byCorrection };
 }
 
@@ -184,8 +177,6 @@ export interface Split<T> {
   /** The batch's states; the plants are removed from it in place. */
   readonly states: T[];
   readonly answers: ReadonlyMap<string, ReviewAnswer['items'][number]>;
-  // quality-check: error-reports
-  readonly spans?: ReadonlyMap<string, readonly ErrorSpan[]>;
   readonly report?: QualityReport;
 }
 
@@ -202,8 +193,6 @@ export function splitPlants<T extends { readonly unit: { readonly key: string };
     split.states.splice(i, 1);
     const outcome = judge({
       answer: split.answers.get(plant.key),
-      // quality-check: error-reports
-      ...(split.spans === undefined ? {} : { spans: split.spans.get(plant.key) ?? [] }),
     });
     add.caught += outcome.caught ? 1 : 0;
     add.missed += outcome.caught ? 0 : 1;

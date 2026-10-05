@@ -380,23 +380,13 @@ says so and exits 1.
 ### Experimental quality checks
 
 ```
---experimental-quality-checks <error-reports,plants> [--plants-per-language <n>] [--quality-report <path>]
+--experimental-quality-checks <plants> [--plants-per-language <n>] [--quality-report <path>]
 ```
 
 Off by default: without the flag, no prompt and no lock byte changes. Neither check changes the exit code, `check`
 or qualification. `--quality-report <path>` writes one JSON record per line: a `go-ahead` record naming the run's
 id, each first-pass translate and first review call (tokens, English bytes, response characters) and each check's
 own records. A run resumed under the same go-ahead id adds to the report; another id starts it afresh.
-
-#### Error reports
-
-The first review of each Tier 1–3 batch also returns error spans per item: `severity` (`minor`, `major`,
-`critical`), `category` and `span`, a substring of the translation (empty for an omission). A span that is not one is
-dropped and counted as malformed; so is an item whose answer has no span list, and its words stay out of the
-score. The lock keeps, per language and translator cell, the points (minor 1, major 5,
-critical 10), the English words reviewed and the span counts; the summary prints the score, points per 100 words
-over every cell behind a current translation, or "no scored words" when no answer carried a span list. With plants
-on, a `major` or `critical` span on a plant catches it.
 
 #### Plants
 

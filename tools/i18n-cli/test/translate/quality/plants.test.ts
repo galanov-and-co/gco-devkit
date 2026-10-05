@@ -13,7 +13,7 @@ import type { Unit } from '../../../src/translate/plan.js';
 import { read, readJson, writeJson } from '../../helpers.js';
 import { killDuringPlants } from '../killer.js';
 import { KEEP, RETRY } from '../prompts.js';
-import { both, lockOf, plantKeysOf, plantOptions, POOL, runOn, synced } from './setup.js';
+import { lockOf, plantKeysOf, plantOptions, POOL, runOn, synced } from './setup.js';
 
 type English = Record<string, { message: string; context: string }>;
 const englishKeys = (root: string): string[] => Object.keys(readJson<English>(root, 'i18n/en.json'));
@@ -67,15 +67,6 @@ describe('plants: outcomes', () => {
       expect(keys.length).toBeGreaterThan(0);
       expect(keys.filter((key) => !known.has(key))).toEqual([]);
     }
-  });
-
-  it('a pass with one minor span is a miss; a pass with a major span on it is a catch, not by correction', async () => {
-    const minorRoot = synced();
-    const minor = await runOn(minorRoot, { review: onPlants(minorRoot, (i) => ({ key: i.key, result: 'pass', errors: [{ severity: 'minor', category: 'style', span: '' }] })) }, { quality: both() });
-    expect(minor.result.languages['gn']?.plants?.run).toEqual({ caught: 0, missed: 3, caughtByCorrection: 0 });
-    const majorRoot = synced();
-    const major = await runOn(majorRoot, { review: onPlants(majorRoot, (i) => ({ key: i.key, result: 'pass', errors: [{ severity: 'major', category: 'accuracy', span: '' }] })) }, { quality: both() });
-    expect(major.result.languages['gn']?.plants?.run).toEqual({ caught: 3, missed: 0, caughtByCorrection: 0 });
   });
 });
 

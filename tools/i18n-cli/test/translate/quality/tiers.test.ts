@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ReviewItem, ReviewRequest } from '../../../src/translate/client.js';
-import { SPAN_ANSWER } from '../../../src/translate/quality/error-report.js';
 import { readJson } from '../../helpers.js';
 import { RETRY } from '../prompts.js';
 import { both, runOn, synced } from './setup.js';
 
 describe('which calls the quality checks touch', () => {
-  it('Tier 0: no spans, no plant; Tier 1: spans, no plant; Tier 3: both; re-reviews and retries carry neither', async () => {
+  it('Tiers 0 and 1: no plant; Tier 3: plants; re-reviews and retries carry none', async () => {
     const root = synced();
     const known = new Set(Object.keys(readJson(root, 'i18n/en.json')));
     // gn's home.greeting is disputed on the default row: it is reviewed again, then retried on max-intelligence.
@@ -20,22 +19,20 @@ describe('which calls the quality checks touch', () => {
       r.language,
       r.kind,
       r.cell.row,
-      r.kind === 'review' && r.spans === true,
-      r.prompt.includes(SPAN_ANSWER),
       r.items.filter((i) => !known.has(i.key)).length,
     ]);
     expect(shape).toEqual([
-      ['fr', 'translate', 'high-intelligence', false, false, 0],
-      ['fr', 'review', 'high-intelligence', false, false, 0],
-      ['uz', 'translate', 'high-intelligence', false, false, 0],
-      ['uz', 'review', 'high-intelligence', true, true, 0],
-      ['ace', 'translate', 'high-intelligence', false, false, 3],
-      ['ace', 'review', 'high-intelligence', true, true, 3],
-      ['gn', 'translate', 'high-intelligence', false, false, 3],
-      ['gn', 'review', 'high-intelligence', true, true, 3],
-      ['gn', 'review', 'high-intelligence', false, false, 0],
-      ['gn', 'translate', 'max-intelligence', false, false, 0],
-      ['gn', 'review', 'max-intelligence', false, false, 0],
+      ['fr', 'translate', 'high-intelligence', 0],
+      ['fr', 'review', 'high-intelligence', 0],
+      ['uz', 'translate', 'high-intelligence', 0],
+      ['uz', 'review', 'high-intelligence', 0],
+      ['ace', 'translate', 'high-intelligence', 3],
+      ['ace', 'review', 'high-intelligence', 3],
+      ['gn', 'translate', 'high-intelligence', 3],
+      ['gn', 'review', 'high-intelligence', 3],
+      ['gn', 'review', 'high-intelligence', 0],
+      ['gn', 'translate', 'max-intelligence', 0],
+      ['gn', 'review', 'max-intelligence', 0],
     ]);
   });
 });

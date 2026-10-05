@@ -53,9 +53,6 @@ export interface ReviewRequest {
   readonly cell: Cell;
   readonly prompt: string;
   readonly items: readonly ReviewItem[];
-  // quality-check: error-reports
-  /** The prompt asks for error spans (the error-reports quality check). */
-  readonly spans?: true;
 }
 
 export type Request = TranslateRequest | ReviewRequest;
@@ -93,9 +90,6 @@ export interface ReviewAnswer {
     readonly result: 'pass' | 'corrected';
     readonly message?: string;
     readonly reason?: string;
-    // quality-check: error-reports
-    /** Error spans, when the prompt asked for them: the fake answers them as a model would. */
-    readonly errors?: readonly { readonly severity: string; readonly category: string; readonly span: string }[];
   }[];
 }
 
@@ -220,8 +214,6 @@ export function fakeClient(script: FakeScript = {}): FakeClient {
             ? {
                 key: item.key,
                 result: 'pass' as const,
-                // quality-check: error-reports
-                ...(request.spans === true ? { errors: [] } : {}),
               }
             : script.review(item, request);
         return answer === undefined ? [] : [answer];
