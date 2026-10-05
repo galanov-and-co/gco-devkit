@@ -26,7 +26,7 @@ RFC and decisions it links.
 - Sessions and tasks (`sessionTools`, `taskTools`), messages between sessions, continuing a run from its log, and
   `run.stop()` / `run.kill()`, each below.
 - The Claude harness, `claude`, and the Codex harness, `codex`, each on a subscription login ([Claude](#claude),
-  [Codex](#codex)). Pi does not ship yet: `createAgent` refuses its name.
+  [Codex](#codex)), and the Pi harness, `pi`, on a fal key passed in code ([Pi](#pi)).
 
 A run whose `run.started` reached the disk keeps its id in that directory, even when `run()` then threw a write
 error.
@@ -124,6 +124,54 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
   `eventLogDir`, the run's end removes each rollout file the thread answers named, once checked to be a `.jsonl` file
   under `<CODEX_HOME>/sessions/` named for the thread. A process killed before the run ends leaves them behind.
 
+## Pi
+
+`harnesses: { pi: { auth: { provider: 'fal', apiKey } } }` runs each session in the host's own process, on
+`@earendil-works/pi-ai` and `@earendil-works/pi-durable`, and sends its model requests to fal's OpenRouter endpoint
+(`https://fal.run/openrouter/router/openai/v1`). There is no vendor process and no login.
+
+- **The key is passed in code, and only there.** The package reads no credential from the environment: a fal or
+  OpenRouter key in the host's environment is never used, and `createAgent` throws when `apiKey` is missing or
+  empty. The key reaches a request as `Authorization: Key <key>` and nothing else: no transcript, log event or
+  setting holds it. Pi's subscription logins are not used, and the package's bundle holds none of Pi's OAuth code
+  (`tests/boundary/pi-imports.unit.test.ts`).
+- **A run names Pi's model exactly:** `model: { harness: 'pi', id: 'openai/gpt-5-nano', effort: 'low' }`, with any
+  model id fal's endpoint serves. No routing category resolves to Pi yet.
+- **What each level gives:**
+
+  | `tooling` | Built-in tools                                                             | Settings and MCP servers                                                                                                                  |
+  | --------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+  | `none`    | none                                                                       | none                                                                                                                                      |
+  | `builtin` | `read`: `read`. `all`: `read`, `write`, `edit`, `bash`                     | none                                                                                                                                      |
+  | `full`    | refused                                                                    | Pi has no workspace settings and no MCP servers: `run()` throws "pi does not support workspace settings or mcp servers; start it at 'builtin'" |
+
+  Our tools are offered at every level, after the built-in ones. The tools run in the host process's working
+  directory. `bash` gets an allowlist of the host's environment and nothing else of it.
+
+- **Known gaps.** The `read` level has no search tool. The `read` tool refuses an image file: it answers with the
+  tool error `unsupported_image` ("reading images is not supported"), measured live on Pi 1.0.3. An image in the
+  run's `input` does reach the model.
+- **Structured output.** A session with `output` sends the schema as a strict `response_format`, and the core
+  checks the final answer again.
+- **Messages.** A message sent while the session's turn runs is steered into it or queued for a turn of its own;
+  either way Pi has stored it, so every such message is reported accepted.
+- **Errors and retries.** Pi's own retries are off: a `transient` failure (a refused connection, a cut stream, a
+  5xx) ends the turn, and the core retries it on the same conversation ([below](#sessions-and-tasks)). A 401 or 403
+  is `auth`, a 400 `invalid`, a 429 `limit`, a content-policy body `refusal`. Pi reports a failed request as one
+  string, so no Pi error carries a reset time or a retry delay.
+- **Cost** is estimated (`source: 'estimated'`) from the token counts and the prices in Pi's model catalog, a
+  background compaction's included; it is unknown for a model the catalog does not hold, and never 0. A turn an
+  error cut off after a paid request logs the tokens and cost counted up to the cut.
+- **Stop and kill.** Both abort the conversation with its background work. `stop()` waits for it to settle; `kill()`
+  ends the session at once.
+- **Transcripts.** With `eventLogDir`, a run's conversations are kept as JSONL under `<dir>/<runId>/pi/`, which is
+  what continuing the run reads; they stay with the run's log. Without it they live in memory and go with the run.
+  A continued run first aborts whatever each stored conversation still had in flight, so a request placed before
+  the process died is not sent a second time.
+- **What fal sees besides the request.** Pi adds an `x-session-id` header to every model request: a random id
+  (UUIDv7) it makes once per conversation, so the endpoint can keep a conversation on one cache. It holds nothing
+  of the key, the host or the caller.
+
 ## Sessions and tasks
 
 Every tool entry, with its doc comment, is in `src/tools/presets.ts`.
@@ -186,8 +234,8 @@ Every tool entry, with its doc comment, is in `src/tools/presets.ts`.
 
 ## Status
 
-0.1.0 holds the core, the Claude harness and the Codex harness, on subscription logins only. Pi, API-key access,
-`ask` and media providers come in later releases. Each harness's contract cases run on recordings in CI and live on
+0.1.0 holds the core, the Claude harness and the Codex harness, on subscription logins only. The Pi harness on a
+fal key is in this tree and ships with the next release. `ask` and media providers come in later releases. Each harness's contract cases run on recordings in CI and live on
 the machine's logins before each release; a case the vendor cannot be made to produce is replayed from a docs frame
 ([below](#recordings)).
 
@@ -217,6 +265,11 @@ characters, or as common as `runner`, `root` or `localhost`, is skipped.
 A capture with any residue left is not written. A test checks every committed recording and fixture for every
 pattern above but the session id, so the machine running it cannot fail it; the node, package root and temporary
 directory it checks are that machine's. The replay compares params scrubbed the same way.
+
+For Pi, a recording holds each model request with the response fal gave it, or the connection failure it met, and
+keeps no `Authorization` header at all; the replay passes a key of its own and checks every request carried it.
+`tests/fixtures/pi-events/<case>.json` holds the events Pi reported in each live case, which the unit tests replay
+through the adapter.
 
 For Codex, a `config/read` answer keeps only its MCP server names, each replaced by a placeholder (`server-1`…) that
 stays the same throughout the recording. `pnpm test` replays them.
@@ -278,6 +331,9 @@ Run from `packages/agent/`.
 | `pnpm format:write`  | Prettier over the package                                                       |
 | `pnpm test:live`     | The live tier, `tests/live/`, on the machine's real logins (`AGENT_LIVE=1`)     |
 | `pnpm test:record`   | The live tier, writing each contract case's recording (`AGENT_RECORD=1`)        |
+
+Pi's live files take the fal key from the file `AGENT_LIVE_FAL_KEY_FILE` names (a `FAL_KEY=` line); only the test
+helpers read it. They are paid: each case runs on the cheapest model that shows its feature.
 
 A single test file runs with coverage off, since the thresholds would measure only the files it imports:
 
