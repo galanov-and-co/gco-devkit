@@ -1,0 +1,56 @@
+{
+  "vendor": "@earendil-works/pi-durable",
+  "version": "1.0.3",
+  "recordedAt": "2026-10-05T18:41:19.520Z",
+  "source": "live",
+  "case": "input-image",
+  "frames": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/completions",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-session-id": "01a10d5e-c87c-7279-95f6-9d9e5cf99202"
+        },
+        "body": {
+          "model": "openai/gpt-5-nano",
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "What single colour fills this image? Reply with one lowercase word."
+                },
+                {
+                  "type": "image_url",
+                  "image_url": {
+                    "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAF0lEQVR4nGP4z8BAEiJN9aiGUQ1DSgMAkPn/Afnh+ngAAAAASUVORK5CYII="
+                  }
+                }
+              ]
+            }
+          ],
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          },
+          "store": false,
+          "max_completion_tokens": 128000,
+          "reasoning": {
+            "effort": "low"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/event-stream; charset=utf-8"
+        },
+        "body": ": OPENROUTER PROCESSING\n\ndata: {\"id\":\"gen-1791225678-RB6VOUAAD9l51aEpHxxA\",\"object\":\"chat.completion.chunk\",\"created\":1791225678,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null,\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw-9PWU5cb-3TNR0Sz-mFmdd57KCDld5qxhFrfkMI8qvZRZ4peQQVye_ECmHhvLXYNVzbtyTA9UX_13_EX8uIZDL2FkTgZW71Wtjhvp58q55M1zU7tpgRqP--69aA9JcIVdeYkd1ulXiGEL5l2Vfr7TDthIanbbx7q5ojTZVnlmJTVAys5nHW1qzu3dyPIK8_6TgYD9nCTfPlxtpdGFnLb_eHTR-rkPenSgyli8VM_ks6akXr_y6uJwpmSgw6h9T32omb8dRU1A0lm-kPvXoUwOIcMSvSsQQdlafpmGw976z54OIPjdSRQ3AQlPDzqf5OwN83ssg17s-aSV_3BrjlyMSG2iOF-vkRhNdBRQx2dH1ALuU2_2DPT5_z43CkVwjcnZTF3Rlu-5_0WWcs-ywrTYxxb65PPpousNX6ScBvXhhKcWYqRwr94l6_LdMekHAmz_8it3sjgubO3Rp_fr6oST4CBr3tgTKB3bquUYlz_2M-DmpB3KRFaB531NrM9B4W2a425XokqzPaJu5O_zI5GYdeGNa8YPGT_jLJQa01CaejW9Nc6MeFAK4I0-nq6T0_m3j0avQX2uCJKLSKyU8plHxd4Qy99Vo2kgcnCagTBUO_V1IMYlapAYy0ywk6Br-x5RY_zr4TOSrDa1ugavBa0WGRWwsmICo8s463hY7CKcYTPOlZrvmDdXGPr7xDyOKQGEgD3nxSRmB7i5horkHMRwG4NII8lnBOvP2WxXyegWP78gZqw-xWnrTPJnQBTeyzQCNoXaq_0F6E5uDNz4cjUe7k7Z_WFzqwYXqa_XgKAOzU7PvprYmfihUwtsc2ljuQ9lz1zVZzqDsehPoJo-u8kdf1tMpdJObsHH4hW1bdHh9a7ITkz9vbbPOnqXyA_LSFTRUFHZ0hr805-97T416hwYa4uJYaAq_XDPV6zFiTY-9saKwJRzyPqpqQefhUlBvMJ0QiXbnrWsN4srKjGej_DPtBfBO8g6d81ANVACn3gYfIBqIHw1nrMgBlZZbVgwmRynetXt7iV32u0q0dDoaWcQat-u9vJjYzajuQvkU5auG9C6yj9hSXbcYz0v_8kOCBdVVzXwVlZVc-tdupDpwfEOAeSPErIHMcy8p6zeH4i6gkaxSOanxEuvPP__zQSaKQI-yRbrq0ruOGfhcdxXHBic_WVHFEWoXgikyYSiJ9rJHliS83z8gii1CYfUX9kYATBEFLIpV5AMf_I64FbTfEf-d10CGvzJt_16lerBvFZgx9JCuDTXMVAotoAJ_Zmxaz1x22VGWk1TXA7a6FegDq3Pw_nacU6tIfgu1_7pbezdBQ8K-e_JuOE004OF2DrLj6tF8rDcjJCk0A3KUxp1ePL_ozoOwYZxwwBmPGQ4wotIgOxpE87O3RUK7GMT6slpxSXpPAJzcW3ViHC62UE09cnMxck_zqoMbOz5_ZSgXIWe1mgWrCHLkjymqWCYdkuCL36QuJG5N94HRBN4NbaMG873woIiGImEC4HiY8g7D-9ZsJbEouxONegHyDy1TAUkt_lfwuWv0Y8nWFZqsEUBHQigkhMQAM4c9TMJ_Nr3uoDtW0lhE=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0973ed2438b4ce29016ac3ef4eb34087d1aebfcf331116b053\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225678-RB6VOUAAD9l51aEpHxxA\",\"object\":\"chat.completion.chunk\",\"created\":1791225678,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"red\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225678-RB6VOUAAD9l51aEpHxxA\",\"object\":\"chat.completion.chunk\",\"created\":1791225678,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}]}\n\ndata: {\"id\":\"gen-1791225678-RB6VOUAAD9l51aEpHxxA\",\"object\":\"chat.completion.chunk\",\"created\":1791225678,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}],\"usage\":{\"prompt_tokens\":21,\"completion_tokens\":49,\"total_tokens\":70,\"cost\":0.00002065,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0}}}\n\ndata: [DONE]\n\n"
+      }
+    }
+  ]
+}

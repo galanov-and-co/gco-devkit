@@ -27,6 +27,11 @@ export interface PiResponse {
   readonly body: string;
   /** False when the adapter aborted the response before its end. */
   readonly complete?: boolean;
+  /**
+   * How many of the recording's requests had been sent when this response ended, when later ones had: the replay
+   * keeps the response's finish until that many have arrived, so a run's sessions meet in the recorded order.
+   */
+  readonly after?: number;
 }
 
 /** One chat request of a recording: what was sent, and the response or the connection failure it met. */
@@ -50,6 +55,8 @@ export interface PiReplay {
 }
 
 const FRAME_HEADER = 'x-pi-replay-frame';
+/** The SSE event that finishes a response: the first one naming a finish reason. */
+const FINISH = /data: [^\n]*"finish_reason":"/;
 
 /** The first user message of a chat body: what names its conversation across a run's requests. */
 export function conversationOf(body: unknown): string {
@@ -108,6 +115,8 @@ export function piServer(recording: {
   const requests: PiRequest[] = [];
   const played: number[] = [];
   const sockets = new Set<Socket>();
+  /** The responses whose finish waits for later requests. */
+  const waiting: { wanted: number; end: () => void }[] = [];
 
   const play = (response: ServerResponse, frame: PiFrame | undefined): void => {
     if (frame === undefined || !('response' in frame)) {
@@ -121,8 +130,19 @@ export function piServer(recording: {
       ...headers,
     });
     // A response the adapter cut stays open after its recorded bytes: the replayed adapter cuts it again.
-    if (complete === false) response.write(body);
-    else response.end(body);
+    if (complete === false) {
+      response.write(body);
+      return;
+    }
+    const wanted = Math.min(frame.response.after ?? 0, frames.length);
+    const finish = wanted > taken.size ? body.search(FINISH) : -1;
+    if (finish < 0) {
+      response.end(body);
+      return;
+    }
+    // The finish waits for the requests that had been sent when the recorded response ended.
+    response.write(body.slice(0, finish));
+    waiting.push({ wanted, end: () => response.end(body.slice(finish)) });
   };
 
   const server: Server = createServer((request, response) => {
@@ -155,6 +175,10 @@ export function piServer(recording: {
     );
     if (index < 0) return undefined;
     taken.add(index);
+    for (const held of waiting.splice(0)) {
+      if (held.wanted > taken.size) waiting.push(held);
+      else held.end();
+    }
     return index;
   };
 

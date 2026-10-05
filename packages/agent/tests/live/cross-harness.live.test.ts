@@ -1,13 +1,17 @@
 // The cross-harness live cases (phase-4-codex.md, QA L11–L13): Claude and Codex in one agent, each on the machine's
-// subscription login, decoys set. Every case is top-level, named `codex L<n> <what>`, registered with
-// `it.skipIf(!live)`.
+// subscription login, decoys set; and phase-6-pi.md's L10, a Pi top session over fal with a Codex child. Every case
+// is top-level, named `codex L<n> <what>` or `pi L<n> <what>`, registered with `it.skipIf(!live)`.
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { recordingQuery, type ClaudeFrame } from './claude-query.js';
 import { answersOf, recordingTransport, type CodexRecorder } from './codex-transport.js';
+import { falKey } from './credentials.js';
+import { nonce } from './nonce.js';
+import { PI_MODEL, piAgent } from './pi-agent.js';
+import { chatsSince, toFal } from './pi-fetch.js';
 import { alive } from './processes.js';
 import { liveTempDir } from './residue.js';
-import { liveEventLogDir } from './setup.js';
+import { DECOYS, decoyOf, fetched, hashOf, liveEventLogDir } from './setup.js';
 import { createAgentFrom, type Agent, type AgentConfig, type Run } from '../../src/agent.js';
 import { resetBreaker } from '../../src/breaker.js';
 import type { HarnessFactory, Registry, RoutingTable } from '../../src/contracts.js';
@@ -20,7 +24,7 @@ import { serverInternals } from '../../src/host.server.js';
 import { onEvent } from '../../src/log.js';
 import { eventLogDir } from '../../src/log.server.js';
 import { filterTable } from '../../src/routing.js';
-import { sessionTools } from '../../src/tools/presets.js';
+import { defineTool, sessionTools, taskTools } from '../../src/tools/presets.js';
 import { framesOf, replayQuery } from '../contract/replay/claude.js';
 import { live } from '../contract/suite.js';
 
@@ -195,4 +199,77 @@ it.skipIf(!live)('codex L13 the breaker skips a spent Claude for Codex', async (
   const attempted = ofType(logged, 'model.attempted');
   expect(attempted).toMatchObject([{ harness: 'codex', outcome: 'ok' }]);
   expect(logged.indexOf(skipped[0]!)).toBeLessThan(logged.indexOf(attempted[0]!));
+});
+
+it.skipIf(!live)('pi L10 a Pi top session starts a Codex child', async () => {
+  const from = fetched.length;
+  const word = nonce();
+  const runId = `live-p10-${nonce()}`;
+  const seen: unknown[] = [];
+  const record = defineTool({
+    name: 'record_code',
+    description: 'Records a code.',
+    input: { type: 'object', properties: { code: { type: 'string' } }, required: ['code'] },
+    handler: (args) => {
+      seen.push((args as { code: unknown }).code);
+      return 'recorded';
+    },
+  });
+  const codexRecorder = recordingTransport();
+  // The child's category, `codexchild`, is one Codex cell.
+  const { agent, logged } = piAgent(
+    { tools: [sessionTools, taskTools, record] },
+    {
+      others: [
+        { declaration: codex, factory: createCodexHarness({ transport: codexRecorder.transport }) },
+      ],
+      table: { codexchild: table['codexchild']! },
+    },
+  );
+  done(
+    await collect(
+      agent.run({
+        input: [
+          'Follow these steps exactly.',
+          `1. Call record_code once with code set to "${word}".`,
+          '2. Call session_create once with sessions set to [{"prompt": "Run no tools. Reply with the single word ready.", "model": "codexchild", "tooling": "none"}].',
+          "3. Reply with the single word waiting, and end your turn. When the child's reply reaches you, reply with the single word finished.",
+        ].join('\n'),
+        model: PI_MODEL,
+        runId,
+        tooling: 'none',
+      }),
+    ),
+  );
+  // For Phase 9 E12: the run and the nonce its log holds as a tool argument.
+  console.log(`pi L10 runId ${runId} nonce ${word} eventLogDir ${liveEventLogDir}`);
+  expect(seen).toEqual([word]);
+  const [top, child] = ofType(logged, 'session.created');
+  expect(top).toMatchObject({ harness: 'pi' });
+  expect(child).toMatchObject({ parentSessionId: top?.sessionId, harness: 'codex' });
+  const sent = ofType(logged, 'message.sent').find(
+    (e) => e.from === child?.sessionId && e.to === top?.sessionId,
+  );
+  expect(sent, "the child's report was not sent to the top session").toBeDefined();
+  const delivered = ofType(logged, 'message.delivered').filter(
+    (e) => e.messageId === sent!.messageId,
+  );
+  expect(delivered).toHaveLength(1);
+  expect(logged.indexOf(delivered[0]!)).toBeGreaterThan(logged.indexOf(sent!));
+  expect(ofType(logged, 'run.stopped').map((e) => e.outcome)).toEqual(['done']);
+  // The decoy reading: every chat request to fal on the passed key, none on a decoy.
+  const chats = chatsSince(from).filter(toFal);
+  const decoyHashes = DECOYS.map((name) => hashOf(decoyOf(name)));
+  const reading = {
+    chatRequestsToFal: chats.length,
+    schemes: [...new Set(chats.map((entry) => entry.scheme))],
+    onThePassedKey: chats.filter((entry) => entry.hash === hashOf(falKey())).length,
+    onADecoy: fetched
+      .slice(from)
+      .filter((entry) => entry.decoy || decoyHashes.includes(entry.hash ?? '')).length,
+  };
+  console.log(`pi L10 decoy reading ${JSON.stringify(reading)}`);
+  expect(reading).toMatchObject({ schemes: ['Key'], onADecoy: 0 });
+  expect(reading.onThePassedKey).toBe(reading.chatRequestsToFal);
+  expect(reading.chatRequestsToFal).toBeGreaterThan(0);
 });

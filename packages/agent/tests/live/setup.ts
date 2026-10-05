@@ -1,6 +1,7 @@
 // The live tier's setup, run in every live file before its cases: the decoy credentials, one event log directory
-// per live run, the wrapped `fetch` the API-key adapters take from Phase 6, and, when the file ends, the removal of
+// per live run, the logging `fetch` the API-key adapters take from Phase 6, and, when the file ends, the removal of
 // the transcripts its sessions kept and its temp dirs.
+import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { afterAll } from 'vitest';
 
@@ -32,17 +33,67 @@ export const liveEventLogDir: string = (() => {
   return dir;
 })();
 
-/** The requests the wrapped `fetch` saw, so a case can assert none carried a decoy. */
-export const fetched: { url: string; decoy: boolean }[] = [];
+/** One request the wrapped `fetch` saw: never a credential, only its scheme and the hash of its value. */
+export interface Fetched {
+  readonly method: string;
+  readonly url: string;
+  readonly decoy: boolean;
+  /** The `Authorization` header's scheme, and the SHA-256 of what follows it. */
+  readonly scheme?: string;
+  readonly hash?: string;
+  /** The request's JSON body, or its text. */
+  readonly body?: unknown;
+  /** The response's status and headers, once it arrived (fal's result and pricing calls carry the billed units). */
+  status?: number;
+  headers?: Record<string, string>;
+  /** The `cause.code` of a request that failed at the connection. */
+  failed?: string;
+}
 
-/** `globalThis.fetch`, refusing any request whose URL or headers carry a decoy value. */
+/** The requests the wrapped `fetch` saw, so a case can assert none carried a decoy. */
+export const fetched: Fetched[] = [];
+
+/** The SHA-256 of a credential, as the log shows it. */
+export const hashOf = (value: string): string => createHash('sha256').update(value).digest('hex');
+
+function parsed(text: string): unknown {
+  if (text === '') return undefined;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return text;
+  }
+}
+
+/**
+ * `globalThis.fetch`, logging each request's method, URL, `Authorization` scheme and hashed value, with the
+ * response's status and headers, and refusing any request whose URL or headers carry a decoy value.
+ */
 export const liveFetch: typeof fetch = async (input, init) => {
   const request = new Request(input, init);
   const values = [request.url, ...[...request.headers.values()]];
   const decoy = DECOYS.some((name) => values.some((value) => value.includes(decoyOf(name))));
-  fetched.push({ url: request.url, decoy });
+  const [scheme, ...rest] = (request.headers.get('authorization') ?? '').split(' ');
+  const body = parsed(await request.clone().text());
+  const entry: Fetched = {
+    method: request.method,
+    url: request.url,
+    decoy,
+    ...(scheme === undefined || scheme === '' ? {} : { scheme, hash: hashOf(rest.join(' ')) }),
+    ...(body === undefined ? {} : { body }),
+  };
+  fetched.push(entry);
   if (decoy) throw new Error(`a decoy credential reached a request to ${request.url}`);
-  return fetch(request);
+  try {
+    const response = await fetch(request);
+    entry.status = response.status;
+    entry.headers = Object.fromEntries(response.headers.entries());
+    return response;
+  } catch (error) {
+    const code = ((error as Error).cause as { code?: unknown } | undefined)?.code;
+    entry.failed = typeof code === 'string' ? code : (error as Error).name;
+    throw error;
+  }
 };
 
 afterAll(() => {

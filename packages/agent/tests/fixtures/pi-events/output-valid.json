@@ -1,0 +1,416 @@
+{
+  "source": "live",
+  "vendor": "@earendil-works/pi-durable",
+  "version": "1.0.3",
+  "case": "output-valid",
+  "watched": [
+    {
+      "conversation": 2,
+      "snapshot": {
+        "type": "snapshot",
+        "entries": [],
+        "tools": [],
+        "compactions": [],
+        "inbox": [],
+        "agent": {
+          "model": {
+            "provider": "openrouter",
+            "modelId": "openai/gpt-5-nano#output-25144abdc28c"
+          },
+          "thinkingLevel": "low",
+          "extensions": ["session-1"],
+          "cwd": "<package>"
+        },
+        "usage": {
+          "models": {},
+          "tools": {}
+        }
+      },
+      "batches": [
+        [
+          {
+            "type": "message_start",
+            "message": {
+              "role": "user",
+              "content": "What is 2 + 3? Answer in the requested format, with sum set to the true answer.",
+              "timestamp": 1791225668371
+            }
+          },
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "user",
+                  "content": "What is 2 + 3? Answer in the requested format, with sum set to the true answer.",
+                  "timestamp": 1791225668371
+                }
+              ],
+              "kind": "pi.user",
+              "id": 8,
+              "conversationId": 2
+            }
+          },
+          {
+            "type": "submission",
+            "record": {
+              "conversationId": 2,
+              "type": "input",
+              "status": "placed",
+              "entry": 8,
+              "id": 9
+            }
+          },
+          {
+            "type": "run_start",
+            "inputs": [9]
+          },
+          {
+            "type": "turn_start"
+          }
+        ],
+        [
+          {
+            "type": "message_start",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "thinking",
+                  "thinking": "**Deciding on format**\n\nI think it’s better to follow the instruction regarding the JSON",
+                  "thinkingSignature": "reasoning"
+                }
+              ],
+              "api": "openai-completions",
+              "provider": "openrouter",
+              "model": "openai/gpt-5-nano",
+              "usage": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "totalTokens": 0,
+                "cost": {
+                  "input": 0,
+                  "output": 0,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "total": 0
+                }
+              },
+              "stopReason": "pending",
+              "timestamp": 1791225668372,
+              "responseId": "gen-1791225668-5nspFyHjpfkncg5rAm7d"
+            }
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " object, particularly with"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " a field “sum” set to 5. However, I"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " realize that they specifically asked for it “in the requested format"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": ",” which might mean including the schema. Hmm, to be"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " on the safe side, I’ll provide it like this:"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " \n\n{\"type\":\"object\",\"sum\":5"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": "}  \n\nOkay, I feel confident that this will meet their requirements. Let’s go"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "text_start",
+                "contentIndex": 1,
+                "block": {
+                  "type": "text",
+                  "text": "{\"sum\":5}"
+                }
+              },
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " with that!"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "assistant",
+                  "content": [
+                    {
+                      "type": "thinking",
+                      "thinking": "**Deciding on format**\n\nI think it’s better to follow the instruction regarding the JSON object, particularly with a field “sum” set to 5. However, I realize that they specifically asked for it “in the requested format,” which might mean including the schema. Hmm, to be on the safe side, I’ll provide it like this: \n\n{\"type\":\"object\",\"sum\":5}  \n\nOkay, I feel confident that this will meet their requirements. Let’s go with that!",
+                      "thinkingSignature": "[{\"type\":\"reasoning.summary\",\"summary\":\"**Deciding on format**\\n\\nI think it’s better to follow the instruction regarding the JSON object, particularly with a field “sum” set to 5. However, I realize that they specifically asked for it “in the requested format,” which might mean including the schema. Hmm, to be on the safe side, I’ll provide it like this: \\n\\n{\\\"type\\\":\\\"object\\\",\\\"sum\\\":5}  \\n\\nOkay, I feel confident that this will meet their requirements. Let’s go with that!\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw-9I5oyQDFgQrbHAzGFeZ0xHIPPZZ1JDXulUXFMTXDVF1E-QDhGLCAUR8eh0iWxUH6qzLXXrMmtczX6DKzjrA6Sn2gHBSIk8jc6VL-OApWYGduI_FHjqbZMUjKMDPAkvAaYrR8C_AVEYz6dq60Jxa2R-ROTpQdGxwsynufo574S1yEvCev7-jNq_H4hLOmVpU-gqtrFKRx1IDnawsz1823QqZcnFA8vpiffrqwI__0bS76cvNY8FLBjCX6NHcm2DCafxkKryp1fAXIychFWGQoqzC4q1n-Ae0-U3ZxDw3DlDfUNsQ6tyZdo2DVaUCKcS0IWz_YZWD4zSoQLpRWjK0qFwTbuttYldxcdFQsu_eGpSpb_Gzk7FLuJjndHuDzpNqrpp48qBRj_zPmqJc0PzNdNUNlqyKbHgZ8kESCad-_sJRv6LHSokjkOZw8SwLt697EEIlm0W5QkqrmcwAms8w_1gU5rXE-UFL4jsKa8ono5h2TtAJbS91K095aDtdGZ8Fo5FQIQwZ95L8zISwClYMRiOqPraIcBzU3HHDbNd9MoYa6snfpgTuyNVpCht2eLhVnAkQLJKki0CjmaHzWy7Uf8yqaqiXtxpvHEsesR3Zlmd9XX4_mnQjL4KjuK2OOCO5AMDVkuI5khj0LXsD1HDaf44EDjT-b8C6x6-WEbfTdeIe2BbF5goIyWAdC3NkSVUk-cAzrAeN8uENNvymQe-J12hkQmhFETZJTioWVvi1Egw3IEA1WYMCYpvEOQEQyzbH50l24Wq_Zs4uZopzmFTcWfnAyEBgMGU6kwjRNGmdNZmr4RBqyOXJUQimCdOdJVceQkyFF1yM162VXIAe0PSplMrUBLXT4yJJWY5SUqiznldM6NQUO4m0nC1UycWFQhj8n9Z1-Ir88Ic5ZsX-WcVj27MNd8avecxpvUYKtjajtIHibfd4QNz0hVCuh0M7YxhpOB81y7_yGN4C8MTwPJAtc4nP3TJ-F0iiUoVlbAPIzXgBCm_VKcAmrxkyyj1XliAOdkbMEL2scZS2hTMt-C0F7FjB49FaCR07HGeYQYoNysH_rf16Fb2SSZ2m5cmOSSBzTkMbcCboEvGCrlMX6GvxFIBdiy2ZKky4NPBmkzF3Uuq3GM2KdK65sY2sFHcC5zQRiCfV6sh51UXyrwHgh7HyFv80sgLVUsMkF5jCX-3pTQmIVlaouA--vDoEE6a-S_0EhoUMhnluYo9znQ4b7dCVmCNurtMRl-WCNJeNNN6rGETv8YCBVjC_3lT2O2UGU9MpuC2WlPQX1QszkzS_j5qnRTvs6W1G9Zbtllqq-nAdeYOVcWbXTrTI65kA5p16CjNDFNrHPK5LbXeDQaSz0CjbQhxsBHymHa7-qbdg5KysGWKleXmWkWGBdm72aV03SejdAKQnoKOvYEPC6e9FMchwOR40BbDa9byI0ZjVuNyqWCyb1JDzZTQgL9LfpbOJNUrYrrfDXQj4nLc6u3mcg8Gto9dGuzR2AO7YN5VS-sb01SXJ_N29ZVSDHwi7bTo17NkAAgHdQAqznb_SqI3EtOtv17xnatYYPpoNvYnnHOC-xMZk21RvBowLXZOXnINiltIuX9-GmZd5esD08I-tqiNMyagivddwMTRy-FLq7ETDx4WpkfSO_fhwx_TRRjFlGA_eDDd96xinLN29b98OKXU_Z1K7z9FCQ9hzIu6GI68uwEjiRdigOj7GnetwtUHe_siBFJUQJslEQN7VBkdDBWkw-Wee78xhutH6Yg3jZD9CeioUF5Z96q7UydiNmmuVt5-Ntl-GXJ21VJe5O9z0UVCVscPIcaTKFhdsjD7Z4V1B1xyOlWvv60EbXXYezHSwGJ4i3UiAGQ0eMKS2FG68E9AXDPj1EgM7JtO390AE30HRcbcWqApBeKt5aSEO3mPQ-2l9UVyMvfpy9SNM6qRKkxk8_1bd7dXRHpnYgGbDTbAiOvEA4YhwZR0fUWdC4UmoAsnjNoWY0q74iYWe9yRMdgAMED5Dd2AnPnebVLDnb4iH1EPSp1WXRb4PEf-ebw8jl45-enHTTb5RESItcsIip8_w7aEwZ4Ho92expTBxBj8Ehk9azNrRDEGG-KvJi7bAtCO9BjNT8X6dRlbyP3mdJdsskvcIYVcvZhfsBItWI3pWnO7VGPOT-2Ah5z6HB4Uj9knRNI7dDwN1jbMTL9Fjyn_aud8gZcurxmaV50dNQHtjw0LW41qcg2sljMv3hY-aRgs9vKSI8zU-s6GfR_PEBoZERBCpDb6yYx6qq6XYqjlO5GQmYpeBc_l4Gpd6d8LC8nnMzy5Vc_p8sMGR5HFZWL-P-9m0c5fGPmmS17rcl8Ow3JowXna3iytBLF2llbz5zWe8VsbMI6DzmLLSNoptLVUQ_xoDa8dZNcod_C0P2qNPdxzgfWV32xEyJQoS2HEZWvBdJFaeUxRYkqgQrtzTMDQ0VE0CtZ1Mcbr-molDPhjMzL5mOXUFXBC-ziznnUlB3CBkbapCrPqABdOE1wXmIVO7w4EuIKMwlqhPhIV6790n38mgx16x0iP5glWufvly62w65n76-sVPw_Uxq_689wSBolFgnh14KoVYQmIrHr3ocQRsuZ1mbBeSKcLv2UersjPIbM6EdGpqkZAJ7mEvDcfsmbCMGVRFj0xtJfIXhCsVC4NkNRDKxGwxJHLQnwCPssPaXsAqEIMjcbnLzX24k5OcMk435qg7uLJNQhQnxYyokYvgKOXPvueSWjprLRBJd7o3v_eOlyS6D3ooX-U-DWrgWzyceCuN6EL2xp17A4zdo3yNOEYIwjKKZBp4_VNJITMR_JxcB5I2MLvlxCNEzqNSZ3CbDYwIQY8Y6JlXHLMVt6cYDZbgmSzgskWqJFj2gArsRmcpdQxeWMO7aMIFseS-kNcfnyRndtcbwGKxTxH4I8RcQgd-7fVtkVIUmYGG_3ScDPrIlrL8YjoCFaR5HwuYoKnp1Afx0OgM0WxkSKyE9x_32O2_J_r8FWy_FKvrFgDQiZVS-0bgyVflQ_gXr3IQU7vRATx3fb44z1zDPslS6l2qpGwb8lXpOJCE62QtQgR8iojM8S89X18sae4iURoRqn15QoZM5MfvqWO2WTG9l8o8PX7JApK-o-4y6AWN7pn4Bz6FBbLIo5amjcbFXiEDZHgI88DvmbSG7lJqvzg1WG-BKg=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0ddfed1834aaf56d016ac3ef4520b487d1ae084091cfeb8fd2\",\"index\":1}]"
+                    },
+                    {
+                      "type": "text",
+                      "text": "{\"sum\":5}"
+                    }
+                  ],
+                  "api": "openai-completions",
+                  "provider": "openrouter",
+                  "model": "openai/gpt-5-nano",
+                  "usage": {
+                    "input": 49,
+                    "output": 316,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "reasoning": 0,
+                    "totalTokens": 365,
+                    "cost": {
+                      "input": 0.0000024500000000000003,
+                      "output": 0.0001264,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "total": 0.00012885000000000001
+                    }
+                  },
+                  "stopReason": "stop",
+                  "timestamp": 1791225668372,
+                  "responseId": "gen-1791225668-5nspFyHjpfkncg5rAm7d",
+                  "rawStopReason": "stop"
+                }
+              ],
+              "kind": "pi.assistant",
+              "id": 11,
+              "conversationId": 2,
+              "byTaskId": 10
+            }
+          },
+          {
+            "type": "turn_end"
+          },
+          {
+            "type": "run_end",
+            "inputs": [9]
+          },
+          {
+            "type": "submission",
+            "record": {
+              "conversationId": 2,
+              "type": "input",
+              "status": "done",
+              "entry": 8,
+              "id": 9,
+              "answer": 11
+            }
+          },
+          {
+            "type": "usage_changed",
+            "usage": {
+              "models": {
+                "openrouter/openai/gpt-5-nano": {
+                  "input": 49,
+                  "output": 316,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "reasoning": 0,
+                  "totalTokens": 365,
+                  "cost": {
+                    "input": 0.0000024500000000000003,
+                    "output": 0.0001264,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "total": 0.00012885000000000001
+                  }
+                }
+              },
+              "tools": {}
+            }
+          }
+        ]
+      ]
+    }
+  ]
+}

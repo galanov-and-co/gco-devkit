@@ -1,0 +1,42 @@
+{
+  "vendor": "@earendil-works/pi-durable",
+  "version": "1.0.3",
+  "recordedAt": "2026-10-05T18:41:37.247Z",
+  "source": "live",
+  "case": "error-invalid",
+  "frames": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/completions",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-session-id": "01a10d5f-129d-7279-95f6-9da8f38864ae"
+        },
+        "body": {
+          "model": "openai/does-not-exist-zz9",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Reply with the single word ok."
+            }
+          ],
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          },
+          "store": false,
+          "max_completion_tokens": 16384
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"error\":{\"message\":\"openai/does-not-exist-zz9 is not a valid model ID\",\"code\":400}}"
+      }
+    }
+  ]
+}

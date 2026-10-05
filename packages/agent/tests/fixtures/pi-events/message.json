@@ -1,0 +1,1693 @@
+{
+  "source": "live",
+  "vendor": "@earendil-works/pi-durable",
+  "version": "1.0.3",
+  "case": "message",
+  "watched": [
+    {
+      "conversation": 2,
+      "snapshot": {
+        "type": "snapshot",
+        "entries": [],
+        "tools": [],
+        "compactions": [],
+        "inbox": [],
+        "agent": {
+          "model": {
+            "provider": "openrouter",
+            "modelId": "openai/gpt-5-nano"
+          },
+          "thinkingLevel": "low",
+          "extensions": ["session-1"],
+          "cwd": "<package>"
+        },
+        "usage": {
+          "models": {},
+          "tools": {}
+        }
+      },
+      "batches": [
+        [
+          {
+            "type": "message_start",
+            "message": {
+              "role": "user",
+              "content": "Call session_create once, with sessions set to [{\"prompt\": \"Reply with the single word ok.\", \"model\": \"contract\", \"tooling\": \"none\"}]. Then call session_read on that session until its status is finished, and reply with the word it reported.",
+              "timestamp": 1791225697249
+            }
+          },
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "user",
+                  "content": "Call session_create once, with sessions set to [{\"prompt\": \"Reply with the single word ok.\", \"model\": \"contract\", \"tooling\": \"none\"}]. Then call session_read on that session until its status is finished, and reply with the word it reported.",
+                  "timestamp": 1791225697249
+                }
+              ],
+              "kind": "pi.user",
+              "id": 8,
+              "conversationId": 2
+            }
+          },
+          {
+            "type": "submission",
+            "record": {
+              "conversationId": 2,
+              "type": "input",
+              "status": "placed",
+              "entry": 8,
+              "id": 9
+            }
+          },
+          {
+            "type": "run_start",
+            "inputs": [9]
+          },
+          {
+            "type": "turn_start"
+          }
+        ],
+        [
+          {
+            "type": "message_start",
+            "message": {
+              "role": "system",
+              "content": "",
+              "toolsAdded": [
+                {
+                  "name": "session_create",
+                  "description": "Starts child sessions, each with a prompt, a model category and optionally a tooling level no higher than yours. Returns once every child has started or failed: entry N of sessions answers item N, with its session_id or an error. Each child's finished turn reaches you as a message.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "sessions": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "prompt": {
+                              "type": "string"
+                            },
+                            "model": {
+                              "description": "a category of the routing table"
+                            },
+                            "tooling": {
+                              "type": "string",
+                              "enum": ["none", "builtin", "full"]
+                            }
+                          },
+                          "required": ["prompt", "model"]
+                        }
+                      }
+                    },
+                    "required": ["sessions"]
+                  }
+                },
+                {
+                  "name": "session_message",
+                  "description": "Sends messages to the run's sessions: delivered during the target's turn, or as the input of its next one.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "messages": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "session_id": {
+                              "type": "string"
+                            },
+                            "text": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["session_id", "text"]
+                        }
+                      }
+                    },
+                    "required": ["messages"]
+                  }
+                },
+                {
+                  "name": "session_list",
+                  "description": "Lists the run's sessions, or the children of one.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "parent_session_id": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                {
+                  "name": "session_read",
+                  "description": "Reads sessions: parent, prompt, model, status (running; idle; or error, with its error, after which a message cannot reach it: create a new session) and last result. A stopped session shows idle.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "session_ids": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": ["session_ids"]
+                  }
+                }
+              ],
+              "timestamp": 1791225697249
+            }
+          },
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "system",
+                  "content": "",
+                  "toolsAdded": [
+                    {
+                      "name": "session_create",
+                      "description": "Starts child sessions, each with a prompt, a model category and optionally a tooling level no higher than yours. Returns once every child has started or failed: entry N of sessions answers item N, with its session_id or an error. Each child's finished turn reaches you as a message.",
+                      "parameters": {
+                        "type": "object",
+                        "properties": {
+                          "sessions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "prompt": {
+                                  "type": "string"
+                                },
+                                "model": {
+                                  "description": "a category of the routing table"
+                                },
+                                "tooling": {
+                                  "type": "string",
+                                  "enum": ["none", "builtin", "full"]
+                                }
+                              },
+                              "required": ["prompt", "model"]
+                            }
+                          }
+                        },
+                        "required": ["sessions"]
+                      }
+                    },
+                    {
+                      "name": "session_message",
+                      "description": "Sends messages to the run's sessions: delivered during the target's turn, or as the input of its next one.",
+                      "parameters": {
+                        "type": "object",
+                        "properties": {
+                          "messages": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "session_id": {
+                                  "type": "string"
+                                },
+                                "text": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": ["session_id", "text"]
+                            }
+                          }
+                        },
+                        "required": ["messages"]
+                      }
+                    },
+                    {
+                      "name": "session_list",
+                      "description": "Lists the run's sessions, or the children of one.",
+                      "parameters": {
+                        "type": "object",
+                        "properties": {
+                          "parent_session_id": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "name": "session_read",
+                      "description": "Reads sessions: parent, prompt, model, status (running; idle; or error, with its error, after which a message cannot reach it: create a new session) and last result. A stopped session shows idle.",
+                      "parameters": {
+                        "type": "object",
+                        "properties": {
+                          "session_ids": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": ["session_ids"]
+                      }
+                    }
+                  ],
+                  "timestamp": 1791225697249
+                }
+              ],
+              "kind": "pi.system",
+              "id": 11,
+              "conversationId": 2,
+              "byTaskId": 10
+            }
+          }
+        ],
+        [
+          {
+            "type": "message_start",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "thinking",
+                  "thinking": "",
+                  "thinkingSignature": ""
+                },
+                {
+                  "type": "toolCall",
+                  "id": "call_Jc4XnKsEKhnrglbGB0HnMhhj",
+                  "name": "session_create",
+                  "arguments": {
+                    "sessions": [
+                      {
+                        "prompt": "Reply with the single word"
+                      }
+                    ]
+                  },
+                  "partialArgs": "{\"sessions\":[{\"prompt\":\"Reply with the single word",
+                  "streamIndex": 0
+                }
+              ],
+              "api": "openai-completions",
+              "provider": "openrouter",
+              "model": "openai/gpt-5-nano",
+              "usage": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "totalTokens": 0,
+                "cost": {
+                  "input": 0,
+                  "output": 0,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "total": 0
+                }
+              },
+              "stopReason": "pending",
+              "timestamp": 1791225697250,
+              "responseId": "gen-1791225697-WJQTS9wjrpMeJOea4SyD"
+            }
+          }
+        ],
+        [
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "assistant",
+                  "content": [
+                    {
+                      "type": "thinking",
+                      "thinking": "",
+                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw-9jhzivsuFhUccHPnMUdwksCBvimIwc6376n28AWSXpDnWPJvZ5MLpcuJrYF9XtuFoPU07wuF_FanRMaUhqIUMPrdlyjdCQILApZb4GHVN1HihMRWVVhmMCPwHMKF31jcAExU_U_Kj5a8naNtbh2Ti4sCcLr794JZq08bseTo1HCq6w6y1pMekegSZIQOf_fn8X_1n7_2aWbFuqnbKJrZ_LuN4cCfpVGT3KKv5Re_3FKNfkn3GH4S8ZTUJDCErztbhRKjzZfopLYzgwTA6Yd4j8ZZP0bs1GHaXm9MSIFOjlRP3UrmGe0KpHkLuu9PN4nckF824V7ccMoMWHLP8ZD5g_EpQA15kzoXFnuunmTAof5C4eNUQv03-d8N_rikOdhNU3HGNgXjbgCi3i4dYlj8pWSDZiSgwSSYJJgg7HIwyMjW-3hc2JbOSm4zR3ROVHcn2sauCEemb01uSoiTyKDbaugg31Zbj77Z5TYP0gPJ2s8qr5DCuHCmiCWc0s4G9CXg5Dg3GM3_ZZEnqyP3x_hzY56PVeCLjfIdaQ8IFM7ccQo0XrK4kHuLQuHoVb41AuGtLEfVnvgjOwARwp2cEW9OHAc_dMyY2eQprAjm2G635EZ0WN06XE5k_QUhBkd6DWO5UdFJ7aAVXlvDMwn-7f8wwm_d5VAdYZjjkc02uIAeSt4DUwtcCd0IpvDbGS__pE4jtLfQtip4AeVMkRWdeqAuhwzLWo1C4ctVfgivTZdAcJ23nAMvJswkgwU-g7plRorT2lJLWbJXQihQiQ5pOsnCxN2m1Ndotee8RcD0oFu4PcIys5XhgWT8Fiwytes4KKvaz8UZ5XUOnZgvn5hYhIS2BUGi13NIpGuu_0JjMhWZDdJ-pNqZ0ukQg2VOZn_ZFgdPWLUGOlRCqpitx0GbZzoBy-_J-mid7eLGa_4rD6gEEM6R_hNxab_0Px3YUpG6xu4cmcVlNYL6y4QJsi1Vvk9CbX5dN1Y4cejtxIb5szs4A8qQw06YiQ1v16qo5JyTukiF06rFMr1SE5qltlo7-8DYod2kUCbPRcSbIoWi_s35Kzd9s5_FZ6BqrslRGPoYXjJeJi3mRfi_-yHW-fg1TW7ldqULRqWXH71VA_kg7TF3aMDSZdx65Md8u-5-4s289HGiBcq-sXNJi6xilF8jWH1SA4Y-wofyoqL119sIkUtgrcIaCra_OU1HNSzpk8XH-vnlhuiUnVQn-sk97jTeX0XsIE5IbLRb4eEHJmhmlzulBowSIZZu_1njuj_Yetzl3qLC8g8J9iisFFyeZACQuYOqKNGwlrq-2EHJUu-CluTTVFrCfgbJ3TwK_DTRxax7skXhWsSF1MDvmk43mrmrMXe7NhaFefscbJlGFAiDFHgkfWUtsr19znAHg51u7mRdie4qSfUThM3iwKkUM_Vra5PdVueY2yKzqrZKVfBaPxdLuXh21R76Xd_G25Fdhg-czqHc_aTavJEWCuPbUBdx81lyfevzCgtiVLtAD0Dpwk6XoG0azrqlMFVQfeSpWFrEF9y0s-vhR81ZYdmzVfHGREwMvhyWWI3Ot8eSYcGNt_p1q0Q3ZkPv6WiT1ggC27p3Tv9KDmimsMhZP5LW6Td9DevLPpy9XhY5C6btfpGa8durRolLbrx7zSkaqg2O5bPkMKuMCFK6S0x_ykSFT2Vbj670lxZHp46EcaZ5mBKOPAHWV1sz9QBRxsVjrX5cZpCfLLIEUzyB0c5Ex-jFFdcTFb3J0dmI3DpUCx1dogE8HnKoBLars_yYrNiXphaClx9IRYiVXXNJzx9dFph3Ld1ZO6ceXi881MZHqTlHQSumaBeij0FsM3dH7NmXP-Q_7q2cTYLWb1mwn3YgUueXEjAFF5i16nOF8_f1Cp4-td8QgZUz47LaEgWBIfcfUUzxn0I0Rn5tqgqQbzRloYW3JtCqpQensdZQvNeAjBWTEfCfD25kRAh91NGuG9M-elchab71V8vSwHUwciIgyB4IMITO8yXhASHYCEvc3HZ9xDxpMMKeNRWZE0e3JLWENt5IsSKTdwD07I7kyTI24FD9ozmgP15YqYRyswtG7fZd5XR-fzkCNXeZVtOi7UWXUC5fi8fHeA324eJ8csya74Vlp91BZcweNJGlAHnxqAkaR1xZYDvKpWtOJsznUBCrnUtsnuK3f8mgA6YndQUi40e-dF2OJH9Glk3l8gzbOFEbXFYndhPZ2Qfos=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0822266d1628c9fe016ac3ef62651087d1bfcb87d272d65a52\",\"index\":0}]"
+                    },
+                    {
+                      "type": "toolCall",
+                      "id": "call_Jc4XnKsEKhnrglbGB0HnMhhj",
+                      "name": "session_create",
+                      "arguments": {
+                        "sessions": [
+                          {
+                            "prompt": "Reply with the single word ok.",
+                            "model": "contract",
+                            "tooling": "none"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "api": "openai-completions",
+                  "provider": "openrouter",
+                  "model": "openai/gpt-5-nano",
+                  "usage": {
+                    "input": 318,
+                    "output": 167,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "reasoning": 0,
+                    "totalTokens": 485,
+                    "cost": {
+                      "input": 0.0000159,
+                      "output": 0.00006680000000000001,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "total": 0.0000827
+                    }
+                  },
+                  "stopReason": "toolUse",
+                  "timestamp": 1791225697250,
+                  "responseId": "gen-1791225697-WJQTS9wjrpMeJOea4SyD",
+                  "rawStopReason": "tool_calls"
+                }
+              ],
+              "kind": "pi.assistant",
+              "id": 12,
+              "conversationId": 2,
+              "byTaskId": 10
+            }
+          },
+          {
+            "type": "usage_changed",
+            "usage": {
+              "models": {
+                "openrouter/openai/gpt-5-nano": {
+                  "input": 318,
+                  "output": 167,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "reasoning": 0,
+                  "totalTokens": 485,
+                  "cost": {
+                    "input": 0.0000159,
+                    "output": 0.00006680000000000001,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "total": 0.0000827
+                  }
+                }
+              },
+              "tools": {}
+            }
+          }
+        ],
+        [
+          {
+            "type": "tool_execution_start",
+            "toolCallId": "call_Jc4XnKsEKhnrglbGB0HnMhhj",
+            "toolName": "session_create",
+            "args": {
+              "sessions": [
+                {
+                  "prompt": "Reply with the single word ok.",
+                  "model": "contract",
+                  "tooling": "none"
+                }
+              ]
+            }
+          }
+        ],
+        [
+          {
+            "type": "tool_execution_end",
+            "toolCallId": "call_Jc4XnKsEKhnrglbGB0HnMhhj",
+            "toolName": "session_create",
+            "entry": {
+              "model": [
+                {
+                  "role": "toolResult",
+                  "toolCallId": "call_Jc4XnKsEKhnrglbGB0HnMhhj",
+                  "toolName": "session_create",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "{\"sessions\":[{\"session_id\":\"14\"}]}"
+                    }
+                  ],
+                  "isError": false,
+                  "timestamp": 1791225700066
+                }
+              ],
+              "data": {
+                "diagnostics": []
+              },
+              "kind": "pi.tool-result",
+              "id": 20,
+              "conversationId": 2,
+              "byTaskId": 13
+            }
+          },
+          {
+            "type": "message_start",
+            "message": {
+              "role": "toolResult",
+              "toolCallId": "call_Jc4XnKsEKhnrglbGB0HnMhhj",
+              "toolName": "session_create",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\"sessions\":[{\"session_id\":\"14\"}]}"
+                }
+              ],
+              "isError": false,
+              "timestamp": 1791225700066
+            }
+          },
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "toolResult",
+                  "toolCallId": "call_Jc4XnKsEKhnrglbGB0HnMhhj",
+                  "toolName": "session_create",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "{\"sessions\":[{\"session_id\":\"14\"}]}"
+                    }
+                  ],
+                  "isError": false,
+                  "timestamp": 1791225700066
+                }
+              ],
+              "data": {
+                "diagnostics": []
+              },
+              "kind": "pi.tool-result",
+              "id": 20,
+              "conversationId": 2,
+              "byTaskId": 13
+            }
+          }
+        ],
+        [
+          {
+            "type": "turn_end"
+          },
+          {
+            "type": "turn_start"
+          }
+        ],
+        [
+          {
+            "type": "message_start",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "toolCall",
+                  "id": "call_85lMqrWtYfLFopt6ciOqCQBd",
+                  "name": "session_read",
+                  "arguments": {
+                    "session_ids": [""]
+                  },
+                  "partialArgs": "{\"session_ids\":[\"",
+                  "streamIndex": 0
+                }
+              ],
+              "api": "openai-completions",
+              "provider": "openrouter",
+              "model": "openai/gpt-5-nano",
+              "usage": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "totalTokens": 0,
+                "cost": {
+                  "input": 0,
+                  "output": 0,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "total": 0
+                }
+              },
+              "stopReason": "pending",
+              "timestamp": 1791225700068,
+              "responseId": "gen-1791225700-SifL0pAxy0ekqYVeqDeV"
+            }
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 503,
+              "output": 20,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 523,
+              "cost": {
+                "input": 0.00002515,
+                "output": 0.000008000000000000001,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0.000033150000000000006
+              },
+              "reasoning": 0
+            },
+            "changes": [
+              {
+                "type": "message",
+                "message": {
+                  "role": "assistant",
+                  "content": [
+                    {
+                      "type": "toolCall",
+                      "id": "call_85lMqrWtYfLFopt6ciOqCQBd",
+                      "name": "session_read",
+                      "arguments": {
+                        "session_ids": ["14"]
+                      },
+                      "partialArgs": "{\"session_ids\":[\"14\"]}",
+                      "streamIndex": 0
+                    }
+                  ],
+                  "api": "openai-completions",
+                  "provider": "openrouter",
+                  "model": "openai/gpt-5-nano",
+                  "usage": {
+                    "input": 503,
+                    "output": 20,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "totalTokens": 523,
+                    "cost": {
+                      "input": 0.00002515,
+                      "output": 0.000008000000000000001,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "total": 0.000033150000000000006
+                    },
+                    "reasoning": 0
+                  },
+                  "stopReason": "toolUse",
+                  "timestamp": 1791225700068,
+                  "responseId": "gen-1791225700-SifL0pAxy0ekqYVeqDeV",
+                  "rawStopReason": "tool_calls"
+                }
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "assistant",
+                  "content": [
+                    {
+                      "type": "toolCall",
+                      "id": "call_85lMqrWtYfLFopt6ciOqCQBd",
+                      "name": "session_read",
+                      "arguments": {
+                        "session_ids": ["14"]
+                      }
+                    }
+                  ],
+                  "api": "openai-completions",
+                  "provider": "openrouter",
+                  "model": "openai/gpt-5-nano",
+                  "usage": {
+                    "input": 503,
+                    "output": 20,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "reasoning": 0,
+                    "totalTokens": 523,
+                    "cost": {
+                      "input": 0.00002515,
+                      "output": 0.000008000000000000001,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "total": 0.000033150000000000006
+                    }
+                  },
+                  "stopReason": "toolUse",
+                  "timestamp": 1791225700068,
+                  "responseId": "gen-1791225700-SifL0pAxy0ekqYVeqDeV",
+                  "rawStopReason": "tool_calls"
+                }
+              ],
+              "kind": "pi.assistant",
+              "id": 26,
+              "conversationId": 2,
+              "byTaskId": 24
+            }
+          },
+          {
+            "type": "usage_changed",
+            "usage": {
+              "models": {
+                "openrouter/openai/gpt-5-nano": {
+                  "input": 821,
+                  "output": 187,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "reasoning": 0,
+                  "totalTokens": 1008,
+                  "cost": {
+                    "input": 0.00004105,
+                    "output": 0.00007480000000000002,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "total": 0.00011585000000000001
+                  }
+                }
+              },
+              "tools": {}
+            }
+          }
+        ],
+        [
+          {
+            "type": "tool_execution_start",
+            "toolCallId": "call_85lMqrWtYfLFopt6ciOqCQBd",
+            "toolName": "session_read",
+            "args": {
+              "session_ids": ["14"]
+            }
+          }
+        ],
+        [
+          {
+            "type": "tool_execution_end",
+            "toolCallId": "call_85lMqrWtYfLFopt6ciOqCQBd",
+            "toolName": "session_read",
+            "entry": {
+              "model": [
+                {
+                  "role": "toolResult",
+                  "toolCallId": "call_85lMqrWtYfLFopt6ciOqCQBd",
+                  "toolName": "session_read",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "{\"sessions\":[{\"session_id\":\"14\",\"parent_session_id\":\"2\",\"model\":\"contract\",\"status\":\"running\",\"tooling\":\"none\",\"prompt\":\"Reply with the single word ok.\",\"harness\":\"pi\",\"harness_model\":\"openai/gpt-5-nano\",\"effort\":\"low\"}]}"
+                    }
+                  ],
+                  "isError": false,
+                  "timestamp": 1791225701825
+                }
+              ],
+              "data": {
+                "diagnostics": []
+              },
+              "kind": "pi.tool-result",
+              "id": 28,
+              "conversationId": 2,
+              "byTaskId": 27
+            }
+          },
+          {
+            "type": "message_start",
+            "message": {
+              "role": "toolResult",
+              "toolCallId": "call_85lMqrWtYfLFopt6ciOqCQBd",
+              "toolName": "session_read",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\"sessions\":[{\"session_id\":\"14\",\"parent_session_id\":\"2\",\"model\":\"contract\",\"status\":\"running\",\"tooling\":\"none\",\"prompt\":\"Reply with the single word ok.\",\"harness\":\"pi\",\"harness_model\":\"openai/gpt-5-nano\",\"effort\":\"low\"}]}"
+                }
+              ],
+              "isError": false,
+              "timestamp": 1791225701825
+            }
+          },
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "toolResult",
+                  "toolCallId": "call_85lMqrWtYfLFopt6ciOqCQBd",
+                  "toolName": "session_read",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "{\"sessions\":[{\"session_id\":\"14\",\"parent_session_id\":\"2\",\"model\":\"contract\",\"status\":\"running\",\"tooling\":\"none\",\"prompt\":\"Reply with the single word ok.\",\"harness\":\"pi\",\"harness_model\":\"openai/gpt-5-nano\",\"effort\":\"low\"}]}"
+                    }
+                  ],
+                  "isError": false,
+                  "timestamp": 1791225701825
+                }
+              ],
+              "data": {
+                "diagnostics": []
+              },
+              "kind": "pi.tool-result",
+              "id": 28,
+              "conversationId": 2,
+              "byTaskId": 27
+            }
+          }
+        ],
+        [
+          {
+            "type": "turn_end"
+          },
+          {
+            "type": "turn_start"
+          }
+        ],
+        [
+          {
+            "type": "submission",
+            "record": {
+              "conversationId": 2,
+              "type": "input",
+              "status": "queued",
+              "id": 31
+            }
+          },
+          {
+            "type": "inbox_update",
+            "items": [
+              {
+                "id": 31,
+                "mode": "steer"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_start",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "thinking",
+                  "thinking": "",
+                  "thinkingSignature": ""
+                },
+                {
+                  "type": "toolCall",
+                  "id": "call_PFdxkI2Z7dzompwwS4XQN8fT",
+                  "name": "session_read",
+                  "arguments": {
+                    "session_ids": ["14"]
+                  },
+                  "partialArgs": "{\"session_ids\":[\"14\"]}",
+                  "streamIndex": 0
+                }
+              ],
+              "api": "openai-completions",
+              "provider": "openrouter",
+              "model": "openai/gpt-5-nano",
+              "usage": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "totalTokens": 0,
+                "cost": {
+                  "input": 0,
+                  "output": 0,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "total": 0
+                }
+              },
+              "stopReason": "pending",
+              "timestamp": 1791225701826,
+              "responseId": "gen-1791225702-c0BFjnZJLGq3iNnkWo6I"
+            }
+          }
+        ],
+        [
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "assistant",
+                  "content": [
+                    {
+                      "type": "thinking",
+                      "thinking": "",
+                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw-9nocyl-Oct1a7b-dXdLKNF7Va9xpX-OsbbmDwd1jvXjnaRUI1ov3dhPAiDfHAImzBZKHGW7Hi9rdA3d3uEIgXWPs04G5QMbeJjW2-BbDIgZ_mEb7rn0ID5vUy91tk57U23mCuBKGxQAKM39nJW6SVZyKdp0ogg9usI-emEYWQI3aJqJpsaQ-yRvVSvXLBSrVh4DvWbdTDra_koUNPs2wbtpmeXthbw8cRoindjX8ehqf25i6DGQGcTd11ZducwNAC1o8SiRIZcUSQ4YqWgLv7B0CEtCTfSrperhUEikGzJmF8TRWbYn-CESUExjyEOJfOZuxvRj5Ft8BQPt0hELFgbCPeAkgNQTZ_gJsl-n7Nn_2ZhT_nB6hs-bPRGKp_p8-l4Brqsx5fyH79WJp9M0R8UVzUwgPQAghxIGrBqYOt5Puep_ZYsiTTfuK7BqMozv9f3sPL-B4yu5NO8HNG1JWkFObhZ8vTMuV9qOh5zlP6eIBqr2kNHVwgSxy6m-IYD6zutX06gPnRG9_1RnsrV0hdZfxhIrU1HNDXavdjAYiQx4URCSVUc1-8kB_mhgZQ00-KleX6OjSetYi3dcn8cp7JbokhkwOFFpeyMdtQmlEFb1QpQcRSfXvg-72Z5GOI_v8PpghCWTAoSMbc4452VDpSLVLltlVgFt-c7y71snANPdmagbScmAonY07H-_sOGNZibrFPoZMBXO3UVJUNbawxKb7ImnyjgLzwKuTC1_ZYa8oB8HeFzCGeEzmvBcgSX7VllmVjK__NTDJOgYApT9NWFuVxkY6k36oqCwKMf_BAjxlXDOrR1ZgwL4G0lBkcLCS2fhB9144RLDhUD4ZETURn1wbu_zoBgXume8qRsZ3LeNgWqSI1I6TN_G822Vy4vLnZc2Rd0eslJp6VE5mqSENClBzc18gZ78EiYyBkgBA92ijYX5XQm5sfDhsj9p4NtoJhZA1IjmkwJq8c-Mjug3rmMU2IzsVKHdenYJ9njo1Y7ikKOQhac88tdf-I5mpezrjJzlkgEv2c7mEGrsrmUT_YHAgDzkouhz-J3S5fOtOuGCbVtKQJ0ZHL7wMmNvf4KtFVifEDoV2wW4K62mEDXbWTfYvAega6Nfh-2JI1ZntYnwlvv80OedfQW9iRrz_DDpsnVGH9nP92q_zsL6YKDw0fu3k8QYDQYvBKtTSAyHGau6X9HA3hLM2SlsjFWhAFIT49IWkLLn-5MAieVrM-FiWkkqQihcXvUXlv4pO9F7pfOs-VLUhrXT16pRP4_5EOKW3yoEK9qMhqZ1phPwQsdx1hJoZPdXLs6P8xyWO8rSH9cmm4fJfIxiaQBOE9urSUutoRv2tF9pCe4SgNIwfuTiFPzhzYv2qMcZsdPwHeC5w_MFjdG7QBkSePSyP02NBVzQxwYS6cLRakof_9teB6JeYbF7mtsYcNtw672IMD8AZDTeBo=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0822266d1628c9fe016ac3ef66d75c87d1915de7d3c8846138\",\"index\":0}]"
+                    },
+                    {
+                      "type": "toolCall",
+                      "id": "call_PFdxkI2Z7dzompwwS4XQN8fT",
+                      "name": "session_read",
+                      "arguments": {
+                        "session_ids": ["14"]
+                      }
+                    }
+                  ],
+                  "api": "openai-completions",
+                  "provider": "openrouter",
+                  "model": "openai/gpt-5-nano",
+                  "usage": {
+                    "input": 592,
+                    "output": 40,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "reasoning": 0,
+                    "totalTokens": 632,
+                    "cost": {
+                      "input": 0.0000296,
+                      "output": 0.000016000000000000003,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "total": 0.000045600000000000004
+                    }
+                  },
+                  "stopReason": "toolUse",
+                  "timestamp": 1791225701826,
+                  "responseId": "gen-1791225702-c0BFjnZJLGq3iNnkWo6I",
+                  "rawStopReason": "tool_calls"
+                }
+              ],
+              "kind": "pi.assistant",
+              "id": 32,
+              "conversationId": 2,
+              "byTaskId": 29
+            }
+          },
+          {
+            "type": "usage_changed",
+            "usage": {
+              "models": {
+                "openrouter/openai/gpt-5-nano": {
+                  "input": 1413,
+                  "output": 227,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "reasoning": 0,
+                  "totalTokens": 1640,
+                  "cost": {
+                    "input": 0.00007065000000000001,
+                    "output": 0.00009080000000000001,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "total": 0.00016145000000000002
+                  }
+                }
+              },
+              "tools": {}
+            }
+          }
+        ],
+        [
+          {
+            "type": "tool_execution_start",
+            "toolCallId": "call_PFdxkI2Z7dzompwwS4XQN8fT",
+            "toolName": "session_read",
+            "args": {
+              "session_ids": ["14"]
+            }
+          }
+        ],
+        [
+          {
+            "type": "tool_execution_end",
+            "toolCallId": "call_PFdxkI2Z7dzompwwS4XQN8fT",
+            "toolName": "session_read",
+            "entry": {
+              "model": [
+                {
+                  "role": "toolResult",
+                  "toolCallId": "call_PFdxkI2Z7dzompwwS4XQN8fT",
+                  "toolName": "session_read",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "{\"sessions\":[{\"session_id\":\"14\",\"parent_session_id\":\"2\",\"model\":\"contract\",\"status\":\"idle\",\"tooling\":\"none\",\"prompt\":\"Reply with the single word ok.\",\"harness\":\"pi\",\"harness_model\":\"openai/gpt-5-nano\",\"effort\":\"low\",\"last_result\":\"ok\"}]}"
+                    }
+                  ],
+                  "isError": false,
+                  "timestamp": 1791225703648
+                }
+              ],
+              "data": {
+                "diagnostics": []
+              },
+              "kind": "pi.tool-result",
+              "id": 34,
+              "conversationId": 2,
+              "byTaskId": 33
+            }
+          },
+          {
+            "type": "message_start",
+            "message": {
+              "role": "toolResult",
+              "toolCallId": "call_PFdxkI2Z7dzompwwS4XQN8fT",
+              "toolName": "session_read",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\"sessions\":[{\"session_id\":\"14\",\"parent_session_id\":\"2\",\"model\":\"contract\",\"status\":\"idle\",\"tooling\":\"none\",\"prompt\":\"Reply with the single word ok.\",\"harness\":\"pi\",\"harness_model\":\"openai/gpt-5-nano\",\"effort\":\"low\",\"last_result\":\"ok\"}]}"
+                }
+              ],
+              "isError": false,
+              "timestamp": 1791225703648
+            }
+          },
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "toolResult",
+                  "toolCallId": "call_PFdxkI2Z7dzompwwS4XQN8fT",
+                  "toolName": "session_read",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "{\"sessions\":[{\"session_id\":\"14\",\"parent_session_id\":\"2\",\"model\":\"contract\",\"status\":\"idle\",\"tooling\":\"none\",\"prompt\":\"Reply with the single word ok.\",\"harness\":\"pi\",\"harness_model\":\"openai/gpt-5-nano\",\"effort\":\"low\",\"last_result\":\"ok\"}]}"
+                    }
+                  ],
+                  "isError": false,
+                  "timestamp": 1791225703648
+                }
+              ],
+              "data": {
+                "diagnostics": []
+              },
+              "kind": "pi.tool-result",
+              "id": 34,
+              "conversationId": 2,
+              "byTaskId": 33
+            }
+          }
+        ],
+        [
+          {
+            "type": "message_start",
+            "message": {
+              "role": "user",
+              "content": "Message from session 14:\nok",
+              "timestamp": 1791225703648
+            }
+          },
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "user",
+                  "content": "Message from session 14:\nok",
+                  "timestamp": 1791225703648
+                }
+              ],
+              "kind": "pi.user",
+              "id": 35,
+              "conversationId": 2,
+              "byTaskId": 29
+            }
+          },
+          {
+            "type": "turn_end"
+          },
+          {
+            "type": "submission",
+            "record": {
+              "conversationId": 2,
+              "type": "input",
+              "status": "placed",
+              "id": 31,
+              "entry": 35
+            }
+          },
+          {
+            "type": "inbox_update",
+            "items": []
+          },
+          {
+            "type": "turn_start"
+          }
+        ],
+        [
+          {
+            "type": "message_start",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "thinking",
+                  "thinking": "**Confirming user message**\n\nThe user mentioned, \"Message from session 14",
+                  "thinkingSignature": "reasoning"
+                }
+              ],
+              "api": "openai-completions",
+              "provider": "openrouter",
+              "model": "openai/gpt-5-nano",
+              "usage": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "totalTokens": 0,
+                "cost": {
+                  "input": 0,
+                  "output": 0,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "total": 0
+                }
+              },
+              "stopReason": "pending",
+              "timestamp": 1791225703649,
+              "responseId": "gen-1791225704-6boiNvVawOKwceGNUCxR"
+            }
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": ": ok.\" It seems I need to reply exactly with what was reported. So, I’ll respond with just the word \""
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": "ok.\" No extra details or"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " commentary needed. It's straightforward, and I want to make sure I'm clear and concise with my response. I'll follow the instructions"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " and keep it simple!"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "text_start",
+                "contentIndex": 1,
+                "block": {
+                  "type": "text",
+                  "text": "ok"
+                }
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "assistant",
+                  "content": [
+                    {
+                      "type": "thinking",
+                      "thinking": "**Confirming user message**\n\nThe user mentioned, \"Message from session 14: ok.\" It seems I need to reply exactly with what was reported. So, I’ll respond with just the word \"ok.\" No extra details or commentary needed. It's straightforward, and I want to make sure I'm clear and concise with my response. I'll follow the instructions and keep it simple!",
+                      "thinkingSignature": "[{\"type\":\"reasoning.summary\",\"summary\":\"**Confirming user message**\\n\\nThe user mentioned, \\\"Message from session 14: ok.\\\" It seems I need to reply exactly with what was reported. So, I’ll respond with just the word \\\"ok.\\\" No extra details or commentary needed. It's straightforward, and I want to make sure I'm clear and concise with my response. I'll follow the instructions and keep it simple!\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw-9qxzYh5tieF2h_SoREDSV8dcp5ZwE3RvTzbB8eH8W0kxUJQpqFYMrsaDMBGhz5m-RvTnNR9YOFOSnPhyzE3kYQ-AZ3cZSTDMRXXZJuoYN5LEkkt-hcU7SLpNW_uocwBp4blkCrieKOiej2AEMprc5X22GsWOZwIf8vtZ_8tNNMtAMZfQC-FNxlIAkb634W2MevrN6g69wiakhhIu62_WEYdE1hQKog1bCJoCWwNYwbZ0nhyGYHEAV4gH3IHMefRM87Y67fjx59umUm7pdm76lsiyu3mlPuETLZEs8bZRt2dULX_6r-oCeUwjub05Hrd0hOzQn9hlBJ0KUdUcW2DlL0YSw360tcNWxiqfFP93Vqh9KRyPK6e-zYirWjlMSCPWDeYZeSTOAOabTEgSL0ZsanhcYLOcjHTAvbBLDuoD83yqzt-D5V-NC5hmykzp_jafumxK4rV5YquZVAb1zbZR4Xlh0KrAd1y4zeknoDTmn6-LR1Sq816K0Q20QqhgG_33Xfi4Qwo604A85uIL_8tunzZNEMn_Q2MJsAeT262F44s0QYH76A466BivfFK2LWqQBGDBelPoauFKahtn3Z9ZGfXqWroNbNwUUxFw6Oz8MB1oPjc22CyRtCgSnsHwrkjelQ6lcbt3JVbka10YnESlZmJE4eJe1XXyYfAHWpU7N7C3A50hea9PeVr6TqlQZy2wUdiLCZXomXcpGXltXz1FrSpw18I0Y4ql6r71MFz72mXIjLqpnNtrJIgGpfZlhpt4pZMBVWQk-Yq2zFs1HTGlCHfR_oLOSWFp_OB3puf-AjKrBAf3HD9lA-SLc0T7Tc6232ISZtC3T8xnZqNvnBvCXeHfaxGvyVFPYswTe5Gk29nuAfrhWozM06epNGP0AtEjKkRbj65npDv_eYcEjW_NTFnwYq_w060lnDLq-dnQ4PHoNqThvU5pbi81-Dfh_xvmuonyILE3WVmqcwSCHaFOkGesGL4UvAkDhYMttNofKnO3-VmL8IYweYB2A3-fEUiJKF0MjT6ZI2ml6g11YdNcbSNYmyGUgCbhF7qPHI1KJ2rHSchjAzKjyw5jYi9YbNcW3Dzn0QLUmxke-buMjPyk55U82ddg2p7apn2Y7wy_Od6Ix5WmxxX-sl7_CB2bvSApzD5njqxvFfdSzjgAMM7l1w1jmkvnTk84J9bxXxzuM-GBIatT9SNUWWWhVDK2SnVJFlTvrivKmC0xrYuLF00Vg0360iwqvB64DWxgtGSxkyiNJ47xyu1L9ZXPXms1oM-fml9H-GuzrAGcD4-c-EHxejTWmwba1ZKZ3ppGqqDtb_b4PMWsQd9kRog6YIU0Q1D-wRpMP-GdtITguTgeWMPTXLSKzfZ7Fj1oijn7ZuTbq9CDkxT_sx2gDhk-RmXlc3tO_GwRIqHm8TTlUPQOtTfmcrB0peexoycmmDd8pR2X-h9C9GJJjEukKibr5ri9WwJc21i4pX5tZ46e0ZLMkRWvF3BKFsyXriuQkKw6zq7wgZRju92MBStaYFbheiqqjqay8EH1DW-HpuWHk19aRqk2529gJWYqmBVpuBhFn_kZqAE615jvr0nTNCDXCujethqJyrP366oINLuVC8m2m4Fg0cr4mdcYv8fiqe7mdQGmAEMm4=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0822266d1628c9fe016ac3ef68d09c87d1bde59580b3bff04b\",\"index\":1}]"
+                    },
+                    {
+                      "type": "text",
+                      "text": "ok"
+                    }
+                  ],
+                  "api": "openai-completions",
+                  "provider": "openrouter",
+                  "model": "openai/gpt-5-nano",
+                  "usage": {
+                    "input": 566,
+                    "output": 62,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "reasoning": 0,
+                    "totalTokens": 628,
+                    "cost": {
+                      "input": 0.000028300000000000003,
+                      "output": 0.000024800000000000003,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "total": 0.0000531
+                    }
+                  },
+                  "stopReason": "stop",
+                  "timestamp": 1791225703649,
+                  "responseId": "gen-1791225704-6boiNvVawOKwceGNUCxR",
+                  "rawStopReason": "stop"
+                }
+              ],
+              "kind": "pi.assistant",
+              "id": 37,
+              "conversationId": 2,
+              "byTaskId": 36
+            }
+          },
+          {
+            "type": "turn_end"
+          },
+          {
+            "type": "run_end",
+            "inputs": [9, 31]
+          },
+          {
+            "type": "submission",
+            "record": {
+              "conversationId": 2,
+              "type": "input",
+              "status": "done",
+              "entry": 8,
+              "id": 9,
+              "answer": 37
+            }
+          },
+          {
+            "type": "submission",
+            "record": {
+              "conversationId": 2,
+              "type": "input",
+              "status": "done",
+              "id": 31,
+              "entry": 35,
+              "answer": 37
+            }
+          },
+          {
+            "type": "usage_changed",
+            "usage": {
+              "models": {
+                "openrouter/openai/gpt-5-nano": {
+                  "input": 1979,
+                  "output": 289,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "reasoning": 0,
+                  "totalTokens": 2268,
+                  "cost": {
+                    "input": 0.00009895000000000002,
+                    "output": 0.00011560000000000002,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "total": 0.00021455000000000004
+                  }
+                }
+              },
+              "tools": {}
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "conversation": 14,
+      "snapshot": {
+        "type": "snapshot",
+        "entries": [],
+        "tools": [],
+        "compactions": [],
+        "inbox": [],
+        "agent": {
+          "model": {
+            "provider": "openrouter",
+            "modelId": "openai/gpt-5-nano"
+          },
+          "thinkingLevel": "low",
+          "extensions": ["session-2"],
+          "cwd": "<package>"
+        },
+        "usage": {
+          "models": {},
+          "tools": {}
+        }
+      },
+      "batches": [
+        [
+          {
+            "type": "message_start",
+            "message": {
+              "role": "user",
+              "content": "Reply with the single word ok.",
+              "timestamp": 1791225700066
+            }
+          },
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "user",
+                  "content": "Reply with the single word ok.",
+                  "timestamp": 1791225700066
+                }
+              ],
+              "kind": "pi.user",
+              "id": 21,
+              "conversationId": 14
+            }
+          },
+          {
+            "type": "submission",
+            "record": {
+              "conversationId": 14,
+              "type": "input",
+              "status": "placed",
+              "entry": 21,
+              "id": 22
+            }
+          },
+          {
+            "type": "run_start",
+            "inputs": [22]
+          },
+          {
+            "type": "turn_start"
+          }
+        ],
+        [
+          {
+            "type": "message_start",
+            "message": {
+              "role": "system",
+              "content": "",
+              "toolsAdded": [
+                {
+                  "name": "session_create",
+                  "description": "Starts child sessions, each with a prompt, a model category and optionally a tooling level no higher than yours. Returns once every child has started or failed: entry N of sessions answers item N, with its session_id or an error. Each child's finished turn reaches you as a message.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "sessions": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "prompt": {
+                              "type": "string"
+                            },
+                            "model": {
+                              "description": "a category of the routing table"
+                            },
+                            "tooling": {
+                              "type": "string",
+                              "enum": ["none", "builtin", "full"]
+                            }
+                          },
+                          "required": ["prompt", "model"]
+                        }
+                      }
+                    },
+                    "required": ["sessions"]
+                  }
+                },
+                {
+                  "name": "session_message",
+                  "description": "Sends messages to the run's sessions: delivered during the target's turn, or as the input of its next one.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "messages": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "session_id": {
+                              "type": "string"
+                            },
+                            "text": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["session_id", "text"]
+                        }
+                      }
+                    },
+                    "required": ["messages"]
+                  }
+                },
+                {
+                  "name": "session_list",
+                  "description": "Lists the run's sessions, or the children of one.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "parent_session_id": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                {
+                  "name": "session_read",
+                  "description": "Reads sessions: parent, prompt, model, status (running; idle; or error, with its error, after which a message cannot reach it: create a new session) and last result. A stopped session shows idle.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "session_ids": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": ["session_ids"]
+                  }
+                }
+              ],
+              "timestamp": 1791225700066
+            }
+          },
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "system",
+                  "content": "",
+                  "toolsAdded": [
+                    {
+                      "name": "session_create",
+                      "description": "Starts child sessions, each with a prompt, a model category and optionally a tooling level no higher than yours. Returns once every child has started or failed: entry N of sessions answers item N, with its session_id or an error. Each child's finished turn reaches you as a message.",
+                      "parameters": {
+                        "type": "object",
+                        "properties": {
+                          "sessions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "prompt": {
+                                  "type": "string"
+                                },
+                                "model": {
+                                  "description": "a category of the routing table"
+                                },
+                                "tooling": {
+                                  "type": "string",
+                                  "enum": ["none", "builtin", "full"]
+                                }
+                              },
+                              "required": ["prompt", "model"]
+                            }
+                          }
+                        },
+                        "required": ["sessions"]
+                      }
+                    },
+                    {
+                      "name": "session_message",
+                      "description": "Sends messages to the run's sessions: delivered during the target's turn, or as the input of its next one.",
+                      "parameters": {
+                        "type": "object",
+                        "properties": {
+                          "messages": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "session_id": {
+                                  "type": "string"
+                                },
+                                "text": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": ["session_id", "text"]
+                            }
+                          }
+                        },
+                        "required": ["messages"]
+                      }
+                    },
+                    {
+                      "name": "session_list",
+                      "description": "Lists the run's sessions, or the children of one.",
+                      "parameters": {
+                        "type": "object",
+                        "properties": {
+                          "parent_session_id": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "name": "session_read",
+                      "description": "Reads sessions: parent, prompt, model, status (running; idle; or error, with its error, after which a message cannot reach it: create a new session) and last result. A stopped session shows idle.",
+                      "parameters": {
+                        "type": "object",
+                        "properties": {
+                          "session_ids": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": ["session_ids"]
+                      }
+                    }
+                  ],
+                  "timestamp": 1791225700066
+                }
+              ],
+              "kind": "pi.system",
+              "id": 25,
+              "conversationId": 14,
+              "byTaskId": 23
+            }
+          }
+        ],
+        [
+          {
+            "type": "message_start",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "thinking",
+                  "thinking": "",
+                  "thinkingSignature": ""
+                },
+                {
+                  "type": "text",
+                  "text": "ok"
+                }
+              ],
+              "api": "openai-completions",
+              "provider": "openrouter",
+              "model": "openai/gpt-5-nano",
+              "usage": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "totalTokens": 0,
+                "cost": {
+                  "input": 0,
+                  "output": 0,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "total": 0
+                }
+              },
+              "stopReason": "pending",
+              "timestamp": 1791225700067,
+              "responseId": "gen-1791225700-0ioIf9xYQs7uDLkzFqsp"
+            }
+          }
+        ],
+        [
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "assistant",
+                  "content": [
+                    {
+                      "type": "thinking",
+                      "thinking": "",
+                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw-9lrACz9RuHKMCQJuogE7wDBrUDNqakMBftvcnDl282qLoEyyKJCpEJ0iKn3OLc6XLsqoTHDJ1jbHufp4bzj5g0INjk3Aq7nAOJe5ZRtxpTI1lXvR4hr6kTKHEvlryhbWFCtr4t568zPBQm5cLSHvD2kETxIzJYu4VAl2xsojCvBazY-90yatcOIQ_Uo5wwtBSt8tI2XkbYcKJ5cFrhm8VKlPqCq17s_reA-J2p77alaytfX49aLDmm2gYlYNnMmFatk_HOQw6PpM2f0kO1k-FOeXMgB9kmE0W05mfeIUNoSc14Ir4g6gwl0SCe1kGGZIqjLe1DSTmbo5QcSF-Ws3wbgDxoWhBqF1iPJ9FR-qef7FpiYvwpskJF3BGQjZ4Lg4iPT5zkzp-UskCtvDxs_K4SpQhv1y7D7JWMCzI6d_dvFEpKWtDgW6E4TrUoQMtO7bEGNmUXYbJvBTQ6gLA92TVSj_Klh3eyN0PJvHLc5v4GD2lh6Axi6Ay0py7_s4qNs5F8XPv--S9rEA3xosD9gvJNuvCN-ehFTGL38z_9OKvStMOR3k7f6uG7hxyf8F2NSQ0sInuc-DBeZzvE68ajhpxzoqS-3SBgI6LQd726qYDAiAdffiDyf4kwHLAQ_pn7SUAa4WrZT9QmJPU_P6aMNiw_DlAGkzw_oS6MEImeM2APFH3IRJDNpMnn7geN2praI1fCqHjwThWzLHM5WvPxzXFf5EmfKsp4d-BDVV2zUicQlqhg3n6XOKHD_ffOiXKfSsEDnMWc8RPxTrz3JzDoekBR7zebwlHBsyyaR2w9jRKGDQRQ7vP-FuSzg_p5HVduq927mfpl597vWUUmh8eWDxUmF0EwpOefVTxdJgJ8sajoehpyHs8FDnEU0mK-WJj9dZovZk_Qx8xyk6rhk2vJrfvhg7AspCH08Dlp94B1LqSBLanTsAUlQlUbs2gaAseFo4Ou3VR1Sepapt0x1ltW12XzG9Fbs2ebRSJoSVA30EjGyYaY7kCs1BiIliQP5zqORjXe7hLHXg5yeJjsCSO6ilxQl4Br3FgBrVJnhVW7gEiRxrcTuU9raORUpxoUT1hn3mJYB9yB4AkrRmAywGVL1WSBh0ohScE3uGtSJCkmDdsHpbdBqRpCZu-2NUx5oliQcLDXXumnBTn0SLBOkA7AOu5ZihC4-Y71ZUPxWuo15RIZaJX77P3VTvG6Ua83vSdJfQ9PWlwRmZpPXg25SmPrfTw0UKO-R0PG58wZ0XyFopHYl-cOOVB3PSjyi4IT3hOdjkG65obllvZzBt799JypLsTkSGXHjUafFX7ddcnr7BPWuGammWfkZoM56QvVZtH7RRPqdVE85q3c8xzPYI70LhVjnVtCUa0zL9MIwv_kLYjhns_nFIITDlWiFJ1roggIqfl0802KLipZbdyI6EeTlYlj2YT6DPllIZ9o67n6_ao2TYGz6U0bVQ0Z-_OhpPnZzNXVEs8y1bFRDIK-yO5V_A5RfViVbLLn6Zz1c58okIrsudY=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_063d08059836fb4d016ac3ef65276887d1b990d57105d7e832\",\"index\":0}]"
+                    },
+                    {
+                      "type": "text",
+                      "text": "ok"
+                    }
+                  ],
+                  "api": "openai-completions",
+                  "provider": "openrouter",
+                  "model": "openai/gpt-5-nano",
+                  "usage": {
+                    "input": 270,
+                    "output": 39,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "reasoning": 0,
+                    "totalTokens": 309,
+                    "cost": {
+                      "input": 0.000013500000000000001,
+                      "output": 0.0000156,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "total": 0.000029100000000000003
+                    }
+                  },
+                  "stopReason": "stop",
+                  "timestamp": 1791225700067,
+                  "responseId": "gen-1791225700-0ioIf9xYQs7uDLkzFqsp",
+                  "rawStopReason": "stop"
+                }
+              ],
+              "kind": "pi.assistant",
+              "id": 30,
+              "conversationId": 14,
+              "byTaskId": 23
+            }
+          },
+          {
+            "type": "turn_end"
+          },
+          {
+            "type": "run_end",
+            "inputs": [22]
+          },
+          {
+            "type": "submission",
+            "record": {
+              "conversationId": 14,
+              "type": "input",
+              "status": "done",
+              "entry": 21,
+              "id": 22,
+              "answer": 30
+            }
+          },
+          {
+            "type": "usage_changed",
+            "usage": {
+              "models": {
+                "openrouter/openai/gpt-5-nano": {
+                  "input": 270,
+                  "output": 39,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "reasoning": 0,
+                  "totalTokens": 309,
+                  "cost": {
+                    "input": 0.000013500000000000001,
+                    "output": 0.0000156,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "total": 0.000029100000000000003
+                  }
+                }
+              },
+              "tools": {}
+            }
+          }
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,294 @@
+{
+  "source": "live",
+  "vendor": "@earendil-works/pi-durable",
+  "version": "1.0.3",
+  "case": "tooling-read",
+  "watched": [
+    {
+      "conversation": 2,
+      "snapshot": {
+        "type": "snapshot",
+        "entries": [],
+        "tools": [],
+        "compactions": [],
+        "inbox": [],
+        "agent": {
+          "model": {
+            "provider": "openrouter",
+            "modelId": "openai/gpt-5-nano"
+          },
+          "thinkingLevel": "low",
+          "extensions": ["session-1"],
+          "cwd": "<package>"
+        },
+        "usage": {
+          "models": {},
+          "tools": {}
+        }
+      },
+      "batches": [
+        [
+          {
+            "type": "message_start",
+            "message": {
+              "role": "user",
+              "content": "Reply with the single word ok.",
+              "timestamp": 1791225659138
+            }
+          },
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "user",
+                  "content": "Reply with the single word ok.",
+                  "timestamp": 1791225659138
+                }
+              ],
+              "kind": "pi.user",
+              "id": 8,
+              "conversationId": 2
+            }
+          },
+          {
+            "type": "submission",
+            "record": {
+              "conversationId": 2,
+              "type": "input",
+              "status": "placed",
+              "entry": 8,
+              "id": 9
+            }
+          },
+          {
+            "type": "run_start",
+            "inputs": [9]
+          },
+          {
+            "type": "turn_start"
+          }
+        ],
+        [
+          {
+            "type": "message_start",
+            "message": {
+              "role": "system",
+              "content": "",
+              "toolsAdded": [
+                {
+                  "name": "read",
+                  "description": "Read the contents of a text file. Output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.",
+                  "parameters": {
+                    "type": "object",
+                    "required": ["path"],
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "description": "Path to the file to read (relative or absolute)"
+                      },
+                      "offset": {
+                        "type": "number",
+                        "description": "Line number to start reading from (1-indexed)"
+                      },
+                      "limit": {
+                        "type": "number",
+                        "description": "Maximum number of lines to read"
+                      }
+                    }
+                  }
+                },
+                {
+                  "name": "contract_probe",
+                  "description": "Returns the word ok. Do not call it.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              ],
+              "timestamp": 1791225659138
+            }
+          },
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "system",
+                  "content": "",
+                  "toolsAdded": [
+                    {
+                      "name": "read",
+                      "description": "Read the contents of a text file. Output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.",
+                      "parameters": {
+                        "type": "object",
+                        "required": ["path"],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "Path to the file to read (relative or absolute)"
+                          },
+                          "offset": {
+                            "type": "number",
+                            "description": "Line number to start reading from (1-indexed)"
+                          },
+                          "limit": {
+                            "type": "number",
+                            "description": "Maximum number of lines to read"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "name": "contract_probe",
+                      "description": "Returns the word ok. Do not call it.",
+                      "parameters": {
+                        "type": "object",
+                        "properties": {}
+                      }
+                    }
+                  ],
+                  "timestamp": 1791225659138
+                }
+              ],
+              "kind": "pi.system",
+              "id": 11,
+              "conversationId": 2,
+              "byTaskId": 10
+            }
+          }
+        ],
+        [
+          {
+            "type": "message_start",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "thinking",
+                  "thinking": "",
+                  "thinkingSignature": ""
+                },
+                {
+                  "type": "text",
+                  "text": "ok"
+                }
+              ],
+              "api": "openai-completions",
+              "provider": "openrouter",
+              "model": "openai/gpt-5-nano",
+              "usage": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "totalTokens": 0,
+                "cost": {
+                  "input": 0,
+                  "output": 0,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "total": 0
+                }
+              },
+              "stopReason": "pending",
+              "timestamp": 1791225659138,
+              "responseId": "gen-1791225659-wVSrcKBF0hm0WNxi2Wcw"
+            }
+          }
+        ],
+        [
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "assistant",
+                  "content": [
+                    {
+                      "type": "thinking",
+                      "thinking": "",
+                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw-88CpDg5FlgHjDkrSCtnjj0t_6I7CQ0EtnN-LHEh2eyNZ1fYc0zsMxm_wNG_nLZpe0GdFESdMUCowOrO-Yd4iIhUFK-A7BVZpZAkq8RAun96gZuv4cjtFWELRq-soYwoGuxCCZNo5YchrfFxLbUWpB73DDNNsKvx8fhpKVPL1wQqhk-7TL-mKIZ1bdaKRf87NKQO-l-hwy36hpDghKjD9GPrH7CunjJcYfPcyEHSRdDJRmt-IlcyuMngj-yEa9JqLycFYN0F6fN27VIOjcK_Kht3fny1tnCK2w1vjhYnsjQ_ghG27znc0gvjNbjEmRwakneUtkIKHoy4bdSvyv28ImJWfC4HXiFdaiDGgc5V5XlDF9F5PbLf2byeda-TuH9sqfPZdLXxHPd9I0FY1zcz-Tzny1_AHcK3Av6pEFBf9YDhl8y6qPktDoUuqxSrl7dKHyyTzowyzzFy2q1svKPqbfhQOqs_sff0EwcMH50anMjiUOzOWDol4qEVayCZ0Vtu5JyFzMV3F7F0VJZg3iLUtuFmzpoj-KuJIMv0o__KNCMGKJdLG1KUvRo7nUd9m-n5BGN2F49usWJfdNT-aCFfXH_LOE4B36INWQVz37PiitAwnH8Y4NosZljIy5PcyAO01gTa8Pn_NsThVRLnU_6cns8bOd0S8IJODZ6gJgMCCJhKSmVr6cslJF3rUNENMFZRL9sKd2-eYiGF55R1P7wm7H2xAK0sNDmXLufFm6281IMhdfoS7Y15m4HKBi--EAqb1tSiZFqv0-umd-h3TbAj8XggAOXYIFuEMadvDr46_vAt5P8jZxbxQYIUs8rnTqYod81n1GVlK32FodOScGPALNh4TsyGfmNK1vxILh1xoV_PtnXMTDJ0Y4fHvzK1yGZ9N9PZFDxFjuLgx0tItqouDFvO4f9SBIAbFxsYJGRVUEFv-l_Z1JX2KcuHjPAlzkOrmZEUEeb2rEO8rl8SrdPng6qHJhsBt5tsNicDzwmzOpkNTbcCSIXDPIdc2JeA1Tp98kOKRwAXdQsjYWiLmLIx07_9GeaJc0bCiuAG1LDoJwAZX2fUQLH7OE1wldxCTcAnxL_o4ABZPQ2TTSdoBAXQWJOAuNoVlaWTXhTN1UzE6RZbfTd9_SjzqB4NdibHv-5tlhjB-jaIxwWNGBFLlDHSRBV8gB2fU9y7uJfZUBu4fSvL1IAkaN7wqznGxZ7OZ3G4LAr3pxroEat-dUWAcMvkS6E3OsuAO0FanYIg9qxMqLnsvVa2z10K7VJ4qBtm8cW8tIVhYhh0_dT7DNmVsZt63vpMSUL_vPX8kik2h3P1yZ6r-cSzN7wdsd4VSPBp34tKpBA21MhC0luQp_C2uWzQx4n9SCvnfhKTCNazhxiJzDjkbBuSy7upy_LaEbfUNAFGxFiewe5-0l514_H6MkdtBkBFvBIO7x2ZxWdb7lq30-tVgbgZdpr-E1fLJcRNROVsNa590ab3B-vAsyWJjcGNbSGdupGcGdfCA-0caH9ztchRNo5ompouKSwih1LiFEg0dSKW9pbNcA80JXz-UscpB5n2OCZKBCQMTgD3THrcTpVxB6meZDeXHQmVjnQcbdlTBne.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_06901b15da77e2ab016ac3ef3bf75887d180971dc5ce992616\",\"index\":0}]"
+                    },
+                    {
+                      "type": "text",
+                      "text": "ok"
+                    }
+                  ],
+                  "api": "openai-completions",
+                  "provider": "openrouter",
+                  "model": "openai/gpt-5-nano",
+                  "usage": {
+                    "input": 146,
+                    "output": 53,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "reasoning": 0,
+                    "totalTokens": 199,
+                    "cost": {
+                      "input": 0.0000073,
+                      "output": 0.0000212,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "total": 0.0000285
+                    }
+                  },
+                  "stopReason": "stop",
+                  "timestamp": 1791225659138,
+                  "responseId": "gen-1791225659-wVSrcKBF0hm0WNxi2Wcw",
+                  "rawStopReason": "stop"
+                }
+              ],
+              "kind": "pi.assistant",
+              "id": 12,
+              "conversationId": 2,
+              "byTaskId": 10
+            }
+          },
+          {
+            "type": "turn_end"
+          },
+          {
+            "type": "run_end",
+            "inputs": [9]
+          },
+          {
+            "type": "submission",
+            "record": {
+              "conversationId": 2,
+              "type": "input",
+              "status": "done",
+              "entry": 8,
+              "id": 9,
+              "answer": 12
+            }
+          },
+          {
+            "type": "usage_changed",
+            "usage": {
+              "models": {
+                "openrouter/openai/gpt-5-nano": {
+                  "input": 146,
+                  "output": 53,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "reasoning": 0,
+                  "totalTokens": 199,
+                  "cost": {
+                    "input": 0.0000073,
+                    "output": 0.0000212,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "total": 0.0000285
+                  }
+                }
+              },
+              "tools": {}
+            }
+          }
+        ]
+      ]
+    }
+  ]
+}

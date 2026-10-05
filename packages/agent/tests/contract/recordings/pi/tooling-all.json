@@ -1,0 +1,165 @@
+{
+  "vendor": "@earendil-works/pi-durable",
+  "version": "1.0.3",
+  "recordedAt": "2026-10-05T18:41:02.817Z",
+  "source": "live",
+  "case": "tooling-all",
+  "frames": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/completions",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-session-id": "01a10d5e-867c-7279-95f6-9d955aa5d70a"
+        },
+        "body": {
+          "model": "openai/gpt-5-nano",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Reply with the single word ok."
+            }
+          ],
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          },
+          "store": false,
+          "max_completion_tokens": 128000,
+          "tools": [
+            {
+              "type": "function",
+              "function": {
+                "name": "read",
+                "description": "Read the contents of a text file. Output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.",
+                "parameters": {
+                  "type": "object",
+                  "required": ["path"],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Path to the file to read (relative or absolute)"
+                    },
+                    "offset": {
+                      "type": "number",
+                      "description": "Line number to start reading from (1-indexed)"
+                    },
+                    "limit": {
+                      "type": "number",
+                      "description": "Maximum number of lines to read"
+                    }
+                  }
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "write",
+                "description": "Write content to a file. Creates the file if it doesn't exist, overwrites if it does. Automatically creates parent directories.",
+                "parameters": {
+                  "type": "object",
+                  "required": ["path", "content"],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Path to the file to write (relative or absolute)"
+                    },
+                    "content": {
+                      "type": "string",
+                      "description": "Content to write to the file"
+                    }
+                  }
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "edit",
+                "description": "Edit a single file using exact text replacement. Every edits[].oldText must match a unique, non-overlapping region of the original file. If two changes affect the same block or nearby lines, merge them into one edit instead of emitting overlapping edits. Do not include large unchanged regions just to connect distant changes.",
+                "parameters": {
+                  "type": "object",
+                  "required": ["path", "edits"],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Path to the file to edit (relative or absolute)"
+                    },
+                    "edits": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["oldText", "newText"],
+                        "properties": {
+                          "oldText": {
+                            "type": "string",
+                            "description": "Exact text for one targeted replacement. It must be unique in the original file and must not overlap with any other edits[].oldText in the same call."
+                          },
+                          "newText": {
+                            "type": "string",
+                            "description": "Replacement text for this targeted edit."
+                          }
+                        }
+                      },
+                      "description": "One or more targeted replacements. Each edit is matched against the original file, not incrementally. Do not include overlapping or nested edits. If two changes touch the same block or nearby lines, merge them into one edit instead."
+                    }
+                  }
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "bash",
+                "description": "Execute a bash command in the current working directory. Returns combined stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
+                "parameters": {
+                  "type": "object",
+                  "required": ["command"],
+                  "properties": {
+                    "command": {
+                      "type": "string",
+                      "description": "Bash command to execute"
+                    },
+                    "timeout": {
+                      "type": "number",
+                      "description": "Timeout in seconds (optional, no default timeout)"
+                    }
+                  }
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "contract_probe",
+                "description": "Returns the word ok. Do not call it.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "strict": false
+              }
+            }
+          ],
+          "reasoning": {
+            "effort": "low"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/event-stream; charset=utf-8"
+        },
+        "body": ": OPENROUTER PROCESSING\n\ndata: {\"id\":\"gen-1791225661-PfySiVERkZQaIPZbktI7\",\"object\":\"chat.completion.chunk\",\"created\":1791225661,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null,\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw-8-YfV86-OQRbXAekeS7OZQyMo7N87BQ-nYcdDFlZ9Wam7oYOBBtwd3p_xel2IOPloXYaduG9QHdWP8G8_MaIRBeRA3Clc6Jp3a-beit5WYM-BlNj-FsUTsQCdydQxqulHmG00yc4tYZkP9enBZgY1P2Yb2Pk3xvf51CRNZrZYkO0N8KayFuM6oteau1rbP5055T587GEkXoLr5tlDJ-gOan6wLlMg_n5jqDciBbMiYo4_w5sx0xuoJnCqW35ochfEKgv9aQ_E2n0x5PXum8IO1K70j91VAP3m4q6BpUXsipbst1jOlV0UgZl42S1sDfEr_-inw3k0OZZUa0o2ojTUOZoiu5_6D62W_cocT_kci23QPhka0CiikFZE7lMPQKuHUsCLMC5ig2DLM6483jss4qBhH_j_b-QjgE9l22aXGZQe0Q0vAcu8WEXtEIe-p0fi_0w3BZ8ue1NMiz7x6HhxcWD3xdwYGkPVHSen-yL8MSzjpVM_hsVijmdLsV1R5cfK-FE3znkCkiZ-o7Cf0vMlXYKIWrhOSZiY0toNtZN5Z7TLMSAVNjyZwNfQx4n47qINVNhKvXQ08p41WCB-yRHQ0ckSLjShDvxFEHmcBnsN0evNPp0LdGk6r4I7vSpRaqCQN9yg4E9Ch5AXIlNltcgNbqwlfDmmA57lu2lg8OLneRkw1c8dyCk9Yu5Lye78ItdIe4zV2_RwOx04w-OAyZ62qrR80WUiK-9nLIl1FiHgKWO8Z1vn_KAzW4HqjTolKD50o8aaH3ohhfYT0salbaQ0OQfEHmxG6bKs6n4Ovnh9OPV1RfSet3b3tV8JiF2N4g4WELFS75BoMzBzHLJ_oEdRgXKrAJvwIiIO9JkN_gCRVa6CdfqkipB7kjMIepS1KbT--C4iMdaTxfdYHtZj4rpL2OQOCaJ33sZyTJEmKP7kAxDf34r-jnyDzrO11yjeKuTlt5q8lSD5hPzWGoGhy_nhhnEKcZ60voyduN6A9fE-9raq_OGYMm5ZHKNS2ujk99yB9pijzaV5SbE730HMecnsnYx7Dm7Y8eUfHkutw7At1hsDxRA8jLh_jjwJkf1m2lSTZHubVhlavxdXxUGGY8U9fUAMyCjrpviMFrpAkB42ijN56B68PgiAdTegd2ypVpv8FxT-AVek4wDIFVT87s5NBrsxuQbzK_xlBnJcmHXVHwcwV1iL76CPNQEiePUjYwWsPGDXh0Lx62RNmmiVYcu99srxAcOrIcDSiClYFuaEFEO8YMWjf2ITPD65vFLkF9EbGRzMWgIXx-YS0WTFq2AGM7l2gdvM-FkRuCYf-eFnN357uxFPFQpocufgtnC7quwU5hQDnIeN1htk_FdkBdCRcSKC1dTmxTAJsWQj7S21WwbZQsQ2VLGRa9sPl_Uy6bRtwtSCr1AxkLM0nswastyhrI1FMBil4EcrFBo4cVnxb6V-aff4JGJb83arz6P1EOhtNU-DgssV0MiMVI1dEdG8IPA==.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0f4e3a5f726b41c2016ac3ef3e297c87d19d20070f88aa1620\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225661-PfySiVERkZQaIPZbktI7\",\"object\":\"chat.completion.chunk\",\"created\":1791225661,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225661-PfySiVERkZQaIPZbktI7\",\"object\":\"chat.completion.chunk\",\"created\":1791225661,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}]}\n\ndata: {\"id\":\"gen-1791225661-PfySiVERkZQaIPZbktI7\",\"object\":\"chat.completion.chunk\",\"created\":1791225661,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}],\"usage\":{\"prompt_tokens\":484,\"completion_tokens\":34,\"total_tokens\":518,\"cost\":0.0000378,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0}}}\n\ndata: [DONE]\n\n"
+      }
+    }
+  ]
+}

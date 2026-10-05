@@ -1,0 +1,45 @@
+{
+  "vendor": "@earendil-works/pi-durable",
+  "version": "1.0.3",
+  "recordedAt": "2026-10-05T18:41:48.490Z",
+  "source": "live",
+  "case": "message-after-end",
+  "frames": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/completions",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-session-id": "01a10d5f-3908-7279-95f6-9dae4ef89693"
+        },
+        "body": {
+          "model": "openai/gpt-5-nano",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Reply with the single word ok."
+            }
+          ],
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          },
+          "store": false,
+          "max_completion_tokens": 128000,
+          "reasoning": {
+            "effort": "low"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/event-stream; charset=utf-8"
+        },
+        "body": ": OPENROUTER PROCESSING\n\ndata: {\"id\":\"gen-1791225706-vBw5BHJc9CrPpym81uN5\",\"object\":\"chat.completion.chunk\",\"created\":1791225706,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null,\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw-9sdJBsNdh2-QdhCdXqyU6Ekaj_LmFI1ByJ0UWJS5EHppFA6ZYgaeTjL1TWHzm74XlQhL5n7iF4knwyGPWalr-45BNR4aEuzxMBLGgvXkmzQzvLLkB8588m0Rpvw_49taLkWkOyFln6bXrOEhIDUA764AuGL9Y51lsNf0AVsdjoiNfOzvdJQKPFi8BabBNmh4bVc9YYne_W_wO9eo24lAolfunsTR9cokBIvOBoayv8g7Bybq01XLYSaOQ2bOSM8motcyhrR3-4y5SxBQl4fT-1NvjLkn0tCIhfPx4swiINY1tPqoHK7p6lao-lci7xvDgK0jPAEuy7DTKUtxapHFsA60oxrC6iXZtFojgutucgmQNahrn2kPSp8SR3lrTrCdl54H_O-IdFB9AtOYVcYCPip6ZTxbK_rwlKBLfgbGVJTwo_fNtVyl9QQ2TZr437v3dLcxFX3hZ0F0FNjCAS6fYSDhOIvHa8yDU3D_04KjykC7ZWuBuc9gAi7__YVWHcpZq204Qc3Zay5pcq8VV_dweTF8pP4v5khUciLv9mkNznkaAn2PWoqWJzfTtqk59yr_t9BmZMn95pkqghGsMZrHQw5RGZkCHESfzhvsPNcHk42lsEIqJyXhi8NqBw3byKMRioHACWgu1qdMfiwOEVNw55es6zwLg1WUm7A3eUjMvmhEdLpJ-qeZRjp_SIQxa-e3UPjtmCgSDrsfCOMp8JlurfS6WyXCIW-tggSgEoRWEn9_n2wkXKkjQvEov3PEJ0kffJCx4hU_YsuzxMdUUyZi137AgTa8v8Ni0kF2FrZUj_vbf5gg2DG6DMUnvBg6ABAgoI_ziady78JCrdxHwsv6BnopNR3KSmDHbsZPKFWsOSMOTpQTtcAkkOfGQKNkSmdD6cytS8dTThoetTrrNZfZffx_hRwveyHwv6U59ELPslVI2CWb4ipERGsZpQSwoyMu82VHZ1tkYQ5hBvJ9CdtIH1f9vjvHlwnsm-10OZlyRXzagraRKa91c7QRI7lDiJtZizFj0YcwWjYfMCgrYABYYPT98fCuoQUbNz_vjmHkv3FedT0A9UQNgJVI1_jEq4pFVXBywZp81ARDeYnhr-z9IiwWCAumglRPcWGtsVB0RZgsiPWKdwIcRoqZvFmTxCj-mL61o46dPkjjwUq78VbVDzcO7aSDXLERjeQ2GeSSCE2v4IAKxCfrHHQ1ohS4ATfrap6sf4YEAaTO8_zfVzhVT0ghX6B1ANDIlkEduOZUy16qjNlTRUhRp4qF5iYrGvAMw1KZqhVWwQPTcRo69sw7zbKVtDHX7sgx35u2KJyQMHdN_MnxqiQmCKTwNjhr6NoygquSnoVp7avOWunr-1i8TUGVoEpVRyoMs27US0UFlJoOeYIJF3CR5aoA9cUDPD037ukW3Fa5o0y6HC3A8RVNAojeZzgqpiXAwkbnRJe4BkGAEnRr1GTRs9V0HJ7DG-9NUkzA6P_z-sFQKfRI2nDZlCdV1TVbpfQdBOJZI3rzStKcE=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_081975557b78314b016ac3ef6bab6c87d1ba34e9abc959d7a8\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225706-vBw5BHJc9CrPpym81uN5\",\"object\":\"chat.completion.chunk\",\"created\":1791225706,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225706-vBw5BHJc9CrPpym81uN5\",\"object\":\"chat.completion.chunk\",\"created\":1791225706,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}]}\n\ndata: {\"id\":\"gen-1791225706-vBw5BHJc9CrPpym81uN5\",\"object\":\"chat.completion.chunk\",\"created\":1791225706,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}],\"usage\":{\"prompt_tokens\":13,\"completion_tokens\":41,\"total_tokens\":54,\"cost\":0.00001705,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0}}}\n\ndata: [DONE]\n\n"
+      }
+    }
+  ]
+}

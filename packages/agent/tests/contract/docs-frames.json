@@ -74,5 +74,13 @@
   {
     "file": "codex/request-item-tool-requestUserInput.json",
     "ref": "packages/agent/src/harnesses/codex/protocol/v2/{ToolRequestUserInputParams.ts, ToolRequestUserInputResponse.ts} at @openai/codex 0.157.1 (params), the answer from phase-4-codex.md's server-request table; around the live tooling-none capture"
+  },
+  {
+    "file": "pi/error-limit.json",
+    "ref": "https://openrouter.ai/docs/errors-and-debugging (ErrorResponse; 429 Too Many Requests), the endpoint fal's router fronts, as pi-ai 1.0.3 formats a failed request (dist/utils/error-body.js)"
+  },
+  {
+    "file": "pi/error-refusal.json",
+    "ref": "https://openrouter.ai/docs/errors-and-debugging (ErrorResponse; 403 with ModerationErrorMetadata), the endpoint fal's router fronts, as pi-ai 1.0.3 formats a failed request (dist/utils/error-body.js)"
   }
 ]

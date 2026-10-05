@@ -4,8 +4,18 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createPiHarness } from '../../src/harnesses/pi/adapter.js';
+import { defineTool } from '../../src/tools/presets.js';
 import { piServer, type PiFrame, type PiReplay } from '../contract/replay/pi-server.js';
-import { hanging, mockAgent, PI, reading, refusing, specOf } from '../fake/pi-mock.js';
+import {
+  answering,
+  calling,
+  hanging,
+  mockAgent,
+  PI,
+  reading,
+  refusing,
+  specOf,
+} from '../fake/pi-mock.js';
 import { gate, wrappedPi } from '../fake/pi-wrapped.js';
 
 const replays: PiReplay[] = [];
@@ -26,6 +36,49 @@ async function received(replay: PiReplay, count: number): Promise<void> {
 const stops = (calls: readonly string[]) => calls.filter((call) => call.startsWith('stop:'));
 
 describe('a Pi session’s close (D20)', () => {
+  it('after done, the run’s Harness is closed and its session’s stream stopped once', async () => {
+    const server = serve([answering('hi', 'hello')]);
+    const wrapped = wrappedPi(server.fetch);
+    const { agent, logged } = mockAgent(wrapped.deps);
+    const events = [];
+    for await (const event of agent.run({ input: 'hi', model: PI, tooling: 'none' }))
+      events.push(event);
+    expect(events.at(-1)).toMatchObject({ type: 'done', text: 'hello' });
+    expect(wrapped.open).toMatchObject({ now: 0, opened: 1, closed: 1 });
+    expect(stops(wrapped.calls)).toHaveLength(1);
+    expect(logged.filter((event) => event.type === 'session.closeFailed')).toEqual([]);
+  });
+
+  it('with a tool whose handler never resolves, run.kill() gives aborted and the Harness is closed', async () => {
+    let called: () => void = () => undefined;
+    const reached = new Promise<void>((resolve) => (called = resolve));
+    const stuck = defineTool({
+      name: 'stuck',
+      description: 'Never returns.',
+      input: { type: 'object' },
+      handler: () => {
+        called();
+        return new Promise<string>(() => undefined);
+      },
+    });
+    const server = serve([calling('hi', 'stuck', {})]);
+    const wrapped = wrappedPi(server.fetch);
+    const { agent } = mockAgent(wrapped.deps, { tools: [stuck] });
+    const run = agent.run({ input: 'hi', model: PI, tooling: 'builtin' });
+    const events: unknown[] = [];
+    const read = (async () => {
+      for await (const event of run) events.push(event);
+    })();
+    await reached;
+    await run.kill();
+    await read;
+    expect(events.at(-1)).toMatchObject({ type: 'error', kind: 'aborted' });
+    expect(wrapped.open).toMatchObject({ now: 0, opened: 1, closed: 1 });
+    expect(stops(wrapped.calls)).toHaveLength(1);
+    // The model was not asked again: the call never returned.
+    expect(server.requests).toHaveLength(1);
+  });
+
   it('with two sessions, closing the first leaves the Harness open and closing the second closes it', async () => {
     const server = serve([refusing('one'), refusing('two')]);
     const wrapped = wrappedPi(server.fetch);

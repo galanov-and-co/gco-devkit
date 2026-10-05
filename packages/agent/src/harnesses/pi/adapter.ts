@@ -242,6 +242,8 @@ class PiSession implements HarnessSession {
   private ledger: Ledger = this.baseline;
   /** The current model message's text: a turn's text is its last message's. */
   private text = '';
+  /** The in-flight message's text blocks, by their index in its content. */
+  private readonly blocks = new Map<number, string>();
   /** Why the current run's input went unanswered, when it did. */
   private failure: AgentError | undefined;
   private submitted = false;
@@ -453,9 +455,11 @@ class PiSession implements HarnessSession {
       for (const event of events) {
         if (event.type === 'snapshot') this.onSnapshot(event);
         else if (event.type === 'usage_changed') this.ledger = ledgerOf(event.usage);
-        else if (event.type === 'message_start' && event.message.role === 'assistant')
+        else if (event.type === 'message_start' && event.message.role === 'assistant') {
           this.text = '';
-        else if (event.type === 'message_update') this.onUpdate(event.changes);
+          // A message's first commit can already hold text.
+          this.onUpdate([{ type: 'message', message: event.message }]);
+        } else if (event.type === 'message_update') this.onUpdate(event.changes);
         else if (event.type === 'message_end') this.onMessage(event.entry.model?.[0]);
         else if (event.type === 'submission') this.onSubmission(event.record);
         else if (event.type === 'run_end') ended = event.inputs;
@@ -467,21 +471,52 @@ class PiSession implements HarnessSession {
     if (ended !== undefined) this.onRunEnd(ended.map(String));
   }
 
+  /**
+   * The in-flight message's changes. Its text reaches us as deltas, as a block that starts with text, or as a whole
+   * block or message replaced (a partial's first commit): each block's text is kept, and what is new is streamed.
+   */
   private onUpdate(changes: Extract<AgentEvent, { type: 'message_update' }>['changes']): void {
     for (const change of changes) {
-      if (change.type !== 'text_delta' || change.delta === '') continue;
-      this.text += change.delta;
-      this.emit({ type: 'text', delta: change.delta });
+      if (change.type === 'message') {
+        this.blocks.clear();
+        for (const [index, block] of change.message.content.entries())
+          if (block.type === 'text') this.blocks.set(index, block.text);
+      } else if (change.type === 'text_delta') {
+        this.blocks.set(
+          change.contentIndex,
+          (this.blocks.get(change.contentIndex) ?? '') + change.delta,
+        );
+      } else if (
+        (change.type === 'text_start' || change.type === 'block') &&
+        change.block.type === 'text'
+      ) {
+        this.blocks.set(change.contentIndex, change.block.text);
+      }
     }
+    this.say(
+      [...this.blocks.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([, text]) => text)
+        .join(''),
+    );
+  }
+
+  /** Streams what `text`, the message so far, adds to what was streamed: nothing is emitted twice. */
+  private say(text: string): void {
+    const delta = text.startsWith(this.text) ? text.slice(this.text.length) : '';
+    this.text = text;
+    if (delta !== '') this.emit({ type: 'text', delta });
   }
 
   /** A finished model message: its text is the turn's, should it be the run's last. */
   private onMessage(message: Message | undefined): void {
     if (message?.role !== 'assistant') return;
-    this.text = message.content
+    const text = message.content
       .filter((part): part is TextContent => part.type === 'text')
       .map((part) => part.text)
       .join('');
+    // Text that reached the message whole, with no change of its own, is streamed here.
+    this.say(text);
     if (message.stopReason === 'error') this.failure ??= classifyError(message.errorMessage ?? '');
     if (message.stopReason === 'aborted')
       this.failure ??= new AgentError('aborted', 'the Pi turn was aborted');

@@ -1,0 +1,358 @@
+{
+  "source": "live",
+  "vendor": "@earendil-works/pi-durable",
+  "version": "1.0.3",
+  "case": "tooling-none",
+  "watched": [
+    {
+      "conversation": 2,
+      "snapshot": {
+        "type": "snapshot",
+        "entries": [],
+        "tools": [],
+        "compactions": [],
+        "inbox": [],
+        "agent": {
+          "model": {
+            "provider": "openrouter",
+            "modelId": "openai/gpt-5-nano"
+          },
+          "thinkingLevel": "low",
+          "extensions": ["session-1"],
+          "cwd": "<package>"
+        },
+        "usage": {
+          "models": {},
+          "tools": {}
+        }
+      },
+      "batches": [
+        [
+          {
+            "type": "message_start",
+            "message": {
+              "role": "user",
+              "content": "Reply with the single word ok.",
+              "timestamp": 1791225656051
+            }
+          },
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "user",
+                  "content": "Reply with the single word ok.",
+                  "timestamp": 1791225656051
+                }
+              ],
+              "kind": "pi.user",
+              "id": 8,
+              "conversationId": 2
+            }
+          },
+          {
+            "type": "submission",
+            "record": {
+              "conversationId": 2,
+              "type": "input",
+              "status": "placed",
+              "entry": 8,
+              "id": 9
+            }
+          },
+          {
+            "type": "run_start",
+            "inputs": [9]
+          },
+          {
+            "type": "turn_start"
+          }
+        ],
+        [
+          {
+            "type": "message_start",
+            "message": {
+              "role": "system",
+              "content": "",
+              "toolsAdded": [
+                {
+                  "name": "contract_probe",
+                  "description": "Returns the word ok. Do not call it.",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              ],
+              "timestamp": 1791225656053
+            }
+          },
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "system",
+                  "content": "",
+                  "toolsAdded": [
+                    {
+                      "name": "contract_probe",
+                      "description": "Returns the word ok. Do not call it.",
+                      "parameters": {
+                        "type": "object",
+                        "properties": {}
+                      }
+                    }
+                  ],
+                  "timestamp": 1791225656053
+                }
+              ],
+              "kind": "pi.system",
+              "id": 11,
+              "conversationId": 2,
+              "byTaskId": 10
+            }
+          }
+        ],
+        [
+          {
+            "type": "message_start",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "thinking",
+                  "thinking": "**Acknowledging user request**\n\nThe user wants a simple response of \"ok,\"",
+                  "thinkingSignature": "reasoning"
+                }
+              ],
+              "api": "openai-completions",
+              "provider": "openrouter",
+              "model": "openai/gpt-5-nano",
+              "usage": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "totalTokens": 0,
+                "cost": {
+                  "input": 0,
+                  "output": 0,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "total": 0
+                }
+              },
+              "stopReason": "pending",
+              "timestamp": 1791225656083,
+              "responseId": "gen-1791225656-6g6puxk10Ijnvk2XcZmJ"
+            }
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " and they've specified that it should just be that single word. I shouldn’t call any tools here or add extra punctuation; just keep it straightforward. So, I’ll focus"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " on delivering"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " exactly what the user asked for without any additional context or fluff. Alright, I’m ready to provide just"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "text_start",
+                "contentIndex": 1,
+                "block": {
+                  "type": "text",
+                  "text": "ok"
+                }
+              },
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " “ok.”"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_end",
+            "entry": {
+              "model": [
+                {
+                  "role": "assistant",
+                  "content": [
+                    {
+                      "type": "thinking",
+                      "thinking": "**Acknowledging user request**\n\nThe user wants a simple response of \"ok,\" and they've specified that it should just be that single word. I shouldn’t call any tools here or add extra punctuation; just keep it straightforward. So, I’ll focus on delivering exactly what the user asked for without any additional context or fluff. Alright, I’m ready to provide just “ok.”",
+                      "thinkingSignature": "[{\"type\":\"reasoning.summary\",\"summary\":\"**Acknowledging user request**\\n\\nThe user wants a simple response of \\\"ok,\\\" and they've specified that it should just be that single word. I shouldn’t call any tools here or add extra punctuation; just keep it straightforward. So, I’ll focus on delivering exactly what the user asked for without any additional context or fluff. Alright, I’m ready to provide just “ok.”\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw-86Cgr6fq-6XyTvZc1H_3-jPhTzfHkKlwg506qKcCu4ckxveRapuJ7nEQuOWFI2l1twPNIrZ-KUQgOOWj3D4VxHkjSobuJuLrMqWEP7y6G6AnPOmZLg0_8KJzBMPSZCh676zqry7atZbhZp90Tm79sopyse7ULo8zpW8tFkguaUqUI_5QqF9jxL3Oolp5D7_9eNEmYB8aw8YPT65dGcYMYR2VSd7Dpc6ueJZrUZs24bNTSzD6X5XMDwE2iXA09Wl592kll7XLbLeNTMyWUMKRH8TaPKK97-1EFB8HSIchfWWcrodx1zYYucYD1R6FHHgy0BqY0k57ekkRKVFOIUM-ojr9ruOw17Lzb4sv_OGQkW2qeXaFoqUwt_RV6aq5yXkl8C_Rc7v_33c80W2T1IQL1KF5BYW-PnEinEVAl4KzVwka8cnv7sLbpQcaG0XTJC8OGiz9bzzdV3VBs8j4SU4VObopu2j3G71zvt69qJJxK49M9KQBgmcuWqoIhTSah7krwfb6uLbJJbLi7MESAdugnuaLcMTGWFdnPMjUgtIMcTi5iQM4Rp-mfBwJuaPOk7SJGyPAWmT_Dfo9W9rypDDFDciHp_wP9iwrPNs9osrqC_yXf_ZWhw_M9Q5rD-TNp0jTSgAZBUmKN95GPQBDICCrBL2IBvZslD7P4M_lkg8Kp5Ke7ABiKN5We8PYRrd7-y5Zg1PXvHeev6f6q_5ridzy7J4D7uN3uCLeIqrrulC7C9kZzJNIuhQLMZLdawK30mDKHHjw7q5-bec0mYa8iGh8WrSmigUDg6nsLUpwjxO7hZvsWOqwGUnWBQt3AHizYHQFSxoXYZwftMwTEtyPtKq4Vt1kbjsY2HDd2OLdt2H9Nyk1M1DNl5wtT4du9b-zGgX7wP0daW7FS4Hbw7bH9QlsPIWXzjux2i0dfDX-fo5XaIyeE6zskoxCk7TWr3v0cjD2lp4cGkJSVmD_V4u-HAorifJzLv1RQmNjEzVYJcLbcybqTcrB8FtoZnm2Aw5kO7OmIusAQ5qIekm24ov8-WNccY9QfpCBrjtvbwb3izy88FcPLJP8SUYgjKs5BG40swlx7uX1T-jjhInhn8mLQJRVeYLl30FYjcHs4n5kWrHn63SnyyXB1Th65Y0lKG0SQ9yVGf4tdsR_lHr-2-4XS_PPbZceymWZXAIXQGTnF5w-UYFU9vNWwOP9DoXdWgA94SHm8kun3vflzJd_w8Huc3Rx03HZxKJWSxUPt8hGzy9CLeS_86Hy9gUtwWRPIxaEKy68AI02MwG7vBW-VBAZiW-ABEGQTjY3hlsLkLY309cu3lq6V_2FSyL9qrkvSNWoB4Y7Il8f2JI6XdPq6uWxQ2fhRhbRfi4phwMT06E0YS4UtoAKPUG0k1EAoUxQGLnQXx2FboUwA1ExFpQtiKmI5GRwt0xvH26KPv193_Q8-cLEEdk4ZL3yXtbU96EhbuOAeAtmFzDsZPr4Kksm9N1xWt5owhKAlqDiU0dDQbPGOIJqc-poeIMOk_C1CeXNpSacFE4tbJX5nV23qIi52cwnVmEVtvcZWjugLG0kyP0104Zh-Lru71kWEpuaJuJzOh_SqCSlEsnRkDYkjrMVPJ4jx-CimWtg==.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_094d8a9370e57724016ac3ef39b84887d1ba1a470282992304\",\"index\":1}]"
+                    },
+                    {
+                      "type": "text",
+                      "text": "ok"
+                    }
+                  ],
+                  "api": "openai-completions",
+                  "provider": "openrouter",
+                  "model": "openai/gpt-5-nano",
+                  "usage": {
+                    "input": 47,
+                    "output": 57,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "reasoning": 0,
+                    "totalTokens": 104,
+                    "cost": {
+                      "input": 0.0000023500000000000004,
+                      "output": 0.000022800000000000002,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "total": 0.00002515
+                    }
+                  },
+                  "stopReason": "stop",
+                  "timestamp": 1791225656083,
+                  "responseId": "gen-1791225656-6g6puxk10Ijnvk2XcZmJ",
+                  "rawStopReason": "stop"
+                }
+              ],
+              "kind": "pi.assistant",
+              "id": 12,
+              "conversationId": 2,
+              "byTaskId": 10
+            }
+          },
+          {
+            "type": "turn_end"
+          },
+          {
+            "type": "run_end",
+            "inputs": [9]
+          },
+          {
+            "type": "submission",
+            "record": {
+              "conversationId": 2,
+              "type": "input",
+              "status": "done",
+              "entry": 8,
+              "id": 9,
+              "answer": 12
+            }
+          },
+          {
+            "type": "usage_changed",
+            "usage": {
+              "models": {
+                "openrouter/openai/gpt-5-nano": {
+                  "input": 47,
+                  "output": 57,
+                  "cacheRead": 0,
+                  "cacheWrite": 0,
+                  "reasoning": 0,
+                  "totalTokens": 104,
+                  "cost": {
+                    "input": 0.0000023500000000000004,
+                    "output": 0.000022800000000000002,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "total": 0.00002515
+                  }
+                }
+              },
+              "tools": {}
+            }
+          }
+        ]
+      ]
+    }
+  ]
+}

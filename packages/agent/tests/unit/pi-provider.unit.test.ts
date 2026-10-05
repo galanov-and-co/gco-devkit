@@ -128,6 +128,30 @@ describe('Pi’s provider registration (D15, D22)', () => {
 describe('the model a session is registered with (D12, D17, D22)', () => {
   const access = { kind: 'apiKey', provider: 'fal', apiKey: KEY, endpoint: fal.text } as const;
 
+  it('both of the provider’s streams go out through the passed fetch, with the key', async () => {
+    const server = serve('plain', 'simple');
+    const passed = counting(server.fetch);
+    const made = createPiModels(passed.fetch);
+    const ref = made.register(access, 'openai/gpt-5-nano');
+    const model = made.models.getModel(ref.provider, ref.modelId)!;
+    const context = (text: string) => ({
+      messages: [{ role: 'user' as const, content: text, timestamp: 0 }],
+    });
+    const plain = await made.models.complete(model, context('plain'));
+    const simple = await made.models.completeSimple(model, context('simple'));
+    // The mock server refuses both: each answer is the error its request met there.
+    expect(plain.stopReason).toBe('error');
+    expect(simple.stopReason).toBe('error');
+    expect(passed.urls).toEqual([
+      `${fal.text.baseUrl}/chat/completions`,
+      `${fal.text.baseUrl}/chat/completions`,
+    ]);
+    expect(server.requests.map((request) => request.headers['authorization'])).toEqual([
+      `Key ${KEY}`,
+      `Key ${KEY}`,
+    ]);
+  });
+
   it('a catalog model is priced, on openai-completions at the endpoint, under provider openrouter', () => {
     const made = createPiModels();
     expect(made.register(access, 'anthropic/claude-haiku-4.5')).toEqual({

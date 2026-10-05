@@ -1,0 +1,1278 @@
+{
+  "vendor": "@earendil-works/pi-durable",
+  "version": "1.0.3",
+  "recordedAt": "2026-10-05T18:42:02.036Z",
+  "source": "live",
+  "case": "wake",
+  "frames": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/completions",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-session-id": "01a10d5f-3fd9-7279-95f6-9db059a39a63"
+        },
+        "body": {
+          "model": "openai/gpt-5-nano",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Call session_create once, with sessions set to [{\"prompt\":\"Reply with the single word one.\",\"model\":\"contract\",\"tooling\":\"none\"}, {\"prompt\":\"Reply with the single word two.\",\"model\":\"contract\",\"tooling\":\"none\"}]. Then end your turn at once, replying with the single word started. When a report arrives, call the hold tool once, then reply with the single word both."
+            }
+          ],
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          },
+          "store": false,
+          "max_completion_tokens": 128000,
+          "tools": [
+            {
+              "type": "function",
+              "function": {
+                "name": "session_create",
+                "description": "Starts child sessions, each with a prompt, a model category and optionally a tooling level no higher than yours. Returns once every child has started or failed: entry N of sessions answers item N, with its session_id or an error. Each child's finished turn reaches you as a message.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "sessions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "prompt": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "description": "a category of the routing table"
+                          },
+                          "tooling": {
+                            "type": "string",
+                            "enum": ["none", "builtin", "full"]
+                          }
+                        },
+                        "required": ["prompt", "model"]
+                      }
+                    }
+                  },
+                  "required": ["sessions"]
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "session_message",
+                "description": "Sends messages to the run's sessions: delivered during the target's turn, or as the input of its next one.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "messages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["session_id", "text"]
+                      }
+                    }
+                  },
+                  "required": ["messages"]
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "session_list",
+                "description": "Lists the run's sessions, or the children of one.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "parent_session_id": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "session_read",
+                "description": "Reads sessions: parent, prompt, model, status (running; idle; or error, with its error, after which a message cannot reach it: create a new session) and last result. A stopped session shows idle.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "session_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": ["session_ids"]
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "hold",
+                "description": "Waits for the next report, then returns.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "strict": false
+              }
+            }
+          ],
+          "reasoning": {
+            "effort": "low"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/event-stream; charset=utf-8"
+        },
+        "body": ": OPENROUTER PROCESSING\n\n: OPENROUTER PROCESSING\n\n: OPENROUTER PROCESSING\n\n: OPENROUTER PROCESSING\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null,\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw-9vPV4F0ksKZ6qwazZrPvq6h4L2CYRHIs34tIKoBCQz8u7uLk3y45y1HYAt8mcGFLLR_WmrWEqRw16KzjVVdfc-QhrSqm8inmbNgP2YBmp1JvGVww2yylYtYQJiCAmOTUPoNeyj7ULOjHBcgeOXfdo8nu8CLO91GwIfhg2JlQf_ItCKtTYTbIQyuzBxp_IcMD2HuRLiYs9uRlTUkaQczV9kwp8pas256hNGhcsouU2q7UTh9Vxir4WDrMZkZrDThKT2WmgjTlYZxtD1KVDcY9y_h-K08aMSOcsX7qilOmkGYZLTdOoo-Ae0XV6Ie0mR58aYneJpqWb4CORYC3d28zm3wD2Pg5kscBK85gKOxPzXN_VOrNsiAvEIGqa2FQEQqAtrNllBfU2dnxu9jM9npDk226O_3hkOtjZMNo3u-dcnix7enCVVILFIGl2boD3lzySYuF6fXpaifKAwTEYoJ-PqPc84FMgCu53g-7v_0kqMctnzyIchSmeJjMxH8sKnl7YqghA2mCqBCWcXQ767IdIjt2jA2RLHK4hwGqG0z1SPvGpT3nTc0quJnAVuMRQ15xWbZZiG1zCelgqqSgWAyAdW4K38nUCa6lvDcaL8kKNADuMIQUK_lwFYPJ6sx1FholHL8hBueEiE2EYZVDsUwoqAcP--eUfMPgdDd28Ly400hPKgoXGxQ1Kh1TEep35YuJU0Eu6C2z3UbJyWEjsc_6Oce_5-MWweZLquaFfcw0y8scpibE6URUKiIwL_I2zunXw_37bSXVvBA7am8uORW8e95f_7xGjlUk5edodbzu7HUKf2ygknHtCTOzKEa34F22M7jg9YTVfyDS7gAP4bhyED-jwiDiY9Gf0p8TVvhSZCwqN41ofTgD-46GJ6Cakf9MEkT1wQyigW224IaA0hvvZ1cEbYCa7n3F4qiDfh_0a210d27_N530qNnx70KyhL6jPg4wymmd19klbosuEiyElmojc8d03dqMrOAfGgZs98xBxETpUJf3SvvD6LH-V01HR1DQxV6XrcewAVLFuXYB0cMC6JolhRkexS4I8S3YI8xzkkc4ZABaFGduUdY_sNhmQnM0T4XZ9E9iUdn42Q-ahnP30bzsMWGy_HNZmkeWkb-oiFd289QMCfiIEyf0xa1lTbQVqrPBxzwxGgycyoozMn2gzdDnQsdoNJ9AI7C5jRdVZdKNLjZx7JGGxi6D0T7MrK_FvIF6g9k4Vv8D9BS2odb_GsmIEq6SiJxbn4r0pu-GHGwJCtYgM6ULKeIcFYpdhRlol8kg1YENivTitBcZA2-4Avw-Cynl0iEh7w5L3wfgOltEFqO6NahMro8n6GOUG-kKexLDM9hFk1ffHjCgCF99XZ_tA8VsoITZ3XVROUABj8a2GlU6VjAFIRoT7ZVT9q5m1jOshZhUaRd_HXMZQ598d2reINHakBfCtfbZ3h88bmgt3H4N06GtgMXy4snvvBmufrwRi-EPYMT_4eynE58Z-W98P0K-sTC8f0dwjl4EvgMsCqI_Imsec5kPkJh5INLnzsROg9wjHBLb2Ytha8CCcmk3HBmhWcq4sTpJphd-5Aq3CAE-BUEuMUUtE2kE15l__mQmA9Nn3c0AMwT7xrfMF8-atI57I_uUxzM35hxfw3jI7axrFdawM_fjGN69jLIcIReyo6orRHkHrEWSmY7SoEKI4PGEAXQnq51gevpwxxGCbZRBiSqXkjwUVHnvUWmV3B2HlYLbo1r4vvpT9P1DikYkVUKPbj_P5G00E_Z-bcLmwV8WJ_hyP9T4vllf15TVyoeVSUg9Byr-3FV0AtdjUYXFoSApuZsa56sfqKRut83efO4E1Tt5b0_459QJkMDF5yd8yMmU_WH40GTihYhv_6t-9pLoXsBT7UMEF2utfAtWYKnOPzoc44S2KwY32qrlmzKscPUuztRlkL3TGjg853zaNNxvCJUpbmVfmkDUOwdHA7ji4XQrMB1ijNM0gkfFFJREGfzRNf35kyyCht-FKhEXM_URhwcXK9TtfB_K2BuADgyo1FPPOy_cEK14dCroom5eTeD96PO1FNshG1sEh57Gz07MShQKG93_qoHie4j-Q3sikpb6T7BLcXCyjhkC_O8WvrjIYl66LmoBfCeTXXV35xFMqFWpmD2NHQt5jj7amjv-fMStyp5O7lEpXgsJ8Zfs8XMIcQixlobeCBM8tqc-YRsUvWk9TixuUjiF3rBfk28xtmnKCuobI3YNWktbTypqcxHOndnzVC_ZsTY1bliGb5XGeLIk6hAwlX0yzjd7dst3hUGOQb3wX66-vuinLkib9mwmeu40At20BOUdQ_vw8qlxiC9oZ4vS4AHEk=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_048581393516d612016ac3ef6d746087d186fb9dd58e3c84ef\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"call_puKc6OT09S4zqe6MV0XMe0Hj\",\"type\":\"function\",\"function\":{\"name\":\"session_create\",\"arguments\":\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"sessions\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\":[\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"prompt\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\":\\\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"Reply\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\" with\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\" the\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\" single\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\" word\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\" one\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\".\\\",\\\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"model\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\":\\\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"contract\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\",\\\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"tool\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"ing\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\":\\\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"none\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\"},{\\\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"prompt\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\":\\\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"Reply\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\" with\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\" the\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\" single\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\" word\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\" two\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\".\\\",\\\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"model\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\":\\\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"contract\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\",\\\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"tool\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"ing\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\":\\\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"none\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\"}\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"]}\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null},\"finish_reason\":\"tool_calls\",\"native_finish_reason\":\"completed\"}]}\n\ndata: {\"id\":\"gen-1791225708-omfYaMbgpsDQeAcH7IyV\",\"object\":\"chat.completion.chunk\",\"created\":1791225708,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"tool_calls\",\"native_finish_reason\":\"completed\"}],\"usage\":{\"prompt_tokens\":361,\"completion_tokens\":210,\"total_tokens\":571,\"cost\":0.00010205,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0}}}\n\ndata: [DONE]\n\n"
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/completions",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-session-id": "01a10d5f-4c34-7279-95f6-9db2e5d5caca"
+        },
+        "body": {
+          "model": "openai/gpt-5-nano",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Reply with the single word one."
+            }
+          ],
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          },
+          "store": false,
+          "max_completion_tokens": 128000,
+          "tools": [
+            {
+              "type": "function",
+              "function": {
+                "name": "session_create",
+                "description": "Starts child sessions, each with a prompt, a model category and optionally a tooling level no higher than yours. Returns once every child has started or failed: entry N of sessions answers item N, with its session_id or an error. Each child's finished turn reaches you as a message.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "sessions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "prompt": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "description": "a category of the routing table"
+                          },
+                          "tooling": {
+                            "type": "string",
+                            "enum": ["none", "builtin", "full"]
+                          }
+                        },
+                        "required": ["prompt", "model"]
+                      }
+                    }
+                  },
+                  "required": ["sessions"]
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "session_message",
+                "description": "Sends messages to the run's sessions: delivered during the target's turn, or as the input of its next one.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "messages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["session_id", "text"]
+                      }
+                    }
+                  },
+                  "required": ["messages"]
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "session_list",
+                "description": "Lists the run's sessions, or the children of one.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "parent_session_id": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "session_read",
+                "description": "Reads sessions: parent, prompt, model, status (running; idle; or error, with its error, after which a message cannot reach it: create a new session) and last result. A stopped session shows idle.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "session_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": ["session_ids"]
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "hold",
+                "description": "Waits for the next report, then returns.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "strict": false
+              }
+            }
+          ],
+          "reasoning": {
+            "effort": "low"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/event-stream; charset=utf-8"
+        },
+        "body": ": OPENROUTER PROCESSING\n\n: OPENROUTER PROCESSING\n\n: OPENROUTER PROCESSING\n\ndata: {\"id\":\"gen-1791225712-vYYkTfSrvHmQx2O8Jb1Y\",\"object\":\"chat.completion.chunk\",\"created\":1791225712,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null,\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw-9ywUmYoKHoJB5KYFAAT6uWk7qb3yuyBSNg25QCYZOnX28kiQrfnDfrsklKPTKkhhVACKS-of8mYLzRRBCUo50rY4T_Uur_-YNsD1DRnbzZG9kL0NgONzszH9gvudVqKsKeqnKzVpbAymk_SfvXny6U2HCYzkpwF5vd7V-a-vSeZZb4uBbGZQvs_kZmvjS9UxXe-1zD9eXHCPgbw-Wp_KPjgTrAgblZC6ZjzSH8VNeTKn4bVQwjgBJXUaAicsEpE7fa7R047HUp28YF8ms3GadI4wXnX0jzTHl9cGhQwBAJvURiWeAH8kKAOEOWiXk-Mn_Pycq0kRUrvTNw7K4y3B-5lxoFdqppJ_tVoOOwA23pxCrDkfYUKH792SIJYN7DJOuisr6rzOnriDNhQQD8XE6-zNvh4vmSSogXRIpfbuR6Z_1MrXPNYeRFp9CCiFAfAM104TRAUHbS6tRrnWX0aDgsC64aqFsXn0dk0FbUO0bifqRWf3JPJ4ynHknvKQfVMZt03csR6TwpyEwT9mpbSc2jsQI5W9VZc--13Q-nvMTa1uKbxgkXmfh0rjfWxS_3JtWbZrbb8rSmOGlN5nXrYcjeKfq7JAl0aYYIpSfe9k4nv-dPRUbvXH9ypi0umE0kgCpVyNZaHiSjMGroamSYIhZyGLSS9nFT-D2Nc2zuN0TfkbPMaHgQz1ONxoctVY9FUdzZeG0Fz6TcVSu0bOXueJWvWZJHa5Q38JBXsIAIfhzugvB3OirMkc3HXM3Wi21ELW6Dficm5ozPIT6EHYVwhzlgLtyXLho-2ooHSaMNDhOO_4EoiN8kQ-ufQWpPjXixjdSNkqhndypI9X-0JHSEcQkA6iuEo-awWDODzrTZLSVRQsPS6e1BuhNs63zRmqfGNe07f9wi0ElEWzk7lBZC2-r_wIJlDY0lyRYubQUPpk4XZq3RRYDJWW6P5cwtVpfffRZr4L74GQMUoTrgpftlKUNkCo3oYM9Gj9984CeyAN5rFE1zQA92c6gROyblHjnAVN3mwwMYeEZ9Dv3rUxH9stoFElJyOIlxOVwF5fLapJE_jpimR0pGH_HREObSqmmE4NFSMInlchK-k0z7mW1XipArhWM54zOqLoSA48--V0kEWyuGx3gdOgTWHIVONXQMACmqcvqpTGw8sxc4TU0CZ7c1I2kgIq40f2D65T6xOQHMpRbHH-nkV86LKZ3OV5i5eH1OWoEmwUnrecW2RKWpSw9hJw_ckLDq8V4DXxp5PK48LS7aVyxVTw4ldiiLxh1cC0JCkpwo3DIgtSDKvXPyDS67xIIxiQHwGk7koKgC9GSljlxWFIeaHhsZREkCPgDWNidRbK_n1NEButGtppC-z9Ttu8w0ITIxMH7meW8g1mQHZls1xafdbC0Y_YQbOwZacoSfiA0hx0PzZAuFz5zRoslbn1qKgHmRUmUJbtE70GF-7FatOv7MhOMmwF7S0ncJFn_QI4oRwhPgvwVD3PIGNmCZ6LO0474xELeDSQ96TTkBceLKAJpEs1-3jbex_nnjy_y0wPYc7nwUI_3rcxyRpG2xrjXLYn7wXkVQ2EaXoRQ5lPo0n-Ijl21K0AFtAyltgBdsO2KXa-2RWjPaVRAYxQk3Fy2eiAX2GqwaEDfyb174C2p-piGwYGj5vLgX6kSohrIn.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_07bd2fe0623798e6016ac3ef71699887d19b29a7bac689ac56\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225712-vYYkTfSrvHmQx2O8Jb1Y\",\"object\":\"chat.completion.chunk\",\"created\":1791225712,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"one\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225712-vYYkTfSrvHmQx2O8Jb1Y\",\"object\":\"chat.completion.chunk\",\"created\":1791225712,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}]}\n\ndata: {\"id\":\"gen-1791225712-vYYkTfSrvHmQx2O8Jb1Y\",\"object\":\"chat.completion.chunk\",\"created\":1791225712,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}],\"usage\":{\"prompt_tokens\":287,\"completion_tokens\":67,\"total_tokens\":354,\"cost\":0.00004115,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0}}}\n\ndata: [DONE]\n\n",
+        "after": 5
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/completions",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-session-id": "01a10d5f-4c35-7279-95f6-9db5cbdf5350"
+        },
+        "body": {
+          "model": "openai/gpt-5-nano",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Reply with the single word two."
+            }
+          ],
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          },
+          "store": false,
+          "max_completion_tokens": 128000,
+          "tools": [
+            {
+              "type": "function",
+              "function": {
+                "name": "session_create",
+                "description": "Starts child sessions, each with a prompt, a model category and optionally a tooling level no higher than yours. Returns once every child has started or failed: entry N of sessions answers item N, with its session_id or an error. Each child's finished turn reaches you as a message.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "sessions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "prompt": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "description": "a category of the routing table"
+                          },
+                          "tooling": {
+                            "type": "string",
+                            "enum": ["none", "builtin", "full"]
+                          }
+                        },
+                        "required": ["prompt", "model"]
+                      }
+                    }
+                  },
+                  "required": ["sessions"]
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "session_message",
+                "description": "Sends messages to the run's sessions: delivered during the target's turn, or as the input of its next one.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "messages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["session_id", "text"]
+                      }
+                    }
+                  },
+                  "required": ["messages"]
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "session_list",
+                "description": "Lists the run's sessions, or the children of one.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "parent_session_id": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "session_read",
+                "description": "Reads sessions: parent, prompt, model, status (running; idle; or error, with its error, after which a message cannot reach it: create a new session) and last result. A stopped session shows idle.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "session_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": ["session_ids"]
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "hold",
+                "description": "Waits for the next report, then returns.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "strict": false
+              }
+            }
+          ],
+          "reasoning": {
+            "effort": "low"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/event-stream; charset=utf-8"
+        },
+        "body": ": OPENROUTER PROCESSING\n\n: OPENROUTER PROCESSING\n\ndata: {\"id\":\"gen-1791225712-ytBTlhxTFLEiNuZfY8lV\",\"object\":\"chat.completion.chunk\",\"created\":1791225712,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null,\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw-9xlQtQsTIWv8mjbkhrXGp7Go_u7TO3x3nX6unjBBUolOTjxykg143SSxu93LsHdDM1IZCI2GIZmMtBsFgojCKa-10WyM4cQFZMikD2wBqwqW_QdSaFkh3udhz4_BqlNkwbFOi_tPV8mZFd0T5rZFtAVzSwnv5-6Hj2caE7e3nh6llrVuXnQigoy3iUo4AmN4ljSXBQmznHh0k5d5pZ-AMSRh98USref5Vh5XRxjMq7aGZ0Jc0ANVzK0LcjPzy-CsNfQ7dqSsCZMTOeZYQfsgFau7m4qSkNWnaiw3S9zc5H5T15KIr3E0KVug_pqxWyLQrQktk5fOqhuQxvEuCA_XC86pXF4GvKoThW-OwMROTP5jujE107UJhJat6Js1f2Ou3P_3Q6DX6yA6VrHMTwMrqJIHHmkZD5FiPjNUKXUKuWTgU9vI_0_TsgzvFEA41_EXbm6r2VNvX6xZn8Y03kwi6xrDVyEJJ9lK_dMcPRL1g-HIcdDPrPtICc5bjlBwQDNfTqly0qSAYqzVZ8bfb11aviryq9z7iJn7G1nIA85ErvlZfeo1SlaYcy8WnI-gsi2msy1U-gkZOB4Bsrz-yhC58PEUBJc3Wv4Fg8FULW_57ahOKXQMazpBEs9lD01bHNS7SQMA6m9yL_V7-z8jeVzbvEmpd8JqB6qn3sWtc8ha_xTnYrxU3GAvCPADfMg360Q0iy2_R3AvLDfy4e1dywSTpDQ5UAjPyOPqNLrTYB87mk-9vns5UOuBwAzM_55pm_G_ONt7oY3dHSfzUqBm_kZm9DKaGDDFwFOvkuPj2D-SjcEzw4yqMOzS0x2UYoqQh-cnwJ-035EHVfgTRUNO84_K2ngtAzt1V2SLlhVuSciyJzFMz_jrrdA4mbaopF8bzIsPB1XPoVOjdIf1XtxuuMYhYyJh0Bk2AfPLSRvqr6lpitaNSHy6wFUEsDCnWZeo3CAqOtJGvVDaqs9G6-aDodPmbnNbN8Rgv5skonvUXF_hzEB3A7VZaT3TquQOYGpEgOeBHZ4Lq7tMFMPAaf3m9SCFm-7gIl69PR3l8393gcEAT2whUxtAtrQNsmtRt3cdsExcalo_SANBIdUHKZwtlMDercfhCmuailfDSJHC752eVeRQqhaHq6HbYf5CNcOQPP10ly_xjvDwScPvsCupjNnwMj2SV_6Ue0emB0y9tOhxhrqTJbzkB4a1AcaYpAE1c2sI0-hlLsmwKnJwYtHyv2yJafGAPpx6U98LzLFbb2YrufuXoSv88YCdUhSSmAZlYnTFkCAdbkeghlyi26NL-N1sT_doHgN87lHeiM20AyICoDdj7f-h15dvt0qoyPcHDRI3CcDul4Hs7fAbM2hYmNbQkIY0tbN1PLLynSnQ-EI_blQIvVgre0iH-pWA6js_KfIStOld3S66cvb5T9CBsxNvyNyzoXuVnzIiVv6HYmw7hUCxCRnPm0n6XPTQdf4HJqi2oFESn1GiaZfAEuG00LpJFGiClvFAu2HYWcwxZCWgCeSewAIgJqLnov2oSpJ7tvcMRh4B1FGQMKdRbqs6_Jh-xedyAbYTT3c5FtYc5XstlY0Yo06q9TGK0a9hA07GLd88h5hpcrSLdQITXmhmQEWUgWdMc1mXiOTaMN8I7wowvwpWc=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0cf68f9a231e8a20016ac3ef70c44887d198b04e5754c95a26\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225712-ytBTlhxTFLEiNuZfY8lV\",\"object\":\"chat.completion.chunk\",\"created\":1791225712,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"two\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225712-ytBTlhxTFLEiNuZfY8lV\",\"object\":\"chat.completion.chunk\",\"created\":1791225712,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}]}\n\ndata: {\"id\":\"gen-1791225712-ytBTlhxTFLEiNuZfY8lV\",\"object\":\"chat.completion.chunk\",\"created\":1791225712,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}],\"usage\":{\"prompt_tokens\":287,\"completion_tokens\":63,\"total_tokens\":350,\"cost\":0.00003955,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0}}}\n\ndata: [DONE]\n\n",
+        "after": 4
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/completions",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-session-id": "01a10d5f-3fd9-7279-95f6-9db059a39a63"
+        },
+        "body": {
+          "model": "openai/gpt-5-nano",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Call session_create once, with sessions set to [{\"prompt\":\"Reply with the single word one.\",\"model\":\"contract\",\"tooling\":\"none\"}, {\"prompt\":\"Reply with the single word two.\",\"model\":\"contract\",\"tooling\":\"none\"}]. Then end your turn at once, replying with the single word started. When a report arrives, call the hold tool once, then reply with the single word both."
+            },
+            {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_puKc6OT09S4zqe6MV0XMe0Hj",
+                  "type": "function",
+                  "function": {
+                    "name": "session_create",
+                    "arguments": "{\"sessions\":[{\"prompt\":\"Reply with the single word one.\",\"model\":\"contract\",\"tooling\":\"none\"},{\"prompt\":\"Reply with the single word two.\",\"model\":\"contract\",\"tooling\":\"none\"}]}"
+                  }
+                }
+              ],
+              "reasoning_details": [
+                {
+                  "type": "reasoning.encrypted",
+                  "data": "gAAAAABqw-9vPV4F0ksKZ6qwazZrPvq6h4L2CYRHIs34tIKoBCQz8u7uLk3y45y1HYAt8mcGFLLR_WmrWEqRw16KzjVVdfc-QhrSqm8inmbNgP2YBmp1JvGVww2yylYtYQJiCAmOTUPoNeyj7ULOjHBcgeOXfdo8nu8CLO91GwIfhg2JlQf_ItCKtTYTbIQyuzBxp_IcMD2HuRLiYs9uRlTUkaQczV9kwp8pas256hNGhcsouU2q7UTh9Vxir4WDrMZkZrDThKT2WmgjTlYZxtD1KVDcY9y_h-K08aMSOcsX7qilOmkGYZLTdOoo-Ae0XV6Ie0mR58aYneJpqWb4CORYC3d28zm3wD2Pg5kscBK85gKOxPzXN_VOrNsiAvEIGqa2FQEQqAtrNllBfU2dnxu9jM9npDk226O_3hkOtjZMNo3u-dcnix7enCVVILFIGl2boD3lzySYuF6fXpaifKAwTEYoJ-PqPc84FMgCu53g-7v_0kqMctnzyIchSmeJjMxH8sKnl7YqghA2mCqBCWcXQ767IdIjt2jA2RLHK4hwGqG0z1SPvGpT3nTc0quJnAVuMRQ15xWbZZiG1zCelgqqSgWAyAdW4K38nUCa6lvDcaL8kKNADuMIQUK_lwFYPJ6sx1FholHL8hBueEiE2EYZVDsUwoqAcP--eUfMPgdDd28Ly400hPKgoXGxQ1Kh1TEep35YuJU0Eu6C2z3UbJyWEjsc_6Oce_5-MWweZLquaFfcw0y8scpibE6URUKiIwL_I2zunXw_37bSXVvBA7am8uORW8e95f_7xGjlUk5edodbzu7HUKf2ygknHtCTOzKEa34F22M7jg9YTVfyDS7gAP4bhyED-jwiDiY9Gf0p8TVvhSZCwqN41ofTgD-46GJ6Cakf9MEkT1wQyigW224IaA0hvvZ1cEbYCa7n3F4qiDfh_0a210d27_N530qNnx70KyhL6jPg4wymmd19klbosuEiyElmojc8d03dqMrOAfGgZs98xBxETpUJf3SvvD6LH-V01HR1DQxV6XrcewAVLFuXYB0cMC6JolhRkexS4I8S3YI8xzkkc4ZABaFGduUdY_sNhmQnM0T4XZ9E9iUdn42Q-ahnP30bzsMWGy_HNZmkeWkb-oiFd289QMCfiIEyf0xa1lTbQVqrPBxzwxGgycyoozMn2gzdDnQsdoNJ9AI7C5jRdVZdKNLjZx7JGGxi6D0T7MrK_FvIF6g9k4Vv8D9BS2odb_GsmIEq6SiJxbn4r0pu-GHGwJCtYgM6ULKeIcFYpdhRlol8kg1YENivTitBcZA2-4Avw-Cynl0iEh7w5L3wfgOltEFqO6NahMro8n6GOUG-kKexLDM9hFk1ffHjCgCF99XZ_tA8VsoITZ3XVROUABj8a2GlU6VjAFIRoT7ZVT9q5m1jOshZhUaRd_HXMZQ598d2reINHakBfCtfbZ3h88bmgt3H4N06GtgMXy4snvvBmufrwRi-EPYMT_4eynE58Z-W98P0K-sTC8f0dwjl4EvgMsCqI_Imsec5kPkJh5INLnzsROg9wjHBLb2Ytha8CCcmk3HBmhWcq4sTpJphd-5Aq3CAE-BUEuMUUtE2kE15l__mQmA9Nn3c0AMwT7xrfMF8-atI57I_uUxzM35hxfw3jI7axrFdawM_fjGN69jLIcIReyo6orRHkHrEWSmY7SoEKI4PGEAXQnq51gevpwxxGCbZRBiSqXkjwUVHnvUWmV3B2HlYLbo1r4vvpT9P1DikYkVUKPbj_P5G00E_Z-bcLmwV8WJ_hyP9T4vllf15TVyoeVSUg9Byr-3FV0AtdjUYXFoSApuZsa56sfqKRut83efO4E1Tt5b0_459QJkMDF5yd8yMmU_WH40GTihYhv_6t-9pLoXsBT7UMEF2utfAtWYKnOPzoc44S2KwY32qrlmzKscPUuztRlkL3TGjg853zaNNxvCJUpbmVfmkDUOwdHA7ji4XQrMB1ijNM0gkfFFJREGfzRNf35kyyCht-FKhEXM_URhwcXK9TtfB_K2BuADgyo1FPPOy_cEK14dCroom5eTeD96PO1FNshG1sEh57Gz07MShQKG93_qoHie4j-Q3sikpb6T7BLcXCyjhkC_O8WvrjIYl66LmoBfCeTXXV35xFMqFWpmD2NHQt5jj7amjv-fMStyp5O7lEpXgsJ8Zfs8XMIcQixlobeCBM8tqc-YRsUvWk9TixuUjiF3rBfk28xtmnKCuobI3YNWktbTypqcxHOndnzVC_ZsTY1bliGb5XGeLIk6hAwlX0yzjd7dst3hUGOQb3wX66-vuinLkib9mwmeu40At20BOUdQ_vw8qlxiC9oZ4vS4AHEk=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ",
+                  "format": "openai-responses-v1",
+                  "id": "rs_048581393516d612016ac3ef6d746087d186fb9dd58e3c84ef",
+                  "index": 0
+                }
+              ]
+            },
+            {
+              "role": "tool",
+              "content": "{\"sessions\":[{\"session_id\":\"14\"},{\"session_id\":\"20\"}]}",
+              "tool_call_id": "call_puKc6OT09S4zqe6MV0XMe0Hj"
+            }
+          ],
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          },
+          "store": false,
+          "max_completion_tokens": 128000,
+          "tools": [
+            {
+              "type": "function",
+              "function": {
+                "name": "session_create",
+                "description": "Starts child sessions, each with a prompt, a model category and optionally a tooling level no higher than yours. Returns once every child has started or failed: entry N of sessions answers item N, with its session_id or an error. Each child's finished turn reaches you as a message.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "sessions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "prompt": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "description": "a category of the routing table"
+                          },
+                          "tooling": {
+                            "type": "string",
+                            "enum": ["none", "builtin", "full"]
+                          }
+                        },
+                        "required": ["prompt", "model"]
+                      }
+                    }
+                  },
+                  "required": ["sessions"]
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "session_message",
+                "description": "Sends messages to the run's sessions: delivered during the target's turn, or as the input of its next one.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "messages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["session_id", "text"]
+                      }
+                    }
+                  },
+                  "required": ["messages"]
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "session_list",
+                "description": "Lists the run's sessions, or the children of one.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "parent_session_id": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "session_read",
+                "description": "Reads sessions: parent, prompt, model, status (running; idle; or error, with its error, after which a message cannot reach it: create a new session) and last result. A stopped session shows idle.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "session_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": ["session_ids"]
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "hold",
+                "description": "Waits for the next report, then returns.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "strict": false
+              }
+            }
+          ],
+          "reasoning": {
+            "effort": "low"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/event-stream; charset=utf-8"
+        },
+        "body": "data: {\"id\":\"gen-1791225712-qVFYdLsGxxWCPpBjbYkM\",\"object\":\"chat.completion.chunk\",\"created\":1791225712,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"started\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225712-qVFYdLsGxxWCPpBjbYkM\",\"object\":\"chat.completion.chunk\",\"created\":1791225712,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}]}\n\ndata: {\"id\":\"gen-1791225712-qVFYdLsGxxWCPpBjbYkM\",\"object\":\"chat.completion.chunk\",\"created\":1791225712,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}],\"usage\":{\"prompt_tokens\":594,\"completion_tokens\":5,\"total_tokens\":599,\"cost\":0.0000317,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0}}}\n\ndata: [DONE]\n\n"
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/completions",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-session-id": "01a10d5f-3fd9-7279-95f6-9db059a39a63"
+        },
+        "body": {
+          "model": "openai/gpt-5-nano",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Call session_create once, with sessions set to [{\"prompt\":\"Reply with the single word one.\",\"model\":\"contract\",\"tooling\":\"none\"}, {\"prompt\":\"Reply with the single word two.\",\"model\":\"contract\",\"tooling\":\"none\"}]. Then end your turn at once, replying with the single word started. When a report arrives, call the hold tool once, then reply with the single word both."
+            },
+            {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_puKc6OT09S4zqe6MV0XMe0Hj",
+                  "type": "function",
+                  "function": {
+                    "name": "session_create",
+                    "arguments": "{\"sessions\":[{\"prompt\":\"Reply with the single word one.\",\"model\":\"contract\",\"tooling\":\"none\"},{\"prompt\":\"Reply with the single word two.\",\"model\":\"contract\",\"tooling\":\"none\"}]}"
+                  }
+                }
+              ],
+              "reasoning_details": [
+                {
+                  "type": "reasoning.encrypted",
+                  "data": "gAAAAABqw-9vPV4F0ksKZ6qwazZrPvq6h4L2CYRHIs34tIKoBCQz8u7uLk3y45y1HYAt8mcGFLLR_WmrWEqRw16KzjVVdfc-QhrSqm8inmbNgP2YBmp1JvGVww2yylYtYQJiCAmOTUPoNeyj7ULOjHBcgeOXfdo8nu8CLO91GwIfhg2JlQf_ItCKtTYTbIQyuzBxp_IcMD2HuRLiYs9uRlTUkaQczV9kwp8pas256hNGhcsouU2q7UTh9Vxir4WDrMZkZrDThKT2WmgjTlYZxtD1KVDcY9y_h-K08aMSOcsX7qilOmkGYZLTdOoo-Ae0XV6Ie0mR58aYneJpqWb4CORYC3d28zm3wD2Pg5kscBK85gKOxPzXN_VOrNsiAvEIGqa2FQEQqAtrNllBfU2dnxu9jM9npDk226O_3hkOtjZMNo3u-dcnix7enCVVILFIGl2boD3lzySYuF6fXpaifKAwTEYoJ-PqPc84FMgCu53g-7v_0kqMctnzyIchSmeJjMxH8sKnl7YqghA2mCqBCWcXQ767IdIjt2jA2RLHK4hwGqG0z1SPvGpT3nTc0quJnAVuMRQ15xWbZZiG1zCelgqqSgWAyAdW4K38nUCa6lvDcaL8kKNADuMIQUK_lwFYPJ6sx1FholHL8hBueEiE2EYZVDsUwoqAcP--eUfMPgdDd28Ly400hPKgoXGxQ1Kh1TEep35YuJU0Eu6C2z3UbJyWEjsc_6Oce_5-MWweZLquaFfcw0y8scpibE6URUKiIwL_I2zunXw_37bSXVvBA7am8uORW8e95f_7xGjlUk5edodbzu7HUKf2ygknHtCTOzKEa34F22M7jg9YTVfyDS7gAP4bhyED-jwiDiY9Gf0p8TVvhSZCwqN41ofTgD-46GJ6Cakf9MEkT1wQyigW224IaA0hvvZ1cEbYCa7n3F4qiDfh_0a210d27_N530qNnx70KyhL6jPg4wymmd19klbosuEiyElmojc8d03dqMrOAfGgZs98xBxETpUJf3SvvD6LH-V01HR1DQxV6XrcewAVLFuXYB0cMC6JolhRkexS4I8S3YI8xzkkc4ZABaFGduUdY_sNhmQnM0T4XZ9E9iUdn42Q-ahnP30bzsMWGy_HNZmkeWkb-oiFd289QMCfiIEyf0xa1lTbQVqrPBxzwxGgycyoozMn2gzdDnQsdoNJ9AI7C5jRdVZdKNLjZx7JGGxi6D0T7MrK_FvIF6g9k4Vv8D9BS2odb_GsmIEq6SiJxbn4r0pu-GHGwJCtYgM6ULKeIcFYpdhRlol8kg1YENivTitBcZA2-4Avw-Cynl0iEh7w5L3wfgOltEFqO6NahMro8n6GOUG-kKexLDM9hFk1ffHjCgCF99XZ_tA8VsoITZ3XVROUABj8a2GlU6VjAFIRoT7ZVT9q5m1jOshZhUaRd_HXMZQ598d2reINHakBfCtfbZ3h88bmgt3H4N06GtgMXy4snvvBmufrwRi-EPYMT_4eynE58Z-W98P0K-sTC8f0dwjl4EvgMsCqI_Imsec5kPkJh5INLnzsROg9wjHBLb2Ytha8CCcmk3HBmhWcq4sTpJphd-5Aq3CAE-BUEuMUUtE2kE15l__mQmA9Nn3c0AMwT7xrfMF8-atI57I_uUxzM35hxfw3jI7axrFdawM_fjGN69jLIcIReyo6orRHkHrEWSmY7SoEKI4PGEAXQnq51gevpwxxGCbZRBiSqXkjwUVHnvUWmV3B2HlYLbo1r4vvpT9P1DikYkVUKPbj_P5G00E_Z-bcLmwV8WJ_hyP9T4vllf15TVyoeVSUg9Byr-3FV0AtdjUYXFoSApuZsa56sfqKRut83efO4E1Tt5b0_459QJkMDF5yd8yMmU_WH40GTihYhv_6t-9pLoXsBT7UMEF2utfAtWYKnOPzoc44S2KwY32qrlmzKscPUuztRlkL3TGjg853zaNNxvCJUpbmVfmkDUOwdHA7ji4XQrMB1ijNM0gkfFFJREGfzRNf35kyyCht-FKhEXM_URhwcXK9TtfB_K2BuADgyo1FPPOy_cEK14dCroom5eTeD96PO1FNshG1sEh57Gz07MShQKG93_qoHie4j-Q3sikpb6T7BLcXCyjhkC_O8WvrjIYl66LmoBfCeTXXV35xFMqFWpmD2NHQt5jj7amjv-fMStyp5O7lEpXgsJ8Zfs8XMIcQixlobeCBM8tqc-YRsUvWk9TixuUjiF3rBfk28xtmnKCuobI3YNWktbTypqcxHOndnzVC_ZsTY1bliGb5XGeLIk6hAwlX0yzjd7dst3hUGOQb3wX66-vuinLkib9mwmeu40At20BOUdQ_vw8qlxiC9oZ4vS4AHEk=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ",
+                  "format": "openai-responses-v1",
+                  "id": "rs_048581393516d612016ac3ef6d746087d186fb9dd58e3c84ef",
+                  "index": 0
+                }
+              ]
+            },
+            {
+              "role": "tool",
+              "content": "{\"sessions\":[{\"session_id\":\"14\"},{\"session_id\":\"20\"}]}",
+              "tool_call_id": "call_puKc6OT09S4zqe6MV0XMe0Hj"
+            },
+            {
+              "role": "assistant",
+              "content": "started"
+            },
+            {
+              "role": "user",
+              "content": "Message from session 20:\ntwo"
+            }
+          ],
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          },
+          "store": false,
+          "max_completion_tokens": 128000,
+          "tools": [
+            {
+              "type": "function",
+              "function": {
+                "name": "session_create",
+                "description": "Starts child sessions, each with a prompt, a model category and optionally a tooling level no higher than yours. Returns once every child has started or failed: entry N of sessions answers item N, with its session_id or an error. Each child's finished turn reaches you as a message.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "sessions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "prompt": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "description": "a category of the routing table"
+                          },
+                          "tooling": {
+                            "type": "string",
+                            "enum": ["none", "builtin", "full"]
+                          }
+                        },
+                        "required": ["prompt", "model"]
+                      }
+                    }
+                  },
+                  "required": ["sessions"]
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "session_message",
+                "description": "Sends messages to the run's sessions: delivered during the target's turn, or as the input of its next one.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "messages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["session_id", "text"]
+                      }
+                    }
+                  },
+                  "required": ["messages"]
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "session_list",
+                "description": "Lists the run's sessions, or the children of one.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "parent_session_id": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "session_read",
+                "description": "Reads sessions: parent, prompt, model, status (running; idle; or error, with its error, after which a message cannot reach it: create a new session) and last result. A stopped session shows idle.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "session_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": ["session_ids"]
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "hold",
+                "description": "Waits for the next report, then returns.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "strict": false
+              }
+            }
+          ],
+          "reasoning": {
+            "effort": "low"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/event-stream; charset=utf-8"
+        },
+        "body": ": OPENROUTER PROCESSING\n\n: OPENROUTER PROCESSING\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\"**Executing response protocol**\\n\\nI\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\"**Executing response protocol**\\n\\nI\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" need\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" need\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" to\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" to\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" follow\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" follow\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" the\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" the\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" instructions\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" instructions\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" I\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" I\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\"’ve\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\"’ve\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" been\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" been\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" given\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" given\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\":\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\":\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" when\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" when\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" a\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" a\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" report\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" report\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" comes\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" comes\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" in\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" in\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\",\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\",\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" I\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" I\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" should\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" should\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" call\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" call\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" the\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" the\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" hold\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" hold\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" tool\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" tool\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" once\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" once\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" and\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" and\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" then\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" then\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" reply\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" reply\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" with\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" with\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" the\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" the\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" word\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" word\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" \\\"\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" \\\"\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\"both\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\"both\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\".\\\"\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\".\\\"\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" In\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" In\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" this\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" this\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" case\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" case\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\",\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\",\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" I've\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" I've\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" got\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" got\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" a\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" a\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" report\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" report\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" saying\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" saying\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" \\\"\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" \\\"\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\"Message\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\"Message\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" from\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" from\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" session\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" session\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" 20\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" 20\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\":\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\":\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" two\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" two\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\",\\\"\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\",\\\"\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" which\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" which\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" means\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" means\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" one\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" one\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" of\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" of\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" the\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" the\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" child\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" child\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" sessions\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" sessions\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" reported\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" reported\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" \\\"\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" \\\"\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\"two\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\"two\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\".\\\"\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\".\\\"\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" So\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" So\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\",\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\",\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" I'll\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" I'll\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" use\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" use\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" the\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" the\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" functions\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" functions\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\".h\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\".h\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\"old\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\"old\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" to\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" to\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" proceed\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" proceed\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" and\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" and\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" then\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" then\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" just\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" just\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" say\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" say\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" \\\"\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" \\\"\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\"both\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\"both\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\".\\\"\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\".\\\"\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" Let\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" Let\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\"’s\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\"’s\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" get\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" get\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" on\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" on\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" with\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" with\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\" it\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\" it\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":\"!\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\"!\",\"format\":\"openai-responses-v1\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null,\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw-90l9Zsl68437Mig-AL6wlrIgkS1EgAm-DVT7oRlo5Ci3g32l5YJK-2JwYbZZXDpRsRUB31Nw936bNOuyADNp1blbTiq9vraCB2knp4AwFHCe2C2aTV0wmr444TkV6DLH0RjsjCJBYEe2y4uWErBdBfgeEsxzGFReeP4_mBJcy_qeZhABgHc-KQr-UKZE-AhlmxNsImKf1ISPR-J0k6vAYLHEJWs1vTe-hzhCPXc7L7FyQH7EWhQpN2gpdJ2KPqoAeoUxZlrwd5Xl02VEzkYaOGJhMtIe3JTcGCMpSq6mk8PbVMSFhwYFUZLLud4ogCPoUOY4_lzxuKwHwJmTSmW_K6CeD3YKSbjuyejOePCm2JyxeTd7oNFGZZdHuz9PEtJREDQiyrt3e_xB8p6jl8PlGRFnfAhJ_Z3ArahjL2nSqySTG8WTc49tVYH_F7rduYMd1HtfwO_LHW7KCQ3eJrpYPobXmZYQoLbLUUf3wRhk0jlb93WELBM1iq_y5upRdEmHkdtNICbSVCqwvaPeXusVOP-gqz63_l-EFYlU9dUUN2NAbRe1ZhRXxyaMVIeKCpg8a67eTCVhsYvquxf7RUUpgSjxVa6W3e1VNQXR9E5azlzZYDKvGXdUU2lLtpgG2yBc8iO264FKJ8wLX9K0h5ou9hIkgsJlM_UYIVIlQKhbz0Dh2rDGEbQi72pXQz3W-EuwG8HtcCrgfig4pW_DOMzxb4axoIqcczoASLahJbYx86SPl4dCCPgBBMD3LaWunyvrtENUzm2-W2DmEDumel4qpQkHJJnPEE_vEuclxVPo5zfdt6osrB6lbxqQ_gsd88lKPUlHVz81hQXybrB-R9CoQ1w4HvEsyIa64gI1uJVkAy56ucuOaegsDRdacMBYfon-prnaYszdDgYCOKF6QX_mXo2JFRLXoHCsGA3t3s0sR8qLaY5XFp20YGWF3E5QNB4RNlw-i4C1Gd2I9QgRVXV6uojOSKe8lSc-5hT028zjjD-H_1Jeengk46E6JIjN_-krMB0iDCVQyNwM0a3OEGb6TkC7aaUdxij5P9EUb0dKmf1p2LyXQQ3UoLUtVfBg5yo9Y9V6XzgqkvZxlf1exgU6rXSzqAHEjxpabM3prUBupjoIdy5HO9BhSMD5EhgCUC4fW6kGdqqixtTNVQtgWIOZDaW47Ft5JfeZ_gqpd_gsBuLPFtqz5wm4Lv5I_f-9OBMyQcx3SGq8oseD3XmfrBliT4ITeKuPx5MUifIFGXO3ZZ8aNxA9E3RR9wKMRF68B0FSyszBWhvB0plc7LAF3QaXVwg_KnCHqyrFr9bo5ztyLHER66DdXf4-nhOvfQOMpwyHHzaWRvgP3DTYXVQwf50ZFsnmDRn1I6Xd1jz91U07oInlgP8Hp14AT7j5v0W326feKSbmQ6TdB6KRPL4fMaQ1b9ttqflh7jmatzCDuCacRSp_RfBSCj29QkOpfx8Zdv7DdTdFACeWPrViqLFQ5SeuPSr6IRXFx2UTUhhsrup9i88ULkCE1rwJHMJvK7ZWZaqh5mFOmqCtZTjOPgh866SkvX0AgoLuXpCgKjH_gfya6PJJleg2f1HQohNcvILc2S6eOz8NXa6nMEE-OSbb7VSBDNloGwyI_VQ-1-rD7iXdZiTsdXnLLDivMfG3Lp9GCQFo_P9DNshvdgwVGQqqalEfpPRrwusHEMp4rgqSydna7GRvfCIYqfKY5j9EMPmmEUpXig4xDdKDJvDxiINQJYoTK5wJXRGyqTiH6-Lezc8jYfLHcP1x093gR6itLK_zDTqe-a09_jOCnrrwcGnsgzYgMejw==.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_048581393516d612016ac3ef72df6c87d181fd503a0a82c056\",\"index\":1}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"call_BSrvfmV0NMAKhXXmJLCAANJ0\",\"type\":\"function\",\"function\":{\"name\":\"hold\",\"arguments\":\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{}\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null},\"finish_reason\":\"tool_calls\",\"native_finish_reason\":\"completed\"}]}\n\ndata: {\"id\":\"gen-1791225714-dJjw1bCNFLCewiLdt6c4\",\"object\":\"chat.completion.chunk\",\"created\":1791225714,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"tool_calls\",\"native_finish_reason\":\"completed\"}],\"usage\":{\"prompt_tokens\":456,\"completion_tokens\":95,\"total_tokens\":551,\"cost\":0.0000608,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0}}}\n\ndata: [DONE]\n\n"
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/completions",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-session-id": "01a10d5f-3fd9-7279-95f6-9db059a39a63"
+        },
+        "body": {
+          "model": "openai/gpt-5-nano",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Call session_create once, with sessions set to [{\"prompt\":\"Reply with the single word one.\",\"model\":\"contract\",\"tooling\":\"none\"}, {\"prompt\":\"Reply with the single word two.\",\"model\":\"contract\",\"tooling\":\"none\"}]. Then end your turn at once, replying with the single word started. When a report arrives, call the hold tool once, then reply with the single word both."
+            },
+            {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_puKc6OT09S4zqe6MV0XMe0Hj",
+                  "type": "function",
+                  "function": {
+                    "name": "session_create",
+                    "arguments": "{\"sessions\":[{\"prompt\":\"Reply with the single word one.\",\"model\":\"contract\",\"tooling\":\"none\"},{\"prompt\":\"Reply with the single word two.\",\"model\":\"contract\",\"tooling\":\"none\"}]}"
+                  }
+                }
+              ],
+              "reasoning_details": [
+                {
+                  "type": "reasoning.encrypted",
+                  "data": "gAAAAABqw-9vPV4F0ksKZ6qwazZrPvq6h4L2CYRHIs34tIKoBCQz8u7uLk3y45y1HYAt8mcGFLLR_WmrWEqRw16KzjVVdfc-QhrSqm8inmbNgP2YBmp1JvGVww2yylYtYQJiCAmOTUPoNeyj7ULOjHBcgeOXfdo8nu8CLO91GwIfhg2JlQf_ItCKtTYTbIQyuzBxp_IcMD2HuRLiYs9uRlTUkaQczV9kwp8pas256hNGhcsouU2q7UTh9Vxir4WDrMZkZrDThKT2WmgjTlYZxtD1KVDcY9y_h-K08aMSOcsX7qilOmkGYZLTdOoo-Ae0XV6Ie0mR58aYneJpqWb4CORYC3d28zm3wD2Pg5kscBK85gKOxPzXN_VOrNsiAvEIGqa2FQEQqAtrNllBfU2dnxu9jM9npDk226O_3hkOtjZMNo3u-dcnix7enCVVILFIGl2boD3lzySYuF6fXpaifKAwTEYoJ-PqPc84FMgCu53g-7v_0kqMctnzyIchSmeJjMxH8sKnl7YqghA2mCqBCWcXQ767IdIjt2jA2RLHK4hwGqG0z1SPvGpT3nTc0quJnAVuMRQ15xWbZZiG1zCelgqqSgWAyAdW4K38nUCa6lvDcaL8kKNADuMIQUK_lwFYPJ6sx1FholHL8hBueEiE2EYZVDsUwoqAcP--eUfMPgdDd28Ly400hPKgoXGxQ1Kh1TEep35YuJU0Eu6C2z3UbJyWEjsc_6Oce_5-MWweZLquaFfcw0y8scpibE6URUKiIwL_I2zunXw_37bSXVvBA7am8uORW8e95f_7xGjlUk5edodbzu7HUKf2ygknHtCTOzKEa34F22M7jg9YTVfyDS7gAP4bhyED-jwiDiY9Gf0p8TVvhSZCwqN41ofTgD-46GJ6Cakf9MEkT1wQyigW224IaA0hvvZ1cEbYCa7n3F4qiDfh_0a210d27_N530qNnx70KyhL6jPg4wymmd19klbosuEiyElmojc8d03dqMrOAfGgZs98xBxETpUJf3SvvD6LH-V01HR1DQxV6XrcewAVLFuXYB0cMC6JolhRkexS4I8S3YI8xzkkc4ZABaFGduUdY_sNhmQnM0T4XZ9E9iUdn42Q-ahnP30bzsMWGy_HNZmkeWkb-oiFd289QMCfiIEyf0xa1lTbQVqrPBxzwxGgycyoozMn2gzdDnQsdoNJ9AI7C5jRdVZdKNLjZx7JGGxi6D0T7MrK_FvIF6g9k4Vv8D9BS2odb_GsmIEq6SiJxbn4r0pu-GHGwJCtYgM6ULKeIcFYpdhRlol8kg1YENivTitBcZA2-4Avw-Cynl0iEh7w5L3wfgOltEFqO6NahMro8n6GOUG-kKexLDM9hFk1ffHjCgCF99XZ_tA8VsoITZ3XVROUABj8a2GlU6VjAFIRoT7ZVT9q5m1jOshZhUaRd_HXMZQ598d2reINHakBfCtfbZ3h88bmgt3H4N06GtgMXy4snvvBmufrwRi-EPYMT_4eynE58Z-W98P0K-sTC8f0dwjl4EvgMsCqI_Imsec5kPkJh5INLnzsROg9wjHBLb2Ytha8CCcmk3HBmhWcq4sTpJphd-5Aq3CAE-BUEuMUUtE2kE15l__mQmA9Nn3c0AMwT7xrfMF8-atI57I_uUxzM35hxfw3jI7axrFdawM_fjGN69jLIcIReyo6orRHkHrEWSmY7SoEKI4PGEAXQnq51gevpwxxGCbZRBiSqXkjwUVHnvUWmV3B2HlYLbo1r4vvpT9P1DikYkVUKPbj_P5G00E_Z-bcLmwV8WJ_hyP9T4vllf15TVyoeVSUg9Byr-3FV0AtdjUYXFoSApuZsa56sfqKRut83efO4E1Tt5b0_459QJkMDF5yd8yMmU_WH40GTihYhv_6t-9pLoXsBT7UMEF2utfAtWYKnOPzoc44S2KwY32qrlmzKscPUuztRlkL3TGjg853zaNNxvCJUpbmVfmkDUOwdHA7ji4XQrMB1ijNM0gkfFFJREGfzRNf35kyyCht-FKhEXM_URhwcXK9TtfB_K2BuADgyo1FPPOy_cEK14dCroom5eTeD96PO1FNshG1sEh57Gz07MShQKG93_qoHie4j-Q3sikpb6T7BLcXCyjhkC_O8WvrjIYl66LmoBfCeTXXV35xFMqFWpmD2NHQt5jj7amjv-fMStyp5O7lEpXgsJ8Zfs8XMIcQixlobeCBM8tqc-YRsUvWk9TixuUjiF3rBfk28xtmnKCuobI3YNWktbTypqcxHOndnzVC_ZsTY1bliGb5XGeLIk6hAwlX0yzjd7dst3hUGOQb3wX66-vuinLkib9mwmeu40At20BOUdQ_vw8qlxiC9oZ4vS4AHEk=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ",
+                  "format": "openai-responses-v1",
+                  "id": "rs_048581393516d612016ac3ef6d746087d186fb9dd58e3c84ef",
+                  "index": 0
+                }
+              ]
+            },
+            {
+              "role": "tool",
+              "content": "{\"sessions\":[{\"session_id\":\"14\"},{\"session_id\":\"20\"}]}",
+              "tool_call_id": "call_puKc6OT09S4zqe6MV0XMe0Hj"
+            },
+            {
+              "role": "assistant",
+              "content": "started"
+            },
+            {
+              "role": "user",
+              "content": "Message from session 20:\ntwo"
+            },
+            {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_BSrvfmV0NMAKhXXmJLCAANJ0",
+                  "type": "function",
+                  "function": {
+                    "name": "hold",
+                    "arguments": "{}"
+                  }
+                }
+              ],
+              "reasoning_details": [
+                {
+                  "type": "reasoning.summary",
+                  "summary": "**Executing response protocol**\n\nI need to follow the instructions I’ve been given: when a report comes in, I should call the hold tool once and then reply with the word \"both.\" In this case, I've got a report saying \"Message from session 20: two,\" which means one of the child sessions reported \"two.\" So, I'll use the functions.hold to proceed and then just say \"both.\" Let’s get on with it!",
+                  "format": "openai-responses-v1",
+                  "index": 0
+                },
+                {
+                  "type": "reasoning.encrypted",
+                  "data": "gAAAAABqw-90l9Zsl68437Mig-AL6wlrIgkS1EgAm-DVT7oRlo5Ci3g32l5YJK-2JwYbZZXDpRsRUB31Nw936bNOuyADNp1blbTiq9vraCB2knp4AwFHCe2C2aTV0wmr444TkV6DLH0RjsjCJBYEe2y4uWErBdBfgeEsxzGFReeP4_mBJcy_qeZhABgHc-KQr-UKZE-AhlmxNsImKf1ISPR-J0k6vAYLHEJWs1vTe-hzhCPXc7L7FyQH7EWhQpN2gpdJ2KPqoAeoUxZlrwd5Xl02VEzkYaOGJhMtIe3JTcGCMpSq6mk8PbVMSFhwYFUZLLud4ogCPoUOY4_lzxuKwHwJmTSmW_K6CeD3YKSbjuyejOePCm2JyxeTd7oNFGZZdHuz9PEtJREDQiyrt3e_xB8p6jl8PlGRFnfAhJ_Z3ArahjL2nSqySTG8WTc49tVYH_F7rduYMd1HtfwO_LHW7KCQ3eJrpYPobXmZYQoLbLUUf3wRhk0jlb93WELBM1iq_y5upRdEmHkdtNICbSVCqwvaPeXusVOP-gqz63_l-EFYlU9dUUN2NAbRe1ZhRXxyaMVIeKCpg8a67eTCVhsYvquxf7RUUpgSjxVa6W3e1VNQXR9E5azlzZYDKvGXdUU2lLtpgG2yBc8iO264FKJ8wLX9K0h5ou9hIkgsJlM_UYIVIlQKhbz0Dh2rDGEbQi72pXQz3W-EuwG8HtcCrgfig4pW_DOMzxb4axoIqcczoASLahJbYx86SPl4dCCPgBBMD3LaWunyvrtENUzm2-W2DmEDumel4qpQkHJJnPEE_vEuclxVPo5zfdt6osrB6lbxqQ_gsd88lKPUlHVz81hQXybrB-R9CoQ1w4HvEsyIa64gI1uJVkAy56ucuOaegsDRdacMBYfon-prnaYszdDgYCOKF6QX_mXo2JFRLXoHCsGA3t3s0sR8qLaY5XFp20YGWF3E5QNB4RNlw-i4C1Gd2I9QgRVXV6uojOSKe8lSc-5hT028zjjD-H_1Jeengk46E6JIjN_-krMB0iDCVQyNwM0a3OEGb6TkC7aaUdxij5P9EUb0dKmf1p2LyXQQ3UoLUtVfBg5yo9Y9V6XzgqkvZxlf1exgU6rXSzqAHEjxpabM3prUBupjoIdy5HO9BhSMD5EhgCUC4fW6kGdqqixtTNVQtgWIOZDaW47Ft5JfeZ_gqpd_gsBuLPFtqz5wm4Lv5I_f-9OBMyQcx3SGq8oseD3XmfrBliT4ITeKuPx5MUifIFGXO3ZZ8aNxA9E3RR9wKMRF68B0FSyszBWhvB0plc7LAF3QaXVwg_KnCHqyrFr9bo5ztyLHER66DdXf4-nhOvfQOMpwyHHzaWRvgP3DTYXVQwf50ZFsnmDRn1I6Xd1jz91U07oInlgP8Hp14AT7j5v0W326feKSbmQ6TdB6KRPL4fMaQ1b9ttqflh7jmatzCDuCacRSp_RfBSCj29QkOpfx8Zdv7DdTdFACeWPrViqLFQ5SeuPSr6IRXFx2UTUhhsrup9i88ULkCE1rwJHMJvK7ZWZaqh5mFOmqCtZTjOPgh866SkvX0AgoLuXpCgKjH_gfya6PJJleg2f1HQohNcvILc2S6eOz8NXa6nMEE-OSbb7VSBDNloGwyI_VQ-1-rD7iXdZiTsdXnLLDivMfG3Lp9GCQFo_P9DNshvdgwVGQqqalEfpPRrwusHEMp4rgqSydna7GRvfCIYqfKY5j9EMPmmEUpXig4xDdKDJvDxiINQJYoTK5wJXRGyqTiH6-Lezc8jYfLHcP1x093gR6itLK_zDTqe-a09_jOCnrrwcGnsgzYgMejw==.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ",
+                  "format": "openai-responses-v1",
+                  "id": "rs_048581393516d612016ac3ef72df6c87d181fd503a0a82c056",
+                  "index": 1
+                }
+              ]
+            },
+            {
+              "role": "tool",
+              "content": "held",
+              "tool_call_id": "call_BSrvfmV0NMAKhXXmJLCAANJ0"
+            },
+            {
+              "role": "user",
+              "content": "Message from session 14:\none"
+            }
+          ],
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          },
+          "store": false,
+          "max_completion_tokens": 128000,
+          "tools": [
+            {
+              "type": "function",
+              "function": {
+                "name": "session_create",
+                "description": "Starts child sessions, each with a prompt, a model category and optionally a tooling level no higher than yours. Returns once every child has started or failed: entry N of sessions answers item N, with its session_id or an error. Each child's finished turn reaches you as a message.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "sessions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "prompt": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "description": "a category of the routing table"
+                          },
+                          "tooling": {
+                            "type": "string",
+                            "enum": ["none", "builtin", "full"]
+                          }
+                        },
+                        "required": ["prompt", "model"]
+                      }
+                    }
+                  },
+                  "required": ["sessions"]
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "session_message",
+                "description": "Sends messages to the run's sessions: delivered during the target's turn, or as the input of its next one.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "messages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["session_id", "text"]
+                      }
+                    }
+                  },
+                  "required": ["messages"]
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "session_list",
+                "description": "Lists the run's sessions, or the children of one.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "parent_session_id": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "session_read",
+                "description": "Reads sessions: parent, prompt, model, status (running; idle; or error, with its error, after which a message cannot reach it: create a new session) and last result. A stopped session shows idle.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "session_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": ["session_ids"]
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "hold",
+                "description": "Waits for the next report, then returns.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "strict": false
+              }
+            }
+          ],
+          "reasoning": {
+            "effort": "low"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/event-stream; charset=utf-8"
+        },
+        "body": "data: {\"id\":\"gen-1791225717-9Kc9KCA3xbmdTgKLZoU7\",\"object\":\"chat.completion.chunk\",\"created\":1791225717,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"call_f9BNBsWDr7vI1Mr0ONUITSZZ\",\"type\":\"function\",\"function\":{\"name\":\"hold\",\"arguments\":\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225717-9Kc9KCA3xbmdTgKLZoU7\",\"object\":\"chat.completion.chunk\",\"created\":1791225717,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225717-9Kc9KCA3xbmdTgKLZoU7\",\"object\":\"chat.completion.chunk\",\"created\":1791225717,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{}\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225717-9Kc9KCA3xbmdTgKLZoU7\",\"object\":\"chat.completion.chunk\",\"created\":1791225717,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"tool_calls\",\"native_finish_reason\":\"completed\"}]}\n\ndata: {\"id\":\"gen-1791225717-9Kc9KCA3xbmdTgKLZoU7\",\"object\":\"chat.completion.chunk\",\"created\":1791225717,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"tool_calls\",\"native_finish_reason\":\"completed\"}],\"usage\":{\"prompt_tokens\":490,\"completion_tokens\":14,\"total_tokens\":504,\"cost\":0.0000301,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0}}}\n\ndata: [DONE]\n\n"
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/completions",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-session-id": "01a10d5f-3fd9-7279-95f6-9db059a39a63"
+        },
+        "body": {
+          "model": "openai/gpt-5-nano",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Call session_create once, with sessions set to [{\"prompt\":\"Reply with the single word one.\",\"model\":\"contract\",\"tooling\":\"none\"}, {\"prompt\":\"Reply with the single word two.\",\"model\":\"contract\",\"tooling\":\"none\"}]. Then end your turn at once, replying with the single word started. When a report arrives, call the hold tool once, then reply with the single word both."
+            },
+            {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_puKc6OT09S4zqe6MV0XMe0Hj",
+                  "type": "function",
+                  "function": {
+                    "name": "session_create",
+                    "arguments": "{\"sessions\":[{\"prompt\":\"Reply with the single word one.\",\"model\":\"contract\",\"tooling\":\"none\"},{\"prompt\":\"Reply with the single word two.\",\"model\":\"contract\",\"tooling\":\"none\"}]}"
+                  }
+                }
+              ],
+              "reasoning_details": [
+                {
+                  "type": "reasoning.encrypted",
+                  "data": "gAAAAABqw-9vPV4F0ksKZ6qwazZrPvq6h4L2CYRHIs34tIKoBCQz8u7uLk3y45y1HYAt8mcGFLLR_WmrWEqRw16KzjVVdfc-QhrSqm8inmbNgP2YBmp1JvGVww2yylYtYQJiCAmOTUPoNeyj7ULOjHBcgeOXfdo8nu8CLO91GwIfhg2JlQf_ItCKtTYTbIQyuzBxp_IcMD2HuRLiYs9uRlTUkaQczV9kwp8pas256hNGhcsouU2q7UTh9Vxir4WDrMZkZrDThKT2WmgjTlYZxtD1KVDcY9y_h-K08aMSOcsX7qilOmkGYZLTdOoo-Ae0XV6Ie0mR58aYneJpqWb4CORYC3d28zm3wD2Pg5kscBK85gKOxPzXN_VOrNsiAvEIGqa2FQEQqAtrNllBfU2dnxu9jM9npDk226O_3hkOtjZMNo3u-dcnix7enCVVILFIGl2boD3lzySYuF6fXpaifKAwTEYoJ-PqPc84FMgCu53g-7v_0kqMctnzyIchSmeJjMxH8sKnl7YqghA2mCqBCWcXQ767IdIjt2jA2RLHK4hwGqG0z1SPvGpT3nTc0quJnAVuMRQ15xWbZZiG1zCelgqqSgWAyAdW4K38nUCa6lvDcaL8kKNADuMIQUK_lwFYPJ6sx1FholHL8hBueEiE2EYZVDsUwoqAcP--eUfMPgdDd28Ly400hPKgoXGxQ1Kh1TEep35YuJU0Eu6C2z3UbJyWEjsc_6Oce_5-MWweZLquaFfcw0y8scpibE6URUKiIwL_I2zunXw_37bSXVvBA7am8uORW8e95f_7xGjlUk5edodbzu7HUKf2ygknHtCTOzKEa34F22M7jg9YTVfyDS7gAP4bhyED-jwiDiY9Gf0p8TVvhSZCwqN41ofTgD-46GJ6Cakf9MEkT1wQyigW224IaA0hvvZ1cEbYCa7n3F4qiDfh_0a210d27_N530qNnx70KyhL6jPg4wymmd19klbosuEiyElmojc8d03dqMrOAfGgZs98xBxETpUJf3SvvD6LH-V01HR1DQxV6XrcewAVLFuXYB0cMC6JolhRkexS4I8S3YI8xzkkc4ZABaFGduUdY_sNhmQnM0T4XZ9E9iUdn42Q-ahnP30bzsMWGy_HNZmkeWkb-oiFd289QMCfiIEyf0xa1lTbQVqrPBxzwxGgycyoozMn2gzdDnQsdoNJ9AI7C5jRdVZdKNLjZx7JGGxi6D0T7MrK_FvIF6g9k4Vv8D9BS2odb_GsmIEq6SiJxbn4r0pu-GHGwJCtYgM6ULKeIcFYpdhRlol8kg1YENivTitBcZA2-4Avw-Cynl0iEh7w5L3wfgOltEFqO6NahMro8n6GOUG-kKexLDM9hFk1ffHjCgCF99XZ_tA8VsoITZ3XVROUABj8a2GlU6VjAFIRoT7ZVT9q5m1jOshZhUaRd_HXMZQ598d2reINHakBfCtfbZ3h88bmgt3H4N06GtgMXy4snvvBmufrwRi-EPYMT_4eynE58Z-W98P0K-sTC8f0dwjl4EvgMsCqI_Imsec5kPkJh5INLnzsROg9wjHBLb2Ytha8CCcmk3HBmhWcq4sTpJphd-5Aq3CAE-BUEuMUUtE2kE15l__mQmA9Nn3c0AMwT7xrfMF8-atI57I_uUxzM35hxfw3jI7axrFdawM_fjGN69jLIcIReyo6orRHkHrEWSmY7SoEKI4PGEAXQnq51gevpwxxGCbZRBiSqXkjwUVHnvUWmV3B2HlYLbo1r4vvpT9P1DikYkVUKPbj_P5G00E_Z-bcLmwV8WJ_hyP9T4vllf15TVyoeVSUg9Byr-3FV0AtdjUYXFoSApuZsa56sfqKRut83efO4E1Tt5b0_459QJkMDF5yd8yMmU_WH40GTihYhv_6t-9pLoXsBT7UMEF2utfAtWYKnOPzoc44S2KwY32qrlmzKscPUuztRlkL3TGjg853zaNNxvCJUpbmVfmkDUOwdHA7ji4XQrMB1ijNM0gkfFFJREGfzRNf35kyyCht-FKhEXM_URhwcXK9TtfB_K2BuADgyo1FPPOy_cEK14dCroom5eTeD96PO1FNshG1sEh57Gz07MShQKG93_qoHie4j-Q3sikpb6T7BLcXCyjhkC_O8WvrjIYl66LmoBfCeTXXV35xFMqFWpmD2NHQt5jj7amjv-fMStyp5O7lEpXgsJ8Zfs8XMIcQixlobeCBM8tqc-YRsUvWk9TixuUjiF3rBfk28xtmnKCuobI3YNWktbTypqcxHOndnzVC_ZsTY1bliGb5XGeLIk6hAwlX0yzjd7dst3hUGOQb3wX66-vuinLkib9mwmeu40At20BOUdQ_vw8qlxiC9oZ4vS4AHEk=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ",
+                  "format": "openai-responses-v1",
+                  "id": "rs_048581393516d612016ac3ef6d746087d186fb9dd58e3c84ef",
+                  "index": 0
+                }
+              ]
+            },
+            {
+              "role": "tool",
+              "content": "{\"sessions\":[{\"session_id\":\"14\"},{\"session_id\":\"20\"}]}",
+              "tool_call_id": "call_puKc6OT09S4zqe6MV0XMe0Hj"
+            },
+            {
+              "role": "assistant",
+              "content": "started"
+            },
+            {
+              "role": "user",
+              "content": "Message from session 20:\ntwo"
+            },
+            {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_BSrvfmV0NMAKhXXmJLCAANJ0",
+                  "type": "function",
+                  "function": {
+                    "name": "hold",
+                    "arguments": "{}"
+                  }
+                }
+              ],
+              "reasoning_details": [
+                {
+                  "type": "reasoning.summary",
+                  "summary": "**Executing response protocol**\n\nI need to follow the instructions I’ve been given: when a report comes in, I should call the hold tool once and then reply with the word \"both.\" In this case, I've got a report saying \"Message from session 20: two,\" which means one of the child sessions reported \"two.\" So, I'll use the functions.hold to proceed and then just say \"both.\" Let’s get on with it!",
+                  "format": "openai-responses-v1",
+                  "index": 0
+                },
+                {
+                  "type": "reasoning.encrypted",
+                  "data": "gAAAAABqw-90l9Zsl68437Mig-AL6wlrIgkS1EgAm-DVT7oRlo5Ci3g32l5YJK-2JwYbZZXDpRsRUB31Nw936bNOuyADNp1blbTiq9vraCB2knp4AwFHCe2C2aTV0wmr444TkV6DLH0RjsjCJBYEe2y4uWErBdBfgeEsxzGFReeP4_mBJcy_qeZhABgHc-KQr-UKZE-AhlmxNsImKf1ISPR-J0k6vAYLHEJWs1vTe-hzhCPXc7L7FyQH7EWhQpN2gpdJ2KPqoAeoUxZlrwd5Xl02VEzkYaOGJhMtIe3JTcGCMpSq6mk8PbVMSFhwYFUZLLud4ogCPoUOY4_lzxuKwHwJmTSmW_K6CeD3YKSbjuyejOePCm2JyxeTd7oNFGZZdHuz9PEtJREDQiyrt3e_xB8p6jl8PlGRFnfAhJ_Z3ArahjL2nSqySTG8WTc49tVYH_F7rduYMd1HtfwO_LHW7KCQ3eJrpYPobXmZYQoLbLUUf3wRhk0jlb93WELBM1iq_y5upRdEmHkdtNICbSVCqwvaPeXusVOP-gqz63_l-EFYlU9dUUN2NAbRe1ZhRXxyaMVIeKCpg8a67eTCVhsYvquxf7RUUpgSjxVa6W3e1VNQXR9E5azlzZYDKvGXdUU2lLtpgG2yBc8iO264FKJ8wLX9K0h5ou9hIkgsJlM_UYIVIlQKhbz0Dh2rDGEbQi72pXQz3W-EuwG8HtcCrgfig4pW_DOMzxb4axoIqcczoASLahJbYx86SPl4dCCPgBBMD3LaWunyvrtENUzm2-W2DmEDumel4qpQkHJJnPEE_vEuclxVPo5zfdt6osrB6lbxqQ_gsd88lKPUlHVz81hQXybrB-R9CoQ1w4HvEsyIa64gI1uJVkAy56ucuOaegsDRdacMBYfon-prnaYszdDgYCOKF6QX_mXo2JFRLXoHCsGA3t3s0sR8qLaY5XFp20YGWF3E5QNB4RNlw-i4C1Gd2I9QgRVXV6uojOSKe8lSc-5hT028zjjD-H_1Jeengk46E6JIjN_-krMB0iDCVQyNwM0a3OEGb6TkC7aaUdxij5P9EUb0dKmf1p2LyXQQ3UoLUtVfBg5yo9Y9V6XzgqkvZxlf1exgU6rXSzqAHEjxpabM3prUBupjoIdy5HO9BhSMD5EhgCUC4fW6kGdqqixtTNVQtgWIOZDaW47Ft5JfeZ_gqpd_gsBuLPFtqz5wm4Lv5I_f-9OBMyQcx3SGq8oseD3XmfrBliT4ITeKuPx5MUifIFGXO3ZZ8aNxA9E3RR9wKMRF68B0FSyszBWhvB0plc7LAF3QaXVwg_KnCHqyrFr9bo5ztyLHER66DdXf4-nhOvfQOMpwyHHzaWRvgP3DTYXVQwf50ZFsnmDRn1I6Xd1jz91U07oInlgP8Hp14AT7j5v0W326feKSbmQ6TdB6KRPL4fMaQ1b9ttqflh7jmatzCDuCacRSp_RfBSCj29QkOpfx8Zdv7DdTdFACeWPrViqLFQ5SeuPSr6IRXFx2UTUhhsrup9i88ULkCE1rwJHMJvK7ZWZaqh5mFOmqCtZTjOPgh866SkvX0AgoLuXpCgKjH_gfya6PJJleg2f1HQohNcvILc2S6eOz8NXa6nMEE-OSbb7VSBDNloGwyI_VQ-1-rD7iXdZiTsdXnLLDivMfG3Lp9GCQFo_P9DNshvdgwVGQqqalEfpPRrwusHEMp4rgqSydna7GRvfCIYqfKY5j9EMPmmEUpXig4xDdKDJvDxiINQJYoTK5wJXRGyqTiH6-Lezc8jYfLHcP1x093gR6itLK_zDTqe-a09_jOCnrrwcGnsgzYgMejw==.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ",
+                  "format": "openai-responses-v1",
+                  "id": "rs_048581393516d612016ac3ef72df6c87d181fd503a0a82c056",
+                  "index": 1
+                }
+              ]
+            },
+            {
+              "role": "tool",
+              "content": "held",
+              "tool_call_id": "call_BSrvfmV0NMAKhXXmJLCAANJ0"
+            },
+            {
+              "role": "user",
+              "content": "Message from session 14:\none"
+            },
+            {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_f9BNBsWDr7vI1Mr0ONUITSZZ",
+                  "type": "function",
+                  "function": {
+                    "name": "hold",
+                    "arguments": "{}"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "tool",
+              "content": "held",
+              "tool_call_id": "call_f9BNBsWDr7vI1Mr0ONUITSZZ"
+            }
+          ],
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          },
+          "store": false,
+          "max_completion_tokens": 128000,
+          "tools": [
+            {
+              "type": "function",
+              "function": {
+                "name": "session_create",
+                "description": "Starts child sessions, each with a prompt, a model category and optionally a tooling level no higher than yours. Returns once every child has started or failed: entry N of sessions answers item N, with its session_id or an error. Each child's finished turn reaches you as a message.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "sessions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "prompt": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "description": "a category of the routing table"
+                          },
+                          "tooling": {
+                            "type": "string",
+                            "enum": ["none", "builtin", "full"]
+                          }
+                        },
+                        "required": ["prompt", "model"]
+                      }
+                    }
+                  },
+                  "required": ["sessions"]
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "session_message",
+                "description": "Sends messages to the run's sessions: delivered during the target's turn, or as the input of its next one.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "messages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["session_id", "text"]
+                      }
+                    }
+                  },
+                  "required": ["messages"]
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "session_list",
+                "description": "Lists the run's sessions, or the children of one.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "parent_session_id": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "session_read",
+                "description": "Reads sessions: parent, prompt, model, status (running; idle; or error, with its error, after which a message cannot reach it: create a new session) and last result. A stopped session shows idle.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "session_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": ["session_ids"]
+                },
+                "strict": false
+              }
+            },
+            {
+              "type": "function",
+              "function": {
+                "name": "hold",
+                "description": "Waits for the next report, then returns.",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "strict": false
+              }
+            }
+          ],
+          "reasoning": {
+            "effort": "low"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/event-stream; charset=utf-8"
+        },
+        "body": ": OPENROUTER PROCESSING\n\n: OPENROUTER PROCESSING\n\n: OPENROUTER PROCESSING\n\n: OPENROUTER PROCESSING\n\n: OPENROUTER PROCESSING\n\n: OPENROUTER PROCESSING\n\ndata: {\"id\":\"gen-1791225718-kVESfw1LUns988Z7HcKb\",\"object\":\"chat.completion.chunk\",\"created\":1791225718,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null,\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw-95PNkdwwAjaMYRQ8g6i56w3BJ7xR7YNgh7NZ5D-Id23I2xdR7_05celg_RN94C1LrjGwtq9UKCH8WAXckyts2NzHEhdrmiCpmOSoHCK0lSCU7fC4KlcyFSJ9uIc78zRglan6W_3ZxocGEAmrQRk1K5Dwd5sUjjlNzJEVBLQFEJ68URdKD-4aAXXdKArrT5drPPaCu9m8Q_em55BQ1yXrJHUeBsuIB__E-u2EH9IoiHn3mG34VibGVAs1cKB-ovBjxGGI2D0cu5logw6MP0_VhfDMEjFP2lrYqTEOvUb5uEx2gXyJ74ab6Bv2VYpewyu3CjF6keGs1B0ua7Dh7YhEEU_XeRWbqDwNC4304FiWOpck86oqe8XRWCEZmMcVSjAaghyRw0n0Yha_pSsmwcD8ngWoLfQghbcnPfIpDY56IMK76gOjeZn9vd27bEjqBHnZ6T2A6u27RQPsjUlFNEbj96xiVKTJ4u0sEeamlcNeKCmbNigrQgGlRu_tkU9uBbL9E2CyBPxK90BnkUQihWBY_x1E-2gogWbqf_OqxWeVyYIkQz0xHUrBiKhiSslwBqqqC4wzDChoqztwPNI4GRBuuKELIWdlL0y_eo1AtsdyNn4m5EQ2XR8aJIPtY2-bS5Pn_1IebjYt_COH8fmep8IsOhqZAEFxF5keuYhW8V_GciOnzwx-q1zSvoISZTghDM8D7-fSYVOtSGfQ2p_nwqG3o8VCMmQ_29ZRO3tm9zdHBocWOCOip-rOhvnQ3ELRkoCbB_dAlkDB8VXGQ9MYvI4TdcftmA9YEbNxvOiCN8tCe8DrlCcbUUH86rw5_8K-CqMZjy4FXVv9syA6aBddR34pbZJglRxIpWvDGl9o6XNAOZboMGKuoSOWxkwKceVHRZl7jglw2fj3dpVgTxCg3885n6NweiEWJQkpTIikTKYVxtsw1HdyYldI9o_oFbd1SvWTJ_WgYZ6YjroCSW9Pcqb_pvIs4q49bYIru8o-LTWi1fKvsdI7ZKG_Dn12iXDU7183WQ_RJEIz1v_cUBn_QICt1lxfrc3_bg67Z_FGPYXhD31iY_qMK_eEfWRo36tvow5dRZjGzwNbWe8Mk6Uoz6kcF0HPAOHBjem3MrXoe8Oa8v4nXtiz654XCM5nXWKwVtm6o75HyYP9D0qXdkC72vrIeBOGK0jOcxnDlv3uPHLhWDQxzQ4U1PrlC-8grwKcaqwAaD8q9CEePnCPr0wf1VpRjLK1mDJ--SkrnYVHSWCFOmTl_5wEshT8cPhPHVfQ9u3DNbpl5ZbDAdLnfA-YobtpPDsHXfmvbtzOVJvcQ3GPaIGpknHkA6aMI5RUABDGK2WvLeXZsyr7VAFqMzMdEihLSnLmwtAp_cCcgvHQfaTOmPRTht28bbz36jRB-Er1xT8HdHMWqJk-APM_S_RgikVZAidm9NZfSO2RIcqYCyT41x_phax3fJQeE8cwwLpWiAJ-tja29JE2o7Ysimii_VvaoEn4e6Oxn3JO303D2txhxvO8xo9LJ97ahABrgJabX4CDHXM1sbaospOKo2Ces7wjGBR1ozlFmRZSPSDmleEOCCBYynrjsvS2WAq1FU8oMqmbyAkG3cAQo1GtuFHMsCG0hhYCIHDx-JXBF2cPqvGGqFUQe6Bag0vyrFMrqPu9IdRuGaedoV4Eo9NeNhFN6EX_PJevmtWFosW1nVFSGEv6EZ_NIgf1PrTwux1dWBvXPE8D9Wsz28c_cZcudCqTa55HfTcbu2PX-PZEdUglrxvubukK6ro4CzZaFwteVnL9S_ieTsBCmACuSh4IMyWQUaWitA1RSGdZrc11eCjobueveIdLbLcPKtNl0SOxK4CRuekOik7YfuE8QomhpCLieSYztE84Qt7s4NDroWZeKDXhI1Xu76-djyBustyA_xX2VHSOGI6bCMpM0sfEVwzohx4PAAx0wWxoL5ozW9RBQayQbNrR9l3nBUjO1b0yYAmWntaQHxGzOG-AE4shssCWZJQMMNmrls10R3d6UD_ITNhYPg9RigKWyY9E8bAdG26ctcdiaM0p25ccFe7J404TZYi922ANAuLgTdWgeKE-HAASXAH-TbdYIN5xSme2lbBGU62-9ROlPEqKPBXOO_0wcAuaf22Lo71XoO4okvWR7x1OZwcy0=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_048581393516d612016ac3ef771f5487d1bcdc95933b9a0598\",\"index\":0}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225718-kVESfw1LUns988Z7HcKb\",\"object\":\"chat.completion.chunk\",\"created\":1791225718,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"both\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791225718-kVESfw1LUns988Z7HcKb\",\"object\":\"chat.completion.chunk\",\"created\":1791225718,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\",\"reasoning\":null},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}]}\n\ndata: {\"id\":\"gen-1791225718-kVESfw1LUns988Z7HcKb\",\"object\":\"chat.completion.chunk\",\"created\":1791225718,\"model\":\"openai/gpt-5-nano\",\"provider\":\"OpenAI\",\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\"}],\"usage\":{\"prompt_tokens\":513,\"completion_tokens\":144,\"total_tokens\":657,\"cost\":0.00008325,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0}}}\n\ndata: [DONE]\n\n"
+      }
+    }
+  ]
+}

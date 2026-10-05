@@ -139,6 +139,45 @@ describe('the Pi replay server', () => {
     await expect(rest).rejects.toMatchObject({ name: 'AbortError' });
   });
 
+  it('a response that ended after a later request was sent keeps its end until that request arrives', async () => {
+    const END = 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
+    const first: PiFrame = {
+      request: request('a'),
+      response: { status: 200, body: `data: one\n\n${END}`, after: 2 },
+    };
+    const server = serve([first, answered('two', 'b')]);
+    const response = await post(server, 'a');
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let seen = '';
+    let ended = false;
+    const reading = (async () => {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        seen += decoder.decode(value, { stream: true });
+      }
+      ended = true;
+    })();
+    // The recorded bytes before the finish are played at once; the finish waits.
+    while (seen === '') await new Promise((resolve) => setImmediate(resolve));
+    for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+    expect(seen).toBe('data: one\n\n');
+    expect(ended).toBe(false);
+    expect(await (await post(server, 'b')).text()).toBe('data: two\n\n');
+    await reading;
+    expect(seen).toBe(`data: one\n\n${END}`);
+  });
+
+  it('a recording played in part never waits for a request it does not hold', async () => {
+    const only: PiFrame = {
+      request: request('a'),
+      response: { status: 200, body: 'data: {"finish_reason":"stop"}\n\n', after: 5 },
+    };
+    const server = serve([only]);
+    expect(await (await post(server, 'a')).text()).toBe('data: {"finish_reason":"stop"}\n\n');
+  });
+
   it('names a conversation by its first user message', () => {
     expect(conversationOf(body('a', [{ role: 'user', content: 'later' }]))).toBe(
       conversationOf(body('a')),

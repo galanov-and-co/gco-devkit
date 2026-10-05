@@ -10,6 +10,7 @@ import type { HarnessContext } from '../../src/contracts.js';
 import { createPiHarness } from '../../src/harnesses/pi/adapter.js';
 import { piServer, type PiFrame, type PiReplay } from '../contract/replay/pi-server.js';
 import {
+  answering,
   hanging,
   openPi,
   reading,
@@ -176,6 +177,101 @@ describe('continue on Pi (W9, D4)', () => {
       ['placed B', 'placed B'],
     ]);
     expect(Object.keys(ids)).toHaveLength(2);
+  });
+});
+
+/** A model the catalog lacks: registered with a 128,000-token window, which places the staging below. */
+const UNLISTED = 'mock/unlisted-model';
+/** About 90,000 estimated tokens: inside the background band of that window (78,848 to 111,616), above the 20,000 kept. */
+const LONG = 'word '.repeat(72_000);
+
+interface Compactions {
+  readonly fetch: typeof fetch;
+  /** The summarization requests received; each is held until its signal aborts. */
+  count: number;
+  /** Resolves at the first one. */
+  readonly first: Promise<void>;
+}
+
+/** `inner`, with every summarization request counted and held: a compaction in flight. */
+function compactionsOver(inner: typeof fetch): Compactions {
+  let seen: () => void = () => undefined;
+  const state: Compactions = {
+    count: 0,
+    first: new Promise<void>((resolve) => (seen = resolve)),
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      const users = usersOf(await request.clone().json());
+      if (users[0]?.includes('<conversation>') !== true) return inner(input, init);
+      state.count += 1;
+      seen();
+      return new Promise<Response>((_resolve, reject) => {
+        const { signal } = request;
+        if (signal.aborted) reject(signal.reason as Error);
+        signal.addEventListener('abort', () => reject(signal.reason as Error));
+      });
+    },
+  };
+  return state;
+}
+
+/**
+ * A run storage copied while a threshold compaction ran in the background (a background task, not a blocking one):
+ * a second turn whose input puts the transcript in the background band, its request and the compaction's in flight.
+ */
+async function crashedCompacting(): Promise<HarnessContext> {
+  const logDir = tempDir();
+  const server = serve([answering('first', 'one'), hanging('first')]);
+  const compactions = compactionsOver(server.fetch);
+  const harness = createPiHarness({ open: openPi, fetch: compactions.fetch })({
+    runId: 'r1',
+    logDir,
+  });
+  const read = reading(harness.start(specOf({ model: UNLISTED }), 'first'));
+  await read.next('turnEnd');
+  read.session.turn(LONG);
+  await compactions.first;
+  await received(server, 2);
+  const copy = tempDir();
+  cpSync(logDir, copy, { recursive: true });
+  read.session.kill();
+  await read.ended;
+  await read.session.close();
+  await harness.end?.();
+  expect(compactions.count).toBe(1);
+  return { runId: 'r1', logDir: copy };
+}
+
+describe('a kill during a background compaction (D4)', () => {
+  it('a continued run sends no second compaction request: every abort() passed background: true', async () => {
+    const context = await crashedCompacting();
+    const server = serve([refusing('another')]);
+    const compactions = compactionsOver(server.fetch);
+    const wrapped = wrappedPi(compactions.fetch);
+    const harness = createPiHarness(wrapped.deps)(context);
+    const another = reading(harness.start(specOf({ model: UNLISTED }), 'another'));
+    await finish(another);
+    await harness.end?.();
+    expect(wrapped.aborts.length).toBeGreaterThanOrEqual(1);
+    expect(
+      wrapped.aborts.every((options) => (options as { background?: boolean }).background),
+    ).toBe(true);
+    expect(compactions.count).toBe(0);
+    expect(sent(server)).toEqual([['another', 'another']]);
+  });
+
+  it('control: with background stripped from every abort(), the compaction’s request is sent again', async () => {
+    const context = await crashedCompacting();
+    const server = serve([refusing('another')]);
+    const compactions = compactionsOver(server.fetch);
+    const wrapped = wrappedPi(compactions.fetch);
+    wrapped.stripBackground = true;
+    const harness = createPiHarness(wrapped.deps)(context);
+    const another = reading(harness.start(specOf({ model: UNLISTED }), 'another'));
+    await compactions.first;
+    await finish(another);
+    await harness.end?.();
+    expect(compactions.count).toBe(1);
   });
 });
 

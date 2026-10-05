@@ -72,6 +72,8 @@ export interface FakePi {
   readonly conversations: Map<number, FakeConversation>;
   /** The conversation ids `inspect()` names: the stored ones holding a task or a submission. */
   inspected: number[];
+  /** The id the next `submit()` returns; each one after it is one more. */
+  nextSubmission: number;
   /** Set to hold or fail the next `createConversation()`. */
   createGate: Gate | undefined;
   /** How many `Harness` objects are open now, and how many were ever opened and closed. */
@@ -144,6 +146,12 @@ export function fakePi(): FakePi {
     calls,
     conversations,
     inspected: [],
+    get nextSubmission() {
+      return nextSubmission;
+    },
+    set nextSubmission(id: number) {
+      nextSubmission = id;
+    },
     createGate: undefined,
     open: counts,
     conversation,
