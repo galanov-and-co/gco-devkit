@@ -69,6 +69,19 @@ describe('gco-i18n translate', () => {
     expect(out[1]).toContain("\nos: 5 written, 2 look-alike letters written as the language's own, verdict native\n");
   });
 
+  it('--retry-disputed translates the disputed keys again; a run without it calls nothing', async () => {
+    const root = synced();
+    const first = deps({ review: (item) => (item.key === 'home.greeting' ? disputing(item) : { key: item.key, result: 'pass' }) });
+    await translateCommand([...FLAGS, '--only', 'fr', '--root', root], first.injected);
+    const routine = deps();
+    expect(await translateCommand([...FLAGS, '--only', 'fr', '--root', root], routine.injected)).toBe(0);
+    expect(routine.client.requests).toEqual([]);
+    const asked = deps();
+    expect(await translateCommand([...FLAGS, '--only', 'fr', '--retry-disputed', '--root', root], asked.injected)).toBe(0);
+    expect(asked.client.requests.map((r) => `${r.kind} ${r.items.map((i) => i.key).join()}`)).toEqual(['translate home.greeting', 'review home.greeting']);
+    expect(asked.out[1]).toContain('\nfr: 1 written, verdict native\n');
+  });
+
   it('refuses a row the routing table does not have', async () => {
     const { injected, err } = deps();
     expect(await translateCommand([...FLAGS, '--category', 'nope', '--root', synced()], injected)).toBe(2);

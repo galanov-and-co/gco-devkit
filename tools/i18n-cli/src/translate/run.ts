@@ -33,7 +33,7 @@ import type { Cell, Item, ModelClient, Reply, Request, ReviewItem, Verdict } fro
 import { correctiveNote, labelled, mislabelled, passages } from './lid/index.js';
 import type { LanguageId } from './lid/index.js';
 import { languagePlan, plan } from './plan.js';
-import type { LanguagePlan, Mode, Unit } from './plan.js';
+import type { LanguagePlan, Mode, PlanOptions, Unit } from './plan.js';
 import { languageRecord, lower, overThreshold, recordedVerdict } from './qualify.js';
 import type { Judged } from './qualify.js';
 import { parseReview, parseTranslate, reviewPrompt } from './review.js';
@@ -54,6 +54,8 @@ export interface RunOptions {
   /** The go-ahead's caps; absent, no ledger is kept (tests). */
   readonly spend?: Spend;
   readonly only?: readonly string[];
+  /** Translate the disputed keys of the languages the run covers again (plan.ts); absent, a run leaves them. */
+  readonly retryDisputed?: boolean;
   /** Output tokens per call (decisions.md PD-17). */
   readonly budget?: number;
   /** The language identifier for Tiers 2–3; a run that would label a language refuses without one. */
@@ -443,15 +445,21 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
   }
 }
 
+/** The plan options a run's options name. */
+export const planOptions = (options: Pick<RunOptions, 'only' | 'retryDisputed'>): PlanOptions => ({
+  ...(options.only === undefined ? {} : { only: options.only }),
+  ...(options.retryDisputed === true ? { retryDisputed: true } : {}),
+});
+
 /**
  * The languages a run on `root` would label (Tiers 2–3 with model work to do), so the CLI starts GlotLID only when
  * one needs it and refuses first when the model is missing. Empty when the preflight refuses: `translate` reports it.
  */
-export function labelledNeeds(root: string, only?: readonly string[]): string[] {
+export function labelledNeeds(root: string, options: PlanOptions = {}): string[] {
   const product = readProduct(root);
   const { ready } = preflight(product, 'translate');
   if (ready === undefined) return [];
-  return plan(product, ready, only === undefined ? {} : { only })
+  return plan(product, ready, options)
     .filter((p) => p.mode === 'model' && p.needed.length > 0 && labelled(p.tag))
     .map((p) => p.tag);
 }
@@ -498,7 +506,7 @@ async function translateAlone(root: string, options: RunOptions): Promise<RunRes
     folded: new Map(),
   };
   const languages: Record<string, LanguageResult> = {};
-  const plans = plan(product, ready, options.only === undefined ? {} : { only: options.only });
+  const plans = plan(product, ready, planOptions(options));
   const unlabelled = options.lid === undefined ? plans.filter((p) => p.mode === 'model' && p.needed.length > 0 && labelled(p.tag)) : [];
   if (unlabelled.length > 0) {
     const refused = unlabelled.map((p) => ({

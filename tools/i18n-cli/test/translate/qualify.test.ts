@@ -86,7 +86,7 @@ describe('qualification in a run: the lockfile record, the result and check shar
     const result = await translate(root, { client: fakeClient({ keep: KEEP, review: disputing(() => true) }), cells: CELLS, only: ['fr'] });
     const over = '5 failing keys: 5 of 5 keys disputed on high-intelligence (codex gpt-5.6-sol)';
     expect(result.languages['fr']?.over).toBe(over);
-    expect(lines(runCheck(root))).toContain(`i18n/fr.json: over the qualification threshold: ${over}. | retranslate on max-intelligence, or omit fr in .gco.spec.json.`);
+    expect(lines(runCheck(root))).toContain(`i18n/fr.json: over the qualification threshold: ${over}. | translate its disputed keys again (gco-i18n translate --only fr --retry-disputed), or omit fr in .gco.spec.json.`);
   });
 
   it('4 disputed keys are under it: at least 5 failing keys are needed', async () => {

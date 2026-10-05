@@ -176,7 +176,7 @@ describe('check', () => {
       },
     });
     expect(lines(runCheck(root))).toEqual([
-      'i18n/ru.json: over the qualification threshold: 6 failing keys: 6 of 100 keys fail language-ID on balanced (fake fake-1). | retranslate on max-intelligence, or omit ru in .gco.spec.json.',
+      'i18n/ru.json: over the qualification threshold: 6 failing keys: 6 of 100 keys fail language-ID on balanced (fake fake-1). | omit ru in .gco.spec.json.',
     ]);
   });
 
@@ -185,8 +185,15 @@ describe('check', () => {
       languages: { fr: { keys: 6, failing: 0, verdict: { ...cell, row: 'max-intelligence', value: 'cannot', reason: 'no data' } } },
     });
     expect(lines(runCheck(root))).toEqual([
-      'i18n/fr.json: over the qualification threshold: a "cannot" verdict from max-intelligence (fake fake-1): no data. | retranslate on max-intelligence, or omit fr in .gco.spec.json.',
+      'i18n/fr.json: over the qualification threshold: a "cannot" verdict from max-intelligence (fake fake-1): no data. | omit fr in .gco.spec.json.',
     ]);
+  });
+
+  it('ends the reading with one full stop when the verdict\'s own reason already ends a sentence', () => {
+    const root = translatedFixture('web-only', {
+      languages: { fr: { keys: 6, failing: 0, verdict: { ...cell, row: 'max-intelligence', value: 'cannot', reason: 'No data. ' } } },
+    });
+    expect(lines(runCheck(root))).toEqual(['i18n/fr.json: over the qualification threshold: a "cannot" verdict from max-intelligence (fake fake-1): No data. | omit fr in .gco.spec.json.']);
   });
 
   it('invalid: identical to the English is refused on a model value, allowed on a "manual" one', () => {

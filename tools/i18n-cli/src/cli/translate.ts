@@ -1,6 +1,6 @@
 /**
- * gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--category <row>]
- *   [--providers <claude,codex>]
+ * gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--retry-disputed]
+ *   [--category <row>] [--providers <claude,codex>]
  *   [--issues-dry-run] [--root <dir>] (in full: `TRANSLATE_USAGE`)
  *
  * The local runner (design §4.4): the model client on `@galanov-and-co/llm`, routed by the D14 ruling (route.ts:
@@ -9,6 +9,8 @@
  * leaves over the qualification threshold (issue.ts; `--issues-dry-run` prints the request instead of sending it).
  * `--providers` limits the run to the providers named, as if only they were logged in (PD-129); with one, each row
  * is reviewed on that provider's cell of the partner row (route.ts), so it is a usage error on a row with none.
+ * `--retry-disputed` plans the disputed keys of the languages the run covers as new work (plan.ts); without it no run
+ * spends on a key already reviewed.
  *
  * Exit 0 when every language is written and qualifies, 1 when the run stopped at a cap, refused, failed a key or left
  * a language over the threshold, 2 on a usage error.
@@ -28,11 +30,11 @@ import type { GitHub } from '../translate/issue.js';
 import type { LanguageId } from '../translate/lid/index.js';
 import { DEFAULT_ROW, partnerRow, RETRY_ROW, route } from '../translate/route.js';
 import type { Cells, Partner, RowCell } from '../translate/route.js';
-import { labelledNeeds, translate } from '../translate/run.js';
+import { labelledNeeds, planOptions, translate } from '../translate/run.js';
 import type { LanguageResult, RunResult } from '../translate/run.js';
 
 export const TRANSLATE_USAGE =
-  'usage: gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--category <row>] [--providers <claude,codex>] [--issues-dry-run]' +
+  'usage: gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--retry-disputed] [--category <row>] [--providers <claude,codex>] [--issues-dry-run]' +
   ' [--root <dir>]\n';
 
 /** What the command reaches outside the product: injected, so tests make no model call and send no request. */
@@ -54,6 +56,7 @@ interface Parsed {
   readonly maxCalls: number;
   readonly maxOutputTokens: number;
   readonly only?: string[];
+  readonly retryDisputed: boolean;
   readonly category?: string;
   readonly providers?: Provider[];
   readonly dryRun: boolean;
@@ -71,6 +74,7 @@ function parse(argv: readonly string[]): Parsed | undefined {
       'max-calls': { type: 'string' },
       'max-output-tokens': { type: 'string' },
       only: { type: 'string' },
+      'retry-disputed': { type: 'boolean', default: false },
       category: { type: 'string' },
       providers: { type: 'string' },
       'issues-dry-run': { type: 'boolean', default: false },
@@ -90,6 +94,7 @@ function parse(argv: readonly string[]): Parsed | undefined {
     ...(values.only === undefined ? {} : { only: values.only.split(',').filter((t) => t !== '') }),
     ...(values.category === undefined ? {} : { category: values.category }),
     ...(providers === undefined ? {} : { providers: providers as Provider[] }),
+    retryDisputed: values['retry-disputed'],
     dryRun: values['issues-dry-run'],
   };
 }
@@ -183,7 +188,8 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
     return 1;
   }
   const retry = parsed.category === undefined ? route(RETRY_ROW, await deps.models(RETRY_ROW), loggedIn, await partner(RETRY_ROW)) : undefined;
-  const needs = labelledNeeds(parsed.root, parsed.only);
+  const planned = planOptions(parsed);
+  const needs = labelledNeeds(parsed.root, planned);
   const lid = needs.length === 0 ? undefined : await deps.lid(needs);
   if (Array.isArray(lid)) {
     deps.err(formatReport(lid, 'nothing was changed'));
@@ -197,7 +203,7 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
       cells,
       ...(retry === undefined ? {} : { retry }),
       spend: { goAhead: parsed.goAhead, maxCalls: parsed.maxCalls, maxOutputTokens: parsed.maxOutputTokens },
-      ...(parsed.only === undefined ? {} : { only: parsed.only }),
+      ...planned,
       ...(lid === undefined ? {} : { lid }),
     });
   } finally {

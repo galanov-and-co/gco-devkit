@@ -19,7 +19,7 @@ import { generate } from '../sync/index.js';
 import { isPseudo } from '../sync/output.js';
 import { SPEC_FILE } from '../product.js';
 import { repositoryBudget } from './budget.js';
-import { overThreshold } from './qualify.js';
+import { closed, overThreshold, remedy } from './qualify.js';
 import { scopeShrink } from './scope.js';
 import { codePoints, hasLetters, scriptProblem, textOf } from './validate.js';
 
@@ -137,12 +137,12 @@ function catalogProblems(product: Product, ready: Ready): Classed[] {
     if (tag !== 'en' && typeof catalog === 'object') found.push(...languageProblems(tag, catalog, ready, keep));
     const record = ready.lock.languages[tag];
     const over = record === undefined ? undefined : overThreshold(record);
-    if (over !== undefined) {
+    if (record !== undefined && over !== undefined) {
       found.push({
         file: `i18n/${tag}.json`,
         language: tag,
-        problem: `over the qualification threshold: ${over}.`,
-        fix: `retranslate on max-intelligence, or omit ${tag} in .gco.spec.json.`,
+        problem: `over the qualification threshold: ${closed(over)}`,
+        fix: remedy(tag, record),
         class: 'qualification',
       });
     }

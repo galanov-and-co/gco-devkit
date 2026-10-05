@@ -12,7 +12,7 @@ gco-i18n check [--json] [--base <ref> [--message-file <f>]] [--class <name>]
                                  every check class (scope shrink only with --base), or one;
                                  never calls a model
 gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>
-                   [--only <tag,…>] [--category <row>] [--issues-dry-run]
+                   [--only <tag,…>] [--retry-disputed] [--category <row>] [--issues-dry-run]
                                  fill every catalog with model translations, reviewed
 gco-i18n preflight [--json]      the shared preflight alone (gco-doctor runs it)
 gco-i18n lock import --from <lock> [--into <lock>]
@@ -267,6 +267,7 @@ It writes every value `check` would report `missing`, `stale` or `unreviewed`. I
 | `--go-ahead <id>` | the owner's go-ahead for this spend: letters, digits, `.`, `_`, `-` |
 | `--max-calls <n>`, `--max-output-tokens <n>` | the go-ahead's caps, counted over every run under that id |
 | `--only <tag,…>` | only these languages |
+| `--retry-disputed` | translate again the keys whose review ended `disputed`, in the languages the run covers; without it a run never spends on them |
 | `--category <row>` | every call on this `@galanov-and-co/llm` row, with no retry |
 | `--issues-dry-run` | print the exclusion issue request instead of sending it |
 | `--root <dir>` | the product root (default: the current directory) |
@@ -372,7 +373,10 @@ After every batch the lock's `languages` record is recomputed from the language'
 failing language-ID, the keys disputed, and the latest verdict (`native`, `usable`, `cannot`; the lower of
 translator's and reviewer's). A language is over the threshold with at least 5 failing keys and either 5% failing
 language-ID or 10% disputed, or with a `cannot` verdict. `check` reads the same threshold, so it fails the product
-until the language is retranslated on `max-intelligence` or omitted.
+until the language is back under it or omitted. Disputed keys are translated again only by a run that asks:
+`gco-i18n translate --only <tag> --retry-disputed` plans them as new work, on the default row with its retry, and a
+key that then passes is disputed no more. Nothing translates a language again after a `cannot` verdict or for keys
+failing language-ID, so `check`'s fix there is to omit it.
 
 For each language a run leaves over the threshold, `translate` opens an issue in gco-devkit through `gh api` with
 your credentials, titled "`<tag>` fails language qualification", labelled `language-qualification` and

@@ -1,16 +1,21 @@
+import path from 'node:path';
+
 import { describe, expect, it } from 'vitest';
+
+import { readLock, writeLock } from '../../src/lock/format.js';
+import { LOCK_FILE } from '../../src/product.js';
 
 import { preflight } from '../../src/preflight/index.js';
 import { readProduct } from '../../src/product.js';
 import { plan } from '../../src/translate/plan.js';
-import type { LanguagePlan } from '../../src/translate/plan.js';
+import type { LanguagePlan, PlanOptions } from '../../src/translate/plan.js';
 import { copyFixture, readJson, runSync, translatedFixture, writeJson } from '../helpers.js';
 
-function planOf(root: string): LanguagePlan[] {
+function planOf(root: string, options: PlanOptions = {}): LanguagePlan[] {
   const product = readProduct(root);
   const { ready, problems } = preflight(product, 'translate');
   if (ready === undefined) throw new Error(JSON.stringify(problems));
-  return plan(product, ready);
+  return plan(product, ready, options);
 }
 
 const summary = (plans: readonly LanguagePlan[]): Record<string, unknown> =>
@@ -28,6 +33,21 @@ describe('plan', () => {
       'en-XA': { mode: 'pseudo', needed: ALL, copies: ['brand.name'], manual: [], orphans: [] },
       'ar-XB': { mode: 'pseudo', needed: ALL, copies: ['brand.name'], manual: [], orphans: [] },
     });
+  });
+
+  it('a disputed entry is planned again only when the run asks for it (--retry-disputed), in the languages it covers', () => {
+    const root = translatedFixture('web-only');
+    const file = path.join(root, LOCK_FILE);
+    const lock = readLock(file);
+    for (const tag of ['fr', 'ru']) {
+      const entry = lock.entries[tag]?.['home.greeting'] as { review: { result: string; reason?: string } };
+      entry.review = { ...entry.review, result: 'disputed', reason: 'a calque' };
+    }
+    writeLock(file, lock);
+    const needed = (options: PlanOptions) => Object.fromEntries(planOf(root, options).map((p) => [p.tag, p.needed.map((u) => u.key)]));
+    expect(needed({})).toEqual({ fr: [], ru: [], 'en-XA': [], 'ar-XB': [] });
+    expect(needed({ retryDisputed: true })).toEqual({ fr: ['home.greeting'], ru: ['home.greeting'], 'en-XA': [], 'ar-XB': [] });
+    expect(needed({ retryDisputed: true, only: ['fr'] })).toEqual({ fr: ['home.greeting'] });
   });
 
   it('a translated product needs nothing', () => {
