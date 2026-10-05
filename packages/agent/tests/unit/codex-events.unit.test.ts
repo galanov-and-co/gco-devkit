@@ -1,7 +1,7 @@
 // Codex's event translation (phase-4-codex.md step 10; D5, D12, D17, D29 S1 and S5): the acknowledgement at the
 // `thread/start` or `thread/resume` answer, none on a failure before it, a retry's `start` on a new app-server,
 // text, usage and the turn's end, and what the run's end removes.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -10,8 +10,9 @@ import type { HarnessEvent } from '../../src/contracts.js';
 import { RETRY_NOTE } from '../../src/declarations/defaults.js';
 import type { Channel } from '../../src/harnesses/channel.js';
 import { checkedRollout, createCodexHarness } from '../../src/harnesses/codex/adapter.js';
+import type { ThreadTokenUsageUpdatedNotification } from '../../src/harnesses/codex/protocol/v2/ThreadTokenUsageUpdatedNotification.js';
 import { RpcFailure } from '../../src/harnesses/codex/transport.js';
-import { flush, HANG, HAPPY, ROLLOUT, THREAD, thread, TURN } from '../fake/codex-server.js';
+import { flush, HANG, HAPPY, ROLLOUT, THREAD, thread, turn, TURN } from '../fake/codex-server.js';
 import { codexSpec, completed, onThread, startCodex } from '../fake/codex-session.js';
 
 const types = (events: HarnessEvent[]): string[] => events.map((event) => event.type);
@@ -288,6 +289,137 @@ describe('the turn’s events', () => {
     expect(error.type).toBe('error');
     expect(error).not.toHaveProperty('usage');
     expect(error).not.toHaveProperty('cost');
+  });
+
+  /** Process `n` of a Codex recording: its notifications in order, and where its `turn/start` answer fell. */
+  const recorded = (name: string, n: number) => {
+    const file = join(import.meta.dirname, '../contract/recordings/codex', `${name}.json`);
+    const { frames } = (
+      JSON.parse(readFileSync(file, 'utf8')) as {
+        frames: {
+          frames: {
+            received?: { id?: number; method?: string; params?: unknown; result?: unknown };
+          }[];
+        }[];
+      }
+    ).frames[n]!;
+    const received = frames.flatMap((frame) => (frame.received ? [frame.received] : []));
+    const answer = received.findIndex(
+      (message) => (message.result as { turn?: unknown } | undefined)?.turn !== undefined,
+    );
+    const notes = (from: number, to: number) =>
+      received
+        .slice(from, to)
+        .flatMap((m) => (m.method !== undefined && m.id === undefined ? [m] : []));
+    return {
+      turnStart: received[answer]!.result,
+      before: notes(0, answer),
+      after: notes(answer + 1, received.length),
+    };
+  };
+
+  it.each([
+    ['continue', 1, { input: 964, cached: 1792, output: 6 }],
+    ['continue-undelivered', 2, { input: 417, cached: 2816, output: 17 }],
+  ] as const)(
+    'the recorded resume of %s: the previous turn’s token report, replayed before the new turn starts, is not counted',
+    async (name, process, own) => {
+      const { turnStart, before, after } = recorded(name, process);
+      const replayed = before.filter((m) => m.method === 'thread/tokenUsage/updated');
+      // The recording does hold the replay: a report naming the previous turn, before this turn's `turn/start` answer.
+      expect(replayed).toHaveLength(1);
+      const newTurn = (turnStart as { turn: { id: string } }).turn.id;
+      const mine = after
+        .filter((m) => m.method === 'thread/tokenUsage/updated')
+        .map((m) => m.params as ThreadTokenUsageUpdatedNotification);
+      expect(mine.every((params) => params.turnId === newTurn)).toBe(true);
+      expect((replayed[0]!.params as ThreadTokenUsageUpdatedNotification).turnId).not.toBe(newTurn);
+      const expected = { input: 0, cached: 0, output: 0 };
+      for (const { tokenUsage } of mine) {
+        expected.input += tokenUsage.last.inputTokens - tokenUsage.last.cachedInputTokens;
+        expected.cached += tokenUsage.last.cachedInputTokens;
+        expected.output += tokenUsage.last.outputTokens;
+      }
+      expect(expected).toEqual(own);
+      const threadId = (replayed[0]!.params as ThreadTokenUsageUpdatedNotification).threadId;
+      const started = startCodex(codexSpec({ resumeId: threadId }), 'hi', {
+        script: { ...HAPPY, 'turn/start': turnStart },
+        setup: (server) => server.hold('turn/start'),
+      });
+      await flush(5);
+      const server = started.server();
+      for (const message of before) server.emit(message.method!, message.params);
+      await flush(3);
+      server.release('turn/start');
+      await flush(3);
+      for (const message of after) server.emit(message.method!, message.params);
+      await flush(5);
+      const ends = started.events.filter((event) => event.type === 'turnEnd');
+      expect(ends).toHaveLength(1);
+      expect(ends[0]).toMatchObject({ usage: expected });
+    },
+  );
+
+  it('a turn resumed after a cut-off one counts its own model calls only: the cut-off turn’s report is replayed, and was already logged', async () => {
+    const cut = startCodex();
+    await flush(5);
+    cut
+      .server()
+      .emit(
+        'thread/tokenUsage/updated',
+        tokens({ inputTokens: 100, cachedInputTokens: 40, outputTokens: 7 }),
+      );
+    cut.server().exit(null, 'SIGKILL');
+    await flush(3);
+    expect(cut.events.at(-1)).toMatchObject({
+      type: 'error',
+      usage: { input: 60, cached: 40, output: 7 },
+    });
+
+    const next = '019a0000-0000-7000-8000-00000000dddd';
+    const resumed = startCodex(codexSpec({ resumeId: THREAD }), 'hi', {
+      script: { ...HAPPY, 'turn/start': turn(next) },
+      setup: (server) => server.hold('turn/start'),
+    });
+    await flush(5);
+    const server = resumed.server();
+    // Codex replays the previous turn's report on the resumed thread, before the new turn's id is known.
+    server.emit(
+      'thread/tokenUsage/updated',
+      tokens({ inputTokens: 100, cachedInputTokens: 40, outputTokens: 7 }),
+    );
+    server.release('turn/start');
+    await flush(3);
+    server.emit('thread/tokenUsage/updated', {
+      ...tokens({ inputTokens: 50, cachedInputTokens: 0, outputTokens: 3 }),
+      turnId: next,
+    });
+    server.emit('turn/completed', completed('completed', null, next));
+    await flush(3);
+    expect(resumed.events.at(-1)).toMatchObject({
+      type: 'turnEnd',
+      usage: { input: 50, cached: 0, output: 3 },
+    });
+  });
+
+  it('a token report that names the turn before its id is known is counted once the id is', async () => {
+    const started = startCodex(codexSpec(), 'hi', {
+      setup: (server) => server.hold('turn/start'),
+    });
+    await flush(5);
+    const server = started.server();
+    server.emit(
+      'thread/tokenUsage/updated',
+      tokens({ inputTokens: 30, cachedInputTokens: 10, outputTokens: 2 }),
+    );
+    server.release('turn/start');
+    await flush(3);
+    server.emit('turn/completed', completed('completed'));
+    await flush(3);
+    expect(started.events.at(-1)).toMatchObject({
+      type: 'turnEnd',
+      usage: { input: 20, cached: 10, output: 2 },
+    });
   });
 
   it('an exit during the clean, after the turn end reported the tokens, reports none again', async () => {
