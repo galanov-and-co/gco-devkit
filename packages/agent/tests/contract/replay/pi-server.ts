@@ -8,7 +8,7 @@
 // response recorded cut (`complete: false`: the adapter aborted it) is played and then held open until the client
 // goes. The server logs every request's headers and body.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo, Socket } from 'node:net';
+import { connect, type AddressInfo, type Socket } from 'node:net';
 
 import { signalOf, withSignal } from '../../fake/request-signal.js';
 import { scrub } from '../scrub.js';
@@ -74,13 +74,29 @@ export function observedTools(frames: readonly Pick<PiFrame, 'request'>[]): stri
   return (body?.tools ?? []).flatMap((tool) => tool.function?.name ?? []);
 }
 
-/** A port on `localhost` nothing listens on: one the OS just gave out and took back. */
+/**
+ * A port on `localhost` nothing listens on, for a connection that must be refused. A fixed port below the
+ * well-known boundary, not one the OS just gave out and took back: `listen(0)` is handed a port from the ephemeral
+ * range, so another test worker's server could take a released one before it is used, and the request would then
+ * reach a stranger instead of failing. It is not on `fetch`'s blocked-port list, which fails with no `ECONNREFUSED`.
+ */
+const REFUSED_PORT = 3;
+
+/** `REFUSED_PORT`, once a connection to it was seen refused: a machine with a listener there fails loudly here. */
 export async function closedPort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address() as AddressInfo;
-  await new Promise<void>((resolve) => server.close(() => resolve()));
-  return port;
+  const code = await new Promise<string>((resolve) => {
+    const socket = connect(REFUSED_PORT, '127.0.0.1');
+    socket.once('connect', () => {
+      socket.destroy();
+      resolve('connected');
+    });
+    socket.once('error', (error: NodeJS.ErrnoException) => resolve(error.code ?? error.message));
+  });
+  if (code !== 'ECONNREFUSED')
+    throw new Error(
+      `port ${String(REFUSED_PORT)} on 127.0.0.1 did not refuse a connection (${code}): a refused request cannot be played here`,
+    );
+  return REFUSED_PORT;
 }
 
 async function readBody(request: IncomingMessage): Promise<string> {

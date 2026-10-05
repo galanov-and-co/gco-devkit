@@ -41,13 +41,21 @@ const SPEC_OF: Readonly<Record<string, (spec: SessionSpec) => SessionSpec>> = {
   'error-invalid': (spec) => ({ ...spec, model: 'openai/does-not-exist-zz9' }),
 };
 
+/** The TCP servers this process is listening on. */
+const listeners = (): number =>
+  process.getActiveResourcesInfo().filter((resource) => resource === 'TCPServerWrap').length;
+const LISTENING_BEFORE = listeners();
+
 let current: PiReplay | undefined;
 /** Every case's replay, so the request log check reads them all. */
 const replays: { name: string; replay: PiReplay }[] = [];
+/** The running case's replays: a case that builds its harness twice has two. */
+const listening: PiReplay[] = [];
 
 function replayOf(name: string, frames: readonly PiFrame[]): PiReplay {
   const replay = piServer({ name, frames });
   replays.push({ name, replay });
+  listening.push(replay);
   return replay;
 }
 
@@ -78,14 +86,29 @@ const adapter: ContractAdapter = {
 
 for (const name of DECOYS) vi.stubEnv(name, `decoy-${name}`);
 
-afterAll(async () => {
-  vi.unstubAllEnvs();
-  for (const { replay } of replays) await replay.close();
+// A case's server stops listening when the case ends; its request log stays for the checks below.
+afterEach(async () => {
+  for (const replay of listening.splice(0)) await replay.close();
+  current = undefined;
 });
 
-contractSuite(adapter, 'replay', { byDesign });
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
+// `retry-transient` asks for the shell command `sleep 6`, which gives Claude's and Codex's live triggers a call to
+// cut. Pi's trigger fails the first request instead, so the recorded retry runs the command to its end, and the
+// replay runs it again on the real tool: six seconds of waiting, under a timeout that leaves a starved runner room.
+contractSuite(adapter, 'replay', { byDesign, timeouts: { 'retry-transient': 60_000 } });
 
 describe('the Pi replay’s request log (D15)', () => {
+  it('no replay server is left listening once its case ended', async () => {
+    expect(replays.length).toBeGreaterThan(20);
+    // A closed server's handle is released one turn of the event loop after its close is confirmed.
+    for (let turn = 0; turn < 2; turn++) await new Promise((resolve) => setImmediate(resolve));
+    expect(listeners()).toBe(LISTENING_BEFORE);
+  });
+
   it('every replayed request carried Authorization: Key <the passed key>, and no decoy value', () => {
     const requests = replays.flatMap(({ replay }) => replay.requests);
     expect(requests.length).toBeGreaterThan(20);

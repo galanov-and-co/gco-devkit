@@ -46,6 +46,8 @@ export interface SuiteOptions {
   readonly byDesign: ByDesign;
   /** Live only: what provokes `error-auth`, `error-invalid`, `retry-transient` and `error-transient` (D3). */
   readonly triggers?: Triggers;
+  /** A case's own test timeout in ms, by case name, where the vendor's real code must wait in it. */
+  readonly timeouts?: Readonly<Record<string, number>>;
 }
 
 export interface TriggerProblem {
@@ -457,6 +459,10 @@ function capture(input: {
 export function contractSuite(adapter: ContractAdapter, mode: Mode, options: SuiteOptions): void {
   const register = mode === 'live' ? it.skipIf(!live) : it;
   for (const planned of planCases(adapter, mode, options)) {
-    register(planned.name, () => runCase({ adapter, mode, planned, options }));
+    register(
+      planned.name,
+      () => runCase({ adapter, mode, planned, options }),
+      options.timeouts?.[planned.case.name],
+    );
   }
 }

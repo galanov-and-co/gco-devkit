@@ -186,8 +186,10 @@ describe('the Pi replay server', () => {
     expect(conversationOf({})).toBe('null');
   });
 
-  it('closedPort gives a port that refuses a connection', async () => {
+  it('closedPort gives a port that refuses a connection, one no listen(0) can be handed', async () => {
     const port = await closedPort();
     expect(await codeOf(fetch(`http://127.0.0.1:${String(port)}/`))).toBe('ECONNREFUSED');
+    // Below the well-known boundary: the OS hands `listen(0)` a port from its ephemeral range, far above it.
+    expect(port).toBeLessThan(1024);
   });
 });
