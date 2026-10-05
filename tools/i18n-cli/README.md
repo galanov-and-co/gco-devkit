@@ -381,7 +381,8 @@ language is over the threshold with at least 5 failing keys and either 5% failin
 language-ID or 10% disputed, or with a `cannot` verdict. `check` reads the same threshold, so it fails the product
 until the language is back under it or omitted. Disputed keys are translated again only by a run that asks:
 `gco-i18n translate --only <tag> --retry-disputed` plans them as new work, on the default row with its retry, and a
-key that then passes is disputed no more. It skips a language whose verdict is `cannot`, and no run translates keys
+key that then passes is disputed no more. It skips a language whose verdict is `cannot` and prints
+`not retried, verdict "cannot": <tags>` with the fix, and no run translates keys
 again for failing language-ID, so `check`'s fix there is to omit the language. With both shares over, the fix names
 the retry and says the keys failing language-ID can keep the language over.
 

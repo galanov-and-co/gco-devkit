@@ -106,6 +106,27 @@ describe('gco-i18n translate', () => {
     expect(asked.client.requests.map((r) => `${r.kind} ${r.items.map((i) => i.key).join()}`)).toEqual(['translate home.greeting', 'review home.greeting']);
   });
 
+  it('--retry-disputed names the language it leaves alone for its "cannot" verdict, and what to do', async () => {
+    const root = synced();
+    const first = deps({
+      review: (item) => (item.key === 'home.greeting' ? disputing(item) : { key: item.key, result: 'pass' }),
+      verdict: () => ({ value: 'cannot', reason: 'no written standard' }),
+    });
+    await translateCommand([...FLAGS, '--only', 'fr,ru', '--root', root], first.injected);
+    const line = 'not retried, verdict "cannot": fr, ru. Omit each in .gco.spec.json.\n';
+    const asked = deps();
+    expect(await translateCommand([...FLAGS, '--only', 'fr,ru', '--retry-disputed', '--root', root], asked.injected)).toBe(0);
+    expect(asked.client.requests).toEqual([]);
+    expect(asked.out[1]).toBe(`i18n translate: 0 calls, 0 output tokens, 0 files written\n${line}`);
+    // Only a covered language with a disputed key is named, and only when the run asks for the retry.
+    const one = deps();
+    await translateCommand([...FLAGS, '--only', 'ru', '--retry-disputed', '--root', root], one.injected);
+    expect(one.out[1]).toContain('not retried, verdict "cannot": ru. Omit it in .gco.spec.json.\n');
+    const routine = deps();
+    await translateCommand([...FLAGS, '--only', 'fr,ru', '--root', root], routine.injected);
+    expect(routine.out.join('')).not.toContain('not retried');
+  });
+
   it('refuses a row the routing table does not have', async () => {
     const { injected, err } = deps();
     expect(await translateCommand([...FLAGS, '--category', 'nope', '--root', synced()], injected)).toBe(2);

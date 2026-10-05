@@ -42,6 +42,8 @@ export interface LanguagePlan {
   readonly manual: readonly string[];
   /** Catalog keys English no longer has. */
   readonly orphans: readonly string[];
+  /** Disputed keys `--retry-disputed` left alone because the language's verdict is "cannot". */
+  readonly unretried?: number;
 }
 
 export interface PlanOptions {
@@ -100,6 +102,7 @@ export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready, opti
   // A "cannot" language's disputed keys are not planned again: a batch of them alone would give the verdict that
   // replaces it (run.ts keeps the latest batch's), and check would pass.
   const retryDisputed = options.retryDisputed === true && ready.lock.languages[tag]?.verdict?.value !== 'cannot';
+  let unretried = 0;
   const needed: Unit[] = [];
   const copies: string[] = [];
   const manual: string[] = [];
@@ -119,6 +122,7 @@ export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready, opti
     }
     if (sources === undefined) {
       if (stale(value, entry, { hash, mode, ...(retryDisputed ? { retryDisputed: true } : {}) })) needed.push({ key, english });
+      else if (options.retryDisputed === true && stale(value, entry, { hash, mode, retryDisputed: true })) unretried += 1;
       continue;
     }
     const source = sources[key];
@@ -129,7 +133,7 @@ export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready, opti
   }
   // A key English dropped goes from the catalog and the lock, including an entry whose value the catalog no longer has.
   const orphans = [...new Set([...Object.keys(catalog), ...Object.keys(entries)])].filter((key) => !Object.hasOwn(ready.en, key));
-  return { tag, mode, ...(from === undefined ? {} : { from }), needed, copies, manual, orphans };
+  return { tag, mode, ...(from === undefined ? {} : { from }), needed, copies, manual, orphans, ...(unretried > 0 ? { unretried } : {}) };
 }
 
 /** Every language's plan, in the product's language order; a catalog the preflight let through is an object. */

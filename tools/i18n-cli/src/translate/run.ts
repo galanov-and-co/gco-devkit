@@ -104,6 +104,8 @@ export interface RunResult {
   /** What a killed run left that this run finished or removed first (`recover`). */
   readonly recovered: readonly string[];
   readonly languages: Readonly<Record<string, LanguageResult>>;
+  /** The languages whose disputed keys `--retry-disputed` left alone for their "cannot" verdict (plan.ts). */
+  readonly unretried?: readonly string[];
   /** Why the run stopped before a call: the go-ahead's caps were reached (budget.ts). */
   readonly aborted?: string;
 }
@@ -532,6 +534,15 @@ async function translateAlone(root: string, options: RunOptions): Promise<RunRes
     writeLock(session);
   }
   for (const [tag, tally] of tallies) languages[tag] = resultOf(session, tag, tally);
-  const result = { problems: [], calls: session.calls, outputTokens: session.outputTokens, written: [...session.written].sort(), recovered, languages };
+  const unretried = plans.filter((p) => p.unretried !== undefined).map((p) => p.tag);
+  const result = {
+    problems: [],
+    calls: session.calls,
+    outputTokens: session.outputTokens,
+    written: [...session.written].sort(),
+    recovered,
+    languages,
+    ...(unretried.length > 0 ? { unretried } : {}),
+  };
   return aborted === undefined ? result : { ...result, aborted };
 }

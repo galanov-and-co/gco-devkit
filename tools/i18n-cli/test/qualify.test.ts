@@ -48,7 +48,7 @@ describe('the qualification threshold: at least 5 failing keys and (LID >= 5% or
     const cannot = { ...cell, value: 'cannot' as const, reason: 'no written standard' };
     // The disputed share alone is over.
     expect(remedy('os', { keys: 19, failing: 17, disputed: disputed(17) })).toBe(`${retry}, or ${omit}`);
-    // After "cannot" nothing translates the language again, whatever is disputed.
+    // After "cannot" --retry-disputed skips the language, whatever is disputed.
     expect(remedy('os', { keys: 19, failing: 17, disputed: disputed(17), verdict: cannot })).toBe(omit);
     // Language-ID alone, or too few failing keys for the share to count.
     expect(remedy('os', { keys: 100, failing: 6, lid: lid(6) })).toBe(omit);

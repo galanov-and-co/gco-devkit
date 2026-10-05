@@ -105,6 +105,8 @@ const cellText = (cells: Cells): string =>
 /** The run summary: per language, what was written and what was not, and the disputes as PR comment text. */
 function summary(result: RunResult): string {
   const lines = [`i18n translate: ${result.calls} calls, ${result.outputTokens} output tokens, ${result.written.length} files written`];
+  const unretried = result.unretried ?? [];
+  if (unretried.length > 0) lines.push(`not retried, verdict "cannot": ${unretried.join(', ')}. Omit ${unretried.length === 1 ? 'it' : 'each'} in .gco.spec.json.`);
   const listed = (label: string, outcomes: LanguageResult['disputed']): string[] => outcomes.map((o) => `  ${label} ${o.key}: ${o.reason}`);
   for (const [tag, language] of Object.entries(result.languages)) {
     const parts = [
