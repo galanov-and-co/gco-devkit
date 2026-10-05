@@ -74,6 +74,17 @@ const roles = (spender: Spender): string[] => spender.calls.map((c) => `${c.role
 const reviewer = (request: ReviewRequest): string => request.cell.model;
 
 describe('the re-review', () => {
+  it("reads a reviewer's correction as translate does: Ossetian's Latin look-alike is written as its own and kept", async () => {
+    const [a] = FIRST as [string];
+    const language = { ...step5({ tag: 'os' }), keep: ['Færy'] };
+    const cyrillic = `Færy ӕ ${language.catalog[a] as string}`;
+    const spender = spenderFor({ review: (item, request) => (item.key === a && request.items.length > 1 ? { key: item.key, result: 'corrected', message: cyrillic.replace(' ӕ ', ' æ '), reason: 'closer' } : { key: item.key, result: 'pass' }) });
+    const done = await rereview(spender, language, cells, undefined);
+    expect(done.catalog[a]).toBe(cyrillic);
+    expect(done.entries[a]).toMatchObject({ value: valueHash(cyrillic), review: { result: 'corrected', reason: 'closer' } });
+    expect(roles(spender)).toEqual(['review-1:fable', 'review-2:fable', 'retried-review-1:opus']);
+  });
+
   it('reviews first-pass keys twice on Fable and retried keys once on Opus, retrying only first-pass keys still disputed', async () => {
     const [a] = FIRST as [string];
     const [b] = RETRIED as [string];

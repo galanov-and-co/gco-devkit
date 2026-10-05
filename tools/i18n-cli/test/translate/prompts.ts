@@ -7,7 +7,7 @@ import { acceptedLabels } from '../../src/translate/lid/index.js';
 import type { Label, LanguageId } from '../../src/translate/lid/index.js';
 import type { Cell, FakeClient } from '../../src/translate/client.js';
 import { translate } from '../../src/translate/run.js';
-import { copyFixture, runSync } from '../helpers.js';
+import { copyFixture, readJson, runSync, writeJson } from '../helpers.js';
 
 export const OPUS: Cell = { row: 'high-intelligence', provider: 'claude', model: 'opus', effort: 'high' };
 export const SOL: Cell = { row: 'high-intelligence', provider: 'codex', model: 'gpt-5.6-sol', effort: 'high' };
@@ -58,4 +58,15 @@ export async function requestsOf(fixture: string, tag: string): Promise<FakeClie
   const client = fakeClient({ keep: KEEP });
   await translate(root, { client, cells: CELLS, only: [tag], lid: fakeLid(tag) });
   return client.requests;
+}
+
+/** The tier-3 fixture with `tag` added to its web component and `keep` as its keep terms, synced. */
+export function tier3With(tag: string, keep: readonly string[] = KEEP): string {
+  const root = copyFixture('tier3');
+  const spec = readJson<{ i18n: { keep: readonly string[] }; components: { i18n: { add: string[] } }[] }>(root, '.gco.spec.json');
+  spec.i18n.keep = keep;
+  (spec.components[0] as { i18n: { add: string[] } }).i18n.add.push(tag);
+  writeJson(root, '.gco.spec.json', spec);
+  runSync(root);
+  return root;
 }

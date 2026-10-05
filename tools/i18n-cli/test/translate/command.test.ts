@@ -12,7 +12,7 @@ import type { FakeScript, Provider, ReviewItem } from '../../src/translate/clien
 import type { GitHub } from '../../src/translate/issue.js';
 import { lidProblems } from '../../src/translate/lid/model.js';
 import { copyFixture, runSync } from '../helpers.js';
-import { fakeLid, KEEP } from './prompts.js';
+import { fakeLid, KEEP, tier3With } from './prompts.js';
 
 const FLAGS = ['--go-ahead', 'owner-2026-09-30.a', '--max-calls', '20', '--max-output-tokens', '100000'];
 
@@ -61,6 +61,12 @@ describe('gco-i18n translate', () => {
       expect(err.join('')).toBe(TRANSLATE_USAGE);
       expect(client.requests).toEqual([]);
     }
+  });
+
+  it("prints how many look-alike letters a language's answers had written as its own", async () => {
+    const { injected, out } = deps({ translate: (item, request) => ({ message: item.key === 'home.greeting' ? 'Æгас цу, {name}, дæ бон!' : fakeTranslation(item.english, request.language, KEEP) }) });
+    expect(await translateCommand([...FLAGS, '--only', 'os', '--root', tier3With('os')], injected)).toBe(0);
+    expect(out[1]).toContain("\nos: 5 written, 2 look-alike letters written as the language's own, verdict native\n");
   });
 
   it('refuses a row the routing table does not have', async () => {

@@ -47,6 +47,8 @@ import type { Unit } from '../src/translate/plan.js';
 import { languageRecord, lower, recordedVerdict } from '../src/translate/qualify.js';
 import type { Judged } from '../src/translate/qualify.js';
 import { parseReview, parseTranslate, reviewPrompt } from '../src/translate/review.js';
+import { judge, reader, received } from '../src/translate/rounds.js';
+import type { Reviewed } from '../src/translate/rounds.js';
 import { RETRY_ROW } from '../src/translate/route.js';
 import { RUN_FILE } from '../src/translate/run.js';
 import type { Cells } from '../src/translate/route.js';
@@ -94,15 +96,8 @@ export function translatorVerdict(recorded: LanguageRecord | undefined, cells: R
 const sameModel = (a: { provider: string; model: string }, b: { provider: string; model: string }): boolean => a.provider === b.provider && a.model === b.model;
 
 /** A key's state through the re-review. */
-interface State {
+interface State extends Reviewed {
   readonly unit: Unit;
-  /** The text the round started from. */
-  readonly first: string;
-  current: string;
-  valid?: string;
-  problems: string[];
-  result?: 'pass' | 'corrected' | 'disputed';
-  reason?: string;
   lid?: string;
   translator: ModelCell;
   reviewer?: Cell;
@@ -150,6 +145,8 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
   const source: CompiledSource = compileSource(en);
   const catalog: Record<string, TranslationCatalog[string]> = { ...language.catalog };
   const check = (unit: Unit, message: string): string[] => validate(message, { key: unit.key, tag, english: unit.english, source, keep: language.keep });
+  // A model's answer is read as `translate` reads it (rounds.ts): its look-alike letters folded, then validated.
+  const readerOf = (unit: Unit) => reader(tag, language.keep, (message) => check(unit, message));
   const keys = Object.keys(en).filter((k) => language.entries[k]?.kind === 'model' && catalog[k] !== undefined);
   const retriedKeys = retriedOn({ entries: { [tag]: language.entries } } as unknown as Lock, tag, RETRY_ROW);
   const firstPass = keys.filter((k) => !retriedKeys.has(k));
@@ -180,25 +177,8 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
       const answer = parseReview(reply.text);
       verdict = lower(verdict, { ...answer.verdict, cell });
       const byKey = new Map(answer.items.map((i) => [i.key, i]));
-      const next: State[] = [];
-      for (const state of pending) {
-        state.reviewer = cell;
-        const a = byKey.get(state.unit.key);
-        if (a?.result === 'pass' && state.problems.length === 0) {
-          state.result = state.current === state.first ? 'pass' : 'corrected';
-          continue;
-        }
-        if (a?.result === 'corrected' && a.message !== undefined) {
-          state.current = a.message;
-          state.problems = check(state.unit, a.message);
-          if (state.problems.length === 0) state.valid = a.message;
-          state.reason = a.reason ?? 'corrected without a reason';
-        } else if (a === undefined) state.reason = 'the reviewer returned no judgement';
-        else state.reason = `passed, but ${state.problems.join('; ')}`;
-        if (round === rounds) state.result = 'disputed';
-        else next.push(state);
-      }
-      pending = next;
+      for (const state of pending) state.reviewer = cell;
+      pending = pending.filter((state) => !judge(state, byKey.get(state.unit.key), round === rounds, readerOf(state.unit)));
     }
     return verdict;
   }
@@ -210,11 +190,7 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
     const reply = await spender.call('translate', `${role}-translate`, tag, on.translator, translatePrompt(brief, items), items.map((i) => i.english), items);
     const answer = parseTranslate(reply.text);
     const byKey = new Map(answer.items.map((i) => [i.key, i.message]));
-    const states: State[] = units.map((unit) => {
-      const message = byKey.get(unit.key) ?? '';
-      const problems = byKey.has(unit.key) ? check(unit, message) : ['the translator returned no translation'];
-      return { unit, first: message, current: message, problems, translator: cellOf(on.translator), ...(problems.length === 0 ? { valid: message } : {}) };
-    });
+    const states: State[] = units.map((unit) => ({ unit, translator: cellOf(on.translator), ...received(byKey.get(unit.key), readerOf(unit)) }));
     const reviewed = await review(states, features, on.reviewer, rounds, `${role}-review`);
     return { states, verdict: lower<Judged>({ ...answer.verdict, cell: on.translator }, reviewed ?? { ...answer.verdict, cell: on.translator }) };
   }

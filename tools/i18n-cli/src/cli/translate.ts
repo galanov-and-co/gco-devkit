@@ -108,6 +108,7 @@ function summary(result: RunResult): string {
       ...(language.failed.length > 0 ? [`${language.failed.length} not written`] : []),
       ...(language.lid.length > 0 ? [`${language.lid.length} failing language-ID`] : []),
       ...(language.retried.length > 0 ? [`${language.retried.length} retried on ${RETRY_ROW}`] : []),
+      ...(language.folded === undefined ? [] : [`${language.folded} look-alike letters written as the language's own`]),
       ...(language.verdict === undefined ? [] : [`verdict ${language.verdict.value}`]),
     ];
     lines.push(`${tag}: ${parts.join(', ')}`);

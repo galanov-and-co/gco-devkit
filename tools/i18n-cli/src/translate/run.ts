@@ -13,7 +13,7 @@ import path from 'node:path';
 import { compileTranslation } from '@galanov-and-co/i18n/build';
 import type { CompiledSource, SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 
-import { foldLookalikes, textOf } from '../check/validate.js';
+import { textOf } from '../check/validate.js';
 
 import { serializeLock } from '../lock/format.js';
 import type { Entry, Lock } from '../lock/format.js';
@@ -37,6 +37,8 @@ import type { LanguagePlan, Mode, Unit } from './plan.js';
 import { languageRecord, lower, overThreshold, recordedVerdict } from './qualify.js';
 import type { Judged } from './qualify.js';
 import { parseReview, parseTranslate, reviewPrompt } from './review.js';
+import { judge, reader, received } from './rounds.js';
+import type { Read, Reviewed } from './rounds.js';
 import type { Cells } from './route.js';
 import { transform } from './transform.js';
 import { validate } from './validate.js';
@@ -83,6 +85,8 @@ export interface LanguageResult {
   readonly over?: string;
   /** Keys translated again on the retry row (option C). */
   readonly retried: readonly string[];
+  /** Look-alike letters of another script written as the language's own in this run's answers (lookalikes.ts); absent when none. */
+  readonly folded?: number;
   /** Reviewed on the translator's provider: only one provider was logged in (PD-18). */
   readonly singleProvider?: true;
   /** The translator's `doubt` notes, the English it found ambiguous, by key; absent when it raised none. */
@@ -105,17 +109,8 @@ export interface RunResult {
 const ORDER: Readonly<Record<Mode, number>> = { model: 0, transliterated: 1, pseudo: 2 };
 
 /** A unit's state through the review rounds. */
-interface State {
+interface State extends Reviewed {
   readonly unit: Unit;
-  /** The first translation, as the translator returned it. */
-  first: string;
-  /** The text under review. */
-  current: string;
-  /** The last version that passed the validators. */
-  valid?: string;
-  problems: string[];
-  result?: 'pass' | 'corrected' | 'disputed';
-  reason?: string;
   /** The label language-ID still read after the corrective retry. */
   lid?: string;
   /** The cells that translated and reviewed this version. */
@@ -140,6 +135,8 @@ interface Session {
   readonly written: Set<string>;
   /** Per language, the translator's latest `doubt` note by key. */
   readonly doubts: Map<string, Map<string, string>>;
+  /** Per language, the look-alike letters folded in its answers. */
+  readonly folded: Map<string, number>;
 }
 
 /** Writes the lock alone: the ledger before and after a call, and an abort. */
@@ -177,8 +174,14 @@ function contextOf(session: Session, catalog: TranslationCatalog): BriefContext 
   return { en: session.en, product: session.product.brief ?? '', keep: session.keep, catalog };
 }
 
-const check = (session: Session, tag: string, unit: Unit, message: string): string[] =>
-  validate(message, { key: unit.key, tag, english: unit.english, source: session.source, keep: session.keep });
+/** How the rounds read a model's message as `unit`'s translation into `tag`: folded, validated, the fold counted. */
+const readerOf = (session: Session, tag: string, unit: Unit): Read =>
+  reader(
+    tag,
+    session.keep,
+    (message) => validate(message, { key: unit.key, tag, english: unit.english, source: session.source, keep: session.keep }),
+    (letters) => session.folded.set(tag, (session.folded.get(tag) ?? 0) + letters),
+  );
 
 /** One review call over `states`; returns the answer per key and the verdict. */
 async function review(session: Session, tag: string, batch: { states: State[]; features: readonly string[]; catalog: TranslationCatalog; cells: Cells; first?: true }) {
@@ -226,13 +229,7 @@ async function runBatch(session: Session, tag: string, batch: BatchRun): Promise
   const doubts = session.doubts.get(tag) ?? new Map<string, string>();
   for (const item of answer.items) if (item.doubt !== undefined) doubts.set(item.key, item.doubt);
   if (doubts.size > 0) session.doubts.set(tag, doubts);
-  const states: State[] = batch.units
-    .map((unit) => {
-      // A look-alike letter is written as the script's own before anything reads the message.
-      const message = foldLookalikes(byKey.get(unit.key) ?? '', tag, session.keep);
-      const problems = byKey.has(unit.key) ? check(session, tag, unit, message) : ['the translator returned no translation'];
-      return { unit, first: message, current: message, problems, cells: batch.cells, ...(problems.length === 0 ? { valid: message } : {}) };
-    });
+  const states: State[] = batch.units.map((unit) => ({ unit, cells: batch.cells, ...received(byKey.get(unit.key), readerOf(session, tag, unit)) }));
   // Round 1: every unit; round 2: the units corrected or still failing.
   const rounds = batch.rounds ?? session.options.rounds ?? 2;
   let pending = states;
@@ -244,25 +241,7 @@ async function runBatch(session: Session, tag: string, batch: BatchRun): Promise
       cells: batch.cells,
     });
     verdict = lower(verdict, reviewed.verdict);
-    const next: State[] = [];
-    for (const state of pending) {
-      const answer = reviewed.byKey.get(state.unit.key);
-      if (answer?.result === 'pass' && state.problems.length === 0) {
-        state.result = state.current === state.first ? 'pass' : 'corrected';
-        continue;
-      }
-      if (answer?.result === 'corrected' && answer.message !== undefined) {
-        const message = foldLookalikes(answer.message, tag, session.keep);
-        state.current = message;
-        state.problems = check(session, tag, state.unit, message);
-        if (state.problems.length === 0) state.valid = message;
-        state.reason = answer.reason ?? 'corrected without a reason';
-      } else if (answer === undefined) state.reason = 'the reviewer returned no judgement';
-      else state.reason = `passed, but ${state.problems.join('; ')}`;
-      if (round === rounds) state.result = 'disputed';
-      else next.push(state);
-    }
-    pending = next;
+    pending = pending.filter((state) => !judge(state, reviewed.byKey.get(state.unit.key), round === rounds, readerOf(session, tag, state.unit)));
   }
   return { states, verdict };
 }
@@ -415,6 +394,7 @@ function resultOf(session: Session, tag: string, tally: Tally): LanguageResult {
     ...(over === undefined ? {} : { over }),
     ...(latest !== undefined && singleProvider(session) ? { singleProvider: true as const } : {}),
     ...doubtsOf(session, tag),
+    ...(session.folded.has(tag) ? { folded: session.folded.get(tag) as number } : {}),
   };
 }
 
@@ -515,6 +495,7 @@ async function translateAlone(root: string, options: RunOptions): Promise<RunRes
     outputTokens: 0,
     written: new Set(),
     doubts: new Map(),
+    folded: new Map(),
   };
   const languages: Record<string, LanguageResult> = {};
   const plans = plan(product, ready, options.only === undefined ? {} : { only: options.only });
