@@ -96,6 +96,17 @@ describe('llmClient\'s deadline', () => {
     // The next call answers as usual.
     expect((await client.translate(translate([]))).outputTokens).toBe(7);
   }, 5_000);
+
+  it('leaves no timer behind once a call returns', async () => {
+    vi.useFakeTimers();
+    try {
+      const client = await llmClient({ callTimeoutMs: 60_000 });
+      expect((await client.translate(translate([]))).outputTokens).toBe(7);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('causeText', () => {

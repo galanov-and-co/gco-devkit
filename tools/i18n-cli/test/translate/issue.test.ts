@@ -180,6 +180,16 @@ describe('exclusion issue', () => {
     expect(body).toContain('- `home.title`: language-ID read grn_Latn');
   });
 
+  it('lists a key failing language-ID and disputed once, with both reasons', () => {
+    const failing = [
+      { key: 'home.title', reason: 'language-ID read grn_Latn' },
+      { key: 'home.body', reason: 'a calque' },
+      { key: 'home.title', reason: 'wrong register' },
+    ];
+    const lines = issueBody({ ...EVIDENCE, record: { ...EVIDENCE.record, failing: 2 }, failing }).split('\n').filter((line) => line.startsWith('- `'));
+    expect(lines).toEqual(['- `home.title`: language-ID read grn_Latn; wrong register', '- `home.body`: a calque']);
+  });
+
   it('names the unit of every count in its table: keys, never passages', () => {
     const rows = issueBody(EVIDENCE)
       .split('\n')

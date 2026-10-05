@@ -233,17 +233,19 @@ describe('the verdict rule', () => {
 });
 
 describe('the run', () => {
-  function step5Root(): string {
+  function step5Root(tags: readonly string[] = [tag]): string {
     const root = path.join(scratch(), 'shard-1');
     mkdirSync(path.join(root, 'i18n'), { recursive: true });
-    const language = step5();
     writeFileSync(path.join(root, '.gco.spec.json'), JSON.stringify({ i18n: { defaultLocale: 'en' } }));
     writeFileSync(path.join(root, 'i18n/en.json'), JSON.stringify(en));
     writeFileSync(path.join(root, 'i18n/brief.md'), 'brief');
-    writeFileSync(path.join(root, `i18n/${tag}.json`), JSON.stringify(language.catalog));
     const lock = emptyLock();
-    lock.entries[tag] = { ...language.entries };
-    lock.languages[tag] = language.recorded as LanguageRecord;
+    for (const at of tags) {
+      const language = step5({ tag: at });
+      writeFileSync(path.join(root, `i18n/${at}.json`), JSON.stringify(language.catalog));
+      lock.entries[at] = { ...language.entries };
+      lock.languages[at] = language.recorded as LanguageRecord;
+    }
     writeFileSync(path.join(root, 'i18n/translate.lock'), serializeLock(lock));
     return path.dirname(root);
   }
@@ -301,6 +303,20 @@ describe('the run', () => {
     expect(record.aborted).toMatch(/PD-129/);
     // Not saved, so a resume re-reviews it rather than skipping it.
     expect(Object.keys(record.languages)).toEqual([]);
+  });
+
+  it('leaves a language failing the read-back out of the lock, so a resume saves the next', async () => {
+    const drill = step5Root([tag, 'yo']);
+    const out = path.join(scratch(), 'out');
+    const lockFile = path.join(out, 'i18n/translate.lock');
+    const selfRetry: RereviewCells = { first: cells.first, retry: { translator: OPUS_HIGH, reviewer: OPUS_HIGH, singleProvider: true } };
+    const failing = new Spender(lockFile, { goAhead: 'g', maxCalls: 10, maxOutputTokens: 1_000_000 }, fakeClient({ verdict: (r) => (r.cell.model === 'fable' ? { value: 'cannot', reason: 'x' } : { value: 'native' }) }));
+    await expect(runRereview(failing, { step5: drill, tags: [tag], out, cells: selfRetry, lid: undefined })).rejects.toThrow(/PD-129/);
+    const lock = parseLock(readFileSync(lockFile, 'utf8'), lockFile);
+    expect([lock.entries[tag], lock.languages[tag], existsSync(path.join(out, `i18n/${tag}.json`))]).toEqual([undefined, undefined, false]);
+    const resumed = new Spender(lockFile, { goAhead: 'g', maxCalls: 10, maxOutputTokens: 1_000_000 }, fakeClient({}));
+    const record = await runRereview(resumed, { step5: drill, tags: ['yo'], out, cells, lid: undefined });
+    expect(Object.keys(record.languages)).toEqual(['yo']);
   });
 
   it('keeps the go-ahead\'s total across shards, reading the other shards\' ledgers at each call', async () => {

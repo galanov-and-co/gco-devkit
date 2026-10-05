@@ -109,7 +109,10 @@ export function issueBody(evidence: Evidence): string {
       ? []
       : [`| Verdict | ${record.verdict.value}${record.verdict.reason === undefined ? '' : `: ${record.verdict.reason}`} | ${cellText(record.verdict)} |`]),
   ];
-  const keys = evidence.failing.map((o) => `- \`${o.key}\`: ${o.reason}`);
+  // One line per key: a key failing language-ID and disputed too gives both reasons, so the lines count "Failing keys".
+  const reasons = new Map<string, string[]>();
+  for (const o of evidence.failing) reasons.set(o.key, [...(reasons.get(o.key) ?? []), o.reason]);
+  const keys = [...reasons].map(([key, why]) => `- \`${key}\`: ${why.join('; ')}`);
   return [
     `\`${evidence.tag}\` is over the qualification threshold in ${evidence.product} (${evidence.source ?? 'gco-i18n translate'}, ${evidence.date}): ${evidence.over}.`,
     '',

@@ -430,13 +430,14 @@ async function runRereviewAlone(
       }
       const done = await rereview(spender, step5Language(root, tag), input.cells, input.lid);
       const { catalog, entries, ...kept } = done;
+      // Read back on the lock as it would be, before anything is written: a language that fails stays out of the lock
+      // and the record, so a resume re-reviews it and its entries cannot fail the read-back of a later language.
+      const self = selfReviews({ ...spender.lock, entries: { ...spender.lock.entries, [tag]: entries } }, true);
+      if (self.length > 0) throw new Error(`${self.length} entries reviewed on their translator's model, PD-129: ${self.slice(0, 3).join(', ')}`);
       writeFileSync(path.join(input.out, 'i18n', `${tag}.json`), `${JSON.stringify(catalog, null, 2)}\n`);
       spender.lock.entries[tag] = entries;
       spender.lock.languages[tag] = done.record;
       writeLock(spender.file, spender.lock);
-      // Read back before the language is saved: one that fails stays out of the record, so a resume re-reviews it.
-      const self = selfReviews(spender.lock, true);
-      if (self.length > 0) throw new Error(`${self.length} entries reviewed on their translator's model, PD-129: ${self.slice(0, 3).join(', ')}`);
       results[tag] = kept;
       save();
     }

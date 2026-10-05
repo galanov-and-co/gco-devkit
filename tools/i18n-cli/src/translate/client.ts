@@ -327,8 +327,9 @@ export async function llmClient(options: { readonly callTimeoutMs?: number } = {
       }
     } catch (error) {
       // Not awaited: a generator's return waits behind the `next` that never settled. `prompt` takes no abort
-      // (gco-devkit#747), so a timed-out call's vendor process runs on, and holds this process open, until it ends or
-      // is killed by its PID.
+      // (gco-devkit#747), so a timed-out call's vendor process runs on. The translate CLI sets an exit code, so that
+      // process holds it open until it ends or is killed by its PID; drill/rereview.ts throws to the top level, and
+      // Node exits without waiting for it.
       void stream.return?.(undefined).catch(() => undefined);
       throw error;
     } finally {
