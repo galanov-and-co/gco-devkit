@@ -36,14 +36,6 @@ import { languagePlan, plan } from './plan.js';
 import type { LanguagePlan, Mode, Unit } from './plan.js';
 import { languageRecord, lower, overThreshold, recordedVerdict } from './qualify.js';
 import type { Judged } from './qualify.js';
-// quality-check: plants
-import { insertPlants, missOmitted, plantCount, plantCounts, plantRun, reviewEnglish, splitPlants } from './quality/plants.js';
-// quality-check: plants
-import type { PlantOptions, PlantOutcome, PlantRun } from './quality/plants.js';
-// quality-check: both
-import { callRecord } from './quality/report.js';
-// quality-check: both
-import type { QualityReport } from './quality/report.js';
 import { parseReview, parseTranslate, reviewPrompt } from './review.js';
 import type { Cells } from './route.js';
 import { transform } from './transform.js';
@@ -69,18 +61,8 @@ export interface RunOptions {
    * no review round reached.
    */
   readonly rounds?: number;
-  // quality-check: both
-  /** The experimental quality checks (quality/); absent, neither runs and a run's prompts and lockfile are unchanged. */
-  readonly quality?: QualityOptions;
 }
 
-// quality-check: both
-/** `--experimental-quality-checks` (phase-9-translate.md Design "Quality checks"). */
-export interface QualityOptions {
-  // quality-check: plants
-  readonly plants?: PlantOptions;
-  readonly report?: QualityReport;
-}
 
 /** A key written disputed, or not written at all because no version passed the validators. */
 export interface Outcome {
@@ -106,9 +88,6 @@ export interface LanguageResult {
   readonly singleProvider?: true;
   /** The translator's `doubt` notes, the English it found ambiguous, by key; absent when it raised none. */
   readonly doubts?: readonly Outcome[];
-  // quality-check: plants
-  /** This run's plant outcomes, and the language's over its counting cells. */
-  readonly plants?: { readonly run?: PlantOutcome; readonly total?: PlantOutcome };
 }
 
 export interface RunResult {
@@ -163,47 +142,11 @@ interface Session {
   readonly written: Set<string>;
   /** Per language, the translator's latest `doubt` note by key. */
   readonly doubts: Map<string, Map<string, string>>;
-  // quality-check: both
-  readonly quality?: Quality;
 }
 
-// quality-check: both
-/** A run's quality-check state. */
-interface Quality {
-  readonly report?: QualityReport;
-  // quality-check: plants
-  readonly plants?: PlantRun;
-}
 
-// quality-check: both
-function qualityOf(options: QualityOptions): Quality {
-  return {
-    ...(options.report === undefined ? {} : { report: options.report }),
-    // quality-check: plants
-    ...(options.plants === undefined ? {} : { plants: plantRun(options.plants) }),
-  };
-}
 
-// quality-check: both
-/** A first-pass call's record in the quality report, with each check's fields. */
-function reportCall(session: Session, made: Made): void {
-  const report = session.quality?.report;
-  if (report === undefined) return;
-  // quality-check: plants
-  const plants = session.quality?.plants;
-  const extra = {
-    // quality-check: plants
-    ...(plants === undefined ? {} : { plants: plantCount(plants, made.request.items) }),
-  };
-  report.write(callRecord(made.request, made.reply, extra));
-}
 
-// quality-check: both
-/** A call as the quality report records it. */
-interface Made {
-  readonly request: Request;
-  readonly reply: Reply;
-}
 
 /** Writes the lock alone: the ledger before and after a call, and an abort. */
 function writeLock(session: Session): void {
@@ -224,8 +167,6 @@ async function call(session: Session, request: Request, run: () => Promise<Reply
           provider: request.cell.provider,
           model: request.cell.model,
           outputTokens: request.items.reduce((n, item) => n + estimate(item.english, ratio), 0),
-          // quality-check: plants
-          ...(session.quality?.plants === undefined ? {} : { plants: plantCount(session.quality.plants, request.items) }),
         });
   if (record !== undefined) writeLock(session);
   session.calls += 1;
@@ -251,10 +192,6 @@ async function review(session: Session, tag: string, batch: { states: State[]; f
     ...itemOf(s.unit, s.problems.length > 0 ? s.problems.join('; ') : undefined),
     translation: s.current,
   }));
-  // quality-check: plants
-  const plants = session.quality?.plants;
-  // quality-check: plants
-  if (plants !== undefined) items = items.map((item) => reviewEnglish(plants, item));
   const input = briefFor(contextOf(session, batch.catalog), tag, { keys: items.map((i) => i.key), features: batch.features });
   let prompt = reviewPrompt(input, items);
   const request = {
@@ -266,13 +203,6 @@ async function review(session: Session, tag: string, batch: { states: State[]; f
   };
   const reply = await call(session, request, () => session.options.client.review(request));
   const answer = parseReview(reply.text);
-  // quality-check: both
-  if (batch.first === true) {
-    reportCall(session, {
-      request,
-      reply,
-    });
-  }
   const verdict: Judged = { ...answer.verdict, cell: request.cell };
   return {
     verdict,
@@ -288,9 +218,6 @@ interface BatchRun extends Batch {
   readonly notes?: ReadonlyMap<string, string>;
   /** Review rounds: 2, or 1 on the option-C retry (one translate and one review call). */
   readonly rounds?: number;
-  // quality-check: both
-  /** A first-pass batch: the quality checks act on its translate call and first review only. */
-  readonly first?: true;
 }
 
 /** Translates, validates and reviews one batch; returns the final state of each unit and the batch's verdict. */
@@ -299,65 +226,28 @@ async function runBatch(session: Session, tag: string, batch: BatchRun): Promise
   const input = briefFor(contextOf(session, batch.catalog), tag, { keys: items.map((i) => i.key), features: batch.features });
   const request = { kind: 'translate' as const, language: tag, cell: batch.cells.translator, prompt: translatePrompt(input, items), items };
   const reply = await call(session, request, () => session.options.client.translate(request));
-  // quality-check: both
-  if (batch.first === true) reportCall(session, { request, reply });
   const answer = parseTranslate(reply.text);
   let verdict: Judged = { ...answer.verdict, cell: request.cell };
   const byKey = new Map(answer.items.map((item) => [item.key, item.message]));
-  // quality-check: plants
-  const planted = (key: string): boolean => session.quality?.plants?.planted.has(key) === true;
   const doubts = session.doubts.get(tag) ?? new Map<string, string>();
   for (const item of answer.items) if (item.doubt !== undefined) doubts.set(item.key, item.doubt);
-  // quality-check: plants
-  for (const key of session.quality?.plants?.planted.keys() ?? []) doubts.delete(key);
   if (doubts.size > 0) session.doubts.set(tag, doubts);
-  // quality-check: plants
-  const omitted = batch.units.filter((unit) => planted(unit.key) && !byKey.has(unit.key)).map((unit) => unit.key);
-  // quality-check: plants
-  if (session.quality?.plants !== undefined && omitted.length > 0) {
-    missOmitted(session.quality.plants, session.lock, {
-      tag,
-      cell: batch.cells.translator,
-      keys: omitted,
-      ...(session.quality.report === undefined ? {} : { report: session.quality.report }),
-    });
-  }
   const states: State[] = batch.units
-    // quality-check: plants
-    .filter((unit) => !planted(unit.key) || byKey.has(unit.key))
     .map((unit) => {
       const message = byKey.get(unit.key) ?? '';
       const problems = byKey.has(unit.key) ? check(session, tag, unit, message) : ['the translator returned no translation'];
-      // quality-check: plants
-      if (planted(unit.key)) problems.length = 0;
       return { unit, first: message, current: message, problems, cells: batch.cells, ...(problems.length === 0 ? { valid: message } : {}) };
     });
   // Round 1: every unit; round 2: the units corrected or still failing.
   const rounds = batch.rounds ?? session.options.rounds ?? 2;
   let pending = states;
   for (let round = 1; round <= rounds && pending.length > 0; round += 1) {
-    // quality-check: both
-    const first = round === 1 && batch.first === true;
     const reviewed = await review(session, tag, {
       states: pending,
       features: batch.features,
       catalog: batch.catalog,
       cells: batch.cells,
-      // quality-check: both
-      ...(first ? { first: true as const } : {}),
     });
-    // quality-check: plants
-    const plants = first ? session.quality?.plants : undefined;
-    // quality-check: plants
-    if (plants !== undefined) {
-      splitPlants(plants, session.lock, {
-        tag,
-        cell: batch.cells.translator,
-        states: pending,
-        answers: reviewed.byKey,
-        ...(session.quality?.report === undefined ? {} : { report: session.quality.report }),
-      });
-    }
     verdict = lower(verdict, reviewed.verdict);
     const next: State[] = [];
     for (const state of pending) {
@@ -499,8 +389,6 @@ function write(session: Session, tag: string, catalog: TranslationCatalog): void
   const language = {
     tag,
     catalog: written,
-    // quality-check: plants
-    ...(session.quality?.plants === undefined ? {} : { planted: session.quality.plants.planted }),
   };
   for (const file of writeLanguage(session.root, session, language)) session.written.add(file);
 }
@@ -532,8 +420,6 @@ function resultOf(session: Session, tag: string, tally: Tally): LanguageResult {
     ...(over === undefined ? {} : { over }),
     ...(latest !== undefined && singleProvider(session) ? { singleProvider: true as const } : {}),
     ...doubtsOf(session, tag),
-    // quality-check: plants
-    ...plantsOf(session, tag),
   };
 }
 
@@ -543,16 +429,6 @@ function doubtsOf(session: Session, tag: string): Pick<LanguageResult, 'doubts'>
 }
 
 
-// quality-check: plants
-function plantsOf(session: Session, tag: string): Pick<LanguageResult, 'plants'> {
-  const plants = session.quality?.plants;
-  if (plants === undefined) return {};
-  const run = plants.outcomes.get(tag);
-  const total = plantCounts(session.lock, tag);
-  if (run === undefined && total === undefined) return {};
-  const { cells: _cells, ...sum } = total ?? { cells: [] };
-  return { plants: { ...(run === undefined ? {} : { run }), ...(total === undefined ? {} : { total: sum as PlantOutcome }) } };
-}
 
 async function runLanguage(session: Session, language: LanguagePlan, tally: Tally): Promise<void> {
   const { tag } = language;
@@ -568,18 +444,12 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
   }
   const units = language.mode === 'model' ? language.needed : [];
   const batching = { ratio: outputRatio(tag), budget: session.options.budget ?? OUTPUT_BUDGET };
-  // quality-check: plants
-  const plants = session.quality?.plants;
   let planned = batches(units, batching);
-  // quality-check: plants
-  if (plants !== undefined) planned = insertPlants(plants, session.lock, { tag, units, batching, productKeys: new Set(Object.keys(session.en)) });
   for (const batch of planned) {
     const run: BatchRun = {
       ...batch,
       catalog,
       cells: session.options.cells,
-      // quality-check: both
-      first: true,
     };
     const labelledDone = await languageId(session, tag, run, await runBatch(session, tag, run));
     const done = await retryRow(session, tag, { batch: run, done: labelledDone });
@@ -652,8 +522,6 @@ async function translateAlone(root: string, options: RunOptions): Promise<RunRes
     outputTokens: 0,
     written: new Set(),
     doubts: new Map(),
-    // quality-check: both
-    ...(options.quality === undefined ? {} : { quality: qualityOf(options.quality) }),
   };
   const languages: Record<string, LanguageResult> = {};
   const plans = plan(product, ready, options.only === undefined ? {} : { only: options.only });

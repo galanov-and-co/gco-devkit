@@ -377,26 +377,6 @@ Both labels and the type are declared in `@galanov-and-co/issues`' `issue-schema
 names from; `pnpm exec issues schema apply --apply` makes the labels. GitHub would create a missing label on the POST, so while gco-devkit lacks either the run opens no issue,
 says so and exits 1.
 
-### Experimental quality checks
-
-```
---experimental-quality-checks <plants> [--plants-per-language <n>] [--quality-report <path>]
-```
-
-Off by default: without the flag, no prompt and no lock byte changes. Neither check changes the exit code, `check`
-or qualification. `--quality-report <path>` writes one JSON record per line: a `go-ahead` record naming the run's
-id, each first-pass translate and first review call (tokens, English bytes, response characters) and each check's
-own records. A run resumed under the same go-ahead id adds to the report; another id starts it afresh.
-
-#### Plants
-
-On Tier 2–3 languages, each run mixes `--plants-per-language` (default 3) known errors from the tool's pool into
-the first-pass translate calls: English with a changed meaning, under a synthetic key. The first review sees the
-original English beside the translation, so it should correct each one. The plants are split out right after
-that review: they never reach a catalog, a lock entry or another key's context. The lock's `ledger` keeps the
-caught, missed and caught-by-correction counts per translator cell under `plants:<tag>`; `lock import` drops them.
-A plant the translator leaves out is a miss. A miss prints a warning.
-
 ## The brief: `i18n/brief.md`
 
 Every translate and review call carries the whole file, so every word of it is paid for on every call. Write what a

@@ -3,8 +3,7 @@
  * that translate different keys or languages merge without conflict.
  *
  * Records are open: a field this version does not name is kept, sorted, on read and write. Phase 9 extends the
- * format that way, never by changing a field named here: the `single-provider` marker on a review, and the
- * experimental quality checks' totals (translate/quality/) beside a language's signals and in the ledger.
+ * format that way, never by changing a field named here: the `single-provider` marker on a review.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';

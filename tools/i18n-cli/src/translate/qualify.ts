@@ -71,32 +71,6 @@ export const recordedVerdict = (judged: Judged): NonNullable<LanguageRecord['ver
   ...(judged.reason === undefined ? {} : { reason: judged.reason }),
 });
 
-// quality-check: both
-/** A cell's identity in the quality checks' per-cell entries: (row, provider, model), as the lockfile records it. */
-export const cellKey = (cell: ModelCell): string => `${cell.row}\u0000${cell.provider}\u0000${cell.model}`;
 
-// quality-check: both
-/** A quality check's totals for one translator cell, accumulated across runs and never deleted. */
-export type CellTotals = ModelCell & Readonly<Record<string, number | string>>;
 
-// quality-check: both
-/** `list` with `add` summed into `cell`'s entry, which is appended when absent; the other entries are left as they are. */
-export function addToCell(list: readonly CellTotals[], cell: ModelCell, add: Readonly<Record<string, number>>): CellTotals[] {
-  const out = [...list];
-  const at = out.findIndex((entry) => cellKey(entry) === cellKey(cell));
-  const entry: Record<string, number | string> = { ...cellOf(cell), ...(at < 0 ? {} : out[at]) };
-  for (const [field, n] of Object.entries(add)) entry[field] = (typeof entry[field] === 'number' ? entry[field] : 0) + n;
-  if (at < 0) out.push(entry as CellTotals);
-  else out[at] = entry as CellTotals;
-  return out;
-}
 
-// quality-check: both
-/**
- * The entries of `list` that count: those of every cell that produced at least one of the language's current model
- * translations, read from each entry's translator (a key an option-C retry wrote counts toward the retry's cell).
- */
-export function countingCells(list: readonly CellTotals[], entries: Readonly<Record<string, Entry>>): CellTotals[] {
-  const current = new Set(Object.values(entries).flatMap((e) => (e.kind === 'model' && e.translator !== undefined ? [cellKey(e.translator)] : [])));
-  return list.filter((entry) => current.has(cellKey(entry)));
-}
