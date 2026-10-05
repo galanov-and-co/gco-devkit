@@ -1,7 +1,7 @@
 {
   "vendor": "@earendil-works/pi-durable",
   "version": "1.0.3",
-  "recordedAt": "2026-10-05T19:29:34.771Z",
+  "recordedAt": "2026-10-05T21:45:46.610Z",
   "source": "live",
   "case": "error-transient",
   "frames": [
@@ -12,7 +12,7 @@
         "headers": {
           "accept": "application/json",
           "content-type": "application/json",
-          "x-session-id": "01a10d8a-fc26-75b8-a1a7-a261461220a2"
+          "x-session-id": "01a10e07-ad53-7616-a58c-363ec60483d8"
         },
         "body": {
           "model": "openai/gpt-5-nano",
@@ -153,7 +153,7 @@
         "headers": {
           "accept": "application/json",
           "content-type": "application/json",
-          "x-session-id": "01a10d8a-fc26-75b8-a1a7-a261461220a2"
+          "x-session-id": "01a10e07-ad53-7616-a58c-363ec60483d8"
         },
         "body": {
           "model": "openai/gpt-5-nano",
@@ -298,7 +298,7 @@
         "headers": {
           "accept": "application/json",
           "content-type": "application/json",
-          "x-session-id": "01a10d8a-fc26-75b8-a1a7-a261461220a2"
+          "x-session-id": "01a10e07-ad53-7616-a58c-363ec60483d8"
         },
         "body": {
           "model": "openai/gpt-5-nano",
@@ -447,7 +447,7 @@
         "headers": {
           "accept": "application/json",
           "content-type": "application/json",
-          "x-session-id": "01a10d8a-fc26-75b8-a1a7-a261461220a2"
+          "x-session-id": "01a10e07-ad53-7616-a58c-363ec60483d8"
         },
         "body": {
           "model": "openai/gpt-5-nano",

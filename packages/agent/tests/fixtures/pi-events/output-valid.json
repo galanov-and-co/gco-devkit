@@ -33,7 +33,7 @@
             "message": {
               "role": "user",
               "content": "What is 2 + 3? Answer in the requested format, with sum set to the true answer.",
-              "timestamp": 1791228553931
+              "timestamp": 1791236722330
             }
           },
           {
@@ -43,7 +43,7 @@
                 {
                   "role": "user",
                   "content": "What is 2 + 3? Answer in the requested format, with sum set to the true answer.",
-                  "timestamp": 1791228553931
+                  "timestamp": 1791236722330
                 }
               ],
               "kind": "pi.user",
@@ -77,12 +77,8 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "",
-                  "thinkingSignature": ""
-                },
-                {
-                  "type": "text",
-                  "text": "{\"sum\":5}"
+                  "thinking": "**Evaluating schema output**\n\nI think we should output the schema with an included sum.",
+                  "thinkingSignature": "reasoning"
                 }
               ],
               "api": "openai-completions",
@@ -103,9 +99,220 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791228553931,
-              "responseId": "gen-1791228554-g1WPPXE7npJBevgEywNQ"
+              "timestamp": 1791236722331,
+              "responseId": "gen-1791236722-AqmI1LB6Im1udhrUfXkR"
             }
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " I want to use `{\"type\":\"object\",\"properties\":{\"sum\":{\"type\":\"integer\"}},\"sum\":5}`. But, oops, that"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " isn't strictly valid"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " since it has an extra property. It might still work, but it would be safer to go with `{\""
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": "type\":\"object\",\"properties\":{\"sum\":{\"type\":\"integer\"}}"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": "}`. However, that doesn’t"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " directly set the sum, which is necessary. I guess I have"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " to include \"sum\":5 for it to be complete."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "text_start",
+                "contentIndex": 1,
+                "block": {
+                  "type": "text",
+                  "text": "{\"sum\":5}"
+                }
+              }
+            ]
           }
         ],
         [
@@ -118,8 +325,8 @@
                   "content": [
                     {
                       "type": "thinking",
-                      "thinking": "",
-                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw_qMtR2sTsdM_O8BQdrnKqpyDEnWYZcqI-gbXl8ulCWfW3-BvBp0dwB0ys9FE1OZfU_n3t5oX4K8Y-OrJcGZUMuY3Io67_lisGBajfLaHuNdrLI4ZEB2j-kiZTHGB174JAhqnY_GQL5oWqTerAJA_Zl8WfYSAXz7gpsR8fu-y7TCsAMBV6X916kel7_6SVqObnHCRizHm7jR-jdFzw88aCKSLRyLUc1x94o7bjJJIU7GcSVgzPf806NznypprX8djL4DIyHra6fUeburqOtHB6FqfzLGn37AtZjWhrPLkN8zE_mwOWmZ51KYEWJd3yY0XywC-gDn6gwa2KZF73ioTUUW-4L9zZrcIbh2JKgKGK8hzUaHMQNtnITQM1CqJpiNgKD1_uPpcjG1nRGdIkxA3VRbr5MnQOJVjoRBl12SrJvSOGtR9pxSQTtvp0x6VPrkw_cc7ZrXXNkdbd5ZoTT8I-dARriOcqzBrBfyB49Q11WwJbK9JkpFa6oQHbI1qFyWTKC3w_ku39e7kEV5_B7_T6dRofP-JvbPiSmtnjpI6NlpA4QbbAPvHUJj1JJTurdaHr_gzhg5Ojt--PA4Ts1iUDK0TxmuLQEZY9EPjY5k-bSiHrfa-9RhihmVAwlTyji8GdAij0Vk9BYT9_-bUL6i8voGodE2cGahHTHCBHFCuRrlo9_f4PbqU3HnojyEKGTISZh7k0UWjsTy9SzlgyZj-ligoL0vl6akqhj66LjHSkzmHpjFwpq9dcaFOyClLdqnSeVDUgO9ZMecLOUM96fGBYkuc3vM799_Hzz4CJQ2qP59lMnGzuF4BDyIOvY_4mDAmI-HeUplq9yAZbMCsNzCUM2AH3KeNJl23mdQB2d9sdY01wevPjWJDrG7rlJvZOkWVjgP08MQ5HqrhCbbCvn2SoNYvFzdJdbJi3cpm5FzKAUL7ks5v65M32VDPxQMD4ykWh06GCbf_96v87cdXI8I10dtjf0IdwWNC2Uff_lKaNGXFtYObeRkXuCT4ixgtvNJPXDlM-SU9eynqzserZ_uwKJIZldHFrFAfLf6AQzDKg_lZjyN09zv6aBw6hrUpzcOIBKk-33uUKHNTA1u5vOVQCTP-93lL821iu6Xpk7xFufvKo-2GQsFBWJ3evj820CJBqkmk0xSudQK3BZlFaaRrGM5eqeXKAsob7W7SvVcdOQ4kWTDrCY0PjxDPLFJJordvlnPnXfoz2dko2yyXoQTG5L5e-AA9Yb-eBSDee3LH1S-83PYqTqHgTsQos1183eFwNu5HbGSEcF9gWSYmsg9BBn_icNXpID2wy5lUHWn5YLdQi2joeT0-OgMbhczewgTruqNzJn04ZLw_1V4bJKlPboHXlfbIFXIDFlNzgNVyTZv4Q73sUygl3ZhOePMAT_tJoww27oaZkej1HbZL4tLVw-nJIBw9hkpbFR-csF_JITdKHz7PapmerL3l4L8K-yEiftEbwGZOSHXiRuhqwHFo3dxCox-GJebJZDQrh1gT18U4jmvneVVlTZvrL9583_DS1-Rmjcqt6V1iQVItcYzXTHAfxBQCjGlfLx7JAfGxV2rY4vxYU57JmfG1TXodl4mVWrRKfQ66in-thEqAukx1ctMJg==.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_01988fd9f4246cea016ac3fa8ab59887d191628ac6b541d731\",\"index\":0}]"
+                      "thinking": "**Evaluating schema output**\n\nI think we should output the schema with an included sum. I want to use `{\"type\":\"object\",\"properties\":{\"sum\":{\"type\":\"integer\"}},\"sum\":5}`. But, oops, that isn't strictly valid since it has an extra property. It might still work, but it would be safer to go with `{\"type\":\"object\",\"properties\":{\"sum\":{\"type\":\"integer\"}}}`. However, that doesn’t directly set the sum, which is necessary. I guess I have to include \"sum\":5 for it to be complete.",
+                      "thinkingSignature": "[{\"type\":\"reasoning.summary\",\"summary\":\"**Evaluating schema output**\\n\\nI think we should output the schema with an included sum. I want to use `{\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"sum\\\":{\\\"type\\\":\\\"integer\\\"}},\\\"sum\\\":5}`. But, oops, that isn't strictly valid since it has an extra property. It might still work, but it would be safer to go with `{\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"sum\\\":{\\\"type\\\":\\\"integer\\\"}}}`. However, that doesn’t directly set the sum, which is necessary. I guess I have to include \\\"sum\\\":5 for it to be complete.\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqxBp2MPUKwctN0tRnOiXellOWBQHJcGJZrsyaBvRkyfTDu_4Q4DDnIY4zVQG9LNa4-aQEjCgwjiAK39jgP8_vD1Tpjpi9FuGNfMRoaOcjP9D2xJJt4w8viUF2dCHFaKjgeU-8RCgKfjiStcFHooIvhuSrgqGYCB6UqQCd-qojifT2YCTV9HcPqHeOkfCNwsU7zctUSq8DHI3JruvQr9izO9lEoGq0HNsWT6oXCM4G1-iwxuWmA_WejRWc2e6Yb-dbsrN99KDVptvZ82_1I5CqJIA6y3_4NZ6y8D2bX21tmTPbcCpW4Y49VOHQgIpyPWVKLSeC15EvIeW4KE-0hZfEPwU6QHvUPDY70nSHSnGdl3DEtntcORS22oUI2wf92QmRk4qBKTCyvIMvA5ZRCPOrVmf9PcEuZMxXnKizFCdah5sU1N--_5iwaObhCgan2J36_1Kq1qrV1-l43kQ7gX9wr3JqwLkhG9exK6c1V-e_rWdNbzGz1WKn-cxGZwgo4xCrYvGw_Q2-taf0M-MODOzwGl-VIr61gkJWjVN5PDAxbfdh5mWTi1G9f94YeGf1l5qu22nBBJgTgx501KXIm0cXDRTS6QBS__k6jFfEatSM9nys3TI83ej4UJmzUwBakQsnei3cAIXEI2x5hUlB8j2CnZwrpOZvNJDJpEp_58N71vZKzEzBPCraYJvin9niYI1xRBaMsbdih4LZ6ANHe_tRJ9s8wyAUPmgqKllFiFopOPXRuKFMTqeV7myEh1JmjeO1OlyXBZFniJjJWYFxlOivR_iMlPlLWAE7da5ZCbXTTNDF72GQwHF4SCNve040WXA2i9gla3uzS-YZfRrs3YvcWCygXHEmXTxCn7muZBvVXmUwasT7oIoOYXQXnWv9Dwmd-Nvyx42WzXgVqGcUJ8w-OqdV02nkcJK6H41nAAWW22jqgwt78V6IFNKOLiRnEKOnATrjwQKaXfhb1MVEYb0oJnsETHS2eABwu89TeXYbRJpoSSagXJB5wfKSdQi9y8hvcl7S7uo10nWs7dJ9oXn1PwwI80dfRGfKcto8TwshP4FdXzxNjmMbfhY0SrTvXXeLDrkjO0vzoz9GCrN2eDoKfvW1WOwekq-P6lTpSgmjFQPQ3ack1dunjt-vIX0mV0ivXFXUMeAYJxylBhIS68fgEF9KtymChOPSBlanIeDFVzrxH_3GAVyO_ayVJZiRnjsUBNMUkzt_BH0OIb1DT8WZQkUsZG__uuO6EMnykUEPeDYwry50TpoU5S2ufcU97M-5oLWrV9v2jqmAnvUM7QDM7Z5eAIzI2i_aKD8ip5QNlawmY0J_xCNsTeTVfnqE--jNV5xIOEqnR0LI1MMKUieloWsnHgZkwWVGY0I4RioHU57TSrJU4qQebUwrw2kdoD9h0JL2USnPC3oDzSwfrxCSXEwYOTyCco2EYNbbpBRSR2DrdoIR-6HBc6YxnL6ER6-q-TfCkZfbio-XMzEfKvYFIojA5VCFcYJ-fGouyaYwuy_TZaVaUTazxnrTGLZ6ZDmO0tKNO3iIq_kB4AvyPOtvsdEENxSEur4IuLNq4fo30kPTKULePVkS_FJ0XhcgW2BTdVIG0-PYnwSGC7xohoxJu43_PW3FetGPKVhVRmfeBRMwxp4fFq8IhD0hnQRTaxchmqpL2uuqzqMMXeeF7fvP8MMn7z0SLSNxZfrrAQl3ufXmjDpjJ9kWnijyQ7Ry0joXB68iM0RJxwIT8gdEQVbOEfz7OWwFW7FLzBoOyLdB0NRLk52YEVqx5mszIUNtQcojZIYJnO98Gv4hVxTzvfVQgQXMPU1xVrN-TWA7MCIeUP0rSnFpWRFgr8BZaOnbGPd6pEmklR4hwMTBQPnl2kho7gYZ3ftg9ahbBR8fDvrrPPHFUx_YktX85d67XeDWP-VlK0RpanGefvz7SAeY_g8QU1hZVxEpcmZxxS3w2_d8FpEjAkXFIPErBj8Fp6DJQQ8jnbiJy-oJ8GdlzzsVXKGGMkjugmEbnFtDO5VjOVyaq0jgu7R5nuf2dtSS85v9rRxdsw1cZzif3wkhVFQqYxJ9BTfr20l8DlFt7GAa00AWpjRziOoJu74r6yzJGAvUyBYvjzGSVCKzaiVZbtWeH75_Zp99Ro66TJHWso7P8prtk0ZfOT0WA2THNcVqh8YAhdRZiVmdMr6fy5DomCnWKvj7FWYV8WjME4t-UU-QfdAbK5zIu10BIzsonvoDVdWBohyEc85-KHy6eMjcUopADdnGrmupGzAyT8I-En30YdvlsAD5KMzjBAkK__BfxIiZH5la6wB8CNl-5oHi0id2eNDqcva-fi62GMnYKsV8j5HRMwdmHvG2zq-EssTxFcRESYn5z8z3EYkr3RDXvn5DmO9DelOfcoF65KNatzSXsLPpEo8LeKzoSqmoGEyeQqWWPmKmSg3eIa8FO32gYa205u49qn5so0aFmYseIdhc7kkM-G6-HRDQgv7Jjhv6c0nZgvknYc1G0j0WWVj8oc_nPpbom4zalYzJWBPW4-hTtY8l5Zg8L6mnuGdRRP_OITnBUuY4aCkOzCJh7D142ymj0DqE9AyWZcJkZFOSo9cfi5uQDVCHgaNL2-prIMPevuMkV-zqPwCHVwt91JyIp_o_s_95dWCuRPnRS-LYgKyTlWOcDT-28gTrVZx5aqFHfa40JFIIBE2cQoyiIcpvsFDTj9Jp4tCQBftSsA9XdBr1hUzlDFVKoARqQlz0_t9_UsZPM9ZU20RUcKFJlIfMjsxUoMbClVfm-lygEwoOsiUtZHYuxiVT6mx88MIv5Ciz4cUw_omIyQRI8sc69UDouvEzh8bsXWsIunw5693nn63ukptM43c_rY7-y0PTwRkcJ11Zjq8aE78NSnNBPQ9Z5KosdS115X4lxeVIpLjQblV9S5cLysftLfISzwq8thOvdXJHIqtRdKs2pjFW2NGVwjoXGmOC3JXeORHnY9fRxOFwVLXdwOVfyr46hfJ1YI29LQE3CYMZ7rBAvV0etMMaM-vdfUmlIyQThtzfVWZhF9UKysIctUXJnECFLV6hXtEhme5Z47ge_uHGEjKE4ceuktoC5Inmhd_ULP3PLxT6Iaj7IPnT-Vf_AHz6ouwOGyGXrVNWmmvN6Fpd57m4tdlhvn3AYRW5mW0vKVKPZZdg5fuZ_OsaR28XK4pTAnLVdYNAd07ug_6u2QpV3IRFpcLo6-g-Dih3BjWe3gWq7ub8egLFQdEwhMaTu7p2fYBq-wMMFwYNMCMB8KwrioMxTmUcBpZr7n01LiHsPNYGnTebyyGX1-bF-vxsAow-VMQ-xG5rUTtBS4ZQqmmiO-dmPqvGgBwGLv06TFb7xAQYhR7L8OLR0y7sx-yG9kvbHLwDBB6xXS-ZS5LjY4mCcNmfRImKvxLtjyP8llF0w-LHLFQLhD8GJRY_PdB4XLxi4bycPYUrbbIrp07AyMoRdU6UN3L1OnkRIT7rk72NMTfEceb5y0_0L1WCdsOiNi4=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0cdc4dfbf7820d23016ac41a73317087d1a1d689a4f74316c3\",\"index\":1}]"
                     },
                     {
                       "type": "text",
@@ -131,22 +338,22 @@
                   "model": "openai/gpt-5-nano",
                   "usage": {
                     "input": 49,
-                    "output": 61,
+                    "output": 359,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 110,
+                    "totalTokens": 408,
                     "cost": {
                       "input": 0.0000024500000000000003,
-                      "output": 0.000024400000000000004,
+                      "output": 0.00014360000000000002,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.000026850000000000002
+                      "total": 0.00014605000000000003
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791228553931,
-                  "responseId": "gen-1791228554-g1WPPXE7npJBevgEywNQ",
+                  "timestamp": 1791236722331,
+                  "responseId": "gen-1791236722-AqmI1LB6Im1udhrUfXkR",
                   "rawStopReason": "stop"
                 }
               ],
@@ -180,17 +387,17 @@
               "models": {
                 "openrouter/openai/gpt-5-nano": {
                   "input": 49,
-                  "output": 61,
+                  "output": 359,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 110,
+                  "totalTokens": 408,
                   "cost": {
                     "input": 0.0000024500000000000003,
-                    "output": 0.000024400000000000004,
+                    "output": 0.00014360000000000002,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.000026850000000000002
+                    "total": 0.00014605000000000003
                   }
                 }
               },

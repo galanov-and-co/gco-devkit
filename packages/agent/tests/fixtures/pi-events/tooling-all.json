@@ -33,7 +33,7 @@
             "message": {
               "role": "user",
               "content": "Reply with the single word ok.",
-              "timestamp": 1791228547995
+              "timestamp": 1791236712437
             }
           },
           {
@@ -43,7 +43,7 @@
                 {
                   "role": "user",
                   "content": "Reply with the single word ok.",
-                  "timestamp": 1791228547995
+                  "timestamp": 1791236712437
                 }
               ],
               "kind": "pi.user",
@@ -175,7 +175,7 @@
                   }
                 }
               ],
-              "timestamp": 1791228547996
+              "timestamp": 1791236712438
             }
           },
           {
@@ -285,7 +285,7 @@
                       }
                     }
                   ],
-                  "timestamp": 1791228547996
+                  "timestamp": 1791236712438
                 }
               ],
               "kind": "pi.system",
@@ -303,12 +303,8 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "",
-                  "thinkingSignature": ""
-                },
-                {
-                  "type": "text",
-                  "text": "ok"
+                  "thinking": "**Determining response format**\n\nI need to respond with \"ok\" as the",
+                  "thinkingSignature": "reasoning"
                 }
               ],
               "api": "openai-completions",
@@ -329,9 +325,61 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791228547996,
-              "responseId": "gen-1791228548-OjVgqwKOaNFARP5RQK7M"
+              "timestamp": 1791236712440,
+              "responseId": "gen-1791236712-qjBzTRi9ueqpspHrcsao"
             }
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " user requested. It's just one word, and they specified lowercase. So, I should keep it simple and just say \"ok\" without any punctuation. This feels straightforward enough"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " — no"
+              }
+            ]
           }
         ],
         [
@@ -344,8 +392,8 @@
                   "content": [
                     {
                       "type": "thinking",
-                      "thinking": "",
-                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw_qF8ceB663dfKyQwGe-xPbCDT0tLxGgIeUj27AdMrEbzP4TytbOsiB95U5TRDb9i21j59dvUh0ttqhN5hLfR6USjtGOo54CU6dhcJ0RJIqMGYGSPhDVYHti9uycCiArUUl78UuzdQ7NG7uiHX197s5uhkjv3WcI1aIoKQ8wwdgfYVBVQoLvq5dz0zzx3fVWUjf0cZGo60WpBRGtsM6Ben-qwvVK5tV0P7N-mNOlDad6l9loTUiI5tI7DXNXGXHAWICLYKv4cSZLWa_jgrvzUfGRgmbpkbj6GqIdo_OSCgQzjiYcP8ZWfo_L95xuC5a-mAFu4TuOJ3o4np3zWvERYzR4kvyIDphLRSMIs0o3CMQbScNpAL03pzFrwEPK0kAP5xZ7FtF45vfxthDw2v_CqNr8NsaOeL5bzZVjoYq6vgyFAa8OzzAX45i1z0iVsf5WQZn735mOeY0Fgljj4az3gHSg6yZz2dZElwUNYA2fuM32ZJvuhwNMWomTZpZKqCF7_itEKMqlvn-Zts4LZ1yUQMRfF5Oeu73myagIMq1IkDAaj8O7LwhWcTMGp3CobhCpe5O27uDcpfplsHVxK2n2CBOKxYBFjquLXT_DX49sPBj-y3u0YVD4jrLl3uMKERM-zJlnVZNZk3dTm_9MpbmwF5esDGRtBP5VxM5__Q_SUe2_qgL_qdqOslRdOEV9ku7T1IW5gYZY79e_hWHJ_L1Y_KJR9AgxgSUxtWYmNaO_0dnUfa-kpGxW6HQFbvt00kEBoaFPWime84d7P6vsK33TCmNIvx8jNzXcD79uAOK8MciKGSga_7e7vfo737xBNPR6FLYXVhPF_NJry49nsJB_Pf7ITxBmJ59S3C-4cCbdZRxxq30cklhdZxymK15oYaa81PK5CLmM3NtNuwoQBKeBTb9RwDxBteJzm_BloNDYQY5rjEMtunZYXz0h06iCq8dVp4_fv8rNo9r8-oDMMLQzUli_IwQAdn0e7K578fgSOJok5DMP09w8FHk81RMSHBPWobQ8rfpr9e5VZ-4oHenIPQdvqZ0UZII1JRQO20uwb-IVSGHMd8bMyKqAkHSZYfDceeH55Rbp7Ni1TsmafE6yqEYq5769CcnSEwn1elP3zMw6szCQUivusrcXYsoj1-ovIx59HZwRc3B15WhU9XX9g_Bfeuc9m3RZu8X2mr5bTxlHvkpsgTLKPDJCGd7oz6qsZb9WJIurweg8PgoV6BtrpjKFiJBEINy7pnfaciPISCKZqL4b3hg6XTzrJZsItf4pRulTg0IjtDrSkojdNKR4J6i2wCzDWlaOlYq9pXjk5NwsvwK2D1PG2DM6_ZfLb6-5JEwpARQNpWPpMh8M-3ER6PBfarQhaGHXfPBqmjYFobNhxqOKIoNNWSG7kHqFG83kshOvTxlnebPSA4Zkxp8bh_h8mNJRLapQ6lJKM5WSR6VV9ljNsdNacxucBqt7o05zZc7qHPAn3QZ-FMiXuLtMfx4__g==.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_00133800afc20088016ac3fa85208c87d1a775d0c90ddec648\",\"index\":0}]"
+                      "thinking": "**Determining response format**\n\nI need to respond with \"ok\" as the user requested. It's just one word, and they specified lowercase. So, I should keep it simple and just say \"ok\" without any punctuation. This feels straightforward enough — no need to complicate it further.",
+                      "thinkingSignature": "[{\"type\":\"reasoning.summary\",\"summary\":\"**Determining response format**\\n\\nI need to respond with \\\"ok\\\" as the user requested. It's just one word, and they specified lowercase. So, I should keep it simple and just say \\\"ok\\\" without any punctuation. This feels straightforward enough — no need to complicate it further.\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqxBpqXTh0ppHtePo8mini5Fqd58XMk3Z_VSKA1W7ZYlmgraQwUeKGV0btaEL5w_iFgvoDOVWzjOqb2t8RgfV1skw1qjYvpOHt_kgLXIDTdisRCHUaXxXcBpbB0WZZZa48NsS1jJqyNKMqOCEgWfn8TxhPGnWJaV1kixkamDGm_xBQVvVXzyOi2fMuPs1dpPt-DN1-uFAb877lvh7y33l5aUtpAnUQrVb71CgbucuqLr-BGhOn68Jk46QFnbxZomcqya0SJ1T2zVPkKBXzccPY9WMoK9DglomGaWqA5ckdZ_vlsd7aFKxTb9l5-Io8e8QxbUhHdoKF-XuYCahFeqI-izmI_VHELmLtR69GtM82A7fugMeafN3BNL0evJ641_bzJmA2JSByOOsn7-s9pctPFMU_P5Y4BRMF1itETjFVaVehqnzeGyKmyHbEaRTG4WFo1MNWHqZpduBxeiuWhA4PK2MG16SD1o7HqU0VLzUvITQAn2o8WpsNgN8ixIp2ZDuBPafHJe2ImV86CSKtGJVTmuHCcl22ggXEfDneq23W_g_Z9t_bmJFASmTXiJ-egX2sttsceo9hPrERqYskqu9usISLPHASYtupIUVGCGj0GpVEJPamNWRqK1eA-U9kwU0XkM4hAKzONfOecZLxXypIOjyCZlwsPY2G2_wSu5OmoNgfRqMysvZzgOWPh--YQln1kdBYs_tBh_RFEfpKD3ehtH7Ndz4ATmy9i0WE2sjs1E8C6wIwxgtDQGe3RwgyKhfrH7KlpBtJocuDgIw3D3ruEPHTdaZeGl3fxcPi0us9j41I1UJZUzjHtsxlzRmbqnZ5wllQ7wmmjNdv5gjVONFTYrEZwuZWEcUXcT8HyqO-q4DNWTGj4-FGOHtTYq0Nj0dU-e6PgOIB9Vd3mRM40VwFsmvMXW8m5mUEqgZLYtH4cNX_TMCjNLSNb2URZ_0RlZUhmk6koigPLNiEPZPXEJfPwlKUbAN1IzXUb8slCFIIJwdaw9tcNCIwCMv0H1TYFZM7VtD0uTqnDbm85FYGt0veeKQCbrtcjh3nmUtS7EtGZnuR5i59TOEWcybErobYKH01r7tKr3c8itfV45fnBp_tpjY3FDxgSHln4oBMylcQSQ3GIvUzpmCe2L7c3dXjKJV_H0d-YPuJUspKrmB7u-v4MdxIQChLzAWw9yEWuyytdnBjx1wUaxKBKRoBRo2WRTTTLtH3u4yLiRuWvpI6MKBtKvkTZr4DOjJRpurloWUYb5Ko2nsEGzbmijGPck_JEaVKRwLpYvwk_NcLvpRtL-BQVuaO6MyP2NixSgRva2sXle0zbaiZ8_F03wDttWpRSYR7cehsntHPrVVrSzaXL-74qhStSrMnJZ0cxRN5l-tRF_RH1cdtfOc1MjpO_ZR2my5IJ2VAnf21TgF4jSQHJnyJVAB4_Bo_Ujy5sQjxMToiqAE-KQjB6npTTjGWRHhOQO0WQ0ZOHGaR9gGsY9u3fn7bfzSyhCP2YTM3TAZbmp-JC3_iV7ROSkA1z7Eu8bpThOWis00X.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0596ffddc701bebf016ac41a69727c87d1a1ce5bb5e05df89d\",\"index\":1}]"
                     },
                     {
                       "type": "text",
@@ -357,22 +405,22 @@
                   "model": "openai/gpt-5-nano",
                   "usage": {
                     "input": 484,
-                    "output": 34,
+                    "output": 43,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 518,
+                    "totalTokens": 527,
                     "cost": {
                       "input": 0.000024200000000000002,
-                      "output": 0.000013600000000000002,
+                      "output": 0.0000172,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.000037800000000000004
+                      "total": 0.000041400000000000003
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791228547996,
-                  "responseId": "gen-1791228548-OjVgqwKOaNFARP5RQK7M",
+                  "timestamp": 1791236712440,
+                  "responseId": "gen-1791236712-qjBzTRi9ueqpspHrcsao",
                   "rawStopReason": "stop"
                 }
               ],
@@ -406,17 +454,17 @@
               "models": {
                 "openrouter/openai/gpt-5-nano": {
                   "input": 484,
-                  "output": 34,
+                  "output": 43,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 518,
+                  "totalTokens": 527,
                   "cost": {
                     "input": 0.000024200000000000002,
-                    "output": 0.000013600000000000002,
+                    "output": 0.0000172,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.000037800000000000004
+                    "total": 0.000041400000000000003
                   }
                 }
               },

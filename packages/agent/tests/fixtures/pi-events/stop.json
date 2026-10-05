@@ -33,7 +33,7 @@
             "message": {
               "role": "user",
               "content": "Count from 1 to 300, one number per line, with nothing else.",
-              "timestamp": 1791228618164
+              "timestamp": 1791236792646
             }
           },
           {
@@ -43,7 +43,7 @@
                 {
                   "role": "user",
                   "content": "Count from 1 to 300, one number per line, with nothing else.",
-                  "timestamp": 1791228618164
+                  "timestamp": 1791236792646
                 }
               ],
               "kind": "pi.user",
@@ -77,7 +77,7 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "**Generating number lines**\n\nI need to make sure to output numbers",
+                  "thinking": "**Generating numbered output**\n\nI need to make sure I output the numbers from 1 to",
                   "thinkingSignature": "reasoning"
                 }
               ],
@@ -99,8 +99,8 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791228618164,
-              "responseId": "gen-1791228618-YgQrzCie25uAEkUTOFuh"
+              "timestamp": 1791236792647,
+              "responseId": "gen-1791236792-JnHzVUva7PcO4jOQ5kIO"
             }
           }
         ],
@@ -125,7 +125,7 @@
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": " from 1 to 300,"
+                "delta": " 300, each on its own line, without any extra spaces or additional text. It's going to be a long output,"
               }
             ]
           }
@@ -151,7 +151,7 @@
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": " each on a separate line, without any extra text. It seems straightforward,"
+                "delta": " but that's manageable. I’ll ensure that there is"
               }
             ]
           }
@@ -177,7 +177,7 @@
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": " but I want to double-check that I'm following the instruction correctly"
+                "delta": " a newline after the last number as well. Let's proceed with generating"
               }
             ]
           }
@@ -203,59 +203,7 @@
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": ". Just numbers — one per line. Okay, I’ll go"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " ahead and craft that list now, keeping it clean and simple. Making sure"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " there’s no extra fluff, just what’s needed for the"
+                "delta": " this list in the correct format!"
               }
             ]
           }
@@ -283,13 +231,8 @@
                 "contentIndex": 1,
                 "block": {
                   "type": "text",
-                  "text": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12"
+                  "text": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n"
                 }
-              },
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " task!"
               }
             ]
           }
@@ -304,12 +247,12 @@
                   "content": [
                     {
                       "type": "thinking",
-                      "thinking": "**Generating number lines**\n\nI need to make sure to output numbers from 1 to 300, each on a separate line, without any extra text. It seems straightforward, but I want to double-check that I'm following the instruction correctly. Just numbers — one per line. Okay, I’ll go ahead and craft that list now, keeping it clean and simple. Making sure there’s no extra fluff, just what’s needed for the task!",
+                      "thinking": "**Generating numbered output**\n\nI need to make sure I output the numbers from 1 to 300, each on its own line, without any extra spaces or additional text. It's going to be a long output, but that's manageable. I’ll ensure that there is a newline after the last number as well. Let's proceed with generating this list in the correct format!",
                       "thinkingSignature": "reasoning"
                     },
                     {
                       "type": "text",
-                      "text": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12"
+                      "text": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n"
                     }
                   ],
                   "api": "openai-completions",
@@ -330,8 +273,8 @@
                     }
                   },
                   "stopReason": "aborted",
-                  "timestamp": 1791228618164,
-                  "responseId": "gen-1791228618-YgQrzCie25uAEkUTOFuh"
+                  "timestamp": 1791236792647,
+                  "responseId": "gen-1791236792-JnHzVUva7PcO4jOQ5kIO"
                 }
               ],
               "kind": "pi.assistant",

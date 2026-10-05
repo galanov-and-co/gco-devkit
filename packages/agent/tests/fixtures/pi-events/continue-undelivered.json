@@ -33,7 +33,7 @@
             "message": {
               "role": "user",
               "content": "Call session_create once, with sessions set to [{\"prompt\": \"Reply with the single word ok.\", \"model\": \"contract\", \"tooling\": \"none\"}]. Then end your turn at once, replying with the single word started.",
-              "timestamp": 1791228605538
+              "timestamp": 1791236784896
             }
           },
           {
@@ -43,7 +43,7 @@
                 {
                   "role": "user",
                   "content": "Call session_create once, with sessions set to [{\"prompt\": \"Reply with the single word ok.\", \"model\": \"contract\", \"tooling\": \"none\"}]. Then end your turn at once, replying with the single word started.",
-                  "timestamp": 1791228605538
+                  "timestamp": 1791236784896
                 }
               ],
               "kind": "pi.user",
@@ -159,7 +159,7 @@
                   }
                 }
               ],
-              "timestamp": 1791228605539
+              "timestamp": 1791236784900
             }
           },
           {
@@ -253,7 +253,7 @@
                       }
                     }
                   ],
-                  "timestamp": 1791228605539
+                  "timestamp": 1791236784900
                 }
               ],
               "kind": "pi.system",
@@ -271,8 +271,18 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "**Planning tool call response**\n\nI need to call session_create with the right payload",
-                  "thinkingSignature": "reasoning"
+                  "thinking": "",
+                  "thinkingSignature": ""
+                },
+                {
+                  "type": "toolCall",
+                  "id": "call_qL62KBQYRzOqiGwdqF7ObKzs",
+                  "name": "session_create",
+                  "arguments": {
+                    "sessions": [{}]
+                  },
+                  "partialArgs": "{\"sessions\":[{\"",
+                  "streamIndex": 0
                 }
               ],
               "api": "openai-completions",
@@ -293,781 +303,9 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791228605540,
-              "responseId": "gen-1791228605-l6zFu9bgdLAYdTx0Dvff"
+              "timestamp": 1791236784903,
+              "responseId": "gen-1791236785-5BQaoEzfMobk0Y4lNpgP"
             }
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " using functions.session_create. Once I get the response, the instruction is to end my turn by replying just with \"started.\" So, I'll perform the"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " tool call and wait for"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " the result. After that, I’ll respond with \"started\" as the final message. It"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": "’s clear the user wants a straightforward response"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " after the tool call, so I’ll stick to that plan"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": "!"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": "**Deciding on tool use**\n\nI"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": "’m considering a plan"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " that might seem contradictory"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": ": I can call"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " the tool, skip"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " over its result,"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " and just respond with"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " \"started\" in"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " the end. It"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " feels a bit odd"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " to ignore the response"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": ", but the instruction"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " is clear. So"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": ", I'll go ahead"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " and call session_create"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": ", then stick to"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " the plan of replying"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " simply with \"started"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": "\" afterward. It"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": "’s straightforward, and"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " I’ll make sure"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " to follow through on this"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "toolcall_start",
-                "contentIndex": 1,
-                "block": {
-                  "type": "toolCall",
-                  "id": "call_yc8JxxcX6WaZp0CzlyfXqXMU",
-                  "name": "session_create",
-                  "arguments": {
-                    "sessions": [
-                      {
-                        "prompt": "Reply with the single word ok."
-                      }
-                    ]
-                  },
-                  "partialArgs": "{\"sessions\":[{\"prompt\":\"Reply with the single word ok.\",\"model",
-                  "streamIndex": 0
-                }
-              },
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": "!"
-              }
-            ]
           }
         ],
         [
@@ -1080,12 +318,12 @@
                   "content": [
                     {
                       "type": "thinking",
-                      "thinking": "**Planning tool call response**\n\nI need to call session_create with the right payload using functions.session_create. Once I get the response, the instruction is to end my turn by replying just with \"started.\" So, I'll perform the tool call and wait for the result. After that, I’ll respond with \"started\" as the final message. It’s clear the user wants a straightforward response after the tool call, so I’ll stick to that plan!**Deciding on tool use**\n\nI’m considering a plan that might seem contradictory: I can call the tool, skip over its result, and just respond with \"started\" in the end. It feels a bit odd to ignore the response, but the instruction is clear. So, I'll go ahead and call session_create, then stick to the plan of replying simply with \"started\" afterward. It’s straightforward, and I’ll make sure to follow through on this!",
-                      "thinkingSignature": "[{\"type\":\"reasoning.summary\",\"summary\":\"**Planning tool call response**\\n\\nI need to call session_create with the right payload using functions.session_create. Once I get the response, the instruction is to end my turn by replying just with \\\"started.\\\" So, I'll perform the tool call and wait for the result. After that, I’ll respond with \\\"started\\\" as the final message. It’s clear the user wants a straightforward response after the tool call, so I’ll stick to that plan!**Deciding on tool use**\\n\\nI’m considering a plan that might seem contradictory: I can call the tool, skip over its result, and just respond with \\\"started\\\" in the end. It feels a bit odd to ignore the response, but the instruction is clear. So, I'll go ahead and call session_create, then stick to the plan of replying simply with \\\"started\\\" afterward. It’s straightforward, and I’ll make sure to follow through on this!\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw_rFJXeDutCkK_IlIh_ZzAhhUS712nhl7V3HHezt0W3ZHQUsT2qNb_ulmS5wl9VIrhlwwcY4tIG9-LJFL9oq5E_-VwDu-r0smiRHd2AD5Caz_wnwY-ejf13iTg3nI8kEr64BvKS8dpOoSzc6Tz1hlQmo_FTvc3cKyCSsgzzLPsn_ZHzR3RC2d8GRfOQJrhz8uX469jqcD9exLhgF18xDXz1txy4bYSQN9NC71E4azAAX2t3zZ1-auel43o65MeeM6yWhZzxqLWcCfmafgKAsa1wWtC3SNo2hQx7W4IZCQesx5pCQXbAaLywP1RY-qM5dqpdLDPB7dvhe5javEo8VvxmWhldgXIiDE2QrtmntCYMoC05CKMa_W2afuGX8HFtOQ6QCM0kQ23ZBzJnqfF0KBL7F6ZUUQTnCF3vck1ZSWZL_8PMyhirYuHcJGZ8mdPhH8wIzDtRAXew7wsyMY8V1iio9omDMRguzJtKDBo0dmDarpBLJ9spawRk2i1vwvCM8YdcfkUYdWHrj7Bu3V7jtpAoN5_nob8NbUM3GLFo4SkmGF2ZZP5mk7OCr_OA7STnYPfNzJJnDxQd7oD0Ia2WtFyz37SKoSYx93ctW475geWMQdIXnwzOtxErrY1QdHl0nrjLAdE-Y1tZ0WJ6MxeSROQwASC8_ib7D74hgZEMdk55abOO0jqZZzfE_rBgOOmj6-YuFUo8DbupjO2wjAam77DiTi6AMgA-O8ZU-__Hmu-8yK397hDP7jBzPi-BcXV7l6aA1YpmdLAj9zMQ2SPD5xj8v3h8r4gB7VzaVGvy7tf4pU8PDoTNA62tXsW7_ZbNo20oOroTYu0zUret7hYlfP_hl_sLxmXAL49Tj9dnDKCNvlWxKaCxQEv99CQJh97sjIfDrSFqsjrybZT_m-8czg7KjMMPlguPlOm3R4WzqXX1Un1hwGR1xf9CNlMmz0c6N5omWFdveBjgdS2Tf06GWcNgWi8tKDXaNPp-HHayDr-_PnCTQ9PKtvDd7xeTw6yXT0ck5MwW8uozbHx6JfHIybyyf1njf4l6Lacgw3a-vdpJMtqK-DZ-ORXxdQT92cXF4XBrl9FGkqlSys1DJG94xyysxs7najoB6oWumCRKxb8ZIolVUadfuHChzn_EukonxYNMPrKiG5f30NXuLh1a7lgynwcUGDD5djE1eKslR9iK2LD7c0dr6usla-iX9Nol3-qHqC__j12XnPMoVmqZNGLCaZo05XeKV99l0aF9QXz72a7w2ZWljPHJz9GcL9Y9_89TUjXjzQ9M8zGomIPJ_dKsAD9EayFJDzcrXPElh3N-lQfImW3W0bDE7dpdLqqZSjaJFQHVMs9BvTXefUIkwnvdbAFEXZNhmDLTqBFhx3xEt7tFNuDhs6jsG4UtFC2II27RRrMmG6y1Y7rZK8GhvxpKnl2Mv2w9MdmEbRQKq71E92C1yq82X_5aob5Zf7IyTQeM98StRue8KWEmEAXfUeYJLnGBza3SIIo9_lrC-pBvgGLL_trCsUwMiyySBDaac-DGeUQtkttBFpNTCXtgCutl0VmYWTPeCgxtlyvOtgwbkqaukQJ0hU1djBR_GYRT4YVR3sWFTWdUctKYzE6-ed4PkirOk5yIh82MgbalmzyIw1FDVSwdc5aYuPnHmTM0nWFXXQqVj_WfXbhC7PU0rRRIAY595XSpIHwYATXA0sPNE4uA5yu2Wz3-gPOJkn50ojwZQgg4lvpKPvwzeW7g-ntSd3d1Pau7UKLPoVgaPWQ1aeSu7En_Abq4oMXfH-zpXIQA6VSJLcWyKBCRbmRmnKtGiJs1LM-RjwdA-vvwShb3e3DZGTro70ZAx1rE0HR3zLpDNB4T9nbLqqPRYMbK2BY-ZTu-kUOMqUFOlYm60Ey866MX_KBT7rFDvHyTdc2Tl7kPZRslYDwQCiS5ISNqJgpDZkkjEjScAgCVTYo7c7Tj31D0tgvxjB2TEDff226jH3DT6PYFhlTNOhzg9AcrTLx5MPmoAK3IGZ8OcMXYoOZAyeGG-XAT69TVWENQLDVmpNFxGyy8S9_N7MJSu_sJshcOhOF6oJECrn_Osy-VcnyrErVIMkRVmuCEDTOgdSqzCdM4TqtXoSzna6-EoxqqK9liB4gY9NJ3I06Wc897Whj3SW5CRjEDdAvO9_e9K84a34ySRMO-uoFmmhRHMfMZwY9p4xdBiiMK6lgi_BfE2bfm1lYQTAIBnlvnwNEid1Eh2G29POxbECfqX4iUgsYDiUe2hJkbn9-aWso2bMuyIEPaRD5aDZoJzf-0F9N9mrz25a9GSqOBInpAnt__Tkcb2OB_uX_Sc3wIjVPZQjgVSeeqUaOx6OFCMfZPosJrToH1twWfmEsL7OSFWGX-TlaxiM5HrljlxrdfIwoT6RN8t7ftcF-Hwio0nz1GGUrsrNdEKkHgUz0rvB-3T8hID39-9dGNfYgujYm6iOcpG2mqyn9jxgztRJ9EteXuOhL8nTdOKe1HN_ORl_BC4wXM6uqTuEggR5NcuMGhc1aGRICZ9FGWWu_Sk4nlhMSsI9Mu-t3Pj0w3tYHDVIPDPIcZKlS0zKQkZpaFk1yh4fifebj6j_rw_MZv5wJNVI3AUdpAWQyZGJMZyi_JGhvP-3Gmi6lUUKiL2oJ70T4GMp-1Gq67JehvM_UY=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0cca48793502413a016ac3fabeb7c087d1a5a06bf48857aa99\",\"index\":1}]"
+                      "thinking": "",
+                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqxBqz_njJtg0QooZGfN_n5D6Q4uapkNnIApb6eaozF60aOmvgiYN7cfS-gD-rcMSKYwHSLBzbx1w6UY8crngq7NRcydlZI0WPO8mt1Jb1J45gleQ5CPUL0UREclwArjgj46o31oEhLQqd2Qxwuf853TqVtEV0A73_rzhdPaICkeolZQlewhpVa49HkYA1t-CdQtGoEiZBICo3DnuZp1AS6B7ABD7JAfpOmX9cvNVrVofgG2rSF-maRSfhouV5C2T1_LBT77t-Lfp9eBYnhv9He20fhQE349eUMWaEAw4y7cxH_2S9yMD_LKXQbovc-64gDSAZitlVkSmesZNse-BjJ5Nc0TDkui67pDTkfXgCBBPJBg_t8gX9kwDa5RReb1ZPAFZZQMAzb9Yes--o_JkDfA_488RIqCopF1MLAXW0YlUH2jYLHwnge96qdAw4nMV4_aITx1j6Cz67o15qKK_FGC0TEEoZ5FFUYPh_Ed8N0EbsJWXxddX15CTFdbGzStdCswWhKsGsKo4f7JLAy2D-XbIRn8DDx0TsG6n-NZK6E3ut9ZP8zTZmzGsKbvlsCeRL98P19KwhmDo_7r4DnNm1yrWWdJtHnJBVTtxLsqoRE7WS5Dy0ShbQQJU6-iNNZ8CgDEI0XHqOTwDMrPL1z3pci1Kk_m7rE6_SnaljUx8P4dHhZqFBZHKQMcwf0Ymr1HFv9ayvxmU4ZLg0ahRoFudM3WjmCNEFBtX8y6FmIpnBjrtERI8jrKLMgYqBQnyvlKbL3R8e7_NcRf7CML2eYe1JmMnP7F5FUU8-YolIuq6sDqBfvICqCM62Wga_iGInh6xZHZK9drlifi0RGpqJtZbTdapEMPizOCpIqR9gan3F567-zaCIsKklTJ_N_s_uk2CPJcmE7G7JOhR_uEPvw3p5kDLO0cy3x0koHT_RV-SV8pbNWBsQbTxc951VzHit2iLXP-sF7b7C1y1Yq8G835W-1jXJ8HM0oiT-Wz4ik3-UXiYcYykyxdVXSqnnrzY1a6jjBziaO4kG1pssNWGVLqa3tyeizzg940b-gfA8rvj3542KZIxS2NLxmGi3SMvFATy_XYcQRf6PkVBVGPsy6ZAz20bRNX5z9JDChG3Cx3f6HIQTl0NFUeSNanSLwanHPt6i7aNLLTz2ASAaaLmizqDJrOdBZiBs2ZIUeyTUNTtFGYF1qf-DyAkdPa0nSh6NgXsyhdcr5CApHla-b0UMQ6BxKWrk877UB3_ZtV-QFd1_2q25weGFCUYNkE6mUSoNF-G1GGNyAsSpjImTuFu7ppgi98VeQ_koZnxRka2CQ3L8cC5JdCybJ3QgVfDjyGGdLW1cf0C3eInML9dWL3yfJ-cKJviWFrwTj_ICAtuiUyVnS8yDAxEjhaIeILzASJWqMSjvAj2d3RjRhGi4viyOtku0tmQk6N2_T4a-1ghxb3fwghbSRfGp5HJWAJYS1XxpkmJKCwSIpGYekk9Fs6LP46UEFVHRAvRbhLb3Q7n1OdMsnM_sTpDQgZoX4YGkG57_Xq8dkjPZ6qJ2cRnN_bCAREmhz8-2KtuIao-atPh9XZXDuahbycAyOLz6A-aPdBE-YrwwoCIyg5YM18Kv116XTrYluOi50jEa2ns2KTYwKSdeZ3tSmKzXGIjyzeowYWLT99XYGm-dstRSyuUcx5EjbIYasJM_sZjisekReygGU79tFg8oG0C4pWOhZzT1BQUdQU4ciYtgEr6-HYal884kLIOi1J9rYfwDu6EOZBPmn-d4WzklAyAuXZHlA-lJlSne4OxuSLLP4M3_Ss8dLMmk4CWlOTNMeG4LX8_hRZRs09Oq6-vwL3RhibubFKnrdWPS_GeHhDkj4hJxiECsndzTAt_PVIN_ffk47i5ngLaGpnqRD7tUce8rBGnJ1ZBMqCZ8t9cTcw24zzhyZVZCoT2YOsdhhww-rLl-femNSVrfAI1RDRFvh7LtZDzLHNnM5t2YyYaTSxOuQ7ZLVs_zF6mabyBuDZ0Jw6RQcxJr_m8-X-FPzxlep7PZqlBqA3-lrFFyhiEy2QW94S3yZnNP0w4o-AtsmvZO5y24F1TpmAwewJJThTuoPGuzu7yXJMjsMsnBtsPzPBgv7Ljm16aS70vYwj5SgdhFKP1_e-T0eZEibdWqZ-Xnem8guhJ5QWJJeT65LsTlcMd-Xvcll0IWZ1ZI73Bs-35UTX2dG5JwGDOTDwQ5r19Qt636CH__9_O7AsooqufqIrrvBoW6jBusQK-rfYzsCiinQU3nIKyKQ6bMn6vlZF694WgLLiMrYxViWEv0ZRxRqQL1vXDaSSJ5Fxu7_4FP4u4r6N1B6Uwl73-RV52jTptQ3j1K1t1CqqTjbKYq6jgzvz3v-CM596pOGN9nn8vp9Frjx02pKCR1bBKGXvSsl2XCL7zv5LXjtt6CGt1oNWuWiYsWIP19vZVpL6R0uJrYkVMtbnUREXZI_CKuuQT8VGIdlZaNuWdRUNFHIiUFMksbz6c1r_Z50FSLEgCxbf7bxVylww2ftasVUTAnVF2o9mckDz97yw-beBOpueaEtL4ch0fe7WuZpLEK7j_cUudyZIFAJ_Cm6J0C7_TishihXqG13RE=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0a422929ece6d007016ac41ab1f94487d19326c93e213a219a\",\"index\":0}]"
                     },
                     {
                       "type": "toolCall",
-                      "id": "call_yc8JxxcX6WaZp0CzlyfXqXMU",
+                      "id": "call_qL62KBQYRzOqiGwdqF7ObKzs",
                       "name": "session_create",
                       "arguments": {
                         "sessions": [
@@ -1103,22 +341,22 @@
                   "model": "openai/gpt-5-nano",
                   "usage": {
                     "input": 311,
-                    "output": 249,
+                    "output": 232,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 560,
+                    "totalTokens": 543,
                     "cost": {
                       "input": 0.000015550000000000002,
-                      "output": 0.00009960000000000001,
+                      "output": 0.0000928,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.00011515000000000001
+                      "total": 0.00010835
                     }
                   },
                   "stopReason": "toolUse",
-                  "timestamp": 1791228605540,
-                  "responseId": "gen-1791228605-l6zFu9bgdLAYdTx0Dvff",
+                  "timestamp": 1791236784903,
+                  "responseId": "gen-1791236785-5BQaoEzfMobk0Y4lNpgP",
                   "rawStopReason": "tool_calls"
                 }
               ],
@@ -1134,17 +372,17 @@
               "models": {
                 "openrouter/openai/gpt-5-nano": {
                   "input": 311,
-                  "output": 249,
+                  "output": 232,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 560,
+                  "totalTokens": 543,
                   "cost": {
                     "input": 0.000015550000000000002,
-                    "output": 0.00009960000000000001,
+                    "output": 0.0000928,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.00011515000000000001
+                    "total": 0.00010835
                   }
                 }
               },
@@ -1155,7 +393,7 @@
         [
           {
             "type": "tool_execution_start",
-            "toolCallId": "call_yc8JxxcX6WaZp0CzlyfXqXMU",
+            "toolCallId": "call_qL62KBQYRzOqiGwdqF7ObKzs",
             "toolName": "session_create",
             "args": {
               "sessions": [
@@ -1171,13 +409,13 @@
         [
           {
             "type": "tool_execution_end",
-            "toolCallId": "call_yc8JxxcX6WaZp0CzlyfXqXMU",
+            "toolCallId": "call_qL62KBQYRzOqiGwdqF7ObKzs",
             "toolName": "session_create",
             "entry": {
               "model": [
                 {
                   "role": "toolResult",
-                  "toolCallId": "call_yc8JxxcX6WaZp0CzlyfXqXMU",
+                  "toolCallId": "call_qL62KBQYRzOqiGwdqF7ObKzs",
                   "toolName": "session_create",
                   "content": [
                     {
@@ -1186,7 +424,7 @@
                     }
                   ],
                   "isError": false,
-                  "timestamp": 1791228613583
+                  "timestamp": 1791236787998
                 }
               ],
               "data": {
@@ -1202,7 +440,7 @@
             "type": "message_start",
             "message": {
               "role": "toolResult",
-              "toolCallId": "call_yc8JxxcX6WaZp0CzlyfXqXMU",
+              "toolCallId": "call_qL62KBQYRzOqiGwdqF7ObKzs",
               "toolName": "session_create",
               "content": [
                 {
@@ -1211,7 +449,7 @@
                 }
               ],
               "isError": false,
-              "timestamp": 1791228613583
+              "timestamp": 1791236787998
             }
           },
           {
@@ -1220,7 +458,7 @@
               "model": [
                 {
                   "role": "toolResult",
-                  "toolCallId": "call_yc8JxxcX6WaZp0CzlyfXqXMU",
+                  "toolCallId": "call_qL62KBQYRzOqiGwdqF7ObKzs",
                   "toolName": "session_create",
                   "content": [
                     {
@@ -1229,7 +467,7 @@
                     }
                   ],
                   "isError": false,
-                  "timestamp": 1791228613583
+                  "timestamp": 1791236787998
                 }
               ],
               "data": {
@@ -1265,23 +503,23 @@
               "provider": "openrouter",
               "model": "openai/gpt-5-nano",
               "usage": {
-                "input": 578,
+                "input": 561,
                 "output": 5,
                 "cacheRead": 0,
                 "cacheWrite": 0,
                 "reasoning": 0,
-                "totalTokens": 583,
+                "totalTokens": 566,
                 "cost": {
-                  "input": 0.0000289,
+                  "input": 0.00002805,
                   "output": 0.0000020000000000000003,
                   "cacheRead": 0,
                   "cacheWrite": 0,
-                  "total": 0.0000309
+                  "total": 0.000030050000000000002
                 }
               },
               "stopReason": "stop",
-              "timestamp": 1791228613592,
-              "responseId": "gen-1791228613-m0G099g5mlj88KOXEtDu",
+              "timestamp": 1791236788026,
+              "responseId": "gen-1791236788-u4rCdDFicOVmrfcDgMNi",
               "rawStopReason": "stop"
             }
           },
@@ -1301,23 +539,23 @@
                   "provider": "openrouter",
                   "model": "openai/gpt-5-nano",
                   "usage": {
-                    "input": 578,
+                    "input": 561,
                     "output": 5,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 583,
+                    "totalTokens": 566,
                     "cost": {
-                      "input": 0.0000289,
+                      "input": 0.00002805,
                       "output": 0.0000020000000000000003,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.0000309
+                      "total": 0.000030050000000000002
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791228613592,
-                  "responseId": "gen-1791228613-m0G099g5mlj88KOXEtDu",
+                  "timestamp": 1791236788026,
+                  "responseId": "gen-1791236788-u4rCdDFicOVmrfcDgMNi",
                   "rawStopReason": "stop"
                 }
               ],
@@ -1350,18 +588,18 @@
             "usage": {
               "models": {
                 "openrouter/openai/gpt-5-nano": {
-                  "input": 889,
-                  "output": 254,
+                  "input": 872,
+                  "output": 237,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 1143,
+                  "totalTokens": 1109,
                   "cost": {
-                    "input": 0.00004445,
-                    "output": 0.0001016,
+                    "input": 0.0000436,
+                    "output": 0.0000948,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.00014605
+                    "total": 0.0001384
                   }
                 }
               },
@@ -1400,7 +638,7 @@
             "message": {
               "role": "user",
               "content": "Reply with the single word ok.",
-              "timestamp": 1791228613585
+              "timestamp": 1791236788001
             }
           },
           {
@@ -1410,7 +648,7 @@
                 {
                   "role": "user",
                   "content": "Reply with the single word ok.",
-                  "timestamp": 1791228613585
+                  "timestamp": 1791236788001
                 }
               ],
               "kind": "pi.user",
@@ -1526,7 +764,7 @@
                   }
                 }
               ],
-              "timestamp": 1791228613587
+              "timestamp": 1791236788011
             }
           },
           {
@@ -1620,7 +858,7 @@
                       }
                     }
                   ],
-                  "timestamp": 1791228613587
+                  "timestamp": 1791236788011
                 }
               ],
               "kind": "pi.system",
@@ -1664,8 +902,8 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791228613590,
-              "responseId": "gen-1791228613-xcuqMmpv1HwM00ICLj9G"
+              "timestamp": 1791236788021,
+              "responseId": "gen-1791236788-c1ktKt7BV9ta0DbcG771"
             }
           }
         ],
@@ -1680,7 +918,7 @@
                     {
                       "type": "thinking",
                       "thinking": "",
-                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw_rGUTatMtM_46HzXGqeG9BWaHZd6umnJYJHAgPhx43QQdQHzkZ_LoqCtsUURtfv4o2g95BNkThEaZY987LqasqCV4WW9nPhb-Wdt5zyzF_K-RZR-livY0iuBu-Sx8iGUuKiazC-K5WCCzpJDOpSnX5rGcdKXIw0Tfa0MG_bjL5aYJfVPlpu-9BdXvJSDmiVQ5fLOw418ZuOI3zAw5U0rO_bGr8Dd8-jUVsx7m5RDE5LA1653jYKiGaNJGt-tEid9lC_1b91QZep4lWbGRfQwhONwMzBABZFDh8jSwG3BEKo4btXxxGcDD7wfAzWMhNn1YClIOasNuLJrlMpy2NjFkWi_Z7moz9AmSxdb0MG8mJKotn7oW6gZ6A0237YfsGTAi53iJ98wXA_Qwde7MSJHhugjzeJrOzghF95Z8EHNn12nB_CdgYUvF3nV7VKNdWkgpXexjzc5IsxcM5NHrNfB2nYKbC6bOK28YMj2Oh3pL9TLKTQPhL-DZb2ma0A0kDeVdwo2Ya_kpTfvEKMkZFtu6VdBAZH9w2qirP8w02c-QCUxLWAaxjT0rHx5fONQhZ8hVGx6eE06Rd0AXMJkd51zKhJYxAnRqUDVum3ijDeA4IfREOrEIKybvSJaUQVWnDGNymFb6PJm-RqD9ZKCnVJBg-0F131JMEb1OoLRAaDMzvBadCLXUQR1Lw4p1Pr-K8FyZxqcHt3aHiLIjAQa2K3hjn985ezK6NR9Y_QvAd2zIebyKmrGd7flLXmjVfP5mpxdP73EEPkLoqHLglkQWJl-HvvpqMuIYiai36rt3jXssapI7BkTZNqpuF5OvDao_LcIgIIH0Pix5Ms-7sOo2JnbjKug5bPB6H2tdHqecE6Ek-d4my3fUJ_77Ft6NkW6AO72E3FAJkvj7vhe3CccmYDeCJjBCwmjXvVJ9-eE0PS7hItxbfdDp3UbIkehDZ5aCriCsY3WpRIvrIvBTZtS9_KaJeUZ_mPqHy_edY7lxcsE4yGsfW-jLqHo7JIQsru34IOVx1nHCwKvhp3RyP0m__WV5XootqdXZ909HWOFu_7UXuTHavCOJYSEcWVvLZvwMhFt1UVLvJUkv10Vtumu6pOLNqBg1VWYuFOZQ4s3Vbm1tPPgkbPgOY3NSbr9a8QFQIROlEvJCIqUNAhkFvu-IeGTrbVKh8wfd37E3iK_9177KE4BHXuB7WO5jlXo-q2vX2K-9avMHIsxlJse8drwa6SwJgh2eIc-RH-yJTlk7UG3Vk75JGwkNazy4mNHjNE3hw2WYEoORR-AcKJFMnJ5GkWxuG9cuzLRd5tr7DXqyYcO3OHR-6N3zmzwJz3m0qCsF3NlQPq9jWOH6RbHU6H7Gae-Hq6-Up5CQ-JXX1_JrRuWQgs6HEsXVq5Z8pk1pLFlSvEotNJNWnZcTRpt7cGYADy7AMqYInZ8Xe6JGGkt4Dk2EbjJqLIbZ2wOgP66IWEAk57Bb7BEr9FTNyDp-cPVWa-_Xy0S8a2AG-9YnmVQCtIYqKbyKRU92ADhhch245BpIK-8WV2AJAFFLs2iTSihZt_sTSfHQ==.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0448e5a87da0912a016ac3fac6525c87d184e922275ded304e\",\"index\":0}]"
+                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqxBq10YwCPAaZJ7Q4rLeH8NO9ejjqbBZEUD3dhFfrZDzXC_xl6T5fiAt0oNIpxM8uJkTNmOoyyw2ldH9kK97wvIj9ei0taUGaS_hT6huV3Pen4i2LqhFVG87m1DQEWbk-U25pQALIutiZHxZg6nlDecUafJd0gwEosUXTz3wW2wXignwRvz7U6GHWDq6nbpIQE3oiPQvN4cfD2OgrDICMU1AQCnCEVe38TbLHqMZf6cRaPiYyKQHDF_zBx2aOvPKziULsjtjaGwoHMpTdoIWwZQTBZ63Vf2XtISvyHehGCchk5U9KcoT6WGLk9RbSie4Bkqfe_03Ow7QiDN9CP9lsLmTzZFa4MTXBdrr0J71OSjjvKzF3d32NSLzPWIng-0hd0yjMTaeyFCSIHv6gkw0PfAxwNt8wE893okoBfq-gwXg3xkt4OK8ornlx7Wb-52a0Git0odKjrjbCnf_9oPLOoKaowmETuq1ZvU9H0w7takF1L-hntqyk1WpQ1aiLy9RDzo1FlqOUFUiWi8foKHlv4m6zsfAuhnz2aKB0lxl1NtGvRkPnhYhkV3L4Kmju9H6zqZolJ3pJmrCWvJlASth0lEKB7maOxIWiqOxTEw8un2vWS7tMSMYmkXKK7B0PkbGDs4TRfU9u6klPbwyGZ9HLjbXGvEgDXHbKO3sPXGGyagH_88HPax3wyyjOMoRLBUH4FRC7ZGiCWHYdZxaZT5zdTcrZqNzMon-Zv9JuMSKfKM-mE3Q8P6oyaHAkzUaXVLXwmXCWszfHVmL6pqYc_F1zJ02qmYX9gNlYJIAdVrtwHzIq0YBmSp6kEcj0pOuSoCrSYVGPb1bJb4CI7XjhOsI4uIOKbEM6NPCk07_z-hZLgb4d9dq_e95oULAiw35cn-cD57zBKweUfpcKb2RdhzvJKKyoCON9Gf8yWcj42LvTr_JUzU2XogJ8isx3YDfFy39fVz3nGlWeon_BrQPoX2BwhwQ_Va4Dnpnj8U6v_UHfwy3JKk5C-8A77xg754Xi_pguDB-O7tp44YzA2sLqZizjAtxhiMa5zrPpO1XW-s5nkxHhyAyYKPUlpfdlYBY-okXbzfSbv_HNfExvK0425_qtX1i_9IdLj_TwBH6PQ_rMxWW0CP_UY7bwQpqUmwuq3exhKdkIVHZlA3NbVMp7OqSlN62tbV5GPR6u0k2YGnTiQaA4LNEznSaIM7yoSkQQJLaOLSr-LMvPZFCoMGLxEBGzgMD8RCqiyMH5K6ohn31jFieJkBw1Deaq5NrdasyiufHL4eUuFZ3fcgjyd_qoAED3-M_SbBFLyaHvEAdDjxWGcXtFvawmVmpgVjf6XiEC1Nzd_Fod9uGFMJYvPM5C4mcFmYF1KOrwBfVbMz79_DbWGFZWdwh3ol9lQfkVNJi7R_tc873T5g9yOPunYcSbgC6CG9x0HAvhz1phSf-AcbQnoklfazPfiWfAsTRtpsRVyDzJxzAvSACF1lg2VYKMTOtQBkHLWg==.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0bbeca8762c94da2016ac41ab4ed8c87d1a03e8407f24f16d5\",\"index\":0}]"
                     },
                     {
                       "type": "text",
@@ -1692,22 +930,22 @@
                   "model": "openai/gpt-5-nano",
                   "usage": {
                     "input": 270,
-                    "output": 46,
+                    "output": 34,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 316,
+                    "totalTokens": 304,
                     "cost": {
                       "input": 0.000013500000000000001,
-                      "output": 0.0000184,
+                      "output": 0.000013600000000000002,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.0000319
+                      "total": 0.0000271
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791228613590,
-                  "responseId": "gen-1791228613-xcuqMmpv1HwM00ICLj9G",
+                  "timestamp": 1791236788021,
+                  "responseId": "gen-1791236788-c1ktKt7BV9ta0DbcG771",
                   "rawStopReason": "stop"
                 }
               ],
@@ -1741,17 +979,17 @@
               "models": {
                 "openrouter/openai/gpt-5-nano": {
                   "input": 270,
-                  "output": 46,
+                  "output": 34,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 316,
+                  "totalTokens": 304,
                   "cost": {
                     "input": 0.000013500000000000001,
-                    "output": 0.0000184,
+                    "output": 0.000013600000000000002,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.0000319
+                    "total": 0.0000271
                   }
                 }
               },
@@ -1771,7 +1009,7 @@
               {
                 "role": "user",
                 "content": "Call session_create once, with sessions set to [{\"prompt\": \"Reply with the single word ok.\", \"model\": \"contract\", \"tooling\": \"none\"}]. Then end your turn at once, replying with the single word started.",
-                "timestamp": 1791228605538
+                "timestamp": 1791236784896
               }
             ],
             "kind": "pi.user",
@@ -1867,7 +1105,7 @@
                     }
                   }
                 ],
-                "timestamp": 1791228605539
+                "timestamp": 1791236784900
               }
             ],
             "kind": "pi.system",
@@ -1882,12 +1120,12 @@
                 "content": [
                   {
                     "type": "thinking",
-                    "thinking": "**Planning tool call response**\n\nI need to call session_create with the right payload using functions.session_create. Once I get the response, the instruction is to end my turn by replying just with \"started.\" So, I'll perform the tool call and wait for the result. After that, I’ll respond with \"started\" as the final message. It’s clear the user wants a straightforward response after the tool call, so I’ll stick to that plan!**Deciding on tool use**\n\nI’m considering a plan that might seem contradictory: I can call the tool, skip over its result, and just respond with \"started\" in the end. It feels a bit odd to ignore the response, but the instruction is clear. So, I'll go ahead and call session_create, then stick to the plan of replying simply with \"started\" afterward. It’s straightforward, and I’ll make sure to follow through on this!",
-                    "thinkingSignature": "[{\"type\":\"reasoning.summary\",\"summary\":\"**Planning tool call response**\\n\\nI need to call session_create with the right payload using functions.session_create. Once I get the response, the instruction is to end my turn by replying just with \\\"started.\\\" So, I'll perform the tool call and wait for the result. After that, I’ll respond with \\\"started\\\" as the final message. It’s clear the user wants a straightforward response after the tool call, so I’ll stick to that plan!**Deciding on tool use**\\n\\nI’m considering a plan that might seem contradictory: I can call the tool, skip over its result, and just respond with \\\"started\\\" in the end. It feels a bit odd to ignore the response, but the instruction is clear. So, I'll go ahead and call session_create, then stick to the plan of replying simply with \\\"started\\\" afterward. It’s straightforward, and I’ll make sure to follow through on this!\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw_rFJXeDutCkK_IlIh_ZzAhhUS712nhl7V3HHezt0W3ZHQUsT2qNb_ulmS5wl9VIrhlwwcY4tIG9-LJFL9oq5E_-VwDu-r0smiRHd2AD5Caz_wnwY-ejf13iTg3nI8kEr64BvKS8dpOoSzc6Tz1hlQmo_FTvc3cKyCSsgzzLPsn_ZHzR3RC2d8GRfOQJrhz8uX469jqcD9exLhgF18xDXz1txy4bYSQN9NC71E4azAAX2t3zZ1-auel43o65MeeM6yWhZzxqLWcCfmafgKAsa1wWtC3SNo2hQx7W4IZCQesx5pCQXbAaLywP1RY-qM5dqpdLDPB7dvhe5javEo8VvxmWhldgXIiDE2QrtmntCYMoC05CKMa_W2afuGX8HFtOQ6QCM0kQ23ZBzJnqfF0KBL7F6ZUUQTnCF3vck1ZSWZL_8PMyhirYuHcJGZ8mdPhH8wIzDtRAXew7wsyMY8V1iio9omDMRguzJtKDBo0dmDarpBLJ9spawRk2i1vwvCM8YdcfkUYdWHrj7Bu3V7jtpAoN5_nob8NbUM3GLFo4SkmGF2ZZP5mk7OCr_OA7STnYPfNzJJnDxQd7oD0Ia2WtFyz37SKoSYx93ctW475geWMQdIXnwzOtxErrY1QdHl0nrjLAdE-Y1tZ0WJ6MxeSROQwASC8_ib7D74hgZEMdk55abOO0jqZZzfE_rBgOOmj6-YuFUo8DbupjO2wjAam77DiTi6AMgA-O8ZU-__Hmu-8yK397hDP7jBzPi-BcXV7l6aA1YpmdLAj9zMQ2SPD5xj8v3h8r4gB7VzaVGvy7tf4pU8PDoTNA62tXsW7_ZbNo20oOroTYu0zUret7hYlfP_hl_sLxmXAL49Tj9dnDKCNvlWxKaCxQEv99CQJh97sjIfDrSFqsjrybZT_m-8czg7KjMMPlguPlOm3R4WzqXX1Un1hwGR1xf9CNlMmz0c6N5omWFdveBjgdS2Tf06GWcNgWi8tKDXaNPp-HHayDr-_PnCTQ9PKtvDd7xeTw6yXT0ck5MwW8uozbHx6JfHIybyyf1njf4l6Lacgw3a-vdpJMtqK-DZ-ORXxdQT92cXF4XBrl9FGkqlSys1DJG94xyysxs7najoB6oWumCRKxb8ZIolVUadfuHChzn_EukonxYNMPrKiG5f30NXuLh1a7lgynwcUGDD5djE1eKslR9iK2LD7c0dr6usla-iX9Nol3-qHqC__j12XnPMoVmqZNGLCaZo05XeKV99l0aF9QXz72a7w2ZWljPHJz9GcL9Y9_89TUjXjzQ9M8zGomIPJ_dKsAD9EayFJDzcrXPElh3N-lQfImW3W0bDE7dpdLqqZSjaJFQHVMs9BvTXefUIkwnvdbAFEXZNhmDLTqBFhx3xEt7tFNuDhs6jsG4UtFC2II27RRrMmG6y1Y7rZK8GhvxpKnl2Mv2w9MdmEbRQKq71E92C1yq82X_5aob5Zf7IyTQeM98StRue8KWEmEAXfUeYJLnGBza3SIIo9_lrC-pBvgGLL_trCsUwMiyySBDaac-DGeUQtkttBFpNTCXtgCutl0VmYWTPeCgxtlyvOtgwbkqaukQJ0hU1djBR_GYRT4YVR3sWFTWdUctKYzE6-ed4PkirOk5yIh82MgbalmzyIw1FDVSwdc5aYuPnHmTM0nWFXXQqVj_WfXbhC7PU0rRRIAY595XSpIHwYATXA0sPNE4uA5yu2Wz3-gPOJkn50ojwZQgg4lvpKPvwzeW7g-ntSd3d1Pau7UKLPoVgaPWQ1aeSu7En_Abq4oMXfH-zpXIQA6VSJLcWyKBCRbmRmnKtGiJs1LM-RjwdA-vvwShb3e3DZGTro70ZAx1rE0HR3zLpDNB4T9nbLqqPRYMbK2BY-ZTu-kUOMqUFOlYm60Ey866MX_KBT7rFDvHyTdc2Tl7kPZRslYDwQCiS5ISNqJgpDZkkjEjScAgCVTYo7c7Tj31D0tgvxjB2TEDff226jH3DT6PYFhlTNOhzg9AcrTLx5MPmoAK3IGZ8OcMXYoOZAyeGG-XAT69TVWENQLDVmpNFxGyy8S9_N7MJSu_sJshcOhOF6oJECrn_Osy-VcnyrErVIMkRVmuCEDTOgdSqzCdM4TqtXoSzna6-EoxqqK9liB4gY9NJ3I06Wc897Whj3SW5CRjEDdAvO9_e9K84a34ySRMO-uoFmmhRHMfMZwY9p4xdBiiMK6lgi_BfE2bfm1lYQTAIBnlvnwNEid1Eh2G29POxbECfqX4iUgsYDiUe2hJkbn9-aWso2bMuyIEPaRD5aDZoJzf-0F9N9mrz25a9GSqOBInpAnt__Tkcb2OB_uX_Sc3wIjVPZQjgVSeeqUaOx6OFCMfZPosJrToH1twWfmEsL7OSFWGX-TlaxiM5HrljlxrdfIwoT6RN8t7ftcF-Hwio0nz1GGUrsrNdEKkHgUz0rvB-3T8hID39-9dGNfYgujYm6iOcpG2mqyn9jxgztRJ9EteXuOhL8nTdOKe1HN_ORl_BC4wXM6uqTuEggR5NcuMGhc1aGRICZ9FGWWu_Sk4nlhMSsI9Mu-t3Pj0w3tYHDVIPDPIcZKlS0zKQkZpaFk1yh4fifebj6j_rw_MZv5wJNVI3AUdpAWQyZGJMZyi_JGhvP-3Gmi6lUUKiL2oJ70T4GMp-1Gq67JehvM_UY=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0cca48793502413a016ac3fabeb7c087d1a5a06bf48857aa99\",\"index\":1}]"
+                    "thinking": "",
+                    "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqxBqz_njJtg0QooZGfN_n5D6Q4uapkNnIApb6eaozF60aOmvgiYN7cfS-gD-rcMSKYwHSLBzbx1w6UY8crngq7NRcydlZI0WPO8mt1Jb1J45gleQ5CPUL0UREclwArjgj46o31oEhLQqd2Qxwuf853TqVtEV0A73_rzhdPaICkeolZQlewhpVa49HkYA1t-CdQtGoEiZBICo3DnuZp1AS6B7ABD7JAfpOmX9cvNVrVofgG2rSF-maRSfhouV5C2T1_LBT77t-Lfp9eBYnhv9He20fhQE349eUMWaEAw4y7cxH_2S9yMD_LKXQbovc-64gDSAZitlVkSmesZNse-BjJ5Nc0TDkui67pDTkfXgCBBPJBg_t8gX9kwDa5RReb1ZPAFZZQMAzb9Yes--o_JkDfA_488RIqCopF1MLAXW0YlUH2jYLHwnge96qdAw4nMV4_aITx1j6Cz67o15qKK_FGC0TEEoZ5FFUYPh_Ed8N0EbsJWXxddX15CTFdbGzStdCswWhKsGsKo4f7JLAy2D-XbIRn8DDx0TsG6n-NZK6E3ut9ZP8zTZmzGsKbvlsCeRL98P19KwhmDo_7r4DnNm1yrWWdJtHnJBVTtxLsqoRE7WS5Dy0ShbQQJU6-iNNZ8CgDEI0XHqOTwDMrPL1z3pci1Kk_m7rE6_SnaljUx8P4dHhZqFBZHKQMcwf0Ymr1HFv9ayvxmU4ZLg0ahRoFudM3WjmCNEFBtX8y6FmIpnBjrtERI8jrKLMgYqBQnyvlKbL3R8e7_NcRf7CML2eYe1JmMnP7F5FUU8-YolIuq6sDqBfvICqCM62Wga_iGInh6xZHZK9drlifi0RGpqJtZbTdapEMPizOCpIqR9gan3F567-zaCIsKklTJ_N_s_uk2CPJcmE7G7JOhR_uEPvw3p5kDLO0cy3x0koHT_RV-SV8pbNWBsQbTxc951VzHit2iLXP-sF7b7C1y1Yq8G835W-1jXJ8HM0oiT-Wz4ik3-UXiYcYykyxdVXSqnnrzY1a6jjBziaO4kG1pssNWGVLqa3tyeizzg940b-gfA8rvj3542KZIxS2NLxmGi3SMvFATy_XYcQRf6PkVBVGPsy6ZAz20bRNX5z9JDChG3Cx3f6HIQTl0NFUeSNanSLwanHPt6i7aNLLTz2ASAaaLmizqDJrOdBZiBs2ZIUeyTUNTtFGYF1qf-DyAkdPa0nSh6NgXsyhdcr5CApHla-b0UMQ6BxKWrk877UB3_ZtV-QFd1_2q25weGFCUYNkE6mUSoNF-G1GGNyAsSpjImTuFu7ppgi98VeQ_koZnxRka2CQ3L8cC5JdCybJ3QgVfDjyGGdLW1cf0C3eInML9dWL3yfJ-cKJviWFrwTj_ICAtuiUyVnS8yDAxEjhaIeILzASJWqMSjvAj2d3RjRhGi4viyOtku0tmQk6N2_T4a-1ghxb3fwghbSRfGp5HJWAJYS1XxpkmJKCwSIpGYekk9Fs6LP46UEFVHRAvRbhLb3Q7n1OdMsnM_sTpDQgZoX4YGkG57_Xq8dkjPZ6qJ2cRnN_bCAREmhz8-2KtuIao-atPh9XZXDuahbycAyOLz6A-aPdBE-YrwwoCIyg5YM18Kv116XTrYluOi50jEa2ns2KTYwKSdeZ3tSmKzXGIjyzeowYWLT99XYGm-dstRSyuUcx5EjbIYasJM_sZjisekReygGU79tFg8oG0C4pWOhZzT1BQUdQU4ciYtgEr6-HYal884kLIOi1J9rYfwDu6EOZBPmn-d4WzklAyAuXZHlA-lJlSne4OxuSLLP4M3_Ss8dLMmk4CWlOTNMeG4LX8_hRZRs09Oq6-vwL3RhibubFKnrdWPS_GeHhDkj4hJxiECsndzTAt_PVIN_ffk47i5ngLaGpnqRD7tUce8rBGnJ1ZBMqCZ8t9cTcw24zzhyZVZCoT2YOsdhhww-rLl-femNSVrfAI1RDRFvh7LtZDzLHNnM5t2YyYaTSxOuQ7ZLVs_zF6mabyBuDZ0Jw6RQcxJr_m8-X-FPzxlep7PZqlBqA3-lrFFyhiEy2QW94S3yZnNP0w4o-AtsmvZO5y24F1TpmAwewJJThTuoPGuzu7yXJMjsMsnBtsPzPBgv7Ljm16aS70vYwj5SgdhFKP1_e-T0eZEibdWqZ-Xnem8guhJ5QWJJeT65LsTlcMd-Xvcll0IWZ1ZI73Bs-35UTX2dG5JwGDOTDwQ5r19Qt636CH__9_O7AsooqufqIrrvBoW6jBusQK-rfYzsCiinQU3nIKyKQ6bMn6vlZF694WgLLiMrYxViWEv0ZRxRqQL1vXDaSSJ5Fxu7_4FP4u4r6N1B6Uwl73-RV52jTptQ3j1K1t1CqqTjbKYq6jgzvz3v-CM596pOGN9nn8vp9Frjx02pKCR1bBKGXvSsl2XCL7zv5LXjtt6CGt1oNWuWiYsWIP19vZVpL6R0uJrYkVMtbnUREXZI_CKuuQT8VGIdlZaNuWdRUNFHIiUFMksbz6c1r_Z50FSLEgCxbf7bxVylww2ftasVUTAnVF2o9mckDz97yw-beBOpueaEtL4ch0fe7WuZpLEK7j_cUudyZIFAJ_Cm6J0C7_TishihXqG13RE=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0a422929ece6d007016ac41ab1f94487d19326c93e213a219a\",\"index\":0}]"
                   },
                   {
                     "type": "toolCall",
-                    "id": "call_yc8JxxcX6WaZp0CzlyfXqXMU",
+                    "id": "call_qL62KBQYRzOqiGwdqF7ObKzs",
                     "name": "session_create",
                     "arguments": {
                       "sessions": [
@@ -1905,22 +1143,22 @@
                 "model": "openai/gpt-5-nano",
                 "usage": {
                   "input": 311,
-                  "output": 249,
+                  "output": 232,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 560,
+                  "totalTokens": 543,
                   "cost": {
                     "input": 0.000015550000000000002,
-                    "output": 0.00009960000000000001,
+                    "output": 0.0000928,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.00011515000000000001
+                    "total": 0.00010835
                   }
                 },
                 "stopReason": "toolUse",
-                "timestamp": 1791228605540,
-                "responseId": "gen-1791228605-l6zFu9bgdLAYdTx0Dvff",
+                "timestamp": 1791236784903,
+                "responseId": "gen-1791236785-5BQaoEzfMobk0Y4lNpgP",
                 "rawStopReason": "tool_calls"
               }
             ],
@@ -1933,7 +1171,7 @@
             "model": [
               {
                 "role": "toolResult",
-                "toolCallId": "call_yc8JxxcX6WaZp0CzlyfXqXMU",
+                "toolCallId": "call_qL62KBQYRzOqiGwdqF7ObKzs",
                 "toolName": "session_create",
                 "content": [
                   {
@@ -1942,7 +1180,7 @@
                   }
                 ],
                 "isError": false,
-                "timestamp": 1791228613583
+                "timestamp": 1791236787998
               }
             ],
             "data": {
@@ -1967,23 +1205,23 @@
                 "provider": "openrouter",
                 "model": "openai/gpt-5-nano",
                 "usage": {
-                  "input": 578,
+                  "input": 561,
                   "output": 5,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 583,
+                  "totalTokens": 566,
                   "cost": {
-                    "input": 0.0000289,
+                    "input": 0.00002805,
                     "output": 0.0000020000000000000003,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.0000309
+                    "total": 0.000030050000000000002
                   }
                 },
                 "stopReason": "stop",
-                "timestamp": 1791228613592,
-                "responseId": "gen-1791228613-m0G099g5mlj88KOXEtDu",
+                "timestamp": 1791236788026,
+                "responseId": "gen-1791236788-u4rCdDFicOVmrfcDgMNi",
                 "rawStopReason": "stop"
               }
             ],
@@ -2008,18 +1246,18 @@
         "usage": {
           "models": {
             "openrouter/openai/gpt-5-nano": {
-              "input": 889,
-              "output": 254,
+              "input": 872,
+              "output": 237,
               "cacheRead": 0,
               "cacheWrite": 0,
               "reasoning": 0,
-              "totalTokens": 1143,
+              "totalTokens": 1109,
               "cost": {
-                "input": 0.00004445,
-                "output": 0.0001016,
+                "input": 0.0000436,
+                "output": 0.0000948,
                 "cacheRead": 0,
                 "cacheWrite": 0,
-                "total": 0.00014605
+                "total": 0.0001384
               }
             }
           },
@@ -2042,7 +1280,7 @@
                   "text": "Message from session 14:\nok"
                 }
               ],
-              "timestamp": 1791228615091
+              "timestamp": 1791236790323
             }
           },
           {
@@ -2061,7 +1299,7 @@
                       "text": "Message from session 14:\nok"
                     }
                   ],
-                  "timestamp": 1791228615091
+                  "timestamp": 1791236790323
                 }
               ],
               "kind": "pi.user",
@@ -2095,190 +1333,38 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "**Responding to child report**\n\nI need to respond with the specific word that the",
-                  "thinkingSignature": "reasoning"
+                  "thinking": "",
+                  "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqxBq4MeuwBs3MMeS_LDkD3VqeRLWNp62jDmFOc7Izna4fdiNSUK7ldAMTJIrqVViD0xAy_oera41E9Ohezf-Fz6GM2cboGQFTCMYSqRmhz8iqS7Ew-ZE32D72XS2YDP819P0nBv4WCqPJaPF2F7lKTyFhgjYwM9BGrr7OQZDaXZCWyyx7Dse4TL7XE0keZtB4X8xPgYlOMoR4KEnt5UAZgCBwLQdalsXxqgEYDXTnFef3BRyK3VmdxOR2zP_Vi7HtnN_-UCy-tmH8yURfpmk5I7ehhQLJ5vlXtv-_CG7c3QTycOi3ZW605BkiOCVGk382eSD2QHBeENYnJvr6_lQ8gZd12eq0_KlF2ZKozr73ANDDI7DEYC_8XAqWwHLuQysHUuBIZgXBO4WrhyjmNHIX0K3_XgC9_X37kedPYUHGfy6R2mwRNx7XojKYHUiDjD9EDIuTr1IhnztxuVI1wHBGw5eWnaTYcn9FMtfGVbjG0VVsZp36F3DbuhlQRR9WhJI-EJAnONpP-YW4K4qaPrS8k-tB5yl5Jb7NwiFQsFfl3iUgCB0dh_-IgdU5S0aJNhQGCEaUxwzxDDlmSIXyCBO8eKf6KFOhHfS55nX8R_zyIBy55mDsNJfC1Ur5cJM_9PlD8pVG2uUFFrRnaToAr6bMQUdbDrN9LP6zOKJ8NalCYRxP7s41i4E5WOyJNNMp0Js_CIEE3DKgM_8REi7gVkfXhFRd79WTNVu73Z6U7mCrum9icwoG76J2FrfugJ7PM3q4iQ8e97257SWamIU43OgcuLUGeQr1NPp855Q0PXk3BdrpxeJq6lJtwiapCtkaZr0hIGeVDHVxb48Lz3BLpju2h0tkJE4h5ygnwJMRI8efOJ7Cy8JP5qhixgOcaU_ScCQm13iXs-B2_u3Jo49nzPo5IwuDReFgELFKwy4q4HCQdviCw-Hnjm03YZ9qZQ8qzVXWszltqwBWVL2v147BLnwhM5jGuBIJqk0d04TgG0WO6NJDqm5FmthkQitdH4FjLuR0zsCJgWRPbrc7TTuabWS0ypCTjUE_J5mEqK-sVkWxR2HYd8QvAOMTGpGwADmpyDgrHI-rj728Oi7Bxo5VkcuBZsF_d8WtgX3T1DW29aid9ZD7IDgv4cIskwn6i6Oe4d0AkHePxYMhr6x8NVgerW5dNu5GFhIoy_dOU3xgRlZoCwZzWHa1nDmWs1qrUK8MONriDghuOHlkv5c9giznbJlaSpu2njR4DlTpqPGIwlK3LnRStwCZppPqclDnVSeYsV0p7mphYJfH-AeCLTm6JWNU16qRqGCdT2KNrTmnV98_W9unJ55E1Dm8UZyGmyv93v6DSwe4hrNHWNbmlSwZtXms7qlSztwb4HTKB1MfpepHQGQ4oyhfP9aqzOWY9WPpyqn32sMwOQ1_C2L56_YTENsPnE4yPdjPbs-01p98-QT1BkNWarCRmz2wXCYyiZqnEcgn9ix0S1qZ0BVzQkWeDGRtw0B_eBrez4JOL3RLneNcmoSBhhHvtH0UtHlnBMDeuRSh3xCs19RDqHbRvAZPbvbdblDXAKDPqnf3pvTwE6rr-Y-CHimxrdgXayny1k2p5Rixv8YxU_A6YCjEZ0jr5pKtV2Oqm1_YfDkY1uWTlOTunoqFKE31i03mlcCgOR8Bu_nEHxayLXX72n-M8VLsawg0g7HrDVTzfXB8oCzXwAiVeeLPWKQ=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0a422929ece6d007016ac41ab757fc87d1bb6f553ba535cd08\",\"index\":0}]"
+                },
+                {
+                  "type": "text",
+                  "text": "ok"
                 }
               ],
               "api": "openai-completions",
               "provider": "openrouter",
               "model": "openai/gpt-5-nano",
               "usage": {
-                "input": 0,
-                "output": 0,
+                "input": 390,
+                "output": 70,
                 "cacheRead": 0,
                 "cacheWrite": 0,
-                "totalTokens": 0,
+                "reasoning": 0,
+                "totalTokens": 460,
                 "cost": {
-                  "input": 0,
-                  "output": 0,
+                  "input": 0.000019500000000000003,
+                  "output": 0.000028000000000000003,
                   "cacheRead": 0,
                   "cacheWrite": 0,
-                  "total": 0
+                  "total": 0.0000475
                 }
               },
-              "stopReason": "pending",
-              "timestamp": 1791228615096,
-              "responseId": "gen-1791228615-1K3raOgxDJllxoid1npt"
+              "stopReason": "stop",
+              "timestamp": 1791236790330,
+              "responseId": "gen-1791236790-D0Ge2jpwYCSAC1jOktPn",
+              "rawStopReason": "stop"
             }
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " child reported. In this case, session 14 has the reported"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " word \"ok.\" So my response should simply be"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " \"ok\" without adding any extra content. It’s important"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " to keep it concise and direct to respect the child's input."
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " Getting this right is essential! Let's make sure I stick to"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 0,
-              "output": 0,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 0,
-              "cost": {
-                "input": 0,
-                "output": 0,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0
-              }
-            },
-            "changes": [
-              {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " responding only with that word."
-              }
-            ]
-          }
-        ],
-        [
+          },
           {
             "type": "message_end",
             "entry": {
@@ -2288,8 +1374,8 @@
                   "content": [
                     {
                       "type": "thinking",
-                      "thinking": "**Responding to child report**\n\nI need to respond with the specific word that the child reported. In this case, session 14 has the reported word \"ok.\" So my response should simply be \"ok\" without adding any extra content. It’s important to keep it concise and direct to respect the child's input. Getting this right is essential! Let's make sure I stick to responding only with that word.",
-                      "thinkingSignature": "[{\"type\":\"reasoning.summary\",\"summary\":\"**Responding to child report**\\n\\nI need to respond with the specific word that the child reported. In this case, session 14 has the reported word \\\"ok.\\\" So my response should simply be \\\"ok\\\" without adding any extra content. It’s important to keep it concise and direct to respect the child's input. Getting this right is essential! Let's make sure I stick to responding only with that word.\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw_rJtUTnXRcHHX99-PEokctJ4iRbNmv3ZeIZatYmIDRorEYbLyRu3kS8-evGwEigZQYoW7lqaiQUWgpkqXrOPbb82kbh3hQaT5nBB2WGoIwnWL6R9kVDnUrUt1uaaj_J-xzq3JWz9llWLAcplpDRMByWa1JYRerS9RRiD901rCJX9bqwyX7AYjGHht2pGSNbeqcHLdNnlBUc8lFaWLEMrCZC8Y-Xc7CouNW1ebT1rkDHw4fUjjO9mjOPZbJCaV2CEPhrIqwoUmAK9jBzCdfYwg8x4sSIkaJNeMGHW0QehNDiYIIr3K-Rd9CwrudRonBhE-ad6jjA8xj4b84YXdiWxdHItk5-2C5DI40Ge374Ges3NqCdQTo-uu_J7WkAL7jGGS8OqPwZeRSdWlLhPxqwgpI4yQMyYEjgoclAGYMeJb_UVw98XXQRgQd03Dm2epvek-1WhO33u-cDMGPB4Qz7aS_QtBAvuArYB9JGI4A58MF7E3dHmeN5S_BqaUxilja6rMa4UzV2g20OMFK4_dG-F6bOeehbl6UCVSfGDiG2thOS6n2P07zpm5nnVGr7K5YB8ce6K67sj_ZaYwdcHpCsCXn12X_P9Q0kLK8NYYLRo6ArGdbIMVeNMDtAjlcS_IWz2c-tBSpXyDR2FWoL7xjh2ofbv1RVqft3Vf9AFZXWkvqkBWKTz2_NMjMNXWkRfXgGw1nVBPZCyFoyMA1fEQ-jgmjwnkk_L9972qXpZ5GzNkTKoomgfTyZPSF-IsRjexQyjbrQazimryxt7lt8F_g6-2uM2w5_eWg2ZrxVofjFaHWzdB1pjx658Fo8vS-A66x4E6TWdNkqjH29Oh3M1qjAUVenP7UBGGB_q_63IVXwAQ-wNMwRd4HhK14FIqOffWJ17cC22foGNpf4G3whMdo-lDNiqaOg2Vt8XTWYTlmCfhUIBCdPgOFX1p8bLis-H-IuMaxCgcKw9xjkGPEtEtpThmnl-zrijoYUF8vo0oWkISoQy2bZtvrb-1HEuebkSsSNR3HbFmaaK1LeMIit_mLcQOcj5QOksRhONYSMdWVH6z0T2qs3MpudZ6sQiVvDu3yFSuUAYDf-7MIX6Wc-Zc5jcLR7indLwLlyQEUdoeuxk7fNVhsoxtQPxW3hcEmJ7flThFVq9DprumeNOvYqC5SaVkWQ_5DDYQUOaULmXgvMpkzADafi46qBXJrSOkRJp_ZtG0zvPSCbtWmLde2vlEz3va5kqMDBMT8RP4HLwxwbTYatd-34UCnlUMsjMBaGC06zESVcrDaJJtq4M7chOEeO8K1L9A1GMumipPZi-BpkK6d97vCahQRihCRMWCEB_0Of8njP4ecsJpRHSFFW9bAmmMAzXR4LOGtnvAHgakkPyNGZjGmHSORcEumLW5EsX3VX5tpaUJFBbfpJoDForCN_vDRERt0fVX6BzsbAINLD66Gv_YyMOjEKH8l5gRJ4ffqiPOLcaD_cfWv--5yTypXhKpxrNvtGLLHi-osxcSoXM4Hd6bPYVFrvENi4D5SqbSoAJoX8XGW6h02Hasb6vvgan2O6QxMiJLxkKhSMJtjMsGXLge8=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0cca48793502413a016ac3fac837b487d19a2f0005814db024\",\"index\":1}]"
+                      "thinking": "",
+                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqxBq4MeuwBs3MMeS_LDkD3VqeRLWNp62jDmFOc7Izna4fdiNSUK7ldAMTJIrqVViD0xAy_oera41E9Ohezf-Fz6GM2cboGQFTCMYSqRmhz8iqS7Ew-ZE32D72XS2YDP819P0nBv4WCqPJaPF2F7lKTyFhgjYwM9BGrr7OQZDaXZCWyyx7Dse4TL7XE0keZtB4X8xPgYlOMoR4KEnt5UAZgCBwLQdalsXxqgEYDXTnFef3BRyK3VmdxOR2zP_Vi7HtnN_-UCy-tmH8yURfpmk5I7ehhQLJ5vlXtv-_CG7c3QTycOi3ZW605BkiOCVGk382eSD2QHBeENYnJvr6_lQ8gZd12eq0_KlF2ZKozr73ANDDI7DEYC_8XAqWwHLuQysHUuBIZgXBO4WrhyjmNHIX0K3_XgC9_X37kedPYUHGfy6R2mwRNx7XojKYHUiDjD9EDIuTr1IhnztxuVI1wHBGw5eWnaTYcn9FMtfGVbjG0VVsZp36F3DbuhlQRR9WhJI-EJAnONpP-YW4K4qaPrS8k-tB5yl5Jb7NwiFQsFfl3iUgCB0dh_-IgdU5S0aJNhQGCEaUxwzxDDlmSIXyCBO8eKf6KFOhHfS55nX8R_zyIBy55mDsNJfC1Ur5cJM_9PlD8pVG2uUFFrRnaToAr6bMQUdbDrN9LP6zOKJ8NalCYRxP7s41i4E5WOyJNNMp0Js_CIEE3DKgM_8REi7gVkfXhFRd79WTNVu73Z6U7mCrum9icwoG76J2FrfugJ7PM3q4iQ8e97257SWamIU43OgcuLUGeQr1NPp855Q0PXk3BdrpxeJq6lJtwiapCtkaZr0hIGeVDHVxb48Lz3BLpju2h0tkJE4h5ygnwJMRI8efOJ7Cy8JP5qhixgOcaU_ScCQm13iXs-B2_u3Jo49nzPo5IwuDReFgELFKwy4q4HCQdviCw-Hnjm03YZ9qZQ8qzVXWszltqwBWVL2v147BLnwhM5jGuBIJqk0d04TgG0WO6NJDqm5FmthkQitdH4FjLuR0zsCJgWRPbrc7TTuabWS0ypCTjUE_J5mEqK-sVkWxR2HYd8QvAOMTGpGwADmpyDgrHI-rj728Oi7Bxo5VkcuBZsF_d8WtgX3T1DW29aid9ZD7IDgv4cIskwn6i6Oe4d0AkHePxYMhr6x8NVgerW5dNu5GFhIoy_dOU3xgRlZoCwZzWHa1nDmWs1qrUK8MONriDghuOHlkv5c9giznbJlaSpu2njR4DlTpqPGIwlK3LnRStwCZppPqclDnVSeYsV0p7mphYJfH-AeCLTm6JWNU16qRqGCdT2KNrTmnV98_W9unJ55E1Dm8UZyGmyv93v6DSwe4hrNHWNbmlSwZtXms7qlSztwb4HTKB1MfpepHQGQ4oyhfP9aqzOWY9WPpyqn32sMwOQ1_C2L56_YTENsPnE4yPdjPbs-01p98-QT1BkNWarCRmz2wXCYyiZqnEcgn9ix0S1qZ0BVzQkWeDGRtw0B_eBrez4JOL3RLneNcmoSBhhHvtH0UtHlnBMDeuRSh3xCs19RDqHbRvAZPbvbdblDXAKDPqnf3pvTwE6rr-Y-CHimxrdgXayny1k2p5Rixv8YxU_A6YCjEZ0jr5pKtV2Oqm1_YfDkY1uWTlOTunoqFKE31i03mlcCgOR8Bu_nEHxayLXX72n-M8VLsawg0g7HrDVTzfXB8oCzXwAiVeeLPWKQ=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0a422929ece6d007016ac41ab757fc87d1bb6f553ba535cd08\",\"index\":0}]"
                     },
                     {
                       "type": "text",
@@ -2301,22 +1387,22 @@
                   "model": "openai/gpt-5-nano",
                   "usage": {
                     "input": 390,
-                    "output": 49,
+                    "output": 70,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 439,
+                    "totalTokens": 460,
                     "cost": {
                       "input": 0.000019500000000000003,
-                      "output": 0.000019600000000000002,
+                      "output": 0.000028000000000000003,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.0000391
+                      "total": 0.0000475
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791228615096,
-                  "responseId": "gen-1791228615-1K3raOgxDJllxoid1npt",
+                  "timestamp": 1791236790330,
+                  "responseId": "gen-1791236790-D0Ge2jpwYCSAC1jOktPn",
                   "rawStopReason": "stop"
                 }
               ],
@@ -2349,18 +1435,18 @@
             "usage": {
               "models": {
                 "openrouter/openai/gpt-5-nano": {
-                  "input": 1279,
-                  "output": 303,
+                  "input": 1262,
+                  "output": 307,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 1582,
+                  "totalTokens": 1569,
                   "cost": {
-                    "input": 0.00006395000000000001,
-                    "output": 0.0001212,
+                    "input": 0.0000631,
+                    "output": 0.0001228,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.00018515
+                    "total": 0.00018590000000000002
                   }
                 }
               },

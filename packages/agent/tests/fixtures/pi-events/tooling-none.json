@@ -33,7 +33,7 @@
             "message": {
               "role": "user",
               "content": "Reply with the single word ok.",
-              "timestamp": 1791228544393
+              "timestamp": 1791236708032
             }
           },
           {
@@ -43,7 +43,7 @@
                 {
                   "role": "user",
                   "content": "Reply with the single word ok.",
-                  "timestamp": 1791228544393
+                  "timestamp": 1791236708032
                 }
               ],
               "kind": "pi.user",
@@ -85,7 +85,7 @@
                   }
                 }
               ],
-              "timestamp": 1791228544397
+              "timestamp": 1791236708040
             }
           },
           {
@@ -105,7 +105,7 @@
                       }
                     }
                   ],
-                  "timestamp": 1791228544397
+                  "timestamp": 1791236708040
                 }
               ],
               "kind": "pi.system",
@@ -149,8 +149,8 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791228544438,
-              "responseId": "gen-1791228545-FW9vNl8UaKU0fQyeJqNU"
+              "timestamp": 1791236708169,
+              "responseId": "gen-1791236708-Rjw5pzl3wI6Rh8M3ZeEI"
             }
           }
         ],
@@ -165,7 +165,7 @@
                     {
                       "type": "thinking",
                       "thinking": "",
-                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw_qCqieAfhLIXlnFUpncitcPmScKNrKI9pPf-9Phu7FD6r7pMl8f2TvrBiD1pYsVoMAR_9geIrs2JPAYSXnr0dlrtY3QNYH6sf_K5AoGIYp6G9SiL7WUJqLF2kYl-ZHhuXPYeIlTNkA3NrFBXsS4vwYMWcTDz3R5xZhqzkiGfFhVKDLpN95ohPn15Ajz8MgjMMvlAqH0mj6fj80jt4F5vvS-EY_YbQKX-JGdoNFhqDToY384Y4pyZ--SLNt1gk6SqqZSeF1kn7JApb1ZvMQIjqhNcp-q73ODQbvQNKE81Jg-htR1hsI-rbYVKL_xu1Nrl1tzpUwKMRRThRffoywkcMtJiLEHwK-ijrw8aVIldq-5CmRK2hg49UO2-xXlzDZXMyhFp_vM87k5a25Yf0J6Y16sYelwwXI52JgGurnkOQ_LOrcxMzQtmajsDHC8OdOAAmGDQmmDDeymtOETxcV94ZKM8I11Z7hm5LMbpOloUls9g23Qlh5-BJ2jRd-jiAnJJaWIQVsr_KspFX3E8CocCzmn9g9OtfgDUcwu8_Z5drY3Mm8RdYcMEOliuEqTnYqe5-QrX8zwp2ztpTPa0zdfrobHLljWwbeS1jX9NRoNGBcu3xiupSCH1U1SlxkR-8pcPJjhu0_10TN_LE5_ZwMq47wM9kAtdVnCORwxZeMikF_yKn5UZlW0HYiiJUA43lNXkblngWF8i3v18UuYrSg6sYnzzaLvZU319yO687UI2ZI8yR-nflCI7VSuAlHi20hHBlh9_z1WY8YpDGbpYYwUaNzPOO_MbulHBmc0oJmfQltTvr3BbphGznpC5ucyGV0JQxFttAk1-mpZJOjNGZNgzmk5jfSs8d5Ql9iBpmOYalNr9KxXjV9UuxfDvBX5E-e5aEg-IzDHwh6rEC6Twmm_UqcA--Kc5-80AnDDtJ8-TvQr8LuGmIVOITbn-5qrRwMHFIcJqVb_KV_vek5-nKAsCr2680ZT7u19ynZUVnlDhKaJDQm0VAMyW9-oCFsgASNJ0OIh0XIAjikDQPD5CXqime7jrNpmEeF-KUJHEW9nNIB8fzW0iTcjfhgV8b8Md25F_6AVgwqJrGd1fqzFnhjSH0-372LNMAhoQ83RaqwAiBmy9wFf1kbN1eap_8MZpP8dgio-keQN3f9qoybfINprNN0a7DaHW-be4kb570jiC4741f-kWLpfpV1Lh_mml9ozNu-LK9ZZD2DMgZmUBCHH_Wb4kwfHcYV8I6HfiMMEJTe-5R1kyZzkKCmazM9tBcG2KwcmMJTsNYgHVhKr65VFHeTFAQPxlovSEwIe2zdb6pdS3uDHM4vY8Iyc_XorQvKD9jAzhsx_hihbDw_SKvfhHEskCw5LNqGVzPI8T215fw0SbgyjOsmvJ8mI_OjOnFiVoIgJ--GOHYStgp_9eXUKtJ80jMZaWB_6r2Qbdl0oFcy_TGnFtmHCEzdz5WuN0PdlB7uI_CcMvWYJ4GTGJY558iEwlbNYT6W2tcYaS3d4m8o_qh8v_Ypv6H5JluOSCxEd8CDRCxHFOfcNFZnTVuofKTIqAi9kDIuD0P1g_e78yfgLhbJRN8UZCuCize_t44gagXxt1fGZJGnNMjMYlmCd7buOYxPE_7XFqJXTEc_thHjFJs0=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0a19cceccd219431016ac3fa81cee487d196be12a078105e08\",\"index\":0}]"
+                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqxBpmZvK_YukEX72Nhaz-B-SMNapYlUgqio2bWZSQdgtzPtEkIBEGBq1dF3qNiZtg__vwuA66ybaX2uHchWa_cvpcESttCj1EhSUMhPJKHPVvOyTs1B5HUoco2qMyPGQqn44xGXWT78rmAc5SvzeyOaATgIyhUvtoKfjybcLzN7vDI_5GsvJTZdV_1pJWq2bGs6chYSkdBfK2rHb_tXtZ6Z-X1DKSH7oQPeRbSsUZCsZHMbDigTQEy1mJZM-nYxnOv7CWDlA7K9yFwctF8ck9P_RiU_yZSJH7cRmDDkDgQ9BHcVRJrj2zrk26VbzFRQnpICptEmsYjEm-xNj7h09LYrHF7E10uAJ-iv-fQAvFMcTb9MMO_hsbWNIb9EZKSjbgcJyd4SmYmEYEfgqe8Uy-FrZfqeKvrCz47GXjUiO9-y7yfhop3Kc4jnOjS5uJG597ZnH94lgbbGYfsiY09jYCodZIw4wb3M6wmOtERnzP-WbTwBzKZJVmY2ecAKxunqmDr-hgaUWYOcSX1PBsyf3jkxBAloMEJYwWqz9Q9-fN__xDMVrcl8fpxu4u_5F358GbdxUubYBKQ27X_RV0qg7TcdFiKW2SHvIMjlKgou1lgspdq9wHKyIGbArTuc-KZ32Q_8-hyaNxfsnEk51mC2srm4gMV9Wmdeo5S_8FjaGnLKYqO2R6yG2OgRSM2XAzz3A4FLD9acpJiIuhtRPIHVz7LIxo0QtaXgoypKgJIB3PJeWM9xJVzlWZPbpJW81bEQRFbRoWGQg0_VDDTAhl0xjll7Lmj9ypK25VueibqisHHxs1NqH_NB8-R7Lm1_2U-x7m6VJR7X-ahZuNfOHzKcvv8eaQcQ7H2Z6FyZd1U3yw8hLVnJBO6LR99f37Jy4mp0GWGw4_pP-P8PitdkPs8SYjRq7YhbowKNh4OJ05FKukUg9oOw-y98InQF9-ZX1_1XwVCXPgPjaXt67fyL--U45zQz1JaohyQgko4Dp50TRGxghWaaDcFaT99I9Jny7D8j4_EE7Z5q8IIaLRFwzwhSDLVxlxxz2ZsMz_IsLPeRsJwkkd3UUJfV1qSgo-hVwP_MPjR8z_ggM6WSV2Zeh0Zg4ru1jf6YX3v67alr5n4aSDxvjtz9MkQGXItu2s8zA_vMRslYLSy0i8-P38yud4vy1D85BjMm7QjcEB1Q09mqjWGGU7rZeT9Iz4BYqYFk8mXs6utWaK80G21AGheORin_q3IUv5q-lbUG-8H8E290R953ZL_7bN4qnYdnnB9nRb53nMUcmjyLuIYTCTt6Z1FLapi6cYEeYPtrlyJHnuVPKubJpRqZTh-fWN5b6hYo4A8maSnvQBTOd6BDuaQdW5Iex6ZKyZEmpnugJiGWy4bGZySTKOznZ4jpFNfoi6lXrcnIG4Gxcjw_n94JjIDWx1rvS8R58s1rxiV2P2HxyMb4K8L_CWPYUsV-lIrer3Rjjywj2ZN4M42MxWZilsshaAuQE1JC1XL1uiGc_NKnr_jd0cHY8osJcYa3hU80DzjyYcKV8KH0lwepd1ES8m4TfKFmSQWZwWcm_VqGquIUH_1pSowjFpZjokqV1zAd-VuARJaJfQolifvlT9MM_CQhHiM9-kSDKWd-NZTzIHghO9akrhpp1wBGpbxEwrhIqOCb6A7rtWQCR1KRKjVN8MuNukXxn-rKThL0La7FPqZUlS6ECzwpCkvADeY4kdUlLFwzvQwN-864gSg7lXwlsU38kMdJI396_pafaCDeJG7ygbso6Vj7FWh-qdqoyGllpIOleUWr3RMhiK_J_nNRbLgaVW7wQbYIYtqaKxgOFdw_X1nVdL3-Sy_e8hSaC4bh4U6mbQkKgSMu3F1VdWJnpuq--GlH49qzwWGJcSlt5gIzqFwlxnwAEjOHR5svmh0JCB6siEXxFDwsaBzf03v8YE5U1iV2Ourd3-8hnNK9zUErcNL-CUDUM2y1NRfB2VaEmPOpBFZ0uh1FlxiEgA4w2snIIc7IYh0bfHVwQcLbN9dl3cPiP1zzPShjI=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0ada31861aa92fab016ac41a6589f087d1a7439167a1fb994f\",\"index\":0}]"
                     },
                     {
                       "type": "text",
@@ -177,22 +177,22 @@
                   "model": "openai/gpt-5-nano",
                   "usage": {
                     "input": 47,
-                    "output": 62,
+                    "output": 122,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 109,
+                    "totalTokens": 169,
                     "cost": {
                       "input": 0.0000023500000000000004,
-                      "output": 0.000024800000000000003,
+                      "output": 0.00004880000000000001,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.000027150000000000003
+                      "total": 0.00005115000000000001
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791228544438,
-                  "responseId": "gen-1791228545-FW9vNl8UaKU0fQyeJqNU",
+                  "timestamp": 1791236708169,
+                  "responseId": "gen-1791236708-Rjw5pzl3wI6Rh8M3ZeEI",
                   "rawStopReason": "stop"
                 }
               ],
@@ -226,17 +226,17 @@
               "models": {
                 "openrouter/openai/gpt-5-nano": {
                   "input": 47,
-                  "output": 62,
+                  "output": 122,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 109,
+                  "totalTokens": 169,
                   "cost": {
                     "input": 0.0000023500000000000004,
-                    "output": 0.000024800000000000003,
+                    "output": 0.00004880000000000001,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.000027150000000000003
+                    "total": 0.00005115000000000001
                   }
                 }
               },

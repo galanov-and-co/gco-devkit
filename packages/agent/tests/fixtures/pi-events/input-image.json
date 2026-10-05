@@ -43,7 +43,7 @@
                   "mimeType": "image/png"
                 }
               ],
-              "timestamp": 1791228558247
+              "timestamp": 1791236728632
             }
           },
           {
@@ -63,7 +63,7 @@
                       "mimeType": "image/png"
                     }
                   ],
-                  "timestamp": 1791228558247
+                  "timestamp": 1791236728632
                 }
               ],
               "kind": "pi.user",
@@ -97,12 +97,8 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "",
-                  "thinkingSignature": ""
-                },
-                {
-                  "type": "text",
-                  "text": "red"
+                  "thinking": "**Identifying the color**\n\nThe user has asked about an image showing a red square. They want me to",
+                  "thinkingSignature": "reasoning"
                 }
               ],
               "api": "openai-completions",
@@ -123,9 +119,113 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791228558247,
-              "responseId": "gen-1791228558-FZlm6TMaAsA0bQSGwfPZ"
+              "timestamp": 1791236728634,
+              "responseId": "gen-1791236728-cktllYq6eXFmj8erK7hP"
             }
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " identify the single color filling the image and specify that I should reply with just one lowercase word. So, the answer is"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " straightforward: \"red.\" I need to make sure"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " I provide only that, without any extra details. Keeping it simple is"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "type": "message_update",
+            "usage": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 0,
+              "cost": {
+                "input": 0,
+                "output": 0,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "total": 0
+              }
+            },
+            "changes": [
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": " key here, just \"red.\""
+              }
+            ]
           }
         ],
         [
@@ -138,8 +238,8 @@
                   "content": [
                     {
                       "type": "thinking",
-                      "thinking": "",
-                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw_qPmQ81S4baPicGYheWalUdqwHUotTwhCKosQZRpGRE_4JpfjMw8I8DVfeDmtITDYedbJv-uS2mVPFRVuBP3XnMJSeo5BhGJEOxD_qUgyiGVLutDaUFAfAAtzX-cayniW5c69EzFNwUu98TK14VXjVNG_N0xWjEnma7VPpGVsBfSydJS8CDtNqsPkdmDDMda5__NHn_XVxJFWk56zXRwKejD4WKIsjtSxNZ_CMMLEBVtogAgjxsL-BOHJNwx4zWdOfXULnQv5HsJo2Upl9orHxIqrGQbfZs_3S4TK-ObZh1OP2_F4F7UShXawhO5bvJFjQEUuv7aKEPIPs1L3Xas-YtBuFkr1VfgJ8iGX2DhnDDkP7FDFc4qXgKP_BnSH_3tLiG_ltdl06yBHyum5Bt97_6ZLDINHcbzdnqJHjxhhhco5TvNvH_o0Ye6FhvIOqnks_BCRltnwcLnrzKp8MSGdc4YikBMlvjEjTSEzyRCDKvvtnTMGYADEYk0-ssmEvXnfYY9L0rdXoxsGylq_DYk9N5MbeCmqBMNddEE2f6CdkAK_Vd9WwMSNnuhnTOEZREUNzsF76RcIpK2dyrnJ4ViWviNrKaFJltvSK-4vTFsCSBbZb3Xb4vQRmv_ZjC7NYB-UHUZoHGSF20Rsu2Ju-b7mC8Du30vZIjMJjEh-IjaVgWeqL_Yl3FNXxZqc9Th8qUswCjp5I_NJUWnHMr_AkW4cyfnhQSfCDRHwwOL4ng_sj5ExCaGKrvBGbE-QI25Yy3VgfbPwnzwN7Mi6FgHlc6531I3BeVnDazCfFIKv90ZHyPWsETEdnDpHMem545OLH0LiEYQlarOGDp3IgDY-_xqU3MQhNOs-s8SKRvybZrbIGwEfNRhUiU2l1LZet_mrfT2qri1JjQuGtvPMpD4bEfu-Pc09MaqtPQfiFcqS1NQAXTWkyMOMXaE5KySUKhXGOQeC0TqFJBLMRsb8hFqPVvQWr442YNIEEpCHB6K07YU420g5j0onnFDFm_FGAaV-CFIXm6TQazeW98xpNtO8oHQ0XIqJKUdl7MwuNWkN_31mURSMXWTMzzigbd6d0dkloFtODTWEEFvnzH-2KkAR5RwGPrGZ10gXiNunYIQxIETBP8vawOLvbJsRXCCVqAKquFuYbTvNCmj1Ln5msE5HY54VqPjruAZIKTiTuXSzjdfY3xpE8TI9q2lc7zJgihWSnYBML7nznG_Gw9SiqU8rsl5WEeSwMV-rbC-cMTH6pY-gCj17LtKLqKIAQqId3JeHbskZy957wFXgKPa2JgNhEkEoYVS_XDZ_2sc5Row4UGipgUcfa_UAbyVrx1fzc56SRb4SXEsKS__3JyDtebCWVIiD6WvTu5nADWHoh7BtJd6msCBlhXC5clDcf-nevjslUmr8Sby-Nl59u21h4B29dVtx2v3WZkvU7UEcajRiVLQ5L67_AADvrznFZtIFhTAGT2puVmdzB9AbCI3c3NY3uFUjV8VZhDAnvehj2zgATjV9q9Utaf_Wq1jW0ViUWdModxTeqiTFhjC_Em2CGt-i0YBfzqojGrWC3neqG7vpAP-rBboTA=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_026a6cd1fd9f5baf016ac3fa8f0ea087d1b12a8258eb7c9b9a\",\"index\":0}]"
+                      "thinking": "**Identifying the color**\n\nThe user has asked about an image showing a red square. They want me to identify the single color filling the image and specify that I should reply with just one lowercase word. So, the answer is straightforward: \"red.\" I need to make sure I provide only that, without any extra details. Keeping it simple is key here, just \"red.\"",
+                      "thinkingSignature": "[{\"type\":\"reasoning.summary\",\"summary\":\"**Identifying the color**\\n\\nThe user has asked about an image showing a red square. They want me to identify the single color filling the image and specify that I should reply with just one lowercase word. So, the answer is straightforward: \\\"red.\\\" I need to make sure I provide only that, without any extra details. Keeping it simple is key here, just \\\"red.\\\"\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqxBp6P4miSpeQ0MGWuqBnSdJA4lF_g4JKmDK2OR_ixiYlyvqRy0GGUYkeHPpX1xV1RGkv358XwmilWakSVpsCtl3C2zppEvVxGmxahpyaxteoZZcs3opwLdC2dHE3j8WA80nCnWgmEh4o-qEL_zu65ugGI18eWZeGvcFn8KR4TDRo6uhORGSJp2BifRtlM7cJXPO3tmfsvdjsU80wqDe3nncqPDyTvDc0ITJKIBw4tQKhjsgcwqF_BjrttNOJo3h04mq5iZ6xyM3uOINfViTnX_dlsdNnd86AYawf_2vUvDdrub--GFfLygVGu5EASTooey1DXdIdPPMvjj7kqJnI6DO-889QvX-YLS9B0sYWSUzjhTRjeChiGQiqRgjtoD57FR_MK_-p2BBfnH3rDat97jlmq9hlSu6I_Gt5Tud3dMnLU-e4637j6vAxdogbgzt8xsyuRdgsJnYLqx04T8yu7ir3lL-6z_BQNuVg81Jjm3Q6eBhVXOsX3Ckr9OBt4AYbrdKX48lN2qe8nv6rbsbgmkw4BKBmpvS8NDr_ESMZogsndNPVn0gHpZGCuWIUpy8MDJbSCKz9ONnGu0DBi4y-aQZJJc7qsp4p7yNovaoF0h4kL8z7oGi29rJ8NOITKKmWs4EkemoZSL4cKxdG4Q77os7RiOvoMHrPdmA5zojOZmd1SiYjJDGEwyErtTB__F4frUZ2-rNseRcldczfB7hIRwFmIJF6vKhq7ooJBDBu9_fC6-fHZDub5HIC2B-JfLQwsyU7875EfR0jIP6p0sQg5Imb43dRj0raL1ajio5e0qdk5lPInCIcL63LO0jqnfYsLvpdBCqBN0pUUgH08KVpT8uHldOlJxcTuuRABMA4knFUHSGXHUnVgCCXokGgGkdOphYoslBoKFEDdXVkn9rV8dTzZh-N7M1q7eAwUJ1lhM_flMeXlkyNKv4DOTtN1NF1mPcLrGZvFb7jmF2_YXaiMrCFmW47_pjQbQmZuh6ZVQnyCHo8KIKBt4pilggEBcqPCNVpBWbQzgRVHcgAJTJsUmoXjGvUKrY-jdDzLCz6cZHrLHR_p14FLrFEhc4Mm5-OmRKE3w_FyR97cMnGHtHUA6CjgslRM8rs-5tzgiXbPurpiWdHcnSbenX7T8tNQ0mO6CVTYLKBMxG5HyMUtARy_1hLpgtN1PCrOHduYOKGTr0yHqRyPsvBpNSErwWMCIGXdVYjFI47O_K9fm9lkDbQrhKa0qC4cmM86siz4Rn92f8azCsP6jsomOlN2PurPyqvGtwmq0ApqomQnlGykgkTigbWC_BhcVZ5GoQptWzReIfKP31aEFDmTT62UqLQYQVeB-nAkmrKLIa91mhyPBvgX1O7iAWsXfwxga4PRFEtC0NgvLSU4ZYq1hBaLVluQ-JJ3NkR34JQoFTJmMA2WtKQVDD8UdXt3w2cO5ul4ReO1wUZr4hWcmxyeq1zl8LBLhQsoLQkJKEIoxMd_JR0UflXgumVn8VGfvf_vH0ReaTYbWPvKpFm0xYNxxjmeVu2esTyrcm1cN4JQD2lpOgDvc2gKckrcy1EKseFWBYlARaegvfF9S3NAfNt6t7HR8gVDkksN_mWBwME1qvo0Tlxu-CyozUaKw==.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_010f6ac8e332a551016ac41a796a1487d1a349c2172ec9047a\",\"index\":1}]"
                     },
                     {
                       "type": "text",
@@ -151,22 +251,22 @@
                   "model": "openai/gpt-5-nano",
                   "usage": {
                     "input": 21,
-                    "output": 44,
+                    "output": 58,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 65,
+                    "totalTokens": 79,
                     "cost": {
                       "input": 0.0000010500000000000001,
-                      "output": 0.0000176,
+                      "output": 0.0000232,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.00001865
+                      "total": 0.00002425
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791228558247,
-                  "responseId": "gen-1791228558-FZlm6TMaAsA0bQSGwfPZ",
+                  "timestamp": 1791236728634,
+                  "responseId": "gen-1791236728-cktllYq6eXFmj8erK7hP",
                   "rawStopReason": "stop"
                 }
               ],
@@ -200,17 +300,17 @@
               "models": {
                 "openrouter/openai/gpt-5-nano": {
                   "input": 21,
-                  "output": 44,
+                  "output": 58,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 65,
+                  "totalTokens": 79,
                   "cost": {
                     "input": 0.0000010500000000000001,
-                    "output": 0.0000176,
+                    "output": 0.0000232,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.00001865
+                    "total": 0.00002425
                   }
                 }
               },

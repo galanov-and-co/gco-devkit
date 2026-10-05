@@ -33,7 +33,7 @@
             "message": {
               "role": "user",
               "content": "Reply with the single word ok.",
-              "timestamp": 1791228585406
+              "timestamp": 1791236759883
             }
           },
           {
@@ -43,7 +43,7 @@
                 {
                   "role": "user",
                   "content": "Reply with the single word ok.",
-                  "timestamp": 1791228585406
+                  "timestamp": 1791236759883
                 }
               ],
               "kind": "pi.user",
@@ -99,8 +99,8 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791228585406,
-              "responseId": "gen-1791228585-1x9bWBWw38iwhGrf1Np2"
+              "timestamp": 1791236759885,
+              "responseId": "gen-1791236760-7L935WYn9FSxYDLtDWDv"
             }
           }
         ],
@@ -123,11 +123,41 @@
             },
             "changes": [
               {
-                "type": "text_start",
-                "contentIndex": 1,
-                "block": {
-                  "type": "text",
-                  "text": "ok"
+                "type": "message",
+                "message": {
+                  "role": "assistant",
+                  "content": [
+                    {
+                      "type": "thinking",
+                      "thinking": "",
+                      "thinkingSignature": ""
+                    },
+                    {
+                      "type": "text",
+                      "text": "ok"
+                    }
+                  ],
+                  "api": "openai-completions",
+                  "provider": "openrouter",
+                  "model": "openai/gpt-5-nano",
+                  "usage": {
+                    "input": 0,
+                    "output": 0,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "totalTokens": 0,
+                    "cost": {
+                      "input": 0,
+                      "output": 0,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "total": 0
+                    }
+                  },
+                  "stopReason": "stop",
+                  "timestamp": 1791236759885,
+                  "responseId": "gen-1791236760-7L935WYn9FSxYDLtDWDv",
+                  "rawStopReason": "stop"
                 }
               }
             ]
@@ -144,7 +174,7 @@
                     {
                       "type": "thinking",
                       "thinking": "",
-                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw_qqze4zVZe7KQ5KpdH6e-nhEJYAZGc1vz_AUDcUKEtQWtPCNTEzh7zD_LycbKfHFKZS-mEyPRP7bPMTYNL5beBPkiCdxjIxzBW9Ku8lef1ZCHV6lqc4Ta1-CjoWgLIyODfl48WRhoKYsnn26BzEORKJguQjBK8sFsgNABjmpE945sA3KPKHoyuGgLhhMXl_8IROPNM8SimecI5KI26ZcleSO54F02b1BX2m1qhM9gk5VgQbEoVosLuSm0IcNjabIppqxcgoHc6MLp7WycD7lUG67qd9Flc06zTCyldo0SzitivnMvZFGsKdHza4y4NEAHwM6edyHxdcjFVFtp-0wGQWsVsez0rurzhuxO-Gh07iWihQB4uItZAVM2e2FzDYtCPUgyzGykWItKXjkU0a-tgEXGp_IcY6gzp25vXAOYPZBYhamMLkdMSNWHYBHs6-s1aVvi9AAntucidP7MnaLpIBM6N8rbiSqCYcfiNR_iC2Ai8gbn0Hdy8d8yiJgZYV5hztII_0nPjxJOzp5zhEI9uKS-bfjsZZUKBwjSPewR7UmSw2BVw9u5hRwh2C0GAjrYNoFJkgtSYu4G_XXlq2UFd2Y6pgHihPKocKCdbDjFB891eaRVWUdfP6ChuQKXmTSGDvUlFfLUi6lcN7opuWWkVxOWRIBpC21WSujJjdJykbWENHYDQbB0MenUJaILye9tUkSi3QsBl76V1usNZJCGwkpAZOlq6uM_vKfaLv2Xa71O_SScwaFtnAFe9CgolvAmPBXZCK-6_CMzNa0sd_8783WYUj72gbZKd7N3Oe4SoBt3YO-odjRdP6bXryjU8pm5hkFUt4pQ80qOOPkdgXL477RhRb5uytvagBDJopGIrkkaOqaOMAvIbmLnVKdblAJap__oMCQJruFlBNeizilaPb5h_qUvCPmaMwDGQ209JXwy-xz5mQEO_kElrDGUOIY_bML41ZpLG08Vn1b3PB6V4OcF4VUmgbPukLfq3gXsB-k-Vhp0PcqAUMwNvqtDv9n1zYVMcqy2ZtwId3F8uA5i-B6sv7gMLHqFZ8rsjFaVr46oJ1C0j1IEFGVozyPUf4Oc8xk-P6SxX_4CtqdDSBhTYdCzy9jvmEQ56pkEhRKmaOPo0-J2nP7CJYgmWLMZfdyuQby1M1IA2dsYjKS2opIdx3UXOr-peNU79VK-WvmlpUssC3hZ90aqXG5KiefelD1NVNbucNk_6z_8aB05nKcT67iTxC8iukshmnd4SJw14BRYtGWKeYoGXt7Y4V1XwhDSYAkengCVLwJMXUfZc5uw9iVK48qpWN8JT88MkWgGsvv44wILVrljnqlRxNemSuqFllnX8wH4l3dP3UWDQBsbWQE3X4e-jY_SrxyzBDQGdSQ9jXMG38MJHwpo4sIrNmiKu3SaB5INRlhTt1nw9ZnXda7oIIl89HlHXKxfbxT0CeJYQ=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0e4185e604e70ed7016ac3faaa393887d19343e81779b3d01b\",\"index\":0}]"
+                      "thinkingSignature": "[{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqxBqZvKSdSiTuol_ybbS4WCeSCrh0TPl3f3boUegqlNVK7ojAxBwwRxMogTicx5Bl0L864FueDIYJVU5z-eoV9YP5N9TZJdJqthxfQFECVF5wfDKFS8_hzQ-IbsoeDeSenXdaGr--qr1Otp21grlqEXUsKenK7e-ubjm8R1x359EYozeNbi0n3s6NzO11eO4TMQedVoIbrizgEndY7YGWQgcJDlFQuowPhSafrbnV_0S8rMCEdZacaAIEOStDaOo9ZTFCtJpepxIxR0sPf5Ob8itFuRobqUG9iMzLsvaL04ukz57p1AB0Cv6fUyzTJY87B2sPSpkACnX9supi4Sw_L72viq9f5S7LBeJZqxjQAtapqjcjmU7gf3kYEm9RHTamweX1lecd3bNE2dg7HjPCBH2LyBAn0Sw4gtgGYAHCqyoPrWksWLgIvCX1bYiIfALuUBpiSWi6l6VnK1IO1B5U2lpVW8FpPWjEkgwLxXmq9uJQ37VoAgneDZuKoNJehl1HC7P3614W_6bxhNqGHkKoe6L4vjWsDuVC5f2_Az8f_jnTZXAKDkI7gwh-NSKa_Yk5yEjNtU5N6fsC0KcgzvpP0b8fLwKrJpSNpskEFqjoJUsOqOzcF1JzFmpHzMvyAC_I6g6PSOHFDDc8TTKnY8-QcS-DaA0Xya21zj7_Xohujye1C_KpDkhwabdq-89nI2g306eB6foTOeRYerlgtkEUZ1Mg0dixt1fInS-LaWwvgfwrdXc7UZ_6C7SSyIuZrcgGo2ZHQzS0fOY9FowBmQxgxDWR7B76-kM44vD9wQJ8RSs3XIKfHf3-fsASfTdRKFJOiGmzcN-MMrK8cou0mboBHr92YNDV21nVEXJpOBVNhBGkh4AtORZCngXSQKJ_RMu0EjihcjbZ-7ED4GRf3V5MTpe9RYuZUB_6tk6Z5QDOH9WLnFDdoQo3z5rvajb9l5Ji75cxqah8NSoGXwVtbfqlHa1viv5gba-qg62KluSSx6k8PkgVayGv21NFOI4CVhkZQl7QNWfUp4ZpluCD_CgnGthkOP54Ku1INUcGer88wN2VJ1VXBuN5BUXHNC8lphfcWD8MqdILMD3bK32QgweJiZ-zQ13VYXQxiZSAybB1BEqm4iUJof0fRsWMIUPIizVBx6tFFJ1Je85384tpgh-Gsj2YKtUAoXmeCQQrh_AGSSAsrqmLKDwXQ_cAIqcxR1GJPMK7ssRbEmJ3ulREGcDihFuk0DjiE52med32Y11iFIYJzdmulQ5m5P2yWvCp9wWiH3idXddavxifZRAWqKAiaMzwYGMqLQD-u-NNR_axaTh8OJf3B65NjHi3S3nl-VvgjbdcnztMJ2ivEgT8sKlZ9KG1YiKXOp1_eFjdHPLG4S6DsmuXavfNMmjEVyF_2nUuAK7F7gijTnoF_9MhG2QHWzh5CsEWM9mcrcgDyn1bUwZf0FI_dc2Y3qyU_j6q47JhHwnwnwpW4XduqmsZUQtw9Cp3ll3jkd_v2pe7AXZWejqFXL27wJbWjIq8cioWNc5WFEme51ugQ58gd2QeHLANgyN2hVMuRqbSe_jvFJ15kGi6wAI=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0f2e7db97086ecc3016ac41a98ccd487d18aae8ecbbb3acd34\",\"index\":0}]"
                     },
                     {
                       "type": "text",
@@ -156,22 +186,22 @@
                   "model": "openai/gpt-5-nano",
                   "usage": {
                     "input": 13,
-                    "output": 27,
+                    "output": 49,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 40,
+                    "totalTokens": 62,
                     "cost": {
                       "input": 6.5e-7,
-                      "output": 0.000010800000000000002,
+                      "output": 0.000019600000000000002,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.000011450000000000002
+                      "total": 0.00002025
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791228585406,
-                  "responseId": "gen-1791228585-1x9bWBWw38iwhGrf1Np2",
+                  "timestamp": 1791236759885,
+                  "responseId": "gen-1791236760-7L935WYn9FSxYDLtDWDv",
                   "rawStopReason": "stop"
                 }
               ],
@@ -205,17 +235,17 @@
               "models": {
                 "openrouter/openai/gpt-5-nano": {
                   "input": 13,
-                  "output": 27,
+                  "output": 49,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 40,
+                  "totalTokens": 62,
                   "cost": {
                     "input": 6.5e-7,
-                    "output": 0.000010800000000000002,
+                    "output": 0.000019600000000000002,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.000011450000000000002
+                    "total": 0.00002025
                   }
                 }
               },

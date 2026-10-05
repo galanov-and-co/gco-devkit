@@ -33,7 +33,7 @@
             "message": {
               "role": "user",
               "content": "Call the record tool exactly once, with value set to the JSON number 42. Then reply with the single word done.",
-              "timestamp": 1791228549906
+              "timestamp": 1791236714613
             }
           },
           {
@@ -43,7 +43,7 @@
                 {
                   "role": "user",
                   "content": "Call the record tool exactly once, with value set to the JSON number 42. Then reply with the single word done.",
-                  "timestamp": 1791228549906
+                  "timestamp": 1791236714613
                 }
               ],
               "kind": "pi.user",
@@ -90,7 +90,7 @@
                   }
                 }
               ],
-              "timestamp": 1791228549906
+              "timestamp": 1791236714614
             }
           },
           {
@@ -115,7 +115,7 @@
                       }
                     }
                   ],
-                  "timestamp": 1791228549906
+                  "timestamp": 1791236714614
                 }
               ],
               "kind": "pi.system",
@@ -133,7 +133,7 @@
               "content": [
                 {
                   "type": "thinking",
-                  "thinking": "**Preparing to call record tool**\n\nI need to use the record tool with the value",
+                  "thinking": "**Clarifying tool usage**\n\nI need to call the record tool with the value \"42\". The tool is",
                   "thinkingSignature": "reasoning"
                 }
               ],
@@ -155,8 +155,8 @@
                 }
               },
               "stopReason": "pending",
-              "timestamp": 1791228549906,
-              "responseId": "gen-1791228550-SWDliNaeB1v24r7skO5b"
+              "timestamp": 1791236714616,
+              "responseId": "gen-1791236714-2f39ff9Tnaz1bFrL1RGl"
             }
           }
         ],
@@ -181,7 +181,7 @@
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": " string \"42,\" but there's a little twist — the tool requires this to be a string, even though 42 is a number in JSON format."
+                "delta": " telling me it expects a string, but"
               }
             ]
           }
@@ -207,7 +207,7 @@
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": " So, I’ll"
+                "delta": " the user is asking for a JSON number. I'm thinking it’s best to pass the string representation as that matches the tool"
               }
             ]
           }
@@ -233,7 +233,7 @@
               {
                 "type": "thinking_delta",
                 "contentIndex": 0,
-                "delta": " make sure to pass it as a string by stringifying it."
+                "delta": "'s requirements. So"
               }
             ]
           }
@@ -257,76 +257,21 @@
             },
             "changes": [
               {
-                "type": "thinking_delta",
-                "contentIndex": 0,
-                "delta": " After the call, I plan to simply reply with \"done.\" Okay, let's go ahead and do that!"
-              }
-            ]
-          }
-        ],
-        [
-          {
-            "type": "message_update",
-            "usage": {
-              "input": 64,
-              "output": 107,
-              "cacheRead": 0,
-              "cacheWrite": 0,
-              "totalTokens": 171,
-              "cost": {
-                "input": 0.0000032000000000000003,
-                "output": 0.000042800000000000004,
-                "cacheRead": 0,
-                "cacheWrite": 0,
-                "total": 0.00004600000000000001
-              },
-              "reasoning": 0
-            },
-            "changes": [
-              {
-                "type": "message",
-                "message": {
-                  "role": "assistant",
-                  "content": [
-                    {
-                      "type": "thinking",
-                      "thinking": "**Preparing to call record tool**\n\nI need to use the record tool with the value string \"42,\" but there's a little twist — the tool requires this to be a string, even though 42 is a number in JSON format. So, I’ll make sure to pass it as a string by stringifying it. After the call, I plan to simply reply with \"done.\" Okay, let's go ahead and do that!",
-                      "thinkingSignature": "reasoning"
-                    },
-                    {
-                      "type": "toolCall",
-                      "id": "call_YW1VDFijYffXjEGwkVb9QmnD",
-                      "name": "record",
-                      "arguments": {
-                        "value": "42"
-                      },
-                      "partialArgs": "{\"value\":\"42\"}",
-                      "streamIndex": 0
-                    }
-                  ],
-                  "api": "openai-completions",
-                  "provider": "openrouter",
-                  "model": "openai/gpt-5-nano",
-                  "usage": {
-                    "input": 64,
-                    "output": 107,
-                    "cacheRead": 0,
-                    "cacheWrite": 0,
-                    "totalTokens": 171,
-                    "cost": {
-                      "input": 0.0000032000000000000003,
-                      "output": 0.000042800000000000004,
-                      "cacheRead": 0,
-                      "cacheWrite": 0,
-                      "total": 0.00004600000000000001
-                    },
-                    "reasoning": 0
-                  },
-                  "stopReason": "toolUse",
-                  "timestamp": 1791228549906,
-                  "responseId": "gen-1791228550-SWDliNaeB1v24r7skO5b",
-                  "rawStopReason": "tool_calls"
+                "type": "toolcall_start",
+                "contentIndex": 1,
+                "block": {
+                  "type": "toolCall",
+                  "id": "call_bSzmJ7E9uZXIe7jKtSLdJMDU",
+                  "name": "record",
+                  "arguments": {},
+                  "partialArgs": "{\"",
+                  "streamIndex": 0
                 }
+              },
+              {
+                "type": "thinking_delta",
+                "contentIndex": 0,
+                "delta": ", I'll go with \"42\" and then confirm with a response saying \"done.\" Alright, let's perform that tool call and respond appropriately!"
               }
             ]
           }
@@ -341,12 +286,12 @@
                   "content": [
                     {
                       "type": "thinking",
-                      "thinking": "**Preparing to call record tool**\n\nI need to use the record tool with the value string \"42,\" but there's a little twist — the tool requires this to be a string, even though 42 is a number in JSON format. So, I’ll make sure to pass it as a string by stringifying it. After the call, I plan to simply reply with \"done.\" Okay, let's go ahead and do that!",
-                      "thinkingSignature": "[{\"type\":\"reasoning.summary\",\"summary\":\"**Preparing to call record tool**\\n\\nI need to use the record tool with the value string \\\"42,\\\" but there's a little twist — the tool requires this to be a string, even though 42 is a number in JSON format. So, I’ll make sure to pass it as a string by stringifying it. After the call, I plan to simply reply with \\\"done.\\\" Okay, let's go ahead and do that!\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqw_qIcht8NvP-mhQ1A0PlRMQ1q1owg9qo31yIzADJcTSmnI-H5jb76oWa6TCPRfQ5uB7vabrVg-7jTvywPygIPhDrv35z67ti-ZIgD33skE7ls0WH7i4emzA7AocZn6cafWklrbShw5VgY-humq9g3pmAM5Ik7H3lwH0ITBQ9yyLLBv2nUgG-MyrSCiOekaJ_hjlclUd4oNrIwnDeyRE1aotZKWBmlE2uKfCuwCsBpsZQ3sKvl07hRDqs2NzBUppKuZCDo4gApOJPieERXnb6LEk4in_s_8uqq9O_dLNX9WY-OMYKz0SvUohtQVJcgpE6e3_ZaOAmmInp8S14iJ0zTTtcXYqikRPDlvxCrACiHVETv60jSR2TMXrmnJZGzLNbpMq6XZ-oTkJW4Bh4isIyXB02gIv6WCTjwUqrlg9y2SkgB_zIH_ViAMOGtfxsacDV4JXfc4HLwzrqJcYbW9122xJaXST5n-rh2Q0-oltrpVa4yFrWNX2yYw386144HL3ipv0ldRwmCAGaqQNL5nTnL5jRJjzXv-jthva0WUgnl1AU3SeonxL69hU7T-Nbw0quUYGPP9WlbD03YMwnQmvB-UIfS2DDSS2R1r93fM8eRhclEI1ggmHQFjC34ExBM9DNgTIr36-kFdYTJFJ87xtSKyzT2bZlLcd9UKjuYDozz-X17dz-_wMcVP_HrNwhjKBVFJ_waKWzpxxc7pFKg3gz0MZd66mH5gjSuJZzEhKYgqzRxPLEOxXQ3SMKzTQJctnUX6sFNOyBCtKMvf7DVAIaWp9XV8gw2IqhFKZNQgk4gQbz58Gfj2uVp1mvojsPdq0AjpyZTjskN2loprD7oM7t5kPFZ-udMUwTlA00xv_bYb2ZkPvh5rarbnB3GDXew3xJW5tFtHnY3NHfghC8ZapoZ8DPT8bM0tnJ_3terKRlXIlgPetAI0QKA6jYSkWpdmGeE77qsJE4bwsBBFHeeoe2Bk09hl6i3aQPzemRD5njeKtHLFvBzgsyuPxcq-bkB7aOQBgPOGEr62aRnA9R7TpsNotjaEFK3zf_sObeyAq5o2AnugYhQ2ID8TNPgFQgoy8RTYTHmiV7GkZswoWVThjD7xb__Q-1BFcGJIr910OoR-4MeYMjM-xiXdOokWI_lBHFftlw3T2Vy6sReA_Y3vckuyLLvwb7U_i1M6AWjguXdM6ccox7SHAwBG-KfGAwIX4x7OrCeQQ-N_IksSRg3TNRvPQNeoF33SZ-1jzqEvh8bbV1lGC5TzKS-11gBTqz8AArr9figVB2ltX76s-M2hslkV2X4MuDH0FvEMJmehaY5KznlPUdJQDyLFrFb0V1ASj9s4g9Z0l5RUhc4Air0frGOem32JaAk5d_H5KxG8SDMZUNTKVQ83ra2zaFDX7LhqM8GTjEV2Rbb9wJeGfGQcFY5qP-u6S_V0O0UFW1og46o-Dk3IGragY6zadsu1iLeSX4dqwpfNOYGPKpY0mHECEclVeZTsxOgszy1ZAZQEn67fzIHD6NeR3BQsVU61nxCptGuk9K0UUGWWIXp2U8r39lOJQNiG_KDp3I9vHx4RtNtJv16QPH9HK2BC48YkrUCEb9VKoBEoAb0qtvHvp0QF_rsC6AOJsBqdfWndxPTLHioTNLzzSJM-W3IH5m94ySz_YGoXUYEYBhlYB-4eUYGagQtlEsUK7deOLBtzMCVmKsAe8tM3Ym15L4B0ijZKmBZzXFo0eCT14m-dwERyDALavSoEl31wMZpFcHtQgpKedyOD7qihQIEhF8En-EZ0U_X_MEi99_aMbpKMbnCzIwojpSc8QmDejECkkeKFlAUTpXZgP923Y=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_0c956e566dbd1d84016ac3fa86ce7887d18b25706facd44805\",\"index\":1}]"
+                      "thinking": "**Clarifying tool usage**\n\nI need to call the record tool with the value \"42\". The tool is telling me it expects a string, but the user is asking for a JSON number. I'm thinking it’s best to pass the string representation as that matches the tool's requirements. So, I'll go with \"42\" and then confirm with a response saying \"done.\" Alright, let's perform that tool call and respond appropriately!",
+                      "thinkingSignature": "[{\"type\":\"reasoning.summary\",\"summary\":\"**Clarifying tool usage**\\n\\nI need to call the record tool with the value \\\"42\\\". The tool is telling me it expects a string, but the user is asking for a JSON number. I'm thinking it’s best to pass the string representation as that matches the tool's requirements. So, I'll go with \\\"42\\\" and then confirm with a response saying \\\"done.\\\" Alright, let's perform that tool call and respond appropriately!\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABqxBpsCSR_lPG8A1xfRdAeT7t0ArlZV0kYTn-VKIdI0sUckR4lc4unBhhyW2Z9jwi18pHd-4yFPWcsKXQqzKge1fk_ydTWcj2CW3oe9wZIdMHNHAqVjwZJWh4wO_YU2DZ2nwmbj8Oa6283OfCAK2tpXB5C7Amev2J7EjIyHyf3cHZY7HHj4ZEvz-DDehrB0TFxv-a7VZlteKyQRIBecjlfydTboV_9gkAw2ig32LS--wvPcxNZRj0n8HHQ6PDrBYNy1WFNx5JUVkbuURSm05u80doCBCe-jp8iqMXA7rlsEbPERyL0xFjek2c2Cy2YpMtFuiN1mVpbknLS7C_SP-OLeQ-APGWlcI6Yk-yYsbjanSAerK54vZah_c4RO-qyQmKbQ4t4fwEPWZTZ7BxUpOrmlImG2O8GBYcBAbwAibvkyTBcRc6MkEgOlKTAdh5DGVphnifZryCnYOX6OO3TQZM__YCz89O-L4JoZ267aupqxN5mGZSXvGQR9rxhearu4zKiw1ETxROcMi2NfB5vM1asNbXW-udfVX-91ROxPMEVnsclaP-gyw2c8X4sOsaw5q_Y9frGJroaKIm6gi1vlusIfnxueu0L9l5diGoypMfHYBThWDBaMg9b-YP9Hbwop5tCOeUcLvxPSYYb4IEOYbpXU0A5J8fta6v89IfQAdGSxeL12ciyn3aF52Hp62R5Nj-XS7MzYi98xfOrBWghNGPDB7L6Ay1ALfp8BHqqvrZiXk_LNkjlnz8Duv42a-bwVtW0106t4aoUfwZZW2RDdZVOiGYoTtPU2Df4sEyYQM-Et-ZQBT3gTHfg9ScoivufDTaQM7e9JY1oF3t5LWT7ON09UgKHaqcTUPdD8emOBEn0GQDqVWb0QaN0Sk6VEIyJrxV_B9JPT0EQYp9AhgprL9zAxn1zSyrw5kX0pzdQZKwr_Eh9_qXtnDpIOE9wA8n8wzfKbAgzDO72KVIRWGSu0TZAVZxaxmBX-w9VDJRn5qX0DIeXgoaPhgyi-aJrn_A6WvT8-QptXJqwq_jcVFLv7BJC55V44OgD5iHCBvNZSbVlp7hLmoEsf94WrBQXC9Z8dACL202rN1IL_7NhDdzeubE48byYvOYPJ245Lo9f1aOum-q5AwGZRC3rzYh_lY_abTxxHvcM-Jpc51z0dX0IGQyZ7Vtz_u7AUjPMoadkcRAZlD63ypti3zKeRbz8Xo-SfqZIzfiEHbGOCFEbUyQNagxDRqDp_mdedL4CV0BtAa6-evsGmQkF2bFn5vylTAGvw6NghgPYL5HaXGzBBg2O-T9PQ0rjRuNm_NQTockdOubAFlGuxhz5O3rkOQ-mtTpjis0drzSWtvsygODidF-aXFT6juesY0duAeOTvVO7yU1nS8U20tCvKjl7ClMLR0VcALILabFyDWaPxh27iYcTuAWB_5-q0aXZo-HVIJZM2H49m8nDILWWtx7AWr7t4hV2fgw5NXzrSBzklUZlcT2cwBogbJ_6PkslF9_IXvoQndw2HYSEexNv--Nl4YvxaiZVgbJOvasLWnxRswEkQS42oCfoSpuM4-Mc-4qKiJ3bg6lkI27V0EyCag2uXtBKWOgXpqiQ5ovYuU99Qz4Zw5B__py-GU5qexEdNh8Yf8nXQ-jsPyYjpbmeRu8fyfs3maiUxvL4vI8kzyE9ptY3l216FbK7b_H4HUNd5Cmokfzm1BigMmMQD8rkQVb-59JHkNlDZyoaPYesS5bii1NRIr0zw1IbUztAd7LM94W6inW6qkjRYZtGYAYfMKT-NfnY054hUSWpvwqP9ToMjsVYudbZl56I6fvgdmUcufi01HUAmY2aAx5yv5MerEnG26NV9Dgi5GKKJbykJ9DP94AFXYGOM9ca2kXGjg==.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LW5hbm8tMjAyNS0wOC0wN3xvcGVuYWkifQ\",\"format\":\"openai-responses-v1\",\"id\":\"rs_04193409423ff5d8016ac41a6b4d8c87d1885804cf5ee32aef\",\"index\":1}]"
                     },
                     {
                       "type": "toolCall",
-                      "id": "call_YW1VDFijYffXjEGwkVb9QmnD",
+                      "id": "call_bSzmJ7E9uZXIe7jKtSLdJMDU",
                       "name": "record",
                       "arguments": {
                         "value": "42"
@@ -358,22 +303,22 @@
                   "model": "openai/gpt-5-nano",
                   "usage": {
                     "input": 64,
-                    "output": 107,
+                    "output": 109,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 171,
+                    "totalTokens": 173,
                     "cost": {
                       "input": 0.0000032000000000000003,
-                      "output": 0.000042800000000000004,
+                      "output": 0.0000436,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.00004600000000000001
+                      "total": 0.000046800000000000006
                     }
                   },
                   "stopReason": "toolUse",
-                  "timestamp": 1791228549906,
-                  "responseId": "gen-1791228550-SWDliNaeB1v24r7skO5b",
+                  "timestamp": 1791236714616,
+                  "responseId": "gen-1791236714-2f39ff9Tnaz1bFrL1RGl",
                   "rawStopReason": "tool_calls"
                 }
               ],
@@ -389,17 +334,17 @@
               "models": {
                 "openrouter/openai/gpt-5-nano": {
                   "input": 64,
-                  "output": 107,
+                  "output": 109,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 171,
+                  "totalTokens": 173,
                   "cost": {
                     "input": 0.0000032000000000000003,
-                    "output": 0.000042800000000000004,
+                    "output": 0.0000436,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.00004600000000000001
+                    "total": 0.000046800000000000006
                   }
                 }
               },
@@ -410,7 +355,7 @@
         [
           {
             "type": "tool_execution_start",
-            "toolCallId": "call_YW1VDFijYffXjEGwkVb9QmnD",
+            "toolCallId": "call_bSzmJ7E9uZXIe7jKtSLdJMDU",
             "toolName": "record",
             "args": {
               "value": "42"
@@ -420,13 +365,13 @@
         [
           {
             "type": "tool_execution_end",
-            "toolCallId": "call_YW1VDFijYffXjEGwkVb9QmnD",
+            "toolCallId": "call_bSzmJ7E9uZXIe7jKtSLdJMDU",
             "toolName": "record",
             "entry": {
               "model": [
                 {
                   "role": "toolResult",
-                  "toolCallId": "call_YW1VDFijYffXjEGwkVb9QmnD",
+                  "toolCallId": "call_bSzmJ7E9uZXIe7jKtSLdJMDU",
                   "toolName": "record",
                   "content": [
                     {
@@ -435,7 +380,7 @@
                     }
                   ],
                   "isError": false,
-                  "timestamp": 1791228552841
+                  "timestamp": 1791236717261
                 }
               ],
               "data": {
@@ -451,7 +396,7 @@
             "type": "message_start",
             "message": {
               "role": "toolResult",
-              "toolCallId": "call_YW1VDFijYffXjEGwkVb9QmnD",
+              "toolCallId": "call_bSzmJ7E9uZXIe7jKtSLdJMDU",
               "toolName": "record",
               "content": [
                 {
@@ -460,7 +405,7 @@
                 }
               ],
               "isError": false,
-              "timestamp": 1791228552841
+              "timestamp": 1791236717261
             }
           },
           {
@@ -469,7 +414,7 @@
               "model": [
                 {
                   "role": "toolResult",
-                  "toolCallId": "call_YW1VDFijYffXjEGwkVb9QmnD",
+                  "toolCallId": "call_bSzmJ7E9uZXIe7jKtSLdJMDU",
                   "toolName": "record",
                   "content": [
                     {
@@ -478,7 +423,7 @@
                     }
                   ],
                   "isError": false,
-                  "timestamp": 1791228552841
+                  "timestamp": 1791236717261
                 }
               ],
               "data": {
@@ -514,26 +459,26 @@
               "provider": "openrouter",
               "model": "openai/gpt-5-nano",
               "usage": {
-                "input": 180,
-                "output": 5,
+                "input": 0,
+                "output": 0,
                 "cacheRead": 0,
                 "cacheWrite": 0,
-                "reasoning": 0,
-                "totalTokens": 185,
+                "totalTokens": 0,
                 "cost": {
-                  "input": 0.000009,
-                  "output": 0.0000020000000000000003,
+                  "input": 0,
+                  "output": 0,
                   "cacheRead": 0,
                   "cacheWrite": 0,
-                  "total": 0.000011
+                  "total": 0
                 }
               },
-              "stopReason": "stop",
-              "timestamp": 1791228552844,
-              "responseId": "gen-1791228553-LfbN2Cx9HUYHzjbzMlPW",
-              "rawStopReason": "stop"
+              "stopReason": "pending",
+              "timestamp": 1791236717264,
+              "responseId": "gen-1791236717-q4yPS9kaRRSB7A082PC7"
             }
-          },
+          }
+        ],
+        [
           {
             "type": "message_end",
             "entry": {
@@ -550,23 +495,23 @@
                   "provider": "openrouter",
                   "model": "openai/gpt-5-nano",
                   "usage": {
-                    "input": 180,
+                    "input": 182,
                     "output": 5,
                     "cacheRead": 0,
                     "cacheWrite": 0,
                     "reasoning": 0,
-                    "totalTokens": 185,
+                    "totalTokens": 187,
                     "cost": {
-                      "input": 0.000009,
+                      "input": 0.000009100000000000001,
                       "output": 0.0000020000000000000003,
                       "cacheRead": 0,
                       "cacheWrite": 0,
-                      "total": 0.000011
+                      "total": 0.000011100000000000002
                     }
                   },
                   "stopReason": "stop",
-                  "timestamp": 1791228552844,
-                  "responseId": "gen-1791228553-LfbN2Cx9HUYHzjbzMlPW",
+                  "timestamp": 1791236717264,
+                  "responseId": "gen-1791236717-q4yPS9kaRRSB7A082PC7",
                   "rawStopReason": "stop"
                 }
               ],
@@ -599,18 +544,18 @@
             "usage": {
               "models": {
                 "openrouter/openai/gpt-5-nano": {
-                  "input": 244,
-                  "output": 112,
+                  "input": 246,
+                  "output": 114,
                   "cacheRead": 0,
                   "cacheWrite": 0,
                   "reasoning": 0,
-                  "totalTokens": 356,
+                  "totalTokens": 360,
                   "cost": {
-                    "input": 0.0000122,
-                    "output": 0.000044800000000000005,
+                    "input": 0.0000123,
+                    "output": 0.000045600000000000004,
                     "cacheRead": 0,
                     "cacheWrite": 0,
-                    "total": 0.000057
+                    "total": 0.00005790000000000001
                   }
                 }
               },

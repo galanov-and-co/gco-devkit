@@ -33,7 +33,7 @@
             "message": {
               "role": "user",
               "content": "Use your shell tool to run the command `sleep 6`, then reply with the single word ok.",
-              "timestamp": 1791228574758
+              "timestamp": 1791236746580
             }
           },
           {
@@ -43,7 +43,7 @@
                 {
                   "role": "user",
                   "content": "Use your shell tool to run the command `sleep 6`, then reply with the single word ok.",
-                  "timestamp": 1791228574758
+                  "timestamp": 1791236746580
                 }
               ],
               "kind": "pi.user",
@@ -167,7 +167,7 @@
                   }
                 }
               ],
-              "timestamp": 1791228574758
+              "timestamp": 1791236746580
             }
           },
           {
@@ -269,7 +269,7 @@
                       }
                     }
                   ],
-                  "timestamp": 1791228574758
+                  "timestamp": 1791236746580
                 }
               ],
               "kind": "pi.system",
@@ -303,7 +303,7 @@
                 }
               },
               "stopReason": "error",
-              "timestamp": 1791228574759,
+              "timestamp": 1791236746581,
               "errorMessage": "Connection error."
             }
           },
@@ -332,7 +332,7 @@
                     }
                   },
                   "stopReason": "error",
-                  "timestamp": 1791228574759,
+                  "timestamp": 1791236746581,
                   "errorMessage": "Connection error."
                 }
               ],
@@ -396,7 +396,7 @@
               {
                 "role": "user",
                 "content": "Use your shell tool to run the command `sleep 6`, then reply with the single word ok.",
-                "timestamp": 1791228574758
+                "timestamp": 1791236746580
               }
             ],
             "kind": "pi.user",
@@ -500,7 +500,7 @@
                     }
                   }
                 ],
-                "timestamp": 1791228574758
+                "timestamp": 1791236746580
               }
             ],
             "kind": "pi.system",
@@ -531,7 +531,7 @@
                   }
                 },
                 "stopReason": "error",
-                "timestamp": 1791228574759,
+                "timestamp": 1791236746581,
                 "errorMessage": "Connection error."
               }
             ],
@@ -580,7 +580,7 @@
             "message": {
               "role": "user",
               "content": "Your previous turn was cut off by a vendor error. Continue it.",
-              "timestamp": 1791228574763
+              "timestamp": 1791236746589
             }
           },
           {
@@ -590,7 +590,7 @@
                 {
                   "role": "user",
                   "content": "Your previous turn was cut off by a vendor error. Continue it.",
-                  "timestamp": 1791228574763
+                  "timestamp": 1791236746589
                 }
               ],
               "kind": "pi.user",
@@ -640,7 +640,7 @@
                 }
               },
               "stopReason": "error",
-              "timestamp": 1791228574763,
+              "timestamp": 1791236746590,
               "errorMessage": "Connection error."
             }
           },
@@ -669,7 +669,7 @@
                     }
                   },
                   "stopReason": "error",
-                  "timestamp": 1791228574763,
+                  "timestamp": 1791236746590,
                   "errorMessage": "Connection error."
                 }
               ],
@@ -711,7 +711,7 @@
               {
                 "role": "user",
                 "content": "Use your shell tool to run the command `sleep 6`, then reply with the single word ok.",
-                "timestamp": 1791228574758
+                "timestamp": 1791236746580
               }
             ],
             "kind": "pi.user",
@@ -815,7 +815,7 @@
                     }
                   }
                 ],
-                "timestamp": 1791228574758
+                "timestamp": 1791236746580
               }
             ],
             "kind": "pi.system",
@@ -846,7 +846,7 @@
                   }
                 },
                 "stopReason": "error",
-                "timestamp": 1791228574759,
+                "timestamp": 1791236746581,
                 "errorMessage": "Connection error."
               }
             ],
@@ -860,7 +860,7 @@
               {
                 "role": "user",
                 "content": "Your previous turn was cut off by a vendor error. Continue it.",
-                "timestamp": 1791228574763
+                "timestamp": 1791236746589
               }
             ],
             "kind": "pi.user",
@@ -890,7 +890,7 @@
                   }
                 },
                 "stopReason": "error",
-                "timestamp": 1791228574763,
+                "timestamp": 1791236746590,
                 "errorMessage": "Connection error."
               }
             ],
@@ -939,7 +939,7 @@
             "message": {
               "role": "user",
               "content": "Your previous turn was cut off by a vendor error. Continue it.",
-              "timestamp": 1791228574766
+              "timestamp": 1791236746596
             }
           },
           {
@@ -949,7 +949,7 @@
                 {
                   "role": "user",
                   "content": "Your previous turn was cut off by a vendor error. Continue it.",
-                  "timestamp": 1791228574766
+                  "timestamp": 1791236746596
                 }
               ],
               "kind": "pi.user",
@@ -999,7 +999,7 @@
                 }
               },
               "stopReason": "error",
-              "timestamp": 1791228574766,
+              "timestamp": 1791236746598,
               "errorMessage": "Connection error."
             }
           },
@@ -1028,7 +1028,7 @@
                     }
                   },
                   "stopReason": "error",
-                  "timestamp": 1791228574766,
+                  "timestamp": 1791236746598,
                   "errorMessage": "Connection error."
                 }
               ],
@@ -1070,7 +1070,7 @@
               {
                 "role": "user",
                 "content": "Use your shell tool to run the command `sleep 6`, then reply with the single word ok.",
-                "timestamp": 1791228574758
+                "timestamp": 1791236746580
               }
             ],
             "kind": "pi.user",
@@ -1174,7 +1174,7 @@
                     }
                   }
                 ],
-                "timestamp": 1791228574758
+                "timestamp": 1791236746580
               }
             ],
             "kind": "pi.system",
@@ -1205,7 +1205,7 @@
                   }
                 },
                 "stopReason": "error",
-                "timestamp": 1791228574759,
+                "timestamp": 1791236746581,
                 "errorMessage": "Connection error."
               }
             ],
@@ -1219,7 +1219,7 @@
               {
                 "role": "user",
                 "content": "Your previous turn was cut off by a vendor error. Continue it.",
-                "timestamp": 1791228574763
+                "timestamp": 1791236746589
               }
             ],
             "kind": "pi.user",
@@ -1249,7 +1249,7 @@
                   }
                 },
                 "stopReason": "error",
-                "timestamp": 1791228574763,
+                "timestamp": 1791236746590,
                 "errorMessage": "Connection error."
               }
             ],
@@ -1263,7 +1263,7 @@
               {
                 "role": "user",
                 "content": "Your previous turn was cut off by a vendor error. Continue it.",
-                "timestamp": 1791228574766
+                "timestamp": 1791236746596
               }
             ],
             "kind": "pi.user",
@@ -1293,7 +1293,7 @@
                   }
                 },
                 "stopReason": "error",
-                "timestamp": 1791228574766,
+                "timestamp": 1791236746598,
                 "errorMessage": "Connection error."
               }
             ],
@@ -1342,7 +1342,7 @@
             "message": {
               "role": "user",
               "content": "Your previous turn was cut off by a vendor error. Continue it.",
-              "timestamp": 1791228574769
+              "timestamp": 1791236746604
             }
           },
           {
@@ -1352,7 +1352,7 @@
                 {
                   "role": "user",
                   "content": "Your previous turn was cut off by a vendor error. Continue it.",
-                  "timestamp": 1791228574769
+                  "timestamp": 1791236746604
                 }
               ],
               "kind": "pi.user",
@@ -1402,7 +1402,7 @@
                 }
               },
               "stopReason": "error",
-              "timestamp": 1791228574770,
+              "timestamp": 1791236746605,
               "errorMessage": "Connection error."
             }
           },
@@ -1431,7 +1431,7 @@
                     }
                   },
                   "stopReason": "error",
-                  "timestamp": 1791228574770,
+                  "timestamp": 1791236746605,
                   "errorMessage": "Connection error."
                 }
               ],
