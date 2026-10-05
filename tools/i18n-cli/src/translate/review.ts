@@ -22,15 +22,13 @@ export const REVIEW_ANSWER = [
   'would ("native"), understandably but not natively ("usable"), or not well enough to ship ("cannot").',
 ].join('\n');
 
-
 /** The review prompt for `items`. */
 export function reviewPrompt(
   input: BriefInput,
   items: readonly ReviewItem[],
 ): string {
   const units = items.map((item) => ({ ...itemView(item), translation: item.translation }));
-  const answer = REVIEW_ANSWER;
-  return [...briefSections(input), `# Review\n\n${REVIEW_INSTRUCTIONS}\n\n${JSON.stringify(units, null, 2)}`, `# Answer\n\n${answer}`].join('\n\n') + '\n';
+  return [...briefSections(input), `# Review\n\n${REVIEW_INSTRUCTIONS}\n\n${JSON.stringify(units, null, 2)}`, `# Answer\n\n${REVIEW_ANSWER}`].join('\n\n') + '\n';
 }
 
 const VERDICTS = new Set(['native', 'usable', 'cannot']);

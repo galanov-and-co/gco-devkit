@@ -19,7 +19,7 @@ import type { RunOptions } from '../../src/translate/run.js';
 import { copyFixture, FIXTURES, runSync } from '../helpers.js';
 import { CELLS, fakeLid, KEEP, RETRY } from './prompts.js';
 
-export const FLAG_ABSENT_LOCK = path.join(FIXTURES, '..', 'locks', 'tier3-flag-absent.translate.lock');
+export const NO_QUALITY_CHECKS_LOCK = path.join(FIXTURES, '..', 'locks', 'tier3-no-quality-checks.translate.lock');
 
 /** The recorded run: gn's home.greeting disputed on the default row, passed on the retry row. */
 export async function recordedRun(extra: Partial<RunOptions> = {}): Promise<string> {

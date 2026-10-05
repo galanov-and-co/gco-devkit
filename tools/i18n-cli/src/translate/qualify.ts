@@ -70,7 +70,3 @@ export const recordedVerdict = (judged: Judged): NonNullable<LanguageRecord['ver
   value: judged.value,
   ...(judged.reason === undefined ? {} : { reason: judged.reason }),
 });
-
-
-
-
