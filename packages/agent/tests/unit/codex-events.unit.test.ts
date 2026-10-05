@@ -258,6 +258,42 @@ describe('the turn’s events', () => {
     expect(error).not.toHaveProperty('cost');
   });
 
+  it('a stopped turn reports the tokens its model calls used before the interrupt on its aborted error, with no cost', async () => {
+    const started = startCodex();
+    await flush(5);
+    const server = started.server();
+    server.emit(
+      'thread/tokenUsage/updated',
+      tokens({ inputTokens: 100, cachedInputTokens: 40, outputTokens: 7 }),
+    );
+    started.session.interrupt();
+    await flush(3);
+    server.emit('turn/completed', completed('interrupted'));
+    await flush(3);
+    const error = started.events.at(-1)!;
+    expect(error).toMatchObject({
+      type: 'error',
+      error: { kind: 'aborted' },
+      usage: { input: 60, cached: 40, output: 7 },
+    });
+    expect(error).not.toHaveProperty('cost');
+  });
+
+  it('a killed turn ends with no turn end and no cost', async () => {
+    const started = startCodex();
+    await flush(5);
+    const server = started.server();
+    server.emit(
+      'thread/tokenUsage/updated',
+      tokens({ inputTokens: 100, cachedInputTokens: 40, outputTokens: 7 }),
+    );
+    started.session.kill();
+    await flush(5);
+    expect(started.done()).toBe(true);
+    expect(started.events.filter((event) => event.type === 'turnEnd')).toEqual([]);
+    expect(started.events.filter((e) => e.type === 'error' && e.cost !== undefined)).toEqual([]);
+  });
+
   it('a failed turn reports the tokens its model calls used on the error', async () => {
     const started = startCodex();
     await flush(5);

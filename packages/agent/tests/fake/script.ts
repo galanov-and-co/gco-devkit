@@ -63,6 +63,8 @@ export interface FakeAttempt {
   /** One per `interrupt()` call, in order; the last repeats. */
   interrupts?: FakeInterrupt[];
   killEnd?: FakeEnd;
+  /** What the error a `kill()` ends the turn with carries for it, as an adapter that counted a call before the kill. */
+  killSpend?: { usage?: Usage; cost?: Cost };
   /** One per `message()` call, in order; absent means not accepted. `after` holds the answer until it settles. */
   messages?: { accepted: boolean; delayMs?: number; after?: Promise<void> }[];
   /** `after` holds the settling until it settles; else `delayMs`. */

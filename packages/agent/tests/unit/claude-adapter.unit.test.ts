@@ -542,6 +542,35 @@ describe('what Claude reports for a turn an error cut off (D17)', () => {
   });
 });
 
+describe('what Claude reports for a stopped and for a killed turn (D17)', () => {
+  it('the recorded stop: the result the CLI answers the interrupt with ends the turn with its tokens and its cost', async () => {
+    const { session, reader: events } = open(framesOf('stop'));
+    await events.until('text');
+    session.interrupt();
+    const end = await events.until('turnEnd');
+    // The recording's result: 614 input and 664 output tokens, total_cost_usd 0.004924.
+    expect(end).toMatchObject({
+      usage: { input: 614, cached: 0, output: 664 },
+      cost: { source: 'estimated' },
+    });
+    expect((end as { cost: { usd: number } }).cost.usd).toBeCloseTo(0.004924, 10);
+    await session.close();
+  });
+
+  it('the recorded kill: no result follows the abort, so no turn end and no cost is reported', async () => {
+    const { replay, session, reader: events } = open(framesOf('kill'));
+    await events.until('text');
+    session.kill();
+    // The recording holds nothing after the abort: whatever the session still emits is read for a few turns of the loop.
+    void events.rest();
+    for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+    expect(replay.calls.abort).toBe(1);
+    expect(turnEnds(events.seen)).toEqual([]);
+    expect(events.seen.filter((e) => e.type === 'error' && e.cost !== undefined)).toEqual([]);
+    await session.close();
+  });
+});
+
 describe('a gone transcript on a resumed start (D4, D15)', () => {
   /** p7 run 4 as it stands: the error_during_execution result, then the throw. */
   const run4 = (q = 0): ClaudeFrame[] =>

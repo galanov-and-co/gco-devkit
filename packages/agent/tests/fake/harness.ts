@@ -163,7 +163,7 @@ class FakeSession implements HarnessSession {
     this.fake.record({ type: 'kill', session: this.index });
     this.halted = true;
     this.releaseGate = null;
-    if (!this.turnOver) this.end(this.script.killEnd ?? 'aborted');
+    if (!this.turnOver) this.end(this.script.killEnd ?? 'aborted', this.script.killSpend);
     this.events.end();
   }
 
@@ -304,7 +304,7 @@ class FakeSession implements HarnessSession {
     return true;
   }
 
-  private end(how: FakeEnd): void {
+  private end(how: FakeEnd, spend: { usage?: Usage; cost?: Cost } = {}): void {
     this.turnOver = true;
     this.finalEnded = true;
     if (how === 'normal') {
@@ -317,7 +317,7 @@ class FakeSession implements HarnessSession {
       });
       return;
     }
-    this.emitError(new AgentError(how, `${how} after a stop`));
+    this.emitError(new AgentError(how, `${how} after a stop`), spend);
   }
 
   private emitError(error: AgentError, spend: { usage?: Usage; cost?: Cost } = {}): void {

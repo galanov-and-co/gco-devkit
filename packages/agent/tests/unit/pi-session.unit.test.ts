@@ -806,6 +806,49 @@ describe('a Pi turn that failed', () => {
   });
 });
 
+describe('what a stopped and a killed Pi turn log (D17)', () => {
+  /** A run on the scripted Pi whose turn has counted one model call and is in its second. */
+  async function midTurn() {
+    const fake = fakePi();
+    const { agent, logged } = mockAgent(fake.deps);
+    const run = agent.run({ input: 'the input', model: PI, tooling: 'none' });
+    const read = (async () => {
+      for await (const event of run) void event;
+    })();
+    while (fake.conversations.get(1)?.submitted.length !== 1) await flush();
+    await fake.conversation(1).batch([...answer('calling'), usageChanged(ledger(1))]);
+    return { run, read, logged };
+  }
+  const finished = (logged: readonly { type: string }[]) =>
+    logged.filter((event) => event.type === 'turn.finished');
+
+  it('run.stop() logs the turn aborted with the tokens and the estimated cost the ledger counted before the stop', async () => {
+    const { run, read, logged } = await midTurn();
+    await run.stop();
+    await read;
+    expect(finished(logged)).toMatchObject([
+      {
+        outcome: 'aborted',
+        usage: { input: UNIT.input, cached: 0, output: UNIT.output },
+        cost: { usd: UNIT.cost.total, source: 'estimated' },
+      },
+    ]);
+  });
+
+  it('run.kill() logs the turn aborted with zero usage and an unknown cost', async () => {
+    const { run, read, logged } = await midTurn();
+    await run.kill();
+    await read;
+    expect(finished(logged)).toMatchObject([
+      {
+        outcome: 'aborted',
+        usage: { input: 0, cached: 0, output: 0 },
+        cost: { source: 'unknown' },
+      },
+    ]);
+  });
+});
+
 describe('a Pi session against the mock server (D10, D12, D15, D29 S5)', () => {
   let replay: PiReplay | undefined;
   const dirs: string[] = [];
