@@ -5,7 +5,9 @@
  * tokens the other locks' ledgers hold for the id. It logs the run's start, the routing line, each call reserved and
  * the overrun marker (1.2×, logged, never a stop: plan.md Execution Setup rule 4, PD-49), and it stops the run when the
  * routing line is not cross-provider on both rows (PD-95, PD-96); under `--cross-model` (PD-129: Claude only), when a
- * row's translating model also reviews.
+ * row's translating model also reviews. After the run it reads the same rule back from the lock: each reviewed entry's
+ * review cell must differ from its translator's (in provider, or under `--cross-model` in provider and model), and a
+ * run with any that do not is logged (`self-reviews`) and exits 1.
  *
  * `pnpm exec tsx drill/run.ts --root <product> --cli <dist/cli.js> --go-ahead <id> --caps <calls>,<tokens>
  * --marker <calls>,<tokens> --events <file> [--spent <lock>]… [--cross-model] -- <translate flags>`
@@ -16,6 +18,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { parseLock } from '../src/lock/format.js';
+import type { Lock } from '../src/lock/format.js';
 import type { Ledger } from '../src/translate/budget.js';
 
 /** The calls and output tokens `lockFile`'s ledger holds for `id`; zero when the file or the id is absent. */
@@ -38,6 +41,16 @@ export function routingCheck(line: string, crossModel: boolean): { pairs: string
   const crossProvider = pairs.length >= 1 && pairs.every(([t, r]) => t !== r);
   const models = cells.length >= 1 && cells.every((m) => `${m[1]} ${m[2]}` !== `${m[3]} ${m[4]}`);
   return { pairs, crossProvider, crossModel: models, ok: crossModel ? models : crossProvider };
+}
+
+/** The lock's reviewed entries whose review ran on the translator's provider, or under `crossModel` on its provider and model: `<tag> <key>`. */
+export function selfReviews(lock: Lock, crossModel: boolean): string[] {
+  const same = (a: { provider: string; model: string }, b: { provider: string; model: string }): boolean => a.provider === b.provider && (!crossModel || a.model === b.model);
+  return Object.entries(lock.entries).flatMap(([tag, entries]) =>
+    Object.entries(entries)
+      .filter(([, e]) => e.translator !== undefined && e.review !== undefined && same(e.translator, e.review))
+      .map(([key]) => `${tag} ${key}`),
+  );
 }
 
 const pair = (text: string): { calls: number; outputTokens: number } => {
@@ -120,5 +133,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   child.on('exit', (code, signal) => {
     clearInterval(timer);
     event({ event: 'exit', code, signal, inThisLock: spentIn(lockFile, id as string) });
+    const self = existsSync(lockFile) ? selfReviews(parseLock(readFileSync(lockFile, 'utf8'), lockFile), values['cross-model'] === true) : [];
+    if (self.length > 0) {
+      event({ event: 'self-reviews', count: self.length, entries: self.slice(0, 20) });
+      process.exitCode = 1;
+    }
   });
 }

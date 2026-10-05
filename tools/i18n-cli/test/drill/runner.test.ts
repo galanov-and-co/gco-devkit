@@ -11,9 +11,12 @@ import type { TranslationCatalog } from '@galanov-and-co/i18n/build';
 import { LANGUAGES } from '@galanov-and-co/i18n/registry';
 import { describe, expect, it } from 'vitest';
 
-import { emptyLock, parseLock, writeLock } from '../../src/lock/format.js';
+import { emptyLock, parseLock, readLock, writeLock } from '../../src/lock/format.js';
+import { LOCK_FILE } from '../../src/product.js';
 import { SpendStop } from '../../src/translate/budget.js';
+import { fakeClient } from '../../src/translate/client.js';
 import type { Cell, ModelClient, Reply } from '../../src/translate/client.js';
+import { translate } from '../../src/translate/run.js';
 import { loadPool } from '../../drill/plant-pool.js';
 import { armItems, BACK_TRANSLATION_NOTE, backTranslationPrompt, parseBackTranslation, reportedPlants, retriedOn, runArms, runEffect, runLanguages, seeded, sentenceKeys, Spender, wilsonLower } from '../../drill/arms.js';
 import type { ArmsRecord } from '../../drill/arms.js';
@@ -22,8 +25,10 @@ import { fits } from '../../drill/metricx.js';
 import { ACCEPTED_COVER, decide, driftLabels, inScript, itselfLabels, ITSELF, shares } from '../../drill/labels.js';
 import { editionOf, EDITIONS, sentencesOf } from '../../drill/native-text.js';
 import { drillSpec } from '../../drill/product.js';
-import { remaining, routingCheck, spentIn } from '../../drill/run.js';
+import { remaining, routingCheck, selfReviews, spentIn } from '../../drill/run.js';
 import { PLANTS, readSample } from '../../drill/sizes.js';
+import { copyFixture, runSync } from '../helpers.js';
+import { CELLS, FABLE, KEEP, OPUS } from '../translate/prompts.js';
 
 const scratch = (): string => mkdtempSync(path.join(tmpdir(), 'gco-i18n-drill-'));
 const en = readSample();
@@ -147,6 +152,27 @@ describe('the runner\'s routing check', () => {
     expect(routingCheck(claude, true).ok).toBe(true);
     expect(routingCheck(self, true)).toMatchObject({ crossModel: false, ok: false });
     expect(routingCheck('no routing here', true).ok).toBe(false);
+  });
+
+  /** A synced fixture's lock after a fake-client run on `cells`. */
+  async function lockAfter(cells: { translator: Cell; reviewer: Cell; singleProvider?: boolean }): Promise<ReturnType<typeof readLock>> {
+    const root = copyFixture('web-only');
+    runSync(root);
+    await translate(root, { client: fakeClient({ keep: KEEP }), cells, only: ['fr'] });
+    return readLock(path.join(root, LOCK_FILE));
+  }
+
+  it('reads back from the lock each entry whose review ran on its translator\'s cell', async () => {
+    expect(selfReviews(await lockAfter(CELLS), false)).toEqual([]);
+    const crossModel = await lockAfter({ translator: OPUS, reviewer: FABLE, singleProvider: true });
+    expect(selfReviews(crossModel, true)).toEqual([]);
+    expect(selfReviews(crossModel, false).length).toBeGreaterThan(0);
+    // A mutant routing: the translating model reviews.
+    const mutant = await lockAfter({ translator: OPUS, reviewer: OPUS, singleProvider: true });
+    const self = selfReviews(mutant, true);
+    expect(self.length).toBe(Object.values(mutant.entries['fr'] ?? {}).filter((e) => e.review !== undefined).length);
+    expect(self.length).toBeGreaterThan(0);
+    expect(self.every((s) => s.startsWith('fr '))).toBe(true);
   });
 });
 
