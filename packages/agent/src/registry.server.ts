@@ -1,0 +1,25 @@
+// The server build's registry: every declaration from the index, the adapters the server carries, and
+// the routing table filtered by the declarations' `builds` (D18, D28). The only server file that names adapters.
+import { query } from '@anthropic-ai/claude-agent-sdk';
+
+import type { HarnessFactory, Registry } from './contracts.js';
+import { harnesses, providers, routingTable } from './declarations/index.js';
+import { createClaudeHarness } from './harnesses/claude/adapter.js';
+import { createCodexHarness } from './harnesses/codex/adapter.js';
+import { stdioTransport } from './harnesses/codex/transport.js';
+import { filterTable } from './routing.js';
+
+const adapters: Readonly<Record<string, HarnessFactory>> = {
+  claude: createClaudeHarness({ query }),
+  // One app-server per session (D20).
+  codex: createCodexHarness({ transport: stdioTransport() }),
+};
+
+export const serverRegistry = {
+  build: 'server',
+  harnesses,
+  providers,
+  adapters,
+  table: routingTable,
+  routes: filterTable(routingTable, harnesses, 'server'),
+} as const satisfies Registry;

@@ -1,0 +1,228 @@
+// The contracts every adapter fulfils (RFC §3.1). Generic terms only: a harness or provider name is data here.
+import type { AgentError } from './errors.js';
+
+export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+export type Build = 'server' | 'edge';
+export type AuthMethod = 'subscription' | 'apiKey';
+/** A session's tooling level (RFC §8). */
+export type ToolingLevel = 'none' | 'builtin' | 'full';
+/** The agent's built-in tool level (RFC §8, D10). */
+export type BuiltinLevel = 'read' | 'all';
+export type Medium = 'text' | 'image' | 'video';
+
+/** A JSON Schema document (D13). */
+export type JsonSchema = Readonly<Record<string, unknown>>;
+
+/**
+ * What a harness supports, as plain data (D28). Every field is required: a harness without a capability writes
+ * `false` or `[]`, so a capability added here fails to compile until every harness declares it.
+ */
+export interface HarnessDeclaration {
+  readonly id: string;
+  /** The builds that carry this harness (RFC §6). */
+  readonly builds: readonly Build[];
+  /** What a build must offer to carry it, for the refusal in a build that lacks it (RFC §6). */
+  readonly needs: string;
+  readonly auth: readonly AuthMethod[];
+  /** On an API key, the text protocols the harness can call; `[]` on a subscription harness. */
+  readonly textProtocols: readonly string[];
+  readonly toolLevels: readonly BuiltinLevel[];
+  /** The vendor's tools per level, per build (D10). */
+  readonly tools: Readonly<
+    Record<BuiltinLevel, Readonly<Partial<Record<Build, readonly string[]>>>>
+  >;
+  /** Behaviour a capability field cannot state (D28). */
+  readonly knownGaps: readonly string[];
+  readonly midTurnInput: boolean;
+  /** Whether the harness can report a refused mid-turn message (D3). */
+  readonly steerRefusal: boolean;
+  readonly structuredOutput: boolean;
+  readonly workspace: boolean;
+  readonly mcp: boolean;
+  /** The variables its process gets beyond the common allowlist (D15). */
+  readonly env: readonly string[];
+}
+
+/** A provider's text endpoint (RFC §3.1). */
+export interface TextEndpoint {
+  readonly protocol: string;
+  readonly flavour: string;
+  readonly baseUrl: string;
+  readonly authScheme: string;
+}
+
+/** What a provider serves, as plain data (D28). */
+export interface ProviderDeclaration {
+  readonly id: string;
+  readonly serves: readonly Medium[];
+  readonly text: TextEndpoint | null;
+}
+
+/** How a session is authenticated: a subscription login, or a provider key the host passed in code (D15). */
+export type Access =
+  | { readonly kind: 'subscription' }
+  | {
+      readonly kind: 'apiKey';
+      readonly provider: string;
+      readonly apiKey: string;
+      readonly endpoint: TextEndpoint;
+    };
+
+/** One part of a harness's input. File parts arrive as paths in the run folder (D16). */
+export type HarnessInputPart =
+  | { readonly type: 'text'; readonly text: string }
+  | { readonly type: 'image'; readonly mediaType: string; readonly data: Uint8Array }
+  | { readonly type: 'file'; readonly name: string; readonly path: string };
+
+export type HarnessInput = string | readonly HarnessInputPart[];
+
+/** One of our tools, as an adapter hands it to its vendor (D13). */
+export interface ToolSpec {
+  readonly name: string;
+  readonly description: string;
+  readonly input: JsonSchema;
+  /** The cap on one result in characters, from `maxResultTokens` (D13). */
+  readonly maxResultChars?: number;
+}
+
+export interface ToolCall {
+  readonly callId: string;
+  readonly name: string;
+  readonly args: unknown;
+}
+
+/** The core's answer to a call of one of our tools: a failure is text the model reads. */
+export interface ToolResult {
+  readonly ok: boolean;
+  readonly text: string;
+}
+
+/** Our tools for one session: their definitions and the call-back the core answers (RFC §3.1). */
+export interface SessionTools {
+  readonly specs: readonly ToolSpec[];
+  /** The call-back the adapter uses to run one of our tools (D29). */
+  call(call: ToolCall): Promise<ToolResult>;
+}
+
+export type McpServer =
+  | {
+      readonly command: string;
+      readonly args?: readonly string[];
+      readonly env?: Readonly<Record<string, string>>;
+    }
+  | { readonly url: string; readonly headers?: Readonly<Record<string, string>> };
+
+/** What a harness gets to start a session (RFC §3.1). */
+export interface SessionSpec {
+  readonly model: string;
+  readonly effort?: Effort;
+  readonly access: Access;
+  readonly tooling: ToolingLevel;
+  /** The effective built-in level: `null` for none. */
+  readonly builtin: BuiltinLevel | null;
+  readonly tools: SessionTools;
+  readonly workspace: boolean;
+  readonly mcp: Readonly<Record<string, McpServer>>;
+  readonly output?: JsonSchema;
+  /**
+   * True when the agent has an `eventLogDir`. Every session keeps its transcript for the run's life either way; false
+   * asks the adapter to remove it at the run's end, `Harness.end()` (D16, D29).
+   */
+  readonly keepTranscript: boolean;
+  /** To resume: the session's id, which is its harness's own (D29 S1), with its cost so far (D17). */
+  readonly resumeId?: string;
+  readonly costSoFar?: number;
+  /**
+   * Env entries for this session's child process only, the test-side input D3's `before` triggers return. A process
+   * adapter applies, over D15's allowlist, only the entries its declaration's `env` names (D29).
+   */
+  readonly childEnv?: Readonly<Record<string, string>>;
+}
+
+export interface Usage {
+  readonly input: number;
+  readonly cached: number;
+  readonly output: number;
+}
+
+/** A cost, never 0 when unknown (D17). */
+export interface Cost {
+  readonly usd?: number;
+  readonly source: 'estimated' | 'unknown';
+}
+
+/** The generic events a session emits (RFC §3.1). */
+export type HarnessEvent =
+  /**
+   * The harness acknowledged the start: once per `start`, before any `text`, tool call or `turnEnd`, with its own
+   * session id; on a resumed `start`, the id it resumed (D29 S1).
+   */
+  | { readonly type: 'acknowledged'; readonly sessionId: string }
+  | { readonly type: 'text'; readonly delta: string }
+  | {
+      readonly type: 'turnEnd';
+      readonly text: string;
+      readonly output?: unknown;
+      readonly usage: Usage;
+      readonly cost: Cost;
+      /** True until the turn ends seen so far name every input the adapter accepted (D4). */
+      readonly continues: boolean;
+      /** `'count'` when the adapter closed the turn without the vendor naming its inputs (D4). */
+      readonly coverage?: 'count';
+    }
+  | { readonly type: 'error'; readonly error: AgentError };
+
+/** One harness conversation. The core calls `close()` exactly once on every session `start()` returned (D20). */
+export interface HarnessSession {
+  readonly events: AsyncIterable<HarnessEvent>;
+  /** Mid-turn input only; reports whether the harness accepted it (D4). */
+  message(input: HarnessInput): Promise<boolean>;
+  /** The wake: starts the next turn, never the first (D4). */
+  turn(input: HarnessInput): void;
+  interrupt(): void;
+  kill(): void;
+  close(): Promise<void>;
+}
+
+/** A harness adapter for one run. `start` never throws or rejects: a failure arrives as the session's `error`. */
+export interface Harness {
+  start(spec: SessionSpec, input: HarnessInput): HarnessSession;
+  /**
+   * The run's end: called once, after every session's `close()` has settled and before the final event; where an
+   * adapter removes what its sessions kept for the run's life (D16, D29). A rejection is logged, never fatal.
+   */
+  end?(): Promise<void>;
+}
+
+export interface HarnessContext {
+  readonly runId: string;
+}
+
+export type HarnessFactory = (context: HarnessContext) => Harness;
+
+/** A routing cell (D18). */
+export interface RoutingCell {
+  readonly harness: string;
+  readonly model: string;
+  readonly effort: Effort;
+  readonly priority: number;
+}
+
+export interface RoutingRow {
+  readonly kind: 'text' | 'media';
+  readonly cells: readonly RoutingCell[];
+}
+
+export type RoutingTable = Readonly<Record<string, RoutingRow>>;
+
+/** One build's view: the declarations from the index, the adapters it carries, the table filtered by `builds`. */
+export interface Registry {
+  readonly build: Build;
+  readonly harnesses: readonly HarnessDeclaration[];
+  readonly providers: readonly ProviderDeclaration[];
+  readonly adapters: Readonly<Record<string, HarnessFactory>>;
+  /** The table module, unfiltered: a category's kind is read here (D18). */
+  readonly table: RoutingTable;
+  /** The table filtered by the declarations' `builds`. */
+  readonly routes: RoutingTable;
+}

@@ -1,0 +1,410 @@
+{
+  "vendor": "@anthropic-ai/claude-agent-sdk",
+  "version": "0.3.283",
+  "recordedAt": "2026-10-05T02:39:28.287Z",
+  "source": "live",
+  "case": "tooling-read",
+  "frames": [
+    {
+      "q": 0,
+      "start": {
+        "model": "haiku"
+      }
+    },
+    {
+      "q": 0,
+      "accountInfo": {
+        "email": "<email>",
+        "organization": "<organization>",
+        "subscriptionType": "Claude Max",
+        "apiProvider": "firstParty"
+      }
+    },
+    {
+      "q": 0,
+      "in": {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": "Reply with the single word ok."
+        },
+        "parent_tool_use_id": null,
+        "uuid": "d924a09d-6a52-466e-ac1e-d2e2103f4035"
+      }
+    },
+    {
+      "q": 0,
+      "out": {
+        "type": "command_lifecycle",
+        "command_uuid": "d924a09d-6a52-466e-ac1e-d2e2103f4035",
+        "state": "queued",
+        "uuid": "0c65799a-9836-46f8-aff3-a7642c964e29",
+        "session_id": "6b026e89-128b-4f62-8e60-331ada5246da"
+      }
+    },
+    {
+      "q": 0,
+      "out": {
+        "type": "command_lifecycle",
+        "command_uuid": "d924a09d-6a52-466e-ac1e-d2e2103f4035",
+        "state": "started",
+        "uuid": "cdd8ca61-e674-4dcf-a9de-21df8fc02acd",
+        "session_id": "6b026e89-128b-4f62-8e60-331ada5246da"
+      }
+    },
+    {
+      "q": 0,
+      "out": {
+        "type": "system",
+        "subtype": "init",
+        "cwd": "<package>",
+        "session_id": "6b026e89-128b-4f62-8e60-331ada5246da",
+        "tools": ["Glob", "Grep", "Read", "mcp__gco__contract_probe"],
+        "mcp_servers": [
+          {
+            "name": "gco",
+            "status": "connected",
+            "source": "sdk"
+          }
+        ],
+        "model": "claude-haiku-4-5-20251001",
+        "permissionMode": "dontAsk",
+        "slash_commands": [
+          "deep-research",
+          "design",
+          "design-sync",
+          "dataviz",
+          "update-config",
+          "verify",
+          "debug",
+          "code-review",
+          "simplify",
+          "batch",
+          "fewer-permission-prompts",
+          "doctor",
+          "loop",
+          "schedule",
+          "claude-api",
+          "workflow-authoring",
+          "run",
+          "run-skill-generator",
+          "advisor",
+          "agents",
+          "auto-mode-setup",
+          "autocompact",
+          "clear",
+          "color",
+          "compact",
+          "config",
+          "output-style",
+          "context",
+          "effort",
+          "fast",
+          "focus",
+          "heapdump",
+          "init",
+          "mcp",
+          "import",
+          "model",
+          "__remote-workflow",
+          "workflow-launch-exec",
+          "reload-plugins",
+          "reload-skills",
+          "rename",
+          "ultrareview",
+          "security-review",
+          "usage-credits",
+          "extra-usage",
+          "usage",
+          "insights",
+          "recap",
+          "skill-doctor",
+          "goal",
+          "design-consent",
+          "design-revoke",
+          "list-agents",
+          "team-onboarding"
+        ],
+        "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
+        "apiKeySource": "none",
+        "claude_code_version": "2.1.283",
+        "output_style": "default",
+        "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
+        "skills": [
+          "deep-research",
+          "design",
+          "design-sync",
+          "dataviz",
+          "update-config",
+          "verify",
+          "debug",
+          "code-review",
+          "simplify",
+          "batch",
+          "fewer-permission-prompts",
+          "doctor",
+          "loop",
+          "schedule",
+          "claude-api",
+          "workflow-authoring",
+          "run",
+          "run-skill-generator"
+        ],
+        "plugins": [
+          {
+            "name": "agents-md",
+            "path": "builtin",
+            "source": "agents-md@builtin"
+          },
+          {
+            "name": "telemetry",
+            "path": "builtin",
+            "source": "telemetry@builtin"
+          }
+        ],
+        "capabilities": [
+          "interrupt_receipt_v1",
+          "interrupt_cancel_queued_v1",
+          "msg_lifecycle_v1",
+          "mcp_read_resource_v1",
+          "mcp_tool_ui_meta_v1"
+        ],
+        "analytics_disabled": false,
+        "product_feedback_disabled": false,
+        "uuid": "7024d004-9a5a-4c37-a0fb-fe079063f800",
+        "memory_paths": {
+          "auto": "<home>/.claude/projects/-<home>-Code-gco-portfolio-gco-devkit/memory/"
+        },
+        "messaging_socket_path": "<tmp>",
+        "fast_mode_state": "off",
+        "fast_mode_disabled_reason": "sdk_opt_in_required",
+        "per_turn_effort_active": false,
+        "view_mode": "default"
+      }
+    },
+    {
+      "q": 0,
+      "out": {
+        "type": "rate_limit_event",
+        "rate_limit_info": {
+          "status": "allowed",
+          "resetsAt": 1791169800,
+          "rateLimitType": "five_hour",
+          "overageStatus": "rejected",
+          "overageDisabledReason": "org_level_disabled",
+          "isUsingOverage": false,
+          "unifiedWindows": {
+            "five_hour": {
+              "utilization": 0.84,
+              "resetsAt": 1791169800
+            },
+            "seven_day": {
+              "utilization": 0.64,
+              "resetsAt": 1791284400
+            }
+          }
+        },
+        "uuid": "42e9920d-667c-4cc0-abd8-beb972246f9d",
+        "session_id": "6b026e89-128b-4f62-8e60-331ada5246da"
+      }
+    },
+    {
+      "q": 0,
+      "out": {
+        "type": "assistant",
+        "message": {
+          "model": "claude-haiku-4-5-20251001",
+          "id": "msg_011CfiKGzbGiLmsLfsDFnxeS",
+          "type": "message",
+          "role": "assistant",
+          "content": [
+            {
+              "type": "thinking",
+              "thinking": "",
+              "signature": "Er0DCtABCBIYAipAfSDcyireQMe6Z1wWlXMGhMVO7vOLMqDkMAMivNXrVlkWLcj0bElostWybdHYYxfoKSsQBdzIsqWW1EBOg5EOfzIZY2xhdWRlLWhhaWt1LTQtNS0yMDI1MTAwMTgAQgh0aGlua2luZ1okMzNkNDc2MDQtZmRjYy00OGZlLWJhYTUtY2Y1MDM0NTMxMTRkchC7N29jEItvv9wJ92r9gcD1iAEBmgEbChljbGF1ZGUtaGFpa3UtNC01LTIwMjUxMDAxqAHfm4zWBrABAhIMcpLQti2+hNOxQ06BGgyj/hgLSTIKWy5v/s8iMHG5cu3GG03lyKdxklQBuIDJhrxhOHAaoAF+uTzUsRiwrcDIsRhxTAc2JWxy/ei0GiqZAXpa4L07CMxAiQx2PBStHzi7jNppj5GcW8eSko6jM8LJy5eUdmnybUmmmu2cDJ0ZLtdVC2pHpyuH6jgXdsFVfTb075yjBAp0wKLmIduMD1pjr2oxdzNRdnIMQ5gSclrp3v9Ixnjp28cFVnWAj2IVHcl1YZSa3yDqCxl6j/W02WNCis4iCpbwL3ZIew6i4a/qKty+kkTh99mImBgB"
+            }
+          ],
+          "container": null,
+          "stop_reason": null,
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {
+            "input_tokens": 10,
+            "cache_creation_input_tokens": 9660,
+            "cache_read_input_tokens": 0,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 9660
+            },
+            "output_tokens": 3,
+            "service_tier": "standard",
+            "inference_geo": "not_available"
+          },
+          "input_transformations": [],
+          "diagnostics": null,
+          "context_management": null
+        },
+        "parent_tool_use_id": null,
+        "session_id": "6b026e89-128b-4f62-8e60-331ada5246da",
+        "uuid": "e037199e-41f4-4c41-b826-e252a17f7205",
+        "timestamp": "2026-10-05T02:39:27.405Z",
+        "request_id": "req_011CfiKGzLsscsmTa36j1x6g",
+        "user_message_uuid": "d924a09d-6a52-466e-ac1e-d2e2103f4035",
+        "user_message_uuids": ["d924a09d-6a52-466e-ac1e-d2e2103f4035"]
+      }
+    },
+    {
+      "q": 0,
+      "out": {
+        "type": "assistant",
+        "message": {
+          "model": "claude-haiku-4-5-20251001",
+          "id": "msg_011CfiKGzbGiLmsLfsDFnxeS",
+          "type": "message",
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "ok"
+            }
+          ],
+          "container": null,
+          "stop_reason": null,
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {
+            "input_tokens": 10,
+            "cache_creation_input_tokens": 9660,
+            "cache_read_input_tokens": 0,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 9660
+            },
+            "output_tokens": 3,
+            "service_tier": "standard",
+            "inference_geo": "not_available"
+          },
+          "input_transformations": [],
+          "diagnostics": null,
+          "context_management": null
+        },
+        "parent_tool_use_id": null,
+        "session_id": "6b026e89-128b-4f62-8e60-331ada5246da",
+        "uuid": "0a5190df-c280-42c9-ba89-0b62a5f18beb",
+        "timestamp": "2026-10-05T02:39:27.412Z",
+        "request_id": "req_011CfiKGzLsscsmTa36j1x6g"
+      }
+    },
+    {
+      "q": 0,
+      "out": {
+        "duration_api_ms": 1866,
+        "stop_reason": "end_turn",
+        "session_id": "6b026e89-128b-4f62-8e60-331ada5246da",
+        "total_cost_usd": 0.020484000000000002,
+        "usage": {
+          "input_tokens": 10,
+          "cache_creation_input_tokens": 9660,
+          "cache_read_input_tokens": 0,
+          "output_tokens": 42,
+          "output_tokens_details": {
+            "thinking_tokens": 35
+          },
+          "server_tool_use": {
+            "web_search_requests": 0,
+            "web_fetch_requests": 0
+          },
+          "service_tier": "standard",
+          "cache_creation": {
+            "ephemeral_1h_input_tokens": 9660,
+            "ephemeral_5m_input_tokens": 0
+          },
+          "inference_geo": "not_available",
+          "iterations": [
+            {
+              "input_tokens": 10,
+              "output_tokens": 42,
+              "cache_read_input_tokens": 0,
+              "cache_creation_input_tokens": 9660,
+              "cache_creation": {
+                "ephemeral_5m_input_tokens": 0,
+                "ephemeral_1h_input_tokens": 9660
+              },
+              "type": "message"
+            }
+          ],
+          "speed": "standard"
+        },
+        "modelUsage": {
+          "claude-haiku-4-5-20251001": {
+            "inputTokens": 909,
+            "outputTokens": 51,
+            "cacheReadInputTokens": 0,
+            "cacheCreationInputTokens": 9660,
+            "webSearchRequests": 0,
+            "costUSD": 0.020484000000000002,
+            "contextWindow": 200000,
+            "maxOutputTokens": 32000,
+            "thinkingTokens": 35,
+            "canonicalModel": "claude-haiku-4-5",
+            "provider": "firstParty",
+            "costBasis": "list"
+          }
+        },
+        "permission_denials": [],
+        "terminal_reason": "completed",
+        "fast_mode_state": "off",
+        "fast_mode_disabled_reason": "sdk_opt_in_required",
+        "subagent_stats": {
+          "spawned": 0,
+          "requested": {
+            "background": 0,
+            "foreground": 0,
+            "unset": 0
+          },
+          "started_in_background": 0,
+          "max_depth": 0,
+          "spawned_by_subagents": 0,
+          "completed": 0,
+          "failed": 0,
+          "killed": {
+            "parent": 0,
+            "user": 0,
+            "system": 0
+          },
+          "refused": {
+            "depth_limit": 0,
+            "concurrency_limit": 0,
+            "budget": 0
+          },
+          "by_type": {}
+        },
+        "is_error": false,
+        "num_turns": 1,
+        "subtype": "success",
+        "api_error_status": null,
+        "result": "ok",
+        "ttft_ms": 1033,
+        "type": "result",
+        "duration_ms": 1062,
+        "uuid": "407e9fc9-0f97-42da-a364-98495a36bfdc",
+        "ttft_stream_ms": 757,
+        "time_to_request_ms": 26,
+        "first_content_frame_ms": 757,
+        "user_message_uuid": "d924a09d-6a52-466e-ac1e-d2e2103f4035",
+        "user_message_uuids": ["d924a09d-6a52-466e-ac1e-d2e2103f4035"],
+        "request_sent_wall_ms": 1791167966398,
+        "queued_turn_count": 0,
+        "result_index": 0
+      }
+    },
+    {
+      "q": 0,
+      "call": "close"
+    },
+    {
+      "q": 0,
+      "end": "done"
+    }
+  ]
+}

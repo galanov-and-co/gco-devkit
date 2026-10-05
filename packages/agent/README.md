@@ -1,0 +1,283 @@
+# @galanov-and-co/agent
+
+Agents over Claude, Codex and Pi behind one generic core. A host creates an agent once, with its harnesses,
+credentials, tools and event-log settings, then calls `run()`. The core routes the call to a model, falls back
+until a harness acknowledges the start, retries a vendor's passing failure, logs every change as an event, and
+streams the events, the text and a final `done` or `error`.
+
+Design: `devkit/overview/agent.md` in the [gco-wiki](https://github.com/galanov-and-co/gco-wiki) corpus, and the
+RFC and decisions it links.
+
+**Requires Node >= 22.** The root entry, `dist/server.js`, is the server build.
+
+## What works
+
+- `createAgent(config)`, with every configuration check: an unknown harness, an auth method the harness does not
+  accept, a provider it cannot call, a second `builtin` entry, a tool listed twice, a `maxSteps` that is not a
+  positive integer or `Infinity`. Each throws at once, naming what is known.
+- `agent.run({ input, model, output, runId, tooling })`: routing by category or exact model, fallback until the
+  harness acknowledges the start, the retry of a `transient` failure ([below](#sessions-and-tasks)), the
+  process-wide skip of a spent subscription until it renews (for `LIMIT_COOLDOWN_MS`, an hour, when the
+  vendor gives no reset time or one that does not parse), output validation
+  against a JSON Schema, the step cap, and the event log, as a callback (`onEvent`) or a folder (`eventLogDir`,
+  one `events.jsonl` per run).
+- Our tools (`defineTool`), with argument coercion and validation, and the harness's built-in tools at a level
+  (`builtin('read')`, `builtin('all')`).
+- Sessions and tasks (`sessionTools`, `taskTools`), messages between sessions, continuing a run from its log, and
+  `run.stop()` / `run.kill()`, each below.
+- The Claude harness, `claude`, and the Codex harness, `codex`, each on a subscription login ([Claude](#claude),
+  [Codex](#codex)). Pi does not ship yet: `createAgent` refuses its name.
+
+A run whose `run.started` reached the disk keeps its id in that directory, even when `run()` then threw a write
+error.
+
+## Claude
+
+`harnesses: { claude: { auth: 'subscription' } }` runs sessions on the Claude Agent SDK and the Claude Code CLI it
+starts, logged in on the machine (`claude login`). Node and the Claude Code binary must be present.
+
+- **Subscription only.** Before the first prompt each session reads the CLI's account and requires the first-party
+  backend with a subscription type and no API key or token source; any other login ends the attempt `auth` before
+  the CLI acknowledges it. The CLI's child process
+  gets only an allowlist of the host's environment plus `CLAUDE_CONFIG_DIR`, so an `ANTHROPIC_API_KEY` or token in
+  the host's environment never reaches it.
+- **What each level gives:**
+
+  | `tooling` | Built-in tools                                                            | Settings and MCP servers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+  | --------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `none`    | none, and our short system prompt                                         | ours only; none of the user's                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+  | `builtin` | `read`: `Read`, `Grep`, `Glob`; `all`: those plus `Bash`, `Write`, `Edit` | ours only; none of the user's                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+  | `full`    | as `builtin`                                                              | plus the agent's `mcp` servers; with `workspace: true`, also `Skill` (when the agent has a `builtin` entry), the user's, project's and local settings, `CLAUDE.md`, and the servers they configure, each allowed without a prompt; MCP tools from other sources are denied, unless an allow rule admits the tool (user or local settings, or project settings once the user has trusted the cwd or its git root) or a `PreToolUse` hook in user, project or local settings answers allow, trusted or not. A project `permissions.defaultMode: "bypassPermissions"` does not get past the denial, and the built-ins stay fixed by the level. So `workspace: true` trusts the workspace's config: set it only for a workspace you trust |
+
+  Every other tool is denied without a prompt. Claude's own subagents are off.
+
+- **No background work.** The CLI runs with `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`, in its environment and in the
+  settings the adapter passes, which win over the user's, project's and local settings. Its Bash then takes no
+  `run_in_background`, and a turn waits for its commands: a session counts its turns, and a backgrounded command would
+  let the run end `done` and then be killed at close, its work lost. Managed (policy) settings still win over it.
+  A process a command detaches itself (`nohup … &`, `setsid`) outlives the turn and `close()`.
+- **Session ids.** A session's id is the CLI's `session_id`, from the first `system`/`init` message of its start;
+  that message is the acknowledgement. A resumed session keeps its id.
+- **Messages and resume.** A message to a Claude session goes in mid-turn; a session gone between turns resumes its
+  transcript.
+- **Structured output.** The CLI checks `output`'s schema itself and retries until the answer passes, ending
+  `invalid_output` when it cannot; the core checks the final answer again.
+- **Cost** is Claude's own estimate (`source: 'estimated'`), also on a subscription.
+- **Transcripts.** Every session keeps its transcript while the run lives, so a retry or a wake can resume it. Without
+  `eventLogDir`, the run's end removes `<CLAUDE_CONFIG_DIR or ~/.claude>/projects/<cwd>/<sessionId>.jsonl` and the
+  `<sessionId>/` directory of oversized tool results beside it, for every session id the run acknowledged; a session's
+  `close()` removes nothing. A process killed before the run ends leaves them behind.
+
+## Codex
+
+`harnesses: { codex: { auth: 'subscription' } }` runs each session on its own `codex app-server` process, logged in
+on the machine with ChatGPT (`codex login`). Node is required; the binary comes with the package.
+
+- **The binary is the dependency's.** `@openai/codex` is pinned exactly, and the adapter spawns the binary of its
+  platform package (`@openai/codex-<platform>`) by its absolute path, never a `codex` from `PATH`. A platform with no
+  package ends the session's start with an error naming the package.
+- **Subscription only.** The app-server starts with `forced_login_method="chatgpt"`, and before the thread each
+  session reads the account and requires a ChatGPT login; any other ends the attempt `auth`. The child process gets
+  only an allowlist of the host's environment plus `CODEX_HOME` (a session's own `childEnv` value for it wins), so an
+  `OPENAI_API_KEY` or `CODEX_ACCESS_TOKEN` in the host's environment never reaches it.
+- **The model is checked first.** An id the vendor's model list does not hold, or an effort the model does not
+  support, ends the attempt `invalid` before a thread starts.
+- **What each level gives:**
+
+  | `tooling` | Built-in tools                                                                                                                                                  | Settings and MCP servers                                                                                                                                                                                                                                                                                                 |
+  | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | `none`    | none: no shell and no environment, and our short system prompt                                                                                                  | ours only; the user's and project's servers are disabled by name                                                                                                                                                                                                                                                         |
+  | `builtin` | `read` and `all` both: `exec_command`, `write_stdin`, `apply_patch`, `view_image`; `read` runs them in a read-only sandbox, `all` in one that can write the cwd | ours only, as at `none`                                                                                                                                                                                                                                                                                                  |
+  | `full`    | as `builtin`                                                                                                                                                    | plus the agent's `mcp` servers; with `workspace: true`, also the user's and project's servers, hooks and `AGENTS.md`. With no `builtin` entry the thread has no environment, so `AGENTS.md` is not sent; the declaration lists this as a known gap. An elicitation from a server not enabled for the session is declined |
+
+  Codex wraps every tool, ours included, in its own `exec` and `wait` tools; that pair is always there. Codex's
+  subagents, web search, plugins, apps and image generation are off at every level, and a request to run a command
+  or edit a file outside the sandbox is declined.
+
+- **Background work ends with the turn.** A command the model leaves running past its call's wait would outlive the
+  turn, and no thread or user setting turns that off on the pinned version. So when a turn ends, the adapter has the
+  app-server clean the thread's background terminals before it reports the end. A clean unanswered within 5 s
+  ends the turn anyway. If the app-server exits during the clean, a failed turn's own error wins. A completed turn
+  ends with no next turn, then the exit is reported `transient`: the vendor going away while idle, so the session
+  stays idle and its next message resumes it. A message accepted as a steer in that turn and not yet answered is
+  dropped with it: no turn answers it, and the run may end `done`. The plugin sync is refused: each app-server starts
+  with `-c features.plugins=false`, which no `config.toml` overrides. With plugins on, it cloned the vendor's plugin
+  repository into `CODEX_HOME/.tmp` at startup, from a `git` process that outlived it. The shell snapshot is refused
+  too, with `-c features.shell_snapshot=false` and in the thread's own `features` table, which replaces the
+  process's: on by default, it ran a `zsh -lc` that sourced the user's `.zshrc` and could outlive the app-server.
+  Commands still run without it.
+- **Session ids.** A session's id is the thread id of the `thread/start` answer, which is the acknowledgement. A
+  resumed session acknowledges with the id the `thread/resume` answer names, and the core fails one that differs.
+- **Messages.** A message during a turn is a steer on that turn; one the turn ended before answering is sent again
+  as the next turn. Between turns, a message is the input of the session's next turn, on the same thread.
+- **Structured output.** Every turn of a session with `output` carries the schema, and the vendor constrains the
+  answer to it; the core checks the final answer again. The vendor requires `additionalProperties: false` on every
+  object in the schema. It refuses the turn otherwise, which ends the attempt `invalid` with the vendor's message.
+- **Stopping.** An interrupt kills the app-server unless, within 5 s, the turn ends and its background clean
+  settles; a `close()` it has not exited from within 5 s kills it too. An app-server that exits during a turn ends
+  it `transient`, which the core retries.
+- **Cost** is unknown (`source: 'unknown'`); token usage is the vendor's.
+- **Transcripts.** Every thread keeps its rollout while the run lives, so a retry or a wake can resume it. Without
+  `eventLogDir`, the run's end removes each rollout file the thread answers named, once checked to be a `.jsonl` file
+  under `<CODEX_HOME>/sessions/` named for the thread. A process killed before the run ends leaves them behind.
+
+## Sessions and tasks
+
+Every tool entry, with its doc comment, is in `src/tools/presets.ts`.
+
+- **Session ids are the harness's.** A session exists once its harness acknowledges the start, and its id is the
+  one the harness gave it (Claude's `session_id`, Codex's thread id); the package mints none. Before that nothing is created and no
+  `session.created` is logged.
+- **`sessionTools`** let a session start a batch of child sessions at once, each on a category of the routing table
+  and at most its creator's tooling, send messages to the run's sessions, and list and read them. `session_create`
+  starts the batch's children in parallel and returns `{ sessions: [...] }` once each has been acknowledged or left
+  with no cell, entry N answering item N: `{ session_id }`, or `{ error }` for an item left with no cell or refused;
+  it is a tool error only when no item was acknowledged. A child's finished turn, its text or its error, reaches its
+  creator as a message.
+- **Statuses:** `session_list` and `session_read` show `running` (active, a retry's delay included, with
+  `note: "retrying n/3"`), `idle` (not active and not `error`) or `error` (with the error's sentence in `error`). A
+  stopped session shows `idle`.
+- **Error sentences:** a session's error is one fixed sentence per kind, built from the kind and its fields, never
+  from the vendor's message, such as "Session <id> lost its harness's login; create a new session." The same
+  sentence is the `error` field of `session_list` and `session_read`, the tool error of a message to that session,
+  and the report a child in `error` sends its creator. A `session_create` item left with no cell gets one line
+  naming each option tried: "No session was created; <harness> <model> <what happened>; …; create a new session."
+- **The retry:** a `transient` failure (a server error, an overload, a lost connection, the vendor process dying) after
+  the acknowledgement is retried on the same harness and model, resuming the session with the input `RETRY_NOTE`
+  and any message queued meanwhile; before the acknowledgement, the last cell left gets the same retry. `RETRIES`
+  (3) retries, after `RETRY_DELAYS_MS` (5 s, 20 s, 60 s) each scaled by up to `RETRY_JITTER` (±20%), or a vendor's
+  `Retry-After` when longer, up to `RETRY_AFTER_MAX_MS` (120 s). All are exported constants, not agent options. A
+  stop during a delay cancels it. Every other kind ends the session `error`.
+- **Delivery:** a message goes in during the target's turn when the harness takes mid-turn input and accepts it;
+  otherwise it is the input of the target's next turn, which the core starts once the target is idle, or of its
+  retried start. A session in `error` takes no more messages: a message to it is a tool error with its sentence. A
+  session whose harness went away between turns is resumed from its transcript on its cell by its next message; a
+  failed resume makes it `error`, and the sender gets the sentence.
+- **`taskTools`** let a session create, update, read and list tasks and add notes to them, with the statuses
+  `todo`, `in_progress`, `blocked`, `done` and `cancelled`. Every update carries a note; `in_progress` makes the caller the
+  task's holder; a task is not `done` while a child task is open; a batch is checked whole, so one refusal refuses
+  it all.
+- Every id is the run's own: one from another run is unknown.
+- **The end:** the run ends `done` once no session is active and no message waits for a session that can take it,
+  with the top session's last answer as its result. `maxSteps` counts every turn and delivered message across the sessions.
+
+## The log, continuing and stopping
+
+- **The log:** every change is one event, logged in order, to `onEvent` and to
+  `eventLogDir(dir)`, which appends `<dir>/<runId>/events.jsonl`.
+- **Continuing:** `run({ runId, input, model })` on an agent with `eventLogDir`, for a `runId` that already has a
+  log there, continues that run. It replays the log, moves a damaged tail to `events.dropped-<n>.jsonl` and logs
+  `run.recovered`, then wakes the top session with `input`, each holder of an `in_progress` task with a fixed note,
+  and each session with undelivered messages, with them. A woken session resumes its transcript on the cell it ran
+  on. A call of ours that was running when the process died is reported to its session as an unknown outcome. The
+  continue is refused when the agent lacks a harness or tool the run used, or runs at another tooling level.
+- **A top session that was never created:** when the log holds no `session.created`, no harness acknowledged the
+  top session and there is no transcript; the continue starts it afresh with only the continue's `input`, on its
+  `model`. The host passes the whole task again.
+- **Stopping:** `run.stop({ timeoutMs })` interrupts every active session and aborts our handlers' signal, waits up
+  to `timeoutMs` (default 30 s) for the harnesses to confirm, then kills what is left. `run.kill()` kills at once.
+  Both resolve, never reject, with the final event: each open turn is logged `aborted`, then `run.stopped` with
+  `stopped` or `killed`, and the run ends `error{kind:'aborted'}`. A stopped session shows `idle`, not `error`. A stop or kill called while the run is already
+  ending, at the step cap or an error, cuts or joins that wait and keeps that end. A tool result that settles after
+  its turn ended is dropped. A stopped run continues like any other.
+
+## Status
+
+0.1.0 holds the core, the Claude harness and the Codex harness, on subscription logins only. Pi, API-key access,
+`ask` and media providers come in later releases. Each harness's contract cases run on recordings in CI and live on
+the machine's logins before each release; a case the vendor cannot be made to produce is replayed from a docs frame
+([below](#recordings)).
+
+## Recordings
+
+`tests/contract/recordings/<harness>/<case>.json` holds each contract case's vendor frames, and `tests/fixtures/`
+the probes' captures. Both are scrubbed when written (`tests/contract/scrub.ts`) of:
+
+- keys, bearer and OAuth tokens, authorization and cookie headers, account and Codex installation ids, and emails;
+- the host Codex names as `serverName` beside an installation id, and any `hostname`, `computerName` or
+  `machineName` field;
+- home paths, which hold the user's name, the temporary directory, and any path under `/tmp` or `/private/tmp`,
+  its slashes plain or JSON-escaped, that does not follow a letter or digit (so `/var/tmp` stays);
+- the OS version in Codex's user agent, and the process id in a socket's name;
+- the node that runs the tests and the package's root, as `<node>` and `<package>`, so a replay compares the echo
+  MCP server's command on any checkout;
+- at capture only, the Claude Code session id.
+
+The recording machine's host name, with and without `.local`, and its user's account name are never rewritten: a
+capture holding either as a word is refused, and the error names the class (`host` or `user`), never the value.
+Re-record on a machine whose names match nothing recorded. A rewrite would corrupt the vendor's own values silently:
+under the user `vscode`, every `"source": "vscode"` would become `<user>` and the replay would still pass. The names
+are matched as words outside identifiers: a name joined to a letter, digit, `_` or `-`, or dotted to one, does not
+count, so on a host named `echo` neither `mcp__echo__ping` nor `echo.js` refuses a capture. A name shorter than three
+characters, or as common as `runner`, `root` or `localhost`, is skipped.
+
+A capture with any residue left is not written. A test checks every committed recording and fixture for every
+pattern above but the session id, so the machine running it cannot fail it; the node, package root and temporary
+directory it checks are that machine's. The replay compares params scrubbed the same way.
+
+For Codex, a `config/read` answer keeps only its MCP server names, each replaced by a placeholder (`server-1`…) that
+stays the same throughout the recording. `pnpm test` replays them.
+`pnpm test:record tests/live/contract.<harness>.live.test.ts` rewrites them from live calls.
+
+A case nothing can provoke on purpose, such as a spent subscription, is listed in
+`tests/contract/by-design/<harness>.ts` and replays a docs frame: a recording with `source: 'docs'` and a `ref`
+naming the vendor source it was built from, listed in `tests/contract/docs-frames.json`. When a live run meets that
+vendor state, it saves the scrubbed frame to `tests/contract/captured/<harness>/<case>.json` (gitignored). To replace
+the docs frame, move the capture over it, update its entry in `docs-frames.json`, and run `pnpm test`.
+
+## Usage
+
+The shape of a call:
+
+```typescript
+import { builtin, createAgent, defineTool, eventLogDir } from '@galanov-and-co/agent';
+
+const agent = createAgent({
+  harnesses: { claude: { auth: 'subscription' } },
+  tools: [
+    builtin('read'),
+    defineTool({
+      name: 'lookup',
+      description: 'Looks up a word',
+      input: { type: 'object', properties: { word: { type: 'string' } }, required: ['word'] },
+      handler: (args) => `the meaning of ${JSON.stringify(args)}`,
+    }),
+  ],
+  eventLog: [eventLogDir('/var/lib/my-host/runs')],
+});
+
+for await (const event of agent.run({ input: 'Summarise README.md', model: 'review' })) {
+  if (event.type === 'text') process.stdout.write(event.delta);
+  if (event.type === 'done' || event.type === 'error') console.log(event);
+}
+```
+
+## Where to look
+
+| File                                                      | What it holds                                                                                                |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `src/tools/presets.ts`                                    | Every ready-made tool entry: `builtin`, `defineTool`, `sessionTools`, `taskTools`, each with its doc comment |
+| `src/declarations/index.ts`                               | Every harness and provider declaration, the routing table and the fixed numbers                              |
+| `tests/unit/__snapshots__/declarations.unit.test.ts.snap` | The readable overview of what each harness supports and how each category routes                             |
+| `src/server.ts`                                           | The package entry: exactly what a host can import                                                            |
+
+## Commands
+
+Run from `packages/agent/`.
+
+| Command              | What it does                                                                    |
+| -------------------- | ------------------------------------------------------------------------------- |
+| `pnpm quality:local` | Type-check, lint, format check, build, then the tests with coverage (90% floor) |
+| `pnpm test`          | Unit, contract-replay and boundary tests, with coverage                         |
+| `pnpm build`         | Compiles `src/` to `dist/`                                                      |
+| `pnpm lint:tsc`      | Type-checks the source and the tests                                            |
+| `pnpm lint`          | ESLint, no warnings allowed                                                     |
+| `pnpm format:write`  | Prettier over the package                                                       |
+| `pnpm test:live`     | The live tier, `tests/live/`, on the machine's real logins (`AGENT_LIVE=1`)     |
+| `pnpm test:record`   | The live tier, writing each contract case's recording (`AGENT_RECORD=1`)        |
+
+A single test file runs with coverage off, since the thresholds would measure only the files it imports:
+
+```bash
+pnpm exec vitest run --config vitest.config.ts --coverage.enabled=false tests/unit/run.unit.test.ts
+```

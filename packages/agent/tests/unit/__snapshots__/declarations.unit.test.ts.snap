@@ -1,0 +1,259 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the declarations index (D28) > matches its snapshot 1`] = `
+{
+  "defaults": {
+    "charsPerToken": 4,
+    "maxResultChars": 500000,
+    "maxSteps": 200,
+    "stopTimeoutMs": 30000,
+  },
+  "harnesses": [
+    {
+      "auth": [
+        "subscription",
+      ],
+      "builds": [
+        "server",
+      ],
+      "env": [
+        "CLAUDE_CONFIG_DIR",
+      ],
+      "id": "claude",
+      "knownGaps": [
+        "a process a command detaches itself (\`nohup … &\`, \`setsid\`) outlives the turn and \`close()\`",
+      ],
+      "mcp": true,
+      "midTurnInput": true,
+      "needs": "Node and the Claude Code binary",
+      "steerRefusal": false,
+      "structuredOutput": true,
+      "textProtocols": [],
+      "toolLevels": [
+        "read",
+        "all",
+      ],
+      "tools": {
+        "all": {
+          "server": [
+            "Bash",
+            "Read",
+            "Write",
+            "Edit",
+            "Glob",
+            "Grep",
+          ],
+        },
+        "read": {
+          "server": [
+            "Read",
+            "Grep",
+            "Glob",
+          ],
+        },
+      },
+      "workspace": true,
+    },
+    {
+      "auth": [
+        "subscription",
+      ],
+      "builds": [
+        "server",
+      ],
+      "env": [
+        "CODEX_HOME",
+      ],
+      "id": "codex",
+      "knownGaps": [
+        "at \`full\` with no \`builtin\` entry the thread has no environment, so \`AGENTS.md\` is not sent",
+      ],
+      "mcp": true,
+      "midTurnInput": true,
+      "needs": "Node and the Codex binary",
+      "steerRefusal": true,
+      "structuredOutput": true,
+      "textProtocols": [],
+      "toolLevels": [
+        "read",
+        "all",
+      ],
+      "tools": {
+        "all": {
+          "server": [
+            "exec_command",
+            "write_stdin",
+            "apply_patch",
+            "view_image",
+          ],
+        },
+        "read": {
+          "server": [
+            "exec_command",
+            "write_stdin",
+            "apply_patch",
+            "view_image",
+          ],
+        },
+      },
+      "workspace": true,
+    },
+  ],
+  "providers": [],
+  "routingTable": {
+    "basic": {
+      "cells": [
+        {
+          "effort": "low",
+          "harness": "claude",
+          "model": "opus",
+          "priority": 1,
+        },
+        {
+          "effort": "max",
+          "harness": "codex",
+          "model": "gpt-5.6-luna",
+          "priority": 0,
+        },
+      ],
+      "kind": "text",
+    },
+    "high": {
+      "cells": [
+        {
+          "effort": "high",
+          "harness": "claude",
+          "model": "opus",
+          "priority": 0,
+        },
+        {
+          "effort": "high",
+          "harness": "codex",
+          "model": "gpt-5.6-sol",
+          "priority": 0,
+        },
+      ],
+      "kind": "text",
+    },
+    "implementation": {
+      "cells": [
+        {
+          "effort": "medium",
+          "harness": "claude",
+          "model": "opus",
+          "priority": 1,
+        },
+        {
+          "effort": "max",
+          "harness": "codex",
+          "model": "gpt-5.6-luna",
+          "priority": 0,
+        },
+      ],
+      "kind": "text",
+    },
+    "max": {
+      "cells": [
+        {
+          "effort": "high",
+          "harness": "claude",
+          "model": "fable",
+          "priority": 0,
+        },
+        {
+          "effort": "high",
+          "harness": "codex",
+          "model": "gpt-6-astra",
+          "priority": 0,
+        },
+      ],
+      "kind": "text",
+    },
+    "medium": {
+      "cells": [
+        {
+          "effort": "medium",
+          "harness": "claude",
+          "model": "opus",
+          "priority": 0,
+        },
+        {
+          "effort": "medium",
+          "harness": "codex",
+          "model": "gpt-5.6-sol",
+          "priority": 0,
+        },
+      ],
+      "kind": "text",
+    },
+    "orchestration": {
+      "cells": [
+        {
+          "effort": "high",
+          "harness": "claude",
+          "model": "fable",
+          "priority": 0,
+        },
+        {
+          "effort": "high",
+          "harness": "codex",
+          "model": "gpt-6-astra",
+          "priority": 0,
+        },
+      ],
+      "kind": "text",
+    },
+    "planning": {
+      "cells": [
+        {
+          "effort": "high",
+          "harness": "claude",
+          "model": "fable",
+          "priority": 0,
+        },
+        {
+          "effort": "high",
+          "harness": "codex",
+          "model": "gpt-6-astra",
+          "priority": 0,
+        },
+      ],
+      "kind": "text",
+    },
+    "retrieval": {
+      "cells": [
+        {
+          "effort": "high",
+          "harness": "claude",
+          "model": "haiku",
+          "priority": 1,
+        },
+        {
+          "effort": "medium",
+          "harness": "codex",
+          "model": "gpt-5.6-luna",
+          "priority": 0,
+        },
+      ],
+      "kind": "text",
+    },
+    "review": {
+      "cells": [
+        {
+          "effort": "high",
+          "harness": "claude",
+          "model": "opus",
+          "priority": 0,
+        },
+        {
+          "effort": "high",
+          "harness": "codex",
+          "model": "gpt-5.6-sol",
+          "priority": 0,
+        },
+      ],
+      "kind": "text",
+    },
+  },
+}
+`;
