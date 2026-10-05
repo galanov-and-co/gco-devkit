@@ -1,5 +1,5 @@
 /**
- * The timeout of a test that walks every registry language (192) or bundles a Worker; Vitest's 5 s default failed
+ * The timeout of a test that walks every registry language (191) or bundles a Worker; Vitest's 5 s default failed
  * them under load. Measured when it was set (results.md "Step 7.10: the PR"): the workerd correctness suite at 3.9 s
  * alone and 5.5–6.1 s beside a concurrent build, the registry walk at 5.4 s and 7.5 s on CI, and 1.1–1.9 s on an idle
  * machine. Measured on gco-devkit#778: at 09d6087c the React Native plural fraction sweep, then one test, ran 79.4 s

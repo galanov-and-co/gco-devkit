@@ -95,3 +95,7 @@ The re-review (`rereview.ts`, PD-134) judged 34 more, the remaining dispute targ
 reasons give the re-review's figures beside step 5's and step 7's. sat and yue-Hant, proposed on keys an Opus reply
 that did not parse left without a judgement, were re-reviewed again in full and stay: every reply parsed, and no
 limb fired.
+
+Step 10 moved one more, on `translate`'s own threshold and not on `judge()`: kbp passed the drill and the re-review
+(0 of 128 keys disputed, verdict usable), and the template run's retry row returned `cannot` for its 19 keys. Its
+reason names that run and gives the drill's figures beside it.

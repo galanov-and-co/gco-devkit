@@ -1,8 +1,8 @@
 /**
  * The arms' sampler (phase-12-drill.md Design "The arms' sample", Q2): over the registry's L23 it draws the same
- * tags twice for one seed and different tags for another, takes 14, 2, 17 and 3 from the four strata, every
+ * tags twice for one seed and different tags for another, takes 14, 2, 16 and 4 from the four strata, every
  * stratum at least one, and an extension of 18 adds the next tags of each stratum's order, none already drawn. The
- * drill drew 12, 2, 19 and 3 from strata of 47, 7, 73 and 12, before PD-133 excluded 24 languages from the registry.
+ * drill drew 12, 2, 19 and 3 from strata of 47, 7, 73 and 12, before PD-133 excluded 25 languages from the registry.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -19,7 +19,7 @@ describe('arms sample', () => {
     expect(tags).not.toContain('sr-Latn');
     expect(tags).not.toContain('uz-Cyrl');
     expect(candidates.every((c) => c.tier >= 2)).toBe(true);
-    expect(STRATA.map((s) => candidates.filter((c) => stratumOf(c) === s).length)).toEqual([44, 7, 53, 11]);
+    expect(STRATA.map((s) => candidates.filter((c) => stratumOf(c) === s).length)).toEqual([44, 7, 52, 11]);
   });
 
   it('draws the same tags twice for one seed, different tags for another', () => {
@@ -29,9 +29,9 @@ describe('arms sample', () => {
     expect(new Set(a).size).toBe(36);
   });
 
-  it('takes 14, 2, 17 and 3 from the four strata', () => {
-    expect(byStratum(armsSample(SEED, candidates).tags)).toEqual([14, 2, 17, 3]);
-    expect(allocate(36, [44, 7, 53, 11])).toEqual([14, 2, 17, 3]);
+  it('takes 14, 2, 16 and 4 from the four strata', () => {
+    expect(byStratum(armsSample(SEED, candidates).tags)).toEqual([14, 2, 16, 4]);
+    expect(allocate(36, [44, 7, 52, 11])).toEqual([14, 2, 16, 4]);
     expect(allocate(36, [47, 7, 73, 12])).toEqual([12, 2, 19, 3]);
   });
 

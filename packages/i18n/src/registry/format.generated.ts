@@ -26,7 +26,6 @@ export const FORMAT_PROXIES: Readonly<Record<string, FormatProxyRow>> = {
   "iu": ["en",4],
   "kaa-Latn": ["uz",4],
   "kbd": ["ru",31],
-  "kbp": ["fr",31],
   "ltg": ["lv",4],
   "lus": ["en",31],
   "mad": ["id",31],
@@ -58,4 +57,4 @@ export const SCRIPTED_CODES: Readonly<Record<string, string>> = {
 };
 
 /** The languages whose plural rules are `other` only (`plurals: other`). */
-export const PLURALS_OTHER: readonly string[] = ["ba","ht","mai","mi","qu","rw","shn","tg","tt","ace","azb","bcl","bi","bjn","crh-Latn","crs","fj","fon","gn","hmn","iba","ilo","kaa-Latn","kbd","kbp","ki","ltg","lus","mad","mh","mhr","min","mni-Mtei","myv","new","oc","rn","skr","sm","srn","szl","tcy","tet","tum","tyv","udm","zgh"];
+export const PLURALS_OTHER: readonly string[] = ["ba","ht","mai","mi","qu","rw","shn","tg","tt","ace","azb","bcl","bi","bjn","crh-Latn","crs","fj","fon","gn","hmn","iba","ilo","kaa-Latn","kbd","ki","ltg","lus","mad","mh","mhr","min","mni-Mtei","myv","new","oc","rn","skr","sm","srn","szl","tcy","tet","tum","tyv","udm","zgh"];

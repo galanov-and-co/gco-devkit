@@ -44,9 +44,9 @@ const committed = new Map(
   ]),
 );
 
-/** The 26 languages CLDR 48 has no locale for (decisions.md PD-52), after PD-133 excluded 14 more of them. */
+/** The 25 languages CLDR 48 has no locale for (decisions.md PD-52), after PD-133 excluded 15 more of them. */
 const NO_LOCALE = [
-  'ace', 'azb', 'bcl', 'bi', 'bjn', 'crh-Latn', 'crs', 'fj', 'fon', 'hmn', 'iba', 'ilo', 'kbd', 'kbp', 'lus',
+  'ace', 'azb', 'bcl', 'bi', 'bjn', 'crh-Latn', 'crs', 'fj', 'fon', 'hmn', 'iba', 'ilo', 'kbd', 'lus',
   'mad', 'mh', 'mhr', 'min', 'new', 'sm', 'srn', 'tcy', 'tet', 'tum', 'udm',
 ];
 /**
@@ -147,12 +147,12 @@ describe('cldr and plurals', () => {
     expect(mismatches).toEqual([]);
   });
 
-  it('mark every set missing for the 26 without a CLDR locale, and nothing else of theirs', () => {
+  it('mark every set missing for the 25 without a CLDR locale, and nothing else of theirs', () => {
     const allMissing = LANGUAGES.filter((l) => DATA_SETS.every((set) => !l.cldr[set])).map((l) => l.code);
     expect(allMissing.sort()).toEqual([...NO_LOCALE].sort());
   });
 
-  it("mark date missing for exactly the 26 and the 10 with root's month names, plus mni-Mtei", () => {
+  it("mark date missing for exactly the 25 and the 10 with root's month names, plus mni-Mtei", () => {
     const dateMissing = LANGUAGES.filter((l) => !l.cldr.date).map((l) => l.code);
     expect(dateMissing.sort()).toEqual([...NO_LOCALE, ...ROOT_MONTHS].sort());
     const otherSetMissing = LANGUAGES.filter(
@@ -161,9 +161,9 @@ describe('cldr and plurals', () => {
     expect(otherSetMissing.map((l) => l.code)).toEqual([]);
   });
 
-  it('give plurals: other to the 26 and the 21 with no CLDR plural rules, 47 in all', () => {
+  it('give plurals: other to the 25 and the 21 with no CLDR plural rules, 46 in all', () => {
     const other = LANGUAGES.filter((l) => l.plurals === 'other').map((l) => l.code);
-    expect(other).toHaveLength(47);
+    expect(other).toHaveLength(46);
     for (const code of NO_LOCALE) expect(other).toContain(code);
   });
 });

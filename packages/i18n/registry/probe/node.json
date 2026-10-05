@@ -168,7 +168,6 @@
     "kaa-Latn": ["mismatch","cldrRoot","mismatch","mismatch","mismatch","cldrRoot"],
     "kab": ["own","own","own","cldrRoot","mismatch","cldrRoot"],
     "kbd": ["noLocale","noLocale","noLocale","noLocale","noLocale","noLocale"],
-    "kbp": ["noLocale","noLocale","noLocale","noLocale","noLocale","noLocale"],
     "kea": ["cldrRoot","own","own","own","own","cldrRoot"],
     "ki": ["mismatch","cldrRoot","own","cldrRoot","mismatch","cldrRoot"],
     "kok": ["own","own","own","own","cldrRoot","own"],

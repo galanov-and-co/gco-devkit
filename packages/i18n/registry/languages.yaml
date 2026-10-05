@@ -3312,28 +3312,6 @@ languages:
     reach: "~1M in Kabardino-Balkaria and Karachay-Cherkessia (Russia) plus Turkish diaspora; ~700k est. digitally reachable"
     translation_confidence: low
     summary: "East Circassian, Cyrillic, official in two Russian republics; MADLAD covers it and a small Wikipedia writes it, but no CLDR and no Google, so frontier with manual plurals; held: fails cldr_or_manual."
-  - code: kbp
-    name: "Kabiye"
-    native_name: "Kabɩyɛ"
-    tier: 3
-    script: Latn
-    direction: ltr
-    plurals: other
-    format_locale: fr
-    cldr: { plural: false, number: false, date: false, relativeTime: false, list: false }
-    capabilities:
-      node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      workerd: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      webkit: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      gecko: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-ios: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-      hermes-android: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
-    glotlid: kbp_Latn
-    lid: on
-    reach: "~1M, northern Togo; ~400k est. digitally reachable"
-    translation_confidence: low
-    summary: "Togo's second national language with a 1980s standard orthography, NLLB (chrF++ 28; held after verification: fails cldr_or_manual."
   - code: kea
     name: "Cape Verdean Creole"
     native_name: "Kabuverdianu"
@@ -4422,6 +4400,11 @@ excluded:
     reason: "Fails cldr_or_manual (no CLDR, no documented format source located); online_writing passes via KNG daily Jinghpaw news. Lift by supplying plural 'other' + formats from a grammar and re-checking."
     evidence: "research snapshot evidence.jsonl, code kac (portfolio/notes/2026/09/ai-first-localization)"
     ruled: pre-2026-09-27
+  - code: kbp
+    name: "Kabiye"
+    reason: "Fails language qualification in Phase 12 step 10's template run (19 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable), after the default row's verdict sent all 19 keys to the retry row. It passed the drill. Step 5: 0 of 128 keys disputed (110 reviewed by Claude Fable, 18 by Codex), verdict usable, language-ID 0 of 53 passages failed. Step 7's Claude-only sample (40 units on max-intelligence): verdict cannot, 0 of the 40 units disputed, language-ID 0 of 9 passages failed. Step 9's re-review on Claude: 0 of 128 keys disputed, verdict usable, language-ID 0 of 53 passages failed. Excluded under PD-133, with no count stop."
+    evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 9 (the re-review) and 10 (the template catalogs, run 3); decisions.md PD-133 and PD-135; phase-12/step-10/run/over-threshold.after-run3.txt and translate.lock.after-run3"
+    ruled: "2026-10-05"
   - code: kek
     name: "Q'eqchi'"
     reason: "Fails gate(s): cldr_or_manual, online_writing after verification. Reconsider when CLDR reaches Basic or a documented plural/format source is cited; a sourced online-use citation (Wikipedia active editors, named news site or social-usage source) is found."
