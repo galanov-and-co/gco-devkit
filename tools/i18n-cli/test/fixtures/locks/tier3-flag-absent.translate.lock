@@ -50,11 +50,11 @@
     },
     "uz-Cyrl": {
       "brand.name": {"kind":"copy","source":"LulKowr9K3pJ85e9","value":"M7fStA6VQ_YEbDaW"},
-      "home.greeting": {"derived":"FUUKNrK9w-RcjUM4","kind":"transliterated","source":"ElYloj25a9cqwQpK","value":"qM-yAPJ4DQF8GrOQ"},
-      "home.title": {"derived":"7dTRKWHwE_BTwZg1","kind":"transliterated","source":"RdPzHnecm2t3kRxe","value":"IWz-WQaNIiRsr04X"},
-      "legal.terms": {"derived":"4fxpsoNw-arL3H0_","kind":"transliterated","source":"TbPP35uMH5ESG3Bb","value":"vxyP7K0Hdi6G-Dzo"},
-      "library.count": {"derived":"huyN0MOgNz6b8KDy","kind":"transliterated","source":"1Vcpu34asg3LxA86","value":"nC8-uZFcoYqfMhWa"},
-      "seo.home.title": {"derived":"tVjotLrnzB8ClVcJ","kind":"transliterated","source":"uyXQpyZKGj2IeZeR","value":"mLd_0_iWJa8wXixB"}
+      "home.greeting": {"derived":"gFNKIGZqhwUpgYT-","kind":"transliterated","source":"ElYloj25a9cqwQpK","value":"qM-yAPJ4DQF8GrOQ"},
+      "home.title": {"derived":"_W-ZMC93ZdWB8c7M","kind":"transliterated","source":"RdPzHnecm2t3kRxe","value":"IWz-WQaNIiRsr04X"},
+      "legal.terms": {"derived":"qYqVpgMHbi_uxLLz","kind":"transliterated","source":"TbPP35uMH5ESG3Bb","value":"vxyP7K0Hdi6G-Dzo"},
+      "library.count": {"derived":"C27_Q4eENMQsBp3P","kind":"transliterated","source":"1Vcpu34asg3LxA86","value":"nC8-uZFcoYqfMhWa"},
+      "seo.home.title": {"derived":"Ez71G9m1gl-VeLd_","kind":"transliterated","source":"uyXQpyZKGj2IeZeR","value":"mLd_0_iWJa8wXixB"}
     }
   },
   "files": {

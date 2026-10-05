@@ -5,6 +5,8 @@
  * language-ID), an option-C retry, the pseudo-locales and a go-ahead ledger; its go-ahead id is fixed and the fake is
  * deterministic, so the bytes are. A change to the brief's wording moves only the ledger's input token estimates; it
  * is re-recorded then, with every other byte unchanged (the maxLength code-point wording, phase-12-drill.md step 1).
+ * A change to a transliteration table moves only its language's `derived` hashes, and is re-recorded the same way
+ * (uz-Cyrl after the ts-before-i fix).
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
