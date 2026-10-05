@@ -418,13 +418,17 @@ class PiSession implements HarnessSession {
       this.conversation = conversation;
       this.emit({ type: 'acknowledged', sessionId: String(conversation.id) });
       const stream = await this.run.watch(opened.harness, conversation.id, context);
+      if (this.over) {
+        // The session ended while the events were being attached: its close() found no stream to stop.
+        await stream.stop();
+        return;
+      }
       this.stream = stream;
       this.baseline = this.ledger = ledgerOf(stream.snapshot.usage);
       stream.start((events) => {
         this.onBatch(events);
         return Promise.resolve();
       });
-      if (this.over) return;
       await this.submit(conversation, input);
     } catch (error) {
       this.fail(

@@ -394,6 +394,34 @@ describe('a Pi session’s turns (D4)', () => {
     await session.close();
   });
 
+  it('a kill() and close() while the events are being attached start no stream, and stop the one attached', async () => {
+    const fake = fakePi();
+    const attaching = gate();
+    const watch = fake.deps.watch!;
+    const deps = {
+      ...fake.deps,
+      watch: (async (...args: Parameters<typeof watch>) => {
+        await attaching.held;
+        return watch(...args);
+      }) as typeof watch,
+    };
+    const session = createPiHarness(deps)({ runId: 'r1' }).start(spec(), 'the input');
+    const events: HarnessEvent[] = [];
+    const ended = (async () => {
+      for await (const event of session.events) events.push(event);
+    })();
+    await flush();
+    expect(events).toEqual([{ type: 'acknowledged', sessionId: '1' }]);
+    session.kill();
+    await session.close();
+    await ended;
+    attaching.release();
+    await flush();
+    const streams = fake.calls.filter((call) => /^(watch|start|stop):/.test(call));
+    expect(streams).toEqual(['watch:1', 'stop:1']);
+    expect(fake.calls.filter((call) => call.startsWith('submit:'))).toEqual([]);
+  });
+
   it('a submit() that rejects reports the message not accepted', async () => {
     const { fake, session } = start();
     await flush();
