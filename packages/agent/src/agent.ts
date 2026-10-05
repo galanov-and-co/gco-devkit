@@ -1,0 +1,293 @@
+// createAgentFrom(registry, config): the agent and its checks (RFC §7, §7.1). Internal: the package entry binds it to
+// a build's registry. Every name in a message comes from the registry's declarations.
+
+import type {
+  Access,
+  AuthMethod,
+  BuiltinLevel,
+  HarnessDeclaration,
+  JsonSchema,
+  McpServer,
+  Medium,
+  ProviderDeclaration,
+  Registry,
+  ToolingLevel,
+} from './contracts.js';
+import { defaults, RETRY_DELAYS_MS } from './declarations/defaults.js';
+import { AgentError } from './errors.js';
+import type { LogEvent, ModelChoice, RunStreamEvent } from './events.js';
+import type { EventSink, LogFile, LogReplay } from './log.js';
+import { startRun } from './run.js';
+import type { ToolDefinition, ToolEntry } from './tools/presets.js';
+
+type AuthFor<M> = M extends 'subscription'
+  ? 'subscription'
+  : M extends 'apiKey'
+    ? { readonly provider: string; readonly apiKey: string }
+    : never;
+
+/** The `harnesses` field, derived from the declarations: each harness takes only the auth methods it declares. */
+export type HarnessesConfig<H extends readonly HarnessDeclaration[]> = {
+  readonly [D in H[number] as D['id']]?: { readonly auth: AuthFor<D['auth'][number]> };
+};
+
+export interface AgentConfig<
+  H extends readonly HarnessDeclaration[] = readonly HarnessDeclaration[],
+> {
+  /** The only harnesses the agent may use, one access each (RFC §5). */
+  readonly harnesses: HarnessesConfig<H>;
+  readonly tools?: readonly ToolEntry[];
+  /** Whether sessions at `full` take configuration from the workspace on disk (RFC §7.2). Default false. */
+  readonly workspace?: boolean;
+  readonly mcp?: Readonly<Record<string, McpServer>>;
+  readonly eventLog?: readonly EventSink[];
+  /** A run's step cap across its sessions (D27): a positive integer or `Infinity`. Default 200. */
+  readonly maxSteps?: number;
+}
+
+/** One part of a run's input: text, an image, or a file the core writes to the run folder (D16). */
+export type InputPart =
+  | { readonly type: 'text'; readonly text: string }
+  | { readonly type: 'image'; readonly mediaType: string; readonly data: Uint8Array }
+  | { readonly type: 'file'; readonly name: string; readonly data: Uint8Array };
+
+export type RunInput = string | readonly InputPart[];
+
+export interface RunOptions {
+  readonly input: RunInput;
+  /** A category, or an exact `{ harness, id, effort }` that skips the table (RFC §10). */
+  readonly model: ModelChoice;
+  /** JSON Schema for the final answer; text when absent (D12). */
+  readonly output?: JsonSchema;
+  /** Start a run under this id; absent, one is generated. */
+  readonly runId?: string;
+  /** The top session's tooling level (RFC §8). Default 'full'. */
+  readonly tooling?: ToolingLevel;
+}
+
+/** A run: its stream of log events, text deltas and the final `done` or `error` (D8). */
+export interface Run extends AsyncIterable<RunStreamEvent> {
+  readonly runId: string;
+  /**
+   * Interrupts every active session and aborts our handlers' signal, waits up to `timeoutMs` (default 30 s) for the
+   * harnesses to confirm, then kills what is left (RFC §14). Resolves, never rejects, with the run's final event.
+   */
+  stop(options?: { readonly timeoutMs?: number }): Promise<void>;
+  /** Kills every active session at once (RFC §14). Resolves, never rejects, with the run's final event. */
+  kill(): Promise<void>;
+}
+
+export interface Agent {
+  run(options: RunOptions): Run;
+}
+
+/**
+ * What a build's entry supplies: the run folder's root (D16); for tests the random source for ties (RFC §10) and the
+ * retry schedule in place of `RETRY_DELAYS_MS` (D29 S5).
+ */
+export interface AgentInternals {
+  readonly random?: () => number;
+  readonly retryDelaysMs?: readonly number[];
+  readonly tmpRoot: string;
+}
+
+export interface HarnessEntry {
+  readonly declaration: HarnessDeclaration;
+  readonly access: Access;
+  readonly method: AuthMethod;
+}
+
+/** An agent's settings once checked: what a run reads. */
+export interface AgentSetup {
+  readonly registry: Registry;
+  readonly harnesses: ReadonlyMap<string, HarnessEntry>;
+  readonly tools: readonly ToolDefinition[];
+  readonly builtin: BuiltinLevel | null;
+  readonly workspace: boolean;
+  readonly mcp: Readonly<Record<string, McpServer>>;
+  readonly logDir: string | undefined;
+  /** The `eventLogDir` sink's check for a run's log; false without one. */
+  readonly hasLog: (runId: string) => boolean;
+  /** The `eventLogDir` sink's replay of a run's log, for a continue; undefined without one. */
+  readonly replayLog: ((runId: string) => LogReplay) | undefined;
+  /** The `eventLogDir` sink's file for a run; undefined without one. */
+  readonly openLog: ((runId: string) => LogFile) | undefined;
+  readonly callbacks: readonly ((event: LogEvent) => void)[];
+  readonly maxSteps: number;
+  readonly random: () => number;
+  /** The delay before each retry, before jitter (D29 S5). */
+  readonly retryDelaysMs: readonly number[];
+  readonly tmpRoot: string;
+}
+
+const METHOD_LABEL: Record<AuthMethod, string> = {
+  subscription: 'subscription',
+  apiKey: 'API key',
+};
+const METHOD_ARTICLE: Record<AuthMethod, string> = {
+  subscription: 'a subscription',
+  apiKey: 'an API key',
+};
+
+const invalid = (message: string): AgentError => new AgentError('invalid', message);
+
+function knownList(ids: readonly string[]): string {
+  return ids.length > 0 ? ids.join(', ') : 'none';
+}
+
+function checkAccess(
+  declaration: HarnessDeclaration,
+  auth: unknown,
+  providers: readonly ProviderDeclaration[],
+): { access: Access; method: AuthMethod } {
+  const id = declaration.id;
+  const method: AuthMethod | undefined =
+    auth === 'subscription'
+      ? 'subscription'
+      : typeof auth === 'object' && auth !== null
+        ? 'apiKey'
+        : undefined;
+  if (method === undefined)
+    throw invalid(`${id}: auth must be 'subscription' or { provider, apiKey }`);
+  if (!declaration.auth.includes(method)) {
+    const accepted = declaration.auth.map((m) => METHOD_LABEL[m]).join(', ');
+    throw invalid(`${id} does not accept ${METHOD_ARTICLE[method]}; it accepts: ${accepted}`);
+  }
+  if (method === 'subscription') return { access: { kind: 'subscription' }, method };
+  const { provider, apiKey } = auth as { provider?: unknown; apiKey?: unknown };
+  const found = providers.find((p) => p.id === provider);
+  if (found === undefined) {
+    throw invalid(
+      `unknown provider '${String(provider)}': known providers are ${knownList(providers.map((p) => p.id))}`,
+    );
+  }
+  if (!found.serves.includes('text') || found.text === null) {
+    throw invalid(
+      `provider '${found.id}' does not serve text, which ${id} needs; it serves: ${found.serves.join(', ')}`,
+    );
+  }
+  if (!declaration.textProtocols.includes(found.text.protocol)) {
+    throw invalid(
+      `${id} cannot call provider '${found.id}', which speaks ${found.text.protocol}; ${id} calls: ${knownList(declaration.textProtocols)}`,
+    );
+  }
+  if (typeof apiKey !== 'string' || apiKey === '')
+    throw invalid(`${id}: apiKey must be a non-empty string`);
+  return { access: { kind: 'apiKey', provider: found.id, apiKey, endpoint: found.text }, method };
+}
+
+function checkHarnesses(registry: Registry, config: AgentConfig): Map<string, HarnessEntry> {
+  const entries = new Map<string, HarnessEntry>();
+  const given = Object.entries(config.harnesses as Record<string, { auth?: unknown } | undefined>);
+  for (const [id, value] of given) {
+    if (value === undefined) continue;
+    const declaration = registry.harnesses.find((d) => d.id === id);
+    if (declaration === undefined) {
+      throw invalid(
+        `unknown harness '${id}': known harnesses are ${knownList(registry.harnesses.map((d) => d.id))}`,
+      );
+    }
+    if (!declaration.builds.includes(registry.build)) {
+      throw invalid(
+        `${id} is not available in the ${registry.build} build: it needs ${declaration.needs}`,
+      );
+    }
+    entries.set(id, { declaration, ...checkAccess(declaration, value.auth, registry.providers) });
+  }
+  if (entries.size === 0) throw invalid('createAgent needs at least one harness');
+  return entries;
+}
+
+/** A set that `needs` a medium needs a declared harness on a provider serving it (RFC §7.1). */
+function checkMedia(
+  registry: Registry,
+  harnesses: ReadonlyMap<string, HarnessEntry>,
+  set: { readonly name: string; readonly needs: Medium },
+): void {
+  const { name, needs: medium } = set;
+  const served = [...harnesses.values()].some(
+    (entry) =>
+      entry.access.kind === 'apiKey' &&
+      registry.providers
+        .find((p) => p.id === (entry.access as { provider: string }).provider)
+        ?.serves.includes(medium),
+  );
+  if (served) return;
+  const provider = registry.providers.find((p) => p.serves.includes(medium));
+  const harness = registry.harnesses.find(
+    (d) => d.auth.includes('apiKey') && d.builds.includes(registry.build),
+  );
+  const example = provider && harness ? `, such as ${harness.id} on ${provider.id}` : '';
+  throw invalid(`${name} need a harness on a provider that serves ${medium}${example}`);
+}
+
+function checkTools(
+  registry: Registry,
+  harnesses: ReadonlyMap<string, HarnessEntry>,
+  entries: readonly ToolEntry[],
+): { tools: ToolDefinition[]; builtin: BuiltinLevel | null } {
+  const builtins = entries.filter((entry) => entry.kind === 'builtin');
+  if (builtins.length > 1) throw invalid('tools take at most one builtin entry');
+  const tools: ToolDefinition[] = [];
+  for (const entry of entries) {
+    if (entry.kind === 'tool') tools.push(entry);
+    if (entry.kind === 'set') {
+      if (entry.needs) checkMedia(registry, harnesses, { name: entry.name, needs: entry.needs });
+      tools.push(...entry.tools);
+    }
+  }
+  const names = new Set<string>();
+  for (const tool of tools) {
+    if (names.has(tool.name)) throw invalid(`tool '${tool.name}' is listed twice`);
+    names.add(tool.name);
+  }
+  return { tools, builtin: builtins[0]?.level ?? null };
+}
+
+function checkSinks(sinks: readonly EventSink[]): {
+  logDir: string | undefined;
+  hasLog: (runId: string) => boolean;
+  replayLog: ((runId: string) => LogReplay) | undefined;
+  openLog: ((runId: string) => LogFile) | undefined;
+  callbacks: ((e: LogEvent) => void)[];
+} {
+  const dirs = sinks.filter((sink) => sink.kind === 'dir');
+  if (dirs.length > 1) throw invalid('eventLog takes at most one eventLogDir');
+  const callbacks = sinks.flatMap((sink) => (sink.kind === 'callback' ? [sink.fn] : []));
+  const dir = dirs[0];
+  return {
+    logDir: dir?.dir,
+    hasLog: dir?.hasLog ?? (() => false),
+    replayLog: dir?.replay,
+    openLog: dir?.open,
+    callbacks,
+  };
+}
+
+function checkMaxSteps(maxSteps: number | undefined): number {
+  if (maxSteps === undefined) return defaults.maxSteps;
+  if (maxSteps === Infinity || (Number.isInteger(maxSteps) && maxSteps > 0)) return maxSteps;
+  throw invalid('maxSteps must be a positive integer or Infinity');
+}
+
+/** Creates an agent on `registry`, failing loudly on a configuration it cannot serve (RFC §7.1). */
+export function createAgentFrom<R extends Registry>(
+  registry: R,
+  config: AgentConfig<R['harnesses']>,
+  internals: AgentInternals,
+): Agent {
+  const harnesses = checkHarnesses(registry, config);
+  const setup: AgentSetup = {
+    registry,
+    harnesses,
+    ...checkTools(registry, harnesses, config.tools ?? []),
+    workspace: config.workspace ?? false,
+    mcp: config.mcp ?? {},
+    ...checkSinks(config.eventLog ?? []),
+    maxSteps: checkMaxSteps(config.maxSteps),
+    random: internals.random ?? Math.random,
+    retryDelaysMs: internals.retryDelaysMs ?? RETRY_DELAYS_MS,
+    tmpRoot: internals.tmpRoot,
+  };
+  return { run: (options) => startRun(setup, options) };
+}

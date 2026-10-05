@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "."
+  },
+  "include": ["src/**/*", "tests/**/*", "vitest.config.ts", "vitest.live.config.ts"],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "tests/boundary/fixtures/**",
+    "src/harnesses/codex/protocol/index.ts"
+  ]
+}

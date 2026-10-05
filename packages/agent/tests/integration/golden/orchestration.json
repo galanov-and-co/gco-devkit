@@ -1,0 +1,442 @@
+{
+  "about": [
+    "Hand-written from RFC §11-§14, D4 and D7 before the implementation (phase 2 step 1); reworked for D29 S1, S7 and S12 in phase 4 step 4.0a-c, where each change from the phase 2 list was checked against D29: session.created carries category, harness, model and effort, session.started is gone, and a child's session.created, model.attempted and turn.started come before its creator's session_create returns.",
+    "Scenario: the top session s1 (category work-a, fake-a) creates tasks k1 and k2 and two children, s2 on fake-a and s3 on fake-b.",
+    "s2 holds k1, creates the grandchild s4 on fake-b, whose report reaches s2 mid-turn; s2 marks k1 done and its report wakes s1.",
+    "s1 messages s3 while s3's turn is open; m3 is not accepted and stays queued.",
+    "s3 holds k2; the log is copied after s3's task.updated, s3's turn the only one open, as if the process died there.",
+    "The copy is continued with the same runId: the top session with the continue's input, then s3 (holder, undelivered m3) with m3 and the fixed note.",
+    "Each entry holds an event's type and identifying fields; seq is contiguous from 1; at, runId, usage, cost, ms and the free texts",
+    "(text, title, note, prompt) are not compared. Session, turn, message, task and call ids compare by alias, numbered per kind in",
+    "order of first appearance: s1.., t1.., m1.., k1.., c1.."
+  ],
+  "events": [
+    {
+      "type": "run.started",
+      "continued": false,
+      "kind": "agent",
+      "harnesses": [
+        {
+          "harness": "fake-a",
+          "access": "subscription"
+        },
+        {
+          "harness": "fake-b",
+          "access": "subscription"
+        }
+      ],
+      "tools": [
+        "task_create",
+        "task_update",
+        "task_read",
+        "task_list",
+        "task_log",
+        "session_create",
+        "session_message",
+        "session_list",
+        "session_read"
+      ],
+      "tooling": "full",
+      "maxSteps": 200
+    },
+    {
+      "type": "session.created",
+      "sessionId": "s1",
+      "category": "work-a",
+      "harness": "fake-a",
+      "model": "model-a",
+      "effort": "high",
+      "tooling": "full"
+    },
+    {
+      "type": "model.attempted",
+      "sessionId": "s1",
+      "category": "work-a",
+      "harness": "fake-a",
+      "model": "model-a",
+      "effort": "high",
+      "outcome": "ok"
+    },
+    {
+      "type": "turn.started",
+      "sessionId": "s1",
+      "turnId": "t1"
+    },
+    {
+      "type": "tool.calling",
+      "sessionId": "s1",
+      "callId": "c1",
+      "tool": "task_create"
+    },
+    {
+      "type": "task.created",
+      "taskId": "k1",
+      "status": "todo",
+      "by": "s1"
+    },
+    {
+      "type": "task.created",
+      "taskId": "k2",
+      "status": "todo",
+      "by": "s1"
+    },
+    {
+      "type": "tool.called",
+      "callId": "c1",
+      "ok": true
+    },
+    {
+      "type": "tool.calling",
+      "sessionId": "s1",
+      "callId": "c2",
+      "tool": "session_create"
+    },
+    {
+      "type": "session.created",
+      "sessionId": "s2",
+      "parentSessionId": "s1",
+      "category": "work-a",
+      "harness": "fake-a",
+      "model": "model-a",
+      "effort": "high",
+      "tooling": "full"
+    },
+    {
+      "type": "model.attempted",
+      "sessionId": "s2",
+      "category": "work-a",
+      "harness": "fake-a",
+      "model": "model-a",
+      "effort": "high",
+      "outcome": "ok"
+    },
+    {
+      "type": "turn.started",
+      "sessionId": "s2",
+      "turnId": "t2"
+    },
+    {
+      "type": "session.created",
+      "sessionId": "s3",
+      "parentSessionId": "s1",
+      "category": "work-b",
+      "harness": "fake-b",
+      "model": "model-b",
+      "effort": "high",
+      "tooling": "full"
+    },
+    {
+      "type": "model.attempted",
+      "sessionId": "s3",
+      "category": "work-b",
+      "harness": "fake-b",
+      "model": "model-b",
+      "effort": "high",
+      "outcome": "ok"
+    },
+    {
+      "type": "turn.started",
+      "sessionId": "s3",
+      "turnId": "t3"
+    },
+    {
+      "type": "tool.called",
+      "callId": "c2",
+      "ok": true
+    },
+    {
+      "type": "turn.finished",
+      "sessionId": "s1",
+      "turnId": "t1",
+      "outcome": "done"
+    },
+    {
+      "type": "tool.calling",
+      "sessionId": "s2",
+      "callId": "c3",
+      "tool": "task_update"
+    },
+    {
+      "type": "task.updated",
+      "taskId": "k1",
+      "status": "in_progress",
+      "holder": "s2",
+      "by": "s2"
+    },
+    {
+      "type": "tool.called",
+      "callId": "c3",
+      "ok": true
+    },
+    {
+      "type": "tool.calling",
+      "sessionId": "s2",
+      "callId": "c4",
+      "tool": "session_create"
+    },
+    {
+      "type": "session.created",
+      "sessionId": "s4",
+      "parentSessionId": "s2",
+      "category": "work-b",
+      "harness": "fake-b",
+      "model": "model-b",
+      "effort": "high",
+      "tooling": "full"
+    },
+    {
+      "type": "model.attempted",
+      "sessionId": "s4",
+      "category": "work-b",
+      "harness": "fake-b",
+      "model": "model-b",
+      "effort": "high",
+      "outcome": "ok"
+    },
+    {
+      "type": "turn.started",
+      "sessionId": "s4",
+      "turnId": "t4"
+    },
+    {
+      "type": "tool.called",
+      "callId": "c4",
+      "ok": true
+    },
+    {
+      "type": "tool.calling",
+      "sessionId": "s2",
+      "callId": "c5",
+      "tool": "task_log"
+    },
+    {
+      "type": "task.logged",
+      "taskId": "k1",
+      "by": "s2"
+    },
+    {
+      "type": "tool.called",
+      "callId": "c5",
+      "ok": true
+    },
+    {
+      "type": "turn.finished",
+      "sessionId": "s4",
+      "turnId": "t4",
+      "outcome": "done"
+    },
+    {
+      "type": "message.sent",
+      "messageId": "m1",
+      "from": "s4",
+      "to": "s2"
+    },
+    {
+      "type": "message.delivered",
+      "messageId": "m1"
+    },
+    {
+      "type": "tool.calling",
+      "sessionId": "s2",
+      "callId": "c6",
+      "tool": "task_update"
+    },
+    {
+      "type": "task.updated",
+      "taskId": "k1",
+      "status": "done",
+      "by": "s2"
+    },
+    {
+      "type": "tool.called",
+      "callId": "c6",
+      "ok": true
+    },
+    {
+      "type": "turn.finished",
+      "sessionId": "s2",
+      "turnId": "t2",
+      "outcome": "done"
+    },
+    {
+      "type": "message.sent",
+      "messageId": "m2",
+      "from": "s2",
+      "to": "s1"
+    },
+    {
+      "type": "turn.started",
+      "sessionId": "s1",
+      "turnId": "t5"
+    },
+    {
+      "type": "message.delivered",
+      "messageId": "m2"
+    },
+    {
+      "type": "tool.calling",
+      "sessionId": "s1",
+      "callId": "c7",
+      "tool": "session_message"
+    },
+    {
+      "type": "message.sent",
+      "messageId": "m3",
+      "from": "s1",
+      "to": "s3"
+    },
+    {
+      "type": "tool.called",
+      "callId": "c7",
+      "ok": true
+    },
+    {
+      "type": "turn.finished",
+      "sessionId": "s1",
+      "turnId": "t5",
+      "outcome": "done"
+    },
+    {
+      "type": "tool.calling",
+      "sessionId": "s3",
+      "callId": "c8",
+      "tool": "task_update"
+    },
+    {
+      "type": "task.updated",
+      "taskId": "k2",
+      "status": "in_progress",
+      "holder": "s3",
+      "by": "s3"
+    },
+    {
+      "type": "tool.called",
+      "callId": "c8",
+      "ok": true
+    },
+    {
+      "type": "run.started",
+      "continued": true,
+      "kind": "agent",
+      "harnesses": [
+        {
+          "harness": "fake-a",
+          "access": "subscription"
+        },
+        {
+          "harness": "fake-b",
+          "access": "subscription"
+        }
+      ],
+      "tools": [
+        "task_create",
+        "task_update",
+        "task_read",
+        "task_list",
+        "task_log",
+        "session_create",
+        "session_message",
+        "session_list",
+        "session_read"
+      ],
+      "tooling": "full",
+      "maxSteps": 200
+    },
+    {
+      "type": "run.recovered",
+      "droppedLines": 0,
+      "unfinishedTurns": [
+        {
+          "sessionId": "s3",
+          "turnId": "t3"
+        }
+      ]
+    },
+    {
+      "type": "model.attempted",
+      "sessionId": "s1",
+      "category": "work-a",
+      "harness": "fake-a",
+      "model": "model-a",
+      "effort": "high",
+      "outcome": "ok"
+    },
+    {
+      "type": "turn.started",
+      "sessionId": "s1",
+      "turnId": "t6"
+    },
+    {
+      "type": "turn.finished",
+      "sessionId": "s1",
+      "turnId": "t6",
+      "outcome": "done"
+    },
+    {
+      "type": "model.attempted",
+      "sessionId": "s3",
+      "category": "work-b",
+      "harness": "fake-b",
+      "model": "model-b",
+      "effort": "high",
+      "outcome": "ok"
+    },
+    {
+      "type": "turn.started",
+      "sessionId": "s3",
+      "turnId": "t7"
+    },
+    {
+      "type": "message.delivered",
+      "messageId": "m3"
+    },
+    {
+      "type": "tool.calling",
+      "sessionId": "s3",
+      "callId": "c9",
+      "tool": "task_update"
+    },
+    {
+      "type": "task.updated",
+      "taskId": "k2",
+      "status": "done",
+      "by": "s3"
+    },
+    {
+      "type": "tool.called",
+      "callId": "c9",
+      "ok": true
+    },
+    {
+      "type": "turn.finished",
+      "sessionId": "s3",
+      "turnId": "t7",
+      "outcome": "done"
+    },
+    {
+      "type": "message.sent",
+      "messageId": "m4",
+      "from": "s3",
+      "to": "s1"
+    },
+    {
+      "type": "turn.started",
+      "sessionId": "s1",
+      "turnId": "t8"
+    },
+    {
+      "type": "message.delivered",
+      "messageId": "m4"
+    },
+    {
+      "type": "turn.finished",
+      "sessionId": "s1",
+      "turnId": "t8",
+      "outcome": "done"
+    },
+    {
+      "type": "run.stopped",
+      "outcome": "done"
+    }
+  ]
+}

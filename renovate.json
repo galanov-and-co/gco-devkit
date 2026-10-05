@@ -23,6 +23,18 @@
       "matchFileNames": ["tools/create-gco-app/dependencies/pnpm/pnpm-workspace.yaml"],
       "matchPackageNames": ["@inlang/paraglide-js"],
       "allowedVersions": "<2.24.0"
+    },
+    {
+      "description": "Agent vendor pins (portfolio/planning/2026/09/20260930-universal-llm-layer, D3/D14). Every runtime dependency of packages/agent is pinned exactly: the contract suite's recordings are taken against one vendor SDK version, and the replay tier cannot see a vendor's behaviour change. One grouped PR, never automerged; the reviewer checks the live-run log before merging. The 7-day floor matches the workspace's pnpm minimumReleaseAge.",
+      "matchFileNames": ["packages/agent/package.json"],
+      "matchDepTypes": ["dependencies"],
+      "rangeStrategy": "pin",
+      "automerge": false,
+      "minimumReleaseAge": "7 days",
+      "groupName": "agent vendor pins",
+      "prBodyNotes": [
+        "Run `pnpm test:live` in `packages/agent` before merging (D3, D14). Advisory: the reviewer checks the live-run log."
+      ]
     }
   ]
 }
