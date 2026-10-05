@@ -104,6 +104,10 @@ describe('gco-i18n translate', () => {
     await translateCommand([...FLAGS, '--providers', 'claude', '--only', 'fr', '--root', root], injected);
     expect(out[0]).toBe('high-intelligence: claude opus translates, claude fable reviews; retry max-intelligence: claude fable translates, claude opus reviews\n');
     expect(new Set(client.requests.map((r) => r.cell.provider))).toEqual(new Set(['claude']));
+    // Each call, review included, runs on a cell the routing table lists under the row it is labelled with.
+    const onTable = (c: { row: string; provider: string; model: string }) => models(c.row as Parameters<typeof models>[0]).some((m) => m.provider === c.provider && m.model === c.model);
+    expect(client.requests.filter((r) => !onTable(r.cell))).toEqual([]);
+    expect(client.requests.some((r) => r.kind === 'review')).toBe(true);
     const fixed = deps();
     await translateCommand([...FLAGS, '--providers', 'claude', '--category', 'max-intelligence', '--only', 'fr', '--root', synced()], fixed.injected);
     expect(fixed.out[0]).toBe('max-intelligence: claude fable translates, claude opus reviews\n');
@@ -131,6 +135,13 @@ describe('gco-i18n translate', () => {
     const { injected, err } = deps({ loggedIn: [] });
     expect(await translateCommand([...FLAGS, '--root', synced()], injected)).toBe(1);
     expect(err.join('')).toMatch(/no provider CLI is logged in/);
+  });
+
+  it('names the --providers filter when no provider it names is logged in', async () => {
+    const { injected, err, client } = deps({ loggedIn: ['codex'] });
+    expect(await translateCommand([...FLAGS, '--providers', 'claude', '--root', synced()], injected)).toBe(1);
+    expect(err.join('')).toMatch(/^gco-i18n: no provider in --providers claude is logged in \(/);
+    expect(client.requests).toEqual([]);
   });
 
   it('starts language-ID only for the Tier 2–3 languages with work, and refuses, naming the download, when the model is missing', async () => {

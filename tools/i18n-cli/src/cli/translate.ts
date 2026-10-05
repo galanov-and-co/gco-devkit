@@ -27,10 +27,9 @@ import { fileExclusion, ghTransport } from '../translate/issue.js';
 import type { GitHub } from '../translate/issue.js';
 import type { LanguageId } from '../translate/lid/index.js';
 import { DEFAULT_ROW, partnerRow, RETRY_ROW, route } from '../translate/route.js';
-import type { Cells, RowCell } from '../translate/route.js';
+import type { Cells, Partner, RowCell } from '../translate/route.js';
 import { labelledNeeds, translate } from '../translate/run.js';
 import type { LanguageResult, RunResult } from '../translate/run.js';
-
 
 export const TRANSLATE_USAGE =
   'usage: gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--category <row>] [--providers <claude,codex>] [--issues-dry-run]' +
@@ -59,9 +58,6 @@ interface Parsed {
   readonly providers?: Provider[];
   readonly dryRun: boolean;
 }
-
-
-
 
 const count = (value: string | undefined): number | undefined => (value !== undefined && /^[1-9]\d*$/.test(value) ? Number(value) : undefined);
 
@@ -123,11 +119,6 @@ function summary(result: RunResult): string {
   return `${lines.join('\n')}\n`;
 }
 
-
-
-
-
-
 /** Opens or comments on each over-threshold language's exclusion issue; returns the lines to print. */
 async function exclusions(deps: TranslateDeps, parsed: Parsed, result: RunResult): Promise<string[]> {
   const over = Object.entries(result.languages).filter(([, language]) => language.over !== undefined);
@@ -175,10 +166,14 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
   }
   const client = await deps.client();
   const loggedIn = (await client.loggedIn()).filter((p) => parsed.providers?.includes(p) ?? true);
-  const partner = async (of: string): Promise<readonly RowCell[] | undefined> => (parsed.providers === undefined ? undefined : deps.models(partnerRow(of)));
+  const partner = async (of: string): Promise<Partner | undefined> => {
+    const name = partnerRow(of);
+    return parsed.providers === undefined || name === undefined ? undefined : { row: name, cells: await deps.models(name) };
+  };
   const cells = route(row, rowCells, loggedIn, await partner(row));
   if (cells === undefined) {
-    deps.err('gco-i18n: no provider CLI is logged in (claude auth status, codex login status); nothing was changed\n');
+    const which = parsed.providers === undefined ? 'no provider CLI' : `no provider in --providers ${parsed.providers.join(',')}`;
+    deps.err(`gco-i18n: ${which} is logged in (claude auth status, codex login status); nothing was changed\n`);
     return 1;
   }
   const retry = parsed.category === undefined ? route(RETRY_ROW, await deps.models(RETRY_ROW), loggedIn, await partner(RETRY_ROW)) : undefined;
