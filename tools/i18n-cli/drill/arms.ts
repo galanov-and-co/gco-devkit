@@ -184,8 +184,11 @@ export class Spender {
     this.lock = existsSync(file) ? parseLock(readFileSync(file, 'utf8'), file) : emptyLock();
   }
 
-  /** One call: reserved (its estimate standing in) and the lock written, then made and settled. @throws SpendStop at a cap. */
-  async call(kind: CallRecord['kind'], role: string, tag: string, cell: Cell, prompt: string, english: readonly string[]): Promise<Reply> {
+  /**
+   * One call: reserved (its estimate standing in) and the lock written, then made and settled. `items` go to the client
+   * with the prompt, for a fake to answer; a model reads the prompt alone. @throws SpendStop at a cap.
+   */
+  async call(kind: CallRecord['kind'], role: string, tag: string, cell: Cell, prompt: string, english: readonly string[], items: readonly Item[] = []): Promise<Reply> {
     const ratio = kind === 'back-translation' ? 0.55 : outputRatio(tag);
     const record = reserve(this.lock, this.spend, {
       kind,
@@ -199,8 +202,8 @@ export class Spender {
     // The client sends the prompt; the request's items are for a fake to answer, and the prompt carries them here.
     const reply =
       kind === 'review'
-        ? await this.client.review({ kind: 'review', language: tag, cell, prompt, items: [] })
-        : await this.client.translate({ kind: 'translate', language: tag, cell, prompt, items: [] });
+        ? await this.client.review({ kind: 'review', language: tag, cell, prompt, items: items as readonly ReviewItem[] })
+        : await this.client.translate({ kind: 'translate', language: tag, cell, prompt, items });
     settleCall(this.lock, this.spend, { record, inputTokens: reply.inputTokens, outputTokens: reply.outputTokens });
     writeLock(this.file, this.lock);
     const { row, provider, model } = cell;

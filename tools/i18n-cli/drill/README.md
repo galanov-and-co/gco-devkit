@@ -24,6 +24,7 @@ checks. The plan is the AI-first localization plan's `phase-12-drill.md`, in gco
 | `step5.ts` | step 5's bar run: judges and writes the verdicts before any qualification-effect call, and names the arms the effect may run for |
 | `lid-rates.ts` | the language-ID failure rate per language in passages, from the final catalogs, the native baseline's unit; `--all` labels Tiers 0–1 for drift |
 | `report.ts` | step 8's report: signals with the row behind each, the proposal (the language-ID limb against the native baseline), drift, the threshold distribution and the both-row comparison |
+| `rereview.ts` | step 9's re-review (decisions.md PD-133 item 3): step 5's final translations reviewed again on Claude alone, each key by the cell that translated it, with the corrective language-ID pass and the option-C retry; its lock and catalogs are a product root `lid-rates.ts` and `report.ts`'s `judge()` read |
 | `translit.ts` | step 6: `uz-Cyrl` and `sr-Latn` transliteration against the UDHR's parallel editions, per 1,000 words |
 
 ## Accepted labels and `lid`
