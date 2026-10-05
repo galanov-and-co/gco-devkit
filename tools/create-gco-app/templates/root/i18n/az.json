@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Dillər · {site}",
+  "seo.languages.description": "{site} saytını öz dilinizdə oxuyun. Saytın mövcud olduğu bütün dillər, hər biri öz dilində yazılıb.",
+  "seo.ogImageAlt": "{title}: önizləmə şəkli",
+  "web.home.tagline": "Tətbiqiniz hazırdır. Qurmağa buradan başlayın.",
+  "web.nav.languages": "Dillər",
+  "web.languages.heading": "Dil seçin",
+  "web.notice.machineTranslation": "Bu səhifə maşın tərəfindən tərcümə edilib və səhvlər ola bilər.",
+  "api.greeting": "Salam, {name}!",
+  "error.not_found": "Bu ünvanda heç nə tapılmadı.",
+  "error.invalid_request": "Sorğunu oxumaq mümkün olmadı. Göndərilən məlumatları yoxlayıb yenidən cəhd edin.",
+  "error.internal": "Bizim tərəfdə nəsə səhv getdi. Bir az sonra yenidən cəhd edin.",
+  "app.home.title": "Xoş gəlmisiniz",
+  "app.home.body": "Başlamaq üçün {path} faylını redaktə edin.",
+  "app.home.cta": "Başlayın",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Dili dəyişin",
+  "app.language.title": "Dil",
+  "app.language.restartTitle": "Düzülüşü dəyişmək üçün yenidən başladın",
+  "app.language.restartBody": "Tətbiq ekranlarını bu dilə uyğun düzmək üçün yenidən başlayır.",
+  "app.language.restart": "Yenidən başladın"
+}

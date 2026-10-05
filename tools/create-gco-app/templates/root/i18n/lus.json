@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Ṭawngte · {site}",
+  "seo.languages.description": "{site} chu i ṭawng ngeiin chhiar rawh. Hetah hian ṭawng hman theih zawng zawng, mahni ṭawng ngeiin ziak a awm.",
+  "seo.ogImageAlt": "{title}: en lawkna milem",
+  "web.home.tagline": "I application a inpeih tawh. Hetah siam ṭan rawh.",
+  "web.nav.languages": "Ṭawngte",
+  "web.languages.heading": "Ṭawng pakhat thlang rawh",
+  "web.notice.machineTranslation": "He phek hi machine-in a lehlin a ni a, diklohna a awm thei.",
+  "api.greeting": "Chibai, {name}!",
+  "error.not_found": "He address-ah hian engmah hmuh a ni lo.",
+  "error.invalid_request": "Request chu chhiar a ni thei lo. Thil thawn chu en la, tum nawn leh rawh.",
+  "error.internal": "Kan lamah thil a kal dik lo. Rei lo teah tum nawn leh rawh.",
+  "app.home.title": "Kan lo lawm e",
+  "app.home.body": "Ṭan nân {path} hi siam danglam rawh.",
+  "app.home.cta": "Ṭan rawh",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Ṭawng thlâk",
+  "app.language.title": "Ṭawng",
+  "app.language.restartTitle": "Layout thlâk nân ṭan nawn rawh",
+  "app.language.restartBody": "He ṭawng atâna screen dah dân siam nân app hi a ṭan nawn ang.",
+  "app.language.restart": "Ṭan nawn"
+}

@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Ziman · {site}",
+  "seo.languages.description": "{site} bi zimanê xwe bixwînin. Hemû zimanên ku malper bi wan heye, her yek bi zimanê xwe hatiye nivîsîn.",
+  "seo.ogImageAlt": "{title}: wêneyê pêşdîtinê",
+  "web.home.tagline": "Sepana we amade ye. Ji vir dest bi avakirinê bikin.",
+  "web.nav.languages": "Ziman",
+  "web.languages.heading": "Zimanekî hilbijêrin",
+  "web.notice.machineTranslation": "Ev rûpel ji hêla makîneyê ve hatiye wergerandin û dibe ku xeletî tê de hebin.",
+  "api.greeting": "Silav, {name}!",
+  "error.not_found": "Li vê navnîşanê tiştek nehat dîtin.",
+  "error.invalid_request": "Daxwaz nehat xwendin. Tiştê ku hatiye şandin kontrol bikin û dîsa biceribînin.",
+  "error.internal": "Li aliyê me tiştek şaş çû. Piştî kêlîkekê dîsa biceribînin.",
+  "app.home.title": "Bi xêr hatin",
+  "app.home.body": "Ji bo destpêkirinê {path} biguherînin.",
+  "app.home.cta": "Dest pê bikin",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Ziman biguherînin",
+  "app.language.title": "Ziman",
+  "app.language.restartTitle": "Ji bo guhertina sêwiranê ji nû ve dest pê bikin",
+  "app.language.restartBody": "Sepan ji nû ve dest pê dike, da ku ekranên xwe li gorî vî zimanî bi rêz bike.",
+  "app.language.restart": "Ji nû ve dest pê bikin"
+}

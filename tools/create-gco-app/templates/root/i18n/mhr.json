@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Йылме-влак · {site}",
+  "seo.languages.description": "{site}-ым шке йылмыда дене лудса. Сайт кучылтмо чыла йылме — кажныже шке йылмыж дене лӱмдымӧ.",
+  "seo.ogImageAlt": "{title}: ончылгоч ончыктымо сӱрет",
+  "web.home.tagline": "Приложенийда ямде. Тыште ышташ тӱҥалза.",
+  "web.nav.languages": "Йылме-влак",
+  "web.languages.heading": "Йылмым ойырыза",
+  "web.notice.machineTranslation": "Тиде лаштыкым машина кусарен, да тушто йоҥылыш лийын кертеш.",
+  "api.greeting": "Салам, {name}!",
+  "error.not_found": "Тиде адресыште нимат муалтын огыл.",
+  "error.invalid_request": "Йодмашым лудаш лийын огыл. Колтымо данныйым тергыза да адак тӧчыза.",
+  "error.internal": "Мемнан велне ала-мо йоҥылыш лийын. Изишак лиймеке адак тӧчыза.",
+  "app.home.title": "Поро толмашда!",
+  "app.home.body": "Тӱҥалашлан {path} файлым вашталтыза.",
+  "app.home.cta": "Тӱҥалаш",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Йылмым вашталташ",
+  "app.language.title": "Йылме",
+  "app.language.restartTitle": "Экраным вес семын шындаш адак чӱктыман",
+  "app.language.restartBody": "Тиде йылмылан экран-влакым чын шындаш манын, приложений адак чӱкталтеш.",
+  "app.language.restart": "Адак чӱкташ"
+}

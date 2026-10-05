@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Ñe'ẽnguéra · {site}",
+  "seo.languages.description": "Emoñe'ẽ {site} ne ñe'ẽ teépe. Opaite ñe'ẽ oĩhápe ko tenda, peteĩteĩva oñembohéra ijeheguiete.",
+  "seo.ogImageAlt": "{title}: ta'anga techapyrã",
+  "web.home.tagline": "Ne tembiporu'i oĩmbáma. Eñepyrũ emopu'ã ko'ápe.",
+  "web.nav.languages": "Ñe'ẽnguéra",
+  "web.languages.heading": "Eiporavo peteĩ ñe'ẽ",
+  "web.notice.machineTranslation": "Ko kuatiarogue oñemoñe'ẽasa mba'e'oka rupive ha ikatu oguereko jejavy.",
+  "api.greeting": "Mba'éichapa, {name}!",
+  "error.not_found": "Ndojejuhúi mba'eve ko kundaharapépe.",
+  "error.invalid_request": "Ndaikatúi oñemoñe'ẽ pe jerure. Ehechajey mba'épa oñemondo ha eha'ã jey.",
+  "error.internal": "Oiko peteĩ jejavy ore rupi. Eha'ã jey sapy'aite rire.",
+  "app.home.title": "Tereguahẽ porã",
+  "app.home.body": "Emoambue {path} eñepyrũ hag̃ua.",
+  "app.home.cta": "Eñepyrũ",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Emoambue ñe'ẽ",
+  "app.language.title": "Ñe'ẽ",
+  "app.language.restartTitle": "Emoñepyrũ jey emoambue hag̃ua ñemohenda",
+  "app.language.restartBody": "Tembiporu'i oñemoñepyrũ jey omohenda hag̃ua imba'erechaha ko ñe'ẽme.",
+  "app.language.restart": "Emoñepyrũ jey"
+}

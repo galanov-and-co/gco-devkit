@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Lenghis · {site}",
+  "seo.languages.description": "Lei {site} te tô lenghe. Dutis lis lenghis dulà che il sît al è disponibil, ognidune nomenade te sô lenghe.",
+  "seo.ogImageAlt": "{title}: imagjin di anteprime",
+  "web.home.tagline": "La tô aplicazion e je pronte. Scomence a costruî achì.",
+  "web.nav.languages": "Lenghis",
+  "web.languages.heading": "Sielç une lenghe",
+  "web.notice.machineTranslation": "Cheste pagjine e je stade tradote di une machine e e podarès contignî erôrs.",
+  "api.greeting": "Mandi, {name}!",
+  "error.not_found": "No si à cjatât nuie a chest indiriz.",
+  "error.invalid_request": "Nol è stât pussibil lei la richieste. Controle ce che tu âs mandât e torne a provâ.",
+  "error.internal": "Alc al è lât mâl di bande nestre. Torne a provâ fra un pôc.",
+  "app.home.title": "Benvignût",
+  "app.home.body": "Modifiche {path} par scomençâ.",
+  "app.home.cta": "Scomence",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Cambie lenghe",
+  "app.language.title": "Lenghe",
+  "app.language.restartTitle": "Torne a inviâ par cambiâ la disposizion",
+  "app.language.restartBody": "L’aplicazion e torne a inviâsi par disponi lis sôs videadis par cheste lenghe.",
+  "app.language.restart": "Torne a inviâ"
+}

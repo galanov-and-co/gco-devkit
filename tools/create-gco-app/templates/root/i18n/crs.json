@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Langaz · {site}",
+  "seo.languages.description": "Lir {site} dan ou prop langaz. Tou bann langaz ki sa sit i disponib ladan, sakenn nonmen dan son menm langaz.",
+  "seo.ogImageAlt": "{title}: zimaz apersi",
+  "web.home.tagline": "Ou aplikasyon i pare. Konmans konstrir isi.",
+  "web.nav.languages": "Langaz",
+  "web.languages.heading": "Swazir en langaz",
+  "web.notice.machineTranslation": "Sa paz in ganny tradwir par en masin e i kapab annan bann fot.",
+  "api.greeting": "Bonzour, {name}!",
+  "error.not_found": "Nanryen pa'n ganny trouve lo sa ladres.",
+  "error.invalid_request": "Nou pa ti kapab lir sa demann. Verifye sa ki ou ti anvoye e esey ankor.",
+  "error.internal": "Keksoz in mal pase lo nou kote. Esey ankor dan en pti moman.",
+  "app.home.title": "Byenveni",
+  "app.home.body": "Modifye {path} pou konmanse.",
+  "app.home.cta": "Konmanse",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Sanz langaz",
+  "app.language.title": "Langaz",
+  "app.language.restartTitle": "Redemare pou sanz laranzman",
+  "app.language.restartBody": "Sa aplikasyon pou redemare pou aranz son bann lekran pou sa langaz.",
+  "app.language.restart": "Redemare"
+}

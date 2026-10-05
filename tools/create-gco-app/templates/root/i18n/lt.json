@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Kalbos · {site}",
+  "seo.languages.description": "Skaitykite svetainę {site} savo kalba. Visos kalbos, kuriomis ji pasiekiama, – kiekviena pavadinta savo kalba.",
+  "seo.ogImageAlt": "{title}: peržiūros vaizdas",
+  "web.home.tagline": "Jūsų programa paruošta. Pradėkite kurti čia.",
+  "web.nav.languages": "Kalbos",
+  "web.languages.heading": "Pasirinkite kalbą",
+  "web.notice.machineTranslation": "Šis puslapis išverstas mašininiu būdu, todėl jame gali būti klaidų.",
+  "api.greeting": "Sveiki, {name}!",
+  "error.not_found": "Šiuo adresu nieko nerasta.",
+  "error.invalid_request": "Užklausos nepavyko perskaityti. Patikrinkite, kas išsiųsta, ir bandykite dar kartą.",
+  "error.internal": "Kažkas nutiko ne taip mūsų pusėje. Netrukus bandykite dar kartą.",
+  "app.home.title": "Sveiki",
+  "app.home.body": "Norėdami pradėti, redaguokite {path}.",
+  "app.home.cta": "Pradėti",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Pakeisti kalbą",
+  "app.language.title": "Kalba",
+  "app.language.restartTitle": "Paleiskite iš naujo, kad pakeistumėte išdėstymą",
+  "app.language.restartBody": "Programa paleidžiama iš naujo, kad ekranai būtų išdėstyti pagal šią kalbą.",
+  "app.language.restart": "Paleisti iš naujo"
+}

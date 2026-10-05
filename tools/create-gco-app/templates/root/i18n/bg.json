@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Езици · {site}",
+  "seo.languages.description": "Четете {site} на своя език. Всички езици, на които сайтът е достъпен, всеки изписан на собствения си език.",
+  "seo.ogImageAlt": "{title}: изображение за предварителен преглед",
+  "web.home.tagline": "Приложението ви е готово. Започнете да създавате тук.",
+  "web.nav.languages": "Езици",
+  "web.languages.heading": "Изберете език",
+  "web.notice.machineTranslation": "Тази страница е преведена машинно и може да съдържа грешки.",
+  "api.greeting": "Здравейте, {name}!",
+  "error.not_found": "На този адрес не беше намерено нищо.",
+  "error.invalid_request": "Заявката не можа да бъде прочетена. Проверете какво е изпратено и опитайте отново.",
+  "error.internal": "Нещо се обърка при нас. Опитайте отново след малко.",
+  "app.home.title": "Добре дошли",
+  "app.home.body": "Редактирайте {path}, за да започнете.",
+  "app.home.cta": "Да започнем",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Смяна на езика",
+  "app.language.title": "Език",
+  "app.language.restartTitle": "Рестартирайте за промяна на подредбата",
+  "app.language.restartBody": "Приложението ще се рестартира, за да подреди екраните си за този език.",
+  "app.language.restart": "Рестартиране"
+}

@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "语言 · {site}",
+  "seo.languages.description": "用您自己的语言阅读 {site}。网站支持的所有语言都在此列出，每种语言均以该语言本身书写。",
+  "seo.ogImageAlt": "{title}：预览图",
+  "web.home.tagline": "您的应用已就绪。从这里开始构建。",
+  "web.nav.languages": "语言",
+  "web.languages.heading": "选择语言",
+  "web.notice.machineTranslation": "本页由机器翻译，可能存在错误。",
+  "api.greeting": "您好，{name}！",
+  "error.not_found": "此地址下未找到任何内容。",
+  "error.invalid_request": "无法读取该请求。请检查发送的内容后重试。",
+  "error.internal": "我们这边出了点问题。请稍后重试。",
+  "app.home.title": "欢迎",
+  "app.home.body": "编辑 {path} 即可开始。",
+  "app.home.cta": "开始使用",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "更改语言",
+  "app.language.title": "语言",
+  "app.language.restartTitle": "重启以更改布局",
+  "app.language.restartBody": "应用将重启，以便按此语言排布界面。",
+  "app.language.restart": "重启"
+}

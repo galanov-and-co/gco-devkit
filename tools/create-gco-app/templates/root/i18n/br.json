@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Yezhoù · {site}",
+  "seo.languages.description": "Lennit {site} en ho yezh. An holl yezhoù ma'z eo hegerz al lec'hienn enno, pep hini anvet en he yezh hec'h-unan.",
+  "seo.ogImageAlt": "{title} : skeudenn rakwel",
+  "web.home.tagline": "Prest eo hoc'h arload. Krogit da sevel amañ.",
+  "web.nav.languages": "Yezhoù",
+  "web.languages.heading": "Dibabit ur yezh",
+  "web.notice.machineTranslation": "Troet eo bet ar bajenn-mañ ent-emgefre, ha fazioù a c'hall bezañ enni.",
+  "api.greeting": "Demat, {name} !",
+  "error.not_found": "Netra n'eo bet kavet er chomlec'h-mañ.",
+  "error.invalid_request": "N'eo ket bet gallet lenn ar goulenn. Gwiriekait ar pezh a zo bet kaset ha klaskit en-dro.",
+  "error.internal": "Un dra bennak a zo aet a-dreuz en hor tu. Klaskit en-dro en ur pennadig.",
+  "app.home.title": "Degemer mat",
+  "app.home.body": "Kemmit {path} evit kregiñ.",
+  "app.home.cta": "Kregiñ",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Cheñch yezh",
+  "app.language.title": "Yezh",
+  "app.language.restartTitle": "Adloc'hañ evit cheñch an aozadur",
+  "app.language.restartBody": "Adloc'hañ a raio an arload evit aozañ ar skrammoù hervez ar yezh-mañ.",
+  "app.language.restart": "Adloc'hañ"
+}

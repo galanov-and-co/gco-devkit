@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Iilwimi · {site}",
+  "seo.languages.description": "Funda {site} ngolwimi lwakho. Zonke iilwimi esi siza sifumaneka ngazo, nganye ibizwa ngolwimi lwayo.",
+  "seo.ogImageAlt": "{title}: umfanekiso womboniso",
+  "web.home.tagline": "Usetyenziso lwakho selulungile. Qala ukwakha apha.",
+  "web.nav.languages": "Iilwimi",
+  "web.languages.heading": "Khetha ulwimi",
+  "web.notice.machineTranslation": "Eli phepha liguqulelwe ngumatshini yaye lisenokuba neempazamo.",
+  "api.greeting": "Molo, {name}!",
+  "error.not_found": "Akukho nto ifumanekileyo kule dilesi.",
+  "error.invalid_request": "Isicelo asifundekanga. Khangela oko kuthunyelweyo uze uzame kwakhona.",
+  "error.internal": "Kukho into engahambanga kakuhle kwicala lethu. Zama kwakhona emzuzwaneni.",
+  "app.home.title": "Wamkelekile",
+  "app.home.body": "Hlela {path} ukuze uqalise.",
+  "app.home.cta": "Qalisa",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Tshintsha ulwimi",
+  "app.language.title": "Ulwimi",
+  "app.language.restartTitle": "Yiqale kwakhona ukuze utshintshe ubume",
+  "app.language.restartBody": "I-app iza kuqala kwakhona ukuze ihlele izikrini zayo ngolu lwimi.",
+  "app.language.restart": "Qalisa kwakhona"
+}

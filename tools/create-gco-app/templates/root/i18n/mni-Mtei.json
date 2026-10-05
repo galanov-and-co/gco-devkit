@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "ꯂꯣꯟꯁꯤꯡ · {site}",
+  "seo.languages.description": "{site} ꯑꯁꯤ ꯅꯍꯥꯛꯀꯤ ꯂꯣꯟꯗ ꯄꯥꯕꯤꯌꯨ ꯫ ꯁꯥꯏꯠ ꯑꯁꯤ ꯐꯪꯂꯤꯕ ꯂꯣꯟ ꯈꯨꯗꯤꯡꯃꯛ, ꯃꯈꯣꯌ ꯃꯁꯥꯒꯤ ꯂꯣꯟꯗ ꯏꯔꯦ ꯫",
+  "seo.ogImageAlt": "{title}: ꯄ꯭ꯔꯤꯚꯤꯌꯨ ꯁꯛꯇꯥꯝ",
+  "web.home.tagline": "ꯅꯍꯥꯛꯀꯤ ꯑꯦꯞꯂꯤꯀꯦꯁꯟ ꯑꯁꯤ ꯁꯦꯝ ꯁꯥꯔꯦ ꯫ ꯃꯐꯝ ꯑꯁꯤꯗꯒꯤ ꯁꯦꯝꯕ ꯍꯧꯕꯤꯌꯨ ꯫",
+  "web.nav.languages": "ꯂꯣꯟꯁꯤꯡ",
+  "web.languages.heading": "ꯂꯣꯟ ꯑꯃ ꯈꯅꯕꯤꯌꯨ",
+  "web.notice.machineTranslation": "ꯂꯃꯥꯌ ꯑꯁꯤ ꯃꯁꯤꯟꯅ ꯍꯟꯗꯣꯛꯂꯤꯕꯅꯤ, ꯃꯁꯤꯗ ꯑꯁꯣꯌꯕ ꯂꯩꯕ ꯌꯥꯏ ꯫",
+  "api.greeting": "ꯈꯨꯔꯨꯝꯖꯔꯤ, {name}!",
+  "error.not_found": "ꯑꯦꯗ꯭ꯔꯦꯁ ꯑꯁꯤꯗ ꯀꯔꯤꯁꯨ ꯐꯪꯗꯦ ꯫",
+  "error.invalid_request": "ꯔꯤꯀ꯭ꯋꯦꯁ꯭ꯠ ꯑꯁꯤ ꯄꯥꯕ ꯉꯃꯗ꯭ꯔꯦ꯫ ꯊꯥꯔꯛꯄ ꯑꯗꯨ ꯌꯦꯡꯁꯤꯟꯕꯤꯔꯒ ꯑꯃꯨꯛ ꯍꯟꯅ ꯍꯣꯠꯅꯕꯤꯌꯨ꯫",
+  "error.internal": "ꯑꯩꯈꯣꯌꯒꯤ ꯃꯥꯌꯀꯩꯗ ꯀꯔꯤꯒꯨꯝꯕ ꯑꯔꯥꯅꯕ ꯑꯃ ꯊꯣꯀꯈ꯭ꯔꯦ ꯫ ꯈꯔ ꯂꯩꯔꯒ ꯑꯃꯨꯛ ꯍꯣꯠꯅꯕꯤꯌꯨ ꯫",
+  "app.home.title": "ꯇꯔꯥꯝꯅꯥ ꯑꯣꯛꯆꯔꯤ",
+  "app.home.body": "ꯍꯧꯅꯕ {path} ꯁꯦꯃꯗꯣꯛꯄꯤꯌꯨ ꯫",
+  "app.home.cta": "ꯍꯧꯔꯁꯤ",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "ꯂꯣꯟ ꯍꯣꯡꯗꯣꯛꯄ",
+  "app.language.title": "ꯂꯣꯟ",
+  "app.language.restartTitle": "ꯂꯦꯑꯧꯠ ꯍꯣꯡꯗꯣꯛꯅꯕ ꯑꯃꯨꯛ ꯍꯧꯗꯣꯛꯄꯤꯌꯨ",
+  "app.language.restartBody": "ꯂꯣꯟ ꯑꯁꯤꯒꯤꯗꯃꯛ ꯁ꯭ꯛꯔꯤꯟꯁꯤꯡ ꯁꯦꯃꯗꯣꯛꯅꯕ ꯑꯦꯞ ꯑꯁꯤ ꯑꯃꯨꯛ ꯍꯧꯗꯣꯛꯀꯅꯤ ꯫",
+  "app.language.restart": "ꯑꯃꯨꯛ ꯍꯧꯗꯣꯛꯄꯤꯌꯨ"
+}

@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Tillar · {site}",
+  "seo.languages.description": "{site} saytini oʻz tilingizda oʻqing. Sayt mavjud boʻlgan barcha tillar, har biri oʻz tilida nomlangan.",
+  "seo.ogImageAlt": "{title}: oldindan koʻrish rasmi",
+  "web.home.tagline": "Ilovangiz tayyor. Yaratishni shu yerdan boshlang.",
+  "web.nav.languages": "Tillar",
+  "web.languages.heading": "Tilni tanlang",
+  "web.notice.machineTranslation": "Bu sahifa mashina tomonidan tarjima qilingan va xatolar boʻlishi mumkin.",
+  "api.greeting": "Salom, {name}!",
+  "error.not_found": "Bu manzilda hech narsa topilmadi.",
+  "error.invalid_request": "Soʻrovni oʻqib boʻlmadi. Yuborilgan maʼlumotlarni tekshirib, qayta urinib koʻring.",
+  "error.internal": "Bizning tomonimizda nimadir xato ketdi. Birozdan soʻng qayta urinib koʻring.",
+  "app.home.title": "Xush kelibsiz",
+  "app.home.body": "Boshlash uchun {path} faylini tahrirlang.",
+  "app.home.cta": "Boshlash",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Tilni oʻzgartirish",
+  "app.language.title": "Til",
+  "app.language.restartTitle": "Joylashuvni oʻzgartirish uchun qayta ishga tushiring",
+  "app.language.restartBody": "Ilova ekranlarini bu tilga moslab joylashtirish uchun qayta ishga tushadi.",
+  "app.language.restart": "Qayta ishga tushirish"
+}

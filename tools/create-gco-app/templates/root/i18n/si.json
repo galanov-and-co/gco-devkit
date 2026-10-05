@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "භාෂා · {site}",
+  "seo.languages.description": "{site} ඔබේම භාෂාවෙන් කියවන්න. අඩවිය ලබා ගත හැකි සෑම භාෂාවක්ම, එක් එක් භාෂාව එම භාෂාවෙන්ම නම් කර දක්වා ඇත.",
+  "seo.ogImageAlt": "{title}: පෙරදසුන් රූපය",
+  "web.home.tagline": "ඔබේ යෙදුම සූදානම්. මෙතැනින් තැනීම ආරම්භ කරන්න.",
+  "web.nav.languages": "භාෂා",
+  "web.languages.heading": "භාෂාවක් තෝරන්න",
+  "web.notice.machineTranslation": "මෙම පිටුව යන්ත්‍රයකින් පරිවර්තනය කළ බැවින් වැරදි තිබිය හැකිය.",
+  "api.greeting": "ආයුබෝවන්, {name}!",
+  "error.not_found": "මෙම ලිපිනයේ කිසිවක් හමු නොවිණි.",
+  "error.invalid_request": "ඉල්ලීම කියවිය නොහැකි විය. යැවූ දේ පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
+  "error.internal": "අපේ පැත්තෙන් යමක් වැරදී ගියේය. මොහොතකින් නැවත උත්සාහ කරන්න.",
+  "app.home.title": "සාදරයෙන් පිළිගනිමු",
+  "app.home.body": "ආරම්භ කිරීමට {path} සංස්කරණය කරන්න.",
+  "app.home.cta": "ආරම්භ කරන්න",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "භාෂාව වෙනස් කරන්න",
+  "app.language.title": "භාෂාව",
+  "app.language.restartTitle": "සැකැස්ම වෙනස් කිරීමට නැවත අරඹන්න",
+  "app.language.restartBody": "මෙම භාෂාවට තිර සකසා දැක්වීම සඳහා යෙදුම නැවත ආරම්භ වේ.",
+  "app.language.restart": "නැවත අරඹන්න"
+}

@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Amalimi · {site}",
+  "seo.languages.description": "Funda {site} ngelimi lakho. Woke amalimi isayithi esifumaneka ngawo, ilimi ngalinye libizwe ngelimi lalo.",
+  "seo.ogImageAlt": "{title}: isithombe sokubonisa",
+  "web.home.tagline": "I-aphulikheyitjhini yakho ilungile. Thoma ukwakha lapha.",
+  "web.nav.languages": "Amalimi",
+  "web.languages.heading": "Khetha ilimi",
+  "web.notice.machineTranslation": "Ikhasi leli litjhugululwe ngomtjhini begodu lingaba nemitjhapho.",
+  "api.greeting": "Lotjhani, {name}!",
+  "error.not_found": "Akukho litho elifunyenwe kule-adresi.",
+  "error.invalid_request": "Isibawo bekungakghoneki ukusifunda. Hlola okuthunyelweko bese uzame godu.",
+  "error.internal": "Kukhona okungakhambanga kuhle ehlangothini lethu. Zama godu ngemva kwesikhatjhana.",
+  "app.home.title": "Wamukelekile",
+  "app.home.body": "Hlela {path} ukuze uthome.",
+  "app.home.cta": "Thoma",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Tjhugulula ilimi",
+  "app.language.title": "Ilimi",
+  "app.language.restartTitle": "Thoma kabutjha bona kutjhugululwe ukuhlelwa",
+  "app.language.restartBody": "I-aphulikheyitjhini izathoma kabutjha bona ihlele amakhasi wayo ngelimi leli.",
+  "app.language.restart": "Thoma kabutjha"
+}

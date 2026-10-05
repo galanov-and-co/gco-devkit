@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Izilimi · {site}",
+  "seo.languages.description": "Funda i-{site} ngolimi lwakho. Zonke izilimi leli sayithi elitholakala ngazo, ulimi ngalunye lubhalwe ngolimi lwalo.",
+  "seo.ogImageAlt": "{title}: isithombe sokubuka kuqala",
+  "web.home.tagline": "Uhlelo lwakho lokusebenza lulungile. Qala ukwakha lapha.",
+  "web.nav.languages": "Izilimi",
+  "web.languages.heading": "Khetha ulimi",
+  "web.notice.machineTranslation": "Leli khasi lihunyushwe ngomshini futhi lingase libe namaphutha.",
+  "api.greeting": "Sawubona, {name}!",
+  "error.not_found": "Akutholakalanga lutho kuleli kheli.",
+  "error.invalid_request": "Isicelo asikwazanga ukufundwa. Hlola okuthunyelwe bese uzama futhi.",
+  "error.internal": "Kukhona okungahambe kahle ngakithi. Zama futhi ngemuva kwesikhashana.",
+  "app.home.title": "Siyakwamukela",
+  "app.home.body": "Hlela {path} ukuze uqale.",
+  "app.home.cta": "Qala",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Shintsha ulimi",
+  "app.language.title": "Ulimi",
+  "app.language.restartTitle": "Qala kabusha ukuze ushintshe ukuhlelwa kwesikrini",
+  "app.language.restartBody": "Uhlelo lokusebenza luqala kabusha ukuze luhlele izikrini zalo ngalolu limi.",
+  "app.language.restart": "Qala kabusha"
+}

@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "ભાષાઓ · {site}",
+  "seo.languages.description": "{site} તમારી પોતાની ભાષામાં વાંચો. સાઇટ જે જે ભાષાઓમાં ઉપલબ્ધ છે તે બધી, દરેકનું નામ તેની પોતાની ભાષામાં.",
+  "seo.ogImageAlt": "{title}: પૂર્વાવલોકન છબી",
+  "web.home.tagline": "તમારી એપ્લિકેશન તૈયાર છે. અહીંથી બનાવવાનું શરૂ કરો.",
+  "web.nav.languages": "ભાષાઓ",
+  "web.languages.heading": "ભાષા પસંદ કરો",
+  "web.notice.machineTranslation": "આ પાનાનો અનુવાદ મશીને કર્યો છે અને તેમાં ભૂલો હોઈ શકે છે.",
+  "api.greeting": "નમસ્તે, {name}!",
+  "error.not_found": "આ સરનામે કંઈ મળ્યું નથી.",
+  "error.invalid_request": "વિનંતી વાંચી શકાઈ નથી. શું મોકલાયું હતું તે તપાસો અને ફરી પ્રયાસ કરો.",
+  "error.internal": "અમારી બાજુએ કંઈક ખોટું થયું. થોડી વારમાં ફરી પ્રયાસ કરો.",
+  "app.home.title": "સ્વાગત છે",
+  "app.home.body": "શરૂ કરવા માટે {path} સંપાદિત કરો.",
+  "app.home.cta": "શરૂ કરો",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "ભાષા બદલો",
+  "app.language.title": "ભાષા",
+  "app.language.restartTitle": "લેઆઉટ બદલવા માટે ફરી શરૂ કરો",
+  "app.language.restartBody": "આ ભાષા પ્રમાણે સ્ક્રીન ગોઠવવા માટે એપ ફરી શરૂ થાય છે.",
+  "app.language.restart": "ફરી શરૂ કરો"
+}

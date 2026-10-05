@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Afaanota · {site}",
+  "seo.languages.description": "{site} afaan keetiin dubbisi. Afaanonni marsariitiin kun ittiin argamu hundi, maqaan isaanii afaan isaaniitiin barreeffameera.",
+  "seo.ogImageAlt": "{title}: suuraa ilaalcha duraa",
+  "web.home.tagline": "Aplikeeshiniin kee qophiidha. Ijaaruu asitti jalqabi.",
+  "web.nav.languages": "Afaanota",
+  "web.languages.heading": "Afaan filadhu",
+  "web.notice.machineTranslation": "Fuulli kun maashiniidhaan hiikameera, dogoggorawwanis qabaachuu dandaʼa.",
+  "api.greeting": "Akkam, {name}!",
+  "error.not_found": "Teessoo kana irratti homaa hin argamne.",
+  "error.invalid_request": "Gaaffiin dubbifamuu hin dandeenye. Wanta ergame mirkaneessii irra deebiʼii yaali.",
+  "error.internal": "Gama keenyaan rakkoon uumameera. Yeroo muraasa booda irra deebiʼii yaali.",
+  "app.home.title": "Baga nagaan dhufte",
+  "app.home.body": "Jalqabuuf {path} gulaali.",
+  "app.home.cta": "Jalqabi",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Afaan jijjiiri",
+  "app.language.title": "Afaan",
+  "app.language.restartTitle": "Qindaaʼina jijjiiruuf irra deebiʼii jalqabi",
+  "app.language.restartBody": "Aplikeeshiniin kun iskiriinota isaa afaan kanaaf qindeessuuf irra deebiʼee jalqaba.",
+  "app.language.restart": "Irra deebiʼii jalqabi"
+}

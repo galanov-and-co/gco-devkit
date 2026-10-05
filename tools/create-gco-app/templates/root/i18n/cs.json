@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Jazyky · {site}",
+  "seo.languages.description": "Čtěte {site} ve svém jazyce. Všechny jazyky, v nichž je web dostupný – každý uvedený ve vlastním jazyce.",
+  "seo.ogImageAlt": "{title}: náhledový obrázek",
+  "web.home.tagline": "Vaše aplikace je připravená. Začněte tvořit tady.",
+  "web.nav.languages": "Jazyky",
+  "web.languages.heading": "Vyberte jazyk",
+  "web.notice.machineTranslation": "Tato stránka byla přeložena strojově a může obsahovat chyby.",
+  "api.greeting": "Ahoj, {name}!",
+  "error.not_found": "Na této adrese se nic nenašlo.",
+  "error.invalid_request": "Požadavek se nepodařilo přečíst. Zkontrolujte odeslaná data a zkuste to znovu.",
+  "error.internal": "Na naší straně se něco pokazilo. Zkuste to za chvíli znovu.",
+  "app.home.title": "Vítejte",
+  "app.home.body": "Pro začátek upravte {path}.",
+  "app.home.cta": "Začít",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Změnit jazyk",
+  "app.language.title": "Jazyk",
+  "app.language.restartTitle": "Restart kvůli změně rozvržení",
+  "app.language.restartBody": "Aplikace se restartuje, aby přizpůsobila rozložení obrazovek tomuto jazyku.",
+  "app.language.restart": "Restartovat"
+}

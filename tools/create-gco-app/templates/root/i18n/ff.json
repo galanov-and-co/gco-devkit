@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Ɗemɗe · {site}",
+  "seo.languages.description": "Janngu {site} e ɗemngal maa. Ɗemɗe fof ɗe lowre ndee woodi e majje, kala innditaa e ɗemngal mum.",
+  "seo.ogImageAlt": "{title}: natal ƴeewtorgal",
+  "web.home.tagline": "Jaaɓnirgal maa hebliima. Fuɗɗo mahgol ɗoo.",
+  "web.nav.languages": "Ɗemɗe",
+  "web.languages.heading": "Suɓo ɗemngal",
+  "web.notice.machineTranslation": "Hello ngol firtaama e masiŋ, ina waawi jogaade juumreeji.",
+  "api.greeting": "Jam tan, {name}!",
+  "error.not_found": "Hay huunde heɓaaka e ndee ñiiɓirde.",
+  "error.invalid_request": "Ñaagol ngol waawaaka taraade. Ƴeewto ko neldaa, refti eto kadi.",
+  "error.internal": "Ko juumi to bannge amen. Eto kadi e nder seeɗa.",
+  "app.home.title": "Bisimilla",
+  "app.home.body": "Waylu {path} ngam fuɗɗaade.",
+  "app.home.cta": "Fuɗɗo",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Waylu ɗemngal",
+  "app.language.title": "Ɗemngal",
+  "app.language.restartTitle": "Fuɗɗit ngam waylude ngonka ɓanngingol",
+  "app.language.restartBody": "Jaaɓnirgal ngal fuɗɗitto ngam toppitaade ngonka hellaaji mum e ngal ɗemngal.",
+  "app.language.restart": "Fuɗɗit"
+}

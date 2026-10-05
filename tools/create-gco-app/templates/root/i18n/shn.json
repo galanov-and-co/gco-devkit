@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "ၽႃႇသႃႇၵႂၢမ်း · {site}",
+  "seo.languages.description": "လူ {site} ၼႂ်းၽႃႇသႃႇၵႂၢမ်းၸဝ်ႈၵဝ်ႇ။ ၽႃႇသႃႇၵႂၢမ်းၵူႈဢၼ် ဢၼ်ဝႅပ်ႉၸၢႆႉၼႆႉမီး၊ ၼႄၸိုဝ်ႈၼႂ်းၽႃႇသႃႇမၼ်းသေဢၼ်ဢၼ်။",
+  "seo.ogImageAlt": "{title}: ႁၢင်ႈၼႄလူင်ႈၼႃႈ",
+  "web.home.tagline": "ဢႅပ်ႉၸဝ်ႈၵဝ်ႇ ႁၢင်ႈႁႅၼ်းယဝ်ႉတူဝ်ႈ။ တႄႇသၢင်ႈတီႈၼႆႈ။",
+  "web.nav.languages": "ၽႃႇသႃႇၵႂၢမ်း",
+  "web.languages.heading": "လိူၵ်ႈၽႃႇသႃႇၵႂၢမ်း",
+  "web.notice.machineTranslation": "ၼႃႈလိၵ်ႈၼႆႉ ပိၼ်ႇၽႃႇသႃႇဝႆႉလူၺ်ႈၶိူင်ႈၸၢၵ်ႈ၊ ၸၢင်ႈမီးတီႈၽိတ်းဝႆႉ။",
+  "api.greeting": "မႂ်ႇသုင်ၶႃႈ၊ {name}!",
+  "error.not_found": "တီႈယူႇၼႆႉ ဢမ်ႇထူပ်းႁၼ်သင်။",
+  "error.invalid_request": "ဢမ်ႇၸၢင်ႈလူဢဝ်ၶေႃႈတုၵ်းယွၼ်း။ ၵူတ်ႇထတ်းတူၺ်းဢၼ်သူင်ႇမႃးသေ ၸၢမ်းထႅင်ႈၵမ်းၼိုင်ႈ။",
+  "error.internal": "ၽၢႆႇႁဝ်းၶႃႈ မီးၶေႃႈၽိတ်းပိူင်ႈ။ ပႂ်ႉတေႃႇၵမ်းၼိုင်ႈသေ ၸၢမ်းတူၺ်းထႅင်ႈ။",
+  "app.home.title": "ယိၼ်းလီႁပ်ႉတွၼ်ႈ",
+  "app.home.body": "မႄးထတ်း {path} သေ တႄႇသၢင်ႈၵႂႃႇ။",
+  "app.home.cta": "တႄႇၵႂႃႇ",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "လႅၵ်ႈၽႃႇသႃႇၵႂၢမ်း",
+  "app.language.title": "ၽႃႇသႃႇၵႂၢမ်း",
+  "app.language.restartTitle": "တႄႇၶိုၼ်းသေ လႅၵ်ႈပိူင်ဝၢင်းႁၢင်ႈ",
+  "app.language.restartBody": "ဢႅပ်ႉတေတႄႇၶိုၼ်း ႁႂ်ႈဝၢင်းၼႃႈၶႅပ်းမၼ်း ၸွမ်းၽႃႇသႃႇၵႂၢမ်းၼႆႉ။",
+  "app.language.restart": "တႄႇၶိုၼ်း"
+}

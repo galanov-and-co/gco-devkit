@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Gjuhët · {site}",
+  "seo.languages.description": "Lexoni {site} në gjuhën tuaj. Të gjitha gjuhët në të cilat ofrohet faqja, secila e emërtuar në gjuhën e vet.",
+  "seo.ogImageAlt": "{title}: imazh paraprak",
+  "web.home.tagline": "Aplikacioni juaj është gati. Filloni ndërtimin këtu.",
+  "web.nav.languages": "Gjuhët",
+  "web.languages.heading": "Zgjidhni një gjuhë",
+  "web.notice.machineTranslation": "Kjo faqe është përkthyer me makinë dhe mund të përmbajë gabime.",
+  "api.greeting": "Përshëndetje, {name}!",
+  "error.not_found": "Nuk u gjet asgjë në këtë adresë.",
+  "error.invalid_request": "Kërkesa nuk mund të lexohej. Kontrolloni se çfarë u dërgua dhe provoni përsëri.",
+  "error.internal": "Diçka shkoi keq nga ana jonë. Provoni përsëri pas një momenti.",
+  "app.home.title": "Mirë se vini",
+  "app.home.body": "Redaktoni {path} për të filluar.",
+  "app.home.cta": "Filloni",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Ndryshoni gjuhën",
+  "app.language.title": "Gjuha",
+  "app.language.restartTitle": "Rinisni për të ndryshuar paraqitjen",
+  "app.language.restartBody": "Aplikacioni riniset për t'i paraqitur ekranet e tij sipas kësaj gjuhe.",
+  "app.language.restart": "Rinis"
+}

@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Bahasa · {site}",
+  "seo.languages.description": "Baca {site} dalam bahasa anda sendiri. Setiap bahasa yang disediakan laman ini, masing-masing dinamakan dalam bahasanya sendiri.",
+  "seo.ogImageAlt": "{title}: imej pratonton",
+  "web.home.tagline": "Aplikasi anda sudah sedia. Mulakan pembinaan di sini.",
+  "web.nav.languages": "Bahasa",
+  "web.languages.heading": "Pilih bahasa",
+  "web.notice.machineTranslation": "Halaman ini diterjemahkan oleh mesin dan mungkin mengandungi kesilapan.",
+  "api.greeting": "Helo, {name}!",
+  "error.not_found": "Tiada apa-apa ditemui di alamat ini.",
+  "error.invalid_request": "Permintaan tidak dapat dibaca. Periksa apa yang dihantar dan cuba lagi.",
+  "error.internal": "Ada sesuatu yang tidak kena di pihak kami. Cuba lagi sebentar nanti.",
+  "app.home.title": "Selamat datang",
+  "app.home.body": "Edit {path} untuk bermula.",
+  "app.home.cta": "Mulakan",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Tukar bahasa",
+  "app.language.title": "Bahasa",
+  "app.language.restartTitle": "Mulakan semula untuk menukar susun atur",
+  "app.language.restartBody": "Aplikasi akan dimulakan semula untuk menyusun atur skrinnya bagi bahasa ini.",
+  "app.language.restart": "Mulakan semula"
+}

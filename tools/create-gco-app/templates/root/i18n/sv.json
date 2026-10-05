@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Språk · {site}",
+  "seo.languages.description": "Läs {site} på ditt eget språk. Alla språk som webbplatsen finns på, vart och ett angivet på sitt eget språk.",
+  "seo.ogImageAlt": "{title}: förhandsbild",
+  "web.home.tagline": "Din applikation är klar. Börja bygga här.",
+  "web.nav.languages": "Språk",
+  "web.languages.heading": "Välj ett språk",
+  "web.notice.machineTranslation": "Den här sidan är maskinöversatt och kan innehålla fel.",
+  "api.greeting": "Hej {name}!",
+  "error.not_found": "Ingenting hittades på den här adressen.",
+  "error.invalid_request": "Förfrågan kunde inte läsas. Kontrollera vad som skickades och försök igen.",
+  "error.internal": "Något gick fel hos oss. Försök igen om en stund.",
+  "app.home.title": "Välkommen",
+  "app.home.body": "Redigera {path} för att komma igång.",
+  "app.home.cta": "Kom igång",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Byt språk",
+  "app.language.title": "Språk",
+  "app.language.restartTitle": "Starta om för att ändra layouten",
+  "app.language.restartBody": "Appen startas om för att anpassa skärmarnas layout till det här språket.",
+  "app.language.restart": "Starta om"
+}

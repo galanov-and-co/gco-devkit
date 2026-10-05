@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "تىللار · {site}",
+  "seo.languages.description": "{site} نى ئۆز تىلىڭىزدا ئوقۇڭ. بۇ بېكەت تەمىنلىگەن بارلىق تىللار، ھەر بىرى ئۆزىنىڭ تىلىدا يېزىلغان.",
+  "seo.ogImageAlt": "{title}: ئالدىن كۆرۈش رەسىمى",
+  "web.home.tagline": "ئەپىڭىز تەييار. قۇرۇشنى بۇ يەردىن باشلاڭ.",
+  "web.nav.languages": "تىللار",
+  "web.languages.heading": "تىل تاللاڭ",
+  "web.notice.machineTranslation": "بۇ بەت ماشىنا تەرىپىدىن تەرجىمە قىلىنغان، خاتالىقلار بولۇشى مۇمكىن.",
+  "api.greeting": "ياخشىمۇسىز، {name}!",
+  "error.not_found": "بۇ ئادرېستا ھېچنېمە تېپىلمىدى.",
+  "error.invalid_request": "ئىلتىماسنى ئوقۇغىلى بولمىدى. ئەۋەتىلگەن ئۇچۇرلارنى تەكشۈرۈپ قايتا سىناڭ.",
+  "error.internal": "بىزنىڭ تەرەپتە بىر مەسىلە كۆرۈلدى. بىر ئاز ۋاقىتتىن كېيىن قايتا سىناڭ.",
+  "app.home.title": "خۇش كەلدىڭىز",
+  "app.home.body": "باشلاش ئۈچۈن {path} نى تەھرىرلەڭ.",
+  "app.home.cta": "باشلاش",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "تىلنى ئۆزگەرتىش",
+  "app.language.title": "تىل",
+  "app.language.restartTitle": "ئورۇنلاشتۇرۇشنى ئۆزگەرتىش ئۈچۈن قايتا قوزغىتىڭ",
+  "app.language.restartBody": "ئەپ بۇ تىلغا ماس ھالدا ئېكرانلىرىنى ئورۇنلاشتۇرۇش ئۈچۈن قايتا قوزغىلىدۇ.",
+  "app.language.restart": "قايتا قوزغىتىش"
+}

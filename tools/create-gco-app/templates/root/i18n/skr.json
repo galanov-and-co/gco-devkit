@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "ٻولیاں · {site}",
+  "seo.languages.description": "{site} کوں آپݨی ٻولی وچ پڑھو۔ ہر او ٻولی جیندے وچ ایہ سائٹ دستیاب ہے، ہر اک آپݨے ہی ناں نال۔",
+  "seo.ogImageAlt": "{title}: جھلک دی تصویر",
+  "web.home.tagline": "تہاݙی ایپلیکیشن تیار ہے۔ بݨاوݨ ایتھوں شروع کرو۔",
+  "web.nav.languages": "ٻولیاں",
+  "web.languages.heading": "ٻولی چݨو",
+  "web.notice.machineTranslation": "ایہ صفحہ مشین نال ترجمہ تھیا ہے تے ایندے وچ غلطیاں تھی سڳدیاں ہن۔",
+  "api.greeting": "سلام، {name}!",
+  "error.not_found": "ایں پتے تے کُجھ وی نہ ملیا۔",
+  "error.invalid_request": "درخواست پڑھی نہ ونڄ سڳی۔ جو کُجھ بھیڄیا ڳیا ہے اوندی پڑتال کرو تے ولدا کوشش کرو۔",
+  "error.internal": "ساݙے پاسے کُجھ خراب تھی ڳیا۔ تھوڑی دیر بعد ولدا کوشش کرو۔",
+  "app.home.title": "خوش آمدید",
+  "app.home.body": "شروع کرݨ کیتے {path} وچ تبدیلی کرو۔",
+  "app.home.cta": "شروع کرو",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "ٻولی بدلو",
+  "app.language.title": "ٻولی",
+  "app.language.restartTitle": "ترتیب بدلݨ کیتے ایپ ولدا چالو کرو",
+  "app.language.restartBody": "ایپ ایں ٻولی کیتے آپݨیاں سکرینیں دی ترتیب بݨاوݨ کیتے ولدا چالو تھیندی ہے۔",
+  "app.language.restart": "ولدا چالو کرو"
+}

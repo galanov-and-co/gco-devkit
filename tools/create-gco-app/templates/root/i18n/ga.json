@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Teangacha · {site}",
+  "seo.languages.description": "Léigh {site} i do theanga féin. Gach teanga a bhfuil an suíomh ar fáil inti, gach ceann ainmnithe inti féin.",
+  "seo.ogImageAlt": "{title}: íomhá réamhamhairc",
+  "web.home.tagline": "Tá d'fheidhmchlár réidh. Tosaigh ag tógáil anseo.",
+  "web.nav.languages": "Teangacha",
+  "web.languages.heading": "Roghnaigh teanga",
+  "web.notice.machineTranslation": "Aistríodh an leathanach seo le meaisín agus seans go bhfuil botúin ann.",
+  "api.greeting": "Dia duit, {name}!",
+  "error.not_found": "Níor aimsíodh aon rud ag an seoladh seo.",
+  "error.invalid_request": "Níorbh fhéidir an t-iarratas a léamh. Seiceáil an méid a seoladh agus bain triail eile as.",
+  "error.internal": "Chuaigh rud éigin amú ar ár dtaobh. Bain triail eile as i gceann nóiméid.",
+  "app.home.title": "Fáilte",
+  "app.home.body": "Cuir {path} in eagar chun tosú.",
+  "app.home.cta": "Tosaigh",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Athraigh an teanga",
+  "app.language.title": "Teanga",
+  "app.language.restartTitle": "Atosaigh chun an leagan amach a athrú",
+  "app.language.restartBody": "Atosaíonn an aip chun na scáileáin a leagan amach don teanga seo.",
+  "app.language.restart": "Atosaigh"
+}

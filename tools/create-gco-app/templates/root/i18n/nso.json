@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Maleme · {site}",
+  "seo.languages.description": "Bala {site} ka leleme la gago. Maleme ka moka ao saete e hwetšagalago ka wona, le lengwe le lengwe le bitšwa ka lona.",
+  "seo.ogImageAlt": "{title}: seswantšho sa ponelopele",
+  "web.home.tagline": "Tirišo ya gago e lokile. Thoma go aga mo.",
+  "web.nav.languages": "Maleme",
+  "web.languages.heading": "Kgetha leleme",
+  "web.notice.machineTranslation": "Letlakala le le fetoletšwe ke motšhene gomme le ka ba le diphošo.",
+  "api.greeting": "Dumela, {name}!",
+  "error.not_found": "Ga go selo se se hweditšwego mo atereseng ye.",
+  "error.invalid_request": "Kgopelo e ka se balwe. Lekola seo se rometšwego gomme o leke gape.",
+  "error.internal": "Go bile le phošo ka lehlakoreng la rena. Leka gape ka morago ga nakwana.",
+  "app.home.title": "Re a go amogela",
+  "app.home.body": "Fetola {path} go thoma.",
+  "app.home.cta": "Thoma",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Fetola leleme",
+  "app.language.title": "Leleme",
+  "app.language.restartTitle": "Thoma gape go fetola peakanyo",
+  "app.language.restartBody": "Tirišo e thoma gape gore e beakanye diskirini tša yona go leleme le.",
+  "app.language.restart": "Thoma gape"
+}

@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Cov Hom Lus · {site}",
+  "seo.languages.description": "Nyeem {site} ua koj hom lus. Txhua hom lus uas lub vev xaib no muaj, txhua hom muaj lub npe sau ua nws tus kheej hom lus.",
+  "seo.ogImageAlt": "{title}: duab saib ua ntej",
+  "web.home.tagline": "Koj lub app npaj txhij lawm. Pib tsim ntawm no.",
+  "web.nav.languages": "Cov Hom Lus",
+  "web.languages.heading": "Xaiv ib hom lus",
+  "web.notice.machineTranslation": "Nplooj ntawv no raug txhais los ntawm tshuab thiab tej zaum muaj qhov yuam kev.",
+  "api.greeting": "Nyob zoo, {name}!",
+  "error.not_found": "Tsis pom dab tsi ntawm qhov chaw nyob no.",
+  "error.invalid_request": "Nyeem tsis tau qhov kev thov. Xyuas tej yam uas xa tuaj thiab sim dua.",
+  "error.internal": "Muaj teeb meem tshwm sim ntawm peb sab. Sim dua tom qab me ntsis.",
+  "app.home.title": "Zoo siab txais tos",
+  "app.home.body": "Kho {path} kom pib tau.",
+  "app.home.cta": "Pib siv",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Hloov hom lus",
+  "app.language.title": "Hom Lus",
+  "app.language.restartTitle": "Rov qhib dua kom hloov kev teeb nplooj ntawv",
+  "app.language.restartBody": "Lub app yuav rov qhib dua kom teeb nws cov nplooj raws hom lus no.",
+  "app.language.restart": "Rov qhib dua"
+}

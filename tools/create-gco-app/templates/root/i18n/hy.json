@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Լեզուներ · {site}",
+  "seo.languages.description": "Կարդացեք {site}-ը ձեր լեզվով։ Բոլոր լեզուները, որոնցով հասանելի է կայքը՝ յուրաքանչյուրը նշված իր լեզվով։",
+  "seo.ogImageAlt": "{title}՝ նախադիտման պատկեր",
+  "web.home.tagline": "Ձեր հավելվածը պատրաստ է։ Սկսեք կառուցել այստեղ։",
+  "web.nav.languages": "Լեզուներ",
+  "web.languages.heading": "Ընտրեք լեզու",
+  "web.notice.machineTranslation": "Այս էջը թարգմանվել է մեքենայական եղանակով և կարող է սխալներ պարունակել։",
+  "api.greeting": "Բարև, {name}!",
+  "error.not_found": "Այս հասցեում ոչինչ չգտնվեց։",
+  "error.invalid_request": "Հարցումը չհաջողվեց կարդալ։ Ստուգեք ուղարկված տվյալները և նորից փորձեք։",
+  "error.internal": "Մեր կողմում ինչ-որ սխալ տեղի ունեցավ։ Մի փոքր անց նորից փորձեք։",
+  "app.home.title": "Բարի գալուստ",
+  "app.home.body": "Սկսելու համար խմբագրեք {path}։",
+  "app.home.cta": "Սկսել",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Փոխել լեզուն",
+  "app.language.title": "Լեզու",
+  "app.language.restartTitle": "Վերագործարկեք դասավորությունը փոխելու համար",
+  "app.language.restartBody": "Հավելվածը վերագործարկվում է, որպեսզի էկրանները դասավորի այս լեզվի համար։",
+  "app.language.restart": "Վերագործարկել"
+}

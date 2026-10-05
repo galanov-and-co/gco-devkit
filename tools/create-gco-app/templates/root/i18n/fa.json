@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "زبان‌ها · {site}",
+  "seo.languages.description": "{site} را به زبان خودتان بخوانید. همهٔ زبان‌هایی که سایت به آن‌ها ارائه می‌شود، هر کدام به زبان خودش نوشته شده.",
+  "seo.ogImageAlt": "{title}: تصویر پیش‌نمایش",
+  "web.home.tagline": "برنامهٔ شما آماده است. ساختن را از همین‌جا شروع کنید.",
+  "web.nav.languages": "زبان‌ها",
+  "web.languages.heading": "یک زبان انتخاب کنید",
+  "web.notice.machineTranslation": "این صفحه را ماشین ترجمه کرده است و ممکن است اشتباه داشته باشد.",
+  "api.greeting": "سلام، {name}!",
+  "error.not_found": "در این نشانی چیزی پیدا نشد.",
+  "error.invalid_request": "درخواست خوانده نشد. بررسی کنید چه چیزی فرستاده شده و دوباره تلاش کنید.",
+  "error.internal": "از سمت ما مشکلی پیش آمد. کمی بعد دوباره تلاش کنید.",
+  "app.home.title": "خوش آمدید",
+  "app.home.body": "برای شروع، {path} را ویرایش کنید.",
+  "app.home.cta": "شروع کنید",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "تغییر زبان",
+  "app.language.title": "زبان",
+  "app.language.restartTitle": "راه‌اندازی مجدد برای تغییر چیدمان",
+  "app.language.restartBody": "برنامه راه‌اندازی مجدد می‌شود تا صفحه‌هایش را برای این زبان بچیند.",
+  "app.language.restart": "راه‌اندازی مجدد"
+}

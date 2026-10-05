@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "زَبانہ · {site}",
+  "seo.languages.description": "{site} پَرِو پنٕنِس زَبانِ مَنٛز۔ پرٛتھ زَبان یَتھ مَنٛز یہ سَیٹ دَستِیاب چھُ، پنٕنِس زَبانِ مَنٛز ناو کرنہٕ آمُت۔",
+  "seo.ogImageAlt": "{title}: جھَلَکہِ تَصویٖر",
+  "web.home.tagline": "تُہنٛد اَیپلِکیشَن تیار چھُ۔ بَناوُن اَتھہِ پٮ۪ٹھٕ شُروٗ کَرِو۔",
+  "web.nav.languages": "زَبانہ",
+  "web.languages.heading": "اَکھ زَبان ژارِو",
+  "web.notice.machineTranslation": "یہِ صَفہٕ چھُ مٔشینَن ترجمہٕ کۆرمُت تہٕ اَمہِ مَنٛز ہیٚکَن غَلطی ٲسِتھ۔",
+  "api.greeting": "آداب، {name}!",
+  "error.not_found": "اَتھ پَتَس پؠٹھ آو نہٕ کینٛہہ لَبنہٕ۔",
+  "error.invalid_request": "دَرخاس پَرِنہٕ نہٕ آیہٕ۔ چیٚک کَرِو زِ کِیاہ سۄزنہٕ آو تہٕ دوبارٕ کوشِش کَرِو۔",
+  "error.internal": "اَسہِ کُنہِ کِنہِ کہینٛہ خَرٲب گَو۔ کٲنٛہہ وَقتہٕ پَتہٕ دوبارٕ کوشِش کَرِو۔",
+  "app.home.title": "خوش آمَدیٖد",
+  "app.home.body": "شُروٗعات خٲطرٕ {path} مَنٛز تَبدیٖلی کَرِو۔",
+  "app.home.cta": "شُروٗ کَرِو",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "زَبان بَدلٲیو",
+  "app.language.title": "زَبان",
+  "app.language.restartTitle": "ترتیٖب بَدلٲوَنہٕ خٲطرٕ دوبارٕ شُروٗ کَرِو",
+  "app.language.restartBody": "ایٚپ چھُ دوبارٕ شُروٗ گَژھان تاکہِ پنٕنہِ سکریٖنہ یَتھ زَبانِ خٲطرٕ ترتیٖب دِنہٕ یِن۔",
+  "app.language.restart": "دوبارٕ شُروٗ کَرِو"
+}

@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Zinenero · {site}",
+  "seo.languages.description": "Werengani {site} m'chinenero chanu. Zinenero zonse zomwe tsambali limapezekamo, chilichonse cholembedwa m'chinenero chomwecho.",
+  "seo.ogImageAlt": "{title}: chithunzi chowonetsera",
+  "web.home.tagline": "Pulogalamu yanu yakonzeka. Yambani kumanga pano.",
+  "web.nav.languages": "Zinenero",
+  "web.languages.heading": "Sankhani chinenero",
+  "web.notice.machineTranslation": "Tsamba ili linamasuliridwa ndi makina ndipo lingakhale ndi zolakwika.",
+  "api.greeting": "Moni, {name}!",
+  "error.not_found": "Palibe chimene chapezeka pa adiresi iyi.",
+  "error.invalid_request": "Pempho lanu silinawerengeke. Onani zimene zatumizidwa ndipo yesaninso.",
+  "error.internal": "Vuto lina lachitika kumbali yathu. Yesaninso pakangopita kanthawi.",
+  "app.home.title": "Takulandirani",
+  "app.home.body": "Sinthani {path} kuti muyambe.",
+  "app.home.cta": "Yambani",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Sinthani chinenero",
+  "app.language.title": "Chinenero",
+  "app.language.restartTitle": "Yambitsaninso kuti masanjidwe asinthe",
+  "app.language.restartBody": "Pulogalamuyi idzayambiranso kuti ikonze mawonekedwe a zenera lake molingana ndi chinenerochi.",
+  "app.language.restart": "Yambitsaninso"
+}

@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Телдәр · {site}",
+  "seo.languages.description": "{site} сайтын үҙ телегеҙҙә уҡығыҙ. Сайттың бөтә телдәре — һәр береһе үҙ телендә аталған.",
+  "seo.ogImageAlt": "{title}: алдан ҡарау һүрәте",
+  "web.home.tagline": "Ҡушымтағыҙ әҙер. Эште бында башлағыҙ.",
+  "web.nav.languages": "Телдәр",
+  "web.languages.heading": "Тел һайлағыҙ",
+  "web.notice.machineTranslation": "Был бит машина менән тәржемә ителгән, шуға хаталар булыуы мөмкин.",
+  "api.greeting": "Һаумыһығыҙ, {name}!",
+  "error.not_found": "Был адрес буйынса бер нәмә лә табылманы.",
+  "error.invalid_request": "Һорауҙы уҡып булмай. Ебәрелгән мәғлүмәттәрҙе тикшерегеҙ һәм тағы ҡабатлап ҡарағыҙ.",
+  "error.internal": "Беҙҙең яҡта ниндәйҙер хата килеп сыҡты. Бер аҙҙан тағы ҡабатлап ҡарағыҙ.",
+  "app.home.title": "Рәхим итегеҙ",
+  "app.home.body": "Башлау өсөн {path} файлын үҙгәртегеҙ.",
+  "app.home.cta": "Башлау",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Телде үҙгәртеү",
+  "app.language.title": "Тел",
+  "app.language.restartTitle": "Экран төҙөлөшөн үҙгәртеү өсөн ҡабаттан эшләтеү",
+  "app.language.restartBody": "Ҡушымта экрандарын был телгә яраҡлы итеп урынлаштырыу өсөн ҡабаттан эшләтелә.",
+  "app.language.restart": "Ҡабаттан эшләтеү"
+}

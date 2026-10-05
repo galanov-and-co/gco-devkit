@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "語言 · {site}",
+  "seo.languages.description": "用你自己嘅語言睇 {site}。本網站支援嘅所有語言，每種都以該語言本身嘅名稱顯示。",
+  "seo.ogImageAlt": "{title}：預覽圖",
+  "web.home.tagline": "你嘅應用程式已經準備好，可以由呢度開始開發。",
+  "web.nav.languages": "語言",
+  "web.languages.heading": "揀一種語言",
+  "web.notice.machineTranslation": "本頁由機器翻譯，可能會有錯漏。",
+  "api.greeting": "{name}，你好！",
+  "error.not_found": "呢個網址搵唔到任何內容。",
+  "error.invalid_request": "讀取唔到你嘅請求。請檢查傳送嘅內容，然後再試一次。",
+  "error.internal": "我哋嘅系統出現問題。請稍後再試一次。",
+  "app.home.title": "歡迎",
+  "app.home.body": "編輯 {path} 就可以開始。",
+  "app.home.cta": "開始使用",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "更改語言",
+  "app.language.title": "語言",
+  "app.language.restartTitle": "重新啟動以更改版面方向",
+  "app.language.restartBody": "應用程式會重新啟動，為呢種語言調整畫面版面。",
+  "app.language.restart": "重新啟動"
+}

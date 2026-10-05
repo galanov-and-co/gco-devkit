@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Idiomas · {site}",
+  "seo.languages.description": "Leia {site} no seu idioma. Todas as línguas em que o site está disponível, cada uma com o nome na própria língua.",
+  "seo.ogImageAlt": "{title}: imagem de pré-visualização",
+  "web.home.tagline": "A sua aplicação está pronta. Comece a construir aqui.",
+  "web.nav.languages": "Idiomas",
+  "web.languages.heading": "Escolha um idioma",
+  "web.notice.machineTranslation": "Esta página foi traduzida automaticamente e pode conter erros.",
+  "api.greeting": "Olá, {name}!",
+  "error.not_found": "Não foi encontrado nada neste endereço.",
+  "error.invalid_request": "Não foi possível ler o pedido. Verifique os dados enviados e tente novamente.",
+  "error.internal": "Ocorreu um erro do nosso lado. Tente novamente daqui a momentos.",
+  "app.home.title": "Bem-vindo",
+  "app.home.body": "Edite {path} para começar.",
+  "app.home.cta": "Começar",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Mudar de idioma",
+  "app.language.title": "Idioma",
+  "app.language.restartTitle": "Reiniciar para mudar a disposição",
+  "app.language.restartBody": "A aplicação reinicia para dispor os ecrãs neste idioma.",
+  "app.language.restart": "Reiniciar"
+}

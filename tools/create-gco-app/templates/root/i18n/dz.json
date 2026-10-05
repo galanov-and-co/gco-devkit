@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "སྐད་ཡིག་ཚུ་ · {site}",
+  "seo.languages.description": "{site} ཁྱོད་རའི་སྐད་ཡིག་ནང་ལྷག། ཝེབ་ས་ཁོངས་འདི་ཐོབ་ཚུགས་པའི་སྐད་ཡིག་ག་ར་ རེ་རེ་རང་རང་གི་སྐད་ནང་བཀོད་དེ་ཡོད།",
+  "seo.ogImageAlt": "{title}: སྔོན་ལྟའི་པར།",
+  "web.home.tagline": "ཁྱོད་རའི་ཉེར་སྤྱོད་གྲ་སྒྲིག་ཡོད། བཟོ་བསྐྲུན་འདི་ནང་ལས་འགོ་བཙུགས།",
+  "web.nav.languages": "སྐད་ཡིག་ཚུ",
+  "web.languages.heading": "སྐད་ཡིག་ཅིག་གདམ་ཁ་རྐྱབས།",
+  "web.notice.machineTranslation": "ཤོག་ལེབ་འདི་གློག་འཕྲུལ་གྱིས་སྐད་བསྒྱུར་འབད་ཡོདཔ་ལས་ འཛོལ་བ་ཡོད་ནི་སྲིད།",
+  "api.greeting": "ཀུ་ཟུ་ཟང་པོ་ལ་ {name}!",
+  "error.not_found": "ཁ་བྱང་འདི་ནང་ག་ནི་ཡང་འཚོལ་མ་ཐོབ།",
+  "error.invalid_request": "ཞུ་བ་འདི་ལྷག་མ་ཚུགས། བཏང་མི་ཚུ་ཞིབ་དཔྱད་འབད་དེ་ལོག་འབད་རྐྱབས།",
+  "error.internal": "ང་བཅས་ཀྱི་ཕྱོགས་ལས་གནད་དོན་ཅིག་བྱུང་ནུག། ཨ་ཙི་ཅིག་གི་ཤུལ་ལས་ལོག་འབད་རྐྱབས།",
+  "app.home.title": "བྱོན་པ་ལེགས་སོ།",
+  "app.home.body": "འགོ་བཙུགས་ནི་ལུ་ {path} ཞུན་དག་འབད།",
+  "app.home.cta": "འགོ་བཙུགས།",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "སྐད་ཡིག་སོར།",
+  "app.language.title": "སྐད་ཡིག",
+  "app.language.restartTitle": "སྒྲིག་བཀོད་སོར་ནི་ལུ་ལོག་འགོ་བཙུགས།",
+  "app.language.restartBody": "སྐད་ཡིག་འདི་གི་དོན་ལུ་གསལ་གཞི་ཚུ་སྒྲིག་བཀོད་འབད་ནིའི་དོན་ལས་ ཉེར་སྤྱོད་འདི་ལོག་འགོ་བཙུགསཔ་ཨིན།",
+  "app.language.restart": "ལོག་འགོ་བཙུགས།"
+}

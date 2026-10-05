@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "ቋንቋታት · {site}",
+  "seo.languages.description": "{site} ብቋንቋኻ ኣንብብ። እቲ መርበብ ዝርከበሎም ኩሎም ቋንቋታት፣ ነፍሲ ወከፍ ብቋንቋኡ ተጸሒፉ።",
+  "seo.ogImageAlt": "{title}፦ ምስሊ ቅድመ-ምርኣይ",
+  "web.home.tagline": "መተግበሪኻ ተዳልዩ ኣሎ። ምህናጽ ካብዚ ጀምር።",
+  "web.nav.languages": "ቋንቋታት",
+  "web.languages.heading": "ቋንቋ ምረጽ",
+  "web.notice.machineTranslation": "እዚ ገጽ እዚ ብማሽን ተተርጒሙ እዩ፣ ጌጋታት ክህልዎ ይኽእል።",
+  "api.greeting": "ሰላም፣ {name}!",
+  "error.not_found": "በዚ ኣድራሻ ዝኾነ ነገር ኣይተረኽበን።",
+  "error.invalid_request": "እቲ ሕቶ ክንበብ ኣይከኣለን። እቲ ዝተላእከ ፈትሽ እሞ መሊስካ ፈትን።",
+  "error.internal": "ብወገንና ጸገም ኣጋጢሙ። ድሕሪ ቕሩብ እዋን መሊስካ ፈትን።",
+  "app.home.title": "እንቋዕ ብደሓን መጻእካ",
+  "app.home.body": "ንምጅማር {path} ኣርትዕ።",
+  "app.home.cta": "ጀምር",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "ቋንቋ ቀይር",
+  "app.language.title": "ቋንቋ",
+  "app.language.restartTitle": "ኣሰራርዓ ንምቕያር ዳግም ጀምር",
+  "app.language.restartBody": "እቲ መተግበሪ ገጻቱ ነዚ ቋንቋ እዚ ንምስራዕ ዳግም ይጅምር።",
+  "app.language.restart": "ዳግም ጀምር"
+}

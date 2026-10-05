@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Basa · {site}",
+  "seo.languages.description": "Baca {site} dina basa anjeun sorangan. Sadaya basa nu sayogi di ieu loka, masing-masing ditulis dina basana sorangan.",
+  "seo.ogImageAlt": "{title}: gambar sawangan",
+  "web.home.tagline": "Aplikasi anjeun parantos siap. Mimitian ngawangun di dieu.",
+  "web.nav.languages": "Basa",
+  "web.languages.heading": "Pilih basa",
+  "web.notice.machineTranslation": "Ieu kaca ditarjamahkeun ku mesin sareng tiasa aya kasalahan.",
+  "api.greeting": "Halo, {name}!",
+  "error.not_found": "Teu aya nanaon nu kapanggih dina alamat ieu.",
+  "error.invalid_request": "Pamundut teu tiasa dibaca. Parios naon nu dikirim, teras cobi deui.",
+  "error.internal": "Aya kasalahan di pihak kami. Mangga cobian deui engké sakeudeung.",
+  "app.home.title": "Wilujeng sumping",
+  "app.home.body": "Robih {path} pikeun ngamimitian.",
+  "app.home.cta": "Mimitian",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Ganti basa",
+  "app.language.title": "Basa",
+  "app.language.restartTitle": "Balikan deui pikeun ngarobih tata perenah",
+  "app.language.restartBody": "Aplikasi dibalikan deui pikeun nyusun layarna luyu sareng basa ieu.",
+  "app.language.restart": "Balikan deui"
+}

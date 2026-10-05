@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Забонҳо · {site}",
+  "seo.languages.description": "{site}-ро бо забони худ хонед. Ҳамаи забонҳое, ки сайт дар онҳо дастрас аст, ҳар яке бо номи худ.",
+  "seo.ogImageAlt": "{title}: тасвири пешнамоиш",
+  "web.home.tagline": "Барномаи шумо омода аст. Сохтанро аз ин ҷо оғоз кунед.",
+  "web.nav.languages": "Забонҳо",
+  "web.languages.heading": "Забонро интихоб кунед",
+  "web.notice.machineTranslation": "Ин саҳифа бо мошин тарҷума шудааст ва метавонад хато дошта бошад.",
+  "api.greeting": "Салом, {name}!",
+  "error.not_found": "Дар ин суроға ҳеҷ чиз ёфт нашуд.",
+  "error.invalid_request": "Дархост хонда нашуд. Маълумоти фиристодашударо санҷед ва бори дигар кӯшиш кунед.",
+  "error.internal": "Аз тарафи мо хатое рӯй дод. Пас аз лаҳзае аз нав кӯшиш кунед.",
+  "app.home.title": "Хуш омадед",
+  "app.home.body": "Барои оғоз {path}-ро таҳрир кунед.",
+  "app.home.cta": "Оғоз кунед",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Тағйири забон",
+  "app.language.title": "Забон",
+  "app.language.restartTitle": "Барои тағйири тарҳбандӣ аз нав оғоз кунед",
+  "app.language.restartBody": "Барнома аз нав оғоз мешавад, то саҳифаҳои худро барои ин забон тарҳбандӣ кунад.",
+  "app.language.restart": "Аз нав оғоз кардан"
+}

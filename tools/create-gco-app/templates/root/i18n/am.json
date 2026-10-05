@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "ቋንቋዎች · {site}",
+  "seo.languages.description": "{site}ን በራስዎ ቋንቋ ያንብቡ። ጣቢያው የሚገኝባቸው ቋንቋዎች በሙሉ፣ እያንዳንዱ በራሱ ቋንቋ ተሰይሞ።",
+  "seo.ogImageAlt": "{title}፦ የቅድመ-ዕይታ ምስል",
+  "web.home.tagline": "መተግበሪያዎ ተዘጋጅቷል። ግንባታን ከዚህ ይጀምሩ።",
+  "web.nav.languages": "ቋንቋዎች",
+  "web.languages.heading": "ቋንቋ ይምረጡ",
+  "web.notice.machineTranslation": "ይህ ገጽ በማሽን ተተርጉሟል፤ ስህተቶች ሊኖሩበት ይችላሉ።",
+  "api.greeting": "ሰላም፣ {name}!",
+  "error.not_found": "በዚህ አድራሻ ምንም አልተገኘም።",
+  "error.invalid_request": "ጥያቄው ሊነበብ አልቻለም። የተላከውን አረጋግጠው እንደገና ይሞክሩ።",
+  "error.internal": "በእኛ በኩል የተሳሳተ ነገር ተከስቷል። ከጥቂት ቆይታ በኋላ እንደገና ይሞክሩ።",
+  "app.home.title": "እንኳን ደህና መጡ",
+  "app.home.body": "ለመጀመር {path}ን ያስተካክሉ።",
+  "app.home.cta": "ይጀምሩ",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "ቋንቋ ይቀይሩ",
+  "app.language.title": "ቋንቋ",
+  "app.language.restartTitle": "አቀማመጡን ለመቀየር እንደገና ያስጀምሩ",
+  "app.language.restartBody": "መተግበሪያው ማያ ገጾቹን ለዚህ ቋንቋ ለማስተካከል እንደገና ይጀምራል።",
+  "app.language.restart": "እንደገና ያስጀምሩ"
+}

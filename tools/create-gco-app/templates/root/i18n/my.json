@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "ဘာသာစကားများ · {site}",
+  "seo.languages.description": "{site} ကို သင်၏ဘာသာစကားဖြင့် ဖတ်ပါ။ ဆိုက်ကို ရနိုင်သည့် ဘာသာစကားအားလုံးကို သက်ဆိုင်ရာ ဘာသာစကားအလိုက် ဖော်ပြထားပါသည်။",
+  "seo.ogImageAlt": "{title}၊ အစမ်းကြည့်ပုံ",
+  "web.home.tagline": "သင်၏ အက်ပလီကေးရှင်း အသင့်ဖြစ်ပါပြီ။ ဤနေရာမှ စတင်တည်ဆောက်ပါ။",
+  "web.nav.languages": "ဘာသာစကားများ",
+  "web.languages.heading": "ဘာသာစကား ရွေးချယ်ပါ",
+  "web.notice.machineTranslation": "ဤစာမျက်နှာကို စက်ဖြင့် ဘာသာပြန်ထားသဖြင့် အမှားများ ပါဝင်နိုင်ပါသည်။",
+  "api.greeting": "မင်္ဂလာပါ၊ {name}!",
+  "error.not_found": "ဤလိပ်စာတွင် မည်သည့်အရာမျှ ရှာမတွေ့ပါ။",
+  "error.invalid_request": "တောင်းဆိုမှုကို ဖတ်၍ မရပါ။ ပေးပို့လိုက်သည်များကို စစ်ဆေးပြီး ထပ်မံ ကြိုးစားပါ။",
+  "error.internal": "ကျွန်ုပ်တို့ဘက်တွင် တစ်စုံတစ်ရာ အမှားဖြစ်သွားပါသည်။ ခဏအကြာတွင် ထပ်မံ ကြိုးစားပါ။",
+  "app.home.title": "ကြိုဆိုပါသည်",
+  "app.home.body": "စတင်ရန် {path} ကို ပြင်ဆင်ပါ။",
+  "app.home.cta": "စတင်မည်",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "ဘာသာစကား ပြောင်းရန်",
+  "app.language.title": "ဘာသာစကား",
+  "app.language.restartTitle": "အပြင်အဆင် ပြောင်းရန် ပြန်လည်စတင်ပါ",
+  "app.language.restartBody": "ဤဘာသာစကားအတွက် ဖန်သားပြင်များကို အပြင်အဆင်ချရန် အက်ပ်ကို ပြန်လည်စတင်ပါမည်။",
+  "app.language.restart": "ပြန်လည်စတင်မည်"
+}

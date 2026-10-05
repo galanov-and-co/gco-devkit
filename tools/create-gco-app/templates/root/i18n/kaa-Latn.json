@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Tiller · {site}",
+  "seo.languages.description": "{site} saytın óz tilińizde oqıń. Sayt qol jetimli bolǵan barlıq tiller, hár biri óz tilinde atalǵan.",
+  "seo.ogImageAlt": "{title}: aldın ala kóriw súwreti",
+  "web.home.tagline": "Qosımshańız tayın. Islep shıǵıwdı usı jerden baslań.",
+  "web.nav.languages": "Tiller",
+  "web.languages.heading": "Til saylań",
+  "web.notice.machineTranslation": "Bul bet mashina tárepinen awdarılǵan hám qáteler bolıwı múmkin.",
+  "api.greeting": "Sálem, {name}!",
+  "error.not_found": "Bul mánzil boyınsha hesh nárse tabılmadı.",
+  "error.invalid_request": "Sorawdı oqıw múmkin bolmadı. Jiberilgen maǵlıwmatlardı tekserip, qaytadan urınıp kóriń.",
+  "error.internal": "Bizdiń tárepimizde qátelik júz berdi. Bir azdan keyin qaytadan urınıp kóriń.",
+  "app.home.title": "Xosh kelipsiz",
+  "app.home.body": "Baslaw ushın {path} faylın ózgertiń.",
+  "app.home.cta": "Baslaw",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Tildi ózgertiw",
+  "app.language.title": "Til",
+  "app.language.restartTitle": "Jaylasıwdı ózgertiw ushın qayta iske túsiriw",
+  "app.language.restartBody": "Qosımsha ekranlardı bul tilge muwapıq jaylastırıw ushın qayta iske túsedi.",
+  "app.language.restart": "Qayta iske túsiriw"
+}

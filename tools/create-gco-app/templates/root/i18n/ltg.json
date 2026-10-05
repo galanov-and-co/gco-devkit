@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Volūdas · {site}",
+  "seo.languages.description": "Lasit {site} sovā volūdā. Vysas volūdas, kuruos vītne ir pīejama, kotra nūsaukta sovā volūdā.",
+  "seo.ogImageAlt": "{title}: prīkšskatejuma attāls",
+  "web.home.tagline": "Jiusu lītuotne ir gatava. Suocit veiduot ite.",
+  "web.nav.languages": "Volūdas",
+  "web.languages.heading": "Izavielit volūdu",
+  "web.notice.machineTranslation": "Itei lopa ir tulkuota ar mašinu i var saturēt klaidas.",
+  "api.greeting": "Vasali, {name}!",
+  "error.not_found": "Itamā adresē nikas nav atrosts.",
+  "error.invalid_request": "Pīprasejumu navarēja nūlaseit. Puorbaudit, kas tika nūsyuteits, i mieginojit vēļreiz.",
+  "error.internal": "Myusu pusē nūtyka klaida. Pamieginojit vēļ reizi pēc breiža.",
+  "app.home.title": "Laipni lyudzam",
+  "app.home.body": "Lai suoktu, rediģejit {path}.",
+  "app.home.cta": "Suokt",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Mainit volūdu",
+  "app.language.title": "Volūda",
+  "app.language.restartTitle": "Puorsuocit, lai mainitu izkuortuojumu",
+  "app.language.restartBody": "Lītuotne puorsuoksīs, lai izkuortuotu sovus ekranus itai volūdai.",
+  "app.language.restart": "Puorsuokt"
+}

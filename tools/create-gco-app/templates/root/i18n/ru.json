@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Языки · {site}",
+  "seo.languages.description": "Читайте {site} на своём языке. Все языки, на которых доступен сайт, — название каждого написано на нём самом.",
+  "seo.ogImageAlt": "{title}: изображение для предпросмотра",
+  "web.home.tagline": "Ваше приложение готово. Начните разработку здесь.",
+  "web.nav.languages": "Языки",
+  "web.languages.heading": "Выберите язык",
+  "web.notice.machineTranslation": "Эта страница переведена автоматически и может содержать ошибки.",
+  "api.greeting": "Привет, {name}!",
+  "error.not_found": "По этому адресу ничего не найдено.",
+  "error.invalid_request": "Не удалось прочитать запрос. Проверьте отправленные данные и попробуйте снова.",
+  "error.internal": "Что-то пошло не так на нашей стороне. Попробуйте ещё раз чуть позже.",
+  "app.home.title": "Добро пожаловать",
+  "app.home.body": "Чтобы начать, отредактируйте {path}.",
+  "app.home.cta": "Начать",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Сменить язык",
+  "app.language.title": "Язык",
+  "app.language.restartTitle": "Перезапустите, чтобы изменить расположение элементов",
+  "app.language.restartBody": "Приложение перезапустится, чтобы настроить расположение экранов под этот язык.",
+  "app.language.restart": "Перезапустить"
+}

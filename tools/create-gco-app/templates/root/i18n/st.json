@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Dipuo · {site}",
+  "seo.languages.description": "Bala {site} ka puo ya hao. Dipuo tsohle tseo sebaka sena se fumanehang ka tsona, e nngwe le e nngwe e bitswa ka puo ya yona.",
+  "seo.ogImageAlt": "{title}: setshwantsho sa ponelopele",
+  "web.home.tagline": "Sesebediswa sa hao se lokile. Qala ho haha mona.",
+  "web.nav.languages": "Dipuo",
+  "web.languages.heading": "Kgetha puo",
+  "web.notice.machineTranslation": "Leqephe lena le fetoletswe ke motjhine mme le ka ba le diphoso.",
+  "api.greeting": "Dumela, {name}!",
+  "error.not_found": "Ha ho letho le fumanweng atereseng ena.",
+  "error.invalid_request": "Kopo ha e balehe. Hlahloba seo se rometsweng, ebe o leka hape.",
+  "error.internal": "Ho na le se sa sebetsang hantle ka lehlakoreng la rona. Leka hape ka mora motsotso.",
+  "app.home.title": "Rea o amohela",
+  "app.home.body": "Fetola {path} hore o qale.",
+  "app.home.cta": "Qala",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Fetola puo",
+  "app.language.title": "Puo",
+  "app.language.restartTitle": "Qala hape ho fetola sebopeho",
+  "app.language.restartBody": "Sesebediswa se qala hape hore se hlophise dikrine tsa sona bakeng sa puo ena.",
+  "app.language.restart": "Qala hape"
+}

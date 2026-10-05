@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Hizkuntzak · {site}",
+  "seo.languages.description": "Irakurri {site} zure hizkuntzan. Gunea eskuragarri dagoen hizkuntza guztiak, bakoitza bere hizkuntzan izendatuta.",
+  "seo.ogImageAlt": "{title}: aurrebista-irudia",
+  "web.home.tagline": "Zure aplikazioa prest dago. Hasi hemen eraikitzen.",
+  "web.nav.languages": "Hizkuntzak",
+  "web.languages.heading": "Aukeratu hizkuntza bat",
+  "web.notice.machineTranslation": "Orri hau automatikoki itzuli da eta akatsak izan ditzake.",
+  "api.greeting": "Kaixo, {name}!",
+  "error.not_found": "Ez da ezer aurkitu helbide honetan.",
+  "error.invalid_request": "Ezin izan da eskaera irakurri. Egiaztatu bidalitakoa eta saiatu berriro.",
+  "error.internal": "Zerbait oker joan da gure aldetik. Saiatu berriro pixka bat barru.",
+  "app.home.title": "Ongi etorri",
+  "app.home.body": "Editatu {path} hasteko.",
+  "app.home.cta": "Hasi",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Aldatu hizkuntza",
+  "app.language.title": "Hizkuntza",
+  "app.language.restartTitle": "Berrabiarazi diseinua aldatzeko",
+  "app.language.restartBody": "Aplikazioa berrabiaraziko da pantailak hizkuntza honen arabera antolatzeko.",
+  "app.language.restart": "Berrabiarazi"
+}

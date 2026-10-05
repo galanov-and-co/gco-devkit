@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Valodas · {site}",
+  "seo.languages.description": "Lasiet {site} savā valodā. Visas valodas, kurās vietne ir pieejama, katra nosaukta pati savā valodā.",
+  "seo.ogImageAlt": "{title}: priekšskatījuma attēls",
+  "web.home.tagline": "Jūsu lietotne ir gatava. Sāciet veidot to šeit.",
+  "web.nav.languages": "Valodas",
+  "web.languages.heading": "Izvēlieties valodu",
+  "web.notice.machineTranslation": "Šī lapa ir tulkota automātiski, un tajā var būt kļūdas.",
+  "api.greeting": "Sveiki, {name}!",
+  "error.not_found": "Šajā adresē nekas netika atrasts.",
+  "error.invalid_request": "Pieprasījumu nevarēja nolasīt. Pārbaudiet nosūtītos datus un mēģiniet vēlreiz.",
+  "error.internal": "Mūsu pusē kaut kas nogāja greizi. Mēģiniet vēlreiz pēc brīža.",
+  "app.home.title": "Laipni lūdzam",
+  "app.home.body": "Lai sāktu, rediģējiet {path}.",
+  "app.home.cta": "Sākt darbu",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Mainīt valodu",
+  "app.language.title": "Valoda",
+  "app.language.restartTitle": "Restartējiet, lai mainītu izkārtojumu",
+  "app.language.restartBody": "Lietotne restartējas, lai pielāgotu ekrānu izkārtojumu šai valodai.",
+  "app.language.restart": "Restartēt"
+}

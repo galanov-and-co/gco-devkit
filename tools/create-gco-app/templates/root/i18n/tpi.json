@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Ol Tok Ples · {site}",
+  "seo.languages.description": "Ritim {site} long tok ples bilong yu yet. Olgeta tok ples we dispela sait i stap long en, na nem bilong wan wan i stap long tok ples bilong en yet.",
+  "seo.ogImageAlt": "{title}: piksa bilong lukluk paslain",
+  "web.home.tagline": "Aplikesen bilong yu i redi. Stat long wokim long hia.",
+  "web.nav.languages": "Ol Tok Ples",
+  "web.languages.heading": "Makim wanpela tok ples",
+  "web.notice.machineTranslation": "Masin i tanim dispela pes, olsem na ating i gat sampela popaia long en.",
+  "api.greeting": "Halo, {name}!",
+  "error.not_found": "I no gat samting i stap long dispela adres.",
+  "error.invalid_request": "I no inap ritim dispela askim. Lukim gen wanem samting yu salim, na traim gen.",
+  "error.internal": "Wanpela samting i popaia long hap bilong mipela. Wet liklik na traim gen.",
+  "app.home.title": "Welkam",
+  "app.home.body": "Senisim {path} bilong statim wok.",
+  "app.home.cta": "Statim wok",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Senisim tok ples",
+  "app.language.title": "Tok Ples",
+  "app.language.restartTitle": "Startim gen bilong senisim we ol samting i stap long skrin",
+  "app.language.restartBody": "Ap i startim gen bilong stretim ol skrin bilong dispela tok ples.",
+  "app.language.restart": "Startim gen"
+}

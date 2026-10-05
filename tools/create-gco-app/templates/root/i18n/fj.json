@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Vosa · {site}",
+  "seo.languages.description": "Wilika {site} ena nomu vosa. Na vosa kece e tu kina na mataveilawa oqo, e volai na yacana ena vosa ga oya.",
+  "seo.ogImageAlt": "{title}: iyaloyalo ni rairai taumada",
+  "web.home.tagline": "Sa vakarau tu na nomu porokaramu. Tekivu mo tara mai eke.",
+  "web.nav.languages": "Vosa",
+  "web.languages.heading": "Digia e dua na vosa",
+  "web.notice.machineTranslation": "Na tabana oqo e vakadewataki ena misini, ka rawa ni tiko kina eso na cala.",
+  "api.greeting": "Bula, {name}!",
+  "error.not_found": "E sega na ka e kune ena itikotiko oqo.",
+  "error.invalid_request": "E sega ni rawa ni wiliki na kerekere. Raica vakavinaka na ka a vakauti ka tovolea tale.",
+  "error.internal": "E dua na ka e cala mai vei keimami. Tovolea tale ena dua na gauna lailai.",
+  "app.home.title": "Bula vinaka",
+  "app.home.body": "Veisautaka {path} mo tekivu kina.",
+  "app.home.cta": "Tekivu",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Veisautaka na vosa",
+  "app.language.title": "Vosa",
+  "app.language.restartTitle": "Tekivu tale me veisau na ivakarau ni kena biu",
+  "app.language.restartBody": "Ena tekivu tale na porokaramu me vakarautaka na kena sikirini me kilikili kei na vosa oqo.",
+  "app.language.restart": "Tekivu tale"
+}

@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Diller · {site}",
+  "seo.languages.description": "{site} sahypasyny öz diliňizde okaň. Sahypanyň elýeterli bolan ähli dilleri, her biri öz dilinde atlandyrylan.",
+  "seo.ogImageAlt": "{title}: deslapky görnüş suraty",
+  "web.home.tagline": "Programmaňyz taýýar. Gurmaga şu ýerden başlaň.",
+  "web.nav.languages": "Diller",
+  "web.languages.heading": "Dil saýlaň",
+  "web.notice.machineTranslation": "Bu sahypa maşyn tarapyndan terjime edildi we ýalňyşlyklar bolup biler.",
+  "api.greeting": "Salam, {name}!",
+  "error.not_found": "Bu salgyda hiç zat tapylmady.",
+  "error.invalid_request": "Talaby okamak başartmady. Iberilen maglumatlary barlaň we täzeden synanyşyň.",
+  "error.internal": "Biziň tarapymyzda näsazlyk ýüze çykdy. Birsalymdan täzeden synanyşyň.",
+  "app.home.title": "Hoş geldiňiz",
+  "app.home.body": "Başlamak üçin {path} faýlyny üýtgediň.",
+  "app.home.cta": "Başlaň",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Dili üýtgetmek",
+  "app.language.title": "Dil",
+  "app.language.restartTitle": "Ýerleşişi üýtgetmek üçin täzeden başladyň",
+  "app.language.restartBody": "Programma ekranlaryny bu dile görä ýerleşdirmek üçin täzeden başlaýar.",
+  "app.language.restart": "Täzeden başlat"
+}

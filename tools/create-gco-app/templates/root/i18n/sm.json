@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Gagana · {site}",
+  "seo.languages.description": "Faitau {site} i lau lava gagana. O gagana uma e maua ai le upega tafaʻilagi, e taʻua taʻitasi i lona lava gagana.",
+  "seo.ogImageAlt": "{title}: ata vaʻai muamua",
+  "web.home.tagline": "Ua sauni lau polokalama. Amata le fausiaga iinei.",
+  "web.nav.languages": "Gagana",
+  "web.languages.heading": "Filifili se gagana",
+  "web.notice.machineTranslation": "Na faʻaliliuina lenei itulau e se masini, ma e ono iai ni mea sesē.",
+  "api.greeting": "Talofa, {name}!",
+  "error.not_found": "E leai se mea na maua i lenei tuatusi.",
+  "error.invalid_request": "E leʻi mafai ona faitau le talosaga. Siaki mea na auina atu ma toe taumafai.",
+  "error.internal": "Sa i ai se mea na sesē i le matou itu. Toe taumafai i se sina taimi.",
+  "app.home.title": "Afio mai",
+  "app.home.body": "Teuteu le {path} e amata ai.",
+  "app.home.cta": "Amata",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Sui le gagana",
+  "app.language.title": "Gagana",
+  "app.language.restartTitle": "Toe amata e suia ai le faʻatulagaga",
+  "app.language.restartBody": "E toe amata le polokalama e faʻatulaga ai ona itulau mo lenei gagana.",
+  "app.language.restart": "Toe amata"
+}

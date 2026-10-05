@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Ennimi · {site}",
+  "seo.languages.description": "Soma {site} mu lulimi lwo. Ennimi zonna omukutu guno mwe gusangibwa, buli emu nga eyitibwa mu lulimi lwayo.",
+  "seo.ogImageAlt": "{title}: ekifaananyi eky'okulabirako",
+  "web.home.tagline": "Apulikeesoni yo etegefu. Tandika okuzimba wano.",
+  "web.nav.languages": "Ennimi",
+  "web.languages.heading": "Londa olulimi",
+  "web.notice.machineTranslation": "Olupapula luno lwavvuunulwa ekyuma, era luyinza okuba n'ensobi.",
+  "api.greeting": "Oli otya, {name}!",
+  "error.not_found": "Tewali kyazuuliddwa ku ndagiriro eno.",
+  "error.invalid_request": "Okusaba tekusobodde kusomwa. Kebera ebyaweerezebwa, oluvannyuma ddamu ogezeeko.",
+  "error.internal": "Waliwo ekitagenze bulungi ku ludda lwaffe. Ddamu ogezeeko mu kaseera katono.",
+  "app.home.title": "Tukwanirizza",
+  "app.home.body": "Kyusa {path} okutandika.",
+  "app.home.cta": "Tandika",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Kyusa olulimi",
+  "app.language.title": "Olulimi",
+  "app.language.restartTitle": "Ddamu okutandika okukyusa entereeza",
+  "app.language.restartBody": "Apulikeesoni eddamu okutandika okutereeza entimbe zaayo olw'olulimi luno.",
+  "app.language.restart": "Ddamu okutandika"
+}

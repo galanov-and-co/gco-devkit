@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "भाषात · {site}",
+  "seo.languages.description": "{site} थःगु भाषाय् ब्वनादिसँ। थ्व साइटय् दुगु दक्वं भाषा, छगू छगू थःगु भाषां नां तयातःगु।",
+  "seo.ogImageAlt": "{title}: न्ह्यःब्वयेगु किपा",
+  "web.home.tagline": "छिगु एप्लिकेशन तयार दु। थनंनिसें दयेकेगु न्ह्यायेकादिसँ।",
+  "web.nav.languages": "भाषात",
+  "web.languages.heading": "भाषा ल्ययादिसँ",
+  "web.notice.machineTranslation": "थ्व पेज मेसिनं भाषान्तर यानातःगु खः, थुकिलि गल्ती दयेफु।",
+  "api.greeting": "ज्वजलपा, {name}!",
+  "error.not_found": "थ्व थासय् छुं मदु।",
+  "error.invalid_request": "अनुरोध थुइके मफुत। छ्वयातःगु खँ स्वयादिसँ व हानं कुतः यानादिसँ।",
+  "error.internal": "झीगु थासय् छु ला गल्ती जुल। चिकिचा लिपा हानं कुतः यानादिसँ।",
+  "app.home.title": "लसकुस",
+  "app.home.body": "न्ह्यायेकेत {path} हिलादिसँ।",
+  "app.home.cta": "न्ह्यायेकादिसँ",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "भाषा हिलादिसँ",
+  "app.language.title": "भाषा",
+  "app.language.restartTitle": "लेआउट हिलेत हानं न्ह्यायेकादिसँ",
+  "app.language.restartBody": "थ्व भाषाया कथं स्क्रिनया लेआउट तयेत एप हानं न्ह्यायेकी।",
+  "app.language.restart": "हानं न्ह्यायेकेगु"
+}

@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Ol Lanwis · {site}",
+  "seo.languages.description": "Ridim {site} long lanwis blong yu. Olgeta lanwis we saet ya i stap long hem, wanwan i gat nem long lanwis blong hem.",
+  "seo.ogImageAlt": "{title}: pija blong luk fastaem",
+  "web.home.tagline": "Aplikesen blong yu i rere. Yu save stat bildim hem long ples ya.",
+  "web.nav.languages": "Ol Lanwis",
+  "web.languages.heading": "Jusum wan lanwis",
+  "web.notice.machineTranslation": "Wan masin i transletem pej ya, mo i save gat sam mistek long hem.",
+  "api.greeting": "Halo, {name}!",
+  "error.not_found": "I no gat samting long adres ya.",
+  "error.invalid_request": "I no save ridim reikwes ya. Jekem wanem yu sendem, nao traem bakegen.",
+  "error.internal": "Wan problem i hapen long saed blong mifala. Traem bakegen long smol taem.",
+  "app.home.title": "Welkam",
+  "app.home.body": "Jenisim {path} blong stat.",
+  "app.home.cta": "Stat nao",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Jenisim lanwis",
+  "app.language.title": "Lanwis",
+  "app.language.restartTitle": "Stat bakegen blong jenisim leaut",
+  "app.language.restartBody": "App i stat bakegen blong aranjem ol skrin blong hem folem lanwis ya.",
+  "app.language.restart": "Stat bakegen"
+}

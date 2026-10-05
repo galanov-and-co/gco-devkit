@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Tungumál · {site}",
+  "seo.languages.description": "Lestu {site} á þínu eigin tungumáli. Öll tungumál sem vefurinn er í boði á, hvert nefnt á sínu eigin máli.",
+  "seo.ogImageAlt": "{title}: forskoðunarmynd",
+  "web.home.tagline": "Forritið þitt er tilbúið. Byrjaðu að byggja hér.",
+  "web.nav.languages": "Tungumál",
+  "web.languages.heading": "Veldu tungumál",
+  "web.notice.machineTranslation": "Þessi síða var þýdd af vél og getur innihaldið villur.",
+  "api.greeting": "Halló, {name}!",
+  "error.not_found": "Ekkert fannst á þessu veffangi.",
+  "error.invalid_request": "Ekki var hægt að lesa beiðnina. Athugaðu það sem var sent og prófaðu aftur.",
+  "error.internal": "Eitthvað fór úrskeiðis hjá okkur. Prófaðu aftur eftir smá stund.",
+  "app.home.title": "Velkomin",
+  "app.home.body": "Breyttu {path} til að byrja.",
+  "app.home.cta": "Byrja",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Breyta tungumáli",
+  "app.language.title": "Tungumál",
+  "app.language.restartTitle": "Endurræsa til að breyta útliti",
+  "app.language.restartBody": "Forritið endurræsist til að stilla skjáina að þessu tungumáli.",
+  "app.language.restart": "Endurræsa"
+}

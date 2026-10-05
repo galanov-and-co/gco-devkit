@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Asụsụ · {site}",
+  "seo.languages.description": "Gụọ {site} n'asụsụ nke gị. Asụsụ niile saịtị a dị na ha, a kpọrọ nke ọ bụla n'asụsụ nke ya.",
+  "seo.ogImageAlt": "{title}: onyonyo nleba anya",
+  "web.home.tagline": "Ngwa gị dị njikere. Malite iwulite ebe a.",
+  "web.nav.languages": "Asụsụ",
+  "web.languages.heading": "Họrọ asụsụ",
+  "web.notice.machineTranslation": "Igwe tụgharịrị ibe a, o nwere ike inwe mperi.",
+  "api.greeting": "Ndewo, {name}!",
+  "error.not_found": "Ọ dịghị ihe a hụrụ na adreesị a.",
+  "error.invalid_request": "Enweghị ike ịgụ arịrịọ ahụ. Lelee ihe e zigara ma gbalịa ọzọ.",
+  "error.internal": "Ihe mehiere n'akụkụ anyị. Gbalịa ọzọ n'obere oge.",
+  "app.home.title": "Nnọọ",
+  "app.home.body": "Dezie {path} ka ị malite.",
+  "app.home.cta": "Malite",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Gbanwee asụsụ",
+  "app.language.title": "Asụsụ",
+  "app.language.restartTitle": "Malitegharịa ka e gbanwee nhazi ya",
+  "app.language.restartBody": "Ngwa a na-amalitegharị ka o hazie ihuenyo ya maka asụsụ a.",
+  "app.language.restart": "Malitegharịa"
+}

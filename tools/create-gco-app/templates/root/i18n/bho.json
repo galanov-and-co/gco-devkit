@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "भाषा · {site}",
+  "seo.languages.description": "{site} के आपन भाषा में पढ़ीं। ई साइट जवन-जवन भाषा में उपलब्ध बा, हर एक के नाँव ओही भाषा में दिहल बा।",
+  "seo.ogImageAlt": "{title}: झलक के चित्र",
+  "web.home.tagline": "रउरा एप्लिकेशन तैयार बा। बनावे के सुरुआत इहाँ से करीं।",
+  "web.nav.languages": "भाषा",
+  "web.languages.heading": "भाषा चुनीं",
+  "web.notice.machineTranslation": "ई पन्ना मशीन से अनुवाद कइल गइल बा आ एह में गलती हो सकेला।",
+  "api.greeting": "नमस्कार, {name}!",
+  "error.not_found": "एह पता पर कुछ ना मिलल।",
+  "error.invalid_request": "अनुरोध पढ़ल ना जा सकल। जवन भेजल गइल रहे, ओकरा जाँच के फिर से कोसिस करीं।",
+  "error.internal": "हमनी के ओर कुछ गड़बड़ हो गइल। तनी देर बाद फिर से कोसिस करीं।",
+  "app.home.title": "सुआगत बा",
+  "app.home.body": "सुरू करे खातिर {path} में बदलाव करीं।",
+  "app.home.cta": "सुरू करीं",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "भाषा बदलीं",
+  "app.language.title": "भाषा",
+  "app.language.restartTitle": "लेआउट बदले खातिर फिर से चालू करीं",
+  "app.language.restartBody": "एह भाषा के मुताबिक स्क्रीन सजावे खातिर एप फिर से चालू होता।",
+  "app.language.restart": "फिर से चालू करीं"
+}

@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "ენები · {site}",
+  "seo.languages.description": "წაიკითხეთ {site} თქვენს მშობლიურ ენაზე. ყველა ენა, რომელზეც საიტი ხელმისაწვდომია — თითოეული საკუთარ ენაზე დასახელებული.",
+  "seo.ogImageAlt": "{title}: გადახედვის სურათი",
+  "web.home.tagline": "თქვენი აპლიკაცია მზადაა. შექმნა აქ დაიწყეთ.",
+  "web.nav.languages": "ენები",
+  "web.languages.heading": "აირჩიეთ ენა",
+  "web.notice.machineTranslation": "ეს გვერდი მანქანურად ითარგმნა და შეიძლება შეცდომები შეიცავდეს.",
+  "api.greeting": "გამარჯობა, {name}!",
+  "error.not_found": "ამ მისამართზე ვერაფერი მოიძებნა.",
+  "error.invalid_request": "მოთხოვნის წაკითხვა ვერ მოხერხდა. შეამოწმეთ გაგზავნილი მონაცემები და სცადეთ ხელახლა.",
+  "error.internal": "ჩვენს მხარეს ხარვეზი მოხდა. სცადეთ ხელახლა მცირე ხნის შემდეგ.",
+  "app.home.title": "მოგესალმებით",
+  "app.home.body": "დასაწყებად დაარედაქტირეთ {path}.",
+  "app.home.cta": "დაწყება",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "ენის შეცვლა",
+  "app.language.title": "ენა",
+  "app.language.restartTitle": "განლაგების შესაცვლელად გადატვირთეთ",
+  "app.language.restartBody": "აპი გადაიტვირთება, რომ ეკრანები ამ ენისთვის განალაგოს.",
+  "app.language.restart": "გადატვირთვა"
+}

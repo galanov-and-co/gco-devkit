@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Телләр · {site}",
+  "seo.languages.description": "{site} сайтын үз телегездә укыгыз. Сайт тәрҗемә ителгән барлык телләр — һәрберсе үз телендә күрсәтелгән.",
+  "seo.ogImageAlt": "{title}: алдан карау сурәте",
+  "web.home.tagline": "Кушымтагыз әзер. Эшне шушында башлагыз.",
+  "web.nav.languages": "Телләр",
+  "web.languages.heading": "Тел сайлагыз",
+  "web.notice.machineTranslation": "Бу бит машина ярдәмендә тәрҗемә ителгән һәм анда хаталар булырга мөмкин.",
+  "api.greeting": "Исәнмесез, {name}!",
+  "error.not_found": "Бу адрес буенча бернәрсә дә табылмады.",
+  "error.invalid_request": "Сорауны укып булмады. Җибәрелгән мәгълүматларны тикшерегез һәм яңадан карап карагыз.",
+  "error.internal": "Безнең якта хата килеп чыкты. Бераздан яңадан карап карагыз.",
+  "app.home.title": "Рәхим итегез",
+  "app.home.body": "Башлау өчен {path} файлын үзгәртегез.",
+  "app.home.cta": "Башлау",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Телне үзгәртү",
+  "app.language.title": "Тел",
+  "app.language.restartTitle": "Урнашуны үзгәртү өчен яңадан эшләтеп җибәрү",
+  "app.language.restartBody": "Кушымта экраннарын бу телгә туры китереп урнаштыру өчен яңадан эшли башлаячак.",
+  "app.language.restart": "Яңадан эшләтү"
+}

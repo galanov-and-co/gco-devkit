@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Kasa Ahorow · {site}",
+  "seo.languages.description": "Kenkan {site} wɔ wo ankasa kasa mu. Kasa biara a saa site yi wɔ mu nyinaa, a wɔakyerɛw emu biara din wɔ ne ankasa kasa mu.",
+  "seo.ogImageAlt": "{title}: mfonini a wɔde kan hwɛ",
+  "web.home.tagline": "Wo dwumadi no ayɛ krado. Fi ase kyekyere wɔ ha.",
+  "web.nav.languages": "Kasa Ahorow",
+  "web.languages.heading": "Paw kasa",
+  "web.notice.machineTranslation": "Afidie na ɛkyerɛɛ krataafa yi ase, enti ebia mfomsoɔ bi wɔ mu.",
+  "api.greeting": "Agoo, {name}!",
+  "error.not_found": "Yɛanhu hwee wɔ adrɛs yi so.",
+  "error.invalid_request": "Yɛantumi ankenkan abisadeɛ no. Hwɛ deɛ wɔde kɔeɛ no na sɔ hwɛ bio.",
+  "error.internal": "Biribi ankɔ yie wɔ yɛn fa so. Twɛn kakra na sɔ hwɛ bio.",
+  "app.home.title": "Akwaaba",
+  "app.home.body": "Sesa {path} na fi ase.",
+  "app.home.cta": "Fi ase",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Sesa kasa",
+  "app.language.title": "Kasa",
+  "app.language.restartTitle": "San fi ase na nhyehyɛeɛ no asesa",
+  "app.language.restartBody": "Dwumadi no san fi ase sɛdeɛ ɛbɛhyehyɛ ne skrin ahorow ama kasa yi.",
+  "app.language.restart": "San fi ase"
+}

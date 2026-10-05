@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "ভাষাসমূহ · {site}",
+  "seo.languages.description": "{site} আপোনাৰ নিজৰ ভাষাত পঢ়ক। ছাইটটো যিবোৰ ভাষাত উপলব্ধ, সেই প্ৰতিটো ভাষাৰ নাম সেই ভাষাতেই দিয়া হৈছে।",
+  "seo.ogImageAlt": "{title}: পূৰ্বদৰ্শন ছবি",
+  "web.home.tagline": "আপোনাৰ এপ্লিকেশ্বন সাজু। ইয়াতেই নিৰ্মাণ আৰম্ভ কৰক।",
+  "web.nav.languages": "ভাষাসমূহ",
+  "web.languages.heading": "এটা ভাষা বাছনি কৰক",
+  "web.notice.machineTranslation": "এই পৃষ্ঠাটো যন্ত্ৰৰ দ্বাৰা অনুবাদ কৰা হৈছে আৰু ইয়াত ভুল থাকিব পাৰে।",
+  "api.greeting": "নমস্কাৰ, {name}!",
+  "error.not_found": "এই ঠিকনাত একো পোৱা নগ'ল।",
+  "error.invalid_request": "অনুৰোধটো পঢ়িব পৰা নগ'ল। কি পঠিওৱা হৈছিল পৰীক্ষা কৰি পুনৰ চেষ্টা কৰক।",
+  "error.internal": "আমাৰ ফালে কিবা ভুল হ'ল। অলপ পিছত পুনৰ চেষ্টা কৰক।",
+  "app.home.title": "স্বাগতম",
+  "app.home.body": "আৰম্ভ কৰিবলৈ {path} সম্পাদনা কৰক।",
+  "app.home.cta": "আৰম্ভ কৰক",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "ভাষা সলনি কৰক",
+  "app.language.title": "ভাষা",
+  "app.language.restartTitle": "লেআউট সলনি কৰিবলৈ পুনৰ আৰম্ভ কৰক",
+  "app.language.restartBody": "এই ভাষাৰ বাবে পৰ্দাসমূহ সজাবলৈ এপটো পুনৰ আৰম্ভ হ'ব।",
+  "app.language.restart": "পুনৰ আৰম্ভ কৰক"
+}

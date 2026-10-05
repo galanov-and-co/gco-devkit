@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Ӕвзӕгтӕ · {site}",
+  "seo.languages.description": "Кӕсут {site} уӕхи ӕвзагыл. Ам ис сайты ӕппӕт ӕвзӕгтӕ, алкӕцы дӕр йӕхи ӕвзагыл фыст.",
+  "seo.ogImageAlt": "{title}: разӕркасты ныв",
+  "web.home.tagline": "Уӕ программӕ цӕттӕ у. Аразын ам райдайут.",
+  "web.nav.languages": "Ӕвзӕгтӕ",
+  "web.languages.heading": "Равзарут ӕвзаг",
+  "web.notice.machineTranslation": "Ацы фарс машинӕ ратӕлмац кодта, ӕмӕ дзы рӕдыдтытӕ уӕвӕн ис.",
+  "api.greeting": "Салам, {name}!",
+  "error.not_found": "Ацы адрисыл ницы ссардӕуыд.",
+  "error.invalid_request": "Куырдиат бакӕсӕн нӕ уыд. Сбӕрӕг кӕнут, цы арвыстат, ӕмӕ ногӕй бафӕлварут.",
+  "error.internal": "Махмӕ цыдӕр рӕдыд ӕрцыд. Чысыл фӕстӕдӕр бафӕлварут.",
+  "app.home.title": "Ӕгас цӕут!",
+  "app.home.body": "Райдайынӕн {path} аивут.",
+  "app.home.cta": "Райдайын",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Ӕвзаг аивын",
+  "app.language.title": "Ӕвзаг",
+  "app.language.restartTitle": "Экрӕны арӕзт аивынӕн ног райдайын хъӕуы",
+  "app.language.restartBody": "Программӕ ног райдайдзӕн, цӕмӕй йӕ экрӕнтӕ ацы ӕвзагмӕ гӕсгӕ сараза.",
+  "app.language.restart": "Ног райдайын"
+}

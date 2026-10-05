@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Γλώσσες · {site}",
+  "seo.languages.description": "Διαβάστε το {site} στη γλώσσα σας. Όλες οι γλώσσες στις οποίες διατίθεται ο ιστότοπος, καθεμία με το όνομά της στη δική της γλώσσα.",
+  "seo.ogImageAlt": "{title}: εικόνα προεπισκόπησης",
+  "web.home.tagline": "Η εφαρμογή σας είναι έτοιμη. Ξεκινήστε την ανάπτυξη εδώ.",
+  "web.nav.languages": "Γλώσσες",
+  "web.languages.heading": "Επιλέξτε γλώσσα",
+  "web.notice.machineTranslation": "Αυτή η σελίδα μεταφράστηκε αυτόματα και μπορεί να περιέχει λάθη.",
+  "api.greeting": "Γεια σας, {name}!",
+  "error.not_found": "Δεν βρέθηκε τίποτα σε αυτήν τη διεύθυνση.",
+  "error.invalid_request": "Δεν ήταν δυνατή η ανάγνωση του αιτήματος. Ελέγξτε τι στάλθηκε και δοκιμάστε ξανά.",
+  "error.internal": "Κάτι πήγε στραβά από την πλευρά μας. Δοκιμάστε ξανά σε λίγο.",
+  "app.home.title": "Καλώς ορίσατε",
+  "app.home.body": "Επεξεργαστείτε το {path} για να ξεκινήσετε.",
+  "app.home.cta": "Ξεκινήστε",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Αλλαγή γλώσσας",
+  "app.language.title": "Γλώσσα",
+  "app.language.restartTitle": "Επανεκκίνηση για αλλαγή της διάταξης",
+  "app.language.restartBody": "Η εφαρμογή επανεκκινείται για να προσαρμόσει τη διάταξη των οθονών της σε αυτήν τη γλώσσα.",
+  "app.language.restart": "Επανεκκίνηση"
+}

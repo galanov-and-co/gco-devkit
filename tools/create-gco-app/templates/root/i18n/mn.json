@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Хэл · {site}",
+  "seo.languages.description": "{site} сайтыг өөрийн хэлээрээ уншаарай. Сайтыг үзэх боломжтой бүх хэл, тус бүрийг өөрийнх нь хэлээр нэрлэсэн.",
+  "seo.ogImageAlt": "{title}: урьдчилан харах зураг",
+  "web.home.tagline": "Таны аппликейшн бэлэн. Эндээс бүтээж эхлээрэй.",
+  "web.nav.languages": "Хэл",
+  "web.languages.heading": "Хэл сонгох",
+  "web.notice.machineTranslation": "Энэ хуудсыг машин орчуулсан тул алдаа байж магадгүй.",
+  "api.greeting": "Сайн байна уу, {name}!",
+  "error.not_found": "Энэ хаягаар юу ч олдсонгүй.",
+  "error.invalid_request": "Хүсэлтийг уншиж чадсангүй. Илгээсэн өгөгдлөө шалгаад дахин оролдоно уу.",
+  "error.internal": "Манай талаас алдаа гарлаа. Хэсэг хүлээгээд дахин оролдоно уу.",
+  "app.home.title": "Тавтай морил",
+  "app.home.body": "Эхлэхийн тулд {path} файлыг засаарай.",
+  "app.home.cta": "Эхлэх",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Хэл солих",
+  "app.language.title": "Хэл",
+  "app.language.restartTitle": "Байрлалыг солихын тулд дахин эхлүүлнэ үү",
+  "app.language.restartBody": "Энэ хэлд тохируулан дэлгэцүүдийг байрлуулахын тулд апп дахин эхэлнэ.",
+  "app.language.restart": "Дахин эхлүүлэх"
+}

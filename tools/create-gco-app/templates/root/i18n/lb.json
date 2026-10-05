@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Sproochen · {site}",
+  "seo.languages.description": "Liest {site} an Ärer eegener Sprooch. All Sproochen, an deenen de Site verfügbar ass, jeeweils a sech selwer benannt.",
+  "seo.ogImageAlt": "{title}: Virschaubild",
+  "web.home.tagline": "Är Applikatioun ass prett. Fänkt hei un ze bauen.",
+  "web.nav.languages": "Sproochen",
+  "web.languages.heading": "Wielt eng Sprooch",
+  "web.notice.machineTranslation": "Dës Säit gouf maschinell iwwersat a kann Feeler enthalen.",
+  "api.greeting": "Hallo, {name}!",
+  "error.not_found": "Op dëser Adress gouf näischt fonnt.",
+  "error.invalid_request": "D'Ufro konnt net gelies ginn. Kuckt no, wat geschéckt gouf, a probéiert nach eng Kéier.",
+  "error.internal": "Op eiser Säit ass eppes schif gaang. Probéiert et an e Moment nach eng Kéier.",
+  "app.home.title": "Wëllkomm",
+  "app.home.body": "Ännert {path}, fir unzefänken.",
+  "app.home.cta": "Lass geet et",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Sprooch änneren",
+  "app.language.title": "Sprooch",
+  "app.language.restartTitle": "Nei starten, fir de Layout z'änneren",
+  "app.language.restartBody": "D'App start nei, fir hir Säite fir dës Sprooch auszeriichten.",
+  "app.language.restart": "Nei starten"
+}

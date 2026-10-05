@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Bhâsa-bhâsa · {site}",
+  "seo.languages.description": "Maos {site} ngangguy bhâsana dhibi'. Sakabbhinna bhâsa sè esadhiyaagi e situs rèya, saneyap enyamaè ngangguy bhâsana dhibi'.",
+  "seo.ogImageAlt": "{title}: gambhâr pratinjau",
+  "web.home.tagline": "Aplikasina sampèyan ampon sèyap. Molaè abangun e dhinna'.",
+  "web.nav.languages": "Bhâsa-bhâsa",
+  "web.languages.heading": "Pèlè bhâsa",
+  "web.notice.machineTranslation": "Kaca rèya etèrjemahagi bi' mesin, daddi bisa badâ sè sala.",
+  "api.greeting": "Salam, {name}!",
+  "error.not_found": "Tadâ' pa-apa sè etemmo e alamat rèya.",
+  "error.invalid_request": "Panyo'on ta' ekenneng bâca. Pareksa apa sè ekèrèm, pas cobâ'è polè.",
+  "error.internal": "Badâ sè sala e bâgiyânna kaulâ sadhâjâ. Cobâ'è polè sakejjhâ' aghi'.",
+  "app.home.title": "Salamet dhâteng",
+  "app.home.body": "Oba' {path} kaangguy molaè.",
+  "app.home.cta": "Molaè",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Ghânti bhâsa",
+  "app.language.title": "Bhâsa",
+  "app.language.restartTitle": "Buka polè kaangguy ngoba' tata lètak",
+  "app.language.restartBody": "Aplikasina ebuka polè sopaja layarra etata norot bhâsa rèya.",
+  "app.language.restart": "Buka polè"
+}

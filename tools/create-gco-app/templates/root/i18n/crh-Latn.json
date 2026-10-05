@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Tiller · {site}",
+  "seo.languages.description": "{site} saytını öz tiliñizde oquñız. Saytnıñ mevcut olğan bütün tilleri, er biri öz tilinde adlandırılğan.",
+  "seo.ogImageAlt": "{title}: ög baquv resmi",
+  "web.home.tagline": "Uyğulamañız azır. Qurmağa mından başlañız.",
+  "web.nav.languages": "Tiller",
+  "web.languages.heading": "Til saylañız",
+  "web.notice.machineTranslation": "Bu saife maşina tarafından tercime etilgen ve hatalar ola bile.",
+  "api.greeting": "Merhaba, {name}!",
+  "error.not_found": "Bu adreste iç bir şey tapılmadı.",
+  "error.invalid_request": "Sorav oqulamadı. Yiberilgen malümatnı teşkeriñiz ve yañıdan deñeñiz.",
+  "error.internal": "Bizim tarafımızda bir şey yañlış ketti. Biraz soñra yañıdan deñeñiz.",
+  "app.home.title": "Hoş keldiñiz",
+  "app.home.body": "Başlamaq içün {path} faylını deñiştiriñiz.",
+  "app.home.cta": "Başlamaq",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Tilni deñiştiriñiz",
+  "app.language.title": "Til",
+  "app.language.restartTitle": "Yerleşimni deñiştirmek içün yañıdan başlatuv",
+  "app.language.restartBody": "Uyğulama bu tilge köre ekranlarını tizmek içün yañıdan başlatıla.",
+  "app.language.restart": "Yañıdan başlat"
+}

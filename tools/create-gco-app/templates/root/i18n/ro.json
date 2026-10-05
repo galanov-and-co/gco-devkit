@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Limbi · {site}",
+  "seo.languages.description": "Citiți {site} în limba dumneavoastră. Toate limbile în care este disponibil site-ul, fiecare denumită în limba ei.",
+  "seo.ogImageAlt": "{title}: imagine de previzualizare",
+  "web.home.tagline": "Aplicația dumneavoastră este gata. Începeți să construiți aici.",
+  "web.nav.languages": "Limbi",
+  "web.languages.heading": "Alegeți o limbă",
+  "web.notice.machineTranslation": "Această pagină a fost tradusă automat și poate conține greșeli.",
+  "api.greeting": "Bună, {name}!",
+  "error.not_found": "Nu s-a găsit nimic la această adresă.",
+  "error.invalid_request": "Cererea nu a putut fi citită. Verificați datele trimise și încercați din nou.",
+  "error.internal": "A apărut o problemă de partea noastră. Încercați din nou în câteva momente.",
+  "app.home.title": "Bun venit",
+  "app.home.body": "Editați {path} pentru a începe.",
+  "app.home.cta": "Începeți",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Schimbați limba",
+  "app.language.title": "Limbă",
+  "app.language.restartTitle": "Reporniți pentru a schimba aspectul",
+  "app.language.restartBody": "Aplicația repornește pentru a-și aranja ecranele potrivit acestei limbi.",
+  "app.language.restart": "Reporniți"
+}

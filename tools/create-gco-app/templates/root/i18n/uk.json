@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Мови · {site}",
+  "seo.languages.description": "Читайте {site} своєю мовою. Усі мови, якими доступний сайт, — кожна названа своєю мовою.",
+  "seo.ogImageAlt": "{title}: зображення для попереднього перегляду",
+  "web.home.tagline": "Ваш застосунок готовий. Починайте створювати тут.",
+  "web.nav.languages": "Мови",
+  "web.languages.heading": "Виберіть мову",
+  "web.notice.machineTranslation": "Цю сторінку перекладено автоматично, і вона може містити помилки.",
+  "api.greeting": "Привіт, {name}!",
+  "error.not_found": "За цією адресою нічого не знайдено.",
+  "error.invalid_request": "Не вдалося прочитати запит. Перевірте надіслані дані та спробуйте ще раз.",
+  "error.internal": "Щось пішло не так на нашому боці. Спробуйте ще раз за мить.",
+  "app.home.title": "Вітаємо",
+  "app.home.body": "Щоб почати, відредагуйте {path}.",
+  "app.home.cta": "Почати",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Змінити мову",
+  "app.language.title": "Мова",
+  "app.language.restartTitle": "Перезапустіть, щоб змінити компонування",
+  "app.language.restartBody": "Застосунок перезапуститься, щоб скомпонувати екрани для цієї мови.",
+  "app.language.restart": "Перезапустити"
+}

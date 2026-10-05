@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "ژبې · {site}",
+  "seo.languages.description": "{site} په خپله ژبه ولولئ. هغه ټولې ژبې چې سایټ په کې موجود دی، هره یوه په خپله ژبه نومول شوې.",
+  "seo.ogImageAlt": "{title}: د مخکتنې انځور",
+  "web.home.tagline": "ستاسو اپلیکیشن چمتو دی. جوړول له دې ځایه پیل کړئ.",
+  "web.nav.languages": "ژبې",
+  "web.languages.heading": "یوه ژبه وټاکئ",
+  "web.notice.machineTranslation": "دا پاڼه د ماشین له خوا ژباړل شوې ده او کېدای شي تېروتنې ولري.",
+  "api.greeting": "سلام، {name}!",
+  "error.not_found": "په دې پته هېڅ نه وموندل شو.",
+  "error.invalid_request": "غوښتنه ونه لوستل شوه. وګورئ چې څه ولېږل شول او بیا هڅه وکړئ.",
+  "error.internal": "زموږ په اړخ کې یوه ستونزه رامنځته شوه. لنډه موده وروسته بیا هڅه وکړئ.",
+  "app.home.title": "ښه راغلاست",
+  "app.home.body": "د پیل کولو لپاره {path} سم کړئ.",
+  "app.home.cta": "پیل وکړئ",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "ژبه بدله کړئ",
+  "app.language.title": "ژبه",
+  "app.language.restartTitle": "د ترتیب بدلولو لپاره بیا پیل",
+  "app.language.restartBody": "اپلیکیشن بیا پیلېږي ترڅو خپلې پردې د دې ژبې لپاره ترتیب کړي.",
+  "app.language.restart": "بیا پیل"
+}

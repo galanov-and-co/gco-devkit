@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "زمانەکان · {site}",
+  "seo.languages.description": "{site} بە زمانی خۆت بخوێنەوە. هەموو ئەو زمانانەی ماڵپەڕەکە پێیان بەردەستە، هەر یەکە بە زمانی خۆی ناونراوە.",
+  "seo.ogImageAlt": "{title}: وێنەی پێشبینین",
+  "web.home.tagline": "بەرنامەکەت ئامادەیە. لێرە دەست بە دروستکردن بکە.",
+  "web.nav.languages": "زمانەکان",
+  "web.languages.heading": "زمانێک هەڵبژێرە",
+  "web.notice.machineTranslation": "ئەم پەڕەیە بە ئامێر وەرگێردراوە و لەوانەیە هەڵە تێدا بێت.",
+  "api.greeting": "سڵاو، {name}!",
+  "error.not_found": "هیچ شتێک لەم ناونیشانەدا نەدۆزرایەوە.",
+  "error.invalid_request": "نەتوانرا داواکارییەکە بخوێنرێتەوە. سەیری ئەوە بکە چی نێردراوە و دووبارە هەوڵ بدە.",
+  "error.internal": "هەڵەیەک لە لای ئێمە ڕوویدا. پاش کەمێک دووبارە هەوڵ بدە.",
+  "app.home.title": "بەخێربێی",
+  "app.home.body": "بۆ دەستپێکردن {path} دەستکاری بکە.",
+  "app.home.cta": "دەست پێ بکە",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "گۆڕینی زمان",
+  "app.language.title": "زمان",
+  "app.language.restartTitle": "دووبارە دەستپێکردنەوە بۆ گۆڕینی ڕێکخستنی ڕووپەر",
+  "app.language.restartBody": "بەرنامەکە دووبارە دەستپێدەکاتەوە تاکو ڕووپەرەکانی بۆ ئەم زمانە ڕێک بخاتەوە.",
+  "app.language.restart": "دەستپێکردنەوە"
+}

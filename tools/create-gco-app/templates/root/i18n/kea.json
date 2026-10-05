@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Línguas · {site}",
+  "seo.languages.description": "Lé {site} na bu própi língua. Tudu língua ki sítiu ten, kada un ku se nómi na se própi língua.",
+  "seo.ogImageAlt": "{title}: imajen di pré-vizualizason",
+  "web.home.tagline": "Bu aplikason sta prontu. Komesa konstrui li.",
+  "web.nav.languages": "Línguas",
+  "web.languages.heading": "Skolhe un língua",
+  "web.notice.machineTranslation": "Es pájina foi traduzidu pa máquina i pode ten eru.",
+  "api.greeting": "Olá, {name}!",
+  "error.not_found": "Nu ka atxa nada na es endereso.",
+  "error.invalid_request": "Nu ka konsigi lé pedidu. Verifika kuza ki bu manda i tenta otu ves.",
+  "error.internal": "Algun kuza da erradu di nos ladu. Tenta otu bes dentru di un pokinhu.",
+  "app.home.title": "Benvindu",
+  "app.home.body": "Edita {path} pa komesa.",
+  "app.home.cta": "Komesa",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Muda língua",
+  "app.language.title": "Língua",
+  "app.language.restartTitle": "Reinisia pa muda disposison di ekran",
+  "app.language.restartBody": "Aplikason ta reinisia pa organiza ses ekran pa es língua.",
+  "app.language.restart": "Reinisia"
+}
