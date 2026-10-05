@@ -252,6 +252,8 @@ the machine's logins before each release; a case the vendor cannot be made to pr
 the probes' captures. Both are scrubbed when written (`tests/contract/scrub.ts`) of:
 
 - keys, bearer and OAuth tokens, authorization and cookie headers, account and Codex installation ids, and emails;
+- a vendor's encrypted reasoning (the `reasoning.encrypted` item fal's router returns and Pi echoes), replaced by
+  `<encrypted>`: a ciphertext only the vendor reads, in which a secret scanner would read a key;
 - the host Codex names as `serverName` beside an installation id, and any `hostname`, `computerName` or
   `machineName` field;
 - home paths, which hold the user's name, the temporary directory, and any path under `/tmp` or `/private/tmp`,

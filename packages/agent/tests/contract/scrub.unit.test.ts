@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  ENCRYPTED,
   findCaptureResidue,
   findMachineWords,
   findResidue,
@@ -414,6 +415,69 @@ describe('findResidue', () => {
       }
     },
   );
+
+  // The shapes a Pi capture holds the vendor's encrypted reasoning in (`reasoning.encrypted`): an item of a request's
+  // `reasoning_details`, the same item inside a response's SSE text, and inside a stored message's
+  // `thinkingSignature`, itself JSON in a string. The value is a ciphertext only the vendor reads, and long enough
+  // for a secret scanner to read a key in it by chance.
+  describe('a vendor’s encrypted reasoning', () => {
+    const cipher = `gAAAAAB${'q-Z_9x'.repeat(40)}==.eyJzbHVnIjoieCJ9`;
+    const item = { type: 'reasoning.encrypted', data: cipher, format: 'openai-responses-v1' };
+    const captured = {
+      frames: [
+        {
+          request: { body: { messages: [{ role: 'assistant', reasoning_details: [item] }] } },
+          response: {
+            body: `data: ${JSON.stringify({ choices: [{ delta: { reasoning_details: [item] } }] })}\n\n`,
+          },
+        },
+      ],
+      watched: [{ message: { content: [{ thinkingSignature: JSON.stringify([item]) }] } }],
+    };
+
+    it('is replaced by one placeholder wherever a capture holds it, and the rest of the frame is kept', () => {
+      const scrubbed = scrub(captured);
+      expect(JSON.stringify(scrubbed)).not.toContain('gAAAAAB');
+      const kept = { ...item, data: ENCRYPTED };
+      const [frame] = scrubbed.frames;
+      expect(frame!.request.body.messages[0]!.reasoning_details).toEqual([kept]);
+      expect(frame!.response.body).toBe(
+        `data: ${JSON.stringify({ choices: [{ delta: { reasoning_details: [kept] } }] })}\n\n`,
+      );
+      expect(scrubbed.watched[0]!.message.content[0]!.thinkingSignature).toBe(
+        JSON.stringify([kept]),
+      );
+      expect(findResidue(scrubbed)).toEqual([]);
+    });
+
+    it('is residue where it was left', () => {
+      expect(findResidue(captured).map((residue) => residue.class)).toEqual([
+        'ciphertext',
+        'ciphertext',
+        'ciphertext',
+      ]);
+    });
+
+    it('holds only the placeholder in every committed Pi recording and events fixture', () => {
+      const held = /reasoning\.encrypted\\*",\s*\\*"data\\*":\s*\\*"([^"\\]*)/g;
+      let items = 0;
+      for (const dir of ['contract/recordings/pi', 'fixtures/pi-events']) {
+        const root = join(import.meta.dirname, '..', dir);
+        for (const file of readdirSync(root).filter((f) => f.endsWith('.json'))) {
+          const text = readFileSync(join(root, file), 'utf8');
+          const values = [...text.matchAll(held)].map((match) => match[1]);
+          // Every item was read: none holds its value in another place or order.
+          expect(values.length, file).toBe(text.split('reasoning.encrypted').length - 1);
+          expect(
+            [...new Set(values)].filter((value) => value !== ENCRYPTED),
+            file,
+          ).toEqual([]);
+          items += values.length;
+        }
+      }
+      expect(items).toBeGreaterThan(20);
+    });
+  });
 
   it('reports a key named in an object key, not only in a value', () => {
     expect(findResidue({ 'sk-ant-api03-AbCdEf0123456789': 1 })).toEqual([
