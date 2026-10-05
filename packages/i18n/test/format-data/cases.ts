@@ -77,8 +77,8 @@ export const zoneRefusal = (code: string, zone: string): string =>
   `${code}: its date set formats through FormatJS, which has no data for the time zone "${zone}"`;
 
 /**
- * Fraction operands on the `./react-native` path, one per state the entry's operand repair meets (`repairOperand`:
- * FormatJS 6.3.15 composes 1.5 as `1.0.5`), as `[label, tag, n, options, rangeEnd]`, `rangeEnd` for `selectRange`,
+ * Fraction operands on the `./react-native` path, one per state the entry's operand repair meets (FormatJS 6.3.15
+ * composes 1.5 as `1.0.5` and drops a trailing zero), as `[label, tag, n, options, rangeEnd]`, `rangeEnd` for `selectRange`,
  * with the rule Node's ICU selects. ICU's rule is asserted too, so a change in either shows.
  */
 export const FRACTION_CASES: readonly (readonly [string, string, number, Intl.PluralRulesOptions, number | undefined, string])[] = [
@@ -93,14 +93,11 @@ export const FRACTION_CASES: readonly (readonly [string, string, number, Intl.Pl
   ['fr 1500000 compact', 'fr', 1_500_000, { notation: 'compact' } as Intl.PluralRulesOptions, undefined, 'many'],
   ['en ordinal 1.5', 'en', 1.5, { type: 'ordinal' }, undefined, 'other'],
   ['uz range 1 to 1.5', 'uz', 1, {}, 1.5, 'other'],
+  // A trailing zero the digit options keep: ICU reads 1.10 (f = 10), where 1.1 (f = 1) would select one.
+  ['hr 1.1, 2 fraction digits', 'hr', 1.1, { minimumFractionDigits: 2 }, undefined, 'other'],
+  ['hr 1.1, 3 significant digits', 'hr', 1.1, { minimumSignificantDigits: 3, maximumSignificantDigits: 3 }, undefined, 'other'],
 ];
 
 /** `selectRange`, which this TypeScript lib does not declare. */
 export type RangeRules = Intl.PluralRules & { selectRange(start: number, end: number): string };
 
-/**
- * A fraction's trailing zeros, which the repair cannot restore: FormatJS 6.3.15 drops them (`FractionDigits:
- * f.toNumber()`) before the rule runs, so hr's 1.10 at two fraction digits reads as 1.1 and selects `one`; ICU reads
- * f = 10 and selects `other`. Asserted as FormatJS selects it, so an upstream fix turns this red.
- */
-export const TRAILING_ZERO_CASE = { tag: 'hr', n: 1.1, options: { minimumFractionDigits: 2 }, formatjs: 'one', icu: 'other' } as const;

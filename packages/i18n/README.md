@@ -428,11 +428,12 @@ tag, each cut back one subtag at a time. FormatJS's default best fit can pick an
 does not minimize first: Node and Chrome resolve `pt-Latn-PT` to `pt`, where 0 selects `one`; on React Native it takes
 `pt-PT`'s rules, where 0 selects `other`.
 
-The same entry repairs a FormatJS 6.3.15 defect: a fraction reached a language's rule as `1.0.5` for 1.5, so `uz`
-selected `one` for 1.5 and `da` `other` for 0.5. Every locale's rule now gets the real operand, data imported before
-or after the entry alike. Two upstream defects remain. A fraction's trailing zeros are dropped before the rule runs
-(`hr`'s 1.10 at two fraction digits selects `one`; ICU says `other`). And FormatJS tests a CLDR integer range as an
-interval, so 17 languages still differ from ICU on some fractions (`ar`'s 11.5 selects `many`). The list is in
+The same entry repairs a FormatJS 6.3.15 defect: a fraction reached a language's rule as `1.0.5` for 1.5, and
+without its trailing zeros, so `uz` selected `one` for 1.5, `da` `other` for 0.5 and `hr` `one` for 1.10 at two
+fraction digits. Every locale's rule, imported before or after the entry, now gets the count as the instance's digit
+options format it, by FormatJS's `NumberFormat`; with no number data loaded, the rule gets FormatJS's string as before.
+One upstream defect remains: FormatJS tests a CLDR integer range as an interval, so 17 languages still differ from ICU
+on some fractions (`ar`'s 11.5 selects `many`). The list is in
 `test/format-data/react-native-plural-fractions.integration.test.ts`.
 
 Locale data is **not** imported by that entry, and cannot be: which locales exist is a property of the

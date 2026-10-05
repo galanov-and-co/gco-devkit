@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { I18nError } from './errors.js';
-import { installPluralRulesLookup, minimizedFirst, repairOperand, withLookup } from './plural-rules-lookup.js';
+import { installPluralRulesLookup, minimizedFirst, withLookup } from './plural-rules-lookup.js';
 
 /** A stand-in for FormatJS's class: a static `__addLocaleData`, and each construction's arguments recorded. */
 function stubClass() {
@@ -52,8 +52,11 @@ describe('minimizedFirst', () => {
   });
 });
 
-/** A stand-in with FormatJS's registry: `localeData` keyed by locale, filled by `__addLocaleData`, rules recording operands. */
-function dataClass() {
+/**
+ * A stand-in with FormatJS's registry and selection: `localeData` filled by `__addLocaleData`, and `select` and
+ * `selectRange` calling uz's rule with FormatJS 6.3.15's composed operand, rules recording the operand they read.
+ */
+function dataClass(resolved: Record<string, unknown>) {
   const operands: unknown[] = [];
   const rules = (): { fn: (operand: unknown) => string } => ({ fn: (operand) => (operands.push(operand), 'other') });
   const Class = class {
@@ -61,31 +64,51 @@ function dataClass() {
     static __addLocaleData(...data: { locale: string }[]): void {
       for (const { locale } of data) Class.localeData[locale] = rules();
     }
+    resolvedOptions(): Record<string, unknown> {
+      return resolved;
+    }
+    select(): string {
+      return Class.localeData['uz']!.fn('1.0.5');
+    }
+    selectRange(): string {
+      Class.localeData['uz']!.fn('1.0.5');
+      return Class.localeData['uz']!.fn('2');
+    }
   };
   return { holder: { PluralRules: Class as unknown as typeof Intl.PluralRules }, Class, operands };
 }
 
-describe('repairOperand', () => {
-  it('undoes FormatJS’s `I.0.F` composition, the exponent form String gives a fraction below 1e-6 included', () => {
-    const composed = ['1.0.5', '0.0.25', '21.0.05', '1000000.0.5', '0.1e-7', '0.1.5e-7', '1.2.25e-8'];
-    expect(composed.map(repairOperand)).toEqual(['1.5', '0.25', '21.05', '1000000.5', '0.0000001', '0.00000015', '1.0000000225']);
-  });
-
-  it('keeps an integer, a zero fraction, a well-formed operand and a non-string as given', () => {
-    for (const operand of ['1', '1.0', '1.5', '0.05', '1e+21', 1.5, undefined]) expect(repairOperand(operand)).toBe(operand);
-  });
-});
-
 describe('installPluralRulesLookup', () => {
-  it('repairs the operand for rules registered before and after it, wrapping each once', () => {
-    const { holder, Class, operands } = dataClass();
+  it('hands rules registered before and after it the formatted operand, trailing zeros kept, wrapping each once', () => {
+    const { holder, Class, operands } = dataClass({ minimumFractionDigits: 2, maximumFractionDigits: 3 });
     installPluralRulesLookup(holder);
-    (holder.PluralRules as unknown as typeof Class).__addLocaleData({ locale: 'da' });
+    const Installed = holder.PluralRules as unknown as typeof Class;
+    Installed.__addLocaleData({ locale: 'da' });
     const uz = Class.localeData['uz']!.fn;
-    (holder.PluralRules as unknown as typeof Class).__addLocaleData({ locale: 'cy' });
+    Installed.__addLocaleData({ locale: 'cy' });
     expect(Class.localeData['uz']!.fn).toBe(uz);
-    for (const locale of ['uz', 'da', 'cy']) Class.localeData[locale]!.fn('1.0.5');
-    expect(operands).toEqual(['1.5', '1.5', '1.5']);
+    const rules = new holder.PluralRules('uz') as Intl.PluralRules & { selectRange(start: number, end: number): string };
+    rules.select(1.1);
+    rules.select(-0.5);
+    rules.selectRange(1.5, 2);
+    for (const locale of ['da', 'cy']) Class.localeData[locale]!.fn('1.0.5');
+    // Outside select, a rule reads FormatJS's string, as before.
+    expect(operands).toEqual(['1.10', '0.50', '1.50', '2.00', '1.0.5', '1.0.5']);
+  });
+
+  it('formats by significant digits when the rules do', () => {
+    const { holder, operands } = dataClass({ minimumSignificantDigits: 3, maximumSignificantDigits: 3, roundingPriority: 'auto' });
+    installPluralRulesLookup(holder);
+    new holder.PluralRules('uz').select(1.5);
+    expect(operands).toEqual(['1.50']);
+  });
+
+  it('leaves the rule FormatJS’s string when the formatter cannot run', () => {
+    // Options NumberFormat refuses (a minimum above the maximum) stand in for FormatJS's missing number data.
+    const { holder, operands } = dataClass({ minimumFractionDigits: 3, maximumFractionDigits: 1 });
+    installPluralRulesLookup(holder);
+    expect(new holder.PluralRules('uz').select(1.5)).toBe('other');
+    expect(operands).toEqual(['1.0.5']);
   });
 
   it('constructs the FormatJS class with lookup and minimized-first tags by default', () => {

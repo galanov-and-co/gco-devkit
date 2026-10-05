@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { FRACTION_CASES, RELATIVE_THREE_DAYS, TRAILING_ZERO_CASE } from './cases.ts';
+import { FRACTION_CASES, RELATIVE_THREE_DAYS } from './cases.ts';
 import type { RangeRules } from './cases.ts';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
@@ -42,18 +42,15 @@ describe('the ./react-native entry in a fresh realm', () => {
       'resolved array-like, sparse, number': ['uz', 'uz', 'ceb'],
       // The operand repair: each fraction selects what Node's ICU does (asserted below).
       fractions: Object.fromEntries(FRACTION_CASES.map(([label, , , , , rule]) => [label, rule])),
-      'trailing zero': TRAILING_ZERO_CASE.formatjs,
     };
     expect(printed).toEqual(expected);
   }, WALK_TIMEOUT_MS);
 
-  it('expects of each fraction what Node’s ICU selects, and of the trailing zero what it does not', () => {
+  it('expects of each fraction what Node’s ICU selects', () => {
     const icu = FRACTION_CASES.map(([, tag, n, options, end]) => {
       const rules = new Intl.PluralRules(tag, options) as RangeRules;
       return end === undefined ? rules.select(n) : rules.selectRange(n, end);
     });
     expect(icu).toEqual(FRACTION_CASES.map(([, , , , , rule]) => rule));
-    const { tag, n, options, icu: trailing } = TRAILING_ZERO_CASE;
-    expect(new Intl.PluralRules(tag, options).select(n)).toBe(trailing);
   });
 });

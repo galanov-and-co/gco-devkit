@@ -10,12 +10,13 @@
  *
  * The installed subclass defaults `localeMatcher` to `lookup` and keeps an explicit one; its other statics stay the
  * FormatJS class's. create-gco-app and i18n-cli import the file this lookup reaches. It also repairs every locale's
- * rule function, registered before or after it, for the fraction operand FormatJS composes wrongly (`repairOperand`).
+ * rule function, registered before or after it, to read the operand FormatJS meant (`repairRules`).
  */
 import { I18nError } from './errors.js';
 
 type Locales = string | Intl.Locale | readonly (string | Intl.Locale)[] | undefined;
 type RuleFn = (operand: string, ...rest: unknown[]) => string;
+type RangeRules = Intl.PluralRules & { selectRange(start: number, end: number): Intl.LDMLPluralRule };
 type PluralRulesClass = typeof Intl.PluralRules & {
   __addLocaleData?: unknown;
   localeData?: Record<string, { fn?: unknown }>;
@@ -24,31 +25,74 @@ type PluralRulesClass = typeof Intl.PluralRules & {
 const installed = new WeakSet<object>();
 const repaired = new WeakSet<object>();
 
-/** `I.0.F` (F from `String` of the fraction, so `de-k` below 1e-6), the shape of FormatJS's composed operand. */
-const COMPOSED = /^(\d+)\.(?:0\.(\d+)|(\d)(?:\.(\d+))?e-(\d+))$/;
+/** The digit options a PluralRules formats its count by before selecting, which `resolvedOptions` reports. */
+const DIGIT_OPTIONS = [
+  'minimumIntegerDigits',
+  'minimumFractionDigits',
+  'maximumFractionDigits',
+  'minimumSignificantDigits',
+  'maximumSignificantDigits',
+  'roundingIncrement',
+  'roundingMode',
+  'roundingPriority',
+  'trailingZeroDisplay',
+] as const;
+const formatters = new WeakMap<object, Intl.NumberFormat>();
+/** The operands of the `select` or `selectRange` running now, in the order FormatJS calls the rule for them. */
+let pending: string[] = [];
 
 /**
- * The operand FormatJS meant: `1.5` for `1.0.5`, `0.0000001` for `0.1e-7`; any other value as given.
- *
- * Compensates for @formatjs/intl-pluralrules 6.3.15 (index.js). `GetOperands` keeps the point in the fraction,
- * `fv = s.slice(dp, s.length);` then `FractionDigits: f.toNumber()`, and `PluralRuleSelect` composes
- * `` `${IntegerDigits}.${FractionDigits}` ``, so 1.5 reaches the rule as `1.0.5`: integer 1, fraction digits `0`.
- * Delete this, and its call in `installPluralRulesLookup`, once FormatJS composes `1.5`. A fraction's trailing zeros
- * (`1.50` under `minimumFractionDigits: 2`) are lost in `toNumber()` before the rule runs, and stay lost.
+ * The decimal string a rule must read for `value` under `rules`' digit options, trailing zeros kept: `1.10` for 1.1 at
+ * two fraction digits, as ICU reads it. `undefined` for a value FormatJS selects `other` for without the rule (NaN,
+ * an infinity), or when the formatter cannot run (no `NumberFormat` data loaded), leaving the rule FormatJS's string.
+ * The formatter is FormatJS's `NumberFormat`, which rounds by the same abstract operations.
  */
-export function repairOperand(operand: unknown): unknown {
-  const match = typeof operand === 'string' ? COMPOSED.exec(operand) : null;
-  if (match === null) return operand;
-  const [, integer, digits, lead, rest = '', exponent] = match;
-  return `${integer}.${digits ?? `${'0'.repeat(Number(exponent) - 1)}${lead}${rest}`}`;
+function operandOf(rules: Intl.PluralRules, value: unknown): string | undefined {
+  let parts: Intl.NumberFormatPart[];
+  try {
+    let format = formatters.get(rules);
+    if (format === undefined) {
+      const resolved = rules.resolvedOptions() as unknown as Record<string, unknown>;
+      const digits = Object.fromEntries(DIGIT_OPTIONS.filter((key) => resolved[key] !== undefined).map((key) => [key, resolved[key]]));
+      format = new Intl.NumberFormat('en', { ...digits, useGrouping: false, numberingSystem: 'latn' });
+      formatters.set(rules, format);
+    }
+    parts = format.formatToParts(value as number);
+  } catch {
+    return undefined;
+  }
+  if (parts.some(({ type }) => type === 'nan' || type === 'infinity')) return undefined;
+  const integer = parts.filter(({ type }) => type === 'integer').map(({ value: digits }) => digits).join('');
+  const fraction = parts.find(({ type }) => type === 'fraction')?.value;
+  return fraction === undefined ? integer : `${integer}.${fraction}`;
 }
 
-/** Wraps each registered locale's rule function, once, to take the repaired operand. */
+/** Runs `select`, FormatJS's, with each value's operand pending for the rule function, in call order. */
+function withOperands<T>(rules: Intl.PluralRules, values: readonly unknown[], select: () => T): T {
+  const outer = pending;
+  pending = values.map((value) => operandOf(rules, value)).filter((operand) => operand !== undefined);
+  try {
+    return select();
+  } finally {
+    pending = outer;
+  }
+}
+
+/**
+ * Wraps each registered locale's rule function, once, to read the pending operand in place of FormatJS's.
+ *
+ * Compensates for @formatjs/intl-pluralrules 6.3.15 (index.js). `GetOperands` keeps the point in the fraction,
+ * `fv = s.slice(dp, s.length);`, and drops its trailing zeros, `FractionDigits: f.toNumber()`; `PluralRuleSelect` then
+ * composes `` `${IntegerDigits}.${FractionDigits}` ``. So 1.5 reached the rule as `1.0.5` (integer 1, fraction `0`),
+ * and 1.10 at two fraction digits, had the point been dropped, as `1.1`. Delete this, `withOperands` and the
+ * subclass's `select` and `selectRange` once FormatJS hands the rule its formatted string. A call outside them (an
+ * instance built before the install) reads FormatJS's string, as before.
+ */
 function repairRules(localeData: PluralRulesClass['localeData']): void {
   for (const data of Object.values(localeData ?? {})) {
     const fn = data.fn;
     if (typeof fn !== 'function' || repaired.has(fn)) continue;
-    const wrapped: RuleFn = (operand, ...rest) => (fn as RuleFn)(repairOperand(operand) as string, ...rest);
+    const wrapped: RuleFn = (operand, ...rest) => (fn as RuleFn)(pending.shift() ?? operand, ...rest);
     repaired.add(wrapped);
     data.fn = wrapped;
   }
@@ -91,6 +135,14 @@ export function installPluralRulesLookup(intl: { PluralRules: PluralRulesClass }
     constructor(locales?: Locales, options?: Intl.PluralRulesOptions) {
       const lookup = withLookup(options) as Intl.PluralRulesOptions | undefined;
       super((lookup?.localeMatcher === 'lookup' ? minimizedFirst(locales) : locales) as Locales, lookup);
+    }
+
+    select(value: number): Intl.LDMLPluralRule {
+      return withOperands(this, [value], () => super.select(value));
+    }
+
+    selectRange(start: number, end: number): Intl.LDMLPluralRule {
+      return withOperands(this, [start, end], () => (Base.prototype as RangeRules).selectRange.call(this, start, end));
     }
 
     /** FormatJS's registration, then the operand repair over every locale's rules, the new data's included. */

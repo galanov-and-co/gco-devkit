@@ -1,7 +1,8 @@
 /**
- * The `./react-native` entry's operand repair (`repairOperand`: FormatJS 6.3.15 composes 1.5 as `1.0.5`), swept: in a
- * fresh realm holding the plural file of every registry language with plural rules, each selects, cardinal and
- * ordinal, what Node's ICU selects for every fractional sample, but for the languages FormatJS's range defect holds.
+ * The `./react-native` entry's operand repair (FormatJS 6.3.15 composes 1.5 as `1.0.5` and drops trailing zeros),
+ * swept: in a fresh realm holding the plural file of every registry language with plural rules, each selects, cardinal
+ * and ordinal, what Node's ICU selects for every fractional sample under each digit option set, but for the languages
+ * FormatJS's range defect holds.
  */
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -25,17 +26,20 @@ const SAMPLES = [0.5, 1.5, 2.5, 3.5, 5.5, 10.5, 11.5, 21.5, 100.5, 1000.5, 0.1, 
  */
 const RANGE_DEFECT = ['ak', 'ar', 'be', 'bho', 'br', 'ga', 'gd', 'ln', 'lt', 'lv', 'mg', 'mt', 'ne', 'nso', 'pa', 'pa-Arab', 'ti'];
 
+/** Digit options, each a separate sweep: as given, and with trailing zeros kept two ways. */
+const OPTIONS: readonly Intl.PluralRulesOptions[] = [{}, { minimumFractionDigits: 2 }, { minimumSignificantDigits: 3, maximumSignificantDigits: 3 }];
+
 describe('fraction plural rules on the ./react-native entry', () => {
-  it('select what Node’s ICU does for every registry language with plural rules, but the range defect’s', () => {
+  it.each(OPTIONS)('select what Node’s ICU does for every registry language with plural rules, but the range defect’s, under %o', (options) => {
     const tags = LANGUAGES.map((language) => language.code).filter((tag) => !hasOtherOnlyPlurals(tag));
     const printed = JSON.parse(
-      execFileSync(TSX, [path.join(here, 'react-native-plural-realm.ts'), JSON.stringify({ tags, samples: SAMPLES })], { encoding: 'utf8' }),
+      execFileSync(TSX, [path.join(here, 'react-native-plural-realm.ts'), JSON.stringify({ tags, samples: SAMPLES, options })], { encoding: 'utf8' }),
     ) as Record<string, Record<Intl.PluralRuleType, string[]>>;
     // ICU must hold each language's own rules, or agreeing with it proves nothing.
     expect(tags.filter((tag) => new Intl.Locale(new Intl.PluralRules(tag).resolvedOptions().locale).language !== new Intl.Locale(tag).language)).toEqual([]);
     const differing = tags.filter((tag) =>
       (['cardinal', 'ordinal'] as const).some((type) => {
-        const icu = new Intl.PluralRules(tag, { type });
+        const icu = new Intl.PluralRules(tag, { ...options, type });
         return SAMPLES.some((n, index) => printed[tag]?.[type]?.[index] !== icu.select(n));
       }),
     );

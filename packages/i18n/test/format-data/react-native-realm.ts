@@ -9,7 +9,7 @@ import '../../src/react-native/index.ts';
 import { createRequire } from 'node:module';
 
 import { pluralRuleFor } from '../../src/registry/format-locale.ts';
-import { FRACTION_CASES, TRAILING_ZERO_CASE } from './cases.ts';
+import { FRACTION_CASES } from './cases.ts';
 import type { RangeRules } from './cases.ts';
 
 const require = createRequire(import.meta.url);
@@ -19,7 +19,7 @@ const HERMES_TEN = ['ceb', 'ba', 'tg', 'tt', 'ab', 'bua', 'myv', 'szl', 'tyv', '
  * language an Uzbek app ships beside uz-Cyrl: CLDR's one-way uz → ru match made best fit pick ru's rules for uz-Cyrl.
  * sr is sr-Latn's file; sh, which create-gco-app imported for sr-Latn, made best fit throw for sr-Latn.
  */
-const EXTRA_PLURALS = ['uz', 'ru', 'sh', 'sr', ...new Set([...FRACTION_CASES.map(([, tag]) => tag), TRAILING_ZERO_CASE.tag])];
+const EXTRA_PLURALS = ['uz', 'ru', 'sh', 'sr', ...new Set(FRACTION_CASES.map(([, tag]) => tag))];
 
 async function load(pkg: string, tag: string): Promise<void> {
   let file: string;
@@ -69,5 +69,4 @@ printed['fractions'] = Object.fromEntries(
     return [label, end === undefined ? rules.select(n) : rules.selectRange(n, end)];
   }),
 );
-printed['trailing zero'] = new Intl.PluralRules(TRAILING_ZERO_CASE.tag, TRAILING_ZERO_CASE.options).select(TRAILING_ZERO_CASE.n);
 process.stdout.write(JSON.stringify(printed));
