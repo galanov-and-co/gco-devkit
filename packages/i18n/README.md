@@ -390,6 +390,10 @@ polyfill-installed-but-locale-data-forgotten case, which a `typeof Intl.ListForm
 entirely. It never degrades silently: a wrong date in a locale nobody on the team reads is invisible
 until a user reports it.
 
+`PluralRules` is checked at the language's own tag and at the locale its numbers and relative times format
+as (`ru` for `kbd`), whose rules FormatJS selects the plural form by inside both. An `intl-data.ts` that
+names only the language's own plural file is refused with `PluralRules:ru`; `gco-i18n sync` rewrites it.
+
 `DateTimeFormat`, `NumberFormat`, `RelativeTimeFormat` and `ListFormat` are each checked at the locale
 that formats their set, `resolveFormatLocale(locale, set)`. For example, `ace`'s dates format as `id`, so
 `id`'s date data is what `ace` needs, and a miss is named `DateTimeFormat:id`.
