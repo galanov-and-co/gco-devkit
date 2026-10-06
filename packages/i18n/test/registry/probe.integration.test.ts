@@ -140,6 +140,18 @@ describe('the digits an engine prints', () => {
     const verdict = judge(raw, codes, cldr, node.raw)['bn']?.number.verdict;
     expect(verdict !== undefined && USABLE.has(verdict)).toBe(false);
   });
+
+  it('are judged in root’s day pattern too: mni-Mtei in Bengali digits is a mismatch, in its own it is root’s', () => {
+    const mni = node.raw.languages['mni-Mtei'];
+    if (mni === undefined) throw new Error('no mni-Mtei output');
+    const day = (out: string): string | undefined => {
+      const languages = { ...node.raw.languages, 'mni-Mtei': { ...mni, relativeTime: { ...mni.relativeTime, out } } };
+      return judge({ ...node.raw, languages }, codes, cldr, node.raw)['mni-Mtei']?.relativeTime.verdict;
+    };
+    expect(mni.relativeTime.out).toBe('+৩ d');
+    expect(day('+৩ d')).toBe('mismatch');
+    expect(day('+꯳ d')).toBe('cldrRoot');
+  });
 });
 
 describe("the month-name rule (decisions.md PD-52's exception)", () => {

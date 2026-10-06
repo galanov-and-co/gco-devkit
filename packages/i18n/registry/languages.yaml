@@ -3562,11 +3562,11 @@ languages:
     format_locale: en
     cldr: { plural: true, number: true, date: false, relativeTime: true, list: true }
     capabilities:
-      node: { plural: false, number: false, date: false, relativeTime: true, list: false, collator: false }
+      node: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       workerd: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       chromium: { plural: false, number: false, date: false, relativeTime: false, list: false, collator: false }
       webkit: { plural: true, number: true, date: false, relativeTime: true, list: true, collator: false }
-      gecko: { plural: true, number: false, date: false, relativeTime: true, list: false, collator: false }
+      gecko: { plural: true, number: false, date: false, relativeTime: false, list: false, collator: false }
       hermes-ios: { plural: false, number: true, date: false, relativeTime: true, list: true, collator: true }
       hermes-android: { plural: false, number: true, date: false, relativeTime: true, list: true, collator: false }
     glotlid: mni_Mtei
@@ -4731,7 +4731,7 @@ excluded:
 probed:
   - engine: node
     build: node v26.9.0 (ICU 78.3, CLDR 48.0)
-    measured: 2026-10-05T22:42:59.608Z
+    measured: 2026-10-06T11:42:59.035Z
   - engine: workerd
     build: workerd 2026-09-20 (compatibility date 2026-09-20)
     measured: 2026-10-05T22:43:03.613Z
@@ -4743,10 +4743,10 @@ probed:
     measured: 2026-10-05T22:43:18.518Z
   - engine: gecko
     build: firefox 155.0
-    measured: 2026-10-05T22:43:27.722Z
+    measured: 2026-10-06T11:43:03.038Z
   - engine: hermes-ios
     build: 'hermes {"Bytecode Version":98,"Static Hermes":true,"Builtins Frozen":false,"VM Experiments":0,"Build":"Release","GC":"hades (concurrent)","OSS Release Version":"250829098.0.17","Debugger Enabled":true,"CommonJS Modules":"None"} on ios 26.5 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)'
-    measured: 2026-10-06T09:06:18.506Z
+    measured: 2026-10-06T11:43:03.661Z
   - engine: hermes-android
     build: 'hermes {"Bytecode Version":98,"Static Hermes":true,"Builtins Frozen":false,"VM Experiments":0,"Build":"Release","GC":"hades (concurrent)","OSS Release Version":"250829098.0.17","Debugger Enabled":true,"CommonJS Modules":"None"} on android 36 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)'
-    measured: 2026-10-06T11:30:04.966Z
+    measured: 2026-10-06T11:43:04.282Z

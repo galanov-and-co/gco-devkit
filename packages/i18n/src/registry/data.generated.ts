@@ -176,7 +176,7 @@ export const LANGUAGE_ROWS: readonly LanguageRow[] = [
   ["mh","Marshallese","Kajin M̧ajeļ",3,"Latn","ltr","other","en",0,[0,0,0,0,0,0,0],"mah_Latn","on",["mah_Latn"]],
   ["mhr","Meadow Mari","олык марий",3,"Cyrl","ltr","other","ru",0,[0,0,0,0,0,0,0],"mhr_Cyrl","on",["mhr_Cyrl"]],
   ["min","Minangkabau","Baso Minangkabau",3,"Latn","ltr","other","id",0,[0,0,0,0,0,0,0],"min_Latn","on",["min_Latn"]],
-  ["mni-Mtei","Meitei (Manipuri)","ꯃꯤꯇꯩꯂꯣꯟ",3,"Mtei","ltr","other","en",27,[8,0,0,27,9,58,26],"mni_Mtei","on",["mni_Mtei"]],
+  ["mni-Mtei","Meitei (Manipuri)","ꯃꯤꯇꯩꯂꯣꯟ",3,"Mtei","ltr","other","en",27,[0,0,0,27,1,58,26],"mni_Mtei","on",["mni_Mtei"]],
   ["myv","Erzya","эрзянь кель",3,"Cyrl","ltr","other","ru",27,[0,0,0,27,0,58,26],"myv_Cyrl","on",["myv_Cyrl"]],
   ["new","Newar (Nepal Bhasa)","नेपाल भाषा",3,"Deva","ltr","other","ne",0,[0,0,0,0,0,0,0],"new_Deva","on",["new_Deva"]],
   ["nqo","N'Ko (Manding literary standard)","ߒߞߏ",3,"Nkoo","rtl","cldr",null,31,[15,1,1,15,31,63,63],"nqo_Nkoo","on",["nqo_Nkoo"]],
@@ -335,13 +335,13 @@ export const EXCLUDED_ROWS: readonly ExcludedRow[] = [
 ];
 
 export const PROBED_ROWS: readonly ProbedRow[] = [
-  ["node","node v26.9.0 (ICU 78.3, CLDR 48.0)","2026-10-05T22:42:59.608Z"],
+  ["node","node v26.9.0 (ICU 78.3, CLDR 48.0)","2026-10-06T11:42:59.035Z"],
   ["workerd","workerd 2026-09-20 (compatibility date 2026-09-20)","2026-10-05T22:43:03.613Z"],
   ["chromium","chromium 153.0.8010.12","2026-10-05T22:43:10.180Z"],
   ["webkit","webkit 26.6 (playwright webkit v2359)","2026-10-05T22:43:18.518Z"],
-  ["gecko","firefox 155.0","2026-10-05T22:43:27.722Z"],
-  ["hermes-ios","hermes {\"Bytecode Version\":98,\"Static Hermes\":true,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"250829098.0.17\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on ios 26.5 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-10-06T09:06:18.506Z"],
-  ["hermes-android","hermes {\"Bytecode Version\":98,\"Static Hermes\":true,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"250829098.0.17\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on android 36 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-10-06T11:30:04.966Z"],
+  ["gecko","firefox 155.0","2026-10-06T11:43:03.038Z"],
+  ["hermes-ios","hermes {\"Bytecode Version\":98,\"Static Hermes\":true,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"250829098.0.17\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on ios 26.5 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-10-06T11:43:03.661Z"],
+  ["hermes-android","hermes {\"Bytecode Version\":98,\"Static Hermes\":true,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"250829098.0.17\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on android 36 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-10-06T11:43:04.282Z"],
 ];
 
 export const BROWSER_ALLOWLIST: Readonly<Record<string, readonly DataSet[]>> = {

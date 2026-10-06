@@ -207,7 +207,8 @@ export function judge(raw: RawProbe, codes: readonly string[], cldr: Cldr, refer
   const rootDate = expectedDate(root);
   // Root's long date is "y MMMM d" with month "M01"; an engine fills the numbers in the language's own digits.
   const isRootDate = (s: string): boolean => new RegExp(`^${rootDate.replace(/[0-9]+/g, '\\p{Nd}+')}$`, 'u').test(s);
-  // Root's day pattern is "+{0} d"; an engine fills {0} with the language's own digits, still root's pattern.
+  // Root's day pattern is "+{0} d". Root's pattern in any digits is root's output; it matches a language whose
+  // data is root's only in that language's default digits (Node prints `mni-Mtei` in `mni`'s Bengali ones).
   const rootPatterns = new Set([...root.day.long, ...root.day.short, ...root.day.narrow]);
   const isRootDay = (s: string): boolean =>
     [...rootPatterns].some((p) => new RegExp(`^${p.replace(/[+]/g, '\\+').replace('{0}', '\\p{Nd}+')}$`, 'u').test(s));
@@ -257,7 +258,7 @@ export function judge(raw: RawProbe, codes: readonly string[], cldr: Cldr, refer
       // Long style decides.
       const own = v ? v.day.long.filter((p) => !rootPatterns.has(p)) : [];
       const fill = (p: string): string => p.replace('{0}', v?.digits[3] ?? '3');
-      const matches = own.length ? own.map(fill).includes(r.relativeTime.out) : isRootDay(r.relativeTime.out);
+      const matches = (own.length ? own : [...rootPatterns]).map(fill).includes(r.relativeTime.out);
       row.relativeTime = {
         verdict: verdictOf(holds('relativeTime'), v, own.length > 0, matches, isRootDay(r.relativeTime.out)),
         detail: { out: r.relativeTime.out, short: r.relativeTime.short, narrow: r.relativeTime.narrow },

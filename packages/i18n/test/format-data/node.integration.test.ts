@@ -51,8 +51,8 @@ describe('loadFormatData routes Node through FormatJS for the sets Node lacks', 
         checked.push(`${code}.${set}`);
       }
     }
-    // Not vacuous: 77 sets across the 41.
-    expect(checked).toHaveLength(77);
+    // Not vacuous: 78 sets across the 41.
+    expect(checked).toHaveLength(78);
   }, WALK_TIMEOUT_MS);
 
   it('keeps the engine’s own Intl for a set Node prints', async () => {

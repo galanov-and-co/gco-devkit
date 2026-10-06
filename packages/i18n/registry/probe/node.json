@@ -1,9 +1,9 @@
 {
   "engine": "node",
   "build": "node v26.9.0 (ICU 78.3, CLDR 48.0)",
-  "measuredAt": "2026-10-05T22:42:59.608Z",
+  "measuredAt": "2026-10-06T11:42:59.035Z",
   "judgedAgainst": "CLDR 48.0.0 (cldr-json); collator reference node v26.9.0 ICU 78.3",
-  "wallMs": 1925,
+  "wallMs": 835,
   "defaultLocale": "en-US",
   "secondDefaultLocale": "ar-EG",
   "sets": [
@@ -181,7 +181,7 @@
     "mh": ["hostDefault","hostDefault","hostDefault","hostDefault","hostDefault","hostDefault"],
     "mhr": ["hostDefault","hostDefault","hostDefault","hostDefault","hostDefault","hostDefault"],
     "min": ["hostDefault","hostDefault","hostDefault","hostDefault","hostDefault","hostDefault"],
-    "mni-Mtei": ["hostDefault","mismatch","mismatch","cldrRoot","mismatch","hostDefault"],
+    "mni-Mtei": ["hostDefault","mismatch","mismatch","mismatch","mismatch","hostDefault"],
     "myv": ["hostDefault","hostDefault","hostDefault","hostDefault","hostDefault","hostDefault"],
     "new": ["hostDefault","hostDefault","hostDefault","hostDefault","hostDefault","hostDefault"],
     "nqo": ["cldrRoot","own","own","cldrRoot","hostDefault","hostDefault"],
