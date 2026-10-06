@@ -257,6 +257,14 @@ describe('the evidence builder', () => {
     expect(barInput({ products: [readProduct(root)], pool, template: { 'x.y': { message: 'Hello there', context: '' } } as never }).costs.plants.plantTokens).toBe(9);
   });
 
+  it('prices arm 3 over the template’s units of at least 10 words', () => {
+    const words = (n: number): string => Array.from({ length: n }, (_, i) => `word${String(i)}`).join(' ');
+    const template = { 'x.nine': { message: words(9), context: '' }, 'x.ten': { message: words(10), context: '' } };
+    const arm3 = { scores: [{ items: [], loadSeconds: 60, segmentsPerSecond: 1 }], ranAsRequired: true };
+    // One Tier 2–3 language (gn) and one sentence-length unit at 1 segment per second, after a 60 s load: 61 s.
+    expect(barInput({ products: [readProduct(product())], pool, template: template as never, arm3 }).costs.arm3.templateWallMinutes).toBeCloseTo(61 / 60, 6);
+  });
+
   it('prefers the passage-level language-ID rate', () => {
     const input = barInput({ products: [readProduct(product())], pool, template: {} as never, lidRates: { gn: 0.25 } });
     expect(input.languages[0]?.lidRate).toBe(0.25);

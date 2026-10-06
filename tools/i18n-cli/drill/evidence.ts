@@ -43,7 +43,7 @@ import type { ArmOutcome } from './arms.js';
 import { cutoffOf, flags } from './arm3.js';
 import type { ScoredItem } from './arm3.js';
 import type { ArmItemResult, BarInput, Costs, EffectResult, LanguageData, PlantResult, UnitScore } from './bars.js';
-import { SENTENCE_WORDS } from './sizes.js';
+import { isSentenceLength } from './sizes.js';
 
 /** A quality-report record, as one JSON line. */
 type Row = Record<string, unknown>;
@@ -264,7 +264,7 @@ export function costs(input: EvidenceInput): Costs {
   const back = role('arm2-back-translation');
   const added = sum(back, 'outputTokens') + sum(role('arm2-review'), 'outputTokens') - sum(role('control-review'), 'outputTokens');
   const scores = input.arm3?.scores ?? [];
-  const sentenceKeys = Object.values(input.template).filter((e) => wordsOf(e.message) >= SENTENCE_WORDS).length;
+  const sentenceKeys = Object.values(input.template).filter((e) => isSentenceLength(wordsOf(e.message))).length;
   const l23 = langs.filter((x) => x.tier >= 2).length;
   const rate = scores.length === 0 ? 0 : Math.min(...scores.map((s) => s.segmentsPerSecond));
   const load = scores.length === 0 ? 0 : Math.max(...scores.map((s) => s.loadSeconds));
