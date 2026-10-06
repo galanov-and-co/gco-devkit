@@ -3,11 +3,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { ByDesign, ContractCase, Trigger, Triggers } from './cases/case.js';
+import type {
+  ByDesign,
+  ContractCase,
+  MediaContractAdapter,
+  Trigger,
+  Triggers,
+} from './cases/case.js';
 import { cases } from './cases/index.js';
 import { kindOf, live, missingTriggers, planCases, runCase, type Planned } from './suite.js';
 import type { SessionSpec } from '../../src/contracts.js';
+import { createFalMedia } from '../../src/providers/fal/media.js';
 import { fakeAdapter } from '../fake/contract.js';
+import { ENDPOINT, bare, docs, falDouble, probe, type Script } from '../fake/fal-queue.js';
 import { FakeHarness, fakeDeclaration } from '../fake/harness.js';
 import { testProvider } from '../fake/provider.js';
 import { answer, oneShot, type FakeAttempt } from '../fake/script.js';
@@ -20,12 +28,14 @@ const TRIGGER_CASES = ['retry-transient', 'error-transient', 'error-auth', 'erro
 const before = { before: (spec: SessionSpec) => ({ spec }) };
 const allTriggers: Triggers = Object.fromEntries(TRIGGER_CASES.map((name) => [name, before]));
 const caseNamed = (name: string) => cases.find((c) => c.name === name)!;
+const textCases = cases.filter((c) => c.kind === 'text');
+const mediaCases = cases.filter((c) => c.kind === 'media');
 const plannedOf = (planned: Planned[], name: string): Planned =>
   planned.find((p) => p.case.name === name)!;
 
 describe('the case list (D3)', () => {
   it('holds the text cases of steps 1.10, 2.10 and 4.0d, no error-unknown, each name once', () => {
-    expect(cases.map((c) => c.name)).toEqual([
+    expect(textCases.map((c) => c.name)).toEqual([
       'tooling-none',
       'tooling-read',
       'tooling-all',
@@ -55,13 +65,28 @@ describe('the case list (D3)', () => {
       'kill',
       'stop-before-output',
     ]);
-    expect(cases.every((c) => c.kind === 'text')).toBe(true);
+    expect(new Set(cases.map((c) => c.name)).size).toBe(cases.length);
     expect(
-      cases
+      textCases
         .filter((c) => c.trigger)
         .map((c) => c.name)
         .sort(),
     ).toEqual([...TRIGGER_CASES].sort());
+  });
+
+  it('holds the media cases of step 8.2 and the two errors a live call provokes; only the refusal cannot be provoked', () => {
+    expect(mediaCases.map((c) => c.name)).toEqual([
+      'media-submit',
+      'media-status',
+      'media-result',
+      'media-cancel',
+      'media-refusal',
+      'media-error-auth',
+      'media-error-invalid',
+    ]);
+    expect(cases).toHaveLength(textCases.length + mediaCases.length);
+    expect(mediaCases.filter((c) => c.trigger).map((c) => c.name)).toEqual(['media-refusal']);
+    expect(caseNamed('media-refusal').errorKind).toBe('refusal');
   });
 
   it('is live only under AGENT_LIVE=1', () => {
@@ -73,7 +98,7 @@ const without = (triggers: Triggers, name: string): Triggers =>
   Object.fromEntries(Object.entries(triggers).filter(([key]) => key !== name));
 
 describe('missingTriggers (D3)', () => {
-  const triggerCases = cases.filter((c) => c.trigger);
+  const triggerCases = textCases.filter((c) => c.trigger);
 
   it('returns a trigger case with neither a trigger nor a byDesign entry', () => {
     const rest = without(allTriggers, 'error-auth');
@@ -97,7 +122,7 @@ describe('missingTriggers (D3)', () => {
       { case: 'error-transient', reason: 'does not arise', why: 'w' },
       { case: 'error-limit', reason: 'cannot be provoked', frame: 'f' },
     ];
-    expect(missingTriggers(cases, byDesign, rest)).toEqual([]);
+    expect(missingTriggers(textCases, byDesign, rest)).toEqual([]);
     expect(missingTriggers(triggerCases, [], { ...allTriggers, 'error-auth': undefined })).toEqual([
       { case: 'error-auth', problem: 'neither a trigger nor a byDesign entry' },
     ]);
@@ -117,7 +142,7 @@ describe('planCases (D3)', () => {
 
   it('names each case <adapter> <case>, a by-design one with its frame or reason; run plus refused is every case', () => {
     const replay = planCases(adapter, 'replay', { byDesign });
-    expect(replay).toHaveLength(cases.length);
+    expect(replay).toHaveLength(textCases.length);
     expect(plannedOf(replay, 'input-text')).toMatchObject({ name: 'fx input-text', action: 'run' });
     expect(plannedOf(replay, 'error-limit')).toMatchObject({
       name: 'fx error-limit',
@@ -128,7 +153,7 @@ describe('planCases (D3)', () => {
       action: 'by-design',
     });
     const liveRun = planCases(adapter, 'live', { byDesign, triggers: allTriggers });
-    expect(liveRun).toHaveLength(cases.length);
+    expect(liveRun).toHaveLength(textCases.length);
     expect(plannedOf(liveRun, 'error-limit')).toMatchObject({
       name: 'fx error-limit refused by design: recordings/fx/error-limit.json (docs)',
       action: 'by-design',
@@ -222,6 +247,124 @@ describe('planCases (D3)', () => {
         (p) => p.case.name,
       ),
     ).not.toContain('media-x');
+  });
+
+  it('plans a provider serving image its media cases, the refusal by design live and from its frame on a replay', () => {
+    const provider = { declaration: { id: 'px', serves: ['text', 'image'], text: null } } as const;
+    const refusal: ByDesign = [
+      {
+        case: 'media-refusal',
+        reason: 'cannot be provoked',
+        frame: 'recordings/px/media-refusal.json',
+      },
+    ];
+    const replay = planCases(provider, 'replay', { byDesign: refusal });
+    expect(replay.map((p) => [p.name, p.action])).toEqual(
+      mediaCases.map((c) => [`px ${c.name}`, 'run']),
+    );
+    const liveRun = planCases(provider, 'live', { byDesign: refusal });
+    expect(plannedOf(liveRun, 'media-refusal')).toMatchObject({
+      name: 'px media-refusal refused by design: recordings/px/media-refusal.json',
+      action: 'by-design',
+    });
+    expect(liveRun.filter((p) => p.action === 'run')).toHaveLength(mediaCases.length - 1);
+    // Live with no entry for it, the refusal fails by name: nothing provokes it.
+    expect(plannedOf(planCases(provider, 'live', { byDesign: [] }), 'media-refusal').action).toBe(
+      'fail',
+    );
+    expect(() =>
+      planCases(provider, 'replay', {
+        byDesign: [{ case: 'input-text', reason: 'does not arise', why: 'w' }],
+      }),
+    ).toThrow('px byDesign names no media case: input-text');
+    // A provider that serves no image has no case, and a list naming one is refused.
+    expect(
+      planCases({ declaration: { ...provider.declaration, serves: ['text'] } }, 'replay', {
+        byDesign: [],
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe('runCase on a media provider', () => {
+  const PIXEL = new Uint8Array(readFileSync(join(import.meta.dirname, '../fixtures/pixel.png')));
+  const mediaAdapter = (
+    made: Partial<ReturnType<MediaContractAdapter['media']>> = {},
+    script: Script = {},
+  ): MediaContractAdapter => {
+    const double = falDouble(script);
+    return {
+      declaration: { id: 'px', serves: ['image'], text: null },
+      endpoint: ENDPOINT,
+      auth: { provider: 'px', apiKey: 'a-key' },
+      input: { prompt: 'p', images: [PIXEL] },
+      refusedInput: { prompt: 'p', images: [PIXEL], size: { width: -1, height: 0 } },
+      media: () => ({
+        provider: createFalMedia({ fetch: double.fetch }),
+        sent: () => double.sent,
+        ...made,
+      }),
+    };
+  };
+  const run = (adapter: MediaContractAdapter, name: string): Promise<void> =>
+    runCase({
+      adapter,
+      mode: 'replay',
+      planned: { name: `px ${name}`, action: 'run', case: caseNamed(name) },
+      options: { byDesign: [] },
+    });
+
+  it('runs each media case on the provider’s own calls', async () => {
+    for (const name of ['media-submit', 'media-status', 'media-result', 'media-cancel'])
+      await expect(run(mediaAdapter(), name), name).resolves.toBeUndefined();
+    await expect(
+      run(mediaAdapter({}, { result: [docs.contentPolicy422] }), 'media-refusal'),
+    ).resolves.toBeUndefined();
+    await expect(
+      run(mediaAdapter({}, { submit: [bare(401)] }), 'media-error-auth'),
+    ).resolves.toBeUndefined();
+    await expect(
+      run(mediaAdapter({}, { result: [probe.failedGreaterThan] }), 'media-error-invalid'),
+    ).resolves.toBeUndefined();
+  });
+
+  it('fails a case whose provider does not do what the case asserts', async () => {
+    await expect(
+      run(mediaAdapter({}, { result: [probe.failedMissing] }), 'media-refusal'),
+    ).rejects.toThrow();
+    await expect(
+      run(mediaAdapter({}, { submit: [bare(500)] }), 'media-error-auth'),
+    ).rejects.toThrow();
+    await expect(run(mediaAdapter(), 'media-error-invalid')).rejects.toThrow();
+  });
+
+  it('fails a replayed case with no recording, naming the missing file', async () => {
+    const adapter = {
+      ...mediaAdapter(),
+      media: () => ({ missing: 'recordings/px/media-submit.json' }),
+    };
+    await expect(run(adapter, 'media-submit')).rejects.toThrow(
+      'px media-submit: no recording, recordings/px/media-submit.json',
+    );
+  });
+
+  it('fails a case whose replay met a request its recording does not hold', async () => {
+    const adapter = mediaAdapter({ problems: () => ['request 1: the URL is not the recording’s'] });
+    await expect(run(adapter, 'media-submit')).rejects.toThrow(/the replay/);
+  });
+
+  it('refuses a text case on a media adapter, and a media case on a harness adapter', async () => {
+    await expect(run(mediaAdapter(), 'input-text')).rejects.toThrow(
+      'px input-text is not a media case',
+    );
+    await expect(
+      runCase({
+        adapter: fakeAdapter(fakeDeclaration({ id: 'fx' })),
+        mode: 'replay',
+        planned: { name: 'fx media-submit', action: 'run', case: caseNamed('media-submit') },
+        options: { byDesign: [] },
+      }),
+    ).rejects.toThrow('fx media-submit is not a text case');
   });
 });
 

@@ -1,5 +1,5 @@
-// The contract suite's frame (D3): one suite, written against the harness contract, run on recordings in CI and on
-// the real vendor live. Every case is registered top-level as `<adapter> <case>`, or `<adapter> <case> refused by
+// The contract suite's frame (D3): one suite, written against the harness contract and, for a provider serving
+// `image`, the media-provider contract, run on recordings in CI and on the real vendor live. Every case is registered top-level as `<adapter> <case>`, or `<adapter> <case> refused by
 // design: <frame or reason>`; the cases run plus the cases refused equal every case of the adapter's kind.
 import { expect, it } from 'vitest';
 
@@ -10,6 +10,9 @@ import type {
   CaseInternals,
   ContractAdapter,
   ContractCase,
+  MediaCase,
+  MediaContext,
+  MediaContractAdapter,
   Mode,
   Seen,
   SeenEvent,
@@ -27,6 +30,7 @@ import type {
   HarnessSession,
   Registry,
 } from '../../src/contracts.js';
+import { defaults } from '../../src/declarations/defaults.js';
 import { AgentError } from '../../src/errors.js';
 import type { LogEvent, RunStreamEvent } from '../../src/events.js';
 import { serverInternals } from '../../src/host.server.js';
@@ -36,7 +40,13 @@ import { filterTable } from '../../src/routing.js';
 /** The category a case's children are created on: one cell, the case's exact model. */
 export const CONTRACT_CATEGORY = 'contract';
 
-export type { ByDesign, ContractAdapter, Mode, Triggers } from './cases/case.js';
+export type {
+  ByDesign,
+  ContractAdapter,
+  MediaContractAdapter,
+  Mode,
+  Triggers,
+} from './cases/case.js';
 
 /** Live cases run only under `AGENT_LIVE=1`; each is registered with `it.skipIf(!live)`, in that one form. */
 export const live = process.env['AGENT_LIVE'] === '1';
@@ -105,7 +115,7 @@ export type Planned =
 
 /** What the suite registers for each case of the adapter's kind. Throws on a `byDesign` list that names no case. */
 export function planCases(
-  adapter: Pick<ContractAdapter, 'declaration'>,
+  adapter: Pick<ContractAdapter | MediaContractAdapter, 'declaration'>,
   mode: Mode,
   options: SuiteOptions & { readonly cases?: readonly ContractCase[] },
 ): Planned[] {
@@ -143,7 +153,10 @@ export function planCases(
         entry,
       };
     }
-    const unmet = (c.needs ?? []).find((need) => !need.met(adapter.declaration));
+    const declaration = adapter.declaration;
+    // A capability is a harness's: a media case has none to need.
+    const unmet =
+      'serves' in declaration ? undefined : (c.needs ?? []).find((need) => !need.met(declaration));
     // A refusal is a visible result, by name and capability, never a silent pass (D29).
     if (unmet)
       return {
@@ -279,7 +292,7 @@ export interface CaseDirs {
 }
 
 export interface RunCaseInput {
-  readonly adapter: ContractAdapter;
+  readonly adapter: ContractAdapter | MediaContractAdapter;
   readonly mode: Mode;
   readonly planned: Planned;
   readonly options: SuiteOptions;
@@ -289,10 +302,16 @@ export interface RunCaseInput {
 }
 
 export async function runCase(input: RunCaseInput): Promise<void> {
-  const { adapter, mode, planned, options, dirs = {}, onLogged } = input;
-  const c = planned.case;
+  const { mode, planned, options, dirs = {}, onLogged } = input;
   if (planned.action === 'fail') throw new Error(planned.message);
   if (planned.action === 'by-design') return;
+  if ('media' in input.adapter) {
+    if (planned.case.kind !== 'media') throw new Error(`${planned.name} is not a media case`);
+    return runMediaCase({ adapter: input.adapter, mode, c: planned.case, options, dirs });
+  }
+  const adapter = input.adapter;
+  const c = planned.case;
+  if (c.kind !== 'text') throw new Error(`${planned.name} is not a text case`);
   const seen: Seen = { logged: [], starts: [], events: [], closes: [], calls: [] };
   const atAcknowledged: (() => void | Promise<void>)[] = [];
   const atEvent: ((seen: SeenEvent) => void | Promise<void>)[] = [];
@@ -417,8 +436,73 @@ export async function runCase(input: RunCaseInput): Promise<void> {
   }
 }
 
+const WRONG_KEY = 'wrong-key-0';
+
+/** Runs one media case on the adapter's provider: its calls themselves, with no agent between (D3). */
+async function runMediaCase(input: {
+  readonly adapter: MediaContractAdapter;
+  readonly mode: Mode;
+  readonly c: MediaCase;
+  readonly options: SuiteOptions;
+  readonly dirs: CaseDirs;
+}): Promise<void> {
+  const { adapter, mode, c, options, dirs } = input;
+  const id = adapter.declaration.id;
+  const made = adapter.media(c.name, mode);
+  if ('missing' in made) throw new Error(`${id} ${c.name}: no recording, ${made.missing}`);
+  const request = {
+    endpoint: adapter.endpoint,
+    ...(adapter.effort ? { effort: adapter.effort } : {}),
+  };
+  const ctx: MediaContext = {
+    mode,
+    provider: made.provider,
+    access: { apiKey: adapter.auth.apiKey },
+    wrongAccess: { apiKey: WRONG_KEY },
+    request: { ...request, input: adapter.input },
+    refusedRequest: { ...request, input: adapter.refusedInput },
+    pollMs: mode === 'live' ? defaults.mediaPollMs : 0,
+    sent: () => made.sent(),
+  };
+  try {
+    await c.run(ctx);
+    // A replay that met a request its recording does not hold is a failure, whatever the case then saw.
+    expect(made.problems?.() ?? [], `${id} ${c.name}: the replay`).toEqual([]);
+    if (mode === 'live' && process.env['AGENT_RECORD'] === '1') record(adapter, c, dirs.recordings);
+  } finally {
+    if (mode === 'live') captureMedia({ adapter, byDesign: options.byDesign, dir: dirs.captured });
+  }
+}
+
+/** Any live run: an error reply whose case replays from a docs frame saves the real frame (D3). */
+function captureMedia(input: {
+  readonly adapter: MediaContractAdapter;
+  readonly byDesign: ByDesign;
+  readonly dir: string | undefined;
+}): void {
+  const { adapter, byDesign, dir } = input;
+  const met = adapter.errorFrame?.();
+  if (met === undefined) return;
+  for (const entry of byDesign) {
+    if (entry.reason !== 'cannot be provoked') continue;
+    const docsCase = allCases.find((candidate) => candidate.name === entry.case);
+    if (docsCase?.errorKind !== met.kind) continue;
+    saveCapture({
+      adapter: adapter.declaration.id,
+      caseName: entry.case,
+      frame: met.frame,
+      liveKeys: [adapter.auth.apiKey],
+      ...(dir === undefined ? {} : { dir }),
+    });
+  }
+}
+
 /** Record mode: writes the case's recording, scrubbed, or fails naming why it was not written. */
-function record(adapter: ContractAdapter, c: ContractCase, dir: string | undefined): void {
+function record(
+  adapter: ContractAdapter | MediaContractAdapter,
+  c: ContractCase,
+  dir: string | undefined,
+): void {
   const made = adapter.recorded?.();
   if (made === undefined)
     throw new Error(`${adapter.declaration.id} ${c.name}: the adapter recorded nothing`);
@@ -461,7 +545,11 @@ function capture(input: {
 }
 
 /** Registers every case of the adapter's kind, top-level (D3). */
-export function contractSuite(adapter: ContractAdapter, mode: Mode, options: SuiteOptions): void {
+export function contractSuite(
+  adapter: ContractAdapter | MediaContractAdapter,
+  mode: Mode,
+  options: SuiteOptions,
+): void {
   const register = mode === 'live' ? it.skipIf(!live) : it;
   for (const planned of planCases(adapter, mode, options)) {
     register(

@@ -208,6 +208,65 @@ export interface HarnessContext {
 
 export type HarnessFactory = (context: HarnessContext) => Harness;
 
+/** The key a media provider's calls take: the one the host passed for the harness whose provider serves the medium (D15). */
+export interface MediaAccess {
+  readonly apiKey: string;
+}
+
+/** What a media call takes, in the package's own terms; a provider maps it to its endpoint's fields (RFC §17). */
+export interface MediaInput {
+  readonly prompt?: string;
+  /** Reference images, as their bytes. */
+  readonly images?: readonly Uint8Array[];
+  /** A size the endpoint names, or a width and a height in pixels. */
+  readonly size?: string | { readonly width: number; readonly height: number };
+}
+
+export interface MediaRequest {
+  /** The provider's endpoint: a media cell's model. */
+  readonly endpoint: string;
+  readonly effort?: Effort;
+  readonly input: MediaInput;
+}
+
+/** A job the provider accepted: its id and the URLs every later call uses, as the provider returned them (D23). */
+export interface MediaJob {
+  readonly jobId: string;
+  readonly endpoint: string;
+  readonly statusUrl: string;
+  readonly responseUrl: string;
+  readonly cancelUrl: string;
+}
+
+/** One output of a job: the provider's name and URL for it, and its bytes. */
+export interface MediaFile {
+  readonly name: string;
+  readonly url: string;
+  readonly data: Uint8Array;
+}
+
+/** A status read: the job is `pending` or `completed`, or the read got no reply the provider wrote. */
+export type MediaStatus = 'pending' | 'completed' | 'unreadable';
+
+/** A result read: the outputs with the job's cost, or a read that got no reply the provider wrote. */
+export type MediaRead =
+  | { readonly read: true; readonly files: readonly MediaFile[]; readonly cost: Cost }
+  | { readonly read: false };
+
+/**
+ * A media provider's job calls (D23). Each takes the key in code. A failure the provider's reply states rejects
+ * with an `AgentError` of its kind; a read with no such reply is `unreadable` or `{ read: false }`, for the caller
+ * to repeat; an abort of `signal` rejects with the abort.
+ */
+export interface MediaProvider {
+  /** One request, never retried. */
+  submit(access: MediaAccess, request: MediaRequest): Promise<MediaJob>;
+  status(access: MediaAccess, job: MediaJob, signal?: AbortSignal): Promise<MediaStatus>;
+  result(access: MediaAccess, job: MediaJob, signal?: AbortSignal): Promise<MediaRead>;
+  /** One request; resolves whatever the provider answers, since a cancel is a request a running job may outlive. */
+  cancel(access: MediaAccess, job: MediaJob): Promise<void>;
+}
+
 /** A routing cell (D18). */
 export interface RoutingCell {
   readonly harness: string;
@@ -229,6 +288,8 @@ export interface Registry {
   readonly harnesses: readonly HarnessDeclaration[];
   readonly providers: readonly ProviderDeclaration[];
   readonly adapters: Readonly<Record<string, HarnessFactory>>;
+  /** The media providers this build carries, by provider id: each agent makes its own, once (D17). */
+  readonly media?: Readonly<Record<string, () => MediaProvider>>;
   /** The table module, unfiltered: a category's kind is read here (D18). */
   readonly table: RoutingTable;
   /** The table filtered by the declarations' `builds`. */

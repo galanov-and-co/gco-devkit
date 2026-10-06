@@ -6,10 +6,10 @@ import { serverRegistry } from '../../src/registry.server.js';
 import { createAgent } from '../../src/server.js';
 
 describe('the fal provider', () => {
-  it('declares text over its OpenRouter endpoint, with the Key scheme', () => {
+  it('declares text over its OpenRouter endpoint, with the Key scheme, and images', () => {
     expect(fal).toEqual({
       id: 'fal',
-      serves: ['text'],
+      serves: ['text', 'image'],
       text: {
         protocol: 'openai-chat',
         flavour: 'openrouter',

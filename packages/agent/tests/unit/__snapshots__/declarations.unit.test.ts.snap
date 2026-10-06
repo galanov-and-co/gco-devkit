@@ -6,6 +6,8 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
     "charsPerToken": 4,
     "maxResultChars": 500000,
     "maxSteps": 200,
+    "mediaFailMs": 60000,
+    "mediaPollMs": 1000,
     "stopTimeoutMs": 30000,
   },
   "harnesses": [
@@ -160,6 +162,7 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
       "id": "fal",
       "serves": [
         "text",
+        "image",
       ],
       "text": {
         "authScheme": "Key",

@@ -8,6 +8,12 @@ import { continueCase } from './continue.js';
 import { errorCases } from './errors.js';
 import { inputCases } from './input.js';
 import { killCase } from './kill.js';
+import { mediaCancelCase } from './media-cancel.js';
+import { mediaErrorCases } from './media-errors.js';
+import { mediaRefusalCase } from './media-refusal.js';
+import { mediaResultCase } from './media-result.js';
+import { mediaStatusCase } from './media-status.js';
+import { mediaSubmitCase } from './media-submit.js';
 import { messageAfterEndCase } from './message-after-end.js';
 import { messageCase } from './message.js';
 import { outputCases } from './output.js';
@@ -36,4 +42,10 @@ export const cases: readonly ContractCase[] = [
   stopCase,
   killCase,
   stopBeforeOutputCase,
+  mediaSubmitCase,
+  mediaStatusCase,
+  mediaResultCase,
+  mediaCancelCase,
+  mediaRefusalCase,
+  ...mediaErrorCases,
 ];

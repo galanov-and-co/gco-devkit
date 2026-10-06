@@ -8,6 +8,10 @@ export const defaults = {
   charsPerToken: 4,
   /** The cap on one tool result in characters, whatever `maxResultTokens` asks for (D13). */
   maxResultChars: 500_000,
+  /** The wait between two reads of a media job's status or result (D23). */
+  mediaPollMs: 1000,
+  /** How long a media job's reads may go without a reply before the job ends `transient` (D23). */
+  mediaFailMs: 60_000,
 } as const;
 
 /** The retries a `transient` failure gets (D29 S5). */

@@ -8,6 +8,7 @@ import type { HarnessFactory, Registry } from './contracts.js';
 import { harnesses, providers, routingTable } from './declarations/index.js';
 import { createPiHarnessOn } from './harnesses/pi/adapter.js';
 import { edgeFiles, edgeHost } from './harnesses/pi/env-edge.js';
+import { createFalMedia } from './providers/fal/media.js';
 import { filterTable } from './routing.js';
 
 /** The run folder's root in a Worker (D16): the one writable directory of its file system. */
@@ -28,6 +29,8 @@ export const edgeRegistry = {
   harnesses,
   providers,
   adapters,
+  // One provider per agent: it holds the prices that agent's key was given (D17).
+  media: { fal: () => createFalMedia() },
   table: routingTable,
   routes: filterTable(routingTable, harnesses, 'edge'),
 } as const satisfies Registry;

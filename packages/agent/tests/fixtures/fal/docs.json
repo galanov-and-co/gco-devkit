@@ -1,0 +1,104 @@
+{
+  "source": "docs",
+  "note": "Replies no live call was made to give on purpose, each built from the body fal's docs print, read 2026-10-07. Every frame is a docs frame: fal has not been seen to send it. A live capture of the same state replaces its frame.",
+  "frames": {
+    "statusCompletedWithError": {
+      "ref": "https://fal.ai/docs/model-apis/model-endpoints/queue, the status fields `error` (\"a human-readable error message\", present only if the request failed) and `error_type` (the plan's copy: docs/documentation_model-apis_inference_queue.md l.202-203); the other fields are the captured COMPLETED status of tests/fixtures/fal/probe.json. The live probe saw no failed job carry either field (probes/fal-live-report.md A4)",
+      "status": 200,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "status": "COMPLETED",
+        "request_id": "01a10074-8d5b-7ca1-aaef-bfa3756542d9",
+        "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a10074-8d5b-7ca1-aaef-bfa3756542d9",
+        "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a10074-8d5b-7ca1-aaef-bfa3756542d9/status",
+        "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a10074-8d5b-7ca1-aaef-bfa3756542d9/cancel",
+        "logs": null,
+        "metrics": { "inference_time": 7.386000156402588 },
+        "error": "Request timed out",
+        "error_type": "request_timeout"
+      }
+    },
+    "requestError404": {
+      "ref": "https://fal.ai/docs/model-apis/errors, \"Request Error Response Structure\": `{ detail: <string>, error_type }` (the plan's copy: docs/docs_model-apis_errors.md l.869-889). The docs list no 404 among the request errors: the status is staged, the body's shape is the docs'",
+      "status": 404,
+      "headers": { "content-type": "application/json" },
+      "body": { "detail": "Request not found", "error_type": "bad_request" }
+    },
+    "generationTimeout504": {
+      "ref": "https://fal.ai/docs/model-apis/errors, `generation_timeout` (status 504). The docs print only the array (the plan's copy: docs/docs_model-apis_errors.md l.98-107), inside the general structure that puts it in `detail` (l.43-47)",
+      "status": 504,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "detail": [
+          {
+            "loc": ["body"],
+            "msg": "Generation timeout",
+            "type": "generation_timeout",
+            "url": "https://docs.fal.ai/errors#generation_timeout",
+            "input": { "prompt": "a very complex scene taking too long" }
+          }
+        ]
+      }
+    },
+    "internalServerError500": {
+      "ref": "https://fal.ai/docs/model-apis/errors, `internal_server_error` (status 500), the printed array inside `detail`",
+      "status": 500,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "detail": [
+          {
+            "loc": ["body"],
+            "msg": "Internal server error",
+            "type": "internal_server_error",
+            "url": "https://docs.fal.ai/errors#internal_server_error",
+            "input": { "prompt": "a cat" }
+          }
+        ]
+      }
+    },
+    "contentPolicy422": {
+      "ref": "https://fal.ai/docs/model-apis/errors, `content_policy_violation` (status 422, not retryable), the printed array inside `detail`",
+      "status": 422,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "detail": [
+          {
+            "loc": ["body", "prompt"],
+            "msg": "The content could not be processed because it contained material flagged by a content checker.",
+            "type": "content_policy_violation",
+            "url": "https://docs.fal.ai/errors#content_policy_violation",
+            "input": "a prompt containing forbidden content"
+          }
+        ]
+      }
+    },
+    "noMediaGenerated422": {
+      "ref": "https://fal.ai/docs/model-apis/errors, `no_media_generated` (status 422, not retryable), the printed array inside `detail`",
+      "status": 422,
+      "headers": { "content-type": "application/json" },
+      "body": {
+        "detail": [
+          {
+            "loc": ["body"],
+            "msg": "The model did not generate the expected output for this prompt.",
+            "type": "no_media_generated",
+            "url": "https://docs.fal.ai/errors#no_media_generated",
+            "input": { "prompt": "a cat in a garden" }
+          }
+        ]
+      }
+    },
+    "requestTimeout504": {
+      "ref": "https://fal.ai/docs/model-apis/errors, \"Request Error Response Structure\", the printed example: `request_timeout`, status 504",
+      "status": 504,
+      "headers": { "content-type": "application/json" },
+      "body": { "detail": "Request timed out", "error_type": "request_timeout" }
+    },
+    "rateLimited429": {
+      "ref": "https://fal.ai/docs/model-apis/errors prints no 429 body; fal's reliability page names 429 among the replies its queue retries (probes/fal-report.md §5). The status is the documented one, the body is the docs' request-error shape (`detail` a string), its `error_type` left out because the docs list none for 429",
+      "status": 429,
+      "headers": { "content-type": "application/json" },
+      "body": { "detail": "Too many requests" }
+    }
+  }
+}

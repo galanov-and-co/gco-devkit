@@ -9,6 +9,7 @@ import { createClaudeHarness } from './harnesses/claude/adapter.js';
 import { createCodexHarness } from './harnesses/codex/adapter.js';
 import { stdioTransport } from './harnesses/codex/transport.js';
 import { createPiHarness } from './harnesses/pi/adapter.server.js';
+import { createFalMedia } from './providers/fal/media.js';
 import { filterTable } from './routing.js';
 
 const adapters: Readonly<Record<string, HarnessFactory>> = {
@@ -26,6 +27,8 @@ export const serverRegistry = {
   harnesses,
   providers,
   adapters,
+  // One provider per agent: it holds the prices that agent's key was given (D17).
+  media: { fal: () => createFalMedia() },
   table: routingTable,
   routes: filterTable(routingTable, harnesses, 'server'),
 } as const satisfies Registry;
