@@ -13,10 +13,10 @@ import { afterAll, describe, expect, it } from 'vitest';
 const PACKAGE = path.join(import.meta.dirname, '../..');
 const KIB = 1024;
 /**
- * The Worker's script, gzipped: 460.88 KiB as measured here, on `pi-durable` 1.0.3 with `openai` 7.19.0, unminified
- * as Wrangler 4.124.0 builds by default, with fal's media provider in the edge registry.
+ * The Worker's script, gzipped: 465.90 KiB as measured here, on `pi-durable` 1.0.3 with `openai` 7.19.0, unminified
+ * as Wrangler 4.124.0 builds by default, with fal's media provider in the edge registry, `image()` and `imageTools`.
  */
-const MEASURED_BYTES = 471_941;
+const MEASURED_BYTES = 477_084;
 /** The budget: the measured size and a tenth more. */
 const BUDGET_BYTES = Math.ceil(MEASURED_BYTES * 1.1);
 
