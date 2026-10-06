@@ -452,6 +452,7 @@ describe('a rename of a directory that is itself closed to writing', () => {
     disk.entries.set('/a/d/sub/y', file(31, 1, 'Y'));
     // What the system answers for an entry taken out of a directory that cannot be written.
     disk.refused.set('rename /a/d/sub/y', 'EACCES');
+    disk.refused.set('write /a/d/sub', 'EACCES');
     expect(await renamed('d', 'moved')).toBe('permission_denied EACCES');
     expect(disk.entries.get('/a/moved/x')).toMatchObject({ text: 'X' });
     expect(disk.entries.has('/a/moved/sub')).toBe(true);
