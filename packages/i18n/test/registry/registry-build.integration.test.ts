@@ -17,6 +17,7 @@ import { PLURAL_LOCALES } from '../../src/registry/format.generated.js';
 import { ENGINES } from '../../src/registry/sets.js';
 import type { CldrCore } from '../../scripts/registry-build.ts';
 import { readRegistrySource } from '../../scripts/registry/source.ts';
+import { PLURAL_EXCEPTIONS } from './plural-exceptions.ts';
 
 const source = readRegistrySource(readFileSync(REGISTRY_YAML, 'utf8'));
 const core = readCldrCore();
@@ -83,22 +84,52 @@ describe('registryParentLocales keeps every kind of CLDR parent from a registry 
 describe('the plural locales (decisions.md PD-140)', () => {
   const claims = readPluralClaims();
   const needing = source.languages
-    .filter((l) => l.plurals === 'cldr' && ENGINES.some((engine) => claims[engine]?.[l.code] !== true))
+    .filter((l) => l.plurals === 'cldr' && ENGINES.some((engine) => (claims[engine]?.[l.code] ?? 'unclaimed') === 'unclaimed'))
     .map((l) => l.code);
 
   it('reads a plural claim for every probed engine', () => {
     expect(Object.keys(claims).sort()).toEqual([...ENGINES].sort());
   });
 
-  it('name, for every plurals: cldr language some probed engine does not claim, a locale every probed engine claims', () => {
+  it('name, for every plurals: cldr language some probed engine does not claim, a locale usable in every probed engine, but a pinned one', () => {
     const { locales, unserved } = pluralLocales(source, core, claims);
-    expect(unserved).toEqual([]);
+    // A language with no plural locale is a pinned exception (`plural-exceptions.ts`) or a failure here.
+    expect([...unserved].sort()).toEqual([...new Set(PLURAL_EXCEPTIONS.map((e) => e.code))].sort());
     expect(Object.fromEntries(locales)).toEqual(PLURAL_LOCALES);
-    expect(Object.keys(PLURAL_LOCALES)).toEqual(needing);
+    expect(Object.keys(PLURAL_LOCALES)).toEqual(needing.filter((code) => !unserved.includes(code)));
     expect(needing.length).toBeGreaterThan(0);
     for (const locale of new Set(Object.values(PLURAL_LOCALES))) {
-      expect(ENGINES.filter((engine) => claims[engine]?.[locale] !== true), `${locale} is not claimed by`).toEqual([]);
+      expect(ENGINES.filter((engine) => claims[engine]?.[locale] !== 'usable'), `${locale} is not usable in`).toEqual([]);
     }
+  });
+
+  it('take the candidate of the lowest tier, the first by code among several', () => {
+    const tier = (code: string) => source.languages.find((l) => l.code === code)?.tier;
+    const usable = (code: string) => ENGINES.every((engine) => claims[engine]?.[code] === 'usable');
+    for (const [code, locale] of Object.entries(PLURAL_LOCALES)) {
+      const signature = pluralSignature(code, core);
+      const candidates = source.languages.filter((l) => l.plurals === 'cldr' && usable(l.code) && pluralSignature(l.code, core) === signature);
+      const lowest = Math.min(...candidates.map((l) => l.tier));
+      expect(locale, code).toBe(candidates.filter((l) => l.tier === lowest).map((l) => l.code).sort()[0]);
+    }
+    // Not vacuous: ny has candidates in three tiers and four in its lowest; tpi's lowest is Tier 0.
+    expect([PLURAL_LOCALES['ny'], tier('af'), tier('bg'), tier('ee')]).toEqual(['af', 1, 1, 2]);
+    expect([PLURAL_LOCALES['tpi'], tier('id'), tier('ja')]).toEqual(['id', 0, 0]);
+  });
+
+  it('control: the pick follows tier and code, not the registry\'s order', () => {
+    const pick = (languages: typeof source.languages) => Object.fromEntries(pluralLocales({ ...source, languages }, core, claims).locales)['ny'];
+    expect(pick([...source.languages].reverse())).toBe('af');
+    // ha, a candidate of af's tier, moved to Tier 0.
+    expect(pick(source.languages.map((l) => (l.code === 'ha' ? { ...l, tier: 0 as const } : l)))).toBe('ha');
+  });
+
+  it('control: a locale an engine claims but whose rules are not usable there is no candidate', () => {
+    const named = PLURAL_LOCALES['ny']!;
+    const moved = { ...claims, workerd: { ...claims['workerd'], [named]: 'claimed' as const } };
+    const renamed = Object.fromEntries(pluralLocales(source, core, moved).locales)['ny'];
+    expect(renamed).toBeDefined();
+    expect(renamed).not.toBe(named);
   });
 
   it('select as the language does in Node, which claims both: cardinal, ordinal and range, whole and fractional counts', () => {
@@ -129,7 +160,7 @@ describe('the plural locales (decisions.md PD-140)', () => {
 
   it('control: a language whose rules no claimed locale has is unserved, and one whose locale stops matching is renamed', () => {
     const onlyEnglish = Object.fromEntries(
-      ENGINES.map((engine) => [engine, Object.fromEntries(source.languages.map((l) => [l.code, l.code === 'en']))]),
+      ENGINES.map((engine) => [engine, Object.fromEntries(source.languages.map((l) => [l.code, l.code === 'en' ? ('usable' as const) : ('unclaimed' as const)]))]),
     );
     expect(pluralLocales(source, core, onlyEnglish).unserved).toContain('ny');
     expect(pluralLocales(source, core, onlyEnglish).locales).toEqual([]);
@@ -144,7 +175,9 @@ describe('the plural locales (decisions.md PD-140)', () => {
   });
 
   it('control: a language with no claim on record in one engine needs a plural locale', () => {
-    const noRecord = { ...claims, node: { ...claims['node'], de: null } };
+    // `readPluralClaims` reads a code with no claim on record (the Hermes columns' mni-Mtei) as unclaimed.
+    expect(claims['hermes-ios']?.['mni-Mtei']).toBe('unclaimed');
+    const noRecord = { ...claims, node: { ...claims['node'], de: 'unclaimed' as const } };
     expect(Object.fromEntries(pluralLocales(source, core, noRecord).locales)['de']).toBeDefined();
   });
 });

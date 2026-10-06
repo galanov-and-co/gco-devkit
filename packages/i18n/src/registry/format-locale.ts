@@ -83,7 +83,8 @@ export function hasOtherOnlyPlurals(tag: string): boolean {
  * CLDR plural rules are the language's (decisions.md PD-140). An engine builds a language it does not claim with its
  * default locale's rules, which follow the host: a Russian Firefox selects `one` for 21 in `ny`. The engine is
  * asked on every call, since a polyfill's claim changes as locale data loads. A tag with no plural locale is
- * returned unchanged.
+ * returned unchanged. The engine is not asked whether it claims the plural locale: every probed engine does, and one
+ * outside the probe that does not builds the rule with its default locale, as it would for the tag.
  */
 function pluralLocale(tag: string): string {
   const code = registryCode(tag, (candidate) => candidate in PLURAL_LOCALES);

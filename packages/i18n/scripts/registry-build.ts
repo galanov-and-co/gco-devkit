@@ -287,22 +287,28 @@ function scriptedCodes(source: RegistrySource): (readonly [string, string])[] {
     .map(([language, { codes }]) => [language, codes[0] ?? language] as const);
 }
 
-/** Per probed engine, each registry code it claims for `Intl.PluralRules`; `null` where no claim is on record. */
-export type PluralClaims = Readonly<Record<string, Readonly<Record<string, boolean | null>>>>;
+/**
+ * Per probed engine, each registry code's `Intl.PluralRules` as probed: `usable` (claimed, CLDR's rules, the same
+ * under both default locales), `claimed` (claimed, not usable) or `unclaimed` (not claimed, or no claim on record).
+ */
+export type PluralClaim = 'usable' | 'claimed' | 'unclaimed';
+export type PluralClaims = Readonly<Record<string, Readonly<Record<string, PluralClaim>>>>;
 
 /** The plural claims of every engine with a committed `registry/probe/<engine>.json`. */
 export function readPluralClaims(): PluralClaims {
-  const claims: Record<string, Record<string, boolean | null>> = {};
+  const claims: Record<string, Record<string, PluralClaim>> = {};
   for (const file of readdirSync(PROBE_DIR).sort()) {
     const probe = JSON.parse(readFileSync(path.join(PROBE_DIR, file), 'utf8')) as {
       engine?: string;
       sets?: readonly string[];
       claimed?: Record<string, readonly boolean[] | null>;
+      verdicts?: Record<string, readonly string[]>;
     };
     if (probe.engine === undefined || probe.sets === undefined || probe.claimed === undefined) continue;
     const plural = probe.sets.indexOf('plural');
+    const usable = (code: string): boolean => ['own', 'cldrRoot'].includes(probe.verdicts?.[code]?.[plural] ?? '');
     claims[probe.engine] = Object.fromEntries(
-      Object.entries(probe.claimed).map(([code, flags]) => [code, flags === null ? null : (flags[plural] ?? null)]),
+      Object.entries(probe.claimed).map(([code, flags]) => [code, flags?.[plural] !== true ? 'unclaimed' : usable(code) ? 'usable' : 'claimed']),
     );
   }
   return claims;
@@ -344,8 +350,9 @@ export function pluralSignature(code: string, core: CldrCore): string | undefine
 
 /**
  * The plural locale of each `plurals: cldr` language some probed engine does not claim for `Intl.PluralRules`
- * (decisions.md PD-140): the first registry language, in registry order, that every probed engine claims and whose
- * `pluralSignature` is the language's. `unserved` lists the languages with no such locale.
+ * (decisions.md PD-140): of the registry languages whose plural rules are usable in every probed engine and whose
+ * `pluralSignature` is the language's, the one of the lowest tier, the first by code among several. A widely
+ * shipped language is the one an engine is least likely to drop. `unserved` lists the languages with no such locale.
  */
 export function pluralLocales(
   source: RegistrySource,
@@ -354,13 +361,15 @@ export function pluralLocales(
 ): { locales: (readonly [code: string, locale: string])[]; unserved: string[] } {
   const engines = Object.values(claims);
   const withRules = source.languages.filter((l) => l.plurals === 'cldr');
-  const claimedEverywhere = withRules.filter((l) => engines.every((claimed) => claimed[l.code] === true));
+  const usableEverywhere = withRules
+    .filter((l) => engines.every((claimed) => claimed[l.code] === 'usable'))
+    .sort((a, b) => a.tier - b.tier || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
   const locales: (readonly [string, string])[] = [];
   const unserved: string[] = [];
   for (const language of withRules) {
-    if (engines.every((claimed) => claimed[language.code] === true)) continue;
+    if (engines.every((claimed) => claimed[language.code] !== undefined && claimed[language.code] !== 'unclaimed')) continue;
     const signature = pluralSignature(language.code, core);
-    const locale = signature === undefined ? undefined : claimedEverywhere.find((l) => pluralSignature(l.code, core) === signature);
+    const locale = signature === undefined ? undefined : usableEverywhere.find((l) => pluralSignature(l.code, core) === signature);
     if (locale === undefined) unserved.push(language.code);
     else locales.push([language.code, locale.code]);
   }

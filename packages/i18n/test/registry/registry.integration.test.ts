@@ -34,8 +34,8 @@ import { BROWSER_ALLOWLIST, LANGUAGES, PROBED, PSEUDO_LOCALES, getLanguage } fro
 import { CAPABILITY_SETS, DATA_SETS, ENGINES } from '../../src/registry/sets.js';
 import type { DataSet, Engine } from '../../src/registry/sets.js';
 import { TIER1_GAPS } from '../format-data/cases.ts';
-import { PLURAL_EXCEPTION_REFUSALS } from './plural-exceptions.ts';
-import { CI_ENGINES, appLoads, resolve, resolveIn } from './resolve.ts';
+import { PLURAL_EXCEPTION_REFUSALS, pluralRefusal } from './plural-exceptions.ts';
+import { CI_ENGINES, appLoads, pluralLocaleIn, resolve, resolveIn } from './resolve.ts';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 const yamlText = readFileSync(REGISTRY_YAML, 'utf8');
@@ -303,6 +303,18 @@ describe('format resolution in every engine', () => {
     const loads = (code: string, set: DataSet, engine: Engine) => !(code === 'hy' && set === 'number' && engine === 'workerd') && appLoads(code, set, engine);
     expect(resolveAll(loads).refusals.sort()).toEqual(['workerd: hy.number: the engine lacks it and the app loads nothing for it', ...ACCEPTED].sort());
   }, WALK_TIMEOUT_MS);
+
+  it('control: a plural pair the engine does not claim is refused without a plural locale usable there, naming runtime and language', () => {
+    expect(resolve('ny', 'plural', 'gecko')).toBe('own gap');
+    expect(resolveIn('ny', 'plural', 'gecko')).toBe('plural locale');
+    // No plural locale named for it.
+    const none = (code: string, engine: Engine) => pluralLocaleIn(code, engine, {});
+    expect(() => resolveIn('ny', 'plural', 'gecko', appLoads, none)).toThrow(pluralRefusal('gecko', 'ny'));
+    // One named whose rules Firefox does not ship either: pap.
+    expect(getLanguage('pap')?.capabilities.gecko.plural).toBe(false);
+    const unusable = (code: string, engine: Engine) => pluralLocaleIn(code, engine, { ny: 'pap' });
+    expect(() => resolveIn('ny', 'plural', 'gecko', appLoads, unusable)).toThrow('gecko: ny.plural: the engine does not claim it and the registry names no plural locale for it');
+  });
 
   it('control: a format_locale that is a gap where nothing loads it is refused, naming runtime, language, proxy and set', () => {
     // `new`'s date resolves to `ne`, itself a gap in workerd; here nothing loads it there.

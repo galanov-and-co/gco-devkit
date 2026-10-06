@@ -39,8 +39,8 @@ export function resolve(code: string, set: DataSet, engine: Engine): Way {
 export type Resolution = 'ships' | 'proxy ships' | 'loads' | 'proxy loads' | 'plural locale';
 
 /** The plural locale `pluralRuleFor` selects `code` with in `engine`, when that engine ships the locale's rules. */
-export function pluralLocaleIn(code: string, engine: Engine): string | undefined {
-  const named = PLURAL_LOCALES[code];
+export function pluralLocaleIn(code: string, engine: Engine, locales: Readonly<Record<string, string>> = PLURAL_LOCALES): string | undefined {
+  const named = locales[code];
   return named !== undefined && getLanguage(named)?.capabilities[engine].plural === true ? named : undefined;
 }
 
@@ -66,13 +66,13 @@ export function loadedSets(code: string, engine: Engine): readonly FormatDataSet
  * How `set` of `code` resolves in `engine`, or a refusal naming runtime, language and set.
  * A proxy that is itself a gap there is checked transitively: its own data must load in that runtime.
  */
-export function resolveIn(code: string, set: DataSet, engine: Engine, loads = appLoads): Resolution {
+export function resolveIn(code: string, set: DataSet, engine: Engine, loads = appLoads, pluralLocale = pluralLocaleIn): Resolution {
   const way = resolve(code, set, engine);
   if (way === 'ships' || way === 'proxy ships') return way;
   if (way === 'own gap') {
     if (loads(code, set, engine)) return 'loads';
     if (set === 'plural') {
-      if (pluralLocaleIn(code, engine) !== undefined) return 'plural locale';
+      if (pluralLocale(code, engine) !== undefined) return 'plural locale';
       throw new Error(pluralRefusal(engine, code));
     }
     throw new Error(`${engine}: ${code}.${set}: the engine lacks it and the app loads nothing for it`);
