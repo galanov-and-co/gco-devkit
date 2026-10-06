@@ -339,6 +339,8 @@ describe('the picker', () => {
     alert.mock.calls[0]?.[2]?.[0]?.onPress?.();
     laterTasks();
     expect(restart).toHaveBeenCalledTimes(1);
+    // None while the app waits for the restart, and none once it is gone.
+    expect(jest.getTimerCount()).toBe(0);
     screen.unmount();
     expect(jest.getTimerCount()).toBe(0);
   });
