@@ -27,6 +27,9 @@ export function tableNames(): string[] {
     // Escapes of bytes that are no character alone, and of whole characters.
     ...['%C3', '%C3%28', '%E2%82', '%FF', '%80', '%C0%AF', '%ED%A0%80'],
     ...['%C3%BC', '%c3%bc', 'x%C3%BCy', '%F0%9F%98%80'],
+    // Escapes that spell a dot or a separator in a longer form than UTF-8 allows, one of a surrogate, and an
+    // escape of a percent sign before the escape of a byte the runtime keeps.
+    ...['%E0%80%AE', '%E0%80%AF', '%C0%AE', '%ED%BF%BF', '%00', '%252500', '%25252500', '%2580'],
     // The separator and the dot segments, spelled with escapes.
     ...['%2F', '%2f', 'a%2Fb', '%5C', '%5c', '\\', 'a\\\\b'],
     ...['%2E', '%2e', '%2e%2e', '%2E%2E', '.%2e', '%2e.', '%252e', '%252e%252e', '%2e%252e'],

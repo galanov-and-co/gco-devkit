@@ -7,7 +7,7 @@
 //
 // A name without a percent sign or a backslash keeps the stored name `workerd` gives it itself, so it is the entry
 // the Worker's own code reaches with that name. tests/workers/runtime-names.workerd.json records how `workerd`
-// (1.20260815.1) reads 632 names, and tests/unit/runtime-names.unit.test.ts holds this file to that reading.
+// (1.20260815.1) reads 640 names, and tests/unit/runtime-names.unit.test.ts holds this file to that reading.
 
 const HEX = '0123456789ABCDEF';
 const escapeOf = (byte: number): string => `%${HEX[byte >> 4]!}${HEX[byte & 15]!}`;
