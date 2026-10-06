@@ -71,7 +71,7 @@ jobs:
     # forking disabled, the organisation disables fork-PR workflows, and the fleet's runner
     # groups refuse public repositories. Those organisation settings are what this placement
     # rests on. Hosted, it was the one required check GitHub billing could stop
-    # (gco-devkit#631); on the fleet it shares the fleet route with Secret Scan.
+    # (gco-devkit#631); it shares Secret Scan's route.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # A required check that HANGS blocks the merge as effectively as a failing one, with
     # none of the signal. This job installs Node and runs one dependency-free script

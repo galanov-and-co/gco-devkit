@@ -205,6 +205,40 @@ async function observedLocalRoutings(): Promise<{
 
 const FLEET_EXPRESSION = "${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}";
 
+const isExclusionComment = (line: string): boolean =>
+  line.trimStart().startsWith("#") && line.includes("runner-class");
+
+/**
+ * Line numbers of literal `runs-on:` routes that carry no `runner-class`
+ * comment. Parsing YAML drops comments, so this reads the raw text: the comment
+ * sits between the job's key and its `runs-on:`, or in the comment block
+ * directly above the key.
+ */
+function literalRoutesWithoutExclusionComment(text: string): {
+  literal: number;
+  missing: number[];
+} {
+  const lines = text.split("\n");
+  const missing: number[] = [];
+  let literal = 0;
+  lines.forEach((line, index) => {
+    const route = /^\s*runs-on:\s*(\S.*)$/.exec(line);
+    if (!route || route[1]?.includes("${{")) return;
+    literal += 1;
+    let cursor = index - 1;
+    for (; cursor >= 0 && !/^ {2}[\w-]+:\s*$/.test(lines[cursor] ?? ""); cursor -= 1)
+      if (isExclusionComment(lines[cursor] ?? "")) return;
+    for (
+      cursor -= 1;
+      cursor >= 0 && (lines[cursor] ?? "").trimStart().startsWith("#");
+      cursor -= 1
+    )
+      if (isExclusionComment(lines[cursor] ?? "")) return;
+    missing.push(index + 1);
+  });
+  return { literal, missing };
+}
+
 /**
  * The three per-class variables the single `GCO_RUNNER` replaced. Assembled, so
  * a repository-wide sweep for the retired names stays empty.
@@ -285,6 +319,29 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     expect(pageWeight?.route).toBe("FLEET");
     expect(lighthouse?.jobName).toBe("Performance Tests");
     expect(lighthouse?.route).toBe("HOSTED");
+  });
+
+  it("every literal hosted route carries its runner-class exclusion comment", async () => {
+    const { routings } = await observedLocalRoutings();
+    const hosted = routings.filter((routing) => routing.route === "HOSTED");
+    const files = [
+      ...(await workflowFiles("gco-")),
+      ...(await workflowFiles("devkit-")),
+    ];
+    const missing: string[] = [];
+    let literal = 0;
+    for (const file of files) {
+      const scan = literalRoutesWithoutExclusionComment(
+        await readFile(path.join(WORKFLOWS, file), "utf8"),
+      );
+      literal += scan.literal;
+      missing.push(...scan.missing.map((line) => `${file}:${line}`));
+    }
+    // The raw-text scan and the parsed routing must see the same jobs, or one
+    // of them stopped reading the files.
+    expect(literal).toBeGreaterThan(0);
+    expect(literal).toBe(hosted.length);
+    expect(missing, missing.join("\n")).toEqual([]);
   });
 
   // 28 -> 29: `gco-issues-schema-verify.yml` joined the reusable surface. The count is a
@@ -455,6 +512,45 @@ describe("DA-12 routing rules — meaningful negative proofs", () => {
     jobName: "Build",
     runsOn,
     route: routeForRunsOn(runsOn),
+  });
+
+  it("reports a literal hosted route that lost its runner-class comment", () => {
+    const job = (above: string, between: string, runsOn: string): string =>
+      ["jobs:", above, "  build:", "    name: Build", between, `    runs-on: ${runsOn}`]
+        .filter((line) => line !== "")
+        .join("\n");
+    const comment = "# runner-class: publishing";
+    expect(
+      literalRoutesWithoutExclusionComment(job("", "", "ubuntu-latest")),
+    ).toEqual({ literal: 1, missing: [4] });
+    expect(
+      literalRoutesWithoutExclusionComment(
+        job("", "    # an unrelated note", "ubuntu-latest"),
+      ).missing,
+    ).toEqual([5]);
+    expect(
+      literalRoutesWithoutExclusionComment(
+        job("", `    ${comment}`, "ubuntu-latest"),
+      ).missing,
+    ).toEqual([]);
+    expect(
+      literalRoutesWithoutExclusionComment(
+        job(`  ${comment}`, "", "ubuntu-latest"),
+      ).missing,
+    ).toEqual([]);
+    // The comment of the job above does not cover this one.
+    expect(
+      literalRoutesWithoutExclusionComment(
+        [
+          job("", `    ${comment}`, "ubuntu-latest"),
+          "  deploy:",
+          "    runs-on: ubuntu-latest",
+        ].join("\n"),
+      ).missing,
+    ).toEqual([7]);
+    expect(
+      literalRoutesWithoutExclusionComment(job("", "", FLEET_EXPRESSION)),
+    ).toEqual({ literal: 0, missing: [] });
   });
 
   it("refuses a sequence runs-on instead of silently dropping the job", () => {

@@ -197,7 +197,7 @@ jobs:
         run: pnpm -r --if-present run build
 
       # packages/agent's tests read process start times with `ps`. The fleet image is
-      # bookworm-slim, which ships no procps until gco-infra#474; hosted ubuntu-latest has it.
+      # bookworm-slim, which ships no procps until gco-infra#474; the hosted fallback has it.
       - name: Install procps (if ps is absent)
         run: |
           if ! command -v ps; then apt-get update; apt-get install -y --no-install-recommends procps; fi
@@ -231,7 +231,7 @@ jobs:
 
       # gco-i18n check at 216 languages x 1,000 keys, timed as the pre-commit hook runs it. The development
       # machine's budget is 3 s; this runner's is its first measurement + 20% (AI-first localization PD-13):
-      # 11,216 ms, the slowest of five runs on the Medium class (Neoverse-N1, 4 cores), job 109685827903.
+      # 11,216 ms, the slowest of five runs on a `gco-ci` box (gco-runner-6, Neoverse-N1, 4 cores), job 109685827903.
       - name: Benchmark gco-i18n check (216 x 1,000)
         env:
           GCO_I18N_BENCH_BUDGET_MS: 13460
