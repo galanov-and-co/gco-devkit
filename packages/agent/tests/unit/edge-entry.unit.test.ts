@@ -1,7 +1,7 @@
 // The edge entry (dist/edge.js, RFC §6): what it exports, what its registry carries, what it refuses, and where its
 // run folder is. On Node here; `tests/workers/` runs the same entry in `workerd`.
-import { readFileSync, rmSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { existsSync, readFileSync, rmdirSync, rmSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as edge from '../../src/edge.js';
 import { EDGE_TMP_ROOT, edgeRegistry } from '../../src/registry.edge.js';
@@ -90,10 +90,23 @@ describe('createAgent in the edge build', () => {
 });
 
 describe('a run through the edge entry', () => {
+  // The entry's root is fixed at `/tmp`, and its Pi adapter is made on it when the module loads, so this case
+  // cannot take a root of its own: it removes its run folder, and `/tmp/agent` too when the case made it.
   const made: string[] = [];
+  let hadAgentDir = true;
+  beforeEach(() => {
+    hadAgentDir = existsSync('/tmp/agent');
+  });
   afterEach(() => {
     vi.unstubAllGlobals();
     for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+    if (!hadAgentDir)
+      try {
+        // Only an empty directory goes: another process's run folder keeps it.
+        rmdirSync('/tmp/agent');
+      } catch {
+        // not empty, or already gone
+      }
   });
 
   it('writes an input file part under /tmp/agent/<runId>/ and tells the model where it is', async () => {
