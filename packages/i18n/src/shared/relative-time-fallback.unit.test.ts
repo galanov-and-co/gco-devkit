@@ -19,8 +19,8 @@ describe('installRelativeTimeFallback', () => {
   it('fills every missing category from other, on the future and the past side, for data added after the wrap', () => {
     const Class = stubClass();
     installRelativeTimeFallback(Class);
-    Class.__addLocaleData({ locale: 'ceb', data: { day: only('+{0} d'), nu: ['latn'] } });
-    expect(Class.localeData['ceb']).toEqual({
+    Class.__addLocaleData({ locale: 'myv', data: { day: only('+{0} d'), nu: ['latn'] } });
+    expect(Class.localeData['myv']).toEqual({
       day: {
         future: { other: '+{0} d', zero: '+{0} d', one: '+{0} d', two: '+{0} d', few: '+{0} d', many: '+{0} d' },
         past: { other: '-+{0} d', zero: '-+{0} d', one: '-+{0} d', two: '-+{0} d', few: '-+{0} d', many: '-+{0} d' },

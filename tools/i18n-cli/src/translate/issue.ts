@@ -17,6 +17,7 @@
  */
 import { execFile } from 'node:child_process';
 
+import { closed } from '../check/qualify.js';
 import type { LanguageRecord, ModelCell } from '../lock/format.js';
 import type { Outcome } from './run.js';
 
@@ -73,6 +74,10 @@ export interface Evidence {
   readonly failing: readonly Outcome[];
   /** ISO date of the run. */
   readonly date: string;
+  /** The run that found it, named in the first line; `gco-i18n translate` when not given. */
+  readonly source?: string;
+  /** The ruling the exclusion already stands under (`decisions.md PD-133`); without one, the owner rules on it. */
+  readonly ruled?: string;
 }
 
 export interface IssueAction {
@@ -93,28 +98,36 @@ export const issueTitle = (tag: string): string => `\`${tag}\` fails language qu
 
 const cellText = (cell: ModelCell | undefined): string => (cell === undefined ? '' : `${cell.row} (${cell.provider} ${cell.model})`);
 
+/** A model's text as one Markdown table cell: its line breaks as spaces, its pipes escaped. */
+const cellOf = (text: string): string => text.trim().replace(/\s*[\r\n]+\s*/g, ' ').replace(/\|/g, '\\|');
+
 /** The issue body, and the comment body on an issue already open. */
 export function issueBody(evidence: Evidence): string {
   const { record } = evidence;
   const rows = [
     `| Keys assessed | ${record.keys} | |`,
     `| Failing keys | ${record.failing} | |`,
-    ...(record.lid === undefined ? [] : [`| Language-ID failures | ${record.lid.failed} | ${cellText(record.lid)} |`]),
-    ...(record.disputed === undefined ? [] : [`| Disputed after two rounds | ${record.disputed.count} | ${cellText(record.disputed)} |`]),
+    ...(record.lid === undefined ? [] : [`| Keys failing language-ID | ${record.lid.failed} | ${cellText(record.lid)} |`]),
+    ...(record.disputed === undefined ? [] : [`| Keys disputed after their last review round | ${record.disputed.count} | ${cellText(record.disputed)} |`]),
     ...(record.verdict === undefined
       ? []
-      : [`| Verdict | ${record.verdict.value}${record.verdict.reason === undefined ? '' : `: ${record.verdict.reason}`} | ${cellText(record.verdict)} |`]),
+      : [`| Verdict | ${record.verdict.value}${record.verdict.reason === undefined ? '' : `: ${cellOf(record.verdict.reason)}`} | ${cellText(record.verdict)} |`]),
   ];
-  const keys = evidence.failing.map((o) => `- \`${o.key}\`: ${o.reason}`);
+  // One line per key: a key failing language-ID and disputed too gives both reasons, so the lines count "Failing keys".
+  const reasons = new Map<string, string[]>();
+  for (const o of evidence.failing) reasons.set(o.key, [...(reasons.get(o.key) ?? []), o.reason]);
+  const keys = [...reasons].map(([key, why]) => `- \`${key}\`: ${why.join('; ')}`);
   return [
-    `\`${evidence.tag}\` is over the qualification threshold in ${evidence.product} (gco-i18n translate, ${evidence.date}): ${evidence.over}.`,
+    `\`${evidence.tag}\` is over the qualification threshold in ${evidence.product} (${evidence.source ?? 'gco-i18n translate'}, ${evidence.date}): ${closed(evidence.over)}`,
     '',
     '| Signal | Value | Cell |',
     '|---|---|---|',
     ...rows,
     ...(keys.length === 0 ? [] : ['', 'Failing keys in this run:', '', ...keys]),
     '',
-    `The owner rules on it. Excluding ${evidence.tag} is a registry PR adding its \`excluded\` entry, which closes this issue.`,
+    evidence.ruled === undefined
+      ? `The owner rules on it. Excluding ${evidence.tag} is a registry PR adding its \`excluded\` entry, which closes this issue.`
+      : `${evidence.tag} is excluded under ${evidence.ruled}. The registry PR adding its \`excluded\` entry closes this issue.`,
     '',
   ].join('\n');
 }

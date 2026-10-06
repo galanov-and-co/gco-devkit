@@ -26,10 +26,10 @@
  * - A parentLocales entry is looked up as a locale: CLDR keys most entries without the script (`pt-AO`), so a
  *   chain entry `pt-Latn-AO` finds CLDR's `pt-AO`.
  *
- * So `zh-TW` takes `zh-Hant`, `pa-PK` takes `pa-Arab`, `sr` never takes `sr-Latn`, a bare `mni` takes
- * `mni-Mtei` (the registry holds Meitei in that one script), `pt-AO` takes `pt-PT` then `pt`, `zh-MO` takes
- * `zh-HK`, `pt-US` takes `pt-BR` over `pt-PT`, and `['hi-Latn', 'fr']` takes `fr` before `hi-Latn`'s parent
- * `en-IN`.
+ * So `zh-TW` takes `zh-Hant`, `pa-PK` takes `pa` (the registry holds Punjabi in Gurmukhi alone), `sr` never
+ * takes `sr-Latn`, a bare `mni` takes `mni-Mtei` (the registry holds Meitei in that one script), `pt-AO` takes
+ * `pt-PT` then `pt`, `zh-MO` takes `zh-HK`, `pt-US` takes `pt-BR` over `pt-PT`, and `['hi-Latn', 'fr']` takes
+ * `fr` before `hi-Latn`'s parent `en-IN`.
  *
  * Maximizing uses the generated likely-subtags table, never `Intl.Locale.prototype.maximize`, which Hermes
  * lacks without a polyfill: one table, so every runtime matches alike. Where the registry reverses a CLDR alias,

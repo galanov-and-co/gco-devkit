@@ -27,7 +27,7 @@ export function validate(message: string, context: ValidationContext): string[] 
   if (problems.length > 0) return problems;
   const text = textOf(compiled.catalog[key]);
   const limit = english['maxLength'];
-  if (typeof limit === 'number' && codePoints(text) > limit) problems.push(`${codePoints(text)} characters, over maxLength ${limit}`);
+  if (typeof limit === 'number' && codePoints(text) > limit) problems.push(`${codePoints(text)} code points, over maxLength ${limit}`);
   const script = scriptProblem(text, tag, keep);
   if (script !== undefined) problems.push(script);
   if (message === english.message && context.manual !== true && hasLetters(text)) problems.push('identical to the English');

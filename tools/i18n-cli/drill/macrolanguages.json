@@ -1,0 +1,419 @@
+{
+ "source": "ISO 639-3 code table and macrolanguage mappings, SIL International (iso639-3.sil.org), read 2026-10-04: iso-639-3.tab sha256 7a5ac370703ea0897356a8c383f2147865caf479e41c1c7bd96cc4c5f65e6907, iso-639-3-macrolanguages.tab sha256 fb01a86376d9c1abfc96d16be1b6dcffb4776a1f52fa22338d4979e9ffe1822f (active members only)",
+ "note": "Per registry language whose code names an ISO 639-3 macrolanguage: that macrolanguage and its member languages. drill/labels.ts counts a member's GlotLID label in the language's script as the language itself.",
+ "languages": {
+  "ar": {
+   "macrolanguage": "ara",
+   "members": [
+    "aao",
+    "abh",
+    "abv",
+    "acm",
+    "acq",
+    "acw",
+    "acx",
+    "acy",
+    "adf",
+    "aeb",
+    "aec",
+    "afb",
+    "apc",
+    "apd",
+    "arb",
+    "arq",
+    "ars",
+    "ary",
+    "arz",
+    "auz",
+    "avl",
+    "ayh",
+    "ayl",
+    "ayn",
+    "ayp",
+    "pga",
+    "shu",
+    "ssh"
+   ]
+  },
+  "fa": {
+   "macrolanguage": "fas",
+   "members": [
+    "pes",
+    "prs"
+   ]
+  },
+  "zh-Hans": {
+   "macrolanguage": "zho",
+   "members": [
+    "cdo",
+    "cjy",
+    "cmn",
+    "cnp",
+    "cpx",
+    "csp",
+    "czh",
+    "czo",
+    "gan",
+    "hak",
+    "hnm",
+    "hsn",
+    "luh",
+    "lzh",
+    "mnp",
+    "nan",
+    "sjc",
+    "wuu",
+    "yue"
+   ]
+  },
+  "zh-Hant": {
+   "macrolanguage": "zho",
+   "members": [
+    "cdo",
+    "cjy",
+    "cmn",
+    "cnp",
+    "cpx",
+    "csp",
+    "czh",
+    "czo",
+    "gan",
+    "hak",
+    "hnm",
+    "hsn",
+    "luh",
+    "lzh",
+    "mnp",
+    "nan",
+    "sjc",
+    "wuu",
+    "yue"
+   ]
+  },
+  "az": {
+   "macrolanguage": "aze",
+   "members": [
+    "azb",
+    "azj"
+   ]
+  },
+  "et": {
+   "macrolanguage": "est",
+   "members": [
+    "ekk",
+    "vro"
+   ]
+  },
+  "lv": {
+   "macrolanguage": "lav",
+   "members": [
+    "ltg",
+    "lvs"
+   ]
+  },
+  "mn": {
+   "macrolanguage": "mon",
+   "members": [
+    "khk",
+    "mvf"
+   ]
+  },
+  "ms": {
+   "macrolanguage": "msa",
+   "members": [
+    "bjn",
+    "btj",
+    "bve",
+    "bvu",
+    "coa",
+    "dup",
+    "hji",
+    "ind",
+    "jak",
+    "jax",
+    "kvb",
+    "kvr",
+    "kxd",
+    "lce",
+    "lcf",
+    "liw",
+    "max",
+    "meo",
+    "mfa",
+    "mfb",
+    "min",
+    "mqg",
+    "msi",
+    "mui",
+    "orn",
+    "ors",
+    "pel",
+    "pse",
+    "tmw",
+    "urk",
+    "vkk",
+    "vkt",
+    "xmm",
+    "zlm",
+    "zmi",
+    "zsm"
+   ]
+  },
+  "ne": {
+   "macrolanguage": "nep",
+   "members": [
+    "dty",
+    "npi"
+   ]
+  },
+  "or": {
+   "macrolanguage": "ori",
+   "members": [
+    "ory",
+    "spv"
+   ]
+  },
+  "ps": {
+   "macrolanguage": "pus",
+   "members": [
+    "pbt",
+    "pbu",
+    "pst"
+   ]
+  },
+  "sq": {
+   "macrolanguage": "sqi",
+   "members": [
+    "aae",
+    "aat",
+    "aln",
+    "als"
+   ]
+  },
+  "sw": {
+   "macrolanguage": "swa",
+   "members": [
+    "swc",
+    "swh"
+   ]
+  },
+  "uz": {
+   "macrolanguage": "uzb",
+   "members": [
+    "uzn",
+    "uzs"
+   ]
+  },
+  "ak": {
+   "macrolanguage": "aka",
+   "members": [
+    "fat",
+    "twi"
+   ]
+  },
+  "ff": {
+   "macrolanguage": "ful",
+   "members": [
+    "ffm",
+    "fub",
+    "fuc",
+    "fue",
+    "fuf",
+    "fuh",
+    "fui",
+    "fuq",
+    "fuv"
+   ]
+  },
+  "mg": {
+   "macrolanguage": "mlg",
+   "members": [
+    "bhr",
+    "bmm",
+    "bzc",
+    "msh",
+    "plt",
+    "skg",
+    "tdx",
+    "tkg",
+    "txy",
+    "xmv",
+    "xmw"
+   ]
+  },
+  "om": {
+   "macrolanguage": "orm",
+   "members": [
+    "gax",
+    "gaz",
+    "hae",
+    "orc"
+   ]
+  },
+  "qu": {
+   "macrolanguage": "que",
+   "members": [
+    "qub",
+    "qud",
+    "quf",
+    "qug",
+    "quh",
+    "quk",
+    "qul",
+    "qup",
+    "qur",
+    "qus",
+    "quw",
+    "qux",
+    "quy",
+    "quz",
+    "qva",
+    "qvc",
+    "qve",
+    "qvh",
+    "qvi",
+    "qvj",
+    "qvl",
+    "qvm",
+    "qvn",
+    "qvo",
+    "qvp",
+    "qvs",
+    "qvw",
+    "qvz",
+    "qwa",
+    "qwc",
+    "qwh",
+    "qws",
+    "qxa",
+    "qxc",
+    "qxh",
+    "qxl",
+    "qxn",
+    "qxo",
+    "qxp",
+    "qxr",
+    "qxt",
+    "qxu",
+    "qxw"
+   ]
+  },
+  "ay": {
+   "macrolanguage": "aym",
+   "members": [
+    "ayc",
+    "ayr"
+   ]
+  },
+  "bua": {
+   "macrolanguage": "bua",
+   "members": [
+    "bxm",
+    "bxr",
+    "bxu"
+   ]
+  },
+  "din": {
+   "macrolanguage": "din",
+   "members": [
+    "dib",
+    "dik",
+    "dip",
+    "diw",
+    "dks"
+   ]
+  },
+  "gn": {
+   "macrolanguage": "grn",
+   "members": [
+    "gnw",
+    "gug",
+    "gui",
+    "gun",
+    "nhd"
+   ]
+  },
+  "hmn": {
+   "macrolanguage": "hmn",
+   "members": [
+    "cqd",
+    "hea",
+    "hma",
+    "hmc",
+    "hmd",
+    "hme",
+    "hmg",
+    "hmh",
+    "hmi",
+    "hmj",
+    "hml",
+    "hmm",
+    "hmp",
+    "hmq",
+    "hms",
+    "hmw",
+    "hmy",
+    "hmz",
+    "hnj",
+    "hrm",
+    "huj",
+    "mmr",
+    "muq",
+    "mww",
+    "sfm"
+   ]
+  },
+  "iu": {
+   "macrolanguage": "iku",
+   "members": [
+    "ike",
+    "ikt"
+   ]
+  },
+  "kg": {
+   "macrolanguage": "kon",
+   "members": [
+    "kng",
+    "kwy",
+    "ldi"
+   ]
+  },
+  "kok": {
+   "macrolanguage": "kok",
+   "members": [
+    "gom",
+    "knn"
+   ]
+  },
+  "kv": {
+   "macrolanguage": "kom",
+   "members": [
+    "koi",
+    "kpv"
+   ]
+  },
+  "sc": {
+   "macrolanguage": "srd",
+   "members": [
+    "sdc",
+    "sdn",
+    "src",
+    "sro"
+   ]
+  },
+  "uz-Cyrl": {
+   "macrolanguage": "uzb",
+   "members": [
+    "uzn",
+    "uzs"
+   ]
+  },
+  "yi": {
+   "macrolanguage": "yid",
+   "members": [
+    "ydd",
+    "yih"
+   ]
+  }
+ }
+}

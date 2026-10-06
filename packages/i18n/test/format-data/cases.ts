@@ -8,11 +8,11 @@ export const NUMBER = 1234567.891;
 export const DAY = Date.UTC(2026, 0, 15, 12);
 export const DATE_OPTIONS = { dateStyle: 'long', timeZone: 'UTC' } as const;
 
-/** (ii): the relative time of 3 days for the 12 that throw on a forced FormatJS path without the `other` fallback. */
+/**
+ * (ii): the relative time of 3 days for the 9 registry languages of the 12 that throw on a forced FormatJS path without
+ * the `other` fallback; PD-133 excluded ab, bua and ceb.
+ */
 export const RELATIVE_THREE_DAYS: Readonly<Record<string, string>> = {
-  ab: '+3 d',
-  bua: '+3 d',
-  ceb: '+3 d',
   ki: '+3 d',
   myv: '+3 d',
   szl: '+3 d',
@@ -25,9 +25,9 @@ export const RELATIVE_THREE_DAYS: Readonly<Record<string, string>> = {
 };
 
 /**
- * The same 12 at 1 day: their `other` pattern (uz-Cyrl's own `one` reads alike). Node's and workerd's plural rules
- * select `other` for 3 in all but ceb, so without the fallback only ceb throws at 3 there; at 1 they select `one`,
- * which 11 of the 12 lack (uz-Cyrl holds it), and those 11 throw.
+ * The same 9 at 1 day: their `other` pattern (uz-Cyrl's own `one` reads alike). Node's and workerd's plural rules
+ * select `other` for 3 in all 9, so none throws at 3 there; at 1 they select `one`, which 8 of the 9 lack (uz-Cyrl
+ * holds it), and those 8 throw without the fallback.
  */
 export const RELATIVE_ONE_DAY: Readonly<Record<string, string>> = Object.fromEntries(
   Object.entries(RELATIVE_THREE_DAYS).map(([code, three]) => [code, three.replace('3', '1')]),

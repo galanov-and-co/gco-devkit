@@ -5,6 +5,6 @@
     "rootDir": "..",
     "allowImportingTsExtensions": true
   },
-  "include": ["../src/**/*", "./**/*.ts", "../bench/**/*.ts", "../vitest.unit.config.ts"],
+  "include": ["../src/**/*", "./**/*.ts", "../bench/**/*.ts", "../drill/**/*.ts", "../vitest.unit.config.ts"],
   "exclude": ["./fixtures/**"]
 }

@@ -5,7 +5,8 @@
  *   is the tutuq belgisi, `ъ`;
  * - `sh` and `ch` are `ш` and `ч`;
  * - `yo`, `yu`, `ya` and `ye` are `ё`, `ю`, `я` and `е`, except `y` before `oʻ` (`yoʻl`, `йўл`);
- * - `ts` is `ц` at the start of a word and after a consonant (`tsement`, `kontsert`), `тс` after a vowel (`ketsa`);
+ * - `ts` is `ц` at the start of a word, after a consonant (`tsement`, `kontsert`) and before `i` and `y` or a vowel
+ *   (`deklaratsiya`, `revolyutsion`), `тс` after a vowel otherwise (`ketsa`, `ketsin`);
  * - `e` is `э` at the start of a word and after a vowel (`ekran`, `poeziya`), `е` otherwise;
  * - `ng` is `нг`, letter for letter.
  *
@@ -24,7 +25,7 @@ const APOSTROPHES = new Set(['ʻ', 'ʼ', '‘', '’', '`']);
 const SYNTAX = new Set(['{', '}', '#', '<', '>', '|']);
 
 /** The table, for the transliteration's identity (a table change retranslates by hash). */
-export const UZ_TABLE: Readonly<Record<string, unknown>> = { letters: LETTERS, digraphs: DIGRAPHS, apostrophe: WITH_APOSTROPHE, rules: 1 };
+export const UZ_TABLE: Readonly<Record<string, unknown>> = { letters: LETTERS, digraphs: DIGRAPHS, apostrophe: WITH_APOSTROPHE, rules: 2 };
 
 /** The length of the apostrophe at `i` in raw ICU text, or 0. */
 function apostropheAt(text: string, i: number): number {
@@ -58,7 +59,9 @@ export function uzbekToCyrillic(text: string): string {
     }
     const pair = next === undefined ? undefined : `${lower}${next}`;
     const beforeOApostrophe = lower === 'y' && next === 'o' && apostropheAt(text, i + 2) > 0;
-    const tsAfterVowel = pair === 'ts' && previous !== undefined && VOWELS.has(previous);
+    const after = text.slice(i + 2, i + 4).toLowerCase();
+    const loanTsi = after[0] === 'i' && (after[1] === 'y' || VOWELS.has(after[1] ?? ''));
+    const tsAfterVowel = pair === 'ts' && previous !== undefined && VOWELS.has(previous) && !loanTsi;
     if (pair !== undefined && DIGRAPHS[pair] !== undefined && !beforeOApostrophe && !tsAfterVowel) {
       out += cased(DIGRAPHS[pair] as string, upper);
       previous = next;

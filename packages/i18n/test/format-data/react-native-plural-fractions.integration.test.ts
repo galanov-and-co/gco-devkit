@@ -79,7 +79,6 @@ const RANGE_DEFECT: Record<string, string> = {
   'ne o': '-1.5 1.01 1.05 1.1 1.19 1.25 1.5 2.05 2.5 3.5',
   'nso c': SMALL_FRACTIONS,
   'pa c': SMALL_FRACTIONS,
-  'pa-Arab c': SMALL_FRACTIONS,
   'ti c': SMALL_FRACTIONS,
 };
 const exempt = new Set(
@@ -165,7 +164,7 @@ it('compares against an ICU that holds each registry language’s own rules', ()
         new Intl.Locale(tag).language,
     ),
   ).toEqual([]);
-  expect(TAGS.length).toBe(151);
+  expect(TAGS.length).toBe(145);
 });
 
 /** The realm holding every language's number data, shared by the sweep's cells, and each swept cell's differing keys. */

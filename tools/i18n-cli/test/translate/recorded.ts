@@ -1,9 +1,13 @@
 /**
- * The lockfile with the quality checks absent (phase-9-translate.md step 16, "Quality checks"): recorded from the
- * step 13 code before any quality check existed, and compared byte for byte ever since, so the checks change nothing
- * while their flag is absent. The run covers Tier 0 (fr), Tier 1 (uz, and uz-Cyrl by table), Tier 3 (ace, gn, with
+ * The recorded lockfile (phase-9-translate.md step 16, "Quality checks"): recorded from the step 13 code before any
+ * quality check existed, and compared byte for byte ever since, so neither the checks while they were in the tool
+ * (behind an absent flag) nor their removal (decisions.md PD-131) changed a byte. The run covers Tier 0 (fr), Tier 1 (uz, and uz-Cyrl by table), Tier 3 (ace, gn, with
  * language-ID), an option-C retry, the pseudo-locales and a go-ahead ledger; its go-ahead id is fixed and the fake is
- * deterministic, so the bytes are.
+ * deterministic, so the bytes are. A change to the brief's wording moves only the ledger's input token estimates; it
+ * is re-recorded then, with every other byte unchanged (the maxLength code-point wording, phase-12-drill.md step 1).
+ * A change to a transliteration table moves only its language's `derived` hashes, and is re-recorded the same way
+ * (uz-Cyrl after the ts-before-i fix). A change to the registry's languages moves only the resolved sets' hash, and is
+ * re-recorded the same way (decisions.md PD-133's 20 exclusions).
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -16,7 +20,7 @@ import type { RunOptions } from '../../src/translate/run.js';
 import { copyFixture, FIXTURES, runSync } from '../helpers.js';
 import { CELLS, fakeLid, KEEP, RETRY } from './prompts.js';
 
-export const FLAG_ABSENT_LOCK = path.join(FIXTURES, '..', 'locks', 'tier3-flag-absent.translate.lock');
+export const NO_QUALITY_CHECKS_LOCK = path.join(FIXTURES, '..', 'locks', 'tier3-no-quality-checks.translate.lock');
 
 /** The recorded run: gn's home.greeting disputed on the default row, passed on the retry row. */
 export async function recordedRun(extra: Partial<RunOptions> = {}): Promise<string> {

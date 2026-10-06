@@ -7,7 +7,7 @@ import { canonical, readLock, writeLock } from '../src/lock/format.js';
 import type { Lock } from '../src/lock/format.js';
 import { textHash } from '../src/lock/hash.js';
 import { importLock } from '../src/lock/import.js';
-import { copyFixture, lines, recoveryLine, SEE_RECOVERY, read, readJson, runCheck, runPreflight, runSync, translatedFixture, write, writeJson } from './helpers.js';
+import { copyFixture, leaveLanguage, lines, recoveryLine, SEE_RECOVERY, read, readJson, runCheck, runPreflight, runSync, translatedFixture, write, writeJson } from './helpers.js';
 import { fill } from './fill.js';
 
 const LOCK = 'i18n/translate.lock';
@@ -82,7 +82,7 @@ describe('lock import (step 9)', () => {
     const { source, target } = flow();
     importLock(path.join(source, LOCK), path.join(target, LOCK));
     const bytes = read(target, LOCK);
-    expect(importLock(path.join(source, LOCK), path.join(target, LOCK))).toEqual({ changed: [], written: false });
+    expect(importLock(path.join(source, LOCK), path.join(target, LOCK))).toEqual({ changed: [], skipped: [], written: false });
     expect(read(target, LOCK)).toBe(bytes);
   });
 
@@ -123,6 +123,28 @@ describe('lock import (step 9)', () => {
     expect(runPreflight(target)).toEqual([]);
     runSync(target);
     for (const file of syncOwned) expect(readLock(path.join(target, LOCK)).files[file]).toBe(textHash(read(target, file)));
+  });
+
+  it("carries no record of a language this tool's registry does not ship, and names each one skipped", () => {
+    const { source, target, before } = flow();
+    // kbp: translated by the source, since excluded (gco-devkit#783). zz-ZZ: a tag the registry never had.
+    leaveLanguage(source, 'fr', 'kbp');
+    leaveLanguage(source, 'fr', 'zz-ZZ');
+    const result = importLock(path.join(source, LOCK), path.join(target, LOCK));
+    const src = readLock(path.join(source, LOCK));
+    const after = readLock(path.join(target, LOCK));
+    expect(result.skipped).toEqual(['kbp', 'zz-ZZ']);
+    expect(result.changed.filter((pair) => /^(kbp|zz-ZZ) /.test(pair))).toEqual([]);
+    for (const tag of ['kbp', 'zz-ZZ']) {
+      expect(Object.keys(src.entries[tag] ?? {}).length, tag).toBeGreaterThan(0);
+      expect([after.entries[tag], after.languages[tag], after.files[`i18n/${tag}.json`]], tag).toEqual([undefined, undefined, undefined]);
+    }
+    // The shipped languages are imported as before.
+    for (const tag of IMPORTED) expect(after.entries[tag]).toEqual(src.entries[tag]);
+    expect(after.ledger).toEqual(before.ledger);
+    // A source with nothing to skip names none.
+    const clean = flow();
+    expect(importLock(path.join(clean.source, LOCK), path.join(clean.target, LOCK)).skipped).toEqual([]);
   });
 
   it('refuses a missing --from, then a missing --into, naming the path; no file is created', () => {

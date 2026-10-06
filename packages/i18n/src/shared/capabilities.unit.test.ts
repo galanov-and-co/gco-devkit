@@ -93,13 +93,13 @@ describe('detectIntlCapabilities', () => {
   const missing = (api: string, tag: string): string[] =>
     detectIntlCapabilities([toLocaleTag(tag)]).missingLocaleData.filter((p) => p.startsWith(`${api}:`));
 
-  // ace formats every set as id (its registry format_locale); co formats only its dates as fr.
+  // ace formats every set as id (its registry format_locale); ltg formats only its dates as lv.
   it.each([
-    ['DateTimeFormat', 'fr'],
-    ['NumberFormat', 'co'],
-    ['RelativeTimeFormat', 'co'],
-    ['ListFormat', 'co'],
-  ])('checks %s at the locale that formats its set (PD-112)', (api, coFormatsAs) => {
+    ['DateTimeFormat', 'lv'],
+    ['NumberFormat', 'ltg'],
+    ['RelativeTimeFormat', 'ltg'],
+    ['ListFormat', 'ltg'],
+  ])('checks %s at the locale that formats its set (PD-112)', (api, ltgFormatsAs) => {
     holding(api, 'id');
     expect(missing(api, 'ace')).toEqual([]);
     // Control: ace's own data does not stand in for id's, which it formats with.
@@ -108,11 +108,11 @@ describe('detectIntlCapabilities', () => {
     expect(() => {
       assertIntlCapabilities([toLocaleTag('ace')]);
     }).toThrow(`${api}:id`);
-    // Each set resolves on its own: co is checked at fr for dates only, at co for the rest.
+    // Each set resolves on its own: ltg is checked at lv for dates only, at ltg for the rest.
     holding(api);
-    expect(missing(api, 'co')).toEqual([`${api}:${coFormatsAs}`]);
-    holding(api, coFormatsAs);
-    expect(missing(api, 'co')).toEqual([]);
+    expect(missing(api, 'ltg')).toEqual([`${api}:${ltgFormatsAs}`]);
+    holding(api, ltgFormatsAs);
+    expect(missing(api, 'ltg')).toEqual([]);
   });
 
   it('accepts a region tag served by its language data', () => {

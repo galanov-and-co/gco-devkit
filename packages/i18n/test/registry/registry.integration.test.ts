@@ -44,18 +44,17 @@ const committed = new Map(
   ]),
 );
 
-/** The 40 languages CLDR 48 has no locale for (decisions.md PD-52). */
+/** The 25 languages CLDR 48 has no locale for (decisions.md PD-52), after PD-133 excluded 15 more of them. */
 const NO_LOCALE = [
-  'ace', 'ady', 'av', 'ay', 'azb', 'ban', 'bcl', 'bi', 'bjn', 'ch', 'crh-Latn', 'crs', 'din', 'diq', 'fj', 'fon',
-  'guc', 'hmn', 'iba', 'ilo', 'kbd', 'kbp', 'kg', 'kv', 'lus', 'mad', 'mh', 'mhr', 'min', 'mos', 'new', 'nhe', 'sm',
-  'srn', 'tcy', 'tet', 'tum', 'ty', 'udm', 'war',
+  'ace', 'azb', 'bcl', 'bi', 'bjn', 'crh-Latn', 'crs', 'fj', 'fon', 'hmn', 'iba', 'ilo', 'kbd', 'lus',
+  'mad', 'mh', 'mhr', 'min', 'new', 'sm', 'srn', 'tcy', 'tet', 'tum', 'udm',
 ];
 /**
- * The 13 whose CLDR 48 month names are root's `M01` placeholders (PD-52's exception), and `mni-Mtei`: the plan
- * counted Meitei under `mni`, whose CLDR locale is Bengali-script with real month names; CLDR 48's `mni-Mtei`
- * has `M01`–`M12` in all four contexts.
+ * The 10 whose CLDR 48 month names are root's `M01` placeholders (PD-52's exception; PD-133 excluded ab, co and
+ * nv), and `mni-Mtei`: the plan counted Meitei under `mni`, whose CLDR locale is Bengali-script with real month
+ * names; CLDR 48's `mni-Mtei` has `M01`–`M12` in all four contexts.
  */
-const ROOT_MONTHS = ['ny', 'ss', 've', 'ab', 'co', 'dv', 'iu', 'kaa-Latn', 'ltg', 'myv', 'nr', 'nv', 'skr', 'mni-Mtei'];
+const ROOT_MONTHS = ['ny', 'ss', 've', 'dv', 'iu', 'kaa-Latn', 'ltg', 'myv', 'nr', 'skr', 'mni-Mtei'];
 
 /** Probing every registry language takes about 1 s here and 10 s on a loaded CI runner. */
 const PROBE_TIMEOUT_MS = 60_000;
@@ -74,6 +73,26 @@ describe('the generated modules', () => {
     expect(BROWSER_ALLOWLIST).toEqual(browserAllowlist(readRegistrySource(yamlText)));
     expect(Object.keys(BROWSER_ALLOWLIST)).toEqual(LANGUAGES.filter((l) => l.tier === 0).map((l) => l.code));
   }, PROBE_TIMEOUT_MS);
+
+  it('carry accepted GlotLID labels: the seed alone by default, the drill-measured set where listed', () => {
+    expect(getLanguage('fr')?.glotlidAccepted).toEqual(['fra_Latn']);
+    expect(getLanguage('kmr')?.glotlidAccepted).toEqual(['kmr_Latn', 'kiu_Latn']);
+    expect(Object.isFrozen(getLanguage('kmr')?.glotlidAccepted)).toBe(true);
+    expect(LANGUAGES.every((l) => l.glotlidAccepted.length > 0)).toBe(true);
+  });
+
+  it('name each language in list form: its first letter upper-case where that letter has case', () => {
+    // Georgian is unicameral in running text: Unicode pairs its letters with Mtavruli, which no name is written in.
+    const UNICAMERAL = ['ka'];
+    // These Bantu names carry a lower-case class prefix before the capital: isiZulu, chiShona.
+    const CLASS_PREFIX = ['zu', 'sn', 'ss', 'xh', 'nr'];
+    // A letter of a caseless script equals both of its case mappings, so it is never read as lower-case.
+    const lowerCase = (letter: string | undefined): boolean => letter !== undefined && letter === letter.toLowerCase() && letter !== letter.toUpperCase();
+    // A modifier letter has no case and is passed over: haw's name opens with the ʻokina, U+02BB.
+    const firstLetter = (name: string): string | undefined => [...name].find((character) => /[\p{Lu}\p{Ll}\p{Lt}\p{Lo}]/u.test(character));
+    const sentenceForm = LANGUAGES.filter((l) => lowerCase(firstLetter(l.nativeName))).map((l) => l.code);
+    expect(sentenceForm.sort()).toEqual([...UNICAMERAL, ...CLASS_PREFIX].sort());
+  });
 
   it('never list a pseudo-locale among the languages', () => {
     const codes = new Set(LANGUAGES.map((language) => language.code));
@@ -141,12 +160,12 @@ describe('cldr and plurals', () => {
     expect(mismatches).toEqual([]);
   });
 
-  it('mark every set missing for the 40 without a CLDR locale, and nothing else of theirs', () => {
+  it('mark every set missing for the 25 without a CLDR locale, and nothing else of theirs', () => {
     const allMissing = LANGUAGES.filter((l) => DATA_SETS.every((set) => !l.cldr[set])).map((l) => l.code);
     expect(allMissing.sort()).toEqual([...NO_LOCALE].sort());
   });
 
-  it("mark date missing for exactly the 40 and the 13 with root's month names, plus mni-Mtei", () => {
+  it("mark date missing for exactly the 25 and the 10 with root's month names, plus mni-Mtei", () => {
     const dateMissing = LANGUAGES.filter((l) => !l.cldr.date).map((l) => l.code);
     expect(dateMissing.sort()).toEqual([...NO_LOCALE, ...ROOT_MONTHS].sort());
     const otherSetMissing = LANGUAGES.filter(
@@ -155,9 +174,9 @@ describe('cldr and plurals', () => {
     expect(otherSetMissing.map((l) => l.code)).toEqual([]);
   });
 
-  it('give plurals: other to the 40 and the 25 with no CLDR plural rules, 65 in all', () => {
+  it('give plurals: other to the 25 and the 21 with no CLDR plural rules, 46 in all', () => {
     const other = LANGUAGES.filter((l) => l.plurals === 'other').map((l) => l.code);
-    expect(other).toHaveLength(65);
+    expect(other).toHaveLength(46);
     for (const code of NO_LOCALE) expect(other).toContain(code);
   });
 });

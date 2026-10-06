@@ -9,7 +9,8 @@
  *                            every check class (scope shrink only with --base), or one; never calls a model
  *   preflight [--json]       the shared preflight alone (gco-doctor runs it with --json)
  *   lock import --from <lock> [--into <lock>]
- *   translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--category <row>] [--issues-dry-run]
+ *   translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--retry-disputed] [--category <row>]
+ *             [--issues-dry-run]
  *                            fill every shipped language by model under one owner go-ahead's caps (cli/translate.ts)
  *   bundle-inputs (--metafile <f> | --record <f>) [--base-dir <dir>] [--outdir <dir> [--max-gzip <bytes>]]
  *                            what a Worker script was built from, and its gzip size (cli/gates.ts)
@@ -68,6 +69,7 @@ function run(argv: readonly string[]): number {
   if (command === 'lock' && sub === 'import' && values.from !== undefined) {
     const result = importLock(path.resolve(values.from), values.into === undefined ? path.join(root, LOCK_FILE) : path.resolve(values.into));
     for (const pair of result.changed) process.stdout.write(`${pair}\n`);
+    for (const tag of result.skipped) process.stdout.write(`skipped ${tag}: not in the registry\n`);
     return 0;
   }
   if (command === 'check') {
@@ -95,6 +97,9 @@ function run(argv: readonly string[]): number {
     if (ready === undefined) return report(problems, 'nothing was changed', false);
     const result = sync(product, ready, { components: scope });
     process.stdout.write(`i18n sync: ${result.written.length} written, ${result.removed.length} removed\n`);
+    for (const tag of result.dropped) {
+      process.stdout.write(`i18n sync: the registry excludes ${tag}; dropped its entries from ${LOCK_FILE}. Delete i18n/${tag}.json if it is still there.\n`);
+    }
     return 0;
   }
   if (command === 'preflight') return report(preflight(product, 'doctor').problems, 'nothing was changed', values.json);

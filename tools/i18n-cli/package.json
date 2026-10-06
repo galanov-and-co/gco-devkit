@@ -29,7 +29,7 @@
     "access": "restricted"
   },
   "scripts": {
-    "build": "tsc && mkdir -p dist/quality && cp drill/plants.json dist/quality/plants.json",
+    "build": "tsc",
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
     "lint:tsc": "tsc --noEmit && tsc --noEmit --project test/tsconfig.json",
