@@ -936,8 +936,8 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
       const spaces = codeOf(await env.writeFile(`${' '.repeat(1400)}a`, 'x', context));
       expect(letters).toBe(made);
       expect(spaces).toBe('unknown');
-      expect(codeOf(await env.writeFile(`${'é'.repeat(600)}a`, 'x', context))).toBe(made);
-      expect(codeOf(await env.writeFile(`${'é'.repeat(700)}a`, 'x', context))).toBe('unknown');
+      expect(codeOf(await env.writeFile(`${'\u00e9'.repeat(600)}a`, 'x', context))).toBe(made);
+      expect(codeOf(await env.writeFile(`${'\u00e9'.repeat(700)}a`, 'x', context))).toBe('unknown');
     });
   });
 
