@@ -150,7 +150,8 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
 
 - **Known gaps.** The `read` level has no search tool. The `read` tool refuses an image file: it answers with the
   tool error `unsupported_image` ("reading images is not supported"). An image in the run's `input` does reach the
-  model.
+  model. Pi has no background mechanism of its own, so nothing is cleaned at a turn's end: a process a `bash`
+  command detaches itself (`nohup … &`, `setsid`) outlives the turn and `close()`.
 - **Structured output.** A session with `output` sends the schema as a strict `response_format`, and the core
   checks the final answer again. The vendor constrains the answer to the schema, so a failing answer cannot be
   provoked on purpose; the `output-invalid` contract case is refused by design and replays a live capture of one.
@@ -162,13 +163,16 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
 - **Errors and retries.** Pi's own retries are off: a `transient` failure (a refused connection, a cut stream, a
   5xx) ends the turn, and the core retries it on the same conversation ([below](#sessions-and-tasks)). A 401 or 403
   is `auth`, a 400 `invalid`, a 429 `limit`, a content-policy body `refusal`. Pi reports a failed request as one
-  string, so no Pi error carries a reset time or a retry delay.
+  string, so no Pi error carries a reset time or a retry delay. A turn fails on what its run ended with: a context
+  overflow Pi recovers from by compacting the conversation and asking again ends the turn with the answer, the
+  summary call's tokens and cost in it.
 - **Cost** is estimated (`source: 'estimated'`) from the token counts and the prices in Pi's model catalog, a
   background compaction's included; it is unknown for a model the catalog does not hold, and never 0. A turn an
   error cut off after a paid request logs the tokens and cost counted up to the cut, and so does a stopped turn. A
   killed turn logs none ([Stopping](#sessions-and-tasks)).
 - **Stop and kill.** Both abort the conversation with its background work. `stop()` waits for it to settle; `kill()`
-  ends the session at once.
+  ends the session at once. If Pi fails to close after a run's last session, the log carries one
+  `session.closeFailed` for that session, and a retry's session and the run's end go on unaffected.
 - **Transcripts.** With `eventLogDir`, a run's conversations are kept as JSONL under `<dir>/<runId>/pi/`, which is
   what continuing the run reads; they stay with the run's log. Without it they live in memory and go with the run.
   A continued run first aborts whatever each stored conversation still had in flight, so a request placed before
@@ -181,7 +185,8 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
   nor do the library's runtime and package-version headers, nor Pi's `user-agent`, which names the host's
   operating system, its release and its CPU architecture. The platform's `fetch` then adds its own, which name the
   runtime and nothing of the host: on Node, `user-agent: node`, `accept-language`, `accept-encoding`,
-  `sec-fetch-mode`, `connection`, `content-length` and `host`.
+  `sec-fetch-mode`, `connection`, `content-length` and `host`. The body is the package's alone to shape: it sets
+  Pi's prompt-cache retention itself, so `PI_CACHE_RETENTION` in the host's environment changes nothing in it.
 
 ## Sessions and tasks
 
