@@ -8,7 +8,8 @@ streams the events, the text and a final `done` or `error`.
 Design: `devkit/overview/agent.md` in the [gco-wiki](https://github.com/galanov-and-co/gco-wiki) corpus, and the
 RFC and decisions it links.
 
-**Requires Node >= 22.19.0**, the floor Pi's packages declare. The root entry, `dist/server.js`, is the server build.
+**Requires Node >= 22.19.0**, the floor Pi's packages declare. The root entry, `dist/server.js`, is the server build;
+a Cloudflare Worker gets the edge build, `dist/edge.js` ([At the edge](#at-the-edge)).
 
 ## What works
 
@@ -146,7 +147,8 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
   | `full`    | as `builtin` | nothing more: Pi has no workspace settings and no MCP servers. On an agent with `workspace: true` or `mcp` servers, `run()` throws "pi does not support workspace settings or mcp servers; start it at 'builtin'" |
 
   Our tools are offered at every level, after the built-in ones. The tools run in the host process's working
-  directory. `bash` gets an allowlist of the host's environment and nothing else of it.
+  directory. `bash` gets an allowlist of the host's environment and nothing else of it. In a Worker the `all` level
+  has no `bash`, and the tools work in the run's own folder ([At the edge](#at-the-edge)).
 
 - **Known gaps.** The `read` level has no search tool. The `read` tool refuses an image file: it answers with the
   tool error `unsupported_image` ("reading images is not supported"). An image in the run's `input` does reach the
@@ -193,10 +195,61 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
   with them unset. Dropped too are the library's runtime and package-version headers, and Pi's `user-agent`, which names the host's
   operating system, its release and its CPU architecture. The platform's `fetch` then adds its own, which name the
   runtime and nothing of the host: on Node, `user-agent: node`, `accept-language`, `accept-encoding`,
-  `sec-fetch-mode`, `connection`, `content-length` and `host`. The body is the package's alone to shape: it sets
+  `sec-fetch-mode`, `connection`, `content-length` and `host`; in a Worker, `cf-worker`, `content-length` and `host`. The body is the package's alone to shape: it sets
   Pi's prompt-cache retention itself, so `PI_CACHE_RETENTION` in the host's environment changes nothing in it. The URL is the endpoint's, from the
   provider's declaration: a base URL that is not an absolute `http(s)` URL is refused as `invalid` before any
   request, and `OPENAI_BASE_URL` is never read.
+
+## At the edge
+
+A Cloudflare Worker runs the edge build: Pi on a fal key, and nothing else.
+
+```typescript
+import { builtin, createAgent, onEvent } from '@galanov-and-co/agent';
+
+export default {
+  async fetch(request: Request, env: { FAL_API_KEY: string }): Promise<Response> {
+    const agent = createAgent({
+      harnesses: { pi: { auth: { provider: 'fal', apiKey: env.FAL_API_KEY } } },
+      tools: [builtin('all')],
+      eventLog: [onEvent((event) => console.log(JSON.stringify(event)))],
+    });
+    const run = agent.run({
+      input: await request.text(),
+      model: { harness: 'pi', id: 'openai/gpt-5-nano' },
+    });
+    for await (const event of run) if (event.type === 'done') return new Response(event.text);
+    return new Response('the run failed', { status: 502 });
+  },
+};
+```
+
+- **The import name is the package's.** Wrangler bundles with the `workerd` condition, under which
+  `@galanov-and-co/agent` resolves to `dist/edge.js`. Any other bundler reaches the same build as
+  `@galanov-and-co/agent/edge`.
+- **Compatibility date.** A Worker with `compatibility_date` `2026-08-04` or later needs no flag: from that date
+  `nodejs_compat` is on by default, and the edge build needs it for `node:fs`, `node:os`, `node:util` and
+  `process.getBuiltinModule`. With an earlier date the Worker fails to start (`No such module "node:fs"`) unless it
+  sets `compatibility_flags: ["nodejs_compat"]` on a date of `2025-09-15` or later. `tests/boundary/` names every
+  Node built-in the build loads, the module that loads it and why.
+- **It does not run on Hermes**, nor in any runtime without those built-ins.
+- **What it lacks.**
+  - Claude and Codex: `createAgent` throws "claude is not available in the edge build: it needs Node and the Claude
+    Code binary", and the same for `codex`. No routing category has a cell, so a run names Pi's model exactly.
+  - `bash`: a Worker has no shell and starts no process. `builtin('all')` gives `read`, `write` and `edit`;
+    `builtin('read')` gives `read`.
+  - `eventLogDir`: the entry does not export it. With no log on disk a run is not continued from one, and Pi's
+    transcripts live in memory and go with the run.
+  - Lasting files. The file tools work in the run's folder, `/tmp/agent/<runId>/`, where an `input` file part is
+    written too. `/tmp` is the Worker's own temporary file system: each request gets its own, empty, and loses it
+    when the request ends. A file's modification time there is always 0.
+- **Events go to a callback.** `eventLog` takes `onEvent(fn)` entries only, and the Worker sends the events
+  wherever it keeps logs. The rest of the configuration, the run's stream, `run.stop()` and `run.kill()` are the
+  server build's.
+- **Size.** A Worker that only calls the package is 452.81 KiB gzipped as Wrangler builds it, unminified;
+  `tests/workers/bundle.integration.test.ts` holds it under a budget a tenth above that.
+- **The key** comes from the Worker's binding and is passed in code, as on the server. A `FAL_KEY` or
+  `OPENROUTER_API_KEY` binding, which a Worker also sees as `process.env`, is never read.
 
 ## Sessions and tasks
 
@@ -265,7 +318,7 @@ Every tool entry, with its doc comment, is in `src/tools/presets.ts`.
 
 ## Status
 
-0.1.0 holds the core, the Claude harness and the Codex harness, on subscription logins only. The Pi harness on a fal key is unreleased. `ask` and media providers come in later releases. Each harness's contract cases run on recordings in CI and live on
+0.1.0 holds the core, the Claude harness and the Codex harness, on subscription logins only. The Pi harness on a fal key is unreleased, and so is the edge build. `ask` and media providers come in later releases. Each harness's contract cases run on recordings in CI and live on
 the machine's logins before each release; a case the vendor cannot be made to produce is replayed from a docs frame
 ([below](#recordings)).
 
@@ -368,6 +421,7 @@ for await (const event of agent.run({ input: 'Summarise README.md', model: 'revi
 | `src/declarations/index.ts`                               | Every harness and provider declaration, the routing table and the fixed numbers                              |
 | `tests/unit/__snapshots__/declarations.unit.test.ts.snap` | The readable overview of what each harness supports and how each category routes                             |
 | `src/server.ts`                                           | The package entry: exactly what a host can import                                                            |
+| `src/edge.ts`                                             | The entry a Worker resolves the package to: what the edge build exports                                     |
 
 ## Commands
 
@@ -376,7 +430,7 @@ Run from `packages/agent/`.
 | Command              | What it does                                                                    |
 | -------------------- | ------------------------------------------------------------------------------- |
 | `pnpm quality:local` | Type-check, lint, format check, build, then the tests with coverage (90% floor) |
-| `pnpm test`          | Unit, contract-replay and boundary tests, with coverage                         |
+| `pnpm test`          | Unit, contract-replay and boundary tests, with coverage, then the tests that run inside `workerd` (`vitest.workers.config.ts`) |
 | `pnpm build`         | Compiles `src/` to `dist/`                                                      |
 | `pnpm lint:tsc`      | Type-checks the source and the tests                                            |
 | `pnpm lint`          | ESLint, no warnings allowed                                                     |
