@@ -39,12 +39,16 @@ import type { Locus } from './helpers/i18n-sweep-coverage.js';
  * Counts are printed and asserted: a sweep that found no route, or no pseudo-localized text, has
  * tested nothing. A page without islands is reported as such: a fresh scaffold has none.
  *
- * Probe (S4): the browser's formatted output for every language the product ships, compared
- * with Node's own ICU, which the registry measured as CLDR 48's output, must agree with the
- * committed registry `capabilities` for this engine. The output and the digits it prints are
- * judged, never `supportedLocalesOf` alone, so a browser upgrade that adds or drops data turns
- * this red. Only where the registry measured Node as usable is Node a reference. The collator is
- * not probed: ordering needs CLDR's exemplar strings, which the project does not carry.
+ * Probe (S4): the browser's verdict on every set of every language the product ships must agree
+ * with the committed registry `capabilities` for this engine, so a browser upgrade that adds or
+ * drops data turns this red. A set is usable as the registry judges it (decisions.md PD-139,
+ * PD-141), on three conditions. The engine claims the language for the set's constructor
+ * (`supportedLocalesOf`, `lookup`). It prints the same for the set under two default locales, since
+ * an engine formats what it has no data for with its default locale, which follows the host. And
+ * its output, digits included, equals Node's own ICU, which the registry measured as CLDR 48's
+ * output; only where the registry measured Node as usable is Node a reference. The two default
+ * locales are browser contexts of the test's own, so the host's locale decides nothing. The
+ * collator is not probed: ordering needs CLDR's exemplar strings, which the project does not carry.
  */
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
@@ -394,7 +398,21 @@ for (const frontend of FRONTENDS) {
 }
 
 const SETS = ['plural', 'number', 'date', 'relativeTime', 'list'] as const;
-type Probe = Record<(typeof SETS)[number], string>;
+
+interface SetProbe {
+  /** Whether the engine claims the language for the set's constructor. */
+  readonly claimed: boolean;
+  /** The output compared with Node's. */
+  readonly out: string;
+  /** All the set printed, `out` included: compared between two default locales, never with Node. */
+  readonly host: string;
+}
+
+interface Probe {
+  /** The engine's default locale during the run. */
+  readonly defaultLocale: string;
+  readonly languages: Record<string, Record<(typeof SETS)[number], SetProbe>>;
+}
 
 interface ProbeInput {
   readonly tags: readonly string[];
@@ -402,27 +420,78 @@ interface ProbeInput {
   readonly day: number;
 }
 
-/** The S4 probe: formatted output, digits included. Self-contained, so it runs in Node and in the page. */
-function probeAll(input: ProbeInput): Record<string, Probe> {
+/**
+ * The S4 probe: per language and set the engine's claim, its formatted output and further output
+ * of the same constructor, which shows a set that follows the default locale where the first
+ * output happens not to. Self-contained, so it runs in Node and in the page.
+ */
+function probeAll(input: ProbeInput): Probe {
   // The engine's own constructors are the subject here, not a way to format text.
   const I = globalThis.Intl;
-  const out: Record<string, Probe> = {};
+  const day = new Date(input.day);
+  const set = (
+    api: { supportedLocalesOf: (tags: string[], options: { localeMatcher: 'lookup' }) => string[] },
+    tag: string,
+    out: string,
+    more: (() => string)[],
+  ): SetProbe => ({
+    claimed: api.supportedLocalesOf([tag], { localeMatcher: 'lookup' }).length > 0,
+    out,
+    host: [
+      out,
+      ...more.map((print) => {
+        // An engine without the option throws under every default locale alike.
+        try {
+          return print();
+        } catch {
+          return '(threw)';
+        }
+      }),
+    ].join('\u0001'),
+  });
+  const languages: Probe['languages'] = {};
   for (const tag of input.tags) {
-    const list = new I.ListFormat(tag);
-    out[tag] = {
-      plural: input.samples.map((n) => new I.PluralRules(tag).select(n)).join(' '),
-      number: new I.NumberFormat(tag).format(1234567.891),
-      date: new I.DateTimeFormat(tag, {
-        dateStyle: 'long',
-        timeZone: 'UTC',
-        calendar: 'gregory',
-      }).format(new Date(input.day)),
-      relativeTime: new I.RelativeTimeFormat(tag).format(3, 'day'),
-      list: `${list.format(['A', 'B'])} | ${list.format(['A', 'B', 'C'])}`,
+    const number = (options?: Intl.NumberFormatOptions, value = 1234.5): string =>
+      new I.NumberFormat(tag, options).format(value);
+    const date = (options: Intl.DateTimeFormatOptions): string =>
+      new I.DateTimeFormat(tag, { timeZone: 'UTC', calendar: 'gregory', ...options }).format(day);
+    const relative = (options?: Intl.RelativeTimeFormatOptions, value = 3): string =>
+      new I.RelativeTimeFormat(tag, options).format(value, 'day');
+    const list = (items: string[], options?: Intl.ListFormatOptions): string =>
+      new I.ListFormat(tag, options).format(items);
+    const select = (options?: Intl.PluralRulesOptions, values = input.samples): string =>
+      values.map((n) => new I.PluralRules(tag, options).select(n)).join(' ');
+    languages[tag] = {
+      plural: set(I.PluralRules, tag, select(), [
+        () => select({ type: 'ordinal' }, [1, 2, 3, 4, 11, 21]),
+      ]),
+      number: set(I.NumberFormat, tag, number(undefined, 1234567.891), [
+        () => number({ style: 'currency', currency: 'USD' }),
+        () => number({ style: 'currency', currency: 'EUR' }),
+        () => number({ style: 'percent' }, 0.256),
+        () => number({ notation: 'compact' }, 1234567),
+        () => number({ style: 'unit', unit: 'kilometer' }, 12),
+      ]),
+      date: set(I.DateTimeFormat, tag, date({ dateStyle: 'long' }), [
+        () => date({ dateStyle: 'short', timeStyle: 'short' }),
+        () => date({ weekday: 'long', timeZoneName: 'long' }),
+      ]),
+      relativeTime: set(I.RelativeTimeFormat, tag, relative(), [
+        () => relative({ style: 'short' }),
+        () => relative({ style: 'narrow' }),
+        () => relative({ numeric: 'auto' }, -1),
+      ]),
+      list: set(I.ListFormat, tag, `${list(['A', 'B'])} | ${list(['A', 'B', 'C'])}`, [
+        () => list(['A', 'B', 'C'], { type: 'disjunction' }),
+        () => list(['A', 'B', 'C'], { type: 'unit', style: 'narrow' }),
+      ]),
     };
   }
-  return out;
+  return { defaultLocale: new I.DateTimeFormat().resolvedOptions().locale, languages };
 }
+
+/** The default locales the browser is probed under: two languages, so no data serves both. */
+const DEFAULT_LOCALES = ['en-US', 'ar-EG'] as const;
 
 const ENGINE_OF: Readonly<Record<string, Engine>> = {
   chromium: 'chromium',
@@ -436,7 +505,10 @@ test.describe('Intl capabilities in the browser', () => {
     expect(node?.build).toContain(`ICU ${process.versions['icu'] ?? ''}`);
   });
 
-  test('match the registry for every language the product ships', async ({ page, browserName }) => {
+  test('match the registry for every language the product ships', async ({
+    browser,
+    browserName,
+  }) => {
     const engine = ENGINE_OF[browserName];
     if (engine === undefined) throw new Error(`no registry engine for ${browserName}`);
     const shipped = readJson<{ product: string[] }>('i18n/resolved-sets.json').product;
@@ -447,10 +519,20 @@ test.describe('Intl capabilities in the browser', () => {
       day: Date.UTC(2026, 0, 15, 12),
     };
 
-    const frontend = FRONTENDS[0];
-    if (frontend !== undefined) await page.goto(`${frontend.base}en-XA/`);
-    const browser = await page.evaluate(probeAll, input);
-    const reference = probeAll(input);
+    // `Intl` is the engine's, whatever the page: a blank page in a context of each default locale.
+    const runs: Probe[] = [];
+    for (const locale of DEFAULT_LOCALES) {
+      const context = await browser.newContext({ locale });
+      runs.push(await (await context.newPage()).evaluate(probeAll, input));
+      await context.close();
+    }
+    const [first, second] = runs;
+    if (first === undefined || second === undefined) throw new Error('the browser was not probed');
+    expect(
+      runs.map((run) => run.defaultLocale),
+      'the browser took each context’s locale as its default',
+    ).toEqual(DEFAULT_LOCALES);
+    const reference = probeAll(input).languages;
 
     const differ: string[] = [];
     let judged = 0;
@@ -460,11 +542,15 @@ test.describe('Intl capabilities in the browser', () => {
       for (const set of SETS) {
         if (!capabilities.node[set]) continue;
         judged += 1;
-        const usable = browser[tag]?.[set] === reference[tag]?.[set];
+        const here = first.languages[tag]?.[set];
+        const moved = here?.host !== second.languages[tag]?.[set].host;
+        const out = reference[tag]?.[set].out;
+        const usable = here?.claimed === true && !moved && here.out === out;
         if (usable !== capabilities[engine][set]) {
           differ.push(
             `${tag} ${set}: registry ${String(capabilities[engine][set])}, probe ${String(usable)} ` +
-              `(${browser[tag]?.[set] ?? ''} / ${reference[tag]?.[set] ?? ''})`,
+              `(claimed ${String(here?.claimed)}, moves with the default locale ${String(moved)}, ` +
+              `${here?.out ?? ''} / ${out ?? ''})`,
           );
         }
       }
