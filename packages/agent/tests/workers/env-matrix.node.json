@@ -3402,6 +3402,231 @@
       "a.target/inner.txt": "file \"b text\\n\""
     }
   },
+  "readTextFile: deepUnderLinkToDir": {
+    "answer": "ok \"a inner\\n\"",
+    "files": "unchanged"
+  },
+  "readTextLines: deepUnderLinkToDir": {
+    "answer": "ok [\"a inner\"]",
+    "files": "unchanged"
+  },
+  "readBinaryFile: deepUnderLinkToDir": {
+    "answer": "ok \"a inner\\n\"",
+    "files": "unchanged"
+  },
+  "openTextLineReader: deepUnderLinkToDir": {
+    "answer": "ok {\"text\":\"a inner\",\"terminated\":true}",
+    "files": "unchanged"
+  },
+  "openBinaryReader: deepUnderLinkToDir": {
+    "answer": "ok [\"file 8\",\"a in\"]",
+    "files": "unchanged"
+  },
+  "openBinaryReader noFollow: deepUnderLinkToDir": {
+    "answer": "ok \"opened\"",
+    "files": "unchanged"
+  },
+  "writeFile: deepUnderLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory",
+      "a.target/sub": "directory",
+      "a.target/sub/inner.txt": "file \"written\""
+    }
+  },
+  "appendFile: deepUnderLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory",
+      "a.target/sub": "directory",
+      "a.target/sub/inner.txt": "file \"a inner\\nappended\""
+    }
+  },
+  "truncateFile: deepUnderLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory",
+      "a.target/sub": "directory",
+      "a.target/sub/inner.txt": "file \"a \""
+    }
+  },
+  "flushFile: deepUnderLinkToDir": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "fileInfo: deepUnderLinkToDir": {
+    "answer": "ok \"inner.txt file 8 at <dir>/a/sub/inner.txt\"",
+    "files": "unchanged"
+  },
+  "listDir: deepUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "openDirReader: deepUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "canonicalPath: deepUnderLinkToDir": {
+    "answer": "ok \"<dir>/a.target/sub/inner.txt\"",
+    "files": "unchanged"
+  },
+  "exists: deepUnderLinkToDir": {
+    "answer": "ok true",
+    "files": "unchanged"
+  },
+  "createDir: deepUnderLinkToDir": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "createDir not recursive: deepUnderLinkToDir": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "remove: deepUnderLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory",
+      "a.target/sub": "directory"
+    }
+  },
+  "remove recursive: deepUnderLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory",
+      "a.target/sub": "directory"
+    }
+  },
+  "remove force: deepUnderLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory",
+      "a.target/sub": "directory"
+    }
+  },
+  "remove recursive force: deepUnderLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory",
+      "a.target/sub": "directory"
+    }
+  },
+  "renameFile: deepUnderLinkToDir onto missing": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory",
+      "a.target/sub": "directory",
+      "b": "file \"a inner\\n\""
+    }
+  },
+  "renameFile: file onto deepUnderLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory",
+      "a.target/sub": "directory",
+      "a.target/sub/inner.txt": "file \"b text\\n\""
+    }
+  },
+  "readTextFile: underFileUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "readTextLines: underFileUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "readBinaryFile: underFileUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "openTextLineReader: underFileUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "openBinaryReader: underFileUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "openBinaryReader noFollow: underFileUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "writeFile: underFileUnderLinkToDir": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "appendFile: underFileUnderLinkToDir": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "truncateFile: underFileUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "flushFile: underFileUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "fileInfo: underFileUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "listDir: underFileUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "openDirReader: underFileUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "canonicalPath: underFileUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "exists: underFileUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "createDir: underFileUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "createDir not recursive: underFileUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "remove: underFileUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "remove recursive: underFileUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "remove force: underFileUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "remove recursive force: underFileUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underFileUnderLinkToDir onto missing": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: file onto underFileUnderLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
   "readTextFile: linkLoop": {
     "answer": "unknown",
     "files": "unchanged"
@@ -3974,6 +4199,30 @@
   },
   "renameFile: fullDir onto a path through a link that goes into it by a missing directory and back": {
     "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: file in a directory closed to writing onto file": {
+    "answer": "permission_denied",
+    "files": "unchanged"
+  },
+  "renameFile: file in a directory closed to writing onto missing": {
+    "answer": "permission_denied",
+    "files": "unchanged"
+  },
+  "renameFile: linkToFile in a directory closed to writing onto file": {
+    "answer": "permission_denied",
+    "files": "unchanged"
+  },
+  "renameFile: linkToFile in a directory closed to writing onto missing": {
+    "answer": "permission_denied",
+    "files": "unchanged"
+  },
+  "renameFile: fullDir in a directory closed to writing onto emptyDir": {
+    "answer": "permission_denied",
+    "files": "unchanged"
+  },
+  "renameFile: fullDir in a directory closed to writing onto missing": {
+    "answer": "permission_denied",
     "files": "unchanged"
   },
   "listDir: the root directory": {

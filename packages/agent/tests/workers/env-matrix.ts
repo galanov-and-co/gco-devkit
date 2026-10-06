@@ -8,6 +8,7 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { ExecutionEnv, FileInfo, Result } from '@earendil-works/pi-durable/env';
 
 import {
+  chmodSync,
   linkSync,
   lstatSync,
   mkdirSync,
@@ -96,6 +97,8 @@ export const LINK_STATES = [
   'linkToLinkToFile',
   'linkChainToFile',
   'underLinkToLinkToDir',
+  'deepUnderLinkToDir',
+  'underFileUnderLinkToDir',
   'linkLoop',
   'underLinkLoop',
 ] as const;
@@ -144,6 +147,17 @@ function placeLink(dir: string, name: string, state: LinkState): string {
       symlinkSync(`${at}.target`, `${at}.mid`);
       symlinkSync(`${at}.mid`, at);
       return `${name}/inner.txt`;
+    case 'deepUnderLinkToDir':
+      mkdirSync(`${at}.target`);
+      mkdirSync(`${at}.target/sub`);
+      writeFileSync(`${at}.target/sub/inner.txt`, `${name} inner\n`);
+      symlinkSync(`${at}.target`, at);
+      return `${name}/sub/inner.txt`;
+    case 'underFileUnderLinkToDir':
+      mkdirSync(`${at}.target`);
+      writeFileSync(`${at}.target/inner.txt`, `${name} inner\n`);
+      symlinkSync(`${at}.target`, at);
+      return `${name}/inner.txt/child`;
     case 'linkLoop':
       symlinkSync(at, `${at}.back`);
       symlinkSync(`${at}.back`, at);
@@ -582,6 +596,38 @@ const atRoot = (entries: readonly FileInfo[]): unknown => ({
   doubled: entries.filter((entry) => entry.path.startsWith('//')).length,
 });
 
+/** The states a source can be in when the directory it is in is closed to writing, and what it moves onto. */
+const CLOSED: readonly (readonly [State, State])[] = [
+  ['file', 'file'],
+  ['file', 'missing'],
+  ['linkToFile', 'file'],
+  ['linkToFile', 'missing'],
+  ['fullDir', 'emptyDir'],
+  ['fullDir', 'missing'],
+];
+
+/**
+ * The rows of a source that cannot be moved, since its directory is closed to writing: the destination must be as
+ * it was. A superuser writes there all the same, and `workerd` keeps no permissions, so the answer is the machine's.
+ */
+function closedRows(): Row[] {
+  return CLOSED.map(([from, to]) => ({
+    key: `renameFile: ${from} in a directory closed to writing onto ${to}`,
+    run: async (env, dir) => {
+      mkdirSync(`${dir}/closed`);
+      const source = place(`${dir}/closed`, 'a', from);
+      const destination = place(dir, 'b', to);
+      chmodSync(`${dir}/closed`, 0o555);
+      try {
+        return await env.renameFile(`closed/${source}`, destination, context);
+      } finally {
+        // Open again, so the test can read the directory and remove it.
+        chmodSync(`${dir}/closed`, 0o755);
+      }
+    },
+  }));
+}
+
 function rowsOf(): Row[] {
   const rows: Row[] = [];
   for (const [name, call] of Object.entries(ONE_PATH))
@@ -614,7 +660,7 @@ function rowsOf(): Row[] {
     key: 'renameFile: fullDir onto a path under a missing directory in itself',
     run: (env, dir) => env.renameFile(place(dir, 'a', 'fullDir'), 'a/missing/x', context),
   });
-  rows.push(...nameRows(), ...identityRows(), ...linkRows());
+  rows.push(...nameRows(), ...identityRows(), ...linkRows(), ...closedRows());
 
   // The root directory is the machine's own, so the rows say only how an entry's path is built.
   rows.push({

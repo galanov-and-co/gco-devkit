@@ -8,6 +8,7 @@ import { runtimePath, spelledName, spelledPath } from '../../src/runtime-names.j
 export const IN_WORKERD = globalThis.navigator.userAgent === 'Cloudflare-Workers';
 const given = (path: string): string => (IN_WORKERD ? runtimePath(path) : path);
 
+export const chmodSync = (path: string, mode: number): void => fs.chmodSync(given(path), mode);
 export const lstatSync = (path: string): fs.Stats => fs.lstatSync(given(path));
 export const mkdirSync = (path: string, options?: fs.MakeDirectoryOptions): void =>
   void fs.mkdirSync(given(path), options);

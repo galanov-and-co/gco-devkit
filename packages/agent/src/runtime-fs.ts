@@ -22,6 +22,8 @@ const IN_WORKERD = globalThis.navigator.userAgent === 'Cloudflare-Workers';
 /** `path`, spelled, as the runtime's `node:fs` must be given it. */
 const given: (path: string) => string = IN_WORKERD ? runtimePath : (path) => path;
 
+/** Fails when `path` cannot be written to. */
+export const canWriteSync = (path: string): void => fs.accessSync(given(path), fs.constants.W_OK);
 export const appendFileSync = (path: string, content: string | Uint8Array): void =>
   fs.appendFileSync(given(path), content);
 export const lstatSync = (path: string): fs.Stats => fs.lstatSync(given(path));

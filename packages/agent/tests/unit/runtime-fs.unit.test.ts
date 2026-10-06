@@ -16,6 +16,7 @@ const source = (file: string): ts.SourceFile =>
 
 /** Where each `node:fs` function takes a path: every other one it calls takes a file descriptor. */
 const PATHS: Readonly<Record<string, readonly number[]>> = {
+  accessSync: [0],
   appendFileSync: [0],
   lstatSync: [0],
   mkdirSync: [0],
@@ -30,7 +31,15 @@ const PATHS: Readonly<Record<string, readonly number[]>> = {
   utimesSync: [0],
   writeFileSync: [0],
 };
-const DESCRIPTORS = ['closeSync', 'fstatSync', 'fsyncSync', 'ftruncateSync', 'readSync'];
+/** What takes no path: the calls on an open file's descriptor, and the table of constants. */
+const DESCRIPTORS = [
+  'closeSync',
+  'constants',
+  'fstatSync',
+  'fsyncSync',
+  'ftruncateSync',
+  'readSync',
+];
 
 /** What `text`, as src/runtime-fs.ts, does wrong: a `node:fs` call whose path is not mapped, or one not known. */
 function bypasses(text: string): string[] {

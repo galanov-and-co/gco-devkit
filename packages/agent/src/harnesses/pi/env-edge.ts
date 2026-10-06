@@ -43,6 +43,7 @@ import type { PiHost } from './adapter.js';
 import { RunFolder } from '../../run-folder.js';
 import {
   appendFileSync,
+  canWriteSync,
   closeSync,
   fstatSync,
   fsyncSync,
@@ -209,9 +210,10 @@ let lastStamp = 0;
 
 /**
  * Sets `file`'s modification time to now, and later than any time set before: `workerd` keeps the time a file is
- * given and sets none when it writes, and its clock stands still between two requests a Worker sends. Pi's `read`
- * tool takes a file whose size and time are the same after a read as before it to be unchanged (`pi-durable`
- * `dist/tools/read.js` l.56-58), so every write here must move the time.
+ * given and sets none when it writes. On a deployed Worker the clock moves only after I/O, by Cloudflare's word and
+ * not by a measurement here (https://developers.cloudflare.com/workers/runtime-apis/performance/); in local
+ * `workerd` it moves all the time. Pi's `read` tool takes a file whose size and time are the same after a read as
+ * before it to be unchanged (`pi-durable` `dist/tools/read.js` l.56-58), so every write here must move the time.
  */
 function stamp(file: string): void {
   lastStamp = Math.max(Date.now(), lastStamp + 1);
@@ -222,8 +224,9 @@ function stamp(file: string): void {
 /**
  * Makes `dir`, an absolute path, and the directories it is in, answering as Node's `mkdir` with `recursive` does:
  * what is in the last place and is no directory is refused `EEXIST`, or `ENOENT` for a link to a missing path, and
- * anything in an earlier place that is no directory, `ENOTDIR`. `workerd`'s refuses a link to a directory, and makes
- * the directory a link to a missing path names.
+ * anything in an earlier place that is no directory, `ENOTDIR`. `workerd`'s refuses a link in the last place whatever
+ * it points at, `EEXIST`, and finds nothing under a link to a directory, so past a link the directories are made
+ * under the directory it points at.
  */
 function makeDirs(dir: string): void {
   const names = dir.split('/').filter((segment) => segment !== '');
@@ -625,11 +628,7 @@ export class EdgeExecutionEnv implements ExecutionEnv {
   flushFile(path: string, context: Context): Outcome<void> {
     const file = this.at(path);
     return attempt(file, context, () => {
-      // A directory is refused by its metadata: not every runtime refuses to open one for writing.
-      const real = walk(file, true);
-      if (lstatSync(real).isDirectory())
-        throw new FileError('is_directory', 'Is a directory', file);
-      const fd = openExisting(real, 'r+');
+      const fd = openExisting(walk(file, true), 'r+');
       try {
         fsyncSync(fd);
       } finally {
@@ -665,7 +664,18 @@ export class EdgeExecutionEnv implements ExecutionEnv {
           throw new FileError('unknown', 'ENOTEMPTY: directory not empty, rename', source);
       } else if (there?.isDirectory() === true)
         throw new FileError('is_directory', 'EISDIR: illegal operation on a directory', source);
-      else if (there !== undefined) rmSync(to);
+      // A source in a directory that cannot be written cannot be moved: it is refused before anything is touched.
+      // `workerd` reports such a directory, its `/bundle` for one, as missing to this check.
+      try {
+        canWriteSync(parentOf(from));
+      } catch {
+        throw new FileError(
+          'permission_denied',
+          `EACCES: permission denied, rename '${source}'`,
+          source,
+        );
+      }
+      if (!moved.isDirectory() && there !== undefined) rmSync(to);
       move(from, to, moved);
     });
   }

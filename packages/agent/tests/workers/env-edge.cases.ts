@@ -24,12 +24,23 @@ import { RunFolder } from '../../src/run-folder.js';
 export const NODE_ANSWERS: Readonly<Record<string, Measured>> = recorded;
 
 /**
- * Rows whose answer is the file system's own: the record holds macOS's, which takes a name in another case for the
- * same entry, and a file system that tells them apart answers the other. The edge environment is held to what the
- * Node environment answers on the machine.
+ * Rows whose answer is the machine's own, so the edge environment is held to what the Node environment answers on
+ * the machine, files and all:
+ * - The record holds macOS's file system, which takes a name in another case for the same entry; one that tells
+ *   them apart answers the other.
+ * - A directory closed to writing stops a move out of it, and not a superuser's: there the move is done, on both
+ *   environments, and the row shows no refusal. That reading is taken only when the process is the superuser, which
+ *   the case asserts (CI runs as one). No cause stops a superuser's move on Node, so there the refusal before the
+ *   destination is touched is held by the `workerd` case on `/bundle` alone, which permissions play no part in.
  */
-const BY_FILE_SYSTEM: Readonly<Record<string, string>> = {
+const BY_MACHINE: Readonly<Record<string, string>> = {
   'renameFile: fullDir into itself under its name in another case': 'not_found',
+  'renameFile: file in a directory closed to writing onto file': 'ok',
+  'renameFile: file in a directory closed to writing onto missing': 'ok',
+  'renameFile: linkToFile in a directory closed to writing onto file': 'ok',
+  'renameFile: linkToFile in a directory closed to writing onto missing': 'ok',
+  'renameFile: fullDir in a directory closed to writing onto emptyDir': 'ok',
+  'renameFile: fullDir in a directory closed to writing onto missing': 'ok',
 };
 
 /**
@@ -40,7 +51,7 @@ const BY_FILE_SYSTEM: Readonly<Record<string, string>> = {
 const ALSO_ON_NODE: Readonly<Record<string, string>> = {
   'renameFile: missing onto underFile': 'not_directory',
   'renameFile: missing onto underLinkToFile': 'not_directory',
-  ...BY_FILE_SYSTEM,
+  ...BY_MACHINE,
 };
 
 /**
@@ -49,6 +60,7 @@ const ALSO_ON_NODE: Readonly<Record<string, string>> = {
  * - Its file system tells a name in another case apart, as Linux does.
  * - It gives no identity to an entry (`ino` and `dev` are 0), so a file and its hard link are two files to a
  *   rename: the source's name goes, where Node leaves both.
+ * - It keeps no permissions, so no directory is closed to writing but its own `/bundle`.
  * - It resolves a link's target when the link is made, by the text alone: a relative one from `/bundle`, and a `..`
  *   against the segment before it. So the rows of tests/workers/env-matrix.ts's `TARGET_STATES` make another link
  *   there than on Node, and the record holds what the environment answers for that link.
@@ -196,6 +208,18 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
       // The refused move left what it would have replaced.
       expect(readFileSync(`${dir}/to.txt`, 'utf8')).toBe('moved');
     });
+
+    if (where.runtime === 'workerd')
+      it('renameFile refuses a source it cannot move before it touches the destination', async () => {
+        const { dir, env } = fresh();
+        writeFileSync(`${dir}/kept.txt`, 'kept');
+        // The Worker's own module, in the one directory `workerd` lets nothing be moved out of.
+        expect(codeOf(await env.renameFile('/bundle/index.mjs', 'kept.txt', context))).toBe(
+          'permission_denied',
+        );
+        expect(readFileSync(`${dir}/kept.txt`, 'utf8')).toBe('kept');
+        expect(valueOf(await env.exists('/bundle/index.mjs', context))).toBe(true);
+      });
 
     it('renameFile replaces the file at the destination', async () => {
       const { dir, env } = fresh();
@@ -631,8 +655,10 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
         const measured = await measure(row, `${dir}-node`, where.reference);
         const accepted = [recordedAnswer.answer, ALSO_ON_NODE[key]];
         expect(accepted).toContain(measured.answer);
-        expect(measured.files).toEqual(recordedAnswer.files);
-        if (key in BY_FILE_SYSTEM) expected = measured;
+        if (key in BY_MACHINE) expected = measured;
+        if (key.includes('closed to writing') && measured.answer !== recordedAnswer.answer)
+          expect(process.getuid?.()).toBe(0);
+        else expect(measured.files).toEqual(recordedAnswer.files);
       }
       expect(await measure(row, dir, edge)).toEqual(expected);
     });

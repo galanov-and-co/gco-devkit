@@ -91,7 +91,8 @@ export interface Vouched {
  * `inner`, handed each request with the `SENT_HEADERS` alone, each with a value the package vouches for: a name on
  * the list is not enough, since the host's environment can name it. `accept` is set here. The other three go out
  * only as the request's own values: `content-type` as JSON, `authorization` as resolved, and `x-session-id` as the
- * conversation's id, which Pi sends with a generation request and not with a compaction's summary call.
+ * provider session id Pi made for the conversation, which is not the session's id. Pi sends it with a generation
+ * request and not with a compaction's summary call.
  */
 export function vouched(inner: typeof fetch, own: Vouched): typeof fetch {
   return (input, init) => {
