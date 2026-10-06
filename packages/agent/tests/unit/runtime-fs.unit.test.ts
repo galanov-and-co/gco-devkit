@@ -1,7 +1,9 @@
 // The one place a path becomes the runtime's (src/runtime-fs.ts): every `node:fs` call of the edge build's own
 // files is made there, and every path it is handed goes through the mapping of src/runtime-names.ts first. This
 // reads the source to show that no call goes round it; tests/boundary/edge-node-builtins.unit.test.ts shows, on
-// the bundle, which files load `node:fs` at all.
+// the bundle, which files load `node:fs` at all. The check reads the forms `bypasses` names and the list of the
+// module's exports, and no more: a way to the file system that names neither `node:fs` nor a new export, such as
+// a global used inside an export that is already listed, is outside it.
 import { mkdtempSync, readFileSync, realpathSync, rmSync, type lstatSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -69,7 +71,12 @@ function bypasses(text: string): string[] {
       const from = node.moduleSpecifier.text;
       const bindings = node.importClause?.namedBindings;
       if (/^(?:node:)?fs(?:\/|$)/.test(from)) {
-        if (from === 'node:fs' && bindings !== undefined && ts.isNamespaceImport(bindings))
+        if (
+          from === 'node:fs' &&
+          node.importClause?.name === undefined &&
+          bindings !== undefined &&
+          ts.isNamespaceImport(bindings)
+        )
           namespaces.push(bindings.name);
         else found.push(`${from} is not imported as one namespace`);
       } else if (from.startsWith('node:')) found.push(`${from} is imported`);
@@ -155,6 +162,56 @@ function bypasses(text: string): string[] {
   return found;
 }
 
+/** Every export of src/runtime-fs.ts. A new one is a new way out of the module, so it is added here by hand. */
+const EXPORTS = [
+  'RuntimeUnknownError',
+  'Stats',
+  'appendFileSync',
+  'canWriteSync',
+  'closeSync',
+  'fstatSync',
+  'fsyncSync',
+  'ftruncateSync',
+  'lstatSync',
+  'mkdirSync',
+  'openSync',
+  'pathsAreUrls',
+  'readFileSync',
+  'readSync',
+  'readdirSync',
+  'readlinkSync',
+  'renameSync',
+  'rmSync',
+  'rmdirSync',
+  'symlinkSync',
+  'utimesSync',
+  'writeFileSync',
+];
+
+/** The names `text`, as src/runtime-fs.ts, exports, in order; an export with no name of its own is `default`. */
+function exported(text: string): string[] {
+  const file = ts.createSourceFile('runtime-fs.ts', text, ts.ScriptTarget.Latest, true);
+  const names = new Set<string>();
+  for (const statement of file.statements) {
+    if (ts.isExportAssignment(statement)) names.add('default');
+    else if (ts.isExportDeclaration(statement)) {
+      const clause = statement.exportClause;
+      if (clause !== undefined && ts.isNamedExports(clause))
+        for (const each of clause.elements) names.add(each.name.text);
+      else names.add(`* ${statement.moduleSpecifier?.getText(file) ?? ''}`);
+    } else if (
+      ts.canHaveModifiers(statement) &&
+      ts.getModifiers(statement)?.some((each) => each.kind === ts.SyntaxKind.ExportKeyword)
+    ) {
+      if (ts.isVariableStatement(statement))
+        for (const each of statement.declarationList.declarations)
+          names.add(each.name.getText(file));
+      else names.add((statement as { name?: ts.Node }).name?.getText(file) ?? 'default');
+    }
+  }
+  return [...names].sort();
+}
+
 const text = readFileSync(join(SRC, 'runtime-fs.ts'), 'utf8');
 
 describe('the one place a path becomes the runtime’s', () => {
@@ -197,6 +254,12 @@ describe('the one place a path becomes the runtime’s', () => {
       'a function that takes a path, read without a call',
       added('export const raw = fs.writeFileSync;'),
       'fs.writeFileSync is used without a call',
+    ],
+    [
+      'a default import beside the namespace',
+      swapped(IMPORT, "import dflt, * as fs from 'node:fs';") +
+        '\nexport const raw = (p: string) => dflt.lstatSync(p);',
+      'node:fs is not imported as one namespace',
     ],
     [
       'a computed member',
@@ -370,6 +433,32 @@ describe('the one place a path becomes the runtime’s', () => {
     ],
   ])('the check fails %s', (_, changed, says) => {
     expect(bypasses(changed)[0]).toBe(says);
+  });
+
+  it('exports the listed names and no other', () => {
+    expect(exported(text)).toEqual(EXPORTS);
+  });
+
+  // An export the mapping check has no form for is still a change to the list.
+  it.each([
+    ['a binding of the process', "export const raw = (process as any).binding('fs');", ['raw']],
+    [
+      'one that sets the kept answer',
+      'export const plain = (): void => void (urls = false);',
+      ['plain'],
+    ],
+    ['one by a second name', 'export { given as raw };', ['raw']],
+    ['a default export', 'export default given;', ['default']],
+    ['a declared function', 'export function raw(): void {}', ['raw']],
+  ])('an export that is %s is not in the list', (_, code, names) => {
+    expect(bypasses(added(code)).filter((each) => !each.startsWith('given'))).toEqual([]);
+    expect(exported(added(code)).filter((name) => !EXPORTS.includes(name))).toEqual(names);
+  });
+
+  it('an export that is taken away is missing from the list', () => {
+    expect(exported(swapped('export const pathsAreUrls', 'const pathsAreUrls'))).not.toContain(
+      'pathsAreUrls',
+    );
   });
 
   // What comes back from the runtime is not this check's: a name or a link's target that is not read back is a

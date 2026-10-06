@@ -128,7 +128,7 @@ describe('the edge bundle’s Node built-ins', () => {
   });
 });
 
-describe('the scan fails closed on the fixtures', () => {
+describe('the scan fails each fixture, a load with no row', () => {
   const failures = async (fixture: string): Promise<string[]> =>
     failuresOf(await scanEntry(`${FIXTURES}/${fixture}`), ALLOWLIST);
 

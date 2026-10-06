@@ -1,5 +1,6 @@
 // The edge boundary scan: what a Worker's bundler makes of an entry, read as text for every way a module can load a
-// Node built-in. It fails closed: a load is whatever the scan cannot rule out, and each needs an allowlist row.
+// Node built-in. It reads the forms this header names, and each load it finds needs an allowlist row; any other
+// route to a built-in is outside it.
 //
 // A load is one of:
 // - `literal`: a string literal whose whole value is a built-in specifier: any `node:*` string wherever it stands,

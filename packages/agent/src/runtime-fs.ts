@@ -3,8 +3,9 @@
 // `given`, and a name that comes back is read back, so a caller works in spelled names and a name means one entry.
 // Where the edge build runs on Node, as in the Node tier of its tests, a path is given as it is. The server build
 // does not load this module: it hands a run folder Node's own `node:fs` (src/host.server.ts). Calls that take an
-// open file's descriptor pass through. tests/unit/runtime-fs.unit.test.ts reads this file to show that no call goes round `given`: the
-// only paths not given through it are the three the module itself spells to ask how the runtime reads one.
+// open file's descriptor pass through. tests/unit/runtime-fs.unit.test.ts reads this file to show that no call
+// goes round `given`, in the forms that test names, and holds the list of this module's exports: the only paths
+// not given through `given` are the three the module itself spells to ask how the runtime reads one.
 import * as fs from 'node:fs';
 
 import { runtimePath, spelledName, spelledPath } from './runtime-names.js';
