@@ -227,6 +227,22 @@ describe('a rename whose source’s directory cannot be written', () => {
     expect(disk.entries).toEqual(before);
   });
 
+  it.each([
+    ['the source’s', '/a'],
+    ['the destination’s', '/c'],
+  ])(
+    'the check’s EACCES on %s directory alone refuses an empty directory moved to a missing path in a second directory',
+    async (_, closed) => {
+      // `/c` is a second directory of device 1: each check has a directory of its own to refuse.
+      disk.entries.set('/c', dir(12, 1));
+      disk.refused.set(`write ${closed}`, 'EACCES');
+      const before = new Map(disk.entries);
+      expect(await renamed('e', '/c/gone')).toBe('permission_denied EACCES');
+      expect(disk.changes).toEqual([]);
+      expect(disk.entries).toEqual(before);
+    },
+  );
+
   it('a missing source in a read-only file system answers not_found: the source is looked at first', async () => {
     disk.refused.set('write /a', 'EROFS');
     expect(await renamed('none', 'g')).toBe('not_found ENOENT');
