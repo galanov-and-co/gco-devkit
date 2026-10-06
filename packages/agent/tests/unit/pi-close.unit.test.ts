@@ -11,6 +11,7 @@ import {
   calling,
   hanging,
   mockAgent,
+  openPi,
   PI,
   reading,
   refusing,
@@ -47,6 +48,33 @@ describe('a Pi session’s close (D20)', () => {
     expect(wrapped.open).toMatchObject({ now: 0, opened: 1, closed: 1 });
     expect(stops(wrapped.calls)).toHaveLength(1);
     expect(logged.filter((event) => event.type === 'session.closeFailed')).toEqual([]);
+  });
+
+  it('a Harness.close() that rejects is logged once, as its session’s close failure, and the run still ends done', async () => {
+    const server = serve([answering('hi', 'hello')]);
+    const { agent, logged } = mockAgent({
+      fetch: server.fetch,
+      open: async (...args) => {
+        const harness = await openPi(...args);
+        const close = harness.close.bind(harness);
+        harness.close = async (context) => {
+          await close(context);
+          throw new Error('the Harness would not close');
+        };
+        return harness;
+      },
+    });
+    const events = [];
+    for await (const event of agent.run({ input: 'hi', model: PI, tooling: 'none' }))
+      events.push(event);
+    expect(events.at(-1)).toMatchObject({ type: 'done', text: 'hello' });
+    const failed = logged.filter((event) => event.type === 'session.closeFailed');
+    expect(failed).toEqual([
+      expect.objectContaining({
+        sessionId: expect.any(String) as unknown,
+        error: 'the Harness would not close',
+      }),
+    ]);
   });
 
   it('with a tool whose handler never resolves, run.kill() gives aborted and the Harness is closed', async () => {

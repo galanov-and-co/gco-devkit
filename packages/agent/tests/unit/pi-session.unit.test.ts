@@ -626,6 +626,38 @@ describe('a Pi run’s opening, closing and end on the scripted Harness (D4, D16
     expect(fake.open).toEqual({ now: 0, opened: 1, closed: 1 });
   });
 
+  it('a Harness.close() that rejects fails that session’s close() alone: a later start reopens the Harness, and the run’s end resolves', async () => {
+    const fake = fakePi();
+    const harness = createPiHarness(fake.deps)({ runId: 'r1' });
+    const first = harness.start(spec(), 'one');
+    await flush();
+    fake.closeError = new Error('the Harness would not close');
+    await expect(first.close()).rejects.toThrow('the Harness would not close');
+    const second = harness.start(spec(), 'two');
+    const events: HarnessEvent[] = [];
+    void (async () => {
+      for await (const event of second.events) events.push(event);
+    })();
+    await flush();
+    expect(events).toEqual([{ type: 'acknowledged', sessionId: '2' }]);
+    expect(fake.open).toEqual({ now: 1, opened: 2, closed: 1 });
+    await second.close();
+    await expect(harness.end?.()).resolves.toBeUndefined();
+    expect(fake.open).toEqual({ now: 0, opened: 2, closed: 2 });
+  });
+
+  it('a Harness.close() that rejects on the run’s last session still lets the run’s end release its transcripts', async () => {
+    const { fake, storages, harness } = stored();
+    const session = harness.start(spec(), 'one');
+    await flush();
+    fake.closeError = new Error('the Harness would not close');
+    await expect(session.close()).rejects.toThrow('the Harness would not close');
+    await expect(harness.end?.()).resolves.toBeUndefined();
+    await expect(storages[0]!.conversation(1, undefined)).rejects.toThrow(
+      'MemoryStorage is closed',
+    );
+  });
+
   it('the run’s in-memory transcripts stay open past a closed Harness, and are released at the run’s end', async () => {
     const { fake, storages, harness } = stored();
     const session = harness.start(spec(), 'one');

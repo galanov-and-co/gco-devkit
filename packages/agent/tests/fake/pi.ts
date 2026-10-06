@@ -80,6 +80,8 @@ export interface FakePi {
   nextSubmission: number;
   /** Set to hold or fail the next `createConversation()`. */
   createGate: Gate | undefined;
+  /** Set to make the next `Harness.close()` reject, once. */
+  closeError: Error | undefined;
   /** How many `Harness` objects are open now, and how many were ever opened and closed. */
   readonly open: { now: number; opened: number; closed: number };
   /** The conversation with `id`, made on demand: a stored one a test stages before a resume. */
@@ -160,6 +162,7 @@ export function fakePi(): FakePi {
       nextSubmission = id;
     },
     createGate: undefined,
+    closeError: undefined,
     open: counts,
     conversation,
     deps: {
@@ -191,7 +194,9 @@ export function fakePi(): FakePi {
             calls.push('close');
             counts.now -= 1;
             counts.closed += 1;
-            return Promise.resolve();
+            const failure = fake.closeError;
+            fake.closeError = undefined;
+            return failure === undefined ? Promise.resolve() : Promise.reject(failure);
           },
         };
         return Promise.resolve(harness as unknown as Harness);

@@ -209,18 +209,23 @@ class PiRun {
     return opened.pass;
   }
 
-  /** A session's `close()` counts here; the last one closes the `Harness` (D20). */
+  /**
+   * A session's `close()` counts here; the last one closes the `Harness` (D20). A `Harness.close()` that rejects
+   * rejects that session's `close()` and nothing after it: a later start opens a new `Harness` on the same storage,
+   * and the run's end still releases its transcripts.
+   */
   leave(): Promise<void> {
     this.closed += 1;
     if (this.closed < this.started || this.opened === undefined) return this.closing;
     const opened = this.opened;
     this.opened = undefined;
-    this.closing = opened.then(
+    const closed = opened.then(
       ({ harness }) => harness.close(context),
       // The opening failed: there is no `Harness` to close.
       () => undefined,
     );
-    return this.closing;
+    this.closing = closed.catch(() => undefined);
+    return closed;
   }
 
   /** The run's end: the in-memory transcripts go with it (D16). */
