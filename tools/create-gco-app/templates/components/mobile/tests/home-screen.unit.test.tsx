@@ -5,9 +5,12 @@
  * then breaks the text again inside that box; for some right-to-left strings
  * the second pass wants a pixel more, and the last word moves to a line the
  * one-line box hides. A text given the screen's width (`self-stretch`), or held
- * to one line, is measured and drawn against the same width. `className` is
- * inert under jest, so this holds the classes; the drawing is checked on a
- * device.
+ * to one line, is measured and drawn against the same width.
+ *
+ * `className` is inert under jest, so this holds each text's own classes and
+ * nothing of the tree around it: a `flex-row` parent, or a wrapper as wide as
+ * its content, leaves a `self-stretch` text as narrow as before and passes
+ * here. The drawing is checked on a device.
  */
 import { renderRouter, screen } from 'expo-router/testing-library';
 import path from 'node:path';
@@ -40,7 +43,8 @@ describe('the home screen', () => {
   it("draws every text in the screen's width, or on one line", () => {
     renderRouter(path.resolve(__dirname, '../src/app'), { initialUrl: '/' });
     const found = texts(screen.toJSON());
-    expect(found).toHaveLength(5);
+    // The walk reaches the screen's texts: the rule below holds of none otherwise.
+    expect(found.map((text) => text.props['testID'])).toContain('welcome-heading');
     const leftToItsOwnWidth = found.filter(
       (text) =>
         text.props['numberOfLines'] !== 1 &&

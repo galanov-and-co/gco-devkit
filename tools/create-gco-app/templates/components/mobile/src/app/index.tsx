@@ -28,14 +28,14 @@ const SOURCE_PATH = 'src/app/index.tsx';
  * Edge insets use Uniwind's safe-area utility (`p-safe-offset-lg`), fed by the
  * `SafeAreaListener` wired once in `_layout.tsx`.
  *
- * Every text takes the screen's width (`self-stretch`) and centres itself in it
- * (`text-center`); none is left to be as wide as its own text. Android sizes
- * such a box to the text's measured one-line width and then breaks the text
- * again inside it, and for some right-to-left strings the second pass wants a
- * pixel more: the last word moved to a second line the one-line box hid
- * (Uyghur, South Azerbaijani, N'Ko and Dhivehi lost a word here). A box given
- * its width measures and draws against the same width. The button's label is
- * the exception; it is held to one line (`ButtonText`).
+ * On any screen, a text takes the width of what holds it (`self-stretch`) and
+ * aligns itself in it, or is held to one line; none is left to be as wide as
+ * its own text. Android sizes such a box to the text's measured one-line width
+ * and then breaks the text again inside it, and for some right-to-left strings
+ * the second pass wants a pixel more: the last word moves to a second line the
+ * one-line box hides. A box given its width measures and draws against the same
+ * width. Here every text is stretched and centred (`text-center`), and the
+ * button's label is held to one line (`ButtonText`).
  *
  * For richer UI, compose the baked-in gluestack-ui components instead of
  * hand-rolling primitives (styling.md §3). Add more with `gluestack-ui add
