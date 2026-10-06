@@ -29,6 +29,24 @@ describe('the /languages/ page', () => {
     expect(wrong.map((entry) => entry.outerHTML)).toEqual([]);
   });
 
+  it("starts every name at the page's start edge, whatever the name's own direction", () => {
+    // An entry lays its name out from its own start; one written against the page is pushed to its own end.
+    const pages = [
+      'en',
+      ...USER_FACING_LOCALES.filter((tag) => getLanguage(tag)?.direction === 'rtl').slice(0, 1),
+    ];
+    for (const page of pages) {
+      const document = builtPage(path.join(page, 'languages', 'index.html'));
+      const pushed = [...document.querySelectorAll<HTMLAnchorElement>('a[data-locale]')]
+        .filter((entry) => entry.classList.contains('justify-end'))
+        .map((entry) => entry.dataset['locale']);
+      const against = USER_FACING_LOCALES.filter(
+        (tag) => getLanguage(tag)?.direction !== document.documentElement.dir,
+      );
+      expect(pushed, `the ${page} page`).toEqual(against);
+    }
+  });
+
   it('links each entry to the same page in its language', () => {
     const wrong = entries.filter(
       (entry) =>

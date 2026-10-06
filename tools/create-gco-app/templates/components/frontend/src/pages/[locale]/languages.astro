@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '@/layouts/BaseLayout.astro';
+import { textDirection } from '@/i18n/document-locale.ts';
 import { languageEntries } from '@/i18n/language-list.ts';
 import { basePrefixFromLocalizedPath } from '@/i18n/locale-path.ts';
 import { LOCALES, USER_FACING_LOCALES } from '@/i18n/locales.ts';
@@ -15,6 +16,7 @@ const t = await serverT(locale);
 
 // Every language a reader can choose, each named in itself; a pseudo-locale is never listed.
 const entries = languageEntries(USER_FACING_LOCALES);
+const pageDirection = textDirection(locale);
 const servingBasePath = `/${basePrefixFromLocalizedPath(Astro.url.pathname, Astro.originPathname, LOCALES) ?? ''}`;
 ---
 
@@ -26,9 +28,14 @@ const servingBasePath = `/${basePrefixFromLocalizedPath(Astro.url.pathname, Astr
         entries.map((entry) => (
           <li>
             {/* Each name in its own language and direction: `lang` picks the glyphs (ja, zh-Hans and zh-Hant */}
-            {/* render one Han string three ways), `dir` the order. */}
+            {/* render one Han string three ways), `dir` the order. A name written against the page's direction */}
+            {/* is pushed to its own end, so every name starts at the page's start edge: left at its own start, */}
+            {/* it met its neighbour across the grid's gap and the two read as one entry. */}
             <a
-              class="link flex min-h-11 items-center"
+              class:list={[
+                'link flex min-h-11 items-center',
+                entry.dir !== pageDirection && 'justify-end text-end',
+              ]}
               href={`${servingBasePath}${entry.tag}/languages/`}
               lang={entry.tag}
               dir={entry.dir}
