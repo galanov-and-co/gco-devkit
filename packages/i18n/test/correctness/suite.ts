@@ -41,8 +41,12 @@ export interface LanguageCase {
   readonly formatData?: FormatData;
   /** `he` only: (iii)'s list of two Latin items, pinned per path. */
   readonly list?: Loaded;
-  /** `other`: the registry's always-other rule. Otherwise the language's own plural probe, compiled for it. */
-  readonly plural?: 'other' | { readonly locale: string; readonly catalog: CompiledCatalog };
+  /**
+   * `other`: the registry's always-other rule. Otherwise the language's own plural probe, compiled for it, the
+   * tag its rules are the engine's under (`locale`) and its plural locale (`unclaimed`, decisions.md PD-140), the
+   * reference in an engine that does not claim `locale`.
+   */
+  readonly plural?: 'other' | { readonly locale: string; readonly unclaimed?: string; readonly catalog: CompiledCatalog };
 }
 
 export interface CorrectnessPlan {
@@ -196,8 +200,12 @@ function languageCases(language: LanguageCase, en: CompiledCatalog): CaseResult[
     }
   } else if (plural !== undefined) {
     const own = tFor(language.code, plural.catalog);
-    const rules = new Intl.PluralRules(plural.locale);
-    for (const count of COUNTS) push(`plural ${count} (${plural.locale})`, own('plural', { count }), rules.select(count));
+    // The engine the suite runs in decides, not the committed record the plan was built from: WebKit's record is
+    // macOS's, and Playwright's Linux WebKit does not claim every language that record claims (decisions.md PD-70).
+    const claimed = Intl.PluralRules.supportedLocalesOf([plural.locale], { localeMatcher: 'lookup' }).length > 0;
+    const locale = claimed ? plural.locale : (plural.unclaimed ?? plural.locale);
+    const rules = new Intl.PluralRules(locale);
+    for (const count of COUNTS) push(`plural ${count} (${locale})`, own('plural', { count }), rules.select(count));
   }
   return out;
 }

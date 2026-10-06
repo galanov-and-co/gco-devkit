@@ -12,6 +12,7 @@ import { NumberFormat } from '@formatjs/intl-numberformat';
 import { readFormatData } from '../../src/build/format-data.js';
 import { compileSource, compileTranslation } from '../../src/build/index.js';
 import { resolveFormatLocale } from '../../src/registry/format-locale.js';
+import { PLURAL_LOCALES } from '../../src/registry/format.generated.js';
 import { LANGUAGES } from '../../src/registry/languages.js';
 import type { Engine, FormatDataSet } from '../../src/registry/sets.js';
 import type { RegistryLanguage } from '../../src/registry/types.js';
@@ -91,13 +92,14 @@ function languageCase(language: RegistryLanguage, engine: Engine, skipped: Skipp
   if (Object.keys(formatData).length > 0) entry.formatData = formatData as FormatData;
   if (language.plurals === 'other') entry.plural = 'other';
   else if (pluralLocale !== undefined || ships('plural')) {
-    // The engine's own selection with `locale` is the reference: the language's tag where the engine ships its
-    // rules, its plural locale where the engine does not claim it (decisions.md PD-140).
-    const locale = pluralLocale ?? resolveFormatLocale(code, 'plural');
-    const categories = new Intl.PluralRules(resolveFormatLocale(code, 'plural')).resolvedOptions().pluralCategories;
+    // The engine's own selection is the reference: with the language's tag where the engine claims it, with its
+    // plural locale where it does not (decisions.md PD-140). The suite asks the engine it runs in which.
+    const locale = resolveFormatLocale(code, 'plural');
+    const unclaimed = PLURAL_LOCALES[code];
+    const categories = new Intl.PluralRules(locale).resolvedOptions().pluralCategories;
     const translation = { plural: pluralProbe(categories) };
     const { catalog } = compiled(`${code}'s plural probe`, compileTranslation(translation, { locale: code, source: PROBE_SOURCE }));
-    entry.plural = { locale, catalog };
+    entry.plural = unclaimed === undefined ? { locale, catalog } : { locale, unclaimed, catalog };
   }
   return entry;
 }

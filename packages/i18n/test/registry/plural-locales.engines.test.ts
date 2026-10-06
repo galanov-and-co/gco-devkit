@@ -4,6 +4,10 @@
  * claims the language, selects for the language itself, for cardinal counts, a count with a fraction digit, ordinal
  * counts and a rendered plural message. The three defaults select 21 as `one`, 0 as `one` and 1 as `other`, where a
  * one/other language selects `other`, `other` and `one`. Setup as `test/registry/registry.engines.test.ts` describes.
+ *
+ * The committed record says which languages a browser does not claim, and WebKit's record is macOS's (decisions.md
+ * PD-70): Playwright's Linux WebKit, which CI runs, claims none of the languages `PLURAL_LOCALES` names. So every one
+ * of those is also held to Node's selection in the build at hand, whatever that build claims.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -142,6 +146,25 @@ describe.each([
         expect(selected, `${engine} under ${locale}`).toEqual(Object.fromEntries(codes.map((code) => [code, { ...reference(code), claims: false }])));
       }
       console.info(`${engine}: ${codes.join(' ')} select as in Node under ${DEFAULTS.join(', ')}`);
+    },
+    ENGINE_TIMEOUT_MS,
+  );
+
+  it(
+    'selects every language with a plural locale as Node does, whether or not this build claims it',
+    async () => {
+      const named = Object.keys(PLURAL_LOCALES);
+      expect(named.filter((code) => !reference(code).claims)).toEqual([]);
+      const out = await selectIn(target, named);
+      const selection = ({ claims: _claims, ...rest }: Selected): Omit<Selected, 'claims'> => rest;
+      for (const locale of DEFAULTS) {
+        const { selected } = out[locale]!;
+        expect(Object.fromEntries(named.map((code) => [code, selection(selected[code]!)])), `${engine} under ${locale}`).toEqual(
+          Object.fromEntries(named.map((code) => [code, selection(reference(code))])),
+        );
+      }
+      const here = out[DEFAULTS[0]]!.selected;
+      console.info(`${engine}: this build does not claim ${named.filter((code) => !here[code]!.claims).join(' ') || 'none'} of ${named.join(' ')}`);
     },
     ENGINE_TIMEOUT_MS,
   );

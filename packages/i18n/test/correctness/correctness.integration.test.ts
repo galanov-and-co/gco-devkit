@@ -39,6 +39,30 @@ describe('controls', () => {
     expect(runCorrectness(wrong).filter((r) => r.actual !== r.expected).map((r) => r.name)).toEqual(['mi plural 1 (en)']);
   });
 
+  it('an engine that does not claim a language its committed record says it claims is held to the plural locale', () => {
+    // Playwright's Linux WebKit, against the macOS record (decisions.md PD-70): the record claims iu, the port does not.
+    const { plan } = correctnessPlan('webkit', ['iu']);
+    expect(plan.languages[0]?.plural).toMatchObject({ locale: 'iu', unclaimed: 'sat' });
+    const Real = Intl.PluralRules;
+    class Unclaiming extends Real {
+      constructor(locales?: string | readonly string[], options?: Intl.PluralRulesOptions) {
+        super(locales === 'iu' ? 'en' : locales, options);
+      }
+      static override supportedLocalesOf(locales: string | readonly string[], options?: { localeMatcher?: 'lookup' | 'best fit' }): string[] {
+        return Real.supportedLocalesOf(locales, options).filter((tag) => tag !== 'iu');
+      }
+    }
+    const intl = Intl as { PluralRules: typeof Intl.PluralRules };
+    intl.PluralRules = Unclaiming as unknown as typeof Intl.PluralRules;
+    try {
+      const results = runCorrectness(plan).filter((r) => r.name.startsWith('iu plural'));
+      expect(results.filter((r) => r.actual !== r.expected)).toEqual([]);
+      expect(results.find((r) => r.name === 'iu plural 2 (sat)')?.actual).toBe('two');
+    } finally {
+      intl.PluralRules = Real;
+    }
+  });
+
   it('a loaded set held to another language’s FormatJS output fails, naming language and case', () => {
     const { plan } = correctnessPlan('node', ['ht']);
     const date = plan.languages[0]?.date;
