@@ -45,9 +45,10 @@ const WORKFLOW_TEMPLATES = path.join(
 );
 
 /**
- * Complete hosted-only table, expanded to one entry per job. Entries outside
- * this repository are a durable cross-repo ledger; local direct entries are
- * also re-derived from the real workflows below.
+ * Hosted-only table, expanded to one entry per job. It is complete for this
+ * repository: local direct entries are re-derived from the real workflows below.
+ * Entries outside this repository are a ledger nothing here verifies, and it is
+ * known to be incomplete (gco-devkit#793).
  */
 const HOSTED_ROUTE_CONTRACT = new Set([
   "gco-frontend-ci.yml#performance_checks",
@@ -84,7 +85,6 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "devkit-i18n-engines.yml#registry-engines",
   "gco-cleanup-storage.yml#cleanup-artifacts",
   "gco-cleanup-storage.yml#cleanup-caches",
-  "gco-wiki/.github/workflows/ci.yml#validate",
   "gco-frontend-deploy-production.yml#validate-inputs",
   "gco-frontend-deploy-production.yml#check-release-exists",
   "gco-frontend-deploy-production.yml#deploy-frontend-production",
@@ -297,7 +297,9 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // disabled (gco-devkit#631).
     // 58 -> 60: the two `#pseudo-scan` jobs of the production deploy reusables joined, pinned
     // with the rest of their workflows (recorded beside their entries above).
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(60);
+    // 60 -> 59: `gco-wiki/.github/workflows/ci.yml#validate` left the ledger: it is a fleet
+    // route (`# runner-class: fleet`), read in gco-wiki on 2026-10-06.
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(59);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
