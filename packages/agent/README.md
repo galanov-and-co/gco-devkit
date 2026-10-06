@@ -147,8 +147,10 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
   | `full`    | as `builtin` | nothing more: Pi has no workspace settings and no MCP servers. On an agent with `workspace: true` or `mcp` servers, `run()` throws "pi does not support workspace settings or mcp servers; start it at 'builtin'" |
 
   Our tools are offered at every level, after the built-in ones. The tools run in the host process's working
-  directory. `bash` gets an allowlist of the host's environment and nothing else of it. In a Worker the `all` level
-  has no `bash`, and the tools work in the run's own folder ([At the edge](#at-the-edge)).
+  directory, which is where a relative path starts and not a boundary: an absolute path, or one with `..`, names
+  any file the process can reach. `bash` gets an allowlist of the host's environment and nothing else of it. In a Worker the `all` level
+  has no `bash`, and the tools' working directory is the run's own folder, no more a boundary than the server's
+  ([At the edge](#at-the-edge)).
 
 - **Known gaps.** The `read` level has no search tool. The `read` tool refuses an image file: it answers with the
   tool error `unsupported_image` ("reading images is not supported"). An image in the run's `input` does reach the
@@ -193,9 +195,12 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
   would add, is dropped before the request leaves the package: whatever `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID` and
   `OPENAI_CUSTOM_HEADERS` hold in the host's environment, every request has the same header names and values as
   with them unset. Dropped too are the library's runtime and package-version headers, and Pi's `user-agent`, which names the host's
-  operating system, its release and its CPU architecture. The platform's `fetch` then adds its own, which name the
-  runtime and nothing of the host: on Node, `user-agent: node`, `accept-language`, `accept-encoding`,
-  `sec-fetch-mode`, `connection`, `content-length` and `host`; in a Worker, `cf-worker`, `content-length` and `host`. The body is the package's alone to shape: it sets
+  operating system, its release and its CPU architecture. The platform's `fetch` then adds its own, which the
+  package cannot remove. On Node they are `user-agent: node`, `accept-language`, `accept-encoding`,
+  `sec-fetch-mode`, `connection`, `content-length` and `host`, which name the runtime and nothing of the host. In a
+  Worker they are `cf-worker`, `content-length` and `host`: that list was measured in local `workerd`, where
+  `cf-worker` holds a placeholder. On a deployed Worker Cloudflare sets `cf-worker` to the name of the Worker's
+  zone, so every request tells fal that name. The body is the package's alone to shape: it sets
   Pi's prompt-cache retention itself, so `PI_CACHE_RETENTION` in the host's environment changes nothing in it. The URL is the endpoint's, from the
   provider's declaration: a base URL that is not an absolute `http(s)` URL is refused as `invalid` before any
   request, and `OPENAI_BASE_URL` is never read.
@@ -226,12 +231,17 @@ export default {
 
 - **The import name is the package's.** Wrangler bundles with the `workerd` condition, under which
   `@galanov-and-co/agent` resolves to `dist/edge.js`. Any other bundler reaches the same build as
-  `@galanov-and-co/agent/edge`.
+  `@galanov-and-co/agent/edge`. TypeScript follows the same condition: a Worker's `tsconfig.json` sets
+  `customConditions: ["workerd"]` and is given the edge build's types, so an import the build lacks fails to
+  compile. Without it TypeScript shows the server build's types, and such an import fails only at the bundle.
 - **Compatibility date.** A Worker with `compatibility_date` `2026-08-04` or later needs no flag: from that date
   `nodejs_compat` is on by default, and the edge build needs it for `node:fs`, `node:os`, `node:util` and
   `process.getBuiltinModule`. With an earlier date the Worker fails to start (`No such module "node:fs"`) unless it
   sets `compatibility_flags: ["nodejs_compat"]` on a date of `2025-09-15` or later. `tests/boundary/` names every
-  Node built-in the build loads, the module that loads it and why.
+  Node built-in the build loads, the module that loads it and why. That check reads the bundle's text. It counts
+  every `node:` specifier, and a bare built-in name given to `import()`, to `require()`, to what `createRequire`
+  returns, or to a named function that passes its argument on to one of those. It does not count a bare name given
+  to a loader that is held as a property or passed around as a value.
 - **It does not run on Hermes**, nor in any runtime without those built-ins.
 - **What it lacks.**
   - Claude and Codex: `createAgent` throws "claude is not available in the edge build: it needs Node and the Claude
@@ -240,14 +250,30 @@ export default {
     `builtin('read')` gives `read`.
   - `eventLogDir`: the entry does not export it. With no log on disk a run is not continued from one, and Pi's
     transcripts live in memory and go with the run.
-  - Lasting files. The file tools work in the run's folder, `/tmp/agent/<runId>/`, where an `input` file part is
-    written too. `/tmp` is the Worker's own temporary file system: each request gets its own, empty, and loses it
-    when the request ends. A file's modification time there is always 0.
+  - The retry constants: the entry does not export `LIMIT_COOLDOWN_MS`, `RETRIES`, `RETRY_AFTER_MAX_MS`,
+    `RETRY_DELAYS_MS`, `RETRY_JITTER` or `RETRY_NOTE`. A run retries as on the server.
+  - Lasting files. The file tools' working directory is the run's folder, `/tmp/agent/<runId>/`, where an `input`
+    file part is written too. It is where a relative path starts, not a boundary: an absolute path, or one with
+    `..`, names any file of the Worker's file system. `/tmp` is the Worker's own temporary file system: each
+    request gets its own, empty, and loses it when the request ends.
+- **The file tools answer as on the server.** Each file method of the edge environment gives the answer
+  `pi-durable`'s Node environment gives, the same value or error and the same files afterwards, for every state a
+  path can be in: missing, a file, a directory, a link to each, a path under a file. `workerd`'s own `node:fs`
+  does not (its rename of a directory loses the directory, for one), so the environment looks before each call.
+  `tests/workers/env-matrix.ts` lists the rows, and `tests/workers/env-edge.cases.ts` holds each to the Node
+  answer, on Node and in `workerd`. What differs:
+  - `~` is an ordinary name: a Worker has no home directory.
+  - Nothing runs a command or watches a file.
+  - A rename is carried out in steps, so it is not atomic.
+  - A modification time is one the file tools set when they write. The runtime keeps none of its own: a file the
+    Worker's own code wrote, and every directory, has 0. So `read`, which takes a file of the same size and time
+    after a read as before it to be unchanged, misses a same-size rewrite the Worker's own code makes meanwhile.
 - **Events go to a callback.** `eventLog` takes `onEvent(fn)` entries only, and the Worker sends the events
   wherever it keeps logs. The rest of the configuration, the run's stream, `run.stop()` and `run.kill()` are the
   server build's.
-- **Size.** A Worker that only calls the package is 452.81 KiB gzipped as Wrangler builds it, unminified;
-  `tests/workers/bundle.integration.test.ts` holds it under a budget a tenth above that.
+- **Size.** A Worker that only calls the package is under half a mebibyte gzipped as Wrangler builds it,
+  unminified. `tests/workers/bundle.integration.test.ts` holds the measured figure (`MEASURED_BYTES`) and keeps the
+  bundle under a budget a tenth above it.
 - **The key** comes from the Worker's binding and is passed in code, as on the server. A `FAL_KEY` or
   `OPENROUTER_API_KEY` binding, which a Worker also sees as `process.env`, is never read.
 

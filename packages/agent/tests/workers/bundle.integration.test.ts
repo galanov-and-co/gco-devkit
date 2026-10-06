@@ -1,6 +1,8 @@
 // What the package costs a Worker: a fixture Worker importing `@galanov-and-co/agent`, built as Wrangler builds one
 // for upload (`wrangler deploy --dry-run`), so the name resolves to the edge build under the `workerd` condition.
-// The test reads the built `dist/`, as a consumer's bundler does: `pnpm build` comes first.
+// The test reads the built `dist/`, as a consumer's bundler does, and measures whatever it holds: run alone after a
+// change to `src/`, it measures the build before the change. `pnpm test` does not build; `pnpm quality:local` does,
+// and so does `pnpm build && pnpm exec vitest run tests/workers/bundle.integration.test.ts --coverage.enabled=false`.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
