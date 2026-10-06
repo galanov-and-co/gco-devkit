@@ -2,6 +2,7 @@
 // a turn makes, when they are made, and what each carries.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { fal } from '../../src/providers/fal/provider.js';
 import { drive } from '../fake/pi-driven.js';
 import { KEY } from '../fake/pi-mock.js';
 
@@ -138,10 +139,32 @@ describe('a session’s output format on the requests Pi sends', () => {
     ]);
   });
 
-  it('the summary call goes to the model the endpoint knows, not to the output clone’s id', async () => {
-    const driven = await drive({ spec: { output }, overflow: true });
-    expect(driven.requests.map((request) => request.body.model)).toEqual(
-      driven.requests.map(() => 'mock/unlisted-model'),
-    );
-  });
+  it.each([
+    ['fal’s endpoint', fal.text, KEY],
+    [
+      'a custom endpoint',
+      { ...fal.text, baseUrl: 'https://example.test:8443/v9', authScheme: 'Bearer' },
+      'another-key',
+    ],
+  ])(
+    'the summary call goes to the model the endpoint knows, at %s, with the passed key, as every generation request does',
+    async (_name, endpoint, apiKey) => {
+      const access = { kind: 'apiKey', provider: 'fal', apiKey, endpoint } as const;
+      const driven = await drive({ spec: { output, access }, overflow: true });
+      expect(kinds(driven.requests)).toEqual(['answer', 'answer', 'overflow', 'summary', 'answer']);
+      expect(
+        driven.requests.map((request) => [
+          request.url,
+          request.body.model,
+          request.headers['authorization'],
+        ]),
+      ).toEqual(
+        driven.requests.map(() => [
+          `${endpoint.baseUrl}/chat/completions`,
+          'mock/unlisted-model',
+          `${endpoint.authScheme} ${apiKey}`,
+        ]),
+      );
+    },
+  );
 });

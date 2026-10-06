@@ -127,8 +127,9 @@ describe('Pi’s provider registration (D15, D22)', () => {
     'ftp://example.test/v1',
     'file:///v1',
     'https://[example.test/v1',
+    'https:///v1',
   ])(
-    'a base URL of %j is refused as invalid before any request: the SDK would fall back to its own host',
+    'a base URL of %j is refused as invalid before any request, and OPENAI_BASE_URL is not used in its place',
     async (baseUrl) => {
       vi.stubEnv('OPENAI_BASE_URL', 'https://decoy-openai-base-url.invalid/v1');
       const endpoint = { ...fal.text, baseUrl };
@@ -305,6 +306,12 @@ describe('the model a session is registered with (D12, D17, D22)', () => {
       { 'x-session-id': 'host-session' },
       { sessionId: undefined },
     ],
+    // The SDK's own `Bearer <key>`, where the request resolved no `Authorization` of its own.
+    [
+      'authorization on a request with none',
+      { authorization: `Bearer ${KEY}` },
+      { authorization: undefined },
+    ],
   ])('a value of %s that is not the request’s own is not sent', async (_name, sent, own) => {
     const passed = headersSeen();
     await vouched(passed.fetch, { authorization: `Key ${KEY}`, sessionId: 'session-1', ...own })(
@@ -335,6 +342,33 @@ describe('the model a session is registered with (D12, D17, D22)', () => {
       expect(passed.seen.map((headers) => headers['x-session-id'])).toEqual([sent]);
     },
   );
+
+  it.each([
+    'HTTPS://example.test/v9',
+    'http://example.test:8443',
+    'https://example.test:8443/a/b/v9',
+    'http://[::1]:8443/v1',
+    'http://127.0.0.1/v1',
+  ])('a base URL of %j is accepted, and the request goes to that host', async (baseUrl) => {
+    const server = serve('hi');
+    const passed = counting(server.fetch);
+    const harness = createPiHarness({ open: openPi, fetch: passed.fetch })({ runId: 'r1' });
+    const endpoint = { ...fal.text, baseUrl };
+    const session = reading(
+      harness.start(
+        specOf({ access: { kind: 'apiKey', provider: 'fal', apiKey: KEY, endpoint } }),
+        'hi',
+      ),
+    );
+    await session.ended;
+    await session.session.close();
+    await harness.end?.();
+    // The mock server's own refusal: the request was built and sent.
+    expect(session.events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'transient' } });
+    expect(passed.urls.map((url) => new URL(url).href)).toEqual([
+      new URL(`${baseUrl}/chat/completions`).href,
+    ]);
+  });
 
   it('with no fetch passed, the platform’s fetch gets the same allowlisted headers', async () => {
     for (const [name, value] of Object.entries(HOST)) vi.stubEnv(name, value);
