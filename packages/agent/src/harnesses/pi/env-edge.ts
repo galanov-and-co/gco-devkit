@@ -79,9 +79,9 @@
 //   Case: `cases`, "a moved directory is a new directory at the destination".
 // - A file moved onto the directory that holds it is refused as `is_directory`, as macOS's Node refuses it. Linux's
 //   Node answers `unknown`, the system's `ENOTEMPTY`. Case: `cases`, "a file moved onto the directory that holds it".
-// - A directory moved onto an empty directory in a directory closed to writing is refused, `permission_denied`, as
-//   Linux's Node refuses it. macOS's Node carries the move out. Case: the row "renameFile: fullDir onto emptyDir in a
-//   directory closed to writing".
+// - A full directory moved onto an empty directory in a directory closed to writing is refused, `permission_denied`,
+//   as Linux's Node refuses it. macOS's Node carries the move out. Case: the row "renameFile: fullDir onto emptyDir in
+//   a directory closed to writing".
 // - A rename of the root directory is refused as `invalid`. Node answers `is_directory` on macOS and `unknown` on
 //   Linux. Case: `cases`, "a rename of the root directory".
 // - A rename of a missing source answers `not_found`, as macOS's Node does: the source is looked at first. Linux's
