@@ -266,21 +266,24 @@ export default {
     file part is written too. It is where a relative path starts, not a boundary: an absolute path, or one with
     `..`, names any file of the Worker's file system. `/tmp` is the Worker's own temporary file system: each
     request gets its own, empty, and loses it when the request ends.
-- **The file tools answer as on the server.** Each file method of the edge environment gives the answer
-  `pi-durable`'s Node environment gives, the same value or error and the same files afterwards, for every state a
-  path can be in: missing, a file, a directory, a link to each, a path under a file. `workerd`'s own `node:fs`
-  does not (its rename of a directory loses the directory, for one), so the environment looks before each call.
-  `tests/workers/env-matrix.ts` lists the rows, and `tests/workers/env-edge.cases.ts` holds each to the Node
-  answer, on Node and in `workerd`.
+- **The file tools answer as on the server, over what was measured.** Each file method of the edge environment
+  gives the answer `pi-durable`'s Node environment gives, the same value or error and the same files afterwards,
+  for the states of a path the rows below name: missing, a file, a directory, a link to each, a path under a file.
+  The known differences are listed after them. `workerd`'s own `node:fs` does not (its rename of a directory
+  loses the directory, for one), so the environment looks before each call. `tests/workers/env-matrix.ts` lists
+  the rows, and `tests/workers/env-edge.cases.ts` holds each to the Node answer, on Node and in `workerd`, but
+  for the rows the known differences name.
 
-  The environment tells whether the runtime reads a path as a file URL from the file system alone, by a look
-  through `node:fs` at `/%2e`, `/%2E` and the root directory's listing that writes nothing, and it throws
-  `RuntimeUnknownError` before it touches a file when the look does not decide.
+  The edge build tells whether the runtime reads a path as a file URL from the file system alone, by a look
+  through `node:fs` at `/%2e`, `/%2E` and the root directory's listing that writes nothing. It looks in
+  `createAgent`. When the look does not decide, `createAgent` throws an `AgentError` of kind `invalid` whose
+  `cause` is a `RuntimeUnknownError` (read `cause.name`), before a request is sent or a file is touched. The
+  server build makes no look: it gives Node every path as it is.
 
   What the rule is held over, what is known to differ, and what was not measured.
 
   Measured. `tests/workers/env-matrix.ts` has 863 rows, and `tests/workers/env-edge.cases.ts` holds the edge
-  environment to the Node environment's answer for each row:
+  environment to the Node environment's answer for each row, but for the rows the known differences name:
 
   - The methods: `absolutePath`, `joinPath`, `readTextFile`, `readTextLines`, `readBinaryFile`, `openTextLineReader`,
     `openBinaryReader` with and without `noFollow`, `writeFile`, `appendFile`, `truncateFile`, `flushFile`,
@@ -289,8 +292,9 @@ export default {
   - The entries a path names: a missing path, a file, an empty directory, a full directory, a link to each of those
     four, and a path under a file, under a missing directory, under a link to a directory, under a link to a file and
     under a link to a missing path. A rename takes every pair of them. More rows take a name of unusual characters, a
-    name in another case, a hard link, a link by the form of its target, a directory closed to writing, and a
-    directory read page by page.
+    name in another case, a hard link, a link by the form of its target, a path in a directory closed to writing, and
+    a directory read page by page. The directory that is closed is the one the path is in, not the entry the path
+    names.
   - Where: on one device; on macOS 26 as a user and on Debian 12 as a user and as uid 0, both with Node 26.9.0; and in
     `workerd` 1.20260815.1. The record, `tests/workers/env-matrix.node.json`, is macOS's. The unit tier measures the
     Node environment again beside the edge environment on the machine it runs on.
@@ -306,11 +310,30 @@ export default {
   - `~` is an ordinary name: a Worker has no home directory. Case: `cases`, "~ is an ordinary name".
   - `exec` answers `shell_unavailable` and `watch` answers `not_supported`: nothing runs a command or watches a file.
     Cases: `cases`, "what the edge has none of".
-  - A rename is carried out in steps, so it is not atomic. A directory is moved entry by entry, a link is made again
-    at the destination, and a file at the destination is removed before the source is moved. A rename is refused
-    before anything is touched when its source and its destination are on two devices, or when the directory of either
-    cannot be written. A failure of any other cause part-way leaves the steps done until then, so the destination's
-    file can be gone while the source keeps its name. Cases: `devices`, "a rename that fails part-way".
+  - A rename is carried out in steps, so it is not atomic. A directory is moved entry by entry, and a link is made
+    again at the destination. A file moved onto an entry goes into the destination's directory under a fresh name
+    first; then the destination is removed, and the fresh name becomes the destination's. A rename is refused before
+    anything is touched when its source and its destination are on two devices, or when the directory of either, or a
+    moved directory that has entries, cannot be written. A failure of any other cause part-way leaves the steps done
+    until then. A directory can be half moved: each of its entries is then under the source's name or under the
+    destination's. A file whose first step fails leaves both as they were, one whose destination cannot be removed
+    goes back under its name, and one whose last step fails stays under the fresh name, with the destination gone. A
+    link's destination is removed before the link is made again, so a failure there leaves the destination gone while
+    the link keeps its name. Cases: `devices`, "a rename that fails part-way" and "a file onto a file within one
+    device".
+  - Two mounts of one device have one device number, so a rename between them is not refused first. A file is refused
+    there by the system's own rename, `EXDEV`, with nothing touched, as Node refuses it. A link, an empty directory
+    and a directory of links are moved, where Node refuses. A directory that holds a file is half moved. Cases:
+    `devices`, "a rename between two mounts of one device", over a file system made up for it. On Linux this was read
+    by hand, on two volumes of one device.
+  - A directory that is itself closed to writing and has entries is refused, `permission_denied`, before anything is
+    touched, where Node moves it within its directory. A directory that holds a closed directory is refused part-way,
+    and what was made at the destination until then stays. Cases: `devices`, "a rename of a directory that is itself
+    closed to writing". Node's answers were read by hand, on macOS and on Linux as a user.
+  - A moved directory is a new directory at the destination, so it has a new directory's mode and not the source's.
+    Case: `cases`, "a moved directory is a new directory at the destination".
+  - A file moved onto the directory that holds it is refused as `is_directory`, as macOS's Node refuses it. Linux's
+    Node answers `unknown`, the system's `ENOTEMPTY`. Case: `cases`, "a file moved onto the directory that holds it".
   - A directory moved onto an empty directory in a directory closed to writing is refused, `permission_denied`, as
     Linux's Node refuses it. macOS's Node carries the move out. Case: the row "renameFile: fullDir onto emptyDir in a
     directory closed to writing".
@@ -374,12 +397,11 @@ export default {
 
   Not measured. Nothing is claimed for these:
 
-  - More than one device, but for a rename's refusal: a mount point inside a directory that is moved, and two mounts
-    of one device, which Linux refuses a rename between and a device number does not tell apart.
+  - More than one device, but for the answers named above: a mount point inside a directory that is moved.
   - A read-only file system, but for the answers named above.
   - A file system other than APFS, the Linux container's overlay file system and `tmpfs`, and Windows.
-  - A permission other than a directory closed to writing: a file's own mode, an access control list, a sticky
-    directory.
+  - A permission other than a directory closed to writing, as the directory a path is in or as the directory moved: a
+    file's own mode, an access control list, a sticky directory.
   - An entry that is no file, directory or link.
   - A change another process makes while a method runs.
   - Another version of Node or of `workerd`, and Cloudflare's deployed runtime.
