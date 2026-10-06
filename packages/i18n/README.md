@@ -497,13 +497,17 @@ const redirect = localeRedirect(request, { locales: USER_FACING_LOCALES, compone
 `format_locale`, `cldr`, per-engine `capabilities`, GlotLID seed label, the GlotLID labels its own text carries
 (`glotlid_accepted`, read as `glotlidAccepted`; the seed alone when absent; written only where `lid` is on), `lid`),
 the pseudo-locales `en-XA` and `ar-XB`, the `excluded` codes with their reasons, and the engine builds the
-capabilities were `probed` on. A code is a language or excluded, never both. `excluded` holds the research's holds
-and the languages that failed language qualification in Phase 12 (decisions.md PD-133): each such entry's `reason`
-gives its Tier, the drill's cause and step 7's Claude-only figures (for a language the drill's re-review on Claude
-failed, its figures beside step 5's and step 7's; for kbp, which passed the drill and failed step 10's template run,
-that run's cause beside the drill's figures), and its `evidence` names the results that hold them. `lid` is the
-language-ID switch: `off` where under 80% of the language's native passages were labelled as itself or a drift
-language led (`tools/i18n-cli/drill/README.md`), and `translate`'s language-ID never labels an `off` language.
+capabilities were `probed` on. A code is a language or excluded, never both. `excluded` holds three kinds of entry,
+each with its `reason`, its `evidence` and the date it was `ruled`: the research's holds (a language that failed one
+of its gates, such as machine-translation coverage, CLDR data, online writing or a single orthography), the
+languages a redundancy review found to have readers who already read another language at native level, and the
+languages that failed language qualification in the drill (`tools/i18n-cli/drill/README.md`). A qualification
+entry's `reason` gives its Tier, the drill's cause and the figures of a Claude-only sample of 40 units; for a
+language the drill's re-review on Claude failed, the re-review's cause beside the full drill's figures and the
+sample's; for kbp, which passed the drill and failed in the scaffold template's translation run, that run's cause
+beside the drill's figures. `lid` is the language-ID switch: `off` where under 80% of the language's native passages
+were labelled as itself or a drift language led. `translate` labels the translations of a Tier 2–3 language whose
+`lid` is `on`, and of no other: never a Tier 0–1 language's, and never an `off` language's.
 Runtime code never parses it: `pnpm registry:build` compiles it to `src/registry/data.generated.ts` (everything,
 for `./registry`) and `src/registry/format.generated.ts` (the proxies and `plurals: other` set the `.`
 formatters read). `pnpm registry:check` fails when either is stale, and so does `pnpm test`.
@@ -589,8 +593,8 @@ language it does not claim: FormatJS's `RelativeTimeFormat` and
 with the language's tag. So the plural form inside a relative time or a spelled-out currency name, and the grouping
 and decimal separators of the number inside a relative time, are the default locale's there. Tracked as galanov-and-co/gco-devkit#786.
 
-The Hermes columns are not this probe's output. They are Phase 3's raw output, re-judged, from one run under the default
-locale `hi` with FormatJS forced and `Intl.Collator` native. That run took its claims with
+The Hermes columns are not this probe's output. They are an earlier Hermes run's raw output, re-judged: one run
+under the default locale `hi` with FormatJS forced and `Intl.Collator` native. That run took its claims with
 `supportedLocalesOf([code])`, without `lookup`, and its root collation order from `und`, which an engine
 resolves to its default locale. A set it did not claim is `hostDefault`; no second default locale was run;
 `mni-Mtei` was not probed and has no claim on record. Hermes is re-probed at release.
