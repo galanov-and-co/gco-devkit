@@ -9,6 +9,12 @@
  * The heading takes the app's own direction as its `writingDirection`: iOS
  * aligns text by its writing direction, not by the layout's, so without it an
  * Arabic heading sits on the left of a right-to-left screen.
+ *
+ * Each name sits at the start edge of its own direction, on both platforms.
+ * `writingDirection` alone does that on iOS only: Android has no such style and
+ * aligns every text by the layout. So a name written against the app's
+ * direction is also aligned to the layout's end (`textAlign: 'right'`, which
+ * both platforms mirror in a right-to-left layout), and the others to its start.
  */
 import { getLanguage } from '@galanov-and-co/i18n/registry';
 import type { Direction } from '@galanov-and-co/i18n/registry';
@@ -64,7 +70,10 @@ export function LanguagePicker({ onChosen }: { readonly onChosen?: () => void })
         >
           <Text
             accessibilityLanguage={entry.tag}
-            style={{ writingDirection: entry.direction }}
+            style={{
+              writingDirection: entry.direction,
+              textAlign: entry.direction === direction ? 'left' : 'right',
+            }}
             className={
               entry.tag === locale ? 'text-body text-primary' : 'text-body text-foreground'
             }

@@ -179,13 +179,26 @@ describe('the picker', () => {
     for (const entry of languageEntries()) {
       const text = screen.getByText(entry.nativeName);
       expect(text.props['accessibilityLanguage']).toBe(entry.tag);
-      expect(text.props['style']).toEqual({ writingDirection: entry.direction });
+      // The app is left-to-right here: a right-to-left name goes to the layout's end.
+      expect(text.props['style']).toEqual({
+        writingDirection: entry.direction,
+        textAlign: entry.direction === 'ltr' ? 'left' : 'right',
+      });
     }
     expect(languageEntries(['ar', 'fr', 'xx'])).toEqual([
       { tag: 'ar', nativeName: 'العربية', direction: 'rtl' },
       { tag: 'fr', nativeName: 'Français', direction: 'ltr' },
       { tag: 'xx', nativeName: 'xx', direction: 'ltr' },
     ]);
+  });
+
+  it('puts each name at its own start edge in a right-to-left app too', () => {
+    mockStored = { language: 'ar' };
+    layoutReports(true);
+    renderApp(<LanguagePicker />);
+    // Both platforms mirror `left` and `right` in a right-to-left layout.
+    expect(screen.getByText('العربية').props['style']).toMatchObject({ textAlign: 'left' });
+    expect(screen.getByText('Français').props['style']).toMatchObject({ textAlign: 'right' });
   });
 
   it('scrolls, so every language stays reachable', () => {
