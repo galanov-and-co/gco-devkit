@@ -242,6 +242,52 @@ describe('what the scan reads as a load', () => {
     ).toEqual(['literal path a.js', 'dynamic  a.js', 'dynamic  a.js']);
   });
 
+  it('a chain of such functions is followed to its end, however long and in whatever order it is written', () => {
+    // Each pass over the text finds one more of the three, the last-declared first.
+    expect(
+      loads(
+        'third("os"); function third(name) { return second(name); }\n' +
+          'function second(name) { return first(name); }\n' +
+          'const first = (name) => import(name);',
+      ),
+    ).toEqual(['literal os a.js', 'dynamic  a.js', 'dynamic  a.js', 'dynamic  a.js']);
+  });
+
+  it('the loader is the nearest function whose parameter is handed on, not one around it', () => {
+    expect(
+      loads(
+        'function outer(name) { const inner = function (name) { return import(name); };\n' +
+          'return inner("fs"); }\nouter("os");',
+      ),
+    ).toEqual(['dynamic  a.js', 'literal fs a.js']);
+  });
+
+  it('a loader in a form the scan does not name still shows: a dynamic load, or the import of node:module', () => {
+    const dynamic = ['dynamic  a.js'];
+    // The parameter copied first, `arguments`, a loader as a default parameter, a later assignment, a call at once.
+    expect(
+      loads('const load = (name) => { const copy = name; return import(copy); }; load("os");'),
+    ).toEqual(dynamic);
+    expect(loads('function load() { return import(arguments[0]); }\nload("os");')).toEqual(dynamic);
+    expect(
+      loads('const load = (name, via = (each) => import(each)) => via(name); load("os");'),
+    ).toEqual(dynamic);
+    expect(loads('let load; load = (name) => import(name); load("os");')).toEqual(dynamic);
+    expect(loads('((name) => import(name))("os");')).toEqual(dynamic);
+    // A loader held as a property.
+    expect(loads('const loaders = { node: (name) => import(name) }; loaders.node("os");')).toEqual(
+      dynamic,
+    );
+    // What `createRequire` returns, assigned later, under another name, or taken out of an object.
+    const made = ['literal node:module a.js'];
+    const imported = 'import { createRequire as make } from "node:module";';
+    expect(loads(`${imported} let load; load = make("/"); load("os");`)).toEqual(made);
+    expect(loads(`${imported} const load = make("/"); const again = load; again("os");`)).toEqual(
+      made,
+    );
+    expect(loads(`${imported} const { load } = { load: make("/") }; load("os");`)).toEqual(made);
+  });
+
   it('what createRequire returns is a loader, by either name of its module', () => {
     expect(loads('const load = createRequire(import.meta.url); load("child_process");')).toEqual([
       'literal child_process a.js',

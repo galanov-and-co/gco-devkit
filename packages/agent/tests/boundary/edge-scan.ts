@@ -9,19 +9,30 @@
 // - `getBuiltinModule`: any reference to that name, as an identifier, a property or a string;
 // - `dynamic`: an `import()` or a loader call whose argument is not a string literal, so it can name anything.
 //
-// A loader is `require`, the bundler's `__require`, what `createRequire` returns (called at once or held in a
-// variable), and any named function that hands a loader something made of its own parameter, such as `pi-ai`'s
-// `const importNodeModule = (specifier) => import(rewritten(specifier))`: a bare name given to one needs a row like
-// any other load (`loadersOf`).
+// A loader is one of these forms, and no other:
+// - `require` and the bundler's `__require`, called by that name;
+// - `createRequire(…)` or `<anything>.createRequire(…)`, called at once or held in the variable it is declared with;
+// - a function with a name (its own, or the variable it is declared as the value of) that hands a loader something
+//   made of its own parameter, such as `pi-ai`'s `const importNodeModule = (specifier) => import(rewritten(specifier))`,
+//   and a function that hands its parameter to one of those, to any depth and in any order of declaration
+//   (`loadersOf`). The nearest function around the call whose parameter is handed on is the loader.
+// A bare name given to a loader needs a row like any other load.
 //
-// What the scan does not read, by whether it can load anything in a Worker:
-// - It cannot: a bare name reaching `require` by another road (`const load = require; load("os")`,
-//   `(0, require)("os")`, `require.call(this, "os")`, a tagged template, a vendor's own copy of the `__require`
-//   shim under another name). A module Worker has no `require` (measured in `workerd` at 2026-08-15:
-//   `typeof require` is `undefined`), so each of these throws where it runs.
-// - It can: a bare name given to a loader the scan cannot name, one held as a property, passed as an argument or
-//   returned from a call (`this.load("os")`, `loaders.node("os")`). The function that holds the `import()` is
-//   still a `dynamic` load with a row and a reason, which is where a reviewer of a new row looks for such callers.
+// A loader in any other form is not named, so a bare name given to it is not read. It still shows, as a `dynamic`
+// load in the function that holds the `import()` or `require()`, or as the `node:module` import that
+// `createRequire` comes from, each of which needs a row and a reason: that is where a reviewer of a new row looks
+// for such callers. The forms, each a case in tests/boundary/edge-node-builtins.unit.test.ts:
+// - a parameter copied to a local before the `import()`, `arguments[0]`, a loader that is a default parameter, a
+//   function assigned after its declaration, a function called where it is written;
+// - what `createRequire` returns when it is assigned later, held under a second name, taken out of an object, or
+//   when `createRequire` is imported under another name;
+// - a loader held as a property, passed as an argument or returned from a call (`this.load("os")`,
+//   `loaders.node("os")`).
+//
+// What cannot load anything in a Worker, and is not read either: a bare name reaching `require` by another road
+// (`const load = require; load("os")`, `(0, require)("os")`, `require.call(this, "os")`, a tagged template, a
+// vendor's own copy of the `__require` shim under another name). A module Worker has no `require` (measured in
+// `workerd` at 2026-08-15: `typeof require` is `undefined`), so each of these throws where it runs.
 import { build, type Metafile } from 'esbuild';
 import { builtinModules } from 'node:module';
 import path from 'node:path';
