@@ -19,7 +19,7 @@ const HERMES = ['ba', 'tg', 'tt', 'myv', 'szl', 'tyv', 'uz-Cyrl'];
  * Plural data files beside the seven's own. FormatJS has no uz-Cyrl file, so an app imports uz's for it. ru is a
  * language an Uzbek app ships beside uz-Cyrl: CLDR's one-way uz → ru match made best fit pick ru's rules for uz-Cyrl.
  * sr is sr-Latn's file; sh, which create-gco-app imported for sr-Latn, made best fit throw for sr-Latn. ru is loaded
- * first, so it is the default locale: an answer of uz is then the lookup's, never the default's.
+ * first: an answer of uz is then the lookup's, never the first data's.
  */
 const EXTRA_PLURALS = ['ru', 'uz', 'sh', 'sr', ...new Set(FRACTION_CASES.map(([, tag]) => tag))];
 

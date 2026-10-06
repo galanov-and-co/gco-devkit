@@ -187,6 +187,14 @@ describe('installPluralRulesLookup', () => {
     expect(calls[0]).toEqual(['uz-Cyrl', { localeMatcher: 'best fit' }]);
   });
 
+  it('registers CLDR root’s rules as the default locale, over a default data registered earlier had set', () => {
+    const { holder, Class } = dataClass({});
+    Object.assign(Class, { __defaultLocale: 'uz' });
+    installPluralRulesLookup(holder);
+    expect(Object.keys(Class.localeData)).toEqual(['uz', 'und']);
+    expect((Class as unknown as { __defaultLocale: string }).__defaultLocale).toBe('und');
+  });
+
   it('installs once', () => {
     const { holder } = stubClass();
     installPluralRulesLookup(holder);

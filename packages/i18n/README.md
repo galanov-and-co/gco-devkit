@@ -433,6 +433,16 @@ tag, each cut back one subtag at a time. FormatJS's default best fit can pick an
 does not minimize first: Node and Chrome resolve `pt-Latn-PT` to `pt`, where 0 selects `one`; on React Native it takes
 `pt-PT`'s rules, where 0 selects `other`.
 
+A tag with no plural file on that path takes CLDR root's rules, `other` for every count, which the entry registers as
+FormatJS's default locale. FormatJS has no file for a language without CLDR plural rules (`ba`), and its
+`RelativeTimeFormat` and `NumberFormat` select a plural form through `Intl.PluralRules`: without a default they throw
+in an app started cold in such a language. They build that `Intl.PluralRules` with the locale they format as, so a
+language whose numbers or relative times format as another's (`kbd` as `ru`) needs that locale's plural file too;
+i18n-cli's generated loader requires it.
+
+A currency the language's number data lists without a name prints as its ISO code under `currencyDisplay: 'name'`
+(`3.00 USD` in `haw`), as ICU prints it; FormatJS alone prints an empty name.
+
 The same entry repairs a FormatJS 6.3.15 defect: a fraction reached a language's rule as `1.0.5` for 1.5, without
 its trailing zeros, and rounded in standard notation whatever the instance's, so `uz` selected `one` for 1.5, `hr`
 `one` for 1.10 at two fraction digits and `en` ordinal `one` for 1000.5 in compact notation (ICU reads 1K as 1000).
