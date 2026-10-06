@@ -78,15 +78,16 @@
 // - Sizes. A link and a directory have the size 0, where Node gives the length of the link's target and the platform's
 //   size of a directory. Case: `cases`, "a link’s size and a directory’s are the runtime’s".
 // - Names. `workerd` reads a path as a file URL, in which two spellings can name one entry. The environment keeps one
-//   entry for one spelled name: it stores a name in an escaped form when the name holds a backslash, a tab, a line
-//   break, a space or control character at its end, or a percent escape the runtime does not keep as it is written.
-//   The runtime keeps the escape, in upper hex, of NUL, of the separator and of a byte outside ASCII that is part of
-//   no whole UTF-8 character (`%00`, `%2F`, `%80`), so a name whose escapes are all of those is stored as it is
-//   spelled. The Worker's own `node:fs` does not reach an entry stored in an escaped form with the spelled name: it
-//   lists `my%20notes.txt` as `my%2520notes.txt` and opens it as `my%252520notes.txt`. Any other name is the entry the
-//   Worker's own code reaches with that name. Cases: `cases`, "one name, one entry";
-//   `tests/workers/runtime-names.workers.test.ts`, which holds the record `tests/workers/runtime-names.workerd.json`
-//   to the runtime; `tests/unit/runtime-names.unit.test.ts`.
+//   entry for one spelled name: it gives the runtime another spelling of a name that holds a backslash, a tab, a line
+//   break, a space or control character at its end, or a percent escape. The Worker's own `node:fs` does not reach
+//   such an entry with the spelled name: it lists `my%20notes.txt` as `my%2520notes.txt` and opens it as
+//   `my%252520notes.txt`. Three escapes are given as they are spelled, since the runtime keeps them and stores no
+//   character as one of them: in upper hex, that of NUL, of the separator, and of a byte outside ASCII that is part of
+//   no whole UTF-8 character (`%00`, `%2F`, `%80`). A name whose only escapes are of those, and any name without the
+//   characters above, is the entry the Worker's own code reaches with that name. Cases: `cases`, "one name, one
+//   entry"; `tests/workers/runtime-names.workers.test.ts`, which holds the record
+//   `tests/workers/runtime-names.workerd.json` to the runtime; `tests/unit/runtime-names.unit.test.ts`, "an entry the
+//   runtime lists under an escape it keeps".
 // - Limits. A path of more than 4,096 characters as stored, where a character stored as an escape counts three for
 //   each of its bytes, or of more than 48 names, is refused as `unknown`. A name has no limit of its own, where Node
 //   refuses one of more than 255 bytes. Cases: `cases`, "a name of 300 characters", "a path of more than 48 names" and
