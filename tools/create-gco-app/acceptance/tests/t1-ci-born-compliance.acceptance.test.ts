@@ -48,7 +48,7 @@
  *      `portfolio/rules/devops/cicd.md` §7 make the caller's transport depend on where
  *      the CALLEE's jobs run, not on the caller:
  *        - any job of the callee on a fleet route
- *          (`${{ vars.GCO_RUNNER_LIGHT|GENERAL|MEDIUM || 'ubuntu-latest' }}`) may
+ *          (`${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}`) may
  *          land on a self-hosted host, so the caller MUST map explicitly, one
  *          line per secret it supplies — every secret the callee declares
  *          `required`, and no undeclared one — and MUST NOT inherit. A declared

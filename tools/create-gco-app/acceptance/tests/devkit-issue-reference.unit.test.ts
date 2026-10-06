@@ -575,7 +575,7 @@ describe('the reusable pins the context name and carries the script itself', () 
     expect(`${CALLER_JOB_ID} / ${String(job?.['name'])}`).toBe(CONTEXT);
   });
 
-  it('is workflow_call only, least-privileged, Light-routed, and bounded', async () => {
+  it('is workflow_call only, least-privileged, fleet-routed, and bounded', async () => {
     const doc = asRecord(parseYaml(await readFile(REUSABLE, 'utf8')) as unknown);
     // `on:` parses as the YAML boolean `true` — the 1.1 spelling GitHub relies on.
     const on = asRecord(doc?.['on'] ?? doc?.[true as unknown as string]);
@@ -585,8 +585,8 @@ describe('the reusable pins the context name and carries the script itself', () 
 
     const job = asRecord(asRecord(doc?.['jobs'])?.[CALLER_JOB_ID]);
     // No secret, `contents: read` and no fork pull request in any portfolio repository:
-    // no §10 exclusion applies, so it takes the Light route (gco-devkit#631).
-    expect(job?.['runs-on']).toBe("${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}");
+    // no §10 exclusion applies, so it takes the fleet route (gco-devkit#631).
+    expect(job?.['runs-on']).toBe("${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}");
     // A required check that hangs blocks the merge as effectively as a failing one.
     expect(typeof job?.['timeout-minutes']).toBe('number');
     expect(job?.['secrets']).toBeUndefined();

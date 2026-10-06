@@ -62,8 +62,8 @@ concurrency:
 jobs:
   psi_analysis:
     name: PageSpeed Insights
-    # runner-class: Light — the job owns its route; callers pass no runner argument.
-    runs-on: ${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}
+    # runner-class: fleet — the job owns its route; callers pass no runner argument.
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # Budget: 2 × derived worst case 9m23s (no run history), rounded up to the next 5 (reusable-workflows §13).
     timeout-minutes: 20
     defaults:
