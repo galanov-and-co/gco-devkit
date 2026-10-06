@@ -285,4 +285,14 @@ describe('the evidence builder', () => {
     expect(effect(['m.a', 'm.d']).newlyFailed).toEqual([]);
     expect(effect([]).newlyFailed).toEqual([]);
   });
+
+  it('does not count a language the drill already put over the threshold as newly failed', () => {
+    // gn is over before the arm: 40 keys, 5 failing, 5 disputed (12.5%). The arm's flags are recorded and fail it no further.
+    const cellOf = { row: 'high-intelligence', provider: 'claude', model: 'm' };
+    const lock = emptyLock();
+    lock.languages['gn'] = { keys: 40, failing: 5, disputed: { ...cellOf, count: 5 } };
+    lock.entries['gn'] = { 'm.a': { source: 's', value: 'v', kind: 'model', translator: cellOf, review: { ...cellOf, provider: 'codex', result: 'pass' } } };
+    const records = [{ languages: { gn: { units: [{ key: 'm.a', flagged: true, stillFlagged: true }], stillFlagged: 1, of: 33 } } }];
+    expect(effectOf([{ en: {}, lock, report: [] }], records)).toEqual({ newlyFailed: [], stillFlagged: { gn: { still: 1, of: 33 } } });
+  });
 });
