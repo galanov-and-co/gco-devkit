@@ -973,6 +973,38 @@ describe('a Pi turn that failed', () => {
     });
   });
 
+  it('the submission’s detail is the turn’s failure where it and the run’s last message differ', async () => {
+    const { fake, events, ended } = start();
+    await flush();
+    await fake
+      .conversation(1)
+      .batch([
+        ...answer('', { stopReason: 'error', errorMessage: '400: too long' }),
+        runEnd(100),
+        settled(100, 'unanswered', { reason: 'model_error', detail: '503: the summary failed' }),
+      ]);
+    await ended;
+    expect(events.at(-1)).toMatchObject({
+      type: 'error',
+      error: { kind: 'transient', message: '503: the summary failed' },
+    });
+  });
+
+  it('of two submissions settled unanswered in one batch, the one with a detail gives the failure, whichever came first', async () => {
+    const { fake, session, events, ended } = start();
+    await flush();
+    expect(await session.message('steered')).toBe(true);
+    await fake
+      .conversation(1)
+      .batch([
+        settled(100, 'unanswered', { reason: 'model_error', detail: '429: slow down' }),
+        settled(101, 'unanswered', { reason: 'model_error' }),
+        runEnd(100, 101),
+      ]);
+    await ended;
+    expect(events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'limit' } });
+  });
+
   it('a submission settled unanswered with no detail fails by the run’s last message, when that is an error', async () => {
     const { fake, events, ended } = start();
     await flush();
