@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Script, createContext } from 'node:vm';
+import type { Context } from 'node:vm';
 
 import { build } from 'esbuild';
 
@@ -132,8 +133,13 @@ export const LISTS = [[], ['A'], ['A', 'B'], ['A', 'B', 'C'], ['A', 'B', 'C', 'D
 export const PLURAL_OPTIONS: Options[] = [{}, { type: 'cardinal' }, { type: 'ordinal' }, { minimumFractionDigits: 2 }, { type: 'ordinal', maximumSignificantDigits: 2 }];
 export const PLURAL_VALUES = [0, 1, 2, 3, 5, 11, 21, 100, 1.5, 1000000];
 
+/** A number range, taken from `getNumberFormat`: each notation, over ranges that end on, start on and straddle a magnitude. */
+export const RANGE_OPTIONS: Options[] = [{}, ...NOTATIONS];
+export const RANGES = [[0, 1], [1, 1000], [1000, 1000], [-1000, 1000], [1000, 2e6], [999, 3e12]];
+
 export const SHAPES = {
   number: { options: NUMBER_OPTIONS, values: NUMBER_VALUES },
+  range: { options: RANGE_OPTIONS, values: RANGES },
   unit: { options: UNIT_OPTIONS, values: UNIT_VALUES },
   currency: { options: CURRENCY_OPTIONS, values: MONEY },
   date: { options: DATE_OPTIONS, values: DATE_VALUES },
@@ -145,6 +151,7 @@ export const SHAPES = {
 /** How many calls one language's sweep makes. */
 export const CALLS =
   NUMBER_OPTIONS.length * NUMBER_VALUES.length +
+  RANGE_OPTIONS.length * RANGES.length * 2 +
   UNIT_OPTIONS.length * UNIT_VALUES.length +
   CURRENCY_OPTIONS.length * MONEY.length +
   DATE_OPTIONS.length * (DATE_VALUES.length + 1) +
@@ -178,6 +185,8 @@ const SWEEP = `(function (tag, shapes) {
     });
   }
   each('formatNumber', shapes.number, shapes.number.values, function (v, o) { return P.formatNumber(v, locale, o); });
+  each('formatRange', shapes.range, shapes.range.values, function (v, o) { return P.getNumberFormat(locale, o).formatRange(v[0], v[1]); });
+  each('formatRangeToParts', shapes.range, shapes.range.values, function (v, o) { return P.getNumberFormat(locale, o).formatRangeToParts(v[0], v[1]).map(function (p) { return p.value; }).join(''); });
   each('formatNumber', shapes.unit, shapes.unit.values, function (v, o) { return P.formatNumber(v, locale, o); });
   each('formatCurrency', shapes.currency, shapes.currency.values, function (v, o) { return P.formatCurrency(v, locale, o); });
   each('formatDate', shapes.date, shapes.date.values, function (v, o) { return P.formatDate(v, locale, o); });
@@ -208,12 +217,17 @@ function script(file: string): Script {
   return compiled;
 }
 
-/** The calls that throw for `tag` in a React Native app's realm: `entries` (`bundleEntries`), then `tag`'s data alone. */
-export function sweepReactNative(entries: Script, tag: string): Thrown[] {
+/** A React Native app's realm: `entries` (`bundleEntries`), then `tag`'s data alone. */
+export function reactNativeRealm(entries: Script, tag: string): Context {
   const context = createContext({});
   entries.runInContext(context);
   for (const file of dataFiles(tag)) script(file).runInContext(context);
-  return sweepIn(context, tag);
+  return context;
+}
+
+/** The calls that throw for `tag` in a React Native app's realm. */
+export function sweepReactNative(entries: Script, tag: string): Thrown[] {
+  return sweepIn(reactNativeRealm(entries, tag), tag);
 }
 
 /** The `.` entry with FormatJS's four formatter classes beside it, unpolyfilled: a web page's or a Worker's bundle. */
@@ -243,12 +257,17 @@ export async function bundleWeb(): Promise<Script> {
 }
 
 /**
- * The calls that throw for `tag` in a web realm: `web` (`bundleWeb`), then `sets` of `tag` registered through
- * `registerFormatData`; every other set formats with the realm's own `Intl`, which is Node's.
+ * A web realm: `web` (`bundleWeb`), then `sets` of `tag` registered through `registerFormatData`; every other set
+ * formats with the realm's own `Intl`, which is Node's.
  */
-export function sweepWeb(web: Script, tag: string, sets: readonly FormatDataSet[]): Thrown[] {
+export function webRealm(web: Script, tag: string, sets: readonly FormatDataSet[]): Context {
   const context = createContext({});
   web.runInContext(context);
   new Script(`i18n.registerFormatData(${JSON.stringify(tag)}, ${JSON.stringify(readFormatData(tag, sets))}, classes)`).runInContext(context);
-  return sweepIn(context, tag);
+  return context;
+}
+
+/** The calls that throw for `tag` in a web realm. */
+export function sweepWeb(web: Script, tag: string, sets: readonly FormatDataSet[]): Thrown[] {
+  return sweepIn(webRealm(web, tag, sets), tag);
 }

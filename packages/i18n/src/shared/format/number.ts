@@ -9,6 +9,7 @@
 
 import { IntlCapabilityError, InvalidMoneyAmountError } from '../errors.js';
 import { resolveFormatLocale } from '../../registry/format-locale.js';
+import { holdsCompactWord, printingWordAlone } from '../compact-word.js';
 import type { LocaleTag } from '../locale.js';
 import { formatJsFor } from '../format-data.js';
 import { memoizeFormatter } from './cache.js';
@@ -24,10 +25,12 @@ export interface MinorUnitMoney {
 /** Currency formatting options, minus the two this wrapper owns. */
 export type CurrencyFormatOptions = Omit<Intl.NumberFormatOptions, 'style' | 'currency'>;
 
-const cachedNumberFormat = memoizeFormatter(
-  (locale, options: Intl.NumberFormatOptions | undefined) =>
-    new ((formatJsFor('number', locale) as typeof Intl.NumberFormat | undefined) ?? Intl.NumberFormat)(locale, options),
-);
+const cachedNumberFormat = memoizeFormatter((locale, options: Intl.NumberFormatOptions | undefined) => {
+  const Class = (formatJsFor('number', locale) as typeof Intl.NumberFormat | undefined) ?? Intl.NumberFormat;
+  const format = new Class(locale, options);
+  // A compact pattern without a digit placeholder prints alone (`mille`), as ICU prints it.
+  return options?.notation === 'compact' && holdsCompactWord(Class) ? printingWordAlone(format) : format;
+});
 
 /**
  * The cached `Intl.NumberFormat` for this locale and option set, built for the

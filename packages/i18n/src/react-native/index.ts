@@ -77,6 +77,7 @@ import '@formatjs/intl-datetimeformat/polyfill-force.js';
 import '@formatjs/intl-relativetimeformat/polyfill-force.js';
 import '@formatjs/intl-listformat/polyfill-force.js';
 
+import { installCompactWord } from '../shared/compact-word.js';
 import { installCurrencyNameFallback } from '../shared/currency-name-fallback.js';
 import { installPluralRulesLookup } from '../shared/plural-rules-lookup.js';
 import { installRelativeTimeFallback } from '../shared/relative-time-fallback.js';
@@ -86,6 +87,9 @@ import { installRelativeTimeFallback } from '../shared/relative-time-fallback.js
 installRelativeTimeFallback(Intl.RelativeTimeFormat as object);
 // A currency the language's data has no name for prints as its code, as ICU prints it, never as an empty name.
 installCurrencyNameFallback(Intl.NumberFormat as object);
+// A compact pattern without a digit placeholder (`it`'s long thousand, `mille`) gets one, where FormatJS threw; the
+// package's formatters then print the word alone, as ICU prints it, and a direct `Intl.NumberFormat` the number too.
+installCompactWord(Intl.NumberFormat as object);
 // Every PluralRules built after this, FormatJS's own formatters' included, resolves its locale by lookup, a tag with no
 // rules loaded to CLDR root's (`other` for every count), and every locale's rules, loaded before or after, select a
 // count by its operand as ICU rounds it (1.5, never FormatJS's `1.0.5`; 1.10 at two fraction digits, never 1.1; 1K as
