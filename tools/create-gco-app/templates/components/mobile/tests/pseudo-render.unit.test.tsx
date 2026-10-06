@@ -10,13 +10,15 @@
  *
  * Probe: Hermes runs the FormatJS polyfill (`polyfill-force`), as this test
  * does, so the formatting a language gets on a phone is the formatting it gets
- * here once its data is loaded. For each shipped language and set, the
- * polyfill's output after `loadIntlData` is compared with Node's own ICU,
- * captured before the polyfill, as the CLDR reference, and the verdict must
- * equal the registry's committed `hermes-ios` capability. A runtime upgrade that
- * adds or drops data turns it red. Only where the registry measured Node itself
- * as usable is Node a reference; the collator is native on Hermes, not the
- * polyfill, so jest cannot probe it.
+ * here once its data is loaded. The app loads the data of the active language
+ * only, so each shipped language is probed as a cold start in it: a module
+ * registry of its own, the polyfill, then `loadIntlData` for that language and
+ * no other. Each set's output is compared with Node's own ICU, captured before
+ * the polyfill, as the CLDR reference, and the verdict must equal the
+ * registry's committed `hermes-ios` capability; a set that throws is not
+ * usable. A runtime upgrade that adds or drops data turns it red. Only where
+ * the registry measured Node itself as usable is Node a reference; the collator
+ * is native on Hermes, not the polyfill, so jest cannot probe it.
  */
 // Order is load-bearing: Node's own `Intl` is captured before the polyfill
 // replaces it, so the capture is a side-effect import ahead of the polyfill.
@@ -29,7 +31,6 @@ import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { loadCatalog } from '@/utils/i18n/catalogs';
-import { loadIntlData } from '@/utils/i18n/intl-data';
 import { USER_FACING_LOCALES } from '@/utils/i18n/locales';
 import type { StoredLanguage } from '@/utils/i18n/storage';
 
@@ -114,18 +115,52 @@ type Probe = Record<'plural' | 'number' | 'date' | 'relativeTime' | 'list', stri
 const SAMPLES = [0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 15, 20, 21, 22, 100, 101, 102, 1000, 1000000];
 const DAY = new Date(Date.UTC(2026, 0, 15, 12));
 
+/** What `make` prints, or its throw: text no reference prints. */
+function attempt(make: () => string): string {
+  try {
+    return make();
+  } catch (error) {
+    return `(threw ${String(error)})`;
+  }
+}
+
 /** The S4 probe: formatted output, digits included, never `supportedLocalesOf` alone. */
 function probe(I: typeof NATIVE_INTL, tag: string): Probe {
-  const list = new I.ListFormat(tag);
   return {
-    plural: SAMPLES.map((n) => new I.PluralRules(tag).select(n)).join(' '),
-    number: new I.NumberFormat(tag).format(1234567.891),
-    date: new I.DateTimeFormat(tag, { dateStyle: 'long', timeZone: 'UTC', calendar: 'gregory' })
-      .format(DAY)
-      .replace(/ /g, ' '),
-    relativeTime: new I.RelativeTimeFormat(tag).format(3, 'day'),
-    list: `${list.format(['A', 'B'])} | ${list.format(['A', 'B', 'C'])}`,
+    plural: attempt(() => SAMPLES.map((n) => new I.PluralRules(tag).select(n)).join(' ')),
+    number: attempt(() => new I.NumberFormat(tag).format(1234567.891)),
+    date: attempt(() =>
+      new I.DateTimeFormat(tag, { dateStyle: 'long', timeZone: 'UTC', calendar: 'gregory' })
+        .format(DAY)
+        .replace(/ /g, ' '),
+    ),
+    relativeTime: attempt(() => new I.RelativeTimeFormat(tag).format(3, 'day')),
+    list: attempt(() => {
+      const list = new I.ListFormat(tag);
+      return `${list.format(['A', 'B'])} | ${list.format(['A', 'B', 'C'])}`;
+    }),
   };
+}
+
+/**
+ * The polyfill's output for `tag` at a cold start in it: a fresh polyfill, in a
+ * module registry of its own, holding the data `loadIntlData` registers for
+ * `tag` and nothing an earlier language left.
+ */
+function probeAlone(tag: string): Probe {
+  let printed: Probe | undefined;
+  jest.isolateModules(() => {
+    /* eslint-disable @typescript-eslint/no-require-imports -- a registry per language needs `require` */
+    require('@galanov-and-co/i18n/polyfill/react-native');
+    const { loadIntlData } = require('@/utils/i18n/intl-data') as {
+      loadIntlData: (locale: string) => void;
+    };
+    /* eslint-enable @typescript-eslint/no-require-imports */
+    loadIntlData(tag);
+    printed = probe(Intl, tag);
+  });
+  if (printed === undefined) throw new Error(`${tag} was not probed`);
+  return printed;
 }
 
 describe('Intl capabilities on Hermes', () => {
@@ -140,8 +175,7 @@ describe('Intl capabilities on Hermes', () => {
     for (const tag of USER_FACING_LOCALES) {
       const capabilities = getLanguage(tag)?.capabilities;
       if (capabilities === undefined) throw new Error(`${tag} is not in the registry`);
-      loadIntlData(tag);
-      const app = probe(Intl, tag);
+      const app = probeAlone(tag);
       const reference = probe(NATIVE_INTL, tag);
       for (const set of Object.keys(app) as (keyof Probe)[]) {
         if (!capabilities.node[set]) continue;
