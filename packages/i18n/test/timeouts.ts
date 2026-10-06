@@ -7,13 +7,16 @@
  * run took 8.2 s. At bf454e18 the slowest test on this constant took 4.4 s on CI (run 37339092920, the workerd
  * correctness suite) and the sweep's slowest 10.7 s locally beside a root quality:local run.
  *
- * Measured on gco-devkit#795, the same suite on two CI runners. On a hosted runner with 2 CPUs (one Vitest worker)
- * the React Native load-alone walk's `beforeAll` took about 13 s and its two reprint tests 13.4 s and 13.6 s. On a
+ * Measured on gco-devkit#795, the same suite in three CI jobs. On a hosted runner, which ran one Vitest worker, the
+ * React Native load-alone walk's `beforeAll` took about 13.5 s and its two reprint tests 13.4 s and 13.6 s. On a
  * fleet slot (job 112499784416, gco-runner-10-3) Vitest started three workers, because the slot reports its host's 4
- * CPUs while it shares them with three other slots: the files that took a second or more ran 4.0–7.6 times as long,
- * that `beforeAll` failed on the 60 s this constant then was, and the slowest test that finished under it took
- * 14.8 s. `vitest.config.ts` therefore runs one worker under `CI`, and 180 s is 13 times the slowest of the three
- * hosted figures: 1.7 times that figure at the worst ratio the fleet run showed with three workers.
+ * CPUs while it shares them with three other slots. The files that took 0.3 s or more on the hosted runner ran
+ * 4.0–7.6 times as long there, the failed file aside, and the worst test on this constant 10.5 times (0.8 s to
+ * 8.8 s); that `beforeAll` failed on the 60 s this constant then was, and the slowest test that finished under it
+ * took 14.8 s. `vitest.config.ts` therefore runs one worker under `CI`. With one worker on a fleet slot (job
+ * 112509210802, gco-runner-11-0) the `beforeAll` took about 19 s and the reprint tests 19.3 s and 19.0 s, inside
+ * those 60 s: the one worker is what holds the suite there, and 180 s is margin. It is 13 times the slowest hosted
+ * figure, and 1.25 times that figure at the worst per-test ratio (143 s).
  */
 export const WALK_TIMEOUT_MS = 180_000;
 
@@ -24,6 +27,7 @@ export const WALK_TIMEOUT_MS = 180_000;
  * without that sweep and 31.6 s in the whole suite. Package gates between dd033c8c and 88ee61eb recorded 31.5–42.2 s,
  * and the root quality:local run at 88ee61eb, every package at once, 50.8 s. No one neighbour is the cause, so the
  * redraw had its own constant of 180 s, 3.5× the slowest of those. On a CI fleet slot running three Vitest workers
- * (job 112499784416, see `WALK_TIMEOUT_MS`) it took 108.6 s against 26.3 s on a hosted runner: 360 s is 3.3× that.
+ * (job 112499784416, see `WALK_TIMEOUT_MS`) it took 108.6 s against 26.3 s on a hosted runner, and 44.9 s on a fleet
+ * slot running one (job 112509210802). All three are inside 180 s: 360 s is margin, 3.3× the slowest.
  */
 export const REDRAW_TIMEOUT_MS = 360_000;
