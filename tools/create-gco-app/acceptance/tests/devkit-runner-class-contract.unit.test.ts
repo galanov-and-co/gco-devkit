@@ -1,8 +1,9 @@
 /**
  * UNIT — DA-12's complete runner-routing contract.
  *
- * Every reusable owns each job's Light, General, Medium or literal-hosted route;
- * no reusable interface or current/generated caller may select a runner. The
+ * Every reusable owns each job's fleet or literal-hosted route; no reusable
+ * interface or current/generated caller may select a runner. The fleet route is
+ * the single expression `${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}`. The
  * exact 34-job fleet map (target-runner-topology.md's 33 plus Issue Reference, moved by
  * gco-devkit#631) and the hosted-only inventory below are checked against every local
  * direct job.
@@ -26,6 +27,7 @@ import {
   jobRoutings,
   reusableRunnerInputProblems,
   routeForRunsOn,
+  RUNNER_ROUTE_EXPRESSIONS,
   validateJobRouting,
   validateTokenReach,
   type JobRouting,
@@ -201,7 +203,33 @@ async function observedLocalRoutings(): Promise<{
   return { routings, scanProblems, docs };
 }
 
+const FLEET_EXPRESSION = "${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}";
+
+/**
+ * The three per-class variables the single `GCO_RUNNER` replaced. Assembled, so
+ * a repository-wide sweep for the retired names stays empty.
+ */
+const RETIRED_VARIABLES = ["LIGHT", "GENERAL", "MEDIUM"].map(
+  (tier) => `GCO_RUNNER_${tier}`,
+);
+
 describe("DA-12 reusable-owned routing — exact positive contract", () => {
+  it("defines exactly two routes: the single fleet expression and literal hosted", () => {
+    expect(RUNNER_ROUTE_EXPRESSIONS).toEqual({
+      FLEET: FLEET_EXPRESSION,
+      HOSTED: "ubuntu-latest",
+    });
+  });
+
+  it("routes every local fleet job through the single expression, spelled exactly", async () => {
+    const { routings } = await observedLocalRoutings();
+    const fleet = routings.filter((routing) => routing.runsOn.includes("vars."));
+    expect(fleet).toHaveLength(32);
+    expect([...new Set(fleet.map((routing) => routing.runsOn))]).toEqual([
+      FLEET_EXPRESSION,
+    ]);
+  });
+
   it("pins the complete 34-job fleet map and re-derives all 32 local entries", async () => {
     expect(FLEET_ROUTE_CONTRACT.size).toBe(34);
     const expectedLocal = new Map(
@@ -228,7 +256,7 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // reasons recorded beside its entry above.
     // 58 -> 59: `devkit-i18n-engines.yml#registry-engines` joined, hosted because the fleet
     // cannot install its browsers (recorded beside its entry above).
-    // 59 -> 58: `gco-issue-reference.yml#issue-reference` left for the Light route: its
+    // 59 -> 58: `gco-issue-reference.yml#issue-reference` left for the fleet route: its
     // fork pull request exclusion cannot occur in a private repository with forking
     // disabled (gco-devkit#631).
     // 58 -> 60: the two `#pseudo-scan` jobs of the production deploy reusables joined, pinned
@@ -254,7 +282,7 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
         routing.jobKey === "performance_checks",
     );
     expect(pageWeight?.jobName).toBe("Page Weight Budgets");
-    expect(pageWeight?.route).toBe("LIGHT");
+    expect(pageWeight?.route).toBe("FLEET");
     expect(lighthouse?.jobName).toBe("Performance Tests");
     expect(lighthouse?.route).toBe("HOSTED");
   });
@@ -438,7 +466,7 @@ describe("DA-12 routing rules — meaningful negative proofs", () => {
     // both empty, and BOTH assertions below fail.
     expect(scan.routings).toEqual([]);
     expect(scan.problems).toEqual([
-      "fixture.yml#probe: runs-on is a sequence, not one of the four scalar routes; " +
+      "fixture.yml#probe: runs-on is a sequence, not one of the two scalar routes; " +
         "a non-scalar runs-on is outside the runner-route contract and cannot be classified",
     ]);
   });
@@ -451,7 +479,7 @@ describe("DA-12 routing rules — meaningful negative proofs", () => {
     });
     expect(scan.routings).toEqual([]);
     expect(scan.problems).toEqual([
-      "fixture.yml#probe: runs-on is a mapping, not one of the four scalar routes; " +
+      "fixture.yml#probe: runs-on is a mapping, not one of the two scalar routes; " +
         "a non-scalar runs-on is outside the runner-route contract and cannot be classified",
     ]);
   });
@@ -484,14 +512,28 @@ describe("DA-12 routing rules — meaningful negative proofs", () => {
     expect(scan.problems).toHaveLength(1);
   });
 
-  it("rejects legacy and unknown route variables", () => {
-    for (const variable of ["GCO_RUNNER", "GCO_RUNNER_FAST"]) {
-      const problems = validateJobRouting(
-        routing(`\${{ vars.${variable} || 'ubuntu-latest' }}`),
-      ).join("\n");
-      expect(problems).toContain(variable);
-      expect(problems).toContain("must be one exact");
+  it("rejects the three retired per-class variables under either fallback", () => {
+    for (const variable of RETIRED_VARIABLES) {
+      for (const fallback of ["ubuntu-latest", "ubuntu-24.04-arm"]) {
+        const runsOn = `\${{ vars.${variable} || '${fallback}' }}`;
+        expect(routeForRunsOn(runsOn)).toBeUndefined();
+        const problems = validateJobRouting(routing(runsOn)).join("\n");
+        expect(problems).toContain(
+          `uses legacy or unknown route variable ${variable}`,
+        );
+        expect(problems).toContain("must be the exact");
+      }
     }
+  });
+
+  it("rejects an unknown route variable", () => {
+    const problems = validateJobRouting(
+      routing("${{ vars.GCO_RUNNER_FAST || 'ubuntu-24.04-arm' }}"),
+    ).join("\n");
+    expect(problems).toContain(
+      "uses legacy or unknown route variable GCO_RUNNER_FAST",
+    );
+    expect(problems).toContain("must be the exact");
   });
 
   it("rejects caller-owned runner expressions and reusable inputs", () => {
@@ -510,33 +552,35 @@ describe("DA-12 routing rules — meaningful negative proofs", () => {
     ).toContain("runner-label");
   });
 
-  it("rejects a wrong tier and loss of a literal hosted exclusion", () => {
+  it("rejects a fleet job gone hosted and loss of a literal hosted exclusion", () => {
     expect(
-      validateJobRouting(
-        routing("${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}"),
-        "LIGHT",
-      ).join("\n"),
-    ).toContain("expected LIGHT, observed GENERAL");
+      validateJobRouting(routing("ubuntu-latest"), "FLEET").join("\n"),
+    ).toContain("expected FLEET, observed HOSTED");
     expect(
-      validateJobRouting(
-        routing("${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}"),
-        "HOSTED",
-      ).join("\n"),
-    ).toContain("expected HOSTED, observed LIGHT");
+      validateJobRouting(routing(FLEET_EXPRESSION), "HOSTED").join("\n"),
+    ).toContain("expected HOSTED, observed FLEET");
   });
 
-  it("rejects a missing fallback and accepts all four exact forms", () => {
-    expect(
-      validateJobRouting(routing("${{ vars.GCO_RUNNER_LIGHT }}")).join("\n"),
-    ).toContain("must be one exact");
+  it("rejects a missing or x86 fallback and accepts both exact forms", () => {
     for (const runsOn of [
-      "${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}",
-      "${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}",
-      "${{ vars.GCO_RUNNER_MEDIUM || 'ubuntu-latest' }}",
-      "ubuntu-latest",
+      "${{ vars.GCO_RUNNER }}",
+      // The fleet is ARM64: an x86 fallback changes the architecture a job
+      // runs on whenever the variable is cleared.
+      "${{ vars.GCO_RUNNER || 'ubuntu-latest' }}",
+      "${{ vars.GCO_RUNNER || 'ubuntu-24.04' }}",
+      // A hosted ARM literal is not a route: hosted exclusions stay x86.
+      "ubuntu-24.04-arm",
     ]) {
+      expect(routeForRunsOn(runsOn)).toBeUndefined();
+      expect(validateJobRouting(routing(runsOn)).join("\n")).toContain(
+        "must be the exact",
+      );
+    }
+    for (const runsOn of [FLEET_EXPRESSION, "ubuntu-latest"]) {
       expect(validateJobRouting(routing(runsOn))).toEqual([]);
     }
+    expect(routeForRunsOn(FLEET_EXPRESSION)).toBe("FLEET");
+    expect(routeForRunsOn("ubuntu-latest")).toBe("HOSTED");
   });
 
   it("rejects runner arguments in callers without weakening exact secret/interface checks", () => {
@@ -545,7 +589,7 @@ describe("DA-12 routing rules — meaningful negative proofs", () => {
         ci: {
           uses: "owner/repo/.github/workflows/gco-ci.yml@v1",
           with: {
-            "runs-on": "${{ vars.GCO_RUNNER_LIGHT }}",
+            "runs-on": "${{ vars.GCO_RUNNER }}",
             "service-path": "frontend",
           },
           secrets: {
@@ -576,7 +620,7 @@ describe("DA-12 routing rules — meaningful negative proofs", () => {
     const forbidden = clean.replace(
       "      frontend-path: <%= it.componentPath %>",
       [
-        "      runs-on: ${{ vars.GCO_RUNNER_LIGHT }}",
+        "      runs-on: ${{ vars.GCO_RUNNER }}",
         "      frontend-path: <%= it.componentPath %>",
       ].join("\n"),
     );
@@ -612,7 +656,7 @@ describe("DA-12 routing rules — meaningful negative proofs", () => {
     // the calling repository becomes eligible for the self-hosted fleet.
     expect(de13WriteScopes({ issues: "write" })).toEqual(["issues"]);
     expect(
-      validateTokenReach("expo-adoptable", "LIGHT", {
+      validateTokenReach("expo-adoptable", "FLEET", {
         contents: "read",
         issues: "write",
       }).join("\n"),
@@ -627,13 +671,13 @@ describe("DA-12 routing rules — meaningful negative proofs", () => {
     // `actions: read` is NOT a write scope and must not route a job hosted on its own.
     expect(de13WriteScopes({ actions: "read" })).toEqual([]);
     expect(
-      validateTokenReach("publish", "LIGHT", { packages: "write" }).join("\n"),
+      validateTokenReach("publish", "FLEET", { packages: "write" }).join("\n"),
     ).toContain("may reach a self-hosted runner");
     expect(
       validateTokenReach("publish", "HOSTED", { packages: "write" }),
     ).toEqual([]);
     expect(
-      validateTokenReach("secret-scan", "LIGHT", {
+      validateTokenReach("secret-scan", "FLEET", {
         contents: "read",
         "pull-requests": "write",
       }),

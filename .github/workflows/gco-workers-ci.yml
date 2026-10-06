@@ -55,7 +55,7 @@ concurrency:
 jobs:
   build:
     name: Build
-    runs-on: ${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 10
     defaults:
       run:
@@ -115,7 +115,7 @@ jobs:
 
   unit-tests:
     name: Unit Tests
-    runs-on: ${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 12
     defaults:
       run:
@@ -169,7 +169,7 @@ jobs:
 
   integration-tests:
     name: Integration Tests
-    runs-on: ${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 15
     defaults:
       run:
@@ -223,7 +223,7 @@ jobs:
 
   lint:
     name: Lint
-    runs-on: ${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 10
     defaults:
       run:
@@ -278,7 +278,7 @@ jobs:
   bundle-size:
     name: Bundle Size Check
     needs: build
-    runs-on: ${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 10
     defaults:
       run:

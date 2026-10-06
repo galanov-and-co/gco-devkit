@@ -42,8 +42,8 @@ concurrency:
 jobs:
   quality:
     name: Quality Gates
-    # runner-class: Light — the job owns its route; callers pass no runner argument.
-    runs-on: ${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}
+    # runner-class: fleet — the job owns its route; callers pass no runner argument.
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 10
     defaults:
       run:
@@ -88,8 +88,8 @@ jobs:
 
   manifest-gate:
     name: Manifest Coverage Gate
-    # runner-class: Light — the job owns its route; callers pass no runner argument.
-    runs-on: ${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}
+    # runner-class: fleet — the job owns its route; callers pass no runner argument.
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 15
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the

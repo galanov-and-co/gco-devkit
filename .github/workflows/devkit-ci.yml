@@ -15,8 +15,8 @@ permissions:
 jobs:
   ci:
     name: Build & Test
-    # Full scaffolder installs require Medium; General also dispatches to Light.
-    runs-on: ${{ vars.GCO_RUNNER_MEDIUM || 'ubuntu-latest' }}
+    # runner-class: fleet — the job owns its route.
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -250,7 +250,7 @@ jobs:
   # fail on that deliberate choice.
   renovate-config:
     name: Validate Renovate preset
-    runs-on: ${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     permissions:
       contents: read
     steps:
@@ -293,11 +293,10 @@ jobs:
   # sequence — a canary that cannot be seen failing is not a canary.
   expo-doctor-canary:
     name: expo-doctor semantics canary
-    # runner-class: fleet-medium — full Expo installs require Medium, like Build & Test.
-    #   General can dispatch to Light. It consumes PACKAGES_READ_TOKEN to install a
-    #   scaffolded project. It writes nothing: `permissions: contents: read`
+    # runner-class: fleet, like Build & Test. It consumes PACKAGES_READ_TOKEN to install
+    #   a scaffolded project. It writes nothing: `permissions: contents: read`
     #   and no write-scoped built-in token, so DE-13's hosted-only rule does not reach it.
-    runs-on: ${{ vars.GCO_RUNNER_MEDIUM || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
     permissions:
       contents: read
