@@ -88,8 +88,10 @@ describe('the generated modules', () => {
     const CLASS_PREFIX = ['zu', 'sn', 'ss', 'xh', 'nr'];
     // A letter of a caseless script equals both of its case mappings, so it is never read as lower-case.
     const lowerCase = (letter: string | undefined): boolean => letter !== undefined && letter === letter.toLowerCase() && letter !== letter.toUpperCase();
-    const sentenceForm = LANGUAGES.filter((l) => lowerCase([...l.nativeName].find((character) => /\p{L}/u.test(character)))).map((l) => l.code);
-    expect(sentenceForm).toEqual([...UNICAMERAL, ...CLASS_PREFIX]);
+    // A modifier letter has no case and is passed over: haw's name opens with the ʻokina, U+02BB.
+    const firstLetter = (name: string): string | undefined => [...name].find((character) => /[\p{Lu}\p{Ll}\p{Lt}\p{Lo}]/u.test(character));
+    const sentenceForm = LANGUAGES.filter((l) => lowerCase(firstLetter(l.nativeName))).map((l) => l.code);
+    expect(sentenceForm.sort()).toEqual([...UNICAMERAL, ...CLASS_PREFIX].sort());
   });
 
   it('never list a pseudo-locale among the languages', () => {
