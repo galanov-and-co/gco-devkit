@@ -265,6 +265,27 @@ describe('a rename between two mounts of one device', () => {
     },
   );
 
+  it('a directory of links is moved, where the system’s rename refuses it: each link is made again', async () => {
+    disk.entries.set('/a/k', dir(25, 1));
+    disk.entries.set('/a/k/l1', { kind: 'link', ino: 26, dev: 1, text: '/a/f' });
+    disk.entries.set('/a/k/sub', dir(27, 1));
+    disk.entries.set('/a/k/sub/l2', { kind: 'link', ino: 28, dev: 1, text: 'nowhere' });
+    expect(await renamed('k', '/m/new')).toBe('ok');
+    expect(disk.changes).toEqual([
+      'mkdir /m/new',
+      'symlink /m/new/l1',
+      'rm /a/k/l1',
+      'mkdir /m/new/sub',
+      'symlink /m/new/sub/l2',
+      'rm /a/k/sub/l2',
+      'rmdir /a/k/sub',
+      'rmdir /a/k',
+    ]);
+    expect(disk.entries.get('/m/new/l1')).toMatchObject({ kind: 'link', text: '/a/f' });
+    expect(disk.entries.get('/m/new/sub/l2')).toMatchObject({ kind: 'link', text: 'nowhere' });
+    expect(paths().filter((path) => path.startsWith('/a/k'))).toEqual([]);
+  });
+
   it('a directory holding a link and a file is half moved: the link is at the destination, the file is not', async () => {
     // The link is listed first, so it is moved before the file's refusal.
     disk.entries.delete('/a/d/x');
@@ -300,6 +321,19 @@ describe('a rename that fails part-way', () => {
     );
   });
 
+  it('a file whose destination cannot be removed, and whose move back is refused too, stays under the fresh name', async () => {
+    disk.entries.set('/a/g', file(11, 1, 'G'));
+    disk.refused.set('rm /a/g', 'EIO');
+    disk.refused.set('rename onto /a/f', 'EPERM');
+    // The answer is the move back's refusal.
+    expect(await renamed('f', 'g')).toBe('permission_denied EPERM');
+    const left = paths().filter((path) => new RegExp(`^/a/${FRESH}$`).test(path));
+    expect(left).toHaveLength(1);
+    expect(disk.entries.get(left[0]!)).toMatchObject({ text: 'F' });
+    expect(disk.entries.get('/a/g')).toMatchObject({ text: 'G' });
+    expect(disk.entries.has('/a/f')).toBe(false);
+  });
+
   it('a file whose last step is refused is under the fresh name beside the destination, which is gone', async () => {
     disk.entries.set('/a/g', file(11, 1, 'G'));
     disk.refused.set('rename onto /a/g', 'EIO');
@@ -318,6 +352,20 @@ describe('a rename that fails part-way', () => {
     expect(disk.entries.has('/a/g')).toBe(false);
     expect(disk.entries.get('/a/l')).toMatchObject({ kind: 'link' });
   });
+
+  it.each([
+    ['a missing path', 'new'],
+    ['a file, which is replaced', 'g'],
+  ])(
+    'a link whose own removal is refused after it was made again is under both names: onto %s',
+    async (_, to) => {
+      disk.entries.set('/a/g', file(11, 1, 'G'));
+      disk.refused.set('rm /a/l', 'EPERM');
+      expect(await renamed('l', to)).toBe('permission_denied EPERM');
+      expect(disk.entries.get('/a/l')).toMatchObject({ kind: 'link', text: '/a/f' });
+      expect(disk.entries.get(`/a/${to}`)).toMatchObject({ kind: 'link', text: '/a/f' });
+    },
+  );
 
   it('leaves a directory half moved', async () => {
     disk.entries.set('/a/d/y', file(13, 1, 'Y'));
@@ -374,7 +422,32 @@ describe('a rename of a directory that is itself closed to writing', () => {
     expect(disk.changes).toEqual(['mkdir /a/moved', 'rmdir /a/e']);
   });
 
-  it('a directory that holds a closed one is refused part-way, and what was made at the destination stays', async () => {
+  // The Node environment refuses these two: the system's rename of a directory into another directory writes
+  // the moved directory itself. The edge environment makes a new directory and removes the old one.
+  it.each([
+    ['a missing path', 'd/new', ['mkdir /a/d/new', 'rmdir /a/e']],
+    ['an empty directory', 'd/into', ['rmdir /a/e']],
+  ])('an empty directory is moved into another directory, onto %s', async (_, to, steps) => {
+    disk.entries.set('/a/d/into', dir(32, 1));
+    disk.refused.set('write /a/e', 'EACCES');
+    expect(await renamed('e', to)).toBe('ok');
+    expect(disk.changes).toEqual(steps);
+    expect(disk.entries.has('/a/e')).toBe(false);
+    expect(disk.entries.get(`/a/${to}`)).toMatchObject({ kind: 'dir' });
+  });
+
+  it('a directory that holds a closed, empty one is moved', async () => {
+    disk.entries.set('/a/d/sub', dir(30, 1));
+    disk.refused.set('write /a/d/sub', 'EACCES');
+    expect(await renamed('d', 'moved')).toBe('ok');
+    expect(paths().filter((path) => /^\/a\/(d|moved)/.test(path))).toEqual([
+      '/a/moved',
+      '/a/moved/sub',
+      '/a/moved/x',
+    ]);
+  });
+
+  it('a directory that holds a closed one with an entry is refused part-way, and what was made at the destination stays', async () => {
     disk.entries.set('/a/d/sub', dir(30, 1));
     disk.entries.set('/a/d/sub/y', file(31, 1, 'Y'));
     // What the system answers for an entry taken out of a directory that cannot be written.

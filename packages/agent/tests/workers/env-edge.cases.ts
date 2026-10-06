@@ -16,6 +16,7 @@ import {
   lstatSync,
   mkdirSync,
   readdirSync,
+  readlinkSync,
   readFileSync,
   symlinkSync,
   utimesSync,
@@ -267,10 +268,22 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
 
     if (where.runtime === 'workerd')
       it.each(['/', '/bundle', '/dev'])('workerd’s %s is closed to writing', async (closed) => {
-        const { env } = fresh();
+        const { dir, env } = fresh();
         const made = `${closed === '/' ? '' : closed}/agent-test-made`;
         expect(codeOf(await env.createDir(made, undefined, context))).toBe('permission_denied');
         expect(valueOf(await env.exists(made, context))).toBe(false);
+        // A rename into it is refused before anything is touched: the source is as it was.
+        writeFileSync(`${dir}/stays.txt`, 'stays');
+        symlinkSync(`${dir}/stays.txt`, `${dir}/link`);
+        mkdirSync(`${dir}/full`);
+        writeFileSync(`${dir}/full/x`, 'X');
+        for (const source of ['stays.txt', 'link', 'full'])
+          expect(codeOf(await env.renameFile(source, made, context))).toBe('permission_denied');
+        expect(valueOf(await env.exists(made, context))).toBe(false);
+        expect(readdirSync(dir).sort()).toEqual(['full', 'link', 'stays.txt']);
+        expect(readFileSync(`${dir}/stays.txt`, 'utf8')).toBe('stays');
+        expect(readlinkSync(`${dir}/link`)).toBe(`${dir}/stays.txt`);
+        expect(readdirSync(`${dir}/full`)).toEqual(['x']);
       });
 
     it('renameFile replaces the file at the destination', async () => {
