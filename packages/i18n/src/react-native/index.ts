@@ -64,9 +64,9 @@
  * FormatJS has no plural file for a language without CLDR plural rules (`ba`),
  * and resolves a tag it has no rules for to the first data registered. An app
  * started cold in `ba` registers none, and FormatJS's `RelativeTimeFormat` and
- * `NumberFormat`, which select a plural form through `Intl.PluralRules`, threw.
- * The entry registers CLDR root's rules (`other` for every count) as that
- * default, whatever is registered after it.
+ * `NumberFormat`, which select a plural form through `Intl.PluralRules`, throw
+ * without a default. The entry registers CLDR root's rules (`other` for every
+ * count) as that default, whatever is registered after it.
  */
 
 import '@formatjs/intl-getcanonicallocales/polyfill-force.js';

@@ -11,8 +11,8 @@ import { describe, expect, it } from 'vitest';
 import { cldrFlags, cldrFromSnapshot } from '../../scripts/probe/cldr.ts';
 import type { CldrSnapshot } from '../../scripts/probe/cldr.ts';
 import { runFake, runNode } from '../../scripts/probe/engines.ts';
-import { judgeRuns } from '../../scripts/probe/hermes-app.ts';
-import type { HermesRun } from '../../scripts/probe/hermes-app.ts';
+import { assembleRun, judgeArguments, judgeRuns, keptAnswers, runArguments } from '../../scripts/probe/hermes-app.ts';
+import type { Answer, HermesRun } from '../../scripts/probe/hermes-app.ts';
 import { USABLE, buildInputs, judge } from '../../scripts/probe/judge.ts';
 import { CLDR_SNAPSHOT, REGISTRY_YAML, registryCodes, writeProbe } from '../../scripts/registry-probe.ts';
 import type { ProbeResult } from '../../scripts/registry-probe.ts';
@@ -268,4 +268,84 @@ describe('a Hermes record', () => {
     const undated = { ...first, measuredAt: undefined } as unknown as HermesRun;
     expect(() => judgeRuns(undated, second, cldr)).toThrow(/measuredAt/);
   }, PROBE_TIMEOUT_MS);
+});
+
+describe('the Hermes driver, off the device', () => {
+  const answer = (code: string, over: Partial<Answer> = {}): Answer => ({
+    raw: { ...node.raw, languages: { [code]: node.raw.languages[code] } } as Answer['raw'],
+    registered: { plural: [code] },
+    deviceDefault: 'en-TH',
+    hermes: { Build: 'Release' },
+    osVersion: '26.0',
+    ms: 100,
+    ...over,
+  });
+
+  it('reads a run’s platform and options, and Metro’s own port where none is given', () => {
+    expect(runArguments(['ios', '--app', 'com.example.app', '--out', 'run.json', '--cldr', 'cldr'])).toEqual({
+      os: 'ios',
+      metro: 'http://127.0.0.1:8081',
+      appId: 'com.example.app',
+      out: 'run.json',
+      cldr: 'cldr',
+      device: undefined,
+    });
+    expect(runArguments(['android', '--metro', 'http://127.0.0.1:9090', '--device', 'Pixel', '--app', 'a', '--out', 'o', '--cldr', 'c'])).toMatchObject({
+      os: 'android',
+      metro: 'http://127.0.0.1:9090',
+      device: 'Pixel',
+    });
+  });
+
+  it('refuses a run with no platform, another platform, or a missing option', () => {
+    expect(() => runArguments(['--app', 'a', '--out', 'o', '--cldr', 'c'])).toThrow('run <ios|android>');
+    expect(() => runArguments(['windows', '--app', 'a', '--out', 'o', '--cldr', 'c'])).toThrow('run <ios|android>');
+    expect(() => runArguments(['ios', '--out', 'o', '--cldr', 'c'])).toThrow('--app is required');
+    expect(() => runArguments(['ios', '--app', 'a', '--cldr', 'c'])).toThrow('--out is required');
+    expect(() => runArguments(['ios', '--app', 'a', '--out', 'o'])).toThrow('--cldr is required');
+    expect(() => runArguments(['ios', '--app', 'a', '--out', 'o', '--cldr', 'c', '--device'])).toThrow('--device is required');
+  });
+
+  it('reads a judging’s two runs wherever its options stand, and refuses one run or three', () => {
+    expect(judgeArguments(['--cldr', 'cldr', 'en.json', '--out', 'hermes.json', 'ar.json'])).toEqual({
+      cldr: 'cldr',
+      out: 'hermes.json',
+      files: ['en.json', 'ar.json'],
+    });
+    expect(() => judgeArguments(['--cldr', 'c', '--out', 'o', 'en.json'])).toThrow('two runs');
+    expect(() => judgeArguments(['--cldr', 'c', '--out', 'o', 'a.json', 'b.json', 'c.json'])).toThrow('two runs');
+    expect(() => judgeArguments(['--out', 'o', 'a.json', 'b.json'])).toThrow('--cldr is required');
+  });
+
+  it('reads back the answers a stopped run kept, and none from an empty file', () => {
+    const kept = keptAnswers(`${JSON.stringify(['de', answer('de')])}\n${JSON.stringify(['fr', answer('fr', { ms: 7 })])}\n`);
+    expect([...kept.keys()]).toEqual(['de', 'fr']);
+    expect(kept.get('fr')?.ms).toBe(7);
+    expect(keptAnswers('').size).toBe(0);
+  });
+
+  it('makes one run of every code’s answer: each language’s own row, the times summed, the given end', () => {
+    const probed = new Map([
+      ['de', answer('de')],
+      ['fr', answer('fr', { ms: 250 })],
+    ]);
+    const made = assembleRun('ios', 'com.example.app', ['de', 'fr'], probed, '2026-01-15T10:00:00.000Z');
+    expect(made.engine).toBe('hermes-ios');
+    expect(made.measuredAt).toBe('2026-01-15T10:00:00.000Z');
+    expect(made.wallMs).toBe(350);
+    expect(made.raw.registryCodes).toBe(2);
+    expect(made.raw.defaultLocale).toBe('en-TH');
+    expect(made.raw.languages).toEqual({ de: node.raw.languages['de'], fr: node.raw.languages['fr'] });
+    expect(made.registered).toEqual({ de: { plural: ['de'] }, fr: { plural: ['fr'] } });
+    expect(made.build).toContain('hermes {"Build":"Release"} on ios 26.0 (com.example.app:');
+  });
+
+  it('refuses a run with a code unanswered, two device languages, or two builds', () => {
+    const one = new Map([['de', answer('de')]]);
+    expect(() => assembleRun('ios', 'a', ['de', 'fr'], one, 'now')).toThrow('no answer for fr');
+    const moved = new Map([...one, ['fr', answer('fr', { deviceDefault: 'ar-EG' })]]);
+    expect(() => assembleRun('ios', 'a', ['de', 'fr'], moved, 'now')).toThrow(/the run saw .*en-TH.*ar-EG/);
+    const rebuilt = new Map([...one, ['fr', answer('fr', { osVersion: '26.1' })]]);
+    expect(() => assembleRun('ios', 'a', ['de', 'fr'], rebuilt, 'now')).toThrow(/the run saw .*26\.0.*26\.1/);
+  });
 });

@@ -62,10 +62,9 @@ export interface ProbeResult {
   readonly verdicts: Record<string, Record<CapabilitySet, Verdict>>;
   /**
    * Per code, per set: whether the engine claims the language for that API; `hostDefault` is exactly a set it
-   * does not claim or one listed in `moved`. `null` for a code whose row was carried over from a run that never
-   * probed it: no claim is on record.
+   * does not claim or one listed in `moved`.
    */
-  readonly claimed: Record<string, Record<CapabilitySet, boolean> | null>;
+  readonly claimed: Record<string, Record<CapabilitySet, boolean>>;
   /** Per code, per set, for a verdict other than `own`: what the engine printed. */
   readonly details: Record<string, Partial<Record<CapabilitySet, unknown>>>;
   readonly extra?: unknown;
@@ -160,7 +159,7 @@ export interface CommittedProbe {
   readonly secondDefaultLocale: string | null;
   readonly sets: readonly CapabilitySet[];
   readonly verdicts: Record<string, readonly Verdict[]>;
-  readonly claimed: Record<string, readonly boolean[] | null>;
+  readonly claimed: Record<string, readonly boolean[]>;
   readonly moved: Record<string, readonly CapabilitySet[]>;
 }
 
@@ -176,9 +175,9 @@ export function serializeCommittedProbe(result: ProbeResult): string {
     secondDefaultLocale: result.secondDefaultLocale,
     sets: CAPABILITY_SETS,
   };
-  const lines = <T>(rows: Record<string, Record<CapabilitySet, T> | null>): string =>
+  const lines = <T>(rows: Record<string, Record<CapabilitySet, T>>): string =>
     Object.entries(rows)
-      .map(([code, row]) => `    ${JSON.stringify(code)}: ${JSON.stringify(row === null ? null : CAPABILITY_SETS.map((set) => row[set]))}`)
+      .map(([code, row]) => `    ${JSON.stringify(code)}: ${JSON.stringify(CAPABILITY_SETS.map((set) => row[set]))}`)
       .join(',\n');
   const top = JSON.stringify(head, null, 2).replace(/\n}$/, ',\n  "verdicts": {\n');
   const moved = Object.entries(result.moved)

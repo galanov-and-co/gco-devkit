@@ -64,6 +64,78 @@ const option = (args: readonly string[], name: string, fallback?: string): strin
   return value;
 };
 
+/** `run`'s arguments: the platform, then its options; `--metro` defaults to Metro's own port on this host. */
+export function runArguments(args: readonly string[]): { os: 'ios' | 'android'; metro: string; appId: string; out: string; cldr: string; device: string | undefined } {
+  const os = args[0];
+  if (os !== 'ios' && os !== 'android') throw new Error('run <ios|android>');
+  return {
+    os,
+    metro: option(args, 'metro', 'http://127.0.0.1:8081'),
+    appId: option(args, 'app'),
+    out: option(args, 'out'),
+    cldr: option(args, 'cldr'),
+    device: args.includes('--device') ? option(args, 'device') : undefined,
+  };
+}
+
+/** `judge`'s arguments: its options, and exactly two run files. */
+export function judgeArguments(args: readonly string[]): { cldr: string; out: string; files: [string, string] } {
+  const files = args.filter((a, i) => !a.startsWith('--') && !['--cldr', '--out'].includes(args[i - 1] ?? ''));
+  const [first, second] = files;
+  if (first === undefined || second === undefined || files.length !== 2) throw new Error('judge takes two runs of one platform');
+  return { cldr: option(args, 'cldr'), out: option(args, 'out'), files: [first, second] };
+}
+
+/** What the app answers for one language. */
+export interface Answer {
+  readonly raw: RawProbe;
+  readonly registered: Record<string, string[]>;
+  readonly deviceDefault: string;
+  readonly hermes: Record<string, unknown>;
+  readonly osVersion: string;
+  readonly ms: number;
+}
+
+/** A run's answers, read back from its `.part` file's text: one `[code, answer]` a line. */
+export function keptAnswers(text: string): Map<string, Answer> {
+  return new Map(
+    text
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => JSON.parse(line) as [string, Answer]),
+  );
+}
+
+/**
+ * One run from the answers of every code. Refuses a run that saw two device languages or two builds: a device or an
+ * app that changed between languages, or a `.part` file of another run.
+ */
+export function assembleRun(os: string, appId: string, codes: readonly string[], probed: ReadonlyMap<string, Answer>, measuredAt: string): HermesRun {
+  const languages: Record<string, RawLanguage> = {};
+  const registered: HermesRun['registered'] = {};
+  const defaults = new Set<string>();
+  const builds = new Set<string>();
+  let wallMs = 0;
+  for (const code of codes) {
+    const answer = probed.get(code);
+    if (answer === undefined) throw new Error(`no answer for ${code}`);
+    languages[code] = answer.raw.languages[code] as RawLanguage;
+    registered[code] = answer.registered;
+    defaults.add(answer.deviceDefault);
+    builds.add(`hermes ${JSON.stringify(answer.hermes)} on ${os} ${answer.osVersion}`);
+    wallMs += answer.ms;
+  }
+  if (defaults.size !== 1 || builds.size !== 1) throw new Error(`the run saw ${[...defaults, ...builds].join(' | ')}`);
+  return {
+    engine: `hermes-${os}`,
+    build: `${[...builds][0]} (${appId}: ./react-native entry, generated loader, each language loaded alone; collator native)`,
+    measuredAt,
+    wallMs,
+    raw: { registryCodes: codes.length, defaultLocale: [...defaults][0] as string, languages },
+    registered,
+  };
+}
+
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The app's modules by path, in the app's runtime: an initialized module's exports, or a throw. */
@@ -137,7 +209,10 @@ async function send(metro: string, page: Target, method: string, params: Record<
     return await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(`${method} timed out`)), 20_000);
       socket.onopen = () => socket.send(JSON.stringify({ id: 1, method, params }));
-      socket.onerror = () => reject(new Error(`${method}: the inspector connection failed`));
+      socket.onerror = () => {
+        clearTimeout(timer);
+        reject(new Error(`${method}: the inspector connection failed`));
+      };
       socket.onmessage = (event) => {
         const message = JSON.parse(String(event.data)) as {
           id?: number;
@@ -156,19 +231,14 @@ async function send(metro: string, page: Target, method: string, params: Record<
 }
 
 async function run(args: string[]): Promise<void> {
-  const os = args[0];
-  if (os !== 'ios' && os !== 'android') throw new Error('run <ios|android>');
-  const metro = option(args, 'metro', 'http://127.0.0.1:8081');
-  const appId = option(args, 'app');
-  const out = option(args, 'out');
-  const device = args.includes('--device') ? option(args, 'device') : undefined;
+  const { os, metro, appId, out, cldr, device } = runArguments(args);
   const yaml = readFileSync(REGISTRY_YAML, 'utf8');
   const { codes, scripts } = registryCodes(yaml);
   const directions = Object.fromEntries(
     (parse(yaml) as { languages: Array<{ code: string; direction: string }> }).languages.map((l) => [l.code, l.direction]),
   );
   // The collation inputs come from CLDR; the snapshot the tests judge against holds them for every code.
-  const { inputs } = buildInputs(codes, scripts, openCldr(option(args, 'cldr')));
+  const { inputs } = buildInputs(codes, scripts, openCldr(cldr));
 
   const evaluate = async (expression: string): Promise<unknown> => {
     const page = await target(metro, appId, device);
@@ -187,48 +257,22 @@ async function run(args: string[]): Promise<void> {
     throw new Error('the app did not come back from a reload');
   };
 
-  interface Answer {
-    readonly raw: RawProbe;
-    readonly registered: Record<string, string[]>;
-    readonly deviceDefault: string;
-    readonly hermes: Record<string, unknown>;
-    readonly osVersion: string;
-    readonly ms: number;
-  }
   const part = `${out}.part`;
-  const kept = existsSync(part) ? readFileSync(part, 'utf8').split('\n').filter((line) => line !== '') : [];
-  const probed = new Map(kept.map((line) => JSON.parse(line) as [string, Answer]));
-  const languages: Record<string, RawLanguage> = {};
-  const registered: HermesRun['registered'] = {};
-  const defaults = new Set<string>();
-  const builds = new Set<string>();
+  const probed = keptAnswers(existsSync(part) ? readFileSync(part, 'utf8') : '');
   for (const code of codes) {
-    let answer = probed.get(code);
-    if (answer === undefined) {
+    if (!probed.has(code)) {
       const started = performance.now();
       await evaluate(store(code, directions[code]));
       await restart();
-      answer = { ...(JSON.parse((await evaluate(probe(os, code, inputs[code]))) as string) as Answer), ms: performance.now() - started };
+      const answer = { ...(JSON.parse((await evaluate(probe(os, code, inputs[code]))) as string) as Answer), ms: performance.now() - started };
       appendFileSync(part, `${JSON.stringify([code, answer])}\n`);
+      probed.set(code, answer);
     }
-    probed.set(code, answer);
-    languages[code] = answer.raw.languages[code] as RawLanguage;
-    registered[code] = answer.registered;
-    defaults.add(answer.deviceDefault);
-    builds.add(`hermes ${JSON.stringify(answer.hermes)} on ${os} ${answer.osVersion}`);
     process.stdout.write(`${code} `);
   }
   await evaluate(store(undefined, undefined));
   await restart();
-  if (defaults.size !== 1 || builds.size !== 1) throw new Error(`the run saw ${[...defaults, ...builds].join(' | ')}`);
-  const result: HermesRun = {
-    engine: `hermes-${os}`,
-    build: `${[...builds][0]} (${appId}: ./react-native entry, generated loader, each language loaded alone; collator native)`,
-    measuredAt: new Date().toISOString(),
-    wallMs: [...probed.values()].reduce((sum, answer) => sum + answer.ms, 0),
-    raw: { registryCodes: codes.length, defaultLocale: [...defaults][0] as string, languages },
-    registered,
-  };
+  const result = assembleRun(os, appId, codes, probed, new Date().toISOString());
   writeFileSync(out, `${JSON.stringify(result)}\n`);
   rmSync(part);
   process.stdout.write(`\n${result.engine}: ${result.build}; default locale ${result.raw.defaultLocale}; written ${out}\n`);
@@ -248,12 +292,9 @@ export function judgeRuns(first: HermesRun, second: HermesRun, cldr: Cldr): Prob
 }
 
 function judge(args: string[]): Promise<void> {
-  const cldr = openCldr(option(args, 'cldr'));
-  const out = option(args, 'out');
-  const files = args.filter((a, i) => !a.startsWith('--') && !['--cldr', '--out'].includes(args[i - 1] ?? ''));
-  const [first, second] = files.map((file) => JSON.parse(readFileSync(file, 'utf8')) as HermesRun);
-  if (first === undefined || second === undefined || files.length !== 2) throw new Error('judge takes two runs of one platform');
-  const result = judgeRuns(first, second, cldr);
+  const { cldr, out, files } = judgeArguments(args);
+  const [first, second] = files.map((file) => JSON.parse(readFileSync(file, 'utf8')) as HermesRun) as [HermesRun, HermesRun];
+  const result = judgeRuns(first, second, openCldr(cldr));
   writeFileSync(out, `${JSON.stringify(result)}\n`);
   process.stdout.write(`${result.engine}: ${result.build}; ${result.defaultLocale} and ${String(result.secondDefaultLocale)}; written ${out}\n`);
   return Promise.resolve();

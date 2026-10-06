@@ -90,7 +90,7 @@ describe('the plural exceptions', () => {
     const unserved = BROWSER_ENGINES.flatMap((engine) => {
       const probe = JSON.parse(readFileSync(path.join(packageRoot, 'registry', 'probe', `${engine}.json`), 'utf8')) as {
         sets: string[];
-        claimed: Record<string, boolean[] | null>;
+        claimed: Record<string, boolean[]>;
       };
       const plural = probe.sets.indexOf('plural');
       return LANGUAGES.filter((l) => l.plurals === 'cldr' && probe.claimed[l.code]?.[plural] !== true && pluralLocaleIn(l.code, engine) === undefined).map(

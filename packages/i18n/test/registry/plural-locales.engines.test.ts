@@ -67,7 +67,7 @@ function reference(code: string): Selected {
 function unclaimed(engine: string): string[] {
   const probe = JSON.parse(readFileSync(path.join(packageRoot, 'registry', 'probe', `${engine}.json`), 'utf8')) as {
     sets: string[];
-    claimed: Record<string, boolean[] | null>;
+    claimed: Record<string, boolean[]>;
   };
   const plural = probe.sets.indexOf('plural');
   const pinned = new Set(PLURAL_EXCEPTIONS.filter((e) => e.engine === engine).map((e) => e.code));
