@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import * as edge from '../../src/edge.js';
+import { edgeRegistry } from '../../src/registry.edge.js';
 
 const withPi = { pi: { auth: { provider: 'fal', apiKey: 'a-key' } } } as const;
 
@@ -42,8 +43,14 @@ describe('the edge build in workerd', () => {
   });
 
   it('refuses a category: the edge table has no cell for it', () => {
+    // No category names Pi, so a Pi-only agent is refused on the server's table too: the edge table is read itself.
+    const rows = Object.values(edgeRegistry.routes);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.filter((row) => row.kind === 'text').flatMap((row) => row.cells)).toEqual([]);
     const agent = edge.createAgent({ harnesses: withPi });
-    expect(() => agent.run({ input: 'x', model: 'review' })).toThrow(/review/);
+    expect(() => agent.run({ input: 'x', model: 'review' })).toThrow(
+      /^review has no model for this agent's harnesses$/,
+    );
   });
 
   it('accepts Pi on an API key', () => {

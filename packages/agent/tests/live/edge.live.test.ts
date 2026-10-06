@@ -1,7 +1,9 @@
 // The edge build's live case (phase-7-edge.md, step 7): the Worker of tests/live/edge-worker, built as Wrangler
 // builds one for upload and run by Miniflare in this process, on the owner's fal key passed as a binding beside
-// decoy `FAL_KEY` and `OPENROUTER_API_KEY` bindings. Every request the Worker sends leaves through the outbound
-// service here, which logs its method, URL, header names and `Authorization` scheme with the value hashed.
+// decoy bindings: `FAL_KEY`, `OPENROUTER_API_KEY` and the three variables the `openai` client reads. Every request
+// the Worker sends leaves through the outbound service here, which logs its method, URL, header names and
+// `Authorization` scheme with the value hashed. tests/workers/bundled.integration.test.ts runs the same Worker for
+// free, against a recording.
 import { fetch as send, Response, type Request } from 'miniflare';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,7 +18,13 @@ import { decoyOf, hashOf } from './setup.js';
 import { live } from '../contract/suite.js';
 
 const MODEL = 'openai/gpt-5-nano';
-const EDGE_DECOYS = ['FAL_KEY', 'OPENROUTER_API_KEY'] as const;
+const EDGE_DECOYS = [
+  'FAL_KEY',
+  'OPENROUTER_API_KEY',
+  'OPENAI_ORG_ID',
+  'OPENAI_PROJECT_ID',
+  'OPENAI_LOG',
+] as const;
 /** What `workerd`'s `fetch` adds to the adapter's four headers, as tests/workers/run.workers.test.ts measures it. */
 const RUNTIME_HEADERS = ['cf-worker', 'content-length', 'host'];
 
@@ -84,8 +92,7 @@ it.skipIf(!live)('edge L1 run', async () => {
     script: buildEdgeWorker(path.join(out, 'dist')),
     bindings: {
       AGENT_LIVE_FAL_KEY: key,
-      FAL_KEY: decoyOf('FAL_KEY'),
-      OPENROUTER_API_KEY: decoyOf('OPENROUTER_API_KEY'),
+      ...Object.fromEntries(EDGE_DECOYS.map((name) => [name, decoyOf(name)])),
     },
     outbound,
   });
@@ -154,11 +161,8 @@ it.skipIf(!live)('edge L1 run', async () => {
     expect(reading.headers).toEqual(
       ['accept', 'authorization', 'content-type', 'x-session-id', ...RUNTIME_HEADERS].sort(),
     );
-    // The decoys were the Worker's to read: `process.env` held both.
-    expect(reading.decoysInTheWorker).toEqual([
-      'FAL_KEY: its decoy',
-      'OPENROUTER_API_KEY: its decoy',
-    ]);
+    // The decoys were the Worker's to read: `process.env` held each.
+    expect(reading.decoysInTheWorker).toEqual(EDGE_DECOYS.map((name) => `${name}: its decoy`));
   } finally {
     await worker.dispose();
   }

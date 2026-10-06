@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+import { decoysIn, HOST_DECOYS } from './decoys.js';
 import type { OutboundLog } from './outbound.js';
 import { builtin, createAgent, type RunStreamEvent } from '../../src/edge.js';
 import recording from '../contract/recordings/pi/file-roundtrip.json' with { type: 'json' };
@@ -39,6 +40,34 @@ async function load(frames: readonly unknown[]): Promise<void> {
 
 async function log(): Promise<OutboundLog> {
   return (await (await fetch('https://replay.test/log')).json()) as OutboundLog;
+}
+
+const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+/** The affinity id of each conversation the cases started, in order. */
+const affinity: string[] = [];
+
+/** The most round trips to the outbound service a wait takes: each is a real exchange, none a sleep. */
+const ROUND_TRIPS = 2000;
+
+/**
+ * Waits for `settled` to say so, one round trip to the outbound service at a time. When it never does, the failure
+ * says what did not happen, and shows the run's events and the outbound service's log.
+ */
+async function until(
+  what: string,
+  events: readonly RunStreamEvent[],
+  settled: (seen: OutboundLog) => boolean,
+): Promise<void> {
+  let seen = await log();
+  for (let trips = 0; !settled(seen); trips++) {
+    if (trips === ROUND_TRIPS)
+      throw new Error(
+        `${what}: not after ${String(ROUND_TRIPS)} round trips. The run's events: ${JSON.stringify(
+          events.map((event) => event.type),
+        )}. The outbound service saw: ${JSON.stringify(seen)}`,
+      );
+    seen = await log();
+  }
 }
 
 const agent = (): ReturnType<typeof createAgent> =>
@@ -91,8 +120,18 @@ describe('a Pi run in workerd, replayed', () => {
         authorization: `Key ${KEY}`,
         'content-type': 'application/json',
       });
-      expect(request.headers['x-session-id']).toMatch(/^[0-9a-f-]{36}$/);
     }
+    // Pi's affinity header: one id for the conversation, a UUIDv7 as Pi makes it (`pi-durable`
+    // `dist/harness/provider.js` l.10), the same on every request of the run. Pi keeps it in its own store; the run
+    // names the session by another id, so the value has nothing here to be compared with but itself.
+    const ids = requests.map((request) => request.headers['x-session-id']);
+    expect(ids[0]).toMatch(UUID_V7);
+    expect(ids).toEqual([ids[0], ids[0], ids[0]]);
+    affinity.push(ids[0]!);
+
+    // The host's variables were the Worker's to read, and none reached a request.
+    for (const [name, value] of Object.entries(HOST_DECOYS)) expect(process.env[name]).toBe(value);
+    expect(decoysIn(JSON.stringify(requests))).toEqual([]);
   });
 
   it('stop() ends a run whose request is in flight', async () => {
@@ -109,14 +148,26 @@ describe('a Pi run in workerd, replayed', () => {
     ]);
     const run = agent().run({ input: 'hold', model: MODEL, tooling: 'none' });
     const events: RunStreamEvent[] = [];
+    let ended = false;
     const read = (async () => {
       for await (const event of run) events.push(event);
+      ended = true;
     })();
-    // Until the request is at the outbound service: it answers nothing, so the turn is waiting on it.
-    while ((await log()).requests.length < 1)
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    await run.stop();
-    await read;
+    // The request is at the outbound service, which answers nothing: the turn is waiting on it.
+    await until(
+      'the run’s request did not reach the outbound service',
+      events,
+      (seen) => seen.requests.length >= 1 || ended,
+    );
+    expect(ended, 'the run ended before stop()').toBe(false);
+    let stopped = false;
+    const stopping = (async () => {
+      await run.stop();
+      stopped = true;
+    })();
+    await until('stop() did not resolve', events, () => stopped);
+    await until('the run’s events did not end after stop()', events, () => ended);
+    await Promise.all([stopping, read]);
     expect(events.at(-1)).toMatchObject({ type: 'error', kind: 'aborted' });
     expect(events.filter((event) => event.type === 'turn.finished')).toMatchObject([
       { outcome: 'aborted' },
@@ -124,6 +175,12 @@ describe('a Pi run in workerd, replayed', () => {
     expect(events.filter((event) => event.type === 'run.stopped')).toMatchObject([
       { outcome: 'stopped' },
     ]);
-    expect((await log()).requests).toHaveLength(1);
+    const { requests } = await log();
+    expect(requests).toHaveLength(1);
+    // Another conversation, another affinity id.
+    const id = requests[0]!.headers['x-session-id']!;
+    expect(id).toMatch(UUID_V7);
+    expect(affinity).toHaveLength(1);
+    expect(affinity).not.toContain(id);
   });
 });

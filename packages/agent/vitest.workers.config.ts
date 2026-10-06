@@ -2,6 +2,7 @@ import { cloudflareTest } from '@cloudflare/vitest-pool-workers';
 import { NoUnexpectedSkips } from '@galanov-and-co/vitest-no-skips';
 import { defineConfig } from 'vitest/config';
 
+import { HOST_DECOYS } from './tests/workers/decoys.js';
 import { replayOutbound } from './tests/workers/outbound.js';
 
 // The tests that run inside `workerd` (vitest-pool-workers): the edge build as a Worker loads it. Every request a
@@ -11,7 +12,8 @@ export default defineConfig({
   plugins: [
     cloudflareTest({
       wrangler: { configPath: './tests/workers/wrangler.jsonc' },
-      miniflare: { outboundService: replayOutbound() },
+      // The decoys are bindings, so the Worker's `process.env` holds them (tests/workers/decoys.ts).
+      miniflare: { outboundService: replayOutbound(), bindings: { ...HOST_DECOYS } },
     }),
   ],
   test: {

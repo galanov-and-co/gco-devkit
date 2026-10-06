@@ -9,9 +9,16 @@ import { builtin, createAgent, type RunStreamEvent } from '@galanov-and-co/agent
 
 interface Env {
   readonly AGENT_LIVE_FAL_KEY: string;
-  readonly FAL_KEY: string;
-  readonly OPENROUTER_API_KEY: string;
 }
+
+/** The decoy bindings the case gives beside the key: `process.env` holds each. */
+const DECOYS = [
+  'FAL_KEY',
+  'OPENROUTER_API_KEY',
+  'OPENAI_ORG_ID',
+  'OPENAI_PROJECT_ID',
+  'OPENAI_LOG',
+];
 
 interface Asked {
   readonly input: string;
@@ -55,10 +62,7 @@ export default {
       runId: run.runId,
       events,
       file: fileOf(`/tmp/agent/${run.runId}/out.txt`),
-      environment: {
-        FAL_KEY: process.env['FAL_KEY'],
-        OPENROUTER_API_KEY: process.env['OPENROUTER_API_KEY'],
-      },
+      environment: Object.fromEntries(DECOYS.map((name) => [name, process.env[name]])),
     } satisfies Answered);
   },
 };
