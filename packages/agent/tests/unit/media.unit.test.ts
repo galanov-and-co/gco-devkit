@@ -3,7 +3,7 @@
 // to the next cell only before the provider accepted it; a continue collects what was submitted and never submits
 // again; a stop sends one cancel and a kill none. The provider is fal's on a `fetch` double (tests/fake/fal-queue.ts),
 // under a test provider id: the core names no provider.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -237,7 +237,8 @@ describe('image() on a media category', () => {
     expect(events.slice(0, -1)).toEqual(logged);
     // One output, copied into the run folder.
     expect(files).toHaveLength(1);
-    expect(files[0]!.startsWith(`${tmpRoot}/agent/${run.runId}/`)).toBe(true);
+    // Named for its job, so two jobs of one run cannot write over each other.
+    expect(files[0]!.startsWith(`${tmpRoot}/agent/${run.runId}/1-${JOB.jobId}-`)).toBe(true);
     expect(new Uint8Array(readFileSync(files[0]!))).toEqual(PIXEL);
   });
 
@@ -640,6 +641,73 @@ describe('stop() and kill()', () => {
     expect(double.of('cancel')).toHaveLength(1);
     expect(logged.at(-1)).toMatchObject({ type: 'run.stopped', outcome: 'stopped' });
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a status read that answers pending after a stop starts no wait for the next poll', async () => {
+    const double = falDouble(WAITING);
+    let release = (): void => undefined;
+    let held = 0;
+    const { agent, logged } = onDouble(double, {
+      // A provider that does not notice the abort: its read answers as if nothing had happened.
+      provider: (made) => ({
+        ...made,
+        status: () => {
+          held++;
+          return new Promise((resolve) => {
+            release = () => resolve('pending');
+          });
+        },
+      }),
+    });
+    const run = agent.image({ input: INPUT, model: 'image-high' });
+    const { events, done } = reading(run);
+    await waitFor(() => held === 1, 'the status read to be held');
+    vi.useFakeTimers();
+    const stopped = run.stop();
+    release();
+    // No timer is advanced: a wait for the poll interval would never end here.
+    await stopped;
+    await done;
+    expect(held).toBe(1);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(events.at(-1)).toMatchObject({ type: 'error', kind: 'aborted' });
+    expect(logged.at(-1)).toMatchObject({ type: 'run.stopped', outcome: 'stopped' });
+  });
+
+  it('a result that is read after a stop is not logged, and its files are not written', async () => {
+    const double = falDouble();
+    let release = (): void => undefined;
+    let held = 0;
+    const { agent, logged, tmpRoot } = onDouble(double, {
+      // A provider that does not notice the abort: the result it was reading arrives all the same.
+      provider: (made) => ({
+        ...made,
+        result: () => {
+          held++;
+          return new Promise((resolve) => {
+            release = () =>
+              resolve({
+                read: true,
+                files: [{ name: 'late.png', url: 'https://v3.fal.media/late.png', data: PIXEL }],
+                cost: { usd: 1, source: 'estimated' },
+              });
+          });
+        },
+      }),
+    });
+    const run = agent.image({ input: INPUT, model: 'image-high' });
+    const { events, done } = reading(run);
+    await waitFor(() => held === 1, 'the result read to be held');
+    const stopped = run.stop();
+    release();
+    await stopped;
+    await done;
+    expect(ofType(logged, 'job.finished')).toEqual([]);
+    expect(logged.at(-1)).toMatchObject({ type: 'run.stopped', outcome: 'stopped' });
+    expect(events.at(-1)).toMatchObject({ type: 'error', kind: 'aborted' });
+    expect(existsSync(join(tmpRoot, 'agent', run.runId))).toBe(false);
+    // The job is the stop's to cancel: it was never finished.
+    expect(double.of('cancel')).toHaveLength(1);
   });
 
   it('a stop while the submit is in flight logs the job the provider accepted, then cancels it', async () => {
