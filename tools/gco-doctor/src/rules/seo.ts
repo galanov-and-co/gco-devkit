@@ -108,10 +108,10 @@ function propertyAt(content: string, name: string, from: number, which: 'first' 
 }
 
 /**
- * The 1-based line of `field` inside the entry of `key`, or the key's own line for a field the file does not spell
- * as it parses, or 1 for such a key. The entry is the LAST one of that key, the one `JSON.parse` keeps, wherever on
- * its line the key stands. The same text as a string value has no colon after it, and is passed over, for the key
- * and for the field alike.
+ * The 1-based line of `field` in the entry of `key`, by a text search, not a parse: the last `"key"` that a colon
+ * follows, then the first `"field"` after it that a colon follows. It is exact, and names the entry `JSON.parse`
+ * keeps, for a catalog whose keys and fields are spelt without escapes, whose entries hold no nested object, and
+ * where no key is named like a field. Otherwise the line may be another entry's, the key's, or 1.
  */
 function lineOf(content: string, key: string, field: string): number {
   const name = JSON.stringify(key);
