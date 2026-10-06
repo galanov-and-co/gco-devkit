@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { correctnessPlan } from './plan.ts';
+import { portUnclaimed } from './port.ts';
 import { describeLoaded, describeSkipped } from './report.ts';
 import { runCorrectness } from './suite.ts';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
@@ -86,6 +87,12 @@ describe('controls', () => {
     expect(plan.languages[0]?.plural).not.toHaveProperty('unclaimed');
     const results = withPluralRules(['ru'], { ru: 'en' }, () => runCorrectness(plan)).filter((r) => r.name.startsWith('ru plural'));
     expect(results).toEqual([{ name: 'ru plural claim (ru)', actual: 'not claimed', expected: 'claimed' }]);
+  });
+
+  it('the port difference is pinned for WebKit on Linux alone: not on macOS, not on Windows, not for another engine', () => {
+    expect(portUnclaimed('webkit', 'linux')).toEqual(['nso', 'st', 'tn']);
+    expect([portUnclaimed('webkit', 'darwin'), portUnclaimed('webkit', 'win32')]).toEqual([[], []]);
+    expect([portUnclaimed('chromium', 'linux'), portUnclaimed('gecko', 'linux')]).toEqual([[], []]);
   });
 
   it('a loaded set held to another language’s FormatJS output fails, naming language and case', () => {
