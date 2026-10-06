@@ -170,7 +170,9 @@ class PiRun {
           extensions: [],
           // Pi retries nothing: a `transient` failure is the core's to retry (D29 S5).
           retry: { enabled: false },
-          stream: { maxRetries: 0 },
+          // The retention is set here, to pi-ai's own default: left out, pi-ai reads it from the host's
+          // `PI_CACHE_RETENTION`, and a host variable would change the body sent to the endpoint.
+          stream: { maxRetries: 0, cacheRetention: 'short' },
         },
         env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? process.cwd() }),
       },

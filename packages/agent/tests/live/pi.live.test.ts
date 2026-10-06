@@ -20,7 +20,16 @@ import {
 import { chatsSince, piRecorder, toFal, toolCalls, type PiRecorder } from './pi-fetch.js';
 import { until } from './processes.js';
 import { liveTempDir } from './residue.js';
-import { DECOYS, decoyOf, fetched, HOST_DECOYS, hashOf, liveEventLogDir } from './setup.js';
+import {
+  CACHE_FIELDS,
+  DECOYS,
+  decoyOf,
+  fetched,
+  HOST_DECOYS,
+  HOST_SETTINGS,
+  hashOf,
+  liveEventLogDir,
+} from './setup.js';
 import type { Run } from '../../src/agent.js';
 import { RESTART_NOTE } from '../../src/continue.js';
 import type {
@@ -100,10 +109,15 @@ function decoyReading(label: string, from: number, key = falKey()): void {
     schemes: [...new Set(chats.map((entry) => entry.scheme))],
     onThePassedKey: chats.filter((entry) => entry.hash === hashOf(key)).length,
     onADecoy: since.filter((entry) => entry.decoy || decoyHashes.includes(entry.hash ?? '')).length,
+    // `PI_CACHE_RETENTION=long` is set in the host: no chat body carries what it would add.
+    withTheHostCacheRetention: chats.filter((entry) =>
+      CACHE_FIELDS.test(JSON.stringify(entry.body)),
+    ).length,
   };
   console.log(`${label} decoy reading ${JSON.stringify(reading)}`);
   expect(reading.chatRequestsToFal).toBeGreaterThan(0);
   expect(reading.schemes).toEqual(['Key']);
+  expect(reading.withTheHostCacheRetention).toBe(0);
   expect(reading.onThePassedKey).toBe(reading.chatRequestsToFal);
   expect(reading.onADecoy).toBe(0);
 }
@@ -399,7 +413,8 @@ it.skipIf(!live)('pi L9 decoys', async () => {
   for (const name of DECOYS) expect(sent).not.toContain(decoyOf(name));
   // Nothing of the host's environment went out: the three variables the OpenAI SDK reads are set, and each chat
   // request carried the package's allowlisted headers only.
-  for (const [name, value] of Object.entries(HOST_DECOYS)) expect(process.env[name]).toBe(value);
+  for (const [name, value] of Object.entries({ ...HOST_DECOYS, ...HOST_SETTINGS }))
+    expect(process.env[name]).toBe(value);
   const headers = [...new Set(chatsSince(from).flatMap((entry) => entry.sent))].sort();
   console.log(`pi L9 request headers to fal ${JSON.stringify(headers)}`);
   expect(headers.filter((name) => !SENT_HEADERS.includes(name))).toEqual([]);

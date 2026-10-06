@@ -35,6 +35,15 @@ export const HOST_DECOYS: Readonly<Record<string, string>> = {
 
 for (const [name, value] of Object.entries(HOST_DECOYS)) process.env[name] = value;
 
+/**
+ * A host setting `pi-ai` would read into the chat body were the adapter to leave the cache retention unset: the
+ * one value it acts on. `CACHE_FIELDS` matches what that value adds to a body.
+ */
+export const HOST_SETTINGS: Readonly<Record<string, string>> = { PI_CACHE_RETENTION: 'long' };
+export const CACHE_FIELDS = /"prompt_cache_key"|"prompt_cache_retention"|"ttl"/;
+
+for (const [name, value] of Object.entries(HOST_SETTINGS)) process.env[name] = value;
+
 /** The live run's one event log directory, `<os.tmpdir()>/agent-live-events-XXXXXX` (`mkdtemp`), printed by the config. */
 export const liveEventLogDir: string = (() => {
   const dir = process.env['AGENT_LIVE_EVENT_LOG_DIR'];

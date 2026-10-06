@@ -968,6 +968,7 @@ describe('a Pi session against the mock server (D10, D12, D15, D29 S5)', () => {
   };
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
     await replay?.close();
     replay = undefined;
     for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -1039,6 +1040,31 @@ describe('a Pi session against the mock server (D10, D12, D15, D29 S5)', () => {
     await read.session.close();
     await harness.end?.();
   });
+
+  it.each(['openai/gpt-5-nano', 'anthropic/claude-haiku-4.5'])(
+    'PI_CACHE_RETENTION in the host’s environment changes nothing in the chat body sent for %s',
+    async (model) => {
+      const bodyWith = async (retention: string | undefined): Promise<unknown> => {
+        vi.stubEnv('PI_CACHE_RETENTION', retention);
+        const bodies: unknown[] = [];
+        const refuse: typeof fetch = async (input, init) => {
+          bodies.push(await new Request(input, init).json());
+          return new Response('{"error":{"code":500,"message":"refused"}}', { status: 500 });
+        };
+        const harness = createPiHarness({ open: openPi, fetch: refuse })({ runId: 'r1' });
+        const read = reading(harness.start(specOf({ model }), 'hi'));
+        await read.ended;
+        await read.session.close();
+        await harness.end?.();
+        expect(bodies).toHaveLength(1);
+        return bodies[0];
+      };
+      const plain = await bodyWith(undefined);
+      const long = await bodyWith('long');
+      expect(long).toEqual(plain);
+      expect(JSON.stringify(plain)).not.toMatch(/prompt_cache_key|prompt_cache_retention|"ttl"/);
+    },
+  );
 
   it('offers the declaration’s tools per level, then ours', async () => {
     const server = serve([refusing('hi'), refusing('hi'), refusing('hi')]);
