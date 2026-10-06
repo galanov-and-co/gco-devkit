@@ -47,8 +47,10 @@ export const HE_LIST = {
 export const HAW_DATE = '15 Ianuali 2026';
 
 /**
- * S4's Tier 1 gaps in workerd 2026-08-15 and Chrome 153 (results.md "Step 3.3 (S4)"). workerd and Chromium claim none
- * of the 22 for any of number, date, relative time or list, so each loads all four there.
+ * S4's Tier 1 gaps in workerd 2026-08-15 and Chrome 153 (results.md "Step 3.3 (S4)"). Neither engine has a usable
+ * number, date, relative time or list for any of the 22, so each loads all four there. Most are sets the engine
+ * does not claim; `az`, `kk`, `pa` and `uz` it claims and prints root's data for, or data that moves with its
+ * default locale.
  */
 export const TIER1_GAPS = ['az', 'ha', 'hy', 'ig', 'is', 'ka', 'kk', 'km', 'ky', 'lo', 'mk', 'mn', 'my', 'ne', 'or', 'pa', 'ps', 'si', 'sq', 'uz', 'yo', 'zu'];
 

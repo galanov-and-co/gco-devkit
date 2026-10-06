@@ -566,8 +566,8 @@ pseudo-locales are added to every shipped set, never to an indexed or product se
 locale, judged by `scripts/probe/`. A set the engine does not claim is `false` (verdict `hostDefault`)
 whatever it printed: the engine formats it with its default locale, which follows the host. A claimed set
 whose output differs between the two runs is `hostDefault` too: Node, workerd and each browser are probed
-under the host's default and under `ar-EG` (WebKit reports it as `ar`), with a currency, percent, compact, unit, short date, long
-time-zone name, relative day and list sample compared between the two runs only. `formatDataSets` lists
+under the host's default and under `ar-EG` (WebKit reports it as `ar`), with a currency, percent, compact,
+unit, short date, long time-zone name, relative day and list sample compared between the two runs only. `formatDataSets` lists
 a `false` set, so it formats through FormatJS. `registry/probe/<engine>.json` holds the verdicts, the
 claims, both default locales and the sets that moved; `registry/probe/cldr.json` the CLDR it judged
 against, so the tests need no cldr-json.
@@ -576,14 +576,21 @@ Plural rules are not a format-data set. Where the engine does not claim a `plura
 `pluralRuleFor` selects with the language's plural locale (`PLURAL_LOCALES`: `af` for `ny`, `sat` for
 `iu`, `id` for `tpi`): a registry language every probed engine claims whose CLDR plural rules are the
 language's own, cardinal, ordinal and range. `registry:build` derives it from cldr-core and the committed
-claims; an engine that claims the language selects with its own tag. A language with no such locale is
-refused by the registry tests unless `test/registry/plural-exceptions.ts` pins it: it pins none today.
+claims; an engine that claims the language selects with its own tag. A language with no such locale
+fails the registry tests unless `test/registry/plural-exceptions.ts` pins it with its tracking issue: it pins
+none today.
 
-The Hermes columns are not this probe's output. They are Phase 3's verdicts, from one run under the default
+Message plurals select through `pluralRuleFor`, so they never follow the engine's default locale. Two things
+inside FormatJS still do, for a language the engine does not claim: FormatJS's `RelativeTimeFormat` and
+`NumberFormat` build their inner `Intl.PluralRules` and `Intl.NumberFormat` from the engine's own `Intl`
+with the language's tag. So the plural form inside a relative time or a spelled-out currency name, and the digit
+grouping inside a relative time, are the default locale's there. Tracked as galanov-and-co/gco-devkit#786.
+
+The Hermes columns are not this probe's output. They are Phase 3's raw output, re-judged, from one run under the default
 locale `hi` with FormatJS forced and `Intl.Collator` native. That run took its claims with
 `supportedLocalesOf([code])`, without `lookup`, and its root collation order from `und`, which an engine
-resolves to its default locale. A set it did not claim is `hostDefault`; no second default locale was run; `mni-Mtei` was not
-probed and has no claim on record. Hermes is re-probed at release.
+resolves to its default locale. A set it did not claim is `hostDefault`; no second default locale was run;
+`mni-Mtei` was not probed and has no claim on record. Hermes is re-probed at release.
 
 The engine builds are pinned in `probe-engines/` (Playwright and workerd), a workspace of its own so
 gco-devkit's install never downloads them. CI's `i18n registry engines` workflow runs `pnpm test:engines`
