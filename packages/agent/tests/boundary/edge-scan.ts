@@ -3,11 +3,25 @@
 //
 // A load is one of:
 // - `literal`: a string literal whose whole value is a built-in specifier: any `node:*` string wherever it stands,
-//   or a bare built-in name (`fs`) where a module is named, in an `import`/`export … from` or as the argument of
-//   `import()`, `require()` or the bundler's `__require()`. A specifier inside a longer string is not one, and a
-//   bare name elsewhere is a word (`"url"` as a format's name);
+//   or a bare built-in name (`fs`) where a module is named, in an `import`/`export … from` or as the first argument
+//   of `import()` or of a loader. A specifier inside a longer string is not one, and a bare name elsewhere is a
+//   word (`"url"` as a format's name);
 // - `getBuiltinModule`: any reference to that name, as an identifier, a property or a string;
-// - `dynamic`: an `import()` or `require()` whose argument is not a string literal, so it can name anything.
+// - `dynamic`: an `import()` or a loader call whose argument is not a string literal, so it can name anything.
+//
+// A loader is `require`, the bundler's `__require`, what `createRequire` returns (called at once or held in a
+// variable), and any named function that hands a loader something made of its own parameter, such as `pi-ai`'s
+// `const importNodeModule = (specifier) => import(rewritten(specifier))`: a bare name given to one needs a row like
+// any other load (`loadersOf`).
+//
+// What the scan does not read, by whether it can load anything in a Worker:
+// - It cannot: a bare name reaching `require` by another road (`const load = require; load("os")`,
+//   `(0, require)("os")`, `require.call(this, "os")`, a tagged template, a vendor's own copy of the `__require`
+//   shim under another name). A module Worker has no `require` (measured in `workerd` at 2026-08-15:
+//   `typeof require` is `undefined`), so each of these throws where it runs.
+// - It can: a bare name given to a loader the scan cannot name, one held as a property, passed as an argument or
+//   returned from a call (`this.load("os")`, `loaders.node("os")`). The function that holds the `import()` is
+//   still a `dynamic` load with a row and a reason, which is where a reviewer of a new row looks for such callers.
 import { build, type Metafile } from 'esbuild';
 import { builtinModules } from 'node:module';
 import path from 'node:path';
@@ -48,21 +62,101 @@ const MODULE_COMMENT = /^\/\/ (\S+\.(?:[cm]?[jt]s|json))$/gm;
 export const moduleName = (file: string): string =>
   file.replace(/^(?:\.\.\/)+/, '').replace(/^.*node_modules\/(?:@[^/]+\/)?(?=[^/]+\/)/, '');
 
-function loaderOf(call: ts.CallExpression): 'import' | 'require' | undefined {
+const isCreateRequire = (node: ts.Node): boolean =>
+  ts.isCallExpression(node) &&
+  ((ts.isIdentifier(node.expression) && node.expression.text === 'createRequire') ||
+    (ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === 'createRequire'));
+
+/** How `call` loads a module, when it does: `loaders` holds the names of the functions that load what they are handed. */
+function loaderOf(
+  call: ts.CallExpression,
+  loaders: ReadonlySet<string>,
+): 'import' | 'require' | undefined {
   if (call.expression.kind === ts.SyntaxKind.ImportKeyword) return 'import';
-  return ts.isIdentifier(call.expression) && LOADERS.has(call.expression.text)
+  if (isCreateRequire(call.expression)) return 'require';
+  return ts.isIdentifier(call.expression) && loaders.has(call.expression.text)
     ? 'require'
     : undefined;
 }
 
 /** Whether `node` names a module: a static import's or export's source, or a loader call's first argument. */
-function namesModule(node: ts.Node): boolean {
+function namesModule(node: ts.Node, loaders: ReadonlySet<string>): boolean {
   const parent = node.parent;
   if (ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent))
     return parent.moduleSpecifier === node;
   return (
-    ts.isCallExpression(parent) && loaderOf(parent) !== undefined && parent.arguments[0] === node
+    ts.isCallExpression(parent) &&
+    loaderOf(parent, loaders) !== undefined &&
+    parent.arguments[0] === node
   );
+}
+
+/** Every identifier in `node`, a parameter's binding or an expression. */
+function identifiersIn(node: ts.Node, into = new Set<string>()): Set<string> {
+  if (ts.isIdentifier(node)) into.add(node.text);
+  // `forEachChild` stops at a callback's first truthy return, so this one returns nothing.
+  ts.forEachChild(node, (child) => {
+    identifiersIn(child, into);
+  });
+  return into;
+}
+
+type FunctionLike = ts.FunctionDeclaration | ts.FunctionExpression | ts.ArrowFunction;
+const isFunction = (node: ts.Node): node is FunctionLike =>
+  ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node);
+
+/** The name a function is called by: its own, or the variable it is the value of. */
+function nameOf(node: FunctionLike): string | undefined {
+  if (node.name !== undefined) return node.name.text;
+  const parent = node.parent;
+  return ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)
+    ? parent.name.text
+    : undefined;
+}
+
+/**
+ * The names that load a module in `source`: `require`, the bundler's `__require`, a variable holding what
+ * `createRequire` returned, and every named function that hands a loader something made of its own parameter
+ * (`const load = (name) => import(rewritten(name))`), found until no pass adds one.
+ */
+function loadersOf(source: ts.SourceFile): Set<string> {
+  const loaders = new Set(LOADERS);
+  for (let before = -1; before !== loaders.size;) {
+    before = loaders.size;
+    const enclosing: FunctionLike[] = [];
+    const visit = (node: ts.Node): void => {
+      if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.initializer !== undefined &&
+        isCreateRequire(node.initializer)
+      )
+        loaders.add(node.name.text);
+      if (ts.isCallExpression(node) && loaderOf(node, loaders) !== undefined) {
+        const argument = node.arguments[0];
+        const handed =
+          argument === undefined || ts.isStringLiteralLike(argument)
+            ? new Set<string>()
+            : identifiersIn(argument);
+        // The nearest function one of whose parameters the argument is made of.
+        const from = [...enclosing]
+          .reverse()
+          .find((each) =>
+            each.parameters.some((parameter) =>
+              [...identifiersIn(parameter.name)].some((name) => handed.has(name)),
+            ),
+          );
+        const name = from === undefined ? undefined : nameOf(from);
+        if (name !== undefined) loaders.add(name);
+      }
+      if (isFunction(node)) enclosing.push(node);
+      ts.forEachChild(node, visit);
+      if (isFunction(node)) enclosing.pop();
+    };
+    visit(source);
+  }
+  return loaders;
 }
 
 /**
@@ -80,6 +174,7 @@ export function scanText(text: string, statics: readonly (readonly [string, stri
   const comments = [...text.matchAll(MODULE_COMMENT)].map(
     (match) => [match.index, moduleName(match[1]!)] as const,
   );
+  const loaders = loadersOf(source);
   const first = comments[0]?.[0] ?? Infinity;
   const loads: Load[] = [];
   const importerAt = (position: number): string => {
@@ -106,7 +201,7 @@ export function scanText(text: string, statics: readonly (readonly [string, stri
 
   const visit = (node: ts.Node): void => {
     if (ts.isStringLiteralLike(node)) {
-      if (node.text.startsWith('node:') || (BARE.has(node.text) && namesModule(node)))
+      if (node.text.startsWith('node:') || (BARE.has(node.text) && namesModule(node, loaders)))
         literal(node, node.text);
       else if (node.text === 'getBuiltinModule')
         loads.push({
@@ -123,7 +218,7 @@ export function scanText(text: string, statics: readonly (readonly [string, stri
         specifier: '',
         importer: importerAt(node.getStart(source)),
       });
-    } else if (ts.isCallExpression(node) && loaderOf(node) !== undefined) {
+    } else if (ts.isCallExpression(node) && loaderOf(node, loaders) !== undefined) {
       const argument = node.arguments[0];
       if (argument === undefined || !ts.isStringLiteralLike(argument))
         loads.push({

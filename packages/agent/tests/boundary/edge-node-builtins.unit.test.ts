@@ -40,8 +40,9 @@ const ALLOWLIST: readonly Row[] = [
     importer: 'pi-ai/dist/utils/provider-env.js',
     reason:
       'a Bun sandbox fallback: `pi-ai` `dist/utils/provider-env.js` l.19 requires `node:fs` inside a function ' +
-      'that returns at l.14-16 unless the runtime is Bun. The edge path never calls the module ' +
-      '(tests/unit/pi-provider-env.unit.test.ts)',
+      'that returns at l.14-16 unless the runtime is Bun. Wrangler’s bundle turns that `require` into an import at ' +
+      'the top of the Worker’s script, so `workerd` loads the built-in as the Worker starts, though the edge path ' +
+      'never calls the module (tests/unit/pi-provider-env.unit.test.ts)',
     found: ['literal node:fs'],
   },
   {
@@ -225,6 +226,43 @@ describe('what the scan reads as a load', () => {
       'dynamic  a.js',
     ]);
     expect(loads('import("./chunk.js"); require("typebox");')).toEqual([]);
+  });
+
+  it('a function that loads what it is handed is a loader: a bare name it is given is a load', () => {
+    expect(loads('const load = (name) => import(rewritten(name)); load("os");')).toEqual([
+      'dynamic  a.js',
+      'literal os a.js',
+    ]);
+    expect(loads('function load(name) { return require(name); }\nawait load("fs");')).toEqual([
+      'dynamic  a.js',
+      'literal fs a.js',
+    ]);
+    // A function that hands its argument on to one is one too, wherever it is declared.
+    expect(
+      loads(
+        'second("path"); function second(name) { return first(name); }\n' +
+          'const first = function (name) { return import(name); };',
+      ),
+    ).toEqual(['literal path a.js', 'dynamic  a.js', 'dynamic  a.js']);
+  });
+
+  it('what createRequire returns is a loader, by either name of its module', () => {
+    expect(loads('const load = createRequire(import.meta.url); load("child_process");')).toEqual([
+      'literal child_process a.js',
+    ]);
+    expect(loads('var load = module.createRequire("/"); load(name);')).toEqual(['dynamic  a.js']);
+    expect(loads('createRequire("/")("os"); createRequire("/")(name);')).toEqual([
+      'literal os a.js',
+      'dynamic  a.js',
+    ]);
+  });
+
+  it('a bare name handed to a function that is no loader stays a word', () => {
+    expect(loads('const pick = (name) => table[name]; pick("os");')).toEqual([]);
+    // Nor is a function that loads a name of its own choosing, whatever it is handed.
+    expect(loads('const run = (job) => import(names[0]); run("os"); run(job);')).toEqual([
+      'dynamic  a.js',
+    ]);
   });
 
   it('a load before the first module comment belongs to no module, so no row allows it', () => {
