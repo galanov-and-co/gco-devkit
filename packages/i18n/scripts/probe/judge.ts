@@ -5,19 +5,7 @@
  * `lookup`) and its output equals what CLDR resolves for that language and set, inheritance from root included.
  * The claim is necessary, never sufficient: an engine formats a language it does not claim with its default
  * locale, which follows the host, so that output is no property of the engine. A set the engine claims can follow
- * the host too (workerd prints `ak`'s US dollar as `/**
- * Judging an engine's raw probe output against CLDR (decisions.md PD-52, PD-139, PD-141).
- *
- * A set is usable for a language when the engine claims the language for that API (`supportedLocalesOf`,
- * `lookup`) and its output equals what CLDR resolves for that language and set, inheritance from root included.
- * The claim is necessary, never sufficient: an engine formats a language it does not claim with its default
- under an English default and `US/**
- * Judging an engine's raw probe output against CLDR (decisions.md PD-52, PD-139, PD-141).
- *
- * A set is usable for a language when the engine claims the language for that API (`supportedLocalesOf`,
- * `lookup`) and its output equals what CLDR resolves for that language and set, inheritance from root included.
- * The claim is necessary, never sufficient: an engine formats a language it does not claim with its default
- under an Arabic one), so
+ * the host too (workerd prints `ak`'s US dollar as `$` under an English default and `US$` under an Arabic one), so
  * the engine is probed under a second default locale and a claimed set whose output differs between the two runs
  * is judged as an unclaimed one.
  *
@@ -39,8 +27,8 @@
  * - list: two and three items equal CLDR's standard list pattern (root's is "{0}, {1}").
  * - collator: the sort order equals the reference engine's (Node's full ICU). A reference equal to root order
  *   (`en`'s) means CLDR has no tailoring these strings show. For a language the reference does not claim
- *   (`yue-Hant`: Node has `yue`, not `yue-Hant`) there is no reference order, so root order is expected: an
- *   engine that claims such a language and sorts it by its own tailoring reads `mismatch`.
+ *   (`yue-Hant`: Node claims neither it nor `yue` for collation) there is no reference order, so root order is
+ *   expected: an engine that claims such a language and sorts it by its own tailoring reads `mismatch`.
  *
  * Ported from the Phase 3 S4 probe (`spike/probe/probe-intl.mjs` at cdb54211).
  */
@@ -203,11 +191,15 @@ export function buildInputs(
 /**
  * Judge `raw` for every code. `reference` is Node's own raw output on the same inputs: its collation order is
  * CLDR's, since Node's full ICU carries the CLDR the judging data comes from. `second` is the same engine build's
- * raw output under a second default locale; without it no set is judged for moving with the default.
+ * raw output under a second default locale; without it no set is judged for moving with the default. The second
+ * default must be of another language: two regions of one language (`ar-SA` and `ar-EG`) print mostly the same.
  */
 export function judge(raw: RawProbe, codes: readonly string[], cldr: Cldr, reference: RawProbe, second?: RawProbe): Judged {
-  if (second !== undefined && second.defaultLocale === raw.defaultLocale) {
-    throw new Error(`both runs had the default locale ${raw.defaultLocale}; the second run must start under another`);
+  const languageOf = (tag: string): string => (tag.split('-')[0] ?? tag).toLowerCase();
+  if (second !== undefined && languageOf(second.defaultLocale) === languageOf(raw.defaultLocale)) {
+    throw new Error(
+      `the runs had the default locales ${raw.defaultLocale} and ${second.defaultLocale}, one language; the second run must start under another`,
+    );
   }
   const root = cldr.root;
   const rootNumber = expectedNumber(root);

@@ -115,10 +115,16 @@ describe('a claimed set whose output moves with the default locale (decisions.md
     expect(judge(node.raw, codes, cldr, node.raw, secondWith('number'))['ny']?.number.verdict).toBe('hostDefault');
   });
 
-  it('refuses a second run under the same default locale, which measures nothing', () => {
-    expect(() => judge(node.raw, codes, cldr, node.raw, node.raw)).toThrow(
-      `both runs had the default locale ${node.raw.defaultLocale}; the second run must start under another`,
-    );
+  it('refuses a second run under the same default locale, or another region of its language, which measures little', () => {
+    const own = node.raw.defaultLocale;
+    const language = own.split('-')[0] ?? own;
+    for (const other of [own, `${language}-ZZ`, language]) {
+      expect(() => judge(node.raw, codes, cldr, node.raw, { ...node.raw, defaultLocale: other })).toThrow(
+        `the runs had the default locales ${own} and ${other}, one language; the second run must start under another`,
+      );
+    }
+    // Arabic regions are one language: an ar-SA host with the ar-EG second default is refused.
+    expect(() => judge({ ...node.raw, defaultLocale: 'ar-SA' }, codes, cldr, node.raw, secondWith(null))).toThrow(/ar-SA and ar-EG, one language/);
   });
 });
 
