@@ -72,3 +72,53 @@ describe('the headers of every request Pi sends', () => {
     ]);
   });
 });
+
+describe('a session’s output format on the requests Pi sends', () => {
+  const output = { type: 'object', properties: { a: { type: 'string' } }, required: ['a'] };
+  const format = {
+    type: 'json_schema',
+    json_schema: { name: 'output', schema: output, strict: true },
+  };
+  const formats = (
+    requests: readonly { kind: string; body: Readonly<Record<string, unknown>> }[],
+  ) => requests.map((request) => [request.kind, request.body['response_format']]);
+
+  it('a threshold compaction’s summary call carries no response_format; every generation request keeps it', async () => {
+    const driven = await drive({ spec: { output }, secondPromptTokens: 120_000 });
+    expect(formats(driven.requests)).toEqual([
+      ['answer', format],
+      ['answer', format],
+      ['summary', undefined],
+      ['answer', format],
+    ]);
+  });
+
+  it('an overflow compaction’s summary call carries no response_format; every generation request keeps it', async () => {
+    const driven = await drive({ spec: { output }, overflow: true });
+    expect(formats(driven.requests)).toEqual([
+      ['answer', format],
+      ['answer', format],
+      ['overflow', format],
+      ['summary', undefined],
+      ['answer', format],
+    ]);
+  });
+
+  it('a session without output sends no response_format on any request, a summary call included', async () => {
+    const driven = await drive({ overflow: true });
+    expect(formats(driven.requests)).toEqual([
+      ['answer', undefined],
+      ['answer', undefined],
+      ['overflow', undefined],
+      ['summary', undefined],
+      ['answer', undefined],
+    ]);
+  });
+
+  it('the summary call goes to the model the endpoint knows, not to the output clone’s id', async () => {
+    const driven = await drive({ spec: { output }, overflow: true });
+    expect(driven.requests.map((request) => request.body.model)).toEqual(
+      driven.requests.map(() => 'mock/unlisted-model'),
+    );
+  });
+});

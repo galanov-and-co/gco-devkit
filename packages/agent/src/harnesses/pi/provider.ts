@@ -36,7 +36,9 @@ export interface PiModels {
   readonly models: MutableModels;
   /**
    * Registers the provider from this start's access, with the session's model: a clone carrying `response_format`
-   * when the session has an `output` schema (D12), since `pi-durable` has no per-request sampling option.
+   * when the session has an `output` schema (D12), since `pi-durable` has no per-request sampling option. The
+   * format is the generation's alone: `models.completeSimple`, which Pi calls for a compaction's summary and for
+   * nothing else, sends the clone without it.
    */
   register(access: Access, model: string, output?: JsonSchema): PiModelRef;
 }
@@ -124,6 +126,15 @@ export function createPiModels(fetchImpl?: typeof fetch): PiModels {
   /** Every model registered beyond the catalog, by its registered id, with the id the endpoint knows it by. */
   const extra = new Map<string, { readonly model: ChatModel; readonly real: string }>();
 
+  /** Each output clone as registered, without its `response_format`, by the clone's id. */
+  const unformatted = new Map<string, ChatModel>();
+  // A summary is prose: under the session's strict schema the endpoint would answer it with an object. Pi takes
+  // the summary call's model and parameters from the conversation's, with no setting between them, so the format
+  // comes off here, on the one entry Pi's compaction calls and its generation does not.
+  const completeSimple = models.completeSimple.bind(models);
+  models.completeSimple = (model, context, options) =>
+    completeSimple(unformatted.get(model.id) ?? model, context, options);
+
   const inner = openAICompletionsApi();
   const sent = (model: ChatModel): ChatModel => {
     const real = extra.get(model.id)?.real;
@@ -168,6 +179,7 @@ export function createPiModels(fetchImpl?: typeof fetch): PiModels {
         provider: PROVIDER_ID,
         baseUrl: endpoint.baseUrl,
       });
+      if (output !== undefined) unformatted.set(modelId, onEndpoint({ ...base, id: modelId }));
       models.setProvider(
         createProvider({
           id: PROVIDER_ID,
