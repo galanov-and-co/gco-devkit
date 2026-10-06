@@ -368,6 +368,28 @@ describe('a Pi session’s turns (D4)', () => {
     ]);
   });
 
+  it('a second steer sent while the turn end waits on the first holds it too, until its own answer', async () => {
+    const { fake, session, events } = start();
+    await flush();
+    const c = fake.conversation(1);
+    const first = (c.submitGate = gate());
+    const one = session.message('first');
+    await flush();
+    const ending = c.batch([...answer('one'), runEnd(100)]);
+    await flush();
+    const second = (c.submitGate = gate());
+    const two = session.message('second');
+    await flush();
+    first.release();
+    expect(await one).toBe(true);
+    await flush();
+    expect(turnEnds(events)).toEqual([]);
+    second.release();
+    expect(await two).toBe(true);
+    await ending;
+    expect(turnEnds(events).map((e) => [e.text, e.continues])).toEqual([['one', true]]);
+  });
+
   it('a steer whose submit() rejects after the run ended releases the turn end, continues: false', async () => {
     const { fake, session, events } = start();
     await flush();
