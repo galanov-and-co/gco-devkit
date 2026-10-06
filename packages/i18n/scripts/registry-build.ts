@@ -301,14 +301,14 @@ export function readPluralClaims(): PluralClaims {
     const probe = JSON.parse(readFileSync(path.join(PROBE_DIR, file), 'utf8')) as {
       engine?: string;
       sets?: readonly string[];
-      claimed?: Record<string, readonly boolean[] | null>;
+      claimed?: Record<string, readonly boolean[]>;
       verdicts?: Record<string, readonly string[]>;
     };
     if (probe.engine === undefined || probe.sets === undefined || probe.claimed === undefined) continue;
     const plural = probe.sets.indexOf('plural');
     const usable = (code: string): boolean => ['own', 'cldrRoot'].includes(probe.verdicts?.[code]?.[plural] ?? '');
     claims[probe.engine] = Object.fromEntries(
-      Object.entries(probe.claimed).map(([code, flags]) => [code, flags?.[plural] !== true ? 'unclaimed' : usable(code) ? 'usable' : 'claimed']),
+      Object.entries(probe.claimed).map(([code, flags]) => [code, flags[plural] !== true ? 'unclaimed' : usable(code) ? 'usable' : 'claimed']),
     );
   }
   return claims;

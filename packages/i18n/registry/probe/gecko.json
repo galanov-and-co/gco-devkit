@@ -1,9 +1,9 @@
 {
   "engine": "gecko",
   "build": "firefox 155.0",
-  "measuredAt": "2026-10-05T22:43:27.722Z",
+  "measuredAt": "2026-10-06T11:43:03.038Z",
   "judgedAgainst": "CLDR 48.0.0 (cldr-json); collator reference node v26.9.0 ICU 78.3",
-  "wallMs": 7757,
+  "wallMs": 3384,
   "defaultLocale": "en",
   "secondDefaultLocale": "ar-EG",
   "sets": [
@@ -181,7 +181,7 @@
     "mh": ["hostDefault","hostDefault","hostDefault","hostDefault","hostDefault","hostDefault"],
     "mhr": ["hostDefault","hostDefault","hostDefault","hostDefault","hostDefault","hostDefault"],
     "min": ["hostDefault","hostDefault","hostDefault","hostDefault","hostDefault","hostDefault"],
-    "mni-Mtei": ["cldrRoot","mismatch","mismatch","cldrRoot","mismatch","hostDefault"],
+    "mni-Mtei": ["cldrRoot","mismatch","mismatch","mismatch","mismatch","hostDefault"],
     "myv": ["hostDefault","hostDefault","hostDefault","hostDefault","hostDefault","hostDefault"],
     "new": ["hostDefault","hostDefault","hostDefault","hostDefault","hostDefault","hostDefault"],
     "nqo": ["cldrRoot","own","own","cldrRoot","cldrRoot","hostDefault"],

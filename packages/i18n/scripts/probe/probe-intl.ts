@@ -27,8 +27,7 @@ export interface ProbeInput {
  * of one engine build under two default locales print the same `host` exactly where the set does not follow the
  * default (decisions.md PD-141). The samples are compared between the two runs only, never with CLDR: a currency,
  * a percent, a compact and a unit number, a short date and time and a long time-zone name, a past relative day, a
- * disjunction and a unit list, ordinal categories. The Hermes columns come from Phase 3's raw output, which this
- * probe did not print and which has no `host`: the README's "Re-probing the engines" says what they hold.
+ * disjunction and a unit list, ordinal categories.
  */
 export interface RawLanguage {
   readonly plural: { readonly claimed: boolean; readonly categories: readonly string[]; readonly select: readonly string[]; readonly host?: string };

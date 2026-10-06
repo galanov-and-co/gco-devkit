@@ -36,10 +36,9 @@ describe('the ./react-native entry in a fresh realm', () => {
         ['one', 'few', 'other', 'one'],
       ],
       // Shapes the lookup subclass passes through untouched, resolved as FormatJS resolves them: an array-like's and a
-      // sparse array's uz-Cyrl by lookup, and a number (no locales) to the default, the first data loaded: ru's, since
-      // FormatJS has no plural file for any of the 7. The realm loads ru before uz so the third answer cannot be taken
-      // for the lookup's.
-      'resolved array-like, sparse, number': ['uz', 'uz', 'ru'],
+      // sparse array's uz-Cyrl by lookup, and a number (no locales) to the default, CLDR root's rules the entry
+      // registers, whatever data is loaded after it (ru's first here).
+      'resolved array-like, sparse, number': ['uz', 'uz', 'und'],
       // The operand repair: each fraction selects what Node's ICU does (asserted below).
       fractions: Object.fromEntries(FRACTION_CASES.map(([label, , , , , rule]) => [label, rule])),
     };

@@ -58,6 +58,15 @@
  * FormatJS's best fit can resolve one language's plural rules to another
  * loaded language's (`uz-Cyrl` to `ru`). `Intl.PluralRules` here defaults
  * `localeMatcher` to `lookup`, the matcher `assertIntlCapabilities` checks.
+ *
+ * ## Why root plural rules
+ *
+ * FormatJS has no plural file for a language without CLDR plural rules (`ba`),
+ * and resolves a tag it has no rules for to the first data registered. An app
+ * started cold in `ba` registers none, and FormatJS's `RelativeTimeFormat` and
+ * `NumberFormat`, which select a plural form through `Intl.PluralRules`, throw
+ * without a default. The entry registers CLDR root's rules (`other` for every
+ * count) as that default, whatever is registered after it.
  */
 
 import '@formatjs/intl-getcanonicallocales/polyfill-force.js';
@@ -68,13 +77,21 @@ import '@formatjs/intl-datetimeformat/polyfill-force.js';
 import '@formatjs/intl-relativetimeformat/polyfill-force.js';
 import '@formatjs/intl-listformat/polyfill-force.js';
 
+import { installCompactWord } from '../shared/compact-word.js';
+import { installCurrencyNameFallback } from '../shared/currency-name-fallback.js';
 import { installPluralRulesLookup } from '../shared/plural-rules-lookup.js';
 import { installRelativeTimeFallback } from '../shared/relative-time-fallback.js';
 
 // The relative-time `other` fallback (decisions.md PD-55): FormatJS throws where a language's data lacks the plural
 // category its rules select; every locale-data import after this entry registers through the wrapped class.
 installRelativeTimeFallback(Intl.RelativeTimeFormat as object);
-// Every PluralRules built after this, FormatJS's own formatters' included, resolves its locale by lookup, and every
-// locale's rules, loaded before or after, select a count by its operand as ICU rounds it (1.5, never FormatJS's
-// `1.0.5`; 1.10 at two fraction digits, never 1.1; 1K as 1000 in compact notation).
+// A currency the language's data has no name for prints as its code, as ICU prints it, never as an empty name.
+installCurrencyNameFallback(Intl.NumberFormat as object);
+// A compact pattern without a digit placeholder (`it`'s long thousand, `mille`) gets one, which FormatJS requires; the
+// package's formatters then print the word alone, as ICU prints it, and a direct `Intl.NumberFormat` the number too.
+installCompactWord(Intl.NumberFormat as object);
+// Every PluralRules built after this, FormatJS's own formatters' included, resolves its locale by lookup, a tag with no
+// rules loaded to CLDR root's (`other` for every count), and every locale's rules, loaded before or after, select a
+// count by its operand as ICU rounds it (1.5, never FormatJS's `1.0.5`; 1.10 at two fraction digits, never 1.1; 1K as
+// 1000 in compact notation).
 installPluralRulesLookup(Intl);

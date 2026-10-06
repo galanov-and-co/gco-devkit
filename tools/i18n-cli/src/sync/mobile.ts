@@ -5,8 +5,16 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-import { localeChain } from '@galanov-and-co/i18n/build';
-import { hasOtherOnlyPlurals, resolveFormatLocale } from '@galanov-and-co/i18n/registry';
+import {
+  MOBILE_DATA_PACKAGES,
+  MOBILE_DATE_PACKAGE,
+  MOBILE_PLURAL_PACKAGE,
+  mobileDataFile,
+  mobileLocaleData,
+  mobilePluralData,
+  pluralLookupPath,
+} from '@galanov-and-co/i18n/build';
+import { hasOtherOnlyPlurals } from '@galanov-and-co/i18n/registry';
 import type { ComponentSets } from '@galanov-and-co/i18n/registry';
 
 import { HEADER, isPseudo, localesModule } from './output.js';
@@ -17,68 +25,26 @@ const require = createRequire(import.meta.url);
 /** Resolves a module id to a file, throwing when there is none: the tool's own install's `require.resolve` by default. */
 export type Resolve = (id: string) => string;
 
-export const DATE_PACKAGE = '@formatjs/intl-datetimeformat';
+export const DATE_PACKAGE = MOBILE_DATE_PACKAGE;
 
-export const PLURAL_PACKAGE = '@formatjs/intl-pluralrules';
+export const PLURAL_PACKAGE = MOBILE_PLURAL_PACKAGE;
 
-/** The FormatJS packages the `./react-native` entry installs, and the data set each resolves its locale by. */
-const PACKAGES = [
-  [PLURAL_PACKAGE, 'number'],
-  ['@formatjs/intl-numberformat', 'number'],
-  [DATE_PACKAGE, 'date'],
-  ['@formatjs/intl-relativetimeformat', 'relativeTime'],
-  ['@formatjs/intl-listformat', 'list'],
-] as const;
-
-/** `tag`, then each cut back one subtag: `pt-Latn-PT`, `pt-Latn`, `pt`. */
-function truncations(tag: string): string[] {
-  const out: string[] = [];
-  for (let cut = tag; cut !== ''; cut = cut.slice(0, Math.max(cut.lastIndexOf('-'), 0))) out.push(cut);
-  return out;
-}
+export { pluralLookupPath };
 
 /**
- * The tags the `./react-native` entry's `Intl.PluralRules` looks `tag` up by: the canonical tag minimized, then as
- * given, each cut back one subtag at a time (`pt-Latn-PT`: `pt-PT`, `pt`, `pt-Latn-PT`, `pt-Latn`, `pt`; `sh`:
- * `sr-Latn`, `sr`). FormatJS answers from no alias's file (`sh.js`, `mo.js`, `tl.js`): it canonicalizes every request.
- * create-gco-app's `resolvePluralRulesTag` takes the same path; the two share their test cases.
+ * The plural `locale-data` files `intl-data.ts` requires for `tag`, as `@galanov-and-co/i18n/build` chooses them
+ * from the tool's own FormatJS install: its own, and that of the locale its numbers and relative times format as.
  */
-export function pluralLookupPath(tag: string): string[] {
-  const canonical = new Intl.Locale(Intl.getCanonicalLocales(tag)[0] as string);
-  return [...new Set([...truncations(canonical.minimize().baseName), ...truncations(canonical.baseName)])];
-}
+export const pluralDataFiles = (tag: string): string[] => mobilePluralData(tag, require.resolve);
 
-/**
- * The `locale-data` file `pkg` loads for `tag`: the first that exists along the path the runtime looks it up by. For
- * plural rules that is {@link pluralLookupPath}. For the formatters it is its format locale's `localeChain`, the lookup
- * web and Worker data take (`kmr` reads `ku.js`, its canonical alias's; gco-devkit#652). A pseudo tag goes by its own
- * tag too, as the runtime formats it: FormatJS looks `ar-XB` up as `ar`, never as its English source.
- */
-function dataFile(pkg: string, set: (typeof PACKAGES)[number][1], tag: string, resolve: Resolve = require.resolve): string | undefined {
-  const candidates = pkg === PLURAL_PACKAGE ? pluralLookupPath(tag) : new Set([...localeChain(resolveFormatLocale(tag, set)), ...localeChain(tag)]);
-  for (const candidate of candidates) {
-    const id = `${pkg}/locale-data/${candidate}.js`;
-    try {
-      resolve(id);
-      return id;
-    } catch {
-      // Not in this FormatJS release; try the next candidate.
-    }
-  }
-  return undefined;
-}
-
-const localeData = (tag: string): string[] =>
-  PACKAGES.flatMap(([pkg, set]) => {
-    const id = dataFile(pkg, set, tag);
-    return id === undefined ? [] : [id];
-  });
+/** Every `locale-data` file `intl-data.ts` requires for `tag`: the package's choice, from the tool's own install. */
+export const localeData = (tag: string): string[] => mobileLocaleData(tag, require.resolve);
 
 /** The date `locale-data` file `intl-data.ts` requires for `tag`, e.g. `@formatjs/intl-datetimeformat/locale-data/ps.js`. */
-export const dateData = (tag: string): string | undefined => dataFile(DATE_PACKAGE, 'date', tag);
+export const dateData = (tag: string): string | undefined => mobileDataFile({ pkg: DATE_PACKAGE, set: 'date', tag }, require.resolve);
 
 /** The plural `locale-data` file `intl-data.ts` requires for `tag`, e.g. `@formatjs/intl-pluralrules/locale-data/uz.js` for `uz-Cyrl`. */
-export const pluralData = (tag: string): string | undefined => dataFile(PLURAL_PACKAGE, 'number', tag);
+export const pluralData = (tag: string): string | undefined => mobileDataFile({ pkg: PLURAL_PACKAGE, set: 'number', tag }, require.resolve);
 
 /**
  * The FormatJS packages `resolve` finds no `locale-data` file for along `tag`'s chain, which `intl-data.ts` would then
@@ -86,7 +52,7 @@ export const pluralData = (tag: string): string | undefined => dataFile(PLURAL_P
  * package has no file.
  */
 export const missingData = (tag: string, resolve: Resolve = require.resolve): string[] =>
-  PACKAGES.filter(([pkg, set]) => dataFile(pkg, set, tag, resolve) === undefined)
+  MOBILE_DATA_PACKAGES.filter(([pkg, set]) => mobileDataFile({ pkg, set, tag }, resolve) === undefined)
     .map(([pkg]) => pkg)
     .filter((pkg) => !(pkg === PLURAL_PACKAGE && hasOtherOnlyPlurals(tag)));
 

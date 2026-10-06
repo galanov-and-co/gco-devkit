@@ -16,7 +16,7 @@ import { I18nError } from '../../src/shared/errors.js';
 import { clearFormatterCaches } from '../../src/shared/format/cache.js';
 import { formatDate, getDateTimeFormat } from '../../src/shared/format/date.js';
 import { getListFormat } from '../../src/shared/format/list.js';
-import { getNumberFormat } from '../../src/shared/format/number.js';
+import { formatNumber, getNumberFormat } from '../../src/shared/format/number.js';
 import { getPluralRules } from '../../src/shared/format/plural.js';
 import { formatRelativeTime, getRelativeTimeFormat } from '../../src/shared/format/relative-time.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
@@ -51,8 +51,8 @@ describe('loadFormatData routes Node through FormatJS for the sets Node lacks', 
         checked.push(`${code}.${set}`);
       }
     }
-    // Not vacuous: 77 sets across the 41.
-    expect(checked).toHaveLength(77);
+    // Not vacuous: 78 sets across the 41.
+    expect(checked).toHaveLength(78);
   }, WALK_TIMEOUT_MS);
 
   it('keeps the engine’s own Intl for a set Node prints', async () => {
@@ -68,6 +68,20 @@ describe('loadFormatData routes Node through FormatJS for the sets Node lacks', 
     expect(formatDataSets('ny', 'node')).toContain('number');
     expect(getNumberFormat(tag('ny'))).toBeInstanceOf(NumberFormat);
     expect(getNumberFormat(tag('ny'))).not.toBeInstanceOf(Intl.NumberFormat);
+  });
+});
+
+describe('a currency FormatJS’s data has a symbol for and no name', () => {
+  // FormatJS's data gives ny, pap and 13 more of these languages no name for USD.
+  it('prints as its code, as ICU prints it, in every language Node formats numbers through FormatJS for', async () => {
+    const printed: string[] = [];
+    for (const code of NODE_GAPS.filter((each) => formatDataSets(each, 'node').includes('number'))) {
+      await loadFormatData(code);
+      printed.push(formatNumber(3, tag(code), { style: 'currency', currency: 'USD', currencyDisplay: 'name' }));
+    }
+    expect(printed.length).toBeGreaterThanOrEqual(15);
+    expect(printed.filter((text) => !/\p{L}/u.test(text))).toEqual([]);
+    expect(formatNumber(3, tag('ny'), { style: 'currency', currency: 'USD', currencyDisplay: 'name' })).toBe('3.00 USD');
   });
 });
 

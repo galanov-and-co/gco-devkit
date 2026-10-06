@@ -26,7 +26,20 @@ type RangeRules = Intl.PluralRules & {
 };
 type PluralRulesClass = typeof Intl.PluralRules & {
   __addLocaleData?: unknown;
+  __defaultLocale?: string;
   localeData?: Record<string, { fn?: unknown }>;
+};
+
+/**
+ * CLDR root's plural rules, every count `other`, as FormatJS's default locale: the rules of a tag the lookup finds no
+ * data for. FormatJS has no file for a language without CLDR plural rules (`ba`), and by itself takes the first data
+ * registered as its default: with none registered such a tag resolves to no data, and FormatJS's `RelativeTimeFormat`
+ * and `NumberFormat`, which select a plural form through `Intl.PluralRules`, throw; with another language's
+ * registered first, they select by that language's rules.
+ */
+const ROOT_PLURALS = {
+  locale: 'und',
+  data: { categories: { cardinal: ['other'], ordinal: ['other'] }, fn: (): string => 'other' },
 };
 
 const installed = new WeakSet<object>();
@@ -274,6 +287,8 @@ export function installPluralRulesLookup(intl: { PluralRules: PluralRulesClass }
     }
   };
   Object.defineProperty(PluralRules, 'length', { value: 0 });
+  addLocaleData.call(Base, ROOT_PLURALS);
+  Base.__defaultLocale = ROOT_PLURALS.locale;
   repairRules(Base.localeData);
   installed.add(PluralRules);
   // The lib's constructor type also declares a call signature, which no class has.

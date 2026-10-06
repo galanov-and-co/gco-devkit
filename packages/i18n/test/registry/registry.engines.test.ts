@@ -94,7 +94,7 @@ async function againstCommitted(engine: (typeof LIVE_ENGINES)[number], run: Engi
   const second = await secondRun(engine);
   expect(second.raw.defaultLocale).toBe(probe.secondDefaultLocale);
   expect(second.build).toBe(run.build);
-  const live = toResult(engine, run, codes, cldr, reference, 0, undefined, second.raw);
+  const live = toResult(engine, run, { codes, cldr, reference, wallMs: 0, second: second.raw });
   expect(Object.keys(live.verdicts).sort()).toEqual(Object.keys(probe.verdicts).sort());
   const differing: string[] = [];
   for (const code of codes) {

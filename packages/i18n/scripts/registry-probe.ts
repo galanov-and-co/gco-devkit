@@ -19,9 +19,9 @@
  * `<dir>` holds cldr-json 48.0.0 (cldr-core, cldr-numbers-full, cldr-dates-full, cldr-misc-full), the CLDR
  * the judging Node's ICU carries; the run refuses any other pairing. Each `run` of node, workerd or a launched
  * browser probes the engine twice, under the host's default locale and under `SECOND_DEFAULT`, and a set whose
- * output differs between the two is `hostDefault` (decisions.md PD-141). Hermes results come from the host harness
- * (`scripts/probe/hermes-host.ts`), which writes the same result shape from one run; what the committed Hermes
- * columns hold is in the README's "Re-probing the engines".
+ * output differs between the two is `hostDefault` (decisions.md PD-141). Hermes results come from an app on a
+ * simulator and an emulator (`scripts/probe/hermes-app.ts`), which writes the same result shape from two runs
+ * under two device languages; the README's "Re-probing the engines" says what the Hermes columns hold.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -53,7 +53,7 @@ export interface ProbeResult {
   readonly wallMs: number;
   /** The engine's default locale during the run. */
   readonly defaultLocale: string;
-  /** The engine's default locale during its second run; `null` where the engine was run once (the Hermes columns). */
+  /** The engine's default locale during its second run; `null` where the engine was run once. */
   readonly secondDefaultLocale: string | null;
   /** Per code, the sets the engine claims whose output differed between the two runs; a code with none is absent. */
   readonly moved: Record<string, CapabilitySet[]>;
@@ -62,10 +62,9 @@ export interface ProbeResult {
   readonly verdicts: Record<string, Record<CapabilitySet, Verdict>>;
   /**
    * Per code, per set: whether the engine claims the language for that API; `hostDefault` is exactly a set it
-   * does not claim or one listed in `moved`. `null` for a code whose row was carried over from a run that never probed it (the Hermes columns'
-   * `mni-Mtei`, re-judged from Phase 3 raw output that predates the code): no claim is on record.
+   * does not claim or one listed in `moved`.
    */
-  readonly claimed: Record<string, Record<CapabilitySet, boolean> | null>;
+  readonly claimed: Record<string, Record<CapabilitySet, boolean>>;
   /** Per code, per set, for a verdict other than `own`: what the engine printed. */
   readonly details: Record<string, Partial<Record<CapabilitySet, unknown>>>;
   readonly extra?: unknown;
@@ -91,17 +90,23 @@ export function openCldr(source: string): Cldr {
   return cldr;
 }
 
+/** What a run is judged by, and what its result records beside the verdicts. */
+export interface Judging {
+  readonly codes: readonly string[];
+  readonly cldr: Cldr;
+  /** Node's run of the same codes: the collator reference. */
+  readonly reference: EngineRun['raw'];
+  readonly wallMs: number;
+  readonly extra?: unknown;
+  /** The same engine's run under a second default locale. */
+  readonly second?: EngineRun['raw'] | undefined;
+  /** When the run ended, where that is not now. */
+  readonly measuredAt?: string;
+}
+
 /** Judge one engine run into the result shape `write` reads. */
-export function toResult(
-  engine: string,
-  run: EngineRun,
-  codes: readonly string[],
-  cldr: Cldr,
-  reference: EngineRun['raw'],
-  wallMs: number,
-  extra?: unknown,
-  second?: EngineRun['raw'],
-): ProbeResult {
+export function toResult(engine: string, run: EngineRun, judging: Judging): ProbeResult {
+  const { codes, cldr, reference, wallMs, extra, second, measuredAt = new Date().toISOString() } = judging;
   if (run.raw.registryCodes !== codes.length || Object.keys(run.raw.languages).length !== codes.length) {
     throw new Error(`${engine} returned ${Object.keys(run.raw.languages).length} of ${codes.length} languages`);
   }
@@ -130,7 +135,7 @@ export function toResult(
   return {
     engine,
     build: run.build,
-    measuredAt: new Date().toISOString(),
+    measuredAt,
     judgedAgainst: `CLDR ${cldr.version} (cldr-json); collator reference node ${process.version} ICU ${process.versions['icu']}`,
     wallMs: Math.round(wallMs),
     defaultLocale: run.raw.defaultLocale,
@@ -159,7 +164,7 @@ export interface CommittedProbe {
   readonly secondDefaultLocale: string | null;
   readonly sets: readonly CapabilitySet[];
   readonly verdicts: Record<string, readonly Verdict[]>;
-  readonly claimed: Record<string, readonly boolean[] | null>;
+  readonly claimed: Record<string, readonly boolean[]>;
   readonly moved: Record<string, readonly CapabilitySet[]>;
 }
 
@@ -175,9 +180,9 @@ export function serializeCommittedProbe(result: ProbeResult): string {
     secondDefaultLocale: result.secondDefaultLocale,
     sets: CAPABILITY_SETS,
   };
-  const lines = <T>(rows: Record<string, Record<CapabilitySet, T> | null>): string =>
+  const lines = <T>(rows: Record<string, Record<CapabilitySet, T>>): string =>
     Object.entries(rows)
-      .map(([code, row]) => `    ${JSON.stringify(code)}: ${JSON.stringify(row === null ? null : CAPABILITY_SETS.map((set) => row[set]))}`)
+      .map(([code, row]) => `    ${JSON.stringify(code)}: ${JSON.stringify(CAPABILITY_SETS.map((set) => row[set]))}`)
       .join(',\n');
   const top = JSON.stringify(head, null, 2).replace(/\n}$/, ',\n  "verdicts": {\n');
   const moved = Object.entries(result.moved)
@@ -245,7 +250,7 @@ async function run(args: string[]): Promise<void> {
   }
   const wall = performance.now() - started;
   if (second !== undefined && second.build !== result.build) throw new Error(`the second run was ${second.build}, the first ${result.build}`);
-  const probe = toResult(engine, result, codes, cldr, reference, wall, extra, second?.raw);
+  const probe = toResult(engine, result, { codes, cldr, reference, wallMs: wall, extra, second: second?.raw });
   writeFileSync(out, `${JSON.stringify(probe)}\n`);
   process.stdout.write(`${engine}: ${probe.build}; ${probe.wallMs} ms; written ${out}\n`);
 }

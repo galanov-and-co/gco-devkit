@@ -89,8 +89,9 @@ describe('the plural locales (decisions.md PD-140)', () => {
 
   it('reads a plural claim for every probed engine', () => {
     expect(Object.keys(claims).sort()).toEqual([...ENGINES].sort());
-    // The three readings: Hermes claims uz-Cyrl and selects other than CLDR's rules for it; WebKit does not claim kmr.
-    expect([claims['hermes-ios']?.['uz-Cyrl'], claims['hermes-ios']?.['uz'], claims['webkit']?.['kmr']]).toEqual(['claimed', 'usable', 'unclaimed']);
+    // The three readings: WebKit claims hmn and has no plural rules for it, Hermes selects by CLDR's rules for uz-Cyrl,
+    // WebKit does not claim kmr.
+    expect([claims['webkit']?.['hmn'], claims['hermes-ios']?.['uz-Cyrl'], claims['webkit']?.['kmr']]).toEqual(['claimed', 'usable', 'unclaimed']);
   });
 
   it('name, for every plurals: cldr language some probed engine does not claim, a locale usable in every probed engine, but a pinned one', () => {
@@ -177,8 +178,6 @@ describe('the plural locales (decisions.md PD-140)', () => {
   });
 
   it('control: a language with no claim on record in one engine needs a plural locale', () => {
-    // `readPluralClaims` reads a code with no claim on record (the Hermes columns' mni-Mtei) as unclaimed.
-    expect(claims['hermes-ios']?.['mni-Mtei']).toBe('unclaimed');
     const noRecord = { ...claims, node: { ...claims['node'], de: 'unclaimed' as const } };
     expect(Object.fromEntries(pluralLocales(source, core, noRecord).locales)['de']).toBeDefined();
   });

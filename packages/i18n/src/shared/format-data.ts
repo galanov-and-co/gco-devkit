@@ -7,6 +7,8 @@
  */
 import { resolveFormatLocale } from '../registry/format-locale.js';
 import type { FormatDataSet } from '../registry/sets.js';
+import { installCompactWord } from './compact-word.js';
+import { installCurrencyNameFallback } from './currency-name-fallback.js';
 import { I18nError } from './errors.js';
 import { clearFormatterCaches } from './format/cache.js';
 import { installRelativeTimeFallback } from './relative-time-fallback.js';
@@ -57,6 +59,11 @@ export function registerFormatData(tag: string, data: FormatData, classes: Forma
     const Class = classes[set];
     if (Class === undefined) throw new I18nError(`${tag}: format data for ${set} came without its FormatJS class`);
     if (set === 'relativeTime') installRelativeTimeFallback(Class);
+    // FormatJS's class holds `localeData`; the compiled number formatter holds no currency names and prints none.
+    if (set === 'number' && 'localeData' in Class) {
+      installCurrencyNameFallback(Class);
+      installCompactWord(Class);
+    }
     const locale = resolveFormatLocale(tag, set);
     // An alias target's data (`kmr`'s is `ku`'s) is registered under the code too: FormatJS looks a locale up by
     // the engine's `Intl.getCanonicalLocales`, and WebKit keeps `kmr` where V8 and Gecko give `ku`.
