@@ -219,6 +219,14 @@ describe('a rename whose source’s directory cannot be written', () => {
     expect(disk.entries.get('/a/g')).toMatchObject({ text: 'G' });
   });
 
+  it('the check’s EACCES refuses an empty directory moved to a missing path, and nothing is changed', async () => {
+    disk.refused.set('write /a', 'EACCES');
+    const before = new Map(disk.entries);
+    expect(await renamed('e', 'gone')).toBe('permission_denied EACCES');
+    expect(disk.changes).toEqual([]);
+    expect(disk.entries).toEqual(before);
+  });
+
   it('a missing source in a read-only file system answers not_found: the source is looked at first', async () => {
     disk.refused.set('write /a', 'EROFS');
     expect(await renamed('none', 'g')).toBe('not_found ENOENT');
@@ -396,6 +404,16 @@ describe('a rename onto a path whose directory cannot be written', () => {
       expect(disk.entries).toEqual(before);
     },
   );
+
+  it('the check’s EACCES refuses an empty directory moved onto the empty one there, and nothing is changed', async () => {
+    disk.entries.set('/a/h', dir(15, 1));
+    disk.entries.set('/a/e/into', dir(12, 1));
+    disk.refused.set('write /a/e', 'EACCES');
+    const before = new Map(disk.entries);
+    expect(await renamed('h', 'e/into')).toBe('permission_denied EACCES');
+    expect(disk.changes).toEqual([]);
+    expect(disk.entries).toEqual(before);
+  });
 });
 
 describe('a rename where more than one directory cannot be written', () => {

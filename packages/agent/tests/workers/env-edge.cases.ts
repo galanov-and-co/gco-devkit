@@ -760,7 +760,7 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
       expect(readFileSync(`${dir}/f.txt`, 'utf8')).toBe('F');
     });
 
-    it('a moved directory is a new directory at the destination: it has a new directory’s mode, not the source’s', async () => {
+    it('a directory moved onto a missing path is a new directory there: it has a new directory’s mode, not the source’s', async () => {
       const { dir, env } = fresh();
       const modeOf = (path: string): number => lstatSync(path).mode & 0o777;
       /** A directory holding a file, with a mode that is not a new directory's; that mode. */
@@ -781,6 +781,31 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
         const kept = odd(`${dir}/e`);
         expect(codeOf(await where.reference(dir).renameFile('e', 'kept', context))).toBe('ok');
         expect(modeOf(`${dir}/kept`)).toBe(kept);
+      }
+    });
+
+    it('a directory moved onto an empty directory has that directory’s mode, where Node leaves the source’s', async () => {
+      const { dir, env } = fresh();
+      const modeOf = (path: string): number => lstatSync(path).mode & 0o777;
+      /** A directory holding a file at `full` and an empty one at `empty`, each with a mode of its own: the two. */
+      const pair = (full: string, empty: string): [number, number] => {
+        mkdirSync(full);
+        writeFileSync(`${full}/x.txt`, 'X');
+        mkdirSync(empty);
+        chmodSync(full, 0o770);
+        chmodSync(empty, 0o711);
+        return [modeOf(full), modeOf(empty)];
+      };
+      const [, had] = pair(`${dir}/d`, `${dir}/onto`);
+      expect(codeOf(await env.renameFile('d', 'onto', context))).toBe('ok');
+      expect(readFileSync(`${dir}/onto/x.txt`, 'utf8')).toBe('X');
+      expect(modeOf(`${dir}/onto`)).toBe(had);
+      if (where.reference !== undefined) {
+        // Node's rename puts the directory itself in the empty one's place, mode and all.
+        const [given, there] = pair(`${dir}/e`, `${dir}/there`);
+        expect(given).not.toBe(there);
+        expect(codeOf(await where.reference(dir).renameFile('e', 'there', context))).toBe('ok');
+        expect(modeOf(`${dir}/there`)).toBe(given);
       }
     });
 
@@ -903,13 +928,16 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
       expect(valueOf(await env.exists('s', context))).toBe(moved !== 'ok');
     });
 
-    it('workerd counts a path’s length as it stores it, where a space is three characters', async () => {
+    it('workerd counts a path’s length as it stores it, where a space is three characters and a character of two bytes is six', async () => {
       const { env } = fresh();
-      // Node refuses both names, each over 255 bytes; `workerd` refuses a stored path over 4,096 characters.
+      // Node refuses every name here, each over 255 bytes; `workerd` refuses a stored path over 4,096 characters.
+      const made = where.runtime === 'workerd' ? 'ok' : 'unknown';
       const letters = codeOf(await env.writeFile('a'.repeat(1400), 'x', context));
       const spaces = codeOf(await env.writeFile(`${' '.repeat(1400)}a`, 'x', context));
-      expect(letters).toBe(where.runtime === 'workerd' ? 'ok' : 'unknown');
+      expect(letters).toBe(made);
       expect(spaces).toBe('unknown');
+      expect(codeOf(await env.writeFile(`${'é'.repeat(600)}a`, 'x', context))).toBe(made);
+      expect(codeOf(await env.writeFile(`${'é'.repeat(700)}a`, 'x', context))).toBe('unknown');
     });
   });
 
