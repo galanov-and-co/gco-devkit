@@ -3,7 +3,8 @@
 Agents over Claude, Codex and Pi behind one generic core. A host creates an agent once, with its harnesses,
 credentials, tools and event-log settings, then calls `run()`. The core routes the call to a model, falls back
 until a harness acknowledges the start, retries a vendor's passing failure, logs every change as an event, and
-streams the events, the text and a final `done` or `error`.
+streams the events, the text and a final `done` or `error`. `image()` is its counterpart for images: one queued
+job on fal, with no session ([Media](#media)).
 
 Design: `devkit/overview/agent.md` in the [gco-wiki](https://github.com/galanov-and-co/gco-wiki) corpus, and the
 RFC and decisions it links.
@@ -28,6 +29,7 @@ a Cloudflare Worker gets the edge build, `dist/edge.js` ([At the edge](#at-the-e
   `run.stop()` / `run.kill()`, each below.
 - The Claude harness, `claude`, and the Codex harness, `codex`, each on a subscription login ([Claude](#claude),
   [Codex](#codex)), and the Pi harness, `pi`, on a fal key passed in code ([Pi](#pi)).
+- `agent.image({ input, model, runId })` and `imageTools`, on the same fal key ([Media](#media)).
 
 A run whose `run.started` reached the disk keeps its id in that directory, even when `run()` then threw a write
 error.
@@ -439,6 +441,87 @@ export default {
 - **The key** comes from the Worker's binding and is passed in code, as on the server. A `FAL_KEY` or
   `OPENROUTER_API_KEY` binding, which a Worker also sees as `process.env`, is never read.
 
+## Media
+
+`agent.image()` generates images with no session, tools or agent loop: one job on fal's queue, as a pipeline's
+"draw this page" step makes it. It needs a declared harness whose provider serves images, which is `pi` on a fal
+key, and uses that key.
+
+```typescript
+import { readFileSync } from 'node:fs';
+import { createAgent, eventLogDir } from '@galanov-and-co/agent';
+
+const agent = createAgent({
+  harnesses: { pi: { auth: { provider: 'fal', apiKey } } },
+  eventLog: [eventLogDir('/var/lib/my-host/runs')],
+});
+
+const run = agent.image({
+  input: { prompt: 'The same hill at dusk', images: [readFileSync('hill.png')], size: 'square' },
+  model: 'image-high',
+});
+for await (const event of run) {
+  if (event.type === 'done') console.log(event.files, event.cost);
+  if (event.type === 'error') console.error(event.kind, event.message);
+}
+```
+
+- **Input** is generic: `prompt`, reference `images` as bytes, and `size`, a name the endpoint knows or
+  `{ width, height }`. The fal adapter maps them to the endpoint's fields (`prompt`, `image_urls` as data URIs,
+  `image_size`) and the cell's effort to `quality`. A reference image is checked by its first bytes (PNG, JPEG,
+  WebP or GIF), and a request missing a field the endpoint requires, or carrying more than 16 images, is refused
+  `invalid` before anything is sent. A 3.1 MB PNG was accepted as a data URI in a live call; the adapter has no
+  upload route.
+- **Model** is required: a media category, of which the routing table holds one, `image-high`
+  (`openai/gpt-image-2.5/sunburst/edit` at quality `high`), or an exact `{ harness: 'pi', id, effort }`, sent as
+  it is. A text category is refused (`use run()`), and `run()` refuses a media one. A job moves to the next cell
+  only before fal accepted it.
+- **The run** is a run like any other: a `runId`, the event log, `stop()` and `kill()`. Its events are
+  `run.started{kind:'media'}`, `model.attempted`, `job.submitted{jobId, endpoint, statusUrl, responseUrl,
+  cancelUrl}`, logged as soon as fal accepts the job and before any status read, `job.finished{jobId, outcome,
+  files, cost}`, `run.stopped`, and the final `done{files, cost}` or `error`.
+- **Requests.** The adapter calls fal's queue with `fetch` and imports no client: one `POST` to
+  `https://queue.fal.run/<endpoint>`, never retried, since a second submit could be a second bill; then a status
+  read every second and one result read, at the URLs the submit returned, which must be on `queue.fal.run`; then
+  one `GET` per output file. Each request to fal's API carries `Authorization: Key <key>` and
+  `Accept: application/json`, a submit `Content-Type: application/json` too, and nothing else of the adapter's;
+  a redirect is not followed with the key. A job's failure is read from its result, since a failed job's status is
+  a plain `COMPLETED`: a 422 maps by its first `detail[].type` (`content_policy_violation` and
+  `no_media_generated` are `refusal`, the rest `invalid`), other statuses as elsewhere (401 and 403 `auth`, 429
+  `limit`, 5xx `transient`). Reads that get no reply for 60 s end the job `transient`; the job stays collectable.
+- **Outputs.** fal answers with a URL per file. That URL is public: anyone holding it can fetch the file, with no
+  key, until fal deletes it. The adapter downloads each file, sending no header of its own, and the core writes it
+  into the run folder, `<tmpdir>/agent/<runId>/<n>-<jobId>-<name>`; `done.files` and `job.finished.files` are those
+  paths. The URLs are not logged.
+- **Cost** is `estimated`: the units the result bills (`x-fal-billable-units`) times the endpoint's unit price,
+  read once per endpoint and provider from fal's pricing API (`api.fal.ai/v1/models/pricing`). Without the header,
+  or without a price in USD, it is `unknown`, never 0.
+- **Continuing.** `image({ runId })` on an agent with `eventLogDir` collects the jobs that run's log holds and
+  never submits: a job whose `job.submitted` was logged is paid once, whatever happened to the process. It reads
+  them on the first declared harness that reaches an image provider. A run whose jobs all finished ends the same
+  way again, with no request. A log with no job needs `input` and `model`, and submits. `run({ runId })` refuses a
+  media run's log, and `image({ runId })` an agent run's.
+- **Stopping.** `stop()` sends each unfinished job one cancel request and ends the run `aborted`; it takes no
+  timeout, there being no harness to wait for. `kill()` sends none. Both wait for a submit in flight, so a job fal
+  accepted is always in the log. A cancel is a request: fal answers 202 and a job already running may still
+  complete, as the live case's did, and is billed. A stopped or killed run logs no `job.finished`; a continue
+  collects the job and logs its one `job.finished`.
+
+`imageTools` gives a session that decides itself the same job. Its tool blocks until the job finishes and answers
+with the files' paths in the run folder; it runs on `image-high`, reads reference images from the paths the
+session names, on the host and unrestricted, and logs the job's events with the calling session's id. The run's
+`stop()` sends the job one cancel request. A finished job's cost is in the run's totals. Continuing an agent run
+does not collect a job a tool left unfinished: its call is reported to the session as an unknown outcome. The entry
+and its doc comment are in `src/tools/presets.ts`.
+
+The edge build exports `image()` and `imageTools` too. A Worker keeps no log ([At the edge](#at-the-edge)), so
+nothing there records a submitted job and `image({ runId })` has nothing to continue: a job lost with its request
+is paid again when it is sent again. A host that must not pay twice keeps the `job.submitted` event `onEvent`
+gives it and reads the job's URLs itself, in any later request. The live edge case does that: one request runs
+`image()` in `workerd` through the submit, and a second reads the logged URLs with a plain `fetch`. In local
+`workerd` the runtime's `fetch` added `cf-worker`, `host` and, on the submit, `content-length` to the adapter's
+headers; what a deployed Worker adds is as for Pi's requests ([Pi](#pi)).
+
 ## Sessions and tasks
 
 Every tool entry, with its doc comment, is in `src/tools/presets.ts`.
@@ -506,9 +589,12 @@ Every tool entry, with its doc comment, is in `src/tools/presets.ts`.
 
 ## Status
 
-0.1.0 holds the core, the Claude harness and the Codex harness, on subscription logins only. The Pi harness on a fal key is unreleased, and so is the edge build. `ask` and media providers come in later releases. Each harness's contract cases run on recordings in CI and live on
-the machine's logins before each release; a case the vendor cannot be made to produce is replayed from a docs frame
-([below](#recordings)).
+0.1.0 holds the core, the Claude harness and the Codex harness, on subscription logins only. In the source and
+unreleased: the Pi harness on a fal key, the edge build, and media, which is `image()` and `imageTools` on fal.
+Not built: `video()`, a media provider other than fal, an upload route for reference images, and collecting a
+job from a log at the edge. Each harness's and provider's contract cases run on recordings in CI and live, on the
+machine's logins and the owner's fal key, before each release; a case the vendor cannot be made to produce is
+replayed from a docs frame ([below](#recordings)).
 
 ## Recordings
 
@@ -544,6 +630,13 @@ keeps no `Authorization` header at all; the replay passes a key of its own and c
 `tests/fixtures/pi-events/<case>.json` holds the events Pi reported in each live case, which the unit tests replay
 through the adapter.
 
+For fal's media provider, a recording holds each request of a case in order with fal's reply: the submit, the
+status and result reads, the cancel, the pricing read and the output's download. It keeps no `Authorization`
+header, only whether the request carried one; an output's bytes are not kept, only their number, and the replay
+answers with a one-pixel PNG; an output's URL is replaced by a placeholder. The replay double
+(`tests/contract/replay/fal.ts`) is a `fetch` that fails the case on any request that is not the recording's next
+one by method, URL, body and every header.
+
 For Codex, a `config/read` answer keeps only its MCP server names, each replaced by a placeholder (`server-1`…) that
 stays the same throughout the recording. `pnpm test` replays them.
 `pnpm test:record tests/live/contract.<harness>.live.test.ts` rewrites them from live calls.
@@ -554,6 +647,23 @@ naming the vendor source it was built from, listed in `tests/contract/docs-frame
 the exception: its frame is a live capture, so it is not in that list. When a live run meets that
 vendor state, it saves the scrubbed frame to `tests/contract/captured/<harness>/<case>.json` (gitignored). To replace
 the docs frame, move the capture over it, update its entry in `docs-frames.json`, and run `pnpm test`.
+
+The frames still `source: 'docs'`, each with the live event that would replace it:
+
+| Docs frame | Replaced when a live run meets |
+| ---------- | ------------------------------ |
+| `claude/error-limit.json`, `claude/error-limit-reset.json` | a spent Claude subscription, without and with a reset time |
+| `claude/error-refusal.json` | a model refusal with no fallback |
+| `claude/output-invalid.json` | a final answer that fails the output schema |
+| `codex/error-limit.json`, `codex/error-limit-reset.json` | a spent Codex subscription, without and with a window at 100% |
+| `codex/error-refusal.json` | a turn Codex ends on its policy |
+| `codex/guard-api-key.json` | an app-server whose account is an API key, which the subscription guard refuses |
+| `codex/output-invalid.json` | a final answer that fails the output schema |
+| `codex/steer-refused.json` | a steer the app-server refuses |
+| `codex/request-*.json` (nine files) | the app-server sending that server request |
+| `pi/error-limit.json` | a 429 from fal's router |
+| `pi/error-refusal.json` | a moderation refusal from fal's router |
+| `fal/media-refusal.json` | a job fal's content checker refuses |
 
 ## Install
 
@@ -605,7 +715,8 @@ for await (const event of agent.run({ input: 'Summarise README.md', model: 'revi
 
 | File                                                      | What it holds                                                                                                |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `src/tools/presets.ts`                                    | Every ready-made tool entry: `builtin`, `defineTool`, `sessionTools`, `taskTools`, each with its doc comment |
+| `src/tools/presets.ts`                                    | Every ready-made tool entry: `builtin`, `defineTool`, `sessionTools`, `taskTools`, `imageTools`, each with its doc comment |
+| `src/media.ts`, `src/providers/fal/media.ts`              | A media job in a run and `image()`; fal's queue calls                                                         |
 | `src/declarations/index.ts`                               | Every harness and provider declaration, the routing table and the fixed numbers                              |
 | `tests/unit/__snapshots__/declarations.unit.test.ts.snap` | The readable overview of what each harness supports and how each category routes                             |
 | `src/server.ts`                                           | The package entry: exactly what a host can import                                                            |
@@ -626,8 +737,10 @@ Run from `packages/agent/`.
 | `pnpm test:live`     | The live tier, `tests/live/`, on the machine's real logins (`AGENT_LIVE=1`)     |
 | `pnpm test:record`   | The live tier, writing each contract case's recording (`AGENT_RECORD=1`)        |
 
-Pi's live files take the fal key from the file `AGENT_LIVE_FAL_KEY_FILE` names (a `FAL_KEY=` line); only the test
-helpers read it. They are paid: each case runs on the cheapest model that shows its feature.
+Pi's and fal's live files take the fal key from the file `AGENT_LIVE_FAL_KEY_FILE` names (a `FAL_KEY=` line); only
+the test helpers read it. They are paid: each case runs on the cheapest model that shows its feature, and each
+media case is one image at the endpoint's lowest quality and smallest named size, but for the one case that runs
+`image-high` as its row sets it.
 
 A single test file runs with coverage off, since the thresholds would measure only the files it imports:
 
