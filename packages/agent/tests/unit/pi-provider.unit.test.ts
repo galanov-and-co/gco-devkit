@@ -118,7 +118,16 @@ describe('Pi’s provider registration (D15, D22)', () => {
     expect(server.requests[0]!.headers['authorization']).toBe('Bearer another-key');
   });
 
-  it.each(['', '   ', 'fal.run/v1', '/v1', '//fal.run/v1', 'ftp://example.test/v1', 'file:///v1'])(
+  it.each([
+    '',
+    '   ',
+    'fal.run/v1',
+    '/v1',
+    '//fal.run/v1',
+    'ftp://example.test/v1',
+    'file:///v1',
+    'https://[example.test/v1',
+  ])(
     'a base URL of %j is refused as invalid before any request: the SDK would fall back to its own host',
     async (baseUrl) => {
       vi.stubEnv('OPENAI_BASE_URL', 'https://decoy-openai-base-url.invalid/v1');
