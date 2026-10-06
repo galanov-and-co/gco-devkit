@@ -678,7 +678,19 @@ function rowsOf(): Row[] {
   });
 
   // `~` is left out: the Node environment reads it as the home directory, which is the machine's own.
-  for (const path of ['', '.', 'a/', 'a//b/../c', '/x/'])
+  // A `file:` URL is read as its path where Node's `fileURLToPath` reads it, and is an ordinary name where not.
+  const urls = [
+    ...['file:///x/a%20b', 'file://localhost/x/y', 'file:///x/a%25b', 'file:///x?q#h', 'file://'],
+    ...[
+      'file:///x/a%2Fb',
+      'file:///x/a%2fb',
+      'file://host/x',
+      'file:///x/%E0%A4%A',
+      'file:x',
+      'FILE:///x',
+    ],
+  ];
+  for (const path of ['', '.', 'a/', 'a//b/../c', '/x/', ...urls])
     rows.push({
       key: `absolutePath: ${JSON.stringify(path)}`,
       run: (env) => env.absolutePath(path, context),

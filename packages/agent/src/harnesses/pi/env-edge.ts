@@ -85,12 +85,17 @@ function normalize(path: string): string {
   return joined === '' ? '.' : joined;
 }
 
-/** The absolute path `path` names from `cwd`: a `file:` URL is read as its path. */
+/**
+ * The absolute path `path` names from `cwd`. A `file://` URL is read as its path where Node's `fileURLToPath` reads
+ * it: one with a host, or with an escape of a separator, is none to it. `localhost` is no host to a URL.
+ */
 function resolvePath(cwd: string, path: string): string {
   let named = path;
   if (named.startsWith('file://')) {
     try {
-      named = decodeURIComponent(new URL(named).pathname);
+      const url = new URL(named);
+      if (url.hostname === '' && !/%2f/i.test(url.pathname))
+        named = decodeURIComponent(url.pathname);
     } catch {
       // A malformed URL stays an ordinary name: a file method answers, it does not throw.
     }

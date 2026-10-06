@@ -4253,6 +4253,50 @@
     "answer": "ok \"/x\"",
     "files": "unchanged"
   },
+  "absolutePath: \"file:///x/a%20b\"": {
+    "answer": "ok \"/x/a b\"",
+    "files": "unchanged"
+  },
+  "absolutePath: \"file://localhost/x/y\"": {
+    "answer": "ok \"/x/y\"",
+    "files": "unchanged"
+  },
+  "absolutePath: \"file:///x/a%25b\"": {
+    "answer": "ok \"/x/a%b\"",
+    "files": "unchanged"
+  },
+  "absolutePath: \"file:///x?q#h\"": {
+    "answer": "ok \"/x\"",
+    "files": "unchanged"
+  },
+  "absolutePath: \"file://\"": {
+    "answer": "ok \"/\"",
+    "files": "unchanged"
+  },
+  "absolutePath: \"file:///x/a%2Fb\"": {
+    "answer": "ok \"<dir>/file:/x/a%2Fb\"",
+    "files": "unchanged"
+  },
+  "absolutePath: \"file:///x/a%2fb\"": {
+    "answer": "ok \"<dir>/file:/x/a%2fb\"",
+    "files": "unchanged"
+  },
+  "absolutePath: \"file://host/x\"": {
+    "answer": "ok \"<dir>/file:/host/x\"",
+    "files": "unchanged"
+  },
+  "absolutePath: \"file:///x/%E0%A4%A\"": {
+    "answer": "ok \"<dir>/file:/x/%E0%A4%A\"",
+    "files": "unchanged"
+  },
+  "absolutePath: \"file:x\"": {
+    "answer": "ok \"<dir>/file:x\"",
+    "files": "unchanged"
+  },
+  "absolutePath: \"FILE:///x\"": {
+    "answer": "ok \"<dir>/FILE:/x\"",
+    "files": "unchanged"
+  },
   "joinPath: []": {
     "answer": "ok \".\"",
     "files": "unchanged"
