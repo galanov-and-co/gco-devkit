@@ -313,6 +313,11 @@ allowBuilds:
   protobufjs: false
 ```
 
+The package pins `pi-ai`, `pi-durable` and `chord` at one exact version and is tested on the set its lockfile holds.
+The Pi packages name each other by caret ranges: a fresh pnpm install keeps the pinned three as the only copies, and
+`pi-telemetry`, which only `pi-ai` names, resolves to the newest release that range allows. A consumer holds the
+tested set with `overrides` naming the four packages at the pinned version.
+
 ## Usage
 
 The shape of a call:
