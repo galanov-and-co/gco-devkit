@@ -124,6 +124,13 @@ describe('error reports', () => {
     expect(v.failed).toEqual([]);
   });
 
+  it('(b) passes an undefined correlation with the dispute rate too', () => {
+    const langs = errorBase().map((l) => ({ ...l, disputeRate: 0.02 }));
+    const v = errorReportBar(input(langs));
+    expect(limb(v, '(b)').figures['withDisputeRate']).toBeNull();
+    expect(v.failed).toEqual([]);
+  });
+
   it('(c) fails alone at Q3 = IQR = 0, where the floor of 5 holds C up', () => {
     const langs = errorBase().map((l, i) => ({ ...l, units: OUTLIERS.has(i) ? units(0.7, 0.7) : units(0, 0) }));
     const v = errorReportBar(input(langs));
@@ -290,6 +297,12 @@ describe('arm 2', () => {
     const at = (still: number) => ({ arm2: quiet(L23, Object.fromEntries([0, 1, 2].map((j) => [l23Tag(j), { still, of: 33 }]))) });
     expect(bar({ effect: at(7) }, ORDER, true).failed).toEqual(['(d) qualification effect']);
     expect(bar({ effect: at(6) }, ORDER, true).failed).toEqual([]);
+  });
+
+  it('(d) fails alone when no qualification effect was measured for the arm', () => {
+    const v = bar({ effect: {} }, ORDER, true);
+    expect(v.failed).toEqual(['(d) qualification effect']);
+    expect(limb(v, '(d)').figures).toEqual({ run: false });
   });
 });
 

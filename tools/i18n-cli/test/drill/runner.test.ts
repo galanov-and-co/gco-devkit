@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import type { TranslationCatalog } from '@galanov-and-co/i18n/build';
+import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 import { EXCLUDED, getLanguage, LANGUAGES } from '@galanov-and-co/i18n/registry';
 import { describe, expect, it } from 'vitest';
 
@@ -28,8 +28,9 @@ import { ACCEPTED_COVER, decide, driftLabels, inScript, itselfLabels, ITSELF, RU
 import { editionOf, EDITIONS, sentencesOf } from '../../drill/native-text.js';
 import { drillSpec } from '../../drill/product.js';
 import { finish, remaining, routingCheck, selfReviews, spentIn } from '../../drill/run.js';
-import { PLANTS, readSample } from '../../drill/sizes.js';
-import { copyFixture, runSync } from '../helpers.js';
+import { PLANTS, readSample, SENTENCE_WORDS } from '../../drill/sizes.js';
+import { wordsOf } from '../../drill/spans.js';
+import { copyFixture, readJson, runSync, writeJson } from '../helpers.js';
 import { CELLS, FABLE, KEEP, OPUS } from '../translate/prompts.js';
 
 const scratch = (): string => mkdtempSync(path.join(tmpdir(), 'gco-i18n-drill-'));
@@ -126,6 +127,54 @@ describe('the runner’s caps', () => {
     expect(spentIn(path.join(dir, 'a.lock'), 'other')).toEqual({ calls: 0, outputTokens: 0 });
     expect(spentIn(path.join(dir, 'missing.lock'), 'g1')).toEqual({ calls: 0, outputTokens: 0 });
     expect(remaining({ calls: 78, outputTokens: 245_000 }, [{ calls: 5, outputTokens: 900 }, { calls: 3, outputTokens: 100 }])).toEqual({ calls: 70, outputTokens: 244_000 });
+  });
+});
+
+describe('the runner under a cap below the pilot’s calls', () => {
+  /** The calls the pilot's default row made through this runner (results.md Phase 12 step 4). */
+  const PILOT_CALLS = 16;
+  const CAP = PILOT_CALLS - 1;
+  const TOKENS = 1_000_000;
+
+  /** `drill/run.ts` on `root` under `CAP`, its CLI `translate` with the fake client: the exit code, the events and the CLI's stderr. */
+  function capped(root: string): { status: number | null; events: Record<string, unknown>[]; stderr: string } {
+    const dir = scratch();
+    const cli = path.join(dir, 'cli.mjs');
+    const standIn = fileURLToPath(new URL('./fake-translate-cli.ts', import.meta.url));
+    const cwd = fileURLToPath(new URL('../..', import.meta.url));
+    writeFileSync(
+      cli,
+      `import { spawnSync } from 'node:child_process';\nconst run = spawnSync(process.execPath, ['--import', 'tsx', ${JSON.stringify(standIn)}, ...process.argv.slice(2)], { cwd: ${JSON.stringify(cwd)}, stdio: 'inherit' });\nprocess.exit(run.status ?? 1);\n`,
+    );
+    const events = path.join(dir, 'run.events.json');
+    const caps = `${String(CAP)},${String(TOKENS)}`;
+    const run = spawnSync(process.execPath, ['--import', 'tsx', fileURLToPath(new URL('../../drill/run.ts', import.meta.url)), '--root', root, '--cli', cli, '--go-ahead', 'g', '--caps', caps, '--marker', caps, '--events', events], { encoding: 'utf8' });
+    return { status: run.status, events: JSON.parse(readFileSync(events, 'utf8')) as Record<string, unknown>[], stderr: readFileSync(path.join(dir, 'run.stderr.txt'), 'utf8') };
+  }
+
+  it('aborts before the call past the cap and logs it, on the fake client; a resume under the same id makes no call', () => {
+    // Every Tier 0 language of web-only: a translate and a review call each, more than the cap.
+    const root = copyFixture('web-only');
+    const spec = readJson<{ i18n: { omit: string[] } }>(root, '.gco.spec.json');
+    writeJson(root, '.gco.spec.json', { ...spec, i18n: { ...spec.i18n, omit: [] } });
+    runSync(root);
+    expect(2 * LANGUAGES.filter((l) => l.tier === 0 && l.code !== 'en').length).toBeGreaterThan(CAP);
+
+    const first = capped(root);
+    expect(first.status).toBe(1);
+    expect(first.events[0]).toMatchObject({ event: 'start', left: { calls: CAP, outputTokens: TOKENS } });
+    expect(first.events.find((e) => e['event'] === 'exit')).toMatchObject({ code: 1, inThisLock: { calls: CAP } });
+    expect(first.stderr).toContain(`gco-i18n: stopped: go-ahead g is spent: ${String(CAP)} of ${String(CAP)} calls`);
+    expect(first.stderr).toContain(`fake client: ${String(CAP)} requests\n`);
+    const ledger = readLock(path.join(root, LOCK_FILE)).ledger['g'];
+    expect([ledger?.calls, (ledger?.['log'] as unknown[]).length]).toEqual([CAP, CAP]);
+    expect(ledger?.['aborted']).toMatch(/^go-ahead g is spent/);
+
+    const again = capped(root);
+    expect(again.status).toBe(1);
+    expect(again.events[0]).toMatchObject({ event: 'start', inThisLock: { calls: CAP }, left: { calls: CAP } });
+    expect(again.stderr).toContain('fake client: 0 requests\n');
+    expect(readLock(path.join(root, LOCK_FILE)).ledger['g']?.calls).toBe(CAP);
   });
 });
 
@@ -330,6 +379,43 @@ describe('arm 2’s qualification effect', () => {
   it('parses back-translations, skipping malformed items', () => {
     expect([...parseBackTranslation('```json\n{"items": [{"key": "a", "english": "x"}, {"key": 1}, "z"]}\n```')]).toEqual([['a', 'x']]);
     expect(backTranslationPrompt('gn', [{ key: 'item.01', source: 'unit', id: 'k', english: 'E', context: 'c', translation: 'T' }])).toContain('"text": "T"');
+  });
+});
+
+describe('sentence-length units', () => {
+  const words = (n: number): string => Array.from({ length: n }, (_, i) => `word${String(i)}`).join(' ');
+  const unit = (message: string): SourceCatalog[string] => ({ message, context: 'c' });
+  /** Units at 9 and at 10 words, by literal words alone, with one argument, and on a plural's `other` branch. */
+  const boundary: SourceCatalog = {
+    'marketing.nine': unit(`${words(9)}.`),
+    'marketing.ten': unit(`${words(10)}.`),
+    'marketing.eightAndArgument': unit(`${words(8)} {name}.`),
+    'marketing.nineAndArgument': unit(`${words(9)} {name}.`),
+    'counts.nineOther': unit(`{count, plural, one {# ${words(9)}} other {# ${words(8)}}}`),
+    'counts.tenOther': unit(`{count, plural, one {# ${words(8)}} other {# ${words(9)}}}`),
+  };
+  const SENTENCES = ['marketing.ten', 'marketing.nineAndArgument', 'counts.tenOther'];
+  const translations: TranslationCatalog = Object.fromEntries(Object.keys(boundary).map((key) => [key, `gn ${key}`]));
+
+  it('start at 10 words, an ICU argument counted as one word', () => {
+    expect(SENTENCE_WORDS).toBe(10);
+    expect(Object.values(boundary).map((u) => wordsOf(u.message))).toEqual([9, 10, 9, 10, 9, 10]);
+    expect(sentenceKeys(boundary)).toEqual(SENTENCES);
+  });
+
+  it('are the only units arm 2 judges, retries and flags, and the only ones arm 3 scores', async () => {
+    const client = scripted(() => true);
+    const spender = new Spender(path.join(scratch(), 'arms.lock'), { goAhead: 'g', maxCalls: 10, maxOutputTokens: 100_000 }, client);
+    const cells = { judge: cell('high-intelligence', 'codex'), translator: cell('max-intelligence', 'claude'), reviewer: cell('max-intelligence', 'codex') };
+    const units = await runEffect(spender, 'gn', cells, { en: boundary, product: 'brief', catalog: translations, retriedKeys: new Set() });
+    expect(units.map((u) => [u.key, u.flagged])).toEqual(SENTENCES.map((key) => [key, true]));
+    expect(spender.calls.map((call) => call.items)).toEqual([3, 3, 3, 3, 3, 3]);
+    // What each call asks about follows its last heading of these; a retry's brief above it may show a short unit as a sibling.
+    const asked = (prompt: string): string => prompt.slice(Math.max(...['# Texts', '# Review', '# Translate'].map((heading) => prompt.lastIndexOf(heading))));
+    const short = Object.keys(boundary).filter((key) => !SENTENCES.includes(key));
+    for (const prompt of client.prompts) for (const key of short) expect(asked(prompt), key).not.toContain(`"key": "${key}"`);
+    for (const prompt of client.prompts) expect(asked(prompt)).toContain('"key": "marketing.ten"');
+    expect(arm3Items('gn', boundary, translations, [], '').map((i) => i.id)).toEqual(SENTENCES);
   });
 });
 

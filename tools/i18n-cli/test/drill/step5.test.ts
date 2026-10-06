@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 
 import { emptyLock, writeLock } from '../../src/lock/format.js';
 import { loadPool } from '../../drill/plant-pool.js';
-import { barInput, cannotBatches, plantsOf, readProduct } from '../../drill/evidence.js';
+import { barInput, cannotBatches, effectOf, plantsOf, readProduct } from '../../drill/evidence.js';
 import { PLANTS } from '../../drill/sizes.js';
 import { barRun, effectAfterBars, mSteps } from '../../drill/step5.js';
 import type { BarRun } from '../../drill/step5.js';
@@ -265,5 +265,24 @@ describe('the evidence builder', () => {
   it('takes whether the signals pass from step 8’s threshold when given', () => {
     const read = (passes?: Record<string, boolean>) => barInput({ products: [readProduct(product())], pool, template: {} as never, ...(passes === undefined ? {} : { passes }) }).languages[0]?.passesSignals;
     expect([read(), read({ gn: false })]).toEqual([true, false]);
+  });
+
+  it('counts a unit an arm still flags as disputed, a flag the retry cleared not at all, and a key the drill disputed once', () => {
+    // gn sits under the threshold: 40 keys, 3 failing, 3 disputed (7.5%). Two more disputed keys take it over (5 failing, 12.5%).
+    const cellOf = { row: 'high-intelligence', provider: 'claude', model: 'm' };
+    const entry = (result: 'pass' | 'disputed') => ({ source: 's', value: 'v', kind: 'model' as const, translator: cellOf, review: { ...cellOf, provider: 'codex', result } });
+    const lock = emptyLock();
+    lock.languages['gn'] = { keys: 40, failing: 3, disputed: { ...cellOf, count: 3 } };
+    lock.entries['gn'] = { 'm.a': entry('pass'), 'm.b': entry('pass'), 'm.c': entry('pass'), 'm.d': entry('disputed') };
+    const record = (still: readonly string[]) => {
+      const units = ['m.a', 'm.b', 'm.c', 'm.d'].map((key) => ({ key, flagged: true, stillFlagged: still.includes(key) }));
+      return [{ languages: { gn: { units, stillFlagged: still.length, of: 33 } } }];
+    };
+    const effect = (still: readonly string[]) => effectOf([{ en: {}, lock, report: [] }], record(still));
+    // a and b flagged again, c cleared by the retry, d flagged again but disputed by the drill already: two keys added.
+    expect(effect(['m.a', 'm.b', 'm.d'])).toEqual({ newlyFailed: ['gn'], stillFlagged: { gn: { still: 3, of: 33 } } });
+    // b cleared too: one key added, 4 failing, and the language stays under the threshold.
+    expect(effect(['m.a', 'm.d']).newlyFailed).toEqual([]);
+    expect(effect([]).newlyFailed).toEqual([]);
   });
 });
