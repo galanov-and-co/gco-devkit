@@ -3,7 +3,21 @@
 // `shell_unavailable`, and nothing watches files. It follows `pi-durable`'s Node environment (`pi-durable`
 // `dist/env/node.js` l.72-97 for the error codes, l.933-949 for a write making its parent directories) on the
 // synchronous calls of `node:fs` alone: `node:path`, `node:os` and `node:crypto` are not loaded, so paths are joined
-// here and are POSIX paths, and `~` is an ordinary name, there being no home directory.
+// here and are POSIX paths.
+//
+// The rule: a method answers as the Node environment's does, the same value or error code and the same files
+// afterwards, on Node and in `workerd`. `workerd`'s `node:fs` (measured on 1.20260815.1) departs from Node's in
+// what it does with a link, a directory or a missing path, so no call here leaves that to it: `walk` resolves a
+// path's links and refuses a path under a file, each method looks at what is there before it acts, and a rename is
+// carried out a step at a time. tests/workers/env-matrix.ts measures every method over every state of a path, and
+// tests/workers/env-edge.cases.ts holds each row to the Node environment's answer.
+//
+// What stays different, each a row those cases name:
+// - `~` is an ordinary name: a Worker has no home directory.
+// - `exec` answers `shell_unavailable` and `watch` `not_supported`.
+// - A rename is not atomic: a directory is moved entry by entry, and a file at the destination is removed first.
+// - A modification time is one this environment sets when it writes. `workerd` keeps none of its own, so a file
+//   other code wrote has 0, and so has every directory.
 import type { Context } from '@earendil-works/chord';
 import {
   err,
@@ -36,11 +50,13 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   readSync,
-  realpathSync,
   renameSync,
+  rmdirSync,
   rmSync,
-  statSync,
+  symlinkSync,
+  utimesSync,
   writeFileSync,
   type Stats,
 } from 'node:fs';
@@ -110,22 +126,128 @@ function infoOf(path: string, stats: Stats): FileInfo {
   return { name: baseName(path), path, kind, size: stats.size, mtimeMs: stats.mtimeMs };
 }
 
+/** What is at `path`, a link there not followed; nothing when the path is missing. */
+function entryAt(path: string): Stats | undefined {
+  try {
+    return lstatSync(path);
+  } catch (error) {
+    if ((error as { code?: unknown }).code === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
+const missing = (what: string, path: string): FileError =>
+  new FileError('not_found', `ENOENT: no such file or directory, ${what} '${path}'`, path);
+
+/** The most links one path is followed through, as an operating system's limit. */
+const LINK_HOPS = 40;
+
 /**
- * Opens a file that is there. `workerd`'s `openSync` makes a missing file even when it is asked only to read
- * (measured on `workerd` 1.20260815.1), so the file's metadata is read first: a missing one fails there, `ENOENT`.
+ * `path`, an absolute one, with every link in it resolved: one in the last place only when `followLast`. A path
+ * under a file is refused, `not_directory`; from the first missing segment on, the rest is kept as it is written.
+ * `workerd` does this differently per call (its `lstatSync` finds nothing under a link to a directory, its
+ * `readdirSync` refuses one, it writes nothing through a link to a missing file, and under a file it reports a
+ * missing path), so every call here gets a path that asks none of it.
+ */
+function walk(path: string, followLast: boolean): string {
+  let rest = path.split('/').filter((segment) => segment !== '');
+  let done = '';
+  for (let hops = 0; rest.length > 0;) {
+    const here = `${done}/${rest[0]!}`;
+    const after = rest.slice(1);
+    const stats = entryAt(here);
+    if (stats === undefined) return [here, ...after].join('/');
+    if (stats.isSymbolicLink() && (after.length > 0 || followLast)) {
+      hops += 1;
+      if (hops > LINK_HOPS)
+        throw new FileError('unknown', `ELOOP: too many symbolic links, '${path}'`, path);
+      const target = readlinkSync(here);
+      const full = normalize(target.startsWith('/') ? target : `${done}/${target}`);
+      rest = [...full.split('/').filter((segment) => segment !== ''), ...after];
+      done = '';
+    } else {
+      if (after.length > 0 && !stats.isDirectory())
+        throw new FileError('not_directory', `ENOTDIR: not a directory, '${path}'`, path);
+      done = here;
+      rest = after;
+    }
+  }
+  return done === '' ? '/' : done;
+}
+
+/**
+ * Opens a file that is there. `workerd`'s `openSync` makes a missing file even when it is asked only to read, so
+ * the file's metadata is read first: a missing one fails there, `ENOENT`.
  */
 function openExisting(file: string, flags: 'r' | 'r+'): number {
-  statSync(file);
+  lstatSync(file);
   return openSync(file, flags);
 }
 
-/** Whether `path` names something that is not a directory: a file or a link. */
-function isFile(path: string): boolean {
-  try {
-    return !lstatSync(path).isDirectory();
-  } catch {
-    return false;
-  }
+let lastStamp = 0;
+
+/**
+ * Sets `file`'s modification time to now, and later than any time set before: `workerd` keeps the time a file is
+ * given and sets none when it writes, and its clock stands still between two requests a Worker sends. Pi's `read`
+ * tool takes a file whose size and time are the same after a read as before it to be unchanged (`pi-durable`
+ * `dist/tools/read.js` l.56-58), so every write here must move the time.
+ */
+function stamp(file: string): void {
+  lastStamp = Math.max(Date.now(), lastStamp + 1);
+  const at = new Date(lastStamp);
+  utimesSync(file, at, at);
+}
+
+/**
+ * Makes `dir`, an absolute path, and the directories it is in, answering as Node's `mkdir` with `recursive` does:
+ * what is in the last place and is no directory is refused `EEXIST`, or `ENOENT` for a link to a missing path, and
+ * anything in an earlier place that is no directory, `ENOTDIR`. `workerd`'s refuses a link to a directory, and makes
+ * the directory a link to a missing path names.
+ */
+function makeDirs(dir: string): void {
+  const names = dir.split('/').filter((segment) => segment !== '');
+  let made = '';
+  names.forEach((name, index) => {
+    const here = `${made}/${name}`;
+    const last = index === names.length - 1;
+    const refused = (inLastPlace: FileError): FileError =>
+      last
+        ? inLastPlace
+        : new FileError('not_directory', `ENOTDIR: not a directory, mkdir '${dir}'`, dir);
+    const exists = new FileError('unknown', `EEXIST: file already exists, mkdir '${dir}'`, dir);
+    const stats = entryAt(here);
+    if (stats === undefined) mkdirSync(here);
+    else if (stats.isSymbolicLink()) {
+      const real = walk(here, true);
+      const target = entryAt(real);
+      if (target === undefined) throw refused(missing('mkdir', dir));
+      if (!target.isDirectory()) throw refused(exists);
+      made = real;
+      return;
+    } else if (!stats.isDirectory()) throw refused(exists);
+    made = here;
+  });
+}
+
+/** Makes the directories `file`, an absolute path, is in, and returns `file` with its links resolved. */
+function inItsDirectory(file: string): string {
+  makeDirs(parentOf(file));
+  return walk(file, true);
+}
+
+/** Moves what is at `from`, which `stats` describes, to `to`, where nothing is or an empty directory. */
+function move(from: string, to: string, stats: Stats): void {
+  if (stats.isSymbolicLink()) {
+    // `workerd`'s `renameSync` leaves a second name for the file a link points at, and no link.
+    symlinkSync(readlinkSync(from), to);
+    rmSync(from);
+  } else if (stats.isDirectory()) {
+    // `workerd`'s `renameSync` loses a directory it is given, so its entries are moved one by one.
+    if (entryAt(to) === undefined) mkdirSync(to);
+    for (const name of readdirSync(from))
+      move(`${from}/${name}`, `${to}/${name}`, lstatSync(`${from}/${name}`));
+    rmdirSync(from);
+  } else renameSync(from, to);
 }
 
 /** `work`'s value as a result, or the failure it threw; `aborted` without running it on an aborted context. */
@@ -274,6 +396,8 @@ class EdgeDirReader implements DirReader {
 
   constructor(
     private readonly path: string,
+    /** The directory with its links resolved: where the entries are read. */
+    private readonly real: string,
     private readonly names: readonly string[],
   ) {}
 
@@ -284,7 +408,8 @@ class EdgeDirReader implements DirReader {
         throw new FileError('invalid', 'maxEntries must be a positive safe integer', this.path);
       const entries: FileInfo[] = [];
       while (this.position < this.names.length && entries.length < maxEntries) {
-        const entry = entryOf(`${this.path}/${this.names[this.position++]!}`);
+        const name = this.names[this.position++]!;
+        const entry = entryOf(`${this.path}/${name}`, `${this.real}/${name}`);
         if (entry !== undefined) entries.push(entry);
       }
       return { entries, done: this.position >= this.names.length };
@@ -297,10 +422,13 @@ class EdgeDirReader implements DirReader {
   }
 }
 
-/** A directory entry's metadata; none for one removed since it was listed, or of a kind that is no file. */
-function entryOf(path: string): FileInfo | undefined {
+/**
+ * A directory entry's metadata, read at `real` and reported as `path`; none for one removed since it was listed, or
+ * of a kind that is no file.
+ */
+function entryOf(path: string, real: string): FileInfo | undefined {
   try {
-    return infoOf(path, lstatSync(path));
+    return infoOf(path, lstatSync(real));
   } catch (error) {
     if (error instanceof FileError || (error as { code?: unknown }).code === 'ENOENT')
       return undefined;
@@ -334,12 +462,15 @@ export class EdgeExecutionEnv implements ExecutionEnv {
   }
 
   joinPath(parts: string[]): Outcome<string> {
-    return Promise.resolve(ok(normalize(parts.filter((part) => part !== '').join('/'))));
+    const joined = parts.filter((part) => part !== '').join('/');
+    const path = normalize(joined);
+    // A trailing separator is kept, as `node:path`'s `join` keeps it.
+    return Promise.resolve(ok(joined.endsWith('/') && !path.endsWith('/') ? `${path}/` : path));
   }
 
   readTextFile(path: string, context: Context): Outcome<string> {
     const file = this.at(path);
-    return attempt(file, context, () => readFileSync(file, 'utf8'));
+    return attempt(file, context, () => readFileSync(walk(file, true), 'utf8'));
   }
 
   openTextLineReader(path: string, context: Context): Outcome<TextLineReader> {
@@ -347,7 +478,10 @@ export class EdgeExecutionEnv implements ExecutionEnv {
     return attempt(
       file,
       context,
-      () => new EdgeTextLineReader(new Opened(openExisting(file, 'r'), file, 'Text line reader')),
+      () =>
+        new EdgeTextLineReader(
+          new Opened(openExisting(walk(file, true), 'r'), file, 'Text line reader'),
+        ),
     );
   }
 
@@ -376,7 +510,7 @@ export class EdgeExecutionEnv implements ExecutionEnv {
 
   readBinaryFile(path: string, context: Context): Outcome<Uint8Array> {
     const file = this.at(path);
-    return attempt(file, context, () => new Uint8Array(readFileSync(file)));
+    return attempt(file, context, () => new Uint8Array(readFileSync(walk(file, true))));
   }
 
   openBinaryReader(
@@ -387,9 +521,9 @@ export class EdgeExecutionEnv implements ExecutionEnv {
     const file = this.at(path);
     return attempt(file, context, () => {
       // The link is checked before the open, so not atomically: `node:fs` flags differ between the runtimes.
-      if (options?.noFollow === true && lstatSync(file).isSymbolicLink())
+      if (options?.noFollow === true && entryAt(walk(file, false))?.isSymbolicLink() === true)
         throw new FileError('invalid', 'Refusing to follow a symbolic link', file);
-      const fd = openExisting(file, 'r');
+      const fd = openExisting(walk(file, true), 'r');
       const opened = new Opened(fd, file, 'Binary reader');
       try {
         const stats = fstatSync(fd);
@@ -411,16 +545,18 @@ export class EdgeExecutionEnv implements ExecutionEnv {
   writeFile(path: string, content: string | Uint8Array, context: Context): Outcome<void> {
     const file = this.at(path);
     return attempt(file, context, () => {
-      mkdirSync(parentOf(file), { recursive: true });
-      writeFileSync(file, content);
+      const real = inItsDirectory(file);
+      writeFileSync(real, content);
+      stamp(real);
     });
   }
 
   appendFile(path: string, content: string | Uint8Array, context: Context): Outcome<void> {
     const file = this.at(path);
     return attempt(file, context, () => {
-      mkdirSync(parentOf(file), { recursive: true });
-      appendFileSync(file, content);
+      const real = inItsDirectory(file);
+      appendFileSync(real, content);
+      stamp(real);
     });
   }
 
@@ -429,12 +565,14 @@ export class EdgeExecutionEnv implements ExecutionEnv {
     return attempt(file, context, () => {
       if (!Number.isSafeInteger(size) || size < 0)
         throw new FileError('invalid', 'File size must be a non-negative safe integer', file);
-      const fd = openExisting(file, 'r+');
+      const real = walk(file, true);
+      const fd = openExisting(real, 'r+');
       try {
         ftruncateSync(fd, size);
       } finally {
         closeSync(fd);
       }
+      stamp(real);
     });
   }
 
@@ -442,9 +580,10 @@ export class EdgeExecutionEnv implements ExecutionEnv {
     const file = this.at(path);
     return attempt(file, context, () => {
       // A directory is refused by its metadata: not every runtime refuses to open one for writing.
-      if (lstatSync(file).isDirectory())
+      const real = walk(file, true);
+      if (lstatSync(real).isDirectory())
         throw new FileError('is_directory', 'Is a directory', file);
-      const fd = openExisting(file, 'r+');
+      const fd = openExisting(real, 'r+');
       try {
         fsyncSync(fd);
       } finally {
@@ -457,30 +596,50 @@ export class EdgeExecutionEnv implements ExecutionEnv {
     const source = this.at(sourcePath);
     const destination = this.at(destinationPath);
     return attempt(source, context, () => {
-      // A missing source fails here, and a file at the destination is removed first: `workerd`'s `renameSync`
-      // refuses a destination that exists, `EEXIST`, where Node replaces it (measured on `workerd` 1.20260815.1).
-      const moved = lstatSync(source);
-      if (source !== destination && !moved.isDirectory() && isFile(destination))
-        rmSync(destination);
-      renameSync(source, destination);
+      // What a rename answers is decided here, as POSIX has it, and `move` carries it out: `workerd`'s `renameSync`
+      // refuses every destination that exists, `EEXIST`, and is right only for a file moved to a missing path.
+      const from = walk(source, false);
+      const moved = entryAt(from);
+      if (moved === undefined) throw missing('rename', source);
+      const to = walk(destination, false);
+      if (from === to) return;
+      if (entryAt(parentOf(to)) === undefined) throw missing('rename', destination);
+      const there = entryAt(to);
+      if (moved.isDirectory()) {
+        if (to.startsWith(`${from}/`))
+          throw new FileError('invalid', 'EINVAL: a directory cannot move into itself', source);
+        if (there !== undefined && !there.isDirectory())
+          throw new FileError('not_directory', 'ENOTDIR: not a directory, rename', source);
+        if (there !== undefined && readdirSync(to).length > 0)
+          throw new FileError('unknown', 'ENOTEMPTY: directory not empty, rename', source);
+      } else if (there?.isDirectory() === true)
+        throw new FileError('is_directory', 'EISDIR: illegal operation on a directory', source);
+      else if (there !== undefined) rmSync(to);
+      move(from, to, moved);
     });
   }
 
   fileInfo(path: string, context: Context): Outcome<FileInfo> {
     const file = this.at(path);
-    return attempt(file, context, () => infoOf(file, lstatSync(file)));
+    return attempt(file, context, () => infoOf(file, lstatSync(walk(file, false))));
   }
 
   listDir(path: string, context: Context): Outcome<FileInfo[]> {
     const dir = this.at(path);
-    return attempt(dir, context, () =>
-      readdirSync(dir).flatMap((name) => entryOf(`${dir}/${name}`) ?? []),
-    );
+    return attempt(dir, context, () => {
+      const real = walk(dir, true);
+      return readdirSync(real).flatMap(
+        (name) => entryOf(`${dir}/${name}`, `${real}/${name}`) ?? [],
+      );
+    });
   }
 
   openDirReader(path: string, context: Context): Outcome<DirReader> {
     const dir = this.at(path);
-    return attempt(dir, context, () => new EdgeDirReader(dir, readdirSync(dir)));
+    return attempt(dir, context, () => {
+      const real = walk(dir, true);
+      return new EdgeDirReader(dir, real, readdirSync(real));
+    });
   }
 
   watch(_targets: unknown, _onChange: unknown, context: Context): Outcome<FileWatcher> {
@@ -491,7 +650,12 @@ export class EdgeExecutionEnv implements ExecutionEnv {
 
   canonicalPath(path: string, context: Context): Outcome<string> {
     const file = this.at(path);
-    return attempt(file, context, () => realpathSync(file));
+    return attempt(file, context, () => {
+      // `workerd`'s `realpathSync` answers with a missing file's path when a link points at it.
+      const real = walk(file, true);
+      lstatSync(real);
+      return real;
+    });
   }
 
   async exists(path: string, context: Context): Outcome<boolean> {
@@ -507,7 +671,15 @@ export class EdgeExecutionEnv implements ExecutionEnv {
   ): Outcome<void> {
     const dir = this.at(path);
     return attempt(dir, context, () => {
-      mkdirSync(dir, { recursive: options?.recursive ?? true });
+      if (options?.recursive !== false) {
+        makeDirs(dir);
+        return;
+      }
+      // `workerd`'s `mkdirSync` passes over a directory that is there when it is asked for that one alone.
+      const entry = walk(dir, false);
+      if (entryAt(entry) !== undefined)
+        throw new FileError('unknown', `EEXIST: file already exists, mkdir '${dir}'`, dir);
+      mkdirSync(entry);
     });
   }
 
@@ -518,9 +690,21 @@ export class EdgeExecutionEnv implements ExecutionEnv {
   ): Outcome<void> {
     const target = this.at(path);
     return attempt(target, context, () => {
-      // `workerd`'s `rmSync` passes over a missing path without `force` (measured on `workerd` 1.20260815.1).
-      if (options?.force !== true) lstatSync(target);
-      rmSync(target, { recursive: options?.recursive ?? false, force: options?.force ?? false });
+      // `workerd`'s `rmSync` passes over a missing path without `force`, refuses one under a missing directory with
+      // it, and removes an empty directory without `recursive`.
+      const entry = walk(target, false);
+      const there = entryAt(entry);
+      if (there === undefined) {
+        if (options?.force === true) return;
+        throw missing('rm', target);
+      }
+      if (there.isDirectory() && options?.recursive !== true)
+        throw new FileError(
+          'unknown',
+          `Path is a directory: rm returned EISDIR '${target}'`,
+          target,
+        );
+      rmSync(entry, { recursive: options?.recursive ?? false, force: options?.force ?? false });
     });
   }
 
@@ -540,14 +724,23 @@ export class EdgeExecutionEnv implements ExecutionEnv {
     const file = `${dir.value}/${options?.prefix ?? ''}${crypto.randomUUID()}${options?.suffix ?? ''}`;
     return attempt(file, context, () => {
       writeFileSync(file, '');
+      stamp(file);
       return file;
     });
   }
 
   /** A Worker has no shell and starts no process. */
-  exec(): Promise<Result<ShellExecResult, ExecutionError>> {
+  exec(
+    _command: unknown,
+    _options: unknown,
+    context: Context,
+  ): Promise<Result<ShellExecResult, ExecutionError>> {
     return Promise.resolve(
-      err(new ExecutionError('shell_unavailable', 'the edge build has no shell')),
+      err(
+        context.abortSignal?.aborted === true
+          ? new ExecutionError('aborted', 'aborted')
+          : new ExecutionError('shell_unavailable', 'the edge build has no shell'),
+      ),
     );
   }
 

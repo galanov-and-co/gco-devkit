@@ -1,20 +1,43 @@
 // Pi's edge environment on Node: the cases `workerd` also runs (tests/workers/env-edge.workers.test.ts), here on a
-// scratch directory, and the edge build's tool levels.
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+// scratch directory and beside `pi-durable`'s own Node environment, which the record of its answers
+// (tests/workers/env-matrix.node.json) is measured against; and the edge build's tool levels.
+import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
+import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { pi } from '../../src/harnesses/pi/harness.js';
 import { builtinTools } from '../../src/harnesses/pi/tools.js';
 import { envEdgeCases } from '../workers/env-edge.cases.js';
+import { measure, ROWS, type Measured } from '../workers/env-matrix.js';
 
 // The real path: macOS's temporary directory is behind a link, and the cases compare resolved paths.
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'agent-env-edge-test-')));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
+const nodeEnv = (cwd: string): NodeExecutionEnv => new NodeExecutionEnv({ cwd });
+
+// Writes the record anew from the Node environment on this machine, before the cases read it.
+if (process.env['AGENT_ENV_MATRIX_WRITE'] === '1')
+  beforeAll(async () => {
+    const answers: Record<string, Measured> = {};
+    for (const [index, row] of ROWS.entries())
+      answers[row.key] = await measure(row, `${scratch}/write-${String(index)}`, nodeEnv);
+    writeFileSync(
+      new URL('../workers/env-matrix.node.json', import.meta.url),
+      `${JSON.stringify(answers, null, 2)}\n`,
+    );
+  });
+
 describe('Pi’s edge environment, on Node', () => {
-  envEdgeCases(() => scratch);
+  envEdgeCases(() => scratch, { runtime: 'node', reference: nodeEnv });
+
+  it('pi-durable’s Node environment reads ~ as the home directory, which the edge has none of', async () => {
+    const answered = await nodeEnv(scratch).absolutePath('~/x', BACKGROUND_CONTEXT);
+    expect(answered).toMatchObject({ ok: true, value: join(homedir(), 'x') });
+  });
 });
 
 describe('Pi’s tools per build', () => {

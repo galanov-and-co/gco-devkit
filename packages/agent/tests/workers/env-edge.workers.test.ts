@@ -8,8 +8,11 @@ import { envEdgeCases } from './env-edge.cases.js';
 const ROOT = '/tmp/agent-env-edge-test';
 
 describe('Pi’s edge environment, in workerd', () => {
-  envEdgeCases(() => {
-    mkdirSync(ROOT, { recursive: true });
-    return ROOT;
-  });
+  envEdgeCases(
+    () => {
+      mkdirSync(ROOT, { recursive: true });
+      return ROOT;
+    },
+    { runtime: 'workerd' },
+  );
 });

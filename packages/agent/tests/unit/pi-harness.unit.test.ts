@@ -28,6 +28,7 @@ describe('the Pi declaration', () => {
         'server build: a process a command detaches itself (`nohup … &`, `setsid`) outlives the turn and `close()`',
         'edge build: the `all` level has no `bash`, so nothing runs a command',
         'edge build: files are the Worker request’s own temporary ones, gone when the request ends',
+        'edge build: a file the Worker’s own code rewrites to the same size during a `read` is not seen as changed: the runtime keeps no modification time, and only the tools’ own writes set one',
       ],
       midTurnInput: true,
       steerRefusal: false,

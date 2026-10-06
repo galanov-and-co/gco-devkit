@@ -17,13 +17,15 @@ export const pi = {
   // Pi's own background work is the threshold compaction of its background band, which the adapter turns off
   // (adapter.ts). `bash` takes a command and a timeout, and awaits the command: what is left of it is the server
   // build's gap. The edge build has no `bash`, so no process to outlive anything; its gaps are the missing shell and
-  // the Worker's file system, which each request gets empty and loses at its end.
+  // the Worker's file system, which each request gets empty and loses at its end, and which keeps no modification
+  // time (env-edge.ts sets one on each write it makes; `pi-durable` `dist/tools/read.js` l.56-58 is what reads it).
   knownGaps: [
     'the `read` level has no search tool',
     'the `read` tool refuses an image file (`unsupported_image`)',
     'server build: a process a command detaches itself (`nohup … &`, `setsid`) outlives the turn and `close()`',
     'edge build: the `all` level has no `bash`, so nothing runs a command',
     'edge build: files are the Worker request’s own temporary ones, gone when the request ends',
+    'edge build: a file the Worker’s own code rewrites to the same size during a `read` is not seen as changed: the runtime keeps no modification time, and only the tools’ own writes set one',
   ],
   midTurnInput: true,
   // A resolved submit is durably admitted, steered or queued, so every steer is reported accepted (D4).

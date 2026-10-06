@@ -1,13 +1,41 @@
 // The cases for Pi's edge environment, written once and run twice: on Node (tests/unit/pi-env-edge.unit.test.ts)
 // and in `workerd` (tests/workers/env-edge.workers.test.ts). Every method of `pi-durable`'s `ExecutionEnv` has a
 // case here, on real files under the root the caller names; the setup uses `node:fs` alone, as the environment does.
+//
+// The last group holds the environment to `pi-durable`'s Node one: every row of tests/workers/env-matrix.ts (each
+// method over each state of a path) must answer, and leave the files, as env-matrix.node.json records the Node
+// environment did. On Node the caller hands that environment in and each row is measured on it again, so the record
+// is checked where it can be; `AGENT_ENV_MATRIX_WRITE=1 pnpm exec vitest run tests/unit/pi-env-edge.unit.test.ts`
+// writes it anew. What the edge environment answers differently by design has its own cases, under "what differs".
 import type { Context } from '@earendil-works/chord';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { ExecutionEnv, FileError, Result } from '@earendil-works/pi-durable/env';
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+import { measure, ROWS, type Measured } from './env-matrix.js';
+import recorded from './env-matrix.node.json' with { type: 'json' };
 import { EdgeExecutionEnv } from '../../src/harnesses/pi/env-edge.js';
+
+/** What `pi-durable`'s Node environment answered for each row of the matrix, by the row's key. */
+export const NODE_ANSWERS: Readonly<Record<string, Measured>> = recorded;
+
+/**
+ * Rows Node itself answers differently by platform (measured on Node 26.9.0, macOS and Debian): a rename of a
+ * missing source onto a path under a file is `ENOENT` on macOS and `ENOTDIR` on Linux. The record holds the first,
+ * which is what the edge environment answers, looking at the source before the destination.
+ */
+const ALSO_ON_NODE: Readonly<Record<string, string>> = {
+  'renameFile: missing onto underFile': 'not_directory',
+  'renameFile: missing onto underLinkToFile': 'not_directory',
+};
+
+export interface Where {
+  /** The runtime the cases run in: `workerd` keeps no modification time of its own. */
+  readonly runtime: 'node' | 'workerd';
+  /** `pi-durable`'s Node environment working in a directory, where it can run: the matrix is measured on it too. */
+  readonly reference?: (cwd: string) => ExecutionEnv;
+}
 
 const context = BACKGROUND_CONTEXT;
 const aborted = { abortSignal: AbortSignal.abort(), value: () => undefined } as Context;
@@ -25,7 +53,7 @@ function codeOf(result: Result<unknown, FileError>): string {
  * Registers the cases. `root()` is a directory that exists and is the test's own; `tmp()` is where the
  * environment makes its temporary files.
  */
-export function envEdgeCases(root: () => string, tmp: () => string = root): void {
+export function envEdgeCases(root: () => string, where: Where, tmp: () => string = root): void {
   let count = 0;
   /** A fresh directory for one case, and the environment working in it. */
   const fresh = (): { dir: string; env: ExecutionEnv } => {
@@ -426,6 +454,104 @@ export function envEdgeCases(root: () => string, tmp: () => string = root): void
       expect(readFileSync(`${dir}/a.txt`, 'utf8')).toBe('kept');
       expect(valueOf(await env.exists('b.txt', context))).toBe(false);
       expect(valueOf(await env.exists('d', context))).toBe(false);
+    });
+  });
+
+  describe('modification times', () => {
+    const mtimeOf = async (env: ExecutionEnv, path: string): Promise<number> =>
+      valueOf(await env.fileInfo(path, context)).mtimeMs;
+
+    it('every write moves the file’s time forward, also one that leaves its size as it was', async () => {
+      const { env } = fresh();
+      const times: number[] = [];
+      expect(codeOf(await env.writeFile('m.txt', 'one', context))).toBe('ok');
+      times.push(await mtimeOf(env, 'm.txt'));
+      expect(codeOf(await env.writeFile('m.txt', 'two', context))).toBe('ok');
+      times.push(await mtimeOf(env, 'm.txt'));
+      expect(codeOf(await env.appendFile('m.txt', '!', context))).toBe('ok');
+      times.push(await mtimeOf(env, 'm.txt'));
+      expect(codeOf(await env.truncateFile('m.txt', 4, context))).toBe('ok');
+      times.push(await mtimeOf(env, 'm.txt'));
+      expect(times[0]).toBeGreaterThan(Date.UTC(2026, 0, 1));
+      expect(times.slice(1).every((time, index) => time > times[index]!)).toBe(true);
+    });
+
+    it('an open reader sees a write made after it was opened as a change of time', async () => {
+      // What Pi's `read` tool compares before and after a read (`pi-durable` `dist/tools/read.js` l.56-58).
+      const { env } = fresh();
+      expect(codeOf(await env.writeFile('r.txt', 'same size', context))).toBe('ok');
+      const reader = valueOf(await env.openBinaryReader('r.txt', undefined, context));
+      const before = valueOf(await reader.info(context));
+      expect(codeOf(await env.writeFile('r.txt', 'size same', context))).toBe('ok');
+      const after = valueOf(await reader.info(context));
+      await reader.close(context);
+      expect(after.size).toBe(before.size);
+      expect(after.mtimeMs).toBeGreaterThan(before.mtimeMs);
+    });
+
+    it('a temporary file has a time, and a renamed file keeps its own', async () => {
+      const { env } = fresh();
+      const temp = valueOf(await env.createTempFile(undefined, context));
+      expect(await mtimeOf(env, temp)).toBeGreaterThan(Date.UTC(2026, 0, 1));
+      expect(codeOf(await env.writeFile('from.txt', 'x', context))).toBe('ok');
+      const written = await mtimeOf(env, 'from.txt');
+      expect(codeOf(await env.renameFile('from.txt', 'to.txt', context))).toBe('ok');
+      expect(await mtimeOf(env, 'to.txt')).toBe(written);
+    });
+  });
+
+  describe('what differs from pi-durable’s Node environment', () => {
+    it('~ is an ordinary name: there is no home directory', async () => {
+      const { dir, env } = fresh();
+      expect(valueOf(await env.absolutePath('~', context))).toBe(`${dir}/~`);
+      expect(valueOf(await env.absolutePath('~/x', context))).toBe(`${dir}/~/x`);
+      expect(valueOf(await env.joinPath(['~', 'x'], context))).toBe('~/x');
+    });
+
+    it('a file other code wrote has the time the runtime keeps: none in workerd', async () => {
+      const { dir, env } = fresh();
+      writeFileSync(`${dir}/other.txt`, 'x');
+      const info = valueOf(await env.fileInfo('other.txt', context));
+      if (where.runtime === 'workerd') expect(info.mtimeMs).toBe(0);
+      else expect(info.mtimeMs).toBeGreaterThan(Date.UTC(2026, 0, 1));
+      // A time given to a file is kept, in either runtime.
+      utimesSync(`${dir}/other.txt`, new Date(5000), new Date(5000));
+      expect(valueOf(await env.fileInfo('other.txt', context)).mtimeMs).toBe(5000);
+    });
+
+    it('a directory’s time is the runtime’s: none in workerd', async () => {
+      const { env } = fresh();
+      expect(codeOf(await env.createDir('made', undefined, context))).toBe('ok');
+      const info = valueOf(await env.fileInfo('made', context));
+      if (where.runtime === 'workerd') expect(info.mtimeMs).toBe(0);
+      else expect(info.mtimeMs).toBeGreaterThan(Date.UTC(2026, 0, 1));
+    });
+  });
+
+  describe('every method over every state of a path, as pi-durable’s Node environment answers', () => {
+    const edge = (cwd: string): ExecutionEnv => new EdgeExecutionEnv({ cwd, tmp: `${cwd}.tmp` });
+    const keys = ROWS.map((row) => row.key);
+
+    it('has a recorded answer for every row, and none for a row that is gone', () => {
+      expect(Object.keys(NODE_ANSWERS).sort()).toEqual([...keys].sort());
+      expect(keys.filter((key) => key in ALSO_ON_NODE)).toHaveLength(
+        Object.keys(ALSO_ON_NODE).length,
+      );
+    });
+
+    it.each(keys)('%s', async (key) => {
+      const row = ROWS.find((each) => each.key === key)!;
+      const recordedAnswer = NODE_ANSWERS[key]!;
+      count += 1;
+      const dir = `${root()}/matrix-${String(count)}`;
+      if (where.reference !== undefined) {
+        // The record is the Node environment's answer, measured here again.
+        const measured = await measure(row, `${dir}-node`, where.reference);
+        const accepted = [recordedAnswer.answer, ALSO_ON_NODE[key]];
+        expect(accepted).toContain(measured.answer);
+        expect(measured.files).toEqual(recordedAnswer.files);
+      }
+      expect(await measure(row, dir, edge)).toEqual(recordedAnswer);
     });
   });
 }

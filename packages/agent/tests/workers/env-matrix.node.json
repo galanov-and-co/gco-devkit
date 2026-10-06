@@ -1,0 +1,2140 @@
+{
+  "readTextFile: missing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "readTextFile: file": {
+    "answer": "ok \"a text\\n\"",
+    "files": "unchanged"
+  },
+  "readTextFile: emptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "readTextFile: fullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "readTextFile: linkToFile": {
+    "answer": "ok \"a target\\n\"",
+    "files": "unchanged"
+  },
+  "readTextFile: linkToEmptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "readTextFile: linkToFullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "readTextFile: linkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "readTextFile: underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "readTextFile: underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "readTextFile: underLinkToDir": {
+    "answer": "ok \"a inner\\n\"",
+    "files": "unchanged"
+  },
+  "readTextFile: underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "readTextFile: underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "readTextLines: missing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "readTextLines: file": {
+    "answer": "ok [\"a text\"]",
+    "files": "unchanged"
+  },
+  "readTextLines: emptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "readTextLines: fullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "readTextLines: linkToFile": {
+    "answer": "ok [\"a target\"]",
+    "files": "unchanged"
+  },
+  "readTextLines: linkToEmptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "readTextLines: linkToFullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "readTextLines: linkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "readTextLines: underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "readTextLines: underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "readTextLines: underLinkToDir": {
+    "answer": "ok [\"a inner\"]",
+    "files": "unchanged"
+  },
+  "readTextLines: underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "readTextLines: underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "readBinaryFile: missing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "readBinaryFile: file": {
+    "answer": "ok \"a text\\n\"",
+    "files": "unchanged"
+  },
+  "readBinaryFile: emptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "readBinaryFile: fullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "readBinaryFile: linkToFile": {
+    "answer": "ok \"a target\\n\"",
+    "files": "unchanged"
+  },
+  "readBinaryFile: linkToEmptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "readBinaryFile: linkToFullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "readBinaryFile: linkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "readBinaryFile: underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "readBinaryFile: underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "readBinaryFile: underLinkToDir": {
+    "answer": "ok \"a inner\\n\"",
+    "files": "unchanged"
+  },
+  "readBinaryFile: underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "readBinaryFile: underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "openTextLineReader: missing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "openTextLineReader: file": {
+    "answer": "ok {\"text\":\"a text\",\"terminated\":true}",
+    "files": "unchanged"
+  },
+  "openTextLineReader: emptyDir": {
+    "answer": "ok \"readLine is_directory\"",
+    "files": "unchanged"
+  },
+  "openTextLineReader: fullDir": {
+    "answer": "ok \"readLine is_directory\"",
+    "files": "unchanged"
+  },
+  "openTextLineReader: linkToFile": {
+    "answer": "ok {\"text\":\"a target\",\"terminated\":true}",
+    "files": "unchanged"
+  },
+  "openTextLineReader: linkToEmptyDir": {
+    "answer": "ok \"readLine is_directory\"",
+    "files": "unchanged"
+  },
+  "openTextLineReader: linkToFullDir": {
+    "answer": "ok \"readLine is_directory\"",
+    "files": "unchanged"
+  },
+  "openTextLineReader: linkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "openTextLineReader: underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "openTextLineReader: underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "openTextLineReader: underLinkToDir": {
+    "answer": "ok {\"text\":\"a inner\",\"terminated\":true}",
+    "files": "unchanged"
+  },
+  "openTextLineReader: underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "openTextLineReader: underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "openBinaryReader: missing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "openBinaryReader: file": {
+    "answer": "ok [\"file 7\",\"a te\"]",
+    "files": "unchanged"
+  },
+  "openBinaryReader: emptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "openBinaryReader: fullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "openBinaryReader: linkToFile": {
+    "answer": "ok [\"file 9\",\"a ta\"]",
+    "files": "unchanged"
+  },
+  "openBinaryReader: linkToEmptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "openBinaryReader: linkToFullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "openBinaryReader: linkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "openBinaryReader: underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "openBinaryReader: underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "openBinaryReader: underLinkToDir": {
+    "answer": "ok [\"file 8\",\"a in\"]",
+    "files": "unchanged"
+  },
+  "openBinaryReader: underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "openBinaryReader: underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "openBinaryReader noFollow: missing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "openBinaryReader noFollow: file": {
+    "answer": "ok \"opened\"",
+    "files": "unchanged"
+  },
+  "openBinaryReader noFollow: emptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "openBinaryReader noFollow: fullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "openBinaryReader noFollow: linkToFile": {
+    "answer": "invalid",
+    "files": "unchanged"
+  },
+  "openBinaryReader noFollow: linkToEmptyDir": {
+    "answer": "invalid",
+    "files": "unchanged"
+  },
+  "openBinaryReader noFollow: linkToFullDir": {
+    "answer": "invalid",
+    "files": "unchanged"
+  },
+  "openBinaryReader noFollow: linkToMissing": {
+    "answer": "invalid",
+    "files": "unchanged"
+  },
+  "openBinaryReader noFollow: underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "openBinaryReader noFollow: underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "openBinaryReader noFollow: underLinkToDir": {
+    "answer": "ok \"opened\"",
+    "files": "unchanged"
+  },
+  "openBinaryReader noFollow: underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "openBinaryReader noFollow: underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "writeFile: missing": {
+    "answer": "ok",
+    "files": {
+      "a": "file \"written\""
+    }
+  },
+  "writeFile: file": {
+    "answer": "ok",
+    "files": {
+      "a": "file \"written\""
+    }
+  },
+  "writeFile: emptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "writeFile: fullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "writeFile: linkToFile": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "file \"written\""
+    }
+  },
+  "writeFile: linkToEmptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "writeFile: linkToFullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "writeFile: linkToMissing": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.gone",
+      "a.gone": "file \"written\""
+    }
+  },
+  "writeFile: underFile": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "writeFile: underMissing": {
+    "answer": "ok",
+    "files": {
+      "a.none": "directory",
+      "a.none/child": "file \"written\""
+    }
+  },
+  "writeFile: underLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory",
+      "a.target/inner.txt": "file \"written\""
+    }
+  },
+  "writeFile: underLinkToFile": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "writeFile: underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "appendFile: missing": {
+    "answer": "ok",
+    "files": {
+      "a": "file \"appended\""
+    }
+  },
+  "appendFile: file": {
+    "answer": "ok",
+    "files": {
+      "a": "file \"a text\\nappended\""
+    }
+  },
+  "appendFile: emptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "appendFile: fullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "appendFile: linkToFile": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "file \"a target\\nappended\""
+    }
+  },
+  "appendFile: linkToEmptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "appendFile: linkToFullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "appendFile: linkToMissing": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.gone",
+      "a.gone": "file \"appended\""
+    }
+  },
+  "appendFile: underFile": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "appendFile: underMissing": {
+    "answer": "ok",
+    "files": {
+      "a.none": "directory",
+      "a.none/child": "file \"appended\""
+    }
+  },
+  "appendFile: underLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory",
+      "a.target/inner.txt": "file \"a inner\\nappended\""
+    }
+  },
+  "appendFile: underLinkToFile": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "appendFile: underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "truncateFile: missing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "truncateFile: file": {
+    "answer": "ok",
+    "files": {
+      "a": "file \"a \""
+    }
+  },
+  "truncateFile: emptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "truncateFile: fullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "truncateFile: linkToFile": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "file \"a \""
+    }
+  },
+  "truncateFile: linkToEmptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "truncateFile: linkToFullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "truncateFile: linkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "truncateFile: underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "truncateFile: underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "truncateFile: underLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory",
+      "a.target/inner.txt": "file \"a \""
+    }
+  },
+  "truncateFile: underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "truncateFile: underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "flushFile: missing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "flushFile: file": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "flushFile: emptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "flushFile: fullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "flushFile: linkToFile": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "flushFile: linkToEmptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "flushFile: linkToFullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "flushFile: linkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "flushFile: underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "flushFile: underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "flushFile: underLinkToDir": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "flushFile: underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "flushFile: underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "fileInfo: missing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "fileInfo: file": {
+    "answer": "ok \"a file 7\"",
+    "files": "unchanged"
+  },
+  "fileInfo: emptyDir": {
+    "answer": "ok \"a directory\"",
+    "files": "unchanged"
+  },
+  "fileInfo: fullDir": {
+    "answer": "ok \"a directory\"",
+    "files": "unchanged"
+  },
+  "fileInfo: linkToFile": {
+    "answer": "ok \"a symlink\"",
+    "files": "unchanged"
+  },
+  "fileInfo: linkToEmptyDir": {
+    "answer": "ok \"a symlink\"",
+    "files": "unchanged"
+  },
+  "fileInfo: linkToFullDir": {
+    "answer": "ok \"a symlink\"",
+    "files": "unchanged"
+  },
+  "fileInfo: linkToMissing": {
+    "answer": "ok \"a symlink\"",
+    "files": "unchanged"
+  },
+  "fileInfo: underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "fileInfo: underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "fileInfo: underLinkToDir": {
+    "answer": "ok \"inner.txt file 8\"",
+    "files": "unchanged"
+  },
+  "fileInfo: underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "fileInfo: underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "listDir: missing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "listDir: file": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "listDir: emptyDir": {
+    "answer": "ok []",
+    "files": "unchanged"
+  },
+  "listDir: fullDir": {
+    "answer": "ok [\"inner.txt file 8\"]",
+    "files": "unchanged"
+  },
+  "listDir: linkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "listDir: linkToEmptyDir": {
+    "answer": "ok []",
+    "files": "unchanged"
+  },
+  "listDir: linkToFullDir": {
+    "answer": "ok [\"inner.txt file 8\"]",
+    "files": "unchanged"
+  },
+  "listDir: linkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "listDir: underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "listDir: underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "listDir: underLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "listDir: underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "listDir: underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "openDirReader: missing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "openDirReader: file": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "openDirReader: emptyDir": {
+    "answer": "ok {\"entries\":[],\"done\":true}",
+    "files": "unchanged"
+  },
+  "openDirReader: fullDir": {
+    "answer": "ok {\"entries\":[\"inner.txt file 8\"],\"done\":true}",
+    "files": "unchanged"
+  },
+  "openDirReader: linkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "openDirReader: linkToEmptyDir": {
+    "answer": "ok {\"entries\":[],\"done\":true}",
+    "files": "unchanged"
+  },
+  "openDirReader: linkToFullDir": {
+    "answer": "ok {\"entries\":[\"inner.txt file 8\"],\"done\":true}",
+    "files": "unchanged"
+  },
+  "openDirReader: linkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "openDirReader: underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "openDirReader: underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "openDirReader: underLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "openDirReader: underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "openDirReader: underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "canonicalPath: missing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "canonicalPath: file": {
+    "answer": "ok \"<dir>/a\"",
+    "files": "unchanged"
+  },
+  "canonicalPath: emptyDir": {
+    "answer": "ok \"<dir>/a\"",
+    "files": "unchanged"
+  },
+  "canonicalPath: fullDir": {
+    "answer": "ok \"<dir>/a\"",
+    "files": "unchanged"
+  },
+  "canonicalPath: linkToFile": {
+    "answer": "ok \"<dir>/a.target\"",
+    "files": "unchanged"
+  },
+  "canonicalPath: linkToEmptyDir": {
+    "answer": "ok \"<dir>/a.target\"",
+    "files": "unchanged"
+  },
+  "canonicalPath: linkToFullDir": {
+    "answer": "ok \"<dir>/a.target\"",
+    "files": "unchanged"
+  },
+  "canonicalPath: linkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "canonicalPath: underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "canonicalPath: underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "canonicalPath: underLinkToDir": {
+    "answer": "ok \"<dir>/a.target/inner.txt\"",
+    "files": "unchanged"
+  },
+  "canonicalPath: underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "canonicalPath: underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "exists: missing": {
+    "answer": "ok false",
+    "files": "unchanged"
+  },
+  "exists: file": {
+    "answer": "ok true",
+    "files": "unchanged"
+  },
+  "exists: emptyDir": {
+    "answer": "ok true",
+    "files": "unchanged"
+  },
+  "exists: fullDir": {
+    "answer": "ok true",
+    "files": "unchanged"
+  },
+  "exists: linkToFile": {
+    "answer": "ok true",
+    "files": "unchanged"
+  },
+  "exists: linkToEmptyDir": {
+    "answer": "ok true",
+    "files": "unchanged"
+  },
+  "exists: linkToFullDir": {
+    "answer": "ok true",
+    "files": "unchanged"
+  },
+  "exists: linkToMissing": {
+    "answer": "ok true",
+    "files": "unchanged"
+  },
+  "exists: underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "exists: underMissing": {
+    "answer": "ok false",
+    "files": "unchanged"
+  },
+  "exists: underLinkToDir": {
+    "answer": "ok true",
+    "files": "unchanged"
+  },
+  "exists: underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "exists: underLinkToMissing": {
+    "answer": "ok false",
+    "files": "unchanged"
+  },
+  "createDir: missing": {
+    "answer": "ok",
+    "files": {
+      "a": "directory"
+    }
+  },
+  "createDir: file": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "createDir: emptyDir": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "createDir: fullDir": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "createDir: linkToFile": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "createDir: linkToEmptyDir": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "createDir: linkToFullDir": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "createDir: linkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "createDir: underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "createDir: underMissing": {
+    "answer": "ok",
+    "files": {
+      "a.none": "directory",
+      "a.none/child": "directory"
+    }
+  },
+  "createDir: underLinkToDir": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "createDir: underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "createDir: underLinkToMissing": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "createDir not recursive: missing": {
+    "answer": "ok",
+    "files": {
+      "a": "directory"
+    }
+  },
+  "createDir not recursive: file": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "createDir not recursive: emptyDir": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "createDir not recursive: fullDir": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "createDir not recursive: linkToFile": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "createDir not recursive: linkToEmptyDir": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "createDir not recursive: linkToFullDir": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "createDir not recursive: linkToMissing": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "createDir not recursive: underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "createDir not recursive: underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "createDir not recursive: underLinkToDir": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "createDir not recursive: underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "createDir not recursive: underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "remove: missing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "remove: file": {
+    "answer": "ok",
+    "files": {}
+  },
+  "remove: emptyDir": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "remove: fullDir": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "remove: linkToFile": {
+    "answer": "ok",
+    "files": {
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "remove: linkToEmptyDir": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory"
+    }
+  },
+  "remove: linkToFullDir": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory",
+      "a.target/inner.txt": "file \"a inner\\n\""
+    }
+  },
+  "remove: linkToMissing": {
+    "answer": "ok",
+    "files": {}
+  },
+  "remove: underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "remove: underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "remove: underLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory"
+    }
+  },
+  "remove: underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "remove: underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "remove recursive: missing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "remove recursive: file": {
+    "answer": "ok",
+    "files": {}
+  },
+  "remove recursive: emptyDir": {
+    "answer": "ok",
+    "files": {}
+  },
+  "remove recursive: fullDir": {
+    "answer": "ok",
+    "files": {}
+  },
+  "remove recursive: linkToFile": {
+    "answer": "ok",
+    "files": {
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "remove recursive: linkToEmptyDir": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory"
+    }
+  },
+  "remove recursive: linkToFullDir": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory",
+      "a.target/inner.txt": "file \"a inner\\n\""
+    }
+  },
+  "remove recursive: linkToMissing": {
+    "answer": "ok",
+    "files": {}
+  },
+  "remove recursive: underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "remove recursive: underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "remove recursive: underLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory"
+    }
+  },
+  "remove recursive: underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "remove recursive: underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "remove force: missing": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "remove force: file": {
+    "answer": "ok",
+    "files": {}
+  },
+  "remove force: emptyDir": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "remove force: fullDir": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "remove force: linkToFile": {
+    "answer": "ok",
+    "files": {
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "remove force: linkToEmptyDir": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory"
+    }
+  },
+  "remove force: linkToFullDir": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory",
+      "a.target/inner.txt": "file \"a inner\\n\""
+    }
+  },
+  "remove force: linkToMissing": {
+    "answer": "ok",
+    "files": {}
+  },
+  "remove force: underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "remove force: underMissing": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "remove force: underLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory"
+    }
+  },
+  "remove force: underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "remove force: underLinkToMissing": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "remove recursive force: missing": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "remove recursive force: file": {
+    "answer": "ok",
+    "files": {}
+  },
+  "remove recursive force: emptyDir": {
+    "answer": "ok",
+    "files": {}
+  },
+  "remove recursive force: fullDir": {
+    "answer": "ok",
+    "files": {}
+  },
+  "remove recursive force: linkToFile": {
+    "answer": "ok",
+    "files": {
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "remove recursive force: linkToEmptyDir": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory"
+    }
+  },
+  "remove recursive force: linkToFullDir": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory",
+      "a.target/inner.txt": "file \"a inner\\n\""
+    }
+  },
+  "remove recursive force: linkToMissing": {
+    "answer": "ok",
+    "files": {}
+  },
+  "remove recursive force: underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "remove recursive force: underMissing": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "remove recursive force: underLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory"
+    }
+  },
+  "remove recursive force: underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "remove recursive force: underLinkToMissing": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "renameFile: missing onto missing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: missing onto file": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: missing onto emptyDir": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: missing onto fullDir": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: missing onto linkToFile": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: missing onto linkToEmptyDir": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: missing onto linkToFullDir": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: missing onto linkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: missing onto underFile": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: missing onto underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: missing onto underLinkToDir": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: missing onto underLinkToFile": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: missing onto underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: missing onto itself": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: file onto missing": {
+    "answer": "ok",
+    "files": {
+      "b": "file \"a text\\n\""
+    }
+  },
+  "renameFile: file onto file": {
+    "answer": "ok",
+    "files": {
+      "b": "file \"a text\\n\""
+    }
+  },
+  "renameFile: file onto emptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "renameFile: file onto fullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "renameFile: file onto linkToFile": {
+    "answer": "ok",
+    "files": {
+      "b": "file \"a text\\n\"",
+      "b.target": "file \"b target\\n\""
+    }
+  },
+  "renameFile: file onto linkToEmptyDir": {
+    "answer": "ok",
+    "files": {
+      "b": "file \"a text\\n\"",
+      "b.target": "directory"
+    }
+  },
+  "renameFile: file onto linkToFullDir": {
+    "answer": "ok",
+    "files": {
+      "b": "file \"a text\\n\"",
+      "b.target": "directory",
+      "b.target/inner.txt": "file \"b inner\\n\""
+    }
+  },
+  "renameFile: file onto linkToMissing": {
+    "answer": "ok",
+    "files": {
+      "b": "file \"a text\\n\""
+    }
+  },
+  "renameFile: file onto underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: file onto underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: file onto underLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "b": "link to b.target",
+      "b.target": "directory",
+      "b.target/inner.txt": "file \"a text\\n\""
+    }
+  },
+  "renameFile: file onto underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: file onto underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: file onto itself": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "renameFile: emptyDir onto missing": {
+    "answer": "ok",
+    "files": {
+      "b": "directory"
+    }
+  },
+  "renameFile: emptyDir onto file": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: emptyDir onto emptyDir": {
+    "answer": "ok",
+    "files": {
+      "b": "directory"
+    }
+  },
+  "renameFile: emptyDir onto fullDir": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "renameFile: emptyDir onto linkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: emptyDir onto linkToEmptyDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: emptyDir onto linkToFullDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: emptyDir onto linkToMissing": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: emptyDir onto underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: emptyDir onto underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: emptyDir onto underLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: emptyDir onto underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: emptyDir onto underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: emptyDir onto itself": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "renameFile: fullDir onto missing": {
+    "answer": "ok",
+    "files": {
+      "b": "directory",
+      "b/inner.txt": "file \"a inner\\n\""
+    }
+  },
+  "renameFile: fullDir onto file": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: fullDir onto emptyDir": {
+    "answer": "ok",
+    "files": {
+      "b": "directory",
+      "b/inner.txt": "file \"a inner\\n\""
+    }
+  },
+  "renameFile: fullDir onto fullDir": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "renameFile: fullDir onto linkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: fullDir onto linkToEmptyDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: fullDir onto linkToFullDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: fullDir onto linkToMissing": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: fullDir onto underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: fullDir onto underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: fullDir onto underLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: fullDir onto underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: fullDir onto underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: fullDir onto itself": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "renameFile: linkToFile onto missing": {
+    "answer": "ok",
+    "files": {
+      "a.target": "file \"a target\\n\"",
+      "b": "link to a.target"
+    }
+  },
+  "renameFile: linkToFile onto file": {
+    "answer": "ok",
+    "files": {
+      "a.target": "file \"a target\\n\"",
+      "b": "link to a.target"
+    }
+  },
+  "renameFile: linkToFile onto emptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "renameFile: linkToFile onto fullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "renameFile: linkToFile onto linkToFile": {
+    "answer": "ok",
+    "files": {
+      "a.target": "file \"a target\\n\"",
+      "b": "link to a.target",
+      "b.target": "file \"b target\\n\""
+    }
+  },
+  "renameFile: linkToFile onto linkToEmptyDir": {
+    "answer": "ok",
+    "files": {
+      "a.target": "file \"a target\\n\"",
+      "b": "link to a.target",
+      "b.target": "directory"
+    }
+  },
+  "renameFile: linkToFile onto linkToFullDir": {
+    "answer": "ok",
+    "files": {
+      "a.target": "file \"a target\\n\"",
+      "b": "link to a.target",
+      "b.target": "directory",
+      "b.target/inner.txt": "file \"b inner\\n\""
+    }
+  },
+  "renameFile: linkToFile onto linkToMissing": {
+    "answer": "ok",
+    "files": {
+      "a.target": "file \"a target\\n\"",
+      "b": "link to a.target"
+    }
+  },
+  "renameFile: linkToFile onto underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: linkToFile onto underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: linkToFile onto underLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a.target": "file \"a target\\n\"",
+      "b": "link to b.target",
+      "b.target": "directory",
+      "b.target/inner.txt": "link to a.target"
+    }
+  },
+  "renameFile: linkToFile onto underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: linkToFile onto underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: linkToFile onto itself": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "renameFile: linkToEmptyDir onto missing": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory",
+      "b": "link to a.target"
+    }
+  },
+  "renameFile: linkToEmptyDir onto file": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory",
+      "b": "link to a.target"
+    }
+  },
+  "renameFile: linkToEmptyDir onto emptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "renameFile: linkToEmptyDir onto fullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "renameFile: linkToEmptyDir onto linkToFile": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory",
+      "b": "link to a.target",
+      "b.target": "file \"b target\\n\""
+    }
+  },
+  "renameFile: linkToEmptyDir onto linkToEmptyDir": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory",
+      "b": "link to a.target",
+      "b.target": "directory"
+    }
+  },
+  "renameFile: linkToEmptyDir onto linkToFullDir": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory",
+      "b": "link to a.target",
+      "b.target": "directory",
+      "b.target/inner.txt": "file \"b inner\\n\""
+    }
+  },
+  "renameFile: linkToEmptyDir onto linkToMissing": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory",
+      "b": "link to a.target"
+    }
+  },
+  "renameFile: linkToEmptyDir onto underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: linkToEmptyDir onto underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: linkToEmptyDir onto underLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory",
+      "b": "link to b.target",
+      "b.target": "directory",
+      "b.target/inner.txt": "link to a.target"
+    }
+  },
+  "renameFile: linkToEmptyDir onto underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: linkToEmptyDir onto underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: linkToEmptyDir onto itself": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "renameFile: linkToFullDir onto missing": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory",
+      "a.target/inner.txt": "file \"a inner\\n\"",
+      "b": "link to a.target"
+    }
+  },
+  "renameFile: linkToFullDir onto file": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory",
+      "a.target/inner.txt": "file \"a inner\\n\"",
+      "b": "link to a.target"
+    }
+  },
+  "renameFile: linkToFullDir onto emptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "renameFile: linkToFullDir onto fullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "renameFile: linkToFullDir onto linkToFile": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory",
+      "a.target/inner.txt": "file \"a inner\\n\"",
+      "b": "link to a.target",
+      "b.target": "file \"b target\\n\""
+    }
+  },
+  "renameFile: linkToFullDir onto linkToEmptyDir": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory",
+      "a.target/inner.txt": "file \"a inner\\n\"",
+      "b": "link to a.target",
+      "b.target": "directory"
+    }
+  },
+  "renameFile: linkToFullDir onto linkToFullDir": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory",
+      "a.target/inner.txt": "file \"a inner\\n\"",
+      "b": "link to a.target",
+      "b.target": "directory",
+      "b.target/inner.txt": "file \"b inner\\n\""
+    }
+  },
+  "renameFile: linkToFullDir onto linkToMissing": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory",
+      "a.target/inner.txt": "file \"a inner\\n\"",
+      "b": "link to a.target"
+    }
+  },
+  "renameFile: linkToFullDir onto underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: linkToFullDir onto underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: linkToFullDir onto underLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a.target": "directory",
+      "a.target/inner.txt": "file \"a inner\\n\"",
+      "b": "link to b.target",
+      "b.target": "directory",
+      "b.target/inner.txt": "link to a.target"
+    }
+  },
+  "renameFile: linkToFullDir onto underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: linkToFullDir onto underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: linkToFullDir onto itself": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "renameFile: linkToMissing onto missing": {
+    "answer": "ok",
+    "files": {
+      "b": "link to a.gone"
+    }
+  },
+  "renameFile: linkToMissing onto file": {
+    "answer": "ok",
+    "files": {
+      "b": "link to a.gone"
+    }
+  },
+  "renameFile: linkToMissing onto emptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "renameFile: linkToMissing onto fullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "renameFile: linkToMissing onto linkToFile": {
+    "answer": "ok",
+    "files": {
+      "b": "link to a.gone",
+      "b.target": "file \"b target\\n\""
+    }
+  },
+  "renameFile: linkToMissing onto linkToEmptyDir": {
+    "answer": "ok",
+    "files": {
+      "b": "link to a.gone",
+      "b.target": "directory"
+    }
+  },
+  "renameFile: linkToMissing onto linkToFullDir": {
+    "answer": "ok",
+    "files": {
+      "b": "link to a.gone",
+      "b.target": "directory",
+      "b.target/inner.txt": "file \"b inner\\n\""
+    }
+  },
+  "renameFile: linkToMissing onto linkToMissing": {
+    "answer": "ok",
+    "files": {
+      "b": "link to a.gone"
+    }
+  },
+  "renameFile: linkToMissing onto underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: linkToMissing onto underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: linkToMissing onto underLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "b": "link to b.target",
+      "b.target": "directory",
+      "b.target/inner.txt": "link to a.gone"
+    }
+  },
+  "renameFile: linkToMissing onto underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: linkToMissing onto underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: linkToMissing onto itself": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "renameFile: underFile onto missing": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underFile onto file": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underFile onto emptyDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underFile onto fullDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underFile onto linkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underFile onto linkToEmptyDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underFile onto linkToFullDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underFile onto linkToMissing": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underFile onto underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underFile onto underMissing": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underFile onto underLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underFile onto underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underFile onto underLinkToMissing": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underFile onto itself": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underMissing onto missing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underMissing onto file": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underMissing onto emptyDir": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underMissing onto fullDir": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underMissing onto linkToFile": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underMissing onto linkToEmptyDir": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underMissing onto linkToFullDir": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underMissing onto linkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underMissing onto underFile": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underMissing onto underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underMissing onto underLinkToDir": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underMissing onto underLinkToFile": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underMissing onto underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underMissing onto itself": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToDir onto missing": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory",
+      "b": "file \"a inner\\n\""
+    }
+  },
+  "renameFile: underLinkToDir onto file": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory",
+      "b": "file \"a inner\\n\""
+    }
+  },
+  "renameFile: underLinkToDir onto emptyDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToDir onto fullDir": {
+    "answer": "is_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToDir onto linkToFile": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory",
+      "b": "file \"a inner\\n\"",
+      "b.target": "file \"b target\\n\""
+    }
+  },
+  "renameFile: underLinkToDir onto linkToEmptyDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory",
+      "b": "file \"a inner\\n\"",
+      "b.target": "directory"
+    }
+  },
+  "renameFile: underLinkToDir onto linkToFullDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory",
+      "b": "file \"a inner\\n\"",
+      "b.target": "directory",
+      "b.target/inner.txt": "file \"b inner\\n\""
+    }
+  },
+  "renameFile: underLinkToDir onto linkToMissing": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory",
+      "b": "file \"a inner\\n\""
+    }
+  },
+  "renameFile: underLinkToDir onto underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToDir onto underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToDir onto underLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "directory",
+      "b": "link to b.target",
+      "b.target": "directory",
+      "b.target/inner.txt": "file \"a inner\\n\""
+    }
+  },
+  "renameFile: underLinkToDir onto underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToDir onto underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToDir onto itself": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToFile onto missing": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToFile onto file": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToFile onto emptyDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToFile onto fullDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToFile onto linkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToFile onto linkToEmptyDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToFile onto linkToFullDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToFile onto linkToMissing": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToFile onto underFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToFile onto underMissing": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToFile onto underLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToFile onto underLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToFile onto underLinkToMissing": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToFile onto itself": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToMissing onto missing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToMissing onto file": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToMissing onto emptyDir": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToMissing onto fullDir": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToMissing onto linkToFile": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToMissing onto linkToEmptyDir": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToMissing onto linkToFullDir": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToMissing onto linkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToMissing onto underFile": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToMissing onto underMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToMissing onto underLinkToDir": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToMissing onto underLinkToFile": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToMissing onto underLinkToMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkToMissing onto itself": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "renameFile: fullDir into itself": {
+    "answer": "invalid",
+    "files": "unchanged"
+  },
+  "absolutePath: \"\"": {
+    "answer": "ok \"<dir>\"",
+    "files": "unchanged"
+  },
+  "absolutePath: \".\"": {
+    "answer": "ok \"<dir>\"",
+    "files": "unchanged"
+  },
+  "absolutePath: \"a/\"": {
+    "answer": "ok \"<dir>/a\"",
+    "files": "unchanged"
+  },
+  "absolutePath: \"a//b/../c\"": {
+    "answer": "ok \"<dir>/a/c\"",
+    "files": "unchanged"
+  },
+  "absolutePath: \"/x/\"": {
+    "answer": "ok \"/x\"",
+    "files": "unchanged"
+  },
+  "joinPath: []": {
+    "answer": "ok \".\"",
+    "files": "unchanged"
+  },
+  "joinPath: [\"a\",\"b\"]": {
+    "answer": "ok \"a/b\"",
+    "files": "unchanged"
+  },
+  "joinPath: [\"a/\",\"b/\"]": {
+    "answer": "ok \"a/b/\"",
+    "files": "unchanged"
+  },
+  "joinPath: [\"a\",\"..\",\"..\",\"b\"]": {
+    "answer": "ok \"../b\"",
+    "files": "unchanged"
+  },
+  "joinPath: [\"/a/\",\"/b\"]": {
+    "answer": "ok \"/a/b\"",
+    "files": "unchanged"
+  },
+  "createTempDir": {
+    "answer": "ok [\"a directory\",\"prefixed\"]",
+    "files": "unchanged"
+  },
+  "createTempFile": {
+    "answer": "ok [\"file of 0\",\"named\"]",
+    "files": "unchanged"
+  },
+  "exec: aborted": {
+    "answer": "aborted",
+    "files": "unchanged"
+  }
+}
