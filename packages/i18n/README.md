@@ -445,7 +445,8 @@ language whose numbers or relative times format as another's (`kbd` as `ru`) nee
 i18n-cli's generated loader requires it.
 
 A currency the language's number data lists without a name prints as its ISO code under `currencyDisplay: 'name'`
-(`3.00 USD` in `haw`), as ICU prints it; FormatJS alone prints an empty name.
+(`3.00 USD` in `haw`), as ICU prints it; FormatJS alone prints an empty name. `registerFormatData` gives a FormatJS
+`NumberFormat` the same fallback in a Worker, a browser page module and a Node build.
 
 The same entry repairs a FormatJS 6.3.15 defect: a fraction reached a language's rule as `1.0.5` for 1.5, without
 its trailing zeros, and rounded in standard notation whatever the instance's, so `uz` selected `one` for 1.5, `hr`
