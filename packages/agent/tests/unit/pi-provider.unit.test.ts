@@ -6,7 +6,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAgentFrom } from '../../src/agent.js';
 import { createPiHarness } from '../../src/harnesses/pi/adapter.js';
 import { pi } from '../../src/harnesses/pi/harness.js';
-import { createPiModels, outputModelId, PROVIDER_ID } from '../../src/harnesses/pi/provider.js';
+import {
+  allowlisted,
+  createPiModels,
+  outputModelId,
+  PROVIDER_ID,
+} from '../../src/harnesses/pi/provider.js';
 import { serverInternals } from '../../src/host.server.js';
 import { fal } from '../../src/providers/fal/provider.js';
 import { filterTable } from '../../src/routing.js';
@@ -201,6 +206,24 @@ describe('the model a session is registered with (D12, D17, D22)', () => {
       for (const value of Object.values(HOST))
         expect(JSON.stringify(headers)).not.toContain(value.split(': ').at(-1));
     }
+  });
+
+  it('a request handed over as a Request object keeps its allowlisted headers and loses the others', async () => {
+    const passed = headersSeen();
+    await allowlisted(passed.fetch)(
+      new Request('https://endpoint.invalid/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          authorization: `Key ${KEY}`,
+          'content-type': 'application/json',
+          'openai-organization': 'decoy-org',
+        },
+        body: '{}',
+      }),
+    );
+    expect(passed.seen).toEqual([
+      { authorization: `Key ${KEY}`, 'content-type': 'application/json' },
+    ]);
   });
 
   it('with no fetch passed, the platform’s fetch gets the same allowlisted headers', async () => {

@@ -63,6 +63,8 @@ export interface FakeConversation {
   snapshot: SnapshotEvent;
   /** How many times the attached stream was stopped. */
   stops: number;
+  /** Set to make the attached stream's `stop()` wait, or reject. */
+  stopGate: Gate | undefined;
   /** Delivers one commit's events to the attached listener, and waits for it. */
   batch(events: readonly AgentEvent[]): Promise<void>;
 }
@@ -107,6 +109,7 @@ export function fakePi(): FakePi {
       submitError: undefined,
       snapshot: snapshotOf(),
       stops: 0,
+      stopGate: undefined,
       batch: async (events) => {
         await listeners.get(id)?.(events, context);
         // The session's events reach their reader a turn of the loop later.
@@ -203,11 +206,12 @@ export function fakePi(): FakePi {
             calls.push(`start:${String(key)}`);
             listeners.set(key, listener);
           },
-          stop: () => {
+          stop: async () => {
             calls.push(`stop:${String(key)}`);
             watched.stops += 1;
             listeners.delete(key);
-            return Promise.resolve({ reason: 'stopped' } as never);
+            await watched.stopGate?.held;
+            return { reason: 'stopped' } as never;
           },
           closed: new Promise(() => undefined),
         };

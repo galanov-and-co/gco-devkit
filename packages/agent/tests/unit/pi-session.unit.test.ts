@@ -540,11 +540,103 @@ describe('a Pi session’s turns (D4)', () => {
     expect(fake.calls.filter((call) => call.startsWith('submit:'))).toEqual([]);
   });
 
+  it('a snapshot that arrives before a steer’s submit() answered waits for the answer, and closes both ids in one turn end', async () => {
+    const { fake, session, events } = start();
+    await flush();
+    const c = fake.conversation(1);
+    const answering = (c.submitGate = gate());
+    const sent = session.message('steered');
+    await flush();
+    // The watcher fell behind: Pi's snapshot holds neither input, and submit() has not answered the steer's id.
+    const arriving = c.batch([snapshotOf({ usage: ledger(2) })]);
+    await flush();
+    expect(turnEnds(events)).toEqual([]);
+    answering.release();
+    expect(await sent).toBe(true);
+    await arriving;
+    expect(turnEnds(events).map((e) => [e.coverage, e.continues])).toEqual([['count', false]]);
+  });
+
   it('a submit() that rejects reports the message not accepted', async () => {
     const { fake, session } = start();
     await flush();
     fake.conversation(1).submitError = new Error('sealed');
     expect(await session.message('x')).toBe(false);
+  });
+});
+
+describe('a Pi run’s opening, closing and end on the scripted Harness (D4, D16, D20)', () => {
+  /** A run on the scripted `Harness`, with each storage an opening was handed. */
+  const stored = () => {
+    const fake = fakePi();
+    const storages: { conversation(id: number, context: unknown): Promise<unknown> }[] = [];
+    const open = fake.deps.open;
+    const deps = {
+      ...fake.deps,
+      open: ((storage, ...rest) => {
+        storages.push(storage);
+        return open(storage, ...rest);
+      }) as typeof open,
+    };
+    return { fake, storages, harness: createPiHarness(deps)({ runId: 'r1' }) };
+  };
+
+  it('the abort pass reaches a stored conversation that holds a submission and no task, and skips one that is gone', async () => {
+    const fake = fakePi();
+    fake.conversation(7);
+    // 9 is named by the inspection and no longer stored.
+    fake.inspected = [7, 9];
+    start({}, fake);
+    await flush();
+    expect(fake.calls.filter((call) => /^(conversation|abort|aborted):/.test(call))).toEqual([
+      'conversation:7',
+      'conversation:9',
+      'abort:1',
+      'abort:7',
+      'aborted:1',
+      'aborted:7',
+    ]);
+    expect(fake.conversation(7).aborts).toEqual([{ background: true }]);
+    expect(fake.calls.indexOf('aborted:7')).toBeLessThan(fake.calls.indexOf('submit:1'));
+  });
+
+  it('close() stops the stream only after the session’s own abort() has settled', async () => {
+    const { fake, session } = start();
+    await flush();
+    const c = fake.conversation(1);
+    c.abortGate = gate();
+    session.kill();
+    const closing = session.close();
+    await flush();
+    expect(fake.calls).not.toContain('stop:1');
+    expect(fake.open.now).toBe(1);
+    c.abortGate.release();
+    await closing;
+    expect(fake.calls.indexOf('stop:1')).toBeGreaterThan(fake.calls.lastIndexOf('aborted:1'));
+    expect(fake.open.now).toBe(0);
+  });
+
+  it('close() rejects with the failure of its stream’s stop(), after the Harness is closed all the same', async () => {
+    const { fake, session } = start();
+    await flush();
+    const c = fake.conversation(1);
+    c.stopGate = gate();
+    c.stopGate.reject(new Error('the stream would not stop'));
+    await expect(session.close()).rejects.toThrow('the stream would not stop');
+    expect(fake.open).toEqual({ now: 0, opened: 1, closed: 1 });
+  });
+
+  it('the run’s in-memory transcripts stay open past a closed Harness, and are released at the run’s end', async () => {
+    const { fake, storages, harness } = stored();
+    const session = harness.start(spec(), 'one');
+    await flush();
+    await session.close();
+    expect(fake.open.now).toBe(0);
+    await expect(storages[0]!.conversation(1, undefined)).resolves.toBeUndefined();
+    await harness.end?.();
+    await expect(storages[0]!.conversation(1, undefined)).rejects.toThrow(
+      'MemoryStorage is closed',
+    );
   });
 });
 
