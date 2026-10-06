@@ -42,11 +42,17 @@ export interface Current {
   readonly open: () => void;
 }
 
-/** A retry waiting for its delay, or for the failed harness session's `close()` (D29 S5). */
+/**
+ * A retry from the moment its failure is logged with the retry mark: waiting for the failed harness session's
+ * `close()`, then for its delay (D29 S5).
+ */
 export interface PendingRetry {
   readonly n: number;
-  /** Ends the wait at once: the retry is not made. */
-  readonly cancel: () => void;
+  /** A stop cancelled it: the retry is not made. */
+  cancelled: boolean;
+  /** Resolves when the wait is over: its delay ran out, or it was cancelled. */
+  readonly woken: Promise<void>;
+  readonly wake: () => void;
 }
 
 /** One `session_create` item's answer: the child's id, or why it was never created (D29 S12). */

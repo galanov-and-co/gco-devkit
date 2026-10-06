@@ -37,8 +37,6 @@ it('the server entry makes a run with a file part where the root directory canno
     '}',
     "let root; try { (await import('node:fs')).lstatSync('/'); root = 'readable'; } catch (error) { root = error.code; }",
     'console.log(JSON.stringify({ runId: run.runId, fetches, started: events[0], ended: events.at(-1), root }));',
-    // The stopped run's retry timer is still pending and would hold the process until it fires.
-    'process.exit(0);',
   ].join('\n');
   const child = spawnSync(
     process.execPath,

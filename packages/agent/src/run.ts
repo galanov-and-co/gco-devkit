@@ -49,6 +49,7 @@ import {
   TOOLING,
   type CreateEntry,
   type Current,
+  type PendingRetry,
 } from './sessions.js';
 import { interruptTarget, stopRun, type RunEnd, type Stoppable, type StopTarget } from './stop.js';
 import { taskCreate, taskList, taskLog, taskRead, taskUpdate, type TaskHost } from './tasks.js';
@@ -165,6 +166,8 @@ type AttemptOutcome =
       readonly n: number;
       readonly delayMs: number;
       readonly closed?: Promise<void>;
+      /** The session's pending retry as it was marked; a stop may have cancelled it already. */
+      readonly pending: PendingRetry;
     };
 
 /** What a session's `start` carries: its input, and the messages in it, delivered at its acknowledgement (D4). */
@@ -525,7 +528,7 @@ class RunEngine implements Stoppable, Orchestration {
         this.noCell(session, start, outcome.error);
         return;
       }
-      if (!(await this.awaitRetry(session, outcome))) return;
+      if (!(await this.awaitRetry(outcome.pending, outcome, session))) return;
       // After the acknowledgement the retry resumes the session with the note and what was queued meanwhile; before
       // it, the same start again (D29 S5, S11).
       if (session.created) {
@@ -547,31 +550,44 @@ class RunEngine implements Stoppable, Orchestration {
     return Math.max(scheduled, Math.min(error.retryAfterMs ?? 0, RETRY_AFTER_MAX_MS));
   }
 
-  /** Waits out a retry: the failed session's close, then the delay. False when a stop cancelled it (D29 S5). */
-  private async awaitRetry(
-    session: SessionRun,
-    retry: Extract<AttemptOutcome, { type: 'retry' }>,
-  ): Promise<boolean> {
-    let cancelled = false;
+  /** `run.stopped` is logged, or being logged: the run logs nothing more for a session (D27). */
+  private stoppedLogged = false;
+
+  /**
+   * Marks a retry pending, at the point its failure is logged with the retry mark: a stop that lands before the wait
+   * begins finds it and cancels it, as one during the wait does. One that landed inside the logging call itself (an
+   * event sink that stops the run) cancels it here; after `run.stopped` nothing more is logged for it, and the mark
+   * is cleared when the run is continued, as for a log a process death cut there (D29 S5).
+   */
+  private pendRetry(session: SessionRun, n: number): PendingRetry {
     let wake = (): void => undefined;
     const woken = new Promise<void>((resolve) => {
       wake = resolve;
     });
-    session.retry = {
-      n: retry.n,
-      cancel: () => {
-        cancelled = true;
-        wake();
-      },
-    };
-    if (retry.closed !== undefined) await Promise.race([retry.closed, woken]);
-    if (!cancelled) {
-      const timer = setTimeout(wake, retry.delayMs);
-      await woken;
+    const pending: PendingRetry = { n, cancelled: false, woken, wake };
+    session.retry = pending;
+    if (this.stoppedLogged) {
+      pending.cancelled = true;
+      session.retry = null;
+      this.markIdle(session);
+    } else if (session.interrupted || this.end !== null) this.cancelRetry(session);
+    return pending;
+  }
+
+  /** Waits out a pending retry: the failed session's close, then the delay. False when a stop cancelled it (D29 S5). */
+  private async awaitRetry(
+    pending: PendingRetry,
+    retry: Extract<AttemptOutcome, { type: 'retry' }>,
+    session: SessionRun,
+  ): Promise<boolean> {
+    if (retry.closed !== undefined) await Promise.race([retry.closed, pending.woken]);
+    if (!pending.cancelled) {
+      const timer = setTimeout(pending.wake, retry.delayMs);
+      await pending.woken;
       clearTimeout(timer);
     }
-    session.retry = null;
-    return !cancelled;
+    if (session.retry === pending) session.retry = null;
+    return !pending.cancelled;
   }
 
   /** A stop during a retry's wait: no start is made, the attempt is logged aborted, the session idle (D29 S5). */
@@ -584,7 +600,8 @@ class RunEngine implements Stoppable, Orchestration {
       outcome: 'error',
       error: new AgentError('aborted', 'the retry was cancelled by a stop'),
     });
-    retry.cancel();
+    retry.cancelled = true;
+    retry.wake();
     this.markIdle(session);
   }
 
@@ -1011,7 +1028,7 @@ class RunEngine implements Stoppable, Orchestration {
       session.retries = n;
       this.recordFailure(session, attempt, reported);
       this.attempted(session, attempt, { outcome: 'error', error: reported, retry });
-      return { type: 'retry', ...retry };
+      return { type: 'retry', ...retry, pending: this.pendRetry(session, n) };
     }
     const error = retried ? reported.withRetries(session.retries) : reported;
     this.recordFailure(session, attempt, error);
@@ -1049,7 +1066,7 @@ class RunEngine implements Stoppable, Orchestration {
       this.finishTurn(session, { usage, cost, error: reported, retry });
       const closed = this.close(session, current.session);
       session.current = null;
-      return { type: 'retry', ...retry, closed };
+      return { type: 'retry', ...retry, closed, pending: this.pendRetry(session, n) };
     }
     const error =
       reported.kind === 'transient' && session.retries > 0
@@ -1340,6 +1357,7 @@ class RunEngine implements Stoppable, Orchestration {
 
   async finish(): Promise<void> {
     const end = this.end!;
+    this.stoppedLogged = true;
     this.emit({
       type: 'run.stopped',
       outcome: end.outcome,
