@@ -787,13 +787,18 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
     it('a directory moved onto an empty directory has that directory’s mode, where Node leaves the source’s', async () => {
       const { dir, env } = fresh();
       const modeOf = (path: string): number => lstatSync(path).mode & 0o777;
-      /** A directory holding a file at `full` and an empty one at `empty`, each with a mode of its own: the two. */
+      mkdirSync(`${dir}/plain`);
+      const plain = modeOf(`${dir}/plain`);
+      /**
+       * A directory holding a file at `full` and an empty one at `empty`, each with a mode that is neither the
+       * other's nor a new directory's, whatever the umask: the two.
+       */
       const pair = (full: string, empty: string): [number, number] => {
         mkdirSync(full);
         writeFileSync(`${full}/x.txt`, 'X');
         mkdirSync(empty);
-        chmodSync(full, 0o770);
-        chmodSync(empty, 0o711);
+        chmodSync(full, plain ^ 0o010);
+        chmodSync(empty, plain ^ 0o001);
         return [modeOf(full), modeOf(empty)];
       };
       const [, had] = pair(`${dir}/d`, `${dir}/onto`);
@@ -802,6 +807,8 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
       expect(modeOf(`${dir}/onto`)).toBe(had);
       if (where.reference !== undefined) {
         // Node's rename puts the directory itself in the empty one's place, mode and all.
+        // On Node a mode set is the mode read; `workerd` reads one mode for every directory.
+        expect(had).not.toBe(plain);
         const [given, there] = pair(`${dir}/e`, `${dir}/there`);
         expect(given).not.toBe(there);
         expect(codeOf(await where.reference(dir).renameFile('e', 'there', context))).toBe('ok');
