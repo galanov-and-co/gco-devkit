@@ -28,9 +28,9 @@
  *
  * EVERY FLEET JOB, NOT ONLY THE COMPOSITES. A triggered workflow's own job can enable a cache
  * as easily as a composite can: `devkit-ci.yml` carried `cache: pnpm` on Build & Test and on the
- * expo-doctor canary, and an ungated `actions/cache` for ffmpeg-static, all on the Medium route
- * (PD-71). So every job in `.github/workflows/*.yml` whose `runs-on` is one of §10's three fleet
- * expressions is evaluated under `self-hosted`: setup-node's `cache:` with the same ternary
+ * expo-doctor canary, and an ungated `actions/cache` for ffmpeg-static, all on a fleet route
+ * (PD-71). So every job in `.github/workflows/*.yml` whose `runs-on` is §10's fleet
+ * expression is evaluated under `self-hosted`: setup-node's `cache:` with the same ternary
  * evaluator, and each `actions/cache` step's `if:` with a comparison evaluator that refuses what it
  * cannot parse in the same way. A hosted job (literal `ubuntu-latest`) keeps its cache.
  * `actions/setup-go`'s boolean `cache` input is ON BY DEFAULT, so an absent input counts as caching
@@ -63,6 +63,7 @@ import { parse as parseYaml } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 import { FLEET_ROUTE_CONTRACT } from '../harness/fleet-route-contract.js';
+import { RUNNER_ROUTE_EXPRESSIONS } from '../harness/runner-class.js';
 
 const NODE_PNPM_YML = path.join(DEVKIT_ROOT, '.github/actions/setup-node-pnpm/action.yml');
 const BROWSER_CACHE_YML = path.join(DEVKIT_ROOT, '.github/actions/setup-browser-cache/action.yml');
@@ -209,12 +210,8 @@ describe('setup-browser-cache — the Playwright Actions cache is gated on the r
   });
 });
 
-/** §10's three fleet-route expressions, as `runs-on` spells them. */
-const FLEET_ROUTES = new Set([
-  "${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}",
-  "${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}",
-  "${{ vars.GCO_RUNNER_MEDIUM || 'ubuntu-latest' }}",
-]);
+/** §10's fleet-route expression, as `runs-on` spells it. */
+const FLEET_ROUTES = new Set<string>([RUNNER_ROUTE_EXPRESSIONS.FLEET]);
 
 /** The body of a `${{ … }}` interpolation, or the text itself where an `if:` omits the braces. */
 const expressionBody = (text: string): string => /^\$\{\{(.+)\}\}$/s.exec(text.trim())?.[1]?.trim() ?? text.trim();
@@ -388,7 +385,7 @@ describe("every fleet-route job's own caches are off on the fleet (§11)", () =>
     const fixture = [
       'jobs:',
       '  fleet:',
-      "    runs-on: ${{ vars.GCO_RUNNER_MEDIUM || 'ubuntu-latest' }}",
+      "    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}",
       '    steps:',
       '      - name: node',
       '        uses: actions/setup-node@v6',
