@@ -12,6 +12,7 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { ExecutionEnv, FileError, Result } from '@earendil-works/pi-durable/env';
 import { createReadTool, createWriteTool } from '@earendil-works/pi-durable/tools';
 import {
+  chmodSync,
   lstatSync,
   mkdirSync,
   readdirSync,
@@ -731,6 +732,43 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
         expect(['is_directory', 'unknown']).toContain(
           codeOf(await where.reference(dir).renameFile('/', 'moved', context)),
         );
+    });
+
+    it('a file moved onto the directory that holds it is refused as is_directory, where Node’s answer is the platform’s', async () => {
+      const { dir, env } = fresh();
+      writeFileSync(`${dir}/f.txt`, 'F');
+      expect(codeOf(await env.renameFile('f.txt', '.', context))).toBe('is_directory');
+      expect(readFileSync(`${dir}/f.txt`, 'utf8')).toBe('F');
+      if (where.reference !== undefined)
+        // `EISDIR` on macOS, `ENOTEMPTY` on Linux.
+        expect(['is_directory', 'unknown']).toContain(
+          codeOf(await where.reference(dir).renameFile('f.txt', '.', context)),
+        );
+      expect(readFileSync(`${dir}/f.txt`, 'utf8')).toBe('F');
+    });
+
+    it('a moved directory is a new directory at the destination: it has a new directory’s mode, not the source’s', async () => {
+      const { dir, env } = fresh();
+      const modeOf = (path: string): number => lstatSync(path).mode & 0o777;
+      /** A directory holding a file, with a mode that is not a new directory's; that mode. */
+      const odd = (path: string): number => {
+        mkdirSync(path);
+        writeFileSync(`${path}/x.txt`, 'X');
+        chmodSync(path, modeOf(`${dir}/plain`) ^ 0o010);
+        return modeOf(path);
+      };
+      mkdirSync(`${dir}/plain`);
+      const given = odd(`${dir}/d`);
+      expect(codeOf(await env.renameFile('d', 'moved', context))).toBe('ok');
+      expect(readFileSync(`${dir}/moved/x.txt`, 'utf8')).toBe('X');
+      expect(modeOf(`${dir}/moved`)).toBe(modeOf(`${dir}/plain`));
+      if (where.reference !== undefined) {
+        // Node's rename moves the directory itself, mode and all.
+        expect(given).not.toBe(modeOf(`${dir}/plain`));
+        const kept = odd(`${dir}/e`);
+        expect(codeOf(await where.reference(dir).renameFile('e', 'kept', context))).toBe('ok');
+        expect(modeOf(`${dir}/kept`)).toBe(kept);
+      }
     });
 
     describe('a path through links', () => {
