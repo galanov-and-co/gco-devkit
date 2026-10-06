@@ -76,6 +76,10 @@
     "ref": "packages/agent/src/harnesses/codex/protocol/v2/{ToolRequestUserInputParams.ts, ToolRequestUserInputResponse.ts} at @openai/codex 0.157.1 (params), the answer from phase-4-codex.md's server-request table; around the live tooling-none capture"
   },
   {
+    "file": "fal/media-refusal.json",
+    "ref": "https://fal.ai/docs/model-apis/errors, `content_policy_violation` (status 422, not retryable), the printed array inside `detail`, as the reply to the result read; the submit and the COMPLETED status around it are the live media-result capture's"
+  },
+  {
     "file": "pi/error-limit.json",
     "ref": "https://openrouter.ai/docs/errors-and-debugging (ErrorResponse; 429 Too Many Requests), the endpoint fal's router fronts, as pi-ai 1.0.3 formats a failed request (dist/utils/error-body.js)"
   },

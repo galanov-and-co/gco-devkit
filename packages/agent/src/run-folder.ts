@@ -8,10 +8,14 @@
 // is one entry (src/harnesses/pi/env-edge.ts). So a file is found again under the path returned here, whatever
 // its name, and the server build asks the file system nothing before it writes.
 
-/** The two calls a run folder makes, on the file system of the build that made it. */
+/**
+ * The calls a run makes on the file system of the build that made it: the two a run folder is written with, and the
+ * read of a file a session names by its path (a reference image, src/media.ts).
+ */
 export interface FolderFiles {
   mkdirSync(path: string, options: { recursive: true }): unknown;
   writeFileSync(path: string, data: Uint8Array): void;
+  readFileSync(path: string): Uint8Array;
 }
 
 /** The last segment of `name`, split on `/` and `\\`, as `path.basename` reads a file name. */

@@ -4,6 +4,7 @@ import type {
   Build,
   HarnessDeclaration,
   HarnessFactory,
+  MediaProvider,
   ProviderDeclaration,
   Registry,
   RoutingTable,
@@ -14,6 +15,8 @@ export interface FakeRegistryOptions<H extends readonly HarnessDeclaration[]> {
   harnesses: H;
   adapters?: Record<string, HarnessFactory>;
   providers?: readonly ProviderDeclaration[];
+  /** The media providers the registry carries, by provider id. */
+  media?: Record<string, () => MediaProvider>;
   table?: RoutingTable;
   build?: Build;
 }
@@ -43,6 +46,7 @@ export function fakeRegistry<const H extends readonly HarnessDeclaration[]>(
     harnesses: options.harnesses,
     providers: options.providers ?? [testProvider, mediaProvider, imageOnlyProvider],
     adapters: options.adapters ?? {},
+    ...(options.media === undefined ? {} : { media: options.media }),
     table,
     routes: filterTable(table, options.harnesses, build),
   };

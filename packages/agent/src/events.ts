@@ -150,6 +150,8 @@ export interface DoneEvent {
   type: 'done';
   text: string;
   output?: unknown;
+  /** A media run's outputs: each a file in the run folder (RFC §17). */
+  files?: readonly string[];
   usage: Usage;
   cost: Cost;
 }

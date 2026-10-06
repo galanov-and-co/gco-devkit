@@ -8,7 +8,7 @@ export function createAgent(config: AgentConfig<typeof serverRegistry.harnesses>
   return createAgentFrom(serverRegistry, config, serverInternals());
 }
 
-export { builtin, defineTool, sessionTools, taskTools } from './tools/presets.js';
+export { builtin, defineTool, imageTools, sessionTools, taskTools } from './tools/presets.js';
 export { eventLogDir } from './log.server.js';
 export { onEvent } from './log.js';
 export {
@@ -24,6 +24,7 @@ export type {
   Agent,
   AgentConfig,
   HarnessesConfig,
+  ImageOptions,
   InputPart,
   Run,
   RunInput,
@@ -35,6 +36,7 @@ export type {
   Effort,
   JsonSchema,
   McpServer,
+  MediaInput,
   ToolingLevel,
   Usage,
 } from './contracts.js';

@@ -24,6 +24,7 @@ describe('the edge build in workerd', () => {
       'builtin',
       'createAgent',
       'defineTool',
+      'imageTools',
       'onEvent',
       'sessionTools',
       'taskTools',

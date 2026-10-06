@@ -209,7 +209,7 @@ describe('append (D7)', () => {
     expect(state.messages.get('m1')).toEqual({ from: 's1', to: 's2', text: 't', delivered: true });
     expect(state.steps).toBe(1);
     expect([...state.tasks.keys()]).toEqual(['k1', 'k2']);
-    expect([...state.jobs]).toEqual(['j1', 'j2']);
+    expect([...state.jobs.keys()]).toEqual(['j1', 'j2']);
     for (const bad of [
       {
         type: 'session.created',

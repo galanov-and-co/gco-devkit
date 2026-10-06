@@ -34,12 +34,23 @@ import {
 } from './errors.js';
 import type { EventDraft, Retry, RunStreamEvent } from './events.js';
 import { RunLog, type LogReplay } from './log.js';
+import {
+  cancelJobs,
+  finishJob,
+  IMAGE_CATEGORY,
+  jobsCost,
+  mediaCells,
+  submitJob,
+  type JobHost,
+  type LiveJob,
+} from './media.js';
 import { composeInput, Mailbox, messageText } from './messages.js';
 import { ORCHESTRATION, refused, type CoreContext, type Orchestration } from './orchestration.js';
 import { checkOutput } from './output.js';
 import { EventQueue } from './queue.js';
 import { categoryKind, movesOn, resolve, type Attempt } from './routing.js';
 import { RunFolder } from './run-folder.js';
+import { inProgress, runIdFor } from './run-ids.js';
 import {
   cellRefusal,
   newId,
@@ -54,11 +65,6 @@ import {
 import { interruptTarget, stopRun, type RunEnd, type Stoppable, type StopTarget } from './stop.js';
 import { taskCreate, taskList, taskLog, taskRead, taskUpdate, type TaskHost } from './tasks.js';
 import { checkArgs, resultChars, unsupportedKeyword } from './tool-args.js';
-
-const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
-
-/** Runs in progress in this process, until their final event is produced (D8, D20). */
-const inProgress = new Set<string>();
 
 const invalid = (message: string): AgentError => new AgentError('invalid', message);
 
@@ -76,10 +82,7 @@ function checkRun(setup: AgentSetup, options: RunOptions): Checked {
   const tooling = options.tooling ?? 'full';
   if (!TOOLING.includes(tooling))
     throw invalid(`tooling must be one of ${TOOLING.join(', ')}, not '${String(tooling)}'`);
-  // `globalThis.crypto`, not `node:crypto`: the core imports no Node built-in outside the edge allowlist (D29).
-  const runId = options.runId ?? globalThis.crypto.randomUUID();
-  if (!RUN_ID.test(runId)) throw invalid(`runId '${runId}' must match ${String(RUN_ID)}`);
-  if (inProgress.has(runId)) throw invalid(`run ${runId} is in progress`);
+  const runId = runIdFor(options.runId);
   const model: unknown = options.model;
   if (typeof model !== 'string' && (typeof model !== 'object' || model === null)) {
     throw invalid('run() needs a model: a category, or { harness, id, effort }');
@@ -190,7 +193,7 @@ function perHarness(skips: readonly SkippedHarness[]): SkippedHarness[] {
   return [...latest].map(([harness, until]) => ({ harness, until }));
 }
 
-class RunEngine implements Stoppable, Orchestration {
+class RunEngine implements Stoppable, Orchestration, JobHost {
   readonly stream = new EventQueue<RunStreamEvent>();
   readonly log: RunLog;
   end: RunEnd | null = null;
@@ -210,7 +213,9 @@ class RunEngine implements Stoppable, Orchestration {
   private readonly skips: SkippedHarness[] = [];
   /** The session whose own error a final error is: its attempts and skips are the error's (RFC §10). */
   private readonly errorOf = new Map<AgentError, SessionRun>();
-  private readonly folder: RunFolder;
+  readonly folder: RunFolder;
+  /** The image jobs our tools submitted and that have not finished: what a stop cancels (RFC §17). */
+  readonly live = new Map<string, LiveJob>();
   private readonly handlers = new AbortController();
   private idleWaiters: (() => void)[] = [];
   /** Steps of calls made and not yet answered (D27). */
@@ -333,7 +338,7 @@ class RunEngine implements Stoppable, Orchestration {
     }
   }
 
-  private emit(draft: EventDraft): void {
+  emit(draft: EventDraft): void {
     if (this.finalProduced) return;
     let event;
     try {
@@ -1357,6 +1362,8 @@ class RunEngine implements Stoppable, Orchestration {
 
   async finish(): Promise<void> {
     const end = this.end!;
+    // A stop asks the provider to cancel each job still waiting; a kill sends nothing (RFC §17).
+    if (end.outcome === 'stopped') await cancelJobs(this.live.values());
     this.stoppedLogged = true;
     this.emit({
       type: 'run.stopped',
@@ -1432,9 +1439,16 @@ class RunEngine implements Stoppable, Orchestration {
       zeroUsage,
     );
     const known = turns.length > 0 && turns.every((turn) => turn.cost?.usd !== undefined);
-    const cost: Cost = known
-      ? { usd: turns.reduce((sum, turn) => sum + (turn.cost?.usd ?? 0), 0), source: 'estimated' }
-      : { source: 'unknown' };
+    // An image job a tool ran to its end is part of the run's cost; one never finished has none to count.
+    const jobs = [...this.log.state.jobs.values()].filter((job) => job.finished !== undefined);
+    const jobsUsd = jobs.length === 0 ? 0 : jobsCost(jobs).usd;
+    const cost: Cost =
+      known && jobsUsd !== undefined
+        ? {
+            usd: turns.reduce((sum, turn) => sum + (turn.cost?.usd ?? 0), jobsUsd),
+            source: 'estimated',
+          }
+        : { source: 'unknown' };
     return { usage, cost };
   }
 
@@ -1495,6 +1509,49 @@ class RunEngine implements Stoppable, Orchestration {
     } catch (error) {
       return { ok: false, text: error instanceof Error ? error.message : String(error) };
     }
+  }
+
+  // ---- imageTools (RFC §17) ----
+
+  get signal(): AbortSignal {
+    return this.handlers.signal;
+  }
+
+  ended(): boolean {
+    return this.end !== null;
+  }
+
+  /** One image job for the calling session: submitted, waited for, its files' paths returned. */
+  async generateImage(from: string, args: unknown): Promise<unknown> {
+    this.running();
+    const session = this.known(from);
+    const { prompt, images, size } = args as {
+      prompt: string;
+      images?: string[];
+      size?: string | { width: number; height: number };
+    };
+    const cells = mediaCells(this.setup, IMAGE_CATEGORY);
+    const read = (images ?? []).map((path) => {
+      try {
+        return this.setup.files.readFileSync(path);
+      } catch (cause) {
+        const reason = cause instanceof Error ? cause.message : String(cause);
+        throw refused(`${path} cannot be read: ${reason}`);
+      }
+    });
+    const submitted = await submitJob(this, cells, {
+      input: {
+        prompt,
+        ...(images === undefined ? {} : { images: read }),
+        ...(size === undefined ? {} : { size }),
+      },
+      sessionId: session.sessionId,
+    });
+    if (submitted instanceof AgentError) throw submitted;
+    const end = await finishJob(this, submitted);
+    if (end === undefined) throw new Error('run is stopping');
+    if ('error' in end) throw end.error;
+    return { files: end.files };
   }
 
   // ---- sessionTools and taskTools (RFC §11) ----

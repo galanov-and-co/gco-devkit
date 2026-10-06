@@ -1000,7 +1000,11 @@ export class EdgeExecutionEnv implements ExecutionEnv {
  * The file system the edge build writes a run folder on: src/runtime-fs.ts, which gives the runtime each name so
  * that one spelled name is one entry. The edge build has no other (src/run-folder.ts).
  */
-export const edgeFiles: FolderFiles = { mkdirSync, writeFileSync };
+export const edgeFiles: FolderFiles = {
+  mkdirSync,
+  writeFileSync,
+  readFileSync: (path) => readFileSync(path),
+};
 
 /**
  * The edge build's host: a run's sessions work in its run folder under `tmpRoot`, so a relative path a tool is given

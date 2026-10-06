@@ -24,13 +24,14 @@ export function createAgent(config: AgentConfig<typeof edgeRegistry.harnesses>):
   return createAgentFrom(edgeRegistry, config, edgeInternals);
 }
 
-export { builtin, defineTool, sessionTools, taskTools } from './tools/presets.js';
+export { builtin, defineTool, imageTools, sessionTools, taskTools } from './tools/presets.js';
 export { onEvent } from './log.js';
 
 export type {
   Agent,
   AgentConfig,
   HarnessesConfig,
+  ImageOptions,
   InputPart,
   Run,
   RunInput,
@@ -42,6 +43,7 @@ export type {
   Effort,
   JsonSchema,
   McpServer,
+  MediaInput,
   ToolingLevel,
   Usage,
 } from './contracts.js';

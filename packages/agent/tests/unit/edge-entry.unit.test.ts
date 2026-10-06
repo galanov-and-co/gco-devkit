@@ -15,11 +15,12 @@ interface PackageJson {
 }
 
 describe('the edge entry’s exports', () => {
-  it('are builtin, createAgent, defineTool, onEvent, sessionTools and taskTools, and no eventLogDir', () => {
+  it('are builtin, createAgent, defineTool, imageTools, onEvent, sessionTools and taskTools, and no eventLogDir', () => {
     expect(Object.keys(edge).sort()).toEqual([
       'builtin',
       'createAgent',
       'defineTool',
+      'imageTools',
       'onEvent',
       'sessionTools',
       'taskTools',

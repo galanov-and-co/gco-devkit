@@ -1,5 +1,4 @@
-// Every ready-made tool entry lives in this file, each with its doc comment (RFC §7): the list of presets. A later
-// version adds `imageTools` here.
+// Every ready-made tool entry lives in this file, each with its doc comment (RFC §7): the list of presets.
 import type { BuiltinLevel, JsonSchema, Medium } from '../contracts.js';
 import { AgentError } from '../errors.js';
 import { callIdOf, orchestration, type Orchestration, type ToolContext } from '../orchestration.js';
@@ -209,6 +208,44 @@ export const taskTools: ToolSet = {
         required: ['task_id', 'note'],
       }),
       call: 'taskLog',
+    }),
+  ],
+};
+
+/**
+ * Image generation for a session that decides itself (RFC §17): `generate_image` submits one job on the agent's
+ * image provider, the one `image()` uses, on the `image-high` category, blocks until the job finishes and answers
+ * with the paths of the files, which are in the run folder. `images` are paths of reference images, read on the
+ * host as the session names them. The job's events carry the calling session's id. A stop of the run sends the job
+ * one cancel request. The agent needs a declared harness on a provider that serves images.
+ */
+export const imageTools: ToolSet = {
+  kind: 'set',
+  name: 'imageTools',
+  needs: 'image',
+  tools: [
+    runTool('generate_image', {
+      description:
+        'Generates images from a prompt and, where the model takes them, reference images given as file paths. Blocks until the images are ready and returns their file paths.',
+      input: {
+        type: 'object',
+        properties: {
+          prompt: text,
+          images: ids,
+          size: {
+            anyOf: [
+              text,
+              {
+                type: 'object',
+                properties: { width: { type: 'integer' }, height: { type: 'integer' } },
+                required: ['width', 'height'],
+              },
+            ],
+          },
+        },
+        required: ['prompt'],
+      },
+      call: 'generateImage',
     }),
   ],
 };

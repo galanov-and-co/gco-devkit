@@ -8,6 +8,8 @@ import type {
   HarnessDeclaration,
   JsonSchema,
   McpServer,
+  MediaInput,
+  MediaProvider,
   Medium,
   ProviderDeclaration,
   Registry,
@@ -17,6 +19,7 @@ import { defaults, RETRY_DELAYS_MS } from './declarations/defaults.js';
 import { AgentError } from './errors.js';
 import type { LogEvent, ModelChoice, RunStreamEvent } from './events.js';
 import type { EventSink, LogFile, LogReplay } from './log.js';
+import { startImage } from './media.js';
 import type { FolderFiles } from './run-folder.js';
 import { startRun } from './run.js';
 import type { ToolDefinition, ToolEntry } from './tools/presets.js';
@@ -66,6 +69,21 @@ export interface RunOptions {
   readonly tooling?: ToolingLevel;
 }
 
+/**
+ * What `image()` takes (RFC §17): an input and a model to submit a job, or the `runId` of a media run with a log,
+ * whose submitted jobs it collects and never submits again.
+ */
+export type ImageOptions =
+  | {
+      /** Generic: the provider maps it to the endpoint's own fields. */
+      readonly input: MediaInput;
+      /** A media category, or an exact `{ harness, id, effort }`, sent as it is. */
+      readonly model: ModelChoice;
+      /** Start a run under this id; absent, one is generated. */
+      readonly runId?: string;
+    }
+  | { readonly runId: string; readonly input?: undefined; readonly model?: undefined };
+
 /** A run: its stream of log events, text deltas and the final `done` or `error` (D8). */
 export interface Run extends AsyncIterable<RunStreamEvent> {
   readonly runId: string;
@@ -80,6 +98,12 @@ export interface Run extends AsyncIterable<RunStreamEvent> {
 
 export interface Agent {
   run(options: RunOptions): Run;
+  /**
+   * Generates images: one job on the provider of a declared harness that serves images, with no session, tools
+   * or agent loop (RFC §17). The run's `stop()` sends one cancel request and takes no timeout; its `kill()` sends
+   * none; both wait for a submit in flight, so a job the provider accepted is always logged.
+   */
+  image(options: ImageOptions): Run;
 }
 
 /**
@@ -123,6 +147,8 @@ export interface AgentSetup {
   readonly tmpRoot: string;
   /** The file system the run folder is written on: the build's own. */
   readonly files: FolderFiles;
+  /** This agent's media providers by provider id, each made once: its price cache is the agent's (D17). */
+  readonly media: ReadonlyMap<string, MediaProvider>;
 }
 
 const METHOD_LABEL: Record<AuthMethod, string> = {
@@ -269,6 +295,23 @@ function checkSinks(sinks: readonly EventSink[]): {
   };
 }
 
+/** One media provider per provider a declared harness's key is for, where the build carries one. */
+function mediaProviders(
+  registry: Registry,
+  harnesses: ReadonlyMap<string, HarnessEntry>,
+): Map<string, MediaProvider> {
+  const made = new Map<string, MediaProvider>();
+  for (const { access } of harnesses.values()) {
+    if (access.kind !== 'apiKey' || made.has(access.provider)) continue;
+    const make =
+      registry.media !== undefined && Object.hasOwn(registry.media, access.provider)
+        ? registry.media[access.provider]
+        : undefined;
+    if (make !== undefined) made.set(access.provider, make());
+  }
+  return made;
+}
+
 function checkMaxSteps(maxSteps: number | undefined): number {
   if (maxSteps === undefined) return defaults.maxSteps;
   if (maxSteps === Infinity || (Number.isInteger(maxSteps) && maxSteps > 0)) return maxSteps;
@@ -294,6 +337,10 @@ export function createAgentFrom<R extends Registry>(
     retryDelaysMs: internals.retryDelaysMs ?? RETRY_DELAYS_MS,
     tmpRoot: internals.tmpRoot,
     files: internals.files,
+    media: mediaProviders(registry, harnesses),
   };
-  return { run: (options) => startRun(setup, options) };
+  return {
+    run: (options) => startRun(setup, options),
+    image: (options) => startImage(setup, options),
+  };
 }
