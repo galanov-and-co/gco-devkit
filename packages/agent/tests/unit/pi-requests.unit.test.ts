@@ -73,6 +73,29 @@ describe('the headers of every request Pi sends', () => {
   });
 });
 
+describe('the conversation’s own session id in the host’s OPENAI_CUSTOM_HEADERS', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('adds nothing to a summary call, which Pi sends without one: every request equals the same run’s with the variable unset', async () => {
+    const plain = await drive({ overflow: true });
+    let named = 0;
+    const hosted = await drive({
+      overflow: true,
+      // The id is stored with the conversation, so a host's static value can equal it on a continued run.
+      onSessionId: (id) => {
+        named += 1;
+        vi.stubEnv('OPENAI_CUSTOM_HEADERS', `x-session-id: ${id}`);
+      },
+    });
+    expect(named).toBe(1);
+    expect(kinds(hosted.requests)).toEqual(['answer', 'answer', 'overflow', 'summary', 'answer']);
+    expect(hosted.requests.map((request) => [request.kind, request.headers])).toEqual(
+      plain.requests.map((request) => [request.kind, request.headers]),
+    );
+    expect(hosted.requests[3]!.headers['x-session-id']).toBeUndefined();
+  });
+});
+
 describe('a session’s output format on the requests Pi sends', () => {
   const output = { type: 'object', properties: { a: { type: 'string' } }, required: ['a'] };
   const format = {

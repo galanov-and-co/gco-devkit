@@ -314,6 +314,28 @@ describe('the model a session is registered with (D12, D17, D22)', () => {
     expect(passed.seen).toEqual([{ accept: 'application/json' }]);
   });
 
+  it.each([
+    ['none', undefined],
+    ['short', 'session-1'],
+    ['long', 'session-1'],
+    [undefined, 'session-1'],
+  ] as const)(
+    'on a request with cacheRetention %s, a host x-session-id equal to the request’s session id gives %s: Pi sends its id only with a cache',
+    async (cacheRetention, sent) => {
+      vi.stubEnv('OPENAI_CUSTOM_HEADERS', 'x-session-id: session-1');
+      const passed = headersSeen();
+      const made = createPiModels(passed.fetch);
+      const ref = made.register(access, 'openai/gpt-5-nano');
+      const model = made.models.getModel(ref.provider, ref.modelId)!;
+      const context = { messages: [{ role: 'user' as const, content: 'hi', timestamp: 0 }] };
+      await made.models.completeSimple(model, context, {
+        sessionId: 'session-1',
+        ...(cacheRetention === undefined ? {} : { cacheRetention }),
+      });
+      expect(passed.seen.map((headers) => headers['x-session-id'])).toEqual([sent]);
+    },
+  );
+
   it('with no fetch passed, the platform’s fetch gets the same allowlisted headers', async () => {
     for (const [name, value] of Object.entries(HOST)) vi.stubEnv(name, value);
     const platform = headersSeen();

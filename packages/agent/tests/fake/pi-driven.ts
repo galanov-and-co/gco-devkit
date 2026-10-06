@@ -11,6 +11,8 @@ export const UNLISTED = 'mock/unlisted-model';
 export interface DrivenRequest {
   /** `answer`: a generation request; `overflow`: the one answered 400; `summary`: a compaction's summary call. */
   readonly kind: 'answer' | 'overflow' | 'summary';
+  /** The URL the request was sent to. */
+  readonly url: string;
   /** The headers as the passed `fetch` received them; the conversation's own session id reads `<own>`. */
   readonly headers: Readonly<Record<string, string>>;
   readonly body: MockBody & Readonly<Record<string, unknown>>;
@@ -32,6 +34,8 @@ export interface Drive {
   readonly secondPromptTokens?: number;
   /** Answer the third turn's first request with a context-overflow 400. */
   readonly overflow?: boolean;
+  /** Called with the conversation's own session id, as the first request carries it, before that request is answered. */
+  readonly onSessionId?: (id: string) => void;
 }
 
 const sse = (text: string, usage: object = USAGE): Response =>
@@ -55,25 +59,29 @@ export async function drive(options: Drive = {}): Promise<Driven> {
       const users = usersOf(body);
       const summary = users.some((user) => user.includes('<conversation>'));
       // The first request is a generation's: its session id is the conversation's own.
-      if (!summary) own ??= headers['x-session-id'];
+      if (!summary && own === undefined && headers['x-session-id'] !== undefined) {
+        own = headers['x-session-id'];
+        options.onSessionId?.(own);
+      }
+      const url = new Request(input).url;
       if (headers['x-session-id'] !== undefined && headers['x-session-id'] === own)
         headers['x-session-id'] = '<own>';
       // A turn of the loop, so a request is seen in flight by whatever the adapter does meanwhile.
       await new Promise((resolve) => setImmediate(resolve));
       if (summary) {
-        requests.push({ kind: 'summary', headers, body });
+        requests.push({ kind: 'summary', url, headers, body });
         return sse('SUMMARY');
       }
       const overflowed = requests.some((request) => request.kind === 'overflow');
       if (options.overflow === true && users.at(-1) === 'third' && !overflowed) {
-        requests.push({ kind: 'overflow', headers, body });
+        requests.push({ kind: 'overflow', url, headers, body });
         const message = 'This endpoint’s maximum context length is 128000 tokens.';
         return new Response(JSON.stringify({ error: { code: 400, message } }), {
           status: 400,
           headers: { 'content-type': 'application/json' },
         });
       }
-      requests.push({ kind: 'answer', headers, body });
+      requests.push({ kind: 'answer', url, headers, body });
       const second = users.at(-1)?.startsWith('beta') === true;
       const prompt = second ? options.secondPromptTokens : undefined;
       return sse(
