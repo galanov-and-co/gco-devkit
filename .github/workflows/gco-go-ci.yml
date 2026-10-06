@@ -26,7 +26,7 @@ concurrency:
 jobs:
   quality:
     name: Quality Gates
-    runs-on: ${{ vars.GCO_RUNNER_MEDIUM || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 15
     defaults:
       run:
@@ -94,7 +94,7 @@ jobs:
   # Sequential execution would add latency without increasing confidence.
   docker-build:
     name: Docker Build
-    runs-on: ${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 15
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the

@@ -43,7 +43,7 @@ jobs:
     # gco-e2e-ci.yml declares. It also declares `AUTH_SECRET` (`required: false`), for a
     # stack whose compose file interpolates one; a scaffolded project has none, so it is
     # left unmapped. Jobs in that reusable route to the self-hosted fleet
-    # (vars.GCO_RUNNER_*), and `secrets: inherit` delivers UNDECLARED organization secrets
+    # (vars.GCO_RUNNER), and `secrets: inherit` delivers UNDECLARED organization secrets
     # to a self-hosted host — the caller's `secrets:` line is what bounds delivery, not the
     # reusable's `runs-on`. Never replace this block with `secrets: inherit`
     # (portfolio/rules/secrets.md §4, cicd.md §7).
@@ -58,7 +58,7 @@ jobs:
     # gco-e2e-ci.yml declares. It also declares `AUTH_SECRET` (`required: false`), for a
     # stack whose compose file interpolates one; a scaffolded project has none, so it is
     # left unmapped. Jobs in that reusable route to the self-hosted fleet
-    # (vars.GCO_RUNNER_*), and `secrets: inherit` delivers UNDECLARED organization secrets
+    # (vars.GCO_RUNNER), and `secrets: inherit` delivers UNDECLARED organization secrets
     # to a self-hosted host — the caller's `secrets:` line is what bounds delivery, not the
     # reusable's `runs-on`. Never replace this block with `secrets: inherit`
     # (portfolio/rules/secrets.md §4, cicd.md §7).

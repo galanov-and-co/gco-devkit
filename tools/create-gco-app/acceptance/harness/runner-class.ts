@@ -2,8 +2,9 @@
  * The reusable-owned runner-routing contract (DA-12, plan steps 6.3-6.5).
  *
  * Reusable jobs no longer accept a caller-selected runner. Each routable job
- * owns exactly one of three independently reversible organization-variable
- * routes; deliberately excluded jobs keep literal `ubuntu-latest`.
+ * owns the single organization-variable fleet route; deliberately excluded
+ * jobs keep literal `ubuntu-latest`. The fleet is ARM64, so the fleet route
+ * falls back to the hosted ARM64 label when the variable is unset.
  *
  * These helpers are pure so the owning unit test can prove every rejection in
  * both directions without mutating a real workflow.
@@ -12,13 +13,14 @@
 import { asRecord } from "./reusable-contract.js";
 
 export const RUNNER_ROUTE_EXPRESSIONS = {
-  LIGHT: "${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}",
-  GENERAL: "${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}",
-  MEDIUM: "${{ vars.GCO_RUNNER_MEDIUM || 'ubuntu-latest' }}",
+  FLEET: "${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}",
   HOSTED: "ubuntu-latest",
 } as const;
 
 export type RunnerRoute = keyof typeof RUNNER_ROUTE_EXPRESSIONS;
+
+/** The one organization variable a fleet route may read. */
+const FLEET_ROUTE_VARIABLE = "GCO_RUNNER";
 
 export interface JobRouting {
   workflowFile: string;
@@ -87,13 +89,13 @@ function runsOnKind(value: unknown): string {
  * (`runs-on: {group:, labels:}`) — is REFUSED, never classified.
  *
  * Refusal rather than classification is deliberate. `devkit/rules/reusable-workflows.md` §10
- * defines exactly four routes, and all four are scalar strings: three exact
- * `${{ vars.GCO_RUNNER_* || 'ubuntu-latest' }}` expressions and the literal
+ * defines exactly two routes, and both are scalar strings: the exact
+ * `${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}` expression and the literal
  * `ubuntu-latest`. A label sequence or a runner-group mapping hard-pins the job to
- * specific runners, bypassing both the `vars.*` indirection that makes each route
- * independently reversible and the explicit hosted fallback the rule mandates — so it
+ * specific runners, bypassing both the `vars.*` indirection that makes the route
+ * reversible and the explicit hosted fallback the rule mandates — so it
  * is outside the contract by construction, and classifying it would require inventing
- * a fifth route the rule does not define. Skipping it silently was the real defect: an
+ * a third route the rule does not define. Skipping it silently was the real defect: an
  * unclassified job entered neither the fleet map nor the hosted set, so the map-equality,
  * hosted-set-equality and DE-13 `validateTokenReach` legs all stayed green over a job
  * pinned to the fleet outside the contract.
@@ -110,7 +112,7 @@ export function jobRoutings(workflowFile: string, doc: unknown): JobRoutingScan 
     if (runsOn === undefined || runsOn === null) continue;
     if (typeof runsOn !== "string") {
       problems.push(
-        `${workflowFile}#${jobKey}: runs-on is ${runsOnKind(runsOn)}, not one of the four ` +
+        `${workflowFile}#${jobKey}: runs-on is ${runsOnKind(runsOn)}, not one of the two ` +
           `scalar routes; a non-scalar runs-on is outside the runner-route contract and ` +
           `cannot be classified`,
       );
@@ -128,7 +130,7 @@ export function jobRoutings(workflowFile: string, doc: unknown): JobRoutingScan 
   return { routings, problems };
 }
 
-/** Reject legacy/unknown route variables, caller inputs, malformed fallbacks and wrong tiers. */
+/** Reject legacy/unknown route variables, caller inputs, malformed fallbacks and wrong routes. */
 export function validateJobRouting(
   routing: JobRouting,
   expectedRoute?: RunnerRoute,
@@ -146,11 +148,7 @@ export function validateJobRouting(
     ...routing.runsOn.matchAll(/\bvars\.([A-Za-z0-9_]+)/g),
   ].map((m) => m[1]);
   for (const variable of variables) {
-    if (
-      !["GCO_RUNNER_LIGHT", "GCO_RUNNER_GENERAL", "GCO_RUNNER_MEDIUM"].includes(
-        variable!,
-      )
-    ) {
+    if (variable !== FLEET_ROUTE_VARIABLE) {
       problems.push(
         `${where}: uses legacy or unknown route variable ${variable}`,
       );
@@ -159,8 +157,8 @@ export function validateJobRouting(
 
   if (!routing.route) {
     problems.push(
-      `${where}: runs-on must be one exact GCO_RUNNER_LIGHT/GENERAL/MEDIUM expression ` +
-        `with an ubuntu-latest fallback, or literal ubuntu-latest`,
+      `${where}: runs-on must be the exact ${RUNNER_ROUTE_EXPRESSIONS.FLEET} ` +
+        `expression, or literal ubuntu-latest`,
     );
   } else if (expectedRoute && routing.route !== expectedRoute) {
     problems.push(

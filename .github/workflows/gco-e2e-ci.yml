@@ -70,7 +70,7 @@ concurrency:
 jobs:
   lint:
     name: Lint
-    runs-on: ${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 10
     defaults:
       run:
@@ -120,7 +120,7 @@ jobs:
 
   e2e_tests:
     name: Full-Stack E2E Tests
-    runs-on: ${{ vars.GCO_RUNNER_MEDIUM || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
       github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]')
