@@ -12,19 +12,20 @@
  * does, so the formatting a language gets on a phone is the formatting it gets
  * here once its data is loaded. The app loads the data of the active language
  * only, so each shipped language is probed as a cold start in it: a module
- * registry of its own, the polyfill, then `loadIntlData` for that language and
- * no other. Each set's output is compared with Node's own ICU, captured before
- * the polyfill, as the CLDR reference, and the verdict must equal the
- * registry's committed `hermes-ios` capability. A runtime upgrade that adds
- * or drops data turns it red. Only where the registry measured Node itself as
- * usable is Node a reference; the collator is native on Hermes, not the
- * polyfill, so jest cannot probe it.
+ * registry of its own, the polyfill, then the app's own startup call,
+ * `activate`, for that language and no other. Each set's output is compared
+ * with Node's own ICU, captured before the polyfill, as the CLDR reference,
+ * and the verdict must equal the registry's committed `hermes-ios` capability.
+ * A runtime upgrade that adds or drops data turns it red. Only where the
+ * registry measured Node itself as usable is Node a reference; the collator is
+ * native on Hermes, not the polyfill, so jest cannot probe it.
  *
- * Nothing may throw in any shipped language, whatever the reference: neither a
- * set's `Intl` class nor the package's formatters, a currency by name and a
- * relative time of one among them. And each cold start holds the data of its
- * own language and of the locales its sets format as, no other's: a registry
- * shared between languages would hold the earlier ones' too.
+ * Nothing may throw in any shipped language, whatever the reference: not the
+ * startup call, not a set's `Intl` class and not the package's formatters, a
+ * currency by name and a relative time of one among them. And each cold start
+ * holds, set by set, the data of its own language and of the locale that set
+ * formats as, no other's: a registry shared between languages would hold the
+ * earlier ones' too.
  */
 // Order is load-bearing: Node's own `Intl` is captured before the polyfill
 // replaces it, so the capture is a side-effect import ahead of the polyfill.
@@ -39,6 +40,8 @@ import path from 'node:path';
 
 import { loadCatalog } from '@/utils/i18n/catalogs';
 import { USER_FACING_LOCALES } from '@/utils/i18n/locales';
+import type { Locale } from '@/utils/i18n/locales';
+import type * as Provider from '@/utils/i18n/provider';
 import type { StoredLanguage } from '@/utils/i18n/storage';
 
 import { NATIVE_INTL } from './setup/native-intl';
@@ -149,13 +152,14 @@ function probe(I: typeof NATIVE_INTL, tag: string): Probe {
   };
 }
 
-const APIS = [
-  'PluralRules',
-  'NumberFormat',
-  'DateTimeFormat',
-  'RelativeTimeFormat',
-  'ListFormat',
-] as const;
+/** The FormatJS class that holds each data set. */
+const APIS = {
+  plural: 'PluralRules',
+  number: 'NumberFormat',
+  date: 'DateTimeFormat',
+  relativeTime: 'RelativeTimeFormat',
+  list: 'ListFormat',
+} as const satisfies Record<(typeof DATA_SETS)[number], keyof typeof Intl>;
 
 /** The package's formatters as a screen calls them, each by what it prints. */
 function formatters(i18n: typeof I18n, tag: string): Record<string, () => string> {
@@ -178,30 +182,31 @@ function formatters(i18n: typeof I18n, tag: string): Record<string, () => string
 interface ColdStart {
   /** The polyfill's output per set. */
   readonly printed: Probe;
-  /** Each call that threw, of the sets' classes and of the package's formatters. */
+  /** Each call that threw, of the startup, the sets' classes and the package's formatters. */
   readonly threw: string[];
-  /** Each locale a FormatJS class holds data for, as `<class> <locale>`. */
+  /** Each locale a set's FormatJS class holds data for, as `<set> <locale>`. */
   readonly registered: string[];
 }
 
 /**
- * A cold start in `tag`: a fresh polyfill and package, in a module registry of
- * their own, holding the data `loadIntlData` registers for `tag` and nothing
- * an earlier language left.
+ * A cold start in `tag`: a fresh polyfill, package and provider, in a module
+ * registry of their own, started as the app starts, by `activate`, and holding
+ * the data that registers for `tag` and nothing an earlier language left.
  */
 function coldStart(tag: string): ColdStart {
   let start: ColdStart | undefined;
   jest.isolateModules(() => {
     /* eslint-disable @typescript-eslint/no-require-imports -- a registry per language needs `require` */
     require('@galanov-and-co/i18n/polyfill/react-native');
-    const { loadIntlData } = require('@/utils/i18n/intl-data') as {
-      loadIntlData: (locale: string) => void;
-    };
+    const { activate } = require('@/utils/i18n/provider') as typeof Provider;
     const i18n = require('@galanov-and-co/i18n') as typeof I18n;
     /* eslint-enable @typescript-eslint/no-require-imports */
-    loadIntlData(tag);
+    const started = attempt(() => {
+      activate(tag as Locale);
+      return '';
+    });
     const printed = probe(Intl, tag);
-    const calls = { ...printed };
+    const calls = { activate: started, ...printed };
     for (const [name, call] of Object.entries(formatters(i18n, tag))) {
       Object.assign(calls, { [name]: attempt(call) });
     }
@@ -210,9 +215,9 @@ function coldStart(tag: string): ColdStart {
       threw: Object.entries(calls)
         .filter(([, out]) => out.startsWith('(threw'))
         .map(([name, out]) => `${tag} ${name}: ${out}`),
-      registered: APIS.flatMap((api) =>
-        Object.keys((Intl[api] as { localeData?: object }).localeData ?? {}).map(
-          (locale) => `${api} ${locale}`,
+      registered: DATA_SETS.flatMap((set) =>
+        Object.keys((Intl[APIS[set]] as { localeData?: object }).localeData ?? {}).map(
+          (locale) => `${set} ${locale}`,
         ),
       ),
     };
@@ -222,15 +227,16 @@ function coldStart(tag: string): ColdStart {
 }
 
 /**
- * The languages whose data a cold start in `tag` may hold: its own, that of
- * each locale one of its sets formats as, each also as FormatJS canonicalizes
- * it (`kmr` is `ku`), and `und`, CLDR root's plural rules.
+ * The languages whose data a cold start in `tag` may hold in `set`: its own
+ * and that of the locale the set formats as, each also as FormatJS
+ * canonicalizes it (`kmr` is `ku`), and in the plural set `und`, CLDR root's
+ * rules.
  */
-function ownLanguages(tag: string): Set<string> {
-  const tags = [tag, ...DATA_SETS.map((set) => resolveFormatLocale(tag, set))];
+function ownLanguages(tag: string, set: (typeof DATA_SETS)[number]): Set<string> {
+  const tags = [tag, resolveFormatLocale(tag, set)];
   const language = (each: string): string => each.split('-')[0] ?? each;
   return new Set([
-    'und',
+    ...(set === 'plural' ? ['und'] : []),
     ...tags.map(language),
     ...tags.map((each) => language(Intl.getCanonicalLocales(each)[0] ?? each)),
   ]);
@@ -247,20 +253,21 @@ describe('Intl capabilities on Hermes', () => {
     expect(node?.build).toContain(`ICU ${process.versions['icu']}`);
   });
 
-  it('throws in no set and no formatter of any shipped language', () => {
+  it('throws at no startup, in no set and in no formatter of any shipped language', () => {
     expect(starts.size).toBe(USER_FACING_LOCALES.length);
     expect([...starts.values()].flatMap((start) => start.threw)).toEqual([]);
   });
 
-  it('holds, at a cold start in each language, that language’s data and no other’s', () => {
+  it('holds, at a cold start in each language, each set’s own data and no other’s', () => {
     const foreign: string[] = [];
     let held = 0;
     for (const [tag, { registered }] of starts) {
-      const own = ownLanguages(tag);
       held += registered.length;
       for (const entry of registered) {
-        const locale = entry.split(' ')[1] ?? '';
-        if (!own.has(locale.split('-')[0] ?? '')) foreign.push(`${tag}: ${entry}`);
+        const [set, locale = ''] = entry.split(' ') as [(typeof DATA_SETS)[number], string?];
+        if (!ownLanguages(tag, set).has(locale.split('-')[0] ?? '')) {
+          foreign.push(`${tag}: ${entry}`);
+        }
       }
     }
     expect(foreign).toEqual([]);
