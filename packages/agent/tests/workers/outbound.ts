@@ -4,7 +4,8 @@
 // what the Worker's own `fetch` put on the wire.
 //
 // A test loads its frames with `POST https://replay.test/load` and reads the log with `GET https://replay.test/log`.
-// One state for the whole run: only tests/workers/run.workers.test.ts sends requests, one case at a time.
+// One state for the whole run: only tests/workers/run.workers.test.ts sends requests, one case at a time, and
+// tests/unit/workers-outbound.unit.test.ts fails when another file under tests/workers/ names the service.
 import { Response, type Request } from 'miniflare';
 
 import { conversationOf, type PiFrame } from '../contract/replay/pi-server.js';
