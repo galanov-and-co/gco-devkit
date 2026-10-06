@@ -20,14 +20,14 @@ checks, error reports and planted errors, and two arms that look for what the re
 | `run.ts` | the runner: `translate` under one go-ahead whose caps are cumulative over every lock it spends in; it stops a run whose routing is not cross-provider, or under `--cross-model` (a run on one provider) one where a model reviews its own first-pass translation (round 2 re-reviews the reviewer's own correction on the same cell); after the run it reads the same rule back from the lock |
 | `arms.ts` | back-translation, arm 2 (an independent review of planted translations) and its control, and arm 2's qualification effect |
 | `metricx.ts` | arm 3's scorer, MetricX-24 Hybrid in QE mode, in a `uv` child process under the user cache directory; its probe skips a variant whose weights exceed physical memory |
-| `arm3.ts` | arm 3: scores the sentence-length units and plants, flags those above the real units' 90th percentile, and runs its qualification effect through the option-C retry `arms.ts` shares |
+| `arm3.ts` | arm 3: scores the sentence-length units and plants, flags those above the real units' 90th percentile, and runs its qualification effect through the retry on the `max-intelligence` row that `arms.ts` shares |
 | `arms-sample.ts` | the arms' sample: 36 Tier 2–3 languages drawn by stratum (tier and script group) under the seed, and its extension by 18 |
 | `bars.ts` | the quality checks' bars: error reports, plants, M and each arm's limbs (a)–(d), each limb with its figures, and the verdicts |
 | `evidence.ts` | the bars' input from the drill's quality reports, locks, the arms' records and arm 3's scores |
 | `step5.ts` | the bar run: judges and writes the verdicts before any qualification-effect call, and names the arms the effect may run for |
 | `lid-rates.ts` | the language-ID failure rate per language in passages, from the final catalogs, the native baseline's unit; `--all` labels Tiers 0–1 for drift |
 | `report.ts` | the drill's report: signals with the row behind each, the proposal (the language-ID limb against the native baseline), drift, the threshold distribution and the both-row comparison |
-| `rereview.ts` | the re-review: the drill's final translations reviewed again on Claude alone, each key by the cell that translated it, with the corrective language-ID pass and the option-C retry; its lock and catalogs are a product root `lid-rates.ts` and `report.ts`'s `judge()` read; a language saves only after its lock reads back free of self-review, so a resume redoes one that stopped there |
+| `rereview.ts` | the re-review: the drill's final translations reviewed again on Claude alone, each key by the cell that translated it, with the corrective language-ID pass and the retry on the `max-intelligence` row; its lock and catalogs are a product root `lid-rates.ts` and `report.ts`'s `judge()` read; a language saves only after its lock reads back free of self-review, so a resume redoes one that stopped there |
 | `translit.ts` | `uz-Cyrl` and `sr-Latn` transliteration against the UDHR's parallel editions, per 1,000 words |
 
 ## Accepted labels and `lid`
@@ -52,9 +52,10 @@ pnpm exec tsx drill/sizes.ts
 ```
 
 prints every unit's UTF-8 English bytes and English words, every plant's for both its changed form (which the
-translator gets) and its original (which the review and the quality report carry), and the totals. Words are counted as the
-tool's error reports counted them (`drill/spans.ts`): each ICU argument is one word, and a plural or select message is read on its
-`other` branch. A unit of at least 10 words is sentence-length; the drill's arms judge only those.
+translator gets) and its original (which the review and the quality report carry), and the totals. Words are counted
+as the tool's error reports counted them (`drill/spans.ts`): each ICU argument is one word, and a plural or select
+message is read on its `other` branch. A unit of at least 10 words is sentence-length; the drill's arms judge only
+those.
 
 The pool's order matters: the drill's runs took their plants in pool order (`drill/plant-pool.ts`), and the drill
 compares plants 1–10 with 11–20, so each half holds two or three of every kind. `test/drill/sample.test.ts` holds
@@ -62,22 +63,25 @@ the sample and the pool to this shape.
 
 ## Bars and verdicts
 
-The bars are fixed in `bars.ts`, limb by limb with each limb's figures, and were set before the drill's first run.
-`step5.ts bars` judges the error-report bar, the plants' bar, M (the plants the reviewer missed in the arms' sample)
-and each arm's limbs (a)–(c), writes them to its `--out` file, and only then may `step5.ts effect-arms` name an arm
-for its qualification effect: one that failed any limb gets no effect call. With M under 30 once its top language's
-share is dropped, the sample extends by 18; at all of L23 still under 30, both arms are left off. An arm's limb (d),
-its qualification effect, is judged only for an arm that cleared (a)–(c).
+The bars are fixed in `bars.ts`, limb by limb with each limb's figures. Two of its rules were changed after the drill
+had run: when a plant counts as judged (below), and a language with an empty half, which is left out of the error
+reports' split-half score and no longer scored 0 there. `step5.ts bars` judges the error-report bar, the plants'
+bar, M (the plants the reviewer missed in the arms' sample) and each arm's limbs (a)–(c), writes them to its `--out`
+file, and only then may `step5.ts effect-arms` name an arm for its qualification effect: one that failed any limb
+gets no effect call. The arms draw their sample from the Tier 2–3 languages a model translates, 139 in the drill.
+With M under 30 once its top language's share is dropped, the sample extends by 18; at all 139 still under 30, both
+arms are left off. An arm's limb (d), its qualification effect, is judged only for an arm that cleared (a)–(c).
 
 The drill kept neither check and left both arms off. Error reports failed limb (c): only fj and os scored at least
 C + 5. Plants failed limbs (a), (b) and (c). A plant counts as judged only when its first-pass batch was reviewed and
 was not `cannot`, and 111 of 139 languages have at least 18 judged. Only sc missed a judged plant, one of plants
-1–10, so the split-half correlation is undefined and 1 language, 0.7% of L23, ranks below the pooled rate. Both arms
-are off because M held 1 plant, none without its top language's, at all of L23: neither arm made a call on the full
-drill, and no qualification effect ran.
+1–10, so the split-half correlation is undefined and 1 language, 0.7% of the 139, ranks below the pooled rate. Both
+arms are off because M held 1 plant, none without its top language's, at all 139: neither arm made a call on the
+full drill, and no qualification effect ran.
 
 The tool adopted neither check and carries neither: `translate` takes no `--experimental-quality-checks` and writes
-no quality report, so this tree cannot write the reports these verdicts read. Releases 3.0.0 and 3.0.1 of `@galanov-and-co/i18n-cli` write them whole, under
+no quality report, so this tree cannot write the reports these verdicts read. Releases 3.0.0 and 3.0.1 of
+`@galanov-and-co/i18n-cli` write them whole, under
 `translate --experimental-quality-checks <list> --quality-report <path>`: the call records, the plant records and the
 error reports' item records. `evidence.ts` needs all three; it reads the item records for each plant's batch, and so
 its judged state, as well as for the error-report scores. What the drill reads of the two checks lives here: the
