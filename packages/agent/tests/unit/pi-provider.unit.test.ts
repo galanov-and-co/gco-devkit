@@ -118,6 +118,38 @@ describe('Pi’s provider registration (D15, D22)', () => {
     expect(server.requests[0]!.headers['authorization']).toBe('Bearer another-key');
   });
 
+  it.each(['', '   ', 'fal.run/v1', '/v1', '//fal.run/v1', 'ftp://example.test/v1', 'file:///v1'])(
+    'a base URL of %j is refused as invalid before any request: the SDK would fall back to its own host',
+    async (baseUrl) => {
+      vi.stubEnv('OPENAI_BASE_URL', 'https://decoy-openai-base-url.invalid/v1');
+      const endpoint = { ...fal.text, baseUrl };
+      const access = { kind: 'apiKey', provider: 'fal', apiKey: KEY, endpoint } as const;
+      expect(() => createPiModels().register(access, 'openai/gpt-5-nano')).toThrow(
+        expect.objectContaining({
+          kind: 'invalid',
+          message: 'pi: the endpoint’s base URL must be an absolute http(s) URL',
+        }),
+      );
+      const server = serve('hi');
+      const passed = counting(server.fetch);
+      const harness = createPiHarness({ open: openPi, fetch: passed.fetch })({ runId: 'r1' });
+      const session = reading(harness.start(specOf({ access }), 'hi'));
+      await session.ended;
+      await session.session.close();
+      await harness.end?.();
+      expect(passed.urls).toEqual([]);
+      expect(session.events).toMatchObject([
+        {
+          type: 'error',
+          error: {
+            kind: 'invalid',
+            message: 'pi: the endpoint’s base URL must be an absolute http(s) URL',
+          },
+        },
+      ]);
+    },
+  );
+
   it('sends Pi’s affinity header, a conversation’s own id and never the key', async () => {
     const server = serve('hi');
     const harness = createPiHarness({ open: openPi, fetch: server.fetch })({ runId: 'r1' });

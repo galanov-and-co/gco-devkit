@@ -152,6 +152,13 @@ export function createPiModels(fetchImpl?: typeof fetch): PiModels {
       if (access.kind !== 'apiKey')
         throw new AgentError('invalid', 'pi takes an API key, never a subscription');
       const { apiKey, endpoint } = access;
+      // The OpenAI SDK sends to its own host when it is handed an empty base URL: the key goes nowhere but the
+      // endpoint the core named.
+      if (!/^https?:\/\/[^/\s]/i.test(endpoint.baseUrl) || !URL.canParse(endpoint.baseUrl))
+        throw new AgentError(
+          'invalid',
+          'pi: the endpoint’s base URL must be an absolute http(s) URL',
+        );
       const listed = catalog.find((entry) => entry.id === model);
       const base = listed ?? unlisted(model);
       if (listed === undefined) extra.set(model, { model: base, real: model });
