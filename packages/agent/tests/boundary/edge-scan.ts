@@ -7,7 +7,9 @@
 //   of `import()` or of a loader. A specifier inside a longer string is not one, and a bare name elsewhere is a
 //   word (`"url"` as a format's name);
 // - `getBuiltinModule`: any reference to that name, as an identifier, a property or a string;
-// - `dynamic`: an `import()` or a loader call whose argument is not a string literal, so it can name anything.
+// - `dynamic`: an `import()` or a loader call whose argument is not a string literal, so it can name anything, or a
+//   member of `process` or of `<anything>.process` taken by a name that is not a string literal
+//   (`globalThis.process["getBuiltin" + "Module"]`), which can be `getBuiltinModule`.
 //
 // A loader is one of these forms, and no other:
 // - `require` and the bundler's `__require`, called by that name;
@@ -229,6 +231,13 @@ export function scanText(text: string, statics: readonly (readonly [string, stri
         specifier: '',
         importer: importerAt(node.getStart(source)),
       });
+    } else if (ts.isElementAccessExpression(node)) {
+      if (isProcess(node.expression) && !ts.isStringLiteralLike(node.argumentExpression))
+        loads.push({
+          kind: 'dynamic',
+          specifier: '',
+          importer: importerAt(node.getStart(source)),
+        });
     } else if (ts.isCallExpression(node) && loaderOf(node, loaders) !== undefined) {
       const argument = node.arguments[0];
       if (argument === undefined || !ts.isStringLiteralLike(argument))
@@ -242,6 +251,16 @@ export function scanText(text: string, statics: readonly (readonly [string, stri
   };
   visit(source);
   return { loads, modules: comments.map(([, name]) => name) };
+}
+
+/** Whether an expression is `process` or `<anything>.process`, through parentheses and a non-null mark. */
+function isProcess(node: ts.Expression): boolean {
+  if (ts.isParenthesizedExpression(node) || ts.isNonNullExpression(node))
+    return isProcess(node.expression);
+  return (
+    (ts.isIdentifier(node) && node.text === 'process') ||
+    (ts.isPropertyAccessExpression(node) && node.name.text === 'process')
+  );
 }
 
 /** The built-in imports the bundler recorded per module: what `scanText` attributes hoisted imports with. */

@@ -299,6 +299,33 @@ describe('what the scan reads as a load', () => {
     ]);
   });
 
+  it('a loader passed as an argument, returned from a call or held on `this` shows as a dynamic load', () => {
+    const dynamic = ['dynamic  a.js'];
+    expect(loads('const use = (via) => via("os"); use((name) => import(name));')).toEqual(dynamic);
+    expect(loads('const make = () => (name) => import(name); make()("os");')).toEqual(dynamic);
+    expect(
+      loads('class Host { load(name) { return import(name); } run() { return this.load("os"); } }'),
+    ).toEqual(dynamic);
+  });
+
+  it('a member of `process` taken by a computed name can be getBuiltinModule: a dynamic load', () => {
+    const dynamic = ['dynamic  a.js'];
+    expect(loads('globalThis.process["getBuiltin" + "Module"]("os");')).toEqual(dynamic);
+    expect(loads('process[name]("os");')).toEqual(dynamic);
+    expect(loads('const load = process?.[`getBuiltin${"Module"}`];')).toEqual(dynamic);
+    expect(loads('(process)[name]; (globalThis.process!)[name];')).toEqual([
+      ...dynamic,
+      ...dynamic,
+    ]);
+    // A member taken by a name that is written out is that member, and a load only when it is the one.
+    expect(loads('process["env"]; globalThis.process["platform"]; process.env[name];')).toEqual([]);
+    expect(loads('globalThis.process["getBuiltinModule"]("os");')).toEqual([
+      'getBuiltinModule  a.js',
+    ]);
+    // Another object's member is not one.
+    expect(loads('table[name]; processes[name]; this.process.env[name];')).toEqual([]);
+  });
+
   it('a bare name handed to a function that is no loader stays a word', () => {
     expect(loads('const pick = (name) => table[name]; pick("os");')).toEqual([]);
     // Nor is a function that loads a name of its own choosing, whatever it is handed.
