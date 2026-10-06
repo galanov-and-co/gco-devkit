@@ -125,8 +125,7 @@ describe('capabilities', () => {
       CAPABILITY_SETS.forEach((set, i) => {
         const verdict = probe?.verdicts[language.code]?.[i];
         if (verdict === 'hostDefault') hostDefault++;
-        // A row with no claim on record (the Hermes columns' mni-Mtei) is neither hostDefault nor usable.
-        const expected = claims === null ? verdict !== 'hostDefault' && !language.capabilities[engine][set] : (verdict === 'hostDefault') === (claims?.[i] === false || moved.includes(set));
+        const expected = (verdict === 'hostDefault') === (claims?.[i] === false || moved.includes(set));
         if (!expected) wrong.push(`${language.code}.${set}: verdict ${String(verdict)}, claimed ${JSON.stringify(claims?.[i] ?? null)}`);
         if (verdict === 'hostDefault' && language.capabilities[engine][set]) wrong.push(`${language.code}.${set}: hostDefault yet capability true`);
       });
@@ -134,18 +133,18 @@ describe('capabilities', () => {
     expect(wrong).toEqual([]);
     // Not vacuous: every engine lacks some language.
     expect(hostDefault).toBeGreaterThan(100);
-    const unrecorded = LANGUAGES.filter((l) => probe?.claimed[l.code] === null).map((l) => l.code);
-    expect(unrecorded).toEqual(engine.startsWith('hermes-') ? ['mni-Mtei'] : []);
-    // Every engine but Hermes ran twice, the second time under another default locale.
-    if (engine.startsWith('hermes-')) expect([probe?.secondDefaultLocale, probe?.moved]).toEqual([null, {}]);
-    else expect(probe?.secondDefaultLocale?.startsWith('ar')).toBe(true);
+    // Every row has its claims on record.
+    expect(LANGUAGES.filter((l) => !Array.isArray(probe?.claimed[l.code])).map((l) => l.code)).toEqual([]);
+    // Every engine ran twice, the second time under another default locale.
+    expect(probe?.secondDefaultLocale?.startsWith('ar')).toBe(true);
     expect(probe?.secondDefaultLocale).not.toBe(probe?.defaultLocale);
   });
 
-  it('record the sets that moved with the default locale: ak and seven more in workerd and Chromium, none elsewhere', () => {
+  it("record the sets that moved with the default locale: ak and seven more in workerd and Chromium, Android Hermes's own collator for mni-Mtei, none elsewhere", () => {
     const MOVED = { az: ['number', 'date'], kk: ['number', 'date'], pa: ['number', 'date'], uz: ['number', 'date'], ak: ['number', 'date'], bs: ['number', 'date'], sd: ['number', 'date'], kok: ['number', 'date'] };
     for (const engine of ENGINES) {
-      expect(committed.get(engine)?.moved, engine).toEqual(engine === 'workerd' || engine === 'chromium' ? MOVED : {});
+      const moved = engine === 'workerd' || engine === 'chromium' ? MOVED : engine === 'hermes-android' ? { 'mni-Mtei': ['collator'] } : {};
+      expect(committed.get(engine)?.moved, engine).toEqual(moved);
     }
   });
 

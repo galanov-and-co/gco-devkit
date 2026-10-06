@@ -19,9 +19,9 @@
  * `<dir>` holds cldr-json 48.0.0 (cldr-core, cldr-numbers-full, cldr-dates-full, cldr-misc-full), the CLDR
  * the judging Node's ICU carries; the run refuses any other pairing. Each `run` of node, workerd or a launched
  * browser probes the engine twice, under the host's default locale and under `SECOND_DEFAULT`, and a set whose
- * output differs between the two is `hostDefault` (decisions.md PD-141). Hermes results come from the host harness
- * (`scripts/probe/hermes-host.ts`), which writes the same result shape from one run; what the committed Hermes
- * columns hold is in the README's "Re-probing the engines".
+ * output differs between the two is `hostDefault` (decisions.md PD-141). Hermes results come from an app on a
+ * simulator and an emulator (`scripts/probe/hermes-app.ts`), which writes the same result shape from two runs
+ * under two device languages; the README's "Re-probing the engines" says what the Hermes columns hold.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -53,7 +53,7 @@ export interface ProbeResult {
   readonly wallMs: number;
   /** The engine's default locale during the run. */
   readonly defaultLocale: string;
-  /** The engine's default locale during its second run; `null` where the engine was run once (the Hermes columns). */
+  /** The engine's default locale during its second run; `null` where the engine was run once. */
   readonly secondDefaultLocale: string | null;
   /** Per code, the sets the engine claims whose output differed between the two runs; a code with none is absent. */
   readonly moved: Record<string, CapabilitySet[]>;
@@ -62,8 +62,8 @@ export interface ProbeResult {
   readonly verdicts: Record<string, Record<CapabilitySet, Verdict>>;
   /**
    * Per code, per set: whether the engine claims the language for that API; `hostDefault` is exactly a set it
-   * does not claim or one listed in `moved`. `null` for a code whose row was carried over from a run that never probed it (the Hermes columns'
-   * `mni-Mtei`, re-judged from Phase 3 raw output that predates the code): no claim is on record.
+   * does not claim or one listed in `moved`. `null` for a code whose row was carried over from a run that never
+   * probed it: no claim is on record.
    */
   readonly claimed: Record<string, Record<CapabilitySet, boolean> | null>;
   /** Per code, per set, for a verdict other than `own`: what the engine printed. */

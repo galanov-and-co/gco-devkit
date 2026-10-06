@@ -603,11 +603,15 @@ language it does not claim: FormatJS's `RelativeTimeFormat` and
 with the language's tag. So the plural form inside a relative time or a spelled-out currency name, and the grouping
 and decimal separators of the number inside a relative time, are the default locale's there. Tracked as galanov-and-co/gco-devkit#786.
 
-The Hermes columns are not this probe's output. They are an earlier Hermes run's raw output, re-judged: one run
-under the default locale `hi` with FormatJS forced and `Intl.Collator` native. That run took its claims with
-`supportedLocalesOf([code])`, without `lookup`, and its root collation order from `und`, which an engine
-resolves to its default locale. A set it did not claim is `hostDefault`; no second default locale was run;
-`mni-Mtei` was not probed and has no claim on record. Hermes is re-probed at release.
+The Hermes columns are an app as it ships. `scripts/probe/hermes-app.ts` drives a development build of an app
+scaffolded from create-gco-app's mobile component with every registry language, on an iOS simulator and an Android
+emulator, through Metro's inspector. For each language it keeps the language as the person's choice and reloads
+the app, so the runtime holds what the `./react-native` entry and the generated loader register for that
+language alone, and runs the probe for that language there; each platform is run under two device languages, the
+second `ar-EG`. FormatJS is forced for every set but `Intl.Collator`, which is Hermes's own and the one set that
+can follow the device. A FormatJS class claims the locales whose data is registered. So a set the language formats
+as another locale (`format_locale`) is `hostDefault` there, since the data registered is that locale's, and so
+are the plural rules of a `plurals: other` language, which has none to register. Hermes is re-probed at release.
 
 The engine builds are pinned in `probe-engines/` (Playwright and workerd), a workspace of its own so
 gco-devkit's install never downloads them. CI's `i18n registry engines` workflow runs `pnpm test:engines`
@@ -635,7 +639,9 @@ node scripts/registry-probe.ts run node --cldr "$CLDR" --out node.json
 node scripts/registry-probe.ts run workerd --cldr "$CLDR" --out workerd.json --workerd "$E/.bin/workerd" --compat <date>
 node scripts/registry-probe.ts run chromium --cldr "$CLDR" --out chromium.json --playwright "$E"
 node scripts/registry-probe.ts run webkit --cldr "$CLDR" --out webkit.json --playwright "$E"   # on macOS only
-# … gecko; Hermes through scripts/probe/hermes-host.ts and the probe app
+# … gecko; Hermes on a simulator and an emulator, the app running against Metro, once per device language:
+node scripts/probe/hermes-app.ts run ios --app <app id> --cldr "$CLDR" --out ios-1.json   # … ios-2, android-1, android-2
+node scripts/probe/hermes-app.ts judge --cldr "$CLDR" --out hermes-ios.json ios-1.json ios-2.json   # … hermes-android
 node scripts/registry-probe.ts write --cldr "$CLDR" node.json workerd.json … hermes-android.json
 pnpm registry:build
 pnpm test:engines   # the live check CI runs
