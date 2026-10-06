@@ -346,6 +346,19 @@ describe('a rename onto a path whose directory cannot be written', () => {
   );
 });
 
+describe('a rename where more than one directory cannot be written', () => {
+  // The answer is the first refusal's: the source's directory, then the destination's, then the moved directory.
+  it.each([
+    ['the source’s directory before the destination’s', '/a', '/a/e'],
+    ['the destination’s directory before the moved directory', '/a/e', '/a/d'],
+  ])('asks about %s', async (_, first, second) => {
+    disk.refused.set(`write ${first}`, 'EROFS');
+    disk.refused.set(`write ${second}`, 'EACCES');
+    expect(await renamed('d', 'e/into')).toBe('unknown EROFS');
+    expect(disk.changes).toEqual([]);
+  });
+});
+
 describe('a rename of a directory that is itself closed to writing', () => {
   it('a directory with entries is refused before anything is made at the destination', async () => {
     disk.refused.set('write /a/d', 'EACCES');
