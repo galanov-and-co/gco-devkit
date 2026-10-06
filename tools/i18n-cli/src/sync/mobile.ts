@@ -68,11 +68,22 @@ function dataFile(pkg: string, set: (typeof PACKAGES)[number][1], tag: string, r
   return undefined;
 }
 
+/**
+ * The plural `locale-data` files `intl-data.ts` requires for `tag`: its own, and that of the locale its numbers and its
+ * relative times format as where that is another language (`kbd` formats both as `ru`). FormatJS's `NumberFormat` and
+ * `RelativeTimeFormat` select a plural form through an `Intl.PluralRules` of the locale they resolved, so a `kbd` app
+ * started cold without `ru`'s rules prints `через 1 дня`.
+ */
+export const pluralDataFiles = (tag: string): string[] => [
+  ...new Set(
+    [tag, resolveFormatLocale(tag, 'number'), resolveFormatLocale(tag, 'relativeTime')].flatMap(
+      (each) => dataFile(PLURAL_PACKAGE, 'number', each) ?? [],
+    ),
+  ),
+];
+
 const localeData = (tag: string): string[] =>
-  PACKAGES.flatMap(([pkg, set]) => {
-    const id = dataFile(pkg, set, tag);
-    return id === undefined ? [] : [id];
-  });
+  PACKAGES.flatMap(([pkg, set]) => (pkg === PLURAL_PACKAGE ? pluralDataFiles(tag) : (dataFile(pkg, set, tag) ?? [])));
 
 /** The date `locale-data` file `intl-data.ts` requires for `tag`, e.g. `@formatjs/intl-datetimeformat/locale-data/ps.js`. */
 export const dateData = (tag: string): string | undefined => dataFile(DATE_PACKAGE, 'date', tag);

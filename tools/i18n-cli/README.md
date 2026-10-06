@@ -95,7 +95,9 @@ component could pass a stale one.
 
 The mobile `intl-data.ts` is built from the tool's own FormatJS install. It names, for each language, the first
 `locale-data` file along the language's chain that the tool's FormatJS has. The app then `require`s those files
-from its own install.
+from its own install. Beside the language's own plural file it names the plural file of the locale the language's
+numbers and relative times format as (`ru.js` for `kbd`): FormatJS selects the plural form inside either by that
+locale's rules.
 
 The tool's FormatJS ranges have the same majors as `@galanov-and-co/i18n`'s peer ranges, so both installs are
 releases of the same major. Keep them there.
