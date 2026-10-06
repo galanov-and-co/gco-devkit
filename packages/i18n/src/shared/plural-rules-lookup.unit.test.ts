@@ -195,6 +195,21 @@ describe('installPluralRulesLookup', () => {
     expect((Class as unknown as { __defaultLocale: string }).__defaultLocale).toBe('und');
   });
 
+  it('selects other for every count, cardinal and ordinal, by the root rules it registers with FormatJS’s class', async () => {
+    // FormatJS's own class, in a module instance of this test's: the stub above keeps no rule it is handed.
+    const { PluralRules } = await import('@formatjs/intl-pluralrules');
+    const holder = { PluralRules: PluralRules as unknown as typeof Intl.PluralRules };
+    installPluralRulesLookup(holder);
+    for (const tag of ['und', 'ba']) {
+      for (const type of ['cardinal', 'ordinal'] as const) {
+        const rules = new holder.PluralRules(tag, { type });
+        expect(rules.resolvedOptions().locale).toBe('und');
+        expect(rules.resolvedOptions().pluralCategories).toEqual(['other']);
+        expect([0, 1, 2, 1.5, 21].map((count) => rules.select(count))).toEqual(['other', 'other', 'other', 'other', 'other']);
+      }
+    }
+  });
+
   it('installs once', () => {
     const { holder } = stubClass();
     installPluralRulesLookup(holder);

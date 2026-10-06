@@ -1,9 +1,9 @@
 /**
  * A mobile app's cold start in one language, in a fresh realm: the `./react-native` entry, then that language's
- * FormatJS data and no other's, then the package's formatters. The data files are the ones the loader `gco-i18n sync`
- * generates requires for the language (`tools/i18n-cli/src/sync/mobile.ts`): plural rules along the lookup path, for
- * the language and for the locale its numbers and relative times format as, and each formatter along its format
- * locale's chain and then the tag's own.
+ * FormatJS data and no other's, then the package's formatters. The data files are `mobileLocaleData`'s (`./build`),
+ * the choice `gco-i18n sync` writes into an app's loader: plural rules along the lookup path, for the language and
+ * for the locale its numbers and relative times format as, and each formatter along its format locale's chain and
+ * then the tag's own.
  */
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -13,48 +13,14 @@ import { Script, createContext } from 'node:vm';
 
 import { build } from 'esbuild';
 
-import { resolveFormatLocale } from '../../src/registry/format-locale.ts';
-import { localeChain } from '../../src/shared/format-data.ts';
+import { mobileLocaleData } from '../../src/build/mobile-data.ts';
 
 const require = createRequire(import.meta.url);
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
-const FORMATTERS = [
-  ['intl-numberformat', 'number'],
-  ['intl-datetimeformat', 'date'],
-  ['intl-relativetimeformat', 'relativeTime'],
-  ['intl-listformat', 'list'],
-] as const;
-
-function truncations(tag: string): string[] {
-  const out: string[] = [];
-  for (let cut = tag; cut !== ''; cut = cut.slice(0, Math.max(cut.lastIndexOf('-'), 0))) out.push(cut);
-  return out;
-}
-
-function firstFile(pkg: string, candidates: Iterable<string>): string[] {
-  for (const candidate of candidates) {
-    try {
-      return [require.resolve(`@formatjs/${pkg}/locale-data/${candidate}.js`)];
-    } catch {
-      // FormatJS has no such file; try the next candidate.
-    }
-  }
-  return [];
-}
-
-function pluralFile(tag: string): string[] {
-  const canonical = new Intl.Locale(Intl.getCanonicalLocales(tag)[0] as string);
-  return firstFile('intl-pluralrules', [...truncations(canonical.minimize().baseName), ...truncations(canonical.baseName)]);
-}
-
-/** The locale-data files a generated loader requires for `tag`; none of a package FormatJS has no file in for it. */
+/** The locale-data files a generated loader requires for `tag`: `mobileLocaleData`'s, which `gco-i18n sync` writes. */
 export function dataFiles(tag: string): string[] {
-  const plurals = [tag, resolveFormatLocale(tag, 'number'), resolveFormatLocale(tag, 'relativeTime')].flatMap(pluralFile);
-  return [
-    ...new Set(plurals),
-    ...FORMATTERS.flatMap(([pkg, set]) => firstFile(pkg, [...localeChain(resolveFormatLocale(tag, set)), ...localeChain(tag)])),
-  ];
+  return mobileLocaleData(tag, require.resolve).map((id) => require.resolve(id));
 }
 
 /** The `./react-native` entry and the `.` entry as one script, which leaves the `.` entry's exports on `globalThis.i18n`. */
@@ -79,6 +45,11 @@ export async function bundleEntries(): Promise<Script> {
 
 /** What the app's formatters print for one language; a call that throws prints `(threw …)`. */
 export type Printed = Record<'polyfilled' | 'asserted' | 'plural' | 'number' | 'currencyName' | 'date' | 'relativeTime' | 'relativeTimeOne' | 'list', string>;
+
+/** Per FormatJS class, the locales whose data a realm holds. */
+export type Registered = Record<'PluralRules' | 'NumberFormat' | 'DateTimeFormat' | 'RelativeTimeFormat' | 'ListFormat', string[]>;
+
+const REGISTERED = `JSON.stringify(Object.fromEntries(['PluralRules', 'NumberFormat', 'DateTimeFormat', 'RelativeTimeFormat', 'ListFormat'].map(function (api) { return [api, Object.keys(Intl[api].localeData)]; })))`;
 
 const PRINT = `(function (tag) {
   var P = globalThis.i18n;
@@ -106,11 +77,19 @@ function script(file: string): Script {
 
 /**
  * `tag`'s formatters in a fresh realm that ran `entries`, then the data of each of `first` (a session that started in
- * another language), then `tag`'s.
+ * another language), then `tag`'s; and the locales that realm's FormatJS classes hold data for.
  */
-export function printIn(entries: Script, tag: string, first: readonly string[] = []): Printed {
+export function startIn(entries: Script, tag: string, first: readonly string[] = []): { printed: Printed; registered: Registered } {
   const context = createContext({});
   entries.runInContext(context);
   for (const file of [...first, tag].flatMap(dataFiles)) script(file).runInContext(context);
-  return JSON.parse(new Script(`${PRINT}(${JSON.stringify(tag)})`).runInContext(context) as string) as Printed;
+  return {
+    printed: JSON.parse(new Script(`${PRINT}(${JSON.stringify(tag)})`).runInContext(context) as string) as Printed,
+    registered: JSON.parse(new Script(REGISTERED).runInContext(context) as string) as Registered,
+  };
+}
+
+/** `startIn`'s formatter output. */
+export function printIn(entries: Script, tag: string, first: readonly string[] = []): Printed {
+  return startIn(entries, tag, first).printed;
 }
