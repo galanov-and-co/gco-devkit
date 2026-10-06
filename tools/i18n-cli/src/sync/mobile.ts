@@ -41,10 +41,10 @@ export const pluralDataFiles = (tag: string): string[] => mobilePluralData(tag, 
 export const localeData = (tag: string): string[] => mobileLocaleData(tag, require.resolve);
 
 /** The date `locale-data` file `intl-data.ts` requires for `tag`, e.g. `@formatjs/intl-datetimeformat/locale-data/ps.js`. */
-export const dateData = (tag: string): string | undefined => mobileDataFile(DATE_PACKAGE, 'date', tag, require.resolve);
+export const dateData = (tag: string): string | undefined => mobileDataFile({ pkg: DATE_PACKAGE, set: 'date', tag }, require.resolve);
 
 /** The plural `locale-data` file `intl-data.ts` requires for `tag`, e.g. `@formatjs/intl-pluralrules/locale-data/uz.js` for `uz-Cyrl`. */
-export const pluralData = (tag: string): string | undefined => mobileDataFile(PLURAL_PACKAGE, 'number', tag, require.resolve);
+export const pluralData = (tag: string): string | undefined => mobileDataFile({ pkg: PLURAL_PACKAGE, set: 'number', tag }, require.resolve);
 
 /**
  * The FormatJS packages `resolve` finds no `locale-data` file for along `tag`'s chain, which `intl-data.ts` would then
@@ -52,7 +52,7 @@ export const pluralData = (tag: string): string | undefined => mobileDataFile(PL
  * package has no file.
  */
 export const missingData = (tag: string, resolve: Resolve = require.resolve): string[] =>
-  MOBILE_DATA_PACKAGES.filter(([pkg, set]) => mobileDataFile(pkg, set, tag, resolve) === undefined)
+  MOBILE_DATA_PACKAGES.filter(([pkg, set]) => mobileDataFile({ pkg, set, tag }, resolve) === undefined)
     .map(([pkg]) => pkg)
     .filter((pkg) => !(pkg === PLURAL_PACKAGE && hasOtherOnlyPlurals(tag)));
 

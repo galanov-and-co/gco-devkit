@@ -43,15 +43,14 @@ export function pluralLookupPath(tag: string): string[] {
 }
 
 /**
- * The `locale-data` file `pkg` loads for `tag`: the first that exists along the path the runtime looks it up by. For
- * plural rules that is {@link pluralLookupPath}. For the formatters it is its format locale's `localeChain`, the lookup
- * web and Worker data take (`kmr` reads `ku.js`, its canonical alias's; gco-devkit#652). A pseudo tag goes by its own
- * tag too, as the runtime formats it: FormatJS looks `ar-XB` up as `ar`, never as its English source.
+ * The `locale-data` file `pkg` loads for `tag` (`set` is the data set the package resolves its locale by): the first
+ * that exists along the path the runtime looks it up by. For plural rules that is {@link pluralLookupPath}. For the
+ * formatters it is its format locale's `localeChain`, the lookup web and Worker data take (`kmr` reads `ku.js`, its
+ * canonical alias's; gco-devkit#652). A pseudo tag goes by its own tag too, as the runtime formats it: FormatJS looks
+ * `ar-XB` up as `ar`, never as its English source.
  */
 export function mobileDataFile(
-  pkg: string,
-  set: DataSet,
-  tag: string,
+  { pkg, set, tag }: { readonly pkg: string; readonly set: DataSet; readonly tag: string },
   resolve: ResolveModule,
   formatLocale: FormatLocale = resolveFormatLocale,
 ): string | undefined {
@@ -76,12 +75,12 @@ export function mobileDataFile(
  */
 export function mobilePluralData(tag: string, resolve: ResolveModule, formatLocale: FormatLocale = resolveFormatLocale): string[] {
   const locales = [tag, formatLocale(tag, 'number'), formatLocale(tag, 'relativeTime')];
-  return [...new Set(locales.flatMap((each) => mobileDataFile(MOBILE_PLURAL_PACKAGE, 'number', each, resolve) ?? []))];
+  return [...new Set(locales.flatMap((each) => mobileDataFile({ pkg: MOBILE_PLURAL_PACKAGE, set: 'number', tag: each }, resolve) ?? []))];
 }
 
 /** Every `locale-data` file an app registers for `tag`, in the order it registers them; none of a package without one. */
 export function mobileLocaleData(tag: string, resolve: ResolveModule, formatLocale: FormatLocale = resolveFormatLocale): string[] {
   return MOBILE_DATA_PACKAGES.flatMap(([pkg, set]) =>
-    pkg === MOBILE_PLURAL_PACKAGE ? mobilePluralData(tag, resolve, formatLocale) : (mobileDataFile(pkg, set, tag, resolve, formatLocale) ?? []),
+    pkg === MOBILE_PLURAL_PACKAGE ? mobilePluralData(tag, resolve, formatLocale) : (mobileDataFile({ pkg, set, tag }, resolve, formatLocale) ?? []),
   );
 }
