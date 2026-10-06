@@ -19,6 +19,7 @@ export const pi = {
   // build's gap. The edge build has no `bash`, so no process to outlive anything; its gaps are the missing shell and
   // the Worker's file system, which each request gets empty and loses at its end, and which keeps no modification
   // time (env-edge.ts sets one on each write it makes; `pi-durable` `dist/tools/read.js` l.56-58 is what reads it).
+  // It also reads a path as a file URL, so the environment stores some names escaped (runtime-names.ts).
   knownGaps: [
     'the `read` level has no search tool',
     'the `read` tool refuses an image file (`unsupported_image`)',
@@ -26,6 +27,7 @@ export const pi = {
     'edge build: the `all` level has no `bash`, so nothing runs a command',
     'edge build: files are the Worker request’s own temporary ones, gone when the request ends',
     'edge build: a file the Worker’s own code rewrites to the same size during a `read` is not seen as changed: the runtime keeps no modification time, and only the tools’ own writes set one',
+    'edge build: a file whose name holds a percent escape, a backslash, a tab, a line break, or a space or control character at its end is stored under an escaped name, so the Worker’s own code does not reach it with the name the tools were given',
   ],
   midTurnInput: true,
   // A resolved submit is durably admitted, steered or queued, so every steer is reported accepted (D4).

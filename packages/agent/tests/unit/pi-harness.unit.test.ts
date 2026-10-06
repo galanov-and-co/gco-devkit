@@ -29,6 +29,7 @@ describe('the Pi declaration', () => {
         'edge build: the `all` level has no `bash`, so nothing runs a command',
         'edge build: files are the Worker request’s own temporary ones, gone when the request ends',
         'edge build: a file the Worker’s own code rewrites to the same size during a `read` is not seen as changed: the runtime keeps no modification time, and only the tools’ own writes set one',
+        'edge build: a file whose name holds a percent escape, a backslash, a tab, a line break, or a space or control character at its end is stored under an escaped name, so the Worker’s own code does not reach it with the name the tools were given',
       ],
       midTurnInput: true,
       steerRefusal: false,

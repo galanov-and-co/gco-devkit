@@ -631,6 +631,39 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
       if (where.runtime === 'workerd') expect(info.mtimeMs).toBe(0);
       else expect(info.mtimeMs).toBeGreaterThan(Date.UTC(2026, 0, 1));
     });
+
+    // The limits are the runtime's own (measured on `workerd` 1.20260815.1, and Node 26.9.0 on macOS and Debian);
+    // either is refused as `unknown`.
+    it('a name of 300 characters: Node refuses one over 255 bytes, workerd has no limit for a name', async () => {
+      const { env } = fresh();
+      const name = 'n'.repeat(300);
+      const wrote = codeOf(await env.writeFile(name, 'x', context));
+      expect(wrote).toBe(where.runtime === 'workerd' ? 'ok' : 'unknown');
+      // The refusing runtime refuses a look at the name too.
+      expect(codeOf(await env.exists(name, context))).toBe(wrote);
+      expect(valueOf(await env.listDir('.', context)).map((entry) => entry.name)).toEqual(
+        where.runtime === 'workerd' ? [name] : [],
+      );
+    });
+
+    it('a path of more than 48 names: workerd refuses it, Node does not', async () => {
+      const { dir, env } = fresh();
+      const names = (count: number): string =>
+        Array.from({ length: count - dir.split('/').length + 1 }, () => 'd').join('/');
+      expect(codeOf(await env.createDir(names(48), undefined, context))).toBe('ok');
+      const made = codeOf(await env.createDir(names(49), undefined, context));
+      expect(made).toBe(where.runtime === 'workerd' ? 'unknown' : 'ok');
+      expect(codeOf(await env.exists(names(49), context))).toBe(made);
+    });
+
+    it('workerd counts a path’s length as it stores it, where a space is three characters', async () => {
+      const { env } = fresh();
+      // Node refuses both names, each over 255 bytes; `workerd` refuses a stored path over 4,096 characters.
+      const letters = codeOf(await env.writeFile('a'.repeat(1400), 'x', context));
+      const spaces = codeOf(await env.writeFile(`${' '.repeat(1400)}a`, 'x', context));
+      expect(letters).toBe(where.runtime === 'workerd' ? 'ok' : 'unknown');
+      expect(spaces).toBe('unknown');
+    });
   });
 
   describe('every method over every state of a path, as pi-durable’s Node environment answers', () => {

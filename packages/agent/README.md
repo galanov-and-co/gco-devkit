@@ -199,11 +199,18 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
   package cannot remove. On Node they are `user-agent: node`, `accept-language`, `accept-encoding`,
   `sec-fetch-mode`, `connection`, `content-length` and `host`, which name the runtime and nothing of the host. In a
   Worker they are `cf-worker`, `content-length` and `host`: that list was measured in local `workerd`, where
-  `cf-worker` holds a placeholder. On a deployed Worker Cloudflare sets `cf-worker` to the name of the Worker's
-  zone, so every request tells fal that name. The body is the package's alone to shape: it sets
-  Pi's prompt-cache retention itself, so `PI_CACHE_RETENTION` in the host's environment changes nothing in it. The URL is the endpoint's, from the
-  provider's declaration: a base URL that is not an absolute `http(s)` URL is refused as `invalid` before any
-  request, and `OPENAI_BASE_URL` is never read.
+  `cf-worker` holds a placeholder. A deployed Worker was not measured. What follows is Cloudflare's statement, from
+  its HTTP headers reference (https://developers.cloudflare.com/fundamentals/reference/http-headers/, the parts on
+  `CF-Worker` and on `CF-Connecting-IP` in Worker subrequests), and not a measurement. Every subrequest a Worker makes
+  with `fetch` carries `CF-Worker`, set to the name of the zone that owns the Worker. It also carries client address
+  headers, by where it goes: to a host outside Cloudflare, `CF-Connecting-IP` and `x-real-ip` hold the address of the
+  client that called the Worker; to another zone on Cloudflare, `CF-Connecting-IP` holds an address of Cloudflare's
+  own, `2a06:98c0:3600::103`; to the Worker's own zone, `CF-Connecting-IP` holds the value of `x-real-ip`, the
+  client's address. Which of these fal's host is was not found out. So take it that a request can tell fal the zone's
+  name and the address of the Worker's caller. The body is the package's alone to shape: it sets Pi's prompt-cache
+  retention itself, so `PI_CACHE_RETENTION` in the host's environment changes nothing in it. The URL is the
+  endpoint's, from the provider's declaration: a base URL that is not an absolute `http(s)` URL is refused as
+  `invalid` before any request, and `OPENAI_BASE_URL` is never read.
 
 ## At the edge
 
@@ -238,10 +245,13 @@ export default {
   `nodejs_compat` is on by default, and the edge build needs it for `node:fs`, `node:os`, `node:util` and
   `process.getBuiltinModule`. With an earlier date the Worker fails to start (`No such module "node:fs"`) unless it
   sets `compatibility_flags: ["nodejs_compat"]` on a date of `2025-09-15` or later. `tests/boundary/` names every
-  Node built-in the build loads, the module that loads it and why. That check reads the bundle's text. It counts
-  every `node:` specifier, and a bare built-in name given to `import()`, to `require()`, to what `createRequire`
-  returns, or to a named function that passes its argument on to one of those. It does not count a bare name given
-  to a loader that is held as a property or passed around as a value.
+  Node built-in the build loads, the module that loads it and why. That check reads the bundle's text. It counts every
+  `node:` specifier, and a bare built-in name given to `import()`, to `require()`, to the bundler's `__require`, to
+  what `createRequire` returns, or to a named function that passes its argument on to one of those, through any number
+  of such functions. It reads no other form: a bare name given to a loader that is held as a property or passed as a
+  value is not counted. Such a loader still shows, as a `dynamic` load in the function that holds its `import()` or
+  `require()`, or as the `node:module` import that `createRequire` comes from, and each of those needs a row.
+  `tests/boundary/edge-scan.ts` lists the forms of both sets.
 - **It does not run on Hermes**, nor in any runtime without those built-ins.
 - **What it lacks.**
   - Claude and Codex: `createAgent` throws "claude is not available in the edge build: it needs Node and the Claude
@@ -261,13 +271,48 @@ export default {
   path can be in: missing, a file, a directory, a link to each, a path under a file. `workerd`'s own `node:fs`
   does not (its rename of a directory loses the directory, for one), so the environment looks before each call.
   `tests/workers/env-matrix.ts` lists the rows, and `tests/workers/env-edge.cases.ts` holds each to the Node
-  answer, on Node and in `workerd`. What differs:
+  answer, on Node and in `workerd`. What stays different from the Node environment, the whole list:
+
+  On Node and in `workerd`:
+
   - `~` is an ordinary name: a Worker has no home directory.
-  - Nothing runs a command or watches a file.
-  - A rename is carried out in steps, so it is not atomic.
-  - A modification time is one the file tools set when they write. The runtime keeps none of its own: a file the
-    Worker's own code wrote, and every directory, has 0. So `read`, which takes a file of the same size and time
-    after a read as before it to be unchanged, misses a same-size rewrite the Worker's own code makes meanwhile.
+  - `exec` answers `shell_unavailable` and `watch` answers `not_supported`: nothing runs a command or watches a file.
+  - A rename is carried out in steps, so it is not atomic. A directory is moved entry by entry, a link is made again
+    at the destination, and a file at the destination is removed before the source is moved. A source whose directory
+    is closed to writing is refused before the destination is touched. A failure of any other cause part-way leaves
+    the steps done until then, so the destination's file can be gone while the source keeps its name.
+  - An abort is seen only before a method starts: the calls are synchronous, so a method that has started runs to its
+    end.
+  - `noFollow` is a look at the path before the file is opened, not a flag of the open.
+  - A path through more than 40 links is refused as `unknown`. Node's limit is the platform's: 32 on macOS, 40 on
+    Linux.
+  - A temporary directory is made under the environment's own temporary root, `/tmp` in a Worker, and its name is the
+    prefix and a UUID.
+  - An error has the Node environment's code, and a message that is this environment's own text.
+  - A method that makes a missing directory in a read-only file system, as macOS's root directory is, answers
+    `unknown`, the system's `EROFS`, where the Node environment's recursive `mkdir` answers `not_found`.
+  - A modification time is one the environment sets when it writes.
+
+  In `workerd` alone, from its file system (measured on 1.20260815.1):
+
+  - Times. `workerd` keeps no modification time of its own, so a file other code wrote, and every directory, has 0.
+    Pi's `read` tool takes a file of the same size and time after a read as before it to be unchanged, so it misses a
+    same-size rewrite the Worker's own code makes meanwhile.
+  - Names. `workerd` reads a path as a file URL, in which two spellings can name one entry. The environment keeps one
+    entry for one spelled name: it stores a name that holds a percent escape, a backslash, a tab, a line break, or a
+    space or control character at its end in an escaped form. The Worker's own `node:fs` does not reach such an entry
+    with the spelled name: it lists `my%20notes.txt` as `my%2520notes.txt` and opens it as `my%252520notes.txt`. Any
+    other name is the entry the Worker's own code reaches with that name.
+  - Limits. A path of more than 4,096 characters as stored, where a character stored as an escape counts three for
+    each of its bytes, or of more than 48 names, is refused as `unknown`. A name has no limit of its own, where Node
+    refuses one of more than 255 bytes.
+  - Identity. `workerd` gives an entry no identity, so a file and its hard link are two files to a rename: a rename of
+    one onto the other removes the source's name, where Node leaves both.
+  - Link targets. `workerd` resolves a link's target when the link is made, by the text alone: a relative target from
+    `/bundle`, and a `..` against the name before it. The environment makes no link itself. A link the Worker's own
+    code made points where the runtime put it, and a rename copies that.
+  - Permissions. `workerd` keeps none: no directory is closed to writing but `/`, `/bundle` and `/dev`.
+  - Case. A name in another case is another entry, as on Linux.
 - **Events go to a callback.** `eventLog` takes `onEvent(fn)` entries only, and the Worker sends the events
   wherever it keeps logs. The rest of the configuration, the run's stream, `run.stop()` and `run.kill()` are the
   server build's.

@@ -12,12 +12,47 @@
 // carried out a step at a time. tests/workers/env-matrix.ts measures every method over every state of a path, and
 // tests/workers/env-edge.cases.ts holds each row to the Node environment's answer.
 //
-// What stays different, each a row those cases name:
+// What stays different from the Node environment, the whole list (README.md and the package's overview carry the
+// same one; tests/workers/env-edge.cases.ts pins each).
+//
+// On Node and in `workerd`:
 // - `~` is an ordinary name: a Worker has no home directory.
-// - `exec` answers `shell_unavailable` and `watch` `not_supported`.
-// - A rename is not atomic: a directory is moved entry by entry, and a file at the destination is removed first.
-// - A modification time is one this environment sets when it writes. `workerd` keeps none of its own, so a file
-//   other code wrote has 0, and so has every directory.
+// - `exec` answers `shell_unavailable` and `watch` answers `not_supported`: nothing runs a command or watches a file.
+// - A rename is carried out in steps, so it is not atomic. A directory is moved entry by entry, a link is made again
+//   at the destination, and a file at the destination is removed before the source is moved. A source whose directory
+//   is closed to writing is refused before the destination is touched. A failure of any other cause part-way leaves
+//   the steps done until then, so the destination's file can be gone while the source keeps its name.
+// - An abort is seen only before a method starts: the calls are synchronous, so a method that has started runs to its
+//   end.
+// - `noFollow` is a look at the path before the file is opened, not a flag of the open.
+// - A path through more than 40 links is refused as `unknown`. Node's limit is the platform's: 32 on macOS, 40 on
+//   Linux.
+// - A temporary directory is made under the environment's own temporary root, `/tmp` in a Worker, and its name is the
+//   prefix and a UUID.
+// - An error has the Node environment's code, and a message that is this environment's own text.
+// - A method that makes a missing directory in a read-only file system, as macOS's root directory is, answers
+//   `unknown`, the system's `EROFS`, where the Node environment's recursive `mkdir` answers `not_found`.
+// - A modification time is one the environment sets when it writes.
+//
+// In `workerd` alone, from its file system (measured on 1.20260815.1):
+// - Times. `workerd` keeps no modification time of its own, so a file other code wrote, and every directory, has 0.
+//   Pi's `read` tool takes a file of the same size and time after a read as before it to be unchanged, so it misses a
+//   same-size rewrite the Worker's own code makes meanwhile.
+// - Names. `workerd` reads a path as a file URL, in which two spellings can name one entry. The environment keeps one
+//   entry for one spelled name: it stores a name that holds a percent escape, a backslash, a tab, a line break, or a
+//   space or control character at its end in an escaped form. The Worker's own `node:fs` does not reach such an entry
+//   with the spelled name: it lists `my%20notes.txt` as `my%2520notes.txt` and opens it as `my%252520notes.txt`. Any
+//   other name is the entry the Worker's own code reaches with that name.
+// - Limits. A path of more than 4,096 characters as stored, where a character stored as an escape counts three for
+//   each of its bytes, or of more than 48 names, is refused as `unknown`. A name has no limit of its own, where Node
+//   refuses one of more than 255 bytes.
+// - Identity. `workerd` gives an entry no identity, so a file and its hard link are two files to a rename: a rename of
+//   one onto the other removes the source's name, where Node leaves both.
+// - Link targets. `workerd` resolves a link's target when the link is made, by the text alone: a relative target from
+//   `/bundle`, and a `..` against the name before it. The environment makes no link itself. A link the Worker's own
+//   code made points where the runtime put it, and a rename copies that.
+// - Permissions. `workerd` keeps none: no directory is closed to writing but `/`, `/bundle` and `/dev`.
+// - Case. A name in another case is another entry, as on Linux.
 import type { Context } from '@earendil-works/chord';
 import {
   err,
