@@ -204,6 +204,17 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
       ],
       "kind": "text",
     },
+    "image-high": {
+      "cells": [
+        {
+          "effort": "high",
+          "harness": "pi",
+          "model": "openai/gpt-image-2.5/sunburst/edit",
+          "priority": 0,
+        },
+      ],
+      "kind": "media",
+    },
     "implementation": {
       "cells": [
         {

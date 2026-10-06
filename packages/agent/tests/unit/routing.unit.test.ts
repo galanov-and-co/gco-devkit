@@ -263,8 +263,9 @@ describe('resolution (RFC §10)', () => {
 });
 
 describe('the routing table (D18)', () => {
-  it('has the nine rows and no default, each a text row of llm 0.3.1 cells', () => {
-    expect(Object.keys(routingTable)).toEqual([
+  it('has the nine text rows and no default, each of llm 0.3.1 cells', () => {
+    const text = Object.entries(routingTable).filter(([, row]) => row.kind === 'text');
+    expect(text.map(([name]) => name)).toEqual([
       'orchestration',
       'planning',
       'implementation',
@@ -276,10 +277,8 @@ describe('the routing table (D18)', () => {
       'retrieval',
     ]);
     expect(routingTable).not.toHaveProperty('default');
-    for (const row of Object.values(routingTable)) {
-      expect(row.kind).toBe('text');
+    for (const [, row] of text)
       expect(row.cells.map((c) => c.harness)).toEqual(['claude', 'codex']);
-    }
     expect(routingTable.retrieval.cells).toEqual([
       { harness: 'claude', model: 'haiku', effort: 'high', priority: 1 },
       { harness: 'codex', model: 'gpt-5.6-luna', effort: 'medium', priority: 0 },
@@ -307,11 +306,16 @@ describe('the routing table (D18)', () => {
     expect(filterTable(table, declarations, 'edge')['review']?.cells.map((c) => c.harness)).toEqual(
       ['both'],
     );
-    // The server registry declares claude and codex, so it sees their cells and no other.
-    const harnessesSeen = Object.values(serverRegistry.routes).flatMap((row) =>
-      row.cells.map((cell) => cell.harness),
-    );
-    expect(new Set(harnessesSeen)).toEqual(new Set(['claude', 'codex']));
+    // The server registry carries every declared harness: its text rows keep claude's and codex's cells, and its
+    // media row Pi's.
+    const seen = (kind: 'text' | 'media'): Set<string> =>
+      new Set(
+        Object.values(serverRegistry.routes)
+          .filter((row) => row.kind === kind)
+          .flatMap((row) => row.cells.map((cell) => cell.harness)),
+      );
+    expect(seen('text')).toEqual(new Set(['claude', 'codex']));
+    expect(seen('media')).toEqual(new Set(['pi']));
     expect(Object.keys(serverRegistry.routes)).toEqual(Object.keys(routingTable));
   });
 });
