@@ -205,8 +205,10 @@ async function observedLocalRoutings(): Promise<{
 
 const FLEET_EXPRESSION = "${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}";
 
+// A `runner-class:` tag naming an exclusion class. `fleet` is the tag of a routed
+// job, so on a literal hosted route it is a tag left behind, not an exclusion.
 const isExclusionComment = (line: string): boolean =>
-  line.trimStart().startsWith("#") && line.includes("runner-class");
+  /^\s*#\s*runner-class:\s*(?!fleet)\S/.test(line);
 
 /**
  * Line numbers of literal `runs-on:` routes that carry no `runner-class`
@@ -226,7 +228,7 @@ function literalRoutesWithoutExclusionComment(text: string): {
     if (!route || route[1]?.includes("${{")) return;
     literal += 1;
     let cursor = index - 1;
-    for (; cursor >= 0 && !/^ {2}[\w-]+:\s*$/.test(lines[cursor] ?? ""); cursor -= 1)
+    for (; cursor >= 0 && !/^ {2}[\w-]+:\s*(#.*)?$/.test(lines[cursor] ?? ""); cursor -= 1)
       if (isExclusionComment(lines[cursor] ?? "")) return;
     for (
       cursor -= 1;
@@ -328,6 +330,9 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
       ...(await workflowFiles("gco-")),
       ...(await workflowFiles("devkit-")),
     ];
+    // A workflow under neither prefix would be read by neither scan.
+    const onDisk = (await readdir(WORKFLOWS)).filter((file) => /\.ya?ml$/.test(file));
+    expect([...files].sort()).toEqual(onDisk.sort());
     const missing: string[] = [];
     let literal = 0;
     for (const file of files) {
@@ -538,16 +543,23 @@ describe("DA-12 routing rules — meaningful negative proofs", () => {
         job(`  ${comment}`, "", "ubuntu-latest"),
       ).missing,
     ).toEqual([]);
-    // The comment of the job above does not cover this one.
-    expect(
-      literalRoutesWithoutExclusionComment(
-        [
-          job("", `    ${comment}`, "ubuntu-latest"),
-          "  deploy:",
-          "    runs-on: ubuntu-latest",
-        ].join("\n"),
-      ).missing,
-    ).toEqual([7]);
+    // The comment of the job above does not cover this one, however its key is written.
+    for (const key of ["  deploy:", "  deploy: # second pass"])
+      expect(
+        literalRoutesWithoutExclusionComment(
+          [job("", `    ${comment}`, "ubuntu-latest"), key, "    runs-on: ubuntu-latest"].join(
+            "\n",
+          ),
+        ).missing,
+      ).toEqual([7]);
+    // A routed job's tag, or a sentence that only mentions the tag, is not an exclusion.
+    for (const stale of [
+      "# runner-class: fleet — the job owns its route.",
+      "# no longer needs a runner-class exclusion?",
+    ])
+      expect(
+        literalRoutesWithoutExclusionComment(job("", `    ${stale}`, "ubuntu-latest")).missing,
+      ).toEqual([5]);
     expect(
       literalRoutesWithoutExclusionComment(job("", "", FLEET_EXPRESSION)),
     ).toEqual({ literal: 0, missing: [] });
