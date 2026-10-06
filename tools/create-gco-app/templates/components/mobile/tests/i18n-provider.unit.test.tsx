@@ -89,7 +89,19 @@ beforeEach(() => {
   mockDevice = ['en-US'];
   mockUnloadable = undefined;
   layoutReports(false);
+  jest.useFakeTimers();
 });
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+/** Run the tasks queued behind the current one. */
+function laterTasks(): void {
+  act(() => {
+    jest.runOnlyPendingTimers();
+  });
+}
 
 describe('startup', () => {
   it('resolves the device language and pins its direction without a restart', () => {
@@ -104,14 +116,43 @@ describe('startup', () => {
     mockStored = { language: 'ar' };
     const restart = renderApp(null);
     expect(forceRTL).toHaveBeenCalledWith(true);
-    expect(restart).toHaveBeenCalledTimes(1);
     expect(writeStored).toHaveBeenCalledWith({ restartedFor: 'rtl' });
+    laterTasks();
+    expect(restart).toHaveBeenCalledTimes(1);
   });
 
-  it('does not restart again when the restart did not take', () => {
-    mockStored = { language: 'ar', restartedFor: 'rtl' };
+  // On iOS a restart asked for by the task that committed the first render
+  // kills the app (see `restartInOwnTask`).
+  it('asks for the startup restart from a later task, never from the one that rendered', () => {
+    mockStored = { language: 'ar' };
     const restart = renderApp(null);
     expect(restart).not.toHaveBeenCalled();
+    laterTasks();
+    expect(restart).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws nothing below while the startup restart is on its way', () => {
+    mockStored = { language: 'ar' };
+    renderApp(null);
+    expect(screen.queryByTestId('title')).toBeNull();
+    laterTasks();
+    expect(screen.queryByTestId('title')).toBeNull();
+  });
+
+  it('calls the startup restart off when it unmounts first', () => {
+    mockStored = { language: 'ar' };
+    const restart = renderApp(null);
+    screen.unmount();
+    laterTasks();
+    expect(restart).not.toHaveBeenCalled();
+  });
+
+  it('does not restart again when the restart did not take, and draws the app', () => {
+    mockStored = { language: 'ar', restartedFor: 'rtl' };
+    const restart = renderApp(null);
+    laterTasks();
+    expect(restart).not.toHaveBeenCalled();
+    expect(screen.getByTestId('title')).toHaveTextContent('ar rtl ar:Language');
   });
 
   it('forgets the restart once the direction holds', () => {
@@ -126,8 +167,9 @@ describe('startup', () => {
     layoutReports(true);
     const restart = renderApp(null);
     expect(forceRTL).toHaveBeenCalledWith(false);
-    expect(restart).toHaveBeenCalledTimes(1);
     expect(writeStored).toHaveBeenCalledWith({ restartedFor: 'ltr' });
+    laterTasks();
+    expect(restart).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -179,6 +221,8 @@ describe('the picker', () => {
     expect(restart).not.toHaveBeenCalled();
     buttons?.[0]?.onPress?.();
     expect(writeStored).toHaveBeenCalledWith({ restartedFor: 'rtl' });
+    expect(restart).not.toHaveBeenCalled();
+    laterTasks();
     expect(restart).toHaveBeenCalledTimes(1);
   });
 

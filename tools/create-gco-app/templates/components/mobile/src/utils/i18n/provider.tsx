@@ -52,6 +52,21 @@ export function activate(locale: Locale): T {
 
 const restartApp = (): Promise<void> => reloadAppAsync('layout direction');
 
+/**
+ * Call `restart` from a task of its own, and return how to call it off.
+ *
+ * A restart asked for by the task that has just committed a render kills the
+ * app on iOS. That task still holds the commit's mount step, to run when the
+ * task ends; the reload tears the renderer down on the main thread meanwhile,
+ * and the step then runs against freed memory (`SIGSEGV` in
+ * `Scheduler::uiManagerDidFinishTransaction`, React Native 0.86). An effect of
+ * the first render is such a task. A timer's task has committed nothing.
+ */
+function restartInOwnTask(restart: () => Promise<void>): () => void {
+  const timer = setTimeout(() => void restart(), 0);
+  return () => clearTimeout(timer);
+}
+
 const I18nContext = createContext<I18n | undefined>(undefined);
 
 interface Active {
@@ -59,9 +74,22 @@ interface Active {
   readonly t: T;
 }
 
-function startup(): Active {
+/**
+ * How the running layout stands to the language startup resolved: `agrees`;
+ * `restart`, when it disagrees and the app has not yet restarted for this
+ * direction; `stuck`, when it disagrees although the app already did.
+ */
+type Layout = 'agrees' | 'restart' | 'stuck';
+
+function startup(): { readonly active: Active; readonly layout: Layout } {
   const locale = resolveLanguage(readStored().language, deviceTags(), MODE);
-  return { locale, t: activate(locale) };
+  const t = activate(locale);
+  const layout = !syncDirection(locale)
+    ? 'agrees'
+    : readStored().restartedFor === directionOf(locale)
+      ? 'stuck'
+      : 'restart';
+  return { active: { locale, t }, layout };
 }
 
 /**
@@ -75,19 +103,19 @@ export function I18nProvider({
   readonly children: ReactNode;
   readonly restart?: () => Promise<void>;
 }) {
-  const [active, setActive] = useState<Active>(startup);
+  const [started] = useState(startup);
+  const [active, setActive] = useState(started.active);
 
   // Startup: the layout direction has to be the resolved language's. When the
   // running layout disagrees, restart once; a second disagreement is left alone.
   useEffect(() => {
-    const direction = directionOf(active.locale);
-    const { restartedFor } = readStored();
-    if (!syncDirection(active.locale)) {
-      if (restartedFor !== undefined) writeStored({ restartedFor: undefined });
-    } else if (restartedFor !== direction) {
-      writeStored({ restartedFor: direction });
-      void restart();
+    if (started.layout === 'agrees') {
+      if (readStored().restartedFor !== undefined) writeStored({ restartedFor: undefined });
+      return undefined;
     }
+    if (started.layout === 'stuck') return undefined;
+    writeStored({ restartedFor: directionOf(started.active.locale) });
+    return restartInOwnTask(restart);
     // Startup only: a change made later prompts instead (see `apply`).
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once at startup by design
   }, []);
@@ -105,7 +133,7 @@ export function I18nProvider({
             text: t('app.language.restart'),
             onPress: () => {
               writeStored({ restartedFor: directionOf(locale) });
-              void restart();
+              restartInOwnTask(restart);
             },
           },
         ],
@@ -143,7 +171,13 @@ export function I18nProvider({
     () => ({ ...active, direction: directionOf(active.locale), setLanguage }),
     [active, setLanguage],
   );
-  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+  // Nothing is drawn below while the startup restart is on its way: screens
+  // laid out the wrong way would show for a moment, and render on into the reload.
+  return (
+    <I18nContext.Provider value={value}>
+      {started.layout === 'restart' ? null : children}
+    </I18nContext.Provider>
+  );
 }
 
 /** The active language. Throws outside `I18nProvider`. */
