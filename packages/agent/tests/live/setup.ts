@@ -24,13 +24,22 @@ export const decoyOf = (name: string): string => `decoy-${name}`;
 for (const name of DECOYS) process.env[name] = decoyOf(name);
 
 /**
- * What the OpenAI SDK under Pi would send from the host's environment: the organization, the project and a custom
- * header. Each holds its decoy value, so a request that carried one is refused like a decoy credential.
+ * What the OpenAI SDK under Pi would send from the host's environment: the organization, the project and custom
+ * headers. Each holds its decoy value, so a request that carried one is refused like a decoy credential.
  */
 export const HOST_DECOYS: Readonly<Record<string, string>> = {
   OPENAI_ORG_ID: decoyOf('OPENAI_ORG_ID'),
   OPENAI_PROJECT_ID: decoyOf('OPENAI_PROJECT_ID'),
-  OPENAI_CUSTOM_HEADERS: `x-host-decoy: ${decoyOf('OPENAI_CUSTOM_HEADERS')}`,
+  // One line a header: the four names the Pi adapter sends, each with a value of the host's, and one other.
+  OPENAI_CUSTOM_HEADERS: [
+    'Accept: text/',
+    'Authorization: Bearer ',
+    'Content-Type: text/',
+    'x-session-id: ',
+    'x-host-decoy: ',
+  ]
+    .map((line) => `${line}${decoyOf('OPENAI_CUSTOM_HEADERS')}`)
+    .join('\n'),
 };
 
 for (const [name, value] of Object.entries(HOST_DECOYS)) process.env[name] = value;

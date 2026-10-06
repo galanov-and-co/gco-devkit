@@ -7,7 +7,7 @@ import { createAgentFrom } from '../../src/agent.js';
 import { createPiHarness } from '../../src/harnesses/pi/adapter.js';
 import { pi } from '../../src/harnesses/pi/harness.js';
 import {
-  allowlisted,
+  vouched,
   createPiModels,
   outputModelId,
   PROVIDER_ID,
@@ -162,7 +162,14 @@ describe('the model a session is registered with (D12, D17, D22)', () => {
   const HOST = {
     OPENAI_ORG_ID: 'decoy-OPENAI_ORG_ID',
     OPENAI_PROJECT_ID: 'decoy-OPENAI_PROJECT_ID',
-    OPENAI_CUSTOM_HEADERS: 'x-host-custom: decoy-OPENAI_CUSTOM_HEADERS',
+    // One line a header: the four names the package sends, each with a value of the host's, and one other.
+    OPENAI_CUSTOM_HEADERS: [
+      'Accept: text/decoy-accept',
+      'Authorization: Bearer decoy-authorization',
+      'Content-Type: text/decoy-content-type',
+      'x-session-id: decoy-session',
+      'x-host-custom: decoy-OPENAI_CUSTOM_HEADERS',
+    ].join('\n'),
   };
   const ALLOWED = ['accept', 'authorization', 'content-type', 'x-session-id'];
 
@@ -203,27 +210,67 @@ describe('the model a session is registered with (D12, D17, D22)', () => {
       expect(headers['content-type']).toBe('application/json');
       // Pi's own user agent names the host's OS, its release and its architecture: it is not sent on.
       expect(headers['user-agent']).toBeUndefined();
-      for (const value of Object.values(HOST))
-        expect(JSON.stringify(headers)).not.toContain(value.split(': ').at(-1));
+      expect(headers['accept']).toBe('application/json');
+      expect(JSON.stringify(headers)).not.toContain('decoy-');
     }
   });
 
-  it('a request handed over as a Request object keeps its allowlisted headers and loses the others', async () => {
+  it('a request handed over as a Request object keeps its own values of the four headers and loses the others', async () => {
     const passed = headersSeen();
-    await allowlisted(passed.fetch)(
+    await vouched(passed.fetch, { authorization: `Key ${KEY}`, sessionId: 'session-1' })(
       new Request('https://endpoint.invalid/v1/chat/completions', {
         method: 'POST',
         headers: {
           authorization: `Key ${KEY}`,
           'content-type': 'application/json',
+          'x-session-id': 'session-1',
           'openai-organization': 'decoy-org',
         },
         body: '{}',
       }),
     );
     expect(passed.seen).toEqual([
-      { authorization: `Key ${KEY}`, 'content-type': 'application/json' },
+      {
+        accept: 'application/json',
+        authorization: `Key ${KEY}`,
+        'content-type': 'application/json',
+        'x-session-id': 'session-1',
+      },
     ]);
+  });
+
+  it('the headers passed beside a Request are the ones read, not the Request’s own', async () => {
+    const passed = headersSeen();
+    await vouched(passed.fetch, { authorization: `Key ${KEY}` })(
+      new Request('https://endpoint.invalid/v1/chat/completions', {
+        method: 'POST',
+        headers: { authorization: `Key ${KEY}`, 'content-type': 'application/json' },
+        body: '{}',
+      }),
+      { headers: { 'content-type': 'application/json' } },
+    );
+    expect(passed.seen).toEqual([
+      { accept: 'application/json', 'content-type': 'application/json' },
+    ]);
+  });
+
+  it.each([
+    ['accept', { accept: 'text/x-host-accept' }, {}],
+    ['content-type', { 'content-type': 'text/x-host' }, {}],
+    ['authorization', { authorization: 'Bearer host-token' }, {}],
+    ['x-session-id', { 'x-session-id': 'host-session' }, {}],
+    [
+      'x-session-id on a request with no session',
+      { 'x-session-id': 'host-session' },
+      { sessionId: undefined },
+    ],
+  ])('a value of %s that is not the request’s own is not sent', async (_name, sent, own) => {
+    const passed = headersSeen();
+    await vouched(passed.fetch, { authorization: `Key ${KEY}`, sessionId: 'session-1', ...own })(
+      'https://endpoint.invalid/v1/chat/completions',
+      { method: 'POST', headers: sent, body: '{}' },
+    );
+    expect(passed.seen).toEqual([{ accept: 'application/json' }]);
   });
 
   it('with no fetch passed, the platform’s fetch gets the same allowlisted headers', async () => {

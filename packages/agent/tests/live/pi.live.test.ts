@@ -419,7 +419,7 @@ it.skipIf(!live)('pi L9 decoys', async () => {
   console.log(`pi L9 request headers to fal ${JSON.stringify(headers)}`);
   expect(headers.filter((name) => !SENT_HEADERS.includes(name))).toEqual([]);
   expect(headers).toEqual(
-    expect.arrayContaining(['authorization', 'content-type', 'x-session-id']),
+    expect.arrayContaining(['accept', 'authorization', 'content-type', 'x-session-id']),
   );
 });
 

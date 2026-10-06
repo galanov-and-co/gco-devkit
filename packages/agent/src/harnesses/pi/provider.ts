@@ -3,7 +3,8 @@
 // `auth.apiKey.resolve` (D15): as `Authorization: <scheme> <key>`, never a stored setting. The catalog is Pi's
 // OpenRouter model data; no provider factory from `pi-ai/providers/*` is imported, since each pulls in Pi's OAuth
 // loader (W5). Requests go out through the `fetch` the adapter was built with, or the platform's, and always through
-// `allowlisted`: the SDK Pi sends with reads the host's environment, and none of it reaches the endpoint.
+// `vouched`: the SDK Pi sends with reads the host's environment, which can name any header, so a request leaves with
+// four headers alone, each with a value the package set or checked against the request's own.
 import type { Api, Model, ProviderStreams } from '@earendil-works/pi-ai';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { createModels, createProvider, type MutableModels } from '@earendil-works/pi-ai/models';
@@ -17,6 +18,12 @@ import { AgentError } from '../../errors.js';
 export const PROVIDER_ID = 'openrouter';
 
 type ChatModel = Model<Api>;
+
+/** What a request's options hold of its own header values. */
+interface SentOptions {
+  readonly headers?: Record<string, string | null> | undefined;
+  readonly sessionId?: string | undefined;
+}
 
 export interface PiModelRef {
   readonly provider: string;
@@ -56,34 +63,63 @@ export const outputModelId = (model: string, output: JsonSchema): string =>
   `${model}#output-${createHash('sha256').update(JSON.stringify(output)).digest('hex').slice(0, 12)}`;
 
 /**
- * The headers the package forwards on a request to the endpoint, and no other. The OpenAI SDK under `pi-ai` adds
- * more from the host: the organization, the project and any custom header its environment names, and the OS,
- * architecture and runtime (`x-stainless-*`); Pi's own `user-agent` names the OS, its release and the architecture.
- * None is the caller's to send: the key and the endpoint come in code (D15). `x-session-id` is Pi's own conversation
- * id, its prompt-cache affinity on an OpenRouter endpoint. The platform's `fetch` then adds its own, which name the
- * runtime and nothing of the host: on Node, `user-agent: node`, `accept-language`, `accept-encoding`,
- * `sec-fetch-mode`, `connection`, `content-length` and `host`.
+ * The headers a request to the endpoint carries from the package, and no other. The OpenAI SDK under `pi-ai` adds
+ * more from the host: the organization, the project and any custom header its environment names
+ * (`OPENAI_CUSTOM_HEADERS`, which can name these four too), and the OS, architecture and runtime (`x-stainless-*`);
+ * Pi's own `user-agent` names the OS, its release and the architecture. None is the caller's to send: the key and the
+ * endpoint come in code (D15). The platform's `fetch` then adds its own, which name the runtime and nothing of the
+ * host: on Node, `user-agent: node`, `accept-language`, `accept-encoding`, `sec-fetch-mode`, `connection`,
+ * `content-length` and `host`.
  */
 export const SENT_HEADERS = ['accept', 'authorization', 'content-type', 'x-session-id'];
 
-/** `inner`, handed each request with the `SENT_HEADERS` it carried and no other. */
-export function allowlisted(inner: typeof fetch): typeof fetch {
+/** What every request accepts and what its body is: the values the SDK sends by itself. */
+const JSON_TYPE = 'application/json';
+
+/** The two values of a request that are its own: what Pi resolved and made for it. */
+export interface Vouched {
+  /** The `Authorization` the provider's `resolve` gave this request. */
+  readonly authorization?: string | undefined;
+  /** The conversation's provider session id, Pi's prompt-cache affinity on an OpenRouter endpoint. */
+  readonly sessionId?: string | undefined;
+}
+
+/**
+ * `inner`, handed each request with the `SENT_HEADERS` alone, each with a value the package vouches for: a name on
+ * the list is not enough, since the host's environment can name it. `accept` is set here. The other three go out
+ * only as the request's own values: `content-type` as JSON, `authorization` as resolved, and `x-session-id` as the
+ * conversation's id, which Pi sends with a generation request and not with a compaction's summary call.
+ */
+export function vouched(inner: typeof fetch, own: Vouched): typeof fetch {
   return (input, init) => {
     const from = new Headers(
       init?.headers ?? (input instanceof Request ? input.headers : undefined),
     );
-    const headers = new Headers();
-    for (const name of SENT_HEADERS) {
-      const value = from.get(name);
-      if (value !== null) headers.set(name, value);
-    }
+    const headers = new Headers({ accept: JSON_TYPE });
+    const carried = (name: string, value: string | undefined): void => {
+      if (value !== undefined && from.get(name) === value) headers.set(name, value);
+    };
+    carried('content-type', JSON_TYPE);
+    carried('authorization', own.authorization);
+    carried('x-session-id', own.sessionId);
     return inner(input, { ...init, headers });
   };
 }
 
 export function createPiModels(fetchImpl?: typeof fetch): PiModels {
   // The platform's `fetch` is looked up at each request, as the SDK would have.
-  const send = allowlisted(fetchImpl ?? ((input, init) => globalThis.fetch(input, init)));
+  const platform: typeof fetch = fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+  /** The options Pi hands a request, with the `fetch` that lets out that request's own header values alone. */
+  const through = <Options extends SentOptions>(options: Options | undefined) => ({
+    ...options,
+    fetch: vouched(platform, {
+      authorization:
+        Object.entries(options?.headers ?? {}).find(
+          ([name]) => name.toLowerCase() === 'authorization',
+        )?.[1] ?? undefined,
+      sessionId: options?.sessionId,
+    }),
+  });
   const models = createModels();
   /** Every model registered beyond the catalog, by its registered id, with the id the endpoint knows it by. */
   const extra = new Map<string, { readonly model: ChatModel; readonly real: string }>();
@@ -94,10 +130,9 @@ export function createPiModels(fetchImpl?: typeof fetch): PiModels {
     return real === undefined ? model : { ...model, id: real };
   };
   const api: ProviderStreams = {
-    stream: (model, context, options) =>
-      inner.stream(sent(model), context, { ...options, fetch: send }),
+    stream: (model, context, options) => inner.stream(sent(model), context, through(options)),
     streamSimple: (model, context, options) =>
-      inner.streamSimple(sent(model), context, { ...options, fetch: send }),
+      inner.streamSimple(sent(model), context, through(options)),
   };
 
   return {
