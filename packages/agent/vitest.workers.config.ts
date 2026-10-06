@@ -17,6 +17,9 @@ export default defineConfig({
   test: {
     include: ['tests/workers/**/*.workers.test.ts'],
     passWithNoTests: false,
+    // The replayed run takes about three seconds alone and went past the five-second default on a loaded machine;
+    // once timed out it keeps sending, and its request lands in the next case's log.
+    testTimeout: 60_000,
     reporters: ['default', new NoUnexpectedSkips()],
   },
 });
