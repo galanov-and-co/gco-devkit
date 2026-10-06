@@ -76,6 +76,17 @@ async function withPage<R>(target: Target, run: (page: Page, version: string) =>
 const unresolvedPlurals = (engine: 'chromium' | 'webkit' | 'gecko'): string[] =>
   PLURAL_EXCEPTIONS.filter((exception) => exception.engine === engine).map((exception) => `${exception.code}.plural`);
 
+/**
+ * The languages a build of `engine` does not claim for `Intl.PluralRules` though its committed record does and the
+ * registry names no plural locale for them: each fails its `plural claim` case. WebKit's record is macOS's
+ * (decisions.md PD-70), and Playwright's Linux WebKit 26.6, which CI runs, does not claim these three: it selects
+ * their plurals with its default locale, and no check here says what it prints for them. Held both ways, so a port
+ * that claims one of them, or stops claiming another language, fails. None on macOS, and none for an engine whose
+ * record `registry.engines.test.ts` re-probes on the build at hand.
+ */
+const portUnclaimed = (engine: 'chromium' | 'webkit' | 'gecko'): readonly string[] =>
+  engine === 'webkit' && process.platform !== 'darwin' ? ['nso', 'st', 'tn'] : [];
+
 describe.each([
   ['chromium', 'chromium'],
   ['webkit', 'webkit'],
@@ -95,7 +106,9 @@ describe.each([
         return page.evaluate(() => (globalThis as unknown as Realm).runCorrectness((globalThis as unknown as Realm).correctnessPlan), undefined);
       });
       console.info(`${engine}: ${results.length} cases over ${plan.languages.length} languages; skipped:\n${describeSkipped(skipped)}\n${describeLoaded(plan)}`);
-      expect(results.filter((r) => r.actual !== r.expected)).toEqual([]);
+      expect(results.filter((r) => r.actual !== r.expected).sort((a, b) => a.name.localeCompare(b.name))).toEqual(
+        portUnclaimed(engine).map((code) => ({ name: `${code} plural claim (${code})`, actual: 'not claimed', expected: 'claimed' })),
+      );
       expect(plan.languages.filter((l) => l.number !== undefined).length).toBeGreaterThan(100);
       expect(tier1Misses(results)).toEqual([]);
       expect(skipped.map((s) => `${s.code}.${s.set}`).sort()).toEqual(unresolvedPlurals(engine).sort());
