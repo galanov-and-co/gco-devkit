@@ -57,8 +57,8 @@
 //   Cases: `devices`, "a rename that fails part-way" and "a file onto a file within one device", over a file system
 //   made up for it. A later step that is refused was seen on a Node host, as two hand readings of the review: on macOS
 //   as a user, a link with the flag that forbids a change to it (`uchg`), and on Linux as uid 1000, another user's
-//   entries in a sticky directory. In `workerd` no step after the first was made to fail, and a rename into `/`,
-//   `/bundle` or `/dev` is refused before anything is touched. Case: `cases`, "is closed to writing".
+//   entries in a sticky directory. In `workerd` a rename into `/`, `/bundle` or `/dev` is refused before anything is
+//   touched. Case: `cases`, "is closed to writing".
 // - Two mounts of one device have one device number, so a rename between them is not refused first. A file is refused
 //   there by the system's own rename, `EXDEV`, with nothing touched, as Node refuses it. A link, an empty directory
 //   and a directory of links are moved, where Node refuses. A directory that holds a file is half moved. A file onto a
@@ -124,7 +124,10 @@
 // - Limits. A path of more than 4,096 characters as stored, where a character stored as an escape counts three for
 //   each of its bytes, or of more than 48 names, is refused as `unknown`. A name has no limit of its own, where Node
 //   refuses one of more than 255 bytes. Cases: `cases`, "a name of 300 characters", "a path of more than 48 names" and
-//   "workerd counts a path’s length as it stores it".
+//   "workerd counts a path’s length as it stores it". A directory moved to where one of its entries would pass a limit
+//   is refused there, `unknown`, after the entries before it were moved, so it is half moved. Cases: `cases`, "a
+//   directory moved to where its link would be the 49th name" and "a directory moved to where its file would pass
+//   4,096 characters".
 // - Identity. `workerd` gives an entry no identity, so a file and its hard link are two files to a rename: a rename of
 //   one onto the other removes the source's name, where Node leaves both. Case: the row "renameFile: file onto its
 //   hard link".
@@ -146,6 +149,9 @@
 // - A permission that no line above names: a file's own mode, an access control list, a directory that cannot be read,
 //   and a file flag or a sticky directory but for the two readings named above.
 // - A file moved onto an entry whose path is within a fresh name's length of the system's limit for a path.
+// - What a rename answers in a directory closed to writing for a source and a destination that the rows do not pair.
+//   The rows pair a file and a link to a file each with a file and with a missing path, and a full directory with an
+//   empty directory and with a missing path.
 // - An entry that is no file, directory or link.
 // - A change another process makes while a method runs.
 // - Another version of Node or of `workerd`, and Cloudflare's deployed runtime.
