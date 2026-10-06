@@ -498,7 +498,8 @@ const redirect = localeRedirect(request, { locales: USER_FACING_LOCALES, compone
 (`glotlid_accepted`, read as `glotlidAccepted`; the seed alone when absent; written only where `lid` is on), `lid`),
 the pseudo-locales `en-XA` and `ar-XB`, the `excluded` codes with their reasons, and the engine builds the
 capabilities were `probed` on. A code is a language or excluded, never both. `excluded` holds three kinds of entry,
-each with its `reason`, its `evidence` and the date it was `ruled`: the research's holds (a language that failed one
+each with its `reason`, its `evidence` and when it was `ruled` (a date, or `pre-2026-09-27` on an entry ruled
+before that day): the research's holds (a language that failed one
 of its gates, such as machine-translation coverage, CLDR data, online writing or a single orthography), the
 languages a redundancy review found to have readers who already read another language at native level, and the
 languages that failed language qualification in the drill (`tools/i18n-cli/drill/README.md`). A qualification
