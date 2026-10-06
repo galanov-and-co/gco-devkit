@@ -4112,12 +4112,12 @@ pseudo:
 excluded:
   - code: ab
     name: "Abkhaz"
-    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict cannot, 1 of the 40 units disputed, language-ID 0 of 11 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). A Claude-only sample (40 units on max-intelligence): verdict cannot, 1 of the 40 units disputed, language-ID 0 of 11 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
     ruled: "2026-10-05"
   - code: ady
     name: "Adyghe"
-    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict cannot, 3 of the 40 units disputed, language-ID 2 of 11 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). A Claude-only sample (40 units on max-intelligence): verdict cannot, 3 of the 40 units disputed, language-ID 2 of 11 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
     ruled: "2026-10-05"
   - code: aii
@@ -4152,7 +4152,7 @@ excluded:
     ruled: pre-2026-09-27
   - code: av
     name: "Avar"
-    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 2 of the 40 units disputed, language-ID 0 of 12 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). A Claude-only sample (40 units on max-intelligence): verdict usable, 2 of the 40 units disputed, language-ID 0 of 12 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
     ruled: "2026-10-05"
   - code: awa
@@ -4162,7 +4162,7 @@ excluded:
     ruled: "2026-09-25"
   - code: ay
     name: "Aymara"
-    reason: "Fails language qualification in the Phase 12 drill's re-review on Claude (128 keys, Tier 3): 17 of 128 keys disputed on high-intelligence (claude opus). Step 5: 42 of 128 keys disputed (Codex review), verdict usable. Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 1 of the 40 units disputed, language-ID 0 of 11 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill's re-review on Claude (128 keys, Tier 3): 17 of 128 keys disputed on high-intelligence (claude opus). The full drill: 42 of 128 keys disputed (Codex review), verdict usable. A Claude-only sample (40 units on max-intelligence): verdict usable, 1 of the 40 units disputed, language-ID 0 of 11 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7 and 9 (the re-review); decisions.md PD-133 and PD-134; step-9-rereview/report/report.json and final.json"
     ruled: "2026-10-05"
   - code: bal
@@ -4172,7 +4172,7 @@ excluded:
     ruled: pre-2026-09-27
   - code: ban
     name: "Balinese"
-    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): 3 of 59 passages fail language-ID on max-intelligence (claude fable) (5.1%, Wilson lower 1.7%; native baseline 2.2%). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 1 of the 40 units disputed, language-ID 2 of 10 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill (128 keys, Tier 3): 3 of 59 passages fail language-ID on max-intelligence (claude fable) (5.1%, Wilson lower 1.7%; native baseline 2.2%). A Claude-only sample (40 units on max-intelligence): verdict usable, 1 of the 40 units disputed, language-ID 2 of 10 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
     ruled: "2026-10-05"
   - code: bbc
@@ -4207,7 +4207,7 @@ excluded:
     ruled: pre-2026-09-27
   - code: bua
     name: "Buryat"
-    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 2 of the 40 units disputed, language-ID 0 of 12 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). A Claude-only sample (40 units on max-intelligence): verdict usable, 2 of the 40 units disputed, language-ID 0 of 12 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
     ruled: "2026-10-05"
   - code: bug
@@ -4222,7 +4222,7 @@ excluded:
     ruled: pre-2026-09-27
   - code: ceb
     name: "Cebuano"
-    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 2): 5 of 63 passages fail language-ID on max-intelligence (claude fable) (7.9%, Wilson lower 3.4%; native baseline 0.0%); the full drill also had 46 of 128 keys disputed on max-intelligence (codex gpt-6-astra), which is not the ground of this exclusion. Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 3 of the 40 units disputed, language-ID 2 of 15 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill (128 keys, Tier 2): 5 of 63 passages fail language-ID on max-intelligence (claude fable) (7.9%, Wilson lower 3.4%; native baseline 0.0%); the full drill also had 46 of 128 keys disputed on max-intelligence (codex gpt-6-astra), which is not the ground of this exclusion. A Claude-only sample (40 units on max-intelligence): verdict usable, 3 of the 40 units disputed, language-ID 2 of 15 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
     ruled: "2026-10-05"
   - code: cgg
@@ -4232,17 +4232,17 @@ excluded:
     ruled: pre-2026-09-27
   - code: ch
     name: "Chamorro"
-    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 19 of the 40 units disputed, language-ID 2 of 12 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). A Claude-only sample (40 units on max-intelligence): verdict usable, 19 of the 40 units disputed, language-ID 2 of 12 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
     ruled: "2026-10-05"
   - code: chr
     name: "Cherokee"
-    reason: "Fails language qualification in the Phase 12 drill's re-review on Claude (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 5: 100 of 128 keys disputed (Codex review), verdict usable. Step 7's Claude-only sample (40 units on max-intelligence): verdict cannot, 1 of the 40 units disputed, language-ID 0 of 10 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill's re-review on Claude (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). The full drill: 100 of 128 keys disputed (Codex review), verdict usable. A Claude-only sample (40 units on max-intelligence): verdict cannot, 1 of the 40 units disputed, language-ID 0 of 10 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7 and 9 (the re-review); decisions.md PD-133 and PD-134; step-9-rereview/report/report.json and final.json"
     ruled: "2026-10-05"
   - code: co
     name: "Corsican"
-    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): 4 of 60 passages fail language-ID on max-intelligence (claude fable) (6.7%, Wilson lower 2.6%; native baseline 1.2%). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 3 of the 40 units disputed, language-ID 2 of 11 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill (128 keys, Tier 3): 4 of 60 passages fail language-ID on max-intelligence (claude fable) (6.7%, Wilson lower 2.6%; native baseline 1.2%). A Claude-only sample (40 units on max-intelligence): verdict usable, 3 of the 40 units disputed, language-ID 2 of 11 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
     ruled: "2026-10-05"
   - code: dag
@@ -4252,12 +4252,12 @@ excluded:
     ruled: pre-2026-09-27
   - code: din
     name: "Dinka"
-    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict cannot, 2 of the 40 units disputed, language-ID 0 of 9 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). A Claude-only sample (40 units on max-intelligence): verdict cannot, 2 of the 40 units disputed, language-ID 0 of 9 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
     ruled: "2026-10-05"
   - code: diq
     name: "Zazaki"
-    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): 11 of 56 passages fail language-ID on max-intelligence (claude fable) (19.6%, Wilson lower 11.3%; native baseline 1.6%). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 3 of the 40 units disputed, language-ID 11 of 11 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill (128 keys, Tier 3): 11 of 56 passages fail language-ID on max-intelligence (claude fable) (19.6%, Wilson lower 11.3%; native baseline 1.6%). A Claude-only sample (40 units on max-intelligence): verdict usable, 3 of the 40 units disputed, language-ID 11 of 11 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
     ruled: "2026-10-05"
   - code: dje
@@ -4317,7 +4317,7 @@ excluded:
     ruled: pre-2026-09-27
   - code: gl
     name: "Galician"
-    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 2): 4 of 59 passages fail language-ID on max-intelligence (claude fable) (6.8%, Wilson lower 2.7%; native baseline 1.2%). Step 7's Claude-only sample (40 units on max-intelligence): verdict native, 1 of the 40 units disputed, language-ID 1 of 13 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill (128 keys, Tier 2): 4 of 59 passages fail language-ID on max-intelligence (claude fable) (6.8%, Wilson lower 2.7%; native baseline 1.2%). A Claude-only sample (40 units on max-intelligence): verdict native, 1 of the 40 units disputed, language-ID 1 of 13 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
     ruled: "2026-10-05"
   - code: gor
@@ -4327,7 +4327,7 @@ excluded:
     ruled: "2026-09-25"
   - code: guc
     name: "Wayuu"
-    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict cannot, 1 of the 40 units disputed, language-ID 0 of 12 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). A Claude-only sample (40 units on max-intelligence): verdict cannot, 1 of the 40 units disputed, language-ID 0 of 12 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
     ruled: "2026-10-05"
   - code: gv
@@ -4402,7 +4402,7 @@ excluded:
     ruled: pre-2026-09-27
   - code: kbp
     name: "Kabiye"
-    reason: "Fails language qualification in Phase 12 step 10's template run (19 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable), the retry row's translator. The run's ledger holds five calls for it, in order, each with the row its model is recorded under: a translate by opus (high-intelligence), two reviews by fable (max-intelligence), a translate by fable (max-intelligence) and a review by opus (high-intelligence); the run reported all 19 keys retried and all 19 entries carry the retry row's cells. The lock does not record the default row's verdict. It passed the drill. Step 5: 0 of 128 keys disputed (110 reviewed by Claude Fable, 18 by Codex), verdict usable, language-ID 0 of 53 passages failed. Step 7's Claude-only sample (40 units on max-intelligence): verdict cannot, 0 of the 40 units disputed, language-ID 0 of 9 passages failed. Step 9's re-review on Claude: 0 of 128 keys disputed, verdict usable, language-ID 0 of 53 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the scaffold template's translation run (19 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable), the retry row's translator. The run's ledger holds five calls for it, in order, each with the row its model is recorded under: a translate by opus (high-intelligence), two reviews by fable (max-intelligence), a translate by fable (max-intelligence) and a review by opus (high-intelligence); the run reported all 19 keys retried and all 19 entries carry the retry row's cells. The lock does not record the default row's verdict. It passed the drill. The full drill: 0 of 128 keys disputed (110 reviewed by Claude Fable, 18 by Codex), verdict usable, language-ID 0 of 53 passages failed. A Claude-only sample (40 units on max-intelligence): verdict cannot, 0 of the 40 units disputed, language-ID 0 of 9 passages failed. The re-review on Claude: 0 of 128 keys disputed, verdict usable, language-ID 0 of 53 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 9 (the re-review) and 10 (the template catalogs, run 3); decisions.md PD-133 and PD-135; phase-12/step-10/run/over-threshold.after-run3.txt and translate.lock.after-run3"
     ruled: "2026-10-05"
   - code: kek
@@ -4412,7 +4412,7 @@ excluded:
     ruled: pre-2026-09-27
   - code: kg
     name: "Kikongo"
-    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict cannot, 1 of the 40 units disputed, language-ID 8 of 11 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). A Claude-only sample (40 units on max-intelligence): verdict cannot, 1 of the 40 units disputed, language-ID 8 of 11 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
     ruled: "2026-10-05"
   - code: kha
@@ -4422,7 +4422,7 @@ excluded:
     ruled: pre-2026-09-27
   - code: kl
     name: "Greenlandic (Kalaallisut)"
-    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 5 of the 40 units disputed, language-ID 0 of 16 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). A Claude-only sample (40 units on max-intelligence): verdict usable, 5 of the 40 units disputed, language-ID 0 of 16 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
     ruled: "2026-10-05"
   - code: koi
@@ -4457,7 +4457,7 @@ excluded:
     ruled: pre-2026-09-27
   - code: kv
     name: "Komi-Zyrian"
-    reason: "Fails language qualification in the Phase 12 drill's re-review on Claude (128 keys, Tier 3): 18 of 128 keys disputed on high-intelligence (claude opus). Step 5: 55 of 128 keys disputed (Codex review), verdict usable. Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 1 of the 40 units disputed, language-ID 0 of 10 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill's re-review on Claude (128 keys, Tier 3): 18 of 128 keys disputed on high-intelligence (claude opus). The full drill: 55 of 128 keys disputed (Codex review), verdict usable. A Claude-only sample (40 units on max-intelligence): verdict usable, 1 of the 40 units disputed, language-ID 0 of 10 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7 and 9 (the re-review); decisions.md PD-133 and PD-134; step-9-rereview/report/report.json and final.json"
     ruled: "2026-10-05"
   - code: kw
@@ -4527,7 +4527,7 @@ excluded:
     ruled: pre-2026-09-27
   - code: mos
     name: "Mooré"
-    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 2 of the 40 units disputed, language-ID 0 of 10 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). A Claude-only sample (40 units on max-intelligence): verdict usable, 2 of the 40 units disputed, language-ID 0 of 10 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
     ruled: "2026-10-05"
   - code: mrj
@@ -4552,17 +4552,17 @@ excluded:
     ruled: pre-2026-09-27
   - code: nhe
     name: "Nahuatl (Eastern Huasteca)"
-    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 0 of the 40 units disputed, language-ID 8 of 12 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). A Claude-only sample (40 units on max-intelligence): verdict usable, 0 of the 40 units disputed, language-ID 8 of 12 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
     ruled: "2026-10-05"
   - code: nv
     name: "Navajo"
-    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). Step 7's Claude-only sample (40 units on max-intelligence): verdict cannot, 4 of the 40 units disputed, language-ID 0 of 13 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill (128 keys, Tier 3): a \"cannot\" verdict from max-intelligence (claude fable). A Claude-only sample (40 units on max-intelligence): verdict cannot, 4 of the 40 units disputed, language-ID 0 of 13 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
     ruled: "2026-10-05"
   - code: pa-Arab
     name: "Punjabi (Shahmukhi)"
-    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 2): 3 of 58 passages fail language-ID on max-intelligence (claude fable) (5.2%, Wilson lower 1.8%; native baseline 1.4%). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 0 of the 40 units disputed, language-ID 0 of 12 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill (128 keys, Tier 2): 3 of 58 passages fail language-ID on max-intelligence (claude fable) (5.2%, Wilson lower 1.8%; native baseline 1.4%). A Claude-only sample (40 units on max-intelligence): verdict usable, 0 of the 40 units disputed, language-ID 0 of 12 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
     ruled: "2026-10-05"
   - code: pag
@@ -4582,7 +4582,7 @@ excluded:
     ruled: pre-2026-09-27
   - code: pcm
     name: "Nigerian Pidgin"
-    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): 15 of 61 passages fail language-ID on max-intelligence (claude fable) (24.6%, Wilson lower 15.5%; native baseline 14.0%); the full drill also had 35 of 128 keys disputed on max-intelligence (codex gpt-6-astra), which is not the ground of this exclusion. Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 3 of the 40 units disputed, language-ID 4 of 11 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill (128 keys, Tier 3): 15 of 61 passages fail language-ID on max-intelligence (claude fable) (24.6%, Wilson lower 15.5%; native baseline 14.0%); the full drill also had 35 of 128 keys disputed on max-intelligence (codex gpt-6-astra), which is not the ground of this exclusion. A Claude-only sample (40 units on max-intelligence): verdict usable, 3 of the 40 units disputed, language-ID 4 of 11 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
     ruled: "2026-10-05"
   - code: pms
@@ -4672,7 +4672,7 @@ excluded:
     ruled: pre-2026-09-27
   - code: ty
     name: "Tahitian"
-    reason: "Fails language qualification in the Phase 12 drill's re-review on Claude (128 keys, Tier 3): 13 of 63 passages fail language-ID on max-intelligence (claude fable) (20.6%, Wilson lower 12.5%; native baseline 8.0%). Step 5: 20 of 128 keys disputed (Codex review), verdict usable. Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 2 of the 40 units disputed, language-ID 0 of 12 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill's re-review on Claude (128 keys, Tier 3): 13 of 63 passages fail language-ID on max-intelligence (claude fable) (20.6%, Wilson lower 12.5%; native baseline 8.0%). The full drill: 20 of 128 keys disputed (Codex review), verdict usable. A Claude-only sample (40 units on max-intelligence): verdict usable, 2 of the 40 units disputed, language-ID 0 of 12 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7 and 9 (the re-review); decisions.md PD-133 and PD-134; step-9-rereview/report/report.json and final.json"
     ruled: "2026-10-05"
   - code: tzh
@@ -4702,7 +4702,7 @@ excluded:
     ruled: pre-2026-09-27
   - code: war
     name: "Waray"
-    reason: "Fails language qualification in the Phase 12 drill (128 keys, Tier 3): 3 of 60 passages fail language-ID on max-intelligence (claude fable) (5.0%, Wilson lower 1.7%; native baseline 0.0%). Step 7's Claude-only sample (40 units on max-intelligence): verdict usable, 2 of the 40 units disputed, language-ID 1 of 13 passages failed. Excluded under PD-133, with no count stop."
+    reason: "Fails language qualification in the drill (128 keys, Tier 3): 3 of 60 passages fail language-ID on max-intelligence (claude fable) (5.0%, Wilson lower 1.7%; native baseline 0.0%). A Claude-only sample (40 units on max-intelligence): verdict usable, 2 of the 40 units disputed, language-ID 1 of 13 passages failed."
     evidence: "gco-wiki portfolio/planning/2026/09/20260927-ai-first-localization results.md, Phase 12 steps 5, 7, 8 and 9; decisions.md PD-133; the drill's report.json and step-9/proposal.json"
     ruled: "2026-10-05"
   - code: xal
