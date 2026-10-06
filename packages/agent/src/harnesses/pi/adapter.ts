@@ -193,7 +193,7 @@ class PiRun {
   /**
    * The opening's abort pass (D4): `abort({ background: true })` on every conversation the `Harness` names and on
    * the one being started, in one pass after the lookups, all awaited. A placed input's entry is already in the
-   * transcript, so nothing placed is sent again, and a background compaction killed mid-call is not paid twice.
+   * transcript, so nothing placed is sent again, and a compaction killed mid-call is not paid twice.
    */
   pass(opened: Opened, starting: Conversation): Promise<void> {
     opened.pass ??= (async () => {

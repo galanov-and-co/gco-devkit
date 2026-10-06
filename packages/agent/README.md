@@ -150,10 +150,14 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
 
 - **Known gaps.** The `read` level has no search tool. The `read` tool refuses an image file: it answers with the
   tool error `unsupported_image` ("reading images is not supported"). An image in the run's `input` does reach the
-  model. Pi has no background mechanism of its own, so nothing is cleaned at a turn's end: a process a `bash`
-  command detaches itself (`nohup … &`, `setsid`) outlives the turn and `close()`.
+  model. Pi's one background mechanism of its own is the compaction it starts beside a turn as the context nears
+  the model's window. The adapter turns that band off (`compaction.backgroundTokens: 0`): a conversation over the
+  threshold is compacted inside the turn, before its request, so a turn's end leaves no task running and no spend
+  outside a turn. `bash` awaits its command, so nothing is cleaned at a turn's end: a process a `bash` command
+  detaches itself (`nohup … &`, `setsid`) outlives the turn and `close()`.
 - **Structured output.** A session with `output` sends the schema as a strict `response_format`, and the core
-  checks the final answer again. The vendor constrains the answer to the schema, so a failing answer cannot be
+  checks the final answer again. The format is on the answering requests alone: a compaction's summary call goes
+  out without it. The vendor constrains the answer to the schema, so a failing answer cannot be
   provoked on purpose; the `output-invalid` contract case is refused by design and replays a live capture of one.
 - **Messages.** A message sent while the session's turn runs is steered into it, queued behind it for a turn of
   its own, or, when the run ended while the message was being stored, placed on the idle conversation with a run
@@ -167,26 +171,32 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
   overflow Pi recovers from by compacting the conversation and asking again ends the turn with the answer, the
   summary call's tokens and cost in it.
 - **Cost** is estimated (`source: 'estimated'`) from the token counts and the prices in Pi's model catalog, a
-  background compaction's included; it is unknown for a model the catalog does not hold, and never 0. A turn an
+  compaction's summary call included, in the turn that made it; it is unknown for a model the catalog does not hold, and never 0. A turn an
   error cut off after a paid request logs the tokens and cost counted up to the cut, and so does a stopped turn. A
   killed turn logs none ([Stopping](#sessions-and-tasks)).
-- **Stop and kill.** Both abort the conversation with its background work. `stop()` waits for it to settle; `kill()`
-  ends the session at once. If Pi fails to close after a run's last session, the log carries one
-  `session.closeFailed` for that session, and a retry's session and the run's end go on unaffected.
+- **Stop and kill.** Both abort the conversation. `stop()` waits for it to settle; `kill()` ends the session at
+  once. Pi is closed when the last open session of a run closes. If that close fails, the log carries one
+  `session.closeFailed` for that session; a session started after it, a retry's included, and the run's end go on
+  unaffected.
 - **Transcripts.** With `eventLogDir`, a run's conversations are kept as JSONL under `<dir>/<runId>/pi/`, which is
   what continuing the run reads; they stay with the run's log. Without it they live in memory and go with the run.
   A continued run first aborts whatever each stored conversation still had in flight, so a request placed before
   the process died is not sent a second time.
 - **What fal receives.** The request's URL and JSON body, and the headers below. A host passes no `fetch`: every
-  request goes through the platform's, behind the package's wrapper. The package forwards four: `authorization` (the key), `content-type`, `accept` and `x-session-id`, a random id
-  (UUIDv7) Pi makes once per conversation so the endpoint can keep a conversation on one cache; it holds nothing of
-  the key, the host or the caller. Every other header Pi and its client library would add is dropped before the
-  request leaves the package: `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID` and `OPENAI_CUSTOM_HEADERS` reach no request,
-  nor do the library's runtime and package-version headers, nor Pi's `user-agent`, which names the host's
+  request goes through the platform's, behind the package's wrapper. The package sends four, each with a value it vouches for: `accept: application/json`, which the wrapper sets
+  itself; `content-type`, only as `application/json`; `authorization`, only as the scheme and key this request
+  was given in code; and, on an answering request, `x-session-id`, only as the random id (UUIDv7) Pi made for that
+  conversation so the endpoint can keep it on one cache. That id holds nothing of the key, the host or the caller,
+  and a summary call carries none. Any other value of the four, and every other header Pi and its client library
+  would add, is dropped before the request leaves the package: whatever `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID` and
+  `OPENAI_CUSTOM_HEADERS` hold in the host's environment, every request has the same header names and values as
+  with them unset. Dropped too are the library's runtime and package-version headers, and Pi's `user-agent`, which names the host's
   operating system, its release and its CPU architecture. The platform's `fetch` then adds its own, which name the
   runtime and nothing of the host: on Node, `user-agent: node`, `accept-language`, `accept-encoding`,
   `sec-fetch-mode`, `connection`, `content-length` and `host`. The body is the package's alone to shape: it sets
-  Pi's prompt-cache retention itself, so `PI_CACHE_RETENTION` in the host's environment changes nothing in it.
+  Pi's prompt-cache retention itself, so `PI_CACHE_RETENTION` in the host's environment changes nothing in it. The URL is the endpoint's, from the
+  provider's declaration: a base URL that is not an absolute `http(s)` URL is refused as `invalid` before any
+  request, and `OPENAI_BASE_URL` is never read.
 
 ## Sessions and tasks
 
