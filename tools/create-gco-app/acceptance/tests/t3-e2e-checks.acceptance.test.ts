@@ -24,11 +24,12 @@
  *
  * §6.3 e2e `format:check`/`lint:*` are T2/T3 — here run as full T3 three-phase.
  *
- * THE LOCALIZED PAGE FROM THE CONTAINER. The live stack is built from the
- * pseudo-filled shared scaffold, so the `main` frontend's container must serve
- * `/main/uk/` with `<html lang="uk">` and the fixture's `uk` tagline, not the
- * English one, from catalogs the image's own `gco-i18n sync` compiled at
- * build, and so must the `admin` frontend at `/admin/uk/`: sync writes every
+ * THE LOCALIZED PAGE FROM THE CONTAINER. The live stack is built from a copy
+ * of the shared scaffold, which ships `uk` translated, so the `main`
+ * frontend's container must serve `/main/uk/` with `<html lang="uk">` and the
+ * scaffold's `uk` tagline, not the English one, from catalogs the image's own
+ * `gco-i18n sync` compiled at build (the copy's compiled `uk` catalogs are
+ * emptied before the build, so nothing else can have supplied them), and so must the `admin` frontend at `/admin/uk/`: sync writes every
  * component's outputs, so a second frontend is what a sync run as the wrong
  * user breaks. Its negative removes `COPY i18n/ ./i18n/` from the frontend
  * Dockerfile in a copy: the image build fails on sync's refusal to run without
@@ -157,6 +158,10 @@ function messageText(value: unknown): string {
   }
   throw new Error(`not a catalog message: ${JSON.stringify(value)}`);
 }
+
+/** A frontend's compiled `LIVE_LOCALE` catalog on the host: what `gco-i18n sync` writes and its image copies in. */
+const compiledCatalog = (projectDir: string, frontend: string): string =>
+  path.join(projectDir, 'frontend', frontend, 'public', '_i18n', `${LIVE_LOCALE}.json`);
 
 async function catalogMessage(projectDir: string, tag: string, key: string): Promise<string> {
   const catalog = JSON.parse(await readFile(path.join(projectDir, 'i18n', `${tag}.json`), 'utf-8')) as Record<
@@ -374,6 +379,15 @@ describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
     // Pre-compute the project name so afterAll can tear down a PARTIALLY-up
     // stack even if `startLiveStack` throws.
     liveProject = liveStackProjectName(scaffold.projectDir);
+    // The image copies each frontend's directory whole, compiled catalogs included, and `create` already compiled
+    // them from the scaffold's translations. Emptied here, the only messages a container can hold are the ones its
+    // image's own `gco-i18n sync` compiled (the localized-page row).
+    for (const frontend of LIVE_FRONTENDS) {
+      const compiled = compiledCatalog(scaffold.projectDir, frontend);
+      const held = Object.keys(JSON.parse(await readFile(compiled, 'utf-8')) as object).length;
+      if (held === 0) throw new Error(`${compiled} holds no message before the build: this copy proves nothing`);
+      await writeFile(compiled, '{}\n', 'utf-8');
+    }
     await prepareLiveStack(scaffold.projectDir);
     started = await startLiveStack(scaffold.projectDir, { timeoutMs: liveStackTimeoutMs });
     // What the routed-health poll absorbed: a `404` here is a request the
@@ -431,7 +445,7 @@ describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
   it.skipIf(skip)(
     `frontend containers serve a localized page from catalogs their image's sync compiled [Phase 2]`,
     async () => {
-      // The pseudo-filled fixture's `uk` text, not the English source it was filled from.
+      // The scaffold's `uk` text, as the template ships it, not the English it was translated from.
       const localized = await catalogMessage(scaffold.projectDir, LIVE_LOCALE, TAGLINE_KEY);
       const english = await catalogMessage(scaffold.projectDir, 'en', TAGLINE_KEY);
       expect(localized).not.toBe(english);
@@ -444,8 +458,10 @@ describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
         expect(page.body, url).not.toContain(htmlText(english));
 
         // The image's `gco-i18n sync` ran: the compiled catalog in the container holds messages, where the host
-        // copy the image was built from was compiled by `create` before the fill, empty. The server runs as
-        // `node`, which owns what sync wrote.
+        // copy the image was built from was emptied before the build (`beforeAll`) and is empty still. The server
+        // runs as `node`, which owns what sync wrote.
+        const host = await readFile(compiledCatalog(scaffold.projectDir, frontend), 'utf-8');
+        expect(JSON.parse(host), `the host's compiled ${LIVE_LOCALE} catalog for ${frontend}`).toEqual({});
         const inspect = await runCommand(
           'docker',
           [

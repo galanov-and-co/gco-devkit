@@ -2,9 +2,11 @@
 /**
  * Write the root template's pseudo-locale catalogs and lock from its English.
  *
- * `templates/root/i18n/` holds `en.json` and `brief.md`, which a person writes, and `en-XA.json`, `ar-XB.json` and
- * `translate.lock`, which `gco-i18n translate` writes from them: the pseudo-locales by the transform, with no model
- * call. Those three are copied into every scaffold verbatim, so they are generated here, by the tool's own
+ * `templates/root/i18n/` holds `en.json` and `brief.md`, which a person writes; a translated catalog `<tag>.json` for
+ * every other language of the registry, copied in from a translation scaffold (below); and `en-XA.json`, `ar-XB.json`
+ * and `translate.lock`, which `gco-i18n translate` writes: the pseudo-locales by the transform, with no model call.
+ * A scaffold gets the two pseudo-locale catalogs as they stand, and the lock less the records of the languages it
+ * does not ship (`create` drops those with their catalogs), so they are generated here, by the tool's own
  * `translate`, in a scratch product, never typed. `sync:template-i18n:check` is in `quality:local`, and
  * `sync-template-i18n.unit.test.ts` holds the committed template to the same check on every pull request. It goes
  * red on an `en.json` edit without a re-run, and on a translated language `gco-i18n check` would refuse (below).

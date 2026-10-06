@@ -669,8 +669,7 @@ describe('createProject — mobile component', () => {
     for (const file of committed) {
       expect(await fileExists(path.join(appDir, file)), `sync did not write ${file}`).toBe(true);
     }
-    // Built, one per language: the English catalog is the one a fresh scaffold
-    // can render.
+    // Built, one per language: the English one stands for them here.
     const en = await readJson(path.join(appDir, 'src', 'utils', 'i18n', 'catalogs', 'en.json'));
     expect(en['app.home.title']).toBeDefined();
 

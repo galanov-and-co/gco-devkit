@@ -12,7 +12,7 @@
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { readLock, writeLock } from '@galanov-and-co/i18n-cli';
+import { emptyLock, preflight, readLock, readProduct, writeLock } from '@galanov-and-co/i18n-cli';
 
 import { DEVKIT_ROOT, PACKAGE_ROOT } from './devkit-root.js';
 import { runCommand } from './exec.js';
@@ -24,25 +24,42 @@ export interface PseudoFillSummary {
 }
 
 /**
- * Each shipped language whose catalog lacks a key of `i18n/en.json`, as `<tag>: <n> of <m> keys`. The shipped set is
- * the one `sync` resolved (`i18n/resolved-sets.json`).
+ * Every language `projectRoot` ships besides English, pseudo-locales included: the set the tool's own preflight
+ * resolves from the spec, which is each component's languages, or the spec's where the product has no component.
+ * The catalogs and the lock are left out of that preflight: it refuses a tree with a catalog edited by hand, and
+ * such a tree is what the callers here ask about.
+ */
+function shippedLanguages(projectRoot: string): string[] {
+  const product = { ...readProduct(projectRoot), catalogs: new Map<string, never>(), lock: emptyLock() };
+  const { problems, ready } = preflight(product, 'sync');
+  if (ready === undefined) throw new Error(`${projectRoot} does not pass the i18n preflight: ${JSON.stringify(problems)}`);
+  return ready.languages.filter((tag) => tag !== 'en').sort();
+}
+
+/** The text of a catalog value: the string, or a `{ message }` object's message. */
+function textOf(value: unknown): string {
+  if (typeof value === 'string') return value;
+  const message = (value as { message?: unknown } | null)?.message;
+  return typeof message === 'string' ? message : '';
+}
+
+/**
+ * Each shipped language whose catalog holds no text for a key of `i18n/en.json`, as `<tag>: <n> of <m> keys`, `n`
+ * the keys that do hold text. Whether a value is current for its English is `gco-i18n check`'s to say, not this.
  */
 export async function unfilledLanguages(projectRoot: string): Promise<string[]> {
   const read = async (name: string): Promise<Record<string, unknown>> =>
     JSON.parse(await readFile(path.join(projectRoot, 'i18n', name), 'utf-8')) as Record<string, unknown>;
   const keys = Object.keys(await read('en.json'));
-  const sets = (await read('resolved-sets.json')) as { components?: Record<string, { shipped: string[] }> };
-  const shipped = new Set(Object.values(sets.components ?? {}).flatMap((component) => component.shipped));
-  shipped.delete('en');
   const unfilled: string[] = [];
-  for (const tag of [...shipped].sort()) {
+  for (const tag of shippedLanguages(projectRoot)) {
     let catalog: Record<string, unknown> = {};
     try {
       catalog = await read(`${tag}.json`);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
     }
-    const held = keys.filter((key) => key in catalog).length;
+    const held = keys.filter((key) => textOf(catalog[key]).trim() !== '').length;
     if (held < keys.length) unfilled.push(`${tag}: ${held} of ${keys.length} keys`);
   }
   return unfilled;
@@ -56,11 +73,7 @@ const PSEUDO_LOCALES = ['en-XA', 'ar-XB'];
  * pseudo-locales stay: `translate` writes them without a model. Returns the languages emptied.
  */
 export async function emptyTranslations(projectRoot: string): Promise<string[]> {
-  const sets = JSON.parse(await readFile(path.join(projectRoot, 'i18n', 'resolved-sets.json'), 'utf-8')) as {
-    components?: Record<string, { shipped: string[] }>;
-  };
-  const shipped = new Set(Object.values(sets.components ?? {}).flatMap((component) => component.shipped));
-  const tags = [...shipped].filter((tag) => tag !== 'en' && !PSEUDO_LOCALES.includes(tag)).sort();
+  const tags = shippedLanguages(projectRoot).filter((tag) => !PSEUDO_LOCALES.includes(tag));
   const lockFile = path.join(projectRoot, 'i18n', 'translate.lock');
   const lock = readLock(lockFile);
   for (const tag of tags) {

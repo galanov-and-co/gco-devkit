@@ -89,8 +89,9 @@ async function plant(root: string, tag: string, from: string): Promise<void> {
 }
 
 describe('createProject — the template catalogs follow the product set', () => {
-  it('a default scaffold holds a catalog for every language it ships and none the tool calls an orphan', async () => {
+  it('a default scaffold passes check: every language it ships is translated, and it holds no other', async () => {
     const root = await scaffold(1, { frontend: ['web'], worker: ['api'] });
+    expect(check(readProduct(root))).toEqual([]);
     const { orphans: found, shipped } = orphans(root);
     expect(found).toEqual([]);
     expect((await catalogs(root)).filter((tag) => !shipped.has(tag))).toEqual([]);
@@ -111,11 +112,17 @@ describe('createProject — the template catalogs follow the product set', () =>
     expect(check(readProduct(root))).toEqual([]);
   }, 120_000);
 
-  it('a scaffold with no component keeps the languages of its spec', async () => {
+  it('a scaffold with no component keeps the translations of its spec’s languages', async () => {
     const root = await scaffold(0, {});
+    // `sync` writes an empty catalog for a shipped language that has none, so "no orphan" would hold with every
+    // translation dropped: `check` is what refuses the empty catalog.
+    expect(check(readProduct(root))).toEqual([]);
     const { orphans: found, shipped } = orphans(root);
     expect(found).toEqual([]);
     expect(shipped.has(languageOfTier(0))).toBe(true);
+    const kept = JSON.parse(await readFile(path.join(root, 'i18n', `${languageOfTier(0)}.json`), 'utf8')) as object;
+    const english = JSON.parse(await readFile(path.join(root, 'i18n', 'en.json'), 'utf8')) as object;
+    expect(Object.keys(kept).sort()).toEqual(Object.keys(english).sort());
     expect((await catalogs(root)).filter((tag) => !shipped.has(tag))).toEqual([]);
   }, 120_000);
 });

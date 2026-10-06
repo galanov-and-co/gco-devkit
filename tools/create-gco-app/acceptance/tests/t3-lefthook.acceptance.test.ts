@@ -2835,7 +2835,7 @@ async function stageScopeShrink(worktree: string): Promise<string> {
  * proves git calls them at all.
  *
  * `i18n-check` (pre-commit, `gco-i18n check`): a docs-only commit on the
- * pseudo-filled baseline (`pseudoFill`) passes with lefthook's pass marker on
+ * baseline, a scaffold `pseudoFill` found full, passes with lefthook's pass marker on
  * the command, and a key planted
  * in the pseudo catalog that no English message has blocks it, the output
  * naming the key.
@@ -2855,7 +2855,7 @@ function registerLanguageGateTests(
 ): void {
   if (gateKind === 'check') {
     it.skipIf(gate.skip)(
-      'CLEAN-PASSES — a docs-only commit on the pseudo-filled baseline passes gco-i18n check',
+      'CLEAN-PASSES — a docs-only commit on the full baseline passes gco-i18n check',
       async () => {
         const worktree = getWorktree();
         await thenResetTo(worktree, async () => {

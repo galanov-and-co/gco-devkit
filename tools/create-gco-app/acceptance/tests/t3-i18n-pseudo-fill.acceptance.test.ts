@@ -1,5 +1,6 @@
 /**
- * T3 — the pseudo-filled fixture and `gco-i18n check` over it (decisions.md PD-32).
+ * T3 — a scaffold's shipped catalogs, the pseudo-filled fixture, and `gco-i18n check` over both (decisions.md
+ * PD-32, PD-138).
  *
  * A fresh scaffold ships the template's translated catalog for every language of its set (decisions.md PD-138), and
  * every T2/T3 row reads a tree `harness/pseudo-fill.ts` has been run over (in globalSetup for the shared scaffolds),
@@ -74,7 +75,7 @@ async function messageCount(projectDir: string, tag: string): Promise<number | u
   }
 }
 
-describe('T3 — pseudo-filled catalogs and gco-i18n check (full-multi-stack) [T3]', () => {
+describe('T3 — shipped and pseudo-filled catalogs under gco-i18n check (full-multi-stack) [T3]', () => {
   let scaffold: GeneratedScaffold;
 
   beforeAll(async () => {
@@ -83,7 +84,7 @@ describe('T3 — pseudo-filled catalogs and gco-i18n check (full-multi-stack) [T
   });
 
   it.skipIf(gate.skip)(
-    `check passes on the pseudo-filled scaffold, every shipped language non-empty (${gate.reason}) [Phase 2]`,
+    `check passes on the shared scaffold as shipped, every shipped language non-empty (${gate.reason}) [Phase 2]`,
     async () => {
       const languages = await shippedLanguages(scaffold.projectDir);
       expect(languages).toContain(PROBE_LOCALE);
