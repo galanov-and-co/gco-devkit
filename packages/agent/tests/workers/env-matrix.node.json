@@ -567,31 +567,31 @@
     "files": "unchanged"
   },
   "fileInfo: file": {
-    "answer": "ok \"a file 7\"",
+    "answer": "ok \"a file 7 at <dir>/a\"",
     "files": "unchanged"
   },
   "fileInfo: emptyDir": {
-    "answer": "ok \"a directory\"",
+    "answer": "ok \"a directory at <dir>/a\"",
     "files": "unchanged"
   },
   "fileInfo: fullDir": {
-    "answer": "ok \"a directory\"",
+    "answer": "ok \"a directory at <dir>/a\"",
     "files": "unchanged"
   },
   "fileInfo: linkToFile": {
-    "answer": "ok \"a symlink\"",
+    "answer": "ok \"a symlink at <dir>/a\"",
     "files": "unchanged"
   },
   "fileInfo: linkToEmptyDir": {
-    "answer": "ok \"a symlink\"",
+    "answer": "ok \"a symlink at <dir>/a\"",
     "files": "unchanged"
   },
   "fileInfo: linkToFullDir": {
-    "answer": "ok \"a symlink\"",
+    "answer": "ok \"a symlink at <dir>/a\"",
     "files": "unchanged"
   },
   "fileInfo: linkToMissing": {
-    "answer": "ok \"a symlink\"",
+    "answer": "ok \"a symlink at <dir>/a\"",
     "files": "unchanged"
   },
   "fileInfo: underFile": {
@@ -603,7 +603,7 @@
     "files": "unchanged"
   },
   "fileInfo: underLinkToDir": {
-    "answer": "ok \"inner.txt file 8\"",
+    "answer": "ok \"inner.txt file 8 at <dir>/a/inner.txt\"",
     "files": "unchanged"
   },
   "fileInfo: underLinkToFile": {
@@ -627,7 +627,7 @@
     "files": "unchanged"
   },
   "listDir: fullDir": {
-    "answer": "ok [\"inner.txt file 8\"]",
+    "answer": "ok [\"inner.txt file 8 at <dir>/a/inner.txt\"]",
     "files": "unchanged"
   },
   "listDir: linkToFile": {
@@ -639,7 +639,7 @@
     "files": "unchanged"
   },
   "listDir: linkToFullDir": {
-    "answer": "ok [\"inner.txt file 8\"]",
+    "answer": "ok [\"inner.txt file 8 at <dir>/a/inner.txt\"]",
     "files": "unchanged"
   },
   "listDir: linkToMissing": {
@@ -679,7 +679,7 @@
     "files": "unchanged"
   },
   "openDirReader: fullDir": {
-    "answer": "ok {\"entries\":[\"inner.txt file 8\"],\"done\":true}",
+    "answer": "ok {\"entries\":[\"inner.txt file 8 at <dir>/a/inner.txt\"],\"done\":true}",
     "files": "unchanged"
   },
   "openDirReader: linkToFile": {
@@ -691,7 +691,7 @@
     "files": "unchanged"
   },
   "openDirReader: linkToFullDir": {
-    "answer": "ok {\"entries\":[\"inner.txt file 8\"],\"done\":true}",
+    "answer": "ok {\"entries\":[\"inner.txt file 8 at <dir>/a/inner.txt\"],\"done\":true}",
     "files": "unchanged"
   },
   "openDirReader: linkToMissing": {
@@ -2121,7 +2121,7 @@
     }
   },
   "listDir: \"a b.txt\" and \"a%20b.txt\"": {
-    "answer": "ok [\"a b.txt file 6\",\"a%20b.txt file 6\"]",
+    "answer": "ok [\"a b.txt file 6 at <dir>/a b.txt\",\"a%20b.txt file 6 at <dir>/a%20b.txt\"]",
     "files": "unchanged"
   },
   "readTextFile: \"a b.txt\" beside \"a%20b.txt\"": {
@@ -2156,7 +2156,7 @@
     }
   },
   "listDir: \"a%20b.txt\" and \"a b.txt\"": {
-    "answer": "ok [\"a b.txt file 6\",\"a%20b.txt file 6\"]",
+    "answer": "ok [\"a b.txt file 6 at <dir>/a b.txt\",\"a%20b.txt file 6 at <dir>/a%20b.txt\"]",
     "files": "unchanged"
   },
   "readTextFile: \"%C3%BC.txt\" beside \"ü.txt\"": {
@@ -2191,7 +2191,7 @@
     }
   },
   "listDir: \"ü.txt\" and \"%C3%BC.txt\"": {
-    "answer": "ok [\"%C3%BC.txt file 6\",\"ü.txt file 6\"]",
+    "answer": "ok [\"%C3%BC.txt file 6 at <dir>/%C3%BC.txt\",\"ü.txt file 6 at <dir>/ü.txt\"]",
     "files": "unchanged"
   },
   "readTextFile: \"ü.txt\" beside \"%C3%BC.txt\"": {
@@ -2226,7 +2226,7 @@
     }
   },
   "listDir: \"%C3%BC.txt\" and \"ü.txt\"": {
-    "answer": "ok [\"%C3%BC.txt file 6\",\"ü.txt file 6\"]",
+    "answer": "ok [\"%C3%BC.txt file 6 at <dir>/%C3%BC.txt\",\"ü.txt file 6 at <dir>/ü.txt\"]",
     "files": "unchanged"
   },
   "readTextFile: \"%61.txt\" beside \"a.txt\"": {
@@ -2261,7 +2261,7 @@
     }
   },
   "listDir: \"a.txt\" and \"%61.txt\"": {
-    "answer": "ok [\"%61.txt file 6\",\"a.txt file 6\"]",
+    "answer": "ok [\"%61.txt file 6 at <dir>/%61.txt\",\"a.txt file 6 at <dir>/a.txt\"]",
     "files": "unchanged"
   },
   "readTextFile: \"a.txt\" beside \"%61.txt\"": {
@@ -2296,7 +2296,7 @@
     }
   },
   "listDir: \"%61.txt\" and \"a.txt\"": {
-    "answer": "ok [\"%61.txt file 6\",\"a.txt file 6\"]",
+    "answer": "ok [\"%61.txt file 6 at <dir>/%61.txt\",\"a.txt file 6 at <dir>/a.txt\"]",
     "files": "unchanged"
   },
   "readTextFile: \"q%3Fx.txt\" beside \"q?x.txt\"": {
@@ -2331,7 +2331,7 @@
     }
   },
   "listDir: \"q?x.txt\" and \"q%3Fx.txt\"": {
-    "answer": "ok [\"q%3Fx.txt file 6\",\"q?x.txt file 6\"]",
+    "answer": "ok [\"q%3Fx.txt file 6 at <dir>/q%3Fx.txt\",\"q?x.txt file 6 at <dir>/q?x.txt\"]",
     "files": "unchanged"
   },
   "readTextFile: \"q?x.txt\" beside \"q%3Fx.txt\"": {
@@ -2366,7 +2366,7 @@
     }
   },
   "listDir: \"q%3Fx.txt\" and \"q?x.txt\"": {
-    "answer": "ok [\"q%3Fx.txt file 6\",\"q?x.txt file 6\"]",
+    "answer": "ok [\"q%3Fx.txt file 6 at <dir>/q%3Fx.txt\",\"q?x.txt file 6 at <dir>/q?x.txt\"]",
     "files": "unchanged"
   },
   "readTextFile: \"tx.txt\" beside \"t\\tx.txt\"": {
@@ -2401,7 +2401,7 @@
     }
   },
   "listDir: \"t\\tx.txt\" and \"tx.txt\"": {
-    "answer": "ok [\"t\\tx.txt file 6\",\"tx.txt file 6\"]",
+    "answer": "ok [\"t\\tx.txt file 6 at <dir>/t\\tx.txt\",\"tx.txt file 6 at <dir>/tx.txt\"]",
     "files": "unchanged"
   },
   "readTextFile: \"t\\tx.txt\" beside \"tx.txt\"": {
@@ -2436,7 +2436,7 @@
     }
   },
   "listDir: \"tx.txt\" and \"t\\tx.txt\"": {
-    "answer": "ok [\"t\\tx.txt file 6\",\"tx.txt file 6\"]",
+    "answer": "ok [\"t\\tx.txt file 6 at <dir>/t\\tx.txt\",\"tx.txt file 6 at <dir>/tx.txt\"]",
     "files": "unchanged"
   },
   "readTextFile: \"100%25.txt\" beside \"100%.txt\"": {
@@ -2471,7 +2471,7 @@
     }
   },
   "listDir: \"100%.txt\" and \"100%25.txt\"": {
-    "answer": "ok [\"100%.txt file 6\",\"100%25.txt file 6\"]",
+    "answer": "ok [\"100%.txt file 6 at <dir>/100%.txt\",\"100%25.txt file 6 at <dir>/100%25.txt\"]",
     "files": "unchanged"
   },
   "readTextFile: \"100%.txt\" beside \"100%25.txt\"": {
@@ -2506,7 +2506,7 @@
     }
   },
   "listDir: \"100%25.txt\" and \"100%.txt\"": {
-    "answer": "ok [\"100%.txt file 6\",\"100%25.txt file 6\"]",
+    "answer": "ok [\"100%.txt file 6 at <dir>/100%.txt\",\"100%25.txt file 6 at <dir>/100%25.txt\"]",
     "files": "unchanged"
   },
   "readTextFile: \"a%5Cb.txt\" beside \"a\\\\b.txt\"": {
@@ -2541,7 +2541,7 @@
     }
   },
   "listDir: \"a\\\\b.txt\" and \"a%5Cb.txt\"": {
-    "answer": "ok [\"a%5Cb.txt file 6\",\"a\\\\b.txt file 6\"]",
+    "answer": "ok [\"a%5Cb.txt file 6 at <dir>/a%5Cb.txt\",\"a\\\\b.txt file 6 at <dir>/a\\\\b.txt\"]",
     "files": "unchanged"
   },
   "readTextFile: \"a\\\\b.txt\" beside \"a%5Cb.txt\"": {
@@ -2576,7 +2576,7 @@
     }
   },
   "listDir: \"a%5Cb.txt\" and \"a\\\\b.txt\"": {
-    "answer": "ok [\"a%5Cb.txt file 6\",\"a\\\\b.txt file 6\"]",
+    "answer": "ok [\"a%5Cb.txt file 6 at <dir>/a%5Cb.txt\",\"a\\\\b.txt file 6 at <dir>/a\\\\b.txt\"]",
     "files": "unchanged"
   },
   "renameFile: fullDir \"a\" onto \"%61/inner\"": {
@@ -2618,205 +2618,205 @@
     "files": "unchanged"
   },
   "a file named \"%\"": {
-    "answer": "ok [[\"% file 5\"],\"% file 5\",\"<dir>/%\",\"named\"]",
+    "answer": "ok [[\"% file 5 at <dir>/%\"],\"% file 5 at <dir>/%\",\"<dir>/%\",\"named\"]",
     "files": {
       "%": "file \"named\""
     }
   },
   "a file named \"%41\"": {
-    "answer": "ok [[\"%41 file 5\"],\"%41 file 5\",\"<dir>/%41\",\"named\"]",
+    "answer": "ok [[\"%41 file 5 at <dir>/%41\"],\"%41 file 5 at <dir>/%41\",\"<dir>/%41\",\"named\"]",
     "files": {
       "%41": "file \"named\""
     }
   },
   "a file named \"%2e\"": {
-    "answer": "ok [[\"%2e file 5\"],\"%2e file 5\",\"<dir>/%2e\",\"named\"]",
+    "answer": "ok [[\"%2e file 5 at <dir>/%2e\"],\"%2e file 5 at <dir>/%2e\",\"<dir>/%2e\",\"named\"]",
     "files": {
       "%2e": "file \"named\""
     }
   },
   "a file named \"%2e%2e\"": {
-    "answer": "ok [[\"%2e%2e file 5\"],\"%2e%2e file 5\",\"<dir>/%2e%2e\",\"named\"]",
+    "answer": "ok [[\"%2e%2e file 5 at <dir>/%2e%2e\"],\"%2e%2e file 5 at <dir>/%2e%2e\",\"<dir>/%2e%2e\",\"named\"]",
     "files": {
       "%2e%2e": "file \"named\""
     }
   },
   "a file named \".%2e\"": {
-    "answer": "ok [[\".%2e file 5\"],\".%2e file 5\",\"<dir>/.%2e\",\"named\"]",
+    "answer": "ok [[\".%2e file 5 at <dir>/.%2e\"],\".%2e file 5 at <dir>/.%2e\",\"<dir>/.%2e\",\"named\"]",
     "files": {
       ".%2e": "file \"named\""
     }
   },
   "a file named \"%252e\"": {
-    "answer": "ok [[\"%252e file 5\"],\"%252e file 5\",\"<dir>/%252e\",\"named\"]",
+    "answer": "ok [[\"%252e file 5 at <dir>/%252e\"],\"%252e file 5 at <dir>/%252e\",\"<dir>/%252e\",\"named\"]",
     "files": {
       "%252e": "file \"named\""
     }
   },
   "a file named \"%2F\"": {
-    "answer": "ok [[\"%2F file 5\"],\"%2F file 5\",\"<dir>/%2F\",\"named\"]",
+    "answer": "ok [[\"%2F file 5 at <dir>/%2F\"],\"%2F file 5 at <dir>/%2F\",\"<dir>/%2F\",\"named\"]",
     "files": {
       "%2F": "file \"named\""
     }
   },
   "a file named \"%5C\"": {
-    "answer": "ok [[\"%5C file 5\"],\"%5C file 5\",\"<dir>/%5C\",\"named\"]",
+    "answer": "ok [[\"%5C file 5 at <dir>/%5C\"],\"%5C file 5 at <dir>/%5C\",\"<dir>/%5C\",\"named\"]",
     "files": {
       "%5C": "file \"named\""
     }
   },
   "a file named \"%25\"": {
-    "answer": "ok [[\"%25 file 5\"],\"%25 file 5\",\"<dir>/%25\",\"named\"]",
+    "answer": "ok [[\"%25 file 5 at <dir>/%25\"],\"%25 file 5 at <dir>/%25\",\"<dir>/%25\",\"named\"]",
     "files": {
       "%25": "file \"named\""
     }
   },
   "a file named \"%2520\"": {
-    "answer": "ok [[\"%2520 file 5\"],\"%2520 file 5\",\"<dir>/%2520\",\"named\"]",
+    "answer": "ok [[\"%2520 file 5 at <dir>/%2520\"],\"%2520 file 5 at <dir>/%2520\",\"<dir>/%2520\",\"named\"]",
     "files": {
       "%2520": "file \"named\""
     }
   },
   "a file named \"%zz\"": {
-    "answer": "ok [[\"%zz file 5\"],\"%zz file 5\",\"<dir>/%zz\",\"named\"]",
+    "answer": "ok [[\"%zz file 5 at <dir>/%zz\"],\"%zz file 5 at <dir>/%zz\",\"<dir>/%zz\",\"named\"]",
     "files": {
       "%zz": "file \"named\""
     }
   },
   "a file named \"%c3%bc\"": {
-    "answer": "ok [[\"%c3%bc file 5\"],\"%c3%bc file 5\",\"<dir>/%c3%bc\",\"named\"]",
+    "answer": "ok [[\"%c3%bc file 5 at <dir>/%c3%bc\"],\"%c3%bc file 5 at <dir>/%c3%bc\",\"<dir>/%c3%bc\",\"named\"]",
     "files": {
       "%c3%bc": "file \"named\""
     }
   },
   "a file named \"\\\\\"": {
-    "answer": "ok [[\"\\\\ file 5\"],\"\\\\ file 5\",\"<dir>/\\\\\",\"named\"]",
+    "answer": "ok [[\"\\\\ file 5 at <dir>/\\\\\"],\"\\\\ file 5 at <dir>/\\\\\",\"<dir>/\\\\\",\"named\"]",
     "files": {
       "\\": "file \"named\""
     }
   },
   "a file named \"a\\\\b\"": {
-    "answer": "ok [[\"a\\\\b file 5\"],\"a\\\\b file 5\",\"<dir>/a\\\\b\",\"named\"]",
+    "answer": "ok [[\"a\\\\b file 5 at <dir>/a\\\\b\"],\"a\\\\b file 5 at <dir>/a\\\\b\",\"<dir>/a\\\\b\",\"named\"]",
     "files": {
       "a\\b": "file \"named\""
     }
   },
   "a file named \" \"": {
-    "answer": "ok [[\"  file 5\"],\"  file 5\",\"<dir>/ \",\"named\"]",
+    "answer": "ok [[\"  file 5 at <dir>/ \"],\"  file 5 at <dir>/ \",\"<dir>/ \",\"named\"]",
     "files": {
       " ": "file \"named\""
     }
   },
   "a file named \" a\"": {
-    "answer": "ok [[\" a file 5\"],\" a file 5\",\"<dir>/ a\",\"named\"]",
+    "answer": "ok [[\" a file 5 at <dir>/ a\"],\" a file 5 at <dir>/ a\",\"<dir>/ a\",\"named\"]",
     "files": {
       " a": "file \"named\""
     }
   },
   "a file named \"a \"": {
-    "answer": "ok [[\"a  file 5\"],\"a  file 5\",\"<dir>/a \",\"named\"]",
+    "answer": "ok [[\"a  file 5 at <dir>/a \"],\"a  file 5 at <dir>/a \",\"<dir>/a \",\"named\"]",
     "files": {
       "a ": "file \"named\""
     }
   },
   "a file named \"\\t\"": {
-    "answer": "ok [[\"\\t file 5\"],\"\\t file 5\",\"<dir>/\\t\",\"named\"]",
+    "answer": "ok [[\"\\t file 5 at <dir>/\\t\"],\"\\t file 5 at <dir>/\\t\",\"<dir>/\\t\",\"named\"]",
     "files": {
       "\t": "file \"named\""
     }
   },
   "a file named \"\\n\"": {
-    "answer": "ok [[\"\\n file 5\"],\"\\n file 5\",\"<dir>/\\n\",\"named\"]",
+    "answer": "ok [[\"\\n file 5 at <dir>/\\n\"],\"\\n file 5 at <dir>/\\n\",\"<dir>/\\n\",\"named\"]",
     "files": {
       "\n": "file \"named\""
     }
   },
   "a file named \"#\"": {
-    "answer": "ok [[\"# file 5\"],\"# file 5\",\"<dir>/#\",\"named\"]",
+    "answer": "ok [[\"# file 5 at <dir>/#\"],\"# file 5 at <dir>/#\",\"<dir>/#\",\"named\"]",
     "files": {
       "#": "file \"named\""
     }
   },
   "a file named \"?\"": {
-    "answer": "ok [[\"? file 5\"],\"? file 5\",\"<dir>/?\",\"named\"]",
+    "answer": "ok [[\"? file 5 at <dir>/?\"],\"? file 5 at <dir>/?\",\"<dir>/?\",\"named\"]",
     "files": {
       "?": "file \"named\""
     }
   },
   "a file named \"...\"": {
-    "answer": "ok [[\"... file 5\"],\"... file 5\",\"<dir>/...\",\"named\"]",
+    "answer": "ok [[\"... file 5 at <dir>/...\"],\"... file 5 at <dir>/...\",\"<dir>/...\",\"named\"]",
     "files": {
       "...": "file \"named\""
     }
   },
   "a file named \"a..\"": {
-    "answer": "ok [[\"a.. file 5\"],\"a.. file 5\",\"<dir>/a..\",\"named\"]",
+    "answer": "ok [[\"a.. file 5 at <dir>/a..\"],\"a.. file 5 at <dir>/a..\",\"<dir>/a..\",\"named\"]",
     "files": {
       "a..": "file \"named\""
     }
   },
   "a file named \"\"": {
-    "answer": "ok [[\" file 5\"],\" file 5\",\"<dir>/\",\"named\"]",
+    "answer": "ok [[\" file 5 at <dir>/\"],\" file 5 at <dir>/\",\"<dir>/\",\"named\"]",
     "files": {
       "": "file \"named\""
     }
   },
   "a file named \"ü\"": {
-    "answer": "ok [[\"ü file 5\"],\"ü file 5\",\"<dir>/ü\",\"named\"]",
+    "answer": "ok [[\"ü file 5 at <dir>/ü\"],\"ü file 5 at <dir>/ü\",\"<dir>/ü\",\"named\"]",
     "files": {
       "ü": "file \"named\""
     }
   },
   "a file named \"日本\"": {
-    "answer": "ok [[\"日本 file 5\"],\"日本 file 5\",\"<dir>/日本\",\"named\"]",
+    "answer": "ok [[\"日本 file 5 at <dir>/日本\"],\"日本 file 5 at <dir>/日本\",\"<dir>/日本\",\"named\"]",
     "files": {
       "日本": "file \"named\""
     }
   },
   "a file named \"😀\"": {
-    "answer": "ok [[\"😀 file 5\"],\"😀 file 5\",\"<dir>/😀\",\"named\"]",
+    "answer": "ok [[\"😀 file 5 at <dir>/😀\"],\"😀 file 5 at <dir>/😀\",\"<dir>/😀\",\"named\"]",
     "files": {
       "😀": "file \"named\""
     }
   },
   "a file named \"%C3%BC\"": {
-    "answer": "ok [[\"%C3%BC file 5\"],\"%C3%BC file 5\",\"<dir>/%C3%BC\",\"named\"]",
+    "answer": "ok [[\"%C3%BC file 5 at <dir>/%C3%BC\"],\"%C3%BC file 5 at <dir>/%C3%BC\",\"<dir>/%C3%BC\",\"named\"]",
     "files": {
       "%C3%BC": "file \"named\""
     }
   },
   "a file named \"%E2%82\"": {
-    "answer": "ok [[\"%E2%82 file 5\"],\"%E2%82 file 5\",\"<dir>/%E2%82\",\"named\"]",
+    "answer": "ok [[\"%E2%82 file 5 at <dir>/%E2%82\"],\"%E2%82 file 5 at <dir>/%E2%82\",\"<dir>/%E2%82\",\"named\"]",
     "files": {
       "%E2%82": "file \"named\""
     }
   },
   "a file named \"\\\"\"": {
-    "answer": "ok [[\"\\\" file 5\"],\"\\\" file 5\",\"<dir>/\\\"\",\"named\"]",
+    "answer": "ok [[\"\\\" file 5 at <dir>/\\\"\"],\"\\\" file 5 at <dir>/\\\"\",\"<dir>/\\\"\",\"named\"]",
     "files": {
       "\"": "file \"named\""
     }
   },
   "a file named \"'\"": {
-    "answer": "ok [[\"' file 5\"],\"' file 5\",\"<dir>/'\",\"named\"]",
+    "answer": "ok [[\"' file 5 at <dir>/'\"],\"' file 5 at <dir>/'\",\"<dir>/'\",\"named\"]",
     "files": {
       "'": "file \"named\""
     }
   },
   "a file named \"<>\"": {
-    "answer": "ok [[\"<> file 5\"],\"<> file 5\",\"<dir>/<>\",\"named\"]",
+    "answer": "ok [[\"<> file 5 at <dir>/<>\"],\"<> file 5 at <dir>/<>\",\"<dir>/<>\",\"named\"]",
     "files": {
       "<>": "file \"named\""
     }
   },
   "a file named \"{}\"": {
-    "answer": "ok [[\"{} file 5\"],\"{} file 5\",\"<dir>/{}\",\"named\"]",
+    "answer": "ok [[\"{} file 5 at <dir>/{}\"],\"{} file 5 at <dir>/{}\",\"<dir>/{}\",\"named\"]",
     "files": {
       "{}": "file \"named\""
     }
   },
   "a file named \"^`|\"": {
-    "answer": "ok [[\"^`| file 5\"],\"^`| file 5\",\"<dir>/^`|\",\"named\"]",
+    "answer": "ok [[\"^`| file 5 at <dir>/^`|\"],\"^`| file 5 at <dir>/^`|\",\"<dir>/^`|\",\"named\"]",
     "files": {
       "^`|": "file \"named\""
     }
@@ -2993,6 +2993,996 @@
       "a": "file \"written\"",
       "b": "file \"written\""
     }
+  },
+  "readTextFile: linkToLinkToFile": {
+    "answer": "ok \"a target\\n\"",
+    "files": "unchanged"
+  },
+  "readTextLines: linkToLinkToFile": {
+    "answer": "ok [\"a target\"]",
+    "files": "unchanged"
+  },
+  "readBinaryFile: linkToLinkToFile": {
+    "answer": "ok \"a target\\n\"",
+    "files": "unchanged"
+  },
+  "openTextLineReader: linkToLinkToFile": {
+    "answer": "ok {\"text\":\"a target\",\"terminated\":true}",
+    "files": "unchanged"
+  },
+  "openBinaryReader: linkToLinkToFile": {
+    "answer": "ok [\"file 9\",\"a ta\"]",
+    "files": "unchanged"
+  },
+  "openBinaryReader noFollow: linkToLinkToFile": {
+    "answer": "invalid",
+    "files": "unchanged"
+  },
+  "writeFile: linkToLinkToFile": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.mid",
+      "a.mid": "link to a.target",
+      "a.target": "file \"written\""
+    }
+  },
+  "appendFile: linkToLinkToFile": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.mid",
+      "a.mid": "link to a.target",
+      "a.target": "file \"a target\\nappended\""
+    }
+  },
+  "truncateFile: linkToLinkToFile": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.mid",
+      "a.mid": "link to a.target",
+      "a.target": "file \"a \""
+    }
+  },
+  "flushFile: linkToLinkToFile": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "fileInfo: linkToLinkToFile": {
+    "answer": "ok \"a symlink at <dir>/a\"",
+    "files": "unchanged"
+  },
+  "listDir: linkToLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "openDirReader: linkToLinkToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "canonicalPath: linkToLinkToFile": {
+    "answer": "ok \"<dir>/a.target\"",
+    "files": "unchanged"
+  },
+  "exists: linkToLinkToFile": {
+    "answer": "ok true",
+    "files": "unchanged"
+  },
+  "createDir: linkToLinkToFile": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "createDir not recursive: linkToLinkToFile": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "remove: linkToLinkToFile": {
+    "answer": "ok",
+    "files": {
+      "a.mid": "link to a.target",
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "remove recursive: linkToLinkToFile": {
+    "answer": "ok",
+    "files": {
+      "a.mid": "link to a.target",
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "remove force: linkToLinkToFile": {
+    "answer": "ok",
+    "files": {
+      "a.mid": "link to a.target",
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "remove recursive force: linkToLinkToFile": {
+    "answer": "ok",
+    "files": {
+      "a.mid": "link to a.target",
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "renameFile: linkToLinkToFile onto missing": {
+    "answer": "ok",
+    "files": {
+      "a.mid": "link to a.target",
+      "a.target": "file \"a target\\n\"",
+      "b": "link to a.mid"
+    }
+  },
+  "renameFile: file onto linkToLinkToFile": {
+    "answer": "ok",
+    "files": {
+      "a": "file \"b text\\n\"",
+      "a.mid": "link to a.target",
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "readTextFile: linkChainToFile": {
+    "answer": "ok \"a target\\n\"",
+    "files": "unchanged"
+  },
+  "readTextLines: linkChainToFile": {
+    "answer": "ok [\"a target\"]",
+    "files": "unchanged"
+  },
+  "readBinaryFile: linkChainToFile": {
+    "answer": "ok \"a target\\n\"",
+    "files": "unchanged"
+  },
+  "openTextLineReader: linkChainToFile": {
+    "answer": "ok {\"text\":\"a target\",\"terminated\":true}",
+    "files": "unchanged"
+  },
+  "openBinaryReader: linkChainToFile": {
+    "answer": "ok [\"file 9\",\"a ta\"]",
+    "files": "unchanged"
+  },
+  "openBinaryReader noFollow: linkChainToFile": {
+    "answer": "invalid",
+    "files": "unchanged"
+  },
+  "writeFile: linkChainToFile": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.1",
+      "a.1": "link to a.2",
+      "a.2": "link to a.3",
+      "a.3": "link to a.4",
+      "a.4": "link to a.target",
+      "a.target": "file \"written\""
+    }
+  },
+  "appendFile: linkChainToFile": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.1",
+      "a.1": "link to a.2",
+      "a.2": "link to a.3",
+      "a.3": "link to a.4",
+      "a.4": "link to a.target",
+      "a.target": "file \"a target\\nappended\""
+    }
+  },
+  "truncateFile: linkChainToFile": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.1",
+      "a.1": "link to a.2",
+      "a.2": "link to a.3",
+      "a.3": "link to a.4",
+      "a.4": "link to a.target",
+      "a.target": "file \"a \""
+    }
+  },
+  "flushFile: linkChainToFile": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "fileInfo: linkChainToFile": {
+    "answer": "ok \"a symlink at <dir>/a\"",
+    "files": "unchanged"
+  },
+  "listDir: linkChainToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "openDirReader: linkChainToFile": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "canonicalPath: linkChainToFile": {
+    "answer": "ok \"<dir>/a.target\"",
+    "files": "unchanged"
+  },
+  "exists: linkChainToFile": {
+    "answer": "ok true",
+    "files": "unchanged"
+  },
+  "createDir: linkChainToFile": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "createDir not recursive: linkChainToFile": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "remove: linkChainToFile": {
+    "answer": "ok",
+    "files": {
+      "a.1": "link to a.2",
+      "a.2": "link to a.3",
+      "a.3": "link to a.4",
+      "a.4": "link to a.target",
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "remove recursive: linkChainToFile": {
+    "answer": "ok",
+    "files": {
+      "a.1": "link to a.2",
+      "a.2": "link to a.3",
+      "a.3": "link to a.4",
+      "a.4": "link to a.target",
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "remove force: linkChainToFile": {
+    "answer": "ok",
+    "files": {
+      "a.1": "link to a.2",
+      "a.2": "link to a.3",
+      "a.3": "link to a.4",
+      "a.4": "link to a.target",
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "remove recursive force: linkChainToFile": {
+    "answer": "ok",
+    "files": {
+      "a.1": "link to a.2",
+      "a.2": "link to a.3",
+      "a.3": "link to a.4",
+      "a.4": "link to a.target",
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "renameFile: linkChainToFile onto missing": {
+    "answer": "ok",
+    "files": {
+      "a.1": "link to a.2",
+      "a.2": "link to a.3",
+      "a.3": "link to a.4",
+      "a.4": "link to a.target",
+      "a.target": "file \"a target\\n\"",
+      "b": "link to a.1"
+    }
+  },
+  "renameFile: file onto linkChainToFile": {
+    "answer": "ok",
+    "files": {
+      "a": "file \"b text\\n\"",
+      "a.1": "link to a.2",
+      "a.2": "link to a.3",
+      "a.3": "link to a.4",
+      "a.4": "link to a.target",
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "readTextFile: underLinkToLinkToDir": {
+    "answer": "ok \"a inner\\n\"",
+    "files": "unchanged"
+  },
+  "readTextLines: underLinkToLinkToDir": {
+    "answer": "ok [\"a inner\"]",
+    "files": "unchanged"
+  },
+  "readBinaryFile: underLinkToLinkToDir": {
+    "answer": "ok \"a inner\\n\"",
+    "files": "unchanged"
+  },
+  "openTextLineReader: underLinkToLinkToDir": {
+    "answer": "ok {\"text\":\"a inner\",\"terminated\":true}",
+    "files": "unchanged"
+  },
+  "openBinaryReader: underLinkToLinkToDir": {
+    "answer": "ok [\"file 8\",\"a in\"]",
+    "files": "unchanged"
+  },
+  "openBinaryReader noFollow: underLinkToLinkToDir": {
+    "answer": "ok \"opened\"",
+    "files": "unchanged"
+  },
+  "writeFile: underLinkToLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.mid",
+      "a.mid": "link to a.target",
+      "a.target": "directory",
+      "a.target/inner.txt": "file \"written\""
+    }
+  },
+  "appendFile: underLinkToLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.mid",
+      "a.mid": "link to a.target",
+      "a.target": "directory",
+      "a.target/inner.txt": "file \"a inner\\nappended\""
+    }
+  },
+  "truncateFile: underLinkToLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.mid",
+      "a.mid": "link to a.target",
+      "a.target": "directory",
+      "a.target/inner.txt": "file \"a \""
+    }
+  },
+  "flushFile: underLinkToLinkToDir": {
+    "answer": "ok",
+    "files": "unchanged"
+  },
+  "fileInfo: underLinkToLinkToDir": {
+    "answer": "ok \"inner.txt file 8 at <dir>/a/inner.txt\"",
+    "files": "unchanged"
+  },
+  "listDir: underLinkToLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "openDirReader: underLinkToLinkToDir": {
+    "answer": "not_directory",
+    "files": "unchanged"
+  },
+  "canonicalPath: underLinkToLinkToDir": {
+    "answer": "ok \"<dir>/a.target/inner.txt\"",
+    "files": "unchanged"
+  },
+  "exists: underLinkToLinkToDir": {
+    "answer": "ok true",
+    "files": "unchanged"
+  },
+  "createDir: underLinkToLinkToDir": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "createDir not recursive: underLinkToLinkToDir": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "remove: underLinkToLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.mid",
+      "a.mid": "link to a.target",
+      "a.target": "directory"
+    }
+  },
+  "remove recursive: underLinkToLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.mid",
+      "a.mid": "link to a.target",
+      "a.target": "directory"
+    }
+  },
+  "remove force: underLinkToLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.mid",
+      "a.mid": "link to a.target",
+      "a.target": "directory"
+    }
+  },
+  "remove recursive force: underLinkToLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.mid",
+      "a.mid": "link to a.target",
+      "a.target": "directory"
+    }
+  },
+  "renameFile: underLinkToLinkToDir onto missing": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.mid",
+      "a.mid": "link to a.target",
+      "a.target": "directory",
+      "b": "file \"a inner\\n\""
+    }
+  },
+  "renameFile: file onto underLinkToLinkToDir": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.mid",
+      "a.mid": "link to a.target",
+      "a.target": "directory",
+      "a.target/inner.txt": "file \"b text\\n\""
+    }
+  },
+  "readTextFile: linkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "readTextLines: linkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "readBinaryFile: linkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "openTextLineReader: linkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "openBinaryReader: linkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "openBinaryReader noFollow: linkLoop": {
+    "answer": "invalid",
+    "files": "unchanged"
+  },
+  "writeFile: linkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "appendFile: linkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "truncateFile: linkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "flushFile: linkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "fileInfo: linkLoop": {
+    "answer": "ok \"a symlink at <dir>/a\"",
+    "files": "unchanged"
+  },
+  "listDir: linkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "openDirReader: linkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "canonicalPath: linkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "exists: linkLoop": {
+    "answer": "ok true",
+    "files": "unchanged"
+  },
+  "createDir: linkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "createDir not recursive: linkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "remove: linkLoop": {
+    "answer": "ok",
+    "files": {
+      "a.back": "link to a"
+    }
+  },
+  "remove recursive: linkLoop": {
+    "answer": "ok",
+    "files": {
+      "a.back": "link to a"
+    }
+  },
+  "remove force: linkLoop": {
+    "answer": "ok",
+    "files": {
+      "a.back": "link to a"
+    }
+  },
+  "remove recursive force: linkLoop": {
+    "answer": "ok",
+    "files": {
+      "a.back": "link to a"
+    }
+  },
+  "renameFile: linkLoop onto missing": {
+    "answer": "ok",
+    "files": {
+      "a.back": "link to a",
+      "b": "link to a.back"
+    }
+  },
+  "renameFile: file onto linkLoop": {
+    "answer": "ok",
+    "files": {
+      "a": "file \"b text\\n\"",
+      "a.back": "link to a"
+    }
+  },
+  "readTextFile: underLinkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "readTextLines: underLinkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "readBinaryFile: underLinkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "openTextLineReader: underLinkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "openBinaryReader: underLinkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "openBinaryReader noFollow: underLinkLoop": {
+    "answer": "invalid",
+    "files": "unchanged"
+  },
+  "writeFile: underLinkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "appendFile: underLinkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "truncateFile: underLinkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "flushFile: underLinkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "fileInfo: underLinkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "listDir: underLinkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "openDirReader: underLinkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "canonicalPath: underLinkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "exists: underLinkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "createDir: underLinkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "createDir not recursive: underLinkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "remove: underLinkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "remove recursive: underLinkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "remove force: underLinkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "remove recursive force: underLinkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "renameFile: underLinkLoop onto missing": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "renameFile: file onto underLinkLoop": {
+    "answer": "unknown",
+    "files": "unchanged"
+  },
+  "readTextFile: relativeLinkToFile": {
+    "answer": "ok \"a target\\n\"",
+    "files": "unchanged"
+  },
+  "writeFile: relativeLinkToFile": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "file \"written\""
+    }
+  },
+  "appendFile: relativeLinkToFile": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.target",
+      "a.target": "file \"a target\\nappended\""
+    }
+  },
+  "fileInfo: relativeLinkToFile": {
+    "answer": "ok \"a symlink at <dir>/a\"",
+    "files": "unchanged"
+  },
+  "canonicalPath: relativeLinkToFile": {
+    "answer": "ok \"<dir>/a.target\"",
+    "files": "unchanged"
+  },
+  "remove: relativeLinkToFile": {
+    "answer": "ok",
+    "files": {
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "renameFile: relativeLinkToFile onto missing": {
+    "answer": "ok",
+    "files": {
+      "a.target": "file \"a target\\n\"",
+      "b": "link to a.target"
+    }
+  },
+  "renameFile: file onto relativeLinkToFile": {
+    "answer": "ok",
+    "files": {
+      "a": "file \"b text\\n\"",
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "renameFile: relativeLinkToFile into another directory, and a read through it": {
+    "answer": "ok \"not_found\"",
+    "files": {
+      "a.target": "file \"a target\\n\"",
+      "far": "directory",
+      "far/moved": "link to a.target"
+    }
+  },
+  "readTextFile: relativeLinkUp": {
+    "answer": "ok \"a target\\n\"",
+    "files": "unchanged"
+  },
+  "writeFile: relativeLinkUp": {
+    "answer": "ok",
+    "files": {
+      "a.in": "directory",
+      "a.in/link": "link to ../a.target",
+      "a.target": "file \"written\""
+    }
+  },
+  "appendFile: relativeLinkUp": {
+    "answer": "ok",
+    "files": {
+      "a.in": "directory",
+      "a.in/link": "link to ../a.target",
+      "a.target": "file \"a target\\nappended\""
+    }
+  },
+  "fileInfo: relativeLinkUp": {
+    "answer": "ok \"link symlink at <dir>/a.in/link\"",
+    "files": "unchanged"
+  },
+  "canonicalPath: relativeLinkUp": {
+    "answer": "ok \"<dir>/a.target\"",
+    "files": "unchanged"
+  },
+  "remove: relativeLinkUp": {
+    "answer": "ok",
+    "files": {
+      "a.in": "directory",
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "renameFile: relativeLinkUp onto missing": {
+    "answer": "ok",
+    "files": {
+      "a.in": "directory",
+      "a.target": "file \"a target\\n\"",
+      "b": "link to ../a.target"
+    }
+  },
+  "renameFile: file onto relativeLinkUp": {
+    "answer": "ok",
+    "files": {
+      "a.in": "directory",
+      "a.in/link": "file \"b text\\n\"",
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "renameFile: relativeLinkUp into another directory, and a read through it": {
+    "answer": "ok \"a target\\n\"",
+    "files": {
+      "a.in": "directory",
+      "a.target": "file \"a target\\n\"",
+      "far": "directory",
+      "far/moved": "link to ../a.target"
+    }
+  },
+  "readTextFile: linkPastLink": {
+    "answer": "ok \"a beside deep\\n\"",
+    "files": "unchanged"
+  },
+  "writeFile: linkPastLink": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.dl/../k.txt",
+      "a.dl": "link to a.other/deep",
+      "a.other": "directory",
+      "a.other/deep": "directory",
+      "a.other/k.txt": "file \"written\"",
+      "k.txt": "file \"a beside the link\\n\""
+    }
+  },
+  "appendFile: linkPastLink": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.dl/../k.txt",
+      "a.dl": "link to a.other/deep",
+      "a.other": "directory",
+      "a.other/deep": "directory",
+      "a.other/k.txt": "file \"a beside deep\\nappended\"",
+      "k.txt": "file \"a beside the link\\n\""
+    }
+  },
+  "fileInfo: linkPastLink": {
+    "answer": "ok \"a symlink at <dir>/a\"",
+    "files": "unchanged"
+  },
+  "canonicalPath: linkPastLink": {
+    "answer": "ok \"<dir>/a.other/k.txt\"",
+    "files": "unchanged"
+  },
+  "remove: linkPastLink": {
+    "answer": "ok",
+    "files": {
+      "a.dl": "link to a.other/deep",
+      "a.other": "directory",
+      "a.other/deep": "directory",
+      "a.other/k.txt": "file \"a beside deep\\n\"",
+      "k.txt": "file \"a beside the link\\n\""
+    }
+  },
+  "renameFile: linkPastLink onto missing": {
+    "answer": "ok",
+    "files": {
+      "a.dl": "link to a.other/deep",
+      "a.other": "directory",
+      "a.other/deep": "directory",
+      "a.other/k.txt": "file \"a beside deep\\n\"",
+      "b": "link to a.dl/../k.txt",
+      "k.txt": "file \"a beside the link\\n\""
+    }
+  },
+  "renameFile: file onto linkPastLink": {
+    "answer": "ok",
+    "files": {
+      "a": "file \"b text\\n\"",
+      "a.dl": "link to a.other/deep",
+      "a.other": "directory",
+      "a.other/deep": "directory",
+      "a.other/k.txt": "file \"a beside deep\\n\"",
+      "k.txt": "file \"a beside the link\\n\""
+    }
+  },
+  "renameFile: linkPastLink into another directory, and a read through it": {
+    "answer": "ok \"a beside deep\\n\"",
+    "files": {
+      "a.dl": "link to a.other/deep",
+      "a.other": "directory",
+      "a.other/deep": "directory",
+      "a.other/k.txt": "file \"a beside deep\\n\"",
+      "far": "directory",
+      "far/moved": "link to a.dl/../k.txt",
+      "k.txt": "file \"a beside the link\\n\""
+    }
+  },
+  "readTextFile: relativeLinkPastLink": {
+    "answer": "ok \"a beside deep\\n\"",
+    "files": "unchanged"
+  },
+  "writeFile: relativeLinkPastLink": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.dl/../k.txt",
+      "a.dl": "link to a.other/deep",
+      "a.other": "directory",
+      "a.other/deep": "directory",
+      "a.other/k.txt": "file \"written\"",
+      "k.txt": "file \"a beside the link\\n\""
+    }
+  },
+  "appendFile: relativeLinkPastLink": {
+    "answer": "ok",
+    "files": {
+      "a": "link to a.dl/../k.txt",
+      "a.dl": "link to a.other/deep",
+      "a.other": "directory",
+      "a.other/deep": "directory",
+      "a.other/k.txt": "file \"a beside deep\\nappended\"",
+      "k.txt": "file \"a beside the link\\n\""
+    }
+  },
+  "fileInfo: relativeLinkPastLink": {
+    "answer": "ok \"a symlink at <dir>/a\"",
+    "files": "unchanged"
+  },
+  "canonicalPath: relativeLinkPastLink": {
+    "answer": "ok \"<dir>/a.other/k.txt\"",
+    "files": "unchanged"
+  },
+  "remove: relativeLinkPastLink": {
+    "answer": "ok",
+    "files": {
+      "a.dl": "link to a.other/deep",
+      "a.other": "directory",
+      "a.other/deep": "directory",
+      "a.other/k.txt": "file \"a beside deep\\n\"",
+      "k.txt": "file \"a beside the link\\n\""
+    }
+  },
+  "renameFile: relativeLinkPastLink onto missing": {
+    "answer": "ok",
+    "files": {
+      "a.dl": "link to a.other/deep",
+      "a.other": "directory",
+      "a.other/deep": "directory",
+      "a.other/k.txt": "file \"a beside deep\\n\"",
+      "b": "link to a.dl/../k.txt",
+      "k.txt": "file \"a beside the link\\n\""
+    }
+  },
+  "renameFile: file onto relativeLinkPastLink": {
+    "answer": "ok",
+    "files": {
+      "a": "file \"b text\\n\"",
+      "a.dl": "link to a.other/deep",
+      "a.other": "directory",
+      "a.other/deep": "directory",
+      "a.other/k.txt": "file \"a beside deep\\n\"",
+      "k.txt": "file \"a beside the link\\n\""
+    }
+  },
+  "renameFile: relativeLinkPastLink into another directory, and a read through it": {
+    "answer": "ok \"not_found\"",
+    "files": {
+      "a.dl": "link to a.other/deep",
+      "a.other": "directory",
+      "a.other/deep": "directory",
+      "a.other/k.txt": "file \"a beside deep\\n\"",
+      "far": "directory",
+      "far/moved": "link to a.dl/../k.txt",
+      "k.txt": "file \"a beside the link\\n\""
+    }
+  },
+  "readTextFile: relativeLinkFromDot": {
+    "answer": "ok \"a target\\n\"",
+    "files": "unchanged"
+  },
+  "writeFile: relativeLinkFromDot": {
+    "answer": "ok",
+    "files": {
+      "a": "link to ./a.target",
+      "a.target": "file \"written\""
+    }
+  },
+  "appendFile: relativeLinkFromDot": {
+    "answer": "ok",
+    "files": {
+      "a": "link to ./a.target",
+      "a.target": "file \"a target\\nappended\""
+    }
+  },
+  "fileInfo: relativeLinkFromDot": {
+    "answer": "ok \"a symlink at <dir>/a\"",
+    "files": "unchanged"
+  },
+  "canonicalPath: relativeLinkFromDot": {
+    "answer": "ok \"<dir>/a.target\"",
+    "files": "unchanged"
+  },
+  "remove: relativeLinkFromDot": {
+    "answer": "ok",
+    "files": {
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "renameFile: relativeLinkFromDot onto missing": {
+    "answer": "ok",
+    "files": {
+      "a.target": "file \"a target\\n\"",
+      "b": "link to ./a.target"
+    }
+  },
+  "renameFile: file onto relativeLinkFromDot": {
+    "answer": "ok",
+    "files": {
+      "a": "file \"b text\\n\"",
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "renameFile: relativeLinkFromDot into another directory, and a read through it": {
+    "answer": "ok \"not_found\"",
+    "files": {
+      "a.target": "file \"a target\\n\"",
+      "far": "directory",
+      "far/moved": "link to ./a.target"
+    }
+  },
+  "readTextFile: linkThroughMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "writeFile: linkThroughMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "appendFile: linkThroughMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "fileInfo: linkThroughMissing": {
+    "answer": "ok \"a symlink at <dir>/a\"",
+    "files": "unchanged"
+  },
+  "canonicalPath: linkThroughMissing": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "remove: linkThroughMissing": {
+    "answer": "ok",
+    "files": {
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "renameFile: linkThroughMissing onto missing": {
+    "answer": "ok",
+    "files": {
+      "a.target": "file \"a target\\n\"",
+      "b": "link to a.gone/../a.target"
+    }
+  },
+  "renameFile: file onto linkThroughMissing": {
+    "answer": "ok",
+    "files": {
+      "a": "file \"b text\\n\"",
+      "a.target": "file \"a target\\n\""
+    }
+  },
+  "renameFile: linkThroughMissing into another directory, and a read through it": {
+    "answer": "ok \"not_found\"",
+    "files": {
+      "a.target": "file \"a target\\n\"",
+      "far": "directory",
+      "far/moved": "link to a.gone/../a.target"
+    }
+  },
+  "renameFile: fullDir onto a path through a link that goes into it by a missing directory and back": {
+    "answer": "not_found",
+    "files": "unchanged"
+  },
+  "listDir: the root directory": {
+    "answer": "ok {\"tmp\":\"/tmp\",\"doubled\":0}",
+    "files": "unchanged"
+  },
+  "openDirReader: the root directory": {
+    "answer": "ok {\"tmp\":\"/tmp\",\"doubled\":0}",
+    "files": "unchanged"
   },
   "absolutePath: \"\"": {
     "answer": "ok \"<dir>\"",

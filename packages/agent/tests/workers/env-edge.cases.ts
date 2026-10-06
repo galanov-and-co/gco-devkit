@@ -16,6 +16,7 @@ import { describe, expect, it } from 'vitest';
 
 import { measure, ROWS, type Measured } from './env-matrix.js';
 import recorded from './env-matrix.node.json' with { type: 'json' };
+import inWorkerd from './env-matrix.workerd.json' with { type: 'json' };
 import { EdgeExecutionEnv } from '../../src/harnesses/pi/env-edge.js';
 import { RunFolder } from '../../src/run-folder.js';
 
@@ -43,17 +44,16 @@ const ALSO_ON_NODE: Readonly<Record<string, string>> = {
 };
 
 /**
- * Rows `workerd` answers in its own way, each a difference src/harnesses/pi/env-edge.ts states. Its file system
- * tells a name in another case apart, as Linux does. It gives no identity to an entry (`ino` and `dev` are 0), so
- * a file and its hard link are two files to a rename: the source's name goes, where Node leaves both.
+ * Rows `workerd` answers in its own way (tests/workers/env-matrix.workerd.json, measured on 1.20260815.1), each a
+ * difference src/harnesses/pi/env-edge.ts states:
+ * - Its file system tells a name in another case apart, as Linux does.
+ * - It gives no identity to an entry (`ino` and `dev` are 0), so a file and its hard link are two files to a
+ *   rename: the source's name goes, where Node leaves both.
+ * - It resolves a link's target when the link is made, by the text alone: a relative one from `/bundle`, and a `..`
+ *   against the segment before it. So the rows of tests/workers/env-matrix.ts's `TARGET_STATES` make another link
+ *   there than on Node, and the record holds what the environment answers for that link.
  */
-const IN_WORKERD: Readonly<Record<string, Measured>> = {
-  'renameFile: fullDir into itself under its name in another case': {
-    answer: 'not_found',
-    files: 'unchanged',
-  },
-  'renameFile: file onto its hard link': { answer: 'ok', files: { b: 'file "a text\\n"' } },
-};
+const IN_WORKERD: Readonly<Record<string, Measured>> = inWorkerd;
 
 export interface Where {
   /** The runtime the cases run in: `workerd` keeps no modification time of its own. */

@@ -91,6 +91,95 @@ function place(dir: string, name: string, state: State): string {
   }
 }
 
+/** A path a link is in, or is under, in a way the states above have none of. */
+export const LINK_STATES = [
+  'linkToLinkToFile',
+  'linkChainToFile',
+  'underLinkToLinkToDir',
+  'linkLoop',
+  'underLinkLoop',
+] as const;
+
+/**
+ * States of a link whose target is relative or holds `..`. `workerd` resolves such a target when the link is made
+ * (src/harnesses/pi/env-edge.ts says how), so these states cannot be made there as they are on Node:
+ * tests/workers/env-matrix.workerd.json records what the same setup gives in `workerd`.
+ */
+export const TARGET_STATES = [
+  'relativeLinkToFile',
+  'relativeLinkUp',
+  'linkPastLink',
+  'relativeLinkPastLink',
+  'relativeLinkFromDot',
+  'linkThroughMissing',
+] as const;
+export type LinkState = (typeof LINK_STATES)[number] | (typeof TARGET_STATES)[number];
+
+/** Puts `name` in `dir` into the link state `state`, and returns the path, relative to `dir`, that is in it. */
+function placeLink(dir: string, name: string, state: LinkState): string {
+  const at = `${dir}/${name}`;
+  /** A directory behind a link, with a file beside it that the link's `..` reaches. */
+  const pastLink = (): void => {
+    mkdirSync(`${at}.other`);
+    mkdirSync(`${at}.other/deep`);
+    writeFileSync(`${at}.other/k.txt`, `${name} beside deep\n`);
+    writeFileSync(`${dir}/k.txt`, `${name} beside the link\n`);
+    symlinkSync(`${at}.other/deep`, `${at}.dl`);
+  };
+  switch (state) {
+    case 'linkToLinkToFile':
+      writeFileSync(`${at}.target`, `${name} target\n`);
+      symlinkSync(`${at}.target`, `${at}.mid`);
+      symlinkSync(`${at}.mid`, at);
+      return name;
+    case 'linkChainToFile':
+      writeFileSync(`${at}.target`, `${name} target\n`);
+      symlinkSync(`${at}.target`, `${at}.4`);
+      for (const nth of [3, 2, 1]) symlinkSync(`${at}.${String(nth + 1)}`, `${at}.${String(nth)}`);
+      symlinkSync(`${at}.1`, at);
+      return name;
+    case 'underLinkToLinkToDir':
+      mkdirSync(`${at}.target`);
+      writeFileSync(`${at}.target/inner.txt`, `${name} inner\n`);
+      symlinkSync(`${at}.target`, `${at}.mid`);
+      symlinkSync(`${at}.mid`, at);
+      return `${name}/inner.txt`;
+    case 'linkLoop':
+      symlinkSync(at, `${at}.back`);
+      symlinkSync(`${at}.back`, at);
+      return name;
+    case 'underLinkLoop':
+      symlinkSync(at, `${at}.back`);
+      symlinkSync(`${at}.back`, at);
+      return `${name}/child`;
+    case 'relativeLinkToFile':
+      writeFileSync(`${at}.target`, `${name} target\n`);
+      symlinkSync(`${name}.target`, at);
+      return name;
+    case 'relativeLinkUp':
+      writeFileSync(`${at}.target`, `${name} target\n`);
+      mkdirSync(`${at}.in`);
+      symlinkSync(`../${name}.target`, `${at}.in/link`);
+      return `${name}.in/link`;
+    case 'linkPastLink':
+      pastLink();
+      symlinkSync(`${at}.dl/../k.txt`, at);
+      return name;
+    case 'relativeLinkPastLink':
+      pastLink();
+      symlinkSync(`${name}.dl/../k.txt`, at);
+      return name;
+    case 'relativeLinkFromDot':
+      writeFileSync(`${at}.target`, `${name} target\n`);
+      symlinkSync(`./${name}.target`, at);
+      return name;
+    case 'linkThroughMissing':
+      writeFileSync(`${at}.target`, `${name} target\n`);
+      symlinkSync(`${at}.gone/../${name}.target`, at);
+      return name;
+  }
+}
+
 /** Every entry under `dir`, by its path from it: a directory, a file with its text, or a link with its target. */
 export function filesOf(dir: string, under = ''): Record<string, string> {
   const found: Record<string, string> = {};
@@ -118,9 +207,12 @@ function said(result: Answered, dir: string): string {
   return `ok ${JSON.stringify(result.value).replaceAll(dir, '<dir>')}`;
 }
 
-/** An entry's name and kind, and a file's size: a directory's and a link's size are the platform's own. */
+/**
+ * An entry's name, kind and path, and a file's size: a directory's and a link's size are the platform's own. `said`
+ * writes the row's directory in the path as `<dir>`.
+ */
 const brief = (info: FileInfo): string =>
-  `${info.name} ${info.kind}${info.kind === 'file' ? ` ${String(info.size)}` : ''}`;
+  `${info.name} ${info.kind}${info.kind === 'file' ? ` ${String(info.size)}` : ''} at ${info.path}`;
 
 async function mapped<T>(
   result: Result<T, { readonly code: string }>,
@@ -421,6 +513,75 @@ function identityRows(): Row[] {
   ];
 }
 
+/** The rows of the link states: every one-path method over a chain and a loop, and a few over a target's form. */
+function linkRows(): Row[] {
+  const rows: Row[] = [];
+  const renames = (state: LinkState): void => {
+    rows.push(
+      {
+        key: `renameFile: ${state} onto missing`,
+        run: (env, dir) => env.renameFile(placeLink(dir, 'a', state), 'b', context),
+      },
+      {
+        key: `renameFile: file onto ${state}`,
+        run: (env, dir) =>
+          env.renameFile(place(dir, 'b', 'file'), placeLink(dir, 'a', state), context),
+      },
+    );
+  };
+  for (const state of LINK_STATES) {
+    for (const [name, call] of Object.entries(ONE_PATH))
+      rows.push({
+        key: `${name}: ${state}`,
+        run: (env, dir) => call(env, placeLink(dir, 'a', state)),
+      });
+    renames(state);
+  }
+  const methods = [
+    'readTextFile',
+    'writeFile',
+    'appendFile',
+    'fileInfo',
+    'canonicalPath',
+    'remove',
+  ];
+  for (const state of TARGET_STATES) {
+    for (const name of methods)
+      rows.push({
+        key: `${name}: ${state}`,
+        run: (env, dir) => ONE_PATH[name]!(env, placeLink(dir, 'a', state)),
+      });
+    renames(state);
+    rows.push({
+      key: `renameFile: ${state} into another directory, and a read through it`,
+      run: async (env, dir) => {
+        const link = placeLink(dir, 'a', state);
+        mkdirSync(`${dir}/far`);
+        const moved = await env.renameFile(link, 'far/moved', context);
+        return mapped(moved, async () => {
+          const read = await env.readTextFile('far/moved', context);
+          return read.ok ? read.value : read.error.code;
+        });
+      },
+    });
+  }
+  rows.push({
+    key: 'renameFile: fullDir onto a path through a link that goes into it by a missing directory and back',
+    run: (env, dir) => {
+      const source = place(dir, 'a', 'fullDir');
+      symlinkSync(`${dir}/a/gone/..`, `${dir}/l`);
+      return env.renameFile(source, 'l/x', context);
+    },
+  });
+  return rows;
+}
+
+/** The path of the entry named `tmp` in `entries`, and how many paths begin with two separators. */
+const atRoot = (entries: readonly FileInfo[]): unknown => ({
+  tmp: entries.find((entry) => entry.name === 'tmp')?.path,
+  doubled: entries.filter((entry) => entry.path.startsWith('//')).length,
+});
+
 function rowsOf(): Row[] {
   const rows: Row[] = [];
   for (const [name, call] of Object.entries(ONE_PATH))
@@ -453,7 +614,22 @@ function rowsOf(): Row[] {
     key: 'renameFile: fullDir onto a path under a missing directory in itself',
     run: (env, dir) => env.renameFile(place(dir, 'a', 'fullDir'), 'a/missing/x', context),
   });
-  rows.push(...nameRows(), ...identityRows());
+  rows.push(...nameRows(), ...identityRows(), ...linkRows());
+
+  // The root directory is the machine's own, so the rows say only how an entry's path is built.
+  rows.push({
+    key: 'listDir: the root directory',
+    run: async (env) => mapped(await env.listDir('/', context), atRoot),
+  });
+  rows.push({
+    key: 'openDirReader: the root directory',
+    run: async (env) =>
+      mapped(await env.openDirReader('/', context), async (reader) => {
+        const page = await reader.next(1000, context);
+        await reader.close(context);
+        return page.ok ? atRoot(page.value.entries) : `next ${page.error.code}`;
+      }),
+  });
 
   // `~` is left out: the Node environment reads it as the home directory, which is the machine's own.
   for (const path of ['', '.', 'a/', 'a//b/../c', '/x/'])

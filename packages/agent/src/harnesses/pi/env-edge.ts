@@ -141,34 +141,56 @@ const missing = (what: string, path: string): FileError =>
 /** The most links one path is followed through, as an operating system's limit. */
 const LINK_HOPS = 40;
 
+/** What a path through more links than that answers, a loop of links for one. */
+class LinkLoop extends FileError {
+  constructor(path: string) {
+    super('unknown', `ELOOP: too many symbolic links, '${path}'`, path);
+  }
+}
+
+const segmentsOf = (path: string): string[] => path.split('/').filter((segment) => segment !== '');
+
+/** `name` in the directory `dir`: the root directory is `/`, and adds no separator of its own. */
+const under = (dir: string, name: string): string => (dir === '/' ? `/${name}` : `${dir}/${name}`);
+
 /**
- * `path`, an absolute one, with every link in it resolved: one in the last place only when `followLast`. A path
- * under a file is refused, `not_directory`; from the first missing segment on, the rest is kept as it is written.
- * `workerd` does this differently per call (its `lstatSync` finds nothing under a link to a directory, its
- * `readdirSync` refuses one, it writes nothing through a link to a missing file, and under a file it reports a
- * missing path), so every call here gets a path that asks none of it.
+ * `path`, an absolute one, with every link in it resolved: one in the last place only when `followLast`. A link's
+ * target is taken a segment at a time, as the path is, so a `..` in it leaves the directory the segments before it
+ * resolved to, which is how a file system reads it. A path under a file is refused, `not_directory`; from the first
+ * missing segment on, the rest is kept as it is written, and a `..` there is refused, `not_found`. `workerd` does
+ * this differently per call (its `lstatSync` finds nothing under a link to a directory, its `readdirSync` refuses
+ * one, it writes nothing through a link to a missing file, and under a file it reports a missing path), so every
+ * call here gets a path that asks none of it.
  */
 function walk(path: string, followLast: boolean): string {
-  let rest = path.split('/').filter((segment) => segment !== '');
+  let rest = segmentsOf(path);
+  // The directory resolved so far, without its last separator: it holds no link, so its parent is the one written.
   let done = '';
   for (let hops = 0; rest.length > 0;) {
-    const here = `${done}/${rest[0]!}`;
+    const name = rest[0]!;
     const after = rest.slice(1);
+    rest = after;
+    if (name === '.') continue;
+    if (name === '..') {
+      done = done.slice(0, Math.max(0, done.lastIndexOf('/')));
+      continue;
+    }
+    const here = `${done}/${name}`;
     const stats = entryAt(here);
-    if (stats === undefined) return [here, ...after].join('/');
+    if (stats === undefined) {
+      if (after.includes('..')) throw missing('open', path);
+      return [here, ...after].join('/');
+    }
     if (stats.isSymbolicLink() && (after.length > 0 || followLast)) {
       hops += 1;
-      if (hops > LINK_HOPS)
-        throw new FileError('unknown', `ELOOP: too many symbolic links, '${path}'`, path);
+      if (hops > LINK_HOPS) throw new LinkLoop(path);
       const target = readlinkSync(here);
-      const full = normalize(target.startsWith('/') ? target : `${done}/${target}`);
-      rest = [...full.split('/').filter((segment) => segment !== ''), ...after];
-      done = '';
+      if (target.startsWith('/')) done = '';
+      rest = [...segmentsOf(target), ...after];
     } else {
       if (after.length > 0 && !stats.isDirectory())
         throw new FileError('not_directory', `ENOTDIR: not a directory, '${path}'`, path);
       done = here;
-      rest = after;
     }
   }
   return done === '' ? '/' : done;
@@ -424,7 +446,7 @@ class EdgeDirReader implements DirReader {
       const entries: FileInfo[] = [];
       while (this.position < this.names.length && entries.length < maxEntries) {
         const name = this.names[this.position++]!;
-        const entry = entryOf(`${this.path}/${name}`, `${this.real}/${name}`);
+        const entry = entryOf(under(this.path, name), under(this.real, name));
         if (entry !== undefined) entries.push(entry);
       }
       return { entries, done: this.position >= this.names.length };
@@ -536,8 +558,17 @@ export class EdgeExecutionEnv implements ExecutionEnv {
     const file = this.at(path);
     return attempt(file, context, () => {
       // The link is checked before the open, so not atomically: `node:fs` flags differ between the runtimes.
-      if (options?.noFollow === true && entryAt(walk(file, false))?.isSymbolicLink() === true)
-        throw new FileError('invalid', 'Refusing to follow a symbolic link', file);
+      const refused = new FileError('invalid', 'Refusing to follow a symbolic link', file);
+      if (options?.noFollow === true) {
+        let last: Stats | undefined;
+        try {
+          last = entryAt(walk(file, false));
+        } catch (error) {
+          // An open that follows no link reports a loop of links before the last place the same way, `ELOOP`.
+          throw error instanceof LinkLoop ? refused : error;
+        }
+        if (last?.isSymbolicLink() === true) throw refused;
+      }
       const fd = openExisting(walk(file, true), 'r');
       const opened = new Opened(fd, file, 'Binary reader');
       try {
@@ -649,7 +680,7 @@ export class EdgeExecutionEnv implements ExecutionEnv {
     return attempt(dir, context, () => {
       const real = walk(dir, true);
       return readdirSync(real).flatMap(
-        (name) => entryOf(`${dir}/${name}`, `${real}/${name}`) ?? [],
+        (name) => entryOf(under(dir, name), under(real, name)) ?? [],
       );
     });
   }
