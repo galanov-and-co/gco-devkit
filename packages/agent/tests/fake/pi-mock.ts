@@ -69,15 +69,15 @@ const chunk = (delta: object, finish: string | null, usage?: object): string =>
     choices: [{ index: 0, delta, finish_reason: finish }],
     ...(usage === undefined ? {} : { usage }),
   })}\n\n`;
-const USAGE = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 };
+export const USAGE = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 };
 const DONE = 'data: [DONE]\n\n';
 
 /** A frame answering the conversation that began with `user` with `text`, as a whole stream. */
-export const answering = (user: string, text: string): Answered => ({
+export const answering = (user: string, text: string, usage: object = USAGE): Answered => ({
   request: requestOf(user),
   response: {
     status: 200,
-    body: chunk({ role: 'assistant', content: text }, null) + chunk({}, 'stop', USAGE) + DONE,
+    body: chunk({ role: 'assistant', content: text }, null) + chunk({}, 'stop', usage) + DONE,
   },
 });
 
@@ -193,15 +193,24 @@ export interface Reading {
   readonly ended: Promise<void>;
   /** Resolves at the first event of `type`. */
   next(type: HarnessEvent['type']): Promise<HarnessEvent>;
+  /** Resolves once `count` turns have ended, each with a `turnEnd` or the session's error. */
+  turns(count: number): Promise<void>;
 }
 
 /** Reads a session's events into an array as they come. */
 export function reading(session: HarnessSession): Reading {
   const events: HarnessEvent[] = [];
   const waiting: { type: string; resolve: (event: HarnessEvent) => void }[] = [];
+  const counting: { count: number; resolve: () => void }[] = [];
+  const over = (): number =>
+    events.filter((event) => event.type === 'turnEnd' || event.type === 'error').length;
   const ended = (async () => {
     for await (const event of session.events) {
       events.push(event);
+      for (const counter of counting.splice(0)) {
+        if (over() >= counter.count) counter.resolve();
+        else counting.push(counter);
+      }
       for (const waiter of waiting.splice(0)) {
         if (waiter.type === event.type) waiter.resolve(event);
         else waiting.push(waiter);
@@ -217,5 +226,9 @@ export function reading(session: HarnessSession): Reading {
       if (seen !== undefined) return Promise.resolve(seen);
       return new Promise((resolve) => waiting.push({ type, resolve }));
     },
+    turns: (count) =>
+      over() >= count
+        ? Promise.resolve()
+        : new Promise((resolve) => counting.push({ count, resolve })),
   };
 }

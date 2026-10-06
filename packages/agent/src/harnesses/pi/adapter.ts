@@ -170,6 +170,9 @@ class PiRun {
           extensions: [],
           // Pi retries nothing: a `transient` failure is the core's to retry (D29 S5).
           retry: { enabled: false },
+          // No compaction outlives its turn: `0` turns off Pi's background band, so a threshold compaction is the
+          // blocking one, which its generation owns and waits for inside the run, as it does an overflow's.
+          compaction: { backgroundTokens: 0 },
           // The retention is set here, to pi-ai's own default: left out, pi-ai reads it from the host's
           // `PI_CACHE_RETENTION`, and a host variable would change the body sent to the endpoint.
           stream: { maxRetries: 0, cacheRetention: 'short' },

@@ -13,7 +13,8 @@ export const pi = {
     read: { server: ['read'] },
     all: { server: ['read', 'write', 'edit', 'bash'] },
   },
-  // Pi has no background mechanism of its own: `bash` takes a command and a timeout, and awaits the command.
+  // Pi's own background work is the threshold compaction of its background band, which the adapter turns off
+  // (adapter.ts). `bash` takes a command and a timeout, and awaits the command: what is left is the last gap.
   knownGaps: [
     'the `read` level has no search tool',
     'the `read` tool refuses an image file (`unsupported_image`)',

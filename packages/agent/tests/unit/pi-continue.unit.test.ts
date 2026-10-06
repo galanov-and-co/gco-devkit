@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { HarnessContext } from '../../src/contracts.js';
-import { createPiHarness } from '../../src/harnesses/pi/adapter.js';
+import { createPiHarness, type OpenHarness } from '../../src/harnesses/pi/adapter.js';
 import { piServer, type PiFrame, type PiReplay } from '../contract/replay/pi-server.js';
 import {
   answering,
@@ -217,15 +217,24 @@ function compactionsOver(inner: typeof fetch): Compactions {
   return state;
 }
 
+/** Pi opened with its own background band, which the adapter turns off: what another host of Pi's storage ran. */
+const openBackgrounding: OpenHarness = (storage, options, context) =>
+  openPi(
+    storage,
+    { ...options, settings: { ...options.settings, compaction: { backgroundTokens: 32_768 } } },
+    context,
+  );
+
 /**
  * A run storage copied while a threshold compaction ran in the background (a background task, not a blocking one):
  * a second turn whose input puts the transcript in the background band, its request and the compaction's in flight.
+ * The adapter's own Pi starts none, so the storage is written by a Pi with the band on.
  */
 async function crashedCompacting(): Promise<HarnessContext> {
   const logDir = tempDir();
   const server = serve([answering('first', 'one'), hanging('first')]);
   const compactions = compactionsOver(server.fetch);
-  const harness = createPiHarness({ open: openPi, fetch: compactions.fetch })({
+  const harness = createPiHarness({ open: openBackgrounding, fetch: compactions.fetch })({
     runId: 'r1',
     logDir,
   });
