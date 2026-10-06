@@ -3,7 +3,8 @@
 // opening's abort pass, acknowledges with the conversation's id (D29 S1), attaches the conversation's events, and
 // only then submits. Our turn is one Pi run: a `turnEnd` at each `run_end` (D4). Pi's own retries are off, so every
 // request is the package's (D6, D29 S5). The `Harness` closes once every session on it has closed, and a later
-// start, a retry's, opens it again on the same storage (D20).
+// start, a retry's, opens it again on the same storage (D20). What differs between the builds is the `PiHost` the
+// adapter is made on: this module loads no Node built-in, so the edge build can carry it.
 import type { Context } from '@earendil-works/chord';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { ImageContent, Message, TextContent } from '@earendil-works/pi-ai';
@@ -21,15 +22,13 @@ import {
   type Storage,
   type UsageState,
 } from '@earendil-works/pi-durable';
-import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node';
-import { openNodeJsonlStorage } from '@earendil-works/pi-durable/storage/jsonl/node';
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import type { ExecutionEnv } from '@earendil-works/pi-durable/env';
 
 import { classifyError } from './errors.js';
 import { createPiModels, type PiModelRef, type PiModels } from './provider.js';
 import { sessionExtension, sessionTools } from './tools.js';
 import type {
+  Build,
   Cost,
   Harness,
   HarnessContext,
@@ -49,6 +48,17 @@ export type OpenHarness = (
   options: HarnessOptions,
   context: Context,
 ) => Promise<PiHarness>;
+
+/** What a build gives the adapter: its tools' level lists, its files and where transcripts are kept. */
+export interface PiHost {
+  readonly build: Build;
+  /** The directory a run's sessions work in: a relative path a tool is given resolves here. */
+  cwd(run: HarnessContext): string;
+  /** The environment Pi's tools act on, working in `cwd`. */
+  env(cwd: string): ExecutionEnv;
+  /** Opens the run's stored transcripts under the agent's log directory. A host without one keeps them in memory. */
+  readonly stored?: (logDir: string, runId: string) => Promise<Storage>;
+}
 
 export interface PiDeps {
   readonly open: OpenHarness;
@@ -130,10 +140,16 @@ class PiRun {
   private memory: RunMemory | undefined;
   private extensions = 0;
 
+  /** Where the run's sessions work. */
+  readonly cwd: string;
+
   constructor(
+    readonly host: PiHost,
     private readonly deps: PiDeps,
     private readonly run: HarnessContext,
-  ) {}
+  ) {
+    this.cwd = host.cwd(run);
+  }
 
   get watch(): typeof watchEvents {
     return this.deps.watch ?? watchEvents;
@@ -151,10 +167,9 @@ class PiRun {
 
   private async storage(): Promise<Storage> {
     const { logDir, runId } = this.run;
-    if (logDir === undefined) return (this.memory ??= new RunMemory());
-    const dir = join(logDir, runId, 'pi');
-    mkdirSync(dir, { recursive: true });
-    return openNodeJsonlStorage(dir, context);
+    if (logDir === undefined || this.host.stored === undefined)
+      return (this.memory ??= new RunMemory());
+    return this.host.stored(logDir, runId);
   }
 
   private async openNow(): Promise<Opened> {
@@ -177,7 +192,7 @@ class PiRun {
           // `PI_CACHE_RETENTION`, and a host variable would change the body sent to the endpoint.
           stream: { maxRetries: 0, cacheRetention: 'short' },
         },
-        env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? process.cwd() }),
+        env: ({ cwd }) => this.host.env(cwd ?? this.cwd),
       },
       context,
     );
@@ -240,7 +255,6 @@ class PiRun {
 
 class PiSession implements HarnessSession {
   readonly events = new Channel<HarnessEvent>();
-  private readonly cwd = process.cwd();
   private conversation: Conversation | undefined;
   private stream: AgentEventStream | undefined;
   private model: PiModelRef | undefined;
@@ -441,14 +455,17 @@ class PiSession implements HarnessSession {
       await this.run.pass(opened, conversation);
       if (this.over) return;
       this.model = opened.models.register(spec.access, spec.model, spec.output);
-      const extension = sessionExtension(this.run.extensionName(), sessionTools(spec));
+      const extension = sessionExtension(
+        this.run.extensionName(),
+        sessionTools(spec, this.run.host.build),
+      );
       opened.registry.install(extension);
       await conversation.configure(
         {
           model: { provider: this.model.provider, modelId: this.model.modelId },
           thinkingLevel: spec.effort ?? null,
           extensions: [extension],
-          cwd: this.cwd,
+          cwd: this.run.cwd,
         },
         context,
       );
@@ -626,9 +643,10 @@ class PiSession implements HarnessSession {
   }
 }
 
-export function createPiHarness(deps: PiDeps): HarnessFactory {
+/** The adapter on one build's host. */
+export function createPiHarnessOn(host: PiHost, deps: PiDeps): HarnessFactory {
   return (run): Harness => {
-    const shared = new PiRun(deps, run);
+    const shared = new PiRun(host, deps, run);
     return {
       start: (spec, input): HarnessSession => new PiSession(shared, spec, input),
       end: () => shared.end(),

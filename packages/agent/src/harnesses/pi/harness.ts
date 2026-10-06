@@ -4,21 +4,26 @@ import type { HarnessDeclaration } from '../../contracts.js';
 
 export const pi = {
   id: 'pi',
-  builds: ['server'],
+  builds: ['server', 'edge'],
   needs: 'Node',
   auth: ['apiKey'],
   textProtocols: ['openai-chat'],
   toolLevels: ['read', 'all'],
   tools: {
-    read: { server: ['read'] },
-    all: { server: ['read', 'write', 'edit', 'bash'] },
+    read: { server: ['read'], edge: ['read'] },
+    // A Worker has no shell: the edge build's `all` level is the three file tools (env-edge.ts).
+    all: { server: ['read', 'write', 'edit', 'bash'], edge: ['read', 'write', 'edit'] },
   },
   // Pi's own background work is the threshold compaction of its background band, which the adapter turns off
-  // (adapter.ts). `bash` takes a command and a timeout, and awaits the command: what is left is the last gap.
+  // (adapter.ts). `bash` takes a command and a timeout, and awaits the command: what is left of it is the server
+  // build's gap. The edge build has no `bash`, so no process to outlive anything; its gaps are the missing shell and
+  // the Worker's file system, which each request gets empty and loses at its end.
   knownGaps: [
     'the `read` level has no search tool',
     'the `read` tool refuses an image file (`unsupported_image`)',
-    'a process a command detaches itself (`nohup … &`, `setsid`) outlives the turn and `close()`',
+    'server build: a process a command detaches itself (`nohup … &`, `setsid`) outlives the turn and `close()`',
+    'edge build: the `all` level has no `bash`, so nothing runs a command',
+    'edge build: files are the Worker request’s own temporary ones, gone when the request ends',
   ],
   midTurnInput: true,
   // A resolved submit is durably admitted, steered or queued, so every steer is reported accepted (D4).

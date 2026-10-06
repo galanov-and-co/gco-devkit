@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createAgentFrom } from '../../src/agent.js';
-import { createPiHarness } from '../../src/harnesses/pi/adapter.js';
+import { createPiHarness } from '../../src/harnesses/pi/adapter.server.js';
 import { pi } from '../../src/harnesses/pi/harness.js';
 import {
   vouched,

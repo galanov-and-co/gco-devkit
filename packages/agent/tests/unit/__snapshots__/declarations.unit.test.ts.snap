@@ -104,13 +104,16 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
       ],
       "builds": [
         "server",
+        "edge",
       ],
       "env": [],
       "id": "pi",
       "knownGaps": [
         "the \`read\` level has no search tool",
         "the \`read\` tool refuses an image file (\`unsupported_image\`)",
-        "a process a command detaches itself (\`nohup … &\`, \`setsid\`) outlives the turn and \`close()\`",
+        "server build: a process a command detaches itself (\`nohup … &\`, \`setsid\`) outlives the turn and \`close()\`",
+        "edge build: the \`all\` level has no \`bash\`, so nothing runs a command",
+        "edge build: files are the Worker request’s own temporary ones, gone when the request ends",
       ],
       "mcp": false,
       "midTurnInput": true,
@@ -126,6 +129,11 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
       ],
       "tools": {
         "all": {
+          "edge": [
+            "read",
+            "write",
+            "edit",
+          ],
           "server": [
             "read",
             "write",
@@ -134,6 +142,9 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
           ],
         },
         "read": {
+          "edge": [
+            "read",
+          ],
           "server": [
             "read",
           ],

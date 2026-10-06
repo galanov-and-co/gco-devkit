@@ -1,30 +1,33 @@
 // Pi's declaration and what the core refuses from it (D9, D10, D25, D28).
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { pi } from '../../src/harnesses/pi/harness.js';
+import { edgeRegistry } from '../../src/registry.edge.js';
 import { serverRegistry } from '../../src/registry.server.js';
 import { createAgent } from '../../src/server.js';
 import { byDesign } from '../contract/by-design/pi.js';
 
 describe('the Pi declaration', () => {
-  it('declares an API-key harness on openai-chat for the server build', () => {
+  it('declares an API-key harness on openai-chat for both builds, with no bash at the edge', () => {
     expect(pi).toEqual({
       id: 'pi',
-      builds: ['server'],
+      builds: ['server', 'edge'],
       needs: 'Node',
       auth: ['apiKey'],
       textProtocols: ['openai-chat'],
       toolLevels: ['read', 'all'],
       tools: {
-        read: { server: ['read'] },
-        all: { server: ['read', 'write', 'edit', 'bash'] },
+        read: { server: ['read'], edge: ['read'] },
+        all: { server: ['read', 'write', 'edit', 'bash'], edge: ['read', 'write', 'edit'] },
       },
       knownGaps: [
         'the `read` level has no search tool',
         'the `read` tool refuses an image file (`unsupported_image`)',
-        'a process a command detaches itself (`nohup … &`, `setsid`) outlives the turn and `close()`',
+        'server build: a process a command detaches itself (`nohup … &`, `setsid`) outlives the turn and `close()`',
+        'edge build: the `all` level has no `bash`, so nothing runs a command',
+        'edge build: files are the Worker request’s own temporary ones, gone when the request ends',
       ],
       midTurnInput: true,
       steerRefusal: false,
@@ -38,6 +41,11 @@ describe('the Pi declaration', () => {
   it('is in the server registry with its adapter', () => {
     expect(serverRegistry.harnesses.map((d) => d.id)).toContain('pi');
     expect(typeof serverRegistry.adapters['pi']).toBe('function');
+  });
+
+  it('is in the edge registry with its adapter, the only one there', () => {
+    expect(edgeRegistry.harnesses.map((d) => d.id)).toContain('pi');
+    expect(Object.keys(edgeRegistry.adapters)).toEqual(['pi']);
   });
 
   it('does not accept a subscription', () => {
@@ -71,50 +79,72 @@ describe('the Pi declaration', () => {
   });
 });
 
+/** Every line range a text cites, with the vendor and the file named last before it. */
+function citations(why: string): { vendor?: string; file?: string; from: number; to: number }[] {
+  const ranges: { vendor?: string; file?: string; from: number; to: number }[] = [];
+  let vendor: string | undefined;
+  let file: string | undefined;
+  const tokens =
+    /`(pi-ai|pi-durable|openai)`|`((?:dist|lib)\/[\w./-]+\.m?js)`|\bl\.(\d+)(?:-(\d+))?/g;
+  for (const [, named, path, from, to] of why.matchAll(tokens)) {
+    if (named !== undefined) vendor = named;
+    else if (path !== undefined) file = path;
+    else
+      ranges.push({
+        ...(vendor === undefined ? {} : { vendor }),
+        ...(file === undefined ? {} : { file }),
+        from: Number(from),
+        to: Number(to ?? from),
+      });
+  }
+  return ranges;
+}
+
+const VENDORS = join(import.meta.dirname, '../../node_modules/@earendil-works');
+/** A vendor package's folder: Pi's are the package's own dependencies, the OpenAI SDK is `pi-ai`'s. */
+const vendorDir = (vendor: string): string =>
+  vendor === 'openai'
+    ? join(realpathSync(join(VENDORS, 'pi-ai')), '../../openai')
+    : join(VENDORS, vendor);
+
+/** Every range `text` cites names a vendor and a file the pinned package holds, and lines that file has. */
+function expectCited(text: string): void {
+  const cited = citations(text);
+  expect(cited.length).toBeGreaterThan(0);
+  // No number after an `l.` goes unread.
+  expect(cited).toHaveLength(text.match(/\bl\./g)?.length ?? 0);
+  for (const { vendor, file, from, to } of cited) {
+    expect(vendor, `the vendor of l.${String(from)}`).toBeDefined();
+    expect(file, `the file of l.${String(from)}`).toBeDefined();
+    const lines = readFileSync(join(vendorDir(vendor!), file!), 'utf8').split('\n').length;
+    expect(from, `${file!} l.${String(from)}`).toBeGreaterThan(0);
+    expect(to, `${file!} l.${String(from)}-${String(to)}`).toBeGreaterThanOrEqual(from);
+    expect(to, `${file!} l.${String(to)} of ${String(lines)}`).toBeLessThanOrEqual(lines);
+  }
+}
+
 describe('Pi’s cases that do not arise (D3)', () => {
   const absent = byDesign.flatMap((entry) => (entry.reason === 'does not arise' ? [entry] : []));
 
-  /** Every line range a reason cites, with the vendor and the file named last before it. */
-  function citations(why: string): { vendor?: string; file?: string; from: number; to: number }[] {
-    const ranges: { vendor?: string; file?: string; from: number; to: number }[] = [];
-    let vendor: string | undefined;
-    let file: string | undefined;
-    const tokens = /`(pi-ai|pi-durable)`|`(dist\/[\w./-]+\.js)`|\bl\.(\d+)(?:-(\d+))?/g;
-    for (const [, named, path, from, to] of why.matchAll(tokens)) {
-      if (named !== undefined) vendor = named;
-      else if (path !== undefined) file = path;
-      else
-        ranges.push({
-          ...(vendor === undefined ? {} : { vendor }),
-          ...(file === undefined ? {} : { file }),
-          from: Number(from),
-          to: Number(to ?? from),
-        });
-    }
-    return ranges;
-  }
-
   it.each(absent.map((entry) => [entry.case, entry.why] as const))(
     '%s cites lines of a file the pinned vendor package holds, in every range of every file it names',
-    (_case, why) => {
-      const cited = citations(why);
-      expect(cited.length).toBeGreaterThan(0);
-      // No number after an `l.` goes unread.
-      expect(cited).toHaveLength(why.match(/\bl\./g)?.length ?? 0);
-      for (const { vendor, file, from, to } of cited) {
-        expect(vendor, `the vendor of l.${String(from)}`).toBeDefined();
-        expect(file, `the file of l.${String(from)}`).toBeDefined();
-        const path = join(
-          import.meta.dirname,
-          '../../node_modules/@earendil-works',
-          vendor!,
-          file!,
-        );
-        const lines = readFileSync(path, 'utf8').split('\n').length;
-        expect(from, `${file!} l.${String(from)}`).toBeGreaterThan(0);
-        expect(to, `${file!} l.${String(from)}-${String(to)}`).toBeGreaterThanOrEqual(from);
-        expect(to, `${file!} l.${String(to)} of ${String(lines)}`).toBeLessThanOrEqual(lines);
-      }
-    },
+    (_case, why) => expectCited(why),
   );
+});
+
+describe('the edge build’s vendor facts', () => {
+  // Each file whose comments rest on a vendor file's lines.
+  const CITING = ['src/harnesses/pi/env-edge.ts', 'tests/unit/pi-provider-env.unit.test.ts'];
+
+  it.each(CITING)('%s cites lines of files the pinned vendor packages hold', (file) => {
+    expectCited(readFileSync(join(import.meta.dirname, '../..', file), 'utf8'));
+  });
+
+  it('a range past the end of its file fails the check', () => {
+    expect(() => expectCited('`pi-ai` `dist/utils/provider-env.js` l.19-9999')).toThrow(
+      /l\.9999 of/,
+    );
+    expect(() => expectCited('nothing is cited')).toThrow();
+    expect(() => expectCited('l.3 names no file')).toThrow(/the vendor of l\.3/);
+  });
 });

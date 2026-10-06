@@ -15,7 +15,7 @@ import type {
   SessionSpec,
 } from '../../src/contracts.js';
 import type { LogEvent } from '../../src/events.js';
-import { createPiHarness, type OpenHarness } from '../../src/harnesses/pi/adapter.js';
+import { createPiHarness, type OpenHarness } from '../../src/harnesses/pi/adapter.server.js';
 import { pi } from '../../src/harnesses/pi/harness.js';
 import { serverInternals } from '../../src/host.server.js';
 import { onEvent } from '../../src/log.js';

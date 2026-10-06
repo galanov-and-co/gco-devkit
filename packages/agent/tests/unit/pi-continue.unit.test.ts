@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { HarnessContext } from '../../src/contracts.js';
-import { createPiHarness, type OpenHarness } from '../../src/harnesses/pi/adapter.js';
+import { createPiHarness, type OpenHarness } from '../../src/harnesses/pi/adapter.server.js';
 import { piServer, type PiFrame, type PiReplay } from '../contract/replay/pi-server.js';
 import {
   answering,

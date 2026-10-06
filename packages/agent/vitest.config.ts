@@ -11,6 +11,9 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     exclude: ['tests/live/**', 'tests/boundary/fixtures/**', 'node_modules/**'],
     passWithNoTests: false,
+    // `pi-ai` goes through the transform, so a test can replace one of its modules
+    // (tests/unit/pi-provider-env.unit.test.ts); a dependency left external is loaded by Node, past `vi.mock`.
+    server: { deps: { inline: [/@earendil-works\/pi-ai/] } },
     testTimeout: 10_000,
     reporters: ['default', new NoUnexpectedSkips()],
     coverage: {

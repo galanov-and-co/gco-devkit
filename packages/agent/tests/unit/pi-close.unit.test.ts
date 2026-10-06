@@ -3,7 +3,7 @@
 // mock server.
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createPiHarness } from '../../src/harnesses/pi/adapter.js';
+import { createPiHarness } from '../../src/harnesses/pi/adapter.server.js';
 import { defineTool } from '../../src/tools/presets.js';
 import { piServer, type PiFrame, type PiReplay } from '../contract/replay/pi-server.js';
 import {

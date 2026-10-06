@@ -1,0 +1,411 @@
+// The cases for Pi's edge environment, written once and run twice: on Node (tests/unit/pi-env-edge.unit.test.ts)
+// and in `workerd` (tests/workers/env-edge.workers.test.ts). Every method of `pi-durable`'s `ExecutionEnv` has a
+// case here, on real files under the root the caller names; the setup uses `node:fs` alone, as the environment does.
+import type { Context } from '@earendil-works/chord';
+import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
+import type { ExecutionEnv, FileError, Result } from '@earendil-works/pi-durable/env';
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+import { EdgeExecutionEnv } from '../../src/harnesses/pi/env-edge.js';
+
+const context = BACKGROUND_CONTEXT;
+const aborted = { abortSignal: AbortSignal.abort(), value: () => undefined } as Context;
+
+function valueOf<T>(result: Result<T, FileError>): T {
+  if (!result.ok) throw result.error;
+  return result.value;
+}
+
+function codeOf(result: Result<unknown, FileError>): string {
+  return result.ok ? 'ok' : result.error.code;
+}
+
+/**
+ * Registers the cases. `root()` is a directory that exists and is the test's own; `tmp()` is where the
+ * environment makes its temporary files.
+ */
+export function envEdgeCases(root: () => string, tmp: () => string = root): void {
+  let count = 0;
+  /** A fresh directory for one case, and the environment working in it. */
+  const fresh = (): { dir: string; env: ExecutionEnv } => {
+    count += 1;
+    const dir = `${root()}/case-${String(count)}`;
+    mkdirSync(dir, { recursive: true });
+    return { dir, env: new EdgeExecutionEnv({ cwd: dir, tmp: tmp() }) };
+  };
+
+  describe('paths', () => {
+    it('names its namespace and its working directory', () => {
+      const { dir, env } = fresh();
+      expect(env.id).toBe('edge:local');
+      expect(env.cwd).toBe(dir);
+    });
+
+    it('absolutePath resolves a relative path in the working directory and normalizes an absolute one', async () => {
+      const { dir, env } = fresh();
+      expect(valueOf(await env.absolutePath('out.txt', context))).toBe(`${dir}/out.txt`);
+      expect(valueOf(await env.absolutePath('./a/../b//c.txt', context))).toBe(`${dir}/b/c.txt`);
+      expect(valueOf(await env.absolutePath('/x/./y/../z/', context))).toBe('/x/z');
+      expect(valueOf(await env.absolutePath('/../..', context))).toBe('/');
+      expect(valueOf(await env.absolutePath('', context))).toBe(dir);
+    });
+
+    it('absolutePath reads a file URL as its path, and a malformed one as an ordinary name', async () => {
+      const { dir, env } = fresh();
+      expect(valueOf(await env.absolutePath('file:///tmp/a%20b.txt', context))).toBe(
+        '/tmp/a b.txt',
+      );
+      expect(valueOf(await env.absolutePath('file://%zz', context))).toBe(`${dir}/file:/%zz`);
+    });
+
+    it('joinPath joins and normalizes, keeping a relative result relative', async () => {
+      const { env } = fresh();
+      expect(valueOf(await env.joinPath(['a', 'b/', '../c'], context))).toBe('a/c');
+      expect(valueOf(await env.joinPath(['/a', '', 'b'], context))).toBe('/a/b');
+      expect(valueOf(await env.joinPath(['..', 'a'], context))).toBe('../a');
+      expect(valueOf(await env.joinPath([], context))).toBe('.');
+    });
+
+    it('canonicalPath follows a link to the file it names', async () => {
+      const { dir, env } = fresh();
+      writeFileSync(`${dir}/real.txt`, 'x');
+      symlinkSync(`${dir}/real.txt`, `${dir}/link.txt`);
+      const real = valueOf(await env.canonicalPath('real.txt', context));
+      expect(valueOf(await env.canonicalPath('link.txt', context))).toBe(real);
+      expect(real.endsWith('/real.txt')).toBe(true);
+      expect(codeOf(await env.canonicalPath('none.txt', context))).toBe('not_found');
+    });
+  });
+
+  describe('whole files', () => {
+    it('writeFile makes the parent directories, and readTextFile and readBinaryFile read it back', async () => {
+      const { dir, env } = fresh();
+      expect(codeOf(await env.writeFile('deep/er/out.txt', 'héllo\n', context))).toBe('ok');
+      expect(readFileSync(`${dir}/deep/er/out.txt`, 'utf8')).toBe('héllo\n');
+      expect(valueOf(await env.readTextFile('deep/er/out.txt', context))).toBe('héllo\n');
+      expect(codeOf(await env.writeFile('bytes.bin', new Uint8Array([1, 2, 3]), context))).toBe(
+        'ok',
+      );
+      expect([...valueOf(await env.readBinaryFile('bytes.bin', context))]).toEqual([1, 2, 3]);
+    });
+
+    it('a read of a missing file is not_found, and of a directory is_directory', async () => {
+      const { env } = fresh();
+      expect(codeOf(await env.readTextFile('none.txt', context))).toBe('not_found');
+      expect(codeOf(await env.readBinaryFile('none.txt', context))).toBe('not_found');
+      expect(codeOf(await env.readTextFile('.', context))).toBe('is_directory');
+    });
+
+    it('a write under a file is refused as not_directory', async () => {
+      const { dir, env } = fresh();
+      writeFileSync(`${dir}/plain`, 'x');
+      expect(codeOf(await env.writeFile('plain/under.txt', 'y', context))).not.toBe('ok');
+      expect(codeOf(await env.appendFile('plain/under.txt', 'y', context))).not.toBe('ok');
+    });
+
+    it('appendFile creates the file and its parents, then appends', async () => {
+      const { dir, env } = fresh();
+      expect(codeOf(await env.appendFile('log/a.txt', 'one', context))).toBe('ok');
+      expect(
+        codeOf(await env.appendFile('log/a.txt', new TextEncoder().encode('-two'), context)),
+      ).toBe('ok');
+      expect(readFileSync(`${dir}/log/a.txt`, 'utf8')).toBe('one-two');
+    });
+
+    it('truncateFile cuts and extends to the size, and refuses a size that is not one', async () => {
+      const { dir, env } = fresh();
+      writeFileSync(`${dir}/t.txt`, 'abcdef');
+      expect(codeOf(await env.truncateFile('t.txt', 3, context))).toBe('ok');
+      expect(readFileSync(`${dir}/t.txt`, 'utf8')).toBe('abc');
+      expect(codeOf(await env.truncateFile('t.txt', 5, context))).toBe('ok');
+      expect(readFileSync(`${dir}/t.txt`)).toHaveLength(5);
+      expect(codeOf(await env.truncateFile('t.txt', -1, context))).toBe('invalid');
+      expect(codeOf(await env.truncateFile('t.txt', 1.5, context))).toBe('invalid');
+      expect(codeOf(await env.truncateFile('none.txt', 1, context))).toBe('not_found');
+    });
+
+    it('flushFile flushes a file, and refuses a directory and a missing file', async () => {
+      const { dir, env } = fresh();
+      writeFileSync(`${dir}/f.txt`, 'x');
+      expect(codeOf(await env.flushFile('f.txt', context))).toBe('ok');
+      expect(codeOf(await env.flushFile('.', context))).toBe('is_directory');
+      expect(codeOf(await env.flushFile('none.txt', context))).toBe('not_found');
+    });
+
+    it('renameFile moves a file', async () => {
+      const { dir, env } = fresh();
+      writeFileSync(`${dir}/from.txt`, 'moved');
+      expect(codeOf(await env.renameFile('from.txt', 'to.txt', context))).toBe('ok');
+      expect(readFileSync(`${dir}/to.txt`, 'utf8')).toBe('moved');
+      expect(valueOf(await env.exists('from.txt', context))).toBe(false);
+      expect(codeOf(await env.renameFile('none.txt', 'to.txt', context))).toBe('not_found');
+    });
+  });
+
+  describe('metadata and directories', () => {
+    it('fileInfo tells a file, a directory and a link apart, and does not follow the link', async () => {
+      const { dir, env } = fresh();
+      writeFileSync(`${dir}/a.txt`, 'four');
+      mkdirSync(`${dir}/sub`);
+      symlinkSync(`${dir}/a.txt`, `${dir}/link`);
+      expect(valueOf(await env.fileInfo('a.txt', context))).toMatchObject({
+        name: 'a.txt',
+        path: `${dir}/a.txt`,
+        kind: 'file',
+        size: 4,
+      });
+      expect(typeof valueOf(await env.fileInfo('a.txt', context)).mtimeMs).toBe('number');
+      expect(valueOf(await env.fileInfo('sub', context)).kind).toBe('directory');
+      expect(valueOf(await env.fileInfo('link', context)).kind).toBe('symlink');
+      expect(codeOf(await env.fileInfo('none', context))).toBe('not_found');
+    });
+
+    it('exists is true for a file, false for a missing one', async () => {
+      const { dir, env } = fresh();
+      writeFileSync(`${dir}/a.txt`, 'x');
+      expect(valueOf(await env.exists('a.txt', context))).toBe(true);
+      expect(valueOf(await env.exists('none.txt', context))).toBe(false);
+    });
+
+    it('createDir makes the parents by default, and only the last directory when told not to', async () => {
+      const { env } = fresh();
+      expect(codeOf(await env.createDir('a/b/c', undefined, context))).toBe('ok');
+      expect(valueOf(await env.fileInfo('a/b/c', context)).kind).toBe('directory');
+      expect(codeOf(await env.createDir('x/y', { recursive: false }, context))).toBe('not_found');
+      expect(codeOf(await env.createDir('a/d', { recursive: false }, context))).toBe('ok');
+    });
+
+    it('listDir lists a directory’s entries, and refuses a file and a missing directory', async () => {
+      const { dir, env } = fresh();
+      writeFileSync(`${dir}/a.txt`, 'x');
+      mkdirSync(`${dir}/sub`);
+      const entries = valueOf(await env.listDir('.', context));
+      expect(entries.map((entry) => `${entry.name}:${entry.kind}`).sort()).toEqual([
+        'a.txt:file',
+        'sub:directory',
+      ]);
+      expect(entries.find((entry) => entry.name === 'a.txt')?.path).toBe(`${dir}/a.txt`);
+      expect(codeOf(await env.listDir('a.txt', context))).toBe('not_directory');
+      expect(codeOf(await env.listDir('none', context))).toBe('not_found');
+    });
+
+    it('openDirReader pages the entries, marks the end, and is unusable once closed', async () => {
+      const { dir, env } = fresh();
+      for (const name of ['a', 'b', 'c']) writeFileSync(`${dir}/${name}`, name);
+      const reader = valueOf(await env.openDirReader('.', context));
+      expect(codeOf(await reader.next(0, context))).toBe('invalid');
+      const first = valueOf(await reader.next(2, context));
+      expect(first.entries).toHaveLength(2);
+      expect(first.done).toBe(false);
+      const second = valueOf(await reader.next(2, context));
+      expect(second.entries).toHaveLength(1);
+      expect(second.done).toBe(true);
+      expect([...first.entries, ...second.entries].map((entry) => entry.name).sort()).toEqual([
+        'a',
+        'b',
+        'c',
+      ]);
+      expect(valueOf(await reader.next(2, context))).toEqual({ entries: [], done: true });
+      expect(codeOf(await reader.next(1, aborted))).toBe('aborted');
+      await reader.close(context);
+      await reader.close(context);
+      expect(codeOf(await reader.next(1, context))).toBe('invalid');
+      expect(codeOf(await env.openDirReader('none', context))).toBe('not_found');
+    });
+
+    it('remove deletes a file, a tree only when recursive, and a missing path only when forced', async () => {
+      const { dir, env } = fresh();
+      writeFileSync(`${dir}/a.txt`, 'x');
+      mkdirSync(`${dir}/tree/inner`, { recursive: true });
+      expect(codeOf(await env.remove('a.txt', undefined, context))).toBe('ok');
+      expect(valueOf(await env.exists('a.txt', context))).toBe(false);
+      expect(codeOf(await env.remove('tree', undefined, context))).not.toBe('ok');
+      expect(codeOf(await env.remove('tree', { recursive: true }, context))).toBe('ok');
+      expect(valueOf(await env.exists('tree', context))).toBe(false);
+      expect(codeOf(await env.remove('none', undefined, context))).toBe('not_found');
+      expect(codeOf(await env.remove('none', { force: true }, context))).toBe('ok');
+    });
+
+    it('createTempDir and createTempFile make new paths under the temporary root', async () => {
+      const { env } = fresh();
+      const one = valueOf(await env.createTempDir(undefined, context));
+      const two = valueOf(await env.createTempDir('named-', context));
+      expect(one.startsWith(`${tmp()}/tmp-`)).toBe(true);
+      expect(two.startsWith(`${tmp()}/named-`)).toBe(true);
+      expect(one).not.toBe(two);
+      expect(valueOf(await env.fileInfo(one, context)).kind).toBe('directory');
+      const file = valueOf(await env.createTempFile({ prefix: 'p-', suffix: '.txt' }, context));
+      expect(file).toMatch(/\/tmp-[^/]+\/p-[^/]+\.txt$/);
+      expect(valueOf(await env.readTextFile(file, context))).toBe('');
+      const plain = valueOf(await env.createTempFile(undefined, context));
+      expect(valueOf(await env.fileInfo(plain, context)).size).toBe(0);
+    });
+  });
+
+  describe('readers', () => {
+    it('openTextLineReader reads line by line, saying whether each ended in a newline', async () => {
+      const { dir, env } = fresh();
+      writeFileSync(`${dir}/lines.txt`, 'one\ntwø\n\nlast');
+      const reader = valueOf(await env.openTextLineReader('lines.txt', context));
+      const lines = [];
+      for (;;) {
+        const line = valueOf(await reader.readLine(context));
+        if (line === undefined) break;
+        lines.push(line);
+      }
+      expect(lines).toEqual([
+        { text: 'one', terminated: true },
+        { text: 'twø', terminated: true },
+        { text: '', terminated: true },
+        { text: 'last', terminated: false },
+      ]);
+      expect(valueOf(await reader.readLine(context))).toBeUndefined();
+      expect(codeOf(await reader.readLine(aborted))).toBe('aborted');
+      await reader.close(context);
+      await reader.close(context);
+      expect(codeOf(await reader.readLine(context))).toBe('invalid');
+      expect(codeOf(await env.openTextLineReader('none.txt', context))).toBe('not_found');
+    });
+
+    it('a line longer than one read is put together whole', async () => {
+      const { dir, env } = fresh();
+      const long = 'x'.repeat(70_000);
+      writeFileSync(`${dir}/long.txt`, `${long}\nend\n`);
+      expect(valueOf(await env.readTextLines('long.txt', undefined, context))).toEqual([
+        long,
+        'end',
+      ]);
+    });
+
+    it('readTextLines reads every line, or the first maxLines', async () => {
+      const { dir, env } = fresh();
+      writeFileSync(`${dir}/lines.txt`, 'a\nb\nc\n');
+      expect(valueOf(await env.readTextLines('lines.txt', undefined, context))).toEqual([
+        'a',
+        'b',
+        'c',
+      ]);
+      expect(valueOf(await env.readTextLines('lines.txt', { maxLines: 2 }, context))).toEqual([
+        'a',
+        'b',
+      ]);
+      expect(valueOf(await env.readTextLines('lines.txt', { maxLines: 0 }, context))).toEqual([]);
+      expect(codeOf(await env.readTextLines('none.txt', undefined, context))).toBe('not_found');
+    });
+
+    it('openBinaryReader reads ranges, reports the file and scans its lines', async () => {
+      const { dir, env } = fresh();
+      writeFileSync(`${dir}/data.txt`, 'zero\none\ntwo\n');
+      const reader = valueOf(await env.openBinaryReader('data.txt', undefined, context));
+      expect(valueOf(await reader.info(context))).toMatchObject({
+        name: 'data.txt',
+        kind: 'file',
+        size: 13,
+      });
+      const decode = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
+      expect(decode(valueOf(await reader.read(5, 3, context)))).toBe('one');
+      expect(decode(valueOf(await reader.read(9, 100, context)))).toBe('two\n');
+      expect(valueOf(await reader.read(100, 4, context))).toHaveLength(0);
+      expect(valueOf(await reader.read(0, 0, context))).toHaveLength(0);
+      expect(codeOf(await reader.read(-1, 1, context))).toBe('invalid');
+      expect(codeOf(await reader.read(0, 1.5, context))).toBe('invalid');
+      const scan = valueOf(await reader.scanLines({ startLine: 1, endLine: 2 }, context));
+      expect(scan).toMatchObject({ newlines: 3, start: 5, end: 8 });
+      expect(codeOf(await reader.scanLines({ startLine: 2, endLine: 1 }, context))).toBe('invalid');
+      expect(codeOf(await reader.info(aborted))).toBe('aborted');
+      expect(codeOf(await reader.read(0, 1, aborted))).toBe('aborted');
+      expect(codeOf(await reader.scanLines({ startLine: 0 }, aborted))).toBe('aborted');
+      await reader.close(context);
+      await reader.close(context);
+      expect(codeOf(await reader.info(context))).toBe('invalid');
+      expect(codeOf(await reader.read(0, 1, context))).toBe('invalid');
+      expect(codeOf(await reader.scanLines({ startLine: 0 }, context))).toBe('invalid');
+    });
+
+    it('a read larger than one chunk comes back whole', async () => {
+      const { dir, env } = fresh();
+      const size = 1024 * 1024 + 10;
+      writeFileSync(`${dir}/big.bin`, new Uint8Array(size).fill(7));
+      const reader = valueOf(await env.openBinaryReader('big.bin', undefined, context));
+      const bytes = valueOf(await reader.read(0, size + 5, context));
+      expect(bytes).toHaveLength(size);
+      expect(bytes[size - 1]).toBe(7);
+      await reader.close(context);
+    });
+
+    it('openBinaryReader refuses a directory, a missing file, and a link when told not to follow', async () => {
+      const { dir, env } = fresh();
+      writeFileSync(`${dir}/real.txt`, 'x');
+      symlinkSync(`${dir}/real.txt`, `${dir}/link.txt`);
+      expect(codeOf(await env.openBinaryReader('.', undefined, context))).toBe('is_directory');
+      expect(codeOf(await env.openBinaryReader('none.txt', undefined, context))).toBe('not_found');
+      expect(codeOf(await env.openBinaryReader('link.txt', { noFollow: true }, context))).toBe(
+        'invalid',
+      );
+      const followed = valueOf(await env.openBinaryReader('link.txt', undefined, context));
+      expect(valueOf(await followed.read(0, 1, context))).toHaveLength(1);
+      await followed.close(context);
+    });
+  });
+
+  describe('what the edge has none of', () => {
+    it('exec answers shell_unavailable, for a command line and for an argument list', async () => {
+      const { env } = fresh();
+      for (const command of ['echo hi', ['echo', 'hi']] as const) {
+        const result = await env.exec(command, undefined, context);
+        expect(result.ok).toBe(false);
+        expect(!result.ok && result.error.code).toBe('shell_unavailable');
+      }
+    });
+
+    it('watch is not supported', async () => {
+      const { env } = fresh();
+      expect(codeOf(await env.watch([{ path: '.' }], () => undefined, context))).toBe(
+        'not_supported',
+      );
+    });
+
+    it('cleanup has nothing to stop', async () => {
+      const { env } = fresh();
+      await expect(env.cleanup(context)).resolves.toBeUndefined();
+    });
+  });
+
+  describe('an aborted context', () => {
+    // Every file method of the interface: each answers `aborted` before it touches a file.
+    const calls: Readonly<
+      Record<string, (env: ExecutionEnv) => Promise<Result<unknown, FileError>>>
+    > = {
+      readTextFile: (env) => env.readTextFile('a.txt', aborted),
+      openTextLineReader: (env) => env.openTextLineReader('a.txt', aborted),
+      readTextLines: (env) => env.readTextLines('a.txt', undefined, aborted),
+      readBinaryFile: (env) => env.readBinaryFile('a.txt', aborted),
+      openBinaryReader: (env) => env.openBinaryReader('a.txt', undefined, aborted),
+      writeFile: (env) => env.writeFile('b.txt', 'x', aborted),
+      appendFile: (env) => env.appendFile('b.txt', 'x', aborted),
+      truncateFile: (env) => env.truncateFile('a.txt', 0, aborted),
+      flushFile: (env) => env.flushFile('a.txt', aborted),
+      renameFile: (env) => env.renameFile('a.txt', 'b.txt', aborted),
+      fileInfo: (env) => env.fileInfo('a.txt', aborted),
+      listDir: (env) => env.listDir('.', aborted),
+      openDirReader: (env) => env.openDirReader('.', aborted),
+      watch: (env) => env.watch([{ path: '.' }], () => undefined, aborted),
+      canonicalPath: (env) => env.canonicalPath('a.txt', aborted),
+      exists: (env) => env.exists('a.txt', aborted),
+      createDir: (env) => env.createDir('d', undefined, aborted),
+      remove: (env) => env.remove('a.txt', undefined, aborted),
+      createTempDir: (env) => env.createTempDir(undefined, aborted),
+      createTempFile: (env) => env.createTempFile(undefined, aborted),
+    };
+
+    it.each(Object.keys(calls))('%s answers aborted and changes nothing', async (name) => {
+      const { dir, env } = fresh();
+      writeFileSync(`${dir}/a.txt`, 'kept');
+      expect(codeOf(await calls[name]!(env))).toBe('aborted');
+      expect(readFileSync(`${dir}/a.txt`, 'utf8')).toBe('kept');
+      expect(valueOf(await env.exists('b.txt', context))).toBe(false);
+      expect(valueOf(await env.exists('d', context))).toBe(false);
+    });
+  });
+}

@@ -40,7 +40,7 @@ import type {
 } from '../../src/contracts.js';
 import { RETRY_NOTE } from '../../src/declarations/defaults.js';
 import type { LogEvent, RunStreamEvent } from '../../src/events.js';
-import { createPiHarness } from '../../src/harnesses/pi/adapter.js';
+import { createPiHarness } from '../../src/harnesses/pi/adapter.server.js';
 import { SENT_HEADERS } from '../../src/harnesses/pi/provider.js';
 import { fal } from '../../src/providers/fal/provider.js';
 import { builtin, defineTool, sessionTools, taskTools } from '../../src/tools/presets.js';

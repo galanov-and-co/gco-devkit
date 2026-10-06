@@ -9,8 +9,8 @@ import type { Api, Model, ProviderStreams } from '@earendil-works/pi-ai';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { createModels, createProvider, type MutableModels } from '@earendil-works/pi-ai/models';
 import { OPENROUTER_MODELS } from '@earendil-works/pi-ai/providers/openrouter.models';
-import { createHash } from 'node:crypto';
 
+import { sha256Hex } from './sha256.js';
 import type { Access, JsonSchema } from '../../contracts.js';
 import { AgentError } from '../../errors.js';
 
@@ -63,7 +63,7 @@ const unlisted = (id: string): ChatModel => ({
 
 /** The id of a model's clone for one `output` schema: the same schema gives the same id, so a resume finds it. */
 export const outputModelId = (model: string, output: JsonSchema): string =>
-  `${model}#output-${createHash('sha256').update(JSON.stringify(output)).digest('hex').slice(0, 12)}`;
+  `${model}#output-${sha256Hex(JSON.stringify(output)).slice(0, 12)}`;
 
 /**
  * The headers a request to the endpoint carries from the package, and no other. The OpenAI SDK under `pi-ai` adds

@@ -8,7 +8,7 @@ import { harnesses, providers, routingTable } from './declarations/index.js';
 import { createClaudeHarness } from './harnesses/claude/adapter.js';
 import { createCodexHarness } from './harnesses/codex/adapter.js';
 import { stdioTransport } from './harnesses/codex/transport.js';
-import { createPiHarness } from './harnesses/pi/adapter.js';
+import { createPiHarness } from './harnesses/pi/adapter.server.js';
 import { filterTable } from './routing.js';
 
 const adapters: Readonly<Record<string, HarnessFactory>> = {

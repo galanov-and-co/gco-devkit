@@ -16,13 +16,16 @@ import {
 } from '@earendil-works/pi-durable/tools';
 
 import { pi } from './harness.js';
-import type { BuiltinLevel, SessionSpec, SessionTools, ToolSpec } from '../../contracts.js';
+import type { Build, BuiltinLevel, SessionSpec, SessionTools, ToolSpec } from '../../contracts.js';
 import { childEnv } from '../child-env.js';
 
 type AnyTool = ToolRegistration<TSchema>;
 
-/** The vendor's tools at a level, in the declaration's order (D10). `bash` runs on D15's allowlist alone. */
-export function builtinTools(level: BuiltinLevel | null): AnyTool[] {
+/**
+ * The vendor's tools at a level in a build, in the declaration's order (D10). `bash`, which the server build alone
+ * lists, runs on D15's allowlist alone.
+ */
+export function builtinTools(level: BuiltinLevel | null, build: Build): AnyTool[] {
   if (level === null) return [];
   const made: Readonly<Record<string, () => AnyTool>> = {
     read: () => createReadTool(),
@@ -36,7 +39,7 @@ export function builtinTools(level: BuiltinLevel | null): AnyTool[] {
         },
       }),
   };
-  return (pi.tools[level].server as readonly string[]).map((name) => made[name]!());
+  return (pi.tools[level][build] as readonly string[]).map((name) => made[name]!());
 }
 
 /** Rejects when `signal` aborts, without waiting for `work`. */
@@ -70,8 +73,11 @@ function ourTool(spec: ToolSpec, tools: SessionTools): AnyTool {
 }
 
 /** The session's tools, the vendor's first: what its extension offers and nothing else. */
-export const sessionTools = (spec: Pick<SessionSpec, 'builtin' | 'tools'>): AnyTool[] => [
-  ...builtinTools(spec.builtin),
+export const sessionTools = (
+  spec: Pick<SessionSpec, 'builtin' | 'tools'>,
+  build: Build,
+): AnyTool[] => [
+  ...builtinTools(spec.builtin, build),
   ...spec.tools.specs.map((tool) => ourTool(tool, spec.tools)),
 ];
 

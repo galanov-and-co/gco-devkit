@@ -13,7 +13,7 @@ import { observedTools, piServer, type PiFrame, type PiReplay } from './replay/p
 import { contractSuite, type ContractAdapter } from './suite.js';
 import type { HarnessEvent, SessionSpec } from '../../src/contracts.js';
 import { RETRIES } from '../../src/declarations/defaults.js';
-import { createPiHarness, type OpenHarness } from '../../src/harnesses/pi/adapter.js';
+import { createPiHarness, type OpenHarness } from '../../src/harnesses/pi/adapter.server.js';
 import { classifyError } from '../../src/harnesses/pi/errors.js';
 import { pi } from '../../src/harnesses/pi/harness.js';
 import { fal } from '../../src/providers/fal/provider.js';

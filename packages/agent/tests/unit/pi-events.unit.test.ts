@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import type { HarnessEvent, SessionSpec } from '../../src/contracts.js';
-import { createPiHarness } from '../../src/harnesses/pi/adapter.js';
+import { createPiHarness } from '../../src/harnesses/pi/adapter.server.js';
 import { fal } from '../../src/providers/fal/provider.js';
 import { fakePi } from '../fake/pi.js';
 

@@ -2,7 +2,7 @@
 // refused connection and an error status, and the order it keeps between a run's concurrent requests.
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createPiHarness } from '../../src/harnesses/pi/adapter.js';
+import { createPiHarness } from '../../src/harnesses/pi/adapter.server.js';
 import { piServer, type PiFrame, type PiReplay } from '../contract/replay/pi-server.js';
 import { answering, openPi, reading, refusing, specOf, streaming } from '../fake/pi-mock.js';
 import { piRecorderOn, RECORDED_KEY } from '../live/pi-recorder.js';

@@ -16,7 +16,7 @@ import { falKey } from './credentials.js';
 import { chatsSince, piRecorder, toFal } from './pi-fetch.js';
 import { fetched } from './setup.js';
 import type { SessionSpec } from '../../src/contracts.js';
-import { createPiHarness } from '../../src/harnesses/pi/adapter.js';
+import { createPiHarness } from '../../src/harnesses/pi/adapter.server.js';
 import { pi } from '../../src/harnesses/pi/harness.js';
 import { fal } from '../../src/providers/fal/provider.js';
 import { byDesign } from '../contract/by-design/pi.js';

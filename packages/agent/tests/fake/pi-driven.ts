@@ -3,7 +3,7 @@
 // recorded with its headers and body; nothing leaves the process.
 import { answering, openPi, reading, specOf, usersOf, USAGE, type MockBody } from './pi-mock.js';
 import type { HarnessEvent, SessionSpec } from '../../src/contracts.js';
-import { createPiHarness } from '../../src/harnesses/pi/adapter.js';
+import { createPiHarness } from '../../src/harnesses/pi/adapter.server.js';
 
 /** A model Pi's catalog lacks: Pi's default window of 128,000 tokens, 16,384 of them reserved. */
 export const UNLISTED = 'mock/unlisted-model';

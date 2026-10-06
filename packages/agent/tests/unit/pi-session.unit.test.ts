@@ -10,7 +10,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { HarnessEvent, HarnessSession, SessionSpec } from '../../src/contracts.js';
 import { RETRIES, RETRY_NOTE } from '../../src/declarations/defaults.js';
-import { createPiHarness, ledgerOf } from '../../src/harnesses/pi/adapter.js';
+import { ledgerOf } from '../../src/harnesses/pi/adapter.js';
+import { createPiHarness } from '../../src/harnesses/pi/adapter.server.js';
 import { pi } from '../../src/harnesses/pi/harness.js';
 import { sessionTools } from '../../src/harnesses/pi/tools.js';
 import { fal } from '../../src/providers/fal/provider.js';
@@ -1459,20 +1460,23 @@ describe('a Pi session against the mock server (D10, D12, D15, D29 S5)', () => {
 
 describe('our tools as Pi tools (D13, D20)', () => {
   const tool = (call: SessionSpec['tools']['call'], maxResultChars?: number) =>
-    sessionTools({
-      builtin: null,
-      tools: {
-        specs: [
-          {
-            name: 'ours',
-            description: 'Ours.',
-            input: { type: 'object', properties: { code: { type: 'string' } } },
-            ...(maxResultChars === undefined ? {} : { maxResultChars }),
-          },
-        ],
-        call,
+    sessionTools(
+      {
+        builtin: null,
+        tools: {
+          specs: [
+            {
+              name: 'ours',
+              description: 'Ours.',
+              input: { type: 'object', properties: { code: { type: 'string' } } },
+              ...(maxResultChars === undefined ? {} : { maxResultChars }),
+            },
+          ],
+          call,
+        },
       },
-    })[0]!;
+      'server',
+    )[0]!;
   const api = { callId: 'call-1' } as never;
   const context = (signal?: AbortSignal) => ({ abortSignal: signal }) as never;
 
