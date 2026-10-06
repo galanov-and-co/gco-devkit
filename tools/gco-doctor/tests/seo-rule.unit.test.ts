@@ -38,6 +38,8 @@ function product(type: string, description: string, copied = true): string {
   return productWith([{ name: 'main', type, path: 'app/main' }], { 'web.home.tagline': { message: 'Ready.' }, 'seo.home.description': entry });
 }
 
+const FRONTEND: Component[] = [{ name: 'main', type: 'frontend', path: 'app/main' }];
+
 const COPIED = 'Meta description is copied into every language instead of translated';
 const run = async (root: string) => seoRule.run(root, await readManifest(root));
 
@@ -101,6 +103,38 @@ describe('seo rule: placeholder meta description', () => {
     const found = await run(productWith([{ name: 'main', type: 'frontend', path: 'app/main' }], catalog));
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ file: 'i18n/en.json', line: 4 });
+  });
+
+  it('does not take the text of the key, written as a string value, for the key itself', async () => {
+    const catalog = `{\n  "seo.home.description": {\n    "message": "${TOKEN}"\n  },\n  "web.home.note": {\n    "context": "seo.home.description",\n    "message": "Ready."\n  }\n}\n`;
+    const found = await run(productWith(FRONTEND, catalog));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ file: 'i18n/en.json', line: 3 });
+  });
+
+  it('falls back to line 1 for a key the file spells with an escape', async () => {
+    const catalog = `{\n  "seo.home.descriptio\\u006e": {\n    "message": "${TOKEN}"\n  }\n}\n`;
+    const found = await run(productWith(FRONTEND, catalog));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ file: 'i18n/en.json', line: 1 });
+  });
+
+  it('leaves alone another key that is written and deliberately not translated', async () => {
+    const catalog = {
+      'seo.home.description': { message: 'Recipes for a small kitchen.' },
+      'web.brand.name': { message: 'Small Kitchen', translate: false },
+    };
+    expect(await run(productWith(FRONTEND, catalog))).toEqual([]);
+  });
+
+  it('skips an entry that is null, and still reports the placeholder beside it', async () => {
+    const catalog = { 'web.home.note': null, 'seo.home.description': { message: TOKEN, translate: false } };
+    const found = await run(productWith(FRONTEND, catalog));
+    expect(found.map((result) => result.message)).toEqual(['Meta description is placeholder']);
+  });
+
+  it('reports nothing on an en.json whose root is an array', async () => {
+    expect(await run(productWith(FRONTEND, `[\n  { "message": "${TOKEN}" }\n]\n`))).toEqual([]);
   });
 
   it('reports the catalog once for a product with two frontends', async () => {
