@@ -55,9 +55,11 @@
 //   device".
 // - Two mounts of one device have one device number, so a rename between them is not refused first. A file is refused
 //   there by the system's own rename, `EXDEV`, with nothing touched, as Node refuses it. A link, an empty directory
-//   and a directory of links are moved, where Node refuses. A directory that holds a file is half moved. Cases:
-//   `devices`, "a rename between two mounts of one device", over a file system made up for it. On Linux this was read
-//   by hand, on two volumes of one device.
+//   and a directory of links are moved, where Node refuses. A directory that holds a file is half moved. A file onto a
+//   directory, a directory onto a file and a missing source keep the answers they have on one device, `is_directory`,
+//   `not_directory` and `not_found`, where Node answers `unknown` there. Cases: `devices`, "a rename between two
+//   mounts of one device", over a file system made up for it. On Linux this was read by hand, on two volumes of one
+//   device, and the three answers in the sentence before have that reading and no case.
 // - A directory that is itself closed to writing and has entries is refused, `permission_denied`, before anything is
 //   touched, where Node moves it within its directory. A directory that holds a closed directory is refused part-way,
 //   and what was made at the destination until then stays. Cases: `devices`, "a rename of a directory that is itself
