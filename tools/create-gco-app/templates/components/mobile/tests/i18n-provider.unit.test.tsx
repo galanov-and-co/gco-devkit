@@ -18,6 +18,7 @@ import {
 } from '@/utils/i18n';
 import type * as Catalogs from '@/utils/i18n/catalogs';
 import type * as IntlData from '@/utils/i18n/intl-data';
+import { restartInOwnTask } from '@/utils/i18n/provider';
 import type { StoredLanguage } from '@/utils/i18n/storage';
 
 let mockStored: StoredLanguage = {};
@@ -30,6 +31,7 @@ jest.mock('@/utils/i18n/storage', () => ({
     mockStored = { ...mockStored, ...change };
   }),
 }));
+jest.mock('@/utils/log', () => ({ logger: { error: jest.fn() } }));
 jest.mock('expo-localization', () => ({
   getLocales: () => mockDevice.map((languageTag) => ({ languageTag })),
 }));
@@ -56,6 +58,7 @@ jest.mock('@/utils/i18n/intl-data', () => {
 });
 
 const { writeStored } = jest.requireMock<{ writeStored: jest.Mock }>('@/utils/i18n/storage');
+const { logger } = jest.requireMock<{ logger: { error: jest.Mock } }>('@/utils/log');
 jest.spyOn(I18nManager, 'allowRTL').mockImplementation(() => undefined);
 const forceRTL = jest.spyOn(I18nManager, 'forceRTL').mockImplementation(() => undefined);
 const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
@@ -112,23 +115,27 @@ function later(ms: number): void {
   });
 }
 
-/** Run what the settled promises queued. */
+/** Run what the settled promises queued, and what that queued in turn. */
 async function settled(): Promise<void> {
   await act(async () => {
-    await Promise.resolve();
+    for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
   });
 }
 
-/** What a restart returns when it fails, and whether anything took the failure. */
-function failing(): { readonly promise: Promise<void>; readonly taken: () => boolean } {
-  let taken = false;
-  const promise = {
-    then(_resolved: unknown, rejected?: (reason: unknown) => void) {
-      taken = typeof rejected === 'function';
-      rejected?.(new Error('no restart'));
-    },
-  } as Promise<void>;
-  return { promise, taken: () => taken };
+const noRestart = new Error('no restart');
+/** What the failure of a restart is reported as. */
+const reported = ['The restart for the layout direction failed', { error: 'Error: no restart' }];
+
+/** A restart that fails with a rejection. */
+function rejecting() {
+  return jest.fn(() => Promise.reject(noRestart));
+}
+
+/** A restart that fails by throwing. */
+function throwing() {
+  return jest.fn((): Promise<void> => {
+    throw noRestart;
+  });
 }
 
 describe('startup', () => {
@@ -171,31 +178,18 @@ describe('startup', () => {
     expect(screen.queryByTestId('title')).toBeNull();
     later(1);
     expect(screen.getByTestId('title')).toHaveTextContent('ar rtl ar:Language');
+    expect(logger.error).not.toHaveBeenCalled();
   });
 
-  it('draws the app at once when the startup restart fails', async () => {
+  it.each([
+    ['rejects', rejecting],
+    ['throws', throwing],
+  ])('draws the app at once, and reports it, when the startup restart %s', async (_, failing) => {
     mockStored = { language: 'ar' };
-    const { promise, taken } = failing();
-    renderApp(
-      null,
-      jest.fn(() => promise),
-    );
+    renderApp(null, failing());
     laterTasks();
     await settled();
-    expect(taken()).toBe(true);
-    expect(screen.getByTestId('title')).toHaveTextContent('ar rtl ar:Language');
-  });
-
-  it('draws the app at once when the startup restart throws', async () => {
-    mockStored = { language: 'ar' };
-    renderApp(
-      null,
-      jest.fn((): Promise<void> => {
-        throw new Error('no restart');
-      }),
-    );
-    laterTasks();
-    await settled();
+    expect(logger.error.mock.calls).toEqual([reported]);
     expect(screen.getByTestId('title')).toHaveTextContent('ar rtl ar:Language');
   });
 
@@ -307,31 +301,46 @@ describe('the picker', () => {
     expect(restart).toHaveBeenCalledTimes(1);
   });
 
-  it('takes the failure of a restart the person asked for', async () => {
-    const { promise, taken } = failing();
-    renderApp(
-      <LanguagePicker />,
-      jest.fn(() => promise),
-    );
+  it.each([
+    ['rejects', rejecting],
+    ['throws', throwing],
+  ])('reports a restart the person asked for that %s, and keeps the app', async (_, failing) => {
+    renderApp(<LanguagePicker />, failing());
     fireEvent.press(screen.getByTestId('language-ar'));
     alert.mock.calls[0]?.[2]?.[0]?.onPress?.();
     laterTasks();
     await settled();
-    expect(taken()).toBe(true);
+    expect(logger.error.mock.calls).toEqual([reported]);
     expect(screen.getByTestId('title')).toHaveTextContent('ar rtl ar:Language');
   });
 
-  it('keeps the app when a restart the person asked for throws', () => {
-    renderApp(
-      <LanguagePicker />,
-      jest.fn((): Promise<void> => {
-        throw new Error('no restart');
-      }),
-    );
+  it('calls a restart the person asked for off when it unmounts first', () => {
+    const restart = renderApp(<LanguagePicker />);
     fireEvent.press(screen.getByTestId('language-ar'));
     alert.mock.calls[0]?.[2]?.[0]?.onPress?.();
-    expect(laterTasks).not.toThrow();
-    expect(screen.getByTestId('title')).toHaveTextContent('ar rtl ar:Language');
+    screen.unmount();
+    expect(jest.getTimerCount()).toBe(0);
+    laterTasks();
+    expect(restart).not.toHaveBeenCalled();
+  });
+
+  it('restarts once for a restart the person asked for twice', () => {
+    const restart = renderApp(<LanguagePicker />);
+    fireEvent.press(screen.getByTestId('language-ar'));
+    alert.mock.calls[0]?.[2]?.[0]?.onPress?.();
+    alert.mock.calls[0]?.[2]?.[0]?.onPress?.();
+    laterTasks();
+    expect(restart).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves no timer behind a restart the person asked for', () => {
+    const restart = renderApp(<LanguagePicker />);
+    fireEvent.press(screen.getByTestId('language-ar'));
+    alert.mock.calls[0]?.[2]?.[0]?.onPress?.();
+    laterTasks();
+    expect(restart).toHaveBeenCalledTimes(1);
+    screen.unmount();
+    expect(jest.getTimerCount()).toBe(0);
   });
 
   it('keeps nothing when the chosen language fails to load', () => {
@@ -348,6 +357,42 @@ describe('the picker', () => {
     fireEvent.press(screen.getByTestId('language-en'));
     expect(writeStored).toHaveBeenCalledWith({ language: 'en' });
     expect(screen.getByTestId('title')).toHaveTextContent('en ltr Language');
+  });
+});
+
+describe('a restart from a task of its own', () => {
+  it('reports a failure that comes after it was called off, and tells the caller nothing', async () => {
+    const stayed = jest.fn();
+    let fail: (reason: Error) => void = () => undefined;
+    const callOff = restartInOwnTask(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          fail = reject;
+        }),
+      stayed,
+    );
+    jest.advanceTimersByTime(0);
+    callOff();
+    fail(noRestart);
+    await settled();
+    expect(logger.error.mock.calls).toEqual([reported]);
+    jest.advanceTimersByTime(2000);
+    expect(stayed).not.toHaveBeenCalled();
+  });
+
+  it('tells the caller once of a failure, and not again when the two seconds pass', async () => {
+    const stayed = jest.fn();
+    restartInOwnTask(rejecting(), stayed);
+    jest.advanceTimersByTime(0);
+    await settled();
+    jest.advanceTimersByTime(2000);
+    expect(stayed).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts no time for a caller with nothing to be told', () => {
+    restartInOwnTask(jest.fn(() => Promise.resolve()));
+    jest.advanceTimersByTime(0);
+    expect(jest.getTimerCount()).toBe(0);
   });
 });
 

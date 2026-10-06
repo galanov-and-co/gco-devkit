@@ -8,9 +8,19 @@ import type { T } from '@galanov-and-co/i18n';
 import type { Direction } from '@galanov-and-co/i18n/registry';
 import { reloadAppAsync } from 'expo';
 import { getLocales } from 'expo-localization';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { ReactNode } from 'react';
 import { Alert, AppState } from 'react-native';
+
+import { logger } from '@/utils/log';
 
 import { catalogOf } from './catalog';
 import { directionOf, syncDirection } from './direction';
@@ -71,24 +81,26 @@ const RESTART_WAIT_MS = 2000;
  * `onStayed` runs when the app turns out not to restart: at once when `restart`
  * throws or rejects, and after `RESTART_WAIT_MS` when the app is still running.
  * `restart` resolving says nothing either way, since the reload comes after it.
- * A failure is taken here, so none is left unhandled; the app carries on in the
- * layout it has.
+ * A failure is taken here and logged, so none is left unhandled; the app
+ * carries on in the layout it has. Once called off, `onStayed` never runs; a
+ * failure that comes later is still logged.
  */
-function restartInOwnTask(
-  restart: () => Promise<void>,
-  onStayed: () => void = () => undefined,
-): () => void {
+export function restartInOwnTask(restart: () => Promise<void>, onStayed?: () => void): () => void {
   let wait: ReturnType<typeof setTimeout> | undefined;
+  let calledOff = false;
   const timer = setTimeout(() => {
-    wait = setTimeout(onStayed, RESTART_WAIT_MS);
+    if (onStayed !== undefined) wait = setTimeout(onStayed, RESTART_WAIT_MS);
     new Promise<void>((resolve) => {
       resolve(restart());
-    }).catch(() => {
+    }).catch((error: unknown) => {
+      logger.error('The restart for the layout direction failed', { error: String(error) });
+      if (calledOff) return;
       clearTimeout(wait);
-      onStayed();
+      onStayed?.();
     });
   }, 0);
   return () => {
+    calledOff = true;
     clearTimeout(timer);
     clearTimeout(wait);
   };
@@ -148,6 +160,10 @@ export function I18nProvider({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once at startup by design
   }, []);
 
+  // How to call off the restart the person last asked for.
+  const callOffAsked = useRef<() => void>(undefined);
+  useEffect(() => () => callOffAsked.current?.(), []);
+
   const apply = useCallback(
     (locale: Locale): void => {
       const t = activate(locale);
@@ -161,7 +177,8 @@ export function I18nProvider({
             text: t('app.language.restart'),
             onPress: () => {
               writeStored({ restartedFor: directionOf(locale) });
-              restartInOwnTask(restart);
+              callOffAsked.current?.();
+              callOffAsked.current = restartInOwnTask(restart);
             },
           },
         ],
