@@ -463,6 +463,7 @@ function probeAll(input: ProbeInput): Probe {
       values.map((n) => new I.PluralRules(tag, options).select(n)).join(' ');
     languages[tag] = {
       plural: set(I.PluralRules, tag, select(), [
+        () => [...new I.PluralRules(tag).resolvedOptions().pluralCategories].sort().join(' '),
         () => select({ type: 'ordinal' }, [1, 2, 3, 4, 11, 21]),
       ]),
       number: set(I.NumberFormat, tag, number(undefined, 1234567.891), [
@@ -523,42 +524,55 @@ test.describe('Intl capabilities in the browser', () => {
     const runs: Probe[] = [];
     for (const locale of DEFAULT_LOCALES) {
       const context = await browser.newContext({ locale });
-      runs.push(await (await context.newPage()).evaluate(probeAll, input));
-      await context.close();
+      try {
+        runs.push(await (await context.newPage()).evaluate(probeAll, input));
+      } finally {
+        await context.close();
+      }
     }
     const [first, second] = runs;
     if (first === undefined || second === undefined) throw new Error('the browser was not probed');
+    // An engine may report a context's `ar-EG` as `ar`: the language is what must differ.
+    const language = (tag: string): string => tag.split('-')[0] ?? tag;
     expect(
-      runs.map((run) => run.defaultLocale),
-      'the browser took each context’s locale as its default',
-    ).toEqual(DEFAULT_LOCALES);
+      runs.map((run) => language(run.defaultLocale)),
+      'the browser took each context’s language as its default',
+    ).toEqual(DEFAULT_LOCALES.map(language));
     const reference = probeAll(input).languages;
 
-    const differ: string[] = [];
-    let judged = 0;
-    for (const tag of tags) {
+    // Every pair the registry measured Node as usable for is judged, and no other.
+    const held = tags.flatMap((tag) => {
       const capabilities = getLanguage(tag)?.capabilities;
       if (capabilities === undefined) throw new Error(`${tag} is not in the registry`);
-      for (const set of SETS) {
-        if (!capabilities.node[set]) continue;
-        judged += 1;
-        const here = first.languages[tag]?.[set];
-        const moved = here?.host !== second.languages[tag]?.[set].host;
-        const out = reference[tag]?.[set].out;
-        const usable = here?.claimed === true && !moved && here.out === out;
-        if (usable !== capabilities[engine][set]) {
-          differ.push(
-            `${tag} ${set}: registry ${String(capabilities[engine][set])}, probe ${String(usable)} ` +
-              `(claimed ${String(here?.claimed)}, moves with the default locale ${String(moved)}, ` +
-              `${here?.out ?? ''} / ${out ?? ''})`,
-          );
-        }
+      return SETS.filter((set) => capabilities.node[set]).map((set) => ({
+        tag,
+        set,
+        registry: capabilities[engine][set],
+      }));
+    });
+    const differ: string[] = [];
+    let judged = 0;
+    for (const { tag, set, registry } of held) {
+      const here = first.languages[tag]?.[set];
+      const there = second.languages[tag]?.[set];
+      const out = reference[tag]?.[set].out;
+      if (here === undefined || there === undefined || out === undefined) continue;
+      judged += 1;
+      const moved = here.host !== there.host;
+      const usable = here.claimed && !moved && here.out === out;
+      if (usable !== registry) {
+        differ.push(
+          `${tag} ${set}: registry ${String(registry)}, probe ${String(usable)} ` +
+            `(claimed ${String(here.claimed)}, moves with the default locale ${String(moved)}, ` +
+            `${here.out} / ${out})`,
+        );
       }
     }
     console.log(
-      `intl-probe ${engine}: ${tags.length} language(s), ${judged} (language, set) pair(s) judged`,
+      `intl-probe ${engine}: ${tags.length} language(s), ${judged} of ${held.length} (language, set) pair(s) judged`,
     );
     expect(differ).toEqual([]);
-    expect(judged).toBeGreaterThan(0);
+    expect(held.length, 'the registry holds no pair for Node').toBeGreaterThan(0);
+    expect(judged, 'a pair the registry holds for Node was not probed').toBe(held.length);
   });
 });
