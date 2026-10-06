@@ -313,20 +313,22 @@ export default {
   - A rename is carried out in steps, so it is not atomic. A directory is moved entry by entry, and a link is made
     again at the destination. A file moved onto an entry goes into the destination's directory under a fresh name
     first; then the destination is removed, and the fresh name becomes the destination's. A rename is refused before
-    anything is touched when its source and its destination are on two devices, or when the directory of either, or a
-    moved directory that has entries, cannot be written. A failure of any other cause part-way leaves the steps done
-    until then. A directory can be half moved: each of its entries is then under the source's name or under the
-    destination's. A file whose first step fails leaves both as they were. One whose destination cannot be removed
-    goes back under its name; when that move back is refused too, the file stays under the fresh name in the
-    destination's directory, the destination stays, and the answer is the move back's refusal. One whose last step
-    fails stays under the fresh name, with the destination gone. A link's destination is removed before the link is
-    made again, so a failure there leaves the destination gone while the link keeps its name. A link whose own removal
-    is refused after it was made again is left under both names, and a destination it was moved onto is replaced.
-    Cases: `devices`, "a rename that fails part-way" and "a file onto a file within one device", over a file system
-    made up for it. A later step that is refused was seen on a Node host, as two hand readings of the review: on macOS
-    as a user, a link with the flag that forbids a change to it (`uchg`), and on Linux as uid 1000, another user's
-    entries in a sticky directory. In `workerd` a rename into `/`, `/bundle` or `/dev` is refused before anything is
-    touched. Case: `cases`, "is closed to writing".
+    anything is touched when its source and the directory of its destination are on two devices. So is a file moved
+    onto a file in a directory that cannot be written, and a full directory moved onto an empty directory whose
+    directory cannot be written. A failure of any other cause part-way leaves the steps done until then. A directory
+    can be half moved: each of its entries is then under the source's name or under the destination's. A file whose
+    first step fails leaves both as they were. One whose destination cannot be removed goes back under its name; when
+    that move back is refused too, the file stays under the fresh name in the destination's directory, the destination
+    stays, and the answer is the move back's refusal. One whose last step fails stays under the fresh name, with the
+    destination gone. A link's destination is removed before the link is made again, so a failure there leaves the
+    destination gone while the link keeps its name. A link whose own removal is refused after it was made again is
+    left under both names, and a destination it was moved onto is replaced. Cases: `devices`, "a rename across two
+    devices", "a rename whose source’s directory cannot be written", "a rename onto a path whose directory cannot be
+    written", "a rename that fails part-way" and "a file onto a file within one device", over a file system made up
+    for it. A later step that is refused was seen on a Node host, as two hand readings of the review: on macOS as a
+    user, a link with the flag that forbids a change to it (`uchg`), and on Linux as uid 1000, another user's entries
+    in a sticky directory. In `workerd` a rename into `/`, `/bundle` or `/dev` is refused before anything is touched.
+    Case: `cases`, "is closed to writing".
   - Two mounts of one device have one device number, so a rename between them is not refused first. A file is refused
     there by the system's own rename, `EXDEV`, with nothing touched, as Node refuses it. A link, an empty directory
     and a directory of links are moved, where Node refuses. A directory that holds a file is half moved. A file onto a
@@ -343,8 +345,10 @@ export default {
     empty directory, where Node refuses it, `permission_denied`. Within its own directory Node moves it too. Cases:
     `devices`, "an empty directory is moved into another directory" and "an empty directory is moved: only the
     directories around it are written". Node's answers were read by hand, on macOS as a user and on Linux as uid 1000.
-  - A moved directory is a new directory at the destination, so it has a new directory's mode and not the source's.
-    Case: `cases`, "a moved directory is a new directory at the destination".
+  - A directory moved onto a missing path is a new directory there, so it has a new directory's mode and not the
+    source's. One moved onto an empty directory has that directory's mode, where Node leaves the source's. Cases:
+    `cases`, "a directory moved onto a missing path is a new directory there" and "a directory moved onto an empty
+    directory has that directory’s mode".
   - A file moved onto the directory that holds it is refused as `is_directory`, as macOS's Node refuses it. Linux's
     Node answers `unknown`, the system's `ENOTEMPTY`. Case: `cases`, "a file moved onto the directory that holds it".
   - A full directory moved onto an empty directory in a directory closed to writing is refused, `permission_denied`,
@@ -413,7 +417,8 @@ export default {
 
   Not measured. Nothing is claimed for these:
 
-  - More than one device, but for the answers named above: a mount point inside a directory that is moved.
+  - More than one device, but for the answers named above: a mount point inside a directory that is moved, and a
+    destination that is itself a mount point.
   - A read-only file system, but for the answers named above.
   - A file system other than APFS, the Linux container's overlay file system and `tmpfs`, and Windows.
   - A permission that no line above names: a file's own mode, an access control list, a directory that cannot be read,
