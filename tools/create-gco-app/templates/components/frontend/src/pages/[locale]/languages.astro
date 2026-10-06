@@ -29,8 +29,9 @@ const servingBasePath = `/${basePrefixFromLocalizedPath(Astro.url.pathname, Astr
           <li>
             {/* Each name in its own language and direction: `lang` picks the glyphs (ja, zh-Hans and zh-Hant */}
             {/* render one Han string three ways), `dir` the order. A name written against the page's direction */}
-            {/* is pushed to its own end, so every name starts at the page's start edge: left at its own start, */}
-            {/* it met its neighbour across the grid's gap and the two read as one entry. */}
+            {/* is pushed to its own end, so every name starts at the page's start edge: at its own start it */}
+            {/* meets its neighbour across the grid's gap, and the two read as one entry. The mobile picker */}
+            {/* lists one name to a row, where none has a neighbour, and keeps each at its own start edge. */}
             <a
               class:list={[
                 'link flex min-h-11 items-center',

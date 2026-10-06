@@ -13,8 +13,10 @@
  * Each name sits at the start edge of its own direction, on both platforms.
  * `writingDirection` alone does that on iOS only: Android has no such style and
  * aligns every text by the layout. So a name written against the app's
- * direction is also aligned to the layout's end (`textAlign: 'right'`, which
- * both platforms mirror in a right-to-left layout), and the others to its start.
+ * direction is also aligned to the layout's end, and the others to its start.
+ * The web's list starts every name at the page's start edge instead, because
+ * its names share a row and two that face each other meet across the gap; in
+ * this one-column list no name has a neighbour beside it.
  */
 import { getLanguage } from '@galanov-and-co/i18n/registry';
 import type { Direction } from '@galanov-and-co/i18n/registry';
@@ -70,6 +72,8 @@ export function LanguagePicker({ onChosen }: { readonly onChosen?: () => void })
         >
           <Text
             accessibilityLanguage={entry.tag}
+            // React Native's `textAlign` has no `start` or `end`, and mirrors
+            // `left` and `right` in a right-to-left layout: `left` is the layout's start.
             style={{
               writingDirection: entry.direction,
               textAlign: entry.direction === direction ? 'left' : 'right',
