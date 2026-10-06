@@ -162,7 +162,7 @@ describe('capabilities', () => {
     expect(run.build, 'the node column was probed on another build: re-run registry:probe').toBe(node?.build);
     const second = runNodeUnder(SECOND_DEFAULT.lcAll, codes, inputs);
     expect(second.raw.defaultLocale).toBe(node?.secondDefaultLocale);
-    const live = toResult('node', run, codes, cldr, run.raw, 0, undefined, second.raw);
+    const live = toResult('node', run, { codes, cldr, reference: run.raw, wallMs: 0, second: second.raw });
     expect(live.moved).toEqual(node?.moved);
     const moved: string[] = [];
     for (const code of codes) {

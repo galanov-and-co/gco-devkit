@@ -90,18 +90,23 @@ export function openCldr(source: string): Cldr {
   return cldr;
 }
 
-/** Judge one engine run into the result shape `write` reads. `measuredAt`: when the run ended, where that is not now. */
-export function toResult(
-  engine: string,
-  run: EngineRun,
-  codes: readonly string[],
-  cldr: Cldr,
-  reference: EngineRun['raw'],
-  wallMs: number,
-  extra?: unknown,
-  second?: EngineRun['raw'],
-  measuredAt: string = new Date().toISOString(),
-): ProbeResult {
+/** What a run is judged by, and what its result records beside the verdicts. */
+export interface Judging {
+  readonly codes: readonly string[];
+  readonly cldr: Cldr;
+  /** Node's run of the same codes: the collator reference. */
+  readonly reference: EngineRun['raw'];
+  readonly wallMs: number;
+  readonly extra?: unknown;
+  /** The same engine's run under a second default locale. */
+  readonly second?: EngineRun['raw'] | undefined;
+  /** When the run ended, where that is not now. */
+  readonly measuredAt?: string;
+}
+
+/** Judge one engine run into the result shape `write` reads. */
+export function toResult(engine: string, run: EngineRun, judging: Judging): ProbeResult {
+  const { codes, cldr, reference, wallMs, extra, second, measuredAt = new Date().toISOString() } = judging;
   if (run.raw.registryCodes !== codes.length || Object.keys(run.raw.languages).length !== codes.length) {
     throw new Error(`${engine} returned ${Object.keys(run.raw.languages).length} of ${codes.length} languages`);
   }
@@ -245,7 +250,7 @@ async function run(args: string[]): Promise<void> {
   }
   const wall = performance.now() - started;
   if (second !== undefined && second.build !== result.build) throw new Error(`the second run was ${second.build}, the first ${result.build}`);
-  const probe = toResult(engine, result, codes, cldr, reference, wall, extra, second?.raw);
+  const probe = toResult(engine, result, { codes, cldr, reference, wallMs: wall, extra, second: second?.raw });
   writeFileSync(out, `${JSON.stringify(probe)}\n`);
   process.stdout.write(`${engine}: ${probe.build}; ${probe.wallMs} ms; written ${out}\n`);
 }

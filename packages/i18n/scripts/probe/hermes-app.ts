@@ -110,7 +110,11 @@ export function keptAnswers(text: string): Map<string, Answer> {
  * One run from the answers of every code. Refuses a run that saw two device languages or two builds: a device or an
  * app that changed between languages, or a `.part` file of another run.
  */
-export function assembleRun(os: string, appId: string, codes: readonly string[], probed: ReadonlyMap<string, Answer>, measuredAt: string): HermesRun {
+export function assembleRun(
+  { os, appId, measuredAt }: { readonly os: string; readonly appId: string; readonly measuredAt: string },
+  codes: readonly string[],
+  probed: ReadonlyMap<string, Answer>,
+): HermesRun {
   const languages: Record<string, RawLanguage> = {};
   const registered: HermesRun['registered'] = {};
   const defaults = new Set<string>();
@@ -272,7 +276,7 @@ async function run(args: string[]): Promise<void> {
   }
   await evaluate(store(undefined, undefined));
   await restart();
-  const result = assembleRun(os, appId, codes, probed, new Date().toISOString());
+  const result = assembleRun({ os, appId, measuredAt: new Date().toISOString() }, codes, probed);
   writeFileSync(out, `${JSON.stringify(result)}\n`);
   rmSync(part);
   process.stdout.write(`\n${result.engine}: ${result.build}; default locale ${result.raw.defaultLocale}; written ${out}\n`);
@@ -288,7 +292,7 @@ export function judgeRuns(first: HermesRun, second: HermesRun, cldr: Cldr): Prob
   const { codes, scripts } = registryCodes(readFileSync(REGISTRY_YAML, 'utf8'));
   const reference = runNode(codes, buildInputs(codes, scripts, cldr).inputs).raw;
   const wallMs = first.wallMs + second.wallMs;
-  return toResult(first.engine, first, codes, cldr, reference, wallMs, { registered: first.registered }, second.raw, measuredAt);
+  return toResult(first.engine, first, { codes, cldr, reference, wallMs, extra: { registered: first.registered }, second: second.raw, measuredAt });
 }
 
 function judge(args: string[]): Promise<void> {

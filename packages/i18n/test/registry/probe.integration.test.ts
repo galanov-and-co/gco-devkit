@@ -329,7 +329,7 @@ describe('the Hermes driver, off the device', () => {
       ['de', answer('de')],
       ['fr', answer('fr', { ms: 250 })],
     ]);
-    const made = assembleRun('ios', 'com.example.app', ['de', 'fr'], probed, '2026-01-15T10:00:00.000Z');
+    const made = assembleRun({ os: 'ios', appId: 'com.example.app', measuredAt: '2026-01-15T10:00:00.000Z' }, ['de', 'fr'], probed);
     expect(made.engine).toBe('hermes-ios');
     expect(made.measuredAt).toBe('2026-01-15T10:00:00.000Z');
     expect(made.wallMs).toBe(350);
@@ -342,10 +342,10 @@ describe('the Hermes driver, off the device', () => {
 
   it('refuses a run with a code unanswered, two device languages, or two builds', () => {
     const one = new Map([['de', answer('de')]]);
-    expect(() => assembleRun('ios', 'a', ['de', 'fr'], one, 'now')).toThrow('no answer for fr');
+    expect(() => assembleRun({ os: 'ios', appId: 'a', measuredAt: 'now' }, ['de', 'fr'], one)).toThrow('no answer for fr');
     const moved = new Map([...one, ['fr', answer('fr', { deviceDefault: 'ar-EG' })]]);
-    expect(() => assembleRun('ios', 'a', ['de', 'fr'], moved, 'now')).toThrow(/the run saw .*en-TH.*ar-EG/);
+    expect(() => assembleRun({ os: 'ios', appId: 'a', measuredAt: 'now' }, ['de', 'fr'], moved)).toThrow(/the run saw .*en-TH.*ar-EG/);
     const rebuilt = new Map([...one, ['fr', answer('fr', { osVersion: '26.1' })]]);
-    expect(() => assembleRun('ios', 'a', ['de', 'fr'], rebuilt, 'now')).toThrow(/the run saw .*26\.0.*26\.1/);
+    expect(() => assembleRun({ os: 'ios', appId: 'a', measuredAt: 'now' }, ['de', 'fr'], rebuilt)).toThrow(/the run saw .*26\.0.*26\.1/);
   });
 });
