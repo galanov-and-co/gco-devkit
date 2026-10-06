@@ -30,20 +30,26 @@ describe('the /languages/ page', () => {
   });
 
   it("starts every name at the page's start edge, whatever the name's own direction", () => {
-    // An entry lays its name out from its own start; one written against the page is pushed to its own end.
+    // An entry lays its name out from its own start; one written against the page is pushed to its own end,
+    // which takes all three of these classes.
+    const pushing = ['flex', 'justify-end', 'text-end'];
     const pages = [
       'en',
       ...USER_FACING_LOCALES.filter((tag) => getLanguage(tag)?.direction === 'rtl').slice(0, 1),
     ];
     for (const page of pages) {
       const document = builtPage(path.join(page, 'languages', 'index.html'));
-      const pushed = [...document.querySelectorAll<HTMLAnchorElement>('a[data-locale]')]
-        .filter((entry) => entry.classList.contains('justify-end'))
-        .map((entry) => entry.dataset['locale']);
-      const against = USER_FACING_LOCALES.filter(
-        (tag) => getLanguage(tag)?.direction !== document.documentElement.dir,
+      const laidOut = [...document.querySelectorAll<HTMLAnchorElement>('a[data-locale]')].map(
+        (entry) => [
+          entry.dataset['locale'],
+          pushing.filter((name) => entry.classList.contains(name)),
+        ],
       );
-      expect(pushed, `the ${page} page`).toEqual(against);
+      const expected = USER_FACING_LOCALES.map((tag) => [
+        tag,
+        getLanguage(tag)?.direction === document.documentElement.dir ? ['flex'] : pushing,
+      ]);
+      expect(laidOut, `the ${page} page`).toEqual(expected);
     }
   });
 
