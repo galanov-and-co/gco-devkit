@@ -67,7 +67,7 @@ function ledger(n: number, bucket: 'models' | 'tools' = 'models'): UsageState {
   };
   return bucket === 'models'
     ? { models: { [key]: scaled }, tools: {} }
-    : { models: {}, tools: { compaction: scaled } };
+    : { models: {}, tools: { 'a-tool': scaled } };
 }
 const usageChanged = (usage: UsageState): AgentEvent => ({ type: 'usage_changed', usage });
 /** The live case's per-call figures. */
@@ -813,7 +813,7 @@ describe('a Pi turn’s cost (D17)', () => {
     });
   });
 
-  it('two usage_changed ledgers in a run, one from a compaction, both count', async () => {
+  it('two usage_changed ledgers in a run, the second adding a tool result’s own usage, both count', async () => {
     const { fake, events } = start();
     await flush();
     const c = fake.conversation(1);
@@ -862,7 +862,7 @@ describe('a conversation’s ledger as one total (D17)', () => {
       ledgerOf({
         models: { a: entry({ input: 1, cacheWrite: 10, cacheRead: 100, output: 1000, usd: 0.5 }) },
         tools: {
-          compaction: entry({ input: 2, cacheWrite: 20, cacheRead: 200, output: 2000, usd: 0.25 }),
+          'a-tool': entry({ input: 2, cacheWrite: 20, cacheRead: 200, output: 2000, usd: 0.25 }),
         },
       }),
     ).toEqual({ input: 33, cached: 300, output: 3000, usd: 0.75 });
@@ -909,13 +909,14 @@ describe('a Pi turn that failed', () => {
     await c.batch(answer('', { stopReason: 'error', errorMessage: overflow }));
     await c.batch([
       { type: 'compaction_start', taskId: 5, reason: 'overflow', blocking: true } as never,
-      usageChanged({ models: {}, tools: ledger(2, 'tools').tools }),
+      // The summary call's usage is recorded with the model calls, under the summarizing model's key.
+      usageChanged(ledger(2)),
     ]);
     await c.batch([
       ...answer('recovered'),
       runEnd(100),
       settled(100, 'done'),
-      usageChanged({ models: ledger(1).models, tools: ledger(2, 'tools').tools }),
+      usageChanged(ledger(3)),
     ]);
     expect(events.slice(1).filter((e) => e.type !== 'text')).toEqual([
       {
