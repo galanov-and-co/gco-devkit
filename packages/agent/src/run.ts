@@ -231,7 +231,7 @@ class RunEngine implements Stoppable, Orchestration {
       callbacks: setup.callbacks,
       ...(checked.replay === undefined ? {} : { state: checked.replay.replayed.state }),
     });
-    this.folder = new RunFolder(setup.tmpRoot, this.runId);
+    this.folder = new RunFolder(setup.tmpRoot, this.runId, setup.files);
     this.finished = new Promise((resolve) => {
       this.resolveFinished = resolve;
     });

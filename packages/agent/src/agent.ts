@@ -17,6 +17,7 @@ import { defaults, RETRY_DELAYS_MS } from './declarations/defaults.js';
 import { AgentError } from './errors.js';
 import type { LogEvent, ModelChoice, RunStreamEvent } from './events.js';
 import type { EventSink, LogFile, LogReplay } from './log.js';
+import type { FolderFiles } from './run-folder.js';
 import { startRun } from './run.js';
 import type { ToolDefinition, ToolEntry } from './tools/presets.js';
 
@@ -82,10 +83,12 @@ export interface Agent {
 }
 
 /**
- * What a build's entry supplies: the run folder's root (D16); for tests the random source for ties (RFC §10) and the
- * retry schedule in place of `RETRY_DELAYS_MS` (D29 S5).
+ * What a build's entry supplies: the run folder's root (D16) and the file system it is written on, which has no
+ * default (src/run-folder.ts); for tests the random source for ties (RFC §10) and the retry schedule in place of
+ * `RETRY_DELAYS_MS` (D29 S5).
  */
 export interface AgentInternals {
+  readonly files: FolderFiles;
   readonly random?: () => number;
   readonly retryDelaysMs?: readonly number[];
   readonly tmpRoot: string;
@@ -118,6 +121,8 @@ export interface AgentSetup {
   /** The delay before each retry, before jitter (D29 S5). */
   readonly retryDelaysMs: readonly number[];
   readonly tmpRoot: string;
+  /** The file system the run folder is written on: the build's own. */
+  readonly files: FolderFiles;
 }
 
 const METHOD_LABEL: Record<AuthMethod, string> = {
@@ -288,6 +293,7 @@ export function createAgentFrom<R extends Registry>(
     random: internals.random ?? Math.random,
     retryDelaysMs: internals.retryDelaysMs ?? RETRY_DELAYS_MS,
     tmpRoot: internals.tmpRoot,
+    files: internals.files,
   };
   return { run: (options) => startRun(setup, options) };
 }

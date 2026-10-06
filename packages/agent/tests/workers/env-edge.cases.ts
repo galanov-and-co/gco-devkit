@@ -25,7 +25,7 @@ import { describe, expect, it } from 'vitest';
 import { measure, ROWS, type Measured } from './env-matrix.js';
 import recorded from './env-matrix.node.json' with { type: 'json' };
 import inWorkerd from './env-matrix.workerd.json' with { type: 'json' };
-import { EdgeExecutionEnv } from '../../src/harnesses/pi/env-edge.js';
+import { edgeFiles, EdgeExecutionEnv } from '../../src/harnesses/pi/env-edge.js';
 import { RunFolder } from '../../src/run-folder.js';
 
 /** What `pi-durable`'s Node environment answered for each row of the matrix, by the row's key. */
@@ -633,7 +633,7 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
 
     it('a file the run folder wrote is read under the path it returned, whatever its name', async () => {
       const { dir, env } = fresh();
-      const folder = new RunFolder(dir, 'run-1');
+      const folder = new RunFolder(dir, 'run-1', edgeFiles);
       const bytes = new TextEncoder().encode('an input file');
       for (const name of ['my%20notes.txt', 'my notes.txt', 'ü %41.txt', 'a\\b.txt'])
         expect(valueOf(await env.readTextFile(folder.write(name, bytes), context))).toBe(

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createAgentFrom } from '../../src/agent.js';
-import { edgeRegistry } from '../../src/registry.edge.js';
+import { edgeInternals, edgeRegistry } from '../../src/registry.edge.js';
 import { builtin } from '../../src/tools/presets.js';
 import { piServer, type PiReplay } from '../contract/replay/pi-server.js';
 import { answering, KEY, PI, type MockBody } from '../fake/pi-mock.js';
@@ -73,7 +73,7 @@ describe('pi-ai’s provider-env, every export throwing', () => {
     const agent = createAgentFrom(
       edgeRegistry,
       { harnesses: { pi: { auth: { provider: 'fal', apiKey: KEY } } }, tools: [builtin('all')] },
-      { tmpRoot: scratch },
+      { ...edgeInternals, tmpRoot: scratch },
     );
     let last: { type: string } | undefined;
     for await (const event of agent.run({ input: 'hello', model: PI })) last = event;

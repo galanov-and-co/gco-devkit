@@ -138,7 +138,7 @@ import {
 } from '@earendil-works/pi-durable/env';
 
 import type { PiHost } from './adapter.js';
-import { RunFolder } from '../../run-folder.js';
+import { RunFolder, type FolderFiles } from '../../run-folder.js';
 import {
   appendFileSync,
   canWriteSync,
@@ -935,11 +935,17 @@ export class EdgeExecutionEnv implements ExecutionEnv {
 }
 
 /**
+ * The file system the edge build writes a run folder on: src/runtime-fs.ts, which gives the runtime each name so
+ * that one spelled name is one entry. The edge build has no other (src/run-folder.ts).
+ */
+export const edgeFiles: FolderFiles = { mkdirSync, writeFileSync };
+
+/**
  * The edge build's host: a run's sessions work in its run folder under `tmpRoot`, so a relative path a tool is given
  * names a file there, and transcripts stay in memory, a Worker having no directory that outlives its request.
  */
 export const edgeHost = (tmpRoot: string): PiHost => ({
   build: 'edge',
-  cwd: (run) => new RunFolder(tmpRoot, run.runId).path,
+  cwd: (run) => new RunFolder(tmpRoot, run.runId, edgeFiles).path,
   env: (cwd) => new EdgeExecutionEnv({ cwd, tmp: tmpRoot }),
 });

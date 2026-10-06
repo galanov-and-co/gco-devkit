@@ -1,9 +1,11 @@
 // What the edge build exports and refuses, inside `workerd` (RFC §6): the same entry a Worker's bundler resolves
 // the package to.
+import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import * as edge from '../../src/edge.js';
-import { edgeRegistry } from '../../src/registry.edge.js';
+import { edgeInternals, edgeRegistry } from '../../src/registry.edge.js';
+import { RunFolder } from '../../src/run-folder.js';
 
 const withPi = { pi: { auth: { provider: 'fal', apiKey: 'a-key' } } } as const;
 
@@ -51,6 +53,18 @@ describe('the edge build in workerd', () => {
     expect(() => agent.run({ input: 'x', model: 'review' })).toThrow(
       /^review has no model for this agent's harnesses$/,
     );
+  });
+
+  it('writes a run folder on the edge file system: a file part named `a%41` is not `aA`', () => {
+    // What the entry hands every agent. With `node:fs` given the path as it is, the runtime would store `1-aA`.
+    const folder = new RunFolder(
+      `${edgeInternals.tmpRoot}/agent-refusals-test`,
+      'run',
+      edgeInternals.files,
+    );
+    expect(folder.write('a%41', new Uint8Array([120]))).toBe(`${folder.path}/1-a%41`);
+    // The runtime's own listing: the name as it was spelled.
+    expect(readdirSync(folder.path)).toEqual(['1-a%41']);
   });
 
   it('accepts Pi on an API key', () => {

@@ -3,14 +3,18 @@
 // text category a cell (D18, D28). The only edge file that names adapters; it reaches no `*.server.ts` module.
 import { Harness } from '@earendil-works/pi-durable';
 
+import type { AgentInternals } from './agent.js';
 import type { HarnessFactory, Registry } from './contracts.js';
 import { harnesses, providers, routingTable } from './declarations/index.js';
 import { createPiHarnessOn } from './harnesses/pi/adapter.js';
-import { edgeHost } from './harnesses/pi/env-edge.js';
+import { edgeFiles, edgeHost } from './harnesses/pi/env-edge.js';
 import { filterTable } from './routing.js';
 
 /** The run folder's root in a Worker (D16): the one writable directory of its file system. */
 export const EDGE_TMP_ROOT = '/tmp';
+
+/** What the edge entry supplies an agent: the run folder's root, and the edge build's file system to write it on. */
+export const edgeInternals: AgentInternals = { tmpRoot: EDGE_TMP_ROOT, files: edgeFiles };
 
 const adapters: Readonly<Record<string, HarnessFactory>> = {
   // One `Harness` per run, shared by its sessions (D4).

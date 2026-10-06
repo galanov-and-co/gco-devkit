@@ -7,6 +7,7 @@ import { lstatSync, mkdirSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { EdgeExecutionEnv } from '../../../src/harnesses/pi/env-edge.js';
+import { edgeInternals } from '../../../src/registry.edge.js';
 import { RunFolder } from '../../../src/run-folder.js';
 import { pathsAreUrls } from '../../../src/runtime-fs.js';
 import { envEdgeCases } from '../env-edge.cases.js';
@@ -38,8 +39,8 @@ describe('a Worker without a global navigator', () => {
     expect(readdirSync(dir).sort()).toEqual(['a%20b', 'a%2520b']);
   });
 
-  it('a run folder writes `a%41` under that name, not as `aA`', () => {
-    const folder = new RunFolder(ROOT, 'run');
+  it('a run folder on what the edge entry supplies writes `a%41` under that name, not as `aA`', () => {
+    const folder = new RunFolder(ROOT, 'run', edgeInternals.files);
     const file = folder.write('a%41', new Uint8Array([120]));
     expect(file).toBe(`${ROOT}/agent/run/1-a%41`);
     // The runtime lists it as it is spelled; with the path given raw it would be `1-aA`.

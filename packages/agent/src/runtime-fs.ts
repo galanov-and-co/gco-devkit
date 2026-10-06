@@ -1,8 +1,9 @@
-// `node:fs` for the files that run in both builds: the one place a path becomes the runtime's. `workerd` handles
-// a path as a file URL, so two spellings can name one entry there (src/runtime-names.ts). Every call here gives
-// its path through `given`, and a name that comes back is read back, so a caller works in spelled names on either
-// runtime and a name means one entry. On Node a path is given as it is. Calls that take an open file's descriptor
-// pass through. tests/unit/runtime-fs.unit.test.ts reads this file to show that no call goes round `given`: the
+// `node:fs` for the edge build: the one place a path becomes the runtime's. `workerd` handles a path as a file
+// URL, so two spellings can name one entry there (src/runtime-names.ts). Every call here gives its path through
+// `given`, and a name that comes back is read back, so a caller works in spelled names and a name means one entry.
+// Where the edge build runs on Node, as in the Node tier of its tests, a path is given as it is. The server build
+// does not load this module: it hands a run folder Node's own `node:fs` (src/host.server.ts). Calls that take an
+// open file's descriptor pass through. tests/unit/runtime-fs.unit.test.ts reads this file to show that no call goes round `given`: the
 // only paths not given through it are the three the module itself spells to ask how the runtime reads one.
 import * as fs from 'node:fs';
 

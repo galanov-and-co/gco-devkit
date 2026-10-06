@@ -1,11 +1,11 @@
 // The edge entry (dist/edge.js, RFC §6): createAgent bound to the edge registry, and the presets. What a Worker
 // resolves the package to. It exports no `eventLogDir`: a Worker's events go to an `onEvent` callback.
 import { createAgentFrom, type Agent, type AgentConfig } from './agent.js';
-import { EDGE_TMP_ROOT, edgeRegistry } from './registry.edge.js';
+import { edgeInternals, edgeRegistry } from './registry.edge.js';
 
 /** Creates an agent on the edge build (RFC §7). Fails loudly on a configuration it cannot serve (RFC §7.1). */
 export function createAgent(config: AgentConfig<typeof edgeRegistry.harnesses>): Agent {
-  return createAgentFrom(edgeRegistry, config, { tmpRoot: EDGE_TMP_ROOT });
+  return createAgentFrom(edgeRegistry, config, edgeInternals);
 }
 
 export { builtin, defineTool, sessionTools, taskTools } from './tools/presets.js';

@@ -381,15 +381,38 @@ describe('the one place a path becomes the runtime’s', () => {
     expect(bypasses(swapped(from, to))).toEqual([]);
   });
 
-  it.each(['harnesses/pi/env-edge.ts', 'run-folder.ts'])(
-    '%s reaches node:fs through it alone',
+  /** The modules `file` imports, by specifier. */
+  const importedBy = (file: string): string[] =>
+    source(file)
+      .statements.filter(ts.isImportDeclaration)
+      .map((each) => each.moduleSpecifier.getText().slice(1, -1));
+  const builtins = (file: string): string[] =>
+    importedBy(file).filter((specifier) => specifier.startsWith('node:'));
+  const throughIt = (file: string): boolean =>
+    importedBy(file).some((specifier) => specifier.endsWith('/runtime-fs.js'));
+
+  it('harnesses/pi/env-edge.ts reaches node:fs through it alone', () => {
+    expect(builtins('harnesses/pi/env-edge.ts')).toEqual([]);
+    expect(throughIt('harnesses/pi/env-edge.ts')).toBe(true);
+  });
+
+  // Which file system a build writes a run folder on is said where the builds differ, and nowhere else.
+  it('run-folder.ts loads no file system: the build that makes a run folder hands it one', () => {
+    expect(builtins('run-folder.ts')).toEqual([]);
+    expect(throughIt('run-folder.ts')).toBe(false);
+  });
+
+  it.each(['edge.ts', 'registry.edge.ts'])(
+    '%s, the edge build’s wiring, loads no built-in',
     (file) => {
-      const imports = source(file).statements.filter(ts.isImportDeclaration);
-      const from = imports.map((each) => each.moduleSpecifier.getText().slice(1, -1));
-      expect(from.filter((specifier) => specifier.startsWith('node:'))).toEqual([]);
-      expect(from.some((specifier) => specifier.endsWith('/runtime-fs.js'))).toBe(true);
+      expect(builtins(file)).toEqual([]);
     },
   );
+
+  it('host.server.ts, the server build’s wiring, hands Node’s own node:fs and not this module', () => {
+    expect(builtins('host.server.ts')).toEqual(['node:fs', 'node:os']);
+    expect(throughIt('host.server.ts')).toBe(false);
+  });
 });
 
 describe('on Node', () => {
