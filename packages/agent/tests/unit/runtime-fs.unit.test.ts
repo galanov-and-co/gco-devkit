@@ -156,6 +156,8 @@ function bypasses(text: string): string[] {
     own === undefined ||
     !ts.isVariableDeclaration(own) ||
     !ts.isSourceFile(own.parent.parent.parent) ||
+    // A `let` could be set again inside an export.
+    (own.parent.flags & ts.NodeFlags.Const) === 0 ||
     own.initializer?.getText(file).replaceAll(/\s+/g, ' ') !== GIVEN
   )
     found.push('given is not the module’s one mapping');
@@ -417,6 +419,14 @@ describe('the one place a path becomes the runtime’s', () => {
     [
       'given made the identity',
       swapped('(pathsAreUrls() ? runtimePath(path) : path);', 'path;'),
+      'given is not the module’s one mapping',
+    ],
+    [
+      'given made a variable that an export sets',
+      swapped('const given = (path: string)', 'let given = (path: string)').replace(
+        LSTAT,
+        'export const lstatSync = (path: string): fs.Stats => {\n  given = (p) => p;\n  return fs.lstatSync(given(path));\n};',
+      ),
       'given is not the module’s one mapping',
     ],
     [
