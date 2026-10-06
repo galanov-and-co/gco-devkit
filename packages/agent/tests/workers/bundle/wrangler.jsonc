@@ -1,0 +1,7 @@
+// The bundle test's Worker (tests/workers/bundle.integration.test.ts): built with `wrangler deploy --dry-run`,
+// never deployed.
+{
+  "name": "gco-agent-bundle-test",
+  "main": "./worker.ts",
+  "compatibility_date": "2026-08-15",
+}
