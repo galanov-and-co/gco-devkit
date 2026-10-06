@@ -61,7 +61,7 @@ concurrency:
 jobs:
   setup:
     name: Setup
-    runs-on: ${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 5
     outputs:
       # Slash-free suffix for artifact names (artifact names cannot contain '/').
@@ -106,7 +106,7 @@ jobs:
 
   build_frontend:
     name: Build Frontend
-    runs-on: ${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 15
     outputs:
       dist-uploaded: ${{ steps.build.outputs.dist-artifact-id }}
@@ -164,7 +164,7 @@ jobs:
   unit_tests:
     name: Unit Tests
     needs: setup
-    runs-on: ${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 12
     defaults:
       run:
@@ -219,7 +219,7 @@ jobs:
   integration_tests:
     name: Integration Tests
     needs: setup
-    runs-on: ${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 15
     defaults:
       run:
@@ -274,7 +274,7 @@ jobs:
   lint_checks:
     name: Lint
     needs: [build_frontend, setup]
-    runs-on: ${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 10
     defaults:
       run:
@@ -492,7 +492,7 @@ jobs:
   page_weight_budgets:
     name: Page Weight Budgets
     needs: [build_frontend, setup]
-    runs-on: ${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
       inputs.enable-performance &&
       (github.event_name != 'pull_request' ||
@@ -705,7 +705,7 @@ jobs:
   accessibility_tests:
     name: Accessibility Tests
     needs: [build_frontend, setup]
-    runs-on: ${{ vars.GCO_RUNNER_GENERAL || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
       inputs.enable-a11y &&
       (github.event_name != 'pull_request' ||
@@ -874,7 +874,7 @@ jobs:
   seo_validation:
     name: SEO Validation
     needs: [build_frontend, setup]
-    runs-on: ${{ vars.GCO_RUNNER_LIGHT || 'ubuntu-latest' }}
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     if: >-
       inputs.enable-seo &&
       (github.ref == 'refs/heads/main' || github.base_ref == 'main') &&

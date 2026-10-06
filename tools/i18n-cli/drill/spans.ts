@@ -1,6 +1,6 @@
 /**
- * The error-report weights, span shape and word count the drill reads (decisions.md PD-131): moved from the tool's
- * error-reports check, which step 13 removes, unchanged.
+ * The error-report weights, span shape and word count the drill reads (decisions.md PD-131): moved unchanged from the
+ * error-reports check the tool carried through 3.0.1, which `translate` no longer has.
  */
 
 export const SEVERITIES = ['minor', 'major', 'critical'] as const;

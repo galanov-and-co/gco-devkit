@@ -493,9 +493,9 @@ export async function devkitOwnCiAuthIsWired(): Promise<boolean> {
  * This is the predicate `portfolio/rules/secrets.md` §4 and
  * `portfolio/rules/devops/cicd.md` §7 turn on, and it is the reason the transport is
  * not one uniform rule for every caller. A job on a fleet route
- * (`${{ vars.GCO_RUNNER_LIGHT|GENERAL|MEDIUM || 'ubuntu-latest' }}`) lands on a
- * self-hosted host whenever that class variable is set — `LIGHT` and `MEDIUM` are
- * set today — so the caller MUST map each consumed secret explicitly. `secrets:
+ * (`${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}`) lands on a
+ * self-hosted host whenever that variable is set, as it is today, so the
+ * caller MUST map each consumed secret explicitly. `secrets:
  * inherit` delivers every UNDECLARED organization secret as well, and the
  * reusable's `runs-on` bounds nothing: the caller's `secrets:` block is the only
  * thing that does.
