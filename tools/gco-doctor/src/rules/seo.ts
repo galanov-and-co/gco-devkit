@@ -91,22 +91,32 @@ const SOURCE_CATALOG = 'i18n/en.json';
 /** The key the template's home page reads its meta description from. */
 const DESCRIPTION_KEY = 'seo.home.description';
 
-/** The 1-based line of `field` inside the entry of `key`, or the key's own line, or 1. */
-function lineOf(lines: readonly string[], key: string, field: string): number {
+/** Whether the text at `at` is the colon that follows a key, after any whitespace. */
+function colonFollows(content: string, at: number): boolean {
+  return content.slice(at).trimStart().startsWith(':');
+}
+
+/**
+ * The 1-based line of `field` inside the entry of `key`, or the key's own line, or 1 for a key the file does not
+ * spell as it parses. The entry is the LAST one of that key, the one `JSON.parse` keeps, wherever on its line the
+ * key stands. The same text as a string value has no colon after it, and is passed over.
+ */
+function lineOf(content: string, key: string, field: string): number {
   const name = JSON.stringify(key);
-  const start = lines.findIndex((line) => {
-    const text = line.trimStart();
-    return text.startsWith(name) && text.slice(name.length).trimStart().startsWith(':');
-  });
+  let start = -1;
+  for (let at = content.indexOf(name); at !== -1; at = content.indexOf(name, at + 1)) {
+    if (colonFollows(content, at + name.length)) start = at;
+  }
   if (start === -1) return 1;
-  const offset = lines.slice(start).findIndex((line) => line.includes(`"${field}"`));
-  return start + (offset === -1 ? 0 : offset) + 1;
+  const fieldAt = content.indexOf(`"${field}"`, start + name.length);
+  return content.slice(0, fieldAt === -1 ? start : fieldAt).split('\n').length;
 }
 
 /**
  * The meta description in the English source catalog at the product root: the placeholder as the message of a key,
  * and a written description still flagged `"translate": false`. A missing or malformed catalog reports nothing
- * here; the `i18n` rule owns that.
+ * here. For a spec in the `maxTier` shape the `i18n` rule reports it, through `gco-i18n preflight`; for a spec in the
+ * older `locales` shape no rule reads this file.
  */
 async function checkSourceCatalog(projectRoot: string): Promise<RuleResult[]> {
   const content = await readFile(path.join(projectRoot, SOURCE_CATALOG), 'utf-8').catch(() => '');
@@ -117,16 +127,16 @@ async function checkSourceCatalog(projectRoot: string): Promise<RuleResult[]> {
     return [];
   }
   if (typeof catalog !== 'object' || catalog === null || Array.isArray(catalog)) return [];
-  const lines = content.split('\n');
   const results: RuleResult[] = [];
   for (const [key, entry] of Object.entries(catalog as Record<string, unknown>)) {
     if (typeof entry !== 'object' || entry === null) continue;
     const { message, translate } = entry as { message?: unknown; translate?: unknown };
-    if (message === DESCRIPTION_PLACEHOLDER) {
+    // Trimmed, as the `src/` scan would find the token with a space beside it. Inside a sentence it is prose.
+    if (typeof message === 'string' && message.trim() === DESCRIPTION_PLACEHOLDER) {
       results.push({
         resource: 'project',
         file: SOURCE_CATALOG,
-        line: lineOf(lines, key, 'message'),
+        line: lineOf(content, key, 'message'),
         message: 'Meta description is placeholder',
         action: `Replace ${DESCRIPTION_PLACEHOLDER} with your site description and remove "translate": false from that key, then run gco-i18n translate`,
       });
@@ -134,7 +144,7 @@ async function checkSourceCatalog(projectRoot: string): Promise<RuleResult[]> {
       results.push({
         resource: 'project',
         file: SOURCE_CATALOG,
-        line: lineOf(lines, key, 'translate'),
+        line: lineOf(content, key, 'translate'),
         message: 'Meta description is copied into every language instead of translated',
         action: `Remove "translate": false from ${DESCRIPTION_KEY} in ${SOURCE_CATALOG}, then run gco-i18n translate`,
       });

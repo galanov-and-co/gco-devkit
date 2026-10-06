@@ -93,7 +93,7 @@ describe('seo rule: placeholder meta description', () => {
     expect(await run(productWith([{ name: 'main', type: 'frontend', path: 'app/main' }], null))).toEqual([]);
   });
 
-  it('reports nothing, and does not throw, on an en.json that is not JSON: the i18n rule owns that', async () => {
+  it('reports nothing, and does not throw, on an en.json that is not JSON', async () => {
     const broken = `{\n  "seo.home.description": { "message": "${TOKEN}", \n`;
     expect(await run(productWith([{ name: 'main', type: 'frontend', path: 'app/main' }], broken))).toEqual([]);
   });
@@ -101,6 +101,20 @@ describe('seo rule: placeholder meta description', () => {
   it('finds the line of a key written with a space before its colon', async () => {
     const catalog = `{\n  "web.home.tagline" : { "message": "Ready." },\n  "seo.home.description" : {\n    "message" : "${TOKEN}",\n    "translate": false\n  }\n}\n`;
     const found = await run(productWith([{ name: 'main', type: 'frontend', path: 'app/main' }], catalog));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ file: 'i18n/en.json', line: 4 });
+  });
+
+  it('finds the line of a key written on the line of the opening brace', async () => {
+    const catalog = `{ "seo.home.description": {\n    "translate": false,\n    "message": "${TOKEN}"\n  }\n}\n`;
+    const found = await run(productWith(FRONTEND, catalog));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ file: 'i18n/en.json', line: 3 });
+  });
+
+  it('reports the last entry of a duplicated key, the one JSON keeps', async () => {
+    const catalog = `{\n  "seo.home.description": { "message": "Recipes for a small kitchen." },\n  "seo.home.description": {\n    "message": "${TOKEN}"\n  }\n}\n`;
+    const found = await run(productWith(FRONTEND, catalog));
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ file: 'i18n/en.json', line: 4 });
   });
@@ -117,6 +131,13 @@ describe('seo rule: placeholder meta description', () => {
     const found = await run(productWith(FRONTEND, catalog));
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ file: 'i18n/en.json', line: 1 });
+  });
+
+  it('reports the placeholder written with a space around it, as the placeholder', async () => {
+    for (const copied of [true, false]) {
+      const found = await run(product('frontend', ` ${TOKEN} `, copied));
+      expect(found.map((result) => result.message), `translate: false ${copied ? 'present' : 'absent'}`).toEqual(['Meta description is placeholder']);
+    }
   });
 
   it('leaves alone another key that is written and deliberately not translated', async () => {
