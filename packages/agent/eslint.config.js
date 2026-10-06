@@ -43,7 +43,8 @@ export default defineConfig([
     },
   },
 
-  // The contract suite's tiers (D3): `*.contract.test.ts` replays recordings, `*.live.test.ts` calls the vendor.
+  // The contract suite's tiers (D3): `*.contract.test.ts` replays recordings, `*.live.test.ts` calls the vendor;
+  // `*.workers.test.ts` runs inside `workerd`.
   // The shared pattern knows unit, integration, e2e and vrt only, and `createTestConfig` sets it after its own
   // `additionalRules`, so the package's pattern is a later block.
   {
@@ -51,7 +52,7 @@ export default defineConfig([
     rules: {
       'local/test-filename-pattern': [
         'error',
-        { pattern: '^.+\\.(unit|integration|contract|live)\\.test\\.ts$' },
+        { pattern: '^.+\\.(unit|integration|contract|live|workers)\\.test\\.ts$' },
       ],
     },
   },

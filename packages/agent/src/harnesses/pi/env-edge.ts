@@ -40,6 +40,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
   type Stats,
 } from 'node:fs';
@@ -107,6 +108,24 @@ function infoOf(path: string, stats: Stats): FileInfo {
   else if (stats.isSymbolicLink()) kind = 'symlink';
   else throw new FileError('invalid', 'Unsupported file type', path);
   return { name: baseName(path), path, kind, size: stats.size, mtimeMs: stats.mtimeMs };
+}
+
+/**
+ * Opens a file that is there. `workerd`'s `openSync` makes a missing file even when it is asked only to read
+ * (measured on `workerd` 1.20260815.1), so the file's metadata is read first: a missing one fails there, `ENOENT`.
+ */
+function openExisting(file: string, flags: 'r' | 'r+'): number {
+  statSync(file);
+  return openSync(file, flags);
+}
+
+/** Whether `path` names something that is not a directory: a file or a link. */
+function isFile(path: string): boolean {
+  try {
+    return !lstatSync(path).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 /** `work`'s value as a result, or the failure it threw; `aborted` without running it on an aborted context. */
@@ -328,7 +347,7 @@ export class EdgeExecutionEnv implements ExecutionEnv {
     return attempt(
       file,
       context,
-      () => new EdgeTextLineReader(new Opened(openSync(file, 'r'), file, 'Text line reader')),
+      () => new EdgeTextLineReader(new Opened(openExisting(file, 'r'), file, 'Text line reader')),
     );
   }
 
@@ -370,7 +389,7 @@ export class EdgeExecutionEnv implements ExecutionEnv {
       // The link is checked before the open, so not atomically: `node:fs` flags differ between the runtimes.
       if (options?.noFollow === true && lstatSync(file).isSymbolicLink())
         throw new FileError('invalid', 'Refusing to follow a symbolic link', file);
-      const fd = openSync(file, 'r');
+      const fd = openExisting(file, 'r');
       const opened = new Opened(fd, file, 'Binary reader');
       try {
         const stats = fstatSync(fd);
@@ -410,7 +429,7 @@ export class EdgeExecutionEnv implements ExecutionEnv {
     return attempt(file, context, () => {
       if (!Number.isSafeInteger(size) || size < 0)
         throw new FileError('invalid', 'File size must be a non-negative safe integer', file);
-      const fd = openSync(file, 'r+');
+      const fd = openExisting(file, 'r+');
       try {
         ftruncateSync(fd, size);
       } finally {
@@ -425,7 +444,7 @@ export class EdgeExecutionEnv implements ExecutionEnv {
       // A directory is refused by its metadata: not every runtime refuses to open one for writing.
       if (lstatSync(file).isDirectory())
         throw new FileError('is_directory', 'Is a directory', file);
-      const fd = openSync(file, 'r+');
+      const fd = openExisting(file, 'r+');
       try {
         fsyncSync(fd);
       } finally {
@@ -436,7 +455,15 @@ export class EdgeExecutionEnv implements ExecutionEnv {
 
   renameFile(sourcePath: string, destinationPath: string, context: Context): Outcome<void> {
     const source = this.at(sourcePath);
-    return attempt(source, context, () => renameSync(source, this.at(destinationPath)));
+    const destination = this.at(destinationPath);
+    return attempt(source, context, () => {
+      // A missing source fails here, and a file at the destination is removed first: `workerd`'s `renameSync`
+      // refuses a destination that exists, `EEXIST`, where Node replaces it (measured on `workerd` 1.20260815.1).
+      const moved = lstatSync(source);
+      if (source !== destination && !moved.isDirectory() && isFile(destination))
+        rmSync(destination);
+      renameSync(source, destination);
+    });
   }
 
   fileInfo(path: string, context: Context): Outcome<FileInfo> {
@@ -490,9 +517,11 @@ export class EdgeExecutionEnv implements ExecutionEnv {
     context: Context,
   ): Outcome<void> {
     const target = this.at(path);
-    return attempt(target, context, () =>
-      rmSync(target, { recursive: options?.recursive ?? false, force: options?.force ?? false }),
-    );
+    return attempt(target, context, () => {
+      // `workerd`'s `rmSync` passes over a missing path without `force` (measured on `workerd` 1.20260815.1).
+      if (options?.force !== true) lstatSync(target);
+      rmSync(target, { recursive: options?.recursive ?? false, force: options?.force ?? false });
+    });
   }
 
   createTempDir(prefix: string | undefined, context: Context): Outcome<string> {

@@ -140,6 +140,26 @@ export function envEdgeCases(root: () => string, tmp: () => string = root): void
       expect(readFileSync(`${dir}/to.txt`, 'utf8')).toBe('moved');
       expect(valueOf(await env.exists('from.txt', context))).toBe(false);
       expect(codeOf(await env.renameFile('none.txt', 'to.txt', context))).toBe('not_found');
+      // The refused move left what it would have replaced.
+      expect(readFileSync(`${dir}/to.txt`, 'utf8')).toBe('moved');
+    });
+
+    it('renameFile replaces the file at the destination', async () => {
+      const { dir, env } = fresh();
+      writeFileSync(`${dir}/new.txt`, 'new');
+      writeFileSync(`${dir}/old.txt`, 'old');
+      expect(codeOf(await env.renameFile('new.txt', 'old.txt', context))).toBe('ok');
+      expect(readFileSync(`${dir}/old.txt`, 'utf8')).toBe('new');
+      expect(valueOf(await env.exists('new.txt', context))).toBe(false);
+    });
+
+    it('a refused read of a missing file creates nothing', async () => {
+      const { env } = fresh();
+      expect(codeOf(await env.openTextLineReader('none.txt', context))).toBe('not_found');
+      expect(codeOf(await env.openBinaryReader('none.txt', undefined, context))).toBe('not_found');
+      expect(codeOf(await env.truncateFile('none.txt', 1, context))).toBe('not_found');
+      expect(codeOf(await env.flushFile('none.txt', context))).toBe('not_found');
+      expect(valueOf(await env.exists('none.txt', context))).toBe(false);
     });
   });
 

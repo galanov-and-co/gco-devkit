@@ -43,7 +43,7 @@
     "format:check": "prettier --check .",
     "format:write": "prettier --write .",
     "gen:codex-protocol": "node scripts/gen-codex-protocol.mjs",
-    "test": "vitest run --config vitest.config.ts",
+    "test": "vitest run --config vitest.config.ts && vitest run --config vitest.workers.config.ts",
     "test:live": "AGENT_LIVE=1 vitest run --config vitest.live.config.ts",
     "test:record": "AGENT_LIVE=1 AGENT_RECORD=1 vitest run --config vitest.live.config.ts",
     "quality:local": "pnpm lint:tsc && pnpm lint && pnpm format:check && pnpm build && pnpm test"
@@ -58,6 +58,7 @@
     "typebox": "1.3.34"
   },
   "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.22.0",
     "@galanov-and-co/config-eslint": "workspace:*",
     "@galanov-and-co/config-prettier": "workspace:*",
     "@galanov-and-co/config-typescript": "workspace:*",
@@ -68,8 +69,10 @@
     "esbuild": "^0.28.2",
     "eslint": "^10.0.0",
     "globals": "^17.0.0",
+    "miniflare": "5.20260815.0-alpha",
     "prettier": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "wrangler": "4.124.0"
   }
 }
