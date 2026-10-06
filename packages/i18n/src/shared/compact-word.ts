@@ -33,8 +33,11 @@ function mend(Class: object, data: NumberData | undefined): void {
     for (const { short, long } of Object.values(systems ?? {})) {
       for (const plurals of [...Object.values(short ?? {}), ...Object.values(long ?? {})]) {
         for (const [category, pattern] of Object.entries(plurals)) {
-          if (/[0#]/.test(pattern)) continue;
-          plurals[category] = `0 ${MARK}${pattern}`;
+          // Data another copy of the class mended carries the mark already, and prints it from this class too.
+          if (!pattern.includes(MARK)) {
+            if (/[0#]/.test(pattern)) continue;
+            plurals[category] = `0 ${MARK}${pattern}`;
+          }
           mended.add(Class);
         }
       }

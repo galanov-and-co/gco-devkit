@@ -28,7 +28,8 @@ export type CurrencyFormatOptions = Omit<Intl.NumberFormatOptions, 'style' | 'cu
 const cachedNumberFormat = memoizeFormatter((locale, options: Intl.NumberFormatOptions | undefined) => {
   const Class = (formatJsFor('number', locale) as typeof Intl.NumberFormat | undefined) ?? Intl.NumberFormat;
   const format = new Class(locale, options);
-  // A compact pattern without a digit placeholder prints alone (`mille`), as ICU prints it.
+  // A compact pattern without a digit placeholder prints alone (`mille`), as ICU prints it. Both conditions only save
+  // work: the replaced methods return what FormatJS prints wherever it prints no mark.
   return options?.notation === 'compact' && holdsCompactWord(Class) ? printingWordAlone(format) : format;
 });
 

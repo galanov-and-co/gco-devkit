@@ -1,9 +1,16 @@
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+
 import { NumberFormat } from '@formatjs/intl-numberformat';
 import { describe, expect, it } from 'vitest';
 
 import { readFormatData } from '../build/format-data.js';
 import { holdsCompactWord, installCompactWord, printingWordAlone } from './compact-word.js';
 import { I18nError } from './errors.js';
+import { registerFormatData } from './format-data.js';
+import type { FormatJsClass } from './format-data.js';
+import { formatCurrency, formatNumber, getNumberFormat } from './format/number.js';
+import { toLocaleTag } from './locale.js';
 
 type Plurals = Record<string, Record<string, string>>;
 interface Entry {
@@ -85,7 +92,7 @@ describe('a pattern without a digit placeholder, in FormatJS’s NumberFormat', 
     expect(holdsCompactWord(Class)).toBe(true);
   });
 
-  it('prints with the number before it from the class itself, where the class threw', () => {
+  it('prints with the number before it from the class itself', () => {
     expect(new Class('en', { notation: 'compact' }).format(1e6)).toBe(`1 ${MARK}mega`);
     expect(new Class('en', { notation: 'compact', compactDisplay: 'long' }).format(1e9)).toBe(`1 ${MARK}a billion`);
   });
@@ -134,5 +141,27 @@ describe('a pattern without a digit placeholder, in FormatJS’s NumberFormat', 
     expect(Object.getPrototypeOf(returned)).toBe(Class.prototype);
     expect(returned.resolvedOptions()).toEqual(options);
     expect(returned.formatToParts(2e6)).toEqual(new Class('en', { notation: 'compact', maximumFractionDigits: 1 }).formatToParts(2e6));
+  });
+});
+
+describe('one payload registered with two copies of FormatJS’s class', () => {
+  it('prints no mark from the package’s formatters through either copy', async () => {
+    const second = pathToFileURL(createRequire(import.meta.url).resolve('@formatjs/intl-numberformat')).href;
+    const { NumberFormat: Copy } = (await import(/* @vite-ignore */ `${second}?copy`)) as { NumberFormat: FormatJsClass };
+    expect(Copy).not.toBe(NumberFormat);
+    const data = readFormatData('it', ['number']);
+    const long = { notation: 'compact', compactDisplay: 'long' } as const;
+    for (const number of [NumberFormat as unknown as FormatJsClass, Copy]) {
+      registerFormatData('it', data, { number });
+      const format = getNumberFormat(toLocaleTag('it'), long) as Ranged;
+      expect(format).toBeInstanceOf(number);
+      expect([
+        formatNumber(1000, toLocaleTag('it'), long),
+        formatCurrency({ amount: -100000, currency: 'EUR' }, toLocaleTag('it'), { ...long, currencyDisplay: 'name' }),
+        format.formatToParts(1000).map(({ type, value }) => `${type} ${value}`).join('|'),
+        format.formatRange(1000, 2000),
+        format.formatRangeToParts(1000, 2000).map(({ value }) => value).join(''),
+      ]).toEqual(['mille', '-mille euro', 'compact mille', 'mille - 2 mila', 'mille - 2 mila']);
+    }
   });
 });

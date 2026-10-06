@@ -87,7 +87,7 @@ import { installRelativeTimeFallback } from '../shared/relative-time-fallback.js
 installRelativeTimeFallback(Intl.RelativeTimeFormat as object);
 // A currency the language's data has no name for prints as its code, as ICU prints it, never as an empty name.
 installCurrencyNameFallback(Intl.NumberFormat as object);
-// A compact pattern without a digit placeholder (`it`'s long thousand, `mille`) gets one, where FormatJS threw; the
+// A compact pattern without a digit placeholder (`it`'s long thousand, `mille`) gets one, which FormatJS requires; the
 // package's formatters then print the word alone, as ICU prints it, and a direct `Intl.NumberFormat` the number too.
 installCompactWord(Intl.NumberFormat as object);
 // Every PluralRules built after this, FormatJS's own formatters' included, resolves its locale by lookup, a tag with no
