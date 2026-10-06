@@ -1,7 +1,7 @@
 // The server build in a Node process started without the global `navigator`
 // (`node --no-experimental-global-navigator`): the built entry (`pnpm build` comes first) loads, and a run folder
-// writes a file under the name it was given. src/runtime-fs.ts reads `navigator` to tell `workerd` from Node, and
-// a host without one is not `workerd`.
+// writes a file under the name it was given. src/runtime-fs.ts asks the file system how the runtime reads a path
+// and reads no global, so the build loads with or without one.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

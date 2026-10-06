@@ -1,11 +1,13 @@
 // `node:fs` for the tests' own setup and readback, by spelled name on either runtime. In `workerd` a path is given
 // as src/runtime-names.ts maps it, and a name that comes back is read back through it, so a test makes and finds
 // the entry a spelled name means on Node. It is written apart from src/runtime-fs.ts, which it checks.
+// It tells `workerd` by a global only `workerd` has, with or without `navigator`; src/runtime-fs.ts asks the
+// file system.
 import * as fs from 'node:fs';
 
 import { runtimePath, spelledName, spelledPath } from '../../src/runtime-names.js';
 
-export const IN_WORKERD = globalThis.navigator.userAgent === 'Cloudflare-Workers';
+export const IN_WORKERD = 'WebSocketPair' in globalThis;
 const given = (path: string): string => (IN_WORKERD ? runtimePath(path) : path);
 
 export const chmodSync = (path: string, mode: number): void => fs.chmodSync(given(path), mode);

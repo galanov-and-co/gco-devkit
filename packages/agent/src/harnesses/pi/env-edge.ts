@@ -86,6 +86,7 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
+  pathsAreUrls,
   readdirSync,
   readFileSync,
   readlinkSync,
@@ -529,6 +530,8 @@ export class EdgeExecutionEnv implements ExecutionEnv {
   private readonly tmp: string;
 
   constructor(options: EdgeEnvOptions) {
+    // Throws `RuntimeUnknownError` on a runtime whose `node:fs` does not show how it reads a path.
+    pathsAreUrls();
     this.cwd = options.cwd;
     this.tmp = options.tmp;
   }

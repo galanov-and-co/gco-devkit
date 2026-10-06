@@ -2,11 +2,11 @@
 // files is made there, and every path it is handed goes through the mapping of src/runtime-names.ts first. This
 // reads the source to show that no call goes round it; tests/boundary/edge-node-builtins.unit.test.ts shows, on
 // the bundle, which files load `node:fs` at all.
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, type lstatSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ts from 'typescript';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import * as runtimeFs from '../../src/runtime-fs.js';
 
@@ -31,6 +31,8 @@ const PATHS: Readonly<Record<string, readonly number[]>> = {
   utimesSync: [0],
   writeFileSync: [0],
 };
+/** The paths src/runtime-fs.ts asks about to tell how the runtime reads one. */
+const ASKED = ["'/%2e'", "'/%2E'", "'/'"];
 /** What takes no path: the calls on an open file's descriptor, and the table of constants. */
 const DESCRIPTORS = [
   'closeSync',
@@ -68,6 +70,8 @@ function bypasses(text: string): string[] {
             ts.isCallExpression(argument) &&
             argument.expression.getText(file) === 'given' &&
             argument.arguments.length === 1;
+          // The module's own question of the file system: a path it spells itself, never one it was handed.
+          if (argument !== undefined && ASKED.includes(argument.getText(file))) continue;
           if (!mapped) found.push(`fs.${name}: argument ${String(index)} is not given(…)`);
         }
     }
@@ -134,7 +138,7 @@ describe('on Node', () => {
     expect(readFileSync(file, 'utf8')).toBe('x');
   });
 
-  // A host can start Node without the global (`--no-experimental-global-navigator`): that is not `workerd`.
+  // A host can start Node without the global (`--no-experimental-global-navigator`).
   // tests/integration/server-without-navigator.integration.test.ts shows it on the built entry in such a process.
   it('loads where there is no global navigator, and gives a path as it is spelled', async () => {
     vi.stubGlobal('navigator', undefined);
@@ -149,5 +153,137 @@ describe('on Node', () => {
       vi.unstubAllGlobals();
       vi.resetModules();
     }
+  });
+
+  it('a host that names itself as workerd does is still given a path as it is spelled', async () => {
+    vi.stubGlobal('navigator', { userAgent: 'Cloudflare-Workers' });
+    vi.resetModules();
+    try {
+      const loaded = await import('../../src/runtime-fs.js');
+      expect(loaded.pathsAreUrls()).toBe(false);
+      const file = `${scratch}/named workerd %20.txt`;
+      loaded.writeFileSync(file, 'x');
+      expect(readFileSync(file, 'utf8')).toBe('x');
+      expect(loaded.readdirSync(scratch)).toContain('named workerd %20.txt');
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+});
+
+// How the runtime reads a path is asked of its file system, once, at the first call that needs it: whether an
+// escaped dot (`/%2e`, `/%2E`) is the root directory, which only a reader of file URLs says, and whether the root
+// lists an entry of that very name, which only a reader of plain paths can hold.
+describe('how the runtime reads a path', () => {
+  const refusal = (code: string): Error => Object.assign(new Error(code), { code });
+  const directory = { isDirectory: () => true } as ReturnType<typeof lstatSync>;
+
+  /** src/runtime-fs.ts over a `node:fs` whose root answers as `root` says; every call it gets is in `calls`. */
+  async function loadedOver(root: {
+    /** `directory`, or the code the look is refused with. */
+    lower: string;
+    upper: string;
+    listed?: readonly string[] | Error;
+  }): Promise<{ loaded: typeof runtimeFs; calls: string[] }> {
+    const calls: string[] = [];
+    const at = (answer: string): ReturnType<typeof lstatSync> => {
+      if (answer === 'directory') return directory;
+      throw refusal(answer);
+    };
+    vi.resetModules();
+    vi.doMock('node:fs', async () => {
+      const actual = await vi.importActual<Record<string, unknown>>('node:fs');
+      // Every other call is written down with its path and does nothing.
+      const written = Object.keys(actual).map((name): [string, (path: unknown) => void] => [
+        name,
+        (path) => void calls.push(`${name} ${String(path)}`),
+      ]);
+      return {
+        ...Object.fromEntries(written),
+        constants: actual['constants'],
+        lstatSync: (path: string) => {
+          calls.push(`lstatSync ${path}`);
+          if (path === '/%2e') return at(root.lower);
+          if (path === '/%2E') return at(root.upper);
+          throw refusal('ENOENT');
+        },
+        readdirSync: (path: string) => {
+          calls.push(`readdirSync ${path}`);
+          if (path !== '/') return [];
+          if (root.listed instanceof Error) throw root.listed;
+          return [...(root.listed ?? ['bundle', 'tmp', 'dev'])];
+        },
+      };
+    });
+    const loaded = await import('../../src/runtime-fs.js');
+    return { loaded, calls };
+  }
+  afterEach(() => {
+    vi.doUnmock('node:fs');
+    vi.resetModules();
+  });
+
+  it('asks nothing when the module loads, and only reads when it asks', async () => {
+    const { loaded, calls } = await loadedOver({ lower: 'ENOENT', upper: 'ENOENT' });
+    expect(calls).toEqual([]);
+    expect(loaded.pathsAreUrls()).toBe(false);
+    expect(calls).toEqual(['lstatSync /%2e', 'lstatSync /%2E']);
+    // Asked once.
+    loaded.writeFileSync('/x/a b', 'x');
+    expect(calls.slice(2)).toEqual(['writeFileSync /x/a b']);
+  });
+
+  it('an escaped dot that is the root directory, and is not listed in it, is a file URL read', async () => {
+    const { loaded, calls } = await loadedOver({ lower: 'directory', upper: 'directory' });
+    loaded.writeFileSync('/x/a b', 'x');
+    expect(loaded.pathsAreUrls()).toBe(true);
+    expect(calls).toEqual([
+      'lstatSync /%2e',
+      'lstatSync /%2E',
+      'readdirSync /',
+      'writeFileSync /x/a%20b',
+    ]);
+  });
+
+  it.each([
+    ['%2e', 'directory', 'ENOENT'],
+    ['%2E', 'ENOENT', 'directory'],
+    // A file system that folds case finds the one entry under both spellings.
+    ['%2e', 'directory', 'directory'],
+  ])(
+    'a host whose root holds an entry named %s is given a path as it is spelled',
+    async (name, lower, upper) => {
+      const { loaded, calls } = await loadedOver({ lower, upper, listed: ['tmp', name] });
+      expect(loaded.pathsAreUrls()).toBe(false);
+      loaded.writeFileSync('/x/a b', 'x');
+      expect(calls.at(-1)).toBe('writeFileSync /x/a b');
+    },
+  );
+
+  it.each([
+    ['the look at the escaped dot is refused', { lower: 'EACCES', upper: 'ENOENT' }],
+    ['only one spelling of the escaped dot is the root', { lower: 'directory', upper: 'ENOENT' }],
+    ['only the other spelling is', { lower: 'ENOENT', upper: 'directory' }],
+    [
+      'the root cannot be listed',
+      { lower: 'directory', upper: 'directory', listed: refusal('EACCES') },
+    ],
+  ] as const)('refuses by name, before any file is touched, when %s', async (_why, root) => {
+    const { loaded, calls } = await loadedOver(root);
+    expect(() => loaded.writeFileSync('/x/a b', 'x')).toThrow(loaded.RuntimeUnknownError);
+    // Not settled as either reading: the next call asks again, and is refused again.
+    expect(() => loaded.lstatSync('/x')).toThrow(
+      /cannot tell how this runtime's node:fs reads a path/,
+    );
+    expect(calls.filter((call) => !/^(lstatSync \/%2[eE]|readdirSync \/)$/.test(call))).toEqual([]);
+  });
+
+  it('the edge environment is not made on a runtime that cannot be told', async () => {
+    const { loaded } = await loadedOver({ lower: 'EACCES', upper: 'ENOENT' });
+    const { EdgeExecutionEnv } = await import('../../src/harnesses/pi/env-edge.js');
+    expect(() => new EdgeExecutionEnv({ cwd: '/tmp', tmp: '/tmp' })).toThrow(
+      loaded.RuntimeUnknownError,
+    );
   });
 });
