@@ -1,12 +1,13 @@
 /**
- * The home screen's centred texts and the width each is drawn in.
+ * The home screen's texts and the width each is drawn in.
  *
- * A centred text takes its container's width (`self-stretch text-center`) or is
- * held to one line; it is never left as wide as its own text. Android sizes a
- * text left to its own width to the measured one-line width, then breaks the
+ * Every text of this screen takes its container's width (`self-stretch`) or is
+ * held to one line; none is left as wide as its own text, whatever its
+ * alignment. The screen centres its children (`items-center`), so a text left
+ * to its own width is a centred one whether or not it says `text-center`.
+ * Android sizes such a text to the measured one-line width, then breaks the
  * text again inside that box; for some right-to-left strings the second pass
  * wants a pixel more, and the last word moves to a line the one-line box hides.
- * A text that is not centred is not held here.
  *
  * `className` is inert under jest, so this holds each text's own classes and
  * nothing of the tree around it: a `flex-row` parent, or a wrapper as wide as
@@ -45,16 +46,13 @@ function classes(text: Node): string[] {
 }
 
 describe('the home screen', () => {
-  it("draws every centred text in its container's width, or on one line", () => {
+  it("draws every text in its container's width, or on one line", () => {
     renderRouter(path.resolve(__dirname, '../src/app'), { initialUrl: '/' });
     const found = texts(screen.toJSON());
     // The walk reaches the screen's texts: the rule below holds of none otherwise.
     expect(found.map((text) => text.props['testID'])).toContain('welcome-heading');
     const leftToItsOwnWidth = found.filter(
-      (text) =>
-        classes(text).includes('text-center') &&
-        text.props['numberOfLines'] !== 1 &&
-        !classes(text).includes('self-stretch'),
+      (text) => text.props['numberOfLines'] !== 1 && !classes(text).includes('self-stretch'),
     );
     expect(leftToItsOwnWidth.map((text) => text.props['testID'] ?? text.children)).toEqual([]);
   });
