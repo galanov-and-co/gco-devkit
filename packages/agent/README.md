@@ -204,12 +204,12 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
   `CF-Worker` and on `CF-Connecting-IP` in Worker subrequests), and not a measurement. Every subrequest a Worker makes
   with `fetch` carries `CF-Worker`, set to the name of the zone that owns the Worker. It also carries client address
   headers, by where it goes: to a host outside Cloudflare, `CF-Connecting-IP` and `x-real-ip` hold the address of the
-  client that called the Worker; to another zone on Cloudflare, `CF-Connecting-IP` holds an address of Cloudflare's
-  own, `2a06:98c0:3600::103`; to the Worker's own zone, `CF-Connecting-IP` holds the value of `x-real-ip`, the
-  client's address. Which of these fal's host is was not found out. So take it that a request can tell fal the zone's
-  name and the address of the Worker's caller. The body is the package's alone to shape: it sets Pi's prompt-cache
-  retention itself, so `PI_CACHE_RETENTION` in the host's environment changes nothing in it. The URL is the
-  endpoint's, from the provider's declaration: a base URL that is not an absolute `http(s)` URL is refused as
+  client that called the Worker; to another zone on Cloudflare, `CF-Connecting-IP` holds one fixed address of
+  Cloudflare's own, which the reference gives; to the Worker's own zone, `CF-Connecting-IP` holds the value of
+  `x-real-ip`, the client's address. Which of these fal's host is was not found out. So take it that a request can
+  tell fal the zone's name and the address of the Worker's caller. The body is the package's alone to shape: it sets
+  Pi's prompt-cache retention itself, so `PI_CACHE_RETENTION` in the host's environment changes nothing in it. The URL
+  is the endpoint's, from the provider's declaration: a base URL that is not an absolute `http(s)` URL is refused as
   `invalid` before any request, and `OPENAI_BASE_URL` is never read.
 
 ## At the edge
