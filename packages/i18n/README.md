@@ -291,6 +291,8 @@ with, in every engine; every other set keeps the engine's own `Intl`. Each runti
 - **Which data file a locale reads.** `localeChain(locale)` (`./build`) is the order `writeFormatData`,
   `loadFormatData` and `gco-i18n sync`'s mobile app data look for a FormatJS `locale-data` file in: the locale, its
   truncations, then its canonical alias and the alias's. `kmr` has no file of its own and reads `ku.js`.
+  `mobileLocaleData(tag, resolve)` (`./build`) lists every file a React Native app registers for a language, from
+  the FormatJS install `resolve` answers for; `gco-i18n sync` writes that list into the app's loader.
 
 - **The island rule.** Formatted values passed to an island as props are the default: the page formats them at
   build, where `loadFormatData` has registered the data, and the island imports nothing. An island that formats at
@@ -447,6 +449,14 @@ i18n-cli's generated loader requires it.
 A currency the language's number data lists without a name prints as its ISO code under `currencyDisplay: 'name'`
 (`3.00 USD` in `haw`), as ICU prints it; FormatJS alone prints an empty name. `registerFormatData` gives a FormatJS
 `NumberFormat` the same fallback in a Worker, a browser page module and a Node build.
+
+One call throws: `formatNumber(1000, 'it', { notation: 'compact', compactDisplay: 'long' })`, for any number that
+rounds to one thousand, in every style but percent and a currency shown by symbol or code. CLDR's Italian pattern
+there is the word `mille`, without a digit placeholder, and FormatJS's `NumberFormat` 9.4.3 reads a placeholder
+from every pattern; ICU prints `mille`. No other registry language's data has such a pattern, and no other call
+throws in any registry language loaded alone, over the option shapes `test/format-data/option-sweep.ts` lists
+(`option-sweep.engines.test.ts`, in `pnpm test:engines`). Italian's numbers format through FormatJS on React
+Native only: every probed web engine prints them itself.
 
 The same entry repairs a FormatJS 6.3.15 defect: a fraction reached a language's rule as `1.0.5` for 1.5, without
 its trailing zeros, and rounded in standard notation whatever the instance's, so `uz` selected `one` for 1.5, `hr`
@@ -608,12 +618,14 @@ language it does not claim: FormatJS's `RelativeTimeFormat` and
 with the language's tag. So the plural form inside a relative time or a spelled-out currency name, and the grouping
 and decimal separators of the number inside a relative time, are the default locale's there. Tracked as galanov-and-co/gco-devkit#786.
 
-The Hermes columns are an app as it ships. `scripts/probe/hermes-app.ts` drives a development build of an app
+The Hermes columns are measured in an app. `scripts/probe/hermes-app.ts` drives a development build of an app
 scaffolded from create-gco-app's mobile component with every registry language, on an iOS simulator and an Android
 emulator, through Metro's inspector. For each language it keeps the language as the person's choice and reloads
-the app, so the runtime holds what the `./react-native` entry and the generated loader register for that
-language alone, and runs the probe for that language there; each platform is run under two device languages, the
-second `ar-EG`. FormatJS is forced for every set but `Intl.Collator`, which is Hermes's own and the one set that
+the app: a new JavaScript runtime in the running process, not a process started cold. That runtime holds what the
+`./react-native` entry and the generated loader register for that language alone, and the probe for that language
+runs there; each platform is run under two device languages, the second `ar-EG`. A run appends each language's
+answer to `<out>.part` and a run started again with that file present continues from it, so one run file may hold
+answers from more than one start of the driver. FormatJS is forced for every set but `Intl.Collator`, which is Hermes's own and the one set that
 can follow the device. A FormatJS class claims the locales whose data is registered. So a set the language formats
 as another locale (`format_locale`) is `hostDefault` there, since the data registered is that locale's, and so
 are the plural rules of a `plurals: other` language, which has none to register. Hermes is re-probed at release.
@@ -622,7 +634,16 @@ The driver reads the app's modules by path (`src/utils/i18n/storage.ts`, `resolv
 and `intl-data.ts`), so it follows create-gco-app's mobile component: a module moved there moves in the driver.
 Each Hermes record's `build` names what it was measured on, the Hermes build and the app id, and `measuredAt` is
 when the later of its two device runs ended. The committed records are a QA app scaffolded for the probe, run as
-a development build against Metro (`"Debugger Enabled": true`), not a release build of a product.
+a development build against Metro (`"Debugger Enabled": true`), not a release build of a product: the
+`"Build": "Release"` in `build` is how the Hermes VM itself was compiled.
+
+`he`'s list is `mismatch` in both Hermes records. Every engine is judged by what ICU prints, and ICU writes Hebrew's
+`ו` as `ו-` before an item that is not Hebrew (`A, B ו-C`), where FormatJS fills in CLDR's pattern as written
+(`A, B וC`).
+
+Off a device, `test/registry/probe.integration.test.ts` covers the driver's argument reading, the reading of a
+`.part` file, the assembly of a run from its answers and the judging of two runs. Only a device run exercises the
+inspector connection, the reload and its wait, and the expressions evaluated in the app.
 
 The engine builds are pinned in `probe-engines/` (Playwright and workerd), a workspace of its own so
 gco-devkit's install never downloads them. CI's `i18n registry engines` workflow runs `pnpm test:engines`
