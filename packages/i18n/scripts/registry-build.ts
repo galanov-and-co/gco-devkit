@@ -403,8 +403,9 @@ export function generateFormatModule(source: RegistrySource, core: CldrCore, cla
     )};`,
     '',
     '/**',
-    ' * Per language some probed engine does not claim for `Intl.PluralRules`: a locale every probed engine claims whose',
-    ' * CLDR plural rules (cardinal, ordinal, range) are the language\'s (decisions.md PD-140).',
+    ' * Per language some probed engine does not claim for `Intl.PluralRules`: a registry language whose CLDR plural rules',
+    ' * (cardinal, ordinal, range) are the language\'s and are usable, by the committed verdicts, in every probed engine;',
+    ' * of several, the one of the lowest registry tier, then the first by code (decisions.md PD-140).',
     ' */',
     `export const PLURAL_LOCALES: Readonly<Record<string, string>> = {\n${pluralLocales(source, core, claims)
       .locales.map(([code, locale]) => `  ${json(code)}: ${json(locale)},`)

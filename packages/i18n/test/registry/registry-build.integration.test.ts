@@ -89,6 +89,8 @@ describe('the plural locales (decisions.md PD-140)', () => {
 
   it('reads a plural claim for every probed engine', () => {
     expect(Object.keys(claims).sort()).toEqual([...ENGINES].sort());
+    // The three readings: Hermes claims uz-Cyrl and selects other than CLDR's rules for it; WebKit does not claim kmr.
+    expect([claims['hermes-ios']?.['uz-Cyrl'], claims['hermes-ios']?.['uz'], claims['webkit']?.['kmr']]).toEqual(['claimed', 'usable', 'unclaimed']);
   });
 
   it('name, for every plurals: cldr language some probed engine does not claim, a locale usable in every probed engine, but a pinned one', () => {
