@@ -846,6 +846,63 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
       expect(codeOf(await env.exists(names(49), context))).toBe(made);
     });
 
+    it('a directory moved to where its link would be the 49th name: workerd refuses it half moved, Node moves it', async () => {
+      const { dir, env } = fresh();
+      writeFileSync(`${dir}/target`, 'T');
+      mkdirSync(`${dir}/x`);
+      // The directory lists `a` first. The link is the 48th name where it is, and the 49th under `x/s2`.
+      mkdirSync(`${dir}/s`);
+      writeFileSync(`${dir}/s/a`, 'A');
+      let holder = `${dir}/s/z`;
+      while (holder.split('/').length < 48) holder += '/c';
+      mkdirSync(holder, { recursive: true });
+      symlinkSync(`${dir}/target`, `${holder}/link`);
+      const moved = codeOf(await env.renameFile('s', 'x/s2', context));
+      expect(moved).toBe(where.runtime === 'workerd' ? 'unknown' : 'ok');
+      expect(readFileSync(`${dir}/x/s2/a`, 'utf8')).toBe('A');
+      expect(valueOf(await env.exists('s/a', context))).toBe(false);
+      // The directory that holds the link was made at the destination: the link is the entry that is refused.
+      const there = holder.replace(`${dir}/s/`, `${dir}/x/s2/`);
+      expect(valueOf(await env.exists(there, context))).toBe(true);
+      const link = `${moved === 'ok' ? there : holder}/link`;
+      expect(readlinkSync(link)).toBe(`${dir}/target`);
+      expect(readFileSync(link, 'utf8')).toBe('T');
+      expect(valueOf(await env.exists('s', context))).toBe(moved !== 'ok');
+    });
+
+    it('a directory moved to where its file would pass 4,096 characters: workerd refuses it half moved, Node moves it', async () => {
+      const { dir, env } = fresh();
+      mkdirSync(`${dir}/x`);
+      // The file's path is 4,096 characters as `workerd` stores it, where a space is three, and three more under
+      // `x/s2`. A third of that is more than macOS takes for a path, so there Node cannot hold the directory at all.
+      const stored = (path: string): number => path.length + 2 * (path.split(' ').length - 1);
+      const name = 'f'.repeat(60);
+      let holder = `${dir}/s/z`;
+      while (stored(holder) < 3400) holder += `/${' '.repeat(100)}`;
+      while (4035 - stored(holder) > 250) holder += `/${'n'.repeat(100)}`;
+      holder += `/${'n'.repeat(4035 - stored(holder) - 1)}`;
+      mkdirSync(`${dir}/s`);
+      writeFileSync(`${dir}/s/a`, 'A');
+      try {
+        mkdirSync(holder, { recursive: true });
+      } catch (error) {
+        expect(where.runtime).toBe('node');
+        expect((error as { code?: unknown }).code).toBe('ENAMETOOLONG');
+        return;
+      }
+      writeFileSync(`${holder}/${name}`, 'DEEP');
+      const moved = codeOf(await env.renameFile('s', 'x/s2', context));
+      expect(moved).toBe(where.runtime === 'workerd' ? 'unknown' : 'ok');
+      expect(readFileSync(`${dir}/x/s2/a`, 'utf8')).toBe('A');
+      expect(valueOf(await env.exists('s/a', context))).toBe(false);
+      // The directory that holds the file was made at the destination: the file is the entry that is refused.
+      const there = holder.replace(`${dir}/s/`, `${dir}/x/s2/`);
+      expect(valueOf(await env.exists(there, context))).toBe(true);
+      const file = `${moved === 'ok' ? there : holder}/${name}`;
+      expect(readFileSync(file, 'utf8')).toBe('DEEP');
+      expect(valueOf(await env.exists('s', context))).toBe(moved !== 'ok');
+    });
+
     it('workerd counts a path’s length as it stores it, where a space is three characters', async () => {
       const { env } = fresh();
       // Node refuses both names, each over 255 bytes; `workerd` refuses a stored path over 4,096 characters.
