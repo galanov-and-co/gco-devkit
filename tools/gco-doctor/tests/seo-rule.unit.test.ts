@@ -133,6 +133,28 @@ describe('seo rule: placeholder meta description', () => {
     expect(found[0]).toMatchObject({ file: 'i18n/en.json', line: 1 });
   });
 
+  it('does not take a context that reads "message" for the message field', async () => {
+    const catalog = `{\n  "seo.home.description": {\n    "context": "message",\n    "message": "${TOKEN}"\n  }\n}\n`;
+    const found = await run(productWith(FRONTEND, catalog));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ file: 'i18n/en.json', line: 4, message: 'Meta description is placeholder' });
+  });
+
+  it('does not take a context that reads "translate" for the translate flag', async () => {
+    const catalog = `{\n  "seo.home.description": {\n    "message": "Recipes for a small kitchen.",\n    "context": "translate",\n    "translate": false\n  }\n}\n`;
+    const found = await run(productWith(FRONTEND, catalog));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ file: 'i18n/en.json', line: 5 });
+    expect(found[0]?.message).toContain('copied into every language');
+  });
+
+  it('falls back to the line of the key for a field the file spells with an escape', async () => {
+    const catalog = `{\n  "seo.home.description": {\n    "mess\\u0061ge": "${TOKEN}"\n  }\n}\n`;
+    const found = await run(productWith(FRONTEND, catalog));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ file: 'i18n/en.json', line: 2 });
+  });
+
   it('reports the placeholder written with a space around it, as the placeholder', async () => {
     for (const copied of [true, false]) {
       const found = await run(product('frontend', ` ${TOKEN} `, copied));

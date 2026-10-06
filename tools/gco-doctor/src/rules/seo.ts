@@ -91,24 +91,33 @@ const SOURCE_CATALOG = 'i18n/en.json';
 /** The key the template's home page reads its meta description from. */
 const DESCRIPTION_KEY = 'seo.home.description';
 
-/** Whether the text at `at` is the colon that follows a key, after any whitespace. */
+/** Whether the text at `at` is the colon that follows a property name, after any whitespace. */
 function colonFollows(content: string, at: number): boolean {
   return content.slice(at).trimStart().startsWith(':');
 }
 
+/** Where `name`, a quoted property name, stands from `from` on: its first or its last place, or -1. */
+function propertyAt(content: string, name: string, from: number, which: 'first' | 'last'): number {
+  let found = -1;
+  for (let at = content.indexOf(name, from); at !== -1; at = content.indexOf(name, at + 1)) {
+    if (!colonFollows(content, at + name.length)) continue;
+    if (which === 'first') return at;
+    found = at;
+  }
+  return found;
+}
+
 /**
- * The 1-based line of `field` inside the entry of `key`, or the key's own line, or 1 for a key the file does not
- * spell as it parses. The entry is the LAST one of that key, the one `JSON.parse` keeps, wherever on its line the
- * key stands. The same text as a string value has no colon after it, and is passed over.
+ * The 1-based line of `field` inside the entry of `key`, or the key's own line for a field the file does not spell
+ * as it parses, or 1 for such a key. The entry is the LAST one of that key, the one `JSON.parse` keeps, wherever on
+ * its line the key stands. The same text as a string value has no colon after it, and is passed over, for the key
+ * and for the field alike.
  */
 function lineOf(content: string, key: string, field: string): number {
   const name = JSON.stringify(key);
-  let start = -1;
-  for (let at = content.indexOf(name); at !== -1; at = content.indexOf(name, at + 1)) {
-    if (colonFollows(content, at + name.length)) start = at;
-  }
+  const start = propertyAt(content, name, 0, 'last');
   if (start === -1) return 1;
-  const fieldAt = content.indexOf(`"${field}"`, start + name.length);
+  const fieldAt = propertyAt(content, `"${field}"`, start + name.length, 'first');
   return content.slice(0, fieldAt === -1 ? start : fieldAt).split('\n').length;
 }
 
