@@ -628,6 +628,60 @@ function closedRows(): Row[] {
   }));
 }
 
+/**
+ * The rows of a move onto a path whose directory is closed to writing: nothing moves. The machine answers as for
+ * `closedRows`.
+ */
+function closedDestinationRows(): Row[] {
+  return CLOSED.map(([from, to]) => ({
+    key: `renameFile: ${from} onto ${to} in a directory closed to writing`,
+    run: async (env, dir) => {
+      const source = place(dir, 'a', from);
+      mkdirSync(`${dir}/closed`);
+      const destination = place(`${dir}/closed`, 'b', to);
+      chmodSync(`${dir}/closed`, 0o555);
+      try {
+        return await env.renameFile(source, `closed/${destination}`, context);
+      } finally {
+        chmodSync(`${dir}/closed`, 0o755);
+      }
+    },
+  }));
+}
+
+/** A page of a directory reader holds this many entries in the paging rows. */
+const PAGE = 3;
+
+/**
+ * The rows of a directory read page by page until the reader says it is done: how many entries each page held and
+ * what it said, for a directory of no entry, of one page exactly, and of one entry more.
+ */
+function pagingRows(): Row[] {
+  return [0, PAGE, PAGE + 1].map((entries) => ({
+    key: `openDirReader: a directory of ${String(entries)} entries, by pages of ${String(PAGE)}`,
+    run: async (env, dir) => {
+      mkdirSync(`${dir}/d`);
+      for (let index = 0; index < entries; index += 1)
+        writeFileSync(`${dir}/d/f${String(index)}`, 'x');
+      return mapped(await env.openDirReader('d', context), async (reader) => {
+        const pages: string[] = [];
+        // One page more than any reader needs, so a reader that never ends shows as its last page not done.
+        for (let asked = 0; asked < 4; asked += 1) {
+          const page = await reader.next(PAGE, context);
+          if (!page.ok) {
+            pages.push(`next ${page.error.code}`);
+            break;
+          }
+          pages.push(`${String(page.value.entries.length)} ${page.value.done ? 'done' : 'more'}`);
+          if (page.value.done) break;
+        }
+        await reader.close(context);
+        return pages;
+      });
+    },
+  }));
+}
+
 function rowsOf(): Row[] {
   const rows: Row[] = [];
   for (const [name, call] of Object.entries(ONE_PATH))
@@ -661,6 +715,7 @@ function rowsOf(): Row[] {
     run: (env, dir) => env.renameFile(place(dir, 'a', 'fullDir'), 'a/missing/x', context),
   });
   rows.push(...nameRows(), ...identityRows(), ...linkRows(), ...closedRows());
+  rows.push(...closedDestinationRows(), ...pagingRows());
 
   // The root directory is the machine's own, so the rows say only how an entry's path is built.
   rows.push({

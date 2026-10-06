@@ -282,5 +282,43 @@
       "b/inner.txt": "file \"a inner\\n\"",
       "closed": "directory"
     }
+  },
+  "renameFile: file onto file in a directory closed to writing": {
+    "answer": "ok",
+    "files": {
+      "closed": "directory",
+      "closed/b": "file \"a text\\n\""
+    }
+  },
+  "renameFile: file onto missing in a directory closed to writing": {
+    "answer": "ok",
+    "files": {
+      "closed": "directory",
+      "closed/b": "file \"a text\\n\""
+    }
+  },
+  "renameFile: linkToFile onto file in a directory closed to writing": {
+    "answer": "ok",
+    "files": {
+      "a.target": "file \"a target\\n\"",
+      "closed": "directory",
+      "closed/b": "link to a.target"
+    }
+  },
+  "renameFile: linkToFile onto missing in a directory closed to writing": {
+    "answer": "ok",
+    "files": {
+      "a.target": "file \"a target\\n\"",
+      "closed": "directory",
+      "closed/b": "link to a.target"
+    }
+  },
+  "renameFile: fullDir onto missing in a directory closed to writing": {
+    "answer": "ok",
+    "files": {
+      "closed": "directory",
+      "closed/b": "directory",
+      "closed/b/inner.txt": "file \"a inner\\n\""
+    }
   }
 }

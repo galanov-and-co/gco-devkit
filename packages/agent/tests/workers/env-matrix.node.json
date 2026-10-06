@@ -4225,6 +4225,46 @@
     "answer": "permission_denied",
     "files": "unchanged"
   },
+  "renameFile: file onto file in a directory closed to writing": {
+    "answer": "permission_denied",
+    "files": "unchanged"
+  },
+  "renameFile: file onto missing in a directory closed to writing": {
+    "answer": "permission_denied",
+    "files": "unchanged"
+  },
+  "renameFile: linkToFile onto file in a directory closed to writing": {
+    "answer": "permission_denied",
+    "files": "unchanged"
+  },
+  "renameFile: linkToFile onto missing in a directory closed to writing": {
+    "answer": "permission_denied",
+    "files": "unchanged"
+  },
+  "renameFile: fullDir onto emptyDir in a directory closed to writing": {
+    "answer": "ok",
+    "files": {
+      "closed": "directory",
+      "closed/b": "directory",
+      "closed/b/inner.txt": "file \"a inner\\n\""
+    }
+  },
+  "renameFile: fullDir onto missing in a directory closed to writing": {
+    "answer": "permission_denied",
+    "files": "unchanged"
+  },
+  "openDirReader: a directory of 0 entries, by pages of 3": {
+    "answer": "ok [\"0 done\"]",
+    "files": "unchanged"
+  },
+  "openDirReader: a directory of 3 entries, by pages of 3": {
+    "answer": "ok [\"3 more\",\"0 done\"]",
+    "files": "unchanged"
+  },
+  "openDirReader: a directory of 4 entries, by pages of 3": {
+    "answer": "ok [\"3 more\",\"1 done\"]",
+    "files": "unchanged"
+  },
   "listDir: the root directory": {
     "answer": "ok {\"tmp\":\"/tmp\",\"doubled\":0}",
     "files": "unchanged"

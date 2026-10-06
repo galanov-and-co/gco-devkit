@@ -11,7 +11,15 @@ import type { Context } from '@earendil-works/chord';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { ExecutionEnv, FileError, Result } from '@earendil-works/pi-durable/env';
 import { createReadTool, createWriteTool } from '@earendil-works/pi-durable/tools';
-import { mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { measure, ROWS, type Measured } from './env-matrix.js';
@@ -30,8 +38,9 @@ export const NODE_ANSWERS: Readonly<Record<string, Measured>> = recorded;
  *   them apart answers the other.
  * - A directory closed to writing stops a move out of it, and not a superuser's: there the move is done, on both
  *   environments, and the row shows no refusal. That reading is taken only when the process is the superuser, which
- *   the case asserts (CI runs as one). No cause stops a superuser's move on Node, so there the refusal before the
- *   destination is touched is held by the `workerd` case on `/bundle` alone, which permissions play no part in.
+ *   the case asserts (CI runs as one). No permission stops a superuser's move on Node, so there the refusal before
+ *   anything is touched is held over a file system made up for it (tests/unit/pi-env-edge-devices.unit.test.ts), and
+ *   in `workerd` by the case on `/bundle`.
  */
 const BY_MACHINE: Readonly<Record<string, string>> = {
   'renameFile: fullDir into itself under its name in another case': 'not_found',
@@ -41,6 +50,11 @@ const BY_MACHINE: Readonly<Record<string, string>> = {
   'renameFile: linkToFile in a directory closed to writing onto missing': 'ok',
   'renameFile: fullDir in a directory closed to writing onto emptyDir': 'ok',
   'renameFile: fullDir in a directory closed to writing onto missing': 'ok',
+  'renameFile: file onto file in a directory closed to writing': 'ok',
+  'renameFile: file onto missing in a directory closed to writing': 'ok',
+  'renameFile: linkToFile onto file in a directory closed to writing': 'ok',
+  'renameFile: linkToFile onto missing in a directory closed to writing': 'ok',
+  'renameFile: fullDir onto missing in a directory closed to writing': 'ok',
 };
 
 /**
@@ -51,7 +65,21 @@ const BY_MACHINE: Readonly<Record<string, string>> = {
 const ALSO_ON_NODE: Readonly<Record<string, string>> = {
   'renameFile: missing onto underFile': 'not_directory',
   'renameFile: missing onto underLinkToFile': 'not_directory',
+  'renameFile: fullDir onto emptyDir in a directory closed to writing': 'permission_denied',
   ...BY_MACHINE,
+};
+
+/**
+ * The row the edge environment refuses on Node where macOS's Node carries it out: macOS replaces an empty directory
+ * in a directory closed to writing, and Linux refuses, `EACCES`. The edge environment refuses a move whose
+ * destination's directory cannot be written, on either. A superuser's move is done, and `workerd` keeps no
+ * permissions.
+ */
+const REFUSED_ON_NODE: Readonly<Record<string, Measured>> = {
+  'renameFile: fullDir onto emptyDir in a directory closed to writing': {
+    answer: 'permission_denied',
+    files: 'unchanged',
+  },
 };
 
 /**
@@ -73,6 +101,9 @@ export interface Where {
   /** `pi-durable`'s Node environment working in a directory, where it can run: the matrix is measured on it too. */
   readonly reference?: (cwd: string) => ExecutionEnv;
 }
+
+/** A version 4 UUID and nothing else, as `crypto.randomUUID` spells one. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 const context = BACKGROUND_CONTEXT;
 const aborted = { abortSignal: AbortSignal.abort(), value: () => undefined } as Context;
@@ -221,6 +252,26 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
         expect(valueOf(await env.exists('/bundle/index.mjs', context))).toBe(true);
       });
 
+    if (where.runtime === 'workerd')
+      it('a directory cannot be made in workerd’s /bundle, which takes no write', async () => {
+        const { env } = fresh();
+        expect(codeOf(await env.createDir('/bundle/made', undefined, context))).toBe(
+          'permission_denied',
+        );
+        expect(codeOf(await env.writeFile('/bundle/made/file.txt', 'x', context))).toBe(
+          'permission_denied',
+        );
+        expect(valueOf(await env.exists('/bundle/made', context))).toBe(false);
+      });
+
+    if (where.runtime === 'workerd')
+      it.each(['/', '/bundle', '/dev'])('workerd’s %s is closed to writing', async (closed) => {
+        const { env } = fresh();
+        const made = `${closed === '/' ? '' : closed}/agent-test-made`;
+        expect(codeOf(await env.createDir(made, undefined, context))).toBe('permission_denied');
+        expect(valueOf(await env.exists(made, context))).toBe(false);
+      });
+
     it('renameFile replaces the file at the destination', async () => {
       const { dir, env } = fresh();
       writeFileSync(`${dir}/new.txt`, 'new');
@@ -330,10 +381,15 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
       const two = valueOf(await env.createTempDir('named-', context));
       expect(one.startsWith(`${tmp()}/tmp-`)).toBe(true);
       expect(two.startsWith(`${tmp()}/named-`)).toBe(true);
+      // The rest of each name is a UUID, whole.
+      expect(one.slice(`${tmp()}/tmp-`.length)).toMatch(UUID);
+      expect(two.slice(`${tmp()}/named-`.length)).toMatch(UUID);
       expect(one).not.toBe(two);
       expect(valueOf(await env.fileInfo(one, context)).kind).toBe('directory');
       const file = valueOf(await env.createTempFile({ prefix: 'p-', suffix: '.txt' }, context));
-      expect(file).toMatch(/\/tmp-[^/]+\/p-[^/]+\.txt$/);
+      const [, inDir, named] = /\/tmp-([^/]+)\/p-([^/]+)\.txt$/.exec(file) ?? [];
+      expect(inDir).toMatch(UUID);
+      expect(named).toMatch(UUID);
       expect(valueOf(await env.readTextFile(file, context))).toBe('');
       const plain = valueOf(await env.createTempFile(undefined, context));
       expect(valueOf(await env.fileInfo(plain, context)).size).toBe(0);
@@ -632,6 +688,89 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
       else expect(info.mtimeMs).toBeGreaterThan(Date.UTC(2026, 0, 1));
     });
 
+    it('a link’s size and a directory’s are the runtime’s: 0 in workerd', async () => {
+      const { dir, env } = fresh();
+      writeFileSync(`${dir}/target.txt`, 'a target');
+      symlinkSync(`${dir}/target.txt`, `${dir}/link`);
+      mkdirSync(`${dir}/made`);
+      const sizes = [
+        valueOf(await env.fileInfo('link', context)).size,
+        valueOf(await env.fileInfo('made', context)).size,
+      ];
+      if (where.runtime === 'workerd') expect(sizes).toEqual([0, 0]);
+      // Node's are the length of the link's target and the platform's size of a directory.
+      else expect(sizes).toEqual([`${dir}/target.txt`.length, lstatSync(`${dir}/made`).size]);
+      expect(valueOf(await env.fileInfo('target.txt', context)).size).toBe(8);
+    });
+
+    it('a name in another Unicode form is the entry the file system makes of it: another one in workerd', async () => {
+      const { dir, env } = fresh();
+      const composed = 'caf\u00e9.txt';
+      const decomposed = 'cafe\u0301.txt';
+      expect(codeOf(await env.writeFile(composed, 'composed', context))).toBe('ok');
+      expect(codeOf(await env.writeFile(decomposed, 'decomposed', context))).toBe('ok');
+      const names = valueOf(await env.listDir('.', context)).map((entry) => entry.name);
+      const first = valueOf(await env.readTextFile(composed, context));
+      expect(valueOf(await env.readTextFile(decomposed, context))).toBe('decomposed');
+      if (where.runtime === 'workerd') {
+        expect(names.sort()).toEqual([composed, decomposed].sort());
+        expect(first).toBe('composed');
+      } else {
+        // The machine's file system decides, as for case: macOS's APFS keeps one entry, Linux's keep two.
+        expect(names).toEqual(readdirSync(dir));
+        expect(first).toBe(names.length === 1 ? 'decomposed' : 'composed');
+      }
+    });
+
+    it('a rename of the root directory is refused as invalid, where Node’s answer is the platform’s', async () => {
+      const { dir, env } = fresh();
+      expect(codeOf(await env.renameFile('/', 'moved', context))).toBe('invalid');
+      expect(valueOf(await env.exists('moved', context))).toBe(false);
+      if (where.reference !== undefined)
+        // `EISDIR` on macOS, `EBUSY` on Linux.
+        expect(['is_directory', 'unknown']).toContain(
+          codeOf(await where.reference(dir).renameFile('/', 'moved', context)),
+        );
+    });
+
+    describe('a path through links', () => {
+      /** A file behind `count` links, each pointing at the next: the path of the first. */
+      const behind = (dir: string, count: number): string => {
+        writeFileSync(`${dir}/end.txt`, 'the end');
+        let target = `${dir}/end.txt`;
+        for (let index = count; index >= 1; index -= 1) {
+          symlinkSync(target, `${dir}/link-${String(index)}`);
+          target = `${dir}/link-${String(index)}`;
+        }
+        return 'link-1';
+      };
+
+      it('through 40 links is followed', async () => {
+        const { dir, env } = fresh();
+        expect(valueOf(await env.readTextFile(behind(dir, 40), context))).toBe('the end');
+      });
+
+      it('through 41 links is refused as unknown, the system’s ELOOP', async () => {
+        const { dir, env } = fresh();
+        const read = await env.readTextFile(behind(dir, 41), context);
+        expect(codeOf(read)).toBe('unknown');
+        expect(read.ok ? '' : read.error.message).toMatch(/^ELOOP/);
+        // The link itself is there to a look that follows none.
+        expect(valueOf(await env.fileInfo('link-1', context)).kind).toBe('symlink');
+      });
+
+      if (where.reference !== undefined)
+        it('Node’s own limit is the platform’s, from 32 links to 40', async () => {
+          const { dir } = fresh();
+          const node = where.reference!(dir);
+          expect(codeOf(await node.readTextFile(behind(dir, 32), context))).toBe('ok');
+          const { dir: longer } = fresh();
+          expect(
+            codeOf(await where.reference!(longer).readTextFile(behind(longer, 41), context)),
+          ).toBe('unknown');
+        });
+    });
+
     // The limits are the runtime's own (measured on `workerd` 1.20260815.1, and Node 26.9.0 on macOS and Debian);
     // either is refused as `unknown`.
     it('a name of 300 characters: Node refuses one over 255 bytes, workerd has no limit for a name', async () => {
@@ -672,7 +811,7 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
 
     it('has a recorded answer for every row, and none for a row that is gone', () => {
       expect(Object.keys(NODE_ANSWERS).sort()).toEqual([...keys].sort());
-      for (const named of [ALSO_ON_NODE, IN_WORKERD])
+      for (const named of [ALSO_ON_NODE, IN_WORKERD, REFUSED_ON_NODE])
         expect(Object.keys(named).filter((key) => !keys.includes(key))).toEqual([]);
     });
 
@@ -689,7 +828,10 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
         const accepted = [recordedAnswer.answer, ALSO_ON_NODE[key]];
         expect(accepted).toContain(measured.answer);
         if (key in BY_MACHINE) expected = measured;
-        if (key.includes('closed to writing') && measured.answer !== recordedAnswer.answer)
+        if (key in REFUSED_ON_NODE) {
+          // Node's files are the platform's here; the edge environment's are held below.
+          if (process.getuid?.() !== 0) expected = REFUSED_ON_NODE[key]!;
+        } else if (key.includes('closed to writing') && measured.answer !== recordedAnswer.answer)
           expect(process.getuid?.()).toBe(0);
         else expect(measured.files).toEqual(recordedAnswer.files);
       }

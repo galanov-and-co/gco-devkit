@@ -12,47 +12,109 @@
 // carried out a step at a time. tests/workers/env-matrix.ts measures every method over every state of a path, and
 // tests/workers/env-edge.cases.ts holds each row to the Node environment's answer.
 //
-// What stays different from the Node environment, the whole list (README.md and the package's overview carry the
-// same one; tests/workers/env-edge.cases.ts pins each).
+// The text from here to the imports is also in README.md and in the package's overview, word for word.
+//
+// What the rule is held over, what is known to differ, and what was not measured.
+//
+// Measured. `tests/workers/env-matrix.ts` has 863 rows, and `tests/workers/env-edge.cases.ts` holds the edge
+// environment to the Node environment's answer for each row:
+// - The methods: `absolutePath`, `joinPath`, `readTextFile`, `readTextLines`, `readBinaryFile`, `openTextLineReader`,
+//   `openBinaryReader` with and without `noFollow`, `writeFile`, `appendFile`, `truncateFile`, `flushFile`,
+//   `renameFile`, `fileInfo`, `listDir`, `openDirReader`, `canonicalPath`, `exists`, `createDir` recursive and not,
+//   `remove` with and without `recursive` and `force`, `createTempDir`, `createTempFile` and `exec`.
+// - The entries a path names: a missing path, a file, an empty directory, a full directory, a link to each of those
+//   four, and a path under a file, under a missing directory, under a link to a directory, under a link to a file and
+//   under a link to a missing path. A rename takes every pair of them. More rows take a name of unusual characters, a
+//   name in another case, a hard link, a link by the form of its target, a directory closed to writing, and a
+//   directory read page by page.
+// - Where: on one device; on macOS 26 as a user and on Debian 12 as a user and as uid 0, both with Node 26.9.0; and in
+//   `workerd` 1.20260815.1. The record, `tests/workers/env-matrix.node.json`, is macOS's. The unit tier measures the
+//   Node environment again beside the edge environment on the machine it runs on.
+// - What is compared: whether the method answered a value or an error, the value, the error's code, and the files
+//   afterwards. An error's `message`, `path` and `cause` are not compared, and they differ.
+//
+// Known differences. Each line names the case that holds it: `cases` is `tests/workers/env-edge.cases.ts`, `devices`
+// is `tests/unit/pi-env-edge-devices.unit.test.ts`, and a row is a row of the matrix. Where a part of a line has no
+// case, the line says so.
 //
 // On Node and in `workerd`:
-// - `~` is an ordinary name: a Worker has no home directory.
+// - `~` is an ordinary name: a Worker has no home directory. Case: `cases`, "~ is an ordinary name".
 // - `exec` answers `shell_unavailable` and `watch` answers `not_supported`: nothing runs a command or watches a file.
+//   Cases: `cases`, "what the edge has none of".
 // - A rename is carried out in steps, so it is not atomic. A directory is moved entry by entry, a link is made again
-//   at the destination, and a file at the destination is removed before the source is moved. A source whose directory
-//   is closed to writing is refused before the destination is touched. A failure of any other cause part-way leaves
-//   the steps done until then, so the destination's file can be gone while the source keeps its name.
-// - An abort is seen only before a method starts: the calls are synchronous, so a method that has started runs to its
-//   end.
-// - `noFollow` is a look at the path before the file is opened, not a flag of the open.
+//   at the destination, and a file at the destination is removed before the source is moved. A rename is refused
+//   before anything is touched when its source and its destination are on two devices, or when the directory of either
+//   cannot be written. A failure of any other cause part-way leaves the steps done until then, so the destination's
+//   file can be gone while the source keeps its name. Cases: `devices`, "a rename that fails part-way".
+// - A directory moved onto an empty directory in a directory closed to writing is refused, `permission_denied`, as
+//   Linux's Node refuses it. macOS's Node carries the move out. Case: the row "renameFile: fullDir onto emptyDir in a
+//   directory closed to writing".
+// - A rename of the root directory is refused as `invalid`. Node answers `is_directory` on macOS and `unknown` on
+//   Linux. Case: `cases`, "a rename of the root directory".
+// - A rename of a missing source answers `not_found`, as macOS's Node does: the source is looked at first. Linux's
+//   Node answers for the destination first: `not_directory` onto a path under a file, and `unknown` onto another
+//   device or inside a read-only file system. Cases: the rows "renameFile: missing onto underFile" and "renameFile:
+//   missing onto underLinkToFile"; `devices`, the two cases of a missing source. Linux's answer for a device and for a
+//   read-only file system was read by hand, on two `tmpfs` mounts and a read-only mount.
+// - An abort is seen before a method starts. The calls are synchronous, so a method that has started runs to its end,
+//   which has no case. Cases: `cases`, "an aborted context".
+// - `noFollow` is a look at the path before the file is opened, not a flag of the open. A link put there between the
+//   look and the open is followed, which has no case. Cases: the rows of `openBinaryReader noFollow`.
 // - A path through more than 40 links is refused as `unknown`. Node's limit is the platform's: 32 on macOS, 40 on
-//   Linux.
+//   Linux. Cases: `cases`, "a path through links".
 // - A temporary directory is made under the environment's own temporary root, `/tmp` in a Worker, and its name is the
-//   prefix and a UUID.
-// - An error has the Node environment's code, and a message that is this environment's own text.
-// - A method that makes a missing directory in a read-only file system, as macOS's root directory is, answers
-//   `unknown`, the system's `EROFS`, where the Node environment's recursive `mkdir` answers `not_found`.
-// - A modification time is one the environment sets when it writes.
+//   prefix and a UUID. Case: `cases`, "createTempDir and createTempFile make new paths under the temporary root".
+// - A method that makes a missing directory in a read-only file system answers `unknown`, the system's `EROFS`, where
+//   the Node environment's recursive `mkdir` answers `not_found`. Case: `devices`, "a missing directory in a read-only
+//   file system". Node's answer was read by hand, on macOS's root directory and on a read-only mount on Linux.
+// - A modification time is one the environment sets when it writes. Cases: `cases`, "modification times".
 //
-// In `workerd` alone, from its file system (measured on 1.20260815.1):
+// In `workerd` alone, from its file system:
 // - Times. `workerd` keeps no modification time of its own, so a file other code wrote, and every directory, has 0.
 //   Pi's `read` tool takes a file of the same size and time after a read as before it to be unchanged, so it misses a
-//   same-size rewrite the Worker's own code makes meanwhile.
+//   same-size rewrite the Worker's own code makes meanwhile; that is a reading of the tool's code and has no case.
+//   Cases: `cases`, "a file other code wrote has the time the runtime keeps" and "a directory’s time is the
+//   runtime’s".
+// - Sizes. A link and a directory have the size 0, where Node gives the length of the link's target and the platform's
+//   size of a directory. Case: `cases`, "a link’s size and a directory’s are the runtime’s".
 // - Names. `workerd` reads a path as a file URL, in which two spellings can name one entry. The environment keeps one
-//   entry for one spelled name: it stores a name that holds a percent escape, a backslash, a tab, a line break, or a
-//   space or control character at its end in an escaped form. The Worker's own `node:fs` does not reach such an entry
-//   with the spelled name: it lists `my%20notes.txt` as `my%2520notes.txt` and opens it as `my%252520notes.txt`. Any
-//   other name is the entry the Worker's own code reaches with that name.
+//   entry for one spelled name: it stores a name in an escaped form when the name holds a backslash, a tab, a line
+//   break, a space or control character at its end, or a percent escape the runtime does not keep as it is written.
+//   The runtime keeps the escape, in upper hex, of NUL, of the separator and of a byte outside ASCII that is part of
+//   no whole UTF-8 character (`%00`, `%2F`, `%80`), so a name whose escapes are all of those is stored as it is
+//   spelled. The Worker's own `node:fs` does not reach an entry stored in an escaped form with the spelled name: it
+//   lists `my%20notes.txt` as `my%2520notes.txt` and opens it as `my%252520notes.txt`. Any other name is the entry the
+//   Worker's own code reaches with that name. Cases: `cases`, "one name, one entry";
+//   `tests/workers/runtime-names.workers.test.ts`, which holds the record `tests/workers/runtime-names.workerd.json`
+//   to the runtime; `tests/unit/runtime-names.unit.test.ts`.
 // - Limits. A path of more than 4,096 characters as stored, where a character stored as an escape counts three for
 //   each of its bytes, or of more than 48 names, is refused as `unknown`. A name has no limit of its own, where Node
-//   refuses one of more than 255 bytes.
+//   refuses one of more than 255 bytes. Cases: `cases`, "a name of 300 characters", "a path of more than 48 names" and
+//   "workerd counts a path’s length as it stores it".
 // - Identity. `workerd` gives an entry no identity, so a file and its hard link are two files to a rename: a rename of
-//   one onto the other removes the source's name, where Node leaves both.
+//   one onto the other removes the source's name, where Node leaves both. Case: the row "renameFile: file onto its
+//   hard link".
 // - Link targets. `workerd` resolves a link's target when the link is made, by the text alone: a relative target from
 //   `/bundle`, and a `..` against the name before it. The environment makes no link itself. A link the Worker's own
-//   code made points where the runtime put it, and a rename copies that.
-// - Permissions. `workerd` keeps none: no directory is closed to writing but `/`, `/bundle` and `/dev`.
-// - Case. A name in another case is another entry, as on Linux.
+//   code made points where the runtime put it, and a rename copies that. Cases: the rows of a link with a relative
+//   target or a `..` in it, with `workerd`'s answers in `tests/workers/env-matrix.workerd.json`.
+// - Permissions. `workerd` keeps none: no directory is closed to writing but `/`, `/bundle` and `/dev`, where a write
+//   is refused as `permission_denied`. Cases: the rows "in a directory closed to writing"; `cases`, "is closed to
+//   writing".
+// - Case and Unicode form. A name in another case, or in another Unicode normal form, is another entry, as on Linux.
+//   On macOS both are the same entry. Cases: the row "renameFile: fullDir into itself under its name in another case";
+//   `cases`, "a name in another Unicode form".
+//
+// Not measured. Nothing is claimed for these:
+// - More than one device, but for a rename's refusal: a mount point inside a directory that is moved, and two mounts
+//   of one device, which Linux refuses a rename between and a device number does not tell apart.
+// - A read-only file system, but for the answers named above.
+// - A file system other than APFS, the Linux container's overlay file system and `tmpfs`, and Windows.
+// - A permission other than a directory closed to writing: a file's own mode, an access control list, a sticky
+//   directory.
+// - An entry that is no file, directory or link.
+// - A change another process makes while a method runs.
+// - Another version of Node or of `workerd`, and Cloudflare's deployed runtime.
 import type { Context } from '@earendil-works/chord';
 import {
   err,
@@ -493,7 +555,9 @@ class EdgeDirReader implements DirReader {
         const entry = entryOf(under(this.path, name), under(this.real, name));
         if (entry !== undefined) entries.push(entry);
       }
-      return { entries, done: this.position >= this.names.length };
+      // Done is said by the page that asked for an entry past the last one, as the Node environment's reader says
+      // it: a page the last entries fill says more, and the page after it is empty.
+      return { entries, done: entries.length < maxEntries };
     });
   }
 
@@ -691,7 +755,16 @@ export class EdgeExecutionEnv implements ExecutionEnv {
       if (moved === undefined) throw missing('rename', source);
       const to = walk(destination, false);
       if (from === to) return;
-      if (entryAt(parentOf(to)) === undefined) throw missing('rename', destination);
+      const into = entryAt(parentOf(to));
+      if (into === undefined) throw missing('rename', destination);
+      // No step here moves an entry to another device, and the steps before the one that fails would be done by
+      // then: the devices are compared first, and the refusal is the system's own, `EXDEV`.
+      if (moved.dev !== into.dev)
+        throw new FileError(
+          'unknown',
+          `EXDEV: cross-device link not permitted, rename '${source}'`,
+          source,
+        );
       const there = entryAt(to);
       if (sameEntry(moved, there)) {
         // Two names of one entry, a name in another case or a hard link: the file system's own rename knows which.
@@ -707,17 +780,21 @@ export class EdgeExecutionEnv implements ExecutionEnv {
           throw new FileError('unknown', 'ENOTEMPTY: directory not empty, rename', source);
       } else if (there?.isDirectory() === true)
         throw new FileError('is_directory', 'EISDIR: illegal operation on a directory', source);
-      // A source in a directory that cannot be written cannot be moved: it is refused before anything is touched.
-      // `workerd` reports such a directory, its `/bundle` for one, as missing to this check.
-      try {
-        canWriteSync(parentOf(from));
-      } catch {
-        throw new FileError(
-          'permission_denied',
-          `EACCES: permission denied, rename '${source}'`,
-          source,
-        );
-      }
+      // A move needs to write both directories, the source's and the destination's: where one cannot be written
+      // the move is refused before anything is touched. The check's own error is the answer, a read-only file
+      // system's `EROFS` for one, which the Node environment answers `unknown` too. `workerd` reports a directory of
+      // its own that takes no write, its `/bundle` for one, as missing to the check.
+      for (const written of [parentOf(from), parentOf(to)])
+        try {
+          canWriteSync(written);
+        } catch (error) {
+          if ((error as { code?: unknown }).code !== 'ENOENT') throw error;
+          throw new FileError(
+            'permission_denied',
+            `EACCES: permission denied, rename '${source}'`,
+            source,
+          );
+        }
       if (!moved.isDirectory() && there !== undefined) rmSync(to);
       move(from, to, moved);
     });
