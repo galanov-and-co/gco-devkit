@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v3.0.0...i18n-cli-v3.0.1) (2026-10-05)
+
+
+### Bug Fixes
+
+* **i18n:** resolve React Native plural rules by lookup and repair fraction operands ([#778](https://github.com/galanov-and-co/gco-devkit/issues/778)) ([23b2904](https://github.com/galanov-and-co/gco-devkit/commit/23b2904f7b05686a0f46e94695dcb722b36f2fa9))
+
 ## [3.0.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v2.4.2...i18n-cli-v3.0.0) (2026-10-04)
 
 

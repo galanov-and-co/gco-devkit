@@ -32,14 +32,15 @@ minimumReleaseAgeExclude:
 # the advisories, not the package name in perpetuity. Remove once svelte (or a
 # future direct dependent) declares >=5.9.3 on its own.
 #
-# GHSA-rgj7-g3m4-5g8c (sharp, fixed 0.35.4) and GHSA-3wwx-pv8p-q78v (undici,
-# fixed 7.29.1): miniflare 5.20260815.0-alpha, under @cloudflare/vitest-pool-workers
-# 0.22.0 (packages/i18n's workerd tests), pins both exactly, so no in-range update
-# reaches the fix. Keyed on the vulnerable version so the undici 8 line elsewhere is
-# untouched. Remove once pool-workers ships a miniflare that pins the fixed versions.
+# GHSA-rgj7-g3m4-5g8c (sharp, fixed 0.35.4), GHSA-wq5f-xc86-pv6w (sharp, fixed
+# 0.35.5) and GHSA-3wwx-pv8p-q78v (undici, fixed 7.29.1): miniflare
+# 5.20260815.0-alpha, under @cloudflare/vitest-pool-workers 0.22.0 (packages/i18n's
+# workerd tests), pins both exactly, so no in-range update reaches the fix. Keyed on
+# the vulnerable version so the undici 8 line elsewhere is untouched. Remove once
+# pool-workers ships a miniflare that pins the fixed versions.
 overrides:
   devalue: 5.9.3
-  "sharp@0.35.2": 0.35.4
+  "sharp@0.35.2": 0.35.5
   "undici@7.29.0": 7.29.1
 
 allowBuilds:

@@ -257,6 +257,14 @@ describe('the evidence builder', () => {
     expect(barInput({ products: [readProduct(root)], pool, template: { 'x.y': { message: 'Hello there', context: '' } } as never }).costs.plants.plantTokens).toBe(9);
   });
 
+  it('prices arm 3 over the template’s units of at least 10 words', () => {
+    const words = (n: number): string => Array.from({ length: n }, (_, i) => `word${String(i)}`).join(' ');
+    const template = { 'x.nine': { message: words(9), context: '' }, 'x.ten': { message: words(10), context: '' } };
+    const arm3 = { scores: [{ items: [], loadSeconds: 60, segmentsPerSecond: 1 }], ranAsRequired: true };
+    // One Tier 2–3 language (gn) and one sentence-length unit at 1 segment per second, after a 60 s load: 61 s.
+    expect(barInput({ products: [readProduct(product())], pool, template: template as never, arm3 }).costs.arm3.templateWallMinutes).toBeCloseTo(61 / 60, 6);
+  });
+
   it('prefers the passage-level language-ID rate', () => {
     const input = barInput({ products: [readProduct(product())], pool, template: {} as never, lidRates: { gn: 0.25 } });
     expect(input.languages[0]?.lidRate).toBe(0.25);
@@ -284,5 +292,15 @@ describe('the evidence builder', () => {
     // b cleared too: one key added, 4 failing, and the language stays under the threshold.
     expect(effect(['m.a', 'm.d']).newlyFailed).toEqual([]);
     expect(effect([]).newlyFailed).toEqual([]);
+  });
+
+  it('does not count a language the drill already put over the threshold as newly failed', () => {
+    // gn is over before the arm: 40 keys, 5 failing, 5 disputed (12.5%). The arm's flags are recorded and fail it no further.
+    const cellOf = { row: 'high-intelligence', provider: 'claude', model: 'm' };
+    const lock = emptyLock();
+    lock.languages['gn'] = { keys: 40, failing: 5, disputed: { ...cellOf, count: 5 } };
+    lock.entries['gn'] = { 'm.a': { source: 's', value: 'v', kind: 'model', translator: cellOf, review: { ...cellOf, provider: 'codex', result: 'pass' } } };
+    const records = [{ languages: { gn: { units: [{ key: 'm.a', flagged: true, stillFlagged: true }], stillFlagged: 1, of: 33 } } }];
+    expect(effectOf([{ en: {}, lock, report: [] }], records)).toEqual({ newlyFailed: [], stillFlagged: { gn: { still: 1, of: 33 } } });
   });
 });

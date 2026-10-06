@@ -18,6 +18,7 @@ export const PLANTS = new URL('./plants.json', import.meta.url);
 
 /** A sentence-length unit: at least this many English words (Design "Arms"). */
 export const SENTENCE_WORDS = 10;
+export const isSentenceLength = (words: number): boolean => words >= SENTENCE_WORDS;
 
 export const CATEGORIES = ['label', 'error', 'plural-select', 'marketing', 'article'] as const;
 export type Category = (typeof CATEGORIES)[number];
@@ -45,7 +46,7 @@ export const bytesOf = (text: string): number => Buffer.byteLength(text, 'utf8')
 export function unitSizes(en: SourceCatalog): UnitSize[] {
   return Object.entries(en).map(([key, entry]) => {
     const words = wordsOf(entry.message);
-    return { key, category: categoryOf(key), bytes: bytesOf(entry.message), words, sentenceLength: words >= SENTENCE_WORDS };
+    return { key, category: categoryOf(key), bytes: bytesOf(entry.message), words, sentenceLength: isSentenceLength(words) };
   });
 }
 

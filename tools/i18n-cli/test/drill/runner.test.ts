@@ -20,7 +20,7 @@ import { fakeClient } from '../../src/translate/client.js';
 import type { Cell, ModelClient, Reply } from '../../src/translate/client.js';
 import { translate } from '../../src/translate/run.js';
 import { loadPool } from '../../drill/plant-pool.js';
-import { armItems, BACK_TRANSLATION_NOTE, backTranslationPrompt, parseBackTranslation, reportedPlants, retriedOn, runArms, runEffect, runLanguages, seeded, sentenceKeys, Spender, wilsonLower } from '../../drill/arms.js';
+import { armItems, BACK_TRANSLATION_NOTE, backTranslationPrompt, parseBackTranslation, reportedPlants, retriedOn, retryFlagged, runArms, runEffect, runLanguages, seeded, sentenceKeys, Spender, wilsonLower } from '../../drill/arms.js';
 import type { ArmsRecord } from '../../drill/arms.js';
 import { arm3Items, cutoffOf, flags } from '../../drill/arm3.js';
 import { fits } from '../../drill/metricx.js';
@@ -416,6 +416,15 @@ describe('sentence-length units', () => {
     for (const prompt of client.prompts) for (const key of short) expect(asked(prompt), key).not.toContain(`"key": "${key}"`);
     for (const prompt of client.prompts) expect(asked(prompt)).toContain('"key": "marketing.ten"');
     expect(arm3Items('gn', boundary, translations, [], '').map((i) => i.id)).toEqual(SENTENCES);
+  });
+
+  it('are the only units the retry takes, whatever the flags name', async () => {
+    const spender = new Spender(path.join(scratch(), 'arms.lock'), { goAhead: 'g', maxCalls: 10, maxOutputTokens: 100_000 }, scripted(() => false));
+    const cells = { translator: cell('max-intelligence', 'claude'), reviewer: cell('max-intelligence', 'codex') };
+    const flagged = new Map([['marketing.nine', 'too literal'], ['marketing.ten', 'too literal']]);
+    const retried = await retryFlagged(spender, 'gn', cells, { en: boundary, product: 'brief', catalog: translations, retriedKeys: new Set() }, flagged, 'flagged');
+    expect([...retried.keys()]).toEqual(['marketing.ten']);
+    expect(spender.calls.map((call) => call.items)).toEqual([1, 1]);
   });
 });
 

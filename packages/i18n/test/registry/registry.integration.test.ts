@@ -84,6 +84,19 @@ describe('the generated modules', () => {
     expect(LANGUAGES.every((l) => l.glotlidAccepted.length > 0)).toBe(true);
   });
 
+  it('name each language in list form: its first letter upper-case where that letter has case', () => {
+    // Georgian is unicameral in running text: Unicode pairs its letters with Mtavruli, which no name is written in.
+    const UNICAMERAL = ['ka'];
+    // These Bantu names carry a lower-case class prefix before the capital: isiZulu, chiShona.
+    const CLASS_PREFIX = ['zu', 'sn', 'ss', 'xh', 'nr'];
+    // A letter of a caseless script equals both of its case mappings, so it is never read as lower-case.
+    const lowerCase = (letter: string | undefined): boolean => letter !== undefined && letter === letter.toLowerCase() && letter !== letter.toUpperCase();
+    // A modifier letter has no case and is passed over: haw's name opens with the ʻokina, U+02BB.
+    const firstLetter = (name: string): string | undefined => [...name].find((character) => /[\p{Lu}\p{Ll}\p{Lt}\p{Lo}]/u.test(character));
+    const sentenceForm = LANGUAGES.filter((l) => lowerCase(firstLetter(l.nativeName))).map((l) => l.code);
+    expect(sentenceForm.sort()).toEqual([...UNICAMERAL, ...CLASS_PREFIX].sort());
+  });
+
   it('never list a pseudo-locale among the languages', () => {
     const codes = new Set(LANGUAGES.map((language) => language.code));
     expect(PSEUDO_LOCALES.map((pseudo) => pseudo.code)).toEqual(['en-XA', 'ar-XB']);
