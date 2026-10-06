@@ -10,13 +10,15 @@
  *   the probed builds, the browser allowlist (decisions.md PD-44), and the alias, likely-subtags and
  *   parent-locale tables the matcher reads, limited to the registry's languages;
  * - `src/registry/format.generated.ts` for `.`: the `format_locale` and missing data sets of each language CLDR
- *   lacks a set for, and the languages whose plural rules are `other` only.
+ *   lacks a set for, the languages whose plural rules are `other` only, and the plural locale of each language
+ *   some probed engine does not claim for `Intl.PluralRules` (decisions.md PD-140).
  *
  * The alias, likely-subtags and parent-locale tables come from the `cldr-core` devDependency, pinned to the CLDR the probe
- * judged against (`registry/probe/cldr.json`); a mismatch is refused.
+ * judged against (`registry/probe/cldr.json`); a mismatch is refused. The plural locales come from its plural tables
+ * and from the claims in `registry/probe/<engine>.json`.
  */
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,7 +32,8 @@ const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 export const REGISTRY_YAML = path.join(packageRoot, 'registry', 'languages.yaml');
 export const DATA_MODULE = path.join(packageRoot, 'src', 'registry', 'data.generated.ts');
 export const FORMAT_MODULE = path.join(packageRoot, 'src', 'registry', 'format.generated.ts');
-const CLDR_SNAPSHOT = path.join(packageRoot, 'registry', 'probe', 'cldr.json');
+const PROBE_DIR = path.join(packageRoot, 'registry', 'probe');
+const CLDR_SNAPSHOT = path.join(PROBE_DIR, 'cldr.json');
 
 /** The three `cldr-core` supplemental tables the matcher reads. */
 export interface CldrCore {
@@ -41,6 +44,12 @@ export interface CldrCore {
   readonly languageAliases: Readonly<Record<string, string>>;
   /** `parentLocales.json` parentLocale: `pt-AO` → `pt-PT`, `en-AU` → `en-001`. */
   readonly parentLocales: Readonly<Record<string, string>>;
+  /** `plurals.json`, `ordinals.json` and `pluralRanges.json`, each keyed by CLDR language. */
+  readonly plurals: {
+    readonly cardinal: Readonly<Record<string, Readonly<Record<string, string>>>>;
+    readonly ordinal: Readonly<Record<string, Readonly<Record<string, string>>>>;
+    readonly ranges: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  };
 }
 
 export function readCldrCore(): CldrCore {
@@ -67,7 +76,21 @@ export function readCldrCore(): CldrCore {
       to.replaceAll('_', '-'),
     ]),
   );
-  return { version, likelySubtags: likely.supplemental.likelySubtags, languageAliases, parentLocales };
+  type Table = Record<string, Record<string, string>>;
+  const cardinal = require('cldr-core/supplemental/plurals.json') as { supplemental: { 'plurals-type-cardinal': Table } };
+  const ordinal = require('cldr-core/supplemental/ordinals.json') as { supplemental: { 'plurals-type-ordinal': Table } };
+  const ranges = require('cldr-core/supplemental/pluralRanges.json') as { supplemental: { plurals: Table } };
+  return {
+    version,
+    likelySubtags: likely.supplemental.likelySubtags,
+    languageAliases,
+    parentLocales,
+    plurals: {
+      cardinal: cardinal.supplemental['plurals-type-cardinal'],
+      ordinal: ordinal.supplemental['plurals-type-ordinal'],
+      ranges: ranges.supplemental.plurals,
+    },
+  };
 }
 
 const mask = <K extends string>(sets: readonly K[], flags: Readonly<Record<K, boolean>>): number =>
@@ -264,7 +287,96 @@ function scriptedCodes(source: RegistrySource): (readonly [string, string])[] {
     .map(([language, { codes }]) => [language, codes[0] ?? language] as const);
 }
 
-export function generateFormatModule(source: RegistrySource): string {
+/**
+ * Per probed engine, each registry code's `Intl.PluralRules` as probed: `usable` (claimed, CLDR's rules, the same
+ * under both default locales), `claimed` (claimed, not usable) or `unclaimed` (not claimed, or no claim on record).
+ */
+export type PluralClaim = 'usable' | 'claimed' | 'unclaimed';
+export type PluralClaims = Readonly<Record<string, Readonly<Record<string, PluralClaim>>>>;
+
+/** The plural claims of every engine with a committed `registry/probe/<engine>.json`. */
+export function readPluralClaims(): PluralClaims {
+  const claims: Record<string, Record<string, PluralClaim>> = {};
+  for (const file of readdirSync(PROBE_DIR).sort()) {
+    const probe = JSON.parse(readFileSync(path.join(PROBE_DIR, file), 'utf8')) as {
+      engine?: string;
+      sets?: readonly string[];
+      claimed?: Record<string, readonly boolean[] | null>;
+      verdicts?: Record<string, readonly string[]>;
+    };
+    if (probe.engine === undefined || probe.sets === undefined || probe.claimed === undefined) continue;
+    const plural = probe.sets.indexOf('plural');
+    const usable = (code: string): boolean => ['own', 'cldrRoot'].includes(probe.verdicts?.[code]?.[plural] ?? '');
+    claims[probe.engine] = Object.fromEntries(
+      Object.entries(probe.claimed).map(([code, flags]) => [code, flags?.[plural] !== true ? 'unclaimed' : usable(code) ? 'usable' : 'claimed']),
+    );
+  }
+  return claims;
+}
+
+const CATEGORIES = ['zero', 'one', 'two', 'few', 'many', 'other'] as const;
+
+/** A CLDR rule table as category → condition, the `@integer` and `@decimal` samples dropped. */
+function conditions(table: Readonly<Record<string, string>> | undefined): Record<string, string> {
+  return Object.fromEntries(
+    CATEGORIES.flatMap((category) => {
+      const rule = table?.[`pluralRule-count-${category}`];
+      return rule === undefined ? [] : [[category, (rule.split('@')[0] ?? '').trim()]];
+    }),
+  );
+}
+
+/**
+ * What decides every plural selection of a registry code, as one comparable string: its cardinal conditions, its
+ * ordinal conditions (`other` only where CLDR lists none), and the category of each range of two cardinal
+ * categories, `other` where CLDR's range table has no entry, which is what ICU selects. `undefined` where CLDR has
+ * no cardinal rules for the code, its alias (`kmr` reads `ku`) or a truncation of it (`yue-Hant` reads `yue`).
+ */
+export function pluralSignature(code: string, core: CldrCore): string | undefined {
+  const { cardinal, ordinal, ranges } = core.plurals;
+  let locale = core.languageAliases[code] ?? code;
+  while (cardinal[locale] === undefined) {
+    const cut = locale.lastIndexOf('-');
+    if (cut === -1) return undefined;
+    locale = locale.slice(0, cut);
+  }
+  const own = conditions(cardinal[locale]);
+  const categories = Object.keys(own);
+  const range = categories.flatMap((start) =>
+    categories.map((end) => ranges[locale]?.[`pluralRange-start-${start}-end-${end}`] ?? 'other'),
+  );
+  return json([own, ordinal[locale] === undefined ? { other: '' } : conditions(ordinal[locale]), range]);
+}
+
+/**
+ * The plural locale of each `plurals: cldr` language some probed engine does not claim for `Intl.PluralRules`
+ * (decisions.md PD-140): of the registry languages whose plural rules are usable in every probed engine and whose
+ * `pluralSignature` is the language's, the one of the lowest tier, the first by code among several. A widely
+ * shipped language is the one an engine is least likely to drop. `unserved` lists the languages with no such locale.
+ */
+export function pluralLocales(
+  source: RegistrySource,
+  core: CldrCore,
+  claims: PluralClaims,
+): { locales: (readonly [code: string, locale: string])[]; unserved: string[] } {
+  const engines = Object.values(claims);
+  const withRules = source.languages.filter((l) => l.plurals === 'cldr');
+  const usableEverywhere = withRules
+    .filter((l) => engines.every((claimed) => claimed[l.code] === 'usable'))
+    .sort((a, b) => a.tier - b.tier || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
+  const locales: (readonly [string, string])[] = [];
+  const unserved: string[] = [];
+  for (const language of withRules) {
+    if (engines.every((claimed) => claimed[language.code] !== undefined && claimed[language.code] !== 'unclaimed')) continue;
+    const signature = pluralSignature(language.code, core);
+    const locale = signature === undefined ? undefined : usableEverywhere.find((l) => pluralSignature(l.code, core) === signature);
+    if (locale === undefined) unserved.push(language.code);
+    else locales.push([language.code, locale.code]);
+  }
+  return { locales, unserved };
+}
+
+export function generateFormatModule(source: RegistrySource, core: CldrCore, claims: PluralClaims): string {
   const proxies = source.languages
     .map((l) => [l.code, l.formatLocale ?? null, mask(DATA_SETS, l.cldr) ^ ((1 << DATA_SETS.length) - 1)] as const)
     .filter(([, , missing]) => missing !== 0);
@@ -290,15 +402,24 @@ export function generateFormatModule(source: RegistrySource): string {
       source.languages.filter((l) => l.plurals === 'other').map((l) => l.code),
     )};`,
     '',
+    '/**',
+    ' * Per language some probed engine does not claim for `Intl.PluralRules`: a registry language whose CLDR plural rules',
+    ' * (cardinal, ordinal, range) are the language\'s and are usable, by the committed verdicts, in every probed engine;',
+    ' * of several, the one of the lowest registry tier, then the first by code (decisions.md PD-140).',
+    ' */',
+    `export const PLURAL_LOCALES: Readonly<Record<string, string>> = {\n${pluralLocales(source, core, claims)
+      .locales.map(([code, locale]) => `  ${json(code)}: ${json(locale)},`)
+      .join('\n')}\n};`,
+    '',
   ].join('\n');
 }
 
 /** The generated modules, by path, for this source. */
-export function generate(yamlText: string, core: CldrCore): Map<string, string> {
+export function generate(yamlText: string, core: CldrCore, claims: PluralClaims = readPluralClaims()): Map<string, string> {
   const source = readRegistrySource(yamlText);
   return new Map([
     [DATA_MODULE, generateDataModule(source, core)],
-    [FORMAT_MODULE, generateFormatModule(source)],
+    [FORMAT_MODULE, generateFormatModule(source, core, claims)],
   ]);
 }
 
@@ -327,7 +448,7 @@ function main(): void {
   }
   if (stale.length > 0) {
     process.stderr.write(
-      `${stale.join(', ')} ${stale.length === 1 ? 'is' : 'are'} stale against registry/languages.yaml; ` +
+      `${stale.join(', ')} ${stale.length === 1 ? 'is' : 'are'} stale against registry/languages.yaml and registry/probe/; ` +
         'run `pnpm -C packages/i18n registry:build` and commit the result\n',
     );
     process.exitCode = 1;

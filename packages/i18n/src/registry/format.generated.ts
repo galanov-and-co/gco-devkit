@@ -58,3 +58,21 @@ export const SCRIPTED_CODES: Readonly<Record<string, string>> = {
 
 /** The languages whose plural rules are `other` only (`plurals: other`). */
 export const PLURALS_OTHER: readonly string[] = ["ba","ht","mai","mi","qu","rw","shn","tg","tt","ace","azb","bcl","bi","bjn","crh-Latn","crs","fj","fon","gn","hmn","iba","ilo","kaa-Latn","kbd","ki","ltg","lus","mad","mh","mhr","min","mni-Mtei","myv","new","oc","rn","skr","sm","srn","szl","tcy","tet","tum","tyv","udm","zgh"];
+
+/**
+ * Per language some probed engine does not claim for `Intl.PluralRules`: a registry language whose CLDR plural rules
+ * (cardinal, ordinal, range) are the language's and are usable, by the committed verdicts, in every probed engine;
+ * of several, the one of the lowest registry tier, then the first by code (decisions.md PD-140).
+ */
+export const PLURAL_LOCALES: Readonly<Record<string, string>> = {
+  "kmr": "af",
+  "ny": "af",
+  "pap": "af",
+  "ss": "af",
+  "ts": "af",
+  "ve": "af",
+  "dv": "af",
+  "iu": "sat",
+  "nr": "af",
+  "tpi": "id",
+};

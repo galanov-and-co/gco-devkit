@@ -55,6 +55,79 @@ describe('a fake engine claiming every language', () => {
   }, PROBE_TIMEOUT_MS);
 });
 
+describe('a set the engine does not claim (decisions.md PD-139)', () => {
+  it('is hostDefault, never usable, though the output equals CLDR’s', () => {
+    const de = node.raw.languages['de'];
+    if (de === undefined) throw new Error('no de output');
+    expect(CAPABILITY_SETS.map((set) => nodeJudged['de']?.[set].verdict)).toEqual(['own', 'own', 'own', 'own', 'own', 'cldrRoot']);
+    const unclaimed = Object.fromEntries(CAPABILITY_SETS.map((set) => [set, { ...de[set], claimed: false }])) as unknown as typeof de;
+    const judged = judge({ ...node.raw, languages: { ...node.raw.languages, de: unclaimed } }, codes, cldr, node.raw);
+    expect(CAPABILITY_SETS.map((set) => judged['de']?.[set].verdict)).toEqual(CAPABILITY_SETS.map(() => 'hostDefault'));
+    expect(USABLE.has('hostDefault')).toBe(false);
+  });
+
+  it('is what Node gives ny’s number, which it formats with its default locale', () => {
+    expect(node.raw.languages['ny']?.number.claimed).toBe(false);
+    expect(nodeJudged['ny']?.number.verdict).toBe('hostDefault');
+  });
+
+  it('judges a collation the reference does not claim against root order, not the reference’s default locale', () => {
+    // sv's order differs from root's. A reference that printed it without claiming sv printed its default locale's.
+    const sv = node.raw.languages['sv'];
+    if (sv === undefined) throw new Error('no sv output');
+    expect(sv.collator.order).not.toBe(sv.collator.rootOrder);
+    expect(nodeJudged['sv']?.collator.verdict).toBe('own');
+    const reference = { ...node.raw, languages: { ...node.raw.languages, sv: { ...sv, collator: { ...sv.collator, claimed: false } } } };
+    const rootOrdered = { ...node.raw, languages: { ...node.raw.languages, sv: { ...sv, collator: { ...sv.collator, order: sv.collator.rootOrder } } } };
+    expect(judge(rootOrdered, codes, cldr, node.raw)['sv']?.collator.verdict).toBe('rootFallback');
+    expect(judge(rootOrdered, codes, cldr, reference)['sv']?.collator.verdict).toBe('cldrRoot');
+  });
+});
+
+describe('a claimed set whose output moves with the default locale (decisions.md PD-141)', () => {
+  const de = node.raw.languages['de'];
+  if (de === undefined) throw new Error('no de output');
+  /** Node's run as if under another default locale, with de's `set` printing something else there. */
+  const secondWith = (set: (typeof CAPABILITY_SETS)[number] | null): typeof node.raw => ({
+    ...node.raw,
+    defaultLocale: 'ar-EG',
+    languages: set === null ? node.raw.languages : { ...node.raw.languages, de: { ...de, [set]: { ...de[set], host: 'moved' } } },
+  });
+
+  it('carries a host sample for every set of every language', () => {
+    for (const code of codes) for (const set of CAPABILITY_SETS) expect(typeof node.raw.languages[code]?.[set].host, `${code}.${set}`).toBe('string');
+  });
+
+  it('keeps its verdict where the second run prints the same', () => {
+    expect(judge(node.raw, codes, cldr, node.raw, secondWith(null))).toEqual(nodeJudged);
+  });
+
+  it.each(CAPABILITY_SETS)('is hostDefault, never usable, where the second run prints another %s', (set) => {
+    const judged = judge(node.raw, codes, cldr, node.raw, secondWith(set));
+    expect(USABLE.has(nodeJudged['de']?.[set].verdict ?? 'hostDefault')).toBe(true);
+    expect(judged['de']?.[set].verdict).toBe('hostDefault');
+    // That set alone: every other verdict stands.
+    expect({ ...judged, de: { ...judged['de'], [set]: nodeJudged['de']?.[set] } }).toEqual(nodeJudged);
+  });
+
+  it('leaves a set the engine does not claim hostDefault whatever the second run prints', () => {
+    expect(node.raw.languages['ny']?.number.claimed).toBe(false);
+    expect(judge(node.raw, codes, cldr, node.raw, secondWith('number'))['ny']?.number.verdict).toBe('hostDefault');
+  });
+
+  it('refuses a second run under the same default locale, or another region of its language, which measures little', () => {
+    const own = node.raw.defaultLocale;
+    const language = own.split('-')[0] ?? own;
+    for (const other of [own, `${language}-ZZ`, language]) {
+      expect(() => judge(node.raw, codes, cldr, node.raw, { ...node.raw, defaultLocale: other })).toThrow(
+        `the runs had the default locales ${own} and ${other}, one language; the second run must start under another`,
+      );
+    }
+    // Arabic regions are one language: an ar-SA host with the ar-EG second default is refused.
+    expect(() => judge({ ...node.raw, defaultLocale: 'ar-SA' }, codes, cldr, node.raw, secondWith(null))).toThrow(/ar-SA and ar-EG, one language/);
+  });
+});
+
 describe('the digits an engine prints', () => {
   it('are judged: Latin digits where CLDR gives a language native ones are not usable', () => {
     expect(nodeJudged['bn']?.number.verdict).toBe('own');

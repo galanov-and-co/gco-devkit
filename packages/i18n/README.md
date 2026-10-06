@@ -250,7 +250,8 @@ A fractional amount throws — `19.99` minor units is a caller that already divi
 
 `createComparator` exists because bare `localeCompare()` resolves against the runtime's locale, so a
 list sorts differently in a Worker than on a developer's machine and no single-environment test can
-see it.
+see it. A language the runtime has no collation for (`ny`, `ba`) sorts with `en`, whose order is CLDR
+root's: `new Intl.Collator('ny')` resolves to the runtime's default locale, which follows the host.
 
 `maximizeLocale(tag)` gives a tag's language, script and region after CLDR's likely-subtags fill (`ar` →
 `ar`, `Arab`, `EG`), or `undefined` when the runtime cannot parse it. Use it to ask which script a tag writes in or
@@ -263,8 +264,8 @@ registry's `format_locale` for that set only. `formatDate(d, 'ace')` formats as 
 CLDR month names are root's `M01` placeholders, as `en`, while `ny`'s numbers and lists stay `ny`'s. A tag
 the registry does not proxy (`de-CH`, `pt-BR`) formats as itself. A tag without a script reads as the one
 scripted code the registry holds its language as, as the matcher resolves it: `kaa-UZ` formats as `kaa-Latn`,
-`kaa-Cyrl` as itself. Collation always uses the language's own
-tag. A runtime that lacks a set's data formats it through FormatJS once the data is registered, as the next section
+`kaa-Cyrl` as itself. Collation uses the language's own tag where the runtime claims it
+(`Intl.Collator.supportedLocalesOf`), and `en` where it does not. A runtime that lacks a set's data formats it through FormatJS once the data is registered, as the next section
 describes.
 
 ## Format data a runtime lacks
@@ -283,6 +284,10 @@ with, in every engine; every other set keeps the engine's own `Intl`. Each runti
 - **Pseudo-locales.** A pseudo page formats by its own tag, so its data follows that tag's language, not its English
   source: `formatDataLanguage(tag)` (`./registry`) reads `ar-XB` as `ar` and `en-XA` as `en`, on every runtime. An
   `ar-XB` page bundles `ar`'s date and list data.
+- **A Worker's FormatJS versions.** `formatDataSets(tag, 'workerd')` lists `number` for 112 languages, every
+  one with CLDR number data that workerd does not claim for `Intl.NumberFormat` among them. `gco-i18n`'s
+  preflight Versions row checks a Worker that ships one of them for an `@formatjs/intl-numberformat` no older
+  than the release the data was written with.
 - **Which data file a locale reads.** `localeChain(locale)` (`./build`) is the order `writeFormatData`,
   `loadFormatData` and `gco-i18n sync`'s mobile app data look for a FormatJS `locale-data` file in: the locale, its
   truncations, then its canonical alias and the alias's. `kmr` has no file of its own and reads `ku.js`.
@@ -392,7 +397,7 @@ that formats their set, `resolveFormatLocale(locale, set)`. For example, `ace`'s
 Two checks are constructor-only:
 
 - `Intl.Collator` must exist, but its locale data is never checked. About half the registry has no
-  collation of its own (`ba`, `mi`, …), reports none, and sorts correctly in root order.
+  collation of its own (`ba`, `mi`, …), reports none, and `createComparator` sorts it in root order.
 - `Intl.PluralRules` data is not checked for a `plurals: other` language (`ba`, `mi`, `zgh`, …). It
   pluralizes through `getPluralRules`'s fixed `other` rule, and FormatJS ships no data for it.
 
@@ -492,13 +497,18 @@ const redirect = localeRedirect(request, { locales: USER_FACING_LOCALES, compone
 `format_locale`, `cldr`, per-engine `capabilities`, GlotLID seed label, the GlotLID labels its own text carries
 (`glotlid_accepted`, read as `glotlidAccepted`; the seed alone when absent; written only where `lid` is on), `lid`),
 the pseudo-locales `en-XA` and `ar-XB`, the `excluded` codes with their reasons, and the engine builds the
-capabilities were `probed` on. A code is a language or excluded, never both. `excluded` holds the research's holds
-and the languages that failed language qualification in Phase 12 (decisions.md PD-133): each such entry's `reason`
-gives its Tier, the drill's cause and step 7's Claude-only figures (for a language the drill's re-review on Claude
-failed, its figures beside step 5's and step 7's; for kbp, which passed the drill and failed step 10's template run,
-that run's cause beside the drill's figures), and its `evidence` names the results that hold them. `lid` is the
-language-ID switch: `off` where under 80% of the language's native passages were labelled as itself or a drift
-language led (`tools/i18n-cli/drill/README.md`), and `translate`'s language-ID never labels an `off` language.
+capabilities were `probed` on. A code is a language or excluded, never both. `excluded` holds three kinds of entry,
+each with its `reason`, its `evidence` and when it was `ruled` (a date, or `pre-2026-09-27` on an entry ruled
+before that day): the research's holds (a language that failed one
+of its gates, such as machine-translation coverage, CLDR data, online writing or a single orthography), the
+languages a redundancy review found to have readers who already read another language at native level, and the
+languages that failed language qualification in the drill (`tools/i18n-cli/drill/README.md`). A qualification
+entry's `reason` gives its Tier, the drill's cause and the figures of a Claude-only sample of 40 units; for a
+language the drill's re-review on Claude failed, the re-review's cause beside the full drill's figures and the
+sample's; for kbp, which passed the drill and failed in the scaffold template's translation run, that run's cause
+beside the drill's figures. `lid` is the language-ID switch: `off` where under 80% of the language's native passages
+were labelled as itself or a drift language led. `translate` labels the translations of a Tier 2–3 language whose
+`lid` is `on`, and of no other: never a Tier 0–1 language's, and never an `off` language's.
 Runtime code never parses it: `pnpm registry:build` compiles it to `src/registry/data.generated.ts` (everything,
 for `./registry`) and `src/registry/format.generated.ts` (the proxies and `plurals: other` set the `.`
 formatters read). `pnpm registry:check` fails when either is stale, and so does `pnpm test`.
@@ -556,20 +566,54 @@ fields and excluded codes with every problem at once (`I18nSpecError`), and retu
 shipped, indexed and product sets. A worker always gets the product set. Outside `production` the
 pseudo-locales are added to every shipped set, never to an indexed or product set.
 
-**Re-probing the engines.** `capabilities` is what each engine printed, judged against CLDR by
-`scripts/probe/` (`registry/probe/<engine>.json` holds the verdicts; `registry/probe/cldr.json` the
-CLDR it judged against, so the tests need no cldr-json). The engine builds are pinned in
-`probe-engines/` (Playwright and workerd), a workspace of its own so gco-devkit's install never
-downloads them. CI's `i18n registry engines` workflow runs `pnpm test:engines` when `packages/i18n/`
-changes:
+**Re-probing the engines.** A capability is `true` where the engine claims the language for that API
+(`supportedLocalesOf`, `lookup`), prints CLDR's data for it, and prints the same under a second default
+locale, judged by `scripts/probe/`. A set the engine does not claim is `false` (verdict `hostDefault`)
+whatever it printed: the engine formats it with its default locale, which follows the host. A claimed set
+whose output differs between the two runs is `hostDefault` too: Node, workerd and each browser are probed
+under the host's default and under `ar-EG` (WebKit reports it as `ar`), with a currency, percent, compact,
+unit, short date, long time-zone name, relative day and list sample compared between the two runs only. `formatDataSets` lists
+a `false` set, so it formats through FormatJS. `registry/probe/<engine>.json` holds the verdicts, the
+claims, both default locales and the sets that moved; `registry/probe/cldr.json` the CLDR it judged
+against, so the tests need no cldr-json.
 
-- workerd, Chromium and Gecko are re-probed, and fail when one prints other than its committed verdicts.
+Plural rules are not a format-data set. Where the engine does not claim a `plurals: cldr` language,
+`pluralRuleFor` selects with the language's plural locale (`PLURAL_LOCALES`: `af` for `ny`, `sat` for
+`iu`, `id` for `tpi`): a registry language whose CLDR plural rules are the language's own, cardinal,
+ordinal and range, and are usable, by the committed verdicts, in every probed engine; of several, the one of
+the lowest registry tier, then the first by code. `registry:build` derives it from cldr-core and
+`registry/probe/`; an engine that claims the language selects with its own tag. A language with no such locale
+fails the registry tests unless `test/registry/plural-exceptions.ts` pins it with its tracking issue: it pins
+none today.
+
+Message plurals select through `pluralRuleFor`, so in every probed engine they do not follow the engine's
+default locale; an engine outside the probe that claims neither the language nor its plural locale selects
+with its default locale's rule. Two things inside FormatJS follow the default in a probed engine too, for a
+language it does not claim: FormatJS's `RelativeTimeFormat` and
+`NumberFormat` build their inner `Intl.PluralRules` and `Intl.NumberFormat` from the engine's own `Intl`
+with the language's tag. So the plural form inside a relative time or a spelled-out currency name, and the grouping
+and decimal separators of the number inside a relative time, are the default locale's there. Tracked as galanov-and-co/gco-devkit#786.
+
+The Hermes columns are not this probe's output. They are an earlier Hermes run's raw output, re-judged: one run
+under the default locale `hi` with FormatJS forced and `Intl.Collator` native. That run took its claims with
+`supportedLocalesOf([code])`, without `lookup`, and its root collation order from `und`, which an engine
+resolves to its default locale. A set it did not claim is `hostDefault`; no second default locale was run;
+`mni-Mtei` was not probed and has no claim on record. Hermes is re-probed at release.
+
+The engine builds are pinned in `probe-engines/` (Playwright and workerd), a workspace of its own so
+gco-devkit's install never downloads them. CI's `i18n registry engines` workflow runs `pnpm test:engines`
+when `packages/i18n/` changes:
+
+- workerd, Chromium and Gecko are re-probed, started under their default locale, a German one and a Czech
+  one, each judged against a run under `ar-EG`, and fail when one prints other than its committed
+  verdicts.
 - WebKit is held to its build: the test fails when Playwright's WebKit is no longer the build
   `registry/probe/webkit.json` names, version and Playwright browser revision both
   (`webkit 26.6 (playwright webkit v2359)`); Playwright ships new WebKit builds under an unchanged
   version. WebKit's verdicts come from macOS, the WebKit Safari users run.
   Playwright's Linux WebKit is another port that prints differently, so re-probe WebKit on macOS only.
-- Hermes is re-probed at release.
+- In WebKit and Firefox, every `plurals: cldr` language the engine does not claim selects, under Russian,
+  French and Japanese browser default locales, the category Node selects for the language itself.
 
 When a pin moves or an engine build changes:
 
@@ -605,12 +649,14 @@ The package-level tests live in `test/`, type-checked by `test/tsconfig.json` wi
 - `import-boundary.integration.test.ts` holds each entry point to its runtime (see
   [Entry points](#entry-points)), with a self-check over `test/fixtures/boundary/`.
 - `registry/` holds the registry to its sources: the generated modules to the YAML, `capabilities` to
-  the committed verdicts both ways and the `node` column to this Node probed live, `cldr` and `plurals`
+  the committed verdicts both ways and the `node` column to this Node probed live, under its default
+  locale and under `LC_ALL=de_DE.UTF-8` and `cs_CZ.UTF-8`, `cldr` and `plurals`
   to CLDR, and every data set of every language resolving in every engine (an engine gap for a set CLDR
   has is printed, not refused). `probe.integration.test.ts` holds the probe's controls: a fake engine
   claiming every language while printing root's or English data is never judged usable.
 - `registry/registry.engines.test.ts`, run by `pnpm test:engines` and not by `pnpm test`, re-probes
-  workerd, Chromium and Gecko from `probe-engines/` against their committed verdicts, checks that
+  workerd, Chromium and Gecko from `probe-engines/` against their committed verdicts, under their default
+  locale and a German one, checks that
   Playwright's WebKit is the build `webkit.json` names, and formats `ny`'s and `iu`'s dates inside
   workerd.
 - `correctness/` holds the message runtime's correctness suite (`suite.ts`), which imports only the runtime
