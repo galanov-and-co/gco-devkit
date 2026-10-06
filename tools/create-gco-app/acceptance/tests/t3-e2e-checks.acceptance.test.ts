@@ -29,11 +29,12 @@
  * frontend's container must serve `/main/uk/` with `<html lang="uk">` and the
  * scaffold's `uk` tagline, not the English one, from catalogs the image's own
  * `gco-i18n sync` compiled at build (the copy's compiled `uk` catalogs are
- * emptied before the build, so nothing else can have supplied them), and so must the `admin` frontend at `/admin/uk/`: sync writes every
- * component's outputs, so a second frontend is what a sync run as the wrong
- * user breaks. Its negative removes `COPY i18n/ ./i18n/` from the frontend
- * Dockerfile in a copy: the image build fails on sync's refusal to run without
- * the product's source catalog.
+ * emptied before the build, so nothing else can have supplied them), and so
+ * must the `admin` frontend at `/admin/uk/`: sync writes every component's
+ * outputs, so a second frontend is what a sync run as the wrong user breaks.
+ * Its negative removes `COPY i18n/ ./i18n/` from the frontend Dockerfile in a
+ * copy: the image build fails on sync's refusal to run without the product's
+ * source catalog.
  */
 
 import { readFile, stat, writeFile } from 'node:fs/promises';

@@ -163,5 +163,12 @@ describe('pseudoFill on a scaffold', () => {
     expect(await unfilledLanguages(bare)).toEqual(emptied.map((tag) => `${tag}: 0 of ${keys} keys`));
     expect(text).not.toBe('{}\n');
     expect(lockText).not.toBe(await readFile(path.join(bare, 'i18n', 'translate.lock'), 'utf-8'));
+    // Every language the spec ships was emptied, not some of them: nothing but the pseudo-locales is left in the
+    // lock, and `check` refuses each emptied catalog.
+    const lock = readLock(path.join(bare, 'i18n', 'translate.lock'));
+    expect(Object.keys(lock.entries).sort()).toEqual(['ar-XB', 'en-XA']);
+    expect(lock.languages).toEqual({});
+    const refused = check(readProduct(bare));
+    expect(emptied.filter((tag) => !refused.some((problem) => problem.file === `i18n/${tag}.json`))).toEqual([]);
   });
 });

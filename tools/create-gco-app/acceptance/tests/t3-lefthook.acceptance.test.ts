@@ -2835,10 +2835,9 @@ async function stageScopeShrink(worktree: string): Promise<string> {
  * proves git calls them at all.
  *
  * `i18n-check` (pre-commit, `gco-i18n check`): a docs-only commit on the
- * baseline, a scaffold `pseudoFill` found full, passes with lefthook's pass marker on
- * the command, and a key planted
- * in the pseudo catalog that no English message has blocks it, the output
- * naming the key.
+ * baseline, a scaffold `pseudoFill` found full, passes with lefthook's pass
+ * marker on the command, and a key planted in the pseudo catalog that no
+ * English message has blocks it, the output naming the key.
  *
  * `i18n-scope` (commit-msg, `--class scope-shrink --base origin/main`): a commit
  * that omits a shipped language blocks, naming the language; the same commit
