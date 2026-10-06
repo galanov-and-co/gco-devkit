@@ -450,13 +450,18 @@ A currency the language's number data lists without a name prints as its ISO cod
 (`3.00 USD` in `haw`), as ICU prints it; FormatJS alone prints an empty name. `registerFormatData` gives a FormatJS
 `NumberFormat` the same fallback in a Worker, a browser page module and a Node build.
 
-One call throws: `formatNumber(1000, 'it', { notation: 'compact', compactDisplay: 'long' })`, for any number that
-rounds to one thousand, in every style but percent and a currency shown by symbol or code. CLDR's Italian pattern
-there is the word `mille`, without a digit placeholder, and FormatJS's `NumberFormat` 9.4.3 reads a placeholder
-from every pattern; ICU prints `mille`. No other registry language's data has such a pattern, and no other call
-throws in any registry language loaded alone, over the option shapes `test/format-data/option-sweep.ts` lists
-(`option-sweep.engines.test.ts`, in `pnpm test:engines`). Italian's numbers format through FormatJS on React
-Native only: every probed web engine prints them itself.
+A compact pattern without a digit placeholder prints alone, as ICU prints it: CLDR's Italian pattern for one thousand
+in long compact notation is the word `mille`, so `formatNumber(1000, 'it', { notation: 'compact', compactDisplay:
+'long' })` prints `mille`, `-mille` for -1000 and `mille chilometri` with a unit. FormatJS's `NumberFormat` 9.4.3
+reads a placeholder from every pattern and throws for one without, so the entry (and `registerFormatData`, for a
+language whose numbers a web engine routes through FormatJS) gives each such pattern of any language a placeholder
+and marks its word, and `formatNumber`, `formatCurrency` and the formatter `getNumberFormat` returns (`format`,
+`formatToParts`, `formatRange`, `formatRangeToParts`) drop the number before a marked word. A direct
+`Intl.NumberFormat` call on React Native prints the number, a space, an invisible word joiner (U+2060) and the word,
+which reads `1 mille`. Compact percent has no percent sign on the FormatJS path, in any language
+([#797](https://github.com/galanov-and-co/gco-devkit/issues/797)): `mille` and `2 mila` where ICU prints `mille%` and
+`2 mila%`. No call throws in any registry language loaded alone, over the option shapes
+`test/format-data/option-sweep.ts` lists (`option-sweep.engines.test.ts`, in `pnpm test:engines`).
 
 The same entry repairs a FormatJS 6.3.15 defect: a fraction reached a language's rule as `1.0.5` for 1.5, without
 its trailing zeros, and rounded in standard notation whatever the instance's, so `uz` selected `one` for 1.5, `hr`
