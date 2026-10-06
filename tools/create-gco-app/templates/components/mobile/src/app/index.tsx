@@ -28,6 +28,15 @@ const SOURCE_PATH = 'src/app/index.tsx';
  * Edge insets use Uniwind's safe-area utility (`p-safe-offset-lg`), fed by the
  * `SafeAreaListener` wired once in `_layout.tsx`.
  *
+ * Every text takes the screen's width (`self-stretch`) and centres itself in it
+ * (`text-center`); none is left to be as wide as its own text. Android sizes
+ * such a box to the text's measured one-line width and then breaks the text
+ * again inside it, and for some right-to-left strings the second pass wants a
+ * pixel more: the last word moved to a second line the one-line box hid
+ * (Uyghur, South Azerbaijani, N'Ko and Dhivehi lost a word here). A box given
+ * its width measures and draws against the same width. The button's label is
+ * the exception; it is held to one line (`ButtonText`).
+ *
  * For richer UI, compose the baked-in gluestack-ui components instead of
  * hand-rolling primitives (styling.md §3). Add more with `gluestack-ui add
  * <component>` (they land in `@/components/ui`); never run `gluestack-ui init`.
@@ -37,10 +46,13 @@ export default function HomeScreen() {
 
   return (
     <View className="flex-1 items-center justify-center gap-md bg-background p-safe-offset-lg">
-      <Text testID="welcome-heading" className="text-title font-semibold text-foreground">
+      <Text
+        testID="welcome-heading"
+        className="self-stretch text-center text-title font-semibold text-foreground"
+      >
         {t('app.home.title')}
       </Text>
-      <Text className="text-body text-center text-muted-foreground">
+      <Text className="self-stretch text-center text-body text-muted-foreground">
         {splitAroundToken(t('app.home.body', { path: SOURCE_PATH }), SOURCE_PATH).map(
           (part, index) =>
             part === SOURCE_PATH ? (
@@ -55,10 +67,14 @@ export default function HomeScreen() {
       <Button>
         <ButtonText>{t('app.home.cta')}</ButtonText>
       </Button>
-      <Text className="text-caption text-muted-foreground">
+      <Text className="self-stretch text-center text-caption text-muted-foreground">
         {t('app.home.apiCaption', { apiBaseUrl })}
       </Text>
-      <Link href="/languages" testID="home-language" className="text-body text-primary">
+      <Link
+        href="/languages"
+        testID="home-language"
+        className="self-stretch text-center text-body text-primary"
+      >
         {t('app.home.language')}
       </Link>
     </View>
