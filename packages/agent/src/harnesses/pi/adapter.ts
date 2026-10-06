@@ -244,8 +244,14 @@ class PiSession implements HarnessSession {
   private text = '';
   /** The in-flight message's text blocks, by their index in its content. */
   private readonly blocks = new Map<number, string>();
-  /** Why the current run's input went unanswered, when it did. */
-  private failure: AgentError | undefined;
+  /**
+   * How the run's last model message ended, when in an error or an abort. Pi appends such a message and goes on
+   * with the same run after an overflow it compacts for, a retry, or a partial left by an interrupted request: a
+   * later message of the run replaces it, so only what the run ended with fails the turn.
+   */
+  private stopped: AgentError | undefined;
+  /** Why Pi settled this session's input unanswered: `'undetailed'` when its record says no more than that. */
+  private unanswered: AgentError | 'undetailed' | undefined;
   private submitted = false;
   private afterEnd = false;
   private over = false;
@@ -546,17 +552,18 @@ class PiSession implements HarnessSession {
       .join('');
     // Text that reached the message whole, with no change of its own, is streamed here.
     this.say(text);
-    if (message.stopReason === 'error') this.failure ??= classifyError(message.errorMessage ?? '');
-    if (message.stopReason === 'aborted')
-      this.failure ??= new AgentError('aborted', 'the Pi turn was aborted');
+    if (message.stopReason === 'error') this.stopped = classifyError(message.errorMessage ?? '');
+    else if (message.stopReason === 'aborted')
+      this.stopped = new AgentError('aborted', 'the Pi turn was aborted');
+    else this.stopped = undefined;
   }
 
   private onSubmission(record: Extract<AgentEvent, { type: 'submission' }>['record']): void {
     if (record.status !== 'unanswered' || !this.accepted.includes(String(record.id))) return;
     if (record.reason === 'aborted')
-      this.failure = new AgentError('aborted', 'the Pi turn was aborted');
-    else if (typeof record.detail === 'string') this.failure = classifyError(record.detail);
-    else this.failure ??= classifyError('');
+      this.unanswered = new AgentError('aborted', 'the Pi turn was aborted');
+    else if (typeof record.detail === 'string') this.unanswered = classifyError(record.detail);
+    else this.unanswered ??= 'undetailed';
   }
 
   private continues(): boolean {
@@ -564,8 +571,13 @@ class PiSession implements HarnessSession {
   }
 
   private onRunEnd(inputs: readonly string[]): void {
-    if (this.failure !== undefined) {
-      this.fail(this.failure);
+    // The submission's record is the run's own verdict; the last message's stands where the batch held none.
+    const failure =
+      this.unanswered === 'undetailed'
+        ? (this.stopped ?? classifyError(''))
+        : (this.unanswered ?? this.stopped);
+    if (failure !== undefined) {
+      this.fail(failure);
       return;
     }
     for (const id of inputs) this.covered.add(id);

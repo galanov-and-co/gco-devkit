@@ -776,6 +776,92 @@ describe('a Pi turn that failed', () => {
     expect(events.slice(1)).toMatchObject([{ type: 'error', error: { kind: 'transient' } }]);
   });
 
+  it('an overflow Pi recovers from by a compaction ends the turn with the answer, and the compaction’s tokens and cost in it', async () => {
+    const { fake, events } = start();
+    await flush();
+    const c = fake.conversation(1);
+    const overflow = '400: {"message":"This endpoint’s maximum context length is 128000 tokens."}';
+    // Pi appends the errored message, compacts and prepares the request again, all in the one run.
+    await c.batch(answer('', { stopReason: 'error', errorMessage: overflow }));
+    await c.batch([
+      { type: 'compaction_start', taskId: 5, reason: 'overflow', blocking: true } as never,
+      usageChanged({ models: {}, tools: ledger(2, 'tools').tools }),
+    ]);
+    await c.batch([
+      ...answer('recovered'),
+      runEnd(100),
+      settled(100, 'done'),
+      usageChanged({ models: ledger(1).models, tools: ledger(2, 'tools').tools }),
+    ]);
+    expect(events.slice(1).filter((e) => e.type !== 'text')).toEqual([
+      {
+        type: 'turnEnd',
+        text: 'recovered',
+        usage: { input: UNIT.input * 3, cached: 0, output: UNIT.output * 3 },
+        cost: { usd: UNIT.cost.total * 3, source: 'estimated' },
+        continues: false,
+      },
+    ]);
+  });
+
+  it.each([
+    ['errored', { stopReason: 'error', errorMessage: '503 upstream' }],
+    ['aborted', { stopReason: 'aborted' }],
+  ])('an %s message the same run answers after is not the turn’s failure', async (_what, over) => {
+    const { fake, events } = start();
+    await flush();
+    const c = fake.conversation(1);
+    await c.batch(answer('cut', over));
+    await c.batch([...answer('answered'), runEnd(100), settled(100, 'done')]);
+    expect(turnEnds(events).map((e) => [e.text, e.continues])).toEqual([['answered', false]]);
+    expect(events.filter((e) => e.type === 'error')).toEqual([]);
+  });
+
+  it('a run whose last message is the error fails with that error’s kind, whatever it answered before', async () => {
+    const { fake, events, ended } = start();
+    await flush();
+    const c = fake.conversation(1);
+    await c.batch(answer('calling', { stopReason: 'toolUse' }));
+    await c.batch([
+      ...answer('', { stopReason: 'error', errorMessage: '503 upstream' }),
+      runEnd(100),
+    ]);
+    await ended;
+    expect(events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'transient' } });
+    expect(turnEnds(events)).toEqual([]);
+  });
+
+  it('an overflow whose compaction failed fails the turn by the submission’s detail', async () => {
+    const { fake, events, ended } = start();
+    await flush();
+    const c = fake.conversation(1);
+    const overflow = '400: {"message":"maximum context length is 128000 tokens"}';
+    await c.batch(answer('', { stopReason: 'error', errorMessage: overflow }));
+    await c.batch([
+      runEnd(100),
+      settled(100, 'unanswered', { reason: 'model_error', detail: overflow }),
+    ]);
+    await ended;
+    expect(events.at(-1)).toMatchObject({
+      type: 'error',
+      error: { kind: 'invalid', message: overflow },
+    });
+  });
+
+  it('a submission settled unanswered with no detail fails by the run’s last message, when that is an error', async () => {
+    const { fake, events, ended } = start();
+    await flush();
+    await fake
+      .conversation(1)
+      .batch([
+        ...answer('', { stopReason: 'error', errorMessage: '429 slow down' }),
+        runEnd(100),
+        settled(100, 'unanswered', { reason: 'model_error' }),
+      ]);
+    await ended;
+    expect(events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'limit' } });
+  });
+
   it('an aborted model message fails the turn aborted', async () => {
     const { fake, events, ended } = start();
     await flush();
@@ -901,6 +987,58 @@ describe('a Pi session against the mock server (D10, D12, D15, D29 S5)', () => {
     specs: [{ name: 'ours', description: 'Ours.', input: { type: 'object', properties: {} } }],
     call: () => Promise.resolve({ ok: true, text: 'ok' }),
   };
+
+  it('an overflow the real Pi recovers from: the 400, the summary call and the answer are one turn, ended with the answer', async () => {
+    const sse = (text: string): Response =>
+      new Response(answering('x', text).response.body, {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream' },
+      });
+    const sent: string[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const users = usersOf(await new Request(input, init).json());
+      if (users.some((user) => user.includes('<conversation>'))) {
+        sent.push('summary');
+        return sse('SUMMARY');
+      }
+      if (users.at(-1) === 'third' && !sent.includes('overflow')) {
+        sent.push('overflow');
+        const message = 'This endpoint’s maximum context length is 128000 tokens.';
+        return new Response(JSON.stringify({ error: { code: 400, message } }), {
+          status: 400,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      sent.push('answer');
+      return sse(`ANSWER-${String(sent.length)}`);
+    };
+    const harness = createPiHarness({ open: openPi, fetch: fetchImpl })({ runId: 'r1' });
+    // An unlisted model has Pi's default window: two long inputs leave it something to cut.
+    const read = reading(
+      harness.start(specOf({ model: 'mock/unlisted-model' }), 'alpha '.repeat(24_000)),
+    );
+    const turns = (): Extract<HarnessEvent, { type: 'turnEnd' }>[] => turnEnds(read.events);
+    const until = (count: number) =>
+      vi.waitFor(() => {
+        expect(turns().length + read.events.filter((e) => e.type === 'error').length).toBe(count);
+      });
+    await until(1);
+    read.session.turn('beta '.repeat(24_000));
+    await until(2);
+    read.session.turn('third');
+    await until(3);
+    expect(sent).toEqual(['answer', 'answer', 'overflow', 'summary', 'answer']);
+    expect(read.events.filter((e) => e.type === 'error')).toEqual([]);
+    expect(turns().map((e) => [e.text, e.continues])).toEqual([
+      ['ANSWER-1', false],
+      ['ANSWER-2', false],
+      ['ANSWER-5', false],
+    ]);
+    // The refused request counted nothing; the summary call and the answer are the turn's.
+    expect(turns()[2]!.usage).toEqual({ input: 20, cached: 0, output: 10 });
+    await read.session.close();
+    await harness.end?.();
+  });
 
   it('offers the declaration’s tools per level, then ours', async () => {
     const server = serve([refusing('hi'), refusing('hi'), refusing('hi')]);
