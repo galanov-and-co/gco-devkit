@@ -4,7 +4,7 @@
  * Each test sets up a minimal fixture project in a temp directory, calls
  * addComponent() directly, and asserts the expected files and config changes.
  */
-import { cp, mkdir, rm, readFile, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, rm, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
@@ -60,6 +60,16 @@ async function readJson(filePath: string): Promise<unknown> {
 
 async function readText(filePath: string): Promise<string> {
   return readFile(filePath, 'utf-8');
+}
+
+/** Every file under `dir` with its content, and every directory, by relative path. */
+async function treeOf(dir: string): Promise<Record<string, string>> {
+  const tree: Record<string, string> = {};
+  for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
+    const full = path.join(entry.parentPath, entry.name);
+    tree[path.relative(dir, full)] = entry.isDirectory() ? '(directory)' : await readText(full);
+  }
+  return tree;
 }
 
 let tmpDir: string;
@@ -977,6 +987,43 @@ describe('addBinding — post-scaffold worker↔D1 binding', () => {
 // ──────────────────────────────────────────────────────────────
 // 3. add go payments
 // ──────────────────────────────────────────────────────────────
+
+describe('addComponent — a spec `gco-i18n sync` cannot read', () => {
+  async function writeSpec(i18n: object | undefined): Promise<void> {
+    // `undefined` drops the key: JSON has no such value.
+    await writeFile(
+      path.join(tmpDir, '.gco.spec.json'),
+      JSON.stringify({ ...FIXTURE_SPEC, i18n }, null, 2),
+      'utf-8',
+    );
+  }
+
+  it.each(['frontend', 'worker', 'mobile'] as const)(
+    'refuses a %s on a spec of the old `locales` shape, and writes nothing',
+    async (type) => {
+      await writeSpec({ defaultLocale: 'en', locales: ['en', 'de'] });
+      const before = await treeOf(tmpDir);
+      expect(Object.keys(before)).toContain('.gco.spec.json');
+
+      await expect(addComponent(type, 'main', { projectRoot: tmpDir })).rejects.toThrow(
+        `${path.join(tmpDir, '.gco.spec.json')} has an \`i18n\` block of the \`locales\` shape; ` +
+          'the frontend, Worker and mobile templates need the `maxTier` shape',
+      );
+      expect(await treeOf(tmpDir)).toEqual(before);
+    },
+  );
+
+  it('refuses a localized component on a spec with no `i18n` block, and writes nothing', async () => {
+    await writeSpec(undefined);
+    const before = await treeOf(tmpDir);
+
+    await expect(addComponent('frontend', 'main', { projectRoot: tmpDir })).rejects.toThrow(
+      `${path.join(tmpDir, '.gco.spec.json')} has no \`i18n\` block; ` +
+        'the frontend, Worker and mobile templates need the `maxTier` shape',
+    );
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+});
 
 describe('add go payments', () => {
   it('creates server/payments/ directory', async () => {
