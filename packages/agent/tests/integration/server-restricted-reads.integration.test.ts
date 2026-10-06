@@ -1,7 +1,7 @@
 // The server build on a host that restricts what a process reads: Node's permission model, with the repository
-// readable and the temporary root writable, and nothing else (`pnpm build` comes first). The built entry loads and
-// a run folder writes a file part there. The server build gives `node:fs` every path as it is and asks the file
-// system nothing first: a look at the root directory is denied on such a host.
+// readable and the temporary root writable, and nothing else (`pnpm build` comes first). The built entry makes an
+// agent and a run with a file part there, and the run folder holds the file. The server build gives `node:fs` every
+// path as it is and asks the file system nothing first: a look at the root directory is denied on such a host.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,15 +18,27 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 const href = (file: string): string => JSON.stringify(pathToFileURL(path.join(DIST, file)).href);
 
-it('the server entry loads where the root directory cannot be read, and a run folder writes a file part', () => {
+it('the server entry makes a run with a file part where the root directory cannot be read', () => {
+  // No request leaves: `fetch` fails, and the run is stopped at the end of its first turn.
   const script = [
-    `const server = await import(${href('server.js')});`,
-    `const { serverInternals } = await import(${href('host.server.js')});`,
-    `const { RunFolder } = await import(${href('run-folder.js')});`,
-    'const { tmpRoot, files } = serverInternals();',
-    "const file = new RunFolder(tmpRoot, 'run', files).write('notes.txt', new Uint8Array([120]));",
+    'let fetches = 0;',
+    "globalThis.fetch = async () => { fetches += 1; throw new Error('no request leaves this case'); };",
+    `const { createAgent } = await import(${href('server.js')});`,
+    "const agent = createAgent({ harnesses: { pi: { auth: { provider: 'fal', apiKey: 'not-a-key' } } } });",
+    'const run = agent.run({',
+    "  input: [{ type: 'text', text: 'hi' }, { type: 'file', name: 'notes.txt', data: new Uint8Array([120]) }],",
+    "  model: { harness: 'pi', id: 'openai/gpt-5-nano', effort: 'low' },",
+    "  tooling: 'none',",
+    '});',
+    'const events = [];',
+    'for await (const event of run) {',
+    '  events.push(event.type);',
+    "  if (event.type === 'turn.finished') void run.kill();",
+    '}',
     "let root; try { (await import('node:fs')).lstatSync('/'); root = 'readable'; } catch (error) { root = error.code; }",
-    'console.log(JSON.stringify({ createAgent: typeof server.createAgent, file, root }));',
+    'console.log(JSON.stringify({ runId: run.runId, fetches, started: events[0], ended: events.at(-1), root }));',
+    // The stopped run's retry timer is still pending and would hold the process until it fires.
+    'process.exit(0);',
   ].join('\n');
   const child = spawnSync(
     process.execPath,
@@ -41,11 +53,15 @@ it('the server entry loads where the root directory cannot be read, and a run fo
     { encoding: 'utf8', timeout: 50_000, env: { ...process.env, TMPDIR: scratch } },
   );
   expect(child.status, child.stderr).toBe(0);
-  expect(JSON.parse(child.stdout)).toEqual({
-    createAgent: 'function',
-    file: `${scratch}/agent/run/1-notes.txt`,
+  const said = JSON.parse(child.stdout.trim().split('\n').at(-1)!) as Record<string, unknown>;
+  expect(said).toEqual({
+    runId: expect.any(String) as unknown,
+    fetches: 1,
+    started: 'run.started',
+    ended: 'error',
     // The host this case is about: the process may not look at the root directory.
     root: 'ERR_ACCESS_DENIED',
   });
-  expect(readdirSync(`${scratch}/agent/run`)).toEqual(['1-notes.txt']);
+  expect(readdirSync(`${scratch}/agent`)).toEqual([said['runId']]);
+  expect(readdirSync(`${scratch}/agent/${String(said['runId'])}`)).toEqual(['1-notes.txt']);
 }, 60_000);
