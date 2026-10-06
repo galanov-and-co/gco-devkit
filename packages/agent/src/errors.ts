@@ -47,6 +47,8 @@ interface AgentErrorDetails {
   retryAfterMs?: number;
   attempts?: readonly AttemptError[];
   skipped?: readonly SkippedHarness[];
+  /** What a refusal rests on, when it is another error. */
+  cause?: unknown;
 }
 
 /** The package's one error class. Adapters report their vendor's failures as one of these (D6). */
@@ -59,7 +61,7 @@ export class AgentError extends Error {
   readonly skipped: readonly SkippedHarness[];
 
   constructor(kind: ErrorKind, message: string, details: AgentErrorDetails = {}) {
-    super(message);
+    super(message, details.cause === undefined ? undefined : { cause: details.cause });
     this.name = 'AgentError';
     this.kind = kind;
     if (details.resetsAt !== undefined) this.resetsAt = details.resetsAt;
