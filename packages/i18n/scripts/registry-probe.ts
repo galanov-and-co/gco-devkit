@@ -91,7 +91,7 @@ export function openCldr(source: string): Cldr {
   return cldr;
 }
 
-/** Judge one engine run into the result shape `write` reads. */
+/** Judge one engine run into the result shape `write` reads. `measuredAt`: when the run ended, where that is not now. */
 export function toResult(
   engine: string,
   run: EngineRun,
@@ -101,6 +101,7 @@ export function toResult(
   wallMs: number,
   extra?: unknown,
   second?: EngineRun['raw'],
+  measuredAt: string = new Date().toISOString(),
 ): ProbeResult {
   if (run.raw.registryCodes !== codes.length || Object.keys(run.raw.languages).length !== codes.length) {
     throw new Error(`${engine} returned ${Object.keys(run.raw.languages).length} of ${codes.length} languages`);
@@ -130,7 +131,7 @@ export function toResult(
   return {
     engine,
     build: run.build,
-    measuredAt: new Date().toISOString(),
+    measuredAt,
     judgedAgainst: `CLDR ${cldr.version} (cldr-json); collator reference node ${process.version} ICU ${process.versions['icu']}`,
     wallMs: Math.round(wallMs),
     defaultLocale: run.raw.defaultLocale,

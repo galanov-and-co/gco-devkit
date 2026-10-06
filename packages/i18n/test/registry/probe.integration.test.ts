@@ -11,6 +11,8 @@ import { describe, expect, it } from 'vitest';
 import { cldrFlags, cldrFromSnapshot } from '../../scripts/probe/cldr.ts';
 import type { CldrSnapshot } from '../../scripts/probe/cldr.ts';
 import { runFake, runNode } from '../../scripts/probe/engines.ts';
+import { judgeRuns } from '../../scripts/probe/hermes-app.ts';
+import type { HermesRun } from '../../scripts/probe/hermes-app.ts';
 import { USABLE, buildInputs, judge } from '../../scripts/probe/judge.ts';
 import { CLDR_SNAPSHOT, REGISTRY_YAML, registryCodes, writeProbe } from '../../scripts/registry-probe.ts';
 import type { ProbeResult } from '../../scripts/registry-probe.ts';
@@ -152,6 +154,32 @@ describe('the digits an engine prints', () => {
     expect(day('+৩ d')).toBe('mismatch');
     expect(day('+꯳ d')).toBe('cldrRoot');
   });
+
+  it('are judged in a date too: mni-Mtei’s root pattern is its own only in its default digits', () => {
+    const mni = node.raw.languages['mni-Mtei'];
+    if (mni === undefined) throw new Error('no mni-Mtei output');
+    const date = (out: string): string | undefined => {
+      const languages = { ...node.raw.languages, 'mni-Mtei': { ...mni, date: { ...mni.date, claimed: true, out } } };
+      return judge({ ...node.raw, languages }, codes, cldr, node.raw)['mni-Mtei']?.date.verdict;
+    };
+    expect(date('꯲꯰꯲꯶ M01 ꯱꯵')).toBe('own');
+    expect(date('২০২৬ M01 ১৫')).toBe('rootFallback');
+    expect(date('2026 M01 15')).toBe('rootFallback');
+  });
+});
+
+describe('Hebrew’s list before a Latin item', () => {
+  it('is its own as ICU writes it, with the hyphen, and a mismatch as CLDR’s pattern filled in, which FormatJS prints', () => {
+    const he = node.raw.languages['he'];
+    if (he === undefined) throw new Error('no he output');
+    const list = (out: [string, string]): string | undefined => {
+      const languages = { ...node.raw.languages, he: { ...he, list: { ...he.list, out } } };
+      return judge({ ...node.raw, languages }, codes, cldr, node.raw)['he']?.list.verdict;
+    };
+    expect(he.list.out).toEqual(['A ו-B', 'A, B ו-C']);
+    expect(list(['A ו-B', 'A, B ו-C'])).toBe('own');
+    expect(list(['A וB', 'A, B וC'])).toBe('mismatch');
+  });
 });
 
 describe("the month-name rule (decisions.md PD-52's exception)", () => {
@@ -215,4 +243,29 @@ describe("the month-name rule (decisions.md PD-52's exception)", () => {
     };
     expect(written.languages[0]?.cldr).toEqual({ plural: true, number: true, date: false, relativeTime: true, list: true });
   });
+});
+
+describe('a Hermes record', () => {
+  const run = (defaultLocale: string, measuredAt: string): HermesRun => ({
+    engine: 'hermes-ios',
+    build: node.build,
+    measuredAt,
+    wallMs: 1,
+    raw: { ...node.raw, defaultLocale },
+    registered: {},
+  });
+  const first = run('en-TH', '2026-01-15T10:00:00.000Z');
+  const second = run('ar-EG', '2026-01-15T10:09:00.000Z');
+
+  it('is measured when the later of its two runs ended on the device, however often it is judged', () => {
+    const judged = judgeRuns(first, second, cldr);
+    expect(judged.measuredAt).toBe('2026-01-15T10:09:00.000Z');
+    expect(judgeRuns(second, first, cldr).measuredAt).toBe('2026-01-15T10:09:00.000Z');
+    expect(JSON.stringify(judgeRuns(first, second, cldr))).toBe(JSON.stringify(judged));
+  }, PROBE_TIMEOUT_MS);
+
+  it('is refused from a run that does not say when it ended', () => {
+    const undated = { ...first, measuredAt: undefined } as unknown as HermesRun;
+    expect(() => judgeRuns(undated, second, cldr)).toThrow(/measuredAt/);
+  }, PROBE_TIMEOUT_MS);
 });

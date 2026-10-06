@@ -205,7 +205,8 @@ export function judge(raw: RawProbe, codes: readonly string[], cldr: Cldr, refer
   const rootNumber = expectedNumber(root);
   const rootList = listOut(root.list);
   const rootDate = expectedDate(root);
-  // Root's long date is "y MMMM d" with month "M01"; an engine fills the numbers in the language's own digits.
+  // Root's long date is "y MMMM d" with month "M01". Root's pattern in any digits is root's output, which tells
+  // `rootFallback` from `mismatch`; a date matches only as CLDR's string in the language's default digits.
   const isRootDate = (s: string): boolean => new RegExp(`^${rootDate.replace(/[0-9]+/g, '\\p{Nd}+')}$`, 'u').test(s);
   // Root's day pattern is "+{0} d". Root's pattern in any digits is root's output; it matches a language whose
   // data is root's only in that language's default digits (Node prints `mni-Mtei` in `mni`'s Bengali ones).
@@ -268,7 +269,8 @@ export function judge(raw: RawProbe, codes: readonly string[], cldr: Cldr, refer
       const e = v ? listOut(v.list) : (['', ''] as [string, string]);
       const ownData = v !== null && (e[0] !== rootList[0] || e[1] !== rootList[1]);
       // ICU writes Hebrew "ו" as "ו-" before a non-Hebrew item (ListFormatter's contextual rule, which the CLDR
-      // pattern cannot carry), so "A ו-B" is Hebrew's own pattern applied to Latin items.
+      // pattern cannot carry), so "A ו-B" is Hebrew's own pattern applied to Latin items. The pattern filled in
+      // as it stands, "A וB", is a mismatch: FormatJS prints it, and it is what the detail's `cldr` shows.
       const icu = (x: string): string => (v?.cldrLocale === 'he' ? x.replace(/ ו(?=[A-Z])/g, ' ו-') : x);
       const matches = v !== null && r.list.out[0] === icu(e[0]) && r.list.out[1] === icu(e[1]);
       const isRoot = r.list.out[0] === rootList[0] && r.list.out[1] === rootList[1];

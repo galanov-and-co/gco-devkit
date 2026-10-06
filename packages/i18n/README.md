@@ -618,6 +618,12 @@ can follow the device. A FormatJS class claims the locales whose data is registe
 as another locale (`format_locale`) is `hostDefault` there, since the data registered is that locale's, and so
 are the plural rules of a `plurals: other` language, which has none to register. Hermes is re-probed at release.
 
+The driver reads the app's modules by path (`src/utils/i18n/storage.ts`, `resolve.ts`, `provider.tsx`, `mode.ts`
+and `intl-data.ts`), so it follows create-gco-app's mobile component: a module moved there moves in the driver.
+Each Hermes record's `build` names what it was measured on, the Hermes build and the app id, and `measuredAt` is
+when the later of its two device runs ended. The committed records are a QA app scaffolded for the probe, run as
+a development build against Metro (`"Debugger Enabled": true`), not a release build of a product.
+
 The engine builds are pinned in `probe-engines/` (Playwright and workerd), a workspace of its own so
 gco-devkit's install never downloads them. CI's `i18n registry engines` workflow runs `pnpm test:engines`
 when `packages/i18n/` changes:

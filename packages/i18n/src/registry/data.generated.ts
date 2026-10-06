@@ -340,8 +340,8 @@ export const PROBED_ROWS: readonly ProbedRow[] = [
   ["chromium","chromium 153.0.8010.12","2026-10-05T22:43:10.180Z"],
   ["webkit","webkit 26.6 (playwright webkit v2359)","2026-10-05T22:43:18.518Z"],
   ["gecko","firefox 155.0","2026-10-06T11:43:03.038Z"],
-  ["hermes-ios","hermes {\"Bytecode Version\":98,\"Static Hermes\":true,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"250829098.0.17\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on ios 26.5 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-10-06T11:43:03.661Z"],
-  ["hermes-android","hermes {\"Bytecode Version\":98,\"Static Hermes\":true,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"250829098.0.17\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on android 36 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-10-06T11:43:04.282Z"],
+  ["hermes-ios","hermes {\"Bytecode Version\":98,\"Static Hermes\":true,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"250829098.0.17\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on ios 26.5 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-10-06T09:05:55.864Z"],
+  ["hermes-android","hermes {\"Bytecode Version\":98,\"Static Hermes\":true,\"Builtins Frozen\":false,\"VM Experiments\":0,\"Build\":\"Release\",\"GC\":\"hades (concurrent)\",\"OSS Release Version\":\"250829098.0.17\",\"Debugger Enabled\":true,\"CommonJS Modules\":\"None\"} on android 36 (co.galanov.b.app: ./react-native entry, generated loader, each language loaded alone; collator native)","2026-10-06T11:29:43.674Z"],
 ];
 
 export const BROWSER_ALLOWLIST: Readonly<Record<string, readonly DataSet[]>> = {

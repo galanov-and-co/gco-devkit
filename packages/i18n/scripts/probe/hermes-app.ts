@@ -17,7 +17,8 @@
  * `judge` judges two such runs of one platform, taken under two device languages, with the `judge` every
  * other engine uses, and writes the result `registry-probe.ts write` reads. `Intl.Collator` is Hermes's own,
  * so a run's default locale is the collator's: the FormatJS classes resolve an unclaimed language to the
- * first data registered, the active language's.
+ * first data registered, the active language's. The result's `measuredAt` is when the later run ended on its
+ * device, so judging the same two runs again writes the same record.
  *
  * What `run` needs of the app, by module path: `src/utils/i18n/storage.ts` (`readStored`, `writeStored`),
  * `resolve.ts` (`resolveLanguage`), `provider.tsx` (`deviceTags`), `mode.ts` (`MODE`) and `intl-data.ts`
@@ -31,15 +32,19 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
 import { REGISTRY_YAML, openCldr, registryCodes, toResult } from '../registry-probe.ts';
+import type { ProbeResult } from '../registry-probe.ts';
+import type { Cldr } from './cldr.ts';
 import { runNode } from './engines.ts';
 import { buildInputs } from './judge.ts';
 import { probeIntl } from './probe-intl.ts';
 import type { RawLanguage, RawProbe } from './probe-intl.ts';
 
 /** One platform's run under one device language. */
-interface HermesRun {
+export interface HermesRun {
   readonly engine: string;
   readonly build: string;
+  /** When the run ended on the device. */
+  readonly measuredAt: string;
   readonly wallMs: number;
   readonly raw: RawProbe;
   /** Per code, per FormatJS class: the locales whose data was registered when the code was probed. */
@@ -219,6 +224,7 @@ async function run(args: string[]): Promise<void> {
   const result: HermesRun = {
     engine: `hermes-${os}`,
     build: `${[...builds][0]} (${appId}: ./react-native entry, generated loader, each language loaded alone; collator native)`,
+    measuredAt: new Date().toISOString(),
     wallMs: [...probed.values()].reduce((sum, answer) => sum + answer.ms, 0),
     raw: { registryCodes: codes.length, defaultLocale: [...defaults][0] as string, languages },
     registered,
@@ -228,17 +234,26 @@ async function run(args: string[]): Promise<void> {
   process.stdout.write(`\n${result.engine}: ${result.build}; default locale ${result.raw.defaultLocale}; written ${out}\n`);
 }
 
+/** Two runs of one platform, under two device languages, as the result `registry-probe.ts write` reads. */
+export function judgeRuns(first: HermesRun, second: HermesRun, cldr: Cldr): ProbeResult {
+  if (first.engine !== second.engine || first.build !== second.build) throw new Error(`${first.engine} ${first.build} is not ${second.engine} ${second.build}`);
+  if (first.raw.defaultLocale === second.raw.defaultLocale) throw new Error(`both runs were under ${first.raw.defaultLocale}`);
+  const ended = [first.measuredAt, second.measuredAt].map((at) => new Date(at));
+  if (ended.some((at) => Number.isNaN(at.getTime()))) throw new Error('a run does not say when it ended (measuredAt)');
+  const measuredAt = new Date(Math.max(...ended.map((at) => at.getTime()))).toISOString();
+  const { codes, scripts } = registryCodes(readFileSync(REGISTRY_YAML, 'utf8'));
+  const reference = runNode(codes, buildInputs(codes, scripts, cldr).inputs).raw;
+  const wallMs = first.wallMs + second.wallMs;
+  return toResult(first.engine, first, codes, cldr, reference, wallMs, { registered: first.registered }, second.raw, measuredAt);
+}
+
 function judge(args: string[]): Promise<void> {
   const cldr = openCldr(option(args, 'cldr'));
   const out = option(args, 'out');
   const files = args.filter((a, i) => !a.startsWith('--') && !['--cldr', '--out'].includes(args[i - 1] ?? ''));
   const [first, second] = files.map((file) => JSON.parse(readFileSync(file, 'utf8')) as HermesRun);
   if (first === undefined || second === undefined || files.length !== 2) throw new Error('judge takes two runs of one platform');
-  if (first.engine !== second.engine || first.build !== second.build) throw new Error(`${first.engine} ${first.build} is not ${second.engine} ${second.build}`);
-  if (first.raw.defaultLocale === second.raw.defaultLocale) throw new Error(`both runs were under ${first.raw.defaultLocale}`);
-  const { codes, scripts } = registryCodes(readFileSync(REGISTRY_YAML, 'utf8'));
-  const reference = runNode(codes, buildInputs(codes, scripts, cldr).inputs).raw;
-  const result = toResult(first.engine, first, codes, cldr, reference, first.wallMs + second.wallMs, { registered: first.registered }, second.raw);
+  const result = judgeRuns(first, second, cldr);
   writeFileSync(out, `${JSON.stringify(result)}\n`);
   process.stdout.write(`${result.engine}: ${result.build}; ${result.defaultLocale} and ${String(result.secondDefaultLocale)}; written ${out}\n`);
   return Promise.resolve();
