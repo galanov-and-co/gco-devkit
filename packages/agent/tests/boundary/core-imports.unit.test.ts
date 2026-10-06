@@ -106,7 +106,7 @@ describe('the core boundary (D18)', () => {
   });
 
   // The review-time check (D21, D29): `grep -rln "from 'node:" src --include='*.ts' --exclude-dir=harnesses
-  // --exclude-dir=providers` lists only run-folder.ts and `*.server.ts` files, and only the server entry reaches those.
+  // --exclude-dir=providers` lists only runtime-fs.ts and `*.server.ts` files, and only the server entry reaches those.
   const outsideAdapters = (): string[] =>
     fs
       .readdirSync(SRC, { recursive: true, encoding: 'utf8' })
@@ -115,16 +115,16 @@ describe('the core boundary (D18)', () => {
       .sort();
   const serverOnly = (file: string): boolean => file === 'server.ts' || file.endsWith('.server.ts');
 
-  it('imports a Node built-in only in run-folder.ts and *.server.ts files (D21, D29)', () => {
+  it('imports a Node built-in only in runtime-fs.ts and *.server.ts files (D21, D29)', () => {
     const withBuiltins = outsideAdapters().filter((file) =>
       importsOf(path.join(SRC, file)).some((spec) => spec.startsWith('node:')),
     );
-    expect(withBuiltins).toEqual(expect.arrayContaining(['log.server.ts', 'run-folder.ts']));
+    expect(withBuiltins).toEqual(expect.arrayContaining(['log.server.ts', 'runtime-fs.ts']));
     expect(
-      withBuiltins.filter((file) => file !== 'run-folder.ts' && !file.endsWith('.server.ts')),
+      withBuiltins.filter((file) => file !== 'runtime-fs.ts' && !file.endsWith('.server.ts')),
     ).toEqual([]);
     expect(
-      importsOf(path.join(SRC, 'run-folder.ts')).filter((spec) => spec.startsWith('node:')),
+      importsOf(path.join(SRC, 'runtime-fs.ts')).filter((spec) => spec.startsWith('node:')),
     ).toEqual(['node:fs']);
   });
 

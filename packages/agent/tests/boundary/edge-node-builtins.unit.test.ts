@@ -47,14 +47,11 @@ const ALLOWLIST: readonly Row[] = [
   },
   {
     builtins: ['node:fs'],
-    importer: 'src/run-folder.ts',
-    reason: 'the run folder: an input file part is written under `/tmp/agent/<runId>/`',
-    found: ['literal node:fs'],
-  },
-  {
-    builtins: ['node:fs'],
-    importer: 'src/harnesses/pi/env-edge.ts',
-    reason: 'Pi’s edge environment: the `read`, `write` and `edit` tools act on the Worker’s files',
+    importer: 'src/runtime-fs.ts',
+    reason:
+      'the files of both builds: the run folder writes an input file part under `/tmp/agent/<runId>/`, and Pi’s ' +
+      'edge environment (`read`, `write`, `edit`) acts on the Worker’s files; each reaches `node:fs` through this ' +
+      'file alone (tests/unit/runtime-fs.unit.test.ts)',
     found: ['literal node:fs'],
   },
 ];
@@ -85,8 +82,7 @@ describe('the edge bundle’s Node built-ins', () => {
       { kind: 'getBuiltinModule', specifier: '', importer: 'pi-ai/dist/utils/pi-user-agent.js' },
       { kind: 'literal', specifier: 'node:os', importer: 'pi-ai/dist/utils/pi-user-agent.js' },
       { kind: 'literal', specifier: 'node:fs', importer: 'pi-ai/dist/utils/provider-env.js' },
-      { kind: 'literal', specifier: 'node:fs', importer: 'src/run-folder.ts' },
-      { kind: 'literal', specifier: 'node:fs', importer: 'src/harnesses/pi/env-edge.ts' },
+      { kind: 'literal', specifier: 'node:fs', importer: 'src/runtime-fs.ts' },
     ]);
   });
 
@@ -112,10 +108,10 @@ describe('the edge bundle’s Node built-ins', () => {
       'stale row: pi-ai/dist/gone.js loads nothing in the bundle',
     ]);
     const wider = ALLOWLIST.map((row) =>
-      row.importer === 'src/run-folder.ts' ? { ...row, builtins: ['node:fs', 'node:path'] } : row,
+      row.importer === 'src/runtime-fs.ts' ? { ...row, builtins: ['node:fs', 'node:path'] } : row,
     );
     expect(failuresOf(scan, wider)).toEqual([
-      'src/run-folder.ts: the row names [node:fs, node:path], its loads name [node:fs]',
+      'src/runtime-fs.ts: the row names [node:fs, node:path], its loads name [node:fs]',
     ]);
   });
 

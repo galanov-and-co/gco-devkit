@@ -1,12 +1,14 @@
 // The file environment's matrix: every method of `pi-durable`'s `ExecutionEnv` over every state a path can be in, as
 // rows that say what the method answered (ok with its value, or the error's code) and what the files were afterwards.
 // A row is measured the same way on any environment, so two environments are compared row by row:
-// tests/workers/env-edge.cases.ts holds the edge environment to `pi-durable`'s Node one with it. It uses `node:fs`
-// alone, so it runs in `workerd` too.
+// tests/workers/env-edge.cases.ts holds the edge environment to `pi-durable`'s Node one with it. Its own files it
+// makes and reads back by spelled name (tests/workers/spelled-fs.ts), so it runs in `workerd` too.
 import type { Context } from '@earendil-works/chord';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { ExecutionEnv, FileInfo, Result } from '@earendil-works/pi-durable/env';
+
 import {
+  linkSync,
   lstatSync,
   mkdirSync,
   readdirSync,
@@ -14,7 +16,7 @@ import {
   readlinkSync,
   symlinkSync,
   writeFileSync,
-} from 'node:fs';
+} from './spelled-fs.js';
 
 const context = BACKGROUND_CONTEXT;
 const aborted = { abortSignal: AbortSignal.abort(), value: () => undefined } as Context;
@@ -102,7 +104,7 @@ export function filesOf(dir: string, under = ''): Record<string, string> {
       // A directory that holds itself is cut short, and shows as one.
       if (path.split('/').length > 5) found[path] = 'directory, not read: too deep';
       else Object.assign(found, filesOf(dir, path));
-    } else found[path] = `file ${JSON.stringify(readFileSync(`${dir}/${path}`, 'utf8'))}`;
+    } else found[path] = `file ${JSON.stringify(readFileSync(`${dir}/${path}`))}`;
   }
   return found;
 }
@@ -195,6 +197,230 @@ export interface Measured {
   readonly files: Readonly<Record<string, string>> | string;
 }
 
+const quoted = (value: unknown): string => JSON.stringify(value);
+
+/** Two spellings of a name that `workerd`'s `node:fs` reads as one entry, and Node as two. */
+const SPELLINGS: readonly (readonly [string, string])[] = [
+  ['a b.txt', 'a%20b.txt'],
+  ['ü.txt', '%C3%BC.txt'],
+  ['a.txt', '%61.txt'],
+  ['q?x.txt', 'q%3Fx.txt'],
+  ['t\tx.txt', 'tx.txt'],
+  ['100%.txt', '100%25.txt'],
+  ['a\\b.txt', 'a%5Cb.txt'],
+];
+
+/**
+ * Names a URL reads in its own way, each a file's whole name. `~` is left out: the Node environment reads it as the
+ * home directory.
+ */
+const NAMES: readonly string[] = [
+  ...['%', '%41', '%2e', '%2e%2e', '.%2e', '%252e', '%2F', '%5C', '%25', '%2520', '%zz', '%c3%bc'],
+  ...['\\', 'a\\b', ' ', ' a', 'a ', '\t', '\n', '#', '?', '...', 'a..', '\u007f'],
+  ...['u\u0308', '日本', '😀', '%C3%BC', '%E2%82', '"', "'", '<>', '{}', '^`|'],
+];
+
+/** The rows of one name for one entry: each spelling beside the other, and each name alone. */
+function nameRows(): Row[] {
+  const rows: Row[] = [];
+  const both = (dir: string, there: string, other: string): void => {
+    writeFileSync(`${dir}/${there}`, 'there\n');
+    writeFileSync(`${dir}/${other}`, 'other\n');
+  };
+  for (const pair of SPELLINGS)
+    for (const [there, other] of [pair, [pair[1], pair[0]] as const]) {
+      const names = `${quoted(other)} beside ${quoted(there)}`;
+      const alone = (run: (env: ExecutionEnv) => Promise<Answered>): Row['run'] => {
+        return (env, dir) => {
+          writeFileSync(`${dir}/${there}`, 'there\n');
+          return run(env);
+        };
+      };
+      rows.push(
+        { key: `readTextFile: ${names}`, run: alone((env) => env.readTextFile(other, context)) },
+        { key: `exists: ${names}`, run: alone((env) => env.exists(other, context)) },
+        { key: `writeFile: ${names}`, run: alone((env) => env.writeFile(other, 'other', context)) },
+        { key: `remove: ${names}`, run: alone((env) => env.remove(other, undefined, context)) },
+        {
+          key: `renameFile: ${quoted(there)} onto ${quoted(other)}`,
+          run: alone((env) => env.renameFile(there, other, context)),
+        },
+        {
+          key: `renameFile: ${quoted(there)} onto ${quoted(other)}, both there`,
+          run: (env, dir) => {
+            both(dir, there, other);
+            return env.renameFile(there, other, context);
+          },
+        },
+        {
+          key: `listDir: ${quoted(there)} and ${quoted(other)}`,
+          run: async (env, dir) => {
+            both(dir, there, other);
+            return mapped(await env.listDir('.', context), (entries) => entries.map(brief).sort());
+          },
+        },
+      );
+    }
+
+  for (const [from, into] of [
+    ['a', '%61/inner'],
+    ['a', 'a/%2e/inner'],
+    ['a', 'a/%2e%2e/a/inner'],
+    ['a', 'a\\inner'],
+    ['a b', 'a%20b/inner'],
+  ] as const)
+    rows.push({
+      key: `renameFile: fullDir ${quoted(from)} onto ${quoted(into)}`,
+      run: (env, dir) => env.renameFile(place(dir, from, 'fullDir'), into, context),
+    });
+
+  rows.push({
+    key: 'readTextFile: "sub/%2e%2e/k"',
+    run: (env, dir) => {
+      mkdirSync(`${dir}/sub`);
+      writeFileSync(`${dir}/k`, 'above\n');
+      writeFileSync(`${dir}/sub/k`, 'in sub\n');
+      return env.readTextFile('sub/%2e%2e/k', context);
+    },
+  });
+  rows.push({
+    key: 'writeFile: "%2e%2e/x", and absolutePath of it',
+    run: async (env) => {
+      const written = await env.writeFile('%2e%2e/x', 'written', context);
+      return mapped(written, async () => (await env.absolutePath('%2e%2e/x', context)).ok);
+    },
+  });
+  rows.push({
+    key: 'writeFile: a NUL in the name',
+    run: (env) => env.writeFile('a\0b', 'written', context),
+  });
+
+  for (const name of NAMES)
+    rows.push({
+      key: `a file named ${quoted(name)}`,
+      run: async (env) => {
+        const written = await env.writeFile(name, 'named', context);
+        return mapped(written, async () => {
+          const listed = await env.listDir('.', context);
+          const info = await env.fileInfo(name, context);
+          const real = await env.canonicalPath(name, context);
+          const text = await env.readTextFile(name, context);
+          return [
+            listed.ok ? listed.value.map(brief) : listed.error.code,
+            info.ok ? brief(info.value) : info.error.code,
+            real.ok ? real.value : real.error.code,
+            text.ok ? text.value : text.error.code,
+          ];
+        });
+      },
+    });
+
+  rows.push({
+    key: 'a link to a file named "a b%20.txt"',
+    run: async (env, dir) => {
+      writeFileSync(`${dir}/a b%20.txt`, 'named\n');
+      symlinkSync(`${dir}/a b%20.txt`, `${dir}/link`);
+      const real = await env.canonicalPath('link', context);
+      const moved = await env.renameFile('link', 'moved', context);
+      return mapped(moved, async () => {
+        const text = await env.readTextFile('moved', context);
+        return [real.ok ? real.value : real.error.code, text.ok ? text.value : text.error.code];
+      });
+    },
+  });
+  rows.push({
+    key: 'a file named for each ASCII character',
+    run: async (env) => {
+      const names: string[] = [];
+      for (let code = 1; code < 128; code += 1)
+        if (code !== 0x2f) names.push(`${String(code)} ${String.fromCharCode(code)}`);
+      for (const name of names) {
+        const written = await env.writeFile(name, name, context);
+        if (!written.ok) return written;
+      }
+      const reads = await Promise.all(names.map((name) => env.readTextFile(name, context)));
+      const wrong = names.filter((name, index) => {
+        const read = reads[index]!;
+        return !read.ok || read.value !== name;
+      });
+      return mapped(await env.listDir('.', context), (entries) => ({
+        listed: entries.length,
+        unlisted: names.filter((name) => !entries.some((entry) => entry.name === name)),
+        wrong,
+      }));
+    },
+  });
+
+  rows.push({
+    key: 'createTempDir: a prefix with a space and an escape',
+    run: async (env) =>
+      mapped(await env.createTempDir('a b%20-', context), (path) => [
+        lstatSync(path).isDirectory() ? 'a directory' : 'not a directory',
+        path.slice(path.lastIndexOf('/') + 1).startsWith('a b%20-') ? 'prefixed' : 'not prefixed',
+      ]),
+  });
+  rows.push({
+    key: 'createTempFile: a prefix and a suffix with a space and an escape',
+    run: async (env) =>
+      mapped(
+        await env.createTempFile({ prefix: 'a b%20-', suffix: ' %41.txt' }, context),
+        (path) => {
+          const name = path.slice(path.lastIndexOf('/') + 1);
+          return [
+            `file of ${String(lstatSync(path).size)}`,
+            name.startsWith('a b%20-') && name.endsWith(' %41.txt') ? 'named' : 'not named',
+          ];
+        },
+      ),
+  });
+  return rows;
+}
+
+/**
+ * The rows of two names the file system holds as one entry, which a spelling does not show: a name in another case
+ * on a file system that ignores case, and a hard link.
+ */
+function identityRows(): Row[] {
+  const linked = (dir: string): void => {
+    writeFileSync(`${dir}/a`, 'a text\n');
+    linkSync(`${dir}/a`, `${dir}/b`);
+  };
+  return [
+    {
+      key: 'renameFile: file onto its name in another case',
+      run: (env, dir) => {
+        writeFileSync(`${dir}/name.txt`, 'text\n');
+        return env.renameFile('name.txt', 'NAME.txt', context);
+      },
+    },
+    {
+      key: 'renameFile: emptyDir onto its name in another case',
+      run: (env, dir) => {
+        mkdirSync(`${dir}/name`);
+        return env.renameFile('name', 'NAME', context);
+      },
+    },
+    {
+      key: 'renameFile: fullDir into itself under its name in another case',
+      run: (env, dir) => env.renameFile(place(dir, 'name', 'fullDir'), 'NAME/inner', context),
+    },
+    {
+      key: 'renameFile: file onto its hard link',
+      run: (env, dir) => {
+        linked(dir);
+        return env.renameFile('a', 'b', context);
+      },
+    },
+    {
+      key: 'writeFile: a file with a hard link',
+      run: (env, dir) => {
+        linked(dir);
+        return env.writeFile('a', 'written', context);
+      },
+    },
+  ];
+}
+
 function rowsOf(): Row[] {
   const rows: Row[] = [];
   for (const [name, call] of Object.entries(ONE_PATH))
@@ -222,6 +448,12 @@ function rowsOf(): Row[] {
     key: 'renameFile: fullDir into itself',
     run: (env, dir) => env.renameFile(place(dir, 'a', 'fullDir'), 'a/moved', context),
   });
+
+  rows.push({
+    key: 'renameFile: fullDir onto a path under a missing directory in itself',
+    run: (env, dir) => env.renameFile(place(dir, 'a', 'fullDir'), 'a/missing/x', context),
+  });
+  rows.push(...nameRows(), ...identityRows());
 
   // `~` is left out: the Node environment reads it as the home directory, which is the machine's own.
   for (const path of ['', '.', 'a/', 'a//b/../c', '/x/'])

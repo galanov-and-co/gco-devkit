@@ -10,15 +10,26 @@
 import type { Context } from '@earendil-works/chord';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { ExecutionEnv, FileError, Result } from '@earendil-works/pi-durable/env';
+import { createReadTool, createWriteTool } from '@earendil-works/pi-durable/tools';
 import { mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { measure, ROWS, type Measured } from './env-matrix.js';
 import recorded from './env-matrix.node.json' with { type: 'json' };
 import { EdgeExecutionEnv } from '../../src/harnesses/pi/env-edge.js';
+import { RunFolder } from '../../src/run-folder.js';
 
 /** What `pi-durable`'s Node environment answered for each row of the matrix, by the row's key. */
 export const NODE_ANSWERS: Readonly<Record<string, Measured>> = recorded;
+
+/**
+ * Rows whose answer is the file system's own: the record holds macOS's, which takes a name in another case for the
+ * same entry, and a file system that tells them apart answers the other. The edge environment is held to what the
+ * Node environment answers on the machine.
+ */
+const BY_FILE_SYSTEM: Readonly<Record<string, string>> = {
+  'renameFile: fullDir into itself under its name in another case': 'not_found',
+};
 
 /**
  * Rows Node itself answers differently by platform (measured on Node 26.9.0, macOS and Debian): a rename of a
@@ -28,6 +39,20 @@ export const NODE_ANSWERS: Readonly<Record<string, Measured>> = recorded;
 const ALSO_ON_NODE: Readonly<Record<string, string>> = {
   'renameFile: missing onto underFile': 'not_directory',
   'renameFile: missing onto underLinkToFile': 'not_directory',
+  ...BY_FILE_SYSTEM,
+};
+
+/**
+ * Rows `workerd` answers in its own way, each a difference src/harnesses/pi/env-edge.ts states. Its file system
+ * tells a name in another case apart, as Linux does. It gives no identity to an entry (`ino` and `dev` are 0), so
+ * a file and its hard link are two files to a rename: the source's name goes, where Node leaves both.
+ */
+const IN_WORKERD: Readonly<Record<string, Measured>> = {
+  'renameFile: fullDir into itself under its name in another case': {
+    answer: 'not_found',
+    files: 'unchanged',
+  },
+  'renameFile: file onto its hard link': { answer: 'ok', files: { b: 'file "a text\\n"' } },
 };
 
 export interface Where {
@@ -500,6 +525,62 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
     });
   });
 
+  describe('one name, one entry', () => {
+    // A tool call's API as far as the file tools read it: the environment.
+    const api = (env: ExecutionEnv): never => ({ env }) as never;
+    const textOf = (result: { content?: readonly unknown[] }): string =>
+      (result.content ?? []).map((part) => (part as { text?: string }).text ?? '').join('');
+
+    it('Pi’s write and read tools take `my notes.txt` and `my%20notes.txt` for two files', async () => {
+      const { env } = fresh();
+      const write = createWriteTool();
+      const read = createReadTool();
+      await write.execute({ path: 'my notes.txt', content: 'with a space' }, api(env), context);
+      // The second name was never written: `workerd`'s `node:fs` alone reads it as the first.
+      await expect(read.execute({ path: 'my%20notes.txt' }, api(env), context)).rejects.toThrow(
+        /ENOENT|no such file/,
+      );
+      await write.execute({ path: 'my%20notes.txt', content: 'with an escape' }, api(env), context);
+      expect(textOf(await read.execute({ path: 'my notes.txt' }, api(env), context))).toBe(
+        'with a space',
+      );
+      expect(textOf(await read.execute({ path: 'my%20notes.txt' }, api(env), context))).toBe(
+        'with an escape',
+      );
+      const names = valueOf(await env.listDir('.', context)).map((entry) => entry.name);
+      expect(names.sort()).toEqual(['my notes.txt', 'my%20notes.txt']);
+    });
+
+    it('a file the run folder wrote is read under the path it returned, whatever its name', async () => {
+      const { dir, env } = fresh();
+      const folder = new RunFolder(dir, 'run-1');
+      const bytes = new TextEncoder().encode('an input file');
+      for (const name of ['my%20notes.txt', 'my notes.txt', 'ü %41.txt', 'a\\b.txt'])
+        expect(valueOf(await env.readTextFile(folder.write(name, bytes), context))).toBe(
+          'an input file',
+        );
+      const names = valueOf(await env.listDir(folder.path, context)).map((entry) => entry.name);
+      // A backslash ends a directory in a file part's name, as `path.basename` has it on Windows.
+      expect(names.sort()).toEqual([
+        '1-my%20notes.txt',
+        '2-my notes.txt',
+        '3-ü %41.txt',
+        '4-b.txt',
+      ]);
+    });
+
+    it('a file the Worker’s own code wrote with a plain name is the file that name means here', async () => {
+      const { dir, env } = fresh();
+      writeFileSync(`${dir}/plain name ü.txt`, 'written with node:fs');
+      expect(valueOf(await env.readTextFile('plain name ü.txt', context))).toBe(
+        'written with node:fs',
+      );
+      expect(valueOf(await env.listDir('.', context)).map((entry) => entry.name)).toEqual([
+        'plain name ü.txt',
+      ]);
+    });
+  });
+
   describe('what differs from pi-durable’s Node environment', () => {
     it('~ is an ordinary name: there is no home directory', async () => {
       const { dir, env } = fresh();
@@ -534,9 +615,8 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
 
     it('has a recorded answer for every row, and none for a row that is gone', () => {
       expect(Object.keys(NODE_ANSWERS).sort()).toEqual([...keys].sort());
-      expect(keys.filter((key) => key in ALSO_ON_NODE)).toHaveLength(
-        Object.keys(ALSO_ON_NODE).length,
-      );
+      for (const named of [ALSO_ON_NODE, IN_WORKERD])
+        expect(Object.keys(named).filter((key) => !keys.includes(key))).toEqual([]);
     });
 
     it.each(keys)('%s', async (key) => {
@@ -544,14 +624,17 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
       const recordedAnswer = NODE_ANSWERS[key]!;
       count += 1;
       const dir = `${root()}/matrix-${String(count)}`;
+      let expected =
+        where.runtime === 'workerd' ? (IN_WORKERD[key] ?? recordedAnswer) : recordedAnswer;
       if (where.reference !== undefined) {
         // The record is the Node environment's answer, measured here again.
         const measured = await measure(row, `${dir}-node`, where.reference);
         const accepted = [recordedAnswer.answer, ALSO_ON_NODE[key]];
         expect(accepted).toContain(measured.answer);
         expect(measured.files).toEqual(recordedAnswer.files);
+        if (key in BY_FILE_SYSTEM) expected = measured;
       }
-      expect(await measure(row, dir, edge)).toEqual(recordedAnswer);
+      expect(await measure(row, dir, edge)).toEqual(expected);
     });
   });
 }

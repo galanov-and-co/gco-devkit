@@ -38,6 +38,9 @@ import {
   type TextLine,
   type TextLineReader,
 } from '@earendil-works/pi-durable/env';
+
+import type { PiHost } from './adapter.js';
+import { RunFolder } from '../../run-folder.js';
 import {
   appendFileSync,
   closeSync,
@@ -46,7 +49,6 @@ import {
   ftruncateSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
   openSync,
   readdirSync,
   readFileSync,
@@ -59,10 +61,7 @@ import {
   utimesSync,
   writeFileSync,
   type Stats,
-} from 'node:fs';
-
-import type { PiHost } from './adapter.js';
-import { RunFolder } from '../../run-folder.js';
+} from '../../runtime-fs.js';
 
 type Outcome<T> = Promise<Result<T, FileError>>;
 
@@ -233,6 +232,22 @@ function makeDirs(dir: string): void {
 function inItsDirectory(file: string): string {
   makeDirs(parentOf(file));
   return walk(file, true);
+}
+
+/**
+ * Whether two entries are one to the file system. A spelled path does not tell on Node, where a name in another
+ * case or a hard link can be the same entry, so the entry's identity does. `workerd` gives every entry the identity
+ * 0: there a name is one entry (src/runtime-names.ts), and a hard link is a file of its own to a rename.
+ */
+const sameEntry = (one: Stats, other: Stats | undefined): boolean =>
+  other !== undefined && one.ino !== 0 && one.ino === other.ino && one.dev === other.dev;
+
+/** Whether `path` is under the directory `dir`, which `stats` describes: by its path, or by an entry it is under. */
+function isInside(path: string, dir: string, stats: Stats): boolean {
+  for (let above = parentOf(path); ; above = parentOf(above)) {
+    if (above === dir || sameEntry(stats, entryAt(above))) return true;
+    if (above === '/') return false;
+  }
 }
 
 /** Moves what is at `from`, which `stats` describes, to `to`, where nothing is or an empty directory. */
@@ -605,8 +620,13 @@ export class EdgeExecutionEnv implements ExecutionEnv {
       if (from === to) return;
       if (entryAt(parentOf(to)) === undefined) throw missing('rename', destination);
       const there = entryAt(to);
+      if (sameEntry(moved, there)) {
+        // Two names of one entry, a name in another case or a hard link: the file system's own rename knows which.
+        renameSync(from, to);
+        return;
+      }
       if (moved.isDirectory()) {
-        if (to.startsWith(`${from}/`))
+        if (isInside(to, from, moved))
           throw new FileError('invalid', 'EINVAL: a directory cannot move into itself', source);
         if (there !== undefined && !there.isDirectory())
           throw new FileError('not_directory', 'ENOTDIR: not a directory, rename', source);
@@ -711,7 +731,10 @@ export class EdgeExecutionEnv implements ExecutionEnv {
   createTempDir(prefix: string | undefined, context: Context): Outcome<string> {
     return attempt(undefined, context, () => {
       mkdirSync(this.tmp, { recursive: true });
-      return mkdtempSync(`${this.tmp}/${prefix ?? 'tmp-'}`);
+      // The name is made here: a runtime's own `mkdtempSync` reads the prefix its own way.
+      const dir = `${this.tmp}/${prefix ?? 'tmp-'}${crypto.randomUUID()}`;
+      mkdirSync(dir);
+      return dir;
     });
   }
 

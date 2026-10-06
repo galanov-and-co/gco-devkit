@@ -13,7 +13,16 @@ export default defineConfig({
     cloudflareTest({
       wrangler: { configPath: './tests/workers/wrangler.jsonc' },
       // The decoys are bindings, so the Worker's `process.env` holds them (tests/workers/decoys.ts).
-      miniflare: { outboundService: replayOutbound(), bindings: { ...HOST_DECOYS } },
+      miniflare: {
+        outboundService: replayOutbound(),
+        bindings: {
+          ...HOST_DECOYS,
+          // Asks tests/workers/runtime-names.workers.test.ts to print its record anew.
+          ...(process.env['AGENT_RUNTIME_NAMES_PRINT'] === '1'
+            ? { AGENT_RUNTIME_NAMES_PRINT: '1' }
+            : {}),
+        },
+      },
     }),
   ],
   test: {
