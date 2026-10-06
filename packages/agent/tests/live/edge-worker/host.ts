@@ -1,23 +1,23 @@
-// The live edge case's host: the Worker built as Wrangler builds one for upload, and Miniflare running the built
-// script in the test process with the bindings and the outbound service the case gives.
+// The host of a bundled Worker, for the live edge case and for its replayed twin
+// (tests/workers/bundled.integration.test.ts): the Worker built as Wrangler builds one for upload, and Miniflare
+// running the built script in the test process with the bindings and the outbound service the case gives.
 import { convertV4MiniflareOptions, Miniflare, type Request, type Response } from 'miniflare';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
 const PACKAGE = path.join(import.meta.dirname, '../../..');
 
-/** Builds the Worker into `outdir` with `wrangler deploy --dry-run` and returns the script's path. */
-export function buildEdgeWorker(outdir: string): string {
+/**
+ * Builds the Worker `config` names into `outdir` with `wrangler deploy --dry-run` and returns the script's path. The
+ * package name resolves to the built `dist/`, as in a consumer's bundle.
+ */
+export function buildEdgeWorker(
+  outdir: string,
+  config = 'tests/live/edge-worker/wrangler.jsonc',
+): string {
   execFileSync(
     path.join(PACKAGE, 'node_modules', '.bin', 'wrangler'),
-    [
-      'deploy',
-      '--dry-run',
-      '--config',
-      'tests/live/edge-worker/wrangler.jsonc',
-      '--outdir',
-      outdir,
-    ],
+    ['deploy', '--dry-run', '--config', config, '--outdir', outdir],
     { cwd: PACKAGE, stdio: 'pipe', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } },
   );
   return path.join(outdir, 'worker.js');
@@ -40,7 +40,7 @@ export function startEdgeWorker(options: EdgeWorkerOptions): Miniflare {
       // outside the default root, the working directory, fails `workerd`'s start.
       modulesRoot: path.dirname(options.script),
       scriptPath: options.script,
-      // The date of tests/live/edge-worker/wrangler.jsonc, with no compatibility flag.
+      // The date of the Workers' wrangler.jsonc files, with no compatibility flag.
       compatibilityDate: '2026-08-15',
       bindings: { ...options.bindings },
       outboundService: options.outbound,
