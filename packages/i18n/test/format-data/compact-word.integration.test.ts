@@ -48,7 +48,7 @@ describe.each(['React Native', 'web'])('Italian’s long compact thousand, on th
   });
 
   // 2,316 cells: 0.3–1.1 s as the only file, 2.6–4.2 s in the package's suite, and 5.2 s, past Vitest's 5 s default,
-  // beside 27 files on a loaded machine. `WALK_TIMEOUT_MS` is 11 times that.
+  // beside 27 files on a loaded machine.
   it('prints as Node’s ICU prints it, code point for code point, in every style but percent', () => {
     const cells = CELLS.filter((cell) => !percent(cell));
     expect(cells.length).toBeGreaterThan(1700);
