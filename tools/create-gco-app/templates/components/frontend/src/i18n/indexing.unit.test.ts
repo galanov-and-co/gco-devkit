@@ -1,3 +1,4 @@
+import { LANGUAGES } from '@galanov-and-co/i18n/registry';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -42,13 +43,13 @@ describe('URLs per sitemap file', () => {
     expect(sitemapEntryLimit(3, 'https://example.com')).toBe(2000);
   });
 
-  it('keeps a file of longest-route entries under the byte limit at 216 languages', () => {
+  it('keeps a file of longest-route entries under the byte limit with every registry language indexed', () => {
     const site = 'https://a-long-product-domain.example.com';
-    const limit = sitemapEntryLimit(216, site);
+    const limit = sitemapEntryLimit(LANGUAGES.length, site);
     expect(limit).toBeLessThan(2000);
 
     const route = 'r'.repeat(SITEMAP_ROUTE_CHARS);
-    const languages = Array.from({ length: 216 }, (_, i) => `l${String(i).padStart(6, '0')}`);
+    const languages = Array.from(LANGUAGES, (_, i) => `l${String(i).padStart(6, '0')}`);
     const links = [...languages, 'x-default']
       .map(
         (tag) => `<xhtml:link rel="alternate" hreflang="${tag}" href="${site}/${tag}/${route}"/>`,

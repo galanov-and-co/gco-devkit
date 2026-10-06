@@ -49,9 +49,9 @@ export const SITEMAP_ROUTE_CHARS = 100;
 
 /**
  * URLs per sitemap file. Each entry repeats one `<xhtml:link>` per indexed language plus `x-default`, so the
- * bytes of a file grow with the square of the language count: 216 languages over 51 pages made one 190,496,686-byte
- * `sitemap-0.xml` (plan step 3.7). Capped at 2,000, and lowered until `SITEMAP_FILE_BYTES` holds a file of
- * longest-route entries.
+ * bytes of a file grow with the square of the language count: with every registry language indexed, some fifty
+ * pages in one file pass `SITEMAP_FILE_BYTES` several times over. Capped at 2,000, and lowered until
+ * `SITEMAP_FILE_BYTES` holds a file of longest-route entries.
  */
 export function sitemapEntryLimit(languageCount: number, siteUrl: string): number {
   const urlChars = siteUrl.length + '/zh-Hant/'.length + SITEMAP_ROUTE_CHARS;
