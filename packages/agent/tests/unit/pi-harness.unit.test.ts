@@ -21,6 +21,7 @@ describe('the Pi declaration', () => {
       knownGaps: [
         'the `read` level has no search tool',
         'the `read` tool refuses an image file (`unsupported_image`)',
+        'a process a command detaches itself (`nohup … &`, `setsid`) outlives the turn and `close()`',
       ],
       midTurnInput: true,
       steerRefusal: false,

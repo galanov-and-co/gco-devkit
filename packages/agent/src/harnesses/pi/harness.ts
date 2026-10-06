@@ -13,9 +13,11 @@ export const pi = {
     read: { server: ['read'] },
     all: { server: ['read', 'write', 'edit', 'bash'] },
   },
+  // Pi has no background mechanism of its own: `bash` takes a command and a timeout, and awaits the command.
   knownGaps: [
     'the `read` level has no search tool',
     'the `read` tool refuses an image file (`unsupported_image`)',
+    'a process a command detaches itself (`nohup … &`, `setsid`) outlives the turn and `close()`',
   ],
   midTurnInput: true,
   // A resolved submit is durably admitted, steered or queued, so every steer is reported accepted (D4).
