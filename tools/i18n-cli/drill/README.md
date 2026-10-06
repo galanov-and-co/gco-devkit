@@ -9,6 +9,9 @@ checks. The plan is the AI-first localization plan's `phase-12-drill.md`, in gco
 | `sample/i18n/en.json` | the sample: 60 labels and buttons, 20 errors, 20 plural or select messages, 20 marketing sentences, and an article in 8 paragraphs, each with context |
 | `sample/i18n/brief.md` | the brief every drill call carries |
 | `plants.json` | the planted-error pool: 20 items, five per change kind (`negation`, `number`, `entity`, `dropped-clause`), each at least 10 words. |
+| `plant-pool.ts` | the plant pool's reader and the insertion of plants into a language's batches, in pool order |
+| `spans.ts` | an error report's span shape, severities and weights, and the English word count of a unit |
+| `batches.ts` | the sample's batches, alone and with 20 plants, with each batch's estimated output tokens |
 | `sizes.ts` | each unit's English bytes and words, and each plant's, changed and original |
 | `native-text.ts` | step 2: 200 sentences of each language's own Wikipedia (article leads through the MediaWiki API), its edition, or `null` where none has text |
 | `macrolanguages.json` | the ISO 639-3 macrolanguages registry codes name, with their members (SIL tables, sha256 recorded), which count as the language itself |
@@ -70,12 +73,15 @@ only fj and os scored at least C + 5. Plants failed limbs (a), (b) and (c). A pl
 first-pass batch was reviewed and was not `cannot` (PD-132), and 111 of 139 languages have at least 18 judged. Only
 sc missed a judged plant, one of plants 1–10, so the split-half correlation is undefined and 1 language, 0.7% of L23,
 ranks below the pooled rate. Both arms are off because M held 1 plant, none without its top language's, at all of L23
-(PD-127).
+(PD-127): neither arm made a call on the full drill, and no qualification effect ran.
 
-The tool no longer writes the quality reports these verdicts read (decisions.md PD-131). `a1eff6cf^` is the last
-commit that writes them whole; `222803a8^` writes their call and plant records but not the error reports' item
-records, which `evidence.ts` reads for each plant's batch, and so its judged state, as well as for the error-report
-scores.
+The tool adopted neither check and both are removed from it (decisions.md PD-131): `translate` takes no
+`--experimental-quality-checks` and writes no quality report, so this tree cannot write the reports these verdicts
+read. Releases 3.0.0 and 3.0.1 of `@galanov-and-co/i18n-cli` write them whole, under
+`translate --experimental-quality-checks <list> --quality-report <path>`: the call records, the plant records and the
+error reports' item records. `evidence.ts` needs all three; it reads the item records for each plant's batch, and so
+its judged state, as well as for the error-report scores. What the drill still reads of the removed checks lives here:
+the plant pool and plant insertion in `plant-pool.ts`, the span shape, weights and word count in `spans.ts`.
 
 A language's language-ID failure rate is counted in passages (`lid-rates.ts`): one failed passage marks all its keys,
 so a key count inflates the rate and its Wilson n. A language whose native baseline (1 − its accepted labels' cover
