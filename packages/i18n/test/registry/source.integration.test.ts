@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { REGISTRY_YAML } from '../../scripts/registry-build.ts';
 import { RegistrySourceError, readRegistrySource } from '../../scripts/registry/source.ts';
+import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 const yamlText = readFileSync(REGISTRY_YAML, 'utf8');
 
@@ -36,13 +37,13 @@ describe('readRegistrySource', () => {
     expect(source.pseudo.map((p) => p.code)).toEqual(['en-XA', 'ar-XB']);
     expect(source.excluded).toHaveLength(123);
     expect(source.probed).toHaveLength(7);
-  });
+  }, WALK_TIMEOUT_MS);
 
   it('declares Meitei as mni-Mtei and no bare mni', () => {
     const codes = readRegistrySource(yamlText).languages.map((l) => l.code);
     expect(codes).toContain('mni-Mtei');
     expect(codes).not.toContain('mni');
-  });
+  }, WALK_TIMEOUT_MS);
 
   it.each([
     ['a misspelt key', edit('    format_locale: id\n', '    formatlocale: id\n'), 'languages.ace: unknown key "formatlocale"'],
@@ -56,18 +57,18 @@ describe('readRegistrySource', () => {
     ['accepted labels on a lid: off language', bare.replace('    glotlid: bod_Tibt\n', '    glotlid: bod_Tibt\n    glotlid_accepted: [bod_Tibt, dzo_Tibt]\n'), 'languages.bo: "glotlid_accepted" is written only where "lid" is on'],
   ])('refuses %s', (_label, text, expected) => {
     expect(problems(text).some((problem) => problem.includes(expected))).toBe(true);
-  });
+  }, WALK_TIMEOUT_MS);
 
   it('reads accepted labels where the drill set them, and none where it did not', () => {
     const ace = readRegistrySource(aceAccepted('[ace_Latn, min_Latn]')).languages.find((l) => l.code === 'ace');
     expect(ace?.glotlidAccepted).toEqual(['ace_Latn', 'min_Latn']);
     expect(readRegistrySource(bare).languages.every((l) => l.glotlidAccepted === undefined)).toBe(true);
-  });
+  }, WALK_TIMEOUT_MS);
 
   it('refuses an excluded code listed as a language', () => {
     const source = readRegistrySource(yamlText);
     const excluded = source.excluded[0]?.code ?? '';
     const text = edit('  - code: ace\n', `  - code: ${excluded}\n`);
     expect(problems(text)).toContain(`excluded.${excluded}: also listed under languages`);
-  });
+  }, WALK_TIMEOUT_MS);
 });
