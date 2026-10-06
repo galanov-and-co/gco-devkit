@@ -53,7 +53,10 @@ initSentry();
  *
  * `I18nProvider` resolves the language (the stored choice, then the device's,
  * through the registry), loads that language's catalog and `Intl` data, and
- * sets the layout direction from it (`@/utils/i18n`).
+ * sets the layout direction from it (`@/utils/i18n`). It draws nothing below
+ * it while a startup restart for the layout direction is pending: until the
+ * app restarts, or for two seconds after it asks, or until the restart fails,
+ * whichever comes first.
  */
 function RootLayout() {
   return (

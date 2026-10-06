@@ -89,18 +89,46 @@ beforeEach(() => {
   mockDevice = ['en-US'];
   mockUnloadable = undefined;
   layoutReports(false);
-  jest.useFakeTimers();
+  // A microtask is left real: it runs inside the task that queued it, and the
+  // tests tell the two apart.
+  jest.useFakeTimers({ doNotFake: ['queueMicrotask'] });
 });
 
 afterEach(() => {
   jest.useRealTimers();
 });
 
-/** Run the tasks queued behind the current one. */
+/** Run the tasks queued behind the current one, and none that wait for a later time. */
 function laterTasks(): void {
   act(() => {
-    jest.runOnlyPendingTimers();
+    jest.advanceTimersByTime(0);
   });
+}
+
+/** Let `ms` pass. */
+function later(ms: number): void {
+  act(() => {
+    jest.advanceTimersByTime(ms);
+  });
+}
+
+/** Run what the settled promises queued. */
+async function settled(): Promise<void> {
+  await act(async () => {
+    await Promise.resolve();
+  });
+}
+
+/** What a restart returns when it fails, and whether anything took the failure. */
+function failing(): { readonly promise: Promise<void>; readonly taken: () => boolean } {
+  let taken = false;
+  const promise = {
+    then(_resolved: unknown, rejected?: (reason: unknown) => void) {
+      taken = typeof rejected === 'function';
+      rejected?.(new Error('no restart'));
+    },
+  } as Promise<void>;
+  return { promise, taken: () => taken };
 }
 
 describe('startup', () => {
@@ -131,12 +159,52 @@ describe('startup', () => {
     expect(restart).toHaveBeenCalledTimes(1);
   });
 
-  it('draws nothing below while the startup restart is on its way', () => {
+  it('draws nothing below while the startup restart is on its way, for two seconds at most', async () => {
     mockStored = { language: 'ar' };
     renderApp(null);
     expect(screen.queryByTestId('title')).toBeNull();
     laterTasks();
+    // The restart's promise resolving is not the reload: nothing is drawn for it.
+    await settled();
     expect(screen.queryByTestId('title')).toBeNull();
+    later(1999);
+    expect(screen.queryByTestId('title')).toBeNull();
+    later(1);
+    expect(screen.getByTestId('title')).toHaveTextContent('ar rtl ar:Language');
+  });
+
+  it('draws the app at once when the startup restart fails', async () => {
+    mockStored = { language: 'ar' };
+    const { promise, taken } = failing();
+    renderApp(
+      null,
+      jest.fn(() => promise),
+    );
+    laterTasks();
+    await settled();
+    expect(taken()).toBe(true);
+    expect(screen.getByTestId('title')).toHaveTextContent('ar rtl ar:Language');
+  });
+
+  it('draws the app at once when the startup restart throws', async () => {
+    mockStored = { language: 'ar' };
+    renderApp(
+      null,
+      jest.fn((): Promise<void> => {
+        throw new Error('no restart');
+      }),
+    );
+    laterTasks();
+    await settled();
+    expect(screen.getByTestId('title')).toHaveTextContent('ar rtl ar:Language');
+  });
+
+  it('stops counting the two seconds when it unmounts', () => {
+    mockStored = { language: 'ar' };
+    renderApp(null);
+    laterTasks();
+    screen.unmount();
+    expect(jest.getTimerCount()).toBe(0);
   });
 
   it('calls the startup restart off when it unmounts first', () => {
@@ -237,6 +305,33 @@ describe('the picker', () => {
     expect(restart).not.toHaveBeenCalled();
     laterTasks();
     expect(restart).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes the failure of a restart the person asked for', async () => {
+    const { promise, taken } = failing();
+    renderApp(
+      <LanguagePicker />,
+      jest.fn(() => promise),
+    );
+    fireEvent.press(screen.getByTestId('language-ar'));
+    alert.mock.calls[0]?.[2]?.[0]?.onPress?.();
+    laterTasks();
+    await settled();
+    expect(taken()).toBe(true);
+    expect(screen.getByTestId('title')).toHaveTextContent('ar rtl ar:Language');
+  });
+
+  it('keeps the app when a restart the person asked for throws', () => {
+    renderApp(
+      <LanguagePicker />,
+      jest.fn((): Promise<void> => {
+        throw new Error('no restart');
+      }),
+    );
+    fireEvent.press(screen.getByTestId('language-ar'));
+    alert.mock.calls[0]?.[2]?.[0]?.onPress?.();
+    expect(laterTasks).not.toThrow();
+    expect(screen.getByTestId('title')).toHaveTextContent('ar rtl ar:Language');
   });
 
   it('keeps nothing when the chosen language fails to load', () => {

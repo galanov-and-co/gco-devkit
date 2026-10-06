@@ -52,6 +52,9 @@ export function activate(locale: Locale): T {
 
 const restartApp = (): Promise<void> => reloadAppAsync('layout direction');
 
+/** How long a restart that was asked for may take before the app counts as not restarting. */
+const RESTART_WAIT_MS = 2000;
+
 /**
  * Call `restart` from a task of its own, and return how to call it off.
  *
@@ -59,12 +62,36 @@ const restartApp = (): Promise<void> => reloadAppAsync('layout direction');
  * app on iOS. That task still holds the commit's mount step, to run when the
  * task ends; the reload tears the renderer down on the main thread meanwhile,
  * and the step then runs against freed memory (`SIGSEGV` in
- * `Scheduler::uiManagerDidFinishTransaction`, React Native 0.86). An effect of
- * the first render is such a task. A timer's task has committed nothing.
+ * `Scheduler::uiManagerDidFinishTransaction`). An effect of the first render is
+ * such a task; a timer's task starts with no commit of its own waiting to
+ * mount. React Native skips the step after a teardown only under its feature
+ * flag `enableSchedulerDelegateInvalidation`, off by default: the deferral is
+ * needed while that flag is off, and is to be measured again once it is on.
+ *
+ * `onStayed` runs when the app turns out not to restart: at once when `restart`
+ * throws or rejects, and after `RESTART_WAIT_MS` when the app is still running.
+ * `restart` resolving says nothing either way, since the reload comes after it.
+ * A failure is taken here, so none is left unhandled; the app carries on in the
+ * layout it has.
  */
-function restartInOwnTask(restart: () => Promise<void>): () => void {
-  const timer = setTimeout(() => void restart(), 0);
-  return () => clearTimeout(timer);
+function restartInOwnTask(
+  restart: () => Promise<void>,
+  onStayed: () => void = () => undefined,
+): () => void {
+  let wait: ReturnType<typeof setTimeout> | undefined;
+  const timer = setTimeout(() => {
+    wait = setTimeout(onStayed, RESTART_WAIT_MS);
+    new Promise<void>((resolve) => {
+      resolve(restart());
+    }).catch(() => {
+      clearTimeout(wait);
+      onStayed();
+    });
+  }, 0);
+  return () => {
+    clearTimeout(timer);
+    clearTimeout(wait);
+  };
 }
 
 const I18nContext = createContext<I18n | undefined>(undefined);
@@ -105,6 +132,7 @@ export function I18nProvider({
 }) {
   const [started] = useState(startup);
   const [active, setActive] = useState(started.active);
+  const [restarting, setRestarting] = useState(started.layout === 'restart');
 
   // Startup: the layout direction has to be the resolved language's. When the
   // running layout disagrees, restart once; a second disagreement is left alone.
@@ -115,7 +143,7 @@ export function I18nProvider({
     }
     if (started.layout === 'stuck') return undefined;
     writeStored({ restartedFor: directionOf(started.active.locale) });
-    return restartInOwnTask(restart);
+    return restartInOwnTask(restart, () => setRestarting(false));
     // Startup only: a change made later prompts instead (see `apply`).
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once at startup by design
   }, []);
@@ -172,12 +200,9 @@ export function I18nProvider({
     [active, setLanguage],
   );
   // Nothing is drawn below while the startup restart is on its way: screens
-  // laid out the wrong way would show for a moment, and render on into the reload.
-  return (
-    <I18nContext.Provider value={value}>
-      {started.layout === 'restart' ? null : children}
-    </I18nContext.Provider>
-  );
+  // laid out the wrong way would show for a moment, and render on into the
+  // reload. An app that does not restart draws them (see `restartInOwnTask`).
+  return <I18nContext.Provider value={value}>{restarting ? null : children}</I18nContext.Provider>;
 }
 
 /** The active language. Throws outside `I18nProvider`. */
