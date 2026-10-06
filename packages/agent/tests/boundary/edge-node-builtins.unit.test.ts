@@ -1,0 +1,236 @@
+// The edge build's Node built-ins (`portfolio/rules/packages/shared-packages.md` §1): a runtime library may load one
+// in its edge build only when `workerd`'s `nodejs_compat` provides it and a boundary test names the load, its
+// importer and its reason. This is that test. The bundle of `src/edge.ts` holds exactly the loads of `ALLOWLIST`,
+// and no server-only module; `edge-scan.ts` says what counts as a load.
+import { beforeAll, describe, expect, it } from 'vitest';
+
+import { failuresOf, scanEntry, scanText, type Row, type Scan } from './edge-scan.js';
+
+/**
+ * Every module reachable from the edge entry that loads a Node built-in. `nodejs_compat` provides each built-in
+ * named here (`node:fs`, `node:fs/promises`, `node:os`, `node:util`); one it does not provide may not be added.
+ */
+const ALLOWLIST: readonly Row[] = [
+  {
+    builtins: ['node:util'],
+    importer: 'openai/lib/EventStream.mjs',
+    reason:
+      'the OpenAI SDK’s stream helper looks for `util.types.isProxy`: `openai` `lib/EventStream.mjs` l.66 reads ' +
+      '`getBuiltinModule` off `process` and l.71 calls it through `Reflect.apply`, going on without it when absent',
+    found: ['getBuiltinModule', 'literal node:util'],
+  },
+  {
+    builtins: ['node:fs/promises', 'node:os'],
+    importer: 'pi-ai/dist/auth/context.js',
+    reason:
+      'Pi’s auth context reads credential files: `pi-ai` `dist/auth/context.js` l.10 imports a specifier it is ' +
+      'handed, l.27 `node:fs/promises` and l.30 `node:os`. The adapter resolves its key in code, never from a file',
+    found: ['literal node:fs/promises', 'literal node:os', 'dynamic'],
+  },
+  {
+    builtins: ['node:os'],
+    importer: 'pi-ai/dist/utils/pi-user-agent.js',
+    reason:
+      'Pi’s user agent names the OS: `pi-ai` `dist/utils/pi-user-agent.js` l.5 calls ' +
+      '`process.getBuiltinModule?.("node:os")` as the module loads. The adapter sends no `user-agent` of Pi’s',
+    found: ['getBuiltinModule', 'literal node:os'],
+  },
+  {
+    builtins: ['node:fs'],
+    importer: 'pi-ai/dist/utils/provider-env.js',
+    reason:
+      'a Bun sandbox fallback: `pi-ai` `dist/utils/provider-env.js` l.19 requires `node:fs` inside a function ' +
+      'that returns at l.14-16 unless the runtime is Bun. The edge path never calls the module ' +
+      '(tests/unit/pi-provider-env.unit.test.ts)',
+    found: ['literal node:fs'],
+  },
+  {
+    builtins: ['node:fs'],
+    importer: 'src/run-folder.ts',
+    reason: 'the run folder: an input file part is written under `/tmp/agent/<runId>/`',
+    found: ['literal node:fs'],
+  },
+  {
+    builtins: ['node:fs'],
+    importer: 'src/harnesses/pi/env-edge.ts',
+    reason: 'Pi’s edge environment: the `read`, `write` and `edit` tools act on the Worker’s files',
+    found: ['literal node:fs'],
+  },
+];
+
+const FIXTURES = 'tests/boundary/fixtures';
+
+describe('the edge bundle’s Node built-ins', () => {
+  let scan: Scan = { loads: [], modules: [] };
+  beforeAll(async () => {
+    scan = await scanEntry('src/edge.ts');
+  }, 60_000);
+
+  it('bundles the edge entry with Pi and its vendor code: a non-empty module set', () => {
+    expect(scan.modules).toContain('src/edge.ts');
+    expect(scan.modules).toContain('src/harnesses/pi/adapter.ts');
+    expect(scan.modules).toContain('pi-ai/dist/api/openai-completions.js');
+    expect(scan.modules.some((module) => module.startsWith('pi-durable/dist/'))).toBe(true);
+  });
+
+  it('holds exactly the allowlist’s loads, each in the module its row names', () => {
+    expect(failuresOf(scan, ALLOWLIST)).toEqual([]);
+    expect(scan.loads).toEqual([
+      { kind: 'getBuiltinModule', specifier: '', importer: 'openai/lib/EventStream.mjs' },
+      { kind: 'literal', specifier: 'node:util', importer: 'openai/lib/EventStream.mjs' },
+      { kind: 'literal', specifier: 'node:fs/promises', importer: 'pi-ai/dist/auth/context.js' },
+      { kind: 'literal', specifier: 'node:os', importer: 'pi-ai/dist/auth/context.js' },
+      { kind: 'dynamic', specifier: '', importer: 'pi-ai/dist/auth/context.js' },
+      { kind: 'getBuiltinModule', specifier: '', importer: 'pi-ai/dist/utils/pi-user-agent.js' },
+      { kind: 'literal', specifier: 'node:os', importer: 'pi-ai/dist/utils/pi-user-agent.js' },
+      { kind: 'literal', specifier: 'node:fs', importer: 'pi-ai/dist/utils/provider-env.js' },
+      { kind: 'literal', specifier: 'node:fs', importer: 'src/run-folder.ts' },
+      { kind: 'literal', specifier: 'node:fs', importer: 'src/harnesses/pi/env-edge.ts' },
+    ]);
+  });
+
+  it('names only built-ins nodejs_compat provides', () => {
+    const provided = ['node:fs', 'node:fs/promises', 'node:os', 'node:util'];
+    expect([...new Set(ALLOWLIST.flatMap((row) => row.builtins))].sort()).toEqual(provided);
+  });
+
+  it('holds no server-only module', () => {
+    expect(scan.modules.filter((module) => module.endsWith('.server.ts'))).toEqual([]);
+    // The Node-bound half of Pi's adapter is one of them.
+    expect(scan.modules).not.toContain('src/harnesses/pi/adapter.server.ts');
+  });
+
+  it('fails on a row that matches nothing, and on a row that names a built-in its loads do not', () => {
+    const stale: Row = {
+      builtins: ['node:zlib'],
+      importer: 'pi-ai/dist/gone.js',
+      reason: 'none',
+      found: ['literal node:zlib'],
+    };
+    expect(failuresOf(scan, [...ALLOWLIST, stale])).toEqual([
+      'stale row: pi-ai/dist/gone.js loads nothing in the bundle',
+    ]);
+    const wider = ALLOWLIST.map((row) =>
+      row.importer === 'src/run-folder.ts' ? { ...row, builtins: ['node:fs', 'node:path'] } : row,
+    );
+    expect(failuresOf(scan, wider)).toEqual([
+      'src/run-folder.ts: the row names [node:fs, node:path], its loads name [node:fs]',
+    ]);
+  });
+
+  it('fails when a module loads other than its row says', () => {
+    const fewer = ALLOWLIST.map((row) =>
+      row.importer === 'pi-ai/dist/auth/context.js'
+        ? { ...row, found: ['literal node:fs/promises', 'literal node:os'] }
+        : row,
+    );
+    expect(failuresOf(scan, fewer)).toEqual([
+      'pi-ai/dist/auth/context.js loads [literal node:fs/promises, literal node:os, dynamic], ' +
+        'its row says [literal node:fs/promises, literal node:os]',
+    ]);
+  });
+});
+
+describe('the scan fails closed on the fixtures', () => {
+  const failures = async (fixture: string): Promise<string[]> =>
+    failuresOf(await scanEntry(`${FIXTURES}/${fixture}`), ALLOWLIST);
+
+  it('a static import of node:child_process', async () => {
+    expect(await failures('edge-child-process.ts')).toEqual([
+      'tests/boundary/fixtures/edge-child-process.ts has no row: literal node:child_process',
+    ]);
+  }, 60_000);
+
+  it('node:os loaded through a variable specifier', async () => {
+    expect(await failures('edge-variable-os.ts')).toEqual([
+      'tests/boundary/fixtures/edge-variable-os.ts has no row: dynamic',
+    ]);
+  }, 60_000);
+
+  it('process.getBuiltinModule("node:os")', async () => {
+    expect(await failures('edge-getbuiltin-os.ts')).toEqual([
+      'tests/boundary/fixtures/edge-getbuiltin-os.ts has no row: getBuiltinModule, literal node:os',
+    ]);
+  }, 60_000);
+
+  it('an import of the server-only events.jsonl sink, and that module’s own loads', async () => {
+    expect(await failures('edge-server-import.ts')).toEqual([
+      'src/log.server.ts is a server-only module',
+      'src/log.server.ts has no row: literal node:fs, literal node:readline',
+    ]);
+  }, 60_000);
+});
+
+describe('what the scan reads as a load', () => {
+  const loads = (body: string): string[] =>
+    scanText(`// a.js\n${body}`).loads.map((load) =>
+      [load.kind, load.specifier, load.importer].join(' '),
+    );
+
+  it('a specifier inside a longer string is not one', () => {
+    expect(loads('throw new Error("cannot load node:fs in this runtime");')).toEqual([]);
+    expect(loads('const text = `see node:os`; const other = "a node:fs b";')).toEqual([]);
+  });
+
+  it('a node: string is one wherever it stands, also in a list handed to something else', () => {
+    expect(loads('Reflect.apply(load, process, ["node:util"]);')).toEqual([
+      'literal node:util a.js',
+    ]);
+    expect(loads('const name = `node:zlib`;')).toEqual(['literal node:zlib a.js']);
+  });
+
+  it('a bare built-in name is one where it names a module, and a word elsewhere', () => {
+    expect(loads('const fs = require("fs"); const p = import("path");')).toEqual([
+      'literal fs a.js',
+      'literal path a.js',
+    ]);
+    expect(loads('var os = __require("os");')).toEqual(['literal os a.js']);
+    expect(
+      loads('formats.set("url", check); Object.getOwnPropertyDescriptor(g, "buffer");'),
+    ).toEqual([]);
+  });
+
+  it('a hoisted import is its importer’s, by the bundler’s record, and no module’s without one', () => {
+    const text = 'import { spawn } from "child_process";\n// a.js\nspawn("x");';
+    expect(scanText(text, [['child_process', 'a.js']]).loads).toEqual([
+      { kind: 'literal', specifier: 'child_process', importer: 'a.js' },
+    ]);
+    expect(scanText(text).loads).toEqual([
+      { kind: 'literal', specifier: 'child_process', importer: '(no module)' },
+    ]);
+    expect(scanText('export * from "node:fs";\n// a.js\n').loads).toEqual([
+      { kind: 'literal', specifier: 'node:fs', importer: '(no module)' },
+    ]);
+  });
+
+  it('every reference to getBuiltinModule is one: a call, an optional call, a property name as a string', () => {
+    expect(loads('process.getBuiltinModule("node:os");')).toEqual([
+      'getBuiltinModule  a.js',
+      'literal node:os a.js',
+    ]);
+    expect(loads('const load = process.getBuiltinModule?.bind(process);')).toEqual([
+      'getBuiltinModule  a.js',
+    ]);
+    expect(loads('Object.getOwnPropertyDescriptor(process, "getBuiltinModule");')).toEqual([
+      'getBuiltinModule  a.js',
+    ]);
+    expect(loads('const { getBuiltinModule } = process;')).toEqual(['getBuiltinModule  a.js']);
+  });
+
+  it('an import() or require() of anything but a literal is one', () => {
+    expect(loads('const load = (name) => import(name);')).toEqual(['dynamic  a.js']);
+    expect(loads('require(prefix + "os"); __require(names[0]); require();')).toEqual([
+      'dynamic  a.js',
+      'dynamic  a.js',
+      'dynamic  a.js',
+    ]);
+    expect(loads('import("./chunk.js"); require("typebox");')).toEqual([]);
+  });
+
+  it('a load before the first module comment belongs to no module, so no row allows it', () => {
+    const scan = scanText('process.getBuiltinModule("node:os");');
+    expect(failuresOf(scan, [])).toEqual([
+      '(no module) has no row: getBuiltinModule, literal node:os',
+    ]);
+  });
+});

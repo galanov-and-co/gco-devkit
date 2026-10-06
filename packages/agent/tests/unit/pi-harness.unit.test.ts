@@ -134,7 +134,11 @@ describe('Pi’s cases that do not arise (D3)', () => {
 
 describe('the edge build’s vendor facts', () => {
   // Each file whose comments rest on a vendor file's lines.
-  const CITING = ['src/harnesses/pi/env-edge.ts', 'tests/unit/pi-provider-env.unit.test.ts'];
+  const CITING = [
+    'src/harnesses/pi/env-edge.ts',
+    'tests/unit/pi-provider-env.unit.test.ts',
+    'tests/boundary/edge-node-builtins.unit.test.ts',
+  ];
 
   it.each(CITING)('%s cites lines of files the pinned vendor packages hold', (file) => {
     expectCited(readFileSync(join(import.meta.dirname, '../..', file), 'utf8'));
