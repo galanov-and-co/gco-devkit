@@ -1,18 +1,25 @@
 /**
  * Run in a fresh Node process (`react-native.integration.test.ts`): the `./react-native` entry, then Hermes' 10
  * languages' FormatJS data as a mobile app imports it after the entry, then each one's relative time of 3 days, and
- * ceb's message plural for 3. Prints `{ code: string | { threw: message }, 'plural ceb 3': [rule, rule] }` as JSON.
+ * message plurals through `Intl.PluralRules` and `pluralRuleFor`. Prints `{ code: string | { threw: message },
+ * 'plural <tag> <counts>': [rules, rules], fractions: { label: rule }, ... }` as JSON.
  */
 import '../../src/react-native/index.ts';
 
 import { createRequire } from 'node:module';
 
 import { pluralRuleFor } from '../../src/registry/format-locale.ts';
+import { FRACTION_CASES } from './cases.ts';
+import type { RangeRules } from './cases.ts';
 
 const require = createRequire(import.meta.url);
 const HERMES_TEN = ['ceb', 'ba', 'tg', 'tt', 'ab', 'bua', 'myv', 'szl', 'tyv', 'uz-Cyrl'];
-/** uz-Cyrl's plural rules resolve to ru's under FormatJS best-fit, so its app also carries ru's plural data. */
-const EXTRA_PLURALS = ['ru'];
+/**
+ * Plural data files beside the ten's own. FormatJS has no uz-Cyrl file, so an app imports uz's for it. ru is a
+ * language an Uzbek app ships beside uz-Cyrl: CLDR's one-way uz → ru match made best fit pick ru's rules for uz-Cyrl.
+ * sr is sr-Latn's file; sh, which create-gco-app imported for sr-Latn, made best fit throw for sr-Latn.
+ */
+const EXTRA_PLURALS = ['uz', 'ru', 'sh', 'sr', ...new Set(FRACTION_CASES.map(([, tag]) => tag))];
 
 async function load(pkg: string, tag: string): Promise<void> {
   let file: string;
@@ -25,10 +32,9 @@ async function load(pkg: string, tag: string): Promise<void> {
 }
 
 for (const tag of [...HERMES_TEN, ...EXTRA_PLURALS]) await load('intl-pluralrules', tag);
-for (const tag of HERMES_TEN) {
-  await load('intl-numberformat', tag);
-  await load('intl-relativetimeformat', tag);
-}
+// Number data for the fraction cases' languages too: the repair formats a count in its own language.
+for (const tag of [...HERMES_TEN, ...new Set(FRACTION_CASES.map(([, tag]) => tag))]) await load('intl-numberformat', tag);
+for (const tag of HERMES_TEN) await load('intl-relativetimeformat', tag);
 const printed: Record<string, unknown> = {};
 for (const tag of HERMES_TEN) {
   try {
@@ -37,5 +43,29 @@ for (const tag of HERMES_TEN) {
     printed[tag] = { threw: (error as Error).message };
   }
 }
+function plurals(tag: string, counts: readonly number[]): unknown {
+  try {
+    return [counts.map((n) => new Intl.PluralRules(tag).select(n)), counts.map((n) => pluralRuleFor(tag).select(n))];
+  } catch (error) {
+    return { threw: (error as Error).message };
+  }
+}
 printed['plural ceb 3'] = [new Intl.PluralRules('ceb').select(3), pluralRuleFor('ceb').select(3)];
+printed['plural uz-Cyrl 1,3,21,0.5'] = plurals('uz-Cyrl', [1, 3, 21, 0.5]);
+printed['plural sr-Latn 1,3,5,21'] = plurals('sr-Latn', [1, 3, 5, 21]);
+/** The locale a PluralRules built from `locales` resolves to, for the shapes FormatJS accepts beside strings and arrays. */
+function resolvedLocale(locales: unknown): unknown {
+  try {
+    return new Intl.PluralRules(locales as string).resolvedOptions().locale;
+  } catch (error) {
+    return { threw: (error as Error).message };
+  }
+}
+printed['resolved array-like, sparse, number'] = [{ length: 1, 0: 'uz-Cyrl' }, [, 'uz-Cyrl'], 5].map(resolvedLocale);
+printed['fractions'] = Object.fromEntries(
+  FRACTION_CASES.map(([label, tag, n, options, end]) => {
+    const rules = new Intl.PluralRules(tag, options) as RangeRules;
+    return [label, end === undefined ? rules.select(n) : rules.selectRange(n, end)];
+  }),
+);
 process.stdout.write(JSON.stringify(printed));

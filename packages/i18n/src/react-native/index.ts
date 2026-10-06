@@ -52,6 +52,12 @@
  * *partial* `DateTimeFormat` and `NumberFormat` — present, so not installed
  * over, and delegating to the platform's own ICU, so the same input renders
  * differently on iOS and Android. Forcing makes both platforms agree.
+ *
+ * ## Why lookup plural matching
+ *
+ * FormatJS's best fit can resolve one language's plural rules to another
+ * loaded language's (`uz-Cyrl` to `ru`). `Intl.PluralRules` here defaults
+ * `localeMatcher` to `lookup`, the matcher `assertIntlCapabilities` checks.
  */
 
 import '@formatjs/intl-getcanonicallocales/polyfill-force.js';
@@ -62,8 +68,13 @@ import '@formatjs/intl-datetimeformat/polyfill-force.js';
 import '@formatjs/intl-relativetimeformat/polyfill-force.js';
 import '@formatjs/intl-listformat/polyfill-force.js';
 
+import { installPluralRulesLookup } from '../shared/plural-rules-lookup.js';
 import { installRelativeTimeFallback } from '../shared/relative-time-fallback.js';
 
 // The relative-time `other` fallback (decisions.md PD-55): FormatJS throws where a language's data lacks the plural
 // category its rules select; every locale-data import after this entry registers through the wrapped class.
 installRelativeTimeFallback(Intl.RelativeTimeFormat as object);
+// Every PluralRules built after this, FormatJS's own formatters' included, resolves its locale by lookup, and every
+// locale's rules, loaded before or after, select a count by its operand as ICU rounds it (1.5, never FormatJS's
+// `1.0.5`; 1.10 at two fraction digits, never 1.1; 1K as 1000 in compact notation).
+installPluralRulesLookup(Intl);

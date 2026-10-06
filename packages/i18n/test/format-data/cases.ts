@@ -75,3 +75,32 @@ export const zoneLabel = (format: Intl.DateTimeFormat): string | undefined =>
 /** The refusal for `zone` on `code`'s date set, which formats through FormatJS. */
 export const zoneRefusal = (code: string, zone: string): string =>
   `${code}: its date set formats through FormatJS, which has no data for the time zone "${zone}"`;
+
+/**
+ * Fraction operands on the `./react-native` path, one per state the entry's operand repair meets (FormatJS 6.3.15
+ * composes 1.5 as `1.0.5` and drops a trailing zero), as `[label, tag, n, options, rangeEnd]`, `rangeEnd` for `selectRange`,
+ * with the rule Node's ICU selects. ICU's rule is asserted too, so a change in either shows.
+ */
+export const FRACTION_CASES: readonly (readonly [string, string, number, Intl.PluralRulesOptions, number | undefined, string])[] = [
+  ['uz 1.5', 'uz', 1.5, {}, undefined, 'other'],
+  // A numeric string, which FormatJS converts as a decimal.
+  ['uz "1.5"', 'uz', '1.5' as unknown as number, {}, undefined, 'other'],
+  ['da 0.5', 'da', 0.5, {}, undefined, 'one'],
+  ['cy 2.5', 'cy', 2.5, {}, undefined, 'other'],
+  ['da -0.5', 'da', -0.5, {}, undefined, 'one'],
+  // Seven fraction digits, plain (`0.0.1000001`) and in the exponent form String gives below 1e-6 (`0.2.1e-7`).
+  ['da 0.1000001, 10 fraction digits', 'da', 0.1000001, { maximumFractionDigits: 10 }, undefined, 'one'],
+  ['hr 0.00000021, 10 fraction digits', 'hr', 2.1e-7, { maximumFractionDigits: 10 }, undefined, 'one'],
+  // Compact and scientific notation round the mantissa: 1K is 1000, never FormatJS's 1001; 1.5E-3 carries e = -3.
+  ['en ordinal 1000.5 compact', 'en', 1000.5, { type: 'ordinal', notation: 'compact' } as Intl.PluralRulesOptions, undefined, 'other'],
+  ['fr 0.0015 scientific', 'fr', 0.0015, { notation: 'scientific' } as Intl.PluralRulesOptions, undefined, 'many'],
+  ['en ordinal 1.5', 'en', 1.5, { type: 'ordinal' }, undefined, 'other'],
+  ['uz range 1 to 1.5', 'uz', 1, {}, 1.5, 'other'],
+  // A trailing zero the digit options keep: ICU reads 1.10 (f = 10), where 1.1 (f = 1) would select one.
+  ['hr 1.1, 2 fraction digits', 'hr', 1.1, { minimumFractionDigits: 2 }, undefined, 'other'],
+  ['hr 1.1, 3 significant digits', 'hr', 1.1, { minimumSignificantDigits: 3, maximumSignificantDigits: 3 }, undefined, 'other'],
+];
+
+/** `selectRange`, which this TypeScript lib does not declare. */
+export type RangeRules = Intl.PluralRules & { selectRange(start: number, end: number): string };
+
