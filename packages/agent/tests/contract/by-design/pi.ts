@@ -29,11 +29,11 @@ export const byDesign: ByDesign = [
   {
     case: 'error-limit-reset',
     reason: 'does not arise',
-    why: 'a Pi limit carries no reset time: pi-ai reports a failed request as one string, and no response header reaches it (RFC §10)',
+    why: 'a Pi limit carries no reset time: a failed request reaches the adapter as one string, its status and its body, and no response header does (`pi-ai` `dist/api/openai-completions.js` l.491-503 sets `errorMessage` from `dist/utils/error-body.js` l.16-30 and l.111-118)',
   },
   {
     case: 'release',
     reason: 'does not arise',
-    why: 'Pi runs in-process and has no vendor process to leave behind; tests/unit/pi-close.unit.test.ts proves its Harness is released',
+    why: 'Pi runs in the host process and has no vendor process to leave behind: the one place it starts a process is a tool’s command (`pi-durable` `dist/env/node.js` l.115 and l.734, with l.209 on Windows); tests/unit/pi-close.unit.test.ts proves its Harness is released',
   },
 ];

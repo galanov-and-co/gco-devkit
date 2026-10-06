@@ -1,9 +1,12 @@
 // Pi's declaration and what the core refuses from it (D9, D10, D25, D28).
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { pi } from '../../src/harnesses/pi/harness.js';
 import { serverRegistry } from '../../src/registry.server.js';
 import { createAgent } from '../../src/server.js';
+import { byDesign } from '../contract/by-design/pi.js';
 
 describe('the Pi declaration', () => {
   it('declares an API-key harness on openai-chat for the server build', () => {
@@ -66,4 +69,28 @@ describe('the Pi declaration', () => {
       createAgent({ harnesses: pi, workspace: true }).run({ input: 'x', model, tooling: 'full' }),
     ).toThrow("pi does not support workspace settings or mcp servers; start it at 'builtin'");
   });
+});
+
+describe('Pi’s cases that do not arise (D3)', () => {
+  const absent = byDesign.flatMap((entry) => (entry.reason === 'does not arise' ? [entry] : []));
+
+  it.each(absent.map((entry) => [entry.case, entry.why] as const))(
+    '%s cites lines of a file the pinned vendor package holds',
+    (_case, why) => {
+      const cited = [
+        ...why.matchAll(/`(pi-ai|pi-durable)` `(dist\/[\w./-]+\.js)` l\.(\d+)(?:-(\d+))?/g),
+      ];
+      expect(cited.length).toBeGreaterThan(0);
+      for (const [, vendor, file, from, to] of cited) {
+        const path = join(
+          import.meta.dirname,
+          '../../node_modules/@earendil-works',
+          vendor!,
+          file!,
+        );
+        const lines = readFileSync(path, 'utf8').split('\n').length;
+        expect(Number(to ?? from)).toBeLessThanOrEqual(lines);
+      }
+    },
+  );
 });
