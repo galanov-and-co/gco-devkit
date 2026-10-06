@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ts from 'typescript';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import * as runtimeFs from '../../src/runtime-fs.js';
 
@@ -132,5 +132,22 @@ describe('on Node', () => {
     expect(runtimeFs.readdirSync(scratch).sort()).toEqual(['link', 'my%20notes 100%.txt']);
     expect(runtimeFs.readlinkSync(`${scratch}/link`)).toBe(file);
     expect(readFileSync(file, 'utf8')).toBe('x');
+  });
+
+  // A host can start Node without the global (`--no-experimental-global-navigator`): that is not `workerd`.
+  // tests/integration/server-without-navigator.integration.test.ts shows it on the built entry in such a process.
+  it('loads where there is no global navigator, and gives a path as it is spelled', async () => {
+    vi.stubGlobal('navigator', undefined);
+    vi.resetModules();
+    try {
+      const loaded = await import('../../src/runtime-fs.js');
+      const file = `${scratch}/no navigator %20.txt`;
+      loaded.writeFileSync(file, 'x');
+      expect(loaded.readdirSync(scratch)).toContain('no navigator %20.txt');
+      expect(readFileSync(file, 'utf8')).toBe('x');
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
   });
 });

@@ -16,8 +16,10 @@ export const ftruncateSync = fs.ftruncateSync;
 export const readSync = fs.readSync;
 
 // `workerd` names itself so, by Cloudflare's word a reliable sign of it
-// (https://developers.cloudflare.com/workers/runtime-apis/web-standards/#navigatoruseragent).
-const IN_WORKERD = globalThis.navigator.userAgent === 'Cloudflare-Workers';
+// (https://developers.cloudflare.com/workers/runtime-apis/web-standards/#navigatoruseragent). A runtime with no
+// `navigator` is not `workerd`: Node has the global from 21, and a host can start it without
+// (`--no-experimental-global-navigator`).
+const IN_WORKERD = globalThis.navigator?.userAgent === 'Cloudflare-Workers';
 
 /** `path`, spelled, as the runtime's `node:fs` must be given it. */
 const given: (path: string) => string = IN_WORKERD ? runtimePath : (path) => path;
