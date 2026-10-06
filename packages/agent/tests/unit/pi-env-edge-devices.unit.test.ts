@@ -369,10 +369,14 @@ describe('a rename that fails part-way', () => {
 
   it('leaves a directory half moved', async () => {
     disk.entries.set('/a/d/y', file(13, 1, 'Y'));
+    // Listed after the refused entry: the move stops there.
+    disk.entries.set('/a/d/z', file(14, 1, 'Z'));
     disk.refused.set('rename /a/d/y', 'EIO');
     expect(await renamed('d', 'moved')).toBe('unknown EIO');
     expect(disk.entries.get('/a/moved/x')).toMatchObject({ text: 'X' });
     expect(disk.entries.get('/a/d/y')).toMatchObject({ text: 'Y' });
+    expect(disk.entries.get('/a/d/z')).toMatchObject({ text: 'Z' });
+    expect(disk.entries.has('/a/moved/z')).toBe(false);
     expect(disk.entries.has('/a/d')).toBe(true);
   });
 });
