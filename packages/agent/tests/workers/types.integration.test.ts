@@ -40,6 +40,9 @@ function compile(source: string, options: ts.CompilerOptions): string[] {
     .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'));
 }
 
+/** A compile takes about two seconds alone and several times that on a loaded machine, past the default. */
+const COMPILE_MS = 60_000;
+
 describe('what the package’s name resolves to', () => {
   it('TypeScript under the workerd condition is given the edge build’s types', () => {
     expect(typesOf('@galanov-and-co/agent', WORKER)).toBe('dist/edge.d.ts');
@@ -52,26 +55,34 @@ describe('what the package’s name resolves to', () => {
     expect(typesOf('@galanov-and-co/agent/edge', node)).toBe('dist/edge.d.ts');
   });
 
-  it('a Worker’s import of what the edge build lacks fails to compile, and compiles for a server', () => {
-    const source = [
-      "import { createAgent, eventLogDir, RETRIES } from '@galanov-and-co/agent';",
-      'export const used = [createAgent, eventLogDir, RETRIES];',
-    ].join('\n');
-    expect(compile(source, WORKER)).toEqual([
-      "Module '\"@galanov-and-co/agent\"' has no exported member 'eventLogDir'.",
-      "Module '\"@galanov-and-co/agent\"' has no exported member 'RETRIES'.",
-    ]);
-    expect(compile(source, bundler)).toEqual([]);
-    expect(compile(source, node)).toEqual([]);
-  });
+  it(
+    'a Worker’s import of what the edge build lacks fails to compile, and compiles for a server',
+    () => {
+      const source = [
+        "import { createAgent, eventLogDir, RETRIES } from '@galanov-and-co/agent';",
+        'export const used = [createAgent, eventLogDir, RETRIES];',
+      ].join('\n');
+      expect(compile(source, WORKER)).toEqual([
+        "Module '\"@galanov-and-co/agent\"' has no exported member 'eventLogDir'.",
+        "Module '\"@galanov-and-co/agent\"' has no exported member 'RETRIES'.",
+      ]);
+      expect(compile(source, bundler)).toEqual([]);
+      expect(compile(source, node)).toEqual([]);
+    },
+    COMPILE_MS,
+  );
 
-  it('a Worker’s import of what the edge build has compiles', () => {
-    const source = [
-      "import { builtin, createAgent, onEvent } from '@galanov-and-co/agent';",
-      'export const used = [builtin, createAgent, onEvent];',
-    ].join('\n');
-    expect(compile(source, WORKER)).toEqual([]);
-  });
+  it(
+    'a Worker’s import of what the edge build has compiles',
+    () => {
+      const source = [
+        "import { builtin, createAgent, onEvent } from '@galanov-and-co/agent';",
+        'export const used = [builtin, createAgent, onEvent];',
+      ].join('\n');
+      expect(compile(source, WORKER)).toEqual([]);
+    },
+    COMPILE_MS,
+  );
 
   it('Node is given the server build', () => {
     expect(
