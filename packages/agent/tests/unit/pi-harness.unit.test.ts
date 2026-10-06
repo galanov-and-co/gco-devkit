@@ -74,14 +74,36 @@ describe('the Pi declaration', () => {
 describe('Pi’s cases that do not arise (D3)', () => {
   const absent = byDesign.flatMap((entry) => (entry.reason === 'does not arise' ? [entry] : []));
 
+  /** Every line range a reason cites, with the vendor and the file named last before it. */
+  function citations(why: string): { vendor?: string; file?: string; from: number; to: number }[] {
+    const ranges: { vendor?: string; file?: string; from: number; to: number }[] = [];
+    let vendor: string | undefined;
+    let file: string | undefined;
+    const tokens = /`(pi-ai|pi-durable)`|`(dist\/[\w./-]+\.js)`|\bl\.(\d+)(?:-(\d+))?/g;
+    for (const [, named, path, from, to] of why.matchAll(tokens)) {
+      if (named !== undefined) vendor = named;
+      else if (path !== undefined) file = path;
+      else
+        ranges.push({
+          ...(vendor === undefined ? {} : { vendor }),
+          ...(file === undefined ? {} : { file }),
+          from: Number(from),
+          to: Number(to ?? from),
+        });
+    }
+    return ranges;
+  }
+
   it.each(absent.map((entry) => [entry.case, entry.why] as const))(
-    '%s cites lines of a file the pinned vendor package holds',
+    '%s cites lines of a file the pinned vendor package holds, in every range of every file it names',
     (_case, why) => {
-      const cited = [
-        ...why.matchAll(/`(pi-ai|pi-durable)` `(dist\/[\w./-]+\.js)` l\.(\d+)(?:-(\d+))?/g),
-      ];
+      const cited = citations(why);
       expect(cited.length).toBeGreaterThan(0);
-      for (const [, vendor, file, from, to] of cited) {
+      // No number after an `l.` goes unread.
+      expect(cited).toHaveLength(why.match(/\bl\./g)?.length ?? 0);
+      for (const { vendor, file, from, to } of cited) {
+        expect(vendor, `the vendor of l.${String(from)}`).toBeDefined();
+        expect(file, `the file of l.${String(from)}`).toBeDefined();
         const path = join(
           import.meta.dirname,
           '../../node_modules/@earendil-works',
@@ -89,7 +111,9 @@ describe('Pi’s cases that do not arise (D3)', () => {
           file!,
         );
         const lines = readFileSync(path, 'utf8').split('\n').length;
-        expect(Number(to ?? from)).toBeLessThanOrEqual(lines);
+        expect(from, `${file!} l.${String(from)}`).toBeGreaterThan(0);
+        expect(to, `${file!} l.${String(from)}-${String(to)}`).toBeGreaterThanOrEqual(from);
+        expect(to, `${file!} l.${String(to)} of ${String(lines)}`).toBeLessThanOrEqual(lines);
       }
     },
   );

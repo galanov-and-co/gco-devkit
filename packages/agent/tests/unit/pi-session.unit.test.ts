@@ -646,6 +646,82 @@ describe('a Pi run’s opening, closing and end on the scripted Harness (D4, D16
     expect(fake.open).toEqual({ now: 0, opened: 2, closed: 2 });
   });
 
+  it('a start made while the Harness is still closing opens the next one only once that close has settled', async () => {
+    const fake = fakePi();
+    const harness = createPiHarness(fake.deps)({ runId: 'r1' });
+    const first = harness.start(spec(), 'one');
+    await flush();
+    fake.closeGate = gate();
+    const closing = first.close();
+    await flush();
+    const second = harness.start(spec(), 'two');
+    await flush();
+    // The first Harness still holds the storage: nothing is opened beside it.
+    expect(fake.calls.filter((call) => call === 'open' || call === 'close')).toEqual([
+      'open',
+      'close',
+    ]);
+    expect(fake.open).toEqual({ now: 1, opened: 1, closed: 0 });
+    fake.closeGate.release();
+    await closing;
+    await flush();
+    expect(fake.open).toEqual({ now: 1, opened: 2, closed: 1 });
+    await second.close();
+    await harness.end?.();
+  });
+
+  it('the run’s end waits for a Harness.close() still under way, and releases the transcripts after it', async () => {
+    const { fake, storages, harness } = stored();
+    const session = harness.start(spec(), 'one');
+    await flush();
+    fake.closeGate = gate();
+    const closing = session.close();
+    await flush();
+    let ended = false;
+    const end = (async () => {
+      await harness.end?.();
+      ended = true;
+    })();
+    await flush();
+    expect(ended).toBe(false);
+    // The storage the closing Harness still writes to is open.
+    await expect(storages[0]!.conversation(1, undefined)).resolves.toBeUndefined();
+    fake.closeGate.release();
+    await closing;
+    await end;
+    expect(ended).toBe(true);
+    await expect(storages[0]!.conversation(1, undefined)).rejects.toThrow(
+      'MemoryStorage is closed',
+    );
+  });
+
+  it('an opening that failed leaves nothing to close: the session’s close() and the run’s end resolve, and a later start opens anew', async () => {
+    const fake = fakePi();
+    const open = fake.deps.open;
+    let fail = true;
+    const deps = {
+      ...fake.deps,
+      open: ((...args) => {
+        if (!fail) return open(...args);
+        fail = false;
+        return Promise.reject(new Error('the storage would not open'));
+      }) as typeof open,
+    };
+    const harness = createPiHarness(deps)({ runId: 'r1' });
+    const first = harness.start(spec(), 'one');
+    const events: HarnessEvent[] = [];
+    for await (const event of first.events) events.push(event);
+    expect(events).toMatchObject([{ type: 'error' }]);
+    await expect(first.close()).resolves.toBeUndefined();
+    expect(fake.calls).toEqual([]);
+    const second = harness.start(spec(), 'two');
+    await flush();
+    expect(fake.open).toEqual({ now: 1, opened: 1, closed: 0 });
+    await second.close();
+    await expect(harness.end?.()).resolves.toBeUndefined();
+    expect(fake.open).toEqual({ now: 0, opened: 1, closed: 1 });
+  });
+
   it('a Harness.close() that rejects on the run’s last session still lets the run’s end release its transcripts', async () => {
     const { fake, storages, harness } = stored();
     const session = harness.start(spec(), 'one');
@@ -1019,6 +1095,21 @@ describe('a Pi turn that failed', () => {
     expect(events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'limit' } });
   });
 
+  it('a submission settled unanswered with no detail, after a last message that is no error, fails the turn and ends no turn', async () => {
+    const { fake, events, ended } = start();
+    await flush();
+    await fake
+      .conversation(1)
+      .batch([
+        ...answer('half an answer'),
+        runEnd(100),
+        settled(100, 'unanswered', { reason: 'model_error' }),
+      ]);
+    await ended;
+    expect(events.at(-1)).toMatchObject({ type: 'error', error: { kind: 'unknown' } });
+    expect(turnEnds(events)).toEqual([]);
+  });
+
   it('an aborted model message fails the turn aborted', async () => {
     const { fake, events, ended } = start();
     await flush();
@@ -1176,15 +1267,12 @@ describe('a Pi session against the mock server (D10, D12, D15, D29 S5)', () => {
       harness.start(specOf({ model: 'mock/unlisted-model' }), 'alpha '.repeat(24_000)),
     );
     const turns = (): Extract<HarnessEvent, { type: 'turnEnd' }>[] => turnEnds(read.events);
-    const until = (count: number) =>
-      vi.waitFor(() => {
-        expect(turns().length + read.events.filter((e) => e.type === 'error').length).toBe(count);
-      });
-    await until(1);
+    // Each wait is on the turn's own end, a turnEnd or an error: no deadline.
+    await read.turns(1);
     read.session.turn('beta '.repeat(24_000));
-    await until(2);
+    await read.turns(2);
     read.session.turn('third');
-    await until(3);
+    await read.turns(3);
     expect(sent).toEqual(['answer', 'answer', 'overflow', 'summary', 'answer']);
     expect(read.events.filter((e) => e.type === 'error')).toEqual([]);
     expect(turns().map((e) => [e.text, e.continues])).toEqual([

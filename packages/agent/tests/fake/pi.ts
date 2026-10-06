@@ -82,6 +82,8 @@ export interface FakePi {
   createGate: Gate | undefined;
   /** Set to make the next `Harness.close()` reject, once. */
   closeError: Error | undefined;
+  /** Set to hold every `Harness.close()` until it is released. */
+  closeGate: Gate | undefined;
   /** How many `Harness` objects are open now, and how many were ever opened and closed. */
   readonly open: { now: number; opened: number; closed: number };
   /** The conversation with `id`, made on demand: a stored one a test stages before a resume. */
@@ -163,6 +165,7 @@ export function fakePi(): FakePi {
     },
     createGate: undefined,
     closeError: undefined,
+    closeGate: undefined,
     open: counts,
     conversation,
     deps: {
@@ -190,13 +193,14 @@ export function fakePi(): FakePi {
               submissions: fake.inspected.map((conversationId) => ({ conversationId })),
             });
           },
-          close: () => {
+          close: async () => {
             calls.push('close');
-            counts.now -= 1;
-            counts.closed += 1;
             const failure = fake.closeError;
             fake.closeError = undefined;
-            return failure === undefined ? Promise.resolve() : Promise.reject(failure);
+            await fake.closeGate?.held;
+            counts.now -= 1;
+            counts.closed += 1;
+            if (failure !== undefined) throw failure;
           },
         };
         return Promise.resolve(harness as unknown as Harness);
