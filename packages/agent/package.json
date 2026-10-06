@@ -11,11 +11,11 @@
   "types": "dist/server.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/server.d.ts",
       "workerd": {
         "types": "./dist/edge.d.ts",
         "default": "./dist/edge.js"
       },
+      "types": "./dist/server.d.ts",
       "default": "./dist/server.js"
     },
     "./edge": {

@@ -38,6 +38,9 @@ describe('the edge entry’s exports', () => {
       },
       './edge': { types: './dist/edge.d.ts', default: './dist/edge.js' },
     });
+    // The first condition that matches wins, so `workerd` comes before the server's `types`: TypeScript under that
+    // condition is given the edge build's types (tests/workers/types.integration.test.ts).
+    expect(Object.keys(pkg.exports['.'] as object)).toEqual(['workerd', 'types', 'default']);
   });
 });
 
@@ -76,7 +79,9 @@ describe('createAgent in the edge build', () => {
 
   it('refuses a category: the edge table has no cell for it', () => {
     const agent = edge.createAgent({ harnesses: withPi });
-    expect(() => agent.run({ input: 'x', model: 'review' })).toThrow(/review/);
+    expect(() => agent.run({ input: 'x', model: 'review' })).toThrow(
+      /^review has no model for this agent's harnesses$/,
+    );
   });
 
   it('accepts Pi on an API key', () => {
