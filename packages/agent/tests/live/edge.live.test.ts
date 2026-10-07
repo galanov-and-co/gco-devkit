@@ -104,7 +104,7 @@ it.skipIf(!live)('edge L1 run', async () => {
         input: [
           'Follow these steps exactly, one tool call at a time.',
           `1. Call the write tool once to create the file out.txt (that relative path) holding exactly the text ${word}.`,
-          '2. Call the read tool once on out.txt (that relative path).',
+          '2. Call the read tool once on out.txt (that relative path), with the path only: no offset and no limit.',
           '3. Answer with the text the read tool returned as nonce.',
         ].join('\n'),
         output: {
