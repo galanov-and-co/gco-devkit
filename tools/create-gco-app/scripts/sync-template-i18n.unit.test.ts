@@ -265,21 +265,30 @@ describe('the root template catalogs', () => {
       expect(await check(dir)).toMatch(/i18n\/fr\.json\n\s+over the qualification threshold/);
     }, 60_000);
 
-    it('names the language, and does not throw, on a catalog that is no catalog, and reports nothing else of it', async () => {
+    it('leaves a catalog that is no catalog to the tool, which names the file; does not throw, and reports nothing else of it', async () => {
+      const refused = /gco-i18n check refuses the template as a product/;
       const cases: [unknown, RegExp][] = [
-        [null, /^fr: .*fr\.json is not an object of keys/],
-        [{ 'web.home.tagline': null }, /^fr: .*fr\.json holds 1 value\(s\) that are no message \(web\.home\.tagline\)/],
-        [{ 'web.home.tagline': 7 }, /^fr: .*fr\.json holds 1 value\(s\) that are no message \(web\.home\.tagline\)/],
-        [{ 'web.home.tagline': { manual: true } }, /^fr: .*fr\.json holds 1 value\(s\) that are no message/],
+        [null, /i18n: 1 problem,[^\n]*\n\n {2}i18n\/fr\.json\n\s+must be a JSON object of messages/],
+        [{ 'web.home.tagline': null }, /i18n: 1 problem,[^\n]*\n\n {2}i18n\/fr\.json {2}web\.home\.tagline\n\s+is not a message/],
+        [{ 'web.home.tagline': 7 }, /i18n: 1 problem,[^\n]*\n\n {2}i18n\/fr\.json {2}web\.home\.tagline\n\s+is not a message/],
       ];
       for (const [broken, expected] of cases) {
         const dir = await imported();
         writeJson(dir, 'fr', broken === null ? null : { ...readCatalog(dir, 'fr'), ...broken });
-        expect(await checkTemplateI18n(dir), JSON.stringify(broken)).toEqual([expect.stringMatching(expected)]);
+        expect(await checkTemplateI18n(dir), JSON.stringify(broken)).toEqual([expect.stringMatching(refused), expect.stringMatching(expected)]);
       }
       const dir = await imported();
       writeFileSync(path.join(dir, 'fr.json'), '{ "web.home.tagline": ');
-      expect(await checkTemplateI18n(dir)).toEqual([expect.stringMatching(/^fr: .*fr\.json is not JSON/)]);
+      expect(await checkTemplateI18n(dir)).toEqual([
+        expect.stringMatching(refused),
+        expect.stringMatching(/i18n: 1 problem,[^\n]*\n\n {2}i18n\/fr\.json\n\s+not valid JSON/),
+      ]);
+    }, 60_000);
+
+    it('reports a value marked "manual": true with no message as hand-edited, before the tool reads it', async () => {
+      const dir = await imported();
+      writeJson(dir, 'fr', { ...readCatalog(dir, 'fr'), 'web.home.tagline': { manual: true } });
+      expect(await checkTemplateI18n(dir)).toEqual([expect.stringMatching(/^fr: .*fr\.json holds 1 value\(s\) marked "manual": true \(web\.home\.tagline\)/)]);
     }, 60_000);
 
     it('fails --check on a value marked "manual": true, which the tool accepts in a product: a template ships no hand-edited value', async () => {

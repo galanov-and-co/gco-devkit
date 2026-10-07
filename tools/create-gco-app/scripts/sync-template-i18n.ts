@@ -128,36 +128,27 @@ function refusal({ tag, reason }: Refused): string {
 }
 
 /**
- * The translated catalogs the template cannot hold as they are, each with why. Not a catalog at all: not JSON, not
- * an object, or holding a value that is neither a string nor an object with a string `message`; the tool's
- * preflight throws on a `null` value, naming no file. Or holding a value marked `"manual": true`. Each is reported
- * here and left out of the product the tool reads.
+ * The translated catalogs holding a value marked `"manual": true`, each with why: the tool accepts one in a product,
+ * and a template ships no hand-edited value. Each is reported here and left out of the product the tool reads. A
+ * catalog that is no catalog (not JSON, not an object, or holding a value that is no message) is not judged here: the
+ * tool's preflight reports it, naming the file.
  */
-function unreadable(i18nDir: string, tags: readonly string[]): Map<string, string> {
+function handEdited(i18nDir: string, tags: readonly string[]): Map<string, string> {
   const found = new Map<string, string>();
   for (const tag of tags) {
     let catalog: unknown;
     try {
       catalog = JSON.parse(readFileSync(path.join(i18nDir, `${tag}.json`), 'utf8'));
-    } catch (error) {
-      found.set(tag, `is not JSON (${(error as Error).message})`);
+    } catch {
       continue;
     }
-    if (typeof catalog !== 'object' || catalog === null || Array.isArray(catalog)) {
-      found.set(tag, 'is not an object of keys');
-      continue;
-    }
-    const bad = Object.entries(catalog).filter(
-      ([, value]) => typeof value !== 'string' && (typeof value !== 'object' || value === null || typeof (value as { message?: unknown }).message !== 'string'),
-    );
+    if (typeof catalog !== 'object' || catalog === null) continue;
     const manual = Object.entries(catalog).filter(([, value]) => typeof value === 'object' && value !== null && (value as { manual?: unknown }).manual === true);
-    const keys = (found: readonly [string, unknown][]): string =>
-      found
-        .slice(0, 3)
-        .map(([key]) => key)
-        .join(', ');
-    if (bad.length > 0) found.set(tag, `holds ${bad.length} value(s) that are no message (${keys(bad)})`);
-    else if (manual.length > 0) found.set(tag, `holds ${manual.length} value(s) marked "manual": true (${keys(manual)}), and a template ships no hand-edited value`);
+    const keys = manual
+      .slice(0, 3)
+      .map(([key]) => key)
+      .join(', ');
+    if (manual.length > 0) found.set(tag, `holds ${manual.length} value(s) marked "manual": true (${keys}), and a template ships no hand-edited value`);
   }
   return found;
 }
@@ -166,7 +157,7 @@ function unreadable(i18nDir: string, tags: readonly string[]): Map<string, strin
  * What the tool's own `check` finds in the template as a product that ships exactly the languages it holds:
  * `maxTier: 3` with every other registry language omitted. `sync` runs first, in the scratch copy, for the outputs a
  * product commits and the template does not. A language in `out` is left out: the registry cannot ship it, or its
- * catalog cannot be read.
+ * catalog holds a hand-edited value.
  */
 function toolProblems(i18nDir: string, lock: Lock, out: ReadonlySet<string>): readonly Problem[] {
   const scratch = mkdtempSync(path.join(tmpdir(), 'cga-template-i18n-check-'));
@@ -191,7 +182,13 @@ function hashProblems(i18nDir: string, lock: Lock, tags: readonly string[]): str
   return tags.flatMap((tag) => {
     const recorded = lock.files[catalogPath(tag)];
     if (lock.entries[tag] === undefined) return [];
-    const actual = catalogHash(JSON.parse(readFileSync(path.join(i18nDir, `${tag}.json`), 'utf8')) as Catalog, lock.entries[tag]);
+    let actual: string;
+    try {
+      actual = catalogHash(JSON.parse(readFileSync(path.join(i18nDir, `${tag}.json`), 'utf8')) as Catalog, lock.entries[tag]);
+    } catch {
+      // No catalog to hash: the tool's preflight has reported the file.
+      return [];
+    }
     if (recorded === actual) return [];
     const what = recorded === undefined ? 'records no file hash for it' : 'records another file hash for it';
     return [`${tag}: ${RELATIVE_LOCK} ${what}: restore ${TEMPLATE_I18N}/${tag}.json and the lock; neither is edited by hand.`];
@@ -217,7 +214,7 @@ function dropped(committed: Lock, written: Lock): string[] {
 function lockProblems(i18nDir: string, lock: Lock, refused: readonly Refused[]): string[] {
   const problems = refused.map(refusal);
   const out = new Set(refused.map(({ tag }) => tag));
-  const broken = unreadable(
+  const broken = handEdited(
     i18nDir,
     translatedTags(i18nDir, lock).filter((tag) => !out.has(tag)),
   );
