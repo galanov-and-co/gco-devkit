@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { formatList } from '../shared/format/list.js';
 import { formatNumber } from '../shared/format/number.js';
@@ -6,7 +6,7 @@ import { getPluralRules, selectPlural } from '../shared/format/plural.js';
 import { formatRelativeTime } from '../shared/format/relative-time.js';
 import { toLocaleTag } from '../shared/locale.js';
 import { hasOtherOnlyPlurals, pluralRuleFor, resolveFormatLocale } from './format-locale.js';
-import { SCRIPTED_CODES } from './format.generated.js';
+import { PLURAL_LOCALES, SCRIPTED_CODES } from './format.generated.js';
 import { LANGUAGES } from './languages.js';
 import { match } from './match.js';
 import { DATA_SETS } from './sets.js';
@@ -34,7 +34,7 @@ describe('resolveFormatLocale', () => {
     ['crh', 'list', 'tr'],
     ['crh-UA', 'list', 'tr'],
     ['mni', 'date', 'en'],
-    ['ab', 'date', 'ru'],
+    ['mhr', 'date', 'ru'],
     ['de', 'date', 'de'],
     ['de-CH', 'date', 'de-CH'],
     ['pt-BR', 'number', 'pt-BR'],
@@ -66,18 +66,61 @@ describe('resolveFormatLocale', () => {
   });
 });
 
+describe('the plural locale of a language the engine does not claim (decisions.md PD-140)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** The locale `pluralRuleFor` builds `tag`'s rules with. */
+  const builtWith = (tag: string): string => {
+    let built = '';
+    pluralRuleFor(tag, (locale) => {
+      built = locale;
+      return new Intl.PluralRules(locale);
+    });
+    return built;
+  };
+  const claimNothing = () => vi.spyOn(Intl.PluralRules, 'supportedLocalesOf').mockReturnValue([]);
+
+  it('builds the rules with the registry\'s plural locale, for the code, its region and a scriptless tag', () => {
+    const asked = claimNothing();
+    expect([builtWith('ny'), builtWith('ny-MW'), builtWith('iu'), builtWith('tpi')]).toEqual([
+      PLURAL_LOCALES['ny'],
+      PLURAL_LOCALES['ny'],
+      PLURAL_LOCALES['iu'],
+      PLURAL_LOCALES['tpi'],
+    ]);
+    // The engine is asked with the lookup matcher: best fit may answer through its default locale.
+    expect(asked).toHaveBeenCalledWith(['ny-MW'], { localeMatcher: 'lookup' });
+    expect(selectPlural(21, toLocaleTag('ny'))).toBe('other');
+    expect(selectPlural(2, toLocaleTag('iu'))).toBe('two');
+  });
+
+  it('builds them with the language\'s own tag where the engine claims it, as Node does', () => {
+    expect(Intl.PluralRules.supportedLocalesOf(['ny'], { localeMatcher: 'lookup' })).toEqual(['ny']);
+    expect([builtWith('ny'), builtWith('ny-MW'), builtWith('iu')]).toEqual(['ny', 'ny-MW', 'iu']);
+  });
+
+  it('never asks the engine for a language with no plural locale, and never renames a plurals: other language', () => {
+    const asked = claimNothing();
+    expect(PLURAL_LOCALES['de']).toBeUndefined();
+    expect([builtWith('de'), builtWith('de-AT')]).toEqual(['de', 'de-AT']);
+    expect(asked).not.toHaveBeenCalled();
+    expect(pluralRuleFor('mhr').select(1)).toBe('other');
+    expect(asked).not.toHaveBeenCalled();
+  });
+});
+
 describe('plural rules', () => {
   it('select other for every count where CLDR has no plural rules (plurals: other)', () => {
-    for (const code of ['ace', 'ki', 'zgh', 'mni-Mtei', 'mi', 'ab-GE']) {
+    for (const code of ['ace', 'ki', 'zgh', 'mni-Mtei', 'mi', 'mhr-RU']) {
       expect(hasOtherOnlyPlurals(code), code).toBe(true);
       for (const n of [0, 1, 2, 5, 21]) expect(selectPlural(n, toLocaleTag(code)), `${code} ${n}`).toBe('other');
     }
   });
 
-  it("never borrow the proxy's rules: ady formats with ru, whose 1 is `one`, and still takes other", () => {
-    expect(resolveFormatLocale('ady', 'plural')).toBe('ru');
+  it("never borrow the proxy's rules: mhr formats with ru, whose 1 is `one`, and still takes other", () => {
+    expect(resolveFormatLocale('mhr', 'plural')).toBe('ru');
     expect(new Intl.PluralRules('ru').select(1)).toBe('one');
-    expect(pluralRuleFor('ady').select(1)).toBe('other');
+    expect(pluralRuleFor('mhr').select(1)).toBe('other');
   });
 
   it('select other for a scriptless kaa or crh, as for kaa-Latn and crh-Latn, but not for kaa-Cyrl', () => {
@@ -95,10 +138,10 @@ describe('plural rules', () => {
     expect(getPluralRules(toLocaleTag('ru'))).toBe(getPluralRules(toLocaleTag('ru')));
   });
 
-  it('match the registry: 65 languages take other only', () => {
+  it('match the registry: 46 languages take other only', () => {
     const other = LANGUAGES.filter((language) => hasOtherOnlyPlurals(language.code));
     expect(other.map((l) => l.code)).toEqual(LANGUAGES.filter((l) => l.plurals === 'other').map((l) => l.code));
-    expect(other).toHaveLength(65);
+    expect(other).toHaveLength(46);
   });
 
   it('are other only for every language whose numbers format with a proxy', () => {

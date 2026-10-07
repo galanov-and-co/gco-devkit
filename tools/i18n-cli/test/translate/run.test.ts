@@ -91,6 +91,30 @@ describe('translate: translate, validate, review', () => {
     expect(result.languages['fr']?.disputed).toEqual([{ key: 'home.greeting', reason: 'try 2' }]);
   });
 
+  it('a disputed key is left alone by a later run, and translated again by one that asks (--retry-disputed); passing, it is disputed no more', async () => {
+    const root = synced();
+    let n = 0;
+    const disputing = fakeClient({
+      keep: KEEP,
+      review: (item) => (item.key === 'home.greeting' ? { key: item.key, result: 'corrected', message: `Salut ${++n}, {name} !`, reason: `try ${n}` } : { key: item.key, result: 'pass' }),
+    });
+    await translate(root, { client: disputing, cells: CELLS, only: ['fr'] });
+    expect(lockOf(root).languages['fr']?.disputed?.count).toBe(1);
+    const routine = fakeClient({ keep: KEEP });
+    expect((await translate(root, { client: routine, cells: CELLS, only: ['fr'] })).problems).toEqual([]);
+    expect(routine.requests).toEqual([]);
+    expect(lockOf(root).entries['fr']?.['home.greeting']?.review).toMatchObject({ result: 'disputed' });
+    const asked = fakeClient({ keep: KEEP });
+    const result = await translate(root, { client: asked, cells: CELLS, only: ['fr'], retryDisputed: true });
+    // The preflight accepts a product holding a disputed entry, and only that key is asked again.
+    expect(result.problems).toEqual([]);
+    expect(asked.requests.map((r) => `${r.kind} ${r.items.map((i) => i.key).join()}`)).toEqual(['translate home.greeting', 'review home.greeting']);
+    expect(readJson<Record<string, string>>(root, 'i18n/fr.json')['home.greeting']).toBe(fakeTranslation('Hello, {name}!', 'fr'));
+    expect(lockOf(root).entries['fr']?.['home.greeting']?.review).toEqual({ row: 'high-intelligence', provider: 'codex', model: 'gpt-5.6-sol', result: 'pass' });
+    expect(lockOf(root).languages['fr']?.disputed?.count).toBe(0);
+    expect(result.languages['fr']).toMatchObject({ translated: 1, disputed: [] });
+  });
+
   it('the batch verdict is the lower of translator and reviewer (PD-15)', async () => {
     const root = synced();
     const client = fakeClient({ keep: KEEP, verdict: (r) => (r.kind === 'review' ? { value: 'usable', reason: 'stiff' } : { value: 'native' }) });

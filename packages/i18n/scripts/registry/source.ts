@@ -30,6 +30,8 @@ export interface SourceLanguage {
   readonly cldr: Readonly<Record<DataSet, boolean>>;
   readonly capabilities: Readonly<Record<Engine, Readonly<Record<CapabilitySet, boolean>>>>;
   readonly glotlid: string;
+  /** `glotlid_accepted`: the labels the drill accepted from native text; undefined until it measures them. */
+  readonly glotlidAccepted: readonly string[] | undefined;
   readonly lid: 'on' | 'off';
 }
 
@@ -83,6 +85,7 @@ const LANGUAGE_KEYS = new Set([
   'cldr',
   'capabilities',
   'glotlid',
+  'glotlid_accepted',
   'lid',
   // Research notes carried from the snapshot; not emitted.
   'reach',
@@ -159,6 +162,17 @@ function flags<K extends string>(
   return out;
 }
 
+/** `glotlid_accepted`: absent, or a list of distinct GlotLID labels; never on a `lid: off` language. */
+function acceptedLabels(where: string, value: unknown, problems: Problems): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length === 0 || !value.every((v) => typeof v === 'string' && GLOTLID.test(v))) {
+    problems.push(`${where}: "glotlid_accepted" must be a non-empty list of labels like xxx_Scrp`);
+    return undefined;
+  }
+  if (new Set(value).size !== value.length) problems.push(`${where}: "glotlid_accepted" lists a label twice`);
+  return value as string[];
+}
+
 function readLanguage(raw: unknown, index: number, problems: Problems): SourceLanguage | undefined {
   if (!isRecord(raw)) {
     problems.push(`languages[${index}]: must be a map`);
@@ -174,6 +188,9 @@ function readLanguage(raw: unknown, index: number, problems: Problems): SourceLa
   if (script !== '' && !SCRIPT.test(script)) problems.push(`${where}: "script" must be an ISO 15924 code`);
   const glotlid = text(where, raw, 'glotlid', problems);
   if (glotlid !== '' && !GLOTLID.test(glotlid)) problems.push(`${where}: "glotlid" must look like xxx_Scrp`);
+  const glotlidAccepted = acceptedLabels(where, raw['glotlid_accepted'], problems);
+  // Language-ID never reads a `lid: off` language's labels, so the drill writes them only for `lid: on` (decisions.md PD-125).
+  if (glotlidAccepted !== undefined && raw['lid'] === 'off') problems.push(`${where}: "glotlid_accepted" is written only where "lid" is on`);
 
   const cldr = flags(`${where}.cldr`, raw['cldr'], DATA_SETS, problems);
   const capabilitiesRaw = raw['capabilities'];
@@ -210,6 +227,7 @@ function readLanguage(raw: unknown, index: number, problems: Problems): SourceLa
     cldr,
     capabilities,
     glotlid,
+    glotlidAccepted,
     lid: oneOf(where, raw, 'lid', ['on', 'off'], problems),
   };
 }

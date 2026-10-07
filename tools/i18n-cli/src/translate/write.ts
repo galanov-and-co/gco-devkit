@@ -78,9 +78,6 @@ export function ordered(catalog: TranslationCatalog, en: SourceCatalog): Record<
 export interface WrittenLanguage {
   readonly tag: string;
   readonly catalog: TranslationCatalog;
-  // quality-check: plants
-  /** The run's planted keys (the plants quality check), which reach neither the catalog nor the lock. */
-  readonly planted?: ReadonlyMap<string, unknown>;
 }
 
 /**
@@ -90,14 +87,7 @@ export interface WrittenLanguage {
 export function writeLanguage(root: string, tracked: Tracked, language: WrittenLanguage): string[] {
   const { lock } = tracked;
   const file = catalogPath(language.tag);
-  // quality-check: plants
-  // A planted key reaches neither the catalog nor the lock.
-  const planted = language.planted ?? new Map<string, unknown>();
-  // quality-check: plants
-  for (const key of planted.keys()) delete lock.entries[language.tag]?.[key];
-  let { catalog } = language;
-  // quality-check: plants
-  catalog = Object.fromEntries(Object.entries(catalog).filter(([key]) => !planted.has(key)));
+  const { catalog } = language;
   recordCatalog(lock, language.tag, catalog);
   const catalogFile = path.join(root, file);
   return underHold(root, tracked, (lockFile, text) => {

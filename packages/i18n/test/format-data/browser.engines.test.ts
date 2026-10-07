@@ -146,20 +146,20 @@ function formatJsPrints(code: string, sets: readonly FormatDataSet[]): Partial<R
 
 describe.each(['chromium', 'webkit', 'firefox'] as const)('the browser allowlist in %s', (target) => {
   it(
-    'bundles and uses hy’s four sets (Tier 1, off the allowlist), bundles none for de (Tier 0, on it), keeps ceb’s plurals, and prints kmr with ku’s data',
+    'bundles and uses hy’s four sets (Tier 1, off the allowlist), bundles none for de (Tier 0, on it), keeps gd’s plurals, and prints kmr with ku’s data',
     async () => {
       const script = await pageScript(
-        pageModules(['hy', 'de', 'ceb', 'kmr']),
-        `${FORMAT_ALL}globalThis.out = { hy: formatAll('hy'), de: formatAll('de'), ceb: formatAll('ceb'), kmr: formatAll('kmr') };`,
+        pageModules(['hy', 'de', 'gd', 'kmr']),
+        `${FORMAT_ALL}globalThis.out = { hy: formatAll('hy'), de: formatAll('de'), gd: formatAll('gd'), kmr: formatAll('kmr') };`,
       );
-      const page = (await runPage(target, script)) as Record<'hy' | 'de' | 'ceb' | 'kmr', Formatted>;
+      const page = (await runPage(target, script)) as Record<'hy' | 'de' | 'gd' | 'kmr', Formatted>;
       // Output first: a set the page failed to bundle prints the engine's fallback, and this names it.
       expect(page.hy.printed).toEqual(formatJsPrints('hy', FORMAT_DATA_SETS));
       expect(page.hy.native).toEqual({ number: false, date: false, relativeTime: false, list: false });
       expect(page.de.native).toEqual({ number: true, date: true, relativeTime: true, list: true });
-      expect(page.ceb.native.relativeTime).toBe(false);
-      expect(page.ceb.printed.relativeTime).toBe(RELATIVE_THREE_DAYS['ceb']);
-      expect(page.ceb.plural).toEqual(['one', 'one', 'one']);
+      expect(page.gd.native.relativeTime).toBe(false);
+      expect(page.gd.printed.relativeTime).toBe(formatJsPrints('gd', ['relativeTime']).relativeTime);
+      expect(page.gd.plural).toEqual(['few', 'few', 'few']);
       // WebKit keeps `kmr` uncanonicalized, so FormatJS finds its data only under `kmr` itself.
       expect(page.kmr.printed).toEqual(KMR);
     },
@@ -169,14 +169,14 @@ describe.each(['chromium', 'webkit', 'firefox'] as const)('the browser allowlist
 
 describe('the production path in Chromium', () => {
   it(
-    'prints ceb’s and tg’s relative time and new’s date (ne’s pattern) from their page modules',
+    'prints myv’s and tg’s relative time and new’s date (ne’s pattern) from their page modules',
     async () => {
       const script = await pageScript(
-        pageModules(['ceb', 'tg', 'new']),
-        `${FORMAT_ALL}globalThis.out = { ceb: formatAll('ceb'), tg: formatAll('tg'), new: formatAll('new') };`,
+        pageModules(['myv', 'tg', 'new']),
+        `${FORMAT_ALL}globalThis.out = { myv: formatAll('myv'), tg: formatAll('tg'), new: formatAll('new') };`,
       );
-      const page = (await runPage('chromium', script)) as Record<'ceb' | 'tg' | 'new', Formatted>;
-      expect(page.ceb.printed.relativeTime).toBe(RELATIVE_THREE_DAYS['ceb']);
+      const page = (await runPage('chromium', script)) as Record<'myv' | 'tg' | 'new', Formatted>;
+      expect(page.myv.printed.relativeTime).toBe(RELATIVE_THREE_DAYS['myv']);
       expect(page.tg.printed.relativeTime).toBe(RELATIVE_THREE_DAYS['tg']);
       expect(page.new.native.date).toBe(false);
       expect(page.new.printed.date).toBe(formatJsPrints('new', ['date']).date);
@@ -190,7 +190,7 @@ const FORCED = ['kmr', 'he', 'haw', 'ba', 'uz-Cyrl', 'new', ...Object.keys(RELAT
 
 describe('the forced FormatJS path in Chromium', () => {
   it(
-    'prints S4’s three gaps as CLDR 48 does: kmr, the 12, the he list, haw, and the chain check',
+    'prints S4’s three gaps as CLDR 48 does: kmr, the 9, the he list, haw, and the chain check',
     async () => {
       const forced = Object.fromEntries(FORCED.map((code) => [code, readFormatData(code, FORMAT_DATA_SETS)]));
       const script = await pageScript(
@@ -204,10 +204,10 @@ import RelativeTimeFormat from '@formatjs/intl-relativetimeformat';
 const classes = { number: NumberFormat, date: DateTimeFormat, relativeTime: RelativeTimeFormat, list: ListFormat };
 const forced = ${JSON.stringify(forced)};
 const attempt = (f) => { try { return f(); } catch (error) { return { threw: error.message }; } };
-const out = { registered: {}, twelve: {} };
+const out = { registered: {}, relative: {} };
 for (const code of Object.keys(forced)) out.registered[code] = attempt(() => (registerFormatData(code, forced[code], classes), 'ok'));
 for (const code of ${JSON.stringify(Object.keys(RELATIVE_THREE_DAYS))}) {
-  out.twelve[code] = { three: attempt(() => formatRelativeTime({ value: 3, unit: 'day' }, toLocaleTag(code))),
+  out.relative[code] = { three: attempt(() => formatRelativeTime({ value: 3, unit: 'day' }, toLocaleTag(code))),
     one: attempt(() => formatRelativeTime({ value: 1, unit: 'day' }, toLocaleTag(code))) };
 }
 out.kmr = formatAll('kmr').printed;
@@ -219,7 +219,7 @@ globalThis.out = out;
       );
       const page = await runPage('chromium', script);
       expect(page['registered']).toEqual(Object.fromEntries(FORCED.map((code) => [code, 'ok'])));
-      expect(page['twelve']).toEqual(
+      expect(page['relative']).toEqual(
         Object.fromEntries(
           Object.keys(RELATIVE_THREE_DAYS).map((code) => [code, { three: RELATIVE_THREE_DAYS[code], one: RELATIVE_ONE_DAY[code] }]),
         ),

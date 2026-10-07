@@ -5,9 +5,11 @@
 import { browserFormatDataSets, readPayload } from '../../src/build/format-data.js';
 import { formatDataSets } from '../../src/registry/format-data-sets.js';
 import { hasOtherOnlyPlurals, resolveFormatLocale } from '../../src/registry/format-locale.js';
+import { PLURAL_LOCALES } from '../../src/registry/format.generated.js';
 import { getLanguage } from '../../src/registry/languages.js';
 import { BROWSER_ENGINES } from '../../src/registry/sets.js';
 import type { DataSet, Engine, FormatDataSet } from '../../src/registry/sets.js';
+import { pluralRefusal } from './plural-exceptions.ts';
 
 /** An own gap: CLDR has the set, the engine does not print it. A proxy gap: the format_locale's own gap. */
 export type Way = 'ships' | 'proxy ships' | 'own gap' | 'proxy gap';
@@ -30,8 +32,17 @@ export function resolve(code: string, set: DataSet, engine: Engine): Way {
   return proxy.capabilities[engine][set] ? 'proxy ships' : 'proxy gap';
 }
 
-/** How a set resolves once the app runs under D13's option B: shipped, or loaded (the language's or its proxy's). */
-export type Resolution = 'ships' | 'proxy ships' | 'loads' | 'proxy loads';
+/**
+ * How a set resolves once the app runs under D13's option B: shipped, loaded (the language's or its proxy's), or,
+ * for plural rules the engine does not claim, selected with the language's plural locale (decisions.md PD-140).
+ */
+export type Resolution = 'ships' | 'proxy ships' | 'loads' | 'proxy loads' | 'plural locale';
+
+/** The plural locale `pluralRuleFor` selects `code` with in `engine`, when that engine ships the locale's rules. */
+export function pluralLocaleIn(code: string, engine: Engine, locales: Readonly<Record<string, string>> = PLURAL_LOCALES): string | undefined {
+  const named = locales[code];
+  return named !== undefined && getLanguage(named)?.capabilities[engine].plural === true ? named : undefined;
+}
 
 /** The runtimes CI runs; Hermes is re-probed at release and in products (decisions.md PD-05). */
 export const CI_ENGINES = ['node', 'workerd', ...BROWSER_ENGINES] as const satisfies readonly Engine[];
@@ -52,14 +63,18 @@ export function loadedSets(code: string, engine: Engine): readonly FormatDataSet
 }
 
 /**
- * How `set` of `code` resolves in `engine`, one of the three ways, or a refusal naming runtime, language and set.
+ * How `set` of `code` resolves in `engine`, or a refusal naming runtime, language and set.
  * A proxy that is itself a gap there is checked transitively: its own data must load in that runtime.
  */
-export function resolveIn(code: string, set: DataSet, engine: Engine, loads = appLoads): Resolution {
+export function resolveIn(code: string, set: DataSet, engine: Engine, loads = appLoads, pluralLocale = pluralLocaleIn): Resolution {
   const way = resolve(code, set, engine);
   if (way === 'ships' || way === 'proxy ships') return way;
   if (way === 'own gap') {
     if (loads(code, set, engine)) return 'loads';
+    if (set === 'plural') {
+      if (pluralLocale(code, engine) !== undefined) return 'plural locale';
+      throw new Error(pluralRefusal(engine, code));
+    }
     throw new Error(`${engine}: ${code}.${set}: the engine lacks it and the app loads nothing for it`);
   }
   if (loads(code, set, engine)) return 'proxy loads';

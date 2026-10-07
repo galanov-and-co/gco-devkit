@@ -28,8 +28,3 @@ export function killDuring(root: string, hangAt: number, spend?: object): Promis
   return kill(hangAt, argsOf(root, hangAt, spend));
 }
 
-// quality-check: plants
-/** `killDuring` with the plants check on. */
-export function killDuringPlants(root: string, hangAt: number, spend: object): Promise<string> {
-  return kill(hangAt, [...argsOf(root, hangAt, spend), 'plants']);
-}

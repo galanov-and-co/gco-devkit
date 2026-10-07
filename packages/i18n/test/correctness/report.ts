@@ -2,7 +2,7 @@
  * What the correctness suite's runners log and assert beyond the case-by-case comparison: the skipped and loaded
  * sets, and S4's Tier 1 gap languages by name. No Node import, so workerd's runner can use it.
  */
-import { TIER1_GAPS, TIER1_NUMBER_GAPS } from '../format-data/cases.ts';
+import { TIER1_GAPS } from '../format-data/cases.ts';
 import type { SkippedSet } from './plan.ts';
 import type { CaseResult, CorrectnessPlan } from './suite.ts';
 
@@ -28,14 +28,14 @@ export function describeLoaded(plan: CorrectnessPlan): string {
 }
 
 /**
- * S4's Tier 1 gaps where this runtime loads them (workerd and browser pages): each of the 22's date and the 15's
- * number formatted through FormatJS and matching FormatJS's output. Returns what is missing or wrong, by name.
+ * S4's Tier 1 gaps where this runtime loads them (workerd and browser pages): each of the 22's date and number
+ * formatted through FormatJS and matching FormatJS's output. Returns what is missing or wrong, by name.
  */
 export function tier1Misses(results: readonly CaseResult[]): string[] {
   const passed = (code: string, set: 'number' | 'date') =>
     results.some((r) => r.name.startsWith(`${code} ${set} (`) && r.name.endsWith(', FormatJS)') && r.actual === r.expected);
   return [
     ...TIER1_GAPS.filter((code) => !passed(code, 'date')).map((code) => `${code}.date`),
-    ...TIER1_NUMBER_GAPS.filter((code) => !passed(code, 'number')).map((code) => `${code}.number`),
+    ...TIER1_GAPS.filter((code) => !passed(code, 'number')).map((code) => `${code}.number`),
   ];
 }

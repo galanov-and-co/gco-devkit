@@ -14,6 +14,16 @@ export type {
 export { generateTypes } from './types.js';
 export { browserFormatDataSets, loadFormatData, writeFormatData } from './format-data.js';
 export { localeChain } from '../shared/format-data.js';
+export {
+  MOBILE_DATA_PACKAGES,
+  MOBILE_DATE_PACKAGE,
+  MOBILE_PLURAL_PACKAGE,
+  mobileDataFile,
+  mobileLocaleData,
+  mobilePluralData,
+  pluralLookupPath,
+} from './mobile-data.js';
+export type { FormatLocale, ResolveModule } from './mobile-data.js';
 export type { WriteFormatDataOptions } from './format-data.js';
 export { COMPILED_PATTERN_TYPES, writeCompiledNumber } from './compiled-number.js';
 export type { PatternType } from './compiled-number.js';
@@ -21,6 +31,7 @@ export { shapeOf } from './shape.js';
 export type { ArgumentKind, MessageShape } from './shape.js';
 export type { CompiledMessage } from '../shared/format.js';
 export { argumentTypes, pluralProblems, shapeProblems, translationProblems } from './validate.js';
+export { rewriteLiterals } from './literals.js';
 export { PSEUDO_SENTINEL, pseudoLocalize } from './pseudo.js';
 export type { PseudoOptions, PseudoTag } from './pseudo.js';
 export { TRANSLITERATED, transliterate, transliterationId } from './transliterate/index.js';

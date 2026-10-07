@@ -10,35 +10,22 @@ export const FORMAT_PROXIES: Readonly<Record<string, FormatProxyRow>> = {
   "ny": ["en",4],
   "ss": ["en",4],
   "ve": ["en",4],
-  "ab": ["ru",4],
   "ace": ["id",31],
-  "ady": ["ru",31],
-  "av": ["ru",31],
-  "ay": ["es",31],
   "azb": ["fa",31],
-  "ban": ["id",31],
   "bcl": ["fil",31],
   "bi": ["en",31],
   "bjn": ["id",31],
-  "ch": ["en",31],
-  "co": ["fr",4],
   "crh-Latn": ["tr",31],
   "crs": ["fr",31],
-  "din": ["en",31],
-  "diq": ["tr",31],
   "dv": ["en",4],
   "fj": ["en",31],
   "fon": ["fr",31],
-  "guc": ["es",31],
   "hmn": ["en",31],
   "iba": ["ms",31],
   "ilo": ["fil",31],
   "iu": ["en",4],
   "kaa-Latn": ["uz",4],
   "kbd": ["ru",31],
-  "kbp": ["fr",31],
-  "kg": ["fr",31],
-  "kv": ["ru",31],
   "ltg": ["lv",4],
   "lus": ["en",31],
   "mad": ["id",31],
@@ -46,21 +33,16 @@ export const FORMAT_PROXIES: Readonly<Record<string, FormatProxyRow>> = {
   "mhr": ["ru",31],
   "min": ["id",31],
   "mni-Mtei": ["en",4],
-  "mos": ["fr",31],
   "myv": ["ru",4],
   "new": ["ne",31],
-  "nhe": ["es",31],
   "nr": ["en",4],
-  "nv": ["en",4],
   "skr": ["ur",4],
   "sm": ["en",31],
   "srn": ["nl",31],
   "tcy": ["kn",31],
   "tet": ["pt",31],
   "tum": ["en",31],
-  "ty": ["fr",31],
   "udm": ["ru",31],
-  "war": ["fil",31],
 };
 
 /**
@@ -75,4 +57,22 @@ export const SCRIPTED_CODES: Readonly<Record<string, string>> = {
 };
 
 /** The languages whose plural rules are `other` only (`plurals: other`). */
-export const PLURALS_OTHER: readonly string[] = ["ba","ht","mai","mi","qu","rw","shn","tg","tt","ab","ace","ady","av","ay","azb","ban","bcl","bi","bjn","bua","ch","co","crh-Latn","crs","din","diq","fj","fon","gn","guc","hmn","iba","ilo","kaa-Latn","kbd","kbp","kg","ki","kv","ltg","lus","mad","mh","mhr","min","mni-Mtei","mos","myv","new","nhe","nv","oc","rn","skr","sm","srn","szl","tcy","tet","tum","ty","tyv","udm","war","zgh"];
+export const PLURALS_OTHER: readonly string[] = ["ba","ht","mai","mi","qu","rw","shn","tg","tt","ace","azb","bcl","bi","bjn","crh-Latn","crs","fj","fon","gn","hmn","iba","ilo","kaa-Latn","kbd","ki","ltg","lus","mad","mh","mhr","min","mni-Mtei","myv","new","oc","rn","skr","sm","srn","szl","tcy","tet","tum","tyv","udm","zgh"];
+
+/**
+ * Per language some probed engine does not claim for `Intl.PluralRules`: a registry language whose CLDR plural rules
+ * (cardinal, ordinal, range) are the language's and are usable, by the committed verdicts, in every probed engine;
+ * of several, the one of the lowest registry tier, then the first by code (decisions.md PD-140).
+ */
+export const PLURAL_LOCALES: Readonly<Record<string, string>> = {
+  "kmr": "af",
+  "ny": "af",
+  "pap": "af",
+  "ss": "af",
+  "ts": "af",
+  "ve": "af",
+  "dv": "af",
+  "iu": "sat",
+  "nr": "af",
+  "tpi": "id",
+};

@@ -1,33 +1,35 @@
 /**
- * The three browser plural gaps accepted as pinned exceptions (decisions.md PD-87, the orchestrator's ruling of
- * 2026-09-30). Plural rules are not a format-data set under option B, so nothing loads the CLDR rules of `iu` in Gecko
- * or of `tpi` in WebKit and Gecko, and each engine selects by a rule of its own. A message carries only the
- * language's CLDR categories, and ICU select falls back to `other` for a category the message lacks: `tpi` renders
- * as CLDR says, and `iu` in Gecko renders `other` where CLDR selects `two`. `plural-exceptions.engines.test.ts`
- * pins each engine's categories and the rendered message, so an engine that changes turns it red.
+ * The pinned plural exceptions (decisions.md PD-140): each (engine, language) pair where the engine does not claim a
+ * `plurals: cldr` language for `Intl.PluralRules` and the registry names no plural locale for it
+ * (`PLURAL_LOCALES` in `src/registry/format.generated.ts`). Such an engine selects with the rule of the browser's
+ * default locale, its UI language. The registry walk refuses each pair listed here by name and any other such pair
+ * as a failure, and `plural-exceptions.engines.test.ts` pins what each listed engine selects.
+ *
+ * None today: every language an engine does not claim has a plural locale, proved per engine in
+ * `plural-locales.engines.test.ts`.
  */
 import type { Engine } from '../../src/registry/sets.js';
 
 export interface PluralException {
+  /** The tracking issue of the exception. */
+  issue: string;
   engine: Engine;
   /** The Playwright browser the engine ships in. */
   target: 'webkit' | 'firefox';
   code: string;
   /** CLDR 48's plural categories for the language, as Node (ICU 78.3) resolves them. */
   cldr: readonly Intl.LDMLPluralRule[];
-  /** The category the engine selects for 0, 1, 2 and 3. */
+  /** The category the engine selects for 0, 1, 2 and 3 where the browser's default locale is `en-US`. */
   engineSelects: readonly Intl.LDMLPluralRule[];
-  /** The counts, of 0 to 3, whose rendered message differs from the CLDR render. */
+  /** The counts, of 0 to 3, whose rendered message differs from the CLDR render there. */
   differsFromCldrAt: readonly number[];
 }
 
-export const PLURAL_EXCEPTIONS: readonly PluralException[] = [
-  { engine: 'gecko', target: 'firefox', code: 'iu', cldr: ['one', 'two', 'other'], engineSelects: ['other', 'one', 'other', 'other'], differsFromCldrAt: [2] },
-  { engine: 'webkit', target: 'webkit', code: 'tpi', cldr: ['other'], engineSelects: ['other', 'one', 'other', 'other'], differsFromCldrAt: [] },
-  { engine: 'gecko', target: 'firefox', code: 'tpi', cldr: ['other'], engineSelects: ['other', 'one', 'other', 'other'], differsFromCldrAt: [] },
-];
+export const PLURAL_EXCEPTIONS: readonly PluralException[] = [];
 
-/** What the registry test refuses for each exception, and accepts under PD-87. */
-export const PLURAL_EXCEPTION_REFUSALS: readonly string[] = PLURAL_EXCEPTIONS.map(
-  ({ engine, code }) => `${engine}: ${code}.plural: the engine lacks it and the app loads nothing for it`,
-);
+/** What the registry walk refuses for an (engine, language) pair with no plural locale. */
+export const pluralRefusal = (engine: Engine, code: string): string =>
+  `${engine}: ${code}.plural: the engine does not claim it and the registry names no plural locale for it`;
+
+/** What the registry test refuses for each exception. */
+export const PLURAL_EXCEPTION_REFUSALS: readonly string[] = PLURAL_EXCEPTIONS.map(({ engine, code }) => pluralRefusal(engine, code));

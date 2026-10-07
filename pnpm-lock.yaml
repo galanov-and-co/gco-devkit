@@ -183,9 +183,6 @@ importers:
       astro-eslint-parser:
         specifier: ^3.0.0
         version: 3.0.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)
-      eta:
-        specifier: ^4.6.0
-        version: 4.6.0
       svelte:
         specifier: ^5.56.8
         version: 5.56.8(@typescript-eslint/types@8.65.0)
@@ -546,6 +543,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.1.1
+      astro-eslint-parser:
+        specifier: ^3.0.0
+        version: 3.0.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)
       eslint:
         specifier: ^10.0.0
         version: 10.3.0(jiti@2.7.0)
@@ -579,6 +579,9 @@ importers:
       svelte:
         specifier: ^5.56.4
         version: 5.56.8(@typescript-eslint/types@8.65.0)
+      svelte-eslint-parser:
+        specifier: ^1.8.0
+        version: 1.8.0(svelte@5.56.8(@typescript-eslint/types@8.65.0))
       typescript:
         specifier: 'catalog:'
         version: 6.0.3

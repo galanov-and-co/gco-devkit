@@ -2,7 +2,7 @@
  * The relative-time `other` fallback (phase-7-cldr-data.md, gap (ii); decisions.md PD-55).
  *
  * FormatJS's `RelativeTimeFormat` throws when the plural category it selects is absent from the language's data
- * (`ceb` selects `one` for 3 against data holding only `other`); ICU falls back to `other`. Wrapping the class's
+ * (`myv` selects `one` for 1 against data holding only `other`); ICU falls back to `other`. Wrapping the class's
  * static `__addLocaleData` fills each missing category from `other`, on the future and the past side, for every
  * entry registered after the wrap and every entry already in `localeData`. Plural rules are never touched.
  */

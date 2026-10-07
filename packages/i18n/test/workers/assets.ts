@@ -21,7 +21,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ASSETS_DIR = path.join(HERE, '..', '..', 'node_modules', '.cache', 'i18n-workers-assets');
 
 /** The languages the forced FormatJS path runs in workerd, every set as `readFormatData` reads it. */
-const FORCED = [...Object.keys(RELATIVE_THREE_DAYS), 'kmr', 'he', 'haw', 'new', 'ceb'];
+const FORCED = [...Object.keys(RELATIVE_THREE_DAYS), 'kmr', 'he', 'haw', 'new', 'gd'];
 
 export interface WorkerAssets {
   /** The languages `writeFormatData` wrote a workerd file for, in registry order; its time-zone data is not one. */

@@ -139,3 +139,18 @@ export function translateWrite(root: string, tag: string, key: string, message: 
   recordCatalog(lock, tag, catalog as Record<string, string>);
   writeLock(path.join(root, LOCK_FILE), lock);
 }
+
+/**
+ * Leaves `tag` in `root` as a language translate once wrote: `from`'s catalog, entries, signals and catalog hash
+ * copied under it. With a `tag` the registry has since excluded, this is a product that upgraded past the exclusion.
+ */
+export function leaveLanguage(root: string, from: string, tag: string): void {
+  write(root, `i18n/${tag}.json`, read(root, `i18n/${from}.json`));
+  const file = path.join(root, LOCK_FILE);
+  const lock = readLock(file);
+  lock.entries[tag] = structuredClone(lock.entries[from] ?? {});
+  const record = lock.languages[from];
+  if (record !== undefined) lock.languages[tag] = structuredClone(record);
+  lock.files[`i18n/${tag}.json`] = lock.files[`i18n/${from}.json`] as string;
+  writeLock(file, lock);
+}

@@ -17,8 +17,11 @@
  *     judge against it
  *
  * `<dir>` holds cldr-json 48.0.0 (cldr-core, cldr-numbers-full, cldr-dates-full, cldr-misc-full), the CLDR
- * the judging Node's ICU carries; the run refuses any other pairing. Hermes results come from the host harness
- * (`scripts/probe/hermes-host.ts`), which writes the same result shape.
+ * the judging Node's ICU carries; the run refuses any other pairing. Each `run` of node, workerd or a launched
+ * browser probes the engine twice, under the host's default locale and under `SECOND_DEFAULT`, and a set whose
+ * output differs between the two is `hostDefault` (decisions.md PD-141). Hermes results come from an app on a
+ * simulator and an emulator (`scripts/probe/hermes-app.ts`), which writes the same result shape from two runs
+ * under two device languages; the README's "Re-probing the engines" says what the Hermes columns hold.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -29,9 +32,9 @@ import { parse, parseDocument, YAMLMap } from 'yaml';
 
 import { cldrFlags, cldrFromSnapshot, loadCldr, pluralsOf, snapshotCldr } from './probe/cldr.ts';
 import type { Cldr, CldrSnapshot } from './probe/cldr.ts';
-import { runFake, runFormatjs, runNode, runPlaywright, runWorkerd } from './probe/engines.ts';
+import { SECOND_DEFAULT, runFake, runFormatjs, runNode, runNodeUnder, runPlaywright, runWorkerd } from './probe/engines.ts';
 import type { EngineRun } from './probe/engines.ts';
-import { buildInputs, judge, verdictCounts } from './probe/judge.ts';
+import { USABLE, buildInputs, judge, verdictCounts } from './probe/judge.ts';
 import type { Verdict } from './probe/judge.ts';
 import { CAPABILITY_SETS, DATA_SETS, ENGINES } from './registry/source.ts';
 import type { CapabilitySet, Engine } from './registry/source.ts';
@@ -48,9 +51,20 @@ export interface ProbeResult {
   readonly measuredAt: string;
   readonly judgedAgainst: string;
   readonly wallMs: number;
+  /** The engine's default locale during the run. */
+  readonly defaultLocale: string;
+  /** The engine's default locale during its second run; `null` where the engine was run once. */
+  readonly secondDefaultLocale: string | null;
+  /** Per code, the sets the engine claims whose output differed between the two runs; a code with none is absent. */
+  readonly moved: Record<string, CapabilitySet[]>;
   readonly counts: Record<CapabilitySet, Record<Verdict, number>>;
   /** Per code, per set: the verdict. */
   readonly verdicts: Record<string, Record<CapabilitySet, Verdict>>;
+  /**
+   * Per code, per set: whether the engine claims the language for that API; `hostDefault` is exactly a set it
+   * does not claim or one listed in `moved`.
+   */
+  readonly claimed: Record<string, Record<CapabilitySet, boolean>>;
   /** Per code, per set, for a verdict other than `own`: what the engine printed. */
   readonly details: Record<string, Partial<Record<CapabilitySet, unknown>>>;
   readonly extra?: unknown;
@@ -76,54 +90,82 @@ export function openCldr(source: string): Cldr {
   return cldr;
 }
 
+/** What a run is judged by, and what its result records beside the verdicts. */
+export interface Judging {
+  readonly codes: readonly string[];
+  readonly cldr: Cldr;
+  /** Node's run of the same codes: the collator reference. */
+  readonly reference: EngineRun['raw'];
+  readonly wallMs: number;
+  readonly extra?: unknown;
+  /** The same engine's run under a second default locale. */
+  readonly second?: EngineRun['raw'] | undefined;
+  /** When the run ended, where that is not now. */
+  readonly measuredAt?: string;
+}
+
 /** Judge one engine run into the result shape `write` reads. */
-export function toResult(
-  engine: string,
-  run: EngineRun,
-  codes: readonly string[],
-  cldr: Cldr,
-  reference: EngineRun['raw'],
-  wallMs: number,
-  extra?: unknown,
-): ProbeResult {
+export function toResult(engine: string, run: EngineRun, judging: Judging): ProbeResult {
+  const { codes, cldr, reference, wallMs, extra, second, measuredAt = new Date().toISOString() } = judging;
   if (run.raw.registryCodes !== codes.length || Object.keys(run.raw.languages).length !== codes.length) {
     throw new Error(`${engine} returned ${Object.keys(run.raw.languages).length} of ${codes.length} languages`);
   }
-  const judged = judge(run.raw, codes, cldr, reference);
+  const judged = judge(run.raw, codes, cldr, reference, second);
+  const moved: ProbeResult['moved'] = {};
   const verdicts: ProbeResult['verdicts'] = {};
   const details: ProbeResult['details'] = {};
+  const claimed: ProbeResult['claimed'] = {};
   for (const code of codes) {
     const row = judged[code];
-    if (row === undefined) throw new Error(`no verdicts for ${code}`);
+    const raw = run.raw.languages[code];
+    if (row === undefined || raw === undefined) throw new Error(`no verdicts for ${code}`);
     verdicts[code] = {} as Record<CapabilitySet, Verdict>;
     details[code] = {};
+    const claims = {} as Record<CapabilitySet, boolean>;
+    claimed[code] = claims;
     for (const set of CAPABILITY_SETS) {
       verdicts[code][set] = row[set].verdict;
+      claims[set] = raw[set].claimed;
+      if (raw[set].claimed && second !== undefined && raw[set].host !== second.languages[code]?.[set].host) {
+        (moved[code] ??= []).push(set);
+      }
       if (row[set].verdict !== 'own') details[code][set] = row[set].detail;
     }
   }
   return {
     engine,
     build: run.build,
-    measuredAt: new Date().toISOString(),
+    measuredAt,
     judgedAgainst: `CLDR ${cldr.version} (cldr-json); collator reference node ${process.version} ICU ${process.versions['icu']}`,
     wallMs: Math.round(wallMs),
+    defaultLocale: run.raw.defaultLocale,
+    secondDefaultLocale: second?.defaultLocale ?? null,
+    moved,
     counts: verdictCounts(judged),
     verdicts,
+    claimed,
     details,
     ...(extra === undefined ? {} : { extra }),
   };
 }
 
-/** The committed form of a result: verdicts in {@link CAPABILITY_SETS} order, without the printed details. */
+/**
+ * The committed form of a result: verdicts and claims in {@link CAPABILITY_SETS} order, without the printed
+ * details. `claimed` and `moved` are what the `hostDefault` verdict is derived from, under the two default locales
+ * named.
+ */
 export interface CommittedProbe {
   readonly engine: string;
   readonly build: string;
   readonly measuredAt: string;
   readonly judgedAgainst: string;
   readonly wallMs: number;
+  readonly defaultLocale: string;
+  readonly secondDefaultLocale: string | null;
   readonly sets: readonly CapabilitySet[];
   readonly verdicts: Record<string, readonly Verdict[]>;
+  readonly claimed: Record<string, readonly boolean[]>;
+  readonly moved: Record<string, readonly CapabilitySet[]>;
 }
 
 /** One line per code, so a re-probe's diff names the languages that moved. */
@@ -134,13 +176,19 @@ export function serializeCommittedProbe(result: ProbeResult): string {
     measuredAt: result.measuredAt,
     judgedAgainst: result.judgedAgainst,
     wallMs: result.wallMs,
+    defaultLocale: result.defaultLocale,
+    secondDefaultLocale: result.secondDefaultLocale,
     sets: CAPABILITY_SETS,
   };
-  const rows = Object.entries(result.verdicts).map(
-    ([code, row]) => `    ${JSON.stringify(code)}: ${JSON.stringify(CAPABILITY_SETS.map((set) => row[set]))}`,
-  );
+  const lines = <T>(rows: Record<string, Record<CapabilitySet, T>>): string =>
+    Object.entries(rows)
+      .map(([code, row]) => `    ${JSON.stringify(code)}: ${JSON.stringify(CAPABILITY_SETS.map((set) => row[set]))}`)
+      .join(',\n');
   const top = JSON.stringify(head, null, 2).replace(/\n}$/, ',\n  "verdicts": {\n');
-  return `${top}${rows.join(',\n')}\n  }\n}\n`;
+  const moved = Object.entries(result.moved)
+    .map(([code, sets]) => `    ${JSON.stringify(code)}: ${JSON.stringify(sets)}`)
+    .join(',\n');
+  return `${top}${lines(result.verdicts)}\n  },\n  "claimed": {\n${lines(result.claimed)}\n  },\n  "moved": {${moved === '' ? '' : `\n${moved}\n  `}}\n}\n`;
 }
 
 function option(args: string[], name: string): string {
@@ -159,19 +207,24 @@ async function run(args: string[]): Promise<void> {
   const reference = runNode(codes, inputs).raw;
   const started = performance.now();
   let result: EngineRun;
+  let second: EngineRun | undefined;
   let extra: unknown;
   switch (engine) {
     case 'node':
       result = runNode(codes, inputs);
+      second = runNodeUnder(SECOND_DEFAULT.lcAll, codes, inputs);
       break;
     case 'workerd':
       result = await runWorkerd(option(args, 'workerd'), option(args, 'compat'), codes, inputs);
+      second = await runWorkerd(option(args, 'workerd'), option(args, 'compat'), codes, inputs, SECOND_DEFAULT.lcAll);
       break;
     case 'chromium':
     case 'webkit':
     case 'gecko': {
-      const r = await runPlaywright(option(args, 'playwright'), engine === 'gecko' ? 'firefox' : engine, codes, inputs);
+      const target = engine === 'gecko' ? 'firefox' : engine;
+      const r = await runPlaywright(option(args, 'playwright'), target, codes, inputs);
       result = r;
+      second = await runPlaywright(option(args, 'playwright'), target, codes, inputs, SECOND_DEFAULT.locale);
       extra = { userAgent: r.userAgent };
       break;
     }
@@ -196,14 +249,15 @@ async function run(args: string[]): Promise<void> {
       throw new Error(`unknown engine "${engine}"`);
   }
   const wall = performance.now() - started;
-  const probe = toResult(engine, result, codes, cldr, reference, wall, extra);
+  if (second !== undefined && second.build !== result.build) throw new Error(`the second run was ${second.build}, the first ${result.build}`);
+  const probe = toResult(engine, result, { codes, cldr, reference, wallMs: wall, extra, second: second?.raw });
   writeFileSync(out, `${JSON.stringify(probe)}\n`);
   process.stdout.write(`${engine}: ${probe.build}; ${probe.wallMs} ms; written ${out}\n`);
 }
 
 /**
  * Write `plurals`, `cldr` (from CLDR alone: decisions.md PD-52), `capabilities.<engine>` (usable = own or
- * cldrRoot, from each engine's result) and the `probed` builds into the registry source, in place. Comments and
+ * cldrRoot: decisions.md PD-139, PD-141; from each engine's result) and the `probed` builds into the registry source, in place. Comments and
  * every other field are kept.
  */
 export function writeProbe(yamlText: string, cldr: Cldr, results: ReadonlyMap<Engine, ProbeResult>): string {
@@ -221,7 +275,7 @@ export function writeProbe(yamlText: string, cldr: Cldr, results: ReadonlyMap<En
     for (const engine of ENGINES) {
       const verdicts = results.get(engine)?.verdicts[code];
       if (verdicts === undefined) throw new Error(`${engine} has no verdicts for ${code}`);
-      const flags = Object.fromEntries(CAPABILITY_SETS.map((set) => [set, verdicts[set] === 'own' || verdicts[set] === 'cldrRoot']));
+      const flags = Object.fromEntries(CAPABILITY_SETS.map((set) => [set, USABLE.has(verdicts[set])]));
       capabilities.set(engine, flow(flags));
     }
     const cldrRow = cldrFlags(cldr, code);
@@ -241,7 +295,16 @@ export function writeProbe(yamlText: string, cldr: Cldr, results: ReadonlyMap<En
     return { engine, build: result.build, measured: result.measuredAt };
   });
   document.set('probed', document.createNode(probed));
-  return document.toString({ lineWidth: 0 });
+  return unpadFlowSequences(document.toString({ lineWidth: 0 }));
+}
+
+/**
+ * The `yaml` package pads every flow collection (`[ a, b ]`, `{ a: b }`) or none. Prettier, which formats the
+ * registry source, pads a flow mapping and not a flow sequence, so a sequence that is a line's whole value is
+ * written here without the padding and a write leaves the file as Prettier keeps it.
+ */
+export function unpadFlowSequences(yamlText: string): string {
+  return yamlText.replace(/^(\s*(?:- )?[\w-]+: )\[ (.*) \]$/gm, '$1[$2]');
 }
 
 async function write(args: string[]): Promise<void> {

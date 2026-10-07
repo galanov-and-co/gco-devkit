@@ -3,7 +3,8 @@
  * 10 merges a scaffold's lock into the template's). It reads and writes the two lock files only: no spec, no
  * preflight, since the template's lock has no spec beside it.
  *
- * Imported, for every language but the pseudo-locales: each (unit, language) entry, replacing the target's; each
+ * Imported, for every language of this tool's registry (so no pseudo-locale, and none the registry excluded since the
+ * source was written; the result names those as skipped): each (unit, language) entry, replacing the target's; each
  * language's signals and verdict; and the source's hash of `i18n/<tag>.json`, because the caller copies those
  * catalogs beside the lock byte for byte, so the Owned files row protects them in the target. Dropped: the source's
  * go-ahead ledger and every other owned-file hash (the sync surfaces and the pseudo-locale catalogs), which describe
@@ -12,7 +13,7 @@
  */
 import { existsSync } from 'node:fs';
 
-import { getPseudoLocale } from '@galanov-and-co/i18n/registry';
+import { getLanguage, getPseudoLocale } from '@galanov-and-co/i18n/registry';
 
 import { canonical, readLock } from './format.js';
 import type { Lock } from './format.js';
@@ -22,6 +23,8 @@ import { updateLock } from './shared.js';
 export interface ImportResult {
   /** `<language> <unit>` for each entry the import added or changed, sorted. */
   readonly changed: readonly string[];
+  /** The source's languages this tool's registry does not ship (excluded since, or unknown), sorted: none is imported. */
+  readonly skipped: readonly string[];
   /** Whether the target file was rewritten. */
   readonly written: boolean;
 }
@@ -33,8 +36,13 @@ export function importLock(from: string, into: string): ImportResult {
   }
   const source = readLock(from);
   const changed: string[] = [];
+  // The registry's languages alone: no pseudo-locale, and none the registry excluded since the source was written.
+  const shipped = (tag: string): boolean => getLanguage(tag) !== undefined;
+  const skipped = [...new Set([...Object.keys(source.entries), ...Object.keys(source.languages)])]
+    .filter((tag) => !shipped(tag) && getPseudoLocale(tag) === undefined)
+    .sort();
   const merge = (target: Lock): void => {
-    const languages = Object.keys(source.entries).filter((tag) => getPseudoLocale(tag) === undefined);
+    const languages = Object.keys(source.entries).filter(shipped);
     for (const tag of languages) {
       const entries = (target.entries[tag] ??= {});
       for (const [unit, entry] of Object.entries(source.entries[tag] ?? {})) {
@@ -46,10 +54,10 @@ export function importLock(from: string, into: string): ImportResult {
       if (hash !== undefined) target.files[catalogPath(tag)] = hash;
     }
     for (const [tag, record] of Object.entries(source.languages)) {
-      if (getPseudoLocale(tag) === undefined) target.languages[tag] = record;
+      if (shipped(tag)) target.languages[tag] = record;
     }
   };
   // The target is read under its hold, so a sync writing it at the same time keeps its update (shared.ts).
   const { written } = updateLock(into, merge);
-  return { changed: changed.sort(), written };
+  return { changed: changed.sort(), skipped, written };
 }

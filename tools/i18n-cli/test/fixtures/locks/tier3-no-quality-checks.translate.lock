@@ -50,11 +50,11 @@
     },
     "uz-Cyrl": {
       "brand.name": {"kind":"copy","source":"LulKowr9K3pJ85e9","value":"M7fStA6VQ_YEbDaW"},
-      "home.greeting": {"derived":"FUUKNrK9w-RcjUM4","kind":"transliterated","source":"ElYloj25a9cqwQpK","value":"qM-yAPJ4DQF8GrOQ"},
-      "home.title": {"derived":"7dTRKWHwE_BTwZg1","kind":"transliterated","source":"RdPzHnecm2t3kRxe","value":"IWz-WQaNIiRsr04X"},
-      "legal.terms": {"derived":"4fxpsoNw-arL3H0_","kind":"transliterated","source":"TbPP35uMH5ESG3Bb","value":"vxyP7K0Hdi6G-Dzo"},
-      "library.count": {"derived":"huyN0MOgNz6b8KDy","kind":"transliterated","source":"1Vcpu34asg3LxA86","value":"nC8-uZFcoYqfMhWa"},
-      "seo.home.title": {"derived":"tVjotLrnzB8ClVcJ","kind":"transliterated","source":"uyXQpyZKGj2IeZeR","value":"mLd_0_iWJa8wXixB"}
+      "home.greeting": {"derived":"gFNKIGZqhwUpgYT-","kind":"transliterated","source":"ElYloj25a9cqwQpK","value":"qM-yAPJ4DQF8GrOQ"},
+      "home.title": {"derived":"_W-ZMC93ZdWB8c7M","kind":"transliterated","source":"RdPzHnecm2t3kRxe","value":"IWz-WQaNIiRsr04X"},
+      "legal.terms": {"derived":"qYqVpgMHbi_uxLLz","kind":"transliterated","source":"TbPP35uMH5ESG3Bb","value":"vxyP7K0Hdi6G-Dzo"},
+      "library.count": {"derived":"C27_Q4eENMQsBp3P","kind":"transliterated","source":"1Vcpu34asg3LxA86","value":"nC8-uZFcoYqfMhWa"},
+      "seo.home.title": {"derived":"Ez71G9m1gl-VeLd_","kind":"transliterated","source":"uyXQpyZKGj2IeZeR","value":"mLd_0_iWJa8wXixB"}
     }
   },
   "files": {
@@ -67,7 +67,7 @@
     "i18n/en-XA.json": "2EvkqiqP6XDyhWj7",
     "i18n/fr.json": "pV76ah3Dp0avHutP",
     "i18n/gn.json": "pV76ah3Dp0avHutP",
-    "i18n/resolved-sets.json": "wI_uMEcYGTz_GWIY",
+    "i18n/resolved-sets.json": "hmmmfRXQm3qU1lPb",
     "i18n/uz-Cyrl.json": "pEGfSdusO24urhR3",
     "i18n/uz.json": "pV76ah3Dp0avHutP"
   },
@@ -78,7 +78,7 @@
     "uz": {"disputed":{"count":0,"model":"gpt-5.6-sol","provider":"codex","row":"high-intelligence"},"failing":0,"keys":5,"verdict":{"model":"opus","provider":"claude","row":"high-intelligence","value":"native"}}
   },
   "ledger": {
-    "fixture-go-ahead": {"calls":11,"log":[{"inputTokens":605,"kind":"translate","language":"fr","model":"opus","outputTokens":91,"provider":"claude","row":"high-intelligence"},{"inputTokens":802,"kind":"review","language":"fr","model":"gpt-5.6-sol","outputTokens":59,"provider":"codex","row":"high-intelligence"},{"inputTokens":604,"kind":"translate","language":"uz","model":"opus","outputTokens":91,"provider":"claude","row":"high-intelligence"},{"inputTokens":800,"kind":"review","language":"uz","model":"gpt-5.6-sol","outputTokens":59,"provider":"codex","row":"high-intelligence"},{"inputTokens":604,"kind":"translate","language":"ace","model":"opus","outputTokens":91,"provider":"claude","row":"high-intelligence"},{"inputTokens":800,"kind":"review","language":"ace","model":"gpt-5.6-sol","outputTokens":59,"provider":"codex","row":"high-intelligence"},{"inputTokens":606,"kind":"translate","language":"gn","model":"opus","outputTokens":91,"provider":"claude","row":"high-intelligence"},{"inputTokens":802,"kind":"review","language":"gn","model":"gpt-5.6-sol","outputTokens":72,"provider":"codex","row":"high-intelligence"},{"inputTokens":758,"kind":"review","language":"gn","model":"gpt-5.6-sol","outputTokens":33,"provider":"codex","row":"high-intelligence"},{"inputTokens":617,"kind":"translate","language":"gn","model":"fable","outputTokens":23,"provider":"claude","row":"max-intelligence"},{"inputTokens":758,"kind":"review","language":"gn","model":"astra","outputTokens":20,"provider":"codex","row":"max-intelligence"}],"outputTokens":689}
+    "fixture-go-ahead": {"calls":11,"log":[{"inputTokens":608,"kind":"translate","language":"fr","model":"opus","outputTokens":91,"provider":"claude","row":"high-intelligence"},{"inputTokens":804,"kind":"review","language":"fr","model":"gpt-5.6-sol","outputTokens":59,"provider":"codex","row":"high-intelligence"},{"inputTokens":606,"kind":"translate","language":"uz","model":"opus","outputTokens":91,"provider":"claude","row":"high-intelligence"},{"inputTokens":803,"kind":"review","language":"uz","model":"gpt-5.6-sol","outputTokens":59,"provider":"codex","row":"high-intelligence"},{"inputTokens":606,"kind":"translate","language":"ace","model":"opus","outputTokens":91,"provider":"claude","row":"high-intelligence"},{"inputTokens":803,"kind":"review","language":"ace","model":"gpt-5.6-sol","outputTokens":59,"provider":"codex","row":"high-intelligence"},{"inputTokens":608,"kind":"translate","language":"gn","model":"opus","outputTokens":91,"provider":"claude","row":"high-intelligence"},{"inputTokens":805,"kind":"review","language":"gn","model":"gpt-5.6-sol","outputTokens":72,"provider":"codex","row":"high-intelligence"},{"inputTokens":761,"kind":"review","language":"gn","model":"gpt-5.6-sol","outputTokens":33,"provider":"codex","row":"high-intelligence"},{"inputTokens":619,"kind":"translate","language":"gn","model":"fable","outputTokens":23,"provider":"claude","row":"max-intelligence"},{"inputTokens":761,"kind":"review","language":"gn","model":"astra","outputTokens":20,"provider":"codex","row":"max-intelligence"}],"outputTokens":689}
   },
   "version": 1
 }

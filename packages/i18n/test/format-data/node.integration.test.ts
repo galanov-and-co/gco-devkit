@@ -16,7 +16,7 @@ import { I18nError } from '../../src/shared/errors.js';
 import { clearFormatterCaches } from '../../src/shared/format/cache.js';
 import { formatDate, getDateTimeFormat } from '../../src/shared/format/date.js';
 import { getListFormat } from '../../src/shared/format/list.js';
-import { getNumberFormat } from '../../src/shared/format/number.js';
+import { formatNumber, getNumberFormat } from '../../src/shared/format/number.js';
 import { getPluralRules } from '../../src/shared/format/plural.js';
 import { formatRelativeTime, getRelativeTimeFormat } from '../../src/shared/format/relative-time.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
@@ -27,9 +27,9 @@ const tag = toLocaleTag;
 const NODE_GAPS = LANGUAGES.map((l) => l.code).filter((code) => formatDataSets(code, 'node').length > 0);
 
 describe('loadFormatData routes Node through FormatJS for the sets Node lacks', () => {
-  it('covers the 46: the 28 with CLDR plural rules and 18 of the 65', () => {
-    expect(NODE_GAPS).toHaveLength(46);
-    expect(NODE_GAPS.filter((code) => LANGUAGES.find((l) => l.code === code)?.plurals === 'cldr')).toHaveLength(28);
+  it('covers the 41: the 27 with CLDR plural rules and 14 of the 46', () => {
+    expect(NODE_GAPS).toHaveLength(41);
+    expect(NODE_GAPS.filter((code) => LANGUAGES.find((l) => l.code === code)?.plurals === 'cldr')).toHaveLength(27);
   });
 
   it('formats every listed set of each through the FormatJS class, as FormatJS prints its resolved locale', async () => {
@@ -51,20 +51,42 @@ describe('loadFormatData routes Node through FormatJS for the sets Node lacks', 
         checked.push(`${code}.${set}`);
       }
     }
-    // Not vacuous: every language lists its list set, and 9 also their dates or relative time.
-    expect(checked.length).toBeGreaterThanOrEqual(46 + 18);
+    // Not vacuous: 78 sets across the 41.
+    expect(checked).toHaveLength(78);
   }, WALK_TIMEOUT_MS);
 
   it('keeps the engine’s own Intl for a set Node prints', async () => {
     await loadFormatData('de');
     expect(getNumberFormat(tag('de'))).toBeInstanceOf(Intl.NumberFormat);
     expect(getListFormat(tag('ny'))).not.toBeInstanceOf(Intl.ListFormat);
-    expect(getNumberFormat(tag('ny'))).toBeInstanceOf(Intl.NumberFormat);
+  });
+
+  // Node has no ny locale: its own Intl would format ny with the host's default locale (decisions.md PD-139).
+  it('formats the number of ny, a language Node does not claim, through FormatJS', async () => {
+    expect(Intl.NumberFormat.supportedLocalesOf(['ny'], { localeMatcher: 'lookup' })).toEqual([]);
+    await loadFormatData('ny');
+    expect(formatDataSets('ny', 'node')).toContain('number');
+    expect(getNumberFormat(tag('ny'))).toBeInstanceOf(NumberFormat);
+    expect(getNumberFormat(tag('ny'))).not.toBeInstanceOf(Intl.NumberFormat);
   });
 });
 
-describe('the production path where the set is a gap: relative time of ab and myv in Node', () => {
-  it.each(['ab', 'myv'])('%s prints CLDR 48’s string, for 1 day and for 3', async (code) => {
+describe('a currency FormatJS’s data has a symbol for and no name', () => {
+  // FormatJS's data gives ny, pap and 13 more of these languages no name for USD.
+  it('prints as its code, as ICU prints it, in every language Node formats numbers through FormatJS for', async () => {
+    const printed: string[] = [];
+    for (const code of NODE_GAPS.filter((each) => formatDataSets(each, 'node').includes('number'))) {
+      await loadFormatData(code);
+      printed.push(formatNumber(3, tag(code), { style: 'currency', currency: 'USD', currencyDisplay: 'name' }));
+    }
+    expect(printed.length).toBeGreaterThanOrEqual(15);
+    expect(printed.filter((text) => !/\p{L}/u.test(text))).toEqual([]);
+    expect(formatNumber(3, tag('ny'), { style: 'currency', currency: 'USD', currencyDisplay: 'name' })).toBe('3.00 USD');
+  });
+});
+
+describe('the production path where the set is a gap: relative time of myv in Node', () => {
+  it.each(['myv'])('%s prints CLDR 48’s string, for 1 day and for 3', async (code) => {
     await loadFormatData(code);
     expect(formatRelativeTime({ value: 3, unit: 'day' }, tag(code))).toBe('+3 d');
     expect(formatRelativeTime({ value: 1, unit: 'day' }, tag(code))).toBe('+1 d');
@@ -73,12 +95,13 @@ describe('the production path where the set is a gap: relative time of ab and my
   });
 });
 
-describe('ceb’s message plurals are unchanged by its relative-time data', () => {
-  it('keeps one for 3, through PluralRules and pluralRuleFor, after its data loads', async () => {
-    await loadFormatData('ceb');
-    expect(new Intl.PluralRules('ceb').select(3)).toBe('one');
-    expect(pluralRuleFor('ceb').select(3)).toBe('one');
-    expect(getPluralRules(tag('ceb')).select(3)).toBe('one');
+describe('ts’s message plurals are unchanged by its relative-time data', () => {
+  it('keeps one for 1, through PluralRules and pluralRuleFor, after its data loads', async () => {
+    await loadFormatData('ts');
+    expect(formatDataSets('ts', 'node')).toContain('relativeTime');
+    expect(new Intl.PluralRules('ts').select(1)).toBe('one');
+    expect(pluralRuleFor('ts').select(1)).toBe('one');
+    expect(getPluralRules(tag('ts')).select(1)).toBe('one');
   });
 });
 

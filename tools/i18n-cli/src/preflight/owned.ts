@@ -57,6 +57,13 @@ function editedKeys(
 const rewrite = (keys: readonly string[], file: string): string =>
   `delete ${keys.join(', ')} from ${file}, then run gco-i18n translate, which writes each from English.`;
 
+/** The keys of a catalog whose value is no message: neither a string nor an object with a `message` string. */
+export const shapeless = (catalog: TranslationCatalog): string[] =>
+  Object.keys(catalog).filter((key) => {
+    const value: unknown = catalog[key];
+    return typeof value !== 'string' && (typeof value !== 'object' || value === null || typeof (value as { message?: unknown }).message !== 'string');
+  });
+
 /** What the Owned row needs beyond the lock. */
 export interface OwnedContext {
   /** What sync would write now for each committed output, or undefined when the spec or English cannot say. */
@@ -76,8 +83,8 @@ export function ownedProblems(product: Product, lock: Lock, context: OwnedContex
     const tag = file === SETS_FILE ? undefined : CATALOG.exec(file)?.[1];
     if (tag !== undefined && product.catalogs.has(tag)) {
       const catalog = product.catalogs.get(tag);
-      // An unreadable catalog is the Catalogs row's.
-      if (typeof catalog !== 'object') continue;
+      // An unreadable catalog is the Catalogs row's, and so is one holding a value that is no message.
+      if (typeof catalog !== 'object' || shapeless(catalog).length > 0) continue;
       // Decided per key, from the values against the lock's entries; the catalog's own recorded hash is not compared,
       // so a merge that takes one side's hash over both sides' entries is no edit (decisions.md PD-12, PD-113).
       const { unrecorded, edited, deleted } = editedKeys(catalog, lock, tag, english);
@@ -118,7 +125,7 @@ export function ownedProblems(product: Product, lock: Lock, context: OwnedContex
   }
   // Whether or not the lock records the file yet: translate would keep a manual value it finds.
   for (const [tag, catalog] of product.catalogs) {
-    if (!isPseudo(tag) || typeof catalog !== 'object') continue;
+    if (!isPseudo(tag) || typeof catalog !== 'object' || shapeless(catalog).length > 0) continue;
     const keys = Object.keys(catalog).filter((key) => isManual(catalog[key]));
     if (keys.length === 0) continue;
     const file = `i18n/${tag}.json`;
