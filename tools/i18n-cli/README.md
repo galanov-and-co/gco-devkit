@@ -276,7 +276,7 @@ It writes every value `check` would report `missing`, `stale` or `unreviewed`. I
 | `--go-ahead <id>` | the owner's go-ahead for this spend: letters, digits, `.`, `_`, `-` |
 | `--max-calls <n>`, `--max-output-tokens <n>` | the go-ahead's caps, counted over every run under that id |
 | `--only <tag,…>` | only these languages, and the languages transliterated from them ([Derived languages](#derived-languages)) |
-| `--retry-disputed` | translate again the keys whose review ended `disputed`, in the languages the run covers; without it a run never spends on them |
+| `--retry-disputed` | translate again the keys whose review ended `disputed`, in the languages the run covers; without it a run spends on a disputed key only when `--keys` names it |
 | `--keys <key,…>` | translate these keys again in every language of the run a model writes, whatever the lock records of them: see [A translation someone faulted](#a-translation-someone-faulted). One list, given once; spaces around a key are ignored |
 | `--note <text>` | with `--keys`: one line of at most 500 characters saying what was wrong, given to the translator and the reviewer with each value being replaced; stored nowhere |
 | `--category <row>` | every call on this `@galanov-and-co/llm` row, with no retry |
@@ -372,11 +372,14 @@ A reader, a review or a user faults a value the lock records as reviewed. Where 
 `--keys` plans the named keys as new work in every language of the run that a model writes, whatever the lock records
 of them. `--only` narrows the languages; everything else in the run is planned as without the flag. A named key takes
 the course of any key ([What a run does](#what-a-run-does)): translated, validated, reviewed on the other cell,
-read by language-ID on Tiers 2–3 when its batch makes a passage, retried on `max-intelligence`, and counted in the
-go-ahead's ledger and caps. The
-new value's lock entry and review record replace the old ones, so a later run without the flag spends nothing on it.
-When the answer is the value the catalog already holds, the summary counts the key as `unchanged`, apart from
+read by language-ID on Tiers 2–3 when its batch makes a passage, retried on `max-intelligence` when its review ends
+disputed, its passage is still mislabelled or its batch's verdict is `cannot`, and counted in the go-ahead's ledger
+and caps.
+
+The new value's lock entry and review record replace the old ones, so a later run without the flag spends nothing on
+it. When the answer is the value the catalog already holds, the summary counts the key as `unchanged`, apart from
 `written`, and names it; its lock entry and review record are replaced all the same.
+
 A language whose work in the run is named keys only keeps the verdict on record, higher or lower: a few named keys
 are no basis for a verdict on a language. Their results are recorded and counted against the threshold as any key's
 are, and when the reviewer's verdict on them is another one the summary prints
@@ -384,8 +387,8 @@ are, and when the reviewer's verdict on them is another one the summary prints
 language in the same run, the batch's verdict is the language's ([Qualification](#qualification)).
 
 `--note` is one line saying what was wrong. For each named key the translator and the reviewer get it beside the value
-being replaced, labelled as a remark on that earlier translation. Nothing stores it. Without it neither model is told
-that a value was faulted, or what the value was, and the same English and brief tend to give the same translation.
+being replaced, labelled as a remark on that earlier translation. Nothing stores it. Without it the prompts are those
+of any run that translates the key: neither model is told that a value was faulted, or what the value was.
 
 Language-ID reads passages of at least 60 characters, pooled from one batch's values ([Language-ID](#language-id)). One
 or two short named keys make no passage, so language-ID does not check their new values. A key it failed before then
