@@ -43,8 +43,9 @@ export interface CatalogForOptions {
 }
 
 /**
- * 44 MiB: every catalog and all format data of the 216 × 1,000 stress corpus (40,585,851 B), plus FormatJS's time-zone
- * data (812,843 B, decisions.md PD-88), with about 10% to spare.
+ * 44 MiB: every catalog of the 216 × 1,000 stress corpus (23,683,389 B), the format data `writeFormatData` writes for
+ * workerd over every registry language (113 files, 17,432,225 B) and FormatJS's time-zone data (812,843 B,
+ * decisions.md PD-88): 41,928,457 B, with 9% to spare.
  */
 export const DEFAULT_MAX_BYTES = 46_137_344;
 const ORIGIN = 'https://assets.local';

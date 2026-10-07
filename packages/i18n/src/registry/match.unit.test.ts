@@ -27,10 +27,12 @@ const TABLE: readonly Row[] = [
   [['zh-SG'], ALL, 'production', 'zh-Hans', 'zh-SG is zh-Hans-SG'],
   [['zh-Hant-CN'], ALL, 'production', 'zh-Hant', 'an explicit script wins over the region'],
   [['zh-TW'], ['en', 'zh-Hans'], 'production', 'en', 'never Simplified for a Traditional request'],
-  [['pa-PK'], ALL, 'production', 'pa-Arab', 'pa-PK is pa-Arab-PK'],
+  // PD-133 excluded pa-Arab: the registry holds pa in Gurmukhi alone, and step 1 gives that script before CLDR's
+  // likely pa-Arab-PK is read, as kk-AF is kk-Cyrl-AF.
+  [['pa-PK'], ALL, 'production', 'pa', 'pa-PK is pa-Guru-PK: the registry script'],
   [['pa-IN'], ALL, 'production', 'pa', 'pa-IN is pa-Guru-IN'],
   [['pa'], ALL, 'production', 'pa', 'bare pa is Gurmukhi'],
-  [['pa-PK'], ['en', 'pa'], 'production', 'en', 'never Gurmukhi for a Shahmukhi request'],
+  [['pa-Arab-PK'], ['en', 'pa'], 'production', 'en', 'never Gurmukhi for an explicit Shahmukhi request'],
   [['sr'], ALL, 'production', 'sr', 'bare sr is sr-Cyrl-RS'],
   [['sr-RS'], ALL, 'production', 'sr', 'sr-RS is Cyrillic'],
   [['sr-ME'], ALL, 'production', 'sr-Latn', 'sr-ME is sr-Latn-ME'],
@@ -144,7 +146,6 @@ const TABLE: readonly Row[] = [
   [['kmr'], ['kmr-DE', 'kmr-TR'], 'production', 'kmr-TR', 'kmr is kmr-Latn-TR (CLDR files it as ku)'],
   [['ku'], ['ku-DE', 'ku-TR'], 'production', 'ku-TR', 'ku is kmr-Latn-TR, and a declared ku-TR is kmr-TR'],
   [['bik'], ['bcl-US', 'bcl-PH'], 'production', 'bcl-PH', 'bik is bcl-Latn-PH (CLDR files it as bik)'],
-  [['zza'], ['diq-DE', 'diq-TR'], 'production', 'diq-TR', 'zza is diq-Latn-TR (CLDR files it as zza)'],
   [['chm'], ['mhr-KZ', 'mhr-RU'], 'production', 'mhr-RU', 'chm is mhr-Cyrl-RU (CLDR files it as chm)'],
   [['kmr-DE'], ['kmr-TR', 'kmr'], 'production', 'kmr-TR', 'a declared kmr is kmr-TR, one locale: declared order'],
   [['ku-Arab'], ['ku-Arab-IR', 'ku-Arab-IQ'], 'production', 'ku-Arab-IQ', 'ku-Arab is kmr-Arab-IQ (CLDR: ku-Arab)'],

@@ -8,11 +8,11 @@ export const NUMBER = 1234567.891;
 export const DAY = Date.UTC(2026, 0, 15, 12);
 export const DATE_OPTIONS = { dateStyle: 'long', timeZone: 'UTC' } as const;
 
-/** (ii): the relative time of 3 days for the 12 that throw on a forced FormatJS path without the `other` fallback. */
+/**
+ * (ii): the relative time of 3 days for the 9 registry languages of the 12 that throw on a forced FormatJS path without
+ * the `other` fallback; PD-133 excluded ab, bua and ceb.
+ */
 export const RELATIVE_THREE_DAYS: Readonly<Record<string, string>> = {
-  ab: '+3 d',
-  bua: '+3 d',
-  ceb: '+3 d',
   ki: '+3 d',
   myv: '+3 d',
   szl: '+3 d',
@@ -25,9 +25,9 @@ export const RELATIVE_THREE_DAYS: Readonly<Record<string, string>> = {
 };
 
 /**
- * The same 12 at 1 day: their `other` pattern (uz-Cyrl's own `one` reads alike). Node's and workerd's plural rules
- * select `other` for 3 in all but ceb, so without the fallback only ceb throws at 3 there; at 1 they select `one`,
- * which 11 of the 12 lack (uz-Cyrl holds it), and those 11 throw.
+ * The same 9 at 1 day: their `other` pattern (uz-Cyrl's own `one` reads alike). Node's and workerd's plural rules
+ * select `other` for 3 in all 9, so none throws at 3 there; at 1 they select `one`, which 8 of the 9 lack (uz-Cyrl
+ * holds it), and those 8 throw without the fallback.
  */
 export const RELATIVE_ONE_DAY: Readonly<Record<string, string>> = Object.fromEntries(
   Object.entries(RELATIVE_THREE_DAYS).map(([code, three]) => [code, three.replace('3', '1')]),
@@ -46,10 +46,13 @@ export const HE_LIST = {
 /** `haw`'s date on the FormatJS path (it throws at intl-datetimeformat 7.5.2). */
 export const HAW_DATE = '15 Ianuali 2026';
 
-/** S4's Tier 1 gaps in workerd 2026-08-15 and Chrome 153 (results.md "Step 3.3 (S4)"): date, relative time and list. */
+/**
+ * S4's Tier 1 gaps in workerd 2026-08-15 and Chrome 153 (results.md "Step 3.3 (S4)"). Neither engine has a usable
+ * number, date, relative time or list for any of the 22, so each loads all four there. Most are sets the engine
+ * does not claim. `az`, `kk`, `pa` and `uz` it claims for number and date, which move with its default locale, and
+ * for relative time, where it prints root's data; `kk` alone it claims for list, root's data again.
+ */
 export const TIER1_GAPS = ['az', 'ha', 'hy', 'ig', 'is', 'ka', 'kk', 'km', 'ky', 'lo', 'mk', 'mn', 'my', 'ne', 'or', 'pa', 'ps', 'si', 'sq', 'uz', 'yo', 'zu'];
-/** The 15 of them without usable number data there. */
-export const TIER1_NUMBER_GAPS = ['az', 'hy', 'is', 'ka', 'kk', 'ky', 'lo', 'mk', 'my', 'ne', 'or', 'pa', 'ps', 'sq', 'uz'];
 
 /**
  * Time zones on the FormatJS date path (decisions.md PD-88). 22:00 UTC on 15 January 2026 is already 16 January in

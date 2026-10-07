@@ -16,7 +16,10 @@
  * `Intl.PluralRules` is required even though this package ships no plural
  * helper: the message runtimes on both platforms pluralize through it. Its
  * locale data is not checked for a language whose plurals are only `other`:
- * that language pluralizes through `pluralRuleFor`'s fixed rule instead.
+ * that language pluralizes through `pluralRuleFor`'s fixed rule instead. It is
+ * checked for the locale the language's numbers and relative times format as
+ * (`ru` for `kbd`): FormatJS selects the plural form inside either by that
+ * locale's rules, and without them prints the `other` form for every count.
  *
  * `Collator` must exist, but its locale data is never checked: a language with
  * no collation of its own (ba, mi and about half the registry) reports none,
@@ -50,7 +53,8 @@ export interface IntlCapabilityReport {
   readonly missingApis: readonly RequiredIntlApi[];
   /**
    * `<Api>:<locale>` pairs whose constructor exists but reports no data for the
-   * locale (never `Collator`, nor `PluralRules` for a plurals: other language).
+   * locale (never `Collator`, nor `PluralRules` for a plurals: other language's
+   * own tag).
    * A data-bearing constructor is checked, and named, at the locale that formats
    * the set: `DateTimeFormat:id` for `ace`, whose dates format as Indonesian.
    * This is the polyfill-installed-but-locale-data-forgotten case, the single
@@ -89,6 +93,15 @@ function hasLocaleData(constructor: LocaleAwareConstructor, locale: string): boo
 }
 
 /**
+ * The locales `tag` needs plural rules for: its own, unless its plurals are only `other` (FormatJS ships none for
+ * it, PD-107), and the locale its numbers and its relative times format as where that is another language's.
+ */
+function pluralLocales(tag: string): string[] {
+  const formatsAs = [resolveFormatLocale(tag, 'number'), resolveFormatLocale(tag, 'relativeTime')];
+  return [...new Set([...(hasOtherOnlyPlurals(tag) ? [] : [tag]), ...formatsAs.filter((each) => each !== tag)])];
+}
+
+/**
  * Inspect the runtime without throwing. `locales` is optional: pass the
  * project's declared locales to check locale data as well as the constructors.
  */
@@ -103,17 +116,14 @@ export function detectIntlCapabilities(locales: readonly LocaleTag[] = []): Intl
       continue;
     }
     for (const locale of locales) {
-      // A plurals: other language formats through pluralRuleFor's other-only rule, never PluralRules' data,
-      // and FormatJS ships none for it (PD-107).
-      if (api === 'PluralRules' && hasOtherOnlyPlurals(locale)) continue;
       // A language without its own collation sorts in root order, which is correct for it (PD-112).
       if (api === 'Collator') continue;
       // A language CLDR has no data for in a set formats it with its registry format locale (ace's dates as id's),
       // so that locale's data is the one it needs.
       const set = DATA_SET[api];
-      const formatsAs = set === undefined ? locale : resolveFormatLocale(locale, set);
-      if (!hasLocaleData(constructor, formatsAs)) {
-        missingLocaleData.push(`${api}:${formatsAs}`);
+      const needed = api === 'PluralRules' ? pluralLocales(locale) : [set === undefined ? locale : resolveFormatLocale(locale, set)];
+      for (const each of needed) {
+        if (!hasLocaleData(constructor, each)) missingLocaleData.push(`${api}:${each}`);
       }
     }
   }

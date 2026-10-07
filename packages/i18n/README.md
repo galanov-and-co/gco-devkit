@@ -250,7 +250,8 @@ A fractional amount throws — `19.99` minor units is a caller that already divi
 
 `createComparator` exists because bare `localeCompare()` resolves against the runtime's locale, so a
 list sorts differently in a Worker than on a developer's machine and no single-environment test can
-see it.
+see it. A language the runtime has no collation for (`ny`, `ba`) sorts with `en`, whose order is CLDR
+root's: `new Intl.Collator('ny')` resolves to the runtime's default locale, which follows the host.
 
 `maximizeLocale(tag)` gives a tag's language, script and region after CLDR's likely-subtags fill (`ar` →
 `ar`, `Arab`, `EG`), or `undefined` when the runtime cannot parse it. Use it to ask which script a tag writes in or
@@ -263,8 +264,8 @@ registry's `format_locale` for that set only. `formatDate(d, 'ace')` formats as 
 CLDR month names are root's `M01` placeholders, as `en`, while `ny`'s numbers and lists stay `ny`'s. A tag
 the registry does not proxy (`de-CH`, `pt-BR`) formats as itself. A tag without a script reads as the one
 scripted code the registry holds its language as, as the matcher resolves it: `kaa-UZ` formats as `kaa-Latn`,
-`kaa-Cyrl` as itself. Collation always uses the language's own
-tag. A runtime that lacks a set's data formats it through FormatJS once the data is registered, as the next section
+`kaa-Cyrl` as itself. Collation uses the language's own tag where the runtime claims it
+(`Intl.Collator.supportedLocalesOf`), and `en` where it does not. A runtime that lacks a set's data formats it through FormatJS once the data is registered, as the next section
 describes.
 
 ## Format data a runtime lacks
@@ -283,9 +284,15 @@ with, in every engine; every other set keeps the engine's own `Intl`. Each runti
 - **Pseudo-locales.** A pseudo page formats by its own tag, so its data follows that tag's language, not its English
   source: `formatDataLanguage(tag)` (`./registry`) reads `ar-XB` as `ar` and `en-XA` as `en`, on every runtime. An
   `ar-XB` page bundles `ar`'s date and list data.
+- **A Worker's FormatJS versions.** `formatDataSets(tag, 'workerd')` lists `number` for 112 languages, every
+  one with CLDR number data that workerd does not claim for `Intl.NumberFormat` among them. `gco-i18n`'s
+  preflight Versions row checks a Worker that ships one of them for an `@formatjs/intl-numberformat` no older
+  than the release the data was written with.
 - **Which data file a locale reads.** `localeChain(locale)` (`./build`) is the order `writeFormatData`,
   `loadFormatData` and `gco-i18n sync`'s mobile app data look for a FormatJS `locale-data` file in: the locale, its
   truncations, then its canonical alias and the alias's. `kmr` has no file of its own and reads `ku.js`.
+  `mobileLocaleData(tag, resolve)` (`./build`) lists every file a React Native app registers for a language, from
+  the FormatJS install `resolve` answers for; `gco-i18n sync` writes that list into the app's loader.
 
 - **The island rule.** Formatted values passed to an island as props are the default: the page formats them at
   build, where `loadFormatData` has registered the data, and the island imports nothing. An island that formats at
@@ -385,6 +392,10 @@ polyfill-installed-but-locale-data-forgotten case, which a `typeof Intl.ListForm
 entirely. It never degrades silently: a wrong date in a locale nobody on the team reads is invisible
 until a user reports it.
 
+`PluralRules` is checked at the language's own tag and at the locale its numbers and relative times format
+as (`ru` for `kbd`), whose rules FormatJS selects the plural form by inside both. An `intl-data.ts` that
+names only the language's own plural file is refused with `PluralRules:ru`; `gco-i18n sync` rewrites it.
+
 `DateTimeFormat`, `NumberFormat`, `RelativeTimeFormat` and `ListFormat` are each checked at the locale
 that formats their set, `resolveFormatLocale(locale, set)`. For example, `ace`'s dates format as `id`, so
 `id`'s date data is what `ace` needs, and a miss is named `DateTimeFormat:id`.
@@ -392,7 +403,7 @@ that formats their set, `resolveFormatLocale(locale, set)`. For example, `ace`'s
 Two checks are constructor-only:
 
 - `Intl.Collator` must exist, but its locale data is never checked. About half the registry has no
-  collation of its own (`ba`, `mi`, …), reports none, and sorts correctly in root order.
+  collation of its own (`ba`, `mi`, …), reports none, and `createComparator` sorts it in root order.
 - `Intl.PluralRules` data is not checked for a `plurals: other` language (`ba`, `mi`, `zgh`, …). It
   pluralizes through `getPluralRules`'s fixed `other` rule, and FormatJS ships no data for it.
 
@@ -427,6 +438,31 @@ tag, each cut back one subtag at a time. FormatJS's default best fit can pick an
 `sr.js` for `sr-Latn`, `pt-PT.js` for `pt-Latn-PT`. create-gco-app and i18n-cli import exactly that file. V8's ICU
 does not minimize first: Node and Chrome resolve `pt-Latn-PT` to `pt`, where 0 selects `one`; on React Native it takes
 `pt-PT`'s rules, where 0 selects `other`.
+
+A tag with no plural file on that path takes CLDR root's rules, `other` for every count, which the entry registers as
+FormatJS's default locale. FormatJS has no file for a language without CLDR plural rules (`ba`), and its
+`RelativeTimeFormat` and `NumberFormat` select a plural form through `Intl.PluralRules`: without a default they throw
+in an app started cold in such a language. They build that `Intl.PluralRules` with the locale they format as, so a
+language whose numbers or relative times format as another's (`kbd` as `ru`) needs that locale's plural file too;
+i18n-cli's generated loader requires it.
+
+A currency the language's number data lists without a name prints as its ISO code under `currencyDisplay: 'name'`
+(`3.00 USD` in `haw`), as ICU prints it; FormatJS alone prints an empty name. `registerFormatData` gives a FormatJS
+`NumberFormat` the same fallback in a Worker, a browser page module and a Node build.
+
+A compact pattern without a digit placeholder prints alone, as ICU prints it: CLDR's Italian pattern for one thousand
+in long compact notation is the word `mille`, so
+`formatNumber(1000, 'it', { notation: 'compact', compactDisplay: 'long' })` prints `mille`, `-mille` for -1000, and
+with `style: 'unit', unit: 'kilometer'` `mille km` (`mille chilometri` under `unitDisplay: 'long'`). FormatJS's
+`NumberFormat` 9.4.3 reads a placeholder from every pattern and throws for one without, so the entry (and
+`registerFormatData`, for a language whose numbers a web engine routes through FormatJS) gives each such pattern of
+any language a placeholder and marks its word, and `formatNumber`, `formatCurrency` and the formatter
+`getNumberFormat` returns (`format`, `formatToParts`, `formatRange`, `formatRangeToParts`) drop the number before a
+marked word. A direct `Intl.NumberFormat` call on React Native prints the number, a space, an invisible word joiner
+(U+2060) and the word, which reads `1 mille`. Compact percent has no percent sign on the FormatJS path, in any
+language ([#797](https://github.com/galanov-and-co/gco-devkit/issues/797)): `mille` and `2 mila` where ICU prints
+`mille%` and `2 mila%`. No call throws in any registry language loaded alone, over the option shapes
+`test/format-data/option-sweep.ts` lists (`option-sweep.engines.test.ts`, in `pnpm test:engines`).
 
 The same entry repairs a FormatJS 6.3.15 defect: a fraction reached a language's rule as `1.0.5` for 1.5, without
 its trailing zeros, and rounded in standard notation whatever the instance's, so `uz` selected `one` for 1.5, `hr`
@@ -488,9 +524,22 @@ const redirect = localeRedirect(request, { locales: USER_FACING_LOCALES, compone
 
 ## The language registry
 
-`registry/languages.yaml` is the source: the 216 languages (code, names, tier, script, direction, `plurals`,
-`format_locale`, `cldr`, per-engine `capabilities`, GlotLID seed label, `lid`), the pseudo-locales `en-XA`
-and `ar-XB`, the `excluded` codes with their reasons, and the engine builds the capabilities were `probed` on.
+`registry/languages.yaml` is the source: the 191 languages (code, names, tier, script, direction, `plurals`,
+`format_locale`, `cldr`, per-engine `capabilities`, GlotLID seed label, the GlotLID labels its own text carries
+(`glotlid_accepted`, read as `glotlidAccepted`; the seed alone when absent; written only where `lid` is on), `lid`),
+the pseudo-locales `en-XA` and `ar-XB`, the `excluded` codes with their reasons, and the engine builds the
+capabilities were `probed` on. A code is a language or excluded, never both. `excluded` holds three kinds of entry,
+each with its `reason`, its `evidence` and when it was `ruled` (a date, or `pre-2026-09-27` on an entry ruled
+before that day): the research's holds (a language that failed one
+of its gates, such as machine-translation coverage, CLDR data, online writing or a single orthography), the
+languages a redundancy review found to have readers who already read another language at native level, and the
+languages that failed language qualification in the drill (`tools/i18n-cli/drill/README.md`). A qualification
+entry's `reason` gives its Tier, the drill's cause and the figures of a Claude-only sample of 40 units; for a
+language the drill's re-review on Claude failed, the re-review's cause beside the full drill's figures and the
+sample's; for kbp, which passed the drill and failed in the scaffold template's translation run, that run's cause
+beside the drill's figures. `lid` is the language-ID switch: `off` where under 80% of the language's native passages
+were labelled as itself or a drift language led. `translate` labels the translations of a Tier 2–3 language whose
+`lid` is `on`, and of no other: never a Tier 0–1 language's, and never an `off` language's.
 Runtime code never parses it: `pnpm registry:build` compiles it to `src/registry/data.generated.ts` (everything,
 for `./registry`) and `src/registry/format.generated.ts` (the proxies and `plurals: other` set the `.`
 formatters read). `pnpm registry:check` fails when either is stale, and so does `pnpm test`.
@@ -536,9 +585,9 @@ Step 0 maximizes with the generated likely-subtags table. Where the registry rev
 carries CLDR's entries under the registry's code: CLDR's `ku` = `ku-Latn-TR` becomes `kmr` = `kmr-Latn-TR`, so
 `kmr` against `['kmr-DE', 'kmr-TR']` takes `kmr-TR`.
 
-So `zh-TW` takes `zh-Hant`, `pa-PK` takes `pa-Arab`, `sr` never takes `sr-Latn`, a device's bare `mni` takes
-`mni-Mtei`, `pt-AO` takes `pt-PT` then `pt`, `zh-MO` takes `zh-HK`, `pt-US` takes `pt-BR` over `pt-PT`, and
-`['hi-Latn', 'fr']` takes `fr` before `hi-Latn`'s parent `en-IN`. Pseudo-locales match only their exact tag,
+So `zh-TW` takes `zh-Hant`, `pa-PK` takes `pa` (the registry holds Punjabi in Gurmukhi alone), `sr` never takes
+`sr-Latn`, a device's bare `mni` takes `mni-Mtei`, `pt-AO` takes `pt-PT` then `pt`, `zh-MO` takes `zh-HK`, `pt-US`
+takes `pt-BR` over `pt-PT`, and `['hi-Latn', 'fr']` takes `fr` before `hi-Latn`'s parent `en-IN`. Pseudo-locales match only their exact tag,
 in pass 1, and only outside `production`.
 
 **The spec.** `resolveSets(spec, { mode })` validates `.gco.spec.json`'s `i18n` (`defaultLocale` must be
@@ -548,20 +597,75 @@ fields and excluded codes with every problem at once (`I18nSpecError`), and retu
 shipped, indexed and product sets. A worker always gets the product set. Outside `production` the
 pseudo-locales are added to every shipped set, never to an indexed or product set.
 
-**Re-probing the engines.** `capabilities` is what each engine printed, judged against CLDR by
-`scripts/probe/` (`registry/probe/<engine>.json` holds the verdicts; `registry/probe/cldr.json` the
-CLDR it judged against, so the tests need no cldr-json). The engine builds are pinned in
-`probe-engines/` (Playwright and workerd), a workspace of its own so gco-devkit's install never
-downloads them. CI's `i18n registry engines` workflow runs `pnpm test:engines` when `packages/i18n/`
-changes:
+**Re-probing the engines.** A capability is `true` where the engine claims the language for that API
+(`supportedLocalesOf`, `lookup`), prints CLDR's data for it, and prints the same under a second default
+locale, judged by `scripts/probe/`. A set the engine does not claim is `false` (verdict `hostDefault`)
+whatever it printed: the engine formats it with its default locale, which follows the host. A claimed set
+whose output differs between the two runs is `hostDefault` too: Node, workerd and each browser are probed
+under the host's default and under `ar-EG` (WebKit reports it as `ar`), with a currency, percent, compact,
+unit, short date, long time-zone name, relative day and list sample compared between the two runs only. `formatDataSets` lists
+a `false` set, so it formats through FormatJS. `registry/probe/<engine>.json` holds the verdicts, the
+claims, both default locales and the sets that moved; `registry/probe/cldr.json` the CLDR it judged
+against, so the tests need no cldr-json.
 
-- workerd, Chromium and Gecko are re-probed, and fail when one prints other than its committed verdicts.
+Plural rules are not a format-data set. Where the engine does not claim a `plurals: cldr` language,
+`pluralRuleFor` selects with the language's plural locale (`PLURAL_LOCALES`: `af` for `ny`, `sat` for
+`iu`, `id` for `tpi`): a registry language whose CLDR plural rules are the language's own, cardinal,
+ordinal and range, and are usable, by the committed verdicts, in every probed engine; of several, the one of
+the lowest registry tier, then the first by code. `registry:build` derives it from cldr-core and
+`registry/probe/`; an engine that claims the language selects with its own tag. A language with no such locale
+fails the registry tests unless `test/registry/plural-exceptions.ts` pins it with its tracking issue: it pins
+none today.
+
+Message plurals select through `pluralRuleFor`, so in every probed engine they do not follow the engine's
+default locale; an engine outside the probe that claims neither the language nor its plural locale selects
+with its default locale's rule. Two things inside FormatJS follow the default in a probed engine too, for a
+language it does not claim: FormatJS's `RelativeTimeFormat` and
+`NumberFormat` build their inner `Intl.PluralRules` and `Intl.NumberFormat` from the engine's own `Intl`
+with the language's tag. So the plural form inside a relative time or a spelled-out currency name, and the grouping
+and decimal separators of the number inside a relative time, are the default locale's there. Tracked as galanov-and-co/gco-devkit#786.
+
+The Hermes columns are measured in an app. `scripts/probe/hermes-app.ts` drives a development build of an app
+scaffolded from create-gco-app's mobile component with every registry language, on an iOS simulator and an Android
+emulator, through Metro's inspector. For each language it keeps the language as the person's choice and reloads
+the app: a new JavaScript runtime in the running process, not a process started cold. That runtime holds what the
+`./react-native` entry and the generated loader register for that language alone, and the probe for that language
+runs there; each platform is run under two device languages, the second `ar-EG`. A run appends each language's
+answer to `<out>.part` and a run started again with that file present continues from it, so one run file may hold
+answers from more than one start of the driver. FormatJS is forced for every set but `Intl.Collator`, which is Hermes's own and the one set that
+can follow the device. A FormatJS class claims the locales whose data is registered. So a set the language formats
+as another locale (`format_locale`) is `hostDefault` there, since the data registered is that locale's, and so
+are the plural rules of a `plurals: other` language, which has none to register. Hermes is re-probed at release.
+
+The driver reads the app's modules by path (`src/utils/i18n/storage.ts`, `resolve.ts`, `provider.tsx`, `mode.ts`
+and `intl-data.ts`), so it follows create-gco-app's mobile component: a module moved there moves in the driver.
+Each Hermes record's `build` names what it was measured on, the Hermes build and the app id, and `measuredAt` is
+when the later of its two device runs ended. The committed records are a QA app scaffolded for the probe, run as
+a development build against Metro (`"Debugger Enabled": true`), not a release build of a product: the
+`"Build": "Release"` in `build` is how the Hermes VM itself was compiled.
+
+`he`'s list is `mismatch` in both Hermes records. Every engine is judged by what ICU prints, and ICU writes Hebrew's
+`ו` as `ו-` before an item that is not Hebrew (`A, B ו-C`), where FormatJS fills in CLDR's pattern as written
+(`A, B וC`).
+
+Off a device, `test/registry/probe.integration.test.ts` covers the driver's argument reading, the reading of a
+`.part` file, the assembly of a run from its answers and the judging of two runs. Only a device run exercises the
+inspector connection, the reload and its wait, and the expressions evaluated in the app.
+
+The engine builds are pinned in `probe-engines/` (Playwright and workerd), a workspace of its own so
+gco-devkit's install never downloads them. CI's `i18n registry engines` workflow runs `pnpm test:engines`
+when `packages/i18n/` changes:
+
+- workerd, Chromium and Gecko are re-probed, started under their default locale, a German one and a Czech
+  one, each judged against a run under `ar-EG`, and fail when one prints other than its committed
+  verdicts.
 - WebKit is held to its build: the test fails when Playwright's WebKit is no longer the build
   `registry/probe/webkit.json` names, version and Playwright browser revision both
   (`webkit 26.6 (playwright webkit v2359)`); Playwright ships new WebKit builds under an unchanged
   version. WebKit's verdicts come from macOS, the WebKit Safari users run.
   Playwright's Linux WebKit is another port that prints differently, so re-probe WebKit on macOS only.
-- Hermes is re-probed at release.
+- In WebKit and Firefox, every `plurals: cldr` language the engine does not claim selects, under Russian,
+  French and Japanese browser default locales, the category Node selects for the language itself.
 
 When a pin moves or an engine build changes:
 
@@ -574,7 +678,9 @@ node scripts/registry-probe.ts run node --cldr "$CLDR" --out node.json
 node scripts/registry-probe.ts run workerd --cldr "$CLDR" --out workerd.json --workerd "$E/.bin/workerd" --compat <date>
 node scripts/registry-probe.ts run chromium --cldr "$CLDR" --out chromium.json --playwright "$E"
 node scripts/registry-probe.ts run webkit --cldr "$CLDR" --out webkit.json --playwright "$E"   # on macOS only
-# … gecko; Hermes through scripts/probe/hermes-host.ts and the probe app
+# … gecko; Hermes on a simulator and an emulator, the app running against Metro, once per device language:
+node scripts/probe/hermes-app.ts run ios --app <app id> --cldr "$CLDR" --out ios-1.json   # … ios-2, android-1, android-2
+node scripts/probe/hermes-app.ts judge --cldr "$CLDR" --out hermes-ios.json ios-1.json ios-2.json   # … hermes-android
 node scripts/registry-probe.ts write --cldr "$CLDR" node.json workerd.json … hermes-android.json
 pnpm registry:build
 pnpm test:engines   # the live check CI runs
@@ -597,12 +703,14 @@ The package-level tests live in `test/`, type-checked by `test/tsconfig.json` wi
 - `import-boundary.integration.test.ts` holds each entry point to its runtime (see
   [Entry points](#entry-points)), with a self-check over `test/fixtures/boundary/`.
 - `registry/` holds the registry to its sources: the generated modules to the YAML, `capabilities` to
-  the committed verdicts both ways and the `node` column to this Node probed live, `cldr` and `plurals`
+  the committed verdicts both ways and the `node` column to this Node probed live, under its default
+  locale and under `LC_ALL=de_DE.UTF-8` and `cs_CZ.UTF-8`, `cldr` and `plurals`
   to CLDR, and every data set of every language resolving in every engine (an engine gap for a set CLDR
   has is printed, not refused). `probe.integration.test.ts` holds the probe's controls: a fake engine
   claiming every language while printing root's or English data is never judged usable.
 - `registry/registry.engines.test.ts`, run by `pnpm test:engines` and not by `pnpm test`, re-probes
-  workerd, Chromium and Gecko from `probe-engines/` against their committed verdicts, checks that
+  workerd, Chromium and Gecko from `probe-engines/` against their committed verdicts, under their default
+  locale and a German one, checks that
   Playwright's WebKit is the build `webkit.json` names, and formats `ny`'s and `iu`'s dates inside
   workerd.
 - `correctness/` holds the message runtime's correctness suite (`suite.ts`), which imports only the runtime

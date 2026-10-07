@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.5.1](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v3.5.0...gco-doctor-v3.5.1) (2026-10-07)
+
+
+### Bug Fixes
+
+* **gco-doctor:** report the placeholder description in i18n/en.json ([#798](https://github.com/galanov-and-co/gco-devkit/issues/798)) ([62a39a7](https://github.com/galanov-and-co/gco-devkit/commit/62a39a76000ab57b7777ce27ea432799801dbf13))
+
 ## [3.5.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v3.4.0...gco-doctor-v3.5.0) (2026-10-04)
 
 

@@ -30,17 +30,17 @@ describe('writeFormatData for workerd', () => {
   }, 120_000);
   const read = (code: string) => JSON.parse(readFileSync(path.join(dir, `${code}.json`), 'utf8')) as FormatData;
 
-  it('writes a file exactly for each language whose formatDataSets is non-empty: 122, and the time-zone data', () => {
+  it('writes a file exactly for each language whose formatDataSets is non-empty: 113, and the time-zone data', () => {
     const expected = CODES.filter((code) => formatDataSets(code, 'workerd').length > 0).map((code) => `${code}.json`);
     expect(readdirSync(dir).sort()).toEqual(['_tz.json', ...expected].sort());
-    expect(written).toHaveLength(123);
+    expect(written).toHaveLength(114);
   });
 
   it('writes FormatJS’s golden time-zone data as _tz.json, beside a date set, and no file without one (PD-88)', () => {
     expect(readFileSync(path.join(dir, '_tz.json'), 'utf8')).toBe(JSON.stringify(readTimeZoneData()));
     expect(Object.keys(JSON.parse(readFileSync(path.join(dir, '_tz.json'), 'utf8')) as object)).toEqual(['abbrvs', 'offsets', 'zones']);
-    // ny loads its relative time and list in workerd, and no date set: no time-zone data.
-    expect(formatDataSets('ny', 'workerd')).toEqual(['relativeTime', 'list']);
+    // ny loads its number, relative time and list in workerd, and no date set: no time-zone data.
+    expect(formatDataSets('ny', 'workerd')).toEqual(['number', 'relativeTime', 'list']);
     const noDate = path.join(root, 'workerd-ny');
     expect(writeFormatData(['ny'], 'workerd', noDate).map((file) => path.basename(file))).toEqual(['ny.json']);
   });

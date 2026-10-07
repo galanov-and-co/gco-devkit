@@ -39,7 +39,7 @@ async function grepInDir(
   return hits;
 }
 
-/** Flag placeholder SEO markers (meta description, theme color). */
+/** Flag placeholder SEO markers (meta description, theme color) in a frontend's own files. */
 async function checkSeoReadiness(componentDir: string, resource: string): Promise<RuleResult[]> {
   const results: RuleResult[] = [];
   const srcDir = path.join(componentDir, 'src');
@@ -48,7 +48,7 @@ async function checkSeoReadiness(componentDir: string, resource: string): Promis
   if (existsSync(srcDir)) {
     const descHits = await grepInDir(
       srcDir,
-      '__PLACEHOLDER_SITE_DESCRIPTION__',
+      DESCRIPTION_PLACEHOLDER,
       /\.(astro|tsx|ts|html)$/,
     );
     for (const hit of descHits) {
@@ -57,7 +57,7 @@ async function checkSeoReadiness(componentDir: string, resource: string): Promis
         file: `src/${hit.file}`,
         line: hit.line,
         message: 'Meta description is placeholder',
-        action: 'Replace __PLACEHOLDER_SITE_DESCRIPTION__ with your site description',
+        action: `Replace ${DESCRIPTION_PLACEHOLDER} with your site description`,
       });
     }
   }
@@ -83,10 +83,92 @@ async function checkSeoReadiness(componentDir: string, resource: string): Promis
   return results;
 }
 
+const DESCRIPTION_PLACEHOLDER = '__PLACEHOLDER_SITE_DESCRIPTION__';
+
+/** The product's English source catalog, where a frontend's meta description is a message. */
+const SOURCE_CATALOG = 'i18n/en.json';
+
+/** The key the template's home page reads its meta description from. */
+const DESCRIPTION_KEY = 'seo.home.description';
+
+/** Whether the text at `at` is the colon that follows a property name, after any whitespace. */
+function colonFollows(content: string, at: number): boolean {
+  return content.slice(at).trimStart().startsWith(':');
+}
+
+/** Where `name`, a quoted property name, stands from `from` on: its first or its last place, or -1. */
+function propertyAt(content: string, name: string, from: number, which: 'first' | 'last'): number {
+  let found = -1;
+  for (let at = content.indexOf(name, from); at !== -1; at = content.indexOf(name, at + 1)) {
+    if (!colonFollows(content, at + name.length)) continue;
+    if (which === 'first') return at;
+    found = at;
+  }
+  return found;
+}
+
+/**
+ * The 1-based line of `field` in the entry of `key`, by a text search, not a parse: the last `"key"` that a colon
+ * follows, then the first `"field"` after it that a colon follows. It is exact, and names the entry `JSON.parse`
+ * keeps, for a catalog whose keys and fields are spelt without escapes, whose entries hold no nested object, and
+ * where no key is named like a field. Otherwise the line may be another entry's, the key's, or 1.
+ */
+function lineOf(content: string, key: string, field: string): number {
+  const name = JSON.stringify(key);
+  const start = propertyAt(content, name, 0, 'last');
+  if (start === -1) return 1;
+  const fieldAt = propertyAt(content, `"${field}"`, start + name.length, 'first');
+  return content.slice(0, fieldAt === -1 ? start : fieldAt).split('\n').length;
+}
+
+/**
+ * The meta description in the English source catalog at the product root: the placeholder as the message of a key,
+ * and a written description still flagged `"translate": false`. A missing or malformed catalog reports nothing
+ * here. For a spec in the `maxTier` shape the `i18n` rule reports it, through `gco-i18n preflight`; for a spec in the
+ * older `locales` shape no rule reads this file.
+ */
+async function checkSourceCatalog(projectRoot: string): Promise<RuleResult[]> {
+  const content = await readFile(path.join(projectRoot, SOURCE_CATALOG), 'utf-8').catch(() => '');
+  let catalog: unknown;
+  try {
+    catalog = JSON.parse(content);
+  } catch {
+    return [];
+  }
+  if (typeof catalog !== 'object' || catalog === null || Array.isArray(catalog)) return [];
+  const results: RuleResult[] = [];
+  for (const [key, entry] of Object.entries(catalog as Record<string, unknown>)) {
+    if (typeof entry !== 'object' || entry === null) continue;
+    const { message, translate } = entry as { message?: unknown; translate?: unknown };
+    // Trimmed, as the `src/` scan would find the token with a space beside it. Inside a sentence it is prose.
+    if (typeof message === 'string' && message.trim() === DESCRIPTION_PLACEHOLDER) {
+      results.push({
+        resource: 'project',
+        file: SOURCE_CATALOG,
+        line: lineOf(content, key, 'message'),
+        message: 'Meta description is placeholder',
+        action: `Replace ${DESCRIPTION_PLACEHOLDER} with your site description and remove "translate": false from that key, then run gco-i18n translate`,
+      });
+    } else if (key === DESCRIPTION_KEY && translate === false) {
+      results.push({
+        resource: 'project',
+        file: SOURCE_CATALOG,
+        line: lineOf(content, key, 'translate'),
+        message: 'Meta description is copied into every language instead of translated',
+        action: `Remove "translate": false from ${DESCRIPTION_KEY} in ${SOURCE_CATALOG}, then run gco-i18n translate`,
+      });
+    }
+  }
+  return results;
+}
+
 export const seoRule: Rule = {
   name: 'seo',
   async run(projectRoot, manifest) {
     const results: RuleResult[] = [];
+    if (manifest.spec.components.some((component) => component.type === 'frontend')) {
+      results.push(...(await checkSourceCatalog(projectRoot)));
+    }
     for (const component of manifest.spec.components) {
       if (component.type !== 'frontend') continue;
       const componentDir = path.join(projectRoot, component.path);

@@ -11,7 +11,10 @@ export type DataSet = (typeof DATA_SETS)[number];
 export type FormatDataSet = Exclude<DataSet, 'plural'>;
 export const FORMAT_DATA_SETS: readonly FormatDataSet[] = ['number', 'date', 'relativeTime', 'list'];
 
-/** The sets an engine is probed for: the data sets plus collation, which keeps its own tag (PD-06). */
+/**
+ * The sets an engine is probed for: the data sets plus collation. No collation data is loaded: a collator is built
+ * with the language's own tag where the engine claims it and with `en`, root order, where it does not (PD-139).
+ */
 export const CAPABILITY_SETS = [...DATA_SETS, 'collator'] as const;
 export type CapabilitySet = (typeof CAPABILITY_SETS)[number];
 

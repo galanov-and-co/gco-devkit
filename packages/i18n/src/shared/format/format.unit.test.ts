@@ -104,6 +104,20 @@ describe('createComparator', () => {
     expect(['z', 'ä', 'a'].sort(createComparator(toLocaleTag('de')))).toEqual(['a', 'ä', 'z']);
     expect(['z', 'ä', 'a'].sort(createComparator(toLocaleTag('sv')))).toEqual(['a', 'z', 'ä']);
   });
+
+  // Node has no ny collation: `new Intl.Collator('ny')` would resolve to the host's default locale.
+  it('constructs with en, whose order is root’s, for a language the engine does not claim, keeping the options', () => {
+    const ny = toLocaleTag('ny');
+    expect(Intl.Collator.supportedLocalesOf(['ny'], { localeMatcher: 'lookup' })).toEqual([]);
+    expect(getCollator(ny, { numeric: true, sensitivity: 'base' }).resolvedOptions()).toMatchObject({
+      locale: 'en',
+      numeric: true,
+      sensitivity: 'base',
+    });
+    expect(['item 10', 'B', 'a', 'item 9'].sort(createComparator(ny, { numeric: true }))).toEqual(['a', 'B', 'item 9', 'item 10']);
+    expect(getCollator(toLocaleTag('sv')).resolvedOptions().locale).toBe('sv');
+    expect(getCollator(toLocaleTag('de-AT')).resolvedOptions().locale).toBe('de-AT');
+  });
 });
 
 describe('formatter caching', () => {

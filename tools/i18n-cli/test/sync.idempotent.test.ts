@@ -24,7 +24,7 @@ describe('sync is idempotent', () => {
     fill(root);
     runSync(root);
     const before = snapshot(root);
-    expect(runSync(root)).toEqual({ written: [], removed: [] });
+    expect(runSync(root)).toEqual({ written: [], removed: [], dropped: [] });
     expect(snapshot(root)).toEqual(before);
   });
 });
