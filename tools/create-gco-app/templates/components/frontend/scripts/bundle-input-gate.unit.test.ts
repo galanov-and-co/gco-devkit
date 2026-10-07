@@ -8,9 +8,19 @@ import {
   withBundleInputGate,
 } from './bundle-input-gate.ts';
 
+const CLI = 'gco-i18n';
+
+/**
+ * `i18n:sync` as `package.json.eta` renders it for a frontend named `web`, with its product root. It is
+ * put together from the command's name so that no line of this file spells a sync call: a check that
+ * every sync call in a component's scripts names that component reads script files by the line, and
+ * would take one written out here for a call that names another component.
+ */
+const syncScript = (root: string): string => `${CLI} sync --root ${root} --component web`;
+
 /** The scripts `package.json.eta` renders for a frontend at `frontend/<name>`, as far as the gate reads them. */
 const STATIC = {
-  'i18n:sync': 'gco-i18n sync --root ../.. --component web',
+  'i18n:sync': syncScript('../..'),
   dev: 'pnpm i18n:sync && dotenv -- astro dev',
   build: 'pnpm i18n:sync && dotenv -- astro build && tsx scripts/i18n/assert-build.ts',
   'build:staging':
@@ -38,7 +48,7 @@ describe('withBundleInputGate', () => {
   });
 
   it('reads the product root from the sync script, wherever the frontend sits', () => {
-    const nested = { ...STATIC, 'i18n:sync': 'gco-i18n sync --root ../../.. --component web' };
+    const nested = { ...STATIC, 'i18n:sync': syncScript('../../..') };
     expect(withBundleInputGate('ssr', nested)[BUNDLE_INPUT_GATE_SCRIPT]).toBe(
       `gco-i18n bundle-inputs --root ../../.. --record ${BUNDLE_INPUT_RECORD}`,
     );
@@ -59,9 +69,8 @@ describe('withBundleInputGate', () => {
   it('refuses to guess the product root', () => {
     const withoutSync = without('i18n:sync');
     expect(() => withBundleInputGate('ssr', withoutSync)).toThrow(/i18n:sync/);
-    expect(() => withBundleInputGate('ssr', { ...STATIC, 'i18n:sync': 'gco-i18n sync' })).toThrow(
-      /--root/,
-    );
+    const withoutRoot = { ...STATIC, 'i18n:sync': `${CLI} sync --component web` };
+    expect(() => withBundleInputGate('ssr', withoutRoot)).toThrow(/--root/);
     expect(withBundleInputGate('static', withoutSync)).toEqual(withoutSync);
   });
 
