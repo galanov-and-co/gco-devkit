@@ -9,7 +9,8 @@
  *
  * Refused: any input under the product's `i18n/` (the source catalogs, the lock, the brief), a built catalog (a
  * `_i18n` directory), Astro's content data store, and FormatJS locale data, which a Worker reads through `ASSETS`
- * (D13 option B).
+ * (D13 option B). And the FormatJS classes, where the `src/i18n/catalog.ts` that `gco-i18n sync` wrote into the
+ * component names `./workers/lean`: no language the Worker ships loads format data in workerd.
  */
 import { mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -17,7 +18,7 @@ import { gzipSync } from 'node:zlib';
 
 import { I18nError } from '../shared/errors.js';
 
-export type BundleInputReason = 'product-i18n' | 'built-catalog' | 'content-data-store' | 'formatjs-locale-data';
+export type BundleInputReason = 'product-i18n' | 'built-catalog' | 'content-data-store' | 'formatjs-locale-data' | 'formatjs-class';
 
 export interface BundleInputProblem {
   /** The input as the bundler recorded it. */
@@ -30,6 +31,9 @@ export const BUNDLE_INPUT_REASONS: Readonly<Record<BundleInputReason, string>> =
   'built-catalog': 'is a built catalog (_i18n/): a Worker reads it through ASSETS, never from its script',
   'content-data-store': "is Astro's content data store: long-form content ships as assets, never in the script",
   'formatjs-locale-data': 'is FormatJS locale data: a Worker reads it through ASSETS (D13 option B)',
+  'formatjs-class':
+    'is a FormatJS class, and no language this Worker ships loads format data: import catalogFor from the ' +
+    'src/i18n/catalog.ts `gco-i18n sync` writes, never from "@galanov-and-co/i18n/workers"',
 };
 
 const DATA_STORE = /^astro:data-layer-content(?:$|-chunk:)/;
@@ -37,6 +41,12 @@ const FORMATJS_LOCALE_DATA = /\/@formatjs\/[^/]+\/locale-data\//;
 /** The format-data modules `gco-i18n sync` writes for a web component's islands (`writeFormatData`). */
 const SYNCED_FORMAT_DATA = /\/src\/i18n\/intl\/[^/]+\.js$/;
 const VIRTUAL = /^[a-z][\w-]*:(?!\/\/)/i;
+/** Where `gco-i18n sync` writes a Worker component's `catalogFor`, from the component's directory. */
+export const SYNCED_CATALOG_FOR = 'src/i18n/catalog.ts';
+/** The entry that module names when no language the Worker ships loads format data in workerd. */
+export const LEAN_WORKERS_ENTRY = '@galanov-and-co/i18n/workers/lean';
+/** The four classes `./workers` binds (`workers/format-data-for.ts`). */
+const FORMATJS_CLASS = /\/@formatjs\/intl-(?:datetimeformat|listformat|numberformat|relativetimeformat)\//;
 
 function real(file: string): string {
   try {
@@ -59,6 +69,15 @@ export function classifyBundleInput(input: string, productRoot: string, baseDir:
   return undefined;
 }
 
+/** Whether `gco-i18n sync` named `./workers/lean` in this component: a component it wrote no such module into has not. */
+function syncChoseLean(baseDir: string): boolean {
+  try {
+    return readFileSync(path.join(baseDir, SYNCED_CATALOG_FOR), 'utf8').includes(`'${LEAN_WORKERS_ENTRY}'`);
+  } catch {
+    return false;
+  }
+}
+
 export interface BundleInputsOptions {
   /** The product root (where `.gco.spec.json` is). */
   readonly productRoot: string;
@@ -69,8 +88,11 @@ export interface BundleInputsOptions {
 /** Every refused input, in the order the bundler recorded them. */
 export function bundleInputProblems(inputs: readonly string[], options: BundleInputsOptions): BundleInputProblem[] {
   const problems: BundleInputProblem[] = [];
+  const lean = syncChoseLean(options.baseDir);
   for (const input of inputs) {
-    const reason = classifyBundleInput(input, options.productRoot, options.baseDir);
+    const reason =
+      classifyBundleInput(input, options.productRoot, options.baseDir) ??
+      (lean && FORMATJS_CLASS.test(input.split(path.sep).join('/')) ? 'formatjs-class' : undefined);
     if (reason !== undefined) problems.push({ input, reason });
   }
   return problems;

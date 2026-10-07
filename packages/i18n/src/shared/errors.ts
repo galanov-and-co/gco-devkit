@@ -200,3 +200,25 @@ export class CatalogTooLargeError extends I18nError {
     this.maxBytes = detail.maxBytes;
   }
 }
+
+/**
+ * A language loads FormatJS format data in workerd, and the Worker was built from `./workers/lean`, which carries no
+ * FormatJS class to register it with. Thrown by that entry's `catalogFor` before any format data is read: the
+ * language is never formatted with the engine's own data instead.
+ */
+export class FormatClassesMissingError extends I18nError {
+  readonly locale: LocaleTag;
+  /** The data sets the language loads in workerd (`formatDataSets`). */
+  readonly sets: readonly string[];
+
+  constructor(locale: LocaleTag, sets: readonly string[]) {
+    super(
+      `${locale} loads FormatJS format data for ${sets.join(', ')} in workerd, and this Worker was built from ` +
+        '"@galanov-and-co/i18n/workers/lean", which carries no FormatJS class. Run `gco-i18n sync` and import ' +
+        'catalogFor from the src/i18n/locales.ts it writes, which names the entry the shipped languages need.',
+    );
+    this.name = 'FormatClassesMissingError';
+    this.locale = locale;
+    this.sets = sets;
+  }
+}

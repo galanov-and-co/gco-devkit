@@ -6,6 +6,9 @@ import { gzipSync } from 'node:zlib';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import {
+  BUNDLE_INPUT_REASONS,
+  LEAN_WORKERS_ENTRY,
+  SYNCED_CATALOG_FOR,
   assertBundleInputs,
   bundleInputProblems,
   bundleInputsPlugin,
@@ -71,6 +74,40 @@ describe('assertBundleInputs', () => {
 
   it('refuses an empty input list as nothing checked', () => {
     expect(() => assertBundleInputs([], options)).toThrow('lists no input, so nothing was checked');
+  });
+});
+
+describe('the FormatJS classes, by the entry `gco-i18n sync` named in the component', () => {
+  const at = (name: string): string => `../../../node_modules/.pnpm/@formatjs+${name}@1.0.0/node_modules/@formatjs/${name}/index.js`;
+  const classes = ['intl-datetimeformat', 'intl-listformat', 'intl-numberformat', 'intl-relativetimeformat'].map(at);
+  const own = ['src/index.ts', SYNCED_CATALOG_FOR, at('icu-messageformat-parser')];
+  /** A component directory holding the module sync writes, naming `entry`; none when `entry` is undefined. */
+  const component = (name: string, entry?: string): { productRoot: string; baseDir: string } => {
+    const baseDir = path.join(root, 'edge/workers', name);
+    mkdirSync(path.join(baseDir, 'src/i18n'), { recursive: true });
+    if (entry !== undefined) writeFileSync(path.join(baseDir, SYNCED_CATALOG_FOR), `export { catalogFor } from '${entry}';\n`);
+    return { productRoot: root, baseDir };
+  };
+
+  it('refuses each class where the module names the lean entry, and names the fix', () => {
+    const options = component('lean-direct', LEAN_WORKERS_ENTRY);
+    // What a direct import of "@galanov-and-co/i18n/workers" bundles: the classes and the matcher they share.
+    const inputs = [...own, at('intl-localematcher'), ...classes];
+    expect(bundleInputProblems(inputs, options)).toEqual(classes.map((input) => ({ input, reason: 'formatjs-class' })));
+    expect(() => assertBundleInputs(inputs, options)).toThrow(`4 refused:\n  ${classes[0]} ${BUNDLE_INPUT_REASONS['formatjs-class']}`);
+    expect(BUNDLE_INPUT_REASONS['formatjs-class']).toContain(`import catalogFor from the ${SYNCED_CATALOG_FOR}`);
+  });
+
+  it('passes where the module names the lean entry and no class is an input', () => {
+    expect(bundleInputProblems(own, component('lean', LEAN_WORKERS_ENTRY))).toEqual([]);
+  });
+
+  it('passes the classes where the module names the full entry', () => {
+    expect(bundleInputProblems([...own, ...classes], component('full', '@galanov-and-co/i18n/workers'))).toEqual([]);
+  });
+
+  it('passes the classes where sync wrote no such module: the rule is off', () => {
+    expect(bundleInputProblems([...own, ...classes], component('none'))).toEqual([]);
   });
 });
 

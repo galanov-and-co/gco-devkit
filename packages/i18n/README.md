@@ -13,6 +13,7 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 |---|---|---|
 | `.` | The message runtime (`createT`, `t`, `t.html`), formatters, the `LocaleTag` type, the capability probe (React Native), and `registerFormatData` with its types `FormatData`, `FormatJsClass` and `FormatJsClasses`, which the generated page modules import (`src/shared/`) | Everywhere: browser, Cloudflare Worker, build step, React Native |
 | `./workers` | `catalogFor`: a language's `t` read through the `ASSETS` binding, with a per-isolate cache bounded by bytes (`src/workers/`) | Cloudflare Worker |
+| `./workers/lean` | The same `catalogFor` without the FormatJS classes, for a Worker none of whose languages loads format data (`src/workers/lean.ts`; see [Messages](#messages), "In a Worker") | Cloudflare Worker |
 | `./routing` | A frontend's root negotiation, `createLocaleRouter`, `localeRedirect`, `isComponentRoot`, `acceptLanguageTags` and `cookieValue`; the cookie it reads the stored preference from, `LOCALE_COOKIE_NAME`; and that cookie's writer for a language switcher, `localeCookie` with `LOCALE_COOKIE_MAX_AGE_SECONDS` (see [Routing](#routing)) (`src/routing/`) | Cloudflare Worker, SSR middleware, browser (the cookie writer) |
 | `./react` | `withJsx`: `t.jsx` for React and React Native; React is an optional peer (`src/react/`) | React, React Native |
 | `./build` | The catalog compiler and the type generator `gco-i18n sync` runs, the pseudo-locale and transliteration transforms `gco-i18n translate` runs, and the [build gates](#build-gates) (`src/build/`) | Build step (Node) |
@@ -54,7 +55,7 @@ The `@formatjs/*` packages are **optional peer dependencies**. Install the ones 
 
 - `./workers`, and `./build`'s `loadFormatData` and `writeFormatData`: `@formatjs/intl-datetimeformat`,
   `intl-listformat`, `intl-numberformat` and `intl-relativetimeformat`, which format the data a runtime lacks
-  (see "Format data a runtime lacks").
+  (see "Format data a runtime lacks"). `./workers/lean` imports none of them.
 - `./react-native`: all seven (see "React Native").
 
 A web page that formats only what its browser already has, with no generated module, installs nothing extra.
@@ -170,6 +171,7 @@ errors at the call site. `params` may be left out only for a message without arg
 | `UnmappedTagError` | `t.html` or `t.jsx` got no mapping for one of the message's tags (`key`, `locale`, `tag`) |
 | `CatalogNotFoundError` | `catalogFor`: a pseudo-locale in `production`, or `ASSETS` did not serve the file (`failure`) |
 | `CatalogTooLargeError` | `catalogFor`: the file alone exceeds `maxBytes` (`path`, `bytes`, `pinnedBytes`, `maxBytes`) |
+| `FormatClassesMissingError` | `catalogFor` of `./workers/lean`: the language loads format data in workerd (`locale`, `sets`) |
 
 **In a Worker.** `catalogFor(env, locale, { mode, maxBytes?, timeZone? })` (`./workers`) reads
 `/_i18n/<locale>.json` through the `ASSETS` binding and returns a new `t`:
@@ -192,6 +194,14 @@ const t = await catalogFor(env, toLocaleTag('fr'), { mode: 'production' });
   data (812,843 B), read once, the first time `timeZone` is a zone other than UTC, a name of it or an offset for a
   language whose dates format through FormatJS (see "Time zones on the FormatJS date path").
   `CatalogTooLargeError`'s `pinnedBytes` is what the pinned files hold.
+- **Two entries, one `catalogFor`.** `./workers` carries the four FormatJS classes that format the data workerd
+  lacks, with what they import: about 310 KB of script, 68 KB gzip, measured on this package's fixture Worker.
+  `./workers/lean` is the same function and the same cache without them, for a Worker whose every shipped language
+  has an empty `formatDataSets(tag, 'workerd')`: all of Tier 0 and both pseudo-locales. It throws
+  `FormatClassesMissingError` for any other language once `ASSETS` has served its catalog, before reading format
+  data: it never formats such a language with the engine's own data. A product does not choose between them:
+  `gco-i18n sync` writes the entry its languages need into the Worker's `src/i18n/catalog.ts`, and the Worker imports
+  `catalogFor` from there.
 
 **Compiling.** `compileSource(en)` compiles English and returns its catalog, its problems and the shapes every
 translation is checked against; `compileTranslation(catalog, { locale, source })` compiles one language against
@@ -355,8 +365,10 @@ command line.
 
 - **Bundle inputs.** `bundleInputProblems(inputs, { productRoot, baseDir })` names every input a Worker script may
   not be built from: anything under the product's `i18n/`, a built catalog (`_i18n/`), Astro's content data store,
-  and FormatJS locale data, which a Worker reads through `ASSETS`. `assertBundleInputs` throws on any, and on an
-  empty list. The inputs come from an esbuild metafile (`inputsFromMetafile`, a Worker's `wrangler deploy
+  and FormatJS locale data, which a Worker reads through `ASSETS`. Where the `src/i18n/catalog.ts` under `baseDir`
+  (`SYNCED_CATALOG_FOR`, written by `gco-i18n sync`) names `./workers/lean` (`LEAN_WORKERS_ENTRY`), it also names
+  the four FormatJS classes: the Worker imported `./workers` directly and carries them for no language.
+  `assertBundleInputs` throws on any, and on an empty list. The inputs come from an esbuild metafile (`inputsFromMetafile`, a Worker's `wrangler deploy
   --dry-run --metafile`), or, for an Astro server build, which wrangler does not bundle, from the record
   `bundleInputsPlugin({ outFile })` writes as a Vite plugin (`inputsFromRecord`).
 - **Script size.** `scriptSize(outDir)` sums the gzip size of a dry run's script files, source maps left out.
@@ -723,6 +735,9 @@ The package-level tests live in `test/`, type-checked by `test/tsconfig.json` wi
   On Hermes it runs in a scratch React Native app, bundled with esbuild.
 - `workers/catalog-for.workers.test.ts` runs `catalogFor` inside workerd against a real `ASSETS` binding
   (`workers/wrangler.jsonc`, `workers/assets/`) and counts the reads that reach it.
+- `workers/bundle.integration.test.ts` bundles two fixture Workers with `wrangler deploy --dry-run` and reads the
+  metafile: the one on `./workers` has the four FormatJS classes among its inputs, the one on `./workers/lean` no
+  `@formatjs` input at all.
 - `consumer-smoke.integration.test.ts` packs the package, installs the tarball into a throwaway
   project, and imports every entry point in the table above under Node ESM, through esbuild and
   through the TypeScript resolver (`nodenext` and `bundler`). It packs with scripts off and first

@@ -38,6 +38,8 @@ export { TRANSLITERATED, transliterate, transliterationId } from './transliterat
 export type { TransliterateOptions } from './transliterate/index.js';
 export {
   BUNDLE_INPUT_REASONS,
+  LEAN_WORKERS_ENTRY,
+  SYNCED_CATALOG_FOR,
   assertBundleInputs,
   bundleInputProblems,
   bundleInputsPlugin,
