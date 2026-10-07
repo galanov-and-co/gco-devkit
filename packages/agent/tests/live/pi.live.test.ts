@@ -559,6 +559,12 @@ it.skipIf(!live)('pi L13 file round trip at all with output', async () => {
     ).toEqual([]);
   }
   expect(readFileSync(join(dir, 'out.txt'), 'utf8')).toContain(word);
+  // The read tool gave the model the nonce back from the file.
+  const results = bodiesOf(recorder)
+    .flatMap((body) => body.messages)
+    .filter((message) => message.role === 'tool')
+    .map((message) => JSON.stringify(message.content));
+  expect(results.filter((result) => result.includes(word)).length).toBeGreaterThanOrEqual(1);
   expect(last.output).toEqual({ nonce: word });
   decoyReading('pi L13', from);
   if (process.env['AGENT_RECORD'] === '1') {
