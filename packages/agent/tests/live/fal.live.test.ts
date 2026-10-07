@@ -1,8 +1,9 @@
 // fal's media live cases (phase-8-fal-media-and-docs.md, QA L1–L7): `image()` and `imageTools` on the owner's fal
 // key, passed in code with the decoys set. Every request is read from the logging `fetch` (setup.ts), which the fal
 // adapter's own `fetch` calls go through. Each case is top-level, named `fal L<n> <what>`, registered with
-// `it.skipIf(!live)`. Every job is one image; every case but L1 runs at the endpoint's lowest quality and smallest
-// named size, and L1 at the `image-high` row's own quality, which is what it proves.
+// `it.skipIf(!live)`. Every job is one image; every case but L1 and L6 runs at the endpoint's lowest quality and
+// smallest named size, and those two at the `image-high` row's own quality: L1 proves the row, and a tool's job
+// (L6) runs on no other.
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';

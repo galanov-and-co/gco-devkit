@@ -139,7 +139,8 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
   event or setting holds it. Pi's subscription logins are not used, and the package's bundle holds none of Pi's OAuth code
   (`tests/boundary/pi-imports.unit.test.ts`).
 - **A run names Pi's model exactly:** `model: { harness: 'pi', id: 'openai/gpt-5-nano', effort: 'low' }`, with any
-  model id fal's endpoint serves. No routing category resolves to Pi yet.
+  model id fal's endpoint serves. No text category resolves to Pi; the one media category, `image-high`, is a Pi
+  cell, which `image()` sends to fal's media adapter on the same key ([Media](#media)).
 - **What each level gives:**
 
   | `tooling` | Built-in tools                                                             | Settings and MCP servers                                                                                                                  |
@@ -216,7 +217,8 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
 
 ## At the edge
 
-A Cloudflare Worker runs the edge build: Pi on a fal key, and nothing else.
+A Cloudflare Worker runs the edge build: Pi on a fal key, fal's media adapter on that key ([Media](#media)), and
+nothing else.
 
 ```typescript
 import { builtin, createAgent, onEvent } from '@galanov-and-co/agent';
@@ -257,7 +259,8 @@ export default {
 - **It does not run on Hermes**, nor in any runtime without those built-ins.
 - **What it lacks.**
   - Claude and Codex: `createAgent` throws "claude is not available in the edge build: it needs Node and the Claude
-    Code binary", and the same for `codex`. No routing category has a cell, so a run names Pi's model exactly.
+    Code binary", and the same for `codex`. No text category has a cell there, so a run names Pi's model exactly;
+    the one category the build routes is the media row `image-high` (`tests/unit/routing-table.unit.test.ts`).
   - `bash`: a Worker has no shell and starts no process. `builtin('all')` gives `read`, `write` and `edit`;
     `builtin('read')` gives `read`.
   - `eventLogDir`: the entry does not export it. With no log on disk a run is not continued from one, and Pi's
@@ -485,40 +488,74 @@ for await (const event of run) {
   read every second and one result read, at the URLs the submit returned, which must be on `queue.fal.run`; then
   one `GET` per output file. Each request to fal's API carries `Authorization: Key <key>` and
   `Accept: application/json`, a submit `Content-Type: application/json` too, and nothing else of the adapter's;
-  a redirect is not followed with the key. A job's failure is read from its result, since a failed job's status is
-  a plain `COMPLETED`: a 422 maps by its first `detail[].type` (`content_policy_violation` and
-  `no_media_generated` are `refusal`, the rest `invalid`), other statuses as elsewhere (401 and 403 `auth`, 429
-  `limit`, 5xx `transient`). Reads that get no reply for 60 s end the job `transient`; the job stays collectable.
+  a redirect is not followed with the key. A job's failure is read from its result, or from a status read that
+  carries fal's error body; a failed job's status is otherwise a plain `COMPLETED`. A 422 maps by its first
+  `detail[].type` (`content_policy_violation` and `no_media_generated` are `refusal`, the rest `invalid`), other
+  statuses as elsewhere (401 and 403 `auth`, 429 `limit`, 5xx `transient`).
+- **Every request ends.** A request with no reply for 60 s is given up, and a reply whose body cannot be read to
+  its end is no reply. What that means differs by request:
+
+  | Request | Given up, or its body unreadable |
+  | ------- | -------------------------------- |
+  | Submit | The run ends `transient` after its one `POST`, on no further cell: fal may have accepted the job |
+  | Status or result read | A read without a reply, as a bare 5xx or a 3xx is: read again a second later |
+  | Output download | The result is read again a second later |
+  | Pricing read | The job's cost is `unknown`, and no price is kept |
+  | Cancel | Dropped: the run ends `aborted` all the same |
+
+  Reads without a reply that fill 60 s end the job `transient`, counted from the sending of the first of them; a
+  status read fal answers starts the count again, and the result's reads have a count of their own. Such a job is logged finished in
+  error, gets no cancel, and a continue does not collect it. fal may still complete and bill it: the URLs of its
+  `job.submitted` event stay in the log for a host that reads the result itself.
 - **Outputs.** fal answers with a URL per file. That URL is public: anyone holding it can fetch the file, with no
   key, until fal deletes it. The adapter downloads each file, sending no header of its own, and the core writes it
   into the run folder, `<tmpdir>/agent/<runId>/<n>-<jobId>-<name>`; `done.files` and `job.finished.files` are those
   paths. The URLs are not logged.
-- **Cost** is `estimated`: the units the result bills (`x-fal-billable-units`) times the endpoint's unit price,
-  read once per endpoint and provider from fal's pricing API (`api.fal.ai/v1/models/pricing`). Without the header,
-  or without a price in USD, it is `unknown`, never 0.
+- **Cost** is `estimated`: the units the reply that ended the job bills (`x-fal-billable-units`) times the
+  endpoint's unit price, read once per endpoint and provider from fal's pricing API
+  (`api.fal.ai/v1/models/pricing`). An error reply that carries the header is priced the same way, so a job that
+  failed has a cost too; 0 units cost 0 USD, with no price read. Without the header, or without a price in USD,
+  the cost is `unknown`, never 0.
 - **Continuing.** `image({ runId })` on an agent with `eventLogDir` collects the jobs that run's log holds and
   never submits: a job whose `job.submitted` was logged is paid once, whatever happened to the process. It reads
   them on the first declared harness that reaches an image provider. A run whose jobs all finished ends the same
   way again, with no request. A log with no job needs `input` and `model`, and submits. `run({ runId })` refuses a
   media run's log, and `image({ runId })` an agent run's.
 - **Stopping.** `stop()` sends each unfinished job one cancel request and ends the run `aborted`; it takes no
-  timeout, there being no harness to wait for. `kill()` sends none. Both wait for a submit in flight, so a job fal
-  accepted is always in the log. A cancel is a request: fal answers 202 and a job already running may still
+  timeout, there being no harness to wait for, and waits for the cancel's reply, 60 s at most, or until a `kill()`.
+  `kill()` sends none. Both wait for a submit in flight, 60 s at most, so a job fal accepted is always in the log;
+  every other request ends with the run. A cancel is a request: fal answers 202 and a job already running may still
   complete, as the live case's did, and is billed. A stopped or killed run logs no `job.finished`; a continue
   collects the job and logs its one `job.finished`.
 
 `imageTools` gives a session that decides itself the same job. Its tool blocks until the job finishes and answers
-with the files' paths in the run folder; it runs on `image-high`, reads reference images from the paths the
-session names, on the host and unrestricted, and logs the job's events with the calling session's id. The run's
-`stop()` sends the job one cancel request. A finished job's cost is in the run's totals. Continuing an agent run
-does not collect a job a tool left unfinished: its call is reported to the session as an unknown outcome. The entry
-and its doc comment are in `src/tools/presets.ts`.
+with the files' paths in the run folder; it runs on `image-high` and logs the job's events with the calling
+session's id.
 
-The edge build exports `image()` and `imageTools` too. A Worker keeps no log ([At the edge](#at-the-edge)), so
+- **Reference images** are read from the paths the session names, and only where its sessions work. A relative
+  path names a file in the sessions' working folder: the process's working directory on a server, the run folder
+  at the edge. With every link resolved, the file must lie in that folder or in the run folder, be a regular file
+  and hold 16 MiB at most, each checked before it is read. Any other path gets one answer,
+  `invalid: <path> cannot be used as a reference`, whatever is or is not there, and no request is sent. The read
+  ends with the run.
+- **Stopping.** The run's `stop()` and `kill()` wait for a submit in flight, a `stop()` past its timeout and 60 s
+  at most, so a job fal accepted is in the log. A `stop()` then sends the job one cancel request and waits for its
+  reply within its timeout; a `kill()` sends none.
+- **Cost.** A finished job's cost is in the run's totals, a failed job's too; a job whose cost is `unknown` makes
+  the run's `unknown`.
+- **Continuing** an agent run does not collect a job a tool submitted and left unfinished: its call is reported to
+  the session as an unknown outcome. The session can ask again, and that job is then paid again; the first job's
+  URLs are in its `job.submitted` event.
+
+The entry and its doc comment are in `src/tools/presets.ts`.
+
+The agent the edge build's `createAgent` returns has `image()` too, and the build exports `imageTools`. A Worker
+keeps no log ([At the edge](#at-the-edge)), so
 nothing there records a submitted job and `image({ runId })` has nothing to continue: a job lost with its request
 is paid again when it is sent again. A host that must not pay twice keeps the `job.submitted` event `onEvent`
 gives it and reads the job's URLs itself, in any later request. The live edge case does that: one request runs
-`image()` in `workerd` through the submit, and a second reads the logged URLs with a plain `fetch`. In local
+`image()` in `workerd` through the submit and answers with the events its `onEvent` sink received, and a second
+is given the `job.submitted` event's URLs and reads them with a plain `fetch`. In local
 `workerd` the runtime's `fetch` added `cf-worker`, `host` and, on the submit, `content-length` to the adapter's
 headers; what a deployed Worker adds is as for Pi's requests ([Pi](#pi)).
 
@@ -660,7 +697,7 @@ The frames still `source: 'docs'`, each with the live event that would replace i
 | `codex/guard-api-key.json` | an app-server whose account is an API key, which the subscription guard refuses |
 | `codex/output-invalid.json` | a final answer that fails the output schema |
 | `codex/steer-refused.json` | a steer the app-server refuses |
-| `codex/request-*.json` (nine files) | the app-server sending that server request |
+| `codex/request-*.json` but `request-mcpServer-elicitation-request.json`, a live recording (nine files) | the app-server sending that server request |
 | `pi/error-limit.json` | a 429 from fal's router |
 | `pi/error-refusal.json` | a moderation refusal from fal's router |
 | `fal/media-refusal.json` | a job fal's content checker refuses |
@@ -739,8 +776,8 @@ Run from `packages/agent/`.
 
 Pi's and fal's live files take the fal key from the file `AGENT_LIVE_FAL_KEY_FILE` names (a `FAL_KEY=` line); only
 the test helpers read it. They are paid: each case runs on the cheapest model that shows its feature, and each
-media case is one image at the endpoint's lowest quality and smallest named size, but for the one case that runs
-`image-high` as its row sets it.
+media case is one image at the endpoint's lowest quality and smallest named size, but for the two cases that run
+`image-high` as its row sets it, `fal L1` and `fal L6`.
 
 A single test file runs with coverage off, since the thresholds would measure only the files it imports:
 
