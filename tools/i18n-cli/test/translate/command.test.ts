@@ -185,6 +185,12 @@ describe('gco-i18n translate', () => {
       [['--keys', ','], 'gco-i18n: --keys names no key: give it keys of i18n/en.json, separated by commas\n'],
       [['--keys', 'home.title', '--note', '  '], 'gco-i18n: --note is one line saying what was wrong with the named keys: give it text, with no line break\n'],
       [['--keys', 'home.title', '--note', 'too formal\nand stiff'], 'gco-i18n: --note is one line saying what was wrong with the named keys: give it text, with no line break\n'],
+      [['--keys', 'home.title', '--note', 'too formal\u2028and stiff'], 'gco-i18n: --note is one line saying what was wrong with the named keys: give it text, with no line break\n'],
+      [['--keys', 'home.title', '--note', 'too formal\u2029and stiff'], 'gco-i18n: --note is one line saying what was wrong with the named keys: give it text, with no line break\n'],
+      [['--keys', 'home.title', '--note', 'too formal\u0085and stiff'], 'gco-i18n: --note is one line saying what was wrong with the named keys: give it text, with no line break\n'],
+      [['--keys', 'home.title', '--note', '😀'.repeat(501)], 'gco-i18n: --note is 501 characters, and it holds 500 at most: say what was wrong in one short line\n'],
+      [['--keys', 'home.title', '--keys', 'home.greeting'], 'gco-i18n: --keys is given more than once: name every key in one --keys, separated by commas\n'],
+      [['--keys', 'home.title', '--note', 'too formal', '--note', 'and stiff'], 'gco-i18n: --note is given more than once: give one line for the keys --keys names\n'],
       [['--keys', 'home.title,nope.key'], unnameable('nope.key', '--keys names it, and English has no such key.', 'name keys of i18n/en.json.')],
       [['--keys', 'brand.name'], unnameable('brand.name', '--keys names it, and it is `translate: false`: every language holds a copy of the English.', 'leave it out of --keys.')],
     ];
@@ -197,6 +203,19 @@ describe('gco-i18n translate', () => {
       expect([refused.client.requests, refused.out, rows], argv.join(' ')).toEqual([[], [], 0]);
       expect(read(root, LOCK_FILE)).toBe(lock);
     }
+  });
+
+  it('--keys takes spaces around its keys, and --note 500 characters counted in code points', async () => {
+    const root = synced();
+    await translateCommand([...FLAGS, '--only', 'fr', '--root', root], deps().injected);
+    const asked = deps();
+    const note = '😀'.repeat(500);
+    expect(await translateCommand([...FLAGS, '--only', 'fr', '--keys', ' home.title , home.greeting ', '--note', note, '--root', root], asked.injected)).toBe(0);
+    expect(asked.err).toEqual([]);
+    expect(asked.client.requests.map((r) => `${r.kind} ${r.items.map((i) => `${i.key} ${String(i.earlier?.remark === note)}`).join()}`)).toEqual([
+      'translate home.title true,home.greeting true',
+      'review home.title true,home.greeting true',
+    ]);
   });
 
   it('--keys says what it left alone and why: a manual value, a "cannot" language, and a run no model language is in', async () => {

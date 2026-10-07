@@ -12,7 +12,7 @@
  * `--retry-disputed` plans the disputed keys of the languages the run covers as new work (plan.ts), and `--keys` the
  * keys it names, in every language of the run a model writes; without them no run spends on a key already reviewed.
  * `--note` says in one line what was wrong with the named keys' values: the translator and the reviewer get it with
- * each value being replaced (brief.ts), and nothing stores it.
+ * each value being replaced (brief.ts), and nothing stores it. Either flag given twice is a usage error.
  *
  * Exit 0 when every language is written and qualifies, 1 when the run stopped at a cap, refused, failed a key or left
  * a language over the threshold, 2 on a usage error.
@@ -64,10 +64,19 @@ interface Parsed {
   /** `--keys`, as given: an empty list is refused with its own message. */
   readonly keys?: string[];
   readonly note?: string;
+  /** Which of `--keys` and `--note` came more than once: each is one list or one line. */
+  readonly repeated: string[];
   readonly category?: string;
   readonly providers?: Provider[];
   readonly dryRun: boolean;
 }
+
+/** The entries of a comma-separated list, each without the spaces around it; an empty entry names nothing. */
+const entriesOf = (list: string): string[] =>
+  list
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== '');
 
 const count = (value: string | undefined): number | undefined => (value !== undefined && /^[1-9]\d*$/.test(value) ? Number(value) : undefined);
 
@@ -83,8 +92,8 @@ function parse(argv: readonly string[]): Parsed | 'help' | undefined {
         'max-output-tokens': { type: 'string' },
         only: { type: 'string' },
         'retry-disputed': { type: 'boolean', default: false },
-        keys: { type: 'string' },
-        note: { type: 'string' },
+        keys: { type: 'string', multiple: true },
+        note: { type: 'string', multiple: true },
         category: { type: 'string' },
         providers: { type: 'string' },
         'issues-dry-run': { type: 'boolean', default: false },
@@ -105,8 +114,9 @@ function parse(argv: readonly string[]): Parsed | 'help' | undefined {
     maxCalls,
     maxOutputTokens,
     ...(values.only === undefined ? {} : { only: values.only.split(',').filter((t) => t !== '') }),
-    ...(values.keys === undefined ? {} : { keys: [...new Set(values.keys.split(',').filter((k) => k !== ''))] }),
-    ...(values.note === undefined ? {} : { note: values.note.trim() }),
+    ...(values.keys === undefined ? {} : { keys: [...new Set(entriesOf(values.keys.join(',')))] }),
+    ...(values.note === undefined ? {} : { note: (values.note[0] as string).trim() }),
+    repeated: (['keys', 'note'] as const).filter((name) => (values[name]?.length ?? 0) > 1).map((name) => `--${name}`),
     ...(values.category === undefined ? {} : { category: values.category }),
     ...(providers === undefined ? {} : { providers: providers as Provider[] }),
     retryDisputed: values['retry-disputed'],
@@ -114,13 +124,23 @@ function parse(argv: readonly string[]): Parsed | 'help' | undefined {
   };
 }
 
+/** The code points `--note` may hold: one line of remark, sent with every named key in both prompts. */
+export const NOTE_LIMIT = 500;
+
+/** A line break in `--note`: CR, LF and Unicode's NEL, LINE SEPARATOR and PARAGRAPH SEPARATOR. */
+const LINE_BREAK = /[\r\n\u0085\u2028\u2029]/;
+
 /** Why `--keys` and `--note` cannot run as given, with the fix; undefined when they can. */
 function keysRefusal(parsed: Parsed): string | undefined {
-  const { keys, note } = parsed;
+  const { keys, note, repeated } = parsed;
+  if (repeated.includes('--keys')) return '--keys is given more than once: name every key in one --keys, separated by commas';
+  if (repeated.includes('--note')) return '--note is given more than once: give one line for the keys --keys names';
   if (keys === undefined) return note === undefined ? undefined : '--note is a remark on the keys --keys names: give --keys with it';
   if (keys.length === 0) return `--keys names no key: give it keys of ${EN_FILE}, separated by commas`;
-  if (note !== undefined && (note === '' || /[\r\n]/.test(note))) return '--note is one line saying what was wrong with the named keys: give it text, with no line break';
-  return undefined;
+  if (note === undefined) return undefined;
+  if (note === '' || LINE_BREAK.test(note)) return '--note is one line saying what was wrong with the named keys: give it text, with no line break';
+  const length = [...note].length;
+  return length > NOTE_LIMIT ? `--note is ${length} characters, and it holds ${NOTE_LIMIT} at most: say what was wrong in one short line` : undefined;
 }
 
 const cellText = (cells: Cells): string =>
