@@ -17,14 +17,19 @@
  *   pseudo-scan [--wrangler-log <f>] [--dir <dir>]…
  *                            a pseudo-locale path or text in an upload or an export (cli/gates.ts)
  *
+ * gco-i18n [<command>] --help | -h   the usage (the command's own where it has one) on stdout, exit 0; runs nothing
+ * gco-i18n --version                 the version in package.json on stdout, exit 0
+ *
  * Exit 0 when there is nothing to report, 1 when there are problems, 2 on a usage error or when a gate could not
- * check anything.
+ * check anything. A flag `parseArgs` refuses is a usage error: what was refused, then the usage, on stderr.
  */
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { CHECK_CLASSES, check, checkGitClass } from './check/index.js';
 import type { CheckClass } from './check/index.js';
+import { flags, HELP, UsageError } from './cli/args.js';
 import { bundleInputsCommand, pseudoScanCommand } from './cli/gates.js';
 import { importLock } from './lock/import.js';
 import { preflight } from './preflight/index.js';
@@ -35,7 +40,8 @@ import { sync } from './sync/index.js';
 
 const CHECK_USAGE = `usage: gco-i18n check [--json] [--base <ref> [--message-file <file>]] [--class ${CHECK_CLASSES.join(' | ')}] [--root <dir>]\n`;
 const USAGE =
-  'usage: gco-i18n sync [--component <name>]… | check [--json] [--base <ref> [--message-file <f>]] [--class <name>] | preflight [--json] | lock import --from <lock> [--into <lock>] | translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> … | bundle-inputs … | pseudo-scan …  [--root <dir>]\n';
+  'usage: gco-i18n sync [--component <name>]… | check [--json] [--base <ref> [--message-file <f>]] [--class <name>] | preflight [--json] | lock import --from <lock> [--into <lock>] | translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> … | bundle-inputs … | pseudo-scan …  [--root <dir>]\n' +
+  '       gco-i18n [<command>] --help | gco-i18n --version\n';
 
 function report(problems: readonly Problem[], header: string, json: boolean): number {
   if (json) process.stdout.write(`${JSON.stringify({ problems }, null, 2)}\n`);
@@ -44,23 +50,43 @@ function report(problems: readonly Problem[], header: string, json: boolean): nu
 }
 
 function run(argv: readonly string[]): number {
-  const { values, positionals } = parseArgs({
-    args: [...argv],
-    allowPositionals: true,
-    options: {
-      root: { type: 'string', default: '.' },
-      json: { type: 'boolean', default: false },
-      from: { type: 'string' },
-      into: { type: 'string' },
-      base: { type: 'string' },
-      class: { type: 'string' },
-      'message-file': { type: 'string' },
-      component: { type: 'string', multiple: true },
-    },
-  });
+  const { values, positionals } = flags(argv[0] === 'check' ? CHECK_USAGE : USAGE, () =>
+    parseArgs({
+      args: [...argv],
+      allowPositionals: true,
+      options: {
+        root: { type: 'string', default: '.' },
+        json: { type: 'boolean', default: false },
+        from: { type: 'string' },
+        into: { type: 'string' },
+        base: { type: 'string' },
+        class: { type: 'string' },
+        'message-file': { type: 'string' },
+        component: { type: 'string', multiple: true },
+        help: HELP,
+        version: { type: 'boolean', default: false },
+      },
+    }),
+  );
   const scope = values.component;
   const root = path.resolve(values.root);
   const [command, sub] = positionals;
+  const usage = command === 'check' ? CHECK_USAGE : USAGE;
+  // Before anything is read or refused: --help runs no command, whatever else is on the line.
+  if (values.help) {
+    process.stdout.write(usage);
+    return 0;
+  }
+  if (values.version) {
+    // The tool has one version, so the flag stands alone; the commands main() dispatches refuse it as unknown.
+    if (command !== undefined) {
+      process.stderr.write(usage);
+      return 2;
+    }
+    const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+    process.stdout.write(`${manifest.version}\n`);
+    return 0;
+  }
   // Only sync is scoped: check and preflight judge the whole checkout, and would otherwise ignore it in silence.
   if (scope !== undefined && command !== 'sync') {
     process.stderr.write(USAGE);
@@ -123,7 +149,7 @@ main(process.argv.slice(2)).then(
     process.exitCode = code;
   },
   (error: unknown) => {
-    process.stderr.write(`gco-i18n: ${(error as Error).message}\n`);
+    process.stderr.write(`gco-i18n: ${(error as Error).message}\n${error instanceof UsageError ? error.usage : ''}`);
     process.exitCode = 2;
   },
 );

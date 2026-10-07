@@ -21,6 +21,8 @@ import {
 } from '@galanov-and-co/i18n/build';
 import type { PseudoFinding } from '@galanov-and-co/i18n/build';
 
+import { flags, HELP } from './args.js';
+
 export interface GateIo {
   readonly out: (text: string) => void;
   readonly err: (text: string) => void;
@@ -36,17 +38,24 @@ export const PSEUDO_SCAN_USAGE = 'usage: gco-i18n pseudo-scan [--wrangler-log <W
  * `SCRIPT_GZIP_BUDGETS.worker` for a metafile and `.astro` for a record.
  */
 export function bundleInputsCommand(argv: readonly string[], io: GateIo): number {
-  const { values } = parseArgs({
-    args: [...argv],
-    options: {
-      root: { type: 'string', default: '.' },
-      metafile: { type: 'string' },
-      record: { type: 'string' },
-      'base-dir': { type: 'string' },
-      outdir: { type: 'string' },
-      'max-gzip': { type: 'string' },
-    },
-  });
+  const { values } = flags(BUNDLE_INPUTS_USAGE, () =>
+    parseArgs({
+      args: [...argv],
+      options: {
+        root: { type: 'string', default: '.' },
+        metafile: { type: 'string' },
+        record: { type: 'string' },
+        'base-dir': { type: 'string' },
+        outdir: { type: 'string' },
+        'max-gzip': { type: 'string' },
+        help: HELP,
+      },
+    }),
+  );
+  if (values.help) {
+    io.out(BUNDLE_INPUTS_USAGE);
+    return 0;
+  }
   const maxGzip = values['max-gzip'] === undefined ? undefined : Number(values['max-gzip']);
   const usable =
     (values.metafile === undefined) !== (values.record === undefined) &&
@@ -80,10 +89,16 @@ export function bundleInputsCommand(argv: readonly string[], io: GateIo): number
  * same dry run ignored is not a finding (decisions.md PD-115): with `--wrangler-log`, in the upload and in each `--dir`.
  */
 export function pseudoScanCommand(argv: readonly string[], io: GateIo): number {
-  const { values } = parseArgs({
-    args: [...argv],
-    options: { 'wrangler-log': { type: 'string' }, dir: { type: 'string', multiple: true } },
-  });
+  const { values } = flags(PSEUDO_SCAN_USAGE, () =>
+    parseArgs({
+      args: [...argv],
+      options: { 'wrangler-log': { type: 'string' }, dir: { type: 'string', multiple: true }, help: HELP },
+    }),
+  );
+  if (values.help) {
+    io.out(PSEUDO_SCAN_USAGE);
+    return 0;
+  }
   const dirs = values.dir ?? [];
   if (values['wrangler-log'] === undefined && dirs.length === 0) {
     io.err(PSEUDO_SCAN_USAGE);

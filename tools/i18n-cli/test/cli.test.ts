@@ -1,8 +1,10 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { BUNDLE_INPUTS_USAGE, PSEUDO_SCAN_USAGE } from '../src/cli/gates.js';
 import { TRANSLATE_USAGE } from '../src/cli/translate.js';
 import { copyFixture, leaveLanguage, read, translatedFixture, write } from './helpers.js';
 
@@ -11,6 +13,10 @@ const run = (...args: string[]): { status: number | null; stdout: string; stderr
   const result = spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8' });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 };
+
+const { version: VERSION } = JSON.parse(readFileSync(path.join(import.meta.dirname, '..', 'package.json'), 'utf8')) as { version: string };
+const TOP_USAGE = /^usage: gco-i18n sync \[--component <name>\]… \| check .* \| pseudo-scan ….*\n {7}gco-i18n \[<command>\] --help \| gco-i18n --version\n$/;
+const CHECK_USAGE = /^usage: gco-i18n check \[--json\] .*\n$/;
 
 describe('gco-i18n', () => {
   it('sync writes, then writes nothing; check exits 0 on a translated product', () => {
@@ -100,5 +106,62 @@ describe('gco-i18n', () => {
       stdout: '',
       stderr: TRANSLATE_USAGE,
     });
+  });
+
+  it.each([
+    [[], TOP_USAGE],
+    [['check'], CHECK_USAGE],
+    [['--root', '.', 'check'], CHECK_USAGE],
+    [['sync'], TOP_USAGE],
+    [['preflight'], TOP_USAGE],
+    [['lock', 'import'], TOP_USAGE],
+    [['frobnicate'], TOP_USAGE],
+    [['translate'], TRANSLATE_USAGE],
+    [['bundle-inputs'], BUNDLE_INPUTS_USAGE],
+    [['pseudo-scan'], PSEUDO_SCAN_USAGE],
+  ])('%j with --help or -h prints its usage on stdout and exits 0', (command, usage) => {
+    for (const flag of ['--help', '-h']) {
+      const result = run(...command, flag);
+      expect({ status: result.status, stderr: result.stderr }, flag).toEqual({ status: 0, stderr: '' });
+      if (typeof usage === 'string') expect(result.stdout, flag).toBe(usage);
+      else expect(result.stdout, flag).toMatch(usage);
+    }
+  });
+
+  it('--help runs nothing: sync --help writes no file, and wins over a flag the command would refuse', () => {
+    const root = copyFixture('web-only');
+    expect(run('sync', '--help', '--root', root)).toMatchObject({ status: 0, stdout: expect.stringMatching(TOP_USAGE) });
+    expect(run('sync', '--root', root).stdout).toMatch(/^i18n sync: [1-9]\d* written, 0 removed\n$/);
+    expect(run('check', '--component', 'web', '--help')).toMatchObject({ status: 0, stdout: expect.stringMatching(CHECK_USAGE) });
+    expect(run('bundle-inputs', '--metafile', 'a', '--record', 'b', '--help')).toEqual({ status: 0, stdout: BUNDLE_INPUTS_USAGE, stderr: '' });
+  });
+
+  it('--version prints the version in package.json and exits 0; after a command it is a usage error', () => {
+    expect(VERSION).toMatch(/^\d+\.\d+\.\d+/);
+    expect(run('--version')).toEqual({ status: 0, stdout: `${VERSION}\n`, stderr: '' });
+    expect(run('--help', '--version')).toMatchObject({ status: 0, stdout: expect.stringMatching(TOP_USAGE) });
+    expect(run('check', '--version')).toMatchObject({ status: 2, stdout: '', stderr: expect.stringMatching(CHECK_USAGE) });
+    expect(run('sync', '--version')).toMatchObject({ status: 2, stdout: '', stderr: expect.stringMatching(TOP_USAGE) });
+    for (const command of ['translate', 'bundle-inputs', 'pseudo-scan']) {
+      expect(run(command, '--version'), command).toMatchObject({ status: 2, stdout: '', stderr: expect.stringMatching(/^gco-i18n: Unknown option '--version'/) });
+    }
+  });
+
+  it.each([
+    [['--bogus'], TOP_USAGE],
+    [['sync', '--bogus'], TOP_USAGE],
+    [['check', '--bogus'], CHECK_USAGE],
+    [['check', '--base'], CHECK_USAGE],
+    [['translate', '--bogus'], TRANSLATE_USAGE],
+    [['bundle-inputs', '--bogus'], BUNDLE_INPUTS_USAGE],
+    [['pseudo-scan', '--bogus'], PSEUDO_SCAN_USAGE],
+    [['pseudo-scan', 'stray'], PSEUDO_SCAN_USAGE],
+  ])('%j exits 2 with what was refused and then its usage on stderr', (argv, usage) => {
+    const result = run(...argv);
+    expect({ status: result.status, stdout: result.stdout }).toEqual({ status: 2, stdout: '' });
+    const [refused, ...rest] = result.stderr.split('\n');
+    expect(refused).toMatch(/^gco-i18n: (Unknown option '--bogus'|Option '--base <value>' argument missing|Unexpected argument 'stray')/);
+    if (typeof usage === 'string') expect(rest.join('\n')).toBe(usage);
+    else expect(rest.join('\n')).toMatch(usage);
   });
 });

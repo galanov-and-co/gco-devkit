@@ -22,12 +22,15 @@ gco-i18n bundle-inputs (--metafile <f> | --record <f>) [--base-dir <dir>] [--out
 gco-i18n pseudo-scan [--wrangler-log <f>] [--dir <dir>]…
                                  a pseudo-locale path or text in an upload or an export
         --root <dir>             the product root (default: the current directory)
+gco-i18n [<command>] --help      the usage, the command's own where it has one (also -h); runs nothing
+gco-i18n --version               the installed version
 ```
 
 Exit 0: nothing to report. Exit 1: problems, printed to stderr (or as `{ "problems": [...] }` on stdout with
 `--json`). Exit 2: a usage error, a lock `lock import` cannot find, a [build gate](#build-gates) that could not
 check anything, or scope shrink refusing to judge: a `--base` that is not a commit, or a shallow history
-([Scope shrink in CI](#scope-shrink-in-ci)). `translate`'s codes are under [`translate`](#translate).
+([Scope shrink in CI](#scope-shrink-in-ci)). `translate`'s codes are under [`translate`](#translate). A flag the
+command does not take is a usage error: stderr names it, then prints the usage.
 
 Install it as a root devDependency: `pnpm add -D -w @galanov-and-co/i18n-cli`.
 
