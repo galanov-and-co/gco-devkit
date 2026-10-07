@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.1.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.0.0...create-gco-app-v5.1.0) (2026-10-07)
+
+
+### Features
+
+* **i18n:** scan the upload form, answer --help, and check languages in the template Worker build ([#817](https://github.com/galanov-and-co/gco-devkit/issues/817)) ([4dbd24c](https://github.com/galanov-and-co/gco-devkit/commit/4dbd24cb3e3beede00fb51081ebb2271ef8a785d))
+
 ## [5.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.7.2...create-gco-app-v5.0.0) (2026-10-07)
 
 
