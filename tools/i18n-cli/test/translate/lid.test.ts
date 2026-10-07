@@ -5,13 +5,13 @@ import { describe, expect, it } from 'vitest';
 
 import { readLock } from '../../src/lock/format.js';
 import { LOCK_FILE } from '../../src/product.js';
-import { fakeClient } from '../../src/translate/client.js';
-import type { TranslateRequest } from '../../src/translate/client.js';
+import { fakeClient, fakeTranslation } from '../../src/translate/client.js';
+import type { Item, TranslateRequest } from '../../src/translate/client.js';
 import { acceptedLabels, acceptedOf, correctiveNote, labelled, PASSAGE, passages } from '../../src/translate/lid/index.js';
 import { downloadCommand, lidProblems, MODEL, MODEL_ENV, modelPath } from '../../src/translate/lid/model.js';
 import { translate } from '../../src/translate/run.js';
-import { copyFixture, runSync } from '../helpers.js';
-import { CELLS, fakeLid, KEEP } from './prompts.js';
+import { copyFixture, readJson, runSync, writeJson } from '../helpers.js';
+import { CELLS, fakeLid, KEEP, RETRY } from './prompts.js';
 
 const lockOf = (root: string) => readLock(path.join(root, LOCK_FILE));
 const summary = (requests: readonly { kind: string; language: string; items: readonly { key: string }[] }[]) =>
@@ -106,6 +106,84 @@ describe('language-ID: the run', () => {
     const web = synced('web-only');
     await translate(web, { client: fakeClient({ keep: KEEP }), cells: CELLS, lid });
     expect(lid.texts).toEqual([]);
+  });
+});
+
+describe('language-ID: a failure is cleared only by a passage that passes', () => {
+  const KEYS = ['home.greeting', 'home.title', 'legal.terms', 'library.count', 'seo.home.title'];
+  const UNREAD = 'language-ID failed its earlier value and read no passage holding this one (60 characters make one): name it with more keys in --keys';
+  const failedKeys = (root: string): string[] =>
+    Object.entries(lockOf(root).entries['gn'] ?? {})
+      .filter(([, entry]) => entry['lid'] === 'failed')
+      .map(([key]) => key)
+      .sort();
+
+  /** tier3's `gn` as a run leaves it when every passage reads as another language: every model key `lid: failed`. */
+  async function failing(): Promise<string> {
+    const root = synced('tier3');
+    await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['gn'], lid: fakeLid('gn', () => 'grn_Latn') });
+    expect(failedKeys(root)).toEqual(KEYS);
+    return root;
+  }
+
+  it('a key named alone makes no passage: its failure stays on record, and the run says how to have it read', async () => {
+    const root = await failing();
+    const lid = fakeLid('gn');
+    const client = fakeClient({ keep: KEEP });
+    const result = await translate(root, { client, cells: CELLS, only: ['gn'], keys: ['home.title'], lid });
+    expect(summary(client.requests)).toEqual(['translate gn home.title', 'review gn home.title']);
+    expect(lid.texts).toEqual([]);
+    expect(result.languages['gn']?.lid).toEqual([{ key: 'home.title', reason: UNREAD }]);
+    expect(failedKeys(root)).toEqual(KEYS);
+    expect(lockOf(root).languages['gn']).toMatchObject({ keys: 5, failing: 5, lid: { failed: 5 } });
+  });
+
+  it('a plain run that translates one short stale key keeps its failure the same way', async () => {
+    const root = await failing();
+    const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
+    (en['home.title'] as { message: string }).message = 'Welcome back to Nightale';
+    writeJson(root, 'i18n/en.json', en);
+    const lid = fakeLid('gn');
+    const result = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['gn'], lid });
+    expect(lid.texts).toEqual([]);
+    expect(result.languages['gn']?.lid).toEqual([{ key: 'home.title', reason: UNREAD }]);
+    expect(failedKeys(root)).toEqual(KEYS);
+  });
+
+  it('keys named together make a passage: labelled as the language, it clears their failures and no other key\'s', async () => {
+    const root = await failing();
+    const lid = fakeLid('gn');
+    const together = KEYS.filter((key) => key !== 'seo.home.title');
+    const result = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['gn'], keys: together, lid });
+    expect(lid.texts).toHaveLength(1);
+    expect([...(lid.texts[0] as string)].length).toBeGreaterThanOrEqual(PASSAGE);
+    expect(result.languages['gn']?.lid).toEqual([]);
+    expect(failedKeys(root)).toEqual(['seo.home.title']);
+    expect(lockOf(root).languages['gn']).toMatchObject({ keys: 5, failing: 1, lid: { failed: 1 } });
+  });
+
+  it('a version from the retry row that no passage holds keeps the failure read on the version it replaces', async () => {
+    const root = synced('tier3');
+    // The retry row answers one key only, so the values it replaces hold under 60 code points and make no passage.
+    const translateOne = (item: Item, request: TranslateRequest) =>
+      request.cell.row === 'max-intelligence' && item.key !== 'home.title' ? undefined : { message: fakeTranslation(item.english, request.language, KEEP) };
+    const lid = fakeLid('gn', () => 'grn_Latn');
+    const result = await translate(root, { client: fakeClient({ keep: KEEP, translate: translateOne }), cells: CELLS, retry: RETRY, only: ['gn'], lid });
+    expect(lid.texts).toHaveLength(2);
+    expect(failedKeys(root)).toEqual(KEYS);
+    const reasons = Object.fromEntries((result.languages['gn']?.lid ?? []).map((o) => [o.key, o.reason]));
+    expect(reasons).toEqual({ ...Object.fromEntries(KEYS.map((key) => [key, 'language-ID read grn_Latn'])), 'home.title': UNREAD });
+  });
+
+  it('a value with no literal text has nothing to read: its failure goes with the value that had some', async () => {
+    const root = await failing();
+    const bare = (item: Item, request: TranslateRequest) => ({ message: item.key === 'home.greeting' ? '{name}' : fakeTranslation(item.english, request.language, KEEP) });
+    const lid = fakeLid('gn');
+    const result = await translate(root, { client: fakeClient({ keep: KEEP, translate: bare }), cells: CELLS, only: ['gn'], keys: ['home.greeting'], lid });
+    expect(readJson<Record<string, string>>(root, 'i18n/gn.json')['home.greeting']).toBe('{name}');
+    expect(lid.texts).toEqual([]);
+    expect(result.languages['gn']?.lid).toEqual([]);
+    expect(failedKeys(root)).toEqual(KEYS.filter((key) => key !== 'home.greeting'));
   });
 });
 

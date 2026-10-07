@@ -23,15 +23,16 @@ export function closed(reading: string): string {
 
 /**
  * What takes `tag` back under the threshold. Disputed keys are translated again only by a run that asks
- * (`translate --retry-disputed`), which skips a language whose verdict is "cannot"; no run translates keys again for
- * failing language-ID. There the product omits the language. With both shares over, a retry that passes every disputed key can leave
- * the language-ID share over, and the fix says so.
+ * (`translate --retry-disputed`), which skips a language whose verdict is "cannot". Keys failing language-ID are
+ * translated again only when a run names them (`translate --keys`), and a failure goes only when a passage holding
+ * the new value is labelled as the language; for that share the product omits the language. With both shares over, a
+ * retry that passes every disputed key can leave the language-ID share over, and the fix says so.
  */
 export function remedy(tag: string, record: LanguageRecord): string {
   const omit = `omit ${tag} in .gco.spec.json.`;
   if (record.verdict?.value === 'cannot' || record.failing < 5 || !disputedOver(record)) return omit;
   const retry = `translate its disputed keys again (gco-i18n translate --only ${tag} --retry-disputed)`;
-  return lidOver(record) ? `${retry}; the keys failing language-ID are not translated again and can keep it over, and then ${omit}` : `${retry}, or ${omit}`;
+  return lidOver(record) ? `${retry}; the keys that fail language-ID only are not translated again by it and can keep it over, and then ${omit}` : `${retry}, or ${omit}`;
 }
 
 /** Why the language is over the threshold, naming the row that produced the deciding signal; undefined when not. */

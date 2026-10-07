@@ -370,7 +370,8 @@ A reader, a review or a user faults a value the lock records as reviewed. Where 
 `--keys` plans the named keys as new work in every language of the run that a model writes, whatever the lock records
 of them. `--only` narrows the languages; everything else in the run is planned as without the flag. A named key takes
 the course of any key ([What a run does](#what-a-run-does)): translated, validated, reviewed on the other cell,
-checked by language-ID on Tiers 2–3, retried on `max-intelligence`, and counted in the go-ahead's ledger and caps. The
+read by language-ID on Tiers 2–3 when its batch makes a passage, retried on `max-intelligence`, and counted in the
+go-ahead's ledger and caps. The
 new value's lock entry and review record replace the old ones, so a later run without the flag spends nothing on it.
 The run's batch is the language's latest, so its verdict replaces the one on record
 ([Qualification](#qualification)).
@@ -378,6 +379,11 @@ The run's batch is the language's latest, so its verdict replaces the one on rec
 `--note` is one line saying what was wrong. For each named key the translator and the reviewer get it beside the value
 being replaced, labelled as a remark on that earlier translation. Nothing stores it. Without it neither model is told
 that a value was faulted, or what the value was, and the same English and brief tend to give the same translation.
+
+Language-ID reads passages of at least 60 characters, pooled from one batch's values ([Language-ID](#language-id)). One
+or two short named keys make no passage, so language-ID does not check their new values. A key it failed before then
+keeps its failure: the summary lists it under `language-ID` and the lock still counts it. To have named keys checked,
+name enough of them together that their values hold 60 characters.
 
 | Case | What the run does | Why |
 |---|---|---|
@@ -399,9 +405,11 @@ that a value was faulted, or what the value was, and the same English and brief 
 
 ### Language-ID
 
-Tier 2–3 values of languages with `lid: on` are pooled into passages of at least 60 characters and labelled by the
-GlotLID V3 model through `uv run`. A passage is mislabelled when its label is not among the registry's accepted
-labels for the language (`glotlidAccepted`). The model is 1.7 GB, free, and not shipped. Download it once; `translate` refuses without it and prints this
+Tier 2–3 values of languages with `lid: on` are pooled, batch by batch, into passages of at least 60 characters and
+labelled by the GlotLID V3 model through `uv run`. A passage is mislabelled when its label is not among the registry's
+accepted labels for the language (`glotlidAccepted`). A batch whose values hold fewer than 60 characters in all makes
+no passage and is not labelled. A key's failure is cleared only by a passage that holds its value and passes: written
+again in a batch that makes none, the key keeps `lid: failed`. The model is 1.7 GB, free, and not shipped. Download it once; `translate` refuses without it and prints this
 command with the path:
 
 ```sh
@@ -425,9 +433,10 @@ language-ID or 10% disputed, or with a `cannot` verdict. `check` reads the same 
 until the language is back under it or omitted. Disputed keys are translated again only by a run that asks:
 `gco-i18n translate --only <tag> --retry-disputed` plans them as new work, on the default row with its retry, and a
 key that then passes is disputed no more. It skips a language whose verdict is `cannot` and prints
-`not retried, verdict "cannot": <tags>` with the fix, and no run translates keys
-again for failing language-ID, so `check`'s fix there is to omit the language. With both shares over, the fix names
-the retry and says the keys failing language-ID can keep the language over.
+`not retried, verdict "cannot": <tags>` with the fix. Keys failing language-ID are translated again only by a run that
+names them with `--keys`, and only a passage that passes clears a failure ([Language-ID](#language-id)); `check`'s fix
+for that share is to omit the language. With both shares over, the fix names the retry and says the keys failing
+language-ID can keep the language over.
 
 For each language a run leaves over the threshold, `translate` opens an issue in gco-devkit through `gh api` with
 your credentials, titled "`<tag>` fails language qualification", labelled `language-qualification` and
