@@ -420,7 +420,7 @@ describe('generate_image', () => {
   });
 });
 
-describe('a job generate_image submitted is always logged', () => {
+describe('a job a generate_image submit returns is logged before the run ends', () => {
   it.each(['kill', 'stop'] as const)(
     'a %s while the submit is in flight waits for it: the job the provider accepted is logged before run.stopped',
     async (how) => {
