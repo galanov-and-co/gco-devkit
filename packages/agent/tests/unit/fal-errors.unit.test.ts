@@ -1,7 +1,7 @@
 // fal's failures as the package's error kinds (src/providers/fal/errors.ts): a reply carrying fal's error body,
 // `detail` as an array or a string, is the job's outcome whatever its status. The 422 bodies are the four the live
-// probe captured at `response_url`; the 429, the 5xx and the refusals, which no call provokes on purpose, are docs
-// frames (tests/fixtures/fal/docs.json, each with its `ref`).
+// probe captured at `response_url`; the 429, the 5xx and the refusals, which no call provokes on purpose, are
+// docs-shaped frames (tests/fixtures/fal/docs.json, each with its `ref`).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { defaults } from '../../src/declarations/defaults.js';

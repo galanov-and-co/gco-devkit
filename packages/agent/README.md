@@ -495,13 +495,13 @@ for await (const event of run) {
 - **Every request ends.** A request with no reply for 60 s is given up, and a reply whose body cannot be read to
   its end is no reply. What that means differs by request:
 
-  | Request | Given up, or its body unreadable |
-  | ------- | -------------------------------- |
-  | Submit | The run ends `transient` after its one `POST`, on no further cell: fal may have accepted the job |
-  | Status or result read | A read without a reply, as a bare 5xx or a 3xx is: read again a second later |
-  | Output download | The result is read again a second later |
-  | Pricing read | The job's cost is `unknown`, and no price is kept |
-  | Cancel | Dropped: the run ends `aborted` all the same |
+  | Request | Given up at 60 s | Its body unreadable |
+  | ------- | ---------------- | ------------------- |
+  | Submit | The run ends `transient` after its one `POST`, on no further cell: fal may have accepted the job | The same |
+  | Status or result read | The job ends `transient`: the read has filled the 60 s below by itself | A read without a reply, as a bare 5xx or a 3xx is: read again a second later |
+  | Output download | The job ends `transient`, as for a read | The result is read again a second later, as after a download that fails |
+  | Pricing read | The job's cost is `unknown`, and no price is kept | The same |
+  | Cancel | Dropped: the run ends `aborted` all the same | The same |
 
   Reads without a reply that fill 60 s end the job `transient`, counted from the sending of the first of them; a
   status read fal answers starts the count again, and the result's reads have a count of their own. Such a job is logged finished in
@@ -511,11 +511,12 @@ for await (const event of run) {
   key, until fal deletes it. The adapter downloads each file, sending no header of its own, and the core writes it
   into the run folder, `<tmpdir>/agent/<runId>/<n>-<jobId>-<name>`; `done.files` and `job.finished.files` are those
   paths. The URLs are not logged.
-- **Cost** is `estimated`: the units the reply that ended the job bills (`x-fal-billable-units`) times the
-  endpoint's unit price, read once per endpoint and provider from fal's pricing API
-  (`api.fal.ai/v1/models/pricing`). An error reply that carries the header is priced the same way, so a job that
-  failed has a cost too; 0 units cost 0 USD, with no price read. Without the header, or without a price in USD,
-  the cost is `unknown`, never 0.
+- **Cost** is `estimated`: the units the job's result bills (`x-fal-billable-units`) times the endpoint's unit
+  price, read once per endpoint and provider from fal's pricing API (`api.fal.ai/v1/models/pricing`). A reply that
+  carries fal's error body and the header is priced the same way, so a job fal failed has a cost too; 0 units cost
+  0 USD, with no price read. A reply the adapter cannot use (a result with no `images`, an image URL that is not
+  `https`, a status fal does not document) ends the job `unknown` with cost `unknown`, whatever its header.
+  Without the header, or without a price in USD, the cost is `unknown`, never 0.
 - **Continuing.** `image({ runId })` on an agent with `eventLogDir` collects the jobs that run's log holds and
   never submits: a job whose `job.submitted` was logged is paid once, whatever happened to the process. It reads
   them on the first declared harness that reaches an image provider. A run whose jobs all finished ends the same
@@ -523,10 +524,11 @@ for await (const event of run) {
   media run's log, and `image({ runId })` an agent run's.
 - **Stopping.** `stop()` sends each unfinished job one cancel request and ends the run `aborted`; it takes no
   timeout, there being no harness to wait for, and waits for the cancel's reply, 60 s at most, or until a `kill()`.
-  `kill()` sends none. Both wait for a submit in flight, 60 s at most, so a job fal accepted is always in the log;
-  every other request ends with the run. A cancel is a request: fal answers 202 and a job already running may still
-  complete, as the live case's did, and is billed. A stopped or killed run logs no `job.finished`; a continue
-  collects the job and logs its one `job.finished`.
+  `kill()` sends none. Both wait for a submit in flight, 60 s at most, so a job whose submit fal answers is always
+  in the log, and the Submit row above says what becomes of one whose submit it does not; every read ends with the
+  run. A cancel is a request: fal answers 202 and a job already running may still complete, as the live case's
+  did, and is billed. A stopped or killed run logs no `job.finished`; a continue collects the job and logs its one
+  `job.finished`.
 
 `imageTools` gives a session that decides itself the same job. Its tool blocks until the job finishes and answers
 with the files' paths in the run folder; it runs on `image-high` and logs the job's events with the calling
@@ -539,8 +541,10 @@ session's id.
   `invalid: <path> cannot be used as a reference`, whatever is or is not there, and no request is sent. The read
   ends with the run.
 - **Stopping.** The run's `stop()` and `kill()` wait for a submit in flight, a `stop()` past its timeout and 60 s
-  at most, so a job fal accepted is in the log. A `stop()` then sends the job one cancel request and waits for its
-  reply within its timeout; a `kill()` sends none.
+  at most, so a job whose submit fal answers is in the log; the Submit row above says what becomes of one whose
+  submit it does not. A `stop()` then sends the job one cancel request and waits for its reply within its timeout;
+  a `kill()` sends none. After `stop({ timeoutMs })` resolves with a cancel still unanswered, the cancel request
+  stays in flight until fal answers or its 60 s are up, and a host process stays alive that long.
 - **Cost.** A finished job's cost is in the run's totals, a failed job's too; a job whose cost is `unknown` makes
   the run's `unknown`.
 - **Continuing** an agent run does not collect a job a tool submitted and left unfinished: its call is reported to
