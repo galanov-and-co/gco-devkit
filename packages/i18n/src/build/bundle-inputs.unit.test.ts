@@ -18,6 +18,7 @@ import {
   inputsFromMetafile,
   inputsFromRecord,
   scriptSize,
+  syncedCatalogForEntry,
 } from './bundle-inputs.js';
 
 const scratch = realpathSync(mkdtempSync(path.join(tmpdir(), 'i18n-bundle-inputs-')));
@@ -110,6 +111,62 @@ describe('the FormatJS classes, by the entry `gco-i18n sync` named in the compon
 
   it('passes the classes where sync wrote no such module: the rule is off', () => {
     expect(bundleInputProblems([...own, ...classes], component('none'))).toEqual([]);
+  });
+
+  /** The lean entry as a bundler records it from an installed package. */
+  const leanEntry = '../../../node_modules/.pnpm/@galanov-and-co+i18n@3.1.0/node_modules/@galanov-and-co/i18n/dist/workers/lean.js';
+  /** A package directory outside node_modules, as a `link:` or a workspace resolves: the bundler records the real path. */
+  const linkedPackage = (dir: string, name: string): string => {
+    const packageDir = path.join(scratch, dir);
+    mkdirSync(path.join(packageDir, 'dist/workers'), { recursive: true });
+    writeFileSync(path.join(packageDir, 'package.json'), JSON.stringify({ name }));
+    writeFileSync(path.join(packageDir, 'dist/workers/lean.js'), 'export {};\n');
+    return path.join(packageDir, 'dist/workers/lean.js');
+  };
+
+  it('refuses the lean entry where the module names the full entry, and names the fix', () => {
+    const options = component('full-direct-lean', '@galanov-and-co/i18n/workers');
+    const inputs = [...own, leanEntry];
+    expect(bundleInputProblems(inputs, options)).toEqual([{ input: leanEntry, reason: 'lean-entry' }]);
+    expect(() => assertBundleInputs(inputs, options)).toThrow(`1 refused:\n  ${leanEntry} ${BUNDLE_INPUT_REASONS['lean-entry']}`);
+    expect(BUNDLE_INPUT_REASONS['lean-entry']).toContain(`import catalogFor from the ${SYNCED_CATALOG_FOR}`);
+    expect(BUNDLE_INPUT_REASONS['lean-entry']).toContain(`never from "${LEAN_WORKERS_ENTRY}"`);
+  });
+
+  it('refuses the lean entry where sync wrote no such module, or it cannot be read, or it names neither entry', () => {
+    const refused = [{ input: leanEntry, reason: 'lean-entry' }];
+    expect(bundleInputProblems([...own, leanEntry], component('none-direct-lean'))).toEqual(refused);
+    const unreadable = component('unreadable-direct-lean');
+    mkdirSync(path.join(unreadable.baseDir, SYNCED_CATALOG_FOR));
+    expect(bundleInputProblems([...own, leanEntry], unreadable)).toEqual(refused);
+    expect(bundleInputProblems([...own, leanEntry], component('other-direct-lean', './elsewhere.js'))).toEqual(refused);
+  });
+
+  it('passes the lean entry where the module names it', () => {
+    expect(bundleInputProblems([...own, leanEntry], component('lean-with-entry', LEAN_WORKERS_ENTRY))).toEqual([]);
+  });
+
+  it('knows the lean entry of a linked package by its package.json, and no other dist/workers/lean.js', () => {
+    const options = component('full-linked', '@galanov-and-co/i18n/workers');
+    const linked = linkedPackage('devkit/packages/i18n', '@galanov-and-co/i18n');
+    const other = linkedPackage('elsewhere/other', 'other');
+    expect(bundleInputProblems([...own, linked, other, `${linked}?v=1`], options)).toEqual([
+      { input: linked, reason: 'lean-entry' },
+      { input: `${linked}?v=1`, reason: 'lean-entry' },
+    ]);
+  });
+
+  it('reads the entry the module names in either quote, and none where it is missing or names neither', () => {
+    const named = (name: string, text?: string): string | undefined => {
+      const { baseDir } = component(name);
+      if (text !== undefined) writeFileSync(path.join(baseDir, SYNCED_CATALOG_FOR), text);
+      return syncedCatalogForEntry(baseDir);
+    };
+    expect(named('entry-lean', `export { catalogFor } from '${LEAN_WORKERS_ENTRY}';\n`)).toBe('lean');
+    expect(named('entry-lean-double', `export { catalogFor } from "${LEAN_WORKERS_ENTRY}";\n`)).toBe('lean');
+    expect(named('entry-full', "export { catalogFor } from '@galanov-and-co/i18n/workers';\n")).toBe('full');
+    expect(named('entry-other', "export { catalogFor } from '@galanov-and-co/i18n/workers/other';\n")).toBeUndefined();
+    expect(named('entry-none')).toBeUndefined();
   });
 
   it("names the same module and entry in the lean entry's own refusal", () => {

@@ -9,8 +9,10 @@
  *
  * Refused: any input under the product's `i18n/` (the source catalogs, the lock, the brief), a built catalog (a
  * `_i18n` directory), Astro's content data store, and FormatJS locale data, which a Worker reads through `ASSETS`
- * (D13 option B). And the FormatJS classes, where the `src/i18n/catalog.ts` that `gco-i18n sync` wrote into the
- * component names `./workers/lean`: no language the Worker ships loads format data in workerd.
+ * (D13 option B). And, by the entry the `src/i18n/catalog.ts` that `gco-i18n sync` wrote into the component names:
+ * the FormatJS classes where it names `./workers/lean` (no language the Worker ships loads format data in workerd),
+ * and `./workers/lean` itself wherever it does not, a missing or unreadable module included (a language may load
+ * format data, which that entry refuses at runtime).
  */
 import { mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -18,7 +20,13 @@ import { gzipSync } from 'node:zlib';
 
 import { I18nError } from '../shared/errors.js';
 
-export type BundleInputReason = 'product-i18n' | 'built-catalog' | 'content-data-store' | 'formatjs-locale-data' | 'formatjs-class';
+export type BundleInputReason =
+  | 'product-i18n'
+  | 'built-catalog'
+  | 'content-data-store'
+  | 'formatjs-locale-data'
+  | 'formatjs-class'
+  | 'lean-entry';
 
 export interface BundleInputProblem {
   /** The input as the bundler recorded it. */
@@ -34,6 +42,10 @@ export const BUNDLE_INPUT_REASONS: Readonly<Record<BundleInputReason, string>> =
   'formatjs-class':
     'is a FormatJS class, and no language this Worker ships loads format data: import catalogFor from the ' +
     'src/i18n/catalog.ts `gco-i18n sync` writes, never from "@galanov-and-co/i18n/workers"',
+  'lean-entry':
+    'is the entry without the FormatJS classes, and src/i18n/catalog.ts does not name it here, so a language this ' +
+    'Worker ships may load format data, which that entry refuses at runtime: import catalogFor from the ' +
+    'src/i18n/catalog.ts `gco-i18n sync` writes, never from "@galanov-and-co/i18n/workers/lean"',
 };
 
 const DATA_STORE = /^astro:data-layer-content(?:$|-chunk:)/;
@@ -45,8 +57,14 @@ const VIRTUAL = /^[a-z][\w-]*:(?!\/\/)/i;
 export const SYNCED_CATALOG_FOR = 'src/i18n/catalog.ts';
 /** The entry that module names when no language the component ships loads format data in workerd. */
 export const LEAN_WORKERS_ENTRY = '@galanov-and-co/i18n/workers/lean';
+/** The entry that module names from the first language that does. */
+export const FULL_WORKERS_ENTRY = '@galanov-and-co/i18n/workers';
 /** The four classes `./workers` binds (`workers/format-data-for.ts`). */
 const FORMATJS_CLASS = /\/@formatjs\/intl-(?:datetimeformat|listformat|numberformat|relativetimeformat)\//;
+/** The built file of `./workers/lean`, from this package's directory, and as an installed package holds it. */
+const LEAN_ENTRY_FILE = 'dist/workers/lean.js';
+const INSTALLED_LEAN_ENTRY = /\/@galanov-and-co\/i18n\/dist\/workers\/lean\.js$/;
+const PACKAGE_NAME = '@galanov-and-co/i18n';
 
 function real(file: string): string {
   try {
@@ -69,10 +87,35 @@ export function classifyBundleInput(input: string, productRoot: string, baseDir:
   return undefined;
 }
 
-/** Whether `gco-i18n sync` named `./workers/lean` in this component: a component it wrote no such module into has not. */
-function syncChoseLean(baseDir: string): boolean {
+/**
+ * Which `./workers` entry the module `gco-i18n sync` wrote into this component names; `undefined` where there is no
+ * such module, it cannot be read, or it names neither.
+ */
+export function syncedCatalogForEntry(baseDir: string): 'lean' | 'full' | undefined {
+  let text: string;
   try {
-    return readFileSync(path.join(baseDir, SYNCED_CATALOG_FOR), 'utf8').includes(`'${LEAN_WORKERS_ENTRY}'`);
+    text = readFileSync(path.join(baseDir, SYNCED_CATALOG_FOR), 'utf8');
+  } catch {
+    return undefined;
+  }
+  const named = /from\s*(['"])([^'"]+)\1/.exec(text)?.[2];
+  return named === LEAN_WORKERS_ENTRY ? 'lean' : named === FULL_WORKERS_ENTRY ? 'full' : undefined;
+}
+
+/**
+ * Whether `input` is the built `./workers/lean`: under an installed `@galanov-and-co/i18n`, or, for a linked package
+ * (a `link:` dependency, a workspace), whose real path the bundler records outside `node_modules`, by the name in
+ * the `package.json` it sits under.
+ */
+function isLeanEntry(input: string, baseDir: string): boolean {
+  const id = input.replace(/^\0/, '').replace(/\?.*$/, '');
+  if (VIRTUAL.test(id) && !path.isAbsolute(id)) return false;
+  const file = real(path.resolve(baseDir, id)).split(path.sep).join('/');
+  if (INSTALLED_LEAN_ENTRY.test(file)) return true;
+  if (!file.endsWith(`/${LEAN_ENTRY_FILE}`)) return false;
+  try {
+    const manifest = JSON.parse(readFileSync(`${file.slice(0, -LEAN_ENTRY_FILE.length)}package.json`, 'utf8')) as { name?: unknown };
+    return manifest.name === PACKAGE_NAME;
   } catch {
     return false;
   }
@@ -88,11 +131,14 @@ export interface BundleInputsOptions {
 /** Every refused input, in the order the bundler recorded them. */
 export function bundleInputProblems(inputs: readonly string[], options: BundleInputsOptions): BundleInputProblem[] {
   const problems: BundleInputProblem[] = [];
-  const lean = syncChoseLean(options.baseDir);
+  const lean = syncedCatalogForEntry(options.baseDir) === 'lean';
+  /** The one rule of the entry the module names, both ways: the classes where it is the lean one, the lean one elsewhere. */
+  const byEntry = (input: string): BundleInputReason | undefined => {
+    if (lean) return FORMATJS_CLASS.test(input.split(path.sep).join('/')) ? 'formatjs-class' : undefined;
+    return isLeanEntry(input, options.baseDir) ? 'lean-entry' : undefined;
+  };
   for (const input of inputs) {
-    const reason =
-      classifyBundleInput(input, options.productRoot, options.baseDir) ??
-      (lean && FORMATJS_CLASS.test(input.split(path.sep).join('/')) ? 'formatjs-class' : undefined);
+    const reason = classifyBundleInput(input, options.productRoot, options.baseDir) ?? byEntry(input);
     if (reason !== undefined) problems.push({ input, reason });
   }
   return problems;

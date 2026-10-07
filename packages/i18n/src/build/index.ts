@@ -38,6 +38,7 @@ export { TRANSLITERATED, transliterate, transliterationId } from './transliterat
 export type { TransliterateOptions } from './transliterate/index.js';
 export {
   BUNDLE_INPUT_REASONS,
+  FULL_WORKERS_ENTRY,
   LEAN_WORKERS_ENTRY,
   SYNCED_CATALOG_FOR,
   assertBundleInputs,
@@ -48,6 +49,7 @@ export {
   inputsFromRecord,
   scriptSize,
   SCRIPT_GZIP_BUDGETS,
+  syncedCatalogForEntry,
 } from './bundle-inputs.js';
 export type {
   BundleInputProblem,
