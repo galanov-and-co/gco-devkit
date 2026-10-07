@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/galanov-and-co/gco-devkit/compare/agent-v0.2.0...agent-v0.2.1) (2026-10-07)
+
+
+### Bug Fixes
+
+* **agent:** state what 0.2.0 ships in the README ([#820](https://github.com/galanov-and-co/gco-devkit/issues/820)) ([7e84bcf](https://github.com/galanov-and-co/gco-devkit/commit/7e84bcf865aab6c33ccb2e666e1581107caa3ed2))
+
 ## [0.2.0](https://github.com/galanov-and-co/gco-devkit/compare/agent-v0.1.0...agent-v0.2.0) (2026-10-07)
 
 
