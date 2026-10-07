@@ -85,7 +85,7 @@ export interface LanguageResult {
    * held: nothing to write, and the lock entry, with a model value's review record, is this run's. Absent when none.
    */
   readonly unchanged?: readonly string[];
-  /** A transform, not a model, wrote the language in this run: the summary counts its unchanged keys and does not name them. */
+  /** A transform, not a model, wrote the language in this run. */
   readonly transformed?: true;
   readonly disputed: readonly Outcome[];
   readonly failed: readonly Outcome[];
