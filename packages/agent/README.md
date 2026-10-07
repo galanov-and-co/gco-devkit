@@ -361,13 +361,15 @@ export default {
     a directory closed to writing".
   - A rename of the root directory to a missing name in a directory is refused: as `invalid` where that directory is
     on the root's device, and as `unknown`, the refusal of two devices, where it is on another. Node answers
-    `is_directory` on macOS and `unknown` on Linux. Cases: `cases`, "a rename of the root directory"; `devices`,
-    "the root directory moved".
+    `is_directory` on macOS and `unknown` on Linux, each on one device and on two. The case takes either answer from
+    Node, so which system gives which was read by hand; on two devices that was on a second APFS volume and on a
+    `tmpfs` mount. Cases: `cases`, "a rename of the root directory"; `devices`, "the root directory moved".
   - A rename of a missing source answers `not_found`, as macOS's Node does: the source is looked at first. Linux's
     Node answers for the destination first: `not_directory` onto a path under a file, and `unknown` onto another
     device or inside a read-only file system. Cases: the rows "renameFile: missing onto underFile" and "renameFile:
-    missing onto underLinkToFile"; `devices`, the two cases of a missing source. Linux's answer for a device and for a
-    read-only file system was read by hand, on two `tmpfs` mounts and a read-only mount.
+    missing onto underLinkToFile"; `devices`, the two cases of a missing source. Linux's answer for a device and for
+    a read-only file system was read by hand, on two `tmpfs` mounts and a read-only mount. macOS's answer for both
+    was read by hand too, on a second APFS volume and on macOS's root directory.
   - An abort is seen before a method starts. The calls are synchronous, so a method that has started runs to its end,
     which has no case. Cases: `cases`, "an aborted context".
   - `noFollow` is a look at the path before the file is opened, not a flag of the open. A link put there between the
@@ -427,7 +429,7 @@ export default {
   - More than one device, but for the answers named above: a mount point inside a directory that is moved, and a
     destination that is itself a mount point.
   - A read-only file system, but for the answers named above.
-  - A rename of the root directory onto a path that exists, itself included.
+  - A rename of the root directory onto a path that exists, itself included, but for the answers named above.
   - A file system other than APFS, the Linux container's overlay file system and `tmpfs`, and Windows.
   - A permission that no line above names: a file's own mode, an access control list, a directory that cannot be read,
     and a file flag or a sticky directory but for the two readings named above.
