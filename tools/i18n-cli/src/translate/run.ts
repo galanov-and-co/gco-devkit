@@ -482,7 +482,6 @@ function doubtsOf(session: Session, tag: string): Pick<LanguageResult, 'doubts'>
 async function runLanguage(session: Session, language: LanguagePlan, tally: Tally): Promise<void> {
   const { tag } = language;
   const catalog: Record<string, TranslationCatalog[string]> = { ...(session.catalogs.get(tag) as TranslationCatalog) };
-  const units = language.mode === 'model' ? language.needed : [];
   const save = (): void => {
     if (language.mode === 'model') requalify(session, tag, tally.latest);
     write(session, tag, catalog);
@@ -495,6 +494,7 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
     tally.unchanged.push(...transformed.unchanged);
     write(session, tag, catalog);
   }
+  const units = language.mode === 'model' ? language.needed : [];
   const batching = { ratio: outputRatio(tag), budget: session.options.budget ?? OUTPUT_BUDGET };
   const planned = batches(units, batching);
   for (const batch of planned) {
