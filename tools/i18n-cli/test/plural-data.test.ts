@@ -9,11 +9,7 @@ import { pluralData, pluralDataFiles, pluralLookupPath } from '../src/sync/mobil
 
 const require = createRequire(import.meta.url);
 
-/**
- * Each tag's plural file: the first the `./react-native` entry's lookup reaches. create-gco-app's
- * `formatjs-locale-data.unit.test.ts` carries these cases verbatim, so the two generators pick the same file, and fails
- * when the copies differ.
- */
+/** Each tag's plural file: the first the `./react-native` entry's lookup reaches. */
 const PLURAL_LOOKUP_CASES = [
   ['uz-Cyrl', 'uz'],
   ['sr-Latn', 'sr'],
