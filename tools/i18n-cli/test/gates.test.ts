@@ -122,7 +122,11 @@ describe('gco-i18n bundle-inputs', () => {
     expect(gate('full', [...own, ...classes])).toMatchObject({ status: 0, stderr: '' });
 
     // And there the other entry is the direct import: it would refuse those languages at runtime.
-    const leanEntry = '../../node_modules/.pnpm/@galanov-and-co+i18n@3.1.0/node_modules/@galanov-and-co/i18n/dist/workers/lean.js';
+    const installed = 'node_modules/.pnpm/@galanov-and-co+i18n@3.1.0/node_modules/@galanov-and-co/i18n';
+    mkdirSync(path.join(root, installed, 'dist/workers'), { recursive: true });
+    writeFileSync(path.join(root, installed, 'package.json'), JSON.stringify({ name: '@galanov-and-co/i18n' }));
+    writeFileSync(path.join(root, installed, 'dist/workers/lean.js'), 'export {};\n');
+    const leanEntry = `../../${installed}/dist/workers/lean.js`;
     const directLean = gate('full-direct-lean', [...own, leanEntry]);
     expect(directLean.status).toBe(1);
     expect(directLean.stderr).toBe(

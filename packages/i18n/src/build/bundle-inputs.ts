@@ -61,9 +61,8 @@ export const LEAN_WORKERS_ENTRY = '@galanov-and-co/i18n/workers/lean';
 export const FULL_WORKERS_ENTRY = '@galanov-and-co/i18n/workers';
 /** The four classes `./workers` binds (`workers/format-data-for.ts`). */
 const FORMATJS_CLASS = /\/@formatjs\/intl-(?:datetimeformat|listformat|numberformat|relativetimeformat)\//;
-/** The built file of `./workers/lean`, from this package's directory, and as an installed package holds it. */
+/** The built file of `./workers/lean`, from this package's directory. */
 const LEAN_ENTRY_FILE = 'dist/workers/lean.js';
-const INSTALLED_LEAN_ENTRY = /\/@galanov-and-co\/i18n\/dist\/workers\/lean\.js$/;
 const PACKAGE_NAME = '@galanov-and-co/i18n';
 
 function real(file: string): string {
@@ -103,15 +102,14 @@ export function syncedCatalogForEntry(baseDir: string): 'lean' | 'full' | undefi
 }
 
 /**
- * Whether `input` is the built `./workers/lean`: under an installed `@galanov-and-co/i18n`, or, for a linked package
- * (a `link:` dependency, a workspace), whose real path the bundler records outside `node_modules`, by the name in
- * the `package.json` it sits under.
+ * Whether `input` is the built `./workers/lean`: by the name in the `package.json` it sits under, so an installed
+ * package and a linked one (a `link:` dependency, a workspace), whose real path the bundler records outside
+ * `node_modules`, read alike.
  */
 function isLeanEntry(input: string, baseDir: string): boolean {
   const id = input.replace(/^\0/, '').replace(/\?.*$/, '');
   if (VIRTUAL.test(id) && !path.isAbsolute(id)) return false;
   const file = real(path.resolve(baseDir, id)).split(path.sep).join('/');
-  if (INSTALLED_LEAN_ENTRY.test(file)) return true;
   if (!file.endsWith(`/${LEAN_ENTRY_FILE}`)) return false;
   try {
     const manifest = JSON.parse(readFileSync(`${file.slice(0, -LEAN_ENTRY_FILE.length)}package.json`, 'utf8')) as { name?: unknown };

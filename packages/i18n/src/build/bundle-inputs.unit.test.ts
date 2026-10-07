@@ -113,16 +113,18 @@ describe('the FormatJS classes, by the entry `gco-i18n sync` named in the compon
     expect(bundleInputProblems([...own, ...classes], component('none'))).toEqual([]);
   });
 
-  /** The lean entry as a bundler records it from an installed package. */
-  const leanEntry = '../../../node_modules/.pnpm/@galanov-and-co+i18n@3.1.0/node_modules/@galanov-and-co/i18n/dist/workers/lean.js';
-  /** A package directory outside node_modules, as a `link:` or a workspace resolves: the bundler records the real path. */
-  const linkedPackage = (dir: string, name: string): string => {
+  /** A package directory holding a `dist/workers/lean.js`, named `name` in its package.json when it has one. */
+  const packageAt = (dir: string, name?: string): string => {
     const packageDir = path.join(scratch, dir);
     mkdirSync(path.join(packageDir, 'dist/workers'), { recursive: true });
-    writeFileSync(path.join(packageDir, 'package.json'), JSON.stringify({ name }));
+    if (name !== undefined) writeFileSync(path.join(packageDir, 'package.json'), JSON.stringify({ name }));
     writeFileSync(path.join(packageDir, 'dist/workers/lean.js'), 'export {};\n');
     return path.join(packageDir, 'dist/workers/lean.js');
   };
+  /** The lean entry as a bundler records it from the product's install, from a component directory. */
+  const installed = 'node_modules/.pnpm/@galanov-and-co+i18n@3.1.0/node_modules/@galanov-and-co/i18n';
+  packageAt(`product/${installed}`, '@galanov-and-co/i18n');
+  const leanEntry = `../../../${installed}/dist/workers/lean.js`;
 
   it('refuses the lean entry where the module names the full entry, and names the fix', () => {
     const options = component('full-direct-lean', '@galanov-and-co/i18n/workers');
@@ -146,11 +148,15 @@ describe('the FormatJS classes, by the entry `gco-i18n sync` named in the compon
     expect(bundleInputProblems([...own, leanEntry], component('lean-with-entry', LEAN_WORKERS_ENTRY))).toEqual([]);
   });
 
-  it('knows the lean entry of a linked package by its package.json, and no other dist/workers/lean.js', () => {
+  it('knows the lean entry by the package.json it sits under, installed or linked, and no other dist/workers/lean.js', () => {
     const options = component('full-linked', '@galanov-and-co/i18n/workers');
-    const linked = linkedPackage('devkit/packages/i18n', '@galanov-and-co/i18n');
-    const other = linkedPackage('elsewhere/other', 'other');
-    expect(bundleInputProblems([...own, linked, other, `${linked}?v=1`], options)).toEqual([
+    // A `link:` dependency or a workspace: the bundler records the real path, outside node_modules.
+    const linked = packageAt('devkit/packages/i18n', '@galanov-and-co/i18n');
+    const other = packageAt('elsewhere/other', 'other');
+    // A directory of the package's name is not the package: one named otherwise, and one with no package.json.
+    const renamed = packageAt('fork/node_modules/@galanov-and-co/i18n', '@elsewhere/i18n');
+    const unnamed = packageAt('bare/node_modules/@galanov-and-co/i18n');
+    expect(bundleInputProblems([...own, linked, other, renamed, unnamed, `${linked}?v=1`], options)).toEqual([
       { input: linked, reason: 'lean-entry' },
       { input: `${linked}?v=1`, reason: 'lean-entry' },
     ]);
