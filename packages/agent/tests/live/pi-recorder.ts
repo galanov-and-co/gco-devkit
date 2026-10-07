@@ -44,10 +44,16 @@ export interface ToolCall {
   readonly arguments: string;
 }
 
-/** The tool calls a recorded SSE response made: each call's name and arguments, joined over its chunks. */
-export function toolCallsOf(body: string): ToolCall[] {
+/**
+ * The tool calls a recorded SSE response made: each call's name and arguments, joined over its chunks. In a response
+ * that is not `whole`, still arriving or cut, the text after the last newline is a line not yet received and is
+ * left out; every line that ended must be JSON, and in a whole response every line.
+ */
+export function toolCallsOf(body: string, whole = true): ToolCall[] {
   const calls: { name: string; arguments: string }[] = [];
-  for (const line of body.split('\n')) {
+  const lines = body.split('\n');
+  if (!whole) lines.pop();
+  for (const line of lines) {
     if (!line.startsWith('data: {')) continue;
     const chunk = JSON.parse(line.slice('data: '.length)) as {
       choices?: {
@@ -67,7 +73,9 @@ export function toolCallsOf(body: string): ToolCall[] {
 
 /** Every tool call the recorded responses made, in order. */
 export const toolCalls = (frames: readonly PiFrame[]): ToolCall[] =>
-  frames.flatMap((frame) => ('response' in frame ? toolCallsOf(frame.response.body) : []));
+  frames.flatMap((frame) =>
+    'response' in frame ? toolCallsOf(frame.response.body, frame.response.complete !== false) : [],
+  );
 
 /** A recorder on `inner`, the `fetch` its requests go out through. */
 export function piRecorderOn(inner: typeof fetch): PiRecorder {

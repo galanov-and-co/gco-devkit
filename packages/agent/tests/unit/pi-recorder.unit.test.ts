@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createPiHarness } from '../../src/harnesses/pi/adapter.server.js';
 import { piServer, type PiFrame, type PiReplay } from '../contract/replay/pi-server.js';
 import { answering, openPi, reading, refusing, specOf, streaming } from '../fake/pi-mock.js';
-import { piRecorderOn, RECORDED_KEY } from '../live/pi-recorder.js';
+import { piRecorderOn, RECORDED_KEY, toolCalls } from '../live/pi-recorder.js';
 
 const BASE = 'https://fal.run/openrouter/router/openai/v1';
 
@@ -129,5 +129,30 @@ describe('Pi’s live recorder', () => {
     await (await post(recorder.fetch, 'hi')).text();
     expect(seen).toBe(1);
     expect(recorder.frames()).toHaveLength(1);
+  });
+});
+
+describe('the tool calls of Pi’s recorded responses', () => {
+  const call = (index: number, name: string, args: string): string =>
+    `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index, function: { name, arguments: args } }] } }] })}\n\n`;
+  const frame = (body: string, complete?: false): PiFrame => ({
+    request: answering('hi', '').request,
+    response: { status: 200, body, ...(complete === false ? { complete } : {}) },
+  });
+  const whole = call(0, 'bash', '{"command":"sleep 30"}');
+
+  it('a response still arriving, its last line half received, gives the calls of its finished lines', () => {
+    const arriving = frame(`${whole}${call(1, 'read', '{"path":"out.txt"}').slice(0, 40)}`, false);
+    expect(toolCalls([arriving])).toEqual([{ name: 'bash', arguments: '{"command":"sleep 30"}' }]);
+  });
+
+  it('a finished line that is not JSON fails, in a response still arriving and in a whole one', () => {
+    const broken = `${whole}data: {"choices": [\n\n`;
+    expect(() => toolCalls([frame(`${broken}data: {"cho`, false)])).toThrow(SyntaxError);
+    expect(() => toolCalls([frame(broken)])).toThrow(SyntaxError);
+  });
+
+  it('a whole response whose last line has no newline and is not JSON fails', () => {
+    expect(() => toolCalls([frame(`${whole}data: {"cho`)])).toThrow(SyntaxError);
   });
 });
