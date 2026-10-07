@@ -15,6 +15,7 @@ import {
   until,
   type ProcessEntry,
 } from './processes.js';
+import { appendCaptured } from './processes.js';
 import { liveTempDir } from './residue.js';
 import type { SessionSpec } from '../../src/contracts.js';
 import { startParams, turnParams } from '../../src/harnesses/codex/config.js';
@@ -76,6 +77,8 @@ it.skipIf(!live)(
       keepTranscript: true,
     };
     const transport = stdioTransport()({ childEnv: { CODEX_HOME: home } });
+    // This case spawns its app-server itself, not through the recording transport, which captures the others'.
+    if (transport.pid !== undefined) appendCaptured(transport.pid);
     transport.onRequest(() => Promise.reject(new RpcFailure(-32601, 'not answered in this test')));
     let completed: (params: unknown) => void = () => undefined;
     const turnDone = new Promise<unknown>((resolve) => (completed = resolve));

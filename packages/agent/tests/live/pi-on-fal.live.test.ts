@@ -2,7 +2,8 @@
 // fal's OpenRouter endpoint with the owner's key, on one OpenAI and one Anthropic model. Seven items per model:
 // streaming, tool calls, an image in a tool result, images in input, reasoning effort, `json_schema` with an image,
 // and the error shapes (an unknown model id, a wrong key). Each also reads that Pi's `x-session-id` header went out
-// and fal answered with it there. A failure here stops the phase.
+// and fal answered with it there. A failure here stops the phase. Every case is registered with
+// `it.skipIf(!live)`: nothing here is sent without `AGENT_LIVE=1`.
 
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import {
@@ -25,6 +26,7 @@ import type { Access, JsonSchema } from '../../src/contracts.js';
 import { createPiModels } from '../../src/harnesses/pi/provider.js';
 import { fal } from '../../src/providers/fal/provider.js';
 import type { PiFrame } from '../contract/replay/pi-server.js';
+import { live } from '../contract/suite.js';
 
 const context = BACKGROUND_CONTEXT;
 const RED_DISC = readFileSync(join(import.meta.dirname, '../fixtures/red-disc.png')).toString(
@@ -181,7 +183,7 @@ const bodyOf = (frame: PiFrame): Record<string, unknown> =>
   frame.request.body as Record<string, unknown>;
 
 describe.each([OPENAI_MODEL, ANTHROPIC_MODEL])('the D22 check on %s', (model) => {
-  it(`pi-on-fal streaming on ${model}`, async () => {
+  it.skipIf(!live)(`pi-on-fal streaming on ${model}`, async () => {
     const ran = await run('Write the numbers one to twenty as words, separated by commas.', {
       model,
     });
@@ -192,7 +194,7 @@ describe.each([OPENAI_MODEL, ANTHROPIC_MODEL])('the D22 check on %s', (model) =>
     sessionHeader(ran);
   });
 
-  it(`pi-on-fal tool calls on ${model}`, async () => {
+  it.skipIf(!live)(`pi-on-fal tool calls on ${model}`, async () => {
     const ran = await run('Call the secret_word tool, then reply with the word it returned.', {
       model,
     });
@@ -203,7 +205,7 @@ describe.each([OPENAI_MODEL, ANTHROPIC_MODEL])('the D22 check on %s', (model) =>
     sessionHeader(ran);
   });
 
-  it(`pi-on-fal an image in a tool result on ${model}`, async () => {
+  it.skipIf(!live)(`pi-on-fal an image in a tool result on ${model}`, async () => {
     const ran = await run(
       'Call the take_photo tool, then reply with the single word naming the colour of the shape in the photo.',
       { model },
@@ -215,7 +217,7 @@ describe.each([OPENAI_MODEL, ANTHROPIC_MODEL])('the D22 check on %s', (model) =>
     sessionHeader(ran);
   });
 
-  it(`pi-on-fal images in input on ${model}`, async () => {
+  it.skipIf(!live)(`pi-on-fal images in input on ${model}`, async () => {
     const ran = await run(
       [{ type: 'text', text: 'Reply with the single word naming the colour of the shape.' }, image],
       { model },
@@ -226,7 +228,7 @@ describe.each([OPENAI_MODEL, ANTHROPIC_MODEL])('the D22 check on %s', (model) =>
     sessionHeader(ran);
   });
 
-  it(`pi-on-fal reasoning effort on ${model}`, async () => {
+  it.skipIf(!live)(`pi-on-fal reasoning effort on ${model}`, async () => {
     const ran = await run('What is 17 times 23? Reply with the number only.', {
       model,
       effort: 'low',
@@ -238,7 +240,7 @@ describe.each([OPENAI_MODEL, ANTHROPIC_MODEL])('the D22 check on %s', (model) =>
     sessionHeader(ran);
   });
 
-  it(`pi-on-fal json_schema with an image on ${model}`, async () => {
+  it.skipIf(!live)(`pi-on-fal json_schema with an image on ${model}`, async () => {
     const ran = await run(
       [{ type: 'text', text: 'Name the colour and the shape in the image, in lower case.' }, image],
       { model, output: SCHEMA },
@@ -253,7 +255,7 @@ describe.each([OPENAI_MODEL, ANTHROPIC_MODEL])('the D22 check on %s', (model) =>
     sessionHeader(ran);
   });
 
-  it(`pi-on-fal error shapes on ${model}`, async () => {
+  it.skipIf(!live)(`pi-on-fal error shapes on ${model}`, async () => {
     const vendor = model.split('/')[0]!;
     const unknown = await run('Reply with the single word ok.', {
       model: `${vendor}/does-not-exist-zz9`,

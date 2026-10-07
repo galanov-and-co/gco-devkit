@@ -32,6 +32,7 @@ import { DEFAULT_ROW, partnerRow, RETRY_ROW, route } from '../translate/route.js
 import type { Cells, Partner, RowCell } from '../translate/route.js';
 import { labelledNeeds, planOptions, translate } from '../translate/run.js';
 import type { LanguageResult, RunResult } from '../translate/run.js';
+import { flags, HELP } from './args.js';
 
 export const TRANSLATE_USAGE =
   'usage: gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--retry-disputed] [--category <row>] [--providers <claude,codex>] [--issues-dry-run]' +
@@ -64,22 +65,26 @@ interface Parsed {
 
 const count = (value: string | undefined): number | undefined => (value !== undefined && /^[1-9]\d*$/.test(value) ? Number(value) : undefined);
 
-/** The flags, or undefined on a usage error. */
-function parse(argv: readonly string[]): Parsed | undefined {
-  const { values } = parseArgs({
-    args: [...argv],
-    options: {
-      root: { type: 'string', default: '.' },
-      'go-ahead': { type: 'string' },
-      'max-calls': { type: 'string' },
-      'max-output-tokens': { type: 'string' },
-      only: { type: 'string' },
-      'retry-disputed': { type: 'boolean', default: false },
-      category: { type: 'string' },
-      providers: { type: 'string' },
-      'issues-dry-run': { type: 'boolean', default: false },
-    },
-  });
+/** The flags, `'help'` when `--help` is among them, or undefined on a usage error. */
+function parse(argv: readonly string[]): Parsed | 'help' | undefined {
+  const { values } = flags(TRANSLATE_USAGE, () =>
+    parseArgs({
+      args: [...argv],
+      options: {
+        root: { type: 'string', default: '.' },
+        'go-ahead': { type: 'string' },
+        'max-calls': { type: 'string' },
+        'max-output-tokens': { type: 'string' },
+        only: { type: 'string' },
+        'retry-disputed': { type: 'boolean', default: false },
+        category: { type: 'string' },
+        providers: { type: 'string' },
+        'issues-dry-run': { type: 'boolean', default: false },
+        help: HELP,
+      },
+    }),
+  );
+  if (values.help) return 'help';
   const goAhead = values['go-ahead'];
   const maxCalls = count(values['max-calls']);
   const maxOutputTokens = count(values['max-output-tokens']);
@@ -160,6 +165,10 @@ async function exclusions(deps: TranslateDeps, parsed: Parsed, result: RunResult
 /** Runs the command; resolves with the exit code. */
 export async function translateCommand(argv: readonly string[], deps: TranslateDeps): Promise<number> {
   const parsed = parse(argv);
+  if (parsed === 'help') {
+    deps.out(TRANSLATE_USAGE);
+    return 0;
+  }
   if (parsed === undefined) {
     deps.err(TRANSLATE_USAGE);
     return 2;

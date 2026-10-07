@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { captureVendor } from './processes.js';
 import { keepTranscript } from './residue.js';
 import { thrownEnd } from '../contract/record.js';
 
@@ -29,6 +30,9 @@ export type ClaudeFrame =
   | { readonly q: number; readonly end: 'throw'; readonly message: string; readonly code?: string };
 
 export const SDK_PACKAGE = '@anthropic-ai/claude-agent-sdk';
+
+/** What the command line of the Claude CLI the SDK spawns holds: the SDK's platform package's name. */
+export const VENDOR_COMMAND = 'claude-agent-sdk-';
 
 /** The pinned SDK's version, from its own package.json (its `exports` hide the file from `require`). */
 export const SDK_VERSION: string = (
@@ -96,10 +100,18 @@ export function recordingQuery(base: typeof sdkQuery = sdkQuery): QueryRecorder 
       frames.push({ q, call: 'abort' }),
     );
     const inner = base({ ...params, prompt });
+    // Every Claude CLI a live case starts is started by a call that passes here: its pid goes to the
+    // `AGENT_LIVE_PIDS` file (Phase 9 E2) at whichever of the three reads first finds it running.
+    captureVendor(VENDOR_COMMAND);
+    let first = true;
     let outputReported = false;
     const iterate = (async function* (): AsyncGenerator<SDKMessage, void> {
       try {
         for await (const message of inner) {
+          if (first) {
+            first = false;
+            captureVendor(VENDOR_COMMAND);
+          }
           if (message.type === 'system' && message.subtype === 'init')
             keepTranscript({
               configDir: params.options?.env?.['CLAUDE_CONFIG_DIR'],
@@ -121,6 +133,8 @@ export function recordingQuery(base: typeof sdkQuery = sdkQuery): QueryRecorder 
           ...(thrownEnd(error) as { end: 'throw'; message: string; code?: string }),
         });
         throw error;
+      } finally {
+        captureVendor(VENDOR_COMMAND);
       }
     })();
     const wrapped = new Proxy(inner, {

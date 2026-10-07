@@ -1,5 +1,5 @@
 /**
- * UNIT — the `pseudo-scan` composite action's build step, EXECUTED.
+ * UNIT — the `pseudo-scan` composite action's build and scan steps, EXECUTED.
  *
  * WHAT IS GUARDED. `.github/actions/pseudo-scan/action.yml` dry-runs `wrangler deploy` over a built component and
  * scans what it would upload. A dist/ without wrangler's `.wrangler/deploy/config.json` pointer (an artifact, a
@@ -9,9 +9,20 @@
  * only in the build: wrangler fails ("missing entrypoint after custom build", measured on a based SSR build), and the
  * step fails with it.
  *
- * HOW. The `build` step's `run:` body is taken from `action.yml` and executed verbatim under GitHub's composite
- * `bash` form, with a `pnpm` stand-in on PATH that records its arguments and exits with a chosen code: what is under
- * test is which config the body hands wrangler, not wrangler.
+ * The script is scanned from the upload form the dry run writes to `--outfile`, the body a deploy sends: every part
+ * of it except a part of type `application/source-map`. The outdir is not that body. A `no_bundle` Worker's uploaded
+ * map is in the form and not in the outdir; a bundled Worker's maps are in the outdir whether or not they are
+ * uploaded (a comment spelling `/en-XA/`, kept in such a map's `sourcesContent`, failed gco-iam's scan); a Text module
+ * named `*.map` is uploaded as `text/plain`. A source map is not read because its `sourcesContent` is source text,
+ * comments included, that is never executed and never served to a person, and every string of the script it describes
+ * is in the script's own part. The outdir is read, whole and source maps included, only where the form cannot be:
+ * the dry run wrote none, or the product's `gco-i18n` predates `--upload-form`.
+ *
+ * HOW. The `build` and scan steps' `run:` bodies are taken from `action.yml` and executed verbatim under GitHub's
+ * composite `bash` form, with a `pnpm` stand-in on PATH that records its arguments. For `pnpm exec wrangler` it
+ * exits with a chosen code and, where asked, leaves what a dry run leaves: the outdir, the form (serialized as
+ * wrangler serializes it, a FormData through a Response) and the log. `pnpm exec gco-i18n` runs this checkout's
+ * `gco-i18n`, so the scan cells assert the scan's own exit code and findings, not the arguments alone.
  *
  * WHY `.unit.test.ts`. It reads `DEVKIT_ROOT` and scaffolds nothing, so the default config runs it on every PR.
  */
@@ -28,33 +39,73 @@ import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 const execFileAsync = promisify(execFile);
 
 const ACTION = path.join(DEVKIT_ROOT, '.github/actions/pseudo-scan/action.yml');
+/** This checkout's `gco-i18n`, built (`prepare`) when the workspace is installed. */
+const GCO_I18N = path.join(DEVKIT_ROOT, 'tools/i18n-cli/dist/cli.js');
 
 interface Step {
   id?: string;
   run?: string;
 }
 
+interface FormPart {
+  readonly name: string;
+  /** Without one the part is a plain field, as wrangler writes `metadata`. */
+  readonly type?: string;
+  readonly content: string;
+}
+
+/** What a dry run leaves: the files of its `--outdir` and the parts of its `--outfile` form, if it writes one. */
+interface DryRun {
+  readonly outdir: Readonly<Record<string, string>>;
+  readonly form?: readonly FormPart[];
+}
+
 interface RunResult {
   readonly code: number;
   readonly stdout: string;
+  readonly stderr: string;
   /** The arguments each `pnpm` call received, one call per line. */
   readonly calls: string[];
+  /** The directory the build body made for this run (its `dir` output). */
+  readonly out: string;
 }
 
 let scratch: string;
 let bin: string;
 let body: string;
+let scan: string;
+
+// Records its arguments. `pnpm exec gco-i18n …` runs this checkout's gco-i18n; with $GCO_I18N_PREDATES_FORM it
+// refuses `--help` as 4.0.0 does, the last release without `--upload-form`. Any other call is the body's
+// `pnpm exec wrangler …`: with $DRY_RUN it leaves that directory's outdir in `--outdir`, its upload.form (if it has
+// one) at `--outfile` and its log on stdout, then exits with $PNPM_EXIT.
+const PNPM_STAND_IN = String.raw`#!/bin/bash
+printf "%s\n" "$*" >> "$PNPM_CALLS"
+if [[ "\${2:-}" == gco-i18n ]]; then
+  if [[ -n "\${GCO_I18N_PREDATES_FORM:-}" && " $* " == *" --help "* ]]; then
+    echo "gco-i18n: Unknown option '--help'" >&2
+    exit 2
+  fi
+  shift 2
+  exec node "$GCO_I18N" "$@"
+fi
+if [[ -n "\${DRY_RUN:-}" ]]; then
+  while (( $# )); do
+    case "$1" in --outdir) outdir="$2" ;; --outfile) outfile="$2" ;; esac
+    shift
+  done
+  cp -R "$DRY_RUN/outdir" "$outdir"
+  if [[ -f "$DRY_RUN/upload.form" ]]; then cp "$DRY_RUN/upload.form" "$outfile"; fi
+  cat "$DRY_RUN/wrangler.log"
+fi
+exit "\${PNPM_EXIT:-0}"
+`.replaceAll('\\${', '${');
 
 beforeAll(async () => {
   scratch = await mkdtemp(path.join(tmpdir(), 'gco-pseudo-scan-'));
   bin = path.join(scratch, 'bin');
   await mkdir(bin);
-  // Records its arguments, then exits with $PNPM_EXIT: the body's only external call is `pnpm exec wrangler …`.
-  await writeFile(
-    path.join(bin, 'pnpm'),
-    '#!/bin/bash\nprintf "%s\\n" "$*" >> "$PNPM_CALLS"\nexit "${PNPM_EXIT:-0}"\n',
-    'utf8',
-  );
+  await writeFile(path.join(bin, 'pnpm'), PNPM_STAND_IN, 'utf8');
   await chmod(path.join(bin, 'pnpm'), 0o755);
   const steps = ((parseYaml(await readFile(ACTION, 'utf8')) as { runs?: { steps?: Step[] } }).runs?.steps ?? []);
   const build = steps.find((step) => step.id === 'build');
@@ -62,45 +113,81 @@ beforeAll(async () => {
     throw new Error('pseudo-scan/action.yml: no step with id "build" and a run: body; every cell below would pass vacuously');
   }
   body = build.run;
+  scan = steps.find((step) => step.run?.includes('gco-i18n pseudo-scan'))?.run ?? '';
 });
 
 afterAll(async () => {
   await rm(scratch, { recursive: true, force: true });
 });
 
-/** A component directory holding `files`, the body run in it as the action runs it for `target: wrangler`. */
-async function runBuild(files: readonly string[], pnpmExit = 0): Promise<RunResult> {
+/** Runs one step's body in `cwd` as the action runs it for `target: wrangler`, the stand-in first on PATH. */
+async function runBody(text: string, cwd: string, env: Readonly<Record<string, string>>): Promise<Pick<RunResult, 'code' | 'stdout' | 'stderr'>> {
+  const script = path.join(await mkdtemp(path.join(scratch, 'body-')), 'run.sh');
+  await writeFile(script, text, 'utf8');
+  const options = { cwd, env: { PATH: `${bin}:${process.env['PATH'] ?? ''}`, HOME: scratch, TARGET: 'wrangler', GCO_I18N, ...env } };
+  try {
+    const { stdout, stderr } = await execFileAsync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', script], options);
+    return { code: 0, stdout, stderr };
+  } catch (error) {
+    const failure = error as { code?: number; stdout?: string; stderr?: string };
+    return { code: failure.code ?? -1, stdout: failure.stdout ?? '', stderr: failure.stderr ?? '' };
+  }
+}
+
+/** A component directory holding `files`, the build body run in it; `extra` reaches the body and the stand-in. */
+async function runBuild(files: readonly string[], pnpmExit = 0, extra: Readonly<Record<string, string>> = {}): Promise<RunResult> {
   const cwd = await mkdtemp(path.join(scratch, 'component-'));
   for (const file of files) {
     await mkdir(path.dirname(path.join(cwd, file)), { recursive: true });
     await writeFile(path.join(cwd, file), '{}\n', 'utf8');
   }
   const runnerTemp = await mkdtemp(path.join(scratch, 'runner-temp-'));
-  const calls = path.join(scratch, `calls-${path.basename(cwd)}`);
+  const calls = path.join(runnerTemp, 'pnpm-calls');
   await writeFile(calls, '', 'utf8');
-  const script = path.join(scratch, `body-${path.basename(cwd)}.sh`);
-  await writeFile(script, body, 'utf8');
   const env = {
-    PATH: `${bin}:${process.env['PATH'] ?? ''}`,
-    HOME: scratch,
     RUNNER_TEMP: runnerTemp,
     GITHUB_OUTPUT: path.join(runnerTemp, 'github-output'),
-    TARGET: 'wrangler',
     WRANGLER_ENV: 'production',
     EXPO_PLATFORM: '',
     PNPM_CALLS: calls,
     PNPM_EXIT: String(pnpmExit),
+    ...extra,
   };
-  let code = 0;
-  let stdout: string;
-  try {
-    ({ stdout } = await execFileAsync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', script], { cwd, env }));
-  } catch (error) {
-    const failure = error as { code?: number; stdout?: string };
-    code = failure.code ?? -1;
-    stdout = failure.stdout ?? '';
+  const result = await runBody(body, cwd, env);
+  const out = /^dir=(.+)$/m.exec(await readFile(env.GITHUB_OUTPUT, 'utf8').catch(() => ''))?.[1] ?? '';
+  return { ...result, calls: (await readFile(calls, 'utf8')).split('\n').filter((line) => line !== ''), out };
+}
+
+const prefixed = (dir: string, files: Readonly<Record<string, string>>): Record<string, string> =>
+  Object.fromEntries(Object.entries(files).map(([file, content]) => [`${dir}/${file}`, content]));
+
+/**
+ * The action's two steps over what `dryRun` leaves: the build body, then the scan body with the build's `dir`
+ * output, as `steps.build.outputs.dir` hands it over. The result is the scan step's, and `calls` its `pnpm` calls.
+ */
+async function runScan(dryRun: DryRun, extra: Readonly<Record<string, string>> = {}): Promise<RunResult> {
+  const left = await mkdtemp(path.join(scratch, 'dry-run-'));
+  for (const [file, content] of Object.entries({ 'assets/index.html': '<p>Welcome</p>', ...prefixed('outdir', dryRun.outdir) })) {
+    await mkdir(path.dirname(path.join(left, file)), { recursive: true });
+    await writeFile(path.join(left, file), content, 'utf8');
   }
-  return { code, stdout, calls: (await readFile(calls, 'utf8')).split('\n').filter((line) => line !== '') };
+  if (dryRun.form !== undefined) {
+    const form = new FormData();
+    for (const part of dryRun.form) {
+      if (part.type === undefined) form.set(part.name, part.content);
+      else form.set(part.name, new File([part.content], part.name, { type: part.type }));
+    }
+    await writeFile(path.join(left, 'upload.form'), Buffer.from(await new Response(form).arrayBuffer()));
+  }
+  // The lines `gco-i18n pseudo-scan --wrangler-log` reads from a WRANGLER_LOG=debug dry run: the asset upload list.
+  await writeFile(path.join(left, 'wrangler.log'), `✨ Read 1 files from the assets directory ${path.join(left, 'assets')}\n/index.html\n`, 'utf8');
+  const built = await runBuild(['wrangler.toml'], 0, { DRY_RUN: left, ...extra });
+  expect(built.code, built.stdout).toBe(0);
+  expect(built.calls).toEqual([`exec wrangler deploy --dry-run --env production --outdir ${built.out}/outdir --outfile ${built.out}/upload.form`]);
+  const calls = path.join(built.out, 'scan-pnpm-calls');
+  await writeFile(calls, '', 'utf8');
+  const result = await runBody(scan, path.dirname(built.out), { OUT: built.out, PNPM_CALLS: calls, ...extra });
+  return { ...result, calls: (await readFile(calls, 'utf8')).split('\n').filter((line) => line !== ''), out: built.out };
 }
 
 /** The `--config` the body passed wrangler, or undefined when it passed none. */
@@ -154,5 +241,70 @@ describe('pseudo-scan action: the Worker config a dry run reads', () => {
     const result = await runBuild(['wrangler.toml'], 1);
     expect(result.code).toBe(1);
     expect(result.stdout).toContain('::error::wrangler deploy --dry-run --env production failed');
+  });
+});
+
+describe('pseudo-scan action: the script is scanned from the upload form, source maps apart', () => {
+  const MODULE = 'application/javascript+module';
+  const SOURCE_MAP = 'application/source-map';
+  const METADATA: FormPart = { name: 'metadata', content: '{"main_module":"index.js"}' };
+  const CLEAN = 'export default {};\n';
+  /** A script that serves a pseudo path. */
+  const LIVE = 'export default { home: "/ar-XB/live" };\n';
+  /** The gco-iam case: a doc comment spells a pseudo path, so the map's sourcesContent holds it and the script does not. */
+  const MAP = JSON.stringify({ version: 3, sources: ['../src/index.ts'], sourcesContent: [`/** Routes /en-XA/ away. */\n${CLEAN}`], mappings: 'AAAA' });
+  const script = (content: string): FormPart => ({ name: 'index.js', type: MODULE, content });
+  const UPLOADED_MAP: FormPart = { name: 'index.js.map', type: SOURCE_MAP, content: MAP };
+  /** What wrangler leaves in `--outdir` when it bundles: its README.md, the script and the script's map, uploaded or not. */
+  const bundled = (content: string): DryRun['outdir'] => ({ 'README.md': 'written by wrangler', 'index.js': content, 'index.js.map': MAP });
+  /** A `no_bundle` Worker's: the script alone; its uploaded map is in the form only. */
+  const prebuilt = (content: string): DryRun['outdir'] => ({ 'README.md': 'written by wrangler', 'index.js': content });
+
+  const SHAPES: readonly [string, number, (content: string) => DryRun][] = [
+    ['a no_bundle Worker that uploads its map', 1, (content) => ({ outdir: prebuilt(content), form: [METADATA, script(content), UPLOADED_MAP] })],
+    ['a bundled Worker without upload_source_maps', 0, (content) => ({ outdir: bundled(content), form: [METADATA, script(content)] })],
+    ['a bundled Worker with upload_source_maps', 1, (content) => ({ outdir: bundled(content), form: [METADATA, script(content), UPLOADED_MAP] })],
+  ];
+
+  it.each(SHAPES)('%s: its map is not read, its script part is', async (_name, maps, shape) => {
+    const clean = await runScan(shape(CLEAN));
+    expect({ code: clean.code, stderr: clean.stderr }, clean.stdout).toEqual({ code: 0, stderr: '' });
+    expect(clean.calls.at(-1)).toBe(`exec gco-i18n pseudo-scan --wrangler-log ${clean.out}/wrangler.log --upload-form ${clean.out}/upload.form`);
+    expect(clean.stdout).toContain(`upload form ${clean.out}/upload.form (${maps} source maps not read): 2 parts, 45 bytes, 0 findings\n`);
+    // Control: the same shape with a pseudo path in the script itself.
+    const live = await runScan(shape(LIVE));
+    expect(live.code, live.stdout).toBe(1);
+    expect(live.stderr).toBe(`  upload form ${live.out}/upload.form (${maps} source maps not read): index.js: path-in-text "/ar-XB/"\n`);
+  });
+
+  it('a Text module named *.map is an uploaded part of type text/plain: it is read', async () => {
+    const tiles = { name: './49d3735a-tiles.map', content: 'region /en-XA/ tiles\n' };
+    const outdir = { ...bundled(CLEAN), '49d3735a-tiles.map': tiles.content };
+    const text = await runScan({ outdir, form: [METADATA, script(CLEAN), { ...tiles, type: 'text/plain' }] });
+    expect(text.code, text.stdout).toBe(1);
+    expect(text.stderr).toBe(`  upload form ${text.out}/upload.form (0 source maps not read): ./49d3735a-tiles.map: path-in-text "/en-XA/"\n`);
+    // Control: the content type decides, not the name. The same part as a source map is not read.
+    const typed = await runScan({ outdir, form: [METADATA, script(CLEAN), { ...tiles, type: SOURCE_MAP }] });
+    expect({ code: typed.code, stderr: typed.stderr }, typed.stdout).toEqual({ code: 0, stderr: '' });
+  });
+
+  it('a dry run that wrote no upload form: the whole outdir is read, source maps included', async () => {
+    // The control is the bundled shape above: the same outdir passes once a form says what the deploy sends.
+    const result = await runScan({ outdir: bundled(CLEAN) });
+    expect(result.code, result.stdout).toBe(1);
+    expect(result.calls.at(-1)).toBe(`exec gco-i18n pseudo-scan --wrangler-log ${result.out}/wrangler.log --dir ${result.out}/outdir`);
+    expect(result.stdout).toContain('The dry run wrote no upload form');
+    expect(result.stderr).toBe(`  ${result.out}/outdir: index.js.map: path-in-text "/en-XA/"\n`);
+  });
+
+  it('a gco-i18n that predates --upload-form: the whole outdir is read, as the action read it before', async () => {
+    const dryRun = { outdir: bundled(CLEAN), form: [METADATA, script(CLEAN)] };
+    const result = await runScan(dryRun, { GCO_I18N_PREDATES_FORM: '1' });
+    expect(result.code, result.stdout).toBe(1);
+    expect(result.calls).toEqual(['exec gco-i18n pseudo-scan --help', `exec gco-i18n pseudo-scan --wrangler-log ${result.out}/wrangler.log --dir ${result.out}/outdir`]);
+    expect(result.stdout).toContain('::notice::The installed gco-i18n has no pseudo-scan --upload-form');
+    expect(result.stderr).toBe(`  ${result.out}/outdir: index.js.map: path-in-text "/en-XA/"\n`);
+    // Control: the same dry run with this checkout's gco-i18n reads the form and passes.
+    expect((await runScan(dryRun)).code).toBe(0);
   });
 });
