@@ -61,8 +61,15 @@ interface Source {
   readonly catalog: TranslationCatalog;
 }
 
-/** The problems of one language's catalog; `derivedFrom` is the source of a transliterated language. */
-function languageProblems(tag: string, catalog: TranslationCatalog, ready: Ready, keep: readonly string[], derivedFrom?: Source): Classed[] {
+/** What one language's catalog is checked against; `derivedFrom` is the source of a transliterated language. */
+interface Against {
+  readonly ready: Ready;
+  readonly keep: readonly string[];
+  readonly derivedFrom?: Source | undefined;
+}
+
+/** The problems of one language's catalog. */
+function languageProblems(tag: string, catalog: TranslationCatalog, { ready, keep, derivedFrom }: Against): Classed[] {
   const file = `i18n/${tag}.json`;
   const problems: Classed[] = [];
   const add = (key: string, problem: string, fix: string, cls: CheckClass = 'invalid'): void =>
@@ -152,7 +159,7 @@ function catalogProblems(product: Product, ready: Ready): Classed[] {
     const { from } = modeOf(tag, ready.languages);
     const source = from === undefined ? undefined : product.catalogs.get(from);
     const derivedFrom = from === undefined || typeof source !== 'object' ? undefined : { from, catalog: source };
-    if (tag !== 'en' && typeof catalog === 'object') found.push(...languageProblems(tag, catalog, ready, keep, derivedFrom));
+    if (tag !== 'en' && typeof catalog === 'object') found.push(...languageProblems(tag, catalog, { ready, keep, derivedFrom }));
     const record = ready.lock.languages[tag];
     const over = record === undefined ? undefined : overThreshold(record);
     if (record !== undefined && over !== undefined) {
