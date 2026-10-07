@@ -89,7 +89,7 @@ describe('translate: transliterated locales (PD-22)', () => {
     expect(ofBoth(root)).toEqual([]);
   });
 
-  it('a value derived under another table is written again (a table change retranslates by hash)', async () => {
+  it('a value derived under another table is derived again (a table change retranslates by hash); the same text counts as unchanged, not written', async () => {
     const root = synced('transliterated');
     await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['sr', 'sr-Latn'] });
     const lock = lockOf(root);
@@ -99,8 +99,29 @@ describe('translate: transliterated locales (PD-22)', () => {
     const client = fakeClient({ keep: KEEP });
     const result = await translate(root, { client, cells: CELLS, only: ['sr', 'sr-Latn'] });
     expect(client.requests).toEqual([]);
-    expect(result.languages['sr-Latn']?.translated).toBe(1);
+    expect(result.languages['sr-Latn']).toMatchObject({ translated: 0, unchanged: ['home.greeting'] });
     expect(lockOf(root).entries['sr-Latn']?.['home.greeting']?.['derived']).toBe(entry['derived']);
+  });
+
+  it('counts as written only a derived value that differs: a key derived again to the text the catalog held is unchanged, and named', async () => {
+    const root = synced('transliterated');
+    await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['sr'] });
+    // A new message gives sr a new value; a new context alone makes the key stale in both languages, its text as it was.
+    const en = readJson<Record<string, { message: string; context: string }>>(root, 'i18n/en.json');
+    (en['home.title'] as { message: string }).message = 'Welcome back to Nightale';
+    (en['home.greeting'] as { context: string }).context = 'Greeting under the heading.';
+    writeJson(root, 'i18n/en.json', en);
+    const before = readJson<Catalog>(root, 'i18n/sr-Latn.json');
+    const result = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['sr'] });
+    const after = readJson<Catalog>(root, 'i18n/sr-Latn.json');
+    expect(Object.keys(after).filter((key) => after[key] !== before[key])).toEqual(['home.title']);
+    expect(result.languages['sr']).toMatchObject({ translated: 1, unchanged: ['home.greeting'] });
+    expect(result.languages['sr-Latn']).toMatchObject({ translated: 1, unchanged: ['home.greeting'] });
+    // A first derivation is all written: the catalog held nothing.
+    const fresh = synced('transliterated');
+    const first = await translate(fresh, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['sr'] });
+    expect(first.languages['sr-Latn']?.unchanged).toBeUndefined();
+    expect(first.languages['sr-Latn']?.translated).toBe(Object.keys(lockOf(fresh).entries['sr-Latn'] ?? {}).filter((key) => lockOf(fresh).entries['sr-Latn']?.[key]?.kind === 'transliterated').length);
   });
 
   it('check reports a derived value its source has moved on from, and a run on the derived language alone clears it', async () => {

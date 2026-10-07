@@ -17,7 +17,7 @@ import { textOf } from '../check/validate.js';
 
 import { serializeLock } from '../lock/format.js';
 import type { Entry, Lock } from '../lock/format.js';
-import { isManual, messageOf, sourceHash, valueHash } from '../lock/hash.js';
+import { sourceHash, valueHash } from '../lock/hash.js';
 import { takeHold } from '../lock/hold.js';
 import { preflight } from '../preflight/index.js';
 import type { Problem } from '../problem.js';
@@ -40,7 +40,7 @@ import { parseReview, parseTranslate, reviewPrompt } from './review.js';
 import { judge, reader, received } from './rounds.js';
 import type { Read, Reviewed } from './rounds.js';
 import type { Cells } from './route.js';
-import { transform } from './transform.js';
+import { holds, transform } from './transform.js';
 import { validate } from './validate.js';
 import { dropOrphans, settle, unsettled } from './settle.js';
 import { ordered, recover, writeLanguage, writeLockFile } from './write.js';
@@ -80,7 +80,10 @@ export interface Outcome {
 export interface LanguageResult {
   /** Values written that differ from the value the catalog held, or where it held none. */
   readonly translated: number;
-  /** Keys whose answer is the value the catalog held: nothing to write, and the lock entry and review record are this run's. Absent when none. */
+  /**
+   * Keys whose value from this run (a model's answer, a transliteration, a pseudo transform) is the one the catalog
+   * held: nothing to write, and the lock entry, with a model value's review record, is this run's. Absent when none.
+   */
   readonly unchanged?: readonly string[];
   readonly disputed: readonly Outcome[];
   readonly failed: readonly Outcome[];
@@ -375,9 +378,7 @@ function record(session: Session, tag: string, states: readonly State[], catalog
     // unreviewed rather than the lock claiming a review that never ran.
     const { result } = state;
     if (result === 'disputed') disputed.push({ key, reason: state.reason ?? 'disputed' });
-    // A person's value replaced by the same text loses its `manual` mark: that is a write.
-    const held = catalog[key];
-    if (held !== undefined && !isManual(held) && messageOf(held) === state.valid) unchanged.push(key);
+    if (holds(catalog[key], state.valid)) unchanged.push(key);
     else translated += 1;
     catalog[key] = state.valid;
     // Counted where the value is written: a folded answer that is refused or replaced adds nothing.
@@ -484,7 +485,9 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
   };
   dropOrphans(session.lock, language, catalog);
   if (language.mode !== 'model' && language.needed.length > 0) {
-    tally.translated += transform({ en: session.en, lock: session.lock, keep: session.keep }, language, catalog);
+    const transformed = transform({ en: session.en, lock: session.lock, keep: session.keep }, language, catalog);
+    tally.translated += transformed.written;
+    tally.unchanged.push(...transformed.unchanged);
     write(session, tag, catalog);
   }
   const batching = { ratio: outputRatio(tag), budget: session.options.budget ?? OUTPUT_BUDGET };
