@@ -86,10 +86,11 @@ export function localeRedirect(request: Request, options: LocaleRouterOptions): 
   if (!isComponentRoot(url.pathname, options.componentRoot)) return undefined;
 
   const stored = cookieValue(request.headers.get('Cookie'), LOCALE_COOKIE_NAME);
+  // Trimmed, as the matcher trims a tag before parsing it: a padded stored `ar-XB` is still the pseudo-locale.
   const requested = [
     ...(stored === undefined ? [] : [stored]),
     ...acceptLanguageTags(request.headers.get('Accept-Language')),
-  ].filter((tag) => !PSEUDO.has(tag.toLowerCase()));
+  ].filter((tag) => !PSEUDO.has(tag.trim().toLowerCase()));
   const locale = match(requested, options.locales, { mode: 'production' });
 
   // The query string rides along: campaign and referral links land on the root.

@@ -202,6 +202,16 @@ describe('locale router', () => {
     );
   });
 
+  it.each(['%20ar-XB', 'ar-XB%20', '%09AR-xb%0A'])('drops a padded pseudo-locale cookie, %s, as it does a bare one', (stored) => {
+    // The matcher trims a tag before parsing it, so an untrimmed pseudo-locale check let `ar-XB` through to `ar`.
+    expect(negotiated({ Cookie: `locale=${stored}` }, ['en', 'ar'])).toBe('en');
+    expect(negotiated({ Cookie: `locale=${stored}`, 'Accept-Language': 'fr' }, ['en', 'ar', 'fr'])).toBe('fr');
+  });
+
+  it('still honours a padded stored choice that is no pseudo-locale', () => {
+    expect(negotiated({ Cookie: 'locale=%20ar%20', 'Accept-Language': 'fr' }, ['en', 'ar', 'fr'])).toBe('ar');
+  });
+
   it('delegates every non-root request to static assets', async () => {
     const fetch = vi.fn().mockResolvedValue(new Response('asset'));
     const response = await createLocaleRouter(options).fetch(
