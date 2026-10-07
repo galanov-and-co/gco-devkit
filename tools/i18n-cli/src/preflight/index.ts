@@ -15,7 +15,7 @@ import { BRIEF_FILE, EN_FILE, LOCK_FILE } from '../product.js';
 import type { Product } from '../product.js';
 import { generate, scoped } from '../sync/index.js';
 import { CONFLICT_MARKER, lockedPaths, RESOLVE_ENGLISH, TAKE_ONE_SIDE, tracked, unmergedPaths, withRecovery } from './merge.js';
-import { ownedProblems } from './owned.js';
+import { ownedProblems, shapeless } from './owned.js';
 import { productLanguages, resolveSpec } from './spec.js';
 import { versionProblems } from './versions.js';
 
@@ -129,6 +129,17 @@ function catalogProblems(product: Product): { problems: Problem[]; source?: Comp
           ? { problem: catalog, fix: `correct the JSON, or restore the file (git checkout -- ${file}).` }
           : merge),
       });
+    } else {
+      const file = catalogFile(tag);
+      for (const key of shapeless(catalog)) {
+        problems.push({
+          file,
+          language: tag,
+          key,
+          problem: 'is not a message: write a string, or an object with a "message" string.',
+          fix: `correct it, or restore the file (git checkout -- ${file}).`,
+        });
+      }
     }
   }
   if (typeof product.lock === 'string') {

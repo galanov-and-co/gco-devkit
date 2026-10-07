@@ -42,11 +42,15 @@ export interface LanguagePlan {
   readonly manual: readonly string[];
   /** Catalog keys English no longer has. */
   readonly orphans: readonly string[];
+  /** Disputed keys `--retry-disputed` left alone because the language's verdict is "cannot". */
+  readonly unretried?: number;
 }
 
 export interface PlanOptions {
   /** Plan only these languages. */
   readonly only?: readonly string[];
+  /** Plan a model value whose review ended `disputed` again (`--retry-disputed`); a routine run leaves it. */
+  readonly retryDisputed?: boolean;
 }
 
 /** The mode of `tag` in a product that ships `languages`. */
@@ -68,17 +72,19 @@ interface StaleContext {
   readonly mode: Mode;
   /** A transliterated unit's `derivedHash`. */
   readonly derived?: string;
+  readonly retryDisputed?: boolean;
 }
 
 /**
  * Whether `key`'s value must be written again: missing, empty, unrecorded, its English changed, not yet of the mode's
- * kind, a model value unreviewed, or a transliterated value derived from another source value or table.
+ * kind, a model value unreviewed (or disputed, when the run asks for those), or a transliterated value derived from
+ * another source value or table.
  */
 function stale(value: TranslationCatalog[string] | undefined, entry: Entry | undefined, context: StaleContext): boolean {
   if (value === undefined || messageOf(value).trim() === '' || entry === undefined) return true;
   if (entry.source !== context.hash || entry.kind !== KIND[context.mode]) return true;
   if (context.mode === 'transliterated') return entry['derived'] !== context.derived;
-  return context.mode === 'model' && entry.review === undefined;
+  return context.mode === 'model' && (entry.review === undefined || (context.retryDisputed === true && entry.review.result === 'disputed'));
 }
 
 /** The catalogs a plan reads, by tag; a catalog the preflight let through is an object. */
@@ -88,11 +94,15 @@ export type Catalogs = ReadonlyMap<string, TranslationCatalog | string>;
  * `tag`'s plan. A transliterated language's units are those whose source value (in `catalogs`) is present and changed
  * since it was derived; `translate` plans it after its source is written.
  */
-export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready): LanguagePlan {
+export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready, options: Pick<PlanOptions, 'retryDisputed'> = {}): LanguagePlan {
   const { mode, from } = modeOf(tag, ready.languages);
   const catalog = catalogs.get(tag) as TranslationCatalog;
   const sources = from === undefined ? undefined : (catalogs.get(from) as TranslationCatalog | undefined);
   const entries = ready.lock.entries[tag] ?? {};
+  // A "cannot" language's disputed keys are not planned again: a batch of them alone would give the verdict that
+  // replaces it (run.ts keeps the latest batch's), and check would pass.
+  const retryDisputed = options.retryDisputed === true && ready.lock.languages[tag]?.verdict?.value !== 'cannot';
+  let unretried = 0;
   const needed: Unit[] = [];
   const copies: string[] = [];
   const manual: string[] = [];
@@ -111,7 +121,8 @@ export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready): Lan
       continue;
     }
     if (sources === undefined) {
-      if (stale(value, entry, { hash, mode })) needed.push({ key, english });
+      if (stale(value, entry, { hash, mode, ...(retryDisputed ? { retryDisputed: true } : {}) })) needed.push({ key, english });
+      else if (options.retryDisputed === true && stale(value, entry, { hash, mode, retryDisputed: true })) unretried += 1;
       continue;
     }
     const source = sources[key];
@@ -122,12 +133,12 @@ export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready): Lan
   }
   // A key English dropped goes from the catalog and the lock, including an entry whose value the catalog no longer has.
   const orphans = [...new Set([...Object.keys(catalog), ...Object.keys(entries)])].filter((key) => !Object.hasOwn(ready.en, key));
-  return { tag, mode, ...(from === undefined ? {} : { from }), needed, copies, manual, orphans };
+  return { tag, mode, ...(from === undefined ? {} : { from }), needed, copies, manual, orphans, ...(unretried > 0 ? { unretried } : {}) };
 }
 
 /** Every language's plan, in the product's language order; a catalog the preflight let through is an object. */
 export function plan(product: Product, ready: Ready, options: PlanOptions = {}): LanguagePlan[] {
   return ready.languages
     .filter((tag) => tag !== 'en' && (options.only === undefined || options.only.includes(tag)))
-    .map((tag) => languagePlan(tag, product.catalogs, ready));
+    .map((tag) => languagePlan(tag, product.catalogs, ready, options));
 }

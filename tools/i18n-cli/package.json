@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/i18n-cli",
-  "version": "3.0.1",
+  "version": "4.0.0",
   "type": "module",
   "description": "gco-i18n: the localization tool's preflight, sync, check and translate.lock for a GCO product.",
   "repository": {
@@ -29,7 +29,7 @@
     "access": "restricted"
   },
   "scripts": {
-    "build": "tsc && mkdir -p dist/quality && cp drill/plants.json dist/quality/plants.json",
+    "build": "tsc",
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
     "lint:tsc": "tsc --noEmit && tsc --noEmit --project test/tsconfig.json",

@@ -1,0 +1,233 @@
+{
+  "nav.home": { "message": "Home", "context": "Tab bar item that opens the home screen." },
+  "nav.library": { "message": "Library", "context": "Tab bar item that opens every story the app offers." },
+  "nav.search": { "message": "Search", "context": "Tab bar item that opens story search." },
+  "nav.downloads": { "message": "Downloads", "context": "Tab bar item listing the stories saved on this device for offline reading." },
+  "nav.profile": { "message": "Profile", "context": "Tab bar item that opens the current child's profile." },
+  "nav.settings": { "message": "Settings", "context": "Menu item that opens the app's settings." },
+  "nav.help": { "message": "Help", "context": "Menu item that opens the help articles." },
+  "nav.family": { "message": "Family", "context": "Menu item that opens the list of profiles in the family's account." },
+  "nav.favorites": { "message": "Favorites", "context": "Menu item listing the stories a child marked with a heart." },
+  "nav.history": { "message": "Reading history", "context": "Menu item listing the stories a child has read, newest first." },
+
+  "actions.play": { "message": "Play", "context": "Button that starts the narrated audio of a story." },
+  "actions.pause": { "message": "Pause", "context": "Button that pauses the narrated audio." },
+  "actions.resume": { "message": "Resume", "context": "Button that continues a story from where the child stopped." },
+  "actions.next": { "message": "Next story", "context": "Button that skips to the next story in the queue." },
+  "actions.back": { "message": "Back", "context": "Button that returns to the previous screen." },
+  "actions.close": { "message": "Close", "context": "Button that closes a dialog." },
+  "actions.save": { "message": "Save", "context": "Button that saves changes on a settings screen." },
+  "actions.cancel": { "message": "Cancel", "context": "Button that closes a dialog without changing anything." },
+  "actions.delete": { "message": "Delete", "context": "Button that deletes a downloaded story from the device." },
+  "actions.download": { "message": "Download", "context": "Button that saves a story on the device for offline reading." },
+  "actions.share": { "message": "Share", "context": "Button that shares a story with another family member." },
+  "actions.addToShelf": { "message": "Add to shelf", "context": "Button that puts a story on the child's shelf." },
+  "actions.removeFromShelf": { "message": "Remove from shelf", "context": "Button that takes a story off the child's shelf; the story stays in the library." },
+  "actions.signIn": { "message": "Sign in", "context": "Button on the welcome screen for parents who already have an account." },
+  "actions.signOut": { "message": "Sign out", "context": "Button in the settings that signs the parent out on this device." },
+  "actions.createAccount": { "message": "Create account", "context": "Button on the welcome screen for new parents." },
+  "actions.subscribe": { "message": "Subscribe", "context": "Button that starts a paid subscription." },
+  "actions.restorePurchases": { "message": "Restore purchases", "context": "Button that restores a subscription bought on another device with the same store account." },
+  "actions.tryAgain": { "message": "Try again", "context": "Button under an error message that repeats the failed action." },
+  "actions.sendCode": { "message": "Send code", "context": "Button that emails a one-time sign-in code to the parent." },
+  "actions.confirm": { "message": "Confirm", "context": "Button that confirms a choice in a dialog." },
+  "actions.edit": { "message": "Edit", "context": "Button that opens a child's profile for editing." },
+  "actions.readAloud": { "message": "Read aloud", "context": "Button that switches a picture book to its narrated version." },
+  "actions.startTrial": { "message": "Start free trial", "context": "Button on the subscription screen that starts the seven-day free trial." },
+  "actions.invite": { "message": "Invite a family member", "context": "Button that sends an invitation to join the family's account." },
+
+  "fields.email": { "message": "Email address", "context": "Label of the email field on the sign-in form." },
+  "fields.code": { "message": "Six-digit code", "context": "Label of the field where the parent types the code from the sign-in email." },
+  "fields.childName": { "message": "Child’s name", "context": "Label of the name field when a parent creates a child's profile." },
+  "fields.age": { "message": "Age", "context": "Label of the child's age field, in years." },
+  "fields.birthday": { "message": "Birthday", "context": "Label of the child's date of birth field." },
+  "fields.storyLanguage": { "message": "Story language", "context": "Label of the setting that chooses which language stories are told in." },
+  "fields.narratorVoice": { "message": "Narrator voice", "context": "Label of the setting that chooses which recorded narrator reads the stories." },
+  "fields.bedtime": { "message": "Bedtime", "context": "Label of the time picker for the child's usual bedtime." },
+  "fields.theme": { "message": "Theme", "context": "Label of the setting for light, dark or automatic colors." },
+  "fields.textSize": { "message": "Text size", "context": "Label of the slider that changes the size of a story's text." },
+  "fields.password": { "message": "Password", "context": "Label of the password field for parents who sign in with a password." },
+  "fields.searchPlaceholder": { "message": "Search stories, authors and topics", "context": "Placeholder text inside the empty search field." },
+  "fields.cardNumber": { "message": "Card number", "context": "Label of the payment card number field." },
+  "fields.expiryDate": { "message": "Expiry date", "context": "Label of the payment card's expiry date field." },
+  "fields.noteForReader": { "message": "Note for the reader", "context": "Label of an optional field where a grandparent adds a short message to a recording." },
+
+  "status.loading": { "message": "Loading…", "context": "Shown while a screen loads." },
+  "status.saved": { "message": "Saved", "context": "Short confirmation after a setting is saved." },
+  "status.offline": { "message": "Offline", "context": "Badge shown when the device has no internet connection." },
+  "status.downloading": { "message": "Downloading", "context": "Badge on a story that is being saved to the device." },
+  "status.downloaded": { "message": "Downloaded", "context": "Badge on a story that is saved on the device." },
+  "status.paused": { "message": "Paused", "context": "Badge on a download or a narration that is paused." },
+  "status.new": { "message": "New", "context": "Badge on a story added to the library this week." },
+  "status.finished": { "message": "Finished", "context": "Badge on a story the child has read to the end." },
+  "status.subscribersOnly": { "message": "Subscribers only", "context": "Badge on a story that needs a subscription." },
+  "status.syncing": { "message": "Syncing", "context": "Shown while the profile's changes are sent to the other devices." },
+
+  "errors.network": { "message": "No internet connection. Check your network and try again.", "context": "Error shown when a screen cannot load because the device is offline." },
+  "errors.server": { "message": "Something went wrong on our side. Try again later.", "context": "Error shown when the service fails." },
+  "errors.codeInvalid": { "message": "That code is not valid. Check your latest email.", "context": "Error under the sign-in code field when the code is wrong." },
+  "errors.codeExpired": { "message": "This code has expired. Request a new one.", "context": "Error under the sign-in code field when the code is too old." },
+  "errors.emailInvalid": { "message": "Enter a valid email address.", "context": "Error under the email field when the text is not an email address." },
+  "errors.nameRequired": { "message": "Enter your child’s name.", "context": "Error under the name field when it is left empty." },
+  "errors.ageRange": {
+    "message": "Age must be between {min} and {max}.",
+    "context": "Error under the age field when the age is outside the allowed range.",
+    "placeholders": { "min": "the youngest age allowed, a number", "max": "the oldest age allowed, a number" }
+  },
+  "errors.paymentDeclined": { "message": "Your card was declined. Try another card.", "context": "Error on the payment screen when the bank refuses the payment." },
+  "errors.storageFull": {
+    "message": "Not enough space on this device to download {title}.",
+    "context": "Error when a download cannot start because the device is full.",
+    "placeholders": { "title": "the story's title" }
+  },
+  "errors.downloadFailed": { "message": "The download stopped before it finished.", "context": "Error on a story whose download was interrupted." },
+  "errors.playbackFailed": { "message": "This story cannot be played right now.", "context": "Error when the narrated audio fails to start." },
+  "errors.notFound": { "message": "We couldn’t find that story. It may have been removed from the library.", "context": "Error when a shared link points to a story that no longer exists." },
+  "errors.sessionExpired": { "message": "You were signed out. Sign in again to keep reading.", "context": "Error when the parent's sign-in has expired." },
+  "errors.tooManyAttempts": {
+    "message": "Too many attempts. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
+    "context": "Error after several wrong sign-in codes in a row.",
+    "placeholders": { "minutes": "how many minutes to wait" }
+  },
+  "errors.profileLimit": {
+    "message": "Your plan allows {limit, plural, one {# profile} other {# profiles}}. Remove one to add another.",
+    "context": "Error when a parent adds a profile beyond the plan's limit.",
+    "placeholders": { "limit": "the number of profiles the plan allows" }
+  },
+  "errors.unsupportedDevice": { "message": "This device is not supported.", "context": "Error when the app runs on a device too old for it." },
+  "errors.syncConflict": { "message": "This profile was changed on another device. Choose which version to keep.", "context": "Error when two devices changed the same profile at once." },
+  "errors.subscriptionRequired": { "message": "This story is for subscribers. Start a free trial to read it tonight.", "context": "Error when a child without a subscription opens a locked story." },
+  "errors.fileDamaged": { "message": "The downloaded file is damaged. Download it again.", "context": "Error when a saved story cannot be opened." },
+  "errors.generic": { "message": "Something went wrong.", "context": "Error shown when no more specific message applies." },
+
+  "counts.stories": {
+    "message": "{count, plural, one {# story} other {# stories}}",
+    "context": "Number of stories on a shelf, shown under the shelf's name.",
+    "placeholders": { "count": "the number of stories" }
+  },
+  "counts.minutesLeft": {
+    "message": "{minutes, plural, one {# minute left} other {# minutes left}}",
+    "context": "Time left in the narration, shown under the player.",
+    "placeholders": { "minutes": "whole minutes left" }
+  },
+  "counts.downloadsWaiting": {
+    "message": "{count, plural, =0 {No downloads waiting} one {# download waiting} other {# downloads waiting}}",
+    "context": "Summary at the top of the downloads screen.",
+    "placeholders": { "count": "the number of stories waiting to download" }
+  },
+  "counts.shelfSummary": {
+    "message": "{name}’s shelf has {count, plural, one {# story} other {# stories}}.",
+    "context": "Sentence at the top of a child's shelf.",
+    "placeholders": { "name": "the child's first name", "count": "the number of stories on the shelf" }
+  },
+  "counts.trialDaysLeft": {
+    "message": "{days, plural, one {Your trial ends in # day.} other {Your trial ends in # days.}}",
+    "context": "Reminder on the subscription screen during the free trial.",
+    "placeholders": { "days": "days until the trial ends, at least one" }
+  },
+  "counts.nightsInARow": {
+    "message": "{count, plural, one {# night in a row} other {# nights in a row}}",
+    "context": "The family's reading streak, shown on the profile.",
+    "placeholders": { "count": "consecutive nights with a story read" }
+  },
+  "counts.newStories": {
+    "message": "{count, plural, one {# new story this week} other {# new stories this week}}",
+    "context": "Banner on the home screen.",
+    "placeholders": { "count": "stories added to the library this week" }
+  },
+  "counts.profiles": {
+    "message": "{count, plural, one {# profile} other {# profiles}}",
+    "context": "Number of profiles in the family's account.",
+    "placeholders": { "count": "the number of profiles" }
+  },
+  "counts.pages": {
+    "message": "{count, plural, one {# page} other {# pages}}",
+    "context": "Length of a picture book, shown on its card.",
+    "placeholders": { "count": "the number of pages" }
+  },
+  "counts.seriesPlace": {
+    "message": "{place, selectordinal, one {#st story} two {#nd story} few {#rd story} other {#th story}} in the series",
+    "context": "Where a story sits in a series, shown on its card.",
+    "placeholders": { "place": "the story's position in the series" }
+  },
+  "counts.narratorReads": {
+    "message": "{gender, select, female {She reads this story} male {He reads this story} other {They read this story}}",
+    "context": "Line under the narrator's photo; gender is the narrator's.",
+    "placeholders": { "gender": "the narrator's gender: female, male or other" }
+  },
+  "counts.inviteChild": {
+    "message": "{gender, select, female {Invite her to read with you} male {Invite him to read with you} other {Invite them to read with you}}",
+    "context": "Suggestion on a grandparent's screen; gender is the child's.",
+    "placeholders": { "gender": "the child's gender: female, male or other" }
+  },
+  "counts.sharedWithYou": {
+    "message": "{name} shared {count, plural, one {# story} other {# stories}} with you",
+    "context": "Notification when a family member shares stories.",
+    "placeholders": { "name": "the family member's first name", "count": "the number of stories shared" }
+  },
+  "counts.listeningHours": {
+    "message": "{hours, plural, one {# hour of listening} other {# hours of listening}}",
+    "context": "Total listening time, shown on the profile.",
+    "placeholders": { "hours": "whole hours listened" }
+  },
+  "counts.devicesSynced": {
+    "message": "{count, plural, one {Synced on # device} other {Synced on # devices}}",
+    "context": "Status line in the settings.",
+    "placeholders": { "count": "the number of devices signed in" }
+  },
+  "counts.storyFormat": {
+    "message": "{format, select, audio {Audio story} picture {Picture book} other {Story}}",
+    "context": "Label on a story card naming its format.",
+    "placeholders": { "format": "the story's format: audio, picture or other" }
+  },
+  "counts.reminderKind": {
+    "message": "{time, select, morning {Morning reminder} evening {Evening reminder} other {Reminder}}",
+    "context": "Title of a reminder in the notification settings.",
+    "placeholders": { "time": "when the reminder fires: morning, evening or other" }
+  },
+  "counts.favoritesAdded": {
+    "message": "{count, plural, one {# story added to favorites} other {# stories added to favorites}}",
+    "context": "Confirmation after the child marks stories with a heart.",
+    "placeholders": { "count": "the number of stories added" }
+  },
+  "counts.memberFor": {
+    "message": "{years, plural, one {Member for # year} other {Member for # years}}",
+    "context": "Line on the account screen.",
+    "placeholders": { "years": "whole years since the account was created" }
+  },
+  "counts.newMessages": {
+    "message": "{count, plural, =0 {No new messages} one {# new message} other {# new messages}}",
+    "context": "Badge text on the family inbox.",
+    "placeholders": { "count": "the number of unread messages" }
+  },
+
+  "marketing.newEveryNight": { "message": "Every night a new story, read aloud in a calm voice your child will love.", "context": "Headline on the app store page." },
+  "marketing.thousandsOfStories": { "message": "Thousands of picture books and audio stories, ready whenever bedtime comes around.", "context": "Sentence on the landing page." },
+  "marketing.offline": { "message": "Download stories at home and keep listening on the plane, the train or the beach.", "context": "Sentence on the landing page about offline reading." },
+  "marketing.writtenByAuthors": { "message": "Our stories are written by children’s authors and checked by teachers before they reach you.", "context": "Sentence on the landing page." },
+  "marketing.bedtimeDimming": { "message": "Set a bedtime and the app quietly dims the screen when the story ends.", "context": "Feature description on the landing page." },
+  "marketing.profiles": { "message": "Make a profile for each child, with their own shelf, favorites and reading history.", "context": "Feature description on the landing page." },
+  "marketing.freeTrial": { "message": "Try every story free for seven days, then choose the plan that suits your family.", "context": "Sentence on the subscription screen." },
+  "marketing.noAds": { "message": "No ads, no in-app purchases and nothing that asks your child to keep scrolling.", "context": "Sentence on the landing page." },
+  "marketing.languages": { "message": "Stories in more than forty languages help children hear the words of their grandparents.", "context": "Sentence on the landing page." },
+  "marketing.readTogether": { "message": "Read together on the sofa or let the narrator take over when you are tired.", "context": "Sentence on the landing page." },
+  "marketing.gentleEndings": { "message": "Each story ends gently, so falling asleep feels like the natural next page.", "context": "Sentence on the landing page." },
+  "marketing.topics": { "message": "Parents choose which topics appear, from dinosaurs and space to friendship and feelings.", "context": "Feature description on the landing page." },
+  "marketing.lengths": { "message": "Short stories for busy evenings and longer tales for slow weekend mornings.", "context": "Sentence on the landing page." },
+  "marketing.narrators": { "message": "Our narrators record in a quiet studio, so every word sounds warm and clear.", "context": "Sentence on the landing page." },
+  "marketing.streaks": { "message": "Track how many nights in a row you have read together and celebrate each milestone.", "context": "Feature description on the landing page." },
+  "marketing.grandparents": { "message": "Invite grandparents to record their own voice and read to your child from far away.", "context": "Feature description on the landing page." },
+  "marketing.largeText": { "message": "Large text and soft colors make the picture books easy on tired eyes at night.", "context": "Feature description on the landing page." },
+  "marketing.privacy": { "message": "Your family’s reading history stays private and never leaves your account.", "context": "Sentence on the landing page about privacy." },
+  "marketing.startTonight": { "message": "Start tonight: pick a story, dim the lights and let the first page begin.", "context": "Closing call to action on the landing page." },
+  "marketing.joinFamilies": { "message": "Join the families who have made bedtime the calmest part of their day.", "context": "Closing line on the app store page." },
+
+  "article.p1": { "message": "Bedtime is one of the few moments in a busy day when a parent and a child can slow down together. The dishes can wait, the screens go dark, and for ten or fifteen minutes the only thing that matters is the story in front of you. Many families tell us that this short ritual has become the part of the day their children ask for first, and the part they remember longest.", "context": "Paragraph 1 of 8 of the help article “Reading together at bedtime”; the paragraphs read as one text." },
+  "article.p2": { "message": "You do not need to be a trained performer to read aloud well. Children care far more about your attention than about your voices. Read a little slower than feels natural, pause before the page turns, and let the pictures do some of the work. If your child wants to point at something, stop and talk about it. The story will still be there when you come back to it.", "context": "Paragraph 2 of 8 of the help article “Reading together at bedtime”; the paragraphs read as one text." },
+  "article.p3": { "message": "Choosing the right story matters more than choosing a long one. A toddler may want the same picture book every night for a month, and that is perfectly normal: repetition helps young children learn new words and feel safe. Older children often enjoy a chapter at a time, which gives them something to look forward to tomorrow. Let your child choose when you can, and keep a few calm favorites ready for difficult evenings.", "context": "Paragraph 3 of 8 of the help article “Reading together at bedtime”; the paragraphs read as one text." },
+  "article.p4": { "message": "The light and the room make a difference too. A warm lamp is gentler than a ceiling light, and a phone or tablet should be dimmed or set to night mode before you begin. In the app, the reading screen switches to softer colors after sunset, and the text size can be raised so that you can read comfortably without holding the screen close to your face.", "context": "Paragraph 4 of 8 of the help article “Reading together at bedtime”; the paragraphs read as one text." },
+  "article.p5": { "message": "Some evenings you will be too tired to read, and that is fine. The narrated version of every story is recorded by professional readers in a quiet studio, at a pace meant for falling asleep. You can start a story yourself and let the narrator take over halfway through, or listen together with the lights off. A sleep timer stops the audio at the end of the story, so nothing keeps playing after your child is asleep.", "context": "Paragraph 5 of 8 of the help article “Reading together at bedtime”; the paragraphs read as one text." },
+  "article.p6": { "message": "Reading in more than one language is a gift, not a burden. If your family speaks another language at home, try alternating: one night in each language, or the same story in both. Children who hear stories in two languages often switch between them easily, and grandparents who live far away can record their own voice reading a favorite book, which your child can play whenever they miss them.", "context": "Paragraph 6 of 8 of the help article “Reading together at bedtime”; the paragraphs read as one text." },
+  "article.p7": { "message": "It helps to keep the routine short and predictable. Bath, pajamas, teeth, one or two stories, then lights out works for many families. If bedtime has turned into a negotiation, agree on the number of stories before you start, and let the last page be the signal that the day is over. A consistent ending, such as the same goodnight phrase every night, tells your child that it is time to rest.", "context": "Paragraph 7 of 8 of the help article “Reading together at bedtime”; the paragraphs read as one text." },
+  "article.p8": { "message": "Finally, remember that the goal is not to finish a book or to teach a lesson every night. The goal is a few calm minutes of closeness that both of you can look forward to. Some nights the story will be the main event; other nights it will be a quiet background to a long talk about school or friends. Both kinds of evening count, and both are worth the time.", "context": "Paragraph 8 of 8 of the help article “Reading together at bedtime”; the paragraphs read as one text." }
+}

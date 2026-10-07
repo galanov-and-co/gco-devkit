@@ -1,7 +1,7 @@
 /**
  * Language-ID on Tiers 2–3 (design §4.4): a language's written translations pooled into passages of at least 60
- * characters, each labelled by GlotLID and compared with the language's accepted labels, the registry's seed label
- * until the drill sets them. A language the registry marks `lid: off` is not labelled, nor is Tier 0 or 1.
+ * characters, each labelled by GlotLID and compared with the language's accepted labels (the registry's
+ * `glotlidAccepted`). A language the registry marks `lid: off` is not labelled, nor is Tier 0 or 1.
  */
 import { getLanguage } from '@galanov-and-co/i18n/registry';
 
@@ -23,11 +23,18 @@ export function labelled(tag: string): boolean {
   return language !== undefined && language.tier >= 2 && language.lid === 'on';
 }
 
-/** The labels a passage of `tag` may carry (the registry's seed label). */
+/** The labels a passage of `tag` may carry: the registry's accepted labels (its seed label until the drill measured them). */
 export function acceptedLabels(tag: string): readonly string[] {
   const language = getLanguage(tag);
-  return language === undefined ? [] : [language.glotlid];
+  return language === undefined ? [] : acceptedOf(language);
 }
+
+/**
+ * A registry language's accepted labels, or its seed label alone where the registry carries none: `glotlidAccepted`
+ * is new in `@galanov-and-co/i18n` 2.10, and an older or hand-edited registry may carry none.
+ */
+export const acceptedOf = (language: { readonly glotlid: string; readonly glotlidAccepted?: readonly string[] | undefined }): readonly string[] =>
+  language.glotlidAccepted ?? [language.glotlid];
 
 /** The minimum passage length, in code points. */
 export const PASSAGE = 60;

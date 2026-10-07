@@ -70,6 +70,25 @@ describe('detectIntlCapabilities', () => {
     }).toThrow(/PluralRules:hy/);
   });
 
+  it('requires the plural rules of the locale a language’s numbers and relative times format as', () => {
+    // kbd formats both as ru, and its own plurals are only `other`: a loader that registered no ru rules is refused.
+    const loaded = (...tags: string[]) => {
+      const replacement = intlWithout();
+      (replacement as unknown as Record<string, unknown>)['PluralRules'] = Object.assign(function PluralRules() {}, {
+        supportedLocalesOf: (asked: readonly string[]) => asked.filter((tag) => tags.includes(tag)),
+      });
+      vi.stubGlobal('Intl', replacement);
+      return detectIntlCapabilities([toLocaleTag('kbd')]).missingLocaleData.filter((pair) => pair.startsWith('PluralRules:'));
+    };
+
+    expect(loaded()).toEqual(['PluralRules:ru']);
+    expect(loaded('ru')).toEqual([]);
+    expect(() => {
+      loaded();
+      assertIntlCapabilities([toLocaleTag('kbd')]);
+    }).toThrow(/PluralRules:ru/);
+  });
+
   it('requires Intl.Collator but not collation data for the locale (PD-112)', () => {
     // ba has no collation of its own: Collator reports no data for it, and root order is correct.
     expect(Intl.Collator.supportedLocalesOf(['ba'], { localeMatcher: 'lookup' })).toEqual([]);
@@ -93,13 +112,13 @@ describe('detectIntlCapabilities', () => {
   const missing = (api: string, tag: string): string[] =>
     detectIntlCapabilities([toLocaleTag(tag)]).missingLocaleData.filter((p) => p.startsWith(`${api}:`));
 
-  // ace formats every set as id (its registry format_locale); co formats only its dates as fr.
+  // ace formats every set as id (its registry format_locale); ltg formats only its dates as lv.
   it.each([
-    ['DateTimeFormat', 'fr'],
-    ['NumberFormat', 'co'],
-    ['RelativeTimeFormat', 'co'],
-    ['ListFormat', 'co'],
-  ])('checks %s at the locale that formats its set (PD-112)', (api, coFormatsAs) => {
+    ['DateTimeFormat', 'lv'],
+    ['NumberFormat', 'ltg'],
+    ['RelativeTimeFormat', 'ltg'],
+    ['ListFormat', 'ltg'],
+  ])('checks %s at the locale that formats its set (PD-112)', (api, ltgFormatsAs) => {
     holding(api, 'id');
     expect(missing(api, 'ace')).toEqual([]);
     // Control: ace's own data does not stand in for id's, which it formats with.
@@ -108,11 +127,11 @@ describe('detectIntlCapabilities', () => {
     expect(() => {
       assertIntlCapabilities([toLocaleTag('ace')]);
     }).toThrow(`${api}:id`);
-    // Each set resolves on its own: co is checked at fr for dates only, at co for the rest.
+    // Each set resolves on its own: ltg is checked at lv for dates only, at ltg for the rest.
     holding(api);
-    expect(missing(api, 'co')).toEqual([`${api}:${coFormatsAs}`]);
-    holding(api, coFormatsAs);
-    expect(missing(api, 'co')).toEqual([]);
+    expect(missing(api, 'ltg')).toEqual([`${api}:${ltgFormatsAs}`]);
+    holding(api, ltgFormatsAs);
+    expect(missing(api, 'ltg')).toEqual([]);
   });
 
   it('accepts a region tag served by its language data', () => {

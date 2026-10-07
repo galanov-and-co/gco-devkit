@@ -5,7 +5,7 @@
   "configs/playwright": "2.0.1",
   "packages/workers-logging": "2.0.1",
   "packages/eslint-rules": "3.0.0",
-  "packages/i18n": "2.9.1",
+  "packages/i18n": "3.0.0",
   "packages/openapi-toolkit": "2.1.2",
   "packages/issues": "3.2.0",
   "packages/llm": "0.3.2",
@@ -16,7 +16,7 @@
   "tools/create-worktree": "2.1.0",
   "tools/create-gco-app": "4.7.2",
   "tools/gco-doctor": "3.5.0",
-  "tools/i18n-cli": "3.0.1",
+  "tools/i18n-cli": "4.0.0",
   "tools/d1-migrate": "2.0.1",
   "tools/postgres-migrate": "2.0.1",
   "packages/vrt-runner": "2.1.0"

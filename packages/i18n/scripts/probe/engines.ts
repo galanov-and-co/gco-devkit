@@ -13,7 +13,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 
 import type { ProbeInput, RawProbe } from './probe-intl.ts';
@@ -37,6 +37,24 @@ export function runNode(codes: readonly string[], inputs: Inputs): EngineRun {
     build: `node ${process.version} (ICU ${process.versions['icu']}, CLDR ${process.versions['cldr']})`,
     raw: probeIntl(codes, inputs),
   };
+}
+
+/**
+ * The second default locale every engine that can be started under one is probed under (decisions.md PD-141):
+ * Arabic as written in Egypt, whose script and digits are not English's, so output borrowed from the default shows.
+ * `lcAll` is the `LC_ALL` Node and workerd read at startup, `locale` a browser context's.
+ */
+export const SECOND_DEFAULT = { lcAll: 'ar_EG.UTF-8', locale: 'ar-EG' } as const;
+
+/** This Node as a fresh process under `lcAll`: ICU reads the default locale once, at startup. */
+export function runNodeUnder(lcAll: string, codes: readonly string[], inputs: Inputs): EngineRun {
+  const out = execFileSync(process.execPath, [fileURLToPath(new URL('./node-child.ts', import.meta.url))], {
+    env: { ...process.env, LC_ALL: lcAll, LANG: lcAll },
+    input: JSON.stringify({ codes, inputs }),
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  return JSON.parse(out) as EngineRun;
 }
 
 /**
@@ -74,7 +92,7 @@ export function runFake(kind: 'english' | 'root', codes: readonly string[], inpu
         return { format: (a: string[]) => a.join(', ') };
       }),
       Collator: claimAll(function () {
-        return new Intl.Collator('und');
+        return new Intl.Collator('en');
       }),
     };
   }
@@ -189,7 +207,7 @@ export function workerdVersion(bin: string): string {
  * Serve one ES module in workerd from a binary path, at a compatibility date, and return the body of one
  * GET: the module's default export must answer `fetch`.
  */
-export async function fetchFromWorkerd(bin: string, compatibilityDate: string, moduleSource: string): Promise<string> {
+export async function fetchFromWorkerd(bin: string, compatibilityDate: string, moduleSource: string, lcAll?: string): Promise<string> {
   const dir = mkdtempSync(path.join(tmpdir(), 'i18n-probe-workerd-'));
   try {
     writeFileSync(path.join(dir, 'worker.js'), moduleSource);
@@ -200,7 +218,8 @@ export async function fetchFromWorkerd(bin: string, compatibilityDate: string, m
         `  sockets = [ ( name = "http", address = "127.0.0.1:${port}", http = (), service = "main" ) ]\n);\n` +
         `const w :Workerd.Worker = (\n  modules = [ (name = "worker", esModule = embed "worker.js") ],\n  compatibilityDate = "${compatibilityDate}",\n);\n`,
     );
-    const child = spawn(bin, ['serve', path.join(dir, 'config.capnp')], { stdio: 'ignore' });
+    const env = lcAll === undefined ? process.env : { ...process.env, LC_ALL: lcAll, LANG: lcAll };
+    const child = spawn(bin, ['serve', path.join(dir, 'config.capnp')], { stdio: 'ignore', env });
     try {
       for (let i = 0; i < 300; i++) {
         await new Promise((r) => setTimeout(r, 100));
@@ -219,8 +238,17 @@ export async function fetchFromWorkerd(bin: string, compatibilityDate: string, m
   }
 }
 
-/** workerd from a binary path, serving one module that runs the probe, at a compatibility date. */
-export async function runWorkerd(bin: string, compatibilityDate: string, codes: readonly string[], inputs: Inputs): Promise<EngineRun> {
+/**
+ * workerd from a binary path, serving one module that runs the probe, at a compatibility date. `lcAll` sets the
+ * `LC_ALL` workerd starts under, which is where its default locale comes from.
+ */
+export async function runWorkerd(
+  bin: string,
+  compatibilityDate: string,
+  codes: readonly string[],
+  inputs: Inputs,
+  lcAll?: string,
+): Promise<EngineRun> {
   const version = workerdVersion(bin);
   const data = JSON.stringify(inputs).replace(/</g, '\\u003c');
   const body = await fetchFromWorkerd(
@@ -228,13 +256,14 @@ export async function runWorkerd(bin: string, compatibilityDate: string, codes: 
     compatibilityDate,
     `const probeIntl = ${probeSource()};\nconst codes = ${JSON.stringify(codes)};\nconst inputs = ${data};\n` +
       'export default { async fetch() { return new Response(JSON.stringify(probeIntl(codes, inputs))); } };\n',
+    lcAll,
   );
   return { build: `${version} (compatibility date ${compatibilityDate})`, raw: JSON.parse(body) as RawProbe };
 }
 
 interface PlaywrightBrowser {
   version(): string;
-  newContext(): Promise<{ newPage(): Promise<PlaywrightPage> }>;
+  newContext(options?: { locale: string }): Promise<{ newPage(): Promise<PlaywrightPage> }>;
   contexts(): Array<{ newPage(): Promise<PlaywrightPage> }>;
   close(): Promise<void>;
 }
@@ -283,13 +312,15 @@ export async function playwrightBuild(dir: string, target: 'chromium' | 'webkit'
 /**
  * A Playwright browser (`chromium`, `webkit`, `firefox`: Playwright's newest build of each), or with `cdp` a
  * Chromium reached over the DevTools protocol (Chrome on the Android emulator, through `adb forward`).
- * `dir` is a node_modules holding `playwright`.
+ * `dir` is a node_modules holding `playwright`. `locale` is the context's locale, a launched browser's default
+ * locale; without it the browser takes the host's.
  */
 export async function runPlaywright(
   dir: string,
   target: 'chromium' | 'webkit' | 'firefox' | { cdp: string },
   codes: readonly string[],
   inputs: Inputs,
+  locale?: string,
 ): Promise<EngineRun & { readonly userAgent: string }> {
   const playwright = (await import(pathToFileURL(path.join(dir, 'playwright', 'index.mjs')).href)) as Record<string, PlaywrightType>;
   const cdp = typeof target === 'object';
@@ -297,7 +328,7 @@ export async function runPlaywright(
   if (type === undefined) throw new Error(`playwright has no ${cdp ? 'chromium' : target}`);
   const browser = cdp ? await type.connectOverCDP!(target.cdp) : await type.launch();
   try {
-    const context = cdp ? browser.contexts()[0] : await browser.newContext();
+    const context = cdp ? browser.contexts()[0] : await browser.newContext(locale === undefined ? undefined : { locale });
     if (context === undefined) throw new Error('the CDP browser has no context');
     const page = await context.newPage();
     const raw = await page.evaluate(

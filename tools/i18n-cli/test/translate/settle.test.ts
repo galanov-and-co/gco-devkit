@@ -2,13 +2,13 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { readLock } from '../../src/lock/format.js';
+import { readLock, writeLock } from '../../src/lock/format.js';
 import { valueHash } from '../../src/lock/hash.js';
 import { LOCK_FILE } from '../../src/product.js';
 import { fakeClient } from '../../src/translate/client.js';
 import type { TranslateRequest } from '../../src/translate/client.js';
 import { translate } from '../../src/translate/run.js';
-import { copyFixture, readJson, runSync, translatedFixture, writeJson } from '../helpers.js';
+import { copyFixture, readJson, runCheck, runSync, translatedFixture, writeJson } from '../helpers.js';
 import { CELLS, KEEP } from './prompts.js';
 
 const lockOf = (root: string) => readLock(path.join(root, LOCK_FILE));
@@ -86,6 +86,26 @@ describe('translate: manual, keep, translate:false', () => {
       expect(readJson<Catalog>(root, `i18n/${tag}.json`)['seo.home.title']).toBeUndefined();
       expect(lockOf(root).entries[tag]?.['seo.home.title']).toBeUndefined();
     }
+  });
+
+  it('a lock entry for a key neither English nor the catalog has is removed by the next run, at no model call', async () => {
+    const root = translatedFixture('web-only');
+    const file = path.join(root, 'i18n/translate.lock');
+    const lock = readLock(file);
+    const entries = lock.entries['fr'] ?? {};
+    entries['old.key'] = structuredClone(entries['home.title'] as (typeof entries)[string]);
+    writeLock(file, lock);
+    // check and sync leave it: neither reads an entry no catalog key points at.
+    expect(runCheck(root)).toEqual([]);
+    runSync(root);
+    expect(lockOf(root).entries['fr']?.['old.key']).toBeDefined();
+    const client = fakeClient({ keep: KEEP });
+    const result = await translate(root, { client, cells: CELLS });
+    expect(client.requests).toEqual([]);
+    expect(result.written).toContain('i18n/translate.lock');
+    expect(lockOf(root).entries['fr']?.['old.key']).toBeUndefined();
+    expect(lockOf(root).entries['fr']?.['home.title']).toBeDefined();
+    expect(runCheck(root)).toEqual([]);
   });
 
   it('keep terms reach the brief and stay in every written translation', async () => {

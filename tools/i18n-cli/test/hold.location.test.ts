@@ -159,7 +159,7 @@ describe('the hold location', () => {
 describe('a run with nothing to change', () => {
   it('leaves i18n/ untouched: sync', async () => {
     const root = await settled();
-    const seen = await watched(path.join(root, 'i18n'), () => expect(runSync(root)).toEqual({ written: [], removed: [] }));
+    const seen = await watched(path.join(root, 'i18n'), () => expect(runSync(root)).toEqual({ written: [], removed: [], dropped: [] }));
     expect(seen).toMatchObject(untouched);
     expect(seen.after).toEqual(seen.before);
   });
@@ -181,7 +181,7 @@ describe('a run with nothing to change', () => {
   it('leaves i18n/ untouched: lock import', async () => {
     const root = await settled();
     const lockFile = path.join(root, LOCK_FILE);
-    const seen = await watched(path.join(root, 'i18n'), () => expect(importLock(lockFile, lockFile)).toEqual({ changed: [], written: false }));
+    const seen = await watched(path.join(root, 'i18n'), () => expect(importLock(lockFile, lockFile)).toEqual({ changed: [], skipped: [], written: false }));
     expect(seen).toMatchObject(untouched);
     expect(seen.after).toEqual(seen.before);
   });

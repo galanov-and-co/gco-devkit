@@ -7,9 +7,16 @@ import type { Cell, ReviewRequest, TranslateRequest } from '../../src/translate/
 const prompts: unknown[] = [];
 /** When set, the next prompt fails with this classified error instead of answering. */
 let failWith: unknown;
+/** When true, the next prompt starts and then never answers: a vendor process that stopped. */
+let hang = false;
 vi.mock('@galanov-and-co/llm', () => ({
   prompt: async function* (args: unknown) {
     prompts.push(args);
+    if (hang) {
+      hang = false;
+      yield { kind: 'init', vendorSessionId: 's' };
+      await new Promise(() => undefined);
+    }
     if (failWith !== undefined) {
       const classified = failWith;
       failWith = undefined;
@@ -78,6 +85,27 @@ describe('llmClient', () => {
     await expect(failed).rejects.toThrow("codex astra: fatal error: ");
     await expect(failed).rejects.toThrow("The 'astra' model is not supported when using Codex with a ChatGPT account.");
     await expect(failed).rejects.not.toThrow('[object Object]');
+  });
+});
+
+describe('llmClient\'s deadline', () => {
+  it('fails a call that stops answering once its deadline passes', async () => {
+    hang = true;
+    const client = await llmClient({ callTimeoutMs: 50 });
+    await expect(client.review({ ...translate([]), kind: 'review', items: [] })).rejects.toThrow('claude opus: no result after 0.05 s; the call timed out');
+    // The next call answers as usual.
+    expect((await client.translate(translate([]))).outputTokens).toBe(7);
+  }, 5_000);
+
+  it('leaves no timer behind once a call returns', async () => {
+    vi.useFakeTimers();
+    try {
+      const client = await llmClient({ callTimeoutMs: 60_000 });
+      expect((await client.translate(translate([]))).outputTokens).toBe(7);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

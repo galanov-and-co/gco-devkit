@@ -8,7 +8,13 @@
 #   - WebKit is held to its build: Playwright's WebKit must still be the build `webkit.json`
 #     names. Its verdicts are measured on macOS, because Linux WebKit is another port and prints
 #     differently (the AI-first localization plan's decisions.md PD-70);
-#   - ny's and iu's dates are formatted inside workerd.
+#   - ny's and iu's dates are formatted inside workerd;
+#   - the correctness suite runs in Chromium, WebKit, Gecko and the probed workerd build;
+#   - a browser page's format data, the compiled number formatter, the plural exceptions and the
+#     plural locales are checked in Chromium, WebKit and Gecko;
+#   - every formatter is called with every option shape in every registry language, in Node, on
+#     the React Native path and on the web path, and none may throw
+#     (`option-sweep.engines.test.ts`).
 # A Renovate bump of either pin in `packages/i18n/probe-engines/` fails it until the verdicts
 # are re-probed (packages/i18n/README.md, "Re-probing the engines").
 #
@@ -16,7 +22,9 @@
 # only when `packages/i18n/` changes. A `paths:` filter sits on the trigger, as
 # `devkit-issues-schema-verify.yml` does for `packages/issues/**`. The filter is the whole
 # package: the probe, the registry, the verdicts and the engine pins all live under it. This
-# file is in the filter too, so an edit to the check runs the check. It is not a required check.
+# file is in the filter too, so an edit to the check runs the check. It is not a required check:
+# a pull request that changes nothing under the filter does not run it, and one that does may
+# merge while it is red.
 
 name: i18n registry engines
 
@@ -45,13 +53,11 @@ jobs:
     #   with "getaddrinfo ENOTFOUND" at the browser download. Not credential-bearing:
     #   `contents: read` and no secret.
     runs-on: ubuntu-latest
-    # No run history (reusable-workflows.md §13): derived. Measured: on the fleet (job
-    # 108782534338) checkout 2 s, pnpm 6 s, setup-node 5 min 57 s (a 1.67 GB cache restore),
-    # the filtered install 2 min 18 s; in the Playwright 1.63.0 image on linux/amd64, the engines
-    # install 38 s with the browsers already present and `test:engines` 12 s. Bound for the
-    # rest: 5 min for the three browser downloads and `--with-deps`. Worst case about 15 min,
-    # doubled to 30.
-    timeout-minutes: 30
+    # reusable-workflows.md §13: 2 × the longest measured execution, rounded up to the next 5 minutes.
+    # Sample: n = 2, the runs since the option sweep joined `test:engines`, both 2026-10-06 on
+    # `ubuntu-latest`: job 112308372937 took 7 min 35 s and job 112332651570 18 min 27 s (the browser
+    # install 11 min 40 s, `test:engines` 6 min 5 s). Maximum 18 min 27 s, doubled to 36 min 54 s.
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v7

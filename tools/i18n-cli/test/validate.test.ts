@@ -1,4 +1,5 @@
 import { compileSource, PSEUDO_SENTINEL, pseudoLocalize } from '@galanov-and-co/i18n/build';
+import { LANGUAGES } from '@galanov-and-co/i18n/registry';
 import { describe, expect, it } from 'vitest';
 
 import { scriptProblem, textOf } from '../src/check/validate.js';
@@ -44,5 +45,12 @@ describe('the script validator (decisions.md PD-21)', () => {
     for (const tag of ['en-XA', 'ar-XB'] as const) {
       expect(scriptProblem(text(pseudoLocalize('Hello, {name}!', tag)), tag, [])).toBeUndefined();
     }
+  });
+
+  // The brief shows the native name to both models (translate/brief.ts): `os` carried Latin æ, the letter step 10's
+  // run then disputed 17 keys over. `sr` names its Cyrillic and Latin spellings on purpose.
+  it("finds every registry native name in its language's own script, sr's two spellings apart", () => {
+    const foreign = LANGUAGES.filter((language) => scriptProblem(language.nativeName, language.code, []) !== undefined).map((language) => language.code);
+    expect(foreign).toEqual(['sr']);
   });
 });

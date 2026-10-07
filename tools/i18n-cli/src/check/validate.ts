@@ -52,10 +52,37 @@ function foreignLetter(script: string): RegExp {
 const URL = /\b(?:https?:\/\/|www\.)\S+/giu;
 const EMAIL = /\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/gu;
 
-export function stripKeep(text: string, keep: readonly string[]): string {
-  let stripped = text;
-  for (const term of keep) stripped = stripped.split(term).join(' ');
-  return stripped;
+/** A stretch of a message's literal text: the language's `own`, or what never counts as its letters. */
+export interface Part {
+  readonly text: string;
+  readonly own: boolean;
+}
+
+/**
+ * `text` cut at what never counts as a language's own letters (decisions.md PD-21): the `keep` terms, then URLs and
+ * email addresses in what is left. The script check reads the `own` parts and `translate`'s look-alike fold rewrites
+ * them, so neither sees what the other exempts.
+ */
+export function parts(text: string, keep: readonly string[]): Part[] {
+  let all: Part[] = [{ text, own: true }];
+  const cut = (split: (own: string) => Part[]): void => {
+    all = all.flatMap((part) => (part.own ? split(part.text) : [part]));
+  };
+  for (const term of keep) {
+    if (term !== '') cut((own) => own.split(term).flatMap((rest, i) => (i === 0 ? [{ text: rest, own: true }] : [{ text: term, own: false }, { text: rest, own: true }])));
+  }
+  for (const pattern of [URL, EMAIL]) {
+    cut((own) => {
+      const found: Part[] = [];
+      let at = 0;
+      for (const match of own.matchAll(pattern)) {
+        found.push({ text: own.slice(at, match.index), own: true }, { text: match[0], own: false });
+        at = match.index + match[0].length;
+      }
+      return [...found, { text: own.slice(at), own: true }];
+    });
+  }
+  return all;
 }
 
 export const scriptOf = (tag: string): string | undefined => getLanguage(tag)?.script ?? getPseudoLocale(tag)?.script;
@@ -71,7 +98,7 @@ export function scriptProblem(text: string, tag: string, keep: readonly string[]
   }
   const script = scriptOf(tag);
   if (script === undefined) return undefined;
-  const found = foreignLetter(script).exec(stripKeep(text, keep).replace(URL, ' ').replace(EMAIL, ' '));
+  const found = foreignLetter(script).exec(parts(text, keep).map((part) => (part.own ? part.text : ' ')).join(''));
   return found === null ? undefined : `has "${found[0]}", which is not ${script} script`;
 }
 

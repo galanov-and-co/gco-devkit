@@ -12,7 +12,7 @@ import type { FakeScript, Provider, ReviewItem } from '../../src/translate/clien
 import type { GitHub } from '../../src/translate/issue.js';
 import { lidProblems } from '../../src/translate/lid/model.js';
 import { copyFixture, runSync } from '../helpers.js';
-import { fakeLid, KEEP } from './prompts.js';
+import { fakeLid, KEEP, tier3With } from './prompts.js';
 
 const FLAGS = ['--go-ahead', 'owner-2026-09-30.a', '--max-calls', '20', '--max-output-tokens', '100000'];
 
@@ -63,6 +63,70 @@ describe('gco-i18n translate', () => {
     }
   });
 
+  it("prints how many look-alike letters a language's answers had written as its own", async () => {
+    const { injected, out } = deps({ translate: (item, request) => ({ message: item.key === 'home.greeting' ? 'Æгас цу, {name}, дæ бон!' : fakeTranslation(item.english, request.language, KEEP) }) });
+    expect(await translateCommand([...FLAGS, '--only', 'os', '--root', tier3With('os')], injected)).toBe(0);
+    expect(out[1]).toContain("\nos: 5 written, 2 look-alike letters written as the language's own, verdict native\n");
+  });
+
+  it('--retry-disputed translates the disputed keys again; a run without it calls nothing', async () => {
+    const root = synced();
+    // One key disputed, one corrected in round 1 and passed in round 2, the rest passed.
+    const first = deps({
+      review: (item) => {
+        if (item.key === 'home.greeting') return disputing(item);
+        if (item.key === 'home.title' && !item.translation.endsWith(' !')) return { key: item.key, result: 'corrected', message: `${item.translation} !`, reason: 'livelier' };
+        return { key: item.key, result: 'pass' };
+      },
+    });
+    await translateCommand([...FLAGS, '--only', 'fr', '--root', root], first.injected);
+    const results = Object.entries(readLock(path.join(root, LOCK_FILE)).entries['fr'] ?? {}).map(([key, entry]) => `${key} ${entry.review?.result ?? entry.kind}`);
+    expect(results).toEqual(expect.arrayContaining(['home.greeting disputed', 'home.title corrected']));
+    expect(results.filter((line) => line.endsWith(' pass')).length).toBeGreaterThan(0);
+    const routine = deps();
+    expect(await translateCommand([...FLAGS, '--only', 'fr', '--root', root], routine.injected)).toBe(0);
+    expect(routine.client.requests).toEqual([]);
+    const asked = deps();
+    expect(await translateCommand([...FLAGS, '--only', 'fr', '--retry-disputed', '--root', root], asked.injected)).toBe(0);
+    expect(asked.client.requests.map((r) => `${r.kind} ${r.items.map((i) => i.key).join()}`)).toEqual(['translate home.greeting', 'review home.greeting']);
+    expect(asked.out[1]).toContain('\nfr: 1 written, verdict native\n');
+  });
+
+  it('--retry-disputed starts the language identifier for a Tier 2–3 language whose only work is its disputed keys', async () => {
+    const root = tier3With('os');
+    const first = deps({ review: (item) => (item.key === 'home.greeting' ? disputing(item) : { key: item.key, result: 'pass' }) });
+    await translateCommand([...FLAGS, '--only', 'os', '--root', root], first.injected);
+    expect(first.lids).toEqual([['os']]);
+    const routine = deps();
+    expect(await translateCommand([...FLAGS, '--only', 'os', '--root', root], routine.injected)).toBe(0);
+    expect([routine.lids, routine.client.requests]).toEqual([[], []]);
+    const asked = deps();
+    expect(await translateCommand([...FLAGS, '--only', 'os', '--retry-disputed', '--root', root], asked.injected)).toBe(0);
+    expect(asked.lids).toEqual([['os']]);
+    expect(asked.client.requests.map((r) => `${r.kind} ${r.items.map((i) => i.key).join()}`)).toEqual(['translate home.greeting', 'review home.greeting']);
+  });
+
+  it('--retry-disputed names the language it leaves alone for its "cannot" verdict, and what to do', async () => {
+    const root = synced();
+    const first = deps({
+      review: (item) => (item.key === 'home.greeting' ? disputing(item) : { key: item.key, result: 'pass' }),
+      verdict: () => ({ value: 'cannot', reason: 'no written standard' }),
+    });
+    await translateCommand([...FLAGS, '--only', 'fr,ru', '--root', root], first.injected);
+    const line = 'not retried, verdict "cannot": fr, ru. Omit each in .gco.spec.json.\n';
+    const asked = deps();
+    expect(await translateCommand([...FLAGS, '--only', 'fr,ru', '--retry-disputed', '--root', root], asked.injected)).toBe(0);
+    expect(asked.client.requests).toEqual([]);
+    expect(asked.out[1]).toBe(`i18n translate: 0 calls, 0 output tokens, 0 files written\n${line}`);
+    // Only a covered language with a disputed key is named, and only when the run asks for the retry.
+    const one = deps();
+    await translateCommand([...FLAGS, '--only', 'ru', '--retry-disputed', '--root', root], one.injected);
+    expect(one.out[1]).toContain('not retried, verdict "cannot": ru. Omit it in .gco.spec.json.\n');
+    const routine = deps();
+    await translateCommand([...FLAGS, '--only', 'fr,ru', '--root', root], routine.injected);
+    expect(routine.out.join('')).not.toContain('not retried');
+  });
+
   it('refuses a row the routing table does not have', async () => {
     const { injected, err } = deps();
     expect(await translateCommand([...FLAGS, '--category', 'nope', '--root', synced()], injected)).toBe(2);
@@ -95,7 +159,40 @@ describe('gco-i18n translate', () => {
     const { injected, out } = deps({ loggedIn: ['codex'] });
     await translateCommand([...FLAGS, '--only', 'fr', '--root', root], injected);
     expect(out[0]).toBe('high-intelligence: codex gpt-5.6-sol translates, codex gpt-5.6-sol reviews; retry max-intelligence: codex gpt-6-astra translates, codex gpt-6-astra reviews\n');
-    expect(out[1]).toContain("\n  single-provider: reviewed on the translator's provider, the only one logged in (PD-18)\n");
+    expect(out[1]).toContain("\n  single-provider: reviewed on the translator's provider, the only one logged in or named by --providers (PD-18, PD-129)\n");
+  });
+
+  it('--providers claude runs Claude only, each row reviewed by the other Claude model (PD-129); an unknown provider is a usage error', async () => {
+    const root = synced();
+    const { injected, client, out } = deps({ review: disputing });
+    await translateCommand([...FLAGS, '--providers', 'claude', '--only', 'fr', '--root', root], injected);
+    expect(out[0]).toBe('high-intelligence: claude opus translates, claude fable reviews; retry max-intelligence: claude fable translates, claude opus reviews\n');
+    expect(new Set(client.requests.map((r) => r.cell.provider))).toEqual(new Set(['claude']));
+    // Each call, review included, runs on a cell the routing table lists under the row it is labelled with.
+    const onTable = (c: { row: string; provider: string; model: string }) => models(c.row as Parameters<typeof models>[0]).some((m) => m.provider === c.provider && m.model === c.model);
+    expect(client.requests.filter((r) => !onTable(r.cell))).toEqual([]);
+    expect(client.requests.some((r) => r.kind === 'review')).toBe(true);
+    const fixed = deps();
+    await translateCommand([...FLAGS, '--providers', 'claude', '--category', 'max-intelligence', '--only', 'fr', '--root', synced()], fixed.injected);
+    expect(fixed.out[0]).toBe('max-intelligence: claude fable translates, claude opus reviews\n');
+    for (const value of ['', 'nope', 'claude,nope']) {
+      const refused = deps();
+      expect(await translateCommand([...FLAGS, '--providers', value, '--root', synced()], refused.injected)).toBe(2);
+      expect(refused.client.requests).toEqual([]);
+    }
+  });
+
+  it('refuses one --providers provider on a row with no partner row, which would review its own translation', async () => {
+    const { injected, client, err } = deps();
+    expect(await translateCommand([...FLAGS, '--providers', 'claude', '--category', 'medium-intelligence', '--root', synced()], injected)).toBe(2);
+    expect(err.join('')).toMatch(/^gco-i18n: --providers with one provider runs on high-intelligence or max-intelligence only, not --category medium-intelligence\n/);
+    expect(client.requests).toEqual([]);
+    // A provider named twice is still one provider.
+    const twice = deps();
+    expect(await translateCommand([...FLAGS, '--providers', 'claude,claude', '--category', 'medium-intelligence', '--root', synced()], twice.injected)).toBe(2);
+    expect(twice.client.requests).toEqual([]);
+    const both = deps();
+    expect(await translateCommand([...FLAGS, '--providers', 'claude,codex', '--category', 'medium-intelligence', '--only', 'fr', '--root', synced()], both.injected)).toBe(0);
   });
 
   it("lists the translator's doubt notes under their language, so the English can be clarified", async () => {
@@ -115,6 +212,13 @@ describe('gco-i18n translate', () => {
     const { injected, err } = deps({ loggedIn: [] });
     expect(await translateCommand([...FLAGS, '--root', synced()], injected)).toBe(1);
     expect(err.join('')).toMatch(/no provider CLI is logged in/);
+  });
+
+  it('names the --providers filter when no provider it names is logged in', async () => {
+    const { injected, err, client } = deps({ loggedIn: ['codex'] });
+    expect(await translateCommand([...FLAGS, '--providers', 'claude', '--root', synced()], injected)).toBe(1);
+    expect(err.join('')).toMatch(/^gco-i18n: no provider in --providers claude is logged in \(/);
+    expect(client.requests).toEqual([]);
   });
 
   it('starts language-ID only for the Tier 2–3 languages with work, and refuses, naming the download, when the model is missing', async () => {

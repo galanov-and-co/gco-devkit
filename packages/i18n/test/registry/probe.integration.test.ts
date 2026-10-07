@@ -11,6 +11,8 @@ import { describe, expect, it } from 'vitest';
 import { cldrFlags, cldrFromSnapshot } from '../../scripts/probe/cldr.ts';
 import type { CldrSnapshot } from '../../scripts/probe/cldr.ts';
 import { runFake, runNode } from '../../scripts/probe/engines.ts';
+import { assembleRun, judgeArguments, judgeRuns, keptAnswers, runArguments } from '../../scripts/probe/hermes-app.ts';
+import type { Answer, HermesRun } from '../../scripts/probe/hermes-app.ts';
 import { USABLE, buildInputs, judge } from '../../scripts/probe/judge.ts';
 import { CLDR_SNAPSHOT, REGISTRY_YAML, registryCodes, writeProbe } from '../../scripts/registry-probe.ts';
 import type { ProbeResult } from '../../scripts/registry-probe.ts';
@@ -55,6 +57,79 @@ describe('a fake engine claiming every language', () => {
   }, PROBE_TIMEOUT_MS);
 });
 
+describe('a set the engine does not claim (decisions.md PD-139)', () => {
+  it('is hostDefault, never usable, though the output equals CLDR’s', () => {
+    const de = node.raw.languages['de'];
+    if (de === undefined) throw new Error('no de output');
+    expect(CAPABILITY_SETS.map((set) => nodeJudged['de']?.[set].verdict)).toEqual(['own', 'own', 'own', 'own', 'own', 'cldrRoot']);
+    const unclaimed = Object.fromEntries(CAPABILITY_SETS.map((set) => [set, { ...de[set], claimed: false }])) as unknown as typeof de;
+    const judged = judge({ ...node.raw, languages: { ...node.raw.languages, de: unclaimed } }, codes, cldr, node.raw);
+    expect(CAPABILITY_SETS.map((set) => judged['de']?.[set].verdict)).toEqual(CAPABILITY_SETS.map(() => 'hostDefault'));
+    expect(USABLE.has('hostDefault')).toBe(false);
+  });
+
+  it('is what Node gives ny’s number, which it formats with its default locale', () => {
+    expect(node.raw.languages['ny']?.number.claimed).toBe(false);
+    expect(nodeJudged['ny']?.number.verdict).toBe('hostDefault');
+  });
+
+  it('judges a collation the reference does not claim against root order, not the reference’s default locale', () => {
+    // sv's order differs from root's. A reference that printed it without claiming sv printed its default locale's.
+    const sv = node.raw.languages['sv'];
+    if (sv === undefined) throw new Error('no sv output');
+    expect(sv.collator.order).not.toBe(sv.collator.rootOrder);
+    expect(nodeJudged['sv']?.collator.verdict).toBe('own');
+    const reference = { ...node.raw, languages: { ...node.raw.languages, sv: { ...sv, collator: { ...sv.collator, claimed: false } } } };
+    const rootOrdered = { ...node.raw, languages: { ...node.raw.languages, sv: { ...sv, collator: { ...sv.collator, order: sv.collator.rootOrder } } } };
+    expect(judge(rootOrdered, codes, cldr, node.raw)['sv']?.collator.verdict).toBe('rootFallback');
+    expect(judge(rootOrdered, codes, cldr, reference)['sv']?.collator.verdict).toBe('cldrRoot');
+  });
+});
+
+describe('a claimed set whose output moves with the default locale (decisions.md PD-141)', () => {
+  const de = node.raw.languages['de'];
+  if (de === undefined) throw new Error('no de output');
+  /** Node's run as if under another default locale, with de's `set` printing something else there. */
+  const secondWith = (set: (typeof CAPABILITY_SETS)[number] | null): typeof node.raw => ({
+    ...node.raw,
+    defaultLocale: 'ar-EG',
+    languages: set === null ? node.raw.languages : { ...node.raw.languages, de: { ...de, [set]: { ...de[set], host: 'moved' } } },
+  });
+
+  it('carries a host sample for every set of every language', () => {
+    for (const code of codes) for (const set of CAPABILITY_SETS) expect(typeof node.raw.languages[code]?.[set].host, `${code}.${set}`).toBe('string');
+  });
+
+  it('keeps its verdict where the second run prints the same', () => {
+    expect(judge(node.raw, codes, cldr, node.raw, secondWith(null))).toEqual(nodeJudged);
+  });
+
+  it.each(CAPABILITY_SETS)('is hostDefault, never usable, where the second run prints another %s', (set) => {
+    const judged = judge(node.raw, codes, cldr, node.raw, secondWith(set));
+    expect(USABLE.has(nodeJudged['de']?.[set].verdict ?? 'hostDefault')).toBe(true);
+    expect(judged['de']?.[set].verdict).toBe('hostDefault');
+    // That set alone: every other verdict stands.
+    expect({ ...judged, de: { ...judged['de'], [set]: nodeJudged['de']?.[set] } }).toEqual(nodeJudged);
+  });
+
+  it('leaves a set the engine does not claim hostDefault whatever the second run prints', () => {
+    expect(node.raw.languages['ny']?.number.claimed).toBe(false);
+    expect(judge(node.raw, codes, cldr, node.raw, secondWith('number'))['ny']?.number.verdict).toBe('hostDefault');
+  });
+
+  it('refuses a second run under the same default locale, or another region of its language, which measures little', () => {
+    const own = node.raw.defaultLocale;
+    const language = own.split('-')[0] ?? own;
+    for (const other of [own, `${language}-ZZ`, language]) {
+      expect(() => judge(node.raw, codes, cldr, node.raw, { ...node.raw, defaultLocale: other })).toThrow(
+        `the runs had the default locales ${own} and ${other}, one language; the second run must start under another`,
+      );
+    }
+    // Arabic regions are one language: an ar-SA host with the ar-EG second default is refused.
+    expect(() => judge({ ...node.raw, defaultLocale: 'ar-SA' }, codes, cldr, node.raw, secondWith(null))).toThrow(/ar-SA and ar-EG, one language/);
+  });
+});
+
 describe('the digits an engine prints', () => {
   it('are judged: Latin digits where CLDR gives a language native ones are not usable', () => {
     expect(nodeJudged['bn']?.number.verdict).toBe('own');
@@ -66,6 +141,44 @@ describe('the digits an engine prints', () => {
     const raw = { ...node.raw, languages: { ...node.raw.languages, bn: { ...bn, number: { ...bn.number, out: latin } } } };
     const verdict = judge(raw, codes, cldr, node.raw)['bn']?.number.verdict;
     expect(verdict !== undefined && USABLE.has(verdict)).toBe(false);
+  });
+
+  it('are judged in root’s day pattern too: mni-Mtei in Bengali digits is a mismatch, in its own it is root’s', () => {
+    const mni = node.raw.languages['mni-Mtei'];
+    if (mni === undefined) throw new Error('no mni-Mtei output');
+    const day = (out: string): string | undefined => {
+      const languages = { ...node.raw.languages, 'mni-Mtei': { ...mni, relativeTime: { ...mni.relativeTime, out } } };
+      return judge({ ...node.raw, languages }, codes, cldr, node.raw)['mni-Mtei']?.relativeTime.verdict;
+    };
+    expect(mni.relativeTime.out).toBe('+৩ d');
+    expect(day('+৩ d')).toBe('mismatch');
+    expect(day('+꯳ d')).toBe('cldrRoot');
+  });
+
+  it('are judged in a date too: mni-Mtei’s root pattern is its own only in its default digits', () => {
+    const mni = node.raw.languages['mni-Mtei'];
+    if (mni === undefined) throw new Error('no mni-Mtei output');
+    const date = (out: string): string | undefined => {
+      const languages = { ...node.raw.languages, 'mni-Mtei': { ...mni, date: { ...mni.date, claimed: true, out } } };
+      return judge({ ...node.raw, languages }, codes, cldr, node.raw)['mni-Mtei']?.date.verdict;
+    };
+    expect(date('꯲꯰꯲꯶ M01 ꯱꯵')).toBe('own');
+    expect(date('২০২৬ M01 ১৫')).toBe('rootFallback');
+    expect(date('2026 M01 15')).toBe('rootFallback');
+  });
+});
+
+describe('Hebrew’s list before a Latin item', () => {
+  it('is its own as ICU writes it, with the hyphen, and a mismatch as CLDR’s pattern filled in, which FormatJS prints', () => {
+    const he = node.raw.languages['he'];
+    if (he === undefined) throw new Error('no he output');
+    const list = (out: [string, string]): string | undefined => {
+      const languages = { ...node.raw.languages, he: { ...he, list: { ...he.list, out } } };
+      return judge({ ...node.raw, languages }, codes, cldr, node.raw)['he']?.list.verdict;
+    };
+    expect(he.list.out).toEqual(['A ו-B', 'A, B ו-C']);
+    expect(list(['A ו-B', 'A, B ו-C'])).toBe('own');
+    expect(list(['A וB', 'A, B וC'])).toBe('mismatch');
   });
 });
 
@@ -129,5 +242,110 @@ describe("the month-name rule (decisions.md PD-52's exception)", () => {
       languages: Array<{ cldr: Record<string, boolean> }>;
     };
     expect(written.languages[0]?.cldr).toEqual({ plural: true, number: true, date: false, relativeTime: true, list: true });
+  });
+});
+
+describe('a Hermes record', () => {
+  const run = (defaultLocale: string, measuredAt: string): HermesRun => ({
+    engine: 'hermes-ios',
+    build: node.build,
+    measuredAt,
+    wallMs: 1,
+    raw: { ...node.raw, defaultLocale },
+    registered: {},
+  });
+  const first = run('en-TH', '2026-01-15T10:00:00.000Z');
+  const second = run('ar-EG', '2026-01-15T10:09:00.000Z');
+
+  it('is measured when the later of its two runs ended on the device, however often it is judged', () => {
+    const judged = judgeRuns(first, second, cldr);
+    expect(judged.measuredAt).toBe('2026-01-15T10:09:00.000Z');
+    expect(judgeRuns(second, first, cldr).measuredAt).toBe('2026-01-15T10:09:00.000Z');
+    expect(JSON.stringify(judgeRuns(first, second, cldr))).toBe(JSON.stringify(judged));
+  }, PROBE_TIMEOUT_MS);
+
+  it('is refused from a run that does not say when it ended', () => {
+    const undated = { ...first, measuredAt: undefined } as unknown as HermesRun;
+    expect(() => judgeRuns(undated, second, cldr)).toThrow(/measuredAt/);
+  }, PROBE_TIMEOUT_MS);
+});
+
+describe('the Hermes driver, off the device', () => {
+  const answer = (code: string, over: Partial<Answer> = {}): Answer => ({
+    raw: { ...node.raw, languages: { [code]: node.raw.languages[code] } } as Answer['raw'],
+    registered: { plural: [code] },
+    deviceDefault: 'en-TH',
+    hermes: { Build: 'Release' },
+    osVersion: '26.0',
+    ms: 100,
+    ...over,
+  });
+
+  it('reads a run’s platform and options, and Metro’s own port where none is given', () => {
+    expect(runArguments(['ios', '--app', 'com.example.app', '--out', 'run.json', '--cldr', 'cldr'])).toEqual({
+      os: 'ios',
+      metro: 'http://127.0.0.1:8081',
+      appId: 'com.example.app',
+      out: 'run.json',
+      cldr: 'cldr',
+      device: undefined,
+    });
+    expect(runArguments(['android', '--metro', 'http://127.0.0.1:9090', '--device', 'Pixel', '--app', 'a', '--out', 'o', '--cldr', 'c'])).toMatchObject({
+      os: 'android',
+      metro: 'http://127.0.0.1:9090',
+      device: 'Pixel',
+    });
+  });
+
+  it('refuses a run with no platform, another platform, or a missing option', () => {
+    expect(() => runArguments(['--app', 'a', '--out', 'o', '--cldr', 'c'])).toThrow('run <ios|android>');
+    expect(() => runArguments(['windows', '--app', 'a', '--out', 'o', '--cldr', 'c'])).toThrow('run <ios|android>');
+    expect(() => runArguments(['ios', '--out', 'o', '--cldr', 'c'])).toThrow('--app is required');
+    expect(() => runArguments(['ios', '--app', 'a', '--cldr', 'c'])).toThrow('--out is required');
+    expect(() => runArguments(['ios', '--app', 'a', '--out', 'o'])).toThrow('--cldr is required');
+    expect(() => runArguments(['ios', '--app', 'a', '--out', 'o', '--cldr', 'c', '--device'])).toThrow('--device is required');
+  });
+
+  it('reads a judging’s two runs wherever its options stand, and refuses one run or three', () => {
+    expect(judgeArguments(['--cldr', 'cldr', 'en.json', '--out', 'hermes.json', 'ar.json'])).toEqual({
+      cldr: 'cldr',
+      out: 'hermes.json',
+      files: ['en.json', 'ar.json'],
+    });
+    expect(() => judgeArguments(['--cldr', 'c', '--out', 'o', 'en.json'])).toThrow('two runs');
+    expect(() => judgeArguments(['--cldr', 'c', '--out', 'o', 'a.json', 'b.json', 'c.json'])).toThrow('two runs');
+    expect(() => judgeArguments(['--out', 'o', 'a.json', 'b.json'])).toThrow('--cldr is required');
+  });
+
+  it('reads back the answers a stopped run kept, and none from an empty file', () => {
+    const kept = keptAnswers(`${JSON.stringify(['de', answer('de')])}\n${JSON.stringify(['fr', answer('fr', { ms: 7 })])}\n`);
+    expect([...kept.keys()]).toEqual(['de', 'fr']);
+    expect(kept.get('fr')?.ms).toBe(7);
+    expect(keptAnswers('').size).toBe(0);
+  });
+
+  it('makes one run of every code’s answer: each language’s own row, the times summed, the given end', () => {
+    const probed = new Map([
+      ['de', answer('de')],
+      ['fr', answer('fr', { ms: 250 })],
+    ]);
+    const made = assembleRun({ os: 'ios', appId: 'com.example.app', measuredAt: '2026-01-15T10:00:00.000Z' }, ['de', 'fr'], probed);
+    expect(made.engine).toBe('hermes-ios');
+    expect(made.measuredAt).toBe('2026-01-15T10:00:00.000Z');
+    expect(made.wallMs).toBe(350);
+    expect(made.raw.registryCodes).toBe(2);
+    expect(made.raw.defaultLocale).toBe('en-TH');
+    expect(made.raw.languages).toEqual({ de: node.raw.languages['de'], fr: node.raw.languages['fr'] });
+    expect(made.registered).toEqual({ de: { plural: ['de'] }, fr: { plural: ['fr'] } });
+    expect(made.build).toContain('hermes {"Build":"Release"} on ios 26.0 (com.example.app:');
+  });
+
+  it('refuses a run with a code unanswered, two device languages, or two builds', () => {
+    const one = new Map([['de', answer('de')]]);
+    expect(() => assembleRun({ os: 'ios', appId: 'a', measuredAt: 'now' }, ['de', 'fr'], one)).toThrow('no answer for fr');
+    const moved = new Map([...one, ['fr', answer('fr', { deviceDefault: 'ar-EG' })]]);
+    expect(() => assembleRun({ os: 'ios', appId: 'a', measuredAt: 'now' }, ['de', 'fr'], moved)).toThrow(/the run saw .*en-TH.*ar-EG/);
+    const rebuilt = new Map([...one, ['fr', answer('fr', { osVersion: '26.1' })]]);
+    expect(() => assembleRun({ os: 'ios', appId: 'a', measuredAt: 'now' }, ['de', 'fr'], rebuilt)).toThrow(/the run saw .*26\.0.*26\.1/);
   });
 });

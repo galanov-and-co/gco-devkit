@@ -12,7 +12,7 @@ gco-i18n check [--json] [--base <ref> [--message-file <f>]] [--class <name>]
                                  every check class (scope shrink only with --base), or one;
                                  never calls a model
 gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>
-                   [--only <tag,…>] [--category <row>] [--issues-dry-run]
+                   [--only <tag,…>] [--retry-disputed] [--category <row>] [--issues-dry-run]
                                  fill every catalog with model translations, reviewed
 gco-i18n preflight [--json]      the shared preflight alone (gco-doctor runs it)
 gco-i18n lock import --from <lock> [--into <lock>]
@@ -95,7 +95,9 @@ component could pass a stale one.
 
 The mobile `intl-data.ts` is built from the tool's own FormatJS install. It names, for each language, the first
 `locale-data` file along the language's chain that the tool's FormatJS has. The app then `require`s those files
-from its own install.
+from its own install. Beside the language's own plural file it names the plural file of the locale the language's
+numbers and relative times format as (`ru.js` for `kbd`): FormatJS selects the plural form inside either by that
+locale's rules.
 
 The tool's FormatJS ranges have the same majors as `@galanov-and-co/i18n`'s peer ranges, so both installs are
 releases of the same major. Keep them there.
@@ -180,7 +182,7 @@ file, key or language, the problem and the fix. The rows run in this order:
    - the fields of `en.json`: only `message`, `context`, `maxLength` (a positive whole number), `placeholders`
      (names to descriptions), `tone` (a string) and `translate` (true or false);
    - the brief;
-   - unparsable catalogs;
+   - unparsable catalogs, and any catalog value that is neither a string nor an object with a `message` string;
    - the lock.
 5. The language files, for `check` and `translate` only, because `sync` writes them.
 
@@ -267,6 +269,7 @@ It writes every value `check` would report `missing`, `stale` or `unreviewed`. I
 | `--go-ahead <id>` | the owner's go-ahead for this spend: letters, digits, `.`, `_`, `-` |
 | `--max-calls <n>`, `--max-output-tokens <n>` | the go-ahead's caps, counted over every run under that id |
 | `--only <tag,…>` | only these languages |
+| `--retry-disputed` | translate again the keys whose review ended `disputed`, in the languages the run covers; without it a run never spends on them |
 | `--category <row>` | every call on this `@galanov-and-co/llm` row, with no retry |
 | `--issues-dry-run` | print the exclusion issue request instead of sending it |
 | `--root <dir>` | the product root (default: the current directory) |
@@ -274,6 +277,10 @@ It writes every value `check` would report `missing`, `stale` or `unreviewed`. I
 Exit 0: every language written and within the qualification threshold. Exit 1: the run stopped at a cap, refused
 (nothing changed), left a key unwritten or a language over the threshold. Exit 2: a usage error or an unknown
 `--category` row.
+
+A call with no result after 20 minutes fails and stops the run, which saves what it finished. The vendor process
+is not stopped with it, and the command exits only once that process ends; kill it by its PID, and the next run
+redoes the batch. `@galanov-and-co/llm`'s `prompt` takes no abort yet (gco-devkit#747).
 
 ### What a run does
 
@@ -285,10 +292,18 @@ Exit 0: every language written and within the qualification threshold. Exit 1: t
    describes it (script, direction, plural categories; every exact `=N` branch is kept), the `keep` terms, the
    language's current catalog, the English of the batch's features, and each key's English, `context`,
    `maxLength`, `placeholders` and `tone`.
-4. Validates every translation with `check`'s validators. A value that fails one is never written.
+4. Validates every translation with `check`'s validators. A value that fails one is never written. In Ossetian
+   (`os`), the one language listed in `src/translate/lookalikes.ts`, a model's Latin æ or Æ is first written as the
+   alphabet's Cyrillic ӕ or Ӕ, in a translation and in a reviewer's correction, and the summary counts the letters
+   in the values the run wrote. Only literal text is rewritten: placeholders, tags, ICU structure, `keep` terms,
+   URLs and the ASCII part of an email address stay as written. Two cases are rewritten all the same: a letter
+   before an email address's ASCII part (`æme@x.dk`), and the tail of a URL a placeholder splits
+   (`https://x.dk/{id}/æ`). No other language is touched, and `check` and a `manual` value still refuse the Latin
+   letter.
 5. Reviews each batch in a fresh session with the same brief. A pass is recorded; a correction is validated and
    reviewed once more; a key still corrected or failing is written with the best valid version, if any, marked
-   `disputed` with the reason.
+   `disputed` with the reason. A correction that only puts a look-alike letter back is a pass when the text it
+   was made to is valid.
 6. Checks Tier 2–3 text with language-ID; a mislabelled passage's keys are translated and reviewed once more with
    a note naming the language the identifier read.
 7. Retries once on `max-intelligence` a key still disputed, a passage still mislabelled, or a whole batch with a
@@ -306,6 +321,12 @@ The row's two cells come from `@galanov-and-co/llm`'s `models(row)`: `high-intel
 `max-intelligence`. The first logged-in cell translates; the other provider's cell of the same row reviews, on both
 rows. With one provider logged in, review runs on the translator's cell in a new session: the lock marks each such
 review `"single-provider": true`, and the summary says so.
+
+`--providers <claude,codex>` runs on the providers named, as if only they were logged in (PD-129). With one named, each
+row is reviewed by that provider's cell on the other row, so no model reviews its own first-pass translation (round 2
+re-reviews the reviewer's own correction on the same cell): `--providers claude` has Opus translate and Fable review
+on `high-intelligence`, the reverse on `max-intelligence`. Those reviews are marked `"single-provider": true` too. Only
+those two rows partner each other, so one provider with any other `--category` is a usage error.
 
 ### Spend
 
@@ -337,8 +358,9 @@ preflight, so keep a value of your own with `"manual": true`.
 
 ### Language-ID
 
-Tier 2–3 values are pooled into passages of at least 60 characters and labelled by the GlotLID V3 model through `uv
-run`. The model is 1.7 GB, free, and not shipped. Download it once; `translate` refuses without it and prints this
+Tier 2–3 values of languages with `lid: on` are pooled into passages of at least 60 characters and labelled by the
+GlotLID V3 model through `uv run`. A passage is mislabelled when its label is not among the registry's accepted
+labels for the language (`glotlidAccepted`). The model is 1.7 GB, free, and not shipped. Download it once; `translate` refuses without it and prints this
 command with the path:
 
 ```sh
@@ -355,9 +377,16 @@ elsewhere; `GCO_I18N_GLOTLID_MODEL` names another file.
 
 After every batch the lock's `languages` record is recomputed from the language's model entries: the keys
 failing language-ID, the keys disputed, and the latest verdict (`native`, `usable`, `cannot`; the lower of
-translator's and reviewer's). A language is over the threshold with at least 5 failing keys and either 5% failing
+translator's and reviewer's). The verdict is the latest batch's, whatever the batch held: a later run that translates
+two changed keys, or `--retry-disputed`'s keys alone, replaces the verdict a run of the whole catalog gave. A
+language is over the threshold with at least 5 failing keys and either 5% failing
 language-ID or 10% disputed, or with a `cannot` verdict. `check` reads the same threshold, so it fails the product
-until the language is retranslated on `max-intelligence` or omitted.
+until the language is back under it or omitted. Disputed keys are translated again only by a run that asks:
+`gco-i18n translate --only <tag> --retry-disputed` plans them as new work, on the default row with its retry, and a
+key that then passes is disputed no more. It skips a language whose verdict is `cannot` and prints
+`not retried, verdict "cannot": <tags>` with the fix, and no run translates keys
+again for failing language-ID, so `check`'s fix there is to omit the language. With both shares over, the fix names
+the retry and says the keys failing language-ID can keep the language over.
 
 For each language a run leaves over the threshold, `translate` opens an issue in gco-devkit through `gh api` with
 your credentials, titled "`<tag>` fails language qualification", labelled `language-qualification` and
@@ -370,36 +399,6 @@ request.
 Both labels and the type are declared in `@galanov-and-co/issues`' `issue-schema.yaml`, which the run reads their
 names from; `pnpm exec issues schema apply --apply` makes the labels. GitHub would create a missing label on the POST, so while gco-devkit lacks either the run opens no issue,
 says so and exits 1.
-
-### Experimental quality checks
-
-```
---experimental-quality-checks <error-reports,plants> [--plants-per-language <n>] [--quality-report <path>]
-```
-
-Off by default: without the flag, no prompt and no lock byte changes. Neither check changes the exit code, `check`
-or qualification. `--quality-report <path>` writes one JSON record per line: a `go-ahead` record naming the run's
-id, each first-pass translate and first review call (tokens, English bytes, response characters) and each check's
-own records. A run resumed under the same go-ahead id adds to the report; another id starts it afresh.
-
-#### Error reports
-
-The first review of each Tier 1–3 batch also returns error spans per item: `severity` (`minor`, `major`,
-`critical`), `category` and `span`, a substring of the translation (empty for an omission). A span that is not one is
-dropped and counted as malformed; so is an item whose answer has no span list, and its words stay out of the
-score. The lock keeps, per language and translator cell, the points (minor 1, major 5,
-critical 10), the English words reviewed and the span counts; the summary prints the score, points per 100 words
-over every cell behind a current translation, or "no scored words" when no answer carried a span list. With plants
-on, a `major` or `critical` span on a plant catches it.
-
-#### Plants
-
-On Tier 2–3 languages, each run mixes `--plants-per-language` (default 3) known errors from the tool's pool into
-the first-pass translate calls: English with a changed meaning, under a synthetic key. The first review sees the
-original English beside the translation, so it should correct each one. The plants are split out right after
-that review: they never reach a catalog, a lock entry or another key's context. The lock's `ledger` keeps the
-caught, missed and caught-by-correction counts per translator cell under `plants:<tag>`; `lock import` drops them.
-A plant the translator leaves out is a miss. A miss prints a warning.
 
 ## The brief: `i18n/brief.md`
 
@@ -475,9 +474,26 @@ says to delete it. The lock:
 Records are open: a reader keeps a field it does not know. Later versions add fields that way and never change a
 field named here.
 
-`lock import` merges the `entries` and `languages` of every non-pseudo language, and the source's hash of each
-imported `i18n/<tag>.json`, whose catalog the caller copies beside the lock. It drops the source's ledger and its
-other file hashes, prints each changed `<language> <key>`, and writes nothing on a re-import.
+`lock import` merges the `entries` and `languages` of every language in the tool's registry, and the source's hash
+of each imported `i18n/<tag>.json`, whose catalog the caller copies beside the lock. It drops the source's ledger and
+its other file hashes, prints each changed `<language> <key>`, and writes nothing on a re-import. A language the
+source holds that the registry does not ship, whether it excludes the language or does not know the tag, is not
+imported, and the target is left as it was for it; it prints `skipped <tag>: not in the registry`.
+
+### A language the registry excluded
+
+A release of the tool may exclude a language a product already translated. After upgrading:
+
+```sh
+gco-i18n sync             # drops the language's entries, signals and catalog hash from the lock, and says so
+git rm i18n/<tag>.json    # sync never deletes a catalog; until then check reports it as an orphan
+gco-i18n check
+```
+
+`sync` drops those records only for a language its registry lists as excluded. A language the spec omits, one above
+`maxTier`, and a tag the registry does not know (a language a newer release admitted, in a checkout whose installed
+tool is older) keep their entries, so shipping them costs no translation. The ledger keeps what the language cost. An
+older tool still drops a language its own registry excludes and a newer release admitted again.
 
 ### Concurrent writers
 

@@ -3,9 +3,9 @@ import { createRequire } from 'node:module';
 
 import { describe, expect, it } from 'vitest';
 
-import { hasOtherOnlyPlurals, LANGUAGES, PSEUDO_LOCALES } from '@galanov-and-co/i18n/registry';
+import { hasOtherOnlyPlurals, LANGUAGES, PSEUDO_LOCALES, resolveFormatLocale } from '@galanov-and-co/i18n/registry';
 
-import { pluralData, pluralLookupPath } from '../src/sync/mobile.js';
+import { pluralData, pluralDataFiles, pluralLookupPath } from '../src/sync/mobile.js';
 
 const require = createRequire(import.meta.url);
 
@@ -52,8 +52,29 @@ describe('the mobile plural locale-data file', () => {
       }
     };
     const wrong = tags.filter((tag) => pluralData(tag) !== file(pluralLookupPath(tag).find(exists) ?? 'none'));
-    expect(tags.length).toBeGreaterThan(150);
+    // A floor, so a filter that empties the walk fails: 147 of the registry's 191 languages and 2 pseudo-locales have
+    // plural rules, and the floor keeps the slack of 3 it had at 153 of 216.
+    expect(tags.length).toBeGreaterThan(144);
     expect(wrong).toEqual([]);
+  });
+
+  it.each([
+    ['kbd', ['ru']],
+    ['bi', ['en']],
+    ['uz-Cyrl', ['uz']],
+    ['ba', []],
+    ['en', ['en']],
+  ] as const)('lists for %s its own file and the one its numbers and relative times format as: %j', (tag, expected) => {
+    expect(pluralDataFiles(tag)).toEqual(expected.map(file));
+  });
+
+  it('lists, for every registry language, the file of each locale its numbers and relative times format as', () => {
+    const proxied = LANGUAGES.map((l) => l.code).flatMap((tag) =>
+      (['number', 'relativeTime'] as const).map((set) => [tag, resolveFormatLocale(tag, set)] as const).filter(([, locale]) => locale !== tag),
+    );
+    // A floor, so a registry without proxies fails the walk: 25 languages format the two sets as another's.
+    expect(new Set(proxied.map(([tag]) => tag)).size).toBeGreaterThan(20);
+    expect(proxied.filter(([tag, locale]) => !pluralDataFiles(tag).includes(pluralData(locale) ?? 'none'))).toEqual([]);
   });
 
   it('passes the startup check in a fresh ./react-native realm holding that file alone, for each case', () => {

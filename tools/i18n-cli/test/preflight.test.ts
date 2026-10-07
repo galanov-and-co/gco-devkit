@@ -177,16 +177,17 @@ describe('preflight', () => {
     expect(lines(runPreflight(product([], { 'number:frontend': '9.4.0' }), 'sync'))).toEqual([
       refusal('frontend/package.json', '9.4.0', loads('web loads', 'number', NUMBER), NUMBER, writer(NUMBER)),
     ]);
-    // cy's number data reaches only the browser modules (the Worker files carry none), and the web page is refused.
-    expect(lines(runPreflight(product([], { 'number:frontend': '9.3.14' }, { web: ['cy'] }), 'sync'))).toEqual([
+    // af's number data reaches only the browser modules (the Worker files carry none: workerd claims af and prints
+    // CLDR's numbers), and the web page is refused.
+    expect(lines(runPreflight(product([], { 'number:frontend': '9.3.14' }, { web: ['af'] }), 'sync'))).toEqual([
       refusal('frontend/package.json', '9.3.14', loads('web loads', 'number', NUMBER), NUMBER, writer(NUMBER)),
     ]);
     // Control: a Worker loads no browser module. At tier 2 without the languages whose Worker files carry number data,
-    // cy's number data is browser-only, so the Worker's old number install is left alone.
+    // af's number data is browser-only, so the Worker's old number install is left alone.
     const workerNumber = LANGUAGES.filter((l) => l.tier <= 2 && formatDataSets(l.code, 'workerd').includes('number')).map((l) => l.code);
     expect(workerNumber.length).toBeGreaterThan(0);
-    expect(formatDataSets('cy', 'workerd')).not.toContain('number');
-    expect(browserFormatDataSets('cy')).toContain('number');
+    expect(formatDataSets('af', 'workerd')).not.toContain('number');
+    expect(browserFormatDataSets('af')).toContain('number');
     expect(runPreflight(product([], { 'number:workers/api': '9.3.14' }, { tier: 2, omit: workerNumber, web: [] }), 'sync')).toEqual([]);
     // Both packages old on one install: one refusal each.
     expect(lines(runPreflight(product([], { frontend: '7.5.2', 'number:frontend': '9.3.14' }), 'sync'))).toEqual([
@@ -232,7 +233,7 @@ describe('preflight', () => {
         const module = readFileSync(path.join(dir, `${tag}.js`), 'utf8');
         return WRITTEN.filter(({ set, pkg }) => module.includes(`from '${pkg}'`) !== browserFormatDataSets(tag).includes(set)).map(({ set }) => `${tag} ${set}`);
       });
-      expect(tags.length).toBe(218);
+      expect(tags.length).toBe(193);
       expect(disagree).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -505,6 +506,37 @@ describe('preflight', () => {
       expect.stringMatching(/^i18n\/fr\.json: not valid JSON: .+ \| correct the JSON, or restore the file \(git checkout -- i18n\/fr\.json\)\.$/),
       'i18n/translate.lock: "files" must be an object | restore it (git checkout -- i18n/translate.lock).',
     ]);
+  });
+
+  it('Catalogs: a value that is no message is a named problem for every command, never a thrown error', () => {
+    const value = 'is not a message: write a string, or an object with a "message" string.';
+    const fix = 'correct it, or restore the file (git checkout -- i18n/fr.json).';
+    const whole = 'correct the JSON, or restore the file (git checkout -- i18n/fr.json).';
+    const cases: readonly (readonly [string, string, string[]])[] = [
+      ['null', '{ "home.title": null }', [`i18n/fr.json home.title: ${value} | ${fix}`]],
+      ['a number', '{ "home.title": 5 }', [`i18n/fr.json home.title: ${value} | ${fix}`]],
+      ['a list', '{ "home.title": ["Accueil"] }', [`i18n/fr.json home.title: ${value} | ${fix}`]],
+      ['an object with no message', '{ "home.title": { "manual": true } }', [`i18n/fr.json home.title: ${value} | ${fix}`]],
+      ['an object whose message is no string', '{ "home.title": { "message": 5 } }', [`i18n/fr.json home.title: ${value} | ${fix}`]],
+      ['an object whose message is a nested message', '{ "home.title": { "message": { "message": "Accueil" } } }', [`i18n/fr.json home.title: ${value} | ${fix}`]],
+      ['true', '{ "home.title": true }', [`i18n/fr.json home.title: ${value} | ${fix}`]],
+      ['false', '{ "home.title": false }', [`i18n/fr.json home.title: ${value} | ${fix}`]],
+      ['two keys at once', '{ "home.title": null, "home.body": 5 }', [`i18n/fr.json home.title: ${value} | ${fix}`, `i18n/fr.json home.body: ${value} | ${fix}`]],
+      ['a catalog that is JSON null', 'null', [`i18n/fr.json: must be a JSON object of messages | ${whole}`]],
+      ['a catalog that is a list', '[]', [`i18n/fr.json: must be a JSON object of messages | ${whole}`]],
+    ];
+    for (const [label, content, expected] of cases) {
+      const root = translatedFixture('web-only');
+      write(root, 'i18n/fr.json', content);
+      for (const command of ['sync', 'check', 'translate', 'doctor'] as const) {
+        const problems = runPreflight(root, command);
+        expect(lines(problems), `${label}, ${command}`).toEqual(expected);
+        expect(problems.map((p) => p.language), `${label}, ${command}`).toEqual(expected.map(() => 'fr'));
+      }
+    }
+    const root = translatedFixture('web-only');
+    write(root, 'i18n/fr.json', '{ "home.title": ');
+    expect(lines(runPreflight(root))[0]).toMatch(/^i18n\/fr\.json: not valid JSON: /);
   });
 
   it('Spec: an index outside the set is refused on a component, and clamped to the shipped set on the product', () => {

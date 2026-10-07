@@ -40,9 +40,9 @@ describe('formatDataSets', () => {
     expect(() => formatDataLanguage('ar-XA')).toThrow('"ar-XA" is not a registry language or pseudo-locale');
   });
 
-  it('gives workerd the 122 files step 4.6 counted, 107 of them with dates', () => {
+  it('gives workerd 113 files, 102 of them with dates', () => {
     const lists = LANGUAGES.map((l) => formatDataSets(l.code, 'workerd'));
-    expect(lists.filter((sets) => sets.length > 0)).toHaveLength(122);
-    expect(lists.filter((sets) => sets.includes('date'))).toHaveLength(107);
+    expect(lists.filter((sets) => sets.length > 0)).toHaveLength(113);
+    expect(lists.filter((sets) => sets.includes('date'))).toHaveLength(102);
   });
 });
