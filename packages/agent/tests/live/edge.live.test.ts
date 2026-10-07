@@ -53,11 +53,15 @@ interface Sent {
   status?: number;
 }
 
-const out = mkdtempSync(path.join(tmpdir(), 'agent-edge-live-'));
-afterAll(() => rmSync(out, { recursive: true, force: true }));
+// Made by the case, not at import: a file whose case is skipped runs no `afterAll`, and would leave it behind.
+let out: string | undefined;
+afterAll(() => {
+  if (out !== undefined) rmSync(out, { recursive: true, force: true });
+});
 
 it.skipIf(!live)('edge L1 run', async () => {
   const key = falKey();
+  out = mkdtempSync(path.join(tmpdir(), 'agent-edge-live-'));
   const log: Sent[] = [];
   const outbound = async (request: Request): Promise<Response> => {
     const text = await request.text();
