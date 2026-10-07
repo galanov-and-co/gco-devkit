@@ -274,7 +274,7 @@ It writes every value `check` would report `missing`, `stale` or `unreviewed`. I
 |---|---|
 | `--go-ahead <id>` | the owner's go-ahead for this spend: letters, digits, `.`, `_`, `-` |
 | `--max-calls <n>`, `--max-output-tokens <n>` | the go-ahead's caps, counted over every run under that id |
-| `--only <tag,…>` | only these languages |
+| `--only <tag,…>` | only these languages, and the languages transliterated from them ([Derived languages](#derived-languages)) |
 | `--retry-disputed` | translate again the keys whose review ended `disputed`, in the languages the run covers; without it a run never spends on them |
 | `--keys <key,…>` | translate these keys again in every language of the run a model writes, whatever the lock records of them: see [A translation someone faulted](#a-translation-someone-faulted) |
 | `--note <text>` | with `--keys`: one line saying what was wrong, given to the translator and the reviewer with each value being replaced; stored nowhere |
@@ -396,7 +396,7 @@ name enough of them together that their values hold 60 characters.
 | a named key whose value is `manual` in a covered language | leaves that value and prints `not translated again, "manual": <tag> <keys>`; the key is translated in the other languages | the value is a person's, and theirs to change: edit it in the catalog |
 | a covered language whose verdict is `cannot` | leaves its named keys and prints `not retried, verdict "cannot": <tags>`, as `--retry-disputed` does | named keys leave the verdict, so the language stays over the threshold whatever their new values are |
 | a named key with no value yet in a covered language | translates it as new work, without the note | there is no earlier translation for the remark to be about |
-| a pseudo-locale, or a language transliterated from another of the product | not translated again; `sr-Latn` and `uz-Cyrl` are written again from the new `sr` and `uz` values by any run that covers them | no model writes them ([Derived languages](#derived-languages)), so the fault is in the English or in the source language's value |
+| a pseudo-locale, or a language transliterated from another of the product | not translated again; `sr-Latn` and `uz-Cyrl` are written again from the new `sr` and `uz` values in the same run | no model writes them ([Derived languages](#derived-languages)), so the fault is in the English or in the source language's value |
 | a run that covers no language a model writes | calls nothing and prints `not translated again, no language of this run is written by a model: <tags>` | the same: name a language a model writes in `--only` |
 
 ### Derived languages
@@ -404,7 +404,8 @@ name enough of them together that their values hold 60 characters.
 - `en-XA` and `ar-XB` are written from English by `@galanov-and-co/i18n`'s pseudo transforms, kind `pseudo`, no
   model. Both open with an invisible sentinel (U+2063 U+2063) that `check` refuses in any real language.
 - `sr-Latn` and `uz-Cyrl` are transliterated from the product's `sr` and `uz` values by fixed tables, kind
-  `transliterated`, no model and no review. Without `sr` or `uz` in the product, a model writes them.
+  `transliterated`, no model and no review. A run that covers `sr` or `uz` writes the derived language too, whether
+  or not `--only` names it. Without `sr` or `uz` in the product, a model writes them.
 
 ### Language-ID
 

@@ -64,6 +64,31 @@ describe('translate: transliterated locales (PD-22)', () => {
     expect(again.written).toEqual([]);
   });
 
+  it('a run that covers the source writes the derived language too, whether or not `only` names it; one that covers the derived language alone calls no model', async () => {
+    const root = synced('transliterated');
+    const first = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['sr'] });
+    expect(first.written).toEqual(expect.arrayContaining(['i18n/sr.json', 'i18n/sr-Latn.json']));
+    const source = readJson<Catalog>(root, 'i18n/sr.json');
+    expect(readJson<Catalog>(root, 'i18n/sr-Latn.json')['home.title']).toBe(transliterate(source['home.title'] as string, 'sr-Latn', { keep: KEEP }));
+    runSync(root);
+    const ofBoth = (root: string) => lines(runCheck(root)).filter((l) => l.startsWith('i18n/sr.json') || l.startsWith('i18n/sr-Latn.json'));
+    expect(ofBoth(root)).toEqual([]);
+
+    // An English edit: the plain run on sr leaves no derived value behind.
+    const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
+    (en['home.title'] as { message: string }).message = 'Welcome back to Nightale';
+    writeJson(root, 'i18n/en.json', en);
+    const alone = fakeClient({ keep: KEEP });
+    const derivedOnly = await translate(root, { client: alone, cells: CELLS, only: ['sr-Latn'] });
+    expect([alone.requests, Object.keys(derivedOnly.languages)]).toEqual([[], ['sr-Latn']]);
+    const edited = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['sr'] });
+    expect(Object.keys(edited.languages)).toEqual(['sr', 'sr-Latn']);
+    const after = readJson<Catalog>(root, 'i18n/sr.json');
+    expect(readJson<Catalog>(root, 'i18n/sr-Latn.json')['home.title']).toBe(transliterate(after['home.title'] as string, 'sr-Latn', { keep: KEEP }));
+    runSync(root);
+    expect(ofBoth(root)).toEqual([]);
+  });
+
   it('a value derived under another table is written again (a table change retranslates by hash)', async () => {
     const root = synced('transliterated');
     await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['sr', 'sr-Latn'] });

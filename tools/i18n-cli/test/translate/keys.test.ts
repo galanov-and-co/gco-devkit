@@ -230,11 +230,11 @@ describe('translate: the named keys (--keys)', () => {
     }
   });
 
-  it('a transliterated language follows its source: the named key rewritten in sr is derived again in sr-Latn', async () => {
+  it('a transliterated language follows its source in the same run, named in --only or not: the key rewritten in sr is derived again in sr-Latn', async () => {
     const root = await translated('transliterated');
     const was = readJson<Record<string, string>>(root, 'i18n/sr-Latn.json');
     const client = rewording();
-    const result = await translate(root, { client, cells: CELLS, only: ['sr', 'sr-Latn'], keys: ['home.title'] });
+    const result = await translate(root, { client, cells: CELLS, only: ['sr'], keys: ['home.title'] });
     expect(asked(client.requests)).toEqual(['translate sr home.title', 'review sr home.title']);
     const now = readJson<Record<string, string>>(root, 'i18n/sr-Latn.json');
     expect(now['home.title']).toBe('Dobro došli u Nightale');

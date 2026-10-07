@@ -53,7 +53,7 @@ export interface LanguagePlan {
 }
 
 export interface PlanOptions {
-  /** Plan only these languages. */
+  /** Plan only these languages and those transliterated from them. */
   readonly only?: readonly string[];
   /** Plan a model value whose review ended `disputed` again (`--retry-disputed`); a routine run leaves it. */
   readonly retryDisputed?: boolean;
@@ -175,9 +175,14 @@ export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready, opti
   return { tag, mode, ...(from === undefined ? {} : { from }), needed, copies, manual, orphans, ...left };
 }
 
-/** Every language's plan, in the product's language order; a catalog the preflight let through is an object. */
+/**
+ * Every language's plan, in the product's language order; a catalog the preflight let through is an object. `only`
+ * covers the languages it names and those transliterated from them: a derived language is written, by no model, in
+ * the run that writes its source.
+ */
 export function plan(product: Product, ready: Ready, options: PlanOptions = {}): LanguagePlan[] {
+  const covered = (tag: string | undefined): boolean => options.only === undefined || (tag !== undefined && options.only.includes(tag));
   return ready.languages
-    .filter((tag) => tag !== 'en' && (options.only === undefined || options.only.includes(tag)))
+    .filter((tag) => tag !== 'en' && (covered(tag) || covered(modeOf(tag, ready.languages).from)))
     .map((tag) => languagePlan(tag, product.catalogs, ready, options));
 }
