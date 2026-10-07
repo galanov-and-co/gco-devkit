@@ -40,9 +40,22 @@ Install it as a root devDependency: `pnpm add -D -w @galanov-and-co/i18n-cli`.
 | `i18n/<tag>.json` | `sync` creates it empty; `translate` fills it | yes |
 | `i18n/translate.lock` | `sync` and `translate` | yes |
 | `i18n/resolved-sets.json` | `sync`: every component's languages in production | yes |
-| frontend and Worker `src/i18n/locales.ts`, `src/i18n/messages.d.ts`, `public/.assetsignore`; frontend `src/i18n/astro-i18n.ts` | `sync` | yes |
+| frontend and Worker `src/i18n/locales.ts`, `src/i18n/messages.d.ts`, `public/.assetsignore`; frontend `src/i18n/astro-i18n.ts`; Worker `src/i18n/catalog.ts` | `sync` | yes |
 | mobile `src/utils/i18n/{locales.ts,messages.d.ts,catalogs.ts,intl-data.ts}`, `expo-locales.json` | `sync` | yes |
 | frontend and Worker `public/_i18n/`, frontend `src/i18n/intl/`, mobile `src/utils/i18n/catalogs/`, `native-strings/` | `sync`, built from the catalogs | no: the template's `.gitignore` lists them |
+
+A Worker's `src/i18n/catalog.ts` is one line, the `catalogFor` its code imports:
+
+```ts
+export { catalogFor } from '@galanov-and-co/i18n/workers/lean';
+```
+
+`sync` names `@galanov-and-co/i18n/workers/lean` while no language the Worker ships, pseudo-locales included, loads
+format data in workerd (`formatDataSets(tag, 'workerd')` is empty for each: all of Tier 0), and
+`@galanov-and-co/i18n/workers` from the first language that does. The lean entry is the same `catalogFor` without the
+four FormatJS formatter classes, about 310 KB of script (68 KB gzip) that such a Worker never runs. Import
+`catalogFor` from this module, never from the package: [`bundle-inputs`](#build-gates) refuses the classes in a
+Worker whose module names the lean entry.
 
 `public/.assetsignore` keeps the pseudo-locales' pages and catalogs out of the upload. Its patterns are anchored with
 `**/`, one pair per pseudo-locale the registry knows:
@@ -158,7 +171,7 @@ writes there. Prettier also reads the `.gitignore`, which covers the built paths
 /src/i18n/astro-i18n.ts
 ```
 
-The Worker's is the first two. The mobile app's is `/src/utils/i18n/{locales.ts,messages.d.ts,catalogs.ts,intl-data.ts}`,
+The Worker's is the first two and `/src/i18n/catalog.ts`. The mobile app's is `/src/utils/i18n/{locales.ts,messages.d.ts,catalogs.ts,intl-data.ts}`,
 one per line, and `/expo-locales.json`.
 
 ## The preflight
@@ -580,7 +593,14 @@ Both gates read what a build left, never the spec, so they run on any component'
 nothing, so a gate that checked nothing never passes.
 
 **`bundle-inputs`** refuses a Worker script built from the product's `i18n/`, a built catalog (`_i18n/`), Astro's
-content data store, or FormatJS locale data: a Worker reads all of them through `ASSETS`. The inputs come from the
+content data store, or FormatJS locale data: a Worker reads all of them through `ASSETS`. It also refuses the four
+FormatJS formatter packages (`@formatjs/intl-datetimeformat`, `intl-listformat`, `intl-numberformat`,
+`intl-relativetimeformat`) where the `src/i18n/catalog.ts` under `--base-dir` names the lean entry: no language the
+Worker ships loads format data, so the classes are in its script only because some file imports `catalogFor` from
+`@galanov-and-co/i18n/workers` directly. The fix is one line, in that file:
+`import { catalogFor } from './i18n/catalog.js';` (by its path from the importing file). A Worker whose
+languages load none, and which took `catalogFor` from the package before this rule, fails the gate on its first build
+after `sync` writes the module, until that import changes. A component with no such module, a frontend among them, is not checked. The inputs come from the
 esbuild metafile of `wrangler deploy --dry-run --metafile=<f>` (a Worker), or from the record
 `@galanov-and-co/i18n/build`'s `bundleInputsPlugin` writes (an Astro server build, which wrangler does not bundle).
 With `--outdir`, the dry run's output directory, it also refuses a script over its gzip budget: `--max-gzip`, else

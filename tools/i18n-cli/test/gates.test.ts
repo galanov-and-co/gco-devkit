@@ -7,6 +7,7 @@ import { pseudoLocalize } from '@galanov-and-co/i18n/build';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { BUNDLE_INPUTS_USAGE, PSEUDO_SCAN_USAGE } from '../src/cli/gates.js';
+import { copyFixture, read, readJson, runSync, writeJson } from './helpers.js';
 
 const CLI = path.join(import.meta.dirname, '..', 'dist', 'cli.js');
 const run = (...args: string[]): { status: number | null; stdout: string; stderr: string } => {
@@ -49,6 +50,41 @@ describe('gco-i18n bundle-inputs', () => {
     const over = run('bundle-inputs', '--metafile', meta, '--root', path.join(scratch, 'elsewhere'), '--outdir', out, '--max-gzip', '1');
     expect(over.status).toBe(1);
     expect(over.stderr).toMatch(/the script is \d+ bytes gzip, over its budget of 1\n$/);
+  });
+
+  it("refuses the FormatJS classes in a Worker whose synced catalogFor module names the lean entry, and names the fix", () => {
+    const root = copyFixture('web-mobile-worker');
+    runSync(root);
+    const dir = path.join(root, 'workers/api');
+    const formatJs = (name: string): string => `../../node_modules/.pnpm/@formatjs+${name}@1.0.0/node_modules/@formatjs/${name}/index.js`;
+    const classes = ['intl-datetimeformat', 'intl-listformat', 'intl-numberformat', 'intl-relativetimeformat'].map(formatJs);
+    const gate = (name: string, inputs: readonly string[]): ReturnType<typeof run> => {
+      const meta = path.join(scratch, `${name}-meta.json`);
+      writeFileSync(meta, JSON.stringify({ inputs: Object.fromEntries(inputs.map((input) => [input, {}])), outputs: {} }));
+      return run('bundle-inputs', '--metafile', meta, '--root', root, '--base-dir', dir);
+    };
+    const own = ['src/index.ts', 'src/i18n/catalog.ts'];
+
+    // en, fr and ru load no format data in workerd: sync named the lean entry, so a class is a direct import of ./workers.
+    expect(read(root, 'workers/api/src/i18n/catalog.ts')).toContain("from '@galanov-and-co/i18n/workers/lean';");
+    const direct = gate('lean-direct', [...own, ...classes]);
+    expect(direct.status).toBe(1);
+    expect(direct.stderr.split('\n').filter((line) => line !== '')).toEqual(
+      classes.map(
+        (input) =>
+          `  ${input} is a FormatJS class, and no language this Worker ships loads format data: import catalogFor from the ` +
+          'src/i18n/catalog.ts `gco-i18n sync` writes, never from "@galanov-and-co/i18n/workers"',
+      ),
+    );
+    expect(gate('lean', own)).toMatchObject({ status: 0, stderr: '' });
+
+    // Tier 1 ships languages that do: sync names ./workers, and the classes belong in the script.
+    const spec = readJson<{ i18n: { maxTier: number } }>(root, '.gco.spec.json');
+    spec.i18n.maxTier = 1;
+    writeJson(root, '.gco.spec.json', spec);
+    runSync(root);
+    expect(read(root, 'workers/api/src/i18n/catalog.ts')).toContain("from '@galanov-and-co/i18n/workers';");
+    expect(gate('full', [...own, ...classes])).toMatchObject({ status: 0, stderr: '' });
   });
 
   it('exits 2 when it cannot check: usage, or a record that is not there', () => {
