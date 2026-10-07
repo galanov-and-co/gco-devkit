@@ -5,7 +5,7 @@
 // named size, and L1 at the `image-high` row's own quality, which is what it proves.
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 
 import { recordingQuery } from './claude-query.js';
@@ -119,7 +119,12 @@ it.skipIf(!live)('fal L1 image() on image-high', async () => {
   expect(files.length).toBeGreaterThanOrEqual(1);
   expect(ofType(logged, 'job.finished')[0]!.files).toEqual(files);
   for (const file of files) {
-    expect(file.startsWith(join(tmpdir(), 'agent', run.runId) + '/')).toBe(true);
+    const folder = dirname(file);
+    expect([dirname(dirname(folder)), basename(dirname(folder)), basename(folder)]).toEqual([
+      tmpdir(),
+      'agent',
+      run.runId,
+    ]);
     expect(isPng(new Uint8Array(readFileSync(file)))).toBe(true);
   }
 
