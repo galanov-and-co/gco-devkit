@@ -9,15 +9,22 @@
  * only in the build: wrangler fails ("missing entrypoint after custom build", measured on a based SSR build), and the
  * step fails with it.
  *
+ * The dry run's outdir holds every source map wrangler built, uploaded or not, and neither it nor the log says which
+ * (measured, wrangler 4.144.0: both are the same with and without `--upload-source-maps`). The upload form wrangler
+ * writes to `--outfile` does: it holds an uploaded map as an `application/source-map` part. A map the deploy does not
+ * upload is left out of the scan (a comment spelling `/en-XA/`, kept in `sourcesContent`, failed gco-iam's); a map it
+ * uploads is scanned, and so is every map when wrangler wrote no form.
+ *
  * HOW. The `build` step's `run:` body is taken from `action.yml` and executed verbatim under GitHub's composite
  * `bash` form, with a `pnpm` stand-in on PATH that records its arguments and exits with a chosen code: what is under
- * test is which config the body hands wrangler, not wrangler.
+ * test is which config the body hands wrangler and which files it leaves for the scan, not wrangler. For the second
+ * the stand-in writes what a dry run leaves: an outdir and, where asked, the form.
  *
  * WHY `.unit.test.ts`. It reads `DEVKIT_ROOT` and scaffolds nothing, so the default config runs it on every PR.
  */
 
 import { execFile } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -34,27 +41,53 @@ interface Step {
   run?: string;
 }
 
+/** What the `pnpm` stand-in leaves behind, as a dry run would: nothing, or an outdir with or without the upload form. */
+type Leaves = 'form-without-map' | 'form-with-map' | 'no-form';
+
 interface RunResult {
   readonly code: number;
   readonly stdout: string;
   /** The arguments each `pnpm` call received, one call per line. */
   readonly calls: string[];
+  /** The directory the body made for this run (its `dir` output). */
+  readonly out: string;
+  /** The files under `<out>/outdir` once the body is done, sorted: what the scan step reads. */
+  readonly outdir: string[];
 }
 
 let scratch: string;
 let bin: string;
 let body: string;
+let scan: string;
+
+// Records its arguments, then exits with $PNPM_EXIT: the body's only external call is `pnpm exec wrangler …`. With
+// $WRANGLER_LEAVES it first writes what a dry run leaves in `--outdir` (a script, its source map, a chunk's map and
+// wrangler's README.md) and, unless that is `no-form`, the upload form at `--outfile`; only `form-with-map` gives the
+// form its `application/source-map` part.
+const PNPM_STAND_IN = String.raw`#!/bin/bash
+printf "%s\n" "$*" >> "$PNPM_CALLS"
+if [[ -n "\${WRANGLER_LEAVES:-}" ]]; then
+  while (( $# )); do
+    case "$1" in --outdir) outdir="$2" ;; --outfile) outfile="$2" ;; esac
+    shift
+  done
+  mkdir -p "$outdir/chunks"
+  touch "$outdir/README.md" "$outdir/index.js" "$outdir/index.js.map" "$outdir/chunks/page.mjs.map"
+  if [[ "$WRANGLER_LEAVES" != no-form ]]; then
+    printf -- '--b\r\nContent-Disposition: form-data; name="index.js"; filename="index.js"\r\nContent-Type: application/javascript+module\r\n\r\n\r\n' > "$outfile"
+  fi
+  if [[ "$WRANGLER_LEAVES" == form-with-map ]]; then
+    printf -- '--b\r\nContent-Disposition: form-data; name="index.js.map"; filename="index.js.map"\r\nContent-Type: application/source-map\r\n\r\n{}\r\n' >> "$outfile"
+  fi
+fi
+exit "\${PNPM_EXIT:-0}"
+`.replaceAll('\\${', '${');
 
 beforeAll(async () => {
   scratch = await mkdtemp(path.join(tmpdir(), 'gco-pseudo-scan-'));
   bin = path.join(scratch, 'bin');
   await mkdir(bin);
-  // Records its arguments, then exits with $PNPM_EXIT: the body's only external call is `pnpm exec wrangler …`.
-  await writeFile(
-    path.join(bin, 'pnpm'),
-    '#!/bin/bash\nprintf "%s\\n" "$*" >> "$PNPM_CALLS"\nexit "${PNPM_EXIT:-0}"\n',
-    'utf8',
-  );
+  await writeFile(path.join(bin, 'pnpm'), PNPM_STAND_IN, 'utf8');
   await chmod(path.join(bin, 'pnpm'), 0o755);
   const steps = ((parseYaml(await readFile(ACTION, 'utf8')) as { runs?: { steps?: Step[] } }).runs?.steps ?? []);
   const build = steps.find((step) => step.id === 'build');
@@ -62,6 +95,7 @@ beforeAll(async () => {
     throw new Error('pseudo-scan/action.yml: no step with id "build" and a run: body; every cell below would pass vacuously');
   }
   body = build.run;
+  scan = steps.find((step) => step.run?.includes('gco-i18n pseudo-scan'))?.run ?? '';
 });
 
 afterAll(async () => {
@@ -69,7 +103,7 @@ afterAll(async () => {
 });
 
 /** A component directory holding `files`, the body run in it as the action runs it for `target: wrangler`. */
-async function runBuild(files: readonly string[], pnpmExit = 0): Promise<RunResult> {
+async function runBuild(files: readonly string[], pnpmExit = 0, leaves?: Leaves): Promise<RunResult> {
   const cwd = await mkdtemp(path.join(scratch, 'component-'));
   for (const file of files) {
     await mkdir(path.dirname(path.join(cwd, file)), { recursive: true });
@@ -90,6 +124,7 @@ async function runBuild(files: readonly string[], pnpmExit = 0): Promise<RunResu
     EXPO_PLATFORM: '',
     PNPM_CALLS: calls,
     PNPM_EXIT: String(pnpmExit),
+    ...(leaves === undefined ? {} : { WRANGLER_LEAVES: leaves }),
   };
   let code = 0;
   let stdout: string;
@@ -100,7 +135,18 @@ async function runBuild(files: readonly string[], pnpmExit = 0): Promise<RunResu
     code = failure.code ?? -1;
     stdout = failure.stdout ?? '';
   }
-  return { code, stdout, calls: (await readFile(calls, 'utf8')).split('\n').filter((line) => line !== '') };
+  const out = /^dir=(.+)$/m.exec(await readFile(env.GITHUB_OUTPUT, 'utf8').catch(() => ''))?.[1] ?? '';
+  const outdir = await readdir(path.join(out, 'outdir'), { recursive: true, withFileTypes: true }).catch(() => []);
+  return {
+    code,
+    stdout,
+    calls: (await readFile(calls, 'utf8')).split('\n').filter((line) => line !== ''),
+    out,
+    outdir: outdir
+      .filter((entry) => entry.isFile())
+      .map((entry) => path.relative(path.join(out, 'outdir'), path.join(entry.parentPath, entry.name)))
+      .sort(),
+  };
 }
 
 /** The `--config` the body passed wrangler, or undefined when it passed none. */
@@ -154,5 +200,33 @@ describe('pseudo-scan action: the Worker config a dry run reads', () => {
     const result = await runBuild(['wrangler.toml'], 1);
     expect(result.code).toBe(1);
     expect(result.stdout).toContain('::error::wrangler deploy --dry-run --env production failed');
+  });
+});
+
+describe('pseudo-scan action: the source maps a dry run leaves for the scan', () => {
+  const EVERY_FILE = ['README.md', 'chunks/page.mjs.map', 'index.js', 'index.js.map'];
+
+  it('the scan step reads the outdir the build step filled', () => {
+    expect(scan).toContain('--dir "$OUT/outdir"');
+  });
+
+  it('a deploy that uploads no source map: the maps are left out of the scan, the script stays in it', async () => {
+    const result = await runBuild(['wrangler.toml'], 0, 'form-without-map');
+    expect(result.code).toBe(0);
+    expect(result.outdir).toEqual(['README.md', 'index.js']);
+    expect(result.calls[0]).toContain(`--outdir ${result.out}/outdir --outfile ${result.out}/upload.form`);
+    expect(result.stdout).toContain('Left 2 source map(s) out of the scan');
+  });
+
+  it('a deploy that uploads its source maps: they stay in the scan', async () => {
+    const result = await runBuild(['wrangler.toml'], 0, 'form-with-map');
+    expect(result.code).toBe(0);
+    expect(result.outdir).toEqual(EVERY_FILE);
+  });
+
+  it('a dry run that wrote no upload form: every map stays in the scan', async () => {
+    const result = await runBuild(['wrangler.toml'], 0, 'no-form');
+    expect(result.code).toBe(0);
+    expect(result.outdir).toEqual(EVERY_FILE);
   });
 });

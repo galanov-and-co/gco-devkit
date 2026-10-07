@@ -2,8 +2,8 @@ name: Pseudo-locale Scan
 description: >-
   Fail when a production upload or an exported app carries a pseudo-locale (en-XA, ar-XB), by path or by the pseudo
   transform's sentinel: `gco-i18n pseudo-scan` over a WRANGLER_LOG=debug `wrangler deploy --dry-run` (its asset
-  upload list and its script outdir) or over an `expo export` of one platform. The product installs
-  @galanov-and-co/i18n-cli; the job has installed the product's dependencies.
+  upload list and its script outdir, without the source maps the deploy does not upload) or over an `expo export`
+  of one platform. The product installs @galanov-and-co/i18n-cli; the job has installed the product's dependencies.
 
 inputs:
   working-directory:
@@ -70,10 +70,19 @@ runs:
               fi
             fi
             # The upload list is printed only at debug level; the dry run holds no Cloudflare token.
-            if ! WRANGLER_LOG=debug WRANGLER_SEND_METRICS=false pnpm exec wrangler deploy --dry-run ${config[@]+"${config[@]}"} --env "$WRANGLER_ENV" --outdir "$out/outdir" > "$out/wrangler.log" 2>&1; then
+            if ! WRANGLER_LOG=debug WRANGLER_SEND_METRICS=false pnpm exec wrangler deploy --dry-run ${config[@]+"${config[@]}"} --env "$WRANGLER_ENV" --outdir "$out/outdir" --outfile "$out/upload.form" > "$out/wrangler.log" 2>&1; then
               tail -n 60 "$out/wrangler.log"
               echo "::error::wrangler deploy --dry-run --env $WRANGLER_ENV failed"
               exit 1
+            fi
+            # wrangler writes every source map into --outdir and uploads them only under `upload_source_maps`; its
+            # log and its outdir are the same either way (measured, wrangler 4.144.0). The upload form (--outfile) is
+            # the body a deploy sends: it holds each uploaded map as an application/source-map part. With a form
+            # that holds none, the maps are no part of the upload and are left out of the scan. Without a form they
+            # stay in it.
+            if [[ -f "$out/upload.form" && -d "$out/outdir" ]] && ! grep -aq '^Content-Type: application/source-map' "$out/upload.form"; then
+              kept_back="$(find "$out/outdir" -type f -name '*.map' -print -delete | wc -l)"
+              echo "Left $((kept_back)) source map(s) out of the scan: this deploy does not upload them"
             fi
             ;;
           expo)

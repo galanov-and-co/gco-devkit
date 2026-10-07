@@ -620,3 +620,8 @@ fails the deploy; the Worker's only for `environment: production`). They run the
 needs this package among the product's devDependencies. On a dist/ without wrangler's `.wrangler/deploy/config.json`
 pointer, the action dry-runs the Worker config the Astro SSR build wrote, `dist/server/wrangler.json` or, under a
 `base`, `dist/<name>/server/wrangler.json`; it refuses a dist/ holding more than one.
+
+wrangler writes every source map into `--outdir` and uploads them only under `upload_source_maps`; the outdir and the
+log are the same either way. The action also has the dry run write its upload form (`--outfile`) and, when the form
+holds no source map, removes the maps from the outdir before the scan: a map the deploy does not upload is not
+judged, one it uploads is. A `--dir` run by hand over the outdir, as above, reads them all.

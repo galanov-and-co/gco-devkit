@@ -157,7 +157,8 @@ interface ScanResult {
  * What `.github/actions/pseudo-scan` runs for a frontend: a production-env
  * `wrangler deploy --dry-run` at debug level into a fresh directory, then
  * `gco-i18n pseudo-scan` over its log and outdir. The dry run must succeed;
- * the scan's exit is the result.
+ * the scan's exit is the result. The action leaves out of the scan the
+ * source maps the deploy does not upload; this one reads them too.
  */
 async function pseudoScan(cwd: string, scratch: string): Promise<ScanResult> {
   const out = await mkdtemp(path.join(scratch, "pseudo-scan-"));
