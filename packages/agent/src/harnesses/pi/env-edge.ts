@@ -86,8 +86,10 @@
 // - A full directory moved onto an empty directory in a directory closed to writing is refused, `permission_denied`,
 //   as Linux's Node refuses it. macOS's Node carries the move out. Case: the row "renameFile: fullDir onto emptyDir in
 //   a directory closed to writing".
-// - A rename of the root directory is refused as `invalid`. Node answers `is_directory` on macOS and `unknown` on
-//   Linux. Case: `cases`, "a rename of the root directory".
+// - A rename of the root directory is refused: as `invalid`, or, where the destination's directory is on another
+//   device than the root, as `unknown`, the refusal of two devices, which comes first. Node answers `is_directory`
+//   on macOS and `unknown` on Linux. Cases: `cases`, "a rename of the root directory"; `devices`, "the root
+//   directory moved".
 // - A rename of a missing source answers `not_found`, as macOS's Node does: the source is looked at first. Linux's
 //   Node answers for the destination first: `not_directory` onto a path under a file, and `unknown` onto another
 //   device or inside a read-only file system. Cases: the rows "renameFile: missing onto underFile" and "renameFile:
