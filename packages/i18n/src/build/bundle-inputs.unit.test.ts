@@ -5,6 +5,8 @@ import { gzipSync } from 'node:zlib';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { FormatClassesMissingError } from '../shared/errors.js';
+import { toLocaleTag } from '../shared/locale.js';
 import {
   BUNDLE_INPUT_REASONS,
   LEAN_WORKERS_ENTRY,
@@ -108,6 +110,12 @@ describe('the FormatJS classes, by the entry `gco-i18n sync` named in the compon
 
   it('passes the classes where sync wrote no such module: the rule is off', () => {
     expect(bundleInputProblems([...own, ...classes], component('none'))).toEqual([]);
+  });
+
+  it("names the same module and entry in the lean entry's own refusal", () => {
+    const { message } = new FormatClassesMissingError(toLocaleTag('ne'), ['number']);
+    expect(message).toContain(`import catalogFor from the ${SYNCED_CATALOG_FOR} it writes`);
+    expect(message).toContain(`"${LEAN_WORKERS_ENTRY}"`);
   });
 });
 

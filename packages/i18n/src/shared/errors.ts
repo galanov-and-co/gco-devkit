@@ -215,7 +215,7 @@ export class FormatClassesMissingError extends I18nError {
     super(
       `${locale} loads FormatJS format data for ${sets.join(', ')} in workerd, and this Worker was built from ` +
         '"@galanov-and-co/i18n/workers/lean", which carries no FormatJS class. Run `gco-i18n sync` and import ' +
-        'catalogFor from the src/i18n/locales.ts it writes, which names the entry the shipped languages need.',
+        'catalogFor from the src/i18n/catalog.ts it writes, which names the entry the shipped languages need.',
     );
     this.name = 'FormatClassesMissingError';
     this.locale = locale;
