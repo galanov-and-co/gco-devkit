@@ -467,6 +467,24 @@ describe('a submit that fails', () => {
     expect(double.of('submit')).toHaveLength(1);
   });
 
+  it.each([
+    ['names no job', { status: 'IN_QUEUE' }],
+    [
+      'names a URL off the queue',
+      { ...(probe.submit.body as object), status_url: 'https://queue.fal.run.example/x' },
+    ],
+  ])(
+    'a reply that %s is refused unknown on no further cell, with no job logged',
+    async (_, body) => {
+      const double = falDouble({ submit: [{ ...probe.submit, body }, probe.submit] });
+      const { agent, logged } = onDouble(double, { harnesses: ['fake-k', 'fake-m'] });
+      const events = await collect(agent.image({ input: INPUT, model: 'image-high' }));
+      expect(last(events)).toMatchObject({ type: 'error', kind: 'unknown' });
+      expect(double.sent.map((request) => request.kind)).toEqual(['submit']);
+      expect(typesOf(logged)).toEqual(['run.started', 'model.attempted', 'run.stopped']);
+    },
+  );
+
   it('the last cell’s failure ends the run with every attempt listed', async () => {
     const double = falDouble({ submit: [bare(503), bare(401)] });
     const { agent } = onDouble(double, { harnesses: ['fake-k', 'fake-m'] });
@@ -608,6 +626,29 @@ describe('stop() and kill()', () => {
     await done;
     expect(double.of('cancel')).toHaveLength(1);
     expect(ofType(logged, 'run.stopped')).toMatchObject([{ outcome: 'stopped' }]);
+  });
+
+  it('a stop on a provider whose cancel rejects ends stopped all the same', async () => {
+    const double = falDouble(WAITING);
+    let cancels = 0;
+    const { agent, logged } = onDouble(double, {
+      provider: (made) => ({
+        ...made,
+        cancel: () => {
+          cancels += 1;
+          return Promise.reject(new Error('the cancel was refused'));
+        },
+      }),
+    });
+    const run = agent.image({ input: INPUT, model: 'image-high' });
+    const events = await collectUntil(run, 'job.submitted', () => run.stop());
+    expect(cancels).toBe(1);
+    expect(logged.at(-1)).toMatchObject({ type: 'run.stopped', outcome: 'stopped' });
+    expect(last(events)).toMatchObject({
+      type: 'error',
+      kind: 'aborted',
+      message: `run ${run.runId} stopped`,
+    });
   });
 
   it('a kill sends no cancel, logs no job.finished and ends killed', async () => {
