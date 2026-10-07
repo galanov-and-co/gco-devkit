@@ -65,10 +65,10 @@ export interface PlanOptions {
 
 /**
  * Why a run cannot translate `keys` again: a key English does not have, and one it marks `translate: false`, which no
- * model writes in any language.
+ * model writes in any language. A key named twice is one key, here as in the plan.
  */
 export function keyProblems(en: SourceCatalog, keys: readonly string[] = []): Problem[] {
-  return keys.flatMap((key): Problem[] => {
+  return [...new Set(keys)].flatMap((key): Problem[] => {
     if (!Object.hasOwn(en, key)) return [{ file: EN_FILE, key, problem: '--keys names it, and English has no such key.', fix: `name keys of ${EN_FILE}.` }];
     if (en[key]?.['translate'] !== false) return [];
     const problem = '--keys names it, and it is `translate: false`: every language holds a copy of the English.';
@@ -125,7 +125,10 @@ export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready, opti
   // the verdict (run.ts), so the language stays excluded whatever it writes.
   const cannot = ready.lock.languages[tag]?.verdict?.value === 'cannot';
   const named = new Set(options.keys ?? []);
-  /** A model unit, with the value it replaces and the run's remark when it is a named key that has one. */
+  /**
+   * A unit a model or the pseudo transform writes. A model's carries the value it replaces and the run's remark when
+   * it is a named key that has one.
+   */
   const unit = (key: string, english: SourceCatalog[string]): Unit => {
     const value = catalog[key];
     const translation = value === undefined ? '' : messageOf(value);

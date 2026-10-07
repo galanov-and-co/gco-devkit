@@ -20,7 +20,7 @@ import { keyProblems, plan } from '../../src/translate/plan.js';
 import type { LanguagePlan, PlanOptions } from '../../src/translate/plan.js';
 import { translate } from '../../src/translate/run.js';
 import type { RunOptions } from '../../src/translate/run.js';
-import { copyFixture, lines, read, readJson, runCheck, runSync, translatedFixture, translateWrite } from '../helpers.js';
+import { copyFixture, lines, read, readJson, runCheck, runSync, translatedFixture, translateWrite, writeJson } from '../helpers.js';
 import { ASTRA, CELLS, FABLE, KEEP, RETRY } from './prompts.js';
 
 const lockOf = (root: string) => readLock(path.join(root, LOCK_FILE));
@@ -145,6 +145,17 @@ describe('plan: the named keys (--keys)', () => {
     ]);
     expect(keyProblems(en, ['home.title'])).toEqual([]);
     expect(keyProblems(en)).toEqual([]);
+    // A key named twice is one key: the plan takes it once, and a refusal names it once.
+    expect(lines(keyProblems(en, ['nope.key', 'home.title', 'nope.key']))).toEqual(['i18n/en.json nope.key: --keys names it, and English has no such key. | name keys of i18n/en.json.']);
+  });
+
+  it('the remark goes with a model unit only: a pseudo-locale unit that is stale and named carries none', () => {
+    const root = translatedFixture('web-only');
+    const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
+    (en['home.title'] as { message: string }).message = 'Welcome back to Nightale';
+    writeJson(root, 'i18n/en.json', en);
+    const units = Object.fromEntries(planOf(root, { keys: ['home.title'], note: 'too formal' }).map((p) => [p.tag, p.needed.map((u) => [u.key, u.earlier?.remark])]));
+    expect(units).toEqual({ fr: [['home.title', 'too formal']], ru: [['home.title', 'too formal']], 'en-XA': [['home.title', undefined]], 'ar-XB': [['home.title', undefined]] });
   });
 });
 

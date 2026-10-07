@@ -114,7 +114,7 @@ function parse(argv: readonly string[]): Parsed | 'help' | undefined {
     maxCalls,
     maxOutputTokens,
     ...(values.only === undefined ? {} : { only: values.only.split(',').filter((t) => t !== '') }),
-    ...(values.keys === undefined ? {} : { keys: [...new Set(entriesOf(values.keys.join(',')))] }),
+    ...(values.keys === undefined ? {} : { keys: entriesOf(values.keys.join(',')) }),
     ...(values.note === undefined ? {} : { note: (values.note[0] as string).trim() }),
     repeated: (['keys', 'note'] as const).filter((name) => (values[name]?.length ?? 0) > 1).map((name) => `--${name}`),
     ...(values.category === undefined ? {} : { category: values.category }),
