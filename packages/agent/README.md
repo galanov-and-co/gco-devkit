@@ -359,10 +359,10 @@ export default {
   - A full directory moved onto an empty directory in a directory closed to writing is refused, `permission_denied`,
     as Linux's Node refuses it. macOS's Node carries the move out. Case: the row "renameFile: fullDir onto emptyDir in
     a directory closed to writing".
-  - A rename of the root directory is refused: as `invalid`, or, where the destination's directory is on another
-    device than the root, as `unknown`, the refusal of two devices, which comes first. Node answers `is_directory`
-    on macOS and `unknown` on Linux. Cases: `cases`, "a rename of the root directory"; `devices`, "the root
-    directory moved".
+  - A rename of the root directory to a missing name in a directory is refused: as `invalid` where that directory is
+    on the root's device, and as `unknown`, the refusal of two devices, where it is on another. Node answers
+    `is_directory` on macOS and `unknown` on Linux. Cases: `cases`, "a rename of the root directory"; `devices`,
+    "the root directory moved".
   - A rename of a missing source answers `not_found`, as macOS's Node does: the source is looked at first. Linux's
     Node answers for the destination first: `not_directory` onto a path under a file, and `unknown` onto another
     device or inside a read-only file system. Cases: the rows "renameFile: missing onto underFile" and "renameFile:
@@ -427,6 +427,7 @@ export default {
   - More than one device, but for the answers named above: a mount point inside a directory that is moved, and a
     destination that is itself a mount point.
   - A read-only file system, but for the answers named above.
+  - A rename of the root directory onto a path that exists, itself included.
   - A file system other than APFS, the Linux container's overlay file system and `tmpfs`, and Windows.
   - A permission that no line above names: a file's own mode, an access control list, a directory that cannot be read,
     and a file flag or a sticky directory but for the two readings named above.
