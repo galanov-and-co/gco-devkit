@@ -9,6 +9,8 @@ on:
       - '<%= comp.path %>/**'
 <% } -%>
       - 'packages/**'
+      - 'i18n/**'
+      - '.gco.spec.json'
       - '.github/workflows/<%= it.workflowFileName %>'
   pull_request:
     paths:
@@ -17,6 +19,8 @@ on:
       - '<%= comp.path %>/**'
 <% } -%>
       - 'packages/**'
+      - 'i18n/**'
+      - '.gco.spec.json'
       - '.github/workflows/<%= it.workflowFileName %>'
 
 permissions:
