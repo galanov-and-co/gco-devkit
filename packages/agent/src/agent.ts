@@ -97,7 +97,7 @@ export interface Run extends AsyncIterable<RunStreamEvent> {
   /**
    * Kills every active session at once (RFC §14). Resolves, never rejects, with the run's final event. A stop and a
    * kill both wait for an image job's submit in flight, a stop past its `timeoutMs`, for as long as one request is
-   * given at most: a job the provider accepted is always logged.
+   * given at most: a job whose submit the provider answers is always logged.
    */
   kill(): Promise<void>;
 }
@@ -108,7 +108,7 @@ export interface Agent {
    * Generates images: one job on the provider of a declared harness that serves images, with no session, tools
    * or agent loop (RFC §17). The run's `stop()` sends one cancel request, takes no timeout and waits for the reply
    * as long as one request is given, which a `kill()` cuts short; its `kill()` sends none; both wait for a submit
-   * in flight, so a job the provider accepted is always logged.
+   * in flight, so a job whose submit the provider answers is always logged.
    */
   image(options: ImageOptions): Run;
 }

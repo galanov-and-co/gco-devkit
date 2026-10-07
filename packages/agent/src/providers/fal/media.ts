@@ -14,9 +14,9 @@
 // queue's origin before the key is sent to it. There is no upload: a reference image goes as a data URI (input.ts).
 //
 // Every request has an end (`bounded`): one whose reply, body included, has not been read after `mediaFailMs` is
-// given up, and is then a request without a reply, as one that failed at the connection is. Every request but the
-// submit also ends with its caller's signal. The submit takes none: once sent, fal may have taken the job, so it is
-// waited for, and its end is the bound.
+// given up, and is then a request without a reply, as one that failed at the connection is. Every read also ends
+// with its caller's signal. The submit and the cancel take none, and the end of each is the bound: once sent, fal
+// may have taken the job, so the submit is waited for, and a cancel sent is left to reach fal.
 import { falError, falStatusError } from './errors.js';
 import { falInput } from './input.js';
 import { createPricing } from './pricing.js';
@@ -162,7 +162,6 @@ export function createFalMedia(options: FalMediaOptions = {}): MediaProvider {
     url: string,
     signal: AbortSignal | undefined,
   ): Promise<Reply | undefined> {
-    signal?.throwIfAborted();
     try {
       return await keyed(key, { method: 'GET', url, signal });
     } catch {
@@ -301,12 +300,11 @@ export function createFalMedia(options: FalMediaOptions = {}): MediaProvider {
       return { read: true, files, cost };
     },
 
-    async cancel(access, job, signal) {
+    async cancel(access, job) {
       const key = keyOf(access);
       const url = queueUrl(job.cancelUrl, 'cancel URL', 'invalid');
-      // 202 CANCELLATION_REQUESTED, 400 ALREADY_COMPLETED, 404 NOT_FOUND, no reply or an abort: the caller stops
-      // either way.
-      await keyed(key, { method: 'PUT', url, signal }).catch(() => undefined);
+      // 202 CANCELLATION_REQUESTED, 400 ALREADY_COMPLETED, 404 NOT_FOUND or no reply: the caller stops either way.
+      await keyed(key, { method: 'PUT', url }).catch(() => undefined);
     },
   };
 }

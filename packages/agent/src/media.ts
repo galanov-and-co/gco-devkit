@@ -284,12 +284,22 @@ function writeOutputs(folder: RunFolder, job: MediaJob, files: readonly MediaFil
  * call; an abort of `signal` ends the wait for its reply.
  */
 export async function cancelJobs(jobs: Iterable<LiveJob>, signal?: AbortSignal): Promise<void> {
-  await Promise.all(
+  const replies = Promise.all(
     [...jobs].map(({ job, provider, access }) =>
       // A provider's `cancel` settles whatever the reply; this guards one that does not.
-      provider.cancel(access, job, signal).catch(() => undefined),
+      provider.cancel(access, job).catch(() => undefined),
     ),
   );
+  if (signal === undefined) return void (await replies);
+  if (signal.aborted) return;
+  await new Promise<void>((resolve) => {
+    const end = (): void => {
+      signal.removeEventListener('abort', end);
+      resolve();
+    };
+    signal.addEventListener('abort', end, { once: true });
+    void replies.then(end);
+  });
 }
 
 // ---- image(): a run that is one job ----
@@ -378,8 +388,9 @@ export function jobsCost(jobs: readonly JobState[]): Cost {
 /**
  * One media run. It ends through the routine every run ends through (src/stop.ts), with no session to interrupt:
  * the routine fixes the end and aborts the signal the reads wait on, and `finish` waits for the work to notice. A
- * submit in flight is waited for, by a stop and by a kill, so that a job the provider accepted is always logged; a
- * stop then waits for its cancel's reply, which a kill ends. Each wait is as long as one request at most.
+ * submit in flight is waited for, by a stop and by a kill, so that a job whose submit the provider answers is
+ * always logged; a stop then waits for its cancel's reply, a wait a kill ends. Each wait is as long as one request
+ * at most.
  */
 class MediaEngine implements Stoppable, JobHost {
   readonly stream = new EventQueue<RunStreamEvent>();

@@ -268,7 +268,7 @@ export interface MediaProvider {
   status(access: MediaAccess, job: MediaJob, signal?: AbortSignal): Promise<MediaStatus>;
   result(access: MediaAccess, job: MediaJob, signal?: AbortSignal): Promise<MediaRead>;
   /** One request; resolves whatever the provider answers, since a cancel is a request a running job may outlive. */
-  cancel(access: MediaAccess, job: MediaJob, signal?: AbortSignal): Promise<void>;
+  cancel(access: MediaAccess, job: MediaJob): Promise<void>;
 }
 
 /** A routing cell (D18). */

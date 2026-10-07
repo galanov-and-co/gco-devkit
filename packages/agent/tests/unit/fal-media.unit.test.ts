@@ -526,6 +526,13 @@ describe('every request has an end: no reply for 60 s is a request without a rep
     expect(double.of('status')).toHaveLength(1);
   });
 
+  it('a result read that never answers ends the job transient when it is given up, in one read', async () => {
+    vi.useRealTimers();
+    const double = falDouble({ result: ['never'] });
+    expect(await collected(double)).toMatchObject({ done: false, kind: 'transient' });
+    expect(double.of('result')).toHaveLength(1);
+  });
+
   it('after 30 s of bare 503s, a status read that never answers ends the job when it is given up', async () => {
     vi.useRealTimers();
     const double = falDouble({ status: [...times(30, bare(503)), 'never'] });
@@ -561,17 +568,45 @@ describe('every request has an end: no reply for 60 s is a request without a rep
     },
   );
 
-  it('a cancel that never answers ends at the abort of its signal, resolved', async () => {
-    const { double, provider } = on({ cancel: ['never'] });
-    const stop = new AbortController();
-    const cancelled = provider.cancel(ACCESS, JOB, stop.signal);
-    await vi.advanceTimersByTimeAsync(10);
-    expect(await stateOf(cancelled)).toBe('pending');
-    stop.abort();
-    expect(await stateOf(cancelled)).toEqual({ value: undefined });
-    expect(double.of('cancel')).toHaveLength(1);
-    expect(vi.getTimerCount()).toBe(0);
-  });
+  it.each([
+    ['is given up at 60 s', (): Promise<unknown> => vi.advanceTimersByTimeAsync(60_000)],
+    ['ends with its caller’s signal', (stop: AbortController): void => stop.abort()],
+  ] as [string, (stop: AbortController) => unknown][])(
+    'the download’s own request is handed a signal, aborted when the download %s',
+    async (_, end) => {
+      const double = falDouble({ download: ['never'] });
+      /** The signal each request was handed, in the order of `double.sent`. */
+      const handed: (AbortSignal | undefined)[] = [];
+      const provider = createFalMedia({
+        fetch: (input, init) => {
+          handed.push(init?.signal ?? undefined);
+          return double.fetch(input, init);
+        },
+      });
+      const stop = new AbortController();
+      const read = provider.result(ACCESS, JOB, stop.signal).catch(() => undefined);
+      await reached(() => double.of('download').length === 1);
+      const signal = handed[double.sent.findIndex((request) => request.kind === 'download')];
+      expect(signal?.aborted).toBe(false);
+      await end(stop);
+      await read;
+      expect(signal?.aborted).toBe(true);
+    },
+  );
+
+  it.each([
+    ['a status read', (p: MediaProvider, s: AbortSignal) => p.status(ACCESS, JOB, s)],
+    ['a result read', (p: MediaProvider, s: AbortSignal) => p.result(ACCESS, JOB, s)],
+  ] as [string, (p: MediaProvider, s: AbortSignal) => Promise<unknown>][])(
+    '%s whose signal has already aborted rejects with the abort and is not sent',
+    async (_, call) => {
+      const { double, provider } = on();
+      const reason = new Error('the run is stopping');
+      expect(await stateOf(call(provider, AbortSignal.abort(reason)))).toEqual({ error: reason });
+      expect(double.sent).toEqual([]);
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
 });
 
 describe('a reply whose body cannot be read is a request without a reply', () => {
@@ -646,6 +681,32 @@ describe('a reply whose body cannot be read is a request without a reply', () =>
     expect(await collected(double)).toEqual({ done: true });
     expect(seconds(double, 'status')).toEqual(upTo(5));
     expect(double.of('result')).toHaveLength(6);
+  });
+
+  it.each([
+    ['fails', { status: 503, bytes: new Uint8Array() }],
+    ['is answered with a body that cannot be read', UNREAD[0]!],
+  ] as [string, Reply][])(
+    'a download that %s has the result read again a second later, and the job ends done',
+    async (_, reply) => {
+      const double = falDouble({ download: [reply, { status: 200, bytes: PIXEL }] });
+      expect(await collected(double)).toMatchObject({ done: true });
+      expect(seconds(double, 'result')).toEqual([0, 1]);
+      expect(double.of('download')).toHaveLength(2);
+    },
+  );
+
+  it('a pricing read whose body fails gives the job an unknown cost, and no price is kept', async () => {
+    const { double, provider } = on({ pricing: [UNREAD[0]!, probe.pricingSunburstEdit] });
+    expect(await provider.result(ACCESS, JOB)).toMatchObject({ cost: { source: 'unknown' } });
+    expect(await provider.result(ACCESS, JOB)).toMatchObject({ cost: { usd: 0.0053 } });
+    expect(double.of('pricing')).toHaveLength(2);
+  });
+
+  it('a cancel whose reply’s body fails resolves as any cancel does', async () => {
+    const { double, provider } = on({ cancel: [UNREAD[0]!] });
+    await expect(provider.cancel(ACCESS, JOB)).resolves.toBeUndefined();
+    expect(double.of('cancel')).toHaveLength(1);
   });
 
   it('a body that is read and is not JSON stays what it was: unknown at a 2xx status read', async () => {

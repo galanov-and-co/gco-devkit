@@ -27,6 +27,7 @@ import {
   falDouble,
   gated,
   probe,
+  resultAt,
   type Broken,
   type FalDouble,
   type Frame,
@@ -777,6 +778,37 @@ describe('every request of a media run has an end', () => {
     expect(events.at(-1)).toMatchObject({ type: 'error', kind: 'aborted' });
   });
 
+  it('a stop then a kill while the submit is in flight: the job the provider accepted is sent its one cancel, whose reply is not waited for', async () => {
+    fakeClock();
+    const double = falDouble({ ...WAITING, cancel: ['never'] });
+    const gate = gated(double.fetch, 'POST');
+    const { agent, logged } = mediaSetup({ fetch: gate.fetch, sent: double.sent });
+    const run = agent.image({ input: INPUT, model: 'image-high' });
+    const { done } = reading(run);
+    await waitFor(() => gate.held() === 1, 'the submit to be held');
+    const stopped = run.stop();
+    const killed = run.kill();
+    expect(await settledNow(stopped)).toBe(false);
+    gate.release();
+    // No timer is advanced: the cancel never answers, and nothing waits for it.
+    await stopped;
+    await killed;
+    await done;
+    expect(typesOf(logged)).toEqual([
+      'run.started',
+      'model.attempted',
+      'job.submitted',
+      'run.stopped',
+    ]);
+    expect(double.sent.map((request) => request.kind)).toEqual(['submit', 'cancel']);
+    expect(double.of('cancel')[0]!.url).toBe(JOB.cancelUrl);
+    expect(logged.at(-1)).toMatchObject({ type: 'run.stopped', outcome: 'stopped' });
+    // The cancel is given up with every other request, 60 s after it was sent.
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it.each(['stop', 'kill'] as const)(
     'a %s while the submit never answers ends when the submit is given up, at 60 s: one POST, no job',
     async (how) => {
@@ -824,7 +856,7 @@ describe('every request of a media run has an end', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('a kill during a stop whose cancel never answers ends the run at once, stopped', async () => {
+  it('a kill during a stop whose cancel never answers ends the run at once, stopped, and the cancel sent is left to its own end', async () => {
     const double = falDouble({ ...WAITING, cancel: ['never'] });
     const { agent, logged } = onDouble(double);
     const run = agent.image({ input: INPUT, model: 'image-high' });
@@ -839,6 +871,9 @@ describe('every request of a media run has an end', () => {
     await stopped;
     await done;
     expect(logged.at(-1)).toMatchObject({ type: 'run.stopped', outcome: 'stopped' });
+    expect(double.of('cancel')).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -930,6 +965,28 @@ describe('the cost of a job that ended in error', () => {
     await collect(agent.image({ input: INPUT, model: 'image-high' }));
     expect(ofType(logged, 'job.finished')[0]!.cost).toEqual({ source: 'unknown' });
   });
+
+  it.each([
+    ['a result with no images', { result: [{ ...probe.result, body: { images: [] } }] }],
+    ['a result whose image URL is not https', { result: [resultAt('http://v3.fal.media/x.png')] }],
+    [
+      'a status fal does not document',
+      { status: [{ ...probe.result, body: { status: 'PAUSED' } }] },
+    ],
+  ] as [string, Script][])(
+    '%s ends the job unknown with an unknown cost and no price read, though its reply bills units',
+    async (_, script) => {
+      const double = falDouble(script);
+      const { agent, logged } = onDouble(double);
+      const events = await collect(agent.image({ input: INPUT, model: 'image-high' }));
+      expect(last(events)).toMatchObject({ type: 'error', kind: 'unknown' });
+      expect(ofType(logged, 'job.finished')).toMatchObject([
+        { outcome: 'error', error: { kind: 'unknown' } },
+      ]);
+      expect(ofType(logged, 'job.finished')[0]!.cost).toEqual({ source: 'unknown' });
+      expect(double.of('pricing')).toEqual([]);
+    },
+  );
 });
 
 describe('a job its reads’ 60 s without a reply ended', () => {

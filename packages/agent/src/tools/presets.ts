@@ -219,8 +219,8 @@ export const taskTools: ToolSet = {
  * only from the folder the session works in, against which a relative path is taken, or from the run folder, must
  * be a regular file of `mediaReferenceBytes` at most, and is otherwise refused in one sentence that says nothing of
  * what is at the path. The job's events carry the calling session's id. A stop or a kill of the run waits for a
- * submit in flight, so a job the provider accepted is logged; a stop then sends the job one cancel request. The
- * agent needs a declared harness on a provider that serves images.
+ * submit in flight, so a job whose submit the provider answers is logged; a stop then sends the job one cancel
+ * request. The agent needs a declared harness on a provider that serves images.
  */
 export const imageTools: ToolSet = {
   kind: 'set',
