@@ -25,6 +25,11 @@ export interface Unit {
   readonly source?: string;
   /** The value a named key's translation replaces, with the run's remark on it (`--keys` with `--note`). */
   readonly earlier?: { readonly translation: string; readonly remark: string };
+  /**
+   * Planned only because `--keys` names it: its value and review record are current, and nothing else makes it work.
+   * A batch of such units alone gives the language no verdict (run.ts).
+   */
+  readonly forced?: true;
 }
 
 /**
@@ -121,8 +126,8 @@ export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready, opti
   const sources = from === undefined ? undefined : (catalogs.get(from) as TranslationCatalog | undefined);
   const entries = ready.lock.entries[tag] ?? {};
   // A "cannot" language's current keys are not planned again. A batch of its disputed keys alone would give the
-  // verdict that replaces it (run.ts keeps the latest batch's), and check would pass; a batch of named keys leaves
-  // the verdict (run.ts), so the language stays excluded whatever it writes.
+  // verdict that replaces it (run.ts keeps the latest batch's), and check would pass; a batch of keys only `--keys`
+  // plans leaves the verdict (run.ts), so the language stays excluded whatever it writes.
   const cannot = ready.lock.languages[tag]?.verdict?.value === 'cannot';
   const named = new Set(options.keys ?? []);
   /**
@@ -160,9 +165,11 @@ export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready, opti
     }
     if (sources === undefined) {
       if (stale(value, entry, { hash, mode })) needed.push(unit(key, english));
-      else if (mode === 'model' && (named.has(key) || (options.retryDisputed === true && entry?.review?.result === 'disputed'))) {
-        if (cannot) unretried += 1;
-        else needed.push(unit(key, english));
+      else if (mode === 'model') {
+        const disputed = options.retryDisputed === true && entry?.review?.result === 'disputed';
+        if (cannot && (disputed || named.has(key))) unretried += 1;
+        else if (disputed) needed.push(unit(key, english));
+        else if (named.has(key)) needed.push({ ...unit(key, english), forced: true });
       }
       continue;
     }

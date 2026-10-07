@@ -282,6 +282,20 @@ describe('gco-i18n translate', () => {
     expect(mixed.out[1]).toContain('\nfr: 0 written, 1 unchanged, 1 retried on max-intelligence\n  unchanged, the answer is the value the catalog held: home.title\n  verdict cannot (no register) on the named keys alone: not recorded, the language has no verdict on record\n');
   });
 
+  it('--keys naming keys with no value yet records the verdict as a plain run does: "cannot" on a new language opens the issue and exits 1', async () => {
+    const root = synced();
+    const named = deps({ verdict: () => ({ value: 'cannot', reason: 'no written standard' }) });
+    const keys = 'home.title,home.greeting,library.count,legal.terms,seo.home.title';
+    expect(await translateCommand([...FLAGS, '--only', 'fr', '--keys', keys, '--root', root], named.injected)).toBe(1);
+    expect(named.out[1]).toBe(
+      'i18n translate: 4 calls, 332 output tokens, 2 files written\n' +
+        'fr: 5 written, 5 retried on max-intelligence, verdict cannot\n' +
+        '  over the qualification threshold: a "cannot" verdict from max-intelligence (claude fable): no written standard\n',
+    );
+    expect(named.posts).toHaveLength(1);
+    expect(readLock(path.join(root, LOCK_FILE)).languages['fr']?.verdict).toMatchObject({ value: 'cannot', reason: 'no written standard' });
+  });
+
   it('refuses a row the routing table does not have', async () => {
     const { injected, err } = deps();
     expect(await translateCommand([...FLAGS, '--category', 'nope', '--root', synced()], injected)).toBe(2);

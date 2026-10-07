@@ -91,10 +91,13 @@ export interface LanguageResult {
    * read, and those whose earlier value failed and whose value now is in no passage it read (`UNREAD`).
    */
   readonly lid: readonly Outcome[];
-  /** The latest batch's verdict, the lower of translator's and reviewer's (decisions.md PD-15), when the run recorded it. */
+  /**
+   * The verdict the run recorded, the lower of translator's and reviewer's (decisions.md PD-15): that of its latest
+   * batch holding a unit other than those only `--keys` plans (`Unit.forced`).
+   */
   readonly verdict?: Verdict;
   /**
-   * The verdict on a language whose work in the run was named keys only (`--keys`), when it is not the one on record
+   * The verdict of the run's latest batch of units only `--keys` plans, when it is not the one on record after the run
    * (`kept`; absent when the language has none): a few named keys are no basis for a language's verdict, so it is not recorded.
    */
   readonly unrecorded?: Verdict & { readonly kept?: Verdict['value'] };
@@ -436,10 +439,10 @@ interface Tally {
   readonly manual: Outcome[];
   readonly lid: Outcome[];
   readonly retried: string[];
-  /** The latest batch's verdict: the language's, unless its work in the run is named keys only. */
+  /** The language's verdict from this run: that of the latest batch holding a unit other than those only `--keys` plans. */
   latest?: Judged;
-  /** Whether every unit of the language in this run is a key `--keys` names. */
-  namedOnly?: true;
+  /** The verdict of the latest batch of units only `--keys` plans: not the language's. */
+  aside?: Judged;
 }
 
 const newTally = (): Tally => ({ translated: 0, unchanged: [], disputed: [], failed: [], manual: [], lid: [], retried: [] });
@@ -449,18 +452,18 @@ const singleProvider = (session: Session): boolean => session.options.cells.sing
 
 /** One language's result from its tally, with its threshold reading from the lock. */
 function resultOf(session: Session, tag: string, tally: Tally): LanguageResult {
-  const { latest, namedOnly, unchanged: same, ...rest } = tally;
+  const { latest, aside, unchanged: same, ...rest } = tally;
   const qualification = session.lock.languages[tag];
   const over = qualification === undefined ? undefined : overThreshold(qualification);
-  const verdict = latest === undefined ? undefined : { value: latest.value, ...(latest.reason === undefined ? {} : { reason: latest.reason }) };
+  const shown = (judged: Judged): Verdict => ({ value: judged.value, ...(judged.reason === undefined ? {} : { reason: judged.reason }) });
   const kept = qualification?.verdict?.value;
-  const unrecorded = verdict === undefined || verdict.value === kept ? undefined : { ...verdict, ...(kept === undefined ? {} : { kept }) };
   return {
     ...rest,
     ...(same.length > 0 ? { unchanged: same } : {}),
-    ...(namedOnly === true ? (unrecorded === undefined ? {} : { unrecorded }) : verdict === undefined ? {} : { verdict }),
+    ...(latest === undefined ? {} : { verdict: shown(latest) }),
+    ...(aside === undefined || aside.value === kept ? {} : { unrecorded: { ...shown(aside), ...(kept === undefined ? {} : { kept }) } }),
     ...(over === undefined ? {} : { over }),
-    ...(latest !== undefined && singleProvider(session) ? { singleProvider: true as const } : {}),
+    ...((latest ?? aside) !== undefined && singleProvider(session) ? { singleProvider: true as const } : {}),
     ...doubtsOf(session, tag),
     ...(session.folded.has(tag) ? { folded: session.folded.get(tag) as number } : {}),
   };
@@ -475,10 +478,8 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
   const { tag } = language;
   const catalog: Record<string, TranslationCatalog[string]> = { ...(session.catalogs.get(tag) as TranslationCatalog) };
   const units = language.mode === 'model' ? language.needed : [];
-  const named = new Set(session.options.keys ?? []);
-  if (units.length > 0 && units.every((unit) => named.has(unit.key))) tally.namedOnly = true;
   const save = (): void => {
-    if (language.mode === 'model') requalify(session, tag, tally.namedOnly === true ? undefined : tally.latest);
+    if (language.mode === 'model') requalify(session, tag, tally.latest);
     write(session, tag, catalog);
   };
   dropOrphans(session.lock, language, catalog);
@@ -496,7 +497,9 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
     };
     const labelledDone = await languageId(session, tag, run, await runBatch(session, tag, run));
     const done = await retryRow(session, tag, { batch: run, done: labelledDone });
-    tally.latest = done.verdict;
+    // A batch whose every unit only `--keys` plans judges a few named keys, not the language: its verdict is set aside.
+    if (batch.units.every((unit) => unit.forced === true)) tally.aside = done.verdict;
+    else tally.latest = done.verdict;
     tally.retried.push(...done.retried);
     const recorded = record(session, tag, done.states, catalog);
     tally.translated += recorded.translated;
