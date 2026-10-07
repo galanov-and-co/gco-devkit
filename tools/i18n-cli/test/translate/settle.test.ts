@@ -64,6 +64,18 @@ describe('translate: manual, keep, translate:false', () => {
     expect(lockOf(root).entries['fr']?.['home.greeting']).toMatchObject({ kind: 'model', review: { result: 'pass' } });
   });
 
+  it('a manual value replaced by a model answer of the same text is written, not unchanged: the catalog loses the manual mark', async () => {
+    const root = translatedFixture('manual-entry');
+    const en = readJson<English>(root, 'i18n/en.json');
+    (en['home.greeting'] as { message: string }).message = 'Hello again, {name}!';
+    writeJson(root, 'i18n/en.json', en);
+    const client = fakeClient({ keep: KEEP, translate: () => ({ message: 'Bonjour, {name} !' }) });
+    const result = await translate(root, { client, cells: CELLS, only: ['fr'] });
+    expect(readJson<Catalog>(root, 'i18n/fr.json')['home.greeting']).toBe('Bonjour, {name} !');
+    expect(result.languages['fr']).toMatchObject({ translated: 1 });
+    expect(result.languages['fr']?.unchanged).toBeUndefined();
+  });
+
   it('a manual value the validators reject is kept and reported, not overwritten', async () => {
     const root = copyFixture('manual-entry');
     writeJson(root, 'i18n/fr.json', { 'home.greeting': { message: 'Bonjour, {nom} !', manual: true }, 'brand.name': 'Nightale' });

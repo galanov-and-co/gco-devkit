@@ -17,7 +17,7 @@ import { textOf } from '../check/validate.js';
 
 import { serializeLock } from '../lock/format.js';
 import type { Entry, Lock } from '../lock/format.js';
-import { sourceHash, valueHash } from '../lock/hash.js';
+import { isManual, messageOf, sourceHash, valueHash } from '../lock/hash.js';
 import { takeHold } from '../lock/hold.js';
 import { preflight } from '../preflight/index.js';
 import type { Problem } from '../problem.js';
@@ -78,7 +78,10 @@ export interface Outcome {
 }
 
 export interface LanguageResult {
+  /** Values written that differ from the value the catalog held, or where it held none. */
   readonly translated: number;
+  /** Keys whose answer is the value the catalog held: nothing to write, and the lock entry and review record are this run's. Absent when none. */
+  readonly unchanged?: readonly string[];
   readonly disputed: readonly Outcome[];
   readonly failed: readonly Outcome[];
   /** `manual` values the validators find problems in; kept, since they are a person's. */
@@ -348,12 +351,16 @@ async function retryRow(session: Session, tag: string, input: { batch: BatchRun;
   };
 }
 
-/** Writes one batch's final states into the catalog and the lock; returns what was written and what was not. */
+/**
+ * Writes one batch's final states into the catalog and the lock; returns what was written, what was not, and the keys
+ * whose value is the one the catalog held.
+ */
 function record(session: Session, tag: string, states: readonly State[], catalog: Record<string, TranslationCatalog[string]>) {
   const entries = (session.lock.entries[tag] ??= {});
   const disputed: Outcome[] = [];
   const failed: Outcome[] = [];
   const lid: Outcome[] = [];
+  const unchanged: string[] = [];
   let translated = 0;
   for (const state of states) {
     const { key } = state.unit;
@@ -365,6 +372,10 @@ function record(session: Session, tag: string, states: readonly State[], catalog
     // unreviewed rather than the lock claiming a review that never ran.
     const { result } = state;
     if (result === 'disputed') disputed.push({ key, reason: state.reason ?? 'disputed' });
+    // A person's value replaced by the same text loses its `manual` mark: that is a write.
+    const held = catalog[key];
+    if (held !== undefined && !isManual(held) && messageOf(held) === state.valid) unchanged.push(key);
+    else translated += 1;
     catalog[key] = state.valid;
     // Counted where the value is written: a folded answer that is refused or replaced adds nothing.
     if ((state.folded ?? 0) > 0) session.folded.set(tag, (session.folded.get(tag) ?? 0) + (state.folded as number));
@@ -395,9 +406,8 @@ function record(session: Session, tag: string, states: readonly State[], catalog
     };
     if (mislabel !== undefined) lid.push({ key, reason: mislabel });
     entries[key] = entry;
-    translated += 1;
   }
-  return { translated, disputed, failed, lid };
+  return { translated, unchanged, disputed, failed, lid };
 }
 
 /** Recomputes `tag`'s qualification record from its entries, with `latest` as its verdict when this run gives it one. */
@@ -420,6 +430,7 @@ function write(session: Session, tag: string, catalog: TranslationCatalog): void
 /** What a language's run has done so far: a stopped run still reports it. */
 interface Tally {
   translated: number;
+  readonly unchanged: string[];
   readonly disputed: Outcome[];
   readonly failed: Outcome[];
   readonly manual: Outcome[];
@@ -431,14 +442,14 @@ interface Tally {
   namedOnly?: true;
 }
 
-const newTally = (): Tally => ({ translated: 0, disputed: [], failed: [], manual: [], lid: [], retried: [] });
+const newTally = (): Tally => ({ translated: 0, unchanged: [], disputed: [], failed: [], manual: [], lid: [], retried: [] });
 
 /** Whether a review of this run may run on its translator's provider (PD-18). */
 const singleProvider = (session: Session): boolean => session.options.cells.singleProvider === true || session.options.retry?.singleProvider === true;
 
 /** One language's result from its tally, with its threshold reading from the lock. */
 function resultOf(session: Session, tag: string, tally: Tally): LanguageResult {
-  const { latest, namedOnly, ...rest } = tally;
+  const { latest, namedOnly, unchanged: same, ...rest } = tally;
   const qualification = session.lock.languages[tag];
   const over = qualification === undefined ? undefined : overThreshold(qualification);
   const verdict = latest === undefined ? undefined : { value: latest.value, ...(latest.reason === undefined ? {} : { reason: latest.reason }) };
@@ -446,6 +457,7 @@ function resultOf(session: Session, tag: string, tally: Tally): LanguageResult {
   const unrecorded = verdict === undefined || verdict.value === kept ? undefined : { ...verdict, ...(kept === undefined ? {} : { kept }) };
   return {
     ...rest,
+    ...(same.length > 0 ? { unchanged: same } : {}),
     ...(namedOnly === true ? (unrecorded === undefined ? {} : { unrecorded }) : verdict === undefined ? {} : { verdict }),
     ...(over === undefined ? {} : { over }),
     ...(latest !== undefined && singleProvider(session) ? { singleProvider: true as const } : {}),
@@ -488,6 +500,7 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
     tally.retried.push(...done.retried);
     const recorded = record(session, tag, done.states, catalog);
     tally.translated += recorded.translated;
+    tally.unchanged.push(...recorded.unchanged);
     tally.disputed.push(...recorded.disputed);
     tally.failed.push(...recorded.failed);
     tally.lid.push(...recorded.lid);

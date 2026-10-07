@@ -141,6 +141,7 @@ function summary(result: RunResult): string {
   for (const [tag, language] of Object.entries(result.languages)) {
     const parts = [
       `${language.translated} written`,
+      ...(language.unchanged === undefined ? [] : [`${language.unchanged.length} unchanged`]),
       ...(language.disputed.length > 0 ? [`${language.disputed.length} disputed`] : []),
       ...(language.failed.length > 0 ? [`${language.failed.length} not written`] : []),
       ...(language.lid.length > 0 ? [`${language.lid.length} failing language-ID`] : []),
@@ -149,6 +150,7 @@ function summary(result: RunResult): string {
       ...(language.verdict === undefined ? [] : [`verdict ${language.verdict.value}`]),
     ];
     lines.push(`${tag}: ${parts.join(', ')}`);
+    if (language.unchanged !== undefined) lines.push(`  unchanged, the answer is the value the catalog held: ${language.unchanged.join(', ')}`);
     if (language.unrecorded !== undefined) {
       const { value, reason, kept } = language.unrecorded;
       const judged = `verdict ${value}${reason === undefined ? '' : ` (${reason})`}`;

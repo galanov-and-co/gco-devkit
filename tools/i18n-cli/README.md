@@ -320,8 +320,9 @@ redoes the batch. `@galanov-and-co/llm`'s `prompt` takes no abort yet (gco-devki
 8. Writes each batch's lock entries, then its catalog, by rename, so a kill leaves `check`-valid files, and the next
    run picks up where it stopped.
 
-The summary prints the cells, then per language what was written, disputed, not written, failing language-ID and
-retried, and the verdict the run recorded. Paste the `disputed` lines into the PR as review comments. A `doubt` line is the
+The summary prints the cells, then per language what was written, unchanged (the answer is the value the catalog
+held; the keys are named), disputed, not written, failing language-ID and retried, and the verdict the run recorded.
+Paste the `disputed` lines into the PR as review comments. A `doubt` line is the
 translator's note that the key's English is ambiguous: clarify the English or its `context`.
 
 ### Who translates and who reviews
@@ -374,6 +375,8 @@ the course of any key ([What a run does](#what-a-run-does)): translated, validat
 read by language-ID on Tiers 2–3 when its batch makes a passage, retried on `max-intelligence`, and counted in the
 go-ahead's ledger and caps. The
 new value's lock entry and review record replace the old ones, so a later run without the flag spends nothing on it.
+When the answer is the value the catalog already holds, the summary counts the key as `unchanged`, apart from
+`written`, and names it; its lock entry and review record are replaced all the same.
 A language whose work in the run is named keys only keeps the verdict on record, higher or lower: a few named keys
 are no basis for a verdict on a language. Their results are recorded and counted against the threshold as any key's
 are, and when the reviewer's verdict on them is another one the summary prints

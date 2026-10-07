@@ -175,6 +175,7 @@ describe('translate: the named keys (--keys)', () => {
       const { 'home.title': _was, ...previous } = before.entries[tag] ?? {};
       expect(rest).toEqual(previous);
       expect(result.languages[tag]).toMatchObject({ translated: 1, disputed: [], failed: [] });
+      expect(result.languages[tag]?.unchanged).toBeUndefined();
     }
     expect(Object.keys(result.languages)).toEqual(['fr', 'ru']);
     expect(read(root, LOCK_FILE)).not.toContain('too formal');
@@ -227,6 +228,22 @@ describe('translate: the named keys (--keys)', () => {
     for (const request of without) {
       expect(request.items.map((i) => i.earlier)).toEqual([undefined, undefined]);
       for (const absent of [note, earlier, '"earlier"', EARLIER_REMARK]) expect(request.prompt).not.toContain(absent);
+    }
+  });
+
+  it('an answer that is the value the catalog holds is counted unchanged, not written; its lock entry and review record are replaced all the same', async () => {
+    const root = await translated('web-only', { only: ['fr'] });
+    const before = lockOf(root).entries['fr'] ?? {};
+    const was = readJson<Record<string, string>>(root, 'i18n/fr.json');
+    const greeting = 'Salut, {name} !';
+    const client = fakeClient({ keep: KEEP, translate: (item, request) => ({ message: item.key === 'home.greeting' ? greeting : fakeTranslation(item.english, request.language, KEEP) }) });
+    const result = await translate(root, { client, cells: RETRY, only: ['fr'], keys: ['home.title', 'home.greeting', 'legal.terms'] });
+    expect(result.languages['fr']).toMatchObject({ translated: 1, unchanged: ['home.title', 'legal.terms'], disputed: [], failed: [] });
+    expect(readJson<Record<string, string>>(root, 'i18n/fr.json')).toEqual({ ...was, 'home.greeting': greeting });
+    const after = lockOf(root).entries['fr'] ?? {};
+    for (const key of ['home.title', 'legal.terms']) {
+      expect(before[key]).toMatchObject({ translator: cell(CELLS.translator), review: { ...cell(CELLS.reviewer), result: 'pass' } });
+      expect(after[key]).toEqual({ ...before[key], translator: cell(FABLE), review: { ...cell(ASTRA), result: 'pass' } });
     }
   });
 
