@@ -7,7 +7,8 @@
  * is re-recorded then, with every other byte unchanged (the maxLength code-point wording, phase-12-drill.md step 1).
  * A change to a transliteration table moves only its language's `derived` hashes, and is re-recorded the same way
  * (uz-Cyrl after the ts-before-i fix). A change to the registry's languages moves only the resolved sets' hash, and is
- * re-recorded the same way (decisions.md PD-133's 20 exclusions).
+ * re-recorded the same way (decisions.md PD-133's 20 exclusions). A new committed sync output adds only its own line
+ * to `files`, and is re-recorded the same way (a frontend's `src/i18n/catalog.ts`).
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

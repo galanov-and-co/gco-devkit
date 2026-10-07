@@ -117,13 +117,11 @@ export function generate(
       outputs.push(
         { file: at('src/i18n/locales.ts'), content: localesModule(componentSets), kind: 'committed' },
         { file: at('src/i18n/messages.d.ts'), content: types, kind: 'committed' },
+        { file: at(SYNCED_CATALOG_FOR), content: catalogForModule(shipped), kind: 'committed' },
         { file: at('public/.assetsignore'), content: ASSETS_IGNORE, kind: 'committed' },
         ...catalogs(at('public/_i18n'), shipped),
       );
       if (options.built) outputs.push(...formatData(shipped, 'workerd', at('public/_i18n/intl')));
-    }
-    if (component.type === 'worker') {
-      outputs.push({ file: at(SYNCED_CATALOG_FOR), content: catalogForModule(shipped), kind: 'committed' });
     }
     if (component.type === 'frontend') {
       outputs.push({

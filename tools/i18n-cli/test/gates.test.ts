@@ -78,6 +78,14 @@ describe('gco-i18n bundle-inputs', () => {
     );
     expect(gate('lean', own)).toMatchObject({ status: 0, stderr: '' });
 
+    // A frontend's server on Workers by the same rule, from the record its build writes.
+    expect(read(root, 'frontend/src/i18n/catalog.ts')).toContain("from '@galanov-and-co/i18n/workers/lean';");
+    const record = path.join(scratch, 'lean-frontend-record.json');
+    writeFileSync(record, JSON.stringify({ environment: 'ssr', inputs: [...own, ...classes].map((input) => path.join(root, 'frontend', input)) }));
+    const server = run('bundle-inputs', '--record', record, '--root', root, '--base-dir', path.join(root, 'frontend'));
+    expect(server.status).toBe(1);
+    expect(server.stderr.match(/ is a FormatJS class, and no language this Worker ships loads format data: /g)).toHaveLength(classes.length);
+
     // Tier 1 ships languages that do: sync names ./workers, and the classes belong in the script.
     const spec = readJson<{ i18n: { maxTier: number } }>(root, '.gco.spec.json');
     spec.i18n.maxTier = 1;

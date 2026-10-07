@@ -168,9 +168,9 @@ describe('check', () => {
     expect(lines(runCheck(root))).toEqual([`${file}: out of date: sync would write it differently. | run gco-i18n sync.`]);
   });
 
-  it("stale sync output: a Worker's catalogFor module naming the entry its languages no longer take", () => {
+  it.each(['workers/api', 'frontend'])("stale sync output: %s's catalogFor module naming the entry its languages no longer take", (component) => {
     const root = translatedFixture('web-mobile-worker');
-    const file = 'workers/api/src/i18n/catalog.ts';
+    const file = `${component}/src/i18n/catalog.ts`;
     expect(read(root, file)).toContain("from '@galanov-and-co/i18n/workers/lean';");
     // As a sync before the set changed wrote it, with the hash that sync recorded.
     const older = read(root, file).replace('/workers/lean', '/workers');
