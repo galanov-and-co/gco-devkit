@@ -3,7 +3,8 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { readLock } from '../../src/lock/format.js';
+import { readLock, writeLock } from '../../src/lock/format.js';
+import type { Entry } from '../../src/lock/format.js';
 import { LOCK_FILE } from '../../src/product.js';
 import { fakeClient, fakeTranslation } from '../../src/translate/client.js';
 import type { Item, TranslateRequest } from '../../src/translate/client.js';
@@ -184,6 +185,20 @@ describe('language-ID: a failure is cleared only by a passage that passes', () =
     expect(lid.texts).toEqual([]);
     expect(result.languages['gn']?.lid).toEqual([]);
     expect(failedKeys(root)).toEqual(KEYS.filter((key) => key !== 'home.greeting'));
+  });
+
+  it('a language language-ID does not label has no passage to read: a failure its lock holds goes with the value written again', async () => {
+    const root = synced('web-only');
+    await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'] });
+    // As a language that left Tiers 2–3 holds it, or a lock edited by hand.
+    const lock = lockOf(root);
+    const entries = lock.entries['fr'] as Record<string, Entry>;
+    entries['home.title'] = { ...(entries['home.title'] as Entry), lid: 'failed' };
+    writeLock(path.join(root, LOCK_FILE), lock);
+    const result = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'], keys: ['home.title'] });
+    expect(result.languages['fr']).toMatchObject({ unchanged: ['home.title'], lid: [] });
+    expect(lockOf(root).entries['fr']?.['home.title']).toMatchObject({ kind: 'model', review: { result: 'pass' } });
+    expect(lockOf(root).entries['fr']?.['home.title']?.['lid']).toBeUndefined();
   });
 });
 

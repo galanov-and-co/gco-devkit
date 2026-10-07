@@ -386,7 +386,7 @@ function record(session: Session, tag: string, states: readonly State[], catalog
     const cell = (c: Cell) => ({ row: c.row, provider: c.provider, model: c.model });
     const { translator, reviewer, singleProvider } = state.cells;
     // No passage held this version: a failure read on the one it replaces, in this run or an earlier one, stays,
-    // unless the version has no literal text for language-ID to read.
+    // unless language-ID does not label the language or the version has no literal text for it to read.
     const unread =
       state.read !== true && labelled(tag) && (state.lid !== undefined || entries[key]?.['lid'] === 'failed') && literalText(session, tag, state).text.trim() !== '';
     const read = state.lid === undefined ? undefined : `language-ID read ${state.lid}`;
