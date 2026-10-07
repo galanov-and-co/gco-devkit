@@ -195,7 +195,7 @@ const t = await catalogFor(env, toLocaleTag('fr'), { mode: 'production' });
   language whose dates format through FormatJS (see "Time zones on the FormatJS date path").
   `CatalogTooLargeError`'s `pinnedBytes` is what the pinned files hold.
 - **Two entries, one `catalogFor`.** `./workers` carries the four FormatJS classes that format the data workerd
-  lacks, with what they import: about 310 KB of script, 68 KB gzip, measured on this package's fixture Worker.
+  lacks, with what they import: about 317 kB of script, 68 kB gzip, measured on this package's fixture Worker.
   `./workers/lean` is the same function and the same cache without them, for a Worker whose every shipped language
   has an empty `formatDataSets(tag, 'workerd')`: all of Tier 0 and both pseudo-locales. It throws
   `FormatClassesMissingError` for any other language once `ASSETS` has served its catalog, before reading format
@@ -368,8 +368,12 @@ command line.
   not be built from: anything under the product's `i18n/`, a built catalog (`_i18n/`), Astro's content data store,
   and FormatJS locale data, which a Worker reads through `ASSETS`. Where the `src/i18n/catalog.ts` under `baseDir`
   (`SYNCED_CATALOG_FOR`, written by `gco-i18n sync`) names `./workers/lean` (`LEAN_WORKERS_ENTRY`), it also names
-  the four FormatJS classes: the Worker imported `./workers` directly and carries them for no language.
-  `assertBundleInputs` throws on any, and on an empty list. The inputs come from an esbuild metafile (`inputsFromMetafile`, a Worker's `wrangler deploy
+  the four FormatJS classes: the Worker imported `./workers` directly and carries them for no language. Everywhere
+  else (the module names `./workers`, or is missing or unreadable) it names the lean entry's own file instead: the
+  Worker imported `./workers/lean` directly, and that entry throws `FormatClassesMissingError` for a language that
+  loads format data. `syncedCatalogForEntry(baseDir)` is which of the two the module names, `'lean'`, `'full'` or
+  `undefined`. `assertBundleInputs` throws on any, and on an empty list. The inputs come from an esbuild metafile
+  (`inputsFromMetafile`, a Worker's `wrangler deploy
   --dry-run --metafile`), or, for an Astro server build, which wrangler does not bundle, from the record
   `bundleInputsPlugin({ outFile })` writes as a Vite plugin (`inputsFromRecord`).
 - **Script size.** `scriptSize(outDir)` sums the gzip size of a dry run's script files, source maps left out.
@@ -520,8 +524,9 @@ const redirect = localeRedirect(request, { locales: USER_FACING_LOCALES, compone
   counts as `q=`. Both parsers take a header that is `null` (`Headers.get`) or `undefined` (Hono's
   `c.req.header()`). The tags go through the registry matcher over `locales` in `production` mode; nothing
   matched is `en`.
-- **Pseudo-locales.** `en-XA` and `ar-XB` are dropped from the cookie and the header before matching, in any
-  case, so `ar-XB` never reaches `ar`. Pass `locales` as the user-facing languages only.
+- **Pseudo-locales.** A tag whose region is a pseudo-locale's (`XA`, `XB`) is dropped from the cookie and the
+  header before matching, so `ar-XB` never reaches `ar`, however it is spelt: `isPseudoRequest` (`./registry`)
+  reads the tag as the matcher does. Pass `locales` as the user-facing languages only.
 - **The root.** `componentRoot` is leading- and trailing-slashed; `isComponentRoot` also matches a request
   pathname without the trailing slash (`/marketing` for `/marketing/`). A deep link such as
   `/marketing/de/about/` is not redirected: `localeRedirect` returns `undefined` and `createLocaleRouter`'s
@@ -602,6 +607,12 @@ So `zh-TW` takes `zh-Hant`, `pa-PK` takes `pa` (the registry holds Punjabi in Gu
 `sr-Latn`, a device's bare `mni` takes `mni-Mtei`, `pt-AO` takes `pt-PT` then `pt`, `zh-MO` takes `zh-HK`, `pt-US`
 takes `pt-BR` over `pt-PT`, and `['hi-Latn', 'fr']` takes `fr` before `hi-Latn`'s parent `en-IN`. Pseudo-locales match only their exact tag,
 in pass 1, and only outside `production`.
+
+In `production` the matcher reads a request for a pseudo-locale as its language: `ar-XB` takes `ar`. A caller that
+resolves what a person sent (a cookie, `Accept-Language`, a deep link) drops such a request first.
+`isPseudoRequest(tag)` is that test: the tag's region, as the matcher parses it, is `XA` or `XB`. So it holds for
+`AR-xb`, ` ar-XB `, `ar-Arab-XB`, `ar-XB-u-nu-latn` and `fr-XA`, and not for `ar-EG`, `ar-x-xb`, or a tag the
+matcher skips as malformed (`ar_XB`).
 
 **The spec.** `resolveSets(spec, { mode })` validates `.gco.spec.json`'s `i18n` (`defaultLocale` must be
 `en`; `maxTier`; `omit`, each a registry language inside the tier set and never `en`; `index.maxTier`;

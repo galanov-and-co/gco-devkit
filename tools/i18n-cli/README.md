@@ -58,9 +58,9 @@ export { catalogFor } from '@galanov-and-co/i18n/workers/lean';
 `sync` names `@galanov-and-co/i18n/workers/lean` while no language the component ships, pseudo-locales included, loads
 format data in workerd (`formatDataSets(tag, 'workerd')` is empty for each: all of Tier 0), and
 `@galanov-and-co/i18n/workers` from the first language that does. The lean entry is the same `catalogFor` without the
-four FormatJS formatter classes, about 310 KB of script (68 KB gzip) that such a Worker never runs. Import
+four FormatJS formatter classes, about 317 kB of script (68 kB gzip) that such a Worker never runs. Import
 `catalogFor` from this module, never from the package: [`bundle-inputs`](#build-gates) refuses the classes in a
-Worker script whose module names the lean entry.
+Worker script whose module names the lean entry, and the lean entry in every other.
 
 A frontend gets the file by the same rule, over its own languages. Its server is a Worker script in SSR mode
 (Astro's Cloudflare adapter), where `src/i18n/server-t/ssr-workers.ts` imports `catalogFor` from it; a static
@@ -610,10 +610,22 @@ Worker ships loads format data, so the classes are in its script only because so
 `@galanov-and-co/i18n/workers` directly. The fix is one line, in that file:
 `import { catalogFor } from './i18n/catalog.js';` (by its path from the importing file). A Worker whose
 languages load none, and which took `catalogFor` from the package before this rule, fails the gate on its first build
-after `sync` writes the module, until that import changes. So does a frontend in SSR mode whose build runs the gate
-over a record: its import is in `src/i18n/server-t/ssr-workers.ts`. A component with no such module is not checked. The inputs come from the
+after `sync` writes the module, until that import changes. So does a frontend in SSR mode, whose build runs the gate
+over a record: its import is in `src/i18n/server-t/ssr-workers.ts`.
+
+The other way round, where that module names `@galanov-and-co/i18n/workers`, or there is none under `--base-dir`,
+it refuses the lean entry's own file (`dist/workers/lean.js` of the package): some file imports `catalogFor` from
+`@galanov-and-co/i18n/workers/lean` directly, and that entry throws `FormatClassesMissingError` at runtime for a
+language that loads format data. The fix is the same line. After the count of inputs, the gate prints which of
+the two it applied: the entry the module names and what is refused for it, or that no `src/i18n/catalog.ts` under
+that directory names one, so the classes were not checked.
+
+The inputs come from the
 esbuild metafile of `wrangler deploy --dry-run --metafile=<f>` (a Worker), or from the record
 `@galanov-and-co/i18n/build`'s `bundleInputsPlugin` writes (an Astro server build, which wrangler does not bundle).
+A scaffolded frontend's SSR mode has the plugin write `.astro/bundle-inputs.json`, and `pnpm mode:ssr` ends every
+build script with `gco-i18n bundle-inputs --record .astro/bundle-inputs.json`; `pnpm mode:static` takes the gate out
+again.
 With `--outdir`, the dry run's output directory, it also refuses a script over its gzip budget: `--max-gzip`, else
 171,269 bytes for a metafile and 1,234,967 for a record.
 
