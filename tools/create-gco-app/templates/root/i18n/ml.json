@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "ഭാഷകൾ · {site}",
+  "seo.languages.description": "{site} നിങ്ങളുടെ സ്വന്തം ഭാഷയിൽ വായിക്കുക. സൈറ്റ് ലഭ്യമായ എല്ലാ ഭാഷകളും, ഓരോന്നും അതിന്റെ സ്വന്തം പേരിൽ.",
+  "seo.ogImageAlt": "{title}: പ്രിവ്യൂ ചിത്രം",
+  "web.home.tagline": "നിങ്ങളുടെ ആപ്ലിക്കേഷൻ തയ്യാറാണ്. നിർമ്മാണം ഇവിടെ തുടങ്ങാം.",
+  "web.nav.languages": "ഭാഷകൾ",
+  "web.languages.heading": "ഒരു ഭാഷ തിരഞ്ഞെടുക്കുക",
+  "web.notice.machineTranslation": "ഈ പേജ് യന്ത്രം വിവർത്തനം ചെയ്തതാണ്, അതിനാൽ തെറ്റുകൾ ഉണ്ടാകാം.",
+  "api.greeting": "ഹലോ, {name}!",
+  "error.not_found": "ഈ വിലാസത്തിൽ ഒന്നും കണ്ടെത്തിയില്ല.",
+  "error.invalid_request": "അഭ്യർഥന വായിക്കാൻ കഴിഞ്ഞില്ല. അയച്ച വിവരങ്ങൾ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.",
+  "error.internal": "ഞങ്ങളുടെ ഭാഗത്ത് എന്തോ പ്രശ്നം സംഭവിച്ചു. അൽപ്പസമയത്തിനു ശേഷം വീണ്ടും ശ്രമിക്കുക.",
+  "app.home.title": "സ്വാഗതം",
+  "app.home.body": "തുടങ്ങാൻ {path} എഡിറ്റ് ചെയ്യുക.",
+  "app.home.cta": "തുടങ്ങുക",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "ഭാഷ മാറ്റുക",
+  "app.language.title": "ഭാഷ",
+  "app.language.restartTitle": "ലേഔട്ട് മാറ്റാൻ പുനരാരംഭിക്കുക",
+  "app.language.restartBody": "ഈ ഭാഷയ്ക്ക് അനുസരിച്ച് സ്ക്രീനുകൾ ക്രമീകരിക്കാൻ ആപ്പ് പുനരാരംഭിക്കുന്നു.",
+  "app.language.restart": "പുനരാരംഭിക്കുക"
+}

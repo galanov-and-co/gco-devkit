@@ -1,15 +1,6 @@
 <%
-const MANIFEST_RTL_SCRIPTS = new Set(['Adlm', 'Arab', 'Aran', 'Hebr', 'Mand', 'Mend', 'Nkoo', 'Rohg', 'Samr', 'Syrc', 'Thaa', 'Yezi']);
-let manifestLocaleScript;
-try {
-  manifestLocaleScript = new Intl.Locale(it.i18n.defaultLocale).maximize().script;
-} catch {
-  manifestLocaleScript = undefined;
-}
-const manifestDir = manifestLocaleScript !== undefined && MANIFEST_RTL_SCRIPTS.has(manifestLocaleScript) ? 'rtl' : 'ltr';
-// A web app manifest describes one installed application, not its current
-// route, so its lang and dir correctly use the default locale rather than a
-// per-page value.
+// A web app manifest describes one installed application, not its current route, so its lang and dir are the
+// source language's: every product's catalog source is `en` (`i18n/en.json`).
 -%>
 {
   "name": "<%= it.componentName %>",
@@ -31,6 +22,6 @@ const manifestDir = manifestLocaleScript !== undefined && MANIFEST_RTL_SCRIPTS.h
   "theme_color": "__PLACEHOLDER_THEME_COLOR__",
   "background_color": "__PLACEHOLDER_THEME_COLOR__",
   "display": "standalone",
-  "lang": "<%= it.i18n.defaultLocale %>",
-  "dir": "<%= manifestDir %>"
+  "lang": "en",
+  "dir": "ltr"
 }

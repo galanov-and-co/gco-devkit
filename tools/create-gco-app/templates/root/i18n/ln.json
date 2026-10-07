@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Minɔ́kɔ · {site}",
+  "seo.languages.description": "Tángá {site} na monɔ́kɔ na yo. Minɔ́kɔ nyɔ́nsɔ oyo site ezali na yango, mokomoko na nkómbó ya yango mɔ́kɔ́.",
+  "seo.ogImageAlt": "{title}: elílingi ya botálí libosó",
+  "web.home.tagline": "Aplikasyɔ na yo esílí kobongisama. Bandá kotónga awa.",
+  "web.nav.languages": "Minɔ́kɔ",
+  "web.languages.heading": "Poná monɔ́kɔ",
+  "web.notice.machineTranslation": "Lokásá oyo ebongolámí na masíni, mpé ekokí kozala na mabungá.",
+  "api.greeting": "Mbóte, {name}!",
+  "error.not_found": "Eloko mɔ́kɔ́ tɛ́ ezwámí na adrɛsi oyo.",
+  "error.invalid_request": "Bosɛngi ekokaki kotángama tɛ́. Talá maye matindámaki mpé meká lisusu.",
+  "error.internal": "Likambo mɔ́kɔ́ ebébí na ngámbo na bísó. Meká lisusu nsima ya mwa ntángo.",
+  "app.home.title": "Boyéi bolámu",
+  "app.home.body": "Bongisá {path} mpɔ̂ na kobanda.",
+  "app.home.cta": "Bandá",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Bóngolá monɔ́kɔ",
+  "app.language.title": "Monɔ́kɔ",
+  "app.language.restartTitle": "Bandá lisusu mpɔ̂ na kobóngola bobongisi ya ekránɛ",
+  "app.language.restartBody": "Aplikasyɔ ekobanda lisusu mpɔ̂ na kobongisa ekránɛ na yango mpɔ̂ na monɔ́kɔ oyo.",
+  "app.language.restart": "Bandá lisusu"
+}

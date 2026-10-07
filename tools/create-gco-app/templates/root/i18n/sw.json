@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Lugha · {site}",
+  "seo.languages.description": "Soma {site} kwa lugha yako mwenyewe. Lugha zote zinazopatikana kwenye tovuti hii, kila moja ikitajwa kwa lugha yake.",
+  "seo.ogImageAlt": "{title}: picha ya onyesho la awali",
+  "web.home.tagline": "Programu yako iko tayari. Anza kuunda hapa.",
+  "web.nav.languages": "Lugha",
+  "web.languages.heading": "Chagua lugha",
+  "web.notice.machineTranslation": "Ukurasa huu ulitafsiriwa kwa mashine na unaweza kuwa na makosa.",
+  "api.greeting": "Habari, {name}!",
+  "error.not_found": "Hakuna kitu kilichopatikana katika anwani hii.",
+  "error.invalid_request": "Ombi hili halikuweza kusomeka. Angalia kilichotumwa na ujaribu tena.",
+  "error.internal": "Hitilafu imetokea kwa upande wetu. Jaribu tena baada ya muda mfupi.",
+  "app.home.title": "Karibu",
+  "app.home.body": "Hariri {path} ili kuanza.",
+  "app.home.cta": "Anza",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Badilisha lugha",
+  "app.language.title": "Lugha",
+  "app.language.restartTitle": "Anzisha upya ili kubadilisha mpangilio",
+  "app.language.restartBody": "Programu itaanza upya ili kupanga skrini zake kwa lugha hii.",
+  "app.language.restart": "Anzisha upya"
+}

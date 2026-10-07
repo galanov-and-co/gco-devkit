@@ -12,6 +12,9 @@ module.exports = {
   // source does.
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
+    // `src/app/_layout.tsx` imports the Uniwind token entry (`global.css`),
+    // which only Metro compiles; a test that renders the layout gets a stub.
+    '\\.css$': '<rootDir>/tests/setup/css-stub.ts',
   },
   // MSW (`msw/native`) and its interceptor deps ship `.mjs` ESM; jest-expo's
   // preset transform only matches `.[jt]sx?`. Add an `.mjs → babel-jest`
@@ -29,7 +32,7 @@ module.exports = {
   // react-native-svg/-worklets and @expo/html-elements are already covered by
   // the `react-native`/`@expo` prefixes above.
   transformIgnorePatterns: [
-    '/node_modules/(?!(.pnpm|@galanov-and-co/i18n|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|uniwind|@gluestack-ui|@legendapp|react-aria|react-stately|@react-aria|@react-stately|@react-types|tailwind-variants|msw|@mswjs|@bundled-es-modules|@open-draft|until-async|rettime|is-node-process|headers-polyfill|strict-event-emitter|outvariant|graphql))',
+    '/node_modules/(?!(.pnpm|@galanov-and-co/i18n|@formatjs|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|uniwind|@gluestack-ui|@legendapp|react-aria|react-stately|@react-aria|@react-stately|@react-types|tailwind-variants|msw|@mswjs|@bundled-es-modules|@open-draft|until-async|rettime|is-node-process|headers-polyfill|strict-event-emitter|outvariant|graphql))',
     '/node_modules/react-native-reanimated/plugin/',
     '/node_modules/@react-native/babel-preset/',
   ],

@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { createProject } from '../src/create.js';
+import { createProject, OPENAPI_CODEGEN_PENDING_NOTICE } from '../src/create.js';
 import type { CreateOptions } from '../src/create.js';
 import { formatUnboundNotice } from '../src/add.js';
 import { useLocalDeps } from '../src/dev/deps.js';
@@ -35,7 +35,7 @@ const execFileAsync = promisify(execFile);
 const DEFAULT_PROJECT_NAME = 'dev-app';
 const DEFAULT_ORG = 'galanov-and-co';
 const DEFAULT_DOMAIN = 'dev.local';
-const DEFAULT_COMPONENTS = 'frontend:main,worker:api,go:api,mobile:app,d1:main';
+const DEFAULT_COMPONENTS = 'frontend:main,worker:api,go:server,mobile:app,d1:main';
 
 const COMPONENT_TYPES = new Set<ComponentType>(['frontend', 'worker', 'go', 'mobile']);
 const DATABASE_TYPES = new Set<DatabaseType>(['d1', 'postgres']);
@@ -149,6 +149,9 @@ export async function regenerateDevScaffold(
   const unboundNotice = formatUnboundNotice(result.unboundComponents);
   if (unboundNotice.length > 0) {
     console.warn(`\n${unboundNotice.join('\n')}\n`);
+  }
+  if (result.openapiCodegenPending) {
+    console.warn(`\n${OPENAPI_CODEGEN_PENDING_NOTICE}\n`);
   }
 }
 

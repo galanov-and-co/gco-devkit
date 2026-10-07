@@ -1,0 +1,27 @@
+import { toLocaleTag } from '@galanov-and-co/i18n';
+import type { LocaleTag } from '@galanov-and-co/i18n';
+import { match } from '@galanov-and-co/i18n/registry';
+import type { Mode } from '@galanov-and-co/i18n/registry';
+import { acceptLanguageTags } from '@galanov-and-co/i18n/routing';
+
+import { LOCALES, USER_FACING_LOCALES } from './locales.js';
+
+/** The pseudo-locales `sync` resolves, lower-cased: a request for one is no request at all. */
+const PSEUDO = new Set(
+  LOCALES.filter((tag) => !(USER_FACING_LOCALES as readonly string[]).includes(tag)).map((tag) =>
+    tag.toLowerCase(),
+  ),
+);
+
+/**
+ * The language a request is answered in: its `Accept-Language` against the user-facing languages this Worker ships,
+ * through the registry's matcher; `en` when nothing matches. The header is read as a frontend's root reads it
+ * (`acceptLanguageTags`): by RFC 9110 quality, then position, with a range whose weight is malformed dropped. A
+ * pseudo-locale is never a candidate, in any environment, and a request for one is dropped before matching, so `ar-XB`
+ * does not reach `ar`: `sync`'s `.assetsignore` keeps the pseudo catalogs out of every upload (decisions.md PD-106).
+ * Pseudo-locale checks belong to the frontend and mobile.
+ */
+export function negotiate(header: string | undefined, mode: Mode): LocaleTag {
+  const requested = acceptLanguageTags(header).filter((tag) => !PSEUDO.has(tag.toLowerCase()));
+  return toLocaleTag(match(requested, USER_FACING_LOCALES, { mode }));
+}

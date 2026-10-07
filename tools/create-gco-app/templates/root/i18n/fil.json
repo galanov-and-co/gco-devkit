@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Mga Wika · {site}",
+  "seo.languages.description": "Basahin ang {site} sa sarili mong wika. Narito ang lahat ng wikang mapagpipilian sa site, bawat isa ay nakapangalan sa sarili nitong wika.",
+  "seo.ogImageAlt": "{title}: larawan ng preview",
+  "web.home.tagline": "Handa na ang iyong application. Magsimulang bumuo rito.",
+  "web.nav.languages": "Mga Wika",
+  "web.languages.heading": "Pumili ng wika",
+  "web.notice.machineTranslation": "Isinalin ng makina ang pahinang ito at maaaring may mga mali.",
+  "api.greeting": "Kumusta, {name}!",
+  "error.not_found": "Walang nakitang anuman sa address na ito.",
+  "error.invalid_request": "Hindi mabasa ang kahilingan. Tingnan ang ipinadala at subukang muli.",
+  "error.internal": "May nangyaring mali sa aming panig. Subukang muli maya-maya.",
+  "app.home.title": "Maligayang pagdating",
+  "app.home.body": "I-edit ang {path} para makapagsimula.",
+  "app.home.cta": "Magsimula",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Baguhin ang wika",
+  "app.language.title": "Wika",
+  "app.language.restartTitle": "I-restart upang baguhin ang layout",
+  "app.language.restartBody": "Magre-restart ang app upang iayos ang mga screen nito para sa wikang ito.",
+  "app.language.restart": "I-restart"
+}

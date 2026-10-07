@@ -29,8 +29,9 @@
  *    in the wrong directory — silently, and add-path-only.
  *  - `run:` and `stage_fixed:` — the command body, and whether an auto-fixed
  *    file is re-staged.
- *  - the three glob-less commands (`secret-scan`, `gco-doctor`, `commitlint`),
- *    which the glob filter dropped, so T1 never saw them at all.
+ *  - the glob-less commands (`secret-scan`, `gco-doctor`, `commitlint`, and
+ *    since the language gates `i18n-check` and `i18n-scope`), which the glob
+ *    filter dropped, so T1 never saw them at all.
  *  - `parallel:` on a hook block, and the top-level `glob_matcher:`.
  *    `ensureCommandsMap` synthesises `parallel: true` for a block it has to
  *    create, so a block built by that fallback rather than by the `.eta`
@@ -53,6 +54,19 @@
  * translation rationale, and `harness/glob.unit.test.ts` for the faithfulness
  * proof, which used to live here and now runs in the default `pnpm test`
  * because it reads no scaffold.
+ *
+ * SVELTE HOOK — the one exemption from "matches ≥1 file". Each frontend still
+ * gets a `<frontend>-lint-svelte` pre-commit command, `glob:
+ * <frontend>/src/*.svelte`, but the frontend template ships no `.svelte` file:
+ * its demo island was removed with the sync-based i18n template, and the hook
+ * is kept, anticipatory, for the first island a product adds. So that command
+ * alone may match zero files, and only while the scaffold tree holds ZERO
+ * `.svelte` files: the first `.svelte` file anywhere makes the ordinary rule
+ * apply again, and a zero-match on any other command is still red. What pays
+ * for the gap: the glob has the `<frontend>/src/*` form of its sibling
+ * commands' globs, which do match here, and `t3-frontend-checks` installs the
+ * probe island (`acceptance/fixtures/probe-island`) into a copy and runs the
+ * hook's own `pnpm lint:svelte` over it.
  *
  * §6.4 no-op guards — the glob tests assert they FOUND glob-bearing hooks, and
  * the equality test asserts, BEFORE comparing, that the document it is about to
@@ -200,6 +214,9 @@ function splitCommandKey(key: string): [string, string] {
   return [key.slice(0, slash), key.slice(slash + 1)];
 }
 
+/** The per-frontend Svelte lint hook the exemption in the header covers, and nothing else. */
+const SVELTE_HOOK_COMMAND = /^[a-z0-9-]+-lint-svelte$/;
+
 /**
  * Assert every glob-bearing hook in a scaffold's `lefthook.yml` matches ≥1
  * scaffold file. Shared by the `create` and `add` cases below.
@@ -223,10 +240,20 @@ async function assertLefthookGlobsMatch(
     0,
   );
 
+  // The one written exemption (header, SVELTE HOOK): `<frontend>-lint-svelte`
+  // may match zero files, and only while the tree holds zero `.svelte` files.
+  const svelteFiles = files.filter((f) => f.endsWith('.svelte'));
   const zeroMatch: string[] = [];
   for (const gh of globHooks) {
     const n = countGobwasMatches(gh.glob, files);
     if (n === 0) {
+      if (
+        SVELTE_HOOK_COMMAND.test(gh.command) &&
+        gh.glob.endsWith('*.svelte') &&
+        svelteFiles.length === 0
+      ) {
+        continue;
+      }
       zeroMatch.push(`${gh.hook}/${gh.command} glob="${gh.glob}"`);
     }
   }
@@ -535,7 +562,7 @@ function registerLefthookScenario(spec: LefthookScenarioSpec): void {
 }
 
 describe('T1 — lefthook glob sanity (create + add) [T1]', () => {
-  // Full-stack: frontend `main` (7 hooks) + worker `api` (4) + go `api`
+  // Full-stack: frontend `main` (7 hooks) + worker `api` (4) + go `server`
   // pre-push (1) + the project-wide `openapi-codegen-check` (1) +
   // `main-page-weight` (1) = 14 glob-bearing, plus the glob-less three.
   registerLefthookScenario({
@@ -555,7 +582,7 @@ describe('T1 — lefthook glob sanity (create + add) [T1]', () => {
       'api-lint-tsc',
       'api-test-unit',
       'openapi-codegen-check',
-      'api-quality',
+      'server-quality',
       'main-page-weight',
       'secret-scan',
       'gco-doctor',
@@ -570,6 +597,10 @@ describe('T1 — lefthook glob sanity (create + add) [T1]', () => {
       // did, which is why that one is the guard to watch for skeleton changes.
       'prevent-commit-to-main',
       'prevent-push-to-main',
+      // The product's language gates: `gco-i18n check` at pre-commit, its
+      // scope-shrink class at commit-msg. Glob-less, so only this list names them.
+      'i18n-check',
+      'i18n-scope',
     ],
   });
 
@@ -599,6 +630,10 @@ describe('T1 — lefthook glob sanity (create + add) [T1]', () => {
       // did, which is why that one is the guard to watch for skeleton changes.
       'prevent-commit-to-main',
       'prevent-push-to-main',
+      // The product's language gates: `gco-i18n check` at pre-commit, its
+      // scope-shrink class at commit-msg. Glob-less, so only this list names them.
+      'i18n-check',
+      'i18n-scope',
     ],
   });
 });

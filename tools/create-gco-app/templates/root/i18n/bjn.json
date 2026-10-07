@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Bahasa · {site}",
+  "seo.languages.description": "Bacai {site} mamakai bahasa pian saurang. Samunyaan bahasa nang ada di situs ngini, masing-masing disambat lawan bahasanya saurang.",
+  "seo.ogImageAlt": "{title}: gambar pratinjau",
+  "web.home.tagline": "Aplikasi ikam sudah siap. Mulai mambangun di sini.",
+  "web.nav.languages": "Bahasa",
+  "web.languages.heading": "Pilih bahasa",
+  "web.notice.machineTranslation": "Halaman ngini ditarjamahakan ulih mesin, jadi mungkin ada kasalahannya.",
+  "api.greeting": "Halo, {name}!",
+  "error.not_found": "Kadada nang tatamu di alamat ngini.",
+  "error.invalid_request": "Pamintaan kada kawa dibaca. Pariksai nang dikirim, imbah tu cubai pulang.",
+  "error.internal": "Ada nang kada bujur di pihak kami. Cubai pulang sakijap lagi.",
+  "app.home.title": "Salamat datang",
+  "app.home.body": "Ubahi {path} gasan mamulai.",
+  "app.home.cta": "Mulai",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Ganti bahasa",
+  "app.language.title": "Bahasa",
+  "app.language.restartTitle": "Mulai pulang gasan maubah tata letak",
+  "app.language.restartBody": "Aplikasi mulai pulang gasan manyusun layarnya manurut bahasa ngini.",
+  "app.language.restart": "Mulai pulang"
+}

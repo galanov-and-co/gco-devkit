@@ -3,10 +3,7 @@ import path from 'node:path';
 import { Eta } from 'eta';
 import { getDependencySources } from '../dependencies/sources.js';
 import type { TemplateDependencies } from '../dependencies/sources.js';
-import type { DatabaseResource, I18nConfig } from '../manifest/read.js';
-import { resolveFormatJsLocaleData } from '../i18n/formatjs-locale-data.js';
-import type { FormatJsLocaleData } from '../i18n/formatjs-locale-data.js';
-import { userFacingLocales } from '../i18n/pseudo-locale.js';
+import type { DatabaseResource } from '../manifest/read.js';
 import { workerPrefix } from './worker-names.js';
 
 /** A single project component (frontend, worker, go). */
@@ -30,48 +27,13 @@ export interface TemplateContext {
   org: string;
   orgRepo: string;
   domain: string;
-  /**
-   * The project's locale declaration, straight from `.gco.spec.json`.
-   *
-   * REQUIRED, unlike the rest of the optional context: templates derive Astro's
-   * locale list, Expo's `supportedLocales`, and the catalog filenames from it,
-   * and Eta stringifies a missing leaf as `undefined` instead of throwing. Every
-   * context-construction site must supply it, and `tsc` is what enforces that.
-   */
-  i18n: I18nConfig;
-  /** Package-specific static locale-data imports for the mobile root layout. */
-  formatJsLocaleData?: FormatJsLocaleData;
-  /**
-   * `i18n.locales` minus any pseudo-locale — the USER-FACING view
-   * `portfolio/rules/i18n.md` §1 makes every reader-, crawler- and OS-visible surface
-   * derive from.
-   *
-   * SUPPLIED BY `renderTemplate`, not by a context-construction site. Every
-   * `.eta` render gets it, computed from that render's own `i18n.locales`, so it
-   * cannot fall out of step with the declaration it narrows and no caller can
-   * forget it. It is optional on the interface for exactly that reason —
-   * callers must NOT set it.
-   *
-   * Which templates take this view and which take the full `it.i18n.locales` is
-   * a PER-ARGUMENT decision, not a per-file one: `BaseLayout.astro.eta` passes
-   * a locale list twice with opposite requirements, and the language switcher
-   * takes the narrow list on the home page and the full one in
-   * `LocaleSwitcher.svelte`. See `templates/components/frontend/src/i18n/locales.ts.eta`.
-   */
-  userFacingLocales?: readonly string[];
-  /**
-   * Locale-scoped rendering: the single locale a per-locale fan-out template is
-   * being emitted for (`messages/__locale__.json` → one file per declared
-   * locale). Undefined for every other render.
-   */
-  locale?: string;
   componentName?: string;
   componentPath?: string;
   workflowFileName?: string;
   /**
    * The project's component graph as of THIS render.
    *
-   * REQUIRED for the same reason `i18n` is: templates branch on it — the Astro
+   * REQUIRED: templates branch on it — the Astro
    * `base` and `outDir` follow `components.filter(type === 'frontend').length`
    * — and Eta stringifies a missing leaf as `undefined` rather than throwing, so
    * an omitted graph silently selects the multi-frontend branch. A project with
@@ -185,21 +147,11 @@ export async function renderTemplate(
 
   if (path.extname(templatePath) === '.eta') {
     const dependencies = context.dependencies ?? (await getDependencySources());
-    const isMobileRootLayout = templatePath.endsWith(
-      path.join('components', 'mobile', 'src', 'app', '_layout.tsx.eta'),
-    );
     const rendered = eta.renderString(source, {
       ...context,
       dependencies,
-      // Computed here, unconditionally, and AFTER the spread so a caller cannot
-      // supply a stale narrowing. Every `.eta` template can reach
-      // `it.userFacingLocales`; whether it should is decided per argument.
-      userFacingLocales: userFacingLocales(context.i18n.locales),
       // The project part of every Cloudflare Worker name (`./worker-names.ts`).
       workerPrefix: workerPrefix(context.projectName),
-      ...(isMobileRootLayout
-        ? { formatJsLocaleData: resolveFormatJsLocaleData(context.i18n.locales) }
-        : {}),
     });
     return rendered;
   }

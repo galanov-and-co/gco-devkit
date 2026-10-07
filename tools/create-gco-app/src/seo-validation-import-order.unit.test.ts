@@ -19,19 +19,23 @@ const TEMPLATE = path.join(
 describe('frontend SEO validation import order', () => {
   it('keeps the two generated import-x/order groups alphabetized', async () => {
     const source = await readFile(TEMPLATE, 'utf-8');
-    const imports = source.match(/^import .*;$/gm)?.slice(0, 6);
+    const block = source.slice(0, source.indexOf('\n\n', source.lastIndexOf("from '../../src/")));
+    // Each group's module specifiers, in source order; a blank line separates the groups.
+    const groups = block
+      .split(/\n\n(?=import )/)
+      .map((group) => [...group.matchAll(/^(?:import [^;]*? from )?'([^']+)';$/gm)].map((match) => match[1]))
+      .filter((specifiers) => specifiers.length > 0);
 
-    expect(imports).toEqual([
-      "import { readFile, readdir, stat, mkdir, writeFile } from 'fs/promises';",
-      "import { JSDOM } from 'jsdom';",
-      "import { join, extname, relative } from 'path';",
-      "import { loadConfig, type SeoValidationConfig } from './seo-validation.config.ts';",
-      "import { thresholdsFor } from '../../src/i18n/seo-thresholds.ts';",
-      "import { validateSEOData } from '../../src/utils/seo.ts';",
+    expect(groups).toEqual([
+      ['@galanov-and-co/i18n', 'fs/promises', 'jsdom', 'path'],
+      [
+        './seo-validation.config.ts',
+        './sitemap-validation.ts',
+        '../../src/i18n/component-root.ts',
+        '../../src/i18n/locales.ts',
+        '../../src/i18n/seo-thresholds.ts',
+        '../../src/utils/seo.ts',
+      ],
     ]);
-
-    expect(source).toMatch(
-      /from 'fs\/promises';\nimport .* from 'jsdom';\nimport .* from 'path';\n\nimport .* from '\.\/seo-validation\.config\.ts';\nimport .* from '\.\.\/\.\.\/src\/i18n\/seo-thresholds\.ts';\nimport .* from '\.\.\/\.\.\/src\/utils\/seo\.ts';/,
-    );
   });
 });

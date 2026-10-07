@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Tongo · {site}",
+  "seo.languages.description": "Leisi {site} na ini yu eigi tongo. Ala tongo di a site de na ini, ibriwan skrifi na ini en eigi tongo.",
+  "seo.ogImageAlt": "{title}: prenki fu luku na fesi",
+  "web.home.tagline": "Yu app de klari. Bigin bow dyaso.",
+  "web.nav.languages": "Tongo",
+  "web.languages.heading": "Teki wan tongo",
+  "web.notice.machineTranslation": "Wan masyin vertaal a pagina disi, dus a kan abi fowtu.",
+  "api.greeting": "Odi, {name}!",
+  "error.not_found": "Wi no feni notinoti na a adres disi.",
+  "error.invalid_request": "Wi no ben man leisi a aksi. Luku san yu seni èn pruberi baka.",
+  "error.internal": "Wan sani no waka bun na wi sei. Pruberi baka wan pikin ten.",
+  "app.home.title": "Switi kon",
+  "app.home.body": "Kenki {path} fu bigin.",
+  "app.home.cta": "Bigin",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Kenki tongo",
+  "app.language.title": "Tongo",
+  "app.language.restartTitle": "Bigin baka fu kenki a fasi fa sani de poti",
+  "app.language.restartBody": "A app e bigin baka fu poti den skrin na a fasi fu a tongo disi.",
+  "app.language.restart": "Bigin baka"
+}

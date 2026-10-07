@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Limbas · {site}",
+  "seo.languages.description": "Leghe {site} in sa limba tua. Totu sas limbas de su situ, cada una numenada in sa limba sua.",
+  "seo.ogImageAlt": "{title}: immàgine de anteprima",
+  "web.home.tagline": "S'aplicatzione tua est pronta. Cumintza a fraigare inoghe.",
+  "web.nav.languages": "Limbas",
+  "web.languages.heading": "Sèbera una limba",
+  "web.notice.machineTranslation": "Custa pàgina est istada bortada dae una màchina e podet tènnere errores.",
+  "api.greeting": "Salude, {name}!",
+  "error.not_found": "No s'est agatadu nudda in custu indiritzu.",
+  "error.invalid_request": "No s'est pòdida lèghere sa rechesta. Controlla su chi as imbiadu e torra a proare.",
+  "error.internal": "Carchi cosa est andada male in banda nostra. Torra a proare intre pagu.",
+  "app.home.title": "Benebènnidu",
+  "app.home.body": "Modìfica {path} pro cumintzare.",
+  "app.home.cta": "Cumintza",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Càmbia limba",
+  "app.language.title": "Limba",
+  "app.language.restartTitle": "Torra a aviare pro cambiare sa dispositzione",
+  "app.language.restartBody": "S'aplicatzione torrat a aviare pro adatare sos ischermos suos a custa limba.",
+  "app.language.restart": "Torra a aviare"
+}

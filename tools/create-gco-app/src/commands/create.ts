@@ -1,10 +1,14 @@
 import * as p from '@clack/prompts';
 import path from 'node:path';
 import type { Command } from 'commander';
-import { createProject } from '../create.js';
+import {
+  createProject,
+  GIT_HOOKS_PENDING_NOTICE,
+  OPENAPI_CODEGEN_PENDING_NOTICE,
+} from '../create.js';
 import { formatUnboundNotice } from '../add.js';
-import { resolveLocaleFlags } from '../i18n/locales.js';
-import type { I18nConfig } from '../manifest/read.js';
+import { DEFAULT_I18N } from '../manifest/read.js';
+import type { I18nBlock } from '../manifest/read.js';
 import { reportFor } from '../scaffold/apply-issue-schema.js';
 
 export function registerCreate(program: Command): void {
@@ -20,15 +24,8 @@ export function registerCreate(program: Command): void {
     .option('--d1 <name>', 'Add D1 component (repeatable)', collect, [])
     .option('--postgres <name>', 'Add Postgres database (repeatable)', collect, [])
     .option(
-      '--default-locale <tag>',
-      'BCP 47 tag served when no locale is negotiated (default: en)',
-    )
-    .option(
-      '--locale <tag>',
-      'BCP 47 MARKET locale the project ships (repeatable; default: en — the manifest ' +
-        'additionally declares the en-XA pseudo-locale whenever the default locale is en)',
-      collect,
-      [],
+      '--max-tier <n>',
+      'Ship English and every language of tier 0 to n (0-3; default: 1): the spec\'s i18n.maxTier',
     )
     .option('--no-install', 'Skip pnpm install')
     .option('--no-git', 'Skip git init')
@@ -42,14 +39,11 @@ export function registerCreate(program: Command): void {
     .action(async (projectNameArg: string | undefined, opts: CliOptions) => {
       p.intro('create-gco-app — new project');
 
-      // Resolve locales FIRST: a malformed tag must fail before any prompt is
+      // Resolve the languages FIRST: a malformed tier must fail before any prompt is
       // answered or any directory is created, not after a half-built scaffold.
-      let i18n: I18nConfig;
+      let i18n: I18nBlock;
       try {
-        i18n = resolveLocaleFlags({
-          defaultLocale: opts.defaultLocale,
-          locales: opts.locale,
-        });
+        i18n = resolveMaxTier(opts.maxTier);
       } catch (err) {
         p.log.error(err instanceof Error ? err.message : String(err));
         process.exit(1);
@@ -218,6 +212,12 @@ export function registerCreate(program: Command): void {
         if (unboundNotice.length > 0) {
           p.log.warn(unboundNotice.join('\n'));
         }
+        if (result.openapiCodegenPending) {
+          p.log.warn(OPENAPI_CODEGEN_PENDING_NOTICE);
+        }
+        if (result.gitHooksPending) {
+          p.log.warn(GIT_HOOKS_PENDING_NOTICE);
+        }
 
         // Step 7.6: the work-tracking schema for the new repository. Printed
         // AFTER the spinner stops — a failure here is reported, never swallowed,
@@ -248,13 +248,21 @@ export function registerCreate(program: Command): void {
     });
 }
 
+/** The spec's `i18n` block for `--max-tier`: `DEFAULT_I18N` when it is omitted. */
+export function resolveMaxTier(value: string | undefined): I18nBlock {
+  if (value === undefined) return { ...DEFAULT_I18N };
+  if (!/^[0-3]$/.test(value)) {
+    throw new Error(`--max-tier must be 0, 1, 2 or 3; got "${value}".`);
+  }
+  return { ...DEFAULT_I18N, maxTier: Number(value) };
+}
+
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 interface CliOptions {
   org?: string;
   domain?: string;
-  defaultLocale?: string;
-  locale?: string[];
+  maxTier?: string;
   frontend?: string[];
   worker?: string[];
   go?: string[];
@@ -328,7 +336,8 @@ function defaultNameFor(type: string): string {
     case 'worker':
       return 'api';
     case 'go':
-      return 'api';
+      // Not the worker's `api`: a component name is unique across types.
+      return 'server';
     case 'mobile':
       return 'app';
     case 'd1':

@@ -1,20 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ACCEPTANCE_LIVE_STACK_BUILD_CONCURRENCY_ENV,
   ACCEPTANCE_LIVE_STACK_TIMEOUT_ENV,
+  acceptanceLiveStackBuildConcurrency,
   acceptanceLiveStackTimeoutMs,
 } from './live-stack-timeout.js';
 
 describe('acceptanceLiveStackTimeoutMs', () => {
-  it('defaults to ten minutes', () => {
-    expect(acceptanceLiveStackTimeoutMs({})).toBe(10 * 60_000);
+  it('defaults to twenty minutes', () => {
+    expect(acceptanceLiveStackTimeoutMs({})).toBe(20 * 60_000);
   });
 
   it('accepts a positive integer minute override', () => {
     expect(
       acceptanceLiveStackTimeoutMs({
-        [ACCEPTANCE_LIVE_STACK_TIMEOUT_ENV]: '20',
+        [ACCEPTANCE_LIVE_STACK_TIMEOUT_ENV]: '30',
       }),
-    ).toBe(20 * 60_000);
+    ).toBe(30 * 60_000);
   });
 
   it.each(['0', '-1', '1.5', 'nope'])('rejects invalid value %s', (value) => {
@@ -31,5 +33,27 @@ describe('acceptanceLiveStackTimeoutMs', () => {
         [ACCEPTANCE_LIVE_STACK_TIMEOUT_ENV]: '35787',
       }),
     ).toThrow('timer limit');
+  });
+});
+
+describe('acceptanceLiveStackBuildConcurrency', () => {
+  it('defaults to one image at a time', () => {
+    expect(acceptanceLiveStackBuildConcurrency({})).toBe(1);
+  });
+
+  it('accepts a positive integer override', () => {
+    expect(
+      acceptanceLiveStackBuildConcurrency({
+        [ACCEPTANCE_LIVE_STACK_BUILD_CONCURRENCY_ENV]: '3',
+      }),
+    ).toBe(3);
+  });
+
+  it.each(['0', '-1', '1.5', 'nope', ''])('rejects invalid value %j', (value) => {
+    expect(() =>
+      acceptanceLiveStackBuildConcurrency({
+        [ACCEPTANCE_LIVE_STACK_BUILD_CONCURRENCY_ENV]: value,
+      }),
+    ).toThrow(ACCEPTANCE_LIVE_STACK_BUILD_CONCURRENCY_ENV);
   });
 });

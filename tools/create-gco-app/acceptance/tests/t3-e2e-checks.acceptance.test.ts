@@ -23,8 +23,21 @@
  *    Docker and deferred to the nightly job when the stack cannot be raised.
  *
  * §6.3 e2e `format:check`/`lint:*` are T2/T3 — here run as full T3 three-phase.
+ *
+ * THE LOCALIZED PAGE FROM THE CONTAINER. The live stack is built from a copy
+ * of the shared scaffold, which ships `uk` translated, so the `main`
+ * frontend's container must serve `/main/uk/` with `<html lang="uk">` and the
+ * scaffold's `uk` tagline, not the English one, from catalogs the image's own
+ * `gco-i18n sync` compiled at build (the copy's compiled `uk` catalogs are
+ * emptied before the build, so nothing else can have supplied them), and so
+ * must the `admin` frontend at `/admin/uk/`: sync writes every component's
+ * outputs, so a second frontend is what a sync run as the wrong user breaks.
+ * Its negative removes `COPY i18n/ ./i18n/` from the frontend Dockerfile in a
+ * copy: the image build fails on sync's refusal to run without the product's
+ * source catalog.
  */
 
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -106,6 +119,87 @@ async function waitForBrokenWorkerToStart(
     'worker-api did not begin serving HTTP after its negative rebuild:\n' +
       lastOutput.slice(-2000),
   );
+}
+
+/** The full-multi-stack frontends whose localized pages the live stack serves, and the language fetched. */
+const LIVE_FRONTENDS = ['main', 'admin'] as const;
+/** The frontend the container negative mutates. */
+const LIVE_FRONTEND = LIVE_FRONTENDS[0];
+const LIVE_FRONTEND_SERVICE = `frontend-${LIVE_FRONTEND}`;
+const LIVE_LOCALE = 'uk';
+/** The home page's tagline: the one message the `[locale]` home page renders from its catalog. */
+const TAGLINE_KEY = 'web.home.tagline';
+/** The Dockerfile line that brings the product's languages and messages into the frontend image. */
+const COPY_I18N_LINE = 'COPY i18n/ ./i18n/';
+
+/** Remove the one `COPY i18n/ ./i18n/` line from a Dockerfile, refusing a file without it. */
+async function removeCopyI18nLine(file: string): Promise<void> {
+  const lines = (await readFile(file, 'utf-8')).split('\n');
+  const at = lines.findIndex((line) => line.trim() === COPY_I18N_LINE);
+  if (at === -1) throw new Error(`${file} has no \`${COPY_I18N_LINE}\` line to remove`);
+  lines.splice(at, 1);
+  await writeFile(file, lines.join('\n'), 'utf-8');
+}
+
+async function fileExists(file: string): Promise<boolean> {
+  try {
+    await stat(file);
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw err;
+  }
+}
+
+/** A catalog value is a message or `{ message, … }`. */
+function messageText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'object' && value !== null && typeof (value as { message?: unknown }).message === 'string') {
+    return (value as { message: string }).message;
+  }
+  throw new Error(`not a catalog message: ${JSON.stringify(value)}`);
+}
+
+/** A frontend's compiled `LIVE_LOCALE` catalog on the host: what `gco-i18n sync` writes and its image copies in. */
+const compiledCatalog = (projectDir: string, frontend: string): string =>
+  path.join(projectDir, 'frontend', frontend, 'public', '_i18n', `${LIVE_LOCALE}.json`);
+
+async function catalogMessage(projectDir: string, tag: string, key: string): Promise<string> {
+  const catalog = JSON.parse(await readFile(path.join(projectDir, 'i18n', `${tag}.json`), 'utf-8')) as Record<
+    string,
+    unknown
+  >;
+  return messageText(catalog[key]);
+}
+
+/** Text as Astro writes it into an element. */
+function htmlText(text: string): string {
+  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
+/** Traefik's host port, as `startLiveStack` reads it. */
+function liveStackOrigin(): string {
+  const hostPort = process.env['HOST_PORT'];
+  return `http://localhost:${hostPort === undefined || hostPort === '' ? '3000' : hostPort}`;
+}
+
+/**
+ * GET a page through Traefik until it answers 200. The frontend has no healthcheck and `astro dev` compiles a
+ * route on its first request, so the first requests can see Traefik's 404 or a 502 while the dev server starts.
+ */
+async function fetchServedPage(url: string): Promise<{ status: number; body: string }> {
+  let last = { status: 0, body: '' };
+  for (let attempt = 0; attempt < 60; attempt++) {
+    try {
+      const response = await fetch(url);
+      last = { status: response.status, body: await response.text() };
+      if (response.status === 200) return last;
+    } catch (err) {
+      last = { status: 0, body: err instanceof Error ? err.message : String(err) };
+    }
+    await delay(2_000);
+  }
+  return last;
 }
 
 /**
@@ -286,6 +380,15 @@ describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
     // Pre-compute the project name so afterAll can tear down a PARTIALLY-up
     // stack even if `startLiveStack` throws.
     liveProject = liveStackProjectName(scaffold.projectDir);
+    // The image copies each frontend's directory whole, compiled catalogs included, and `create` already compiled
+    // them from the scaffold's translations. Emptied here, the only messages a container can hold are the ones its
+    // image's own `gco-i18n sync` compiled (the localized-page row).
+    for (const frontend of LIVE_FRONTENDS) {
+      const compiled = compiledCatalog(scaffold.projectDir, frontend);
+      const held = Object.keys(JSON.parse(await readFile(compiled, 'utf-8')) as object).length;
+      if (held === 0) throw new Error(`${compiled} holds no message before the build: this copy proves nothing`);
+      await writeFile(compiled, '{}\n', 'utf-8');
+    }
     await prepareLiveStack(scaffold.projectDir);
     started = await startLiveStack(scaffold.projectDir, { timeoutMs: liveStackTimeoutMs });
     // What the routed-health poll absorbed: a `404` here is a request the
@@ -310,7 +413,7 @@ describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
       // services and two workers. A partial set passes `startLiveStack`, whose
       // own guard only refuses an empty one.
       expect(started?.routes.map((route) => route.path)).toEqual([
-        '/api/api/health',
+        '/api/server/health',
         '/api/worker/health',
         '/edge/api/health',
         '/edge/edge/health',
@@ -336,6 +439,102 @@ describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
         countPlaywrightTests(result),
         smokeFailureMessage('live smoke run executed 0 @smoke tests.', result),
       ).toBeGreaterThan(0);
+    },
+    14 * 60_000,
+  );
+
+  it.skipIf(skip)(
+    `frontend containers serve a localized page from catalogs their image's sync compiled [Phase 2]`,
+    async () => {
+      // The scaffold's `uk` text, as the template ships it, not the English it was translated from.
+      const localized = await catalogMessage(scaffold.projectDir, LIVE_LOCALE, TAGLINE_KEY);
+      const english = await catalogMessage(scaffold.projectDir, 'en', TAGLINE_KEY);
+      expect(localized).not.toBe(english);
+      for (const frontend of LIVE_FRONTENDS) {
+        const url = `${liveStackOrigin()}/${frontend}/${LIVE_LOCALE}/`;
+        const page = await fetchServedPage(url);
+        expect(page.status, `GET ${url}:\n${page.body.slice(-2000)}`).toBe(200);
+        expect(page.body, url).toContain(`<html lang="${LIVE_LOCALE}"`);
+        expect(page.body, url).toContain(htmlText(localized));
+        expect(page.body, url).not.toContain(htmlText(english));
+
+        // The image's `gco-i18n sync` ran: the compiled catalog in the container holds messages, where the host
+        // copy the image was built from was emptied before the build (`beforeAll`) and is empty still. The server
+        // runs as `node`, which owns what sync wrote.
+        const host = await readFile(compiledCatalog(scaffold.projectDir, frontend), 'utf-8');
+        expect(JSON.parse(host), `the host's compiled ${LIVE_LOCALE} catalog for ${frontend}`).toEqual({});
+        const inspect = await runCommand(
+          'docker',
+          [
+            'compose',
+            '-p',
+            liveProject!,
+            '-f',
+            'compose.yaml',
+            '-f',
+            'compose.acceptance.yaml',
+            'exec',
+            '-T',
+            `frontend-${frontend}`,
+            'sh',
+            '-c',
+            `id -un && stat -c '%U %n' public/_i18n/${LIVE_LOCALE}.json src/i18n/locales.ts && ` +
+              `node -e "process.stdout.write(String(Object.keys(JSON.parse(require('fs').readFileSync('public/_i18n/${LIVE_LOCALE}.json','utf8'))).length))"`,
+          ],
+          { cwd: scaffold.projectDir, timeout: 60_000 },
+        );
+        console.log(`[live-stack] frontend-${frontend} i18n files:\n${inspect.output}`);
+        expect(inspect.exitCode, inspect.output.slice(-2000)).toBe(0);
+        const lines = inspect.stdout.trim().split('\n');
+        expect(lines.slice(0, 3)).toEqual([
+          'node',
+          `node public/_i18n/${LIVE_LOCALE}.json`,
+          'node src/i18n/locales.ts',
+        ]);
+        expect(
+          Number(lines[3]),
+          `messages in frontend-${frontend}'s public/_i18n/${LIVE_LOCALE}.json`,
+        ).toBeGreaterThan(0);
+      }
+    },
+    8 * 60_000,
+  );
+
+  it.skipIf(skip)(
+    `frontend image FAILS to build without \`${COPY_I18N_LINE}\` [Phase 3]`,
+    async () => {
+      const { overlay, run } = await withMutatedCopy(
+        scaffold.projectDir,
+        async (copy) => {
+          const dockerfile = path.join(copy, 'frontend', LIVE_FRONTEND, 'Dockerfile');
+          await removeCopyI18nLine(dockerfile);
+          // The shared scaffold already ran the live stack, so the copy holds its derived overlay, and
+          // `prepareLiveStack` does not rewrite an overlay once the links are vendored: the line goes from both.
+          const overlay = `${dockerfile}.acceptance`;
+          if (await fileExists(overlay)) await removeCopyI18nLine(overlay);
+          else await prepareLiveStack(copy);
+          const overlayText = await readFile(overlay, 'utf-8');
+          const project = `${liveStackProjectName(copy)}-noi18n`;
+          const compose = ['compose', '-p', project, '-f', 'compose.yaml', '-f', 'compose.acceptance.yaml'];
+          try {
+            const result = await runCommand(
+              'docker',
+              [...compose, 'run', '--rm', '--no-deps', '-T', '--build', LIVE_FRONTEND_SERVICE],
+              { cwd: copy, timeout: 12 * 60_000 },
+            );
+            return { overlay: overlayText, run: result };
+          } finally {
+            await stopLiveStack(copy, project);
+          }
+        },
+        { label: 'e2e-frontend-no-i18n' },
+      );
+      console.log(`[live-stack] ${LIVE_FRONTEND_SERVICE} without ${COPY_I18N_LINE}:\n${run.output.slice(-4000)}`);
+      expect(overlay).not.toContain(COPY_I18N_LINE);
+      expect(run.exitCode, run.output.slice(-3000)).not.toBe(0);
+      // The red is the image's sync refusing to run without the source catalog, not a timeout or another failure.
+      expect(run.output).toContain('i18n/en.json');
+      expect(run.output).toContain('fix: write the English source catalog.');
     },
     14 * 60_000,
   );

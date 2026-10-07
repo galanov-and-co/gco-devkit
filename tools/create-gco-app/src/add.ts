@@ -44,7 +44,7 @@ import { renderOpenapiPackage } from './scaffold/project-files/openapi-package.j
 import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
 import type { Component, TemplateContext } from './engine/template.js';
 import type { DatabaseResource, DatabaseType } from './manifest/read.js';
-import { resolveFormatJsLocaleData } from './i18n/formatjs-locale-data.js';
+import { requireMaxTierShape, syncProduct } from './i18n/product.js';
 
 export type ComponentType = Component['type'];
 
@@ -287,6 +287,8 @@ export interface AddComponentOptions {
   skipInstall?: boolean;
   /** Skip workflow rendering (used by createProject(), which renders once at the end) */
   skipWorkflowRender?: boolean;
+  /** Skip `gco-i18n sync` (used by createProject(), which syncs once at the end) */
+  skipI18nSync?: boolean;
   /**
    * Explicit database bindings for this component. Workers bind D1 names;
    * go services bind postgres names. If omitted, the component inherits
@@ -365,18 +367,19 @@ export async function addComponent(
   // 2. Read manifest
   const manifest = await readManifest(projectRoot);
 
-  // Validate the mobile Intl boundary before writing any component files.
-  if (type === 'mobile') {
-    resolveFormatJsLocaleData(manifest.spec.i18n.locales);
+  // A localized component reads its languages from what `gco-i18n sync` writes, so refuse a spec `sync` cannot
+  // read before any file is written.
+  if (type !== 'go') {
+    requireMaxTierShape(manifest.spec.i18n, path.join(projectRoot, '.gco.spec.json'));
   }
 
-  // 3. Validate — no duplicate type+name
-  const duplicate = manifest.spec.components.find(
-    (c) => c.type === type && c.name === name,
-  );
+  // 3. Validate — no duplicate name, whatever the type: the language spec keys components by name (`gco-i18n sync`
+  // refuses a duplicate), and `addBinding` looks a component up by name alone.
+  const duplicate = manifest.spec.components.find((c) => c.name === name);
   if (duplicate) {
     throw new Error(
-      `Component "${type}/${name}" already exists in the manifest (path: ${duplicate.path})`,
+      `Component "${type}/${name}" already exists in the manifest (path: ${duplicate.path})` +
+        (duplicate.type === type ? '' : `: a component name is unique across types; pick another name`),
     );
   }
 
@@ -446,7 +449,6 @@ export async function addComponent(
     org: manifest.spec.org,
     orgRepo: `${manifest.spec.org}/${manifest.name}`,
     domain: manifest.spec.domain,
-    i18n: manifest.spec.i18n,
     componentName: name,
     componentPath,
     components: allComponentsAfterAdd,
@@ -511,6 +513,11 @@ export async function addComponent(
 
   // 8. Append component to manifest
   await appendComponent(projectRoot, manifest, component);
+
+  // 9. Write the new component's locale modules, catalogs and format data, and their hashes in the lock.
+  if (component.type !== 'go' && !(options.skipI18nSync ?? false)) {
+    syncProduct(projectRoot);
+  }
 
   // F15: report when this worker/go was left unbound by an ambiguous DB spec.
   const ambiguouslyUnbound =
@@ -783,7 +790,6 @@ export async function addDatabase(
     org: manifest.spec.org,
     orgRepo: `${manifest.spec.org}/${manifest.name}`,
     domain: manifest.spec.domain,
-    i18n: manifest.spec.i18n,
     dbName: name,
     dbPath,
     databases: [...manifest.spec.databases, db],
@@ -863,7 +869,6 @@ export async function addSchema(
     org: manifest.spec.org,
     orgRepo: `${manifest.spec.org}/${manifest.name}`,
     domain: manifest.spec.domain,
-    i18n: manifest.spec.i18n,
     dbName,
     dbPath: db.path,
     schemaName,
@@ -984,7 +989,6 @@ export async function addBinding(
     org: updatedManifest.spec.org,
     orgRepo: `${updatedManifest.spec.org}/${updatedManifest.name}`,
     domain: updatedManifest.spec.domain,
-    i18n: updatedManifest.spec.i18n,
     componentName: updatedComponent.name,
     componentPath: updatedComponent.path,
     components: allComponents,

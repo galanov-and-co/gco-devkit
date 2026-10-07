@@ -5,12 +5,15 @@
  *
  *  | check                  | positive + no-op proof          | negative          |
  *  |------------------------|---------------------------------|-------------------|
- *  | build (wrangler)       | `dist/index.js` exists          | breaking import   |
+ *  | build (wrangler)       | `dist/index.js` exists          | breaking import;  |
+ *  |                        |                                 | catalog import    |
  *  | format:check           | runs                            | mis-indented file |
- *  | lint:code              | runs; files-linted > 0          | no-debugger rule  |
+ *  | lint:code              | runs; files-linted > 0          | no-debugger rule; |
+ *  |                        |                                 | `ml-4` class      |
  *  | openapi:codegen:check  | generated dir non-empty         | edit generated    |
  *  | test:unit (+coverage)  | tests > 0                       | failing test;     |
- *  |                        |                                 | coverage-drop     |
+ *  |                        |                                 | coverage-drop;    |
+ *  |                        |                                 | code without key  |
  *  | test:integration       | ≥1 integration test EXISTS      | failing test      |
  *  | bundle-size:check      | reported size > 0               | bloat past MAX    |
  *
@@ -53,6 +56,7 @@
  * be the only cover for at the type level.
  */
 
+import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -222,6 +226,35 @@ function workerChecks(
       ).not.toBe(0);
     }, 12 * 60_000);
 
+    // The bundle-input gate (`gco-i18n bundle-inputs`, run by the build): a Worker reads its catalogs through
+    // ASSETS, so a script built from the product's `i18n/` is refused, naming the input.
+    rows('build:bundle-input:p3').skipIf(gate.skip)(
+      'build — fails on a catalog import [Phase 3 bundle-input]',
+      async () => {
+        const scaffold = getScaffold();
+        const result = await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            await appendFile(
+              path.join(copy, workerDir(name), 'src/index.ts'),
+              "\nimport catalog from '../../../../i18n/en.json';\nexport const plantedCatalog = catalog;\n",
+            );
+            return runCommand('pnpm', ['run', 'build'], {
+              cwd: path.join(copy, workerDir(name)),
+              timeout: 8 * 60_000,
+            });
+          },
+          { label: `worker-${name}-bundle-input-neg`, excludeNodeModules: false },
+        );
+        expect(
+          result.exitCode,
+          `worker ${name} build must FAIL on a catalog import:\n` + result.output.slice(-2000),
+        ).not.toBe(0);
+        expect(result.output).toContain("i18n/en.json is under the product's i18n/");
+      },
+      12 * 60_000,
+    );
+
     // ── format:check ─────────────────────────────────────────────────────
     rows('format:check:p2').skipIf(gate.skip)('format:check — passes on a clean scaffold [Phase 2]', async () => {
       const result = await workerScript(getScaffold(), name, 'format:check');
@@ -296,6 +329,35 @@ function workerChecks(
         `worker ${name} lint:code must FAIL on a no-debugger violation`,
       ).not.toBe(0);
     }, 10 * 60_000);
+
+    // PD-102: the template passes `createTsConfig` its own rules plugin with `platform: 'web'`, so a
+    // physical-direction class in a Worker source file is an error.
+    rows('lint:code:physical-direction:p3').skipIf(gate.skip)(
+      'lint:code — fails on a physical-direction class [Phase 3 PD-102]',
+      async () => {
+        const scaffold = getScaffold();
+        const result = await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            await appendFile(
+              path.join(copy, workerDir(name), 'src/errors.ts'),
+              "\nexport const plantedClass = 'ml-4';\n",
+            );
+            return runCommand('pnpm', ['run', 'lint:code'], {
+              cwd: path.join(copy, workerDir(name)),
+              timeout: 6 * 60_000,
+            });
+          },
+          { label: `worker-${name}-physical-direction-neg`, excludeNodeModules: false },
+        );
+        expect(
+          result.exitCode,
+          `worker ${name} lint:code must FAIL on \`ml-4\`:\n` + result.output.slice(-1500),
+        ).not.toBe(0);
+        expect(result.output).toContain('local/no-physical-direction-class');
+      },
+      10 * 60_000,
+    );
 
     // ── lint:tsc on codegened output ─────────────────────────────────────
     // §6.4 — `t2-install-and-typecheck` runs lint:tsc BEFORE codegen, so
@@ -546,6 +608,38 @@ function workerChecks(
           /coverage|threshold/i.test(result.output),
           `the failure must be a COVERAGE-threshold failure`,
         ).toBe(true);
+      },
+      12 * 60_000,
+    );
+
+    // Every error code has its user-facing message under `error.<code>` in the product's `i18n/en.json`
+    // (`tests/errors.unit.test.ts`): a code declared without one is red, naming the missing key.
+    rows('test:unit:error-code-key:p3').skipIf(gate.skip)(
+      'test:unit — fails on an error code without its message key [Phase 3 error codes]',
+      async () => {
+        const scaffold = getScaffold();
+        const result = await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            const file = path.join(copy, workerDir(name), 'src/errors.ts');
+            const source = await readFile(file, 'utf-8');
+            const mutated = source
+              .replace("'internal'] as const", "'internal', 'rate_limited'] as const")
+              .replace('  internal: 500,\n', '  internal: 500,\n  rate_limited: 429,\n');
+            expect(mutated, 'the error-code mutation must apply').not.toBe(source);
+            await writeFile(file, mutated, 'utf-8');
+            return runCommand('pnpm', ['run', 'test:unit'], {
+              cwd: path.join(copy, workerDir(name)),
+              timeout: 8 * 60_000,
+            });
+          },
+          { label: `worker-${name}-error-code-neg`, excludeNodeModules: false },
+        );
+        expect(
+          result.exitCode,
+          `worker ${name} test:unit must FAIL on a code without a key:\n` + result.output.slice(-2000),
+        ).not.toBe(0);
+        expect(result.output).toContain("to include 'error.rate_limited'");
       },
       12 * 60_000,
     );

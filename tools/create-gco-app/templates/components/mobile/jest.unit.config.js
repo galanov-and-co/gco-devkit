@@ -17,6 +17,8 @@ module.exports = {
     'src/utils/**/*.{ts,tsx}',
     '!src/**/*.test.{ts,tsx}',
     '!src/**/*.d.ts',
+    // Written by `gco-i18n sync`: a `switch` per language, not logic of the app's.
+    '!src/utils/i18n/{catalogs,intl-data,locales}.ts',
   ],
   coverageDirectory: '<rootDir>/coverage',
   coverageThreshold: {

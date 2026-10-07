@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Linguas · {site}",
+  "seo.languages.description": "Legi {site} en Vossa atgna lingua. Tut las linguas en las qualas la pagina è disponibla, mintgina numnada en sia atgna lingua.",
+  "seo.ogImageAlt": "{title}: maletg da prevista",
+  "web.home.tagline": "Vossa applicaziun è pronta. Entschaivai a sviluppar qua.",
+  "web.nav.languages": "Linguas",
+  "web.languages.heading": "Tscherni ina lingua",
+  "web.notice.machineTranslation": "Questa pagina è vegnida translatada automaticamain e po cuntegnair sbagls.",
+  "api.greeting": "Allegra, {name}!",
+  "error.not_found": "A questa adressa n'è vegnì chattà nagut.",
+  "error.invalid_request": "La dumonda n'ha betg pudì vegnir legida. Controllai las datas tramessas ed empruvai danovamain.",
+  "error.internal": "Insatge è ì mal da nossa vart. Empruvai danovamain en in mument.",
+  "app.home.title": "Bainvegni",
+  "app.home.body": "Modifitgai {path} per cumenzar.",
+  "app.home.cta": "Cumenzar",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Midar la lingua",
+  "app.language.title": "Lingua",
+  "app.language.restartTitle": "Reaviar per adattar la disposiziun",
+  "app.language.restartBody": "L'app vegn reaviada per adattar la disposiziun da las paginas a questa lingua.",
+  "app.language.restart": "Reaviar"
+}

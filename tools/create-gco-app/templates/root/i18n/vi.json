@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Ngôn ngữ · {site}",
+  "seo.languages.description": "Đọc {site} bằng ngôn ngữ của bạn. Mọi ngôn ngữ mà trang web hỗ trợ, mỗi ngôn ngữ được viết bằng chính ngôn ngữ đó.",
+  "seo.ogImageAlt": "{title}: ảnh xem trước",
+  "web.home.tagline": "Ứng dụng của bạn đã sẵn sàng. Hãy bắt đầu xây dựng tại đây.",
+  "web.nav.languages": "Ngôn ngữ",
+  "web.languages.heading": "Chọn một ngôn ngữ",
+  "web.notice.machineTranslation": "Trang này được dịch bằng máy và có thể có sai sót.",
+  "api.greeting": "Xin chào, {name}!",
+  "error.not_found": "Không tìm thấy gì tại địa chỉ này.",
+  "error.invalid_request": "Không thể đọc được yêu cầu. Hãy kiểm tra lại dữ liệu đã gửi và thử lại.",
+  "error.internal": "Đã có lỗi xảy ra từ phía chúng tôi. Hãy thử lại sau một lát.",
+  "app.home.title": "Chào mừng",
+  "app.home.body": "Chỉnh sửa {path} để bắt đầu.",
+  "app.home.cta": "Bắt đầu",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Đổi ngôn ngữ",
+  "app.language.title": "Ngôn ngữ",
+  "app.language.restartTitle": "Khởi động lại để đổi bố cục",
+  "app.language.restartBody": "Ứng dụng sẽ khởi động lại để bố trí các màn hình cho ngôn ngữ này.",
+  "app.language.restart": "Khởi động lại"
+}

@@ -116,7 +116,7 @@ const PER_INSTANCE_EXPECTATIONS: readonly PerInstanceExpectation[] = [
   {
     slug: 'full-multi-stack',
     family: 'go',
-    instances: ['api', 'worker'],
+    instances: ['server', 'worker'],
     mustKeep: ['openapi-codegen-check'],
   },
   {
@@ -140,7 +140,6 @@ const EXPECTED_FIRST_INSTANCE: Record<PerInstanceFamily, readonly string[]> = {
     'a11y',
     'build',
     'format:check',
-    'i18n:string-coverage',
     'lint:astro',
     'lint:code',
     'lint:css',
@@ -148,6 +147,7 @@ const EXPECTED_FIRST_INSTANCE: Record<PerInstanceFamily, readonly string[]> = {
     'performance:lighthouse',
     'performance:page-weight',
     'seo:check',
+    'test:build',
     'test:integration',
     'test:unit',
     'vrt:check',
@@ -372,7 +372,7 @@ describe('T3 — scenario→check matrix (§6.7 deliverable) [T3]', () => {
     const instancesByFamily: Record<PerInstanceFamily, [string, string]> = {
       frontend: ['main', 'admin'],
       worker: ['api', 'edge'],
-      go: ['api', 'worker'],
+      go: ['server', 'worker'],
       mobile: ['rider', 'driver'],
     };
     for (const [family, [first, later]] of Object.entries(instancesByFamily) as [

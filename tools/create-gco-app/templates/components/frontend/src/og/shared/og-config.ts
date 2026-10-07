@@ -2,10 +2,5 @@
 export const OG_WIDTH = 1200;
 export const OG_HEIGHT = 630;
 
-/** Font definition for satori's font loading interface */
-export interface FontDefinition {
-  name: string;
-  data: Buffer | ArrayBuffer;
-  weight: 400 | 700;
-  style: 'normal';
-}
+/** The route of the site's one Open Graph image: `og/site.png`. */
+export const OG_IMAGE_ROUTE = 'site';

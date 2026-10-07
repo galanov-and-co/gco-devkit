@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Kajin ko · {site}",
+  "seo.languages.description": "Riiti {site} ilo kajin eo am̧. Aolep kajin ko ej pād ie, kajjojo ilo etan eo make.",
+  "seo.ogImageAlt": "{title}: pija in alwōj m̧okta",
+  "web.home.tagline": "App eo am̧ epojak. Jino kalōk ijin.",
+  "web.nav.languages": "Kajin ko",
+  "web.languages.heading": "Kālet juon kajin",
+  "web.notice.machineTranslation": "Juon mejin ear ukōt peij in, im emaroñ wōr bōd ko ie.",
+  "api.greeting": "Io̧kwe, {name}!",
+  "error.not_found": "Ejjeļo̧k men ej pād ilo adres in.",
+  "error.invalid_request": "Ejjab maroñ riiti kajjitōk eo. Etale ta eo kar jilkinļo̧k im kajjioñ bar juon alen.",
+  "error.internal": "Ear wōr juon bōd ippem. Kajjioñ bar juon alen tokālik jidik.",
+  "app.home.title": "Io̧kwe",
+  "app.home.body": "Ukōt {path} ñan am̧ jino.",
+  "app.home.cta": "Jino",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Ukōt kajin",
+  "app.language.title": "Kajin",
+  "app.language.restartTitle": "Bar jino ñan ukōt wāween waļo̧k",
+  "app.language.restartBody": "App eo enaaj bar jino bwe en ekkar wāween waļo̧k an peij ko ñan kajin in.",
+  "app.language.restart": "Bar jino"
+}

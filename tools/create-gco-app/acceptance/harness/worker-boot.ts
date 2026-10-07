@@ -48,6 +48,8 @@ export interface WorkerBootResult {
     readonly status: number;
     /** Lower-cased header names → values. */
     readonly headers: Readonly<Record<string, string>>;
+    /** The response body, decoded as UTF-8. */
+    readonly body: string;
   };
   /** The loopback port this attempt used — for failure messages. */
   readonly port: number;
@@ -63,6 +65,11 @@ export interface WorkerBootOptions {
   readonly requestPath?: string;
   /** How long to wait for readiness or for a start-up failure. Default 120s. */
   readonly readyTimeoutMs?: number;
+  /**
+   * Output to wait for, up to 10s, after the response: wrangler logs a
+   * request, and what the Worker logged during it, after answering it.
+   */
+  readonly awaitOutput?: RegExp;
 }
 
 /** wrangler's own start-up failure banner. */
@@ -183,9 +190,14 @@ export async function bootWorker(
     });
     const headers: Record<string, string> = {};
     for (const [name, value] of res.headers) headers[name.toLowerCase()] = value;
-    await res.arrayBuffer();
+    const body = await res.text();
+    const { awaitOutput } = options;
+    const deadline = Date.now() + 10_000;
+    while (awaitOutput && !awaitOutput.test(output) && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
 
-    return { started, output, port, response: { status: res.status, headers } };
+    return { started, output, port, response: { status: res.status, headers, body } };
   } finally {
     if (pid !== undefined) {
       killProcessGroup(pid);

@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Jaku · {site}",
+  "seo.languages.description": "Bacha {site} dalam jaku nuan empu. Semua jaku ti bisi ba laman tu, genap siti bepenama dalam jaku iya empu.",
+  "seo.ogImageAlt": "{title}: gambar peda dulu",
+  "web.home.tagline": "Aplikasi nuan udah sedia. Berengkah ngaga ditu.",
+  "web.nav.languages": "Jaku",
+  "web.languages.heading": "Pilih jaku",
+  "web.notice.machineTranslation": "Lambar tu udah disalin ngena mesin, lalu engka bisi penyalah.",
+  "api.greeting": "Halo, {name}!",
+  "error.not_found": "Nadai utai ditemu ba alamat tu.",
+  "error.invalid_request": "Pemintaan nya enda ulih dibacha. Peresa utai ti dikirum lalu uji baru.",
+  "error.internal": "Bisi utai ti salah ba sepiak kami. Uji baru sekejap agi.",
+  "app.home.title": "Selamat datai",
+  "app.home.body": "Ubah {path} kena berengkah.",
+  "app.home.cta": "Berengkah",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Tukar jaku",
+  "app.language.title": "Jaku",
+  "app.language.restartTitle": "Hidupka baru kena nukar susunan skrin",
+  "app.language.restartBody": "Aplikasi tu deka hidup baru kena nyusun skrin iya nitihka jaku tu.",
+  "app.language.restart": "Hidupka baru"
+}

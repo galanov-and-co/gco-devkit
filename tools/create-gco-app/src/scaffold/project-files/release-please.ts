@@ -16,8 +16,9 @@ function releaseTypeFor(type: Component['type']): string {
 }
 
 function componentId(component: Component): string {
-  // Uniform `<type>-<name>` across all component types. Disambiguates
-  // cross-type same-name (worker:api + go:api both produced "api" before).
+  // Uniform `<type>-<name>` across all component types. Component names are
+  // unique across types now, so the prefix names the type rather than
+  // disambiguating (worker:api + go:api once both produced "api").
   return `${component.type}-${component.name}`;
 }
 

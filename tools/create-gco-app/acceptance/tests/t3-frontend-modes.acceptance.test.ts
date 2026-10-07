@@ -12,15 +12,17 @@
  *  | mode   | server                         | asserts                         |
  *  |--------|--------------------------------|---------------------------------|
  *  | static | `astro dev`, twice             | 200, `lang`, `<h1>` per locale; |
- *  |        |                                | no dependency optimized or      |
+ *  |        |                                | the page's `og:image` URL is a  |
+ *  |        |                                | PNG; no dependency optimized or |
  *  |        |                                | reload                          |
- *  | static | `astro build`, `astro preview` | exit 0; 200, `lang`, `<h1>`     |
+ *  | static | `astro build`, `astro preview` | exit 0; 200, `lang`, `<h1>`;    |
+ *  |        |                                | the `og:image` PNG              |
  *  | ssr    | `pnpm run mode:ssr`            | exit 0; the SSR fragment is in  |
  *  | ssr    | `astro dev`, twice             | as static                       |
  *  | ssr    | `astro build`                  | exit 0; a Worker config and no  |
  *  |        |                                | prerendered HTML document       |
- *  | ssr    | the built Worker, `wrangler    | 200, `lang`, `<h1>`             |
- *  |        | dev`                           |                                 |
+ *  | ssr    | the built Worker, `wrangler    | 200, `lang`, `<h1>`; the        |
+ *  |        | dev`                           | `og:image` PNG                  |
  *  | ssr    | `pnpm run deploy:staging       | exit 0; the config wrangler     |
  *  |        | --dry-run`                     | deploys is `[env.staging]`'s    |
  *  |        |                                | name and routes; the assets     |
@@ -37,10 +39,17 @@
  * uploaded the top-level Worker with no routes.
  *
  * Both starts are held to everything. The first `astro dev` after `mode:ssr`
- * is the one a mid-request dependency discovery shows on: before the SSR
- * include named `@inlang/paraglide-js/urlpattern-polyfill`, vite discovered it
- * there, reloaded the workerd program, and the request in flight answered 200
- * with an empty body. The second, warm start would not have shown it.
+ * is the one a mid-request dependency discovery shows on: a package the server
+ * code imports and the SSR include (`src/config/modes/ssr-workers.ts`) does not
+ * name is discovered there, vite reloads the workerd program, and the request
+ * in flight can answer 200 with an empty body. The second, warm start would
+ * not show it.
+ *
+ * Each server is also asked for the Open Graph image at the URL its own page
+ * advertises in `og:image`, and for a sibling no page advertises. The endpoint
+ * file differs by mode (`src/pages/og/[...route].png.ts` static,
+ * `[...route].ts` SSR), and in SSR mode the advertised URL answered 404 while
+ * every locale page answered 200.
  *
  * Servers and builds run without vitest's own environment
  * (`isTestRunnerEnv`), as a user's `pnpm dev` and `pnpm build` do.
@@ -82,29 +91,68 @@ async function runOrThrow(cwd: string, args: string[], label: string): Promise<v
   if (result.exitCode !== 0) throw new Error(commandFailureMessage(label, result, timeout));
 }
 
-/** The declared locales, read from the rendered `LOCALES` export. */
-async function declaredLocales(frontend: string): Promise<string[]> {
+/** A list of locales, read from a rendered export of `src/i18n/locales.ts`: `LOCALES` unless named. */
+async function declaredLocales(frontend: string, name = 'LOCALES'): Promise<string[]> {
   const source = await readFile(path.join(frontend, 'src/i18n/locales.ts'), 'utf-8');
-  const list = /export const LOCALES = \[([^\]]*)\] as const;/.exec(source)?.[1];
+  const list = new RegExp(`export const ${name} = \\[([^\\]]*)\\] as const;`).exec(source)?.[1];
   const locales = [...(list ?? '').matchAll(/'([^']+)'/g)].map((match) => match[1] ?? '');
-  expect(locales.length, `no LOCALES export in ${frontend}/src/i18n/locales.ts`).toBeGreaterThan(0);
+  expect(locales.length, `no ${name} export in ${frontend}/src/i18n/locales.ts`).toBeGreaterThan(0);
   return locales;
 }
 
 const routesFor = (locales: readonly string[]) => locales.map((locale) => `/${FRONTEND}/${locale}/`);
 
-/** Every locale route answered 200 with its own `lang` and a non-empty `<h1>`. */
-function expectEveryRoute(label: string, served: ServeResult, locales: readonly string[]): void {
+/**
+ * Every locale route answered 200 with its own `lang` and a non-empty `<h1>`, and each `unserved` locale's route
+ * (served.routes lists them after the rest) answered 404.
+ */
+function expectEveryRoute(
+  label: string,
+  served: ServeResult,
+  locales: readonly string[],
+  unserved: readonly string[] = [],
+): void {
   const tail = served.output.slice(-4000);
   expect(served.started, `${label}: the server never answered:\n${tail}`).toBe(true);
   expect(
-    served.routes.map(({ path: routePath, status, lang }) => ({ path: routePath, status, lang })),
+    served.routes.map(({ path: routePath, status, lang }, i) =>
+      i < locales.length ? { path: routePath, status, lang } : { path: routePath, status },
+    ),
     `${label}: locale routes\n${tail}`,
-  ).toEqual(routesFor(locales).map((routePath, i) => ({ path: routePath, status: 200, lang: locales[i] })));
-  for (const route of served.routes) {
+  ).toEqual([
+    ...routesFor(locales).map((routePath, i) => ({ path: routePath, status: 200, lang: locales[i] })),
+    ...routesFor(unserved).map((routePath) => ({ path: routePath, status: 404 })),
+  ]);
+  for (const route of served.routes.slice(0, locales.length)) {
     expect(route.h1, `${label}: ${route.path} has no <h1>`).toBeTruthy();
   }
   console.log(`[frontend-modes] ${label}: ${JSON.stringify(served.routes)}`);
+}
+
+/**
+ * The paths that follow a server's locale routes: the first page's own `og:image` URL, and a sibling of it that no
+ * page advertises. A page with no `og:image` yields a path that fails `expectOgImage` by its name.
+ */
+function ogPaths(routes: readonly { ogImage: string | undefined }[]): string[] {
+  const advertised = routes[0]?.ogImage;
+  if (advertised === undefined) return ['/no-og-image-on-the-first-page'];
+  const { pathname } = new URL(advertised);
+  return [pathname, pathname.replace(/[^/]+$/, 'no-such-image.png')];
+}
+
+/**
+ * The advertised image answered 200 as a PNG with a body under this frontend's base, and its unadvertised sibling
+ * 404. The body counts: a request a reload cuts answers 200 with none.
+ */
+function expectOgImage(label: string, served: ServeResult): void {
+  const answers = served.followed.map(({ path: routePath, status, contentType, length }) =>
+    status === 200 ? { path: routePath, status, contentType, empty: length === 0 } : { path: routePath, status },
+  );
+  expect(answers, `${label}: the og:image URL the page advertises\n${served.output.slice(-4000)}`).toEqual([
+    { path: `/${FRONTEND}/og/site.png`, status: 200, contentType: 'image/png', empty: false },
+    { path: `/${FRONTEND}/og/no-such-image.png`, status: 404 },
+  ]);
+  console.log(`[frontend-modes] ${label}: ${JSON.stringify(answers)}`);
 }
 
 function reloadLines(output: string): string[] {
@@ -119,16 +167,30 @@ const astroDev = (port: number) => [
  * `astro dev` started twice, the first time on a cold dependency cache. Each
  * start serves every route whole and optimizes no dependency after it is up:
  * a package vite discovers mid-request is named by `optimizedDependencies`.
+ * `gco-i18n sync` runs first, as `pnpm dev` runs it: the shared scaffold's
+ * catalogs were filled after `create` compiled them.
  */
-async function devTwice(cwd: string, mode: string, locales: readonly string[]): Promise<void> {
+async function devTwice(
+  cwd: string,
+  mode: string,
+  locales: readonly string[],
+  unserved: readonly string[] = [],
+): Promise<void> {
+  await runOrThrow(cwd, ['run', 'i18n:sync'], `${mode} i18n:sync`);
   await rm(path.join(cwd, 'node_modules/.vite'), { recursive: true, force: true });
   for (const start of ['first start', 'second start']) {
-    const served = await serveAndFetch({ cwd, args: astroDev, paths: routesFor(locales) });
+    const served = await serveAndFetch({
+      cwd,
+      args: astroDev,
+      paths: routesFor([...locales, ...unserved]),
+      followUp: ogPaths,
+    });
     const label = `${mode} astro dev (${start})`;
     // The package first: an empty page is what a mid-request discovery serves.
     expect(optimizedDependencies(served.output), `${label} optimized dependencies mid-request`).toEqual([]);
     expect(reloadLines(served.output), `${label} reloaded:\n${served.output.slice(-4000)}`).toEqual([]);
-    expectEveryRoute(label, served, locales);
+    expectEveryRoute(label, served, locales, unserved);
+    expectOgImage(label, served);
   }
 }
 
@@ -172,8 +234,10 @@ describe('T3 — each frontend mode serves every locale route [gco-devkit#552]',
             cwd,
             args: (port) => ['astro', 'preview', '--ignore-lock', '--host', '127.0.0.1', '--port', String(port)],
             paths: routesFor(locales),
+            followUp: ogPaths,
           });
           expectEveryRoute('static astro preview', preview, locales);
+          expectOgImage('static astro preview', preview);
         },
         { label: 'frontend-modes-static', excludeNodeModules: false },
       );
@@ -192,8 +256,12 @@ describe('T3 — each frontend mode serves every locale route [gco-devkit#552]',
           expect(await readFile(path.join(cwd, 'src/config/frontend-mode.ts'), 'utf-8')).toContain(
             "from './modes/ssr-workers.ts'",
           );
-          const locales = await declaredLocales(cwd);
-          await devTwice(cwd, 'ssr', locales);
+          // SSR mode serves the user-facing languages; the pseudo-locales' catalogs are never uploaded, so their
+          // routes answer 404 (decisions.md PD-106).
+          const locales = await declaredLocales(cwd, 'USER_FACING_LOCALES');
+          const unserved = (await declaredLocales(cwd)).filter((locale) => !locales.includes(locale));
+          expect(unserved, 'no pseudo-locale to prove SSR mode leaves unserved').not.toEqual([]);
+          await devTwice(cwd, 'ssr', locales, unserved);
           await build(cwd, 'ssr');
           // The Worker renders the pages: the build emits its server bundle
           // and no HTML document for any locale route, so a 200 below cannot
@@ -205,9 +273,11 @@ describe('T3 — each frontend mode serves every locale route [gco-devkit#552]',
           const worker = await serveAndFetch({
             cwd,
             args: (port) => ['wrangler', 'dev', '--ip', '127.0.0.1', '--port', String(port)],
-            paths: routesFor(locales),
+            paths: routesFor([...locales, ...unserved]),
+            followUp: ogPaths,
           });
-          expectEveryRoute('ssr wrangler dev (built Worker)', worker, locales);
+          expectEveryRoute('ssr wrangler dev (built Worker)', worker, locales, unserved);
+          expectOgImage('ssr wrangler dev (built Worker)', worker);
 
           // `deploy:staging` builds with CLOUDFLARE_ENV, so the config wrangler is redirected to
           // carries [env.staging]; `--dry-run` stops before any upload and needs no account.

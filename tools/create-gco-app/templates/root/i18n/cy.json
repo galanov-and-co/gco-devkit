@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Ieithoedd · {site}",
+  "seo.languages.description": "Darllenwch {site} yn eich iaith eich hun. Pob iaith y mae'r wefan ar gael ynddi, pob un wedi'i henwi yn ei hiaith ei hun.",
+  "seo.ogImageAlt": "{title}: delwedd rhagolwg",
+  "web.home.tagline": "Mae eich ap yn barod. Dechreuwch adeiladu yma.",
+  "web.nav.languages": "Ieithoedd",
+  "web.languages.heading": "Dewiswch iaith",
+  "web.notice.machineTranslation": "Cyfieithwyd y dudalen hon gan beiriant, ac mae'n bosibl ei bod yn cynnwys camgymeriadau.",
+  "api.greeting": "Helo, {name}!",
+  "error.not_found": "Ni chafwyd dim yn y cyfeiriad hwn.",
+  "error.invalid_request": "Nid oedd modd darllen y cais. Gwiriwch beth gafodd ei anfon a cheisiwch eto.",
+  "error.internal": "Aeth rhywbeth o'i le ar ein hochr ni. Ceisiwch eto mewn ychydig.",
+  "app.home.title": "Croeso",
+  "app.home.body": "Golygwch {path} i ddechrau.",
+  "app.home.cta": "Dechrau arni",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Newid iaith",
+  "app.language.title": "Iaith",
+  "app.language.restartTitle": "Ailgychwyn i newid y cynllun",
+  "app.language.restartBody": "Mae'r ap yn ailgychwyn i drefnu ei sgriniau ar gyfer yr iaith hon.",
+  "app.language.restart": "Ailgychwyn"
+}

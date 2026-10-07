@@ -28,9 +28,8 @@
  * Takes its locale as an ARGUMENT for the same reason `./locale-path.ts` does:
  * the project's declared locales live in a scaffolder-rendered module, and a
  * module that imports it can only be tested inside a generated project. Callers
- * pass the active locale — `BaseLayout.astro` passes Paraglide's `getLocale()`,
- * which is the locale the page's MESSAGES resolved in, so `lang` cannot claim a
- * language the copy is not written in.
+ * pass the active locale — `BaseLayout.astro` passes the locale its `t` was
+ * built for, so `lang` cannot claim a language the copy is not written in.
  */
 import { maximizeLocale } from '@galanov-and-co/i18n';
 import { getLanguage } from '@galanov-and-co/i18n/registry';

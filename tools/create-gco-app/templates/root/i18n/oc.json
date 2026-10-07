@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Lengas · {site}",
+  "seo.languages.description": "Legissètz {site} dins vòstra lenga. Totas las lengas ont lo site es disponible, caduna nomenada dins ela meteissa.",
+  "seo.ogImageAlt": "{title} : imatge de previsualizacion",
+  "web.home.tagline": "Vòstra aplicacion es prèsta. Començatz a bastir aicí.",
+  "web.nav.languages": "Lengas",
+  "web.languages.heading": "Causissètz una lenga",
+  "web.notice.machineTranslation": "Aquesta pagina es estada traducha per una maquina e pòt conténer d’errors.",
+  "api.greeting": "Bonjorn, {name} !",
+  "error.not_found": "Res es pas estat trobat a aquesta adreça.",
+  "error.invalid_request": "La demanda a pas pogut èsser legida. Verificatz çò qu’es estat mandat e tornatz ensajar.",
+  "error.internal": "Quicòm a pas marchat de nòstre costat. Tornatz ensajar d’aquí un moment.",
+  "app.home.title": "Benvenguda",
+  "app.home.body": "Modificatz {path} per començar.",
+  "app.home.cta": "Començar",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Cambiar de lenga",
+  "app.language.title": "Lenga",
+  "app.language.restartTitle": "Tornar aviar per cambiar la disposicion",
+  "app.language.restartBody": "L’aplicacion se torna aviar per dispausar sos ecrans per aquesta lenga.",
+  "app.language.restart": "Tornar aviar"
+}

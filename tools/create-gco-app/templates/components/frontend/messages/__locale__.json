@@ -1,8 +1,0 @@
-{
-  "$schema": "https://inlang.com/schema/inlang-message-format",
-  "home.tagline": "Your application is ready. Start building here.",
-  "home.counterLabel": "Count",
-  "home.markupExample": "Use the {#strong}counter{/strong} below to verify client hydration.",
-  "localeSwitcher.label": "Language",
-  "seo.ogImageAlt": "{title} — preview image"
-}

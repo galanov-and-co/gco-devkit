@@ -6,7 +6,10 @@
  *  - `docker compose config` PARSES it (non-zero exit on a malformed file is a
  *    template bug — `dockerComposeConfig` throws), AND
  *  - the parsed document exposes EXACTLY the expected service keys for that
- *    scenario — derived from its components + databases. This is the §6.4
+ *    scenario — derived from its components + databases.
+ *  - every frontend and Worker service rebuilds on a change to `i18n/` or
+ *    `.gco.spec.json`: its image runs `gco-i18n sync` at build, so the
+ *    container never reads either from the host. This is the §6.4
  *    "expected service keys present, not just valid YAML" no-op guard: a check
  *    that only confirmed "valid YAML" would pass on a compose file missing
  *    half its services.
@@ -30,6 +33,7 @@
  * are intentionally absent from the expected service set.
  */
 
+import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   assertComposeServices,
@@ -130,6 +134,25 @@ describe('T1 — docker compose config (all scenarios) [T1]', () => {
           expect(expected.length).toBeGreaterThan(0);
           // §6.4: assert exact service keys, not merely "valid YAML".
           assertComposeServices(config, expected);
+
+          // The i18n inputs reach a frontend or Worker only through its image build.
+          const syncing = scenario.components.filter(
+            (c) => c.type === 'frontend' || c.type === 'worker',
+          );
+          for (const comp of syncing) {
+            const key = `${comp.type}-${comp.name}`;
+            const service = config.services[key] as
+              | { develop?: { watch?: { action: string; path: string }[] } }
+              | undefined;
+            // `docker compose config` resolves each path; read it back from the project root.
+            const project = path.basename(scaffold.projectDir);
+            const rebuilds = (service?.develop?.watch ?? [])
+              .filter((rule) => rule.action === 'rebuild')
+              .map((rule) => rule.path.slice(rule.path.lastIndexOf(`/${project}/`) + project.length + 2));
+            expect(rebuilds, `${key}: rebuild watch rules`).toEqual(
+              expect.arrayContaining(['i18n', '.gco.spec.json']),
+            );
+          }
         },
       );
     });

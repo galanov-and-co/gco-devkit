@@ -71,6 +71,8 @@ export default defineConfig({
             'scripts/**/*.test.ts',
             'acceptance/**/*.unit.test.ts',
           ],
+          // A fixture's own unit test runs inside the generated project it is copied into, never here.
+          exclude: [...defaultExclude, 'acceptance/fixtures/**'],
         },
       },
       {

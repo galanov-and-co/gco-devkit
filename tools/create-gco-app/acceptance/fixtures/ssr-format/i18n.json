@@ -1,0 +1,24 @@
+{
+  "en": {
+    "ssrFormat.count": {
+      "message": "{n, number}",
+      "context": "Acceptance fixture: an amount with a fractional part, formatted alone.",
+      "placeholders": { "n": "an amount, a number" }
+    },
+    "ssrFormat.date": {
+      "message": "{d, date, long}",
+      "context": "Acceptance fixture: a calendar date, formatted alone.",
+      "placeholders": { "d": "a date" }
+    },
+    "ssrFormat.label": {
+      "message": "Total: {n, number}",
+      "context": "Acceptance fixture: a label shown by an interactive widget, before a running total.",
+      "placeholders": { "n": "the total, a whole number" }
+    }
+  },
+  "hy": {
+    "ssrFormat.count": { "message": "{n, number}", "manual": true },
+    "ssrFormat.date": { "message": "{d, date, long}", "manual": true },
+    "ssrFormat.label": { "message": "Ընդամենը՝ {n, number}", "manual": true }
+  }
+}

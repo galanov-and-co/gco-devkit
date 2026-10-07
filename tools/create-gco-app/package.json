@@ -30,19 +30,20 @@
     "scaffold:dev:watch": "tsx scripts/dev-scaffold.ts --watch",
     "sync:internal-deps": "tsx scripts/sync-internal-deps.ts",
     "sync:internal-deps:check": "tsx scripts/sync-internal-deps.ts --check",
-    "sync:formatjs-locale-data": "tsx scripts/sync-formatjs-locale-data.ts",
-    "sync:formatjs-locale-data:check": "tsx scripts/sync-formatjs-locale-data.ts --check",
     "sync:issues-scripts": "tsx scripts/sync-issues-scripts.ts",
     "sync:issues-scripts:check": "tsx scripts/sync-issues-scripts.ts --check",
+    "sync:template-i18n": "tsx scripts/sync-template-i18n.ts",
+    "sync:template-i18n:check": "tsx scripts/sync-template-i18n.ts --check",
     "lint:tsc": "tsc --noEmit",
     "test": "vitest run",
     "test:acceptance": "vitest run --config vitest.acceptance.config.ts",
     "lint": "eslint .",
     "format:check:templates": "tsx scripts/check-template-formatting.ts",
-    "quality:local": "pnpm lint:tsc && pnpm sync:formatjs-locale-data:check && pnpm sync:issues-scripts:check && pnpm lint && pnpm format:check:templates && pnpm test"
+    "quality:local": "pnpm lint:tsc && pnpm sync:issues-scripts:check && pnpm sync:template-i18n:check && pnpm lint && pnpm format:check:templates && pnpm test"
   },
   "dependencies": {
     "@clack/prompts": "^1.3.0",
+    "@galanov-and-co/i18n-cli": "workspace:^",
     "commander": "^15.0.0",
     "eta": "^4.0.0",
     "smol-toml": "catalog:",
@@ -71,7 +72,6 @@
     "prettier-plugin-svelte": "^4.1.1",
     "react-native": "0.86.3",
     "svelte": "^5.56.4",
-    "svelte-eslint-parser": "^1.8.0",
     "typescript": "catalog:",
     "typescript-eslint": "^8.59.1",
     "vitest": "catalog:"

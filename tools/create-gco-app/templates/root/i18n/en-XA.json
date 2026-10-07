@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "⁣⁣[Ļåñĝûåĝéš · {site} one]",
+  "seo.languages.description": "⁣⁣[Ŕéåð {site} îñ ýöûŕ öŵñ ļåñĝûåĝé. Éṽéŕý ļåñĝûåĝé ţĥé šîţé îš åṽåîļåƀļé îñ, éåçĥ ñåɱéð îñ îţšéļƒ. one two three four five]",
+  "seo.ogImageAlt": "⁣⁣[{title}: þŕéṽîéŵ îɱåĝé one]",
+  "web.home.tagline": "⁣⁣[Ýöûŕ åþþļîçåţîöñ îš ŕéåðý. Šţåŕţ ƀûîļðîñĝ ĥéŕé. one two three]",
+  "web.nav.languages": "⁣⁣[Ļåñĝûåĝéš one]",
+  "web.languages.heading": "⁣⁣[Çĥööšé å ļåñĝûåĝé one two]",
+  "web.notice.machineTranslation": "⁣⁣[Ţĥîš þåĝé ŵåš ţŕåñšļåţéð ƀý å ɱåçĥîñé åñð ɱåý çöñţåîñ ɱîšţåķéš. one two three four]",
+  "api.greeting": "⁣⁣[Ĥéļļö, {name}! one]",
+  "error.not_found": "⁣⁣[Ñöţĥîñĝ ŵåš ƒöûñð åţ ţĥîš åððŕéšš. one two three]",
+  "error.invalid_request": "⁣⁣[Ţĥé ŕéǫûéšţ çöûļð ñöţ ƀé ŕéåð. Çĥéçķ ŵĥåţ ŵåš šéñţ åñð ţŕý åĝåîñ. one two three four]",
+  "error.internal": "⁣⁣[Šöɱéţĥîñĝ ŵéñţ ŵŕöñĝ öñ öûŕ šîðé. Ţŕý åĝåîñ îñ å ɱöɱéñţ. one two three]",
+  "app.home.title": "⁣⁣[Ŵéļçöɱé one]",
+  "app.home.body": "⁣⁣[Éðîţ {path} ţö ĝéţ šţåŕţéð. one two]",
+  "app.home.cta": "⁣⁣[Ĝéţ šţåŕţéð one]",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "⁣⁣[Çĥåñĝé ļåñĝûåĝé one two]",
+  "app.language.title": "⁣⁣[Ļåñĝûåĝé one]",
+  "app.language.restartTitle": "⁣⁣[Ŕéšţåŕţ ţö çĥåñĝé ţĥé ļåýöûţ one two]",
+  "app.language.restartBody": "⁣⁣[Ţĥé åþþ ŕéšţåŕţš ţö ļåý öûţ îţš šçŕééñš ƒöŕ ţĥîš ļåñĝûåĝé. one two three four]",
+  "app.language.restart": "⁣⁣[Ŕéšţåŕţ one]"
+}

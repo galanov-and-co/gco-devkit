@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Кельть · {site}",
+  "seo.languages.description": "Ловнодо {site} эсь кельсэнк. Весе кельтне, конатнесэ сайтось ули, эрьвась лемдезь эсь кельсэнзэ.",
+  "seo.ogImageAlt": "{title}: икелев невтема артовкс",
+  "web.home.tagline": "Тынк приложениянк анок. Ушододо теемс тесэ.",
+  "web.nav.languages": "Кельть",
+  "web.languages.heading": "Кочкадо кель",
+  "web.notice.machineTranslation": "Те лопась ютавтозь машинасо ды эйсэнзэ паряк улить ильведевкст.",
+  "api.greeting": "Шумбратадо, {name}!",
+  "error.not_found": "Те адресэнть коряс мезеяк эзь муеве.",
+  "error.invalid_request": "Вешемась эзь ловново. Ваннодо, мезе кучозель, ды снартнеде одов.",
+  "error.internal": "Минек ёндо мезе-бути аволь лац ютась. Аламо шкань ютазь снартнеде одов.",
+  "app.home.title": "Шумбратадо!",
+  "app.home.body": "Ушодомань кис витнек {path} файланть.",
+  "app.home.cta": "Ушодомс",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Полавтомс кель",
+  "app.language.title": "Кель",
+  "app.language.restartTitle": "Аравтоманть полавтомань кис ушодык одов",
+  "app.language.restartBody": "Приложениясь ушодови одов, штобу экрантнэнь аравтомс те келенть коряс.",
+  "app.language.restart": "Ушодомс одов"
+}

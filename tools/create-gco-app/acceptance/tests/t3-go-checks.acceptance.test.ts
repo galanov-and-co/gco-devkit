@@ -544,7 +544,7 @@ describe('T3 — Go checks per-instance (full-multi-stack, §6.7) [T3]', () => {
   goChecks(
     () => scaffold,
     () => env,
-    { name: 'api', battery: 'full' },
+    { name: 'server', battery: 'full' },
   );
   goChecks(
     () => scaffold,

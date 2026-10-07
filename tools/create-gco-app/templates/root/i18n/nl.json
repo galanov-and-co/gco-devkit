@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Talen · {site}",
+  "seo.languages.description": "Lees {site} in je eigen taal. Alle talen waarin de site beschikbaar is, elk benoemd in de taal zelf.",
+  "seo.ogImageAlt": "{title}: voorbeeldafbeelding",
+  "web.home.tagline": "Je applicatie is klaar. Begin hier met bouwen.",
+  "web.nav.languages": "Talen",
+  "web.languages.heading": "Kies een taal",
+  "web.notice.machineTranslation": "Deze pagina is machinaal vertaald en kan fouten bevatten.",
+  "api.greeting": "Hallo, {name}!",
+  "error.not_found": "Op dit adres is niets gevonden.",
+  "error.invalid_request": "De aanvraag kon niet worden gelezen. Controleer wat er is verzonden en probeer het opnieuw.",
+  "error.internal": "Er is bij ons iets misgegaan. Probeer het zo meteen opnieuw.",
+  "app.home.title": "Welkom",
+  "app.home.body": "Pas {path} aan om te beginnen.",
+  "app.home.cta": "Aan de slag",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Taal wijzigen",
+  "app.language.title": "Taal",
+  "app.language.restartTitle": "Opnieuw starten om de indeling te wijzigen",
+  "app.language.restartBody": "De app start opnieuw om de schermen voor deze taal in te delen.",
+  "app.language.restart": "Opnieuw starten"
+}

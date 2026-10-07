@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Тиллар · {site}",
+  "seo.languages.description": "{site} сайтини ўз тилингизда ўқинг. Сайт мавжуд бўлган барча тиллар, ҳар бири ўз тилида номланган.",
+  "seo.ogImageAlt": "{title}: олдиндан кўриш расми",
+  "web.home.tagline": "Иловангиз тайёр. Яратишни шу ердан бошланг.",
+  "web.nav.languages": "Тиллар",
+  "web.languages.heading": "Тилни танланг",
+  "web.notice.machineTranslation": "Бу саҳифа машина томонидан таржима қилинган ва хатолар бўлиши мумкин.",
+  "api.greeting": "Салом, {name}!",
+  "error.not_found": "Бу манзилда ҳеч нарса топилмади.",
+  "error.invalid_request": "Сўровни ўқиб бўлмади. Юборилган маълумотларни текшириб, қайта уриниб кўринг.",
+  "error.internal": "Бизнинг томонимизда нимадир хато кетди. Бироздан сўнг қайта уриниб кўринг.",
+  "app.home.title": "Хуш келибсиз",
+  "app.home.body": "Бошлаш учун {path} файлини таҳрирланг.",
+  "app.home.cta": "Бошлаш",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Тилни ўзгартириш",
+  "app.language.title": "Тил",
+  "app.language.restartTitle": "Жойлашувни ўзгартириш учун қайта ишга туширинг",
+  "app.language.restartBody": "Илова экранларини бу тилга мослаб жойлаштириш учун қайта ишга тушади.",
+  "app.language.restart": "Қайта ишга тушириш"
+}

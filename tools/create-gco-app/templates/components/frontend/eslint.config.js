@@ -1,3 +1,4 @@
+import eslintComments from '@eslint-community/eslint-plugin-eslint-comments';
 import * as sharedConfig from '@galanov-and-co/config-eslint';
 import {
   baseJsConfig,
@@ -16,10 +17,19 @@ import globals from 'globals';
 import svelteParser from 'svelte-eslint-parser';
 import tseslint from 'typescript-eslint';
 
-const frontendTsConfig = createTsConfig(globals.browser, import.meta.dirname, {
-  // Frontend-specific override for React attributes
-  '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: { attributes: false } }],
-});
+// The fourth argument turns on `local/no-physical-direction-class` for web class strings (decisions.md PD-102).
+const frontendTsConfig = createTsConfig(
+  globals.browser,
+  import.meta.dirname,
+  {
+    // Frontend-specific override for React attributes
+    '@typescript-eslint/no-misused-promises': [
+      'error',
+      { checksVoidReturn: { attributes: false } },
+    ],
+  },
+  { plugin: rules, platform: 'web' },
+);
 
 export default defineConfig([
   {
@@ -39,11 +49,26 @@ export default defineConfig([
       '.seo',
       '.wrangler',
       'src/generated/**/*',
-      // Paraglide's compiled message runtime — generated on every build from
-      // `messages/<locale>.json`. It already carries its own `/* eslint-disable */`
-      // header; ignoring it here keeps a `--max-warnings 0` gate off generated code.
-      'src/paraglide/**/*',
+      // What `gco-i18n sync` builds: the format-data modules, regenerated on every sync.
+      'src/i18n/intl',
     ],
+  },
+
+  // ============================================================================
+  // Disable directives
+  // ============================================================================
+  {
+    // A directive that silences nothing is an error in its own right, not a warning that
+    // `--max-warnings 0` happens to catch. Every disable says why after ` -- `, so an exception to
+    // `local/no-hardcoded-user-string` reaches review with its reason (portfolio/rules/i18n.md §2).
+    linterOptions: { reportUnusedDisableDirectives: 'error' },
+    plugins: { '@eslint-community/eslint-comments': eslintComments },
+    rules: {
+      '@eslint-community/eslint-comments/require-description': [
+        'error',
+        { ignore: ['eslint-enable'] },
+      ],
+    },
   },
 
   // ============================================================================
@@ -95,8 +120,10 @@ export default defineConfig([
   // TypeScript in Astro <script> tags
   // ============================================================================
   {
+    // The shared TypeScript block's `**/*.ts` already matches these virtual files and registers the plugin; a
+    // second `recommendedTypeChecked` here redefines it ("Cannot redefine plugin") once the shared config
+    // resolves its own `typescript-eslint`.
     files: ['**/*.astro/*.ts'],
-    extends: [...tseslint.configs.recommendedTypeChecked],
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
       globals: { ...globals.browser },
@@ -190,6 +217,16 @@ export default defineConfig([
   {
     ...createTestConfig(rules, globals.browser, import.meta.dirname),
     files: ['**/*.{test,spec}.{ts,js}'],
+  },
+  {
+    // `.build.test.ts`: the tests that read the built output (`vitest.build.config.ts`).
+    files: ['**/*.{test,spec}.{ts,js}'],
+    rules: {
+      'local/test-filename-pattern': [
+        'error',
+        { pattern: '^.+\\.(unit|integration|build|e2e|vrt)\\.test\\.(ts|js)$' },
+      ],
+    },
   },
 
   // Prettier last to disable conflicting rules

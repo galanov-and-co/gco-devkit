@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "ٻوليون · {site}",
+  "seo.languages.description": "{site} پنهنجي ٻوليءَ ۾ پڙهو. اُهي سڀ ٻوليون جن ۾ سائيٽ موجود آهي، هر هڪ جو نالو ان جي پنهنجي ٻوليءَ ۾.",
+  "seo.ogImageAlt": "{title}: جھلڪ واري تصوير",
+  "web.home.tagline": "توهان جي ايپليڪيشن تيار آهي. اڏاوت هتان شروع ڪريو.",
+  "web.nav.languages": "ٻوليون",
+  "web.languages.heading": "ٻولي چونڊيو",
+  "web.notice.machineTranslation": "هي صفحو مشين ذريعي ترجمو ڪيو ويو آهي ۽ ان ۾ غلطيون ٿي سگهن ٿيون.",
+  "api.greeting": "سلام، {name}!",
+  "error.not_found": "هن پتي تي ڪجهه به نه مليو.",
+  "error.invalid_request": "درخواست پڙهي نه سگهي وئي. موڪليل معلومات جاچيو ۽ ٻيهر ڪوشش ڪريو.",
+  "error.internal": "اسان جي پاسي ڪا خرابي ٿي آهي. ٿوري دير کان پوءِ ٻيهر ڪوشش ڪريو.",
+  "app.home.title": "ڀليڪار",
+  "app.home.body": "شروع ڪرڻ لاءِ {path} ۾ ترميم ڪريو.",
+  "app.home.cta": "شروع ڪريو",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "ٻولي مٽايو",
+  "app.language.title": "ٻولي",
+  "app.language.restartTitle": "ترتيب مٽائڻ لاءِ ٻيهر شروع ڪريو",
+  "app.language.restartBody": "ايپ هن ٻوليءَ لاءِ پنهنجا اسڪرين ترتيب ڏيڻ خاطر ٻيهر شروع ٿئي ٿي.",
+  "app.language.restart": "ٻيهر شروع ڪريو"
+}

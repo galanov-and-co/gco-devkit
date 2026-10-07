@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Âyângâ · {site}",
+  "seo.languages.description": "Dîko {site} na yângâ tî mo mvenî. Âyângâ kûê sô lêmbëtï sô ayeke dä, îri tî âla ayeke sû na yângâ tî âla mvenî.",
+  "seo.ogImageAlt": "{title}: fotöo tî kôzo bängö",
+  "web.home.tagline": "Aplikasiöon tî mo ayeke ndurü awe. Tö ndâ tî lekengö nî na ndo sô.",
+  "web.nav.languages": "Âyângâ",
+  "web.languages.heading": "Soro mbênî yângâ",
+  "web.notice.machineTranslation": "Makîni akîri na tënë tî lêmbëtï sô na mbênî yângâ, tongasô âkpälë alîngbi tî dutï na yâ nî.",
+  "api.greeting": "Bara mo, {name}!",
+  "error.not_found": "A wara ye ôko pëpe na adrësi sô.",
+  "error.invalid_request": "Ë lîngbi tî dîko hûndängö nî pëpe. Bâa ye sô atokua awe, na tara nî kîri.",
+  "error.internal": "Mbênî kpälë asï na mbâgë tî ë. Tara nî kîri na pekô tî kêtê ngoi.",
+  "app.home.title": "Nzönî gängö",
+  "app.home.body": "Gbîan {path} tîtene mo tö ndâ nî.",
+  "app.home.cta": "Tö ndâ nî",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Gbîan yângâ",
+  "app.language.title": "Yângâ",
+  "app.language.restartTitle": "Tö ndâ nî kîri tîtene lekengö-ndo agbîan",
+  "app.language.restartBody": "Aplikasiöon nî ayeke tö ndâ nî kîri tîtene a leke âlêmbëtï nî ndâli tî yângâ sô.",
+  "app.language.restart": "Tö ndâ nî kîri"
+}

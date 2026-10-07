@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Indimi · {site}",
+  "seo.languages.description": "Soma {site} mu rurimi rwawe. Indimi zose uru rubuga ruboneka muri zo, imwe yose yanditswe mu rurimi rwayo.",
+  "seo.ogImageAlt": "{title}: ishusho y'incamake",
+  "web.home.tagline": "Porogaramu yawe yiteguye. Tangurira ng'aha kuyubaka.",
+  "web.nav.languages": "Indimi",
+  "web.languages.heading": "Hitamwo ururimi",
+  "web.notice.machineTranslation": "Uru rupapuro rwahinduwe n'imashini, rushobora kuba rurimwo amakosa.",
+  "api.greeting": "Amahoro, {name}!",
+  "error.not_found": "Nta kintu cabonetse kuri iyi aderesi.",
+  "error.invalid_request": "Icasabwe ntigishoboye gusomwa. Raba ivyarungitswe maze usubire kugerageza.",
+  "error.internal": "Hari ikitagenze neza iwacu. Subira ugerageze mu kanya gato.",
+  "app.home.title": "Ikaze",
+  "app.home.body": "Hindura {path} kugira utangure.",
+  "app.home.cta": "Tangura",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Hindura ururimi",
+  "app.language.title": "Ururimi",
+  "app.language.restartTitle": "Subira gutangura kugira uburyo bwo gutondeka buhinduke",
+  "app.language.restartBody": "Porogaramu irasubira gutangura kugira itondeke ivyo yerekana bijanye n'uru rurimi.",
+  "app.language.restart": "Subira gutangura"
+}

@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "دیللر · {site}",
+  "seo.languages.description": "{site} سایتینی اؤز دیلینیزده اوخویون. سایتین اَل‌چاتان اولدوغو بوتون دیللر، هر بیری اؤز دیلینده یازیلمیشدیر.",
+  "seo.ogImageAlt": "{title}: اؤن‌باخیش شکلی",
+  "web.home.tagline": "اپلیکیشنینیز حاضیردیر. قورماغا بورادان باشلایین.",
+  "web.nav.languages": "دیللر",
+  "web.languages.heading": "بیر دیل سئچین",
+  "web.notice.machineTranslation": "بو صحیفه ماشین طرفیندن چئویریلیب و یانلیشلیقلار اولا بیلر.",
+  "api.greeting": "سالام، {name}!",
+  "error.not_found": "بو آدرسده هئچ نه تاپیلمادی.",
+  "error.invalid_request": "سورغو اوخونا بیلمه‌دی. گؤندریلن بیلگیلری یوخلایین و یئنیدن جهد ائدین.",
+  "error.internal": "بیزیم طرفده بیر سهو باش وئردی. بیر آزدان سونرا یئنیدن جهد ائدین.",
+  "app.home.title": "خوش گلدینیز",
+  "app.home.body": "باشلاماق اۆچون {path} فایلینی دَییشدیرین.",
+  "app.home.cta": "باشلایین",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "دیلی دَییشدیرین",
+  "app.language.title": "دیل",
+  "app.language.restartTitle": "دوزولوشو دَییشمک اۆچون یئنیدن باشلادین",
+  "app.language.restartBody": "اپلیکیشن، اکرانلارینی بو دیله اویغون دوزمک اۆچون یئنیدن باشلایاجاق.",
+  "app.language.restart": "یئنیدن باشلادین"
+}

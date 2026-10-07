@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Llengües · {site}",
+  "seo.languages.description": "Llegiu {site} en la vostra llengua. Totes les llengües en què el lloc està disponible, cadascuna amb el nom en la seva llengua.",
+  "seo.ogImageAlt": "{title}: imatge de previsualització",
+  "web.home.tagline": "La vostra aplicació està a punt. Comenceu a desenvolupar aquí.",
+  "web.nav.languages": "Llengües",
+  "web.languages.heading": "Trieu una llengua",
+  "web.notice.machineTranslation": "Aquesta pàgina s'ha traduït automàticament i pot contenir errors.",
+  "api.greeting": "Hola, {name}!",
+  "error.not_found": "No s'ha trobat res en aquesta adreça.",
+  "error.invalid_request": "No s'ha pogut llegir la sol·licitud. Comproveu les dades enviades i torneu-ho a provar.",
+  "error.internal": "Alguna cosa ha anat malament de la nostra banda. Torneu-ho a provar d'aquí a un moment.",
+  "app.home.title": "Us donem la benvinguda",
+  "app.home.body": "Editeu {path} per començar.",
+  "app.home.cta": "Comença",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Canvia la llengua",
+  "app.language.title": "Llengua",
+  "app.language.restartTitle": "Reinicieu per canviar la disposició",
+  "app.language.restartBody": "L'aplicació es reinicia per adaptar la disposició de les pantalles a aquesta llengua.",
+  "app.language.restart": "Reinicia"
+}

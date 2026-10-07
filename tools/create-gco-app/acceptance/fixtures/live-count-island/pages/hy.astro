@@ -1,0 +1,16 @@
+---
+// The live-count fixture's compiled `hy` page: its island formats a live count at runtime in `hy`.
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { DEFAULT_LOCALE } from '@/i18n/locales.ts';
+import { serverT } from '@/i18n/server-t.ts';
+import LiveCount from '@/modules/live-count/LiveCountHy.svelte';
+import { meta } from './_hy.meta.ts';
+
+const t = await serverT(DEFAULT_LOCALE);
+---
+
+<BaseLayout locale={DEFAULT_LOCALE} t={t} meta={meta}>
+  <main>
+    <LiveCount client:load start={1234567} />
+  </main>
+</BaseLayout>

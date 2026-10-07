@@ -1,9 +1,14 @@
 <% const frontendCount = it.components.filter((c) => c.type === 'frontend').length; -%>
 <% const basePath = frontendCount === 1 ? '/' : `/${it.componentName}/`; -%>
-<% const localePath = `${basePath}${it.i18n.defaultLocale}/`; -%>
+<% const localePath = `${basePath}en/`; -%>
 import { expect, test } from '@playwright/test';
+import type { Page, TestInfo } from '@playwright/test';
 
-import { PSEUDO_PADDING_RATIO } from '../../scripts/i18n/pseudo-transform.ts';
+/** The ~35% the `en-XA` pseudo-locale lengthens copy by (`portfolio/overview/i18n.md`, "The pseudo-locale"). */
+const PSEUDO_PADDING_RATIO = 0.35;
+
+/** The unbroken run the second pass appends: 40 characters, no break opportunity (guardrails-audit item 6). */
+const UNBROKEN_TOKEN = 'Donaudampfschifffahrtsgesellschaftskapit';
 
 /**
  * TEXT-INFLATION LAYOUT ASSERTION.
@@ -74,6 +79,18 @@ import { PSEUDO_PADDING_RATIO } from '../../scripts/i18n/pseudo-transform.ts';
  * overflow is an exemption nobody needs, and it is reported rather than carried.
  * An empty reason, or a `*`, is rejected outright.
  *
+ * ## THE UNBROKEN-TOKEN PASS
+ *
+ * The padding above is a breakable ` ·` run, so it can never show a word too
+ * long for its box. A second pass appends one unbroken 40-character token, as a
+ * word of its own, to the first text node of every element that owns text, and
+ * reuses the same measurement, plus one rule of its own: the box laying out the
+ * token (its nearest non-inline ancestor) must not be wider inside than out.
+ * `overflow-wrap: break-word` on `body` (`src/styles/global.css`) is what makes
+ * it pass; delete that line and this test fails naming each box. The
+ * opt-out attribute exempts a box here as above; dead opt-outs are judged on the
+ * padding pass alone.
+ *
  * ## WHERE THIS RUNS, AND WHERE IT DOES NOT (plan step 5.11)
  *
  * It ships as a TEMPLATE file, so it reaches NEW SCAFFOLDS ONLY — there is no
@@ -128,9 +145,247 @@ interface InflationResult {
   readonly styleRulesChanged: boolean;
 }
 
-test('every container survives text inflated by the pseudo-locale padding ratio @vrt', async ({
-  page,
-}, testInfo) => {
+/** What one run appends: the padding ratio to every text node, or the unbroken token to one per element. */
+interface InflationArgs {
+  readonly mode: 'pad' | 'token';
+  readonly ratio: number;
+  readonly token: string;
+  readonly optOutAttribute: string;
+  readonly tolerance: number;
+}
+
+/**
+ * Inflate the page and measure it. Runs in the page (`page.evaluate`), so it
+ * reads nothing from this module's scope: everything it needs is an argument.
+ */
+function inflateAndMeasure({
+  mode,
+  ratio,
+  token,
+  optOutAttribute,
+  tolerance,
+}: InflationArgs): InflationResult {
+  const NON_RENDERED = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT', 'TITLE']);
+
+  /** A locator a human can find the element by, without a DOM in front of them. */
+  const describe = (element: Element): string => {
+    const parts = [element.tagName.toLowerCase()];
+    if (element.id !== '') parts.push(`#${element.id}`);
+    const classes = element.getAttribute('class');
+    if (classes !== null && classes.trim() !== '') {
+      parts.push(`.${classes.trim().split(/\s+/).slice(0, 3).join('.')}`);
+    }
+    const text = (element.textContent ?? '').trim().slice(0, 40);
+    return text === '' ? parts.join('') : `${parts.join('')} — "${text}"`;
+  };
+
+  // THE NODE-SELECTION CONTRACT, captured BEFORE inflation so it can be
+  // compared after. `<script>` and `<style>` bodies ARE text nodes to the
+  // DOM; inflating them corrupts the page under test rather than measuring
+  // it, and a corrupted page is one that quietly stops being the thing the
+  // assertions below are about.
+  const nonRendered = Array.from(document.querySelectorAll('script, style, template, noscript'));
+  const joinNonRendered = (): string =>
+    nonRendered.map((element) => element.textContent ?? '').join('\u0000');
+  const nonRenderedBefore = joinNonRendered();
+
+  // Rule counts rather than "has rules": a stylesheet whose text was padded
+  // stops parsing, and comparing BEFORE against AFTER says so without
+  // assuming every `<style>` in every project is non-empty.
+  const styleElements = Array.from(document.querySelectorAll('style'));
+  const ruleCounts = (): string =>
+    styleElements
+      .map((element) => {
+        try {
+          return String(element.sheet?.cssRules.length ?? -1);
+        } catch {
+          return 'unreadable';
+        }
+      })
+      .join(',');
+  const ruleCountsBefore = ruleCounts();
+
+  // ── Inflate ────────────────────────────────────────────────────────────
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const targets: Text[] = [];
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const text = node as Text;
+    const parent = text.parentElement;
+    if (parent === null || NON_RENDERED.has(parent.tagName)) continue;
+    if (text.data.trim() === '') continue;
+    targets.push(text);
+  }
+
+  let addedCharacters = 0;
+  /** The elements that received the token, one text node each. */
+  const tokenOwners: Element[] = [];
+  if (mode === 'pad') {
+    for (const text of targets) {
+      // Padded with a breakable ` ·` run, so the inflated text breaks across
+      // lines the way padded catalog copy does rather than becoming one
+      // unbreakable word.
+      const extra = Math.ceil([...text.data].length * ratio);
+      let padding = '';
+      while ([...padding].length < extra) padding += ' ·';
+      text.data += padding;
+      addedCharacters += [...padding].length;
+    }
+  } else {
+    for (const text of targets) {
+      const owner = text.parentElement as Element;
+      if (tokenOwners.includes(owner)) continue;
+      // A word of its own, so the run is exactly the token: a URL, an e-mail
+      // address or a German compound, which only `overflow-wrap` can break.
+      text.data += ` ${token}`;
+      addedCharacters += [...token].length + 1;
+      tokenOwners.push(owner);
+    }
+  }
+
+  // Force layout after every mutation, once.
+  void document.body.getBoundingClientRect();
+
+  // ── Measure ────────────────────────────────────────────────────────────
+  const findings: Finding[] = [];
+  const deadOptOuts: Finding[] = [];
+  const invalidOptOuts: Finding[] = [];
+  let measuredElements = 0;
+  let optOuts = 0;
+
+  const root = document.scrollingElement ?? document.documentElement;
+  if (root.scrollWidth > root.clientWidth + tolerance) {
+    findings.push({
+      rule: 'horizontal-page-scroll',
+      selector: root.tagName.toLowerCase(),
+      detail: `scrollWidth ${root.scrollWidth}px exceeds clientWidth ${root.clientWidth}px`,
+    });
+  }
+
+  const clips = (style: CSSStyleDeclaration): boolean =>
+    style.overflowX === 'hidden' ||
+    style.overflowX === 'clip' ||
+    style.overflowY === 'hidden' ||
+    style.overflowY === 'clip' ||
+    style.textOverflow === 'ellipsis' ||
+    style.webkitLineClamp !== 'none';
+
+  for (const element of Array.from(document.body.querySelectorAll('*'))) {
+    if (NON_RENDERED.has(element.tagName)) continue;
+    const rect = element.getBoundingClientRect();
+    // `display: contents` wrappers (`<astro-island>`) report a zero rect by
+    // specification: they render no box, so there is no box to overflow and
+    // none for a child to escape from.
+    if (rect.width === 0 && rect.height === 0) continue;
+    measuredElements += 1;
+
+    const style = getComputedStyle(element);
+
+    const exemption = element.getAttribute(optOutAttribute);
+    const overflows =
+      element.scrollWidth > element.clientWidth + tolerance ||
+      element.scrollHeight > element.clientHeight + tolerance;
+
+    if (exemption !== null) {
+      optOuts += 1;
+      if (exemption.trim() === '' || exemption.trim() === '*') {
+        invalidOptOuts.push({
+          rule: 'opt-out-needs-a-reason',
+          selector: describe(element),
+          detail: `\`${optOutAttribute}\` must carry a reason, not "${exemption}"`,
+        });
+      } else if (!overflows && mode === 'pad') {
+        // Judged on the padding run only: an exemption for a box that clips by
+        // design need not also be overflowed by the token.
+        deadOptOuts.push({
+          rule: 'dead-opt-out',
+          selector: describe(element),
+          detail: `exempted as "${exemption}" but nothing overflows here — delete the attribute`,
+        });
+      }
+      continue;
+    }
+
+    if (clips(style) && overflows) {
+      findings.push({
+        rule: 'clipped-overflow',
+        selector: describe(element),
+        detail:
+          `clips its overflow (overflow-x: ${style.overflowX}, text-overflow: ` +
+          `${style.textOverflow}) and content exceeds the box: scroll ` +
+          `${element.scrollWidth}x${element.scrollHeight} against client ` +
+          `${element.clientWidth}x${element.clientHeight}`,
+      });
+    }
+
+    // A child box escaping a parent that does NOT clip. Where the parent
+    // clips, the check above already owns it. Positioned and floated boxes
+    // are out of flow by design and are excluded rather than reported.
+    const parent = element.parentElement;
+    if (parent === null || parent === document.body) continue;
+    if (style.position !== 'static' && style.position !== 'relative') continue;
+    if (style.float !== 'none') continue;
+    const parentStyle = getComputedStyle(parent);
+    if (clips(parentStyle) || parentStyle.overflowX !== 'visible') continue;
+    const parentRect = parent.getBoundingClientRect();
+    if (parentRect.width === 0 && parentRect.height === 0) continue;
+    if (rect.right > parentRect.right + tolerance || rect.left < parentRect.left - tolerance) {
+      findings.push({
+        rule: 'child-escapes-parent',
+        selector: describe(element),
+        detail:
+          `spans ${Math.round(rect.left)}..${Math.round(rect.right)}px, outside its parent ` +
+          `${describe(parent)} at ${Math.round(parentRect.left)}..${Math.round(parentRect.right)}px`,
+      });
+    }
+  }
+
+  // The token's own check: text wider than the box that lays it out. A box
+  // whose text overflows without clipping keeps its rect, so neither rule
+  // above sees it; its scroll width does (guardrails-audit item 6).
+  const tokenBoxes = new Set<Element>();
+  for (const owner of tokenOwners) {
+    let box: Element | null = owner;
+    while (box !== null && ['inline', 'contents'].includes(getComputedStyle(box).display)) {
+      box = box.parentElement;
+    }
+    if (box === null) continue;
+    if (box.closest(`[${optOutAttribute}]`) === null) tokenBoxes.add(box);
+  }
+  for (const box of tokenBoxes) {
+    if (box.scrollWidth > box.clientWidth + tolerance) {
+      findings.push({
+        rule: 'unbroken-token-overflow',
+        selector: describe(box),
+        detail:
+          `an unbroken ${[...token].length}-character token makes it ${box.scrollWidth}px wide ` +
+          `against ${box.clientWidth}px`,
+      });
+    }
+  }
+
+  return {
+    inflatedNodes: mode === 'pad' ? targets.length : tokenOwners.length,
+    addedCharacters,
+    measuredElements,
+    optOuts,
+    findings,
+    deadOptOuts,
+    invalidOptOuts,
+    nonRenderedNodes: nonRendered.length,
+    nonRenderedMutated: joinNonRendered() !== nonRenderedBefore,
+    styleElements: styleElements.length,
+    styleRulesChanged: ruleCounts() !== ruleCountsBefore,
+  };
+}
+
+/** Navigate, inflate, print and attach the counts, then assert every invariant. */
+async function runInflation(
+  page: Page,
+  testInfo: TestInfo,
+  args: InflationArgs,
+  label: string,
+  remedy: string,
+): Promise<void> {
   // Collected across the whole navigation, so a script broken BY the inflation
   // is reported here rather than showing up as some later assertion's confusing
   // failure. Part of the node-selection contract's proof: a corrupted `<script>`
@@ -143,188 +398,14 @@ test('every container survives text inflated by the pseudo-locale padding ratio 
   await page.goto('<%= localePath %>');
   await page.waitForLoadState('networkidle');
 
-  const result: InflationResult = await page.evaluate(
-    ({ ratio, optOutAttribute, tolerance }) => {
-      const NON_RENDERED = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT', 'TITLE']);
-
-      /** A locator a human can find the element by, without a DOM in front of them. */
-      const describe = (element: Element): string => {
-        const parts = [element.tagName.toLowerCase()];
-        if (element.id !== '') parts.push(`#${element.id}`);
-        const classes = element.getAttribute('class');
-        if (classes !== null && classes.trim() !== '') {
-          parts.push(`.${classes.trim().split(/\s+/).slice(0, 3).join('.')}`);
-        }
-        const text = (element.textContent ?? '').trim().slice(0, 40);
-        return text === '' ? parts.join('') : `${parts.join('')} — "${text}"`;
-      };
-
-      // THE NODE-SELECTION CONTRACT, captured BEFORE inflation so it can be
-      // compared after. `<script>` and `<style>` bodies ARE text nodes to the
-      // DOM; inflating them corrupts the page under test rather than measuring
-      // it, and a corrupted page is one that quietly stops being the thing the
-      // assertions below are about.
-      const nonRendered = Array.from(
-        document.querySelectorAll('script, style, template, noscript'),
-      );
-      const joinNonRendered = (): string =>
-        nonRendered.map((element) => element.textContent ?? '').join('\u0000');
-      const nonRenderedBefore = joinNonRendered();
-
-      // Rule counts rather than "has rules": a stylesheet whose text was padded
-      // stops parsing, and comparing BEFORE against AFTER says so without
-      // assuming every `<style>` in every project is non-empty.
-      const styleElements = Array.from(document.querySelectorAll('style'));
-      const ruleCounts = (): string =>
-        styleElements
-          .map((element) => {
-            try {
-              return String(element.sheet?.cssRules.length ?? -1);
-            } catch {
-              return 'unreadable';
-            }
-          })
-          .join(',');
-      const ruleCountsBefore = ruleCounts();
-
-      // ── Inflate ────────────────────────────────────────────────────────────
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      const targets: Text[] = [];
-      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-        const text = node as Text;
-        const parent = text.parentElement;
-        if (parent === null || NON_RENDERED.has(parent.tagName)) continue;
-        if (text.data.trim() === '') continue;
-        targets.push(text);
-      }
-
-      let addedCharacters = 0;
-      for (const text of targets) {
-        // Padded with the same ` ·` run the pseudo transform uses, so the
-        // inflated text breaks across lines the way padded catalog copy does
-        // rather than becoming one unbreakable word.
-        const extra = Math.ceil([...text.data].length * ratio);
-        let padding = '';
-        while ([...padding].length < extra) padding += ' ·';
-        text.data += padding;
-        addedCharacters += [...padding].length;
-      }
-
-      // Force layout after every mutation, once.
-      void document.body.getBoundingClientRect();
-
-      // ── Measure ────────────────────────────────────────────────────────────
-      const findings: Finding[] = [];
-      const deadOptOuts: Finding[] = [];
-      const invalidOptOuts: Finding[] = [];
-      let measuredElements = 0;
-      let optOuts = 0;
-
-      const root = document.scrollingElement ?? document.documentElement;
-      if (root.scrollWidth > root.clientWidth + tolerance) {
-        findings.push({
-          rule: 'horizontal-page-scroll',
-          selector: root.tagName.toLowerCase(),
-          detail: `scrollWidth ${root.scrollWidth}px exceeds clientWidth ${root.clientWidth}px`,
-        });
-      }
-
-      const clips = (style: CSSStyleDeclaration): boolean =>
-        style.overflowX === 'hidden' ||
-        style.overflowX === 'clip' ||
-        style.overflowY === 'hidden' ||
-        style.overflowY === 'clip' ||
-        style.textOverflow === 'ellipsis' ||
-        style.webkitLineClamp !== 'none';
-
-      for (const element of Array.from(document.body.querySelectorAll('*'))) {
-        if (NON_RENDERED.has(element.tagName)) continue;
-        const rect = element.getBoundingClientRect();
-        // `display: contents` wrappers (`<astro-island>`) report a zero rect by
-        // specification: they render no box, so there is no box to overflow and
-        // none for a child to escape from.
-        if (rect.width === 0 && rect.height === 0) continue;
-        measuredElements += 1;
-
-        const style = getComputedStyle(element);
-
-        const exemption = element.getAttribute(optOutAttribute);
-        const overflows =
-          element.scrollWidth > element.clientWidth + tolerance ||
-          element.scrollHeight > element.clientHeight + tolerance;
-
-        if (exemption !== null) {
-          optOuts += 1;
-          if (exemption.trim() === '' || exemption.trim() === '*') {
-            invalidOptOuts.push({
-              rule: 'opt-out-needs-a-reason',
-              selector: describe(element),
-              detail: `\`${optOutAttribute}\` must carry a reason, not "${exemption}"`,
-            });
-          } else if (!overflows) {
-            deadOptOuts.push({
-              rule: 'dead-opt-out',
-              selector: describe(element),
-              detail: `exempted as "${exemption}" but nothing overflows here — delete the attribute`,
-            });
-          }
-          continue;
-        }
-
-        if (clips(style) && overflows) {
-          findings.push({
-            rule: 'clipped-overflow',
-            selector: describe(element),
-            detail:
-              `clips its overflow (overflow-x: ${style.overflowX}, text-overflow: ` +
-              `${style.textOverflow}) and content exceeds the box: scroll ` +
-              `${element.scrollWidth}x${element.scrollHeight} against client ` +
-              `${element.clientWidth}x${element.clientHeight}`,
-          });
-        }
-
-        // A child box escaping a parent that does NOT clip. Where the parent
-        // clips, the check above already owns it. Positioned and floated boxes
-        // are out of flow by design and are excluded rather than reported.
-        const parent = element.parentElement;
-        if (parent === null || parent === document.body) continue;
-        if (style.position !== 'static' && style.position !== 'relative') continue;
-        if (style.float !== 'none') continue;
-        const parentStyle = getComputedStyle(parent);
-        if (clips(parentStyle) || parentStyle.overflowX !== 'visible') continue;
-        const parentRect = parent.getBoundingClientRect();
-        if (parentRect.width === 0 && parentRect.height === 0) continue;
-        if (rect.right > parentRect.right + tolerance || rect.left < parentRect.left - tolerance) {
-          findings.push({
-            rule: 'child-escapes-parent',
-            selector: describe(element),
-            detail:
-              `spans ${Math.round(rect.left)}..${Math.round(rect.right)}px, outside its parent ` +
-              `${describe(parent)} at ${Math.round(parentRect.left)}..${Math.round(parentRect.right)}px`,
-          });
-        }
-      }
-
-      return {
-        inflatedNodes: targets.length,
-        addedCharacters,
-        measuredElements,
-        optOuts,
-        findings,
-        deadOptOuts,
-        invalidOptOuts,
-        nonRenderedNodes: nonRendered.length,
-        nonRenderedMutated: joinNonRendered() !== nonRenderedBefore,
-        styleElements: styleElements.length,
-        styleRulesChanged: ruleCounts() !== ruleCountsBefore,
-      };
-    },
-    { ratio: PSEUDO_PADDING_RATIO, optOutAttribute: OPT_OUT_ATTRIBUTE, tolerance: TOLERANCE_PX },
-  );
+  const result = await page.evaluate(inflateAndMeasure, args);
 
   const summary =
-    `layout-inflation: inflated ${result.inflatedNodes} text node(s) by ` +
-    `${Math.round(PSEUDO_PADDING_RATIO * 100)}% (+${result.addedCharacters} characters), ` +
+    `${label}: inflated ${result.inflatedNodes} text node(s) ` +
+    (args.mode === 'pad'
+      ? `by ${Math.round(args.ratio * 100)}% `
+      : `with one ${[...args.token].length}-character token each `) +
+    `(+${result.addedCharacters} characters), ` +
     `measured ${result.measuredElements} element(s), ${result.optOuts} opt-out(s); ` +
     `${result.nonRenderedNodes} non-rendered node(s) (mutated: ${result.nonRenderedMutated}), ` +
     `${result.styleElements} inline stylesheet(s) (rules changed: ${result.styleRulesChanged})`;
@@ -334,7 +415,7 @@ test('every container survives text inflated by the pseudo-locale padding ratio 
   // this template, and an unused directive is a warning that fails
   // `eslint . --max-warnings 0`.)
   console.log(summary);
-  await testInfo.attach('layout-inflation', {
+  await testInfo.attach(label, {
     body: JSON.stringify(result, null, 2),
     contentType: 'application/json',
   });
@@ -381,17 +462,52 @@ test('every container survives text inflated by the pseudo-locale padding ratio 
   // The remedy travels with the finding. This assertion is the one a developer
   // meets first, and "containers that break under longer text" names the defect
   // without saying what to do about it.
-  expect(
-    result.findings,
+  // No pointer to the project README's pseudo-locale section here, and that is
+  // deliberate: this gate is locale-INDEPENDENT and grades projects declaring
+  // no pseudo-locale, where the README emits no such section. The remedy is
+  // self-contained for that reason.
+  expect(result.findings, remedy).toEqual([]);
+}
+
+test('every container survives text inflated by the pseudo-locale padding ratio @vrt', async ({
+  page,
+}, testInfo) => {
+  await runInflation(
+    page,
+    testInfo,
+    {
+      mode: 'pad',
+      ratio: PSEUDO_PADDING_RATIO,
+      token: '',
+      optOutAttribute: OPT_OUT_ATTRIBUTE,
+      tolerance: TOLERANCE_PX,
+    },
+    'layout-inflation',
     `containers that break under ${Math.round(PSEUDO_PADDING_RATIO * 100)}% longer text. ` +
       `Each finding names the element and its measured overflow. Fix the CONTAINER — let the ` +
       `text wrap, drop a fixed width or height, add \`min-width: 0\` to a flex child — rather ` +
       `than shortening the copy, which only moves the cliff. When the element is decorative and ` +
       `is MEANT to clip, exempt it with \`${OPT_OUT_ATTRIBUTE}="<reason>"\`; an exemption that ` +
       `suppresses nothing fails above`,
-    // No pointer to the project README's pseudo-locale section here, and that is
-    // deliberate: this gate is locale-INDEPENDENT and grades projects declaring
-    // no pseudo-locale, where the README emits no such section. The remedy above
-    // is self-contained for that reason.
-  ).toEqual([]);
+  );
+});
+
+test('every container wraps an unbroken 40-character token @vrt', async ({ page }, testInfo) => {
+  await runInflation(
+    page,
+    testInfo,
+    {
+      mode: 'token',
+      ratio: 0,
+      token: UNBROKEN_TOKEN,
+      optOutAttribute: OPT_OUT_ATTRIBUTE,
+      tolerance: TOLERANCE_PX,
+    },
+    'unbroken-token',
+    `containers an unbroken ${[...UNBROKEN_TOKEN].length}-character token overflows. A long ` +
+      `word, URL or e-mail address does not wrap at a space; \`overflow-wrap: break-word\` on ` +
+      `\`body\` in \`src/styles/global.css\` breaks it, and a container that resets it, or a flex ` +
+      `or grid child without \`min-width: 0\`, undoes that. When the element is decorative and is ` +
+      `MEANT to clip, exempt it with \`${OPT_OUT_ATTRIBUTE}="<reason>"\``,
+  );
 });

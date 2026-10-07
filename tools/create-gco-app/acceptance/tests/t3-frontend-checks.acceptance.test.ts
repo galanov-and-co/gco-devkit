@@ -5,7 +5,10 @@
  *
  *  | check                     | positive + no-op proof       | negative          |
  *  |---------------------------|------------------------------|-------------------|
- *  | build (astro)             | `dist/` non-empty            | breaking import   |
+ *  | build (astro)             | `dist/` non-empty;           | breaking import;  |
+ *  |                           | assert-build's summary:      | an emptied        |
+ *  |                           | catalogs > 0, messages > 0   | `public/_i18n/`   |
+ *  |                           |                              | catalog, named    |
  *  | format:check              | runs                         | mis-indented file |
  *  | lint:css                  | runs; files-linted > 0       | stylelint rule    |
  *  | lint:code                 | runs; files-linted > 0       | no-debugger rule; |
@@ -27,10 +30,11 @@
  *  |                           | daemon left listening        | buttons (REPORT:  |
  *  |                           |                              | `target-size`)    |
  *  | seo:check                 | runs                         | break a <title>   |
- *  | i18n:string-coverage      | REPORT counts on the DEFAULT | drop the endonym  |
- *  |   (default one-market)    | shape: 1 user-facing locale, | entry's `requires`|
- *  |                           | 1 allowlist entry excused,   | ⇒ dead-entry      |
- *  |                           | live+excused == declared     |                   |
+ *  | test:build                | both build test FILES        | head title kept   |
+ *  |                           | collected (file-attributed)  | with its isolation|
+ *  |                           |                              | marks; a          |
+ *  |                           |                              | /languages/ entry |
+ *  |                           |                              | with another lang |
  *  | performance:page-weight   | REPORT: island JS measured,  | bloat the HTML    |
  *  |                           | attributed, and walked       | document;         |
  *  |                           | (not a table parse)          | bloat the island  |
@@ -54,6 +58,13 @@
  * `script` budget and passes ONLY with a per-page entry keyed on the real page
  * path (`/<componentName>/…`).
  *
+ * THE PROBE ISLAND. The frontend template ships no island, so every row whose
+ * subject is one (`lint:svelte`, the island unit test, the two `.svelte`
+ * `lint:code` negatives, the fitness negative and the island page-weight rows)
+ * installs `acceptance/fixtures/probe-island/` (a `counter` module and an
+ * `island-probe` page under `src/pages/<defaultLocale>/`) into its
+ * `withMutatedCopy` copy and runs its positive there as well as its negative.
+ *
  * SVELTE ISLANDS (Phase 4). The `lint:svelte` gate + the `.svelte` compile
  * path of the existing checks are proved non-vacuously here:
  *  - `lint:svelte` positive proves the frontend contains `.svelte` sources and
@@ -76,7 +87,8 @@
  * dependencies + `src/shared/`→`@/modules/` isolation (`local/module-boundary`
  * does barrel-only enforcement, no cycle detection). Its scanner covers
  * `.ts`/`.tsx`/`.svelte`. Proved here under `test:unit`: the positive attributes
- * the reporter count to the FITNESS FILE (green against the shipped `counter`);
+ * the reporter count to the FITNESS FILE (green on the shared scaffold, and on
+ * the probe-island copy, which adds a domain module);
  * the negative injects a `src/shared/` `.svelte` island importing `@/modules/` —
  * a violation a `.svelte`-blind scanner would miss, so it doubles as the
  * scanner's `.svelte`-coverage proof.
@@ -89,7 +101,8 @@
  * §6.4 NO-OP RULES:
  *  - lint:css / lint:code run with a JSON formatter → files-linted > 0.
  *  - test:unit / test:integration parse the vitest JSON reporter → tests > 0.
- *  - build asserts `dist/` is non-empty.
+ *  - test:build attributes tests to each of its two files.
+ *  - build asserts `dist/` is non-empty and parses assert-build's summary.
  *
  * §6.7 — `multi-frontend` asserts PER-INSTANCE: both `main` and `admin`
  * frontends are asserted. The FIRST (`main`) runs every row above; the SECOND
@@ -106,8 +119,11 @@
  *  |                          | pair follow the same base — but it is the one   |
  *  |                          | `build` reads.)                                 |
  *  | `lint:astro` [P2]        | `astro check` is a TYPE layer `build` does not  |
- *  |                          | run, over two interpolated `.astro` sources     |
- *  |                          | (`index.astro`, `BaseLayout.astro`)             |
+ *  |                          | run; `BaseLayout.astro` types against the       |
+ *  |                          | instance's own interpolated `package.json`      |
+ *  |                          | (`#pkg`). The pages themselves now ship         |
+ *  |                          | verbatim, so this is the row's one per-instance |
+ *  |                          | input.                                          |
  *  | `performance:page-weight`| the per-page budget key is the page path the    |
  *  | — React island           | interpolated `base` produces                    |
  *  | [decisions §4]           | (`/<name>/<defaultLocale>/react-probe`), and    |
@@ -125,7 +141,7 @@
  * per-page BUDGET-KEY property above stays covered.
  */
 
-import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -136,7 +152,6 @@ import {
   countSvelteCheckFiles,
   countTestsForFile,
   countTotalTests,
-  DEVKIT_ROOT,
   frontendDir,
   loadSharedScaffolds,
   mutations,
@@ -154,49 +169,28 @@ import {
   type InstanceBattery,
   withoutCommandEcho,
 } from '../harness/index.js';
-
-/**
- * Reported-path suffix of the removable example island's co-located unit test.
- * `countTestsForFile` attributes the reporter's per-file test count to THIS
- * file — a `.svelte`-collection proof that a suite-wide `numTotalTests > 0`
- * cannot give (see the `test:unit (svelte island)` block below).
- */
-const SVELTE_ISLAND_TEST_SUFFIX =
-  'src/modules/counter/components/Counter.unit.test.ts';
+import {
+  installProbeIsland,
+  PROBE_ISLAND_TEST_SUFFIX,
+  probeIslandPagePath,
+} from '../harness/probe-island.js';
+import { vrtDockerExtraArgs } from '../harness/vrt-mount.js';
 
 /**
  * Reported-path suffix of the scaffolded architecture fitness test. Attributing
  * the reporter's per-file test count to THIS file proves the always-on fitness
- * gate is actually collected and green against the shipped `counter` module — a
- * suite-wide `numTotalTests > 0` cannot distinguish "fitness test ran green"
- * from "fitness test silently dropped, other tests carried the total".
+ * gate is actually collected and green — a suite-wide `numTotalTests > 0`
+ * cannot distinguish "fitness test ran green" from "fitness test silently
+ * dropped, other tests carried the total".
  */
 const ARCH_FITNESS_TEST_SUFFIX = 'src/architecture.unit.test.ts';
 
-/**
- * The acceptance harness links the current devkit checkout into each scaffold
- * via pnpm `link:` overrides. pnpm materializes those as RELATIVE symlinks
- * whose text climbs out of the project and back down to `DEVKIT_ROOT` — e.g.
- * `node_modules/@galanov-and-co/config-playwright` →
- * `../../../../../../../../../../../../Users/…/configs/playwright`. Every
- * symlink a scaffold ships is relative; none is absolute.
- *
- * They still need the mount, for a different reason than "absolute path". The
- * scaffold's `vrt:check` bind-mounts the project root alone, and inside the
- * container `..` clamps at the container's `/` exactly as it does on the host —
- * so the relative text resolves to the same `/Users/…` absolute path in the
- * container, where nothing is mounted, and the link dangles. Pass an extra `-v`
- * via `VRT_DOCKER_EXTRA_ARGS` (a shell variable the script interpolates) so
- * that path exists in the container too. Real users do NOT need this — their
- * installs come from npm.pkg.github.com, with no link into a sibling checkout.
- */
-const VRT_DOCKER_EXTRA_ARGS = `-v ${DEVKIT_ROOT}:${DEVKIT_ROOT}:ro`;
 
 const gate = requireTier(Tier.T3);
 
 /** Count authored `.svelte` sources, excluding dependency/build/generated trees. */
 async function countSvelteSources(dir: string): Promise<number> {
-  const excluded = new Set(['node_modules', 'dist', 'generated', 'paraglide']);
+  const excluded = new Set(['node_modules', 'dist', 'generated']);
   let entries;
   try {
     entries = await readdir(dir, { withFileTypes: true });
@@ -390,20 +384,19 @@ function frontendChecks(
     let buildOnce: Promise<void> | undefined;
 
     /**
-     * Build the frontend once — many checks (a11y, seo, budgets) need dist/.
+     * Build the frontend once — many checks (a11y, seo, test:build) need dist/.
      *
-     * **Five call sites** on the FULL battery, on a Docker-capable host:
-     * `a11y`, `seo:check`, `performance:page-weight` and
-     * `performance:lighthouse` directly, plus `ensureVrtBaselines`. Sites and
-     * *reaches* are not the same count — before `ensureVrtBaselines` was itself
-     * memoized, its two callers made six reaches through five sites; now it is
-     * five and five. The Astro build is deterministic against an unmutated
+     * **Six call sites** on the FULL battery, on a Docker-capable host: the
+     * Tailwind positive, `a11y`, `seo:check`, `test:build` and
+     * `performance:lighthouse` directly, plus `ensureVrtBaselines`. The
+     * page-weight positive builds its own probe-island copy instead: the shared
+     * scaffold has no island to measure. The Astro build is deterministic against an unmutated
      * shared scaffold, so every build after the first is duplicated work, not
      * coverage. The `build` Phase-2 positive above deliberately does NOT route
      * through here: it is an assertion about the build, not a prerequisite for
      * one.
      *
-     * On the PER-INSTANCE battery all five call sites are unregistered, so this
+     * On the PER-INSTANCE battery all six call sites are unregistered, so this
      * memo has ZERO callers there. Being lazily initialised is what makes that
      * free: a later frontend never builds through it, and the retained `build`
      * row does its own. It stays defined rather than being conditionally
@@ -419,7 +412,7 @@ function frontendChecks(
      * failure. That pattern guards a transient `$TMPDIR` operation, where a
      * retry can legitimately succeed. This is deterministic in-process work: a
      * broken build fails identically every time, so a cleared memo would buy
-     * five identical failures instead of one. A build that HANGS rather than
+     * six identical failures instead of one. A build that HANGS rather than
      * failing fast pays the 8-minute timeout on each of them — that is the case
      * this guards, in the phase whose whole purpose is runtime.
      */
@@ -442,6 +435,36 @@ function frontendChecks(
       return buildOnce;
     };
 
+    /**
+     * Run `body` on a `withMutatedCopy` copy that carries the probe island
+     * (`acceptance/fixtures/probe-island/`). The template ships no island, so
+     * every row whose subject is one installs it, for its positive and its
+     * negative alike; the shared scaffold never sees it.
+     */
+    const withIslandCopy = <T,>(
+      label: string,
+      body: (copy: string, fe: string) => Promise<T>,
+    ): Promise<T> =>
+      withMutatedCopy(
+        getScaffold().projectDir,
+        async (copy) => {
+          await installProbeIsland(copy, name, await mutations.projectDefaultLocale(copy));
+          return body(copy, path.join(copy, frontendDir(name)));
+        },
+        { label, excludeNodeModules: false },
+      );
+
+    /** Build a copy's frontend; throws with the build's tail when it fails. */
+    const buildCopy = async (fe: string, label: string): Promise<void> => {
+      const built = await runCommand('pnpm', ['run', 'build'], {
+        cwd: fe,
+        timeout: 8 * 60_000,
+      });
+      if (built.exitCode !== 0) {
+        throw new Error(`${label} build failed:\n` + built.output.slice(-2500));
+      }
+    };
+
     // ── build (astro) ────────────────────────────────────────────────────
     rows('build:p2').skipIf(gate.skip)(
       `build — produces a non-empty dist/ [Phase 2] (${gate.reason})`,
@@ -460,6 +483,18 @@ function frontendChecks(
           distCount,
           `frontend ${name} build emitted no dist/ output`,
         ).toBeGreaterThan(0);
+        // The chain's last step, `scripts/i18n/assert-build.ts`, read real
+        // catalogs: its own summary, parsed, not exit 0 alone.
+        const asserted = /Build asserts passed: (\d+) catalogs of (\d+) messages/.exec(
+          result.output,
+        );
+        expect(
+          asserted,
+          `frontend ${name} build printed no assert-build summary:\n` +
+            result.output.slice(-2500),
+        ).not.toBeNull();
+        expect(Number(asserted![1]), 'assert-build compared 0 catalogs').toBeGreaterThan(0);
+        expect(Number(asserted![2]), 'assert-build found 0 source messages').toBeGreaterThan(0);
       },
       10 * 60_000,
     );
@@ -482,6 +517,38 @@ function frontendChecks(
         `frontend ${name} build must FAIL on a build-breaking import`,
       ).not.toBe(0);
     }, 12 * 60_000);
+
+    // The build's catalog assert, red on an emptied compiled catalog. The copy
+    // is built first (assert-build reads `dist/`), then the chain's last step
+    // runs on its own: `pnpm build` would re-run `i18n:sync`, which recompiles
+    // the catalog the mutation emptied.
+    rows('build:assert:p3').skipIf(gate.skip)(
+      'build — its catalog assert fails on an emptied public/_i18n/<tag>.json, naming the tag [Phase 3]',
+      async () => {
+        const scaffold = getScaffold();
+        const { tag, result } = await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            const fe = path.join(copy, frontendDir(name));
+            await buildCopy(fe, 'assert-build-neg');
+            const emptied = await mutations.mutateFrontendEmptyCatalog(copy, name);
+            const run = await runCommand('pnpm', ['exec', 'tsx', 'scripts/i18n/assert-build.ts'], {
+              cwd: fe,
+              timeout: 4 * 60_000,
+            });
+            return { tag: emptied, result: run };
+          },
+          { label: `fe-${name}-assert-build-neg`, excludeNodeModules: false },
+        );
+        expect(
+          result.exitCode,
+          `frontend ${name} assert-build must FAIL on an emptied ${tag} catalog:\n` +
+            result.output.slice(-2500),
+        ).not.toBe(0);
+        expect(result.output).toContain(`public/_i18n/${tag}.json holds 0 of en.json's`);
+      },
+      14 * 60_000,
+    );
 
     // ── tailwind scan boundary ───────────────────────────────────────────
     /**
@@ -515,9 +582,10 @@ function frontendChecks(
           css.length,
           `frontend ${name} emitted no CSS at all under dist/`,
         ).toBeGreaterThan(0);
+        // `max-w-4xl` is on the `<main>` of every page the template ships.
         expect(
-          css.includes('.btn-primary'),
-          `frontend ${name} stylesheet lost .btn-primary — the scan is bounded to nothing`,
+          css.includes('.max-w-4xl'),
+          `frontend ${name} stylesheet lost .max-w-4xl — the scan is bounded to nothing`,
         ).toBe(true);
       },
       12 * 60_000,
@@ -724,22 +792,30 @@ function frontendChecks(
     }, 10 * 60_000);
 
     // ── lint:svelte (svelte-check on .svelte islands) ────────────────────
-    // The one NEW emitted check (Phase 1). Positive proves there are authored
-    // `.svelte` inputs and that svelte-check completed its diagnostics pass;
-    // negative injects a `.svelte` TS error the type gate must catch.
+    // Positive proves there are authored `.svelte` inputs and that
+    // svelte-check completed its diagnostics pass; negative injects a `.svelte`
+    // TS error the type gate must catch. Both run on a copy carrying the probe
+    // island: the template ships no `.svelte` file, so on the shared scaffold
+    // svelte-check would pass over nothing.
     rows('lint:svelte:p2').skipIf(gate.skip)(
-      'lint:svelte — passes; sources exist and diagnostics complete [Phase 2]',
+      'lint:svelte — passes on the probe island; sources exist and diagnostics complete [Phase 2]',
       async () => {
-        const scaffold = getScaffold();
-        const frontend = feDir(scaffold);
+        const { sources, result } = await withIslandCopy(
+          `fe-${name}-svelte-lint-pos`,
+          async (_copy, fe) => ({
+            sources: await countSvelteSources(path.join(fe, 'src')),
+            // Request the file count explicitly: recent svelte-check releases
+            // can omit it from a successful human summary.
+            result: await runCommand('pnpm', ['run', 'lint:svelte', '--output', 'machine'], {
+              cwd: fe,
+              timeout: 6 * 60_000,
+            }),
+          }),
+        );
         expect(
-          await countSvelteSources(path.join(frontend, 'src')),
+          sources,
           `frontend ${name} contains 0 authored .svelte sources — no-op (§6.4)`,
         ).toBeGreaterThan(0);
-
-        // Request the file count explicitly: recent svelte-check releases can
-        // omit it from a successful human summary.
-        const result = await feScript(scaffold, name, 'lint:svelte', ['--output', 'machine']);
         expect(
           result.exitCode,
           `frontend ${name} lint:svelte failed on a clean scaffold:\n` +
@@ -761,18 +837,13 @@ function frontendChecks(
     rows('lint:svelte:p3').skipIf(gate.skip)(
       'lint:svelte — fails on a .svelte type error [Phase 3]',
       async () => {
-        const scaffold = getScaffold();
-        const result = await withMutatedCopy(
-          scaffold.projectDir,
-          async (copy) => {
-            await mutations.mutateFrontendSvelteLint(copy, name);
-            return runCommand('pnpm', ['run', 'lint:svelte'], {
-              cwd: path.join(copy, frontendDir(name)),
-              timeout: 6 * 60_000,
-            });
-          },
-          { label: `fe-${name}-svelte-lint-neg`, excludeNodeModules: false },
-        );
+        const result = await withIslandCopy(`fe-${name}-svelte-lint-neg`, async (copy, fe) => {
+          await mutations.mutateFrontendSvelteLint(copy, name);
+          return runCommand('pnpm', ['run', 'lint:svelte'], {
+            cwd: fe,
+            timeout: 6 * 60_000,
+          });
+        });
         expect(
           result.exitCode,
           `frontend ${name} lint:svelte must FAIL on a .svelte type error`,
@@ -791,50 +862,33 @@ function frontendChecks(
       10 * 60_000,
     );
 
-    /** Memo for {@link unitSuiteJson}. Per instance, like `buildOnce`. */
-    let unitSuiteJsonOnce: Promise<CommandResult> | undefined;
-
     /**
-     * Run the frontend unit suite once under the JSON reporter, and share the
-     * result between the two file-attribution positives below — the `.svelte`
-     * island test and the architecture fitness test. Both ran byte-identical
-     * argv against the same unmutated shared scaffold and then read different
-     * files out of the same reporter payload, so the second run was duplicated
-     * work. Each still makes its own assertions against that payload.
-     *
-     * Deliberately NOT shared with the `--coverage` run further down, even
-     * though `--coverage` is the only argv difference. That flag is what makes
-     * the other run a coverage gate: folding these two onto it would report a
-     * coverage-threshold regression as "the island test was not collected",
-     * pointing the next debugging session at the wrong subsystem entirely.
-     *
-     * Caches the rejection, for the reason spelled out on `ensureBuilt`.
+     * The frontend unit suite under the JSON reporter, in `fe`. Deliberately NOT
+     * the `--coverage` run further down, even though `--coverage` is the only
+     * argv difference: that flag is what makes the other run a coverage gate,
+     * and folding a file-attribution positive onto it would report a
+     * coverage-threshold regression as "the island test was not collected".
      */
-    const unitSuiteJson = (): Promise<CommandResult> => {
-      unitSuiteJsonOnce ??= runCommand(
+    const unitSuiteJson = (fe: string): Promise<CommandResult> =>
+      runCommand(
         'pnpm',
-        [
-          'exec',
-          'vitest',
-          'run',
-          '--config',
-          'vitest.unit.config.ts',
-          '--reporter=json',
-        ],
-        { cwd: feDir(getScaffold()), timeout: 8 * 60_000 },
+        ['exec', 'vitest', 'run', '--config', 'vitest.unit.config.ts', '--reporter=json'],
+        { cwd: fe, timeout: 8 * 60_000 },
       );
-      return unitSuiteJsonOnce;
-    };
 
     // ── test:unit — Svelte island file (file-attributed, NOT suite-wide) ──
-    // The `.svelte` compile path of the existing Vitest check. A suite-wide
-    // `numTotalTests > 0` (asserted in the block below) stays true even if the
-    // island's `.svelte` test is silently never collected — so this positive
-    // attributes the reporter's per-file count to the island test FILE.
+    // The `.svelte` compile path of the existing Vitest check, on a copy
+    // carrying the probe island. A suite-wide `numTotalTests > 0` stays true
+    // even if the island's `.svelte` test is silently never collected — so this
+    // positive attributes the reporter's per-file count to the island test
+    // FILE. Its exit 0 is also the architecture fitness test green with a
+    // domain module present, the state the fitness negative below breaks.
     rows('test:unit:svelte-island:p2').skipIf(gate.skip)(
-      'test:unit — the .svelte island unit test is collected; file tests > 0 [Phase 2]',
+      'test:unit — the probe .svelte island unit test is collected; file tests > 0 [Phase 2]',
       async () => {
-        const result = await unitSuiteJson();
+        const result = await withIslandCopy(`fe-${name}-svelte-test-pos`, (_copy, fe) =>
+          unitSuiteJson(fe),
+        );
         expect(
           result.exitCode,
           `frontend ${name} test:unit failed:\n` + result.output.slice(-2500),
@@ -844,9 +898,9 @@ function frontendChecks(
         // suite-wide total cannot distinguish "island test ran" from "island
         // test silently dropped, other tests carried the total".
         expect(
-          countTestsForFile(result, SVELTE_ISLAND_TEST_SUFFIX),
+          countTestsForFile(result, PROBE_ISLAND_TEST_SUFFIX),
           `frontend ${name} test:unit did not collect the .svelte island test ` +
-            `(${SVELTE_ISLAND_TEST_SUFFIX}) — @testing-library/svelte / the ` +
+            `(${PROBE_ISLAND_TEST_SUFFIX}) — @testing-library/svelte / the ` +
             `vitest svelte plugin is not picking up .svelte component tests:\n` +
             result.output.slice(-1500),
         ).toBeGreaterThan(0);
@@ -857,18 +911,13 @@ function frontendChecks(
     rows('test:unit:svelte-island:p3').skipIf(gate.skip)(
       'test:unit — fails on a broken .svelte island assertion [Phase 3]',
       async () => {
-        const scaffold = getScaffold();
-        const result = await withMutatedCopy(
-          scaffold.projectDir,
-          async (copy) => {
-            await mutations.mutateFrontendSvelteTest(copy, name);
-            return runCommand('pnpm', ['run', 'test:unit'], {
-              cwd: path.join(copy, frontendDir(name)),
-              timeout: 8 * 60_000,
-            });
-          },
-          { label: `fe-${name}-svelte-test-neg`, excludeNodeModules: false },
-        );
+        const result = await withIslandCopy(`fe-${name}-svelte-test-neg`, async (copy, fe) => {
+          await mutations.mutateFrontendSvelteTest(copy, name);
+          return runCommand('pnpm', ['run', 'test:unit'], {
+            cwd: fe,
+            timeout: 8 * 60_000,
+          });
+        });
         expect(
           result.exitCode,
           `frontend ${name} test:unit must FAIL when the .svelte island test's ` +
@@ -876,13 +925,13 @@ function frontendChecks(
         ).not.toBe(0);
         // Attribute the failure to the flipped island assertion, not an
         // incidental one. The mutator flips the expected button text to
-        // `Count: 999`, so the render assertion fails against the real
-        // `Count: 0`; the injected value surfaces in the reporter's diff.
+        // `Score: 999`, so the render assertion fails against the real
+        // `Score: 0`; the injected value surfaces in the reporter's diff.
         // Matching the wrong string would false-FAIL this negative.
         expect(
-          result.output.includes('Count: 999'),
+          result.output.includes('Score: 999'),
           `the failure must be the broken island render assertion (expected ` +
-            `button text "Count: 999"):\n` + result.output.slice(-2000),
+            `button text "Score: 999"):\n` + result.output.slice(-2000),
         ).toBe(true);
       },
       12 * 60_000,
@@ -892,13 +941,14 @@ function frontendChecks(
     // The fitness test (`src/architecture.unit.test.ts`) is the ONLY automated
     // gate for circular dependencies + shared→modules isolation (the ESLint
     // `local/module-boundary` rule does NO cycle detection). Its scanner covers
-    // `.ts`/`.tsx`/`.svelte`. Positive: the file is collected and GREEN against
-    // the shipped `counter` module (file-attributed, not suite-wide — a
-    // suite-wide total is vacuous w.r.t. whether the fitness file ran).
+    // `.ts`/`.tsx`/`.svelte`. Positive: the file is collected and GREEN on the
+    // shared scaffold (file-attributed, not suite-wide — a suite-wide total is
+    // vacuous w.r.t. whether the fitness file ran). Green with a domain module
+    // present is the probe-island copy's exit 0 above.
     rows('test:unit:arch-fitness:p2').skipIf(gate.skip)(
       'test:unit — the architecture fitness test is collected & green; file tests > 0 [Phase 2]',
       async () => {
-        const result = await unitSuiteJson();
+        const result = await unitSuiteJson(feDir(getScaffold()));
         expect(
           result.exitCode,
           `frontend ${name} test:unit failed:\n` + result.output.slice(-2500),
@@ -921,18 +971,16 @@ function frontendChecks(
     rows('test:unit:arch-fitness:p3').skipIf(gate.skip)(
       'test:unit — fails on an architecture fitness violation (shared → modules .svelte import) [Phase 3 architecture-fitness]',
       async () => {
-        const scaffold = getScaffold();
-        const result = await withMutatedCopy(
-          scaffold.projectDir,
-          async (copy) => {
-            await mutations.mutateFrontendArchitectureFitness(copy, name);
-            return runCommand('pnpm', ['run', 'test:unit'], {
-              cwd: path.join(copy, frontendDir(name)),
-              timeout: 8 * 60_000,
-            });
-          },
-          { label: `fe-${name}-arch-fitness-neg`, excludeNodeModules: false },
-        );
+        // On a copy carrying the probe island: the violation imports its
+        // module, and that module has to exist for the test run to be about
+        // the fitness rule rather than about an unresolvable import.
+        const result = await withIslandCopy(`fe-${name}-arch-fitness-neg`, async (copy, fe) => {
+          await mutations.mutateFrontendArchitectureFitness(copy, name);
+          return runCommand('pnpm', ['run', 'test:unit'], {
+            cwd: fe,
+            timeout: 8 * 60_000,
+          });
+        });
         expect(
           result.exitCode,
           `frontend ${name} test:unit must FAIL when a src/shared/ .svelte ` +
@@ -958,23 +1006,33 @@ function frontendChecks(
 
     // ── lint:code — .svelte silent-hole negatives (existing gates) ────────
     // These prove EXISTING gates newly extended to `.svelte` are not vacuous.
-    // Both run the real `lint:code` (`eslint .`) and each asserts the failure
-    // is attributable to the intended rule, not an incidental error.
+    // Both run the real `lint:code` (`eslint .`) on a copy carrying the probe
+    // island, first unmutated (the positive: the island lints clean, so the red
+    // that follows is the mutation's), then mutated, and each asserts the
+    // failure is attributable to the intended rule, not an incidental error.
+    const lintIslandBeforeAndAfter = (
+      label: string,
+      mutate: (copy: string) => Promise<void>,
+    ): Promise<{ clean: CommandResult; mutated: CommandResult }> =>
+      withIslandCopy(label, async (copy, fe) => {
+        const lint = () =>
+          runCommand('pnpm', ['run', 'lint:code'], { cwd: fe, timeout: 6 * 60_000 });
+        const clean = await lint();
+        await mutate(copy);
+        return { clean, mutated: await lint() };
+      });
     rows('lint:code:svelte-boundary:p3').skipIf(gate.skip)(
       'lint:code — fails on a deep cross-module .svelte import [Phase 3 module-boundary]',
       async () => {
-        const scaffold = getScaffold();
-        const result = await withMutatedCopy(
-          scaffold.projectDir,
-          async (copy) => {
-            await mutations.mutateFrontendSvelteBoundary(copy, name);
-            return runCommand('pnpm', ['run', 'lint:code'], {
-              cwd: path.join(copy, frontendDir(name)),
-              timeout: 6 * 60_000,
-            });
-          },
-          { label: `fe-${name}-svelte-boundary-neg`, excludeNodeModules: false },
+        const { clean, mutated: result } = await lintIslandBeforeAndAfter(
+          `fe-${name}-svelte-boundary-neg`,
+          (copy) => mutations.mutateFrontendSvelteBoundary(copy, name),
         );
+        expect(
+          clean.exitCode,
+          `frontend ${name} lint:code must pass on the unmutated probe island:\n` +
+            clean.output.slice(-2000),
+        ).toBe(0);
         expect(
           result.exitCode,
           `frontend ${name} lint:code must FAIL on a deep cross-module ` +
@@ -997,18 +1055,15 @@ function frontendChecks(
     rows('lint:code:svelte-a11y:p3').skipIf(gate.skip)(
       'lint:code — fails on a .svelte a11y violation [Phase 3 svelte/valid-compile]',
       async () => {
-        const scaffold = getScaffold();
-        const result = await withMutatedCopy(
-          scaffold.projectDir,
-          async (copy) => {
-            await mutations.mutateFrontendSvelteA11y(copy, name);
-            return runCommand('pnpm', ['run', 'lint:code'], {
-              cwd: path.join(copy, frontendDir(name)),
-              timeout: 6 * 60_000,
-            });
-          },
-          { label: `fe-${name}-svelte-a11y-neg`, excludeNodeModules: false },
+        const { clean, mutated: result } = await lintIslandBeforeAndAfter(
+          `fe-${name}-svelte-a11y-neg`,
+          (copy) => mutations.mutateFrontendSvelteA11y(copy, name),
         );
+        expect(
+          clean.exitCode,
+          `frontend ${name} lint:code must pass on the unmutated probe island:\n` +
+            clean.output.slice(-2000),
+        ).toBe(0);
         expect(
           result.exitCode,
           `frontend ${name} lint:code must FAIL on a .svelte a11y violation ` +
@@ -1333,114 +1388,113 @@ function frontendChecks(
       ).not.toBe(0);
     }, 16 * 60_000);
 
-    // ── i18n:string-coverage, on the DEFAULT project shape ─────────────
-    /**
-     * One market locale plus the pseudo-locale, which is what `globalSetup`
-     * builds because it seeds no `i18n`.
-     *
-     * Every other committed row that runs this sweep lives in
-     * `t3-i18n-frontend-runtime` and seeds TWO markets, and that difference is
-     * the whole reason this row exists: above one user-facing locale the
-     * switcher is mounted and the allowlist's endonym entry matches an element,
-     * so the dead-entry rule never has to excuse it. At ONE, nothing mounts,
-     * the entry matches nothing, and the sweep exited 1 on every default
-     * scaffold until the `requires` precondition was added. Nothing on the
-     * two-market path can see that.
-     */
-    rows('i18n:string-coverage:default:p2').skipIf(gate.skip)(
-      'i18n:string-coverage — clean on the DEFAULT one-market shape, with counts [Phase 2]',
+    // ── test:build (the built pages' own tests) ─────────────────────────
+    // `tests/build/*.build.test.ts` read `dist/` and gate what only the output
+    // shows: every head tag free of isolation marks (`head.build.test.ts`) and
+    // the `/languages/` page's entries (`languages-page.build.test.ts`). The
+    // positive attributes tests to both files; each negative breaks the source
+    // one of them guards, rebuilds a copy and runs the template's `test:build`.
+    const HEAD_TEST_SUFFIX = 'tests/build/head.build.test.ts';
+    const LANGUAGES_TEST_SUFFIX = 'tests/build/languages-page.build.test.ts';
+
+    rows('test:build:p2').skipIf(gate.skip)(
+      'test:build — passes against the built dist/; both build test files collected [Phase 2]',
       async () => {
         const scaffold = getScaffold();
         await ensureBuilt();
-        const result = await feScript(scaffold, name, 'i18n:string-coverage');
+        const result = await runCommand(
+          'pnpm',
+          ['exec', 'vitest', 'run', '--config', 'vitest.build.config.ts', '--reporter=json'],
+          { cwd: feDir(scaffold), timeout: 6 * 60_000 },
+        );
         expect(
           result.exitCode,
-          `frontend ${name} i18n:string-coverage failed on a default scaffold:\n` +
-            result.output.slice(-2500),
+          `frontend ${name} test:build failed:\n` + result.output.slice(-2500),
         ).toBe(0);
-
-        // NON-VACUITY, parsed from the sweep's own counts rather than matched as
-        // a substring: exit 0 is also what a no-op and an SSR skip produce.
-        const counts =
-          /(\d+) covered locus\(es\)[\s\S]*?across (\d+) pseudo document\(s\)[\s\S]*?\((\d+)\/(\d+) entries live, (\d+) inapplicable at (\d+) user-facing locale\(s\)\)/.exec(
-            result.output,
-          );
-        expect(
-          counts,
-          `the sweep reported no counts, so exit 0 proves nothing:\n${result.output.slice(-2500)}`,
-        ).not.toBeNull();
-        const at = (index: number): number => Number(counts![index]);
-
-        // THE SHAPE THIS ROW EXISTS FOR. One user-facing locale is what makes it
-        // different from every other row that runs this check.
-        expect(at(6), 'this scaffold is not the one-market shape').toBe(1);
-        // …and the escape is carrying exactly the entry it was written for, so
-        // the green above is "excused with a reason", not "nothing was graded".
-        expect(at(5), 'no allowlist entry is inapplicable at one user-facing locale').toBe(1);
-        expect(at(3) + at(5), 'live + inapplicable must account for every entry').toBe(at(4));
-        // Denominators: something really was swept.
-        expect(at(1), 'no locus was graded').toBeGreaterThan(0);
-        expect(at(2), 'no pseudo document was found').toBe(1);
+        for (const suffix of [HEAD_TEST_SUFFIX, LANGUAGES_TEST_SUFFIX]) {
+          expect(
+            countTestsForFile(result, suffix),
+            `frontend ${name} test:build did not collect ${suffix} — no-op (§6.4)`,
+          ).toBeGreaterThan(0);
+        }
       },
       12 * 60_000,
     );
 
-    rows('i18n:string-coverage:default:p3').skipIf(gate.skip)(
-      'i18n:string-coverage — FAILS when the endonym entry loses its precondition [Phase 3]',
+    rows('test:build:head:p3').skipIf(gate.skip)(
+      'test:build — fails when a head tag is written without stripIsolates [Phase 3]',
       async () => {
-        // The exact regression, on a real default scaffold: without `requires`
-        // the endonym entry matches nothing here — no switcher is mounted at one
-        // user-facing locale — and the sweep must report it DEAD and exit 1. A
-        // copy, so the shared scaffold is never mutated; no rebuild, because the
-        // mutation is in the allowlist and `dist/` is already built.
         const scaffold = getScaffold();
-        await ensureBuilt();
         const result = await withMutatedCopy(
           scaffold.projectDir,
           async (copy) => {
-            const allowlist = path.join(
-              copy,
-              frontendDir(name),
-              'scripts/i18n/string-coverage-allowlist.ts',
-            );
-            const before = await readFile(allowlist, 'utf-8');
-            const after = before.replace("    requires: 'locale-switcher',\n", '');
-            // Assert the mutation LANDED before reading any verdict from it.
-            if (after === before) {
-              throw new Error(
-                `the \`requires\` precondition was not found in ${allowlist} — this negative ` +
-                  'would otherwise pass by having mutated nothing',
-              );
-            }
-            await writeFile(allowlist, after, 'utf-8');
-            return runCommand('pnpm', ['run', 'i18n:string-coverage'], {
-              cwd: path.join(copy, frontendDir(name)),
-              timeout: 6 * 60_000,
-            });
+            const fe = path.join(copy, frontendDir(name));
+            await mutations.mutateFrontendHeadIsolates(copy, name);
+            await buildCopy(fe, 'head-isolates-neg');
+            return runCommand('pnpm', ['run', 'test:build'], { cwd: fe, timeout: 6 * 60_000 });
           },
-          { label: `fe-${name}-strcov-precondition`, excludeNodeModules: false },
+          { label: `fe-${name}-head-isolates-neg`, excludeNodeModules: false },
         );
-
         expect(
           result.exitCode,
-          'without the precondition the endonym entry matches nothing at one user-facing ' +
-            `locale and must be reported dead:\n${result.output.slice(-2500)}`,
+          `frontend ${name} test:build must FAIL on a head title kept with its isolation marks:\n` +
+            result.output.slice(-2500),
         ).not.toBe(0);
-        expect(result.output).toContain('dead-entry');
+        expect(
+          withoutCommandEcho(result.output),
+          'the failure must be the isolation-mark test of head.build.test.ts',
+        ).toMatch(/carries no isolation mark/);
       },
-      12 * 60_000,
+      16 * 60_000,
+    );
+
+    rows('test:build:languages:p3').skipIf(gate.skip)(
+      "test:build — fails when a /languages/ entry carries another language's lang [Phase 3]",
+      async () => {
+        const scaffold = getScaffold();
+        const tag = await mutations.projectDefaultLocale(scaffold.projectDir);
+        const result = await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            const fe = path.join(copy, frontendDir(name));
+            await mutations.mutateFrontendLanguageEntryLang(copy, name, tag);
+            await buildCopy(fe, 'languages-lang-neg');
+            return runCommand('pnpm', ['run', 'test:build'], { cwd: fe, timeout: 6 * 60_000 });
+          },
+          { label: `fe-${name}-languages-lang-neg`, excludeNodeModules: false },
+        );
+        expect(
+          result.exitCode,
+          `frontend ${name} test:build must FAIL when the ${tag} entry's lang is changed:\n` +
+            result.output.slice(-2500),
+        ).not.toBe(0);
+        // The diff names the one wrong entry: its own `data-locale` beside the
+        // `lang` the mutation gave it.
+        const output = withoutCommandEcho(result.output);
+        expect(output).toMatch(/gives each entry its own language's lang and dir/);
+        expect(output).toContain('x-t3-probe');
+      },
+      16 * 60_000,
     );
 
     // ── performance:page-weight ────────────────────────────────────────
+    // On a copy carrying the probe island: the template's own pages hydrate
+    // nothing, so on the shared scaffold there is no island JS to measure.
     rows('performance:page-weight:p2').skipIf(gate.skip)(
-      'performance:page-weight — passes and MEASURED island JS [Phase 2]',
+      'performance:page-weight — passes and MEASURED island JS on the probe island page [Phase 2]',
       async () => {
         const scaffold = getScaffold();
-        await ensureBuilt();
-        const result = await feScript(
-          scaffold,
-          name,
-          'performance:page-weight',
+        const { result, report } = await withIslandCopy(
+          `fe-${name}-page-weight-pos`,
+          async (_copy, fe) => {
+            await buildCopy(fe, 'page-weight-pos');
+            const run = await runCommand('pnpm', ['run', 'performance:page-weight'], {
+              cwd: fe,
+              timeout: 6 * 60_000,
+            });
+            // Read the report HERE: `withMutatedCopy` deletes the copy.
+            return { result: run, report: await readNewestPageWeightReport(fe) };
+          },
         );
         expect(
           result.exitCode,
@@ -1452,15 +1506,15 @@ function frontendChecks(
         // Exit 0 alone is what this check looked like for its whole life while
         // reporting `javascript: 0 B` on every hydrated page — the blind spot
         // the plan exists to close. So assert what it MEASURED.
-        const report = await readNewestPageWeightReport(feDir(scaffold));
         expect(
           report.units.budgets,
           'the report must state that budgets gate on transferSize',
         ).toBe('transferSize');
 
-        const pagePath = `/${name}/${await mutations.projectDefaultLocale(
-          scaffold.projectDir,
-        )}`;
+        const pagePath = probeIslandPagePath(
+          name,
+          await mutations.projectDefaultLocale(scaffold.projectDir),
+        );
         const page = pageWeightPage(report, pagePath);
         expect(
           page,
@@ -1586,18 +1640,11 @@ function frontendChecks(
       'performance:page-weight — fails on a bloated island import graph [Phase 3]',
       async () => {
         const scaffold = getScaffold();
-        const { result, report } = await withMutatedCopy(
-          scaffold.projectDir,
-          async (copy) => {
-            const copyFe = path.join(copy, frontendDir(name));
+        const { result, report } = await withIslandCopy(
+          `fe-${name}-island-neg`,
+          async (copy, copyFe) => {
             await mutations.mutateFrontendIslandPayload(copy, name);
-            const built = await runCommand('pnpm', ['run', 'build'], {
-              cwd: copyFe,
-              timeout: 8 * 60_000,
-            });
-            if (built.exitCode !== 0) {
-              throw new Error('island-neg build failed:\n' + built.output);
-            }
+            await buildCopy(copyFe, 'island-neg');
             const run = await runCommand(
               'pnpm',
               ['run', 'performance:page-weight'],
@@ -1607,7 +1654,6 @@ function frontendChecks(
             // `finally`, so nothing outside this callback can reach it.
             return { result: run, report: await readNewestPageWeightReport(copyFe) };
           },
-          { label: `fe-${name}-island-neg`, excludeNodeModules: false },
         );
         expect(
           result.exitCode,
@@ -1616,9 +1662,10 @@ function frontendChecks(
             result.output.slice(-2500),
         ).not.toBe(0);
 
-        const pagePath = `/${name}/${await mutations.projectDefaultLocale(
-          scaffold.projectDir,
-        )}`;
+        const pagePath = probeIslandPagePath(
+          name,
+          await mutations.projectDefaultLocale(scaffold.projectDir),
+        );
         const page = pageWeightPage(report, pagePath);
         expect(
           page,
@@ -1697,12 +1744,11 @@ function frontendChecks(
     //                              locale-prefixed pages. An
     //                              override that "worked" here would be passing
     //                              for the wrong reason.
-    //   (c) an entry on the real path of EVERY built locale page → PASSES.
-    //       The build emits the probe once per locale, including the
-    //       pseudo-locale twin `/<componentName>/en-XA/react-probe`, and each
-    //       is its own page to the checker (performance.md §1). The pages are
-    //       enumerated from `dist/`, not from the scenario's declared locales,
-    //       so a locale added later is keyed too (gco-devkit#529).
+    //   (c) an entry on the real path of EVERY built probe page → PASSES.
+    //       The probe sits in the static `src/pages/<defaultLocale>/`
+    //       directory, so the build emits it once; the pages are still
+    //       enumerated from `dist/`, not assumed, so a probe that came to build
+    //       per language would have every copy keyed (gco-devkit#529).
     // Each (c) budget is derived from what that page MEASURED in (a), so it
     // never hard-codes a compressed byte count and survives a React-runtime
     // version bump.
@@ -1916,7 +1962,19 @@ function frontendChecks(
       const vrtSkip = gate.skip || vrtDocker.skip;
       const vrtReason = gate.skip ? gate.reason : vrtDocker.reason;
 
-      const vrtEnv = { VRT_DOCKER_EXTRA_ARGS };
+      /**
+       * The vrt-runner's devkit mounts, read off the shared scaffold's `link:` to the
+       * Playwright config package (`harness/vrt-mount.ts`): the relative link lands on
+       * the devkit path only when the scaffold and the devkit share no ancestor below `/`.
+       */
+      let vrtEnvOnce: Promise<Record<string, string>> | undefined;
+      const vrtEnv = (): Promise<Record<string, string>> =>
+        (vrtEnvOnce ??= vrtDockerExtraArgs(getScaffold().projectDir, frontendDir(name)).then(
+          (args) => {
+            console.log(`[vrt] frontend ${name} VRT_DOCKER_EXTRA_ARGS=${args}`);
+            return { VRT_DOCKER_EXTRA_ARGS: args };
+          },
+        ));
 
       /** Memo for {@link ensureVrtBaselines}. Per instance, like `buildOnce`. */
       let vrtBaselinesOnce: Promise<void> | undefined;
@@ -1946,7 +2004,7 @@ function frontendChecks(
             'vrt:update',
             [],
             16 * 60_000,
-            vrtEnv,
+            await vrtEnv(),
           );
           if (result.exitCode !== 0) {
             throw new Error(
@@ -1968,7 +2026,7 @@ function frontendChecks(
             'vrt:check',
             [],
             16 * 60_000,
-            vrtEnv,
+            await vrtEnv(),
           );
           expect(
             result.exitCode,
@@ -1998,7 +2056,7 @@ function frontendChecks(
               return runCommand('pnpm', ['run', 'vrt:check'], {
                 cwd: path.join(copy, frontendDir(name)),
                 timeout: 16 * 60_000,
-                env: vrtEnv,
+                env: await vrtEnv(),
               });
             },
             { label: `fe-${name}-vrt-neg`, excludeNodeModules: false },

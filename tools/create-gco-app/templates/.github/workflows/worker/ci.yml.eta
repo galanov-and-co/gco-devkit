@@ -13,6 +13,8 @@ on:
 <% if (hasD1) { -%>
       - 'edge/d1/**'
 <% } -%>
+      - 'i18n/**'
+      - '.gco.spec.json'
       - '.github/workflows/<%= it.workflowFileName %>'
   pull_request:
     paths:
@@ -23,6 +25,8 @@ on:
 <% if (hasD1) { -%>
       - 'edge/d1/**'
 <% } -%>
+      - 'i18n/**'
+      - '.gco.spec.json'
       - '.github/workflows/<%= it.workflowFileName %>'
   workflow_dispatch: {}
 
@@ -39,6 +43,8 @@ jobs:
     with:
       service-path: <%= it.componentPath %>
       service-name: <%= it.componentName %>
+      # The production-env dry run must carry no pseudo-locale (gco-i18n pseudo-scan).
+      enable-pseudo-scan: true
     # Explicit one-line mapping, one per secret gco-workers-ci.yml declares. Jobs in that
     # reusable route to the self-hosted fleet (vars.GCO_RUNNER), and `secrets: inherit`
     # delivers UNDECLARED organization secrets to a self-hosted host — the caller's

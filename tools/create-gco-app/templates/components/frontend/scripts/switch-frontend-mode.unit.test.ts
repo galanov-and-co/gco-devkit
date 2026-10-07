@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { MODE_BUILD_ARTIFACTS, removeStaleModeArtifacts } from './mode-artifacts.ts';
-import { renderWranglerTomlTemplate } from './wrangler-template.ts';
+import { compatibilityDateFor, renderWranglerTomlTemplate } from './wrangler-template.ts';
 
 describe('renderWranglerTomlTemplate', () => {
   it.each(['static', 'ssr'])('substitutes every mode-template token for %s', (mode) => {
@@ -22,6 +22,20 @@ describe('renderWranglerTomlTemplate', () => {
     expect(rendered).toContain('name = "acceptance-main"');
     expect(rendered).toContain('compatibility_date = "2026-08-04"');
     expect(rendered).not.toContain('{{');
+  });
+});
+
+describe('compatibilityDateFor', () => {
+  const today = new Date('2026-10-02T05:00:00Z');
+
+  it('holds today back to the newest date the installed runtime supports', () => {
+    expect(compatibilityDateFor(today, '2026-09-23')).toBe('2026-09-23');
+  });
+
+  it('writes today when the runtime supports it or reports no date', () => {
+    expect(compatibilityDateFor(today, '2026-10-02')).toBe('2026-10-02');
+    expect(compatibilityDateFor(today, '2026-12-01')).toBe('2026-10-02');
+    expect(compatibilityDateFor(today, undefined)).toBe('2026-10-02');
   });
 });
 

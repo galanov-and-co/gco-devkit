@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Меттанаш · {site}",
+  "seo.languages.description": "{site} хьайн маттахь деша. Сайт муьлхачу меттанашкахь ю — дерриге а, хӏора мотт шен маттахь аьлла.",
+  "seo.ogImageAlt": "{title}: хьалххе гайтаран сурт",
+  "web.home.tagline": "Хьан приложени кийча ю. Кхузахь кхоллар дӏаболо.",
+  "web.nav.languages": "Меттанаш",
+  "web.languages.heading": "Мотт харжа",
+  "web.notice.machineTranslation": "Хӏара агӏо машинас гочйина, цу тӏехь гӏалаташ хила тарло.",
+  "api.greeting": "Маршалла ду хьоьга, {name}!",
+  "error.not_found": "Хӏокху адресехь хӏумма а ца карийна.",
+  "error.invalid_request": "Дехар кхеташ ца делира. Хьажа, хӏун дӏадахьийтина, тӏаккха юха а гӏортахь.",
+  "error.internal": "Тхан агӏор цхьа гӏалат хилла. Жима хан яьлча, юха а гӏортахь.",
+  "app.home.title": "Марша догӏийла",
+  "app.home.body": "Дӏадолархьама {path} хийца.",
+  "app.home.cta": "Дӏадолало",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Мотт хийца",
+  "app.language.title": "Мотт",
+  "app.language.restartTitle": "Экранан куц хийцархьама юха дӏадолае",
+  "app.language.restartBody": "Хӏокху маттана экранаш нисдархьама приложени юха дӏадолало.",
+  "app.language.restart": "Юха дӏадолае"
+}

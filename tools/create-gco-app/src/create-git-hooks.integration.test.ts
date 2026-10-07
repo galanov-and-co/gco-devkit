@@ -1,0 +1,162 @@
+/**
+ * Step 11 of `createProject`: a fresh scaffold ends with its git hooks installed.
+ *
+ * The scaffold's `pnpm install` runs lefthook's postinstall, which installs the hooks only inside a repository, and
+ * the install runs before `git init`. So unless step 11 installs them after the initial commit, the scaffold refuses
+ * no commit at all: not an incomplete catalog (`i18n-check`, PD-32), not a commit to `main`.
+ *
+ * The registry install is the one thing stood in for. The injected `pnpm` runs, for `install`, lefthook's own
+ * postinstall script from this workspace, in the target directory, which is what the real install runs there; and
+ * for `exec lefthook install`, the same lefthook binary. `git init`, the commit and lefthook's decisions are real.
+ */
+
+import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { createProject } from './create.js';
+import type { CommandOutcome } from './scaffold/apply-issue-schema.js';
+
+const execFileAsync = promisify(execFile);
+
+/** lefthook as this workspace installs it: its postinstall script and its binary. */
+const lefthookRequire = createRequire(
+  path.join(import.meta.dirname, '..', '..', '..', 'node_modules', 'lefthook', 'package.json'),
+);
+const LEFTHOOK_POSTINSTALL = lefthookRequire.resolve('./postinstall.js');
+const LEFTHOOK_BIN = (lefthookRequire('./get-exe.js') as { getExePath: () => string }).getExePath();
+
+// The commit needs an identity, and git must not read this machine's global config: a `core.hooksPath` there would
+// move where lefthook writes. `LEFTHOOK` lets the postinstall run where `CI` is set, as on a developer machine.
+const GLOBAL_CONFIG = path.join(tmpdir(), `cga-hooks-gitconfig-${process.pid}`);
+const ENV_OVERRIDES: Record<string, string | undefined> = {
+  GCO_WIKI_PATH: undefined,
+  GIT_CONFIG_GLOBAL: GLOBAL_CONFIG,
+  GIT_AUTHOR_NAME: 'create-gco-app tests',
+  GIT_AUTHOR_EMAIL: 'tests@example.invalid',
+  GIT_COMMITTER_NAME: 'create-gco-app tests',
+  GIT_COMMITTER_EMAIL: 'tests@example.invalid',
+  LEFTHOOK: '1',
+};
+const SAVED_ENV: Record<string, string | undefined> = {};
+beforeAll(async () => {
+  await writeFile(GLOBAL_CONFIG, '', 'utf-8');
+  for (const [key, value] of Object.entries(ENV_OVERRIDES)) {
+    SAVED_ENV[key] = process.env[key];
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+});
+afterAll(async () => {
+  for (const key of Object.keys(ENV_OVERRIDES)) {
+    const saved = SAVED_ENV[key];
+    if (saved === undefined) delete process.env[key];
+    else process.env[key] = saved;
+  }
+  await rm(GLOBAL_CONFIG, { force: true });
+});
+
+const tempDirs: string[] = [];
+afterEach(async () => {
+  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+});
+
+/** The `pnpm` stand-in. `fail` names a command that exits non-zero. */
+function pnpmStandIn(fail?: string): {
+  run: (targetDir: string, args: string[]) => Promise<void>;
+  calls: string[];
+} {
+  const calls: string[] = [];
+  const run = async (targetDir: string, args: string[]): Promise<void> => {
+    const command = args.join(' ');
+    calls.push(command);
+    if (command === fail) throw new Error(`pnpm ${command} exited with code 1`);
+    if (command === 'install') {
+      await execFileAsync(process.execPath, [LEFTHOOK_POSTINSTALL], {
+        cwd: targetDir,
+        env: { ...process.env, INIT_CWD: targetDir },
+      });
+    } else if (command === 'exec lefthook install') {
+      await execFileAsync(LEFTHOOK_BIN, ['install'], { cwd: targetDir });
+    }
+    // `openapi:codegen` writes generated sources this test does not read.
+  };
+  return { run, calls };
+}
+
+const NO_SCHEMA = (): Promise<CommandOutcome> => Promise.resolve({ exitCode: 0, output: '' });
+
+async function scaffold(options: { install: boolean; git: boolean; fail?: string }) {
+  const targetDir = path.join(tmpdir(), `cga-hooks-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  tempDirs.push(targetDir);
+  const pnpm = pnpmStandIn(options.fail);
+  const result = await createProject({
+    projectName: 'hooks-probe',
+    org: 'test-org',
+    domain: 'hooks-probe.dev',
+    targetDir,
+    components: { worker: ['api'] },
+    databases: {},
+    install: options.install,
+    git: options.git,
+    seedWiki: false,
+    runIssueSchemaCommand: NO_SCHEMA,
+    runPnpmCommand: pnpm.run,
+  });
+  return { targetDir, result, calls: pnpm.calls };
+}
+
+/** The hook script git runs for `name`, or undefined when there is none. */
+async function hook(targetDir: string, name: string): Promise<string | undefined> {
+  const file = path.join(targetDir, '.git', 'hooks', name);
+  return existsSync(file) ? readFile(file, 'utf-8') : undefined;
+}
+
+async function lastSubject(targetDir: string): Promise<string> {
+  const { stdout } = await execFileAsync('git', ['log', '-1', '--format=%s'], { cwd: targetDir });
+  return stdout.trim();
+}
+
+describe('createProject — step 11, the git hooks', () => {
+  it('leaves pre-commit and commit-msg running lefthook, after the initial commit', async () => {
+    const { targetDir, result, calls } = await scaffold({ install: true, git: true });
+
+    for (const name of ['pre-commit', 'commit-msg']) {
+      expect(await hook(targetDir, name), `.git/hooks/${name}`).toMatch(/lefthook/);
+    }
+    // The install ran outside a repository, so only the step after the commit can have installed them.
+    expect(calls).toEqual(['install', 'openapi:codegen', 'exec lefthook install']);
+    // The commit the hooks would refuse (it is on `main`) was made before them.
+    expect(await lastSubject(targetDir)).toBe('chore: initial scaffold');
+    expect(result.gitHooksPending).toBe(false);
+  }, 180_000);
+
+  it('reports a failed hook install instead of aborting the scaffold', async () => {
+    const { targetDir, result } = await scaffold({ install: true, git: true, fail: 'exec lefthook install' });
+
+    expect(result.gitHooksPending).toBe(true);
+    expect(await hook(targetDir, 'pre-commit')).toBeUndefined();
+    expect(await lastSubject(targetDir)).toBe('chore: initial scaffold');
+  }, 180_000);
+
+  it('installs no hooks without an install: lefthook is not there yet', async () => {
+    const { targetDir, result, calls } = await scaffold({ install: false, git: true });
+
+    expect(calls).toEqual([]);
+    expect(await hook(targetDir, 'pre-commit')).toBeUndefined();
+    expect(await lastSubject(targetDir)).toBe('chore: initial scaffold');
+    expect(result.gitHooksPending).toBe(false);
+  }, 180_000);
+
+  it('installs no hooks without git: there is no repository to hold them', async () => {
+    const { targetDir, result, calls } = await scaffold({ install: true, git: false });
+
+    expect(calls).toEqual(['install', 'openapi:codegen']);
+    expect(existsSync(path.join(targetDir, '.git'))).toBe(false);
+    expect(result.gitHooksPending).toBe(false);
+  }, 180_000);
+});

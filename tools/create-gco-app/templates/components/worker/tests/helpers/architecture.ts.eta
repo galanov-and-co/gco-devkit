@@ -32,7 +32,7 @@ export interface SqlStringEntry {
 }
 
 /** Directories that are infrastructure, not domain modules. */
-const INFRASTRUCTURE_DIRS = new Set(['generated', 'middleware']);
+const INFRASTRUCTURE_DIRS = new Set(['generated', 'i18n', 'middleware']);
 
 <% const dbs = it.componentDatabases || []; -%>
 <% if (dbs.length === 0) { -%>

@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Ngā reo · {site}",
+  "seo.languages.description": "Pānuihia {site} i tō ake reo. Ko ngā reo katoa e wātea ai te pae, me te ingoa o ia reo i tōna ake reo.",
+  "seo.ogImageAlt": "{title}: whakaahua arokite",
+  "web.home.tagline": "Kua rite tō taupānga. Tīmataria te hanga ki konei.",
+  "web.nav.languages": "Ngā reo",
+  "web.languages.heading": "Kōwhiria he reo",
+  "web.notice.machineTranslation": "Nā te mīhini tēnei whārangi i whakamāori, tērā pea he hapa kei roto.",
+  "api.greeting": "Kia ora, {name}!",
+  "error.not_found": "Kāore he mea i kitea ki tēnei wāhitau.",
+  "error.invalid_request": "Kāore i taea te pānui i te tono. Tirohia ngā mea i tukuna, kātahi ka ngana anō.",
+  "error.internal": "I raru tētahi mea i tō mātou taha. Ngana anō ākuanei.",
+  "app.home.title": "Nau mai",
+  "app.home.body": "Whakatikaina {path} ki te tīmata.",
+  "app.home.cta": "Tīmata",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Whakarerekētia te reo",
+  "app.language.title": "Te reo",
+  "app.language.restartTitle": "Tīmata anō kia huri te whakatakotoranga",
+  "app.language.restartBody": "Ka tīmata anō te taupānga ki te whakatakoto i ōna mata mō tēnei reo.",
+  "app.language.restart": "Tīmata anō"
+}

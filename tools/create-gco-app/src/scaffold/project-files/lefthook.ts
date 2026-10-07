@@ -240,9 +240,9 @@ export interface UpdateLefthookOptions {
  * The distinction is conditional vs UNCONDITIONAL, not per-component vs
  * project-wide. `lefthook.yml.eta` is the static skeleton and owns the
  * unconditional hooks — the ones every project has from birth whatever it
- * contains: `secret-scan` (pre-commit), `gco-doctor` (pre-push) and `commitlint`
- * (commit-msg). Two of those three are project-wide, so "project-wide ⇒ this
- * function" was never the rule.
+ * contains: `secret-scan` and `i18n-check` (pre-commit), `gco-doctor` (pre-push),
+ * and `commitlint` and `i18n-scope` (commit-msg). Most of those are project-wide,
+ * so "project-wide ⇒ this function" was never the rule.
  *
  * Both the `create` flow (which scaffolds components via `addComponent`) and the
  * standalone `add` command run this function, so create-time and add-time
@@ -262,9 +262,10 @@ export interface UpdateLefthookOptions {
  * 3. Project-wide hooks that fire on the call that *introduces* the qualifying state:
  *      - `openapi-codegen-check` (pre-commit) — when this is the first worker or go
  *
- * The skeleton's `prevent-commit-to-main` and `secret-scan` (pre-commit),
- * `prevent-push-to-main` and `gco-doctor` (pre-push), and `commitlint` (commit-msg)
- * are unconditional — never introduced by a component — and stay in the `.eta`.
+ * The skeleton's `prevent-commit-to-main`, `secret-scan` and `i18n-check`
+ * (pre-commit), `prevent-push-to-main` and `gco-doctor` (pre-push), and
+ * `commitlint` and `i18n-scope` (commit-msg) are unconditional — never introduced
+ * by a component — and stay in the `.eta`.
  *
  * The two branch guards belong there specifically because they are project-wide and
  * unconditional: routed through this function instead, they would only ever be written

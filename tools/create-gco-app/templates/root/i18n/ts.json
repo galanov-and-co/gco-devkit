@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Tindzimi · {site}",
+  "seo.languages.description": "Hlaya {site} hi ririmi ra wena. Tindzimi hinkwato leti sayiti yi kumekaka ha tona, yin'wana ni yin'wana yi vitaniwa hi ririmi ra yona.",
+  "seo.ogImageAlt": "{title}: xifaniso xa nkombiso",
+  "web.home.tagline": "Aplikexini ya wena yi lulamile. Sungula ku aka laha.",
+  "web.nav.languages": "Tindzimi",
+  "web.languages.heading": "Hlawula ririmi",
+  "web.notice.machineTranslation": "Tluka leri ri hundzuluxiwile hi muchini naswona ri nga ha va ni swihoxo.",
+  "api.greeting": "Xewani, {name}!",
+  "error.not_found": "A ku kumekanga nchumu eka adirese leyi.",
+  "error.invalid_request": "Xikombelo a xi hlayeki. Kambela leswi rhumeriweke kutani u ringeta nakambe.",
+  "error.internal": "Ku humelele xiphiqo eka tlhelo ra hina. Ringeta nakambe hi nkarhinyana.",
+  "app.home.title": "U amukelekile",
+  "app.home.body": "Cinca {path} ku sungula.",
+  "app.home.cta": "Sungula",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Cinca ririmi",
+  "app.language.title": "Ririmi",
+  "app.language.restartTitle": "Sungula nakambe ku cinca xivumbeko",
+  "app.language.restartBody": "Aplikexini yi sungula nakambe leswaku yi andlala swikirini swa yona ku ya hi ririmi leri.",
+  "app.language.restart": "Sungula nakambe"
+}

@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Tutlayin · {site}",
+  "seo.languages.description": "Ɣer {site} s tutlayt-ik. Tutlayin akk ideg yella usmel, yal yiwet s yisem-is deg tutlayt-is.",
+  "seo.ogImageAlt": "{title}: tugna n teskant",
+  "web.home.tagline": "Asnas-ik yewjed. Bdu axeddim-ik dagi.",
+  "web.nav.languages": "Tutlayin",
+  "web.languages.heading": "Fren tutlayt",
+  "web.notice.machineTranslation": "Asebter-a yettwasuqel s wudem awurman, yezmer ad yesɛu tuccḍiwin.",
+  "api.greeting": "Azul, {name}!",
+  "error.not_found": "Ulac acemma deg tansa-agi.",
+  "error.invalid_request": "Asuter ur yettwaɣra ara. Senqed ayen i yettwaznen, sakin ɛreḍ tikkelt-nniḍen.",
+  "error.internal": "Tella-d tuccḍa ɣur-neɣ. Ɛreḍ tikkelt-nniḍen cwiṭ akka.",
+  "app.home.title": "Ansuf",
+  "app.home.body": "Ẓreg {path} akken ad tebduḍ.",
+  "app.home.cta": "Bdu",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Beddel tutlayt",
+  "app.language.title": "Tutlayt",
+  "app.language.restartTitle": "Ales asenker akken ad ibeddel uɣawas",
+  "app.language.restartBody": "Asnas ad yales asenker akken ad yeg aɣawas n yigdilen-is i tutlayt-a.",
+  "app.language.restart": "Ales asenker"
+}

@@ -13,7 +13,7 @@
  * `issues install-scripts` writes with, not a re-declaration of its verb list. A verb added
  * to the package changes both copies the next time this runs, and
  * `sync:issues-scripts:check` — which is in `quality:local`, beside
- * `sync:formatjs-locale-data:check` — fails where it has not.
+ * `sync:template-i18n:check` — fails where it has not.
  *
  * ── What this does NOT prove ─────────────────────────────────────────────────
  * That the copies agree with each other. It cannot prove they agree with what the package

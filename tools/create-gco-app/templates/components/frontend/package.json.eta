@@ -1,3 +1,4 @@
+<% const _productRoot = it.componentPath.split('/').map(() => '..').join('/'); -%>
 {
   "name": "@frontend/<%= it.componentName %>",
   "type": "module",
@@ -8,17 +9,11 @@
     "STAGING_SITE_URL": "https://staging.<%= it.domain %>"
   },
   "scripts": {
-    "i18n:compile": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide",
-    "i18n:pseudo": "tsx scripts/i18n/pseudo-catalog-cli.ts",
-    "i18n:pseudo:check": "tsx scripts/i18n/pseudo-catalog-cli.ts --check",
-    "i18n:leak-sweep": "tsx scripts/i18n/leak-sweep-cli.ts",
-    "i18n:string-coverage": "tsx scripts/i18n/string-coverage-cli.ts",
-    "i18n:pseudo:status": "tsx scripts/i18n/pseudo-status-cli.ts",
-    "prepare": "pnpm i18n:compile",
-    "dev": "dotenv -- astro dev",
-    "build": "dotenv -- astro build",
-    "build:staging": "dotenv -- astro build --mode staging",
-    "build:production": "dotenv -- astro build --mode production",
+    "i18n:sync": "gco-i18n sync --root <%= _productRoot %> --component <%= it.componentName %>",
+    "dev": "pnpm i18n:sync && dotenv -- astro dev",
+    "build": "pnpm i18n:sync && dotenv -- astro build && tsx scripts/i18n/assert-build.ts",
+    "build:staging": "pnpm i18n:sync && dotenv -- astro build --mode staging && tsx scripts/i18n/assert-build.ts",
+    "build:production": "pnpm i18n:sync && dotenv -- astro build --mode production && tsx scripts/i18n/assert-build.ts",
     "deploy:staging": "CLOUDFLARE_ENV=staging pnpm build:staging && wrangler deploy --env staging",
     "deploy:production": "CLOUDFLARE_ENV=production pnpm build:production && wrangler deploy --env production",
     "preview": "astro preview",
@@ -38,15 +33,16 @@
     "performance:page-weight": "tsx scripts/performance/assert-page-weight-budgets.ts",
     "performance:psi": "dotenv -- tsx scripts/performance/pagespeed-insights.ts",
     "performance:all": "pnpm performance:lighthouse && pnpm performance:page-weight && pnpm performance:psi",
-    "test:unit": "vitest run --coverage --config vitest.unit.config.ts",
+    "test:unit": "pnpm i18n:sync && vitest run --coverage --config vitest.unit.config.ts",
     "test:unit:watch": "vitest --config vitest.unit.config.ts",
-    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:integration": "pnpm i18n:sync && vitest run --config vitest.integration.config.ts",
     "test:integration:watch": "vitest --config vitest.integration.config.ts",
+    "test:build": "vitest run --config vitest.build.config.ts",
     "test:all": "pnpm test:unit && pnpm test:integration",
     "seo:check": "tsx scripts/seo/seo-validation-cli.ts",
     "mode:static": "tsx scripts/switch-frontend-mode.ts static",
     "mode:ssr": "tsx scripts/switch-frontend-mode.ts ssr",
-    "quality:local": "pnpm format:check && pnpm lint:all && pnpm i18n:pseudo:status && pnpm i18n:pseudo:check && pnpm test:all && pnpm build && pnpm i18n:leak-sweep && pnpm i18n:string-coverage && pnpm performance:page-weight"
+    "quality:local": "pnpm format:check && pnpm lint:all && pnpm test:all && pnpm build && pnpm test:build && pnpm performance:page-weight"
   },
   "devDependencies": {
     "@astrojs/check": "catalog:",
@@ -54,6 +50,7 @@
     "@astrojs/sitemap": "catalog:",
     "@astrojs/svelte": "catalog:",
     "@axe-core/playwright": "catalog:",
+    "@eslint-community/eslint-plugin-eslint-comments": "catalog:",
     "@eslint/js": "catalog:",
     "@faker-js/faker": "catalog:",
     "@galanov-and-co/config-eslint": "catalog:",
@@ -61,11 +58,8 @@
     "@galanov-and-co/config-prettier": "catalog:",
     "@galanov-and-co/config-typescript": "catalog:",
     "@galanov-and-co/eslint-rules": "catalog:",
+    "@galanov-and-co/i18n-cli": "catalog:",
     "@galanov-and-co/openapi-toolkit": "catalog:",
-    "@inlang/paraglide-js": "catalog:",
-    "@inlang/paraglide-js-react": "catalog:",
-    "@inlang/paraglide-js-svelte": "catalog:",
-    "@inlang/plugin-message-format": "catalog:",
     "@lhci/cli": "catalog:",
     "@playwright/test": "catalog:",
     "@resvg/resvg-js": "catalog:",
@@ -133,6 +127,14 @@
     "zod": "catalog:"
   },
   "dependencies": {
+    "@fontsource/noto-sans-meetei-mayek": "catalog:",
+    "@fontsource/noto-sans-nko": "catalog:",
+    "@fontsource/noto-sans-ol-chiki": "catalog:",
+    "@fontsource/noto-sans-tifinagh": "catalog:",
+    "@formatjs/intl-datetimeformat": "catalog:",
+    "@formatjs/intl-listformat": "catalog:",
+    "@formatjs/intl-numberformat": "catalog:",
+    "@formatjs/intl-relativetimeformat": "catalog:",
     "@galanov-and-co/i18n": "catalog:"
   }
 }

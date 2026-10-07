@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Simikuna · {site}",
+  "seo.languages.description": "{site} nisqata kikin simiykipi ñawinchay. Kay sitio mayqin simikunapi kachkan chaykuna, sapankan kikin siminpi sutichasqa.",
+  "seo.ogImageAlt": "{title}: qhawarina rikcha",
+  "web.home.tagline": "Aplikasiyunniyki wakichisqaña. Kaypi ruwayta qallariy.",
+  "web.nav.languages": "Simikuna",
+  "web.languages.heading": "Simita akllay",
+  "web.notice.machineTranslation": "Kay p'anqata makina t'ikrarqan, chayrayku pantaykuna kanman.",
+  "api.greeting": "Napaykullayki, {name}!",
+  "error.not_found": "Kay dirisyunpi mana imapas tarikunchu.",
+  "error.invalid_request": "Mañakuyta mana ñawinchayta atikurqanchu. Imatachus apachisqaykita qhawariy, hinaspa yapamanta ruway.",
+  "error.internal": "Ñuqaykupi imapas pantarqun. Aslla pachamanta yapamanta ruwapay.",
+  "app.home.title": "Allin hamusqayki",
+  "app.home.body": "Qallarinaykipaq {path} nisqata allichay.",
+  "app.home.cta": "Qallariy",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Simita hukchay",
+  "app.language.title": "Simi",
+  "app.language.restartTitle": "Musuqmanta qallariy pantallap churakuyninta tikranapaq",
+  "app.language.restartBody": "Kay simipaq pantallankunata allichanapaq aplikasiyun musuqmanta qallarin.",
+  "app.language.restart": "Musuqmanta qallariy"
+}

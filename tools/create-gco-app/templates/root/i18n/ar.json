@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "اللغات · {site}",
+  "seo.languages.description": "اقرأ {site} بلغتك. جميع اللغات التي يتوفّر بها الموقع، واسم كل لغة مكتوب بلغتها.",
+  "seo.ogImageAlt": "{title}: صورة المعاينة",
+  "web.home.tagline": "تطبيقك جاهز. ابدأ البناء من هنا.",
+  "web.nav.languages": "اللغات",
+  "web.languages.heading": "اختر لغة",
+  "web.notice.machineTranslation": "تُرجمت هذه الصفحة آليًا وقد تحتوي على أخطاء.",
+  "api.greeting": "مرحبًا، {name}!",
+  "error.not_found": "لم يُعثر على أي شيء في هذا العنوان.",
+  "error.invalid_request": "تعذّرت قراءة الطلب. تحقّق من البيانات المُرسلة وأعد المحاولة.",
+  "error.internal": "حدث خطأ من جانبنا. أعد المحاولة بعد قليل.",
+  "app.home.title": "مرحبًا بك",
+  "app.home.body": "عدّل {path} للبدء.",
+  "app.home.cta": "ابدأ الآن",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "تغيير اللغة",
+  "app.language.title": "اللغة",
+  "app.language.restartTitle": "أعد التشغيل لتغيير التخطيط",
+  "app.language.restartBody": "يُعاد تشغيل التطبيق لتهيئة تخطيط شاشاته لهذه اللغة.",
+  "app.language.restart": "إعادة التشغيل"
+}

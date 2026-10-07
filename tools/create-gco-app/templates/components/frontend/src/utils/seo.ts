@@ -2,14 +2,8 @@
  * SEO utility functions for consistent meta tag management and structured data generation
  */
 
-import { stripLocalePrefix } from '@/i18n/locale-path.ts';
 import type { SeoLengthThresholds } from '@/i18n/seo-thresholds.ts';
-
-// Import for OG image path generation
-interface AstroURL {
-  pathname: string;
-}
-type AstroSite = URL | undefined;
+import { OG_IMAGE_ROUTE } from '@/og/shared/og-config.ts';
 
 // Type definitions for structured data
 interface WebPageSchema {
@@ -197,73 +191,15 @@ export function basePath(): string {
 }
 
 /**
- * Generate Open Graph image path for OG image build-time generation
- * @param params - URL and site information from Astro
- * @returns Generated OG image path
+ * The path of the site's one Open Graph image, `<base>og/site.png`. The image carries no text
+ * (`src/og/shared/og-template.ts`), so every page in every language shares it.
+ *
+ * @param basePrefix - the serving prefix the layout derives from the request path (`''` at the root, `main/`
+ *   under a base). Omitted, `basePath()` is used.
  */
-export function getOGImagePath({
-  url,
-  site,
-  locales,
-  basePrefix,
-}: {
-  url: AstroURL;
-  site: AstroSite;
-  /**
-   * The project's declared locales. Passed rather than imported: the declaration
-   * module is scaffolder-rendered, and importing it would take this file out of
-   * devkit's own test run. `BaseLayout.astro` passes `LOCALES`.
-   */
-  locales: readonly string[];
-  /**
-   * Serving prefix derived by the layout from the request and origin paths.
-   * This is unambiguous even when the component name is itself a locale tag.
-   */
-  basePrefix?: string;
-}): string {
-  // Concatenate without a leading slash on the asset so the result has exactly
-  // one slash between base and path.
-  const base = basePrefix === undefined ? basePath() : basePrefix === '' ? '/' : `/${basePrefix}`;
-
-  if (!site) {
-    console.warn('Astro.site is not configured. OG images may not work correctly.');
-    return `${base}images/og-default.jpg`;
-  }
-
-  // `url.pathname` includes the configured Astro `base` at runtime (e.g.
-  // `/main/about/`). OG image route params are the bare source-page route
-  // (`index`, `about`, `blog/post`) — never base-prefixed — so strip the base
-  // before deriving the route, then re-prefix the final URL with `base`.
-  let route = url.pathname;
-  if (base !== '/' && route.startsWith(base)) {
-    route = route.slice(base.length);
-  }
-
-  // …and never locale-prefixed either. Every locale is prefixed in the URL
-  // (`portfolio/rules/i18n.md` §8), so `/de/about/` must resolve to the SAME image as
-  // `/en/about/` — `ogRouteKeyFromGlobKey` strips the locale on the emitting
-  // side, and the two derivations only agree if both do. Leaving the locale on
-  // here asks for `/og/de.png`, which is never built: a 404 `og:image` on every
-  // non-default locale that `seo:check` reports as green, because it asserts the
-  // tag exists rather than that it resolves.
-  route = stripLocalePrefix(route, locales);
-
-  // Remove leading slash
-  if (route.startsWith('/')) {
-    route = route.slice(1);
-  }
-
-  // Remove trailing slash if present
-  if (route.endsWith('/')) {
-    route = route.slice(0, -1);
-  }
-
-  // Empty route means the home page
-  if (route === '') {
-    return `${base}og/index.png`;
-  }
-
-  return `${base}og/${route}.png`;
+export function getOGImagePath(basePrefix?: string): string {
+  const base = basePrefix === undefined ? basePath() : `/${basePrefix}`;
+  return `${base}og/${OG_IMAGE_ROUTE}.png`;
 }
 
 /**

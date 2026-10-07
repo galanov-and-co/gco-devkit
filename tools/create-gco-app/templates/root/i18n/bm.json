@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Kanw · {site}",
+  "seo.languages.description": "{site} kalan i yɛrɛ ka kan na. Kan bɛɛ minnu na siti in bɛ sɔrɔ, o kelen-kelen bɛɛ tɔgɔ sɛbɛnnen don a yɛrɛ ka kan na.",
+  "seo.ogImageAlt": "{title}: jirali ja",
+  "web.home.tagline": "I ka porogaramu labɛnnen don. Daminɛ k'a jɔ yan.",
+  "web.nav.languages": "Kanw",
+  "web.languages.heading": "Kan dɔ sugandi",
+  "web.notice.machineTranslation": "Ɲɛ in bayɛlɛmana masin fɛ, filiw bɛ se ka kɛ a kɔnɔ.",
+  "api.greeting": "I ni ce, {name}!",
+  "error.not_found": "Foyi ma sɔrɔ ladɛrɛsi in na.",
+  "error.invalid_request": "Ɲininkali in ma se ka kalan. Fɛn min cira, o lajɛ, ka segin a kan.",
+  "error.internal": "Fɛn dɔ tiɲɛna an fan fɛ. Segin a kan dɔɔnin kɔ.",
+  "app.home.title": "Bisimila",
+  "app.home.body": "{path} yɛlɛma walasa ka daminɛ.",
+  "app.home.cta": "Daminɛ",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Kan yɛlɛma",
+  "app.language.title": "Kan",
+  "app.language.restartTitle": "A daminɛ kokura walasa ɲɛjirali ka yɛlɛma",
+  "app.language.restartBody": "Porogaramu bɛna daminɛ kokura walasa k'a ɲɛw labɛn kan in kama.",
+  "app.language.restart": "Daminɛ kokura"
+}

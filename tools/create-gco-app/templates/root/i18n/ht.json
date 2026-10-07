@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Lang · {site}",
+  "seo.languages.description": "Li {site} nan lang pa w. Tout lang sit la disponib ladan yo, chak ekri nan pwòp lang li.",
+  "seo.ogImageAlt": "{title}: imaj apèsi",
+  "web.home.tagline": "Aplikasyon ou an pare. Kòmanse bati isit la.",
+  "web.nav.languages": "Lang",
+  "web.languages.heading": "Chwazi yon lang",
+  "web.notice.machineTranslation": "Se yon machin ki tradui paj sa a, kidonk li ka gen erè.",
+  "api.greeting": "Bonjou, {name}!",
+  "error.not_found": "Nou pa jwenn anyen nan adrès sa a.",
+  "error.invalid_request": "Nou pa t kapab li demann nan. Tcheke sa ki te voye epi eseye ankò.",
+  "error.internal": "Gen yon bagay ki pa mache bò kote nou. Eseye ankò nan yon ti moman.",
+  "app.home.title": "Byenveni",
+  "app.home.body": "Modifye {path} pou w kòmanse.",
+  "app.home.cta": "Kòmanse",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Chanje lang",
+  "app.language.title": "Lang",
+  "app.language.restartTitle": "Rekòmanse pou chanje dispozisyon an",
+  "app.language.restartBody": "Aplikasyon an ap rekòmanse pou l ranje ekran li yo pou lang sa a.",
+  "app.language.restart": "Rekòmanse"
+}

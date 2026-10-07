@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "שפות · {site}",
+  "seo.languages.description": "קראו את {site} בשפה שלכם. כל השפות שהאתר זמין בהן, כל אחת בשמה שלה.",
+  "seo.ogImageAlt": "{title}: תמונת תצוגה מקדימה",
+  "web.home.tagline": "האפליקציה שלכם מוכנה. התחילו לבנות כאן.",
+  "web.nav.languages": "שפות",
+  "web.languages.heading": "בחרו שפה",
+  "web.notice.machineTranslation": "הדף הזה תורגם על ידי מכונה ועלול להכיל שגיאות.",
+  "api.greeting": "שלום, {name}!",
+  "error.not_found": "לא נמצא שום דבר בכתובת הזאת.",
+  "error.invalid_request": "לא הצלחנו לקרוא את הבקשה. בדקו מה נשלח ונסו שוב.",
+  "error.internal": "משהו השתבש אצלנו. נסו שוב בעוד רגע.",
+  "app.home.title": "ברוכים הבאים",
+  "app.home.body": "ערכו את {path} כדי להתחיל.",
+  "app.home.cta": "להתחיל",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "החלפת שפה",
+  "app.language.title": "שפה",
+  "app.language.restartTitle": "הפעלה מחדש כדי לשנות את הפריסה",
+  "app.language.restartBody": "האפליקציה תופעל מחדש כדי לסדר את המסכים בהתאם לשפה הזאת.",
+  "app.language.restart": "הפעלה מחדש"
+}

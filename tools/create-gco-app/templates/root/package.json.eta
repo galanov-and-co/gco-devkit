@@ -48,6 +48,7 @@
     "@galanov-and-co/config-typescript": "catalog:",
     "@galanov-and-co/create-worktree": "catalog:",
     "@galanov-and-co/gco-doctor": "catalog:",
+    "@galanov-and-co/i18n-cli": "catalog:",
 <% /* BEGIN generated: issues devDependency — run `pnpm sync:issues-scripts`; never hand-edit */ -%>
     "@galanov-and-co/issues": "catalog:",
 <% /* END generated: issues devDependency */ -%>

@@ -18,6 +18,15 @@ compatibility_flags = ["nodejs_compat"]
 [dev]
 port = 8787
 
+# The compiled message catalogs (`public/_i18n/<locale>.json`), read by `catalogFor` through ASSETS.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# The mode `catalogFor` reads with; each environment below sets its own (wrangler does not inherit vars).
+[vars]
+I18N_MODE = "development"
+
 [observability]
 enabled = true
 
@@ -39,7 +48,9 @@ preview_urls = false
 routes = [
     { pattern = "staging.<%= it.domain %>/edge/<%= it.componentName %>/*", zone_name = "<%= it.domain %>" }
 ]
-vars = {}
+vars = { I18N_MODE = "staging" }
+# A release ships dist/ alone: the build copies public/ (catalogs and .assetsignore) to dist/assets/.
+assets = { directory = "./dist/assets", binding = "ASSETS" }
 
 [env.staging.observability]
 enabled = true
@@ -67,7 +78,9 @@ preview_urls = false
 routes = [
     { pattern = "<%= it.domain %>/edge/<%= it.componentName %>/*", zone_name = "<%= it.domain %>" }
 ]
-vars = {}
+vars = { I18N_MODE = "production" }
+# A release ships dist/ alone: the build copies public/ (catalogs and .assetsignore) to dist/assets/.
+assets = { directory = "./dist/assets", binding = "ASSETS" }
 
 [env.production.observability]
 enabled = true

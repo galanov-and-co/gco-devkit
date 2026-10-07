@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "ߞߊ߲ߠߎ߬ · {site}",
+  "seo.languages.description": "{site} ߞߊ߬ߙߊ߲߬ ߌ ߖߍ߬ߘߍ ߞߊ߲ ߘߐ߫. ߞߊ߲ ߓߍ߯ ߡߍ߲ ߦߋ߫ ߛߌ߰ߘߊ ߣߌ߲߬ ߘߐ߫ ߸ ߓߍ߯ ߕߐ߮ ߦߴߊ߬ ߖߍ߬ߘߍ ߞߊ߲ ߘߐ߫.",
+  "seo.ogImageAlt": "{title}: ߢߊߝߟߍ ߖߌ߬ߦߊ߬ߓߍ",
+  "web.home.tagline": "ߌ ߟߊ߫ ߔߙߏߜ߭ߙߊߡߎ߲ ߓߘߊ߫ ߟߊߓߍ߲߬. ߌ ߟߊ߫ ߟߐ߬ߟߌ ߘߊߡߌ߬ߣߊ߬ ߦߊ߲߬.",
+  "web.nav.languages": "ߞߊ߲ߠߎ߬",
+  "web.languages.heading": "ߞߊ߲ ߘߏ߫ ߛߎߥߊ߲ߘߌ߫",
+  "web.notice.machineTranslation": "ߞߐߜߍ ߣߌ߲߬ ߘߟߊߡߌ߬ߘߊ߬ ߘߊ߫ ߡߊߛߌ߲ ߓߟߏ߫ ߸ ߝߌ߬ߟߌ ߟߎ߫ ߘߌ߫ ߛߋ߫ ߞߍ߫ ߊ߬ ߘߐ߫.",
+  "api.greeting": "ߌ ߣߌ߫ ߗߋ߫ ߸ {name}߹",
+  "error.not_found": "ߝߏߦߌ߬ ߡߊ߫ ߛߐ߬ߘߐ߲߫ ߛߌ߰ߘߊ ߣߌ߲߬ ߠߊ߫.",
+  "error.invalid_request": "ߢߌ߬ߣߌ߲߬ߞߊ߬ߟߌ ߡߊ߫ ߛߋ߫ ߞߊ߬ߙߊ߲߬ ߠߊ߫. ߡߍ߲ ߗߋ߫ ߘߊ߫ ߸ ߏ߬ ߡߊߝߟߍ߫ ߞߊ߬ ߓߊ߲߫ ߞߵߊ߬ ߞߍ߫ ߕߎ߲߯ߣߌ߲߫.",
+  "error.internal": "ߞߏ߫ ߘߏ߫ ߓߘߊ߫ ߕߌߢߍ߫ ߊ߲ ߝߊ߲߭ ߠߊ߫. ߊ߬ ߞߍ߫ ߕߎ߲߯ߣߌ߲߫ ߕߎ߬ߡߊ߬ߣߍ߲߫ ߞߐ߫.",
+  "app.home.title": "ߌ ߓߌߛߌߡߌߟߊ߫",
+  "app.home.body": "{path} ߡߊߦߟߍ߬ߡߊ߲߫ ߞߊ߬ ߘߊߡߌ߬ߣߊ߬.",
+  "app.home.cta": "ߊ߬ ߘߊߡߌ߬ߣߊ߬",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "ߞߊ߲ ߡߊߦߟߍ߬ߡߊ߲߫",
+  "app.language.title": "ߞߊ߲",
+  "app.language.restartTitle": "ߊ߬ ߟߊߘߊߡߌ߬ߣߊ߬ ߞߎߘߊ߫ ߞߊ߬ ߛߌ߰ߢߊ ߡߊߦߟߍ߬ߡߊ߲߫",
+  "app.language.restartBody": "ߔߙߏߜ߭ߙߊߡߎ߲ ߘߌ߫ ߟߊߘߊߡߌ߬ߣߊ߫ ߞߎߘߊ߫ ߞߵߊ߬ ߟߊ߫ ߦߋߟߊ߲ ߠߎ߬ ߛߌ߰ ߞߊ߲ ߣߌ߲߬ ߠߊ߫.",
+  "app.language.restart": "ߟߊߘߊߡߌ߬ߣߊ߬ ߞߎߘߊ߫"
+}

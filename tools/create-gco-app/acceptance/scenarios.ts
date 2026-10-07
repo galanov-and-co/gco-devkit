@@ -195,7 +195,7 @@ export const SCENARIOS: readonly Scenario[] = [
     components: [
       { type: 'frontend', name: 'main' },
       { type: 'worker', name: 'api' },
-      { type: 'go', name: 'api' },
+      { type: 'go', name: 'server' },
     ],
     databases: [{ type: 'd1', name: 'main' }],
     isMultiInstance: false,
@@ -217,7 +217,7 @@ export const SCENARIOS: readonly Scenario[] = [
       { type: 'frontend', name: 'admin' },
       { type: 'worker', name: 'api' },
       { type: 'worker', name: 'edge' },
-      { type: 'go', name: 'api' },
+      { type: 'go', name: 'server' },
       { type: 'go', name: 'worker' },
       { type: 'mobile', name: 'rider' },
       { type: 'mobile', name: 'driver' },

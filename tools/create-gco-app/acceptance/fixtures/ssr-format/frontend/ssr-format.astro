@@ -1,0 +1,31 @@
+---
+// The `ssr-format` fixture's page (phase-11-scaffolder.md step 32): a number and a date formatted through the
+// server `t` alone, as messages, and a third message handed to a compiled island as its `label`. Static mode
+// formats them in Node at build, SSR mode in workerd per request; the two must print alike. Acceptance fixture only.
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import SsrFormat from '@/modules/ssr-format/SsrFormat.svelte';
+import { localePaths, servedLocale } from '@/i18n/served-locale.ts';
+import { serverT } from '@/i18n/server-t.ts';
+import { meta } from './_ssr-format.meta.ts';
+
+export const getStaticPaths = localePaths;
+
+/** Outside the island's declared type: `{n, number}`'s default options keep up to three fraction digits. */
+const AMOUNT = 1234567.5;
+/** The island's count, the declared type's: an integer. */
+const COUNT = 1234567;
+/** 2026-01-15 at noon UTC; the server `t` formats dates in UTC in both modes. */
+const DAY = new Date('2026-01-15T12:00:00.000Z');
+
+const locale = servedLocale(Astro.params.locale);
+if (locale === undefined) return new Response(null, { status: 404 });
+const t = await serverT(locale);
+---
+
+<BaseLayout locale={locale} t={t} meta={meta}>
+  <main>
+    <p><output data-ssr-format="count">{t('ssrFormat.count', { n: AMOUNT })}</output></p>
+    <p><output data-ssr-format="date">{t('ssrFormat.date', { d: DAY })}</output></p>
+    <SsrFormat client:load label={t('ssrFormat.label', { n: COUNT })} count={COUNT} />
+  </main>
+</BaseLayout>

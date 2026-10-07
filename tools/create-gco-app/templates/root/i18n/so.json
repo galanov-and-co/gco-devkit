@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Luqadaha · {site}",
+  "seo.languages.description": "{site} ku akhri afkaaga. Dhammaan afafka degelka lagu heli karo, mid kastaa afkiisa ku magacaaban.",
+  "seo.ogImageAlt": "{title}: sawirka hordhaca",
+  "web.home.tagline": "Barnaamijkaagu wuu diyaar yahay. Halkan ka bilow dhisidda.",
+  "web.nav.languages": "Luqadaha",
+  "web.languages.heading": "Dooro luqad",
+  "web.notice.machineTranslation": "Boggan mashiin baa turjumay, waxaana laga yaabaa in khaladaad ku jiraan.",
+  "api.greeting": "Salaan, {name}!",
+  "error.not_found": "Waxba lagama helin cinwaankan.",
+  "error.invalid_request": "Codsiga lama akhriyi karin. Hubi waxa la soo diray oo isku day mar kale.",
+  "error.internal": "Wax baa dhinacayaga ka khaldamay. Wax yar ka dib isku day mar kale.",
+  "app.home.title": "Soo dhawoow",
+  "app.home.body": "Wax ka beddel {path} si aad u bilowdo.",
+  "app.home.cta": "Bilow",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Beddel luqadda",
+  "app.language.title": "Luqad",
+  "app.language.restartTitle": "Dib u bilow si qaabaynta loo beddelo",
+  "app.language.restartBody": "Barnaamijka wuu dib u bilaabmayaa si shaashadihiisa loogu habeeyo luqaddan.",
+  "app.language.restart": "Dib u bilow"
+}

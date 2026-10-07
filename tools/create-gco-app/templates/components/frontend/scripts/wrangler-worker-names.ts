@@ -96,14 +96,42 @@ function wranglerVersion(manifest: string): string {
  * whichever copy the store happened to hoist.
  */
 function findWranglerManifest(frontendRoot: string): string | undefined {
-  for (let dir = path.resolve(frontendRoot); ; dir = path.dirname(dir)) {
-    const manifest = path.join(dir, 'node_modules', 'wrangler', 'package.json');
+  return findInstalledManifest(frontendRoot, 'wrangler');
+}
+
+/** The first `node_modules/<name>/package.json` walking up from `from`, by hand for the reason above. */
+function findInstalledManifest(from: string, name: string): string | undefined {
+  for (let dir = path.resolve(from); ; dir = path.dirname(dir)) {
+    const manifest = path.join(dir, 'node_modules', name, 'package.json');
     if (fs.existsSync(manifest)) {
       return manifest;
     }
     if (dir === path.dirname(dir)) {
       return undefined;
     }
+  }
+}
+
+/**
+ * The newest compatibility date the installed wrangler's Workers runtime supports: the `compatibilityDate`
+ * its `workerd` dependency exports. Undefined when either package does not resolve.
+ */
+export function installedRuntimeCompatibilityDate(frontendRoot: string): string | undefined {
+  const wrangler = findWranglerManifest(frontendRoot);
+  // From wrangler's real directory: under pnpm, workerd is wrangler's dependency, not the frontend's.
+  const manifest =
+    wrangler === undefined
+      ? undefined
+      : findInstalledManifest(path.dirname(fs.realpathSync(wrangler)), 'workerd');
+  if (manifest === undefined) {
+    return undefined;
+  }
+  try {
+    const workerd = createRequire(manifest)(path.dirname(manifest)) as Record<string, unknown>;
+    const date = workerd['compatibilityDate'];
+    return typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined;
+  } catch {
+    return undefined;
   }
 }
 

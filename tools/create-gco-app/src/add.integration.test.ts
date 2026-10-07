@@ -4,7 +4,7 @@
  * Each test sets up a minimal fixture project in a temp directory, calls
  * addComponent() directly, and asserts the expected files and config changes.
  */
-import { mkdir, rm, readFile, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, rm, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
@@ -38,7 +38,11 @@ const FIXTURE_SPEC = {
   domain: 'test.example.com',
   components: [],
   databases: [],
+  i18n: { defaultLocale: 'en', maxTier: 1 },
 };
+
+/** The `i18n/` a created project starts with, which `add` runs `gco-i18n sync` against. */
+const ROOT_I18N = path.join(import.meta.dirname, '../templates/root/i18n');
 
 async function fileExists(filePath: string): Promise<boolean> {
   try {
@@ -58,6 +62,16 @@ async function readText(filePath: string): Promise<string> {
   return readFile(filePath, 'utf-8');
 }
 
+/** Every file under `dir` with its content, and every directory, by relative path. */
+async function treeOf(dir: string): Promise<Record<string, string>> {
+  const tree: Record<string, string> = {};
+  for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
+    const full = path.join(entry.parentPath, entry.name);
+    tree[path.relative(dir, full)] = entry.isDirectory() ? '(directory)' : await readText(full);
+  }
+  return tree;
+}
+
 let tmpDir: string;
 
 beforeEach(async () => {
@@ -75,6 +89,7 @@ beforeEach(async () => {
     JSON.stringify(FIXTURE_SPEC, null, 2),
     'utf-8',
   );
+  await cp(ROOT_I18N, path.join(tmpDir, 'i18n'), { recursive: true });
 });
 
 afterEach(async () => {
@@ -520,7 +535,7 @@ describe('addComponent — a second frontend rebases the first', () => {
       urls: { path: string }[];
       axe: unknown;
     };
-    expect(axe.urls.map((u) => u.path)).toEqual(['/main/en/']);
+    expect(axe.urls.map((u) => u.path)).toEqual(['/main/en/', '/main/en/languages/']);
     // The rebase rewrites `.axe.json` wholesale, so the 44px `checks` block
     // has to come back with it — an owner edit to `rules`/`checks` does not.
     expect(axe.axe).toEqual({
@@ -973,6 +988,43 @@ describe('addBinding — post-scaffold worker↔D1 binding', () => {
 // 3. add go payments
 // ──────────────────────────────────────────────────────────────
 
+describe('addComponent — a spec `gco-i18n sync` cannot read', () => {
+  async function writeSpec(i18n: object | undefined): Promise<void> {
+    // `undefined` drops the key: JSON has no such value.
+    await writeFile(
+      path.join(tmpDir, '.gco.spec.json'),
+      JSON.stringify({ ...FIXTURE_SPEC, i18n }, null, 2),
+      'utf-8',
+    );
+  }
+
+  it.each(['frontend', 'worker', 'mobile'] as const)(
+    'refuses a %s on a spec of the old `locales` shape, and writes nothing',
+    async (type) => {
+      await writeSpec({ defaultLocale: 'en', locales: ['en', 'de'] });
+      const before = await treeOf(tmpDir);
+      expect(Object.keys(before)).toContain('.gco.spec.json');
+
+      await expect(addComponent(type, 'main', { projectRoot: tmpDir })).rejects.toThrow(
+        `${path.join(tmpDir, '.gco.spec.json')} has an \`i18n\` block of the \`locales\` shape; ` +
+          'the frontend, Worker and mobile templates need the `maxTier` shape',
+      );
+      expect(await treeOf(tmpDir)).toEqual(before);
+    },
+  );
+
+  it('refuses a localized component on a spec with no `i18n` block, and writes nothing', async () => {
+    await writeSpec(undefined);
+    const before = await treeOf(tmpDir);
+
+    await expect(addComponent('frontend', 'main', { projectRoot: tmpDir })).rejects.toThrow(
+      `${path.join(tmpDir, '.gco.spec.json')} has no \`i18n\` block; ` +
+        'the frontend, Worker and mobile templates need the `maxTier` shape',
+    );
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+});
+
 describe('add go payments', () => {
   it('creates server/payments/ directory', async () => {
     const result = await addComponent('go', 'payments', { projectRoot: tmpDir });
@@ -1043,9 +1095,9 @@ describe('add go payments', () => {
     ).toBe('go-payments');
   });
 
-  it('produces distinct release-please components when worker and go share a name', async () => {
+  it('prefixes each release-please component with its type', async () => {
     await addComponent('worker', 'api', { projectRoot: tmpDir });
-    await addComponent('go', 'api', { projectRoot: tmpDir });
+    await addComponent('go', 'server', { projectRoot: tmpDir });
 
     const config = await readJson(
       path.join(tmpDir, '.github', 'release-please-config.json'),
@@ -1053,7 +1105,7 @@ describe('add go payments', () => {
     const packages = config['packages'] as Record<string, Record<string, string>>;
 
     expect(packages['edge/workers/api']!['component']).toBe('worker-api');
-    expect(packages['server/api']!['component']).toBe('go-api');
+    expect(packages['server/server']!['component']).toBe('go-server');
   });
 
   it('does NOT add per-commit lefthook hooks for go, but adds a make-quality pre-push hook', async () => {
@@ -1388,11 +1440,13 @@ describe('duplicate detection', () => {
     expect(components).toHaveLength(2);
   });
 
-  it('allows same name for different types', async () => {
+  it('refuses a name another type already holds, before writing anything', async () => {
     await addComponent('frontend', 'api', { projectRoot: tmpDir });
-    const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
 
-    expect(result.component.type).toBe('worker');
+    await expect(addComponent('worker', 'api', { projectRoot: tmpDir })).rejects.toThrow(
+      /already exists in the manifest \(path: frontend\/api\): a component name is unique across types/,
+    );
+    expect(await fileExists(path.join(tmpDir, 'edge/workers/api'))).toBe(false);
   });
 });
 

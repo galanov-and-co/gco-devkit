@@ -58,6 +58,10 @@ export interface ServedRoute {
   /** Body length in characters, and its first 200 when it has no `lang`. */
   readonly length: number;
   readonly head: string | undefined;
+  /** The `Content-Type` header. */
+  readonly contentType: string | undefined;
+  /** The page's `og:image` URL, if it advertises one. */
+  readonly ogImage: string | undefined;
 }
 
 export interface ServeResult {
@@ -65,6 +69,8 @@ export interface ServeResult {
   /** Combined stdout and stderr, in emission order. */
   readonly output: string;
   readonly routes: readonly ServedRoute[];
+  /** What the `followUp` paths answered, in order. */
+  readonly followed: readonly ServedRoute[];
   readonly port: number;
 }
 
@@ -75,6 +81,8 @@ export interface ServeOptions {
   readonly args: (port: number) => string[];
   /** Paths to request once the server answers, e.g. `/main/en/`. */
   readonly paths: readonly string[];
+  /** More paths to request from the same server, chosen from what `paths` answered: a URL a page advertises. */
+  readonly followUp?: (routes: readonly ServedRoute[]) => readonly string[];
   /** Default 180 s. */
   readonly readyTimeoutMs?: number;
 }
@@ -97,15 +105,21 @@ export function readPage(html: string): { lang: string | undefined; h1: string |
 /**
  * The variables a vitest worker adds to its environment, which a user's shell
  * does not have (vitest 4.1.11: `VITEST*`, `TEST`, `NODE_ENV ??= 'test'`,
- * `DEV`, `PROD`, `SSR`). Unset them for every server and build a row runs.
- * Astro's dev server plugin returns before it registers its request handler
- * when `VITEST` is set (`astro/dist/vite-plugin-astro-server/plugin.js`,
- * 7.3.5), so `astro dev` started from a test worker answers every page with
- * connect's `Cannot GET` 404. The rest would build and serve with
- * `NODE_ENV=test`, which `pnpm build` never has.
+ * `DEV`, `PROD`, `SSR`, `MODE`, `BASE_URL`). Unset them for every server and
+ * build a row runs. Astro's dev server plugin returns before it registers its
+ * request handler when `VITEST` is set
+ * (`astro/dist/vite-plugin-astro-server/plugin.js`, 7.3.5), so `astro dev`
+ * started from a test worker answers every page with connect's `Cannot GET`
+ * 404. An SSR build inlines the environment's `BASE_URL` (`/`) as
+ * `import.meta.env.BASE_URL` in server code, so a Worker built under `base:
+ * '/main'` reads its catalogs at `/_i18n/` and answers every page 500. The rest
+ * would build and serve with `NODE_ENV=test`, which `pnpm build` never has.
  */
 export function isTestRunnerEnv(name: string): boolean {
-  return name.startsWith('VITEST') || ['TEST', 'NODE_ENV', 'DEV', 'PROD', 'SSR'].includes(name);
+  return (
+    name.startsWith('VITEST') ||
+    ['TEST', 'NODE_ENV', 'DEV', 'PROD', 'SSR', 'MODE', 'BASE_URL'].includes(name)
+  );
 }
 
 function serverEnv(): NodeJS.ProcessEnv {
@@ -156,26 +170,33 @@ export async function serveAndFetch(options: ServeOptions): Promise<ServeResult>
         await sleep(500);
       }
     }
-    if (!started) return { started, output, routes: [], port };
+    if (!started) return { started, output, routes: [], followed: [], port };
 
-    const routes: ServedRoute[] = [];
-    for (const routePath of options.paths) {
+    const request = async (routePath: string): Promise<ServedRoute> => {
       const res = await fetch(`${base}${routePath}`, {
         // A redirect is an answer to assert on, not one to follow.
         redirect: 'manual',
         signal: AbortSignal.timeout(120_000),
       });
       const body = await res.text();
-      routes.push({
+      return {
         path: routePath,
         status: res.status,
         location: res.headers.get('location') ?? undefined,
         ...readPage(body),
         length: body.length,
         head: readPage(body).lang === undefined ? body.slice(0, 200) : undefined,
-      });
-    }
-    return { started, output, routes, port };
+        contentType: res.headers.get('content-type') ?? undefined,
+        ogImage: firstMatch(/<meta\b[^>]*\bproperty="og:image"[^>]*\bcontent="([^"]*)"/i, body),
+      };
+    };
+    const routes: ServedRoute[] = [];
+    for (const routePath of options.paths) routes.push(await request(routePath));
+    const followed: ServedRoute[] = [];
+    for (const routePath of options.followUp?.(routes) ?? []) followed.push(await request(routePath));
+    // A reload a request causes is logged after its answer; let the log catch up before the server is stopped.
+    if (followed.length > 0) await sleep(2_000);
+    return { started, output, routes, followed, port };
   } finally {
     if (pid !== undefined) {
       killProcessGroup(pid);

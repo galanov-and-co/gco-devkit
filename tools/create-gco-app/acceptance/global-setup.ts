@@ -58,6 +58,7 @@
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { generateViaCreate } from './harness/generate.js';
 import { runCommand } from './harness/exec.js';
+import { pseudoFill } from './harness/pseudo-fill.js';
 import { SHARED_SCAFFOLDS_FIXTURE_PATH as FIXTURE_PATH } from './harness/fixture-path.js';
 import {
   digestProtectedSet,
@@ -69,6 +70,11 @@ import {
   type ProtectedSetVerification,
   type VerifiableEntry,
 } from './harness/integrity.js';
+import {
+  formatGitignoreDrift,
+  readGitignoreEntries,
+  unaccountedGitignoreEntries,
+} from './harness/gitignore-drift.js';
 import {
   cleanupAll,
   COPY_TIER_ENV,
@@ -96,7 +102,7 @@ interface Fixture {
 }
 
 /**
- * Build one shared scaffold: scaffold → lockfile → frozen install.
+ * Build one shared scaffold: scaffold → lockfile → frozen install → pseudo-fill.
  *
  * The `generateLockfile: true` step is what `generateViaCreate` calls
  * `pnpm install --lockfile-only` for; the explicit `--frozen-lockfile`
@@ -117,6 +123,15 @@ async function buildSharedScaffold(slug: string): Promise<FixtureEntry> {
         `${install.exitCode}):\n${install.output}`,
     );
   }
+  // The pseudo-filled fixture (decisions.md PD-138): a fresh scaffold ships
+  // its languages translated, so this writes nothing; it throws if a shipped
+  // language lacks a key, where the build (`t` throws on a missing message)
+  // and `gco-i18n check` would fail closed. Run once here, before the
+  // protected set is digested, so every T2/T3 row reads a full tree.
+  const fill = await pseudoFill(scaffold.projectDir, scaffold.scenarioDir);
+  console.log(
+    `[globalSetup] "${slug}" pseudo-filled: ${fill.calls} fake calls, ${fill.written} catalogs written`,
+  );
   console.log(`[globalSetup] "${slug}" ready at ${scaffold.projectDir}`);
   return {
     slug,
@@ -234,7 +249,23 @@ async function verifyProtectedSets(): Promise<string | undefined> {
       after: await digestProtectedSet(entry.projectDir),
     });
   }
-  return formatProtectedSetViolations(verifications);
+  // The drift gate over what the run left behind: a gitignore a tool wrote into
+  // the scaffold (after `gco-i18n sync` and the builds) names artifacts no
+  // template gitignore does (gco-devkit#309).
+  const drift: string[] = [];
+  for (const entry of entries) {
+    const report = formatGitignoreDrift(
+      entry.slug,
+      unaccountedGitignoreEntries(
+        await readGitignoreEntries(entry.projectDir, { skipExcluded: true }),
+      ),
+    );
+    if (report) drift.push(report);
+  }
+  const reports = [formatProtectedSetViolations(verifications), ...drift].filter(
+    (r): r is string => r !== undefined,
+  );
+  return reports.length > 0 ? reports.join('\n') : undefined;
 }
 
 export async function teardown(): Promise<void> {

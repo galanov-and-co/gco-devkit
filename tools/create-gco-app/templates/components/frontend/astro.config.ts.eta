@@ -14,14 +14,6 @@
  * deploy. `t1-frontend-base.acceptance.test.ts` asserts them as a pair for
  * exactly that reason — never assert one key on its own.
  *
- * A THIRD key follows the same value: Paraglide's `urlPatterns`. Its `url`
- * strategy reads the locale out of the first path segment, which is the BASE on
- * a project with two or more frontends, so the pattern list has to know the
- * base. Getting it wrong is silent — green build, correct server-rendered
- * shell, every island hydrating in the base locale. See
- * `src/i18n/url-patterns.ts`. `frontend-base.test.ts` holds all three in
- * lockstep; never change one alone.
- *
  * `it.components` is the component graph as of THIS render. On the `add` path
  * (and on `create`, which scaffolds components through `addComponent`) it holds
  * the components added SO FAR, so a project's first frontend is rendered as the
@@ -34,19 +26,9 @@
 -%>
 <% const frontendCount = it.components.filter((c) => c.type === 'frontend').length; -%>
 <% const isSoleFrontend = frontendCount === 1; -%>
-<%
-/*
- * The ONE value `base`, `outDir` and `urlPatterns` are all rendered from. A
- * sole frontend owns the root and has no prefix; otherwise the prefix is the
- * component name, with the trailing slash `localeUrlPatterns` requires.
- */
--%>
-<% const basePrefix = isSoleFrontend ? '' : `${it.componentName}/`; -%>
-<% const fallbackLocales = it.i18n.locales.filter((l) => l !== it.i18n.defaultLocale); -%>
 import react from '@astrojs/react';
 import sitemap from '@astrojs/sitemap';
 import svelte from '@astrojs/svelte';
-import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'astro/config';
 import browserslist from 'browserslist';
@@ -62,9 +44,12 @@ import { modeConfig } from './src/config/frontend-mode.ts';
 <% if (!isSoleFrontend) { -%>
 import { stagingNoindexHeaders } from './src/config/staging-headers.ts';
 <% } -%>
-import { assertOGFontCoverage } from './src/i18n/font-coverage.ts';
-import { DEFAULT_LOCALE, LOCALES } from './src/i18n/locales.ts';
-import { localeUrlPatterns } from './src/i18n/url-patterns.ts';
+import { assetsIgnoreAtAssetsRoot } from './src/i18n/assets-ignore.ts';
+import { i18n } from './src/i18n/astro-i18n.ts';
+import { assertFontStacks } from './src/i18n/fonts.ts';
+import { isIndexable, pageOf, sitemapEntryLimit } from './src/i18n/indexing.ts';
+import { DEFAULT_LOCALE, INDEXED_LOCALES, LOCALES } from './src/i18n/locales.ts';
+import { noI18nFallback } from './src/i18n/no-fallback.ts';
 
 // Site URL configuration from package.json
 function resolveSiteUrl(): string {
@@ -82,76 +67,21 @@ function resolveSiteUrl(): string {
 
 const siteUrl = resolveSiteUrl();
 
-// Social-card text is rendered during builds in both frontend modes. Stop the
-// build when a newly declared locale needs a script the configured OG fonts do
-// not cover; the pure helper's unit test proves the inversion.
-assertOGFontCoverage(LOCALES);
-<% const sitemapExcluded = it.i18n.locales.filter((l) => !it.userFacingLocales.includes(l)); -%>
-<% if (sitemapExcluded.length > 0) { -%>
+// Every language's script has a font stack (`src/i18n/fonts.ts`), or the build stops naming the script.
+assertFontStacks(LOCALES);
 
-/**
- * Locale segments the sitemap must never publish — the pseudo-locale
- * (`portfolio/rules/i18n.md` §3).
- *
- * Hoisted to module scope so it is built once rather than per page, and matched
- * as a whole path SEGMENT: `/en-XA/` is excluded, `/en/en-XA-guide/` is not.
- * `astro.config.ts.eta`'s render test evaluates this exact predicate against
- * both, so the segment claim is tested rather than asserted in a comment.
- */
-const EXCLUDED_SEGMENTS = new Set([<%= sitemapExcluded.map((l) => `'${l}'`).join(', ') %>]);
-<% } -%>
+// The serving prefix `base` below names, with its trailing slash: where the sitemap reads a page's language.
+const BASE_PATH = '<%= isSoleFrontend ? '/' : `/${it.componentName}/` %>';
 
 // https://astro.build/config
 export default defineConfig({
   site: siteUrl,
-  // Locale routing. Derived from `src/i18n/locales.ts`, which the scaffolder
-  // renders from `.gco.spec.json` — `portfolio/rules/i18n.md` §1 makes that block the
-  // single source of truth and forbids this list from diverging from it. This is
-  // the FULL declared list: a pseudo-locale must route like any other locale, or
-  // `BaseLayout` throws on its route. §1's user-facing narrowing applies to the
-  // surfaces a reader or crawler sees, not to routing.
-  //
-  // `prefixDefaultLocale: true` is `portfolio/rules/i18n.md` §8: EVERY locale is
-  // prefixed, including the default. Nothing authored answers the component
-  // root: the deployed Worker's exact-root router negotiates the locale and
-  // redirects there. Local `astro dev` therefore returns 404 at the root; local
-  // smoke tests navigate directly to the default-locale page.
-  //
-  // `redirectToDefaultLocale` stays disabled because it requires an Astro root
-  // page and would duplicate the Worker's locale-negotiation responsibility.
-  i18n: {
-    defaultLocale: DEFAULT_LOCALE,
-    locales: [...LOCALES],
-    routing: {
-      prefixDefaultLocale: true,
-      fallbackType: 'rewrite',
-    },
-<% if (fallbackLocales.length > 0) { -%>
-    // Every non-default locale falls back to the default one. With
-    // `fallbackType: 'rewrite'` Astro SERVES the default locale's page at the
-    // missing locale's URL instead of redirecting, so a market whose pages are
-    // not translated yet still resolves at its own URL, in its own locale.
-    //
-    // Written out by the scaffolder rather than derived from `LOCALES` at
-    // runtime: Astro types this key as a map from the NON-DEFAULT locale
-    // literals, so a computed object is `{ [k: string]: string }` and does not
-    // typecheck — and for a single-locale project the only valid value is no
-    // key at all, which is why this block is conditional.
-    fallback: {
-<% for (const locale of fallbackLocales) { -%>
-<%
-/*
- * Quote the key only when the tag is not a bare identifier (`pt-BR` is not).
- * Prettier's `quoteProps: 'as-needed'` strips a quote it did not need, and the
- * generated project's own `format:check` is what would report it.
- */
--%>
-<% const key = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(locale) ? locale : `'${locale}'`; -%>
-      <%= key %>: '<%= it.i18n.defaultLocale %>',
-<% } -%>
-    },
-<% } -%>
-  },
+  // Locale routing, from `sync` (`portfolio/rules/i18n.md` §8): every language prefixed, the default
+  // included, and no fallback. Nothing authored answers the component root: the locale router negotiates it
+  // (`src/locale-router.ts` in static mode, `src/middleware.ts` in SSR mode). `astro dev` therefore 404s at the
+  // root; local smoke tests open `/en/`. `defaultLocale` is restated because `sync`'s object literal widens it to
+  // `string`, and Astro's type wants one of `locales`.
+  i18n: { ...i18n, defaultLocale: DEFAULT_LOCALE },
 <% if (isSoleFrontend) { -%>
   // Sole frontend in this project: it owns the domain root.
   base: '/',
@@ -168,38 +98,33 @@ export default defineConfig({
     // A sole frontend's `public/_headers` reaches the assets root; this one's would not.
     stagingNoindexHeaders(pkg.config.STAGING_SITE_URL),
 <% } -%>
+    // The resolved config declares no `i18n.fallback` (`src/i18n/no-fallback.ts`).
+    noI18nFallback(),
+    // A static build's `.assetsignore` goes to the root of `dist/`, where wrangler reads it.
+    assetsIgnoreAtAssetsRoot(),
     svelte(),
     react(),
     sitemap({
-<% if (sitemapExcluded.length > 0) { -%>
-      // Keep the pseudo-locale's routes out of the sitemap entirely
-      // (`portfolio/rules/i18n.md` §3). This is the EXCLUSION mechanism, and the
-      // `i18n.locales` map below is not: the integration walks its route set
-      // unconditionally and that map only decorates, so dropping an entry from
-      // it strips a route's alternates and leaves the `<loc>` published.
-      //
-      // Emitted only when a pseudo-locale is declared, so a project that
-      // declares none carries no dead predicate. Matched on a whole path
-      // SEGMENT, so a page whose own path merely contains the tag is not
-      // excluded with it.
-      filter: (page) => !new URL(page).pathname.split('/').some((s) => EXCLUDED_SEGMENTS.has(s)),
-<% } -%>
-      // `@astrojs/sitemap` needs an object whose keys are URL segments and
-      // whose values are hreflang values. Both derive from the manifest's FULL
-      // declared locale list, so its sitemap alternates cannot drift from Astro
-      // routing or the generated catalog set. Keeping a pseudo-locale's entry
-      // here is deliberate: the integration walks its route set unconditionally,
-      // so removing the entry strips that route's alternates and leaves the
-      // `<loc>`. Excluding a route is the `filter` option's job, not this map's.
+      // Indexed pages only: a language outside `index` and every app screen carry `noindex`, and a pseudo-locale
+      // is never listed (`portfolio/rules/i18n.md` §3). The alternates are built from the URLs this keeps.
+      filter: (url) => {
+        const page = pageOf(url, BASE_PATH, LOCALES);
+        return page !== undefined && isIndexable(page.locale, page.route, INDEXED_LOCALES);
+      },
+      // Each page names its every indexed language (hreflang lives in the sitemap only, never in the head).
       i18n: {
         defaultLocale: DEFAULT_LOCALE,
-        locales: {
-<% for (const locale of it.i18n.locales) { -%>
-<% const sitemapKey = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(locale) ? locale : `'${locale}'`; -%>
-          <%= sitemapKey %>: '<%= locale %>',
-<% } -%>
-        },
+        locales: Object.fromEntries(INDEXED_LOCALES.map((locale) => [locale, locale])),
       },
+      // `x-default` is the English page of the same route.
+      serialize: (item) => {
+        const english = item.links?.find((link) => link.lang === DEFAULT_LOCALE);
+        return english === undefined
+          ? item
+          : { ...item, links: [...(item.links ?? []), { url: english.url, lang: 'x-default' }] };
+      },
+      // Files split by bytes, not by a fixed count: `src/i18n/indexing.ts` says why.
+      entryLimit: sitemapEntryLimit(INDEXED_LOCALES.length, siteUrl),
     }),
   ],
   vite: mergeConfig(
@@ -235,42 +160,6 @@ export default defineConfig({
         include: ['astro-seo'],
       },
       plugins: [
-        // The message runtime. Paraglide is a COMPILER: this plugin reads
-        // `project.inlang/settings.json` plus `messages/<locale>.json` and emits
-        // tree-shakable message functions into `src/paraglide/` (gitignored,
-        // regenerated on every dev start and build).
-        //
-        // `settings.json` is JSON and cannot carry this note, so it lives here:
-        // its `modules` entry is a `./node_modules/…` PATH, not the jsDelivr URL
-        // the inlang docs show. The URL form is a build-time network fetch of
-        // executable code that is outside the lockfile, outside the workspace's
-        // `minimumReleaseAge` gate and outside `scan:osv`. The local form was
-        // verified to produce identical output. Do not "simplify" it back.
-        //
-        // Also load-bearing there: the `plugin.inlang.messageFormat` key. A
-        // MISSPELLED plugin key compiles clean, exits 0 and emits ZERO message
-        // functions — the exit code cannot tell you apart from success, so the
-        // catalog-parity suite asserts on a message COUNT, not on the build.
-        paraglideVitePlugin({
-          project: './project.inlang',
-          outdir: './src/paraglide',
-          // `astro build` does not typecheck. `astro check` does, and it is what
-          // catches an unknown message key referenced only from a client event
-          // handler — which otherwise builds green and throws in the user's
-          // browser. It can only do that with declarations to check against.
-          emitTsDeclarations: true,
-          // ORDER IS LOAD-BEARING. `globalVariable` must precede `baseLocale`:
-          // a static build has no request, so `setLocale()` needs somewhere to
-          // put the locale, and with `baseLocale` first every prerendered page
-          // resolves to the default locale no matter what the route says.
-          strategy: ['url', 'globalVariable', 'baseLocale'],
-          // Derived from the Astro `base` above — see `src/i18n/url-patterns.ts`
-          // for what a base-blind pattern list breaks and why nothing reports it.
-          urlPatterns: localeUrlPatterns({
-            basePrefix: '<%= basePrefix %>',
-            locales: LOCALES,
-          }),
-        }),
         // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- Tailwind Vite plugin is untyped but safe to invoke
         tailwindcss(),
         visualizer({

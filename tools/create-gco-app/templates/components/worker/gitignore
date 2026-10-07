@@ -1,6 +1,9 @@
 # Build output
 dist/
 
+# The catalogs and format data `gco-i18n sync` builds (it writes them again on every build)
+/public/_i18n/
+
 # Dependencies
 node_modules/
 

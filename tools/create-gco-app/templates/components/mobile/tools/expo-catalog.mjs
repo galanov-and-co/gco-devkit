@@ -305,6 +305,13 @@ function nodeModulesEntries(nodeModulesDir) {
   return found;
 }
 
+/** The package name a `node_modules` entry path stands for (`@scope/name` or `name`). */
+function packageNameOf(entryPath) {
+  const parent = path.basename(path.dirname(entryPath));
+  const name = path.basename(entryPath);
+  return parent.startsWith('@') ? `${parent}/${name}` : name;
+}
+
 /** The `node_modules` directory a real package path sits inside, or `null`. */
 function containingNodeModules(realDir) {
   let dir = path.dirname(realDir);
@@ -328,7 +335,9 @@ function containingNodeModules(realDir) {
  * package's 71 direct dependencies and reports a clean tree over 94% of which it
  * never looked. Both directions are walked here, and the sibling direction is
  * taken only inside `.pnpm`, so a workspace link — whose siblings are somebody
- * else's dependencies — can never widen the subtree.
+ * else's dependencies — can never widen the subtree. Nor can a workspace link's
+ * devDependencies: its own `node_modules` is followed only for the names it
+ * declares as dependencies or optional dependencies.
  */
 export function readSubtree({ mobileDir = MOBILE_DIR, packageName = '(the mobile package)' } = {}) {
   const root = path.join(mobileDir, 'node_modules');
@@ -377,7 +386,22 @@ export function readSubtree({ mobileDir = MOBILE_DIR, packageName = '(the mobile
         if (sibling !== link) queue.push({ link: sibling, via: self });
       }
     }
+    // A package outside the store is a workspace link: in this product, or the
+    // devkit checkout `use-local-deps` links in. Its `node_modules` also holds
+    // its devDependencies, which an installed copy never has, and those are
+    // what its peers resolve to there; an installed copy resolves a peer to the
+    // consumer's copy, which this walk reaches anyway. So only the names it
+    // installs with are followed.
+    const installs =
+      store === null
+        ? new Set(
+            ['dependencies', 'optionalDependencies'].flatMap((field) =>
+              Object.keys(meta[field] ?? {}),
+            ),
+          )
+        : null;
     for (const child of nodeModulesEntries(path.join(realDir, 'node_modules'))) {
+      if (installs !== null && !installs.has(packageNameOf(child))) continue;
       queue.push({ link: child, via: self });
     }
   }

@@ -9,6 +9,8 @@ on:
 <% if (hasPackages) { -%>
       - 'packages/**'
 <% } -%>
+      - 'i18n/**'
+      - '.gco.spec.json'
       - '.github/workflows/<%= it.workflowFileName %>'
   pull_request:
     paths:
@@ -16,6 +18,8 @@ on:
 <% if (hasPackages) { -%>
       - 'packages/**'
 <% } -%>
+      - 'i18n/**'
+      - '.gco.spec.json'
       - '.github/workflows/<%= it.workflowFileName %>'
   workflow_dispatch: {}
 
@@ -32,6 +36,9 @@ jobs:
     with:
       service-path: <%= it.componentPath %>
       service-name: <%= it.componentName %>
+      # Export the app for production on both platforms and fail on any
+      # pseudo-locale text in the bundle (`gco-i18n pseudo-scan`).
+      enable-pseudo-scan: true
     # Explicit one-line mapping, one per secret gco-mobile-ci.yml declares. Jobs in that
     # reusable route to the self-hosted fleet (vars.GCO_RUNNER), and `secrets: inherit`
     # delivers UNDECLARED organization secrets to a self-hosted host — the caller's

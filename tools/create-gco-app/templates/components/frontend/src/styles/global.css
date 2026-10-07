@@ -31,7 +31,7 @@
   logs: false;
 
   /* Only add components you'll need in this project */
-  include: badge, button, card, avatar;
+  include: badge, button, card, avatar, link;
 
   /* Only exclude components you'll NEVER use across the ENTIRE site */
   /* Avoids LightningCSS @property warning; radialprogress fallback noted in daisyui#3882 until lightningcss#1090 lands */
@@ -51,4 +51,11 @@
 
   name: 'light';
   default: true;
+}
+
+/* The page's script stack (`--font-script`, set on <html> by `BaseLayout.astro` from `src/i18n/fonts.ts`) comes
+   ahead of the generic one. A long word or URL in any language breaks rather than overflowing its box. */
+body {
+  font-family: var(--font-script, system-ui), system-ui, sans-serif;
+  overflow-wrap: break-word;
 }

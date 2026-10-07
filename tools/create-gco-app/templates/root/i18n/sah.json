@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Тыллар · {site}",
+  "seo.languages.description": "{site} сайты бэйэҕит тылгытынан ааҕыҥ. Сайт баар бары тыллара, хас биирдиитэ бэйэтин тылынан ааттаммыт.",
+  "seo.ogImageAlt": "{title}: көрдөрүү ойуута",
+  "web.home.tagline": "Программаҕыт бэлэм. Манна айан саҕалааҥ.",
+  "web.nav.languages": "Тыллар",
+  "web.languages.heading": "Тылы талыҥ",
+  "web.notice.machineTranslation": "Бу сирэйи массыына тылбаастаабыт, онон сыыһалар баар буолуохтарын сөп.",
+  "api.greeting": "Дорообо, {name}!",
+  "error.not_found": "Бу аадырыска туох да көстүбэтэ.",
+  "error.invalid_request": "Көрдөбүл ааҕыллыбата. Туох ыытыллыбытын бэрэбиэркэлээн, хаттаан холонуҥ.",
+  "error.internal": "Биһиги өттүбүтүгэр туох эрэ сатаммата. Кыратык кэтэһэн баран хаттаан холонуҥ.",
+  "app.home.title": "Эҕэрдэ!",
+  "app.home.body": "Саҕалаары {path} уларытыҥ.",
+  "app.home.cta": "Саҕалааҥ",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Тылы уларытыҥ",
+  "app.language.title": "Тыл",
+  "app.language.restartTitle": "Тутулу уларытарга хаттаан ыытыҥ",
+  "app.language.restartBody": "Программа бу тылга сирэйдэрин сөпкө тэрийэр туһугар хаттаан ыытыллар.",
+  "app.language.restart": "Хаттаан ыытыҥ"
+}

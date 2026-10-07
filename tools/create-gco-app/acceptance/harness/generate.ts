@@ -27,6 +27,7 @@ import {
   addSchema,
 } from '../../src/add.js';
 import { useLocalDeps } from '../../src/dev/deps.js';
+import type { I18nBlock } from '../../src/manifest/read.js';
 import type { Scenario } from '../scenarios.js';
 import { makeScenarioDir, projectDirFor } from './workspace.js';
 import { runCommand } from './exec.js';
@@ -82,21 +83,14 @@ export interface GenerateOptions {
    */
   generateLockfile?: boolean;
   /**
-   * Locale declaration for the generated project.
+   * The spec's `i18n` block for the generated project.
    *
-   * OMITTED ⇒ the scaffolder's own default, which is `['en', 'en-XA']`: one
-   * MARKET locale plus the pseudo-locale. Omitting this is therefore NOT how a
-   * scenario opts out of the pseudo-locale — passing an explicit
-   * `{ defaultLocale: 'en', locales: ['en'] }` is.
-   *
-   * Every scenario in the matrix is single-MARKET, and at one market locale a
-   * DERIVED mobile surface and a hardcoded `['en']` are the same bytes — mobile
-   * drops the pseudo-locale, so its user-facing view is exactly `['en']`. (On
-   * the frontend the two diverged the day the scaffolder began declaring a
-   * pseudo-locale: `LOCALES` renders `['en', 'en-XA']`.) A test that needs to
-   * prove the MOBILE derivation passes a second market locale here.
+   * OMITTED ⇒ the scaffolder's own default, `{ defaultLocale: 'en', maxTier: 1 }`
+   * (`DEFAULT_I18N`): English and every Tier 0 and Tier 1 language. A test that
+   * needs a different language set passes another `maxTier` (or a block the
+   * scaffolder must refuse).
    */
-  i18n?: { defaultLocale: string; locales: string[] };
+  i18n?: I18nBlock;
 }
 
 // ─── Lockfile (§6.8) ─────────────────────────────────────────────────────────

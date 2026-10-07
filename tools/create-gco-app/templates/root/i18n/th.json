@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "ภาษา · {site}",
+  "seo.languages.description": "อ่าน {site} ในภาษาของคุณ รวมทุกภาษาที่เว็บไซต์นี้มีให้ โดยแสดงชื่อแต่ละภาษาด้วยภาษานั้นเอง",
+  "seo.ogImageAlt": "{title}: ภาพตัวอย่าง",
+  "web.home.tagline": "แอปพลิเคชันของคุณพร้อมใช้งานแล้ว เริ่มสร้างได้ที่นี่",
+  "web.nav.languages": "ภาษา",
+  "web.languages.heading": "เลือกภาษา",
+  "web.notice.machineTranslation": "หน้านี้แปลด้วยเครื่อง จึงอาจมีข้อผิดพลาด",
+  "api.greeting": "สวัสดี {name}!",
+  "error.not_found": "ไม่พบสิ่งใดในที่อยู่นี้",
+  "error.invalid_request": "ไม่สามารถอ่านคำขอนี้ได้ โปรดตรวจสอบข้อมูลที่ส่งมาแล้วลองอีกครั้ง",
+  "error.internal": "เกิดข้อผิดพลาดบางอย่างทางฝั่งเรา โปรดลองอีกครั้งในอีกสักครู่",
+  "app.home.title": "ยินดีต้อนรับ",
+  "app.home.body": "แก้ไข {path} เพื่อเริ่มต้นใช้งาน",
+  "app.home.cta": "เริ่มต้นใช้งาน",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "เปลี่ยนภาษา",
+  "app.language.title": "ภาษา",
+  "app.language.restartTitle": "รีสตาร์ทเพื่อเปลี่ยนการจัดวางหน้าจอ",
+  "app.language.restartBody": "แอปจะรีสตาร์ทเพื่อจัดวางหน้าจอให้เหมาะกับภาษานี้",
+  "app.language.restart": "รีสตาร์ท"
+}

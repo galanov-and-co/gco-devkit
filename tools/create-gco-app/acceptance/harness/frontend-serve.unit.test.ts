@@ -50,7 +50,7 @@ describe('RELOAD_MARKERS', () => {
 
 describe('the test runner environment is not the servers’ environment', () => {
   it('names vitest’s variables and nothing a user shell sets', () => {
-    for (const name of ['VITEST', 'VITEST_WORKER_ID', 'TEST', 'NODE_ENV', 'DEV', 'PROD', 'SSR']) {
+    for (const name of ['VITEST', 'VITEST_WORKER_ID', 'TEST', 'NODE_ENV', 'DEV', 'PROD', 'SSR', 'MODE', 'BASE_URL']) {
       expect(isTestRunnerEnv(name), name).toBe(true);
     }
     for (const name of ['PATH', 'HOME', 'CI', 'NPM_CONFIG_USERCONFIG', 'TESTING']) {

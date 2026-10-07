@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "שפּראַכן · {site}",
+  "seo.languages.description": "לייענט {site} אין אײַער אייגענער שפּראַך. אַלע שפּראַכן, אין וועלכע די וועבזײַט איז פֿאַראַן, יעדע אָנגערופֿן אין איר אייגענער שפּראַך.",
+  "seo.ogImageAlt": "{title}: פֿאָרויסבליק־בילד",
+  "web.home.tagline": "אײַער אַפּליקאַציע איז גרייט. הייבט דאָ אָן בויען.",
+  "web.nav.languages": "שפּראַכן",
+  "web.languages.heading": "קלײַבט אויס אַ שפּראַך",
+  "web.notice.machineTranslation": "די דאָזיקע זײַט איז איבערגעזעצט געוואָרן דורך אַ מאַשין און קען האָבן פֿעלערן.",
+  "api.greeting": "זײַט געגריסט, {name}!",
+  "error.not_found": "אויף דעם אַדרעס איז גאָרנישט נישט געפֿונען געוואָרן.",
+  "error.invalid_request": "די בקשה האָט זיך נישט געלאָזט לייענען. קוקט איבער וואָס איז געשיקט געוואָרן און פּרוווט נאָך אַ מאָל.",
+  "error.internal": "עפּעס איז בײַ אונדז נישט געגאַנגען ווי געהעריק. פּרוווט נאָך אַ מאָל אין אַ רגע אַרום.",
+  "app.home.title": "ברוכים־הבאים",
+  "app.home.body": "רעדאַקטירט {path} כּדי אָנצוהייבן.",
+  "app.home.cta": "הייבט אָן",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "טוישט די שפּראַך",
+  "app.language.title": "שפּראַך",
+  "app.language.restartTitle": "שטאַרט איבער צו טוישן דעם אויסשטעל",
+  "app.language.restartBody": "די אַפּליקאַציע שטאַרט איבער כּדי אויסצושטעלן אירע עקראַנען פֿאַר דער דאָזיקער שפּראַך.",
+  "app.language.restart": "שטאַרט איבער"
+}

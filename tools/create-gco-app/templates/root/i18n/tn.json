@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Dipuo · {site}",
+  "seo.languages.description": "Bala {site} ka puo ya gago. Dipuo tsotlhe tse saete e leng teng ka tsona, nngwe le nngwe e kwadilwe ka puo ya yona.",
+  "seo.ogImageAlt": "{title}: setshwantsho sa ponelopele",
+  "web.home.tagline": "Porogoramo ya gago e siametse. Simolola go aga fano.",
+  "web.nav.languages": "Dipuo",
+  "web.languages.heading": "Tlhopha puo",
+  "web.notice.machineTranslation": "Tsebe e e ranoletswe ke motšhini mme e ka nna le diphoso.",
+  "api.greeting": "Dumela, {name}!",
+  "error.not_found": "Ga go a bonwa sepe mo atereseng e.",
+  "error.invalid_request": "Kopo ga e a kgona go balwa. Tlhola se se rometsweng o bo o leke gape.",
+  "error.internal": "Go diragetse phoso ka fa letlhakoreng la rona. Leka gape mo nakwaneng.",
+  "app.home.title": "O amogetswe",
+  "app.home.body": "Fetola {path} go simolola.",
+  "app.home.cta": "Simolola",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Fetola puo",
+  "app.language.title": "Puo",
+  "app.language.restartTitle": "Simolola gape go fetola thulaganyo",
+  "app.language.restartBody": "Porogoramo e simolola gape gore e rulaganye dikirini tsa yona go tsamaelana le puo e.",
+  "app.language.restart": "Simolola gape"
+}

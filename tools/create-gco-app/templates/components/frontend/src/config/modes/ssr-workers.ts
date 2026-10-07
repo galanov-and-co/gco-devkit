@@ -15,7 +15,7 @@ import type { ModeConfig } from './types.ts';
  */
 export const modeConfig: ModeConfig = {
   astro: {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment -- the adapter is untyped until `pnpm mode:ssr` installs it
     adapter: cloudflare({ imageService: 'compile' }),
     output: 'server',
   },
@@ -28,19 +28,9 @@ export const modeConfig: ModeConfig = {
       // Pre-bundle, for the workerd SSR environment, packages vite would
       // otherwise discover mid-request. A mid-request discovery re-optimizes
       // and reloads the workerd program, and the request in flight answers 200
-      // with an empty body.
-      //
-      // - `@inlang/paraglide-js/urlpattern-polyfill`: imported by the runtime
-      //   the paraglide vite plugin writes into `src/paraglide/` at dev start
-      //   (custom `urlPatterns` make it import the polyfill). Without it, the
-      //   first `astro dev` after `pnpm mode:ssr` answered its first page empty
-      //   (gco-devkit#552, Astro 7.3.5).
-      // - `astro-seo`: imported only from .astro frontmatter, which the
-      //   dependency scanner skips. Its mid-request discovery was measured in
-      //   gco-iam 7d99a47 (gco-iam#59, Astro 7.1.6) with this block and the
-      //   client `optimizeDeps.include` both removed. gco-devkit#552 removed
-      //   this entry alone, kept the client block, and saw no discovery on
-      //   7.3.5; that does not show the entry is unneeded.
+      // with an empty body. `astro-seo` is imported only from .astro
+      // frontmatter, which the dependency scanner skips; its mid-request
+      // discovery was measured in gco-iam 7d99a47 (gco-iam#59, Astro 7.1.6).
       //
       // This include belongs to this mode only. In static mode Node runs SSR
       // and externalizes `astro-seo`, so nothing is re-optimized. From Astro
@@ -49,8 +39,29 @@ export const modeConfig: ModeConfig = {
       // `@astrojs/svelte` makes `astro dev` answer every page with 500
       // "Unexpectedly unable to find a component instance for route".
       // SSR Workers mode serves 200 with it.
+      //
+      // The four `@galanov-and-co/i18n` entry points this frontend's server
+      // code imports are named too, so that they do not depend on the scan.
+      // Measured under Astro 7.3.6 (published 2026-10-06): the scan reaches
+      // `src/og/endpoints/static.ts`, whose packages only static mode
+      // installs, fails on them and pre-bundles nothing it found. On a cold
+      // cache the first request then discovered `@galanov-and-co/i18n/routing`,
+      // `@galanov-and-co/i18n` with `/registry`, and `/workers`, one reload
+      // each; where the package is linked from a checkout and not installed,
+      // it discovered the four `@formatjs/intl-*` packages `/workers` imports
+      // instead. With these entries neither start reloads: `/workers` is
+      // pre-bundled with what it imports. `workers-og`, which the Open Graph
+      // endpoint imports, was discovered the same way on the first request
+      // for the image.
       optimizeDeps: {
-        include: ['astro-seo', '@inlang/paraglide-js/urlpattern-polyfill'],
+        include: [
+          'astro-seo',
+          '@galanov-and-co/i18n',
+          '@galanov-and-co/i18n/registry',
+          '@galanov-and-co/i18n/routing',
+          '@galanov-and-co/i18n/workers',
+          'workers-og',
+        ],
       },
     },
   },

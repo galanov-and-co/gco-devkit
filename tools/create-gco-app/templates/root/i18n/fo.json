@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Mál · {site}",
+  "seo.languages.description": "Les {site} á tínum egna máli. Øll málini, sum síðan er tøk á, hvørt nevnt á sínum egna máli.",
+  "seo.ogImageAlt": "{title}: forsýningarmynd",
+  "web.home.tagline": "Forritið títt er klárt. Byrja at byggja her.",
+  "web.nav.languages": "Mál",
+  "web.languages.heading": "Vel eitt mál",
+  "web.notice.machineTranslation": "Hendan síðan er maskinumsett og kann innihalda feilir.",
+  "api.greeting": "Halló, {name}!",
+  "error.not_found": "Einki varð funnið á hesi adressu.",
+  "error.invalid_request": "Fyrispurningurin kundi ikki lesast. Kanna, hvat varð sent, og royn aftur.",
+  "error.internal": "Okkurt gekk skeivt hjá okkum. Royn aftur um eina løtu.",
+  "app.home.title": "Vælkomin",
+  "app.home.body": "Broyt {path} fyri at byrja.",
+  "app.home.cta": "Byrja",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Broyt mál",
+  "app.language.title": "Mál",
+  "app.language.restartTitle": "Endurstarta fyri at broyta uppsetingina",
+  "app.language.restartBody": "Forritið endurstartar fyri at seta skermarnar upp til hetta málið.",
+  "app.language.restart": "Endurstarta"
+}

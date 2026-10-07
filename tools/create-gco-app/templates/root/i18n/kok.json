@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "भासो · {site}",
+  "seo.languages.description": "{site} तुमच्याच भाशेंत वाचात. साइट उपलब्ध आशिल्ल्यो सगळ्यो भासो, दरेकीचें नांव तिचेच भाशेंत.",
+  "seo.ogImageAlt": "{title}: पूर्वदर्शन चित्र",
+  "web.home.tagline": "तुमचें ॲप्लिकेशन तयार आसा. हांगा बांदपाक सुरवात करात.",
+  "web.nav.languages": "भासो",
+  "web.languages.heading": "भास वेंचात",
+  "web.notice.machineTranslation": "हें पान यंत्रान अणकारलां, तातूंत चुको आसूंक शकतात.",
+  "api.greeting": "नमस्कार, {name}!",
+  "error.not_found": "ह्या पत्त्यार कांयच मेळ्ळें ना.",
+  "error.invalid_request": "विनंती वाचूंक मेळ्ळी ना. किदें धाडलां तें तपासात आनी परत यत्न करात.",
+  "error.internal": "आमच्या वटेन कांय तरी चुकलां. थोड्या वेळान परत यत्न करात.",
+  "app.home.title": "येवकार",
+  "app.home.body": "सुरवात करपाक {path} संपादन करात.",
+  "app.home.cta": "सुरवात करात",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "भास बदलात",
+  "app.language.title": "भास",
+  "app.language.restartTitle": "मांडावळ बदलपाक परत सुरू करात",
+  "app.language.restartBody": "ह्या भाशेखातीर पडदे मांडपाक ॲप परत सुरू जाता.",
+  "app.language.restart": "परत सुरू करात"
+}

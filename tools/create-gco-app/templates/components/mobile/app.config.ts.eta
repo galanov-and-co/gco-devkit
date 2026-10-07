@@ -14,6 +14,7 @@ const scheme = `${projectSeg}${componentSeg}`;
 -%>
 import type { ExpoConfig } from 'expo/config';
 
+import expoLocales from './expo-locales.json';
 import pkg from './package.json';
 
 // App identity is resolved from scaffold context (project + component).
@@ -50,6 +51,12 @@ const config: ExpoConfig = {
     // PLACEHOLDER — `eas update:configure` sets the real projectId in this URL.
     url: 'https://u.expo.dev/REPLACE_WITH_EAS_PROJECT_ID',
   },
+  // OS-visible strings per language (the app's name on the home screen, a
+  // permission prompt): `gco-i18n sync` writes `native-strings/<tag>.json` from
+  // the `native.ios.*` and `native.android.*` keys of `i18n/<tag>.json`, and
+  // `expo-locales.json` maps each language to its file. With no such key the
+  // map is empty.
+  locales: expoLocales.locales,
   plugins: [
     'expo-router',
     [
@@ -59,23 +66,19 @@ const config: ExpoConfig = {
       // writes `CFBundleLocalizations` into the iOS Info.plist and
       // `res/xml/locales_config.xml` (`localeConfig`) into the Android project
       // at prebuild. A locale that lives only in the JS bundle is a locale the
-      // OS will never offer the app in — and Expo Go hides that, while a store
-      // build does not.
+      // OS will never offer the app in.
       //
-      // `supportedLocales` is DERIVED from `.gco.spec.json`'s `i18n.locales`,
-      // the single source of truth — from its USER-FACING view, since mobile
-      // ships no pseudo-locale (`portfolio/rules/i18n.md` §1). A pseudo-locale must
-      // never reach this list: it would reach `CFBundleLocalizations` and the
-      // store listing. `gco-doctor --rule i18n` reconciles everything else.
-      // Change the manifest, not this list.
+      // `supportedLocales` comes from `expo-locales.json`, which `gco-i18n sync`
+      // writes from `.gco.spec.json`: the languages a person can choose, never a
+      // pseudo-locale. Change the spec and run `pnpm i18n:sync`, not this list.
       //
-      // `supportsRTL: true` is readiness, not support: no RTL locale ships, but
-      // enabling it up front is what keeps an RTL market a catalog change rather
-      // than a layout rewrite (portfolio/overview/i18n.md, "Right-to-left").
+      // No `supportsRTL` or `forcesRTL`: with either, expo-localization sets the
+      // layout direction from the DEVICE language at every launch, before the app
+      // runs, and undoes the app's own `forceRTL`. The direction comes from the
+      // app's resolved language instead (`src/utils/i18n/direction.ts`).
       'expo-localization',
       {
-        supportedLocales: [<%= it.userFacingLocales.map((l) => `'${l}'`).join(', ') %>],
-        supportsRTL: true,
+        supportedLocales: expoLocales.supportedLocales,
       },
     ],
     [

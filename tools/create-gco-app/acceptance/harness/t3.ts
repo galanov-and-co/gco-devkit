@@ -1064,6 +1064,10 @@ const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
   frontend: [
     { key: 'build:p2', check: 'build', laterInstances: true },
     { key: 'build:p3', check: 'build', laterInstances: false },
+    // The build's last step, `scripts/i18n/assert-build.ts`, on an emptied
+    // compiled catalog. The script and the catalogs it reads render the same for
+    // every frontend.
+    { key: 'build:assert:p3', check: 'build', laterInstances: false },
     // The Tailwind scan boundary (gco-devkit#217). Both rows read the CSS the
     // build EMITS, so they run the `build` check. `laterInstances: false` on
     // both: `src/styles/global.css` ships verbatim to every frontend and the
@@ -1106,15 +1110,12 @@ const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
     // The per-page budget KEY is the instance-derived page path — the one
     // page-weight row a later frontend keeps.
     { key: 'performance:page-weight:react-island', check: 'performance:page-weight', laterInstances: true },
-    // The pseudo-locale string-coverage sweep on the DEFAULT project shape —
-    // one market plus the pseudo-locale, which is what the shared scaffolds are
-    // (globalSetup seeds no `i18n`). The sibling rows in
-    // `t3-i18n-frontend-runtime` all seed TWO markets, and that difference is
-    // load-bearing: at one user-facing locale no switcher is mounted, so the
-    // allowlist's endonym entry matches nothing and the sweep's dead-entry rule
-    // is what has to excuse it. That arm shipped red once.
-    { key: 'i18n:string-coverage:default:p2', check: 'i18n:string-coverage', laterInstances: false },
-    { key: 'i18n:string-coverage:default:p3', check: 'i18n:string-coverage', laterInstances: false },
+    // The built pages' own tests (`tests/build/*.build.test.ts`). They and the
+    // two sources the negatives break (`BaseLayout.astro`, `languages.astro`)
+    // ship verbatim to every frontend.
+    { key: 'test:build:p2', check: 'test:build', laterInstances: false },
+    { key: 'test:build:head:p3', check: 'test:build', laterInstances: false },
+    { key: 'test:build:languages:p3', check: 'test:build', laterInstances: false },
     { key: 'vrt:check:p2', check: 'vrt:check', laterInstances: false },
     { key: 'vrt:check:p3', check: 'vrt:check', laterInstances: false },
     { key: 'performance:lighthouse:p2', check: 'performance:lighthouse', laterInstances: false },
@@ -1122,10 +1123,12 @@ const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
   worker: [
     { key: 'build:p2', check: 'build', laterInstances: false },
     { key: 'build:p3', check: 'build', laterInstances: false },
+    { key: 'build:bundle-input:p3', check: 'build', laterInstances: false },
     { key: 'format:check:p2', check: 'format:check', laterInstances: false },
     { key: 'format:check:p3', check: 'format:check', laterInstances: false },
     { key: 'lint:code:p2', check: 'lint:code', laterInstances: false },
     { key: 'lint:code:p3', check: 'lint:code', laterInstances: false },
+    { key: 'lint:code:physical-direction:p3', check: 'lint:code', laterInstances: false },
     { key: 'lint:tsc:p2', check: 'lint:tsc', laterInstances: false },
     { key: 'lint:tsc:p3', check: 'lint:tsc', laterInstances: false },
     { key: 'openapi:codegen:check:p2', check: 'openapi:codegen:check', laterInstances: true },
@@ -1133,6 +1136,7 @@ const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
     { key: 'test:unit:p2', check: 'test:unit', laterInstances: false },
     { key: 'test:unit:p3', check: 'test:unit', laterInstances: false },
     { key: 'test:unit:coverage-drop:p3', check: 'test:unit', laterInstances: false },
+    { key: 'test:unit:error-code-key:p3', check: 'test:unit', laterInstances: false },
     { key: 'test:integration:p2', check: 'test:integration', laterInstances: false },
     { key: 'test:integration:p3', check: 'test:integration', laterInstances: false },
     { key: 'bundle-size:check:p2', check: 'bundle-size:check', laterInstances: true },
@@ -1450,11 +1454,14 @@ export function scenarioCheckMatrix(scenario: Scenario): T3Check[] {
   // declare failed six scenarios by name. That is the guard working — the
   // declaration is meant to track what is emitted, and this is the first real
   // drift since it was built. Adding them here is the fix; relaxing the
-  // equality would not be.
+  // equality would not be. `i18n-check` and `i18n-scope` came the same way:
+  // every project has a root `i18n/`, and `t3-lefthook` runs both.
   for (const hook of [
     'secret-scan',
+    'i18n-check',
     'gco-doctor',
     'commitlint',
+    'i18n-scope',
     'prevent-commit-to-main',
     'prevent-push-to-main',
   ]) {

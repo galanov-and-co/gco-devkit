@@ -1,0 +1,51 @@
+import { toLocaleTag } from '@galanov-and-co/i18n';
+import { catalogFor } from '@galanov-and-co/i18n/workers';
+import { env } from 'cloudflare:workers';
+import { Hono } from 'hono';
+import { describe, expect, it } from 'vitest';
+
+import type { AppBindings } from '@/env';
+import { DEFAULT_LOCALE, LOCALES, USER_FACING_LOCALES } from '@/i18n/locales';
+import { requestT } from '@/i18n/request';
+
+/** The pseudo-locales `sync` resolves: their catalogs never upload, so the Worker must not pick one. */
+const PSEUDO = LOCALES.filter((tag) => !(USER_FACING_LOCALES as readonly string[]).includes(tag));
+
+function probe(): Hono<AppBindings> {
+  const app = new Hono<AppBindings>();
+  app.get('/', async (c) => {
+    const t = await requestT(c);
+    return c.text(t('error.not_found'));
+  });
+  return app;
+}
+
+async function get(acceptLanguage: string, mode: 'development' | 'production'): Promise<Response> {
+  return probe().request(
+    '/',
+    { headers: { 'Accept-Language': acceptLanguage } },
+    { ASSETS: env.ASSETS, I18N_MODE: mode },
+  );
+}
+
+describe('requestT', () => {
+  it('resolves a message in the negotiated language and names it in Content-Language', async () => {
+    const res = await get(`xx, ${DEFAULT_LOCALE};q=0.5`, 'production');
+    const expected = await catalogFor(env, toLocaleTag(DEFAULT_LOCALE), { mode: 'production' });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Language')).toBe(DEFAULT_LOCALE);
+    expect(res.headers.get('Vary')).toContain('Accept-Language');
+    await expect(res.text()).resolves.toBe(expected('error.not_found'));
+  });
+
+  it('answers a pseudo-locale request in the default language, not a 500, even in development', async () => {
+    expect(PSEUDO.length).toBeGreaterThan(0);
+    const expected = await catalogFor(env, toLocaleTag(DEFAULT_LOCALE), { mode: 'development' });
+    for (const pseudo of PSEUDO) {
+      const res = await get(pseudo, 'development');
+      expect(res.status, pseudo).toBe(200);
+      expect(res.headers.get('Content-Language'), pseudo).toBe(DEFAULT_LOCALE);
+      await expect(res.text()).resolves.toBe(expected('error.not_found'));
+    }
+  });
+});

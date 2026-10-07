@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Mga Lengguwahe · {site}",
+  "seo.languages.description": "Basahon an {site} sa sadiri mong tataramon. An gabos na tataramon na pwedeng gamiton sa site, kada saro inaapod sa sadiri niyang tataramon.",
+  "seo.ogImageAlt": "{title}: imahen nin preview",
+  "web.home.tagline": "Andam na an saimong aplikasyon. Magpoon na magtugdok digdi.",
+  "web.nav.languages": "Mga Lengguwahe",
+  "web.languages.heading": "Magpili nin lengguwahe",
+  "web.notice.machineTranslation": "An pahinang ini tinradusir nin makina asin tibaad igwa nin mga sala.",
+  "api.greeting": "Kumusta, {name}!",
+  "error.not_found": "Mayong nakua sa direksyon na ini.",
+  "error.invalid_request": "Dai nabasa an kahagadan. Siyasaton an ipinadara asin probaran giraray.",
+  "error.internal": "May problema sa samuyang parte. Probaran giraray sa dai mahaloy.",
+  "app.home.title": "Maogmang pag-abot",
+  "app.home.body": "I-edit an {path} tanganing magpoon.",
+  "app.home.cta": "Magpoon",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Ribayan an lengguwahe",
+  "app.language.title": "Lengguwahe",
+  "app.language.restartTitle": "I-restart tanganing mabago an layout",
+  "app.language.restartBody": "Mare-restart an app tanganing iayos an mga screen kaini para sa lengguwaheng ini.",
+  "app.language.restart": "I-restart"
+}

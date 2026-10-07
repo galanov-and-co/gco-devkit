@@ -1,0 +1,17 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { DEFAULT_LOCALE } from '@/i18n/locales.ts';
+import { serverT } from '@/i18n/server-t.ts';
+import { Counter } from '@/modules/counter';
+import { meta } from './_island-probe.meta.ts';
+
+// Installed under `src/pages/<DEFAULT_LOCALE>/`: one page, in the default language.
+const t = await serverT(DEFAULT_LOCALE);
+---
+
+<BaseLayout locale={DEFAULT_LOCALE} t={t} meta={meta}>
+  <main class="mx-auto max-w-4xl p-8">
+    {/* Any message will do as the label: the island's subject is its count, not its copy. */}
+    <Counter client:load label={t('web.home.tagline')} />
+  </main>
+</BaseLayout>

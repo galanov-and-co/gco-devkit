@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Lingwi · {site}",
+  "seo.languages.description": "Aqra {site} bil-lingwa tiegħek. Il-lingwi kollha li s-sit huwa disponibbli fihom, kull waħda msemmija bl-isem tagħha stess.",
+  "seo.ogImageAlt": "{title}: immaġni tal-anteprima",
+  "web.home.tagline": "L-applikazzjoni tiegħek hija lesta. Ibda tibni minn hawn.",
+  "web.nav.languages": "Lingwi",
+  "web.languages.heading": "Agħżel lingwa",
+  "web.notice.machineTranslation": "Din il-paġna ġiet tradotta b'magna u jista' jkun fiha żbalji.",
+  "api.greeting": "Bonġu, {name}!",
+  "error.not_found": "Ma nstab xejn f'dan l-indirizz.",
+  "error.invalid_request": "It-talba ma setgħetx tinqara. Iċċekkja dak li ntbagħat u erġa' pprova.",
+  "error.internal": "Xi ħaġa marret ħażin min-naħa tagħna. Erġa' pprova wara ftit.",
+  "app.home.title": "Merħba",
+  "app.home.body": "Immodifika {path} biex tibda.",
+  "app.home.cta": "Ibda",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Ibdel il-lingwa",
+  "app.language.title": "Lingwa",
+  "app.language.restartTitle": "Ibda mill-ġdid biex jinbidel it-tqassim",
+  "app.language.restartBody": "L-app tibda mill-ġdid biex tqassam l-iskrins tagħha għal din il-lingwa.",
+  "app.language.restart": "Ibda mill-ġdid"
+}

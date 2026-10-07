@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Tilwimi · {site}",
+  "seo.languages.description": "Fundza {site} ngelulwimi lwakho. Tonkhe tilwimi lelisayithi lelitfolakala ngato, lulwimi ngalunye lubhalwe ngalo lucobo lwalo.",
+  "seo.ogImageAlt": "{title}: sitfombe sekubuka",
+  "web.home.tagline": "Luhlelo lwakho lwekusebenta selulungile. Cala kwakha lapha.",
+  "web.nav.languages": "Tilwimi",
+  "web.languages.heading": "Khetsa lulwimi",
+  "web.notice.machineTranslation": "Leli khasi lihunyushwe ngumshini, futsi lingase libe nemaphutsa.",
+  "api.greeting": "Sawubona, {name}!",
+  "error.not_found": "Akukho lutfo lolutfolakele kuleli kheli.",
+  "error.invalid_request": "Sicelo besingakhoni kufundvwa. Hlola loko lokutfunyelwe bese uyazama futsi.",
+  "error.internal": "Kukhona lokungahambanga kahle ngasengcenyeni yetfu. Zama futsi emvakwesikhashana.",
+  "app.home.title": "Siyakwemukela",
+  "app.home.body": "Hlela {path} kute ucale.",
+  "app.home.cta": "Cala",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Tjintja lulwimi",
+  "app.language.title": "Lulwimi",
+  "app.language.restartTitle": "Cala kabusha kutjintja kuhleleka kwesikrini",
+  "app.language.restartBody": "Luhlelo lucala kabusha kute luhlele tikrini talo ngalolulwimi.",
+  "app.language.restart": "Cala kabusha"
+}

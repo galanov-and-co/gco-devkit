@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "ಭಾಷೆಗಳು · {site}",
+  "seo.languages.description": "{site} ಅನ್ನು ನಿಮ್ಮ ಸ್ವಂತ ಭಾಷೆಯಲ್ಲಿ ಓದಿ. ಈ ತಾಣ ಲಭ್ಯವಿರುವ ಎಲ್ಲ ಭಾಷೆಗಳು, ಪ್ರತಿಯೊಂದೂ ಅದರದ್ದೇ ಭಾಷೆಯಲ್ಲಿ ಹೆಸರಿಸಲಾಗಿದೆ.",
+  "seo.ogImageAlt": "{title}: ಮುನ್ನೋಟ ಚಿತ್ರ",
+  "web.home.tagline": "ನಿಮ್ಮ ಅಪ್ಲಿಕೇಶನ್ ಸಿದ್ಧವಾಗಿದೆ. ಇಲ್ಲಿಂದಲೇ ನಿರ್ಮಾಣ ಆರಂಭಿಸಿ.",
+  "web.nav.languages": "ಭಾಷೆಗಳು",
+  "web.languages.heading": "ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ",
+  "web.notice.machineTranslation": "ಈ ಪುಟವನ್ನು ಯಂತ್ರದಿಂದ ಅನುವಾದಿಸಲಾಗಿದ್ದು, ಇದರಲ್ಲಿ ತಪ್ಪುಗಳಿರಬಹುದು.",
+  "api.greeting": "ನಮಸ್ಕಾರ, {name}!",
+  "error.not_found": "ಈ ವಿಳಾಸದಲ್ಲಿ ಏನೂ ಸಿಗಲಿಲ್ಲ.",
+  "error.invalid_request": "ವಿನಂತಿಯನ್ನು ಓದಲು ಆಗಲಿಲ್ಲ. ಕಳುಹಿಸಿದ್ದನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+  "error.internal": "ನಮ್ಮ ಕಡೆ ಏನೋ ತಪ್ಪಾಯಿತು. ಸ್ವಲ್ಪ ಹೊತ್ತಿನಲ್ಲಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+  "app.home.title": "ಸ್ವಾಗತ",
+  "app.home.body": "ಆರಂಭಿಸಲು {path} ಅನ್ನು ಸಂಪಾದಿಸಿ.",
+  "app.home.cta": "ಆರಂಭಿಸಿ",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "ಭಾಷೆ ಬದಲಿಸಿ",
+  "app.language.title": "ಭಾಷೆ",
+  "app.language.restartTitle": "ವಿನ್ಯಾಸ ಬದಲಾಯಿಸಲು ಮರುಪ್ರಾರಂಭಿಸಿ",
+  "app.language.restartBody": "ಈ ಭಾಷೆಗೆ ತಕ್ಕಂತೆ ಪರದೆಗಳನ್ನು ಜೋಡಿಸಲು ಆ್ಯಪ್ ಮರುಪ್ರಾರಂಭವಾಗುತ್ತದೆ.",
+  "app.language.restart": "ಮರುಪ್ರಾರಂಭಿಸಿ"
+}

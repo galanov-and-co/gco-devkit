@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Ngaahi lea · {site}",
+  "seo.languages.description": "Lau ʻa {site} ʻi hoʻo lea pē ʻaʻau. Ko e ngaahi lea kotoa ʻoku maʻu ai ʻa e saiti, pea fakahingoa taki taha ʻi heʻene lea tonu.",
+  "seo.ogImageAlt": "{title}: ʻata vakai tomuʻa",
+  "web.home.tagline": "Kuo mateuteu hoʻo polokalama. Kamata langa heni.",
+  "web.nav.languages": "Ngaahi lea",
+  "web.languages.heading": "Fili ha lea",
+  "web.notice.machineTranslation": "Naʻe liliu ʻa e peesi ni ʻe ha mīsini, pea ʻe ʻi ai nai ha ngaahi fehalaaki.",
+  "api.greeting": "Mālō e lelei, {name}!",
+  "error.not_found": "Naʻe ʻikai ʻilo ha meʻa ʻi he tuʻasila ni.",
+  "error.invalid_request": "Naʻe ʻikai lava ʻo lau ʻa e kole. Vakaiʻi ʻa e meʻa naʻe ʻave pea toe feinga.",
+  "error.internal": "Naʻe ʻi ai ha meʻa naʻe hala ʻi homau tafaʻaki. Toe feinga ʻi ha kihiʻi taimi.",
+  "app.home.title": "Tālitali lelei",
+  "app.home.body": "Liliu ʻa {path} ke kamata.",
+  "app.home.cta": "Kamata",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Liliu ʻa e lea",
+  "app.language.title": "Lea",
+  "app.language.restartTitle": "Toe kamata ke liliu ʻa e fōtunga",
+  "app.language.restartBody": "ʻE toe kamata ʻa e polokalama ke fokotuʻutuʻu ʻa e ngaahi mata ki he lea ni.",
+  "app.language.restart": "Toe kamata"
+}

@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Indimi · {site}",
+  "seo.languages.description": "Soma {site} mu rurimi rwawe. Indimi zose uru rubuga ruboneka muri zo, buri rurimi rwanditswe mu rurimi rwarwo.",
+  "seo.ogImageAlt": "{title}: ishusho y'incamake",
+  "web.home.tagline": "Porogaramu yawe yiteguye. Tangira kuyubaka hano.",
+  "web.nav.languages": "Indimi",
+  "web.languages.heading": "Hitamo ururimi",
+  "web.notice.machineTranslation": "Uru rupapuro rwahinduwe n'imashini, rushobora kuba rurimo amakosa.",
+  "api.greeting": "Muraho, {name}!",
+  "error.not_found": "Nta kintu cyabonetse kuri iyi aderesi.",
+  "error.invalid_request": "Ubusabe ntibwashoboye gusomwa. Reba ibyoherejwe hanyuma ongera ugerageze.",
+  "error.internal": "Hari ikitagenze neza iwacu. Ongera ugerageze nyuma y'akanya.",
+  "app.home.title": "Murakaza neza",
+  "app.home.body": "Hindura {path} kugira ngo utangire.",
+  "app.home.cta": "Tangira",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Hindura ururimi",
+  "app.language.title": "Ururimi",
+  "app.language.restartTitle": "Ongera utangize kugira ngo imiterere ihinduke",
+  "app.language.restartBody": "Porogaramu izongera gutangira kugira ngo itunganye amashusho yayo mu buryo bujyanye n'uru rurimi.",
+  "app.language.restart": "Ongera utangize"
+}

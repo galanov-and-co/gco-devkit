@@ -1,16 +1,19 @@
 <% const _boundD1s = (it.componentDatabases || []).filter(db => db.type === 'd1'); -%>
 <% const _devPersistDir = _boundD1s.length > 0 ? '../../.wrangler' : `../../.wrangler/${it.componentName}`; -%>
+<% const _productRoot = it.componentPath.split('/').map(() => '..').join('/'); -%>
 {
   "name": "@worker/<%= it.componentName %>",
   "type": "module",
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "dev": "wrangler dev --persist-to <%= _devPersistDir %>",
-    "build": "wrangler deploy --dry-run --outdir dist",
+    "dev": "pnpm run i18n:sync && wrangler dev --persist-to <%= _devPersistDir %>",
+    "build": "node ./scripts/build.js bundle && pnpm run i18n:bundle-inputs && node ./scripts/build.js assets",
+    "i18n:bundle-inputs": "gco-i18n bundle-inputs --root <%= _productRoot %> --metafile .wrangler/build/meta.json --outdir dist --max-gzip 280316",
+    "i18n:sync": "gco-i18n sync --root <%= _productRoot %> --component <%= it.componentName %>",
     "deploy": "wrangler deploy",
-    "deploy:staging": "pnpm build --env staging && wrangler deploy --env staging",
-    "deploy:production": "pnpm build --env production && wrangler deploy --env production",
+    "deploy:staging": "pnpm build && wrangler deploy --env staging",
+    "deploy:production": "pnpm build && wrangler deploy --env production",
     "format:check": "prettier --check .",
     "format:write": "prettier --write .",
     "lint:all": "pnpm lint:code && pnpm lint:tsc",
@@ -19,14 +22,19 @@
     "lint:tsc": "tsc --noEmit",
     "openapi:codegen": "node scripts/orval-codegen.mjs",
     "openapi:codegen:check": "node scripts/generate-check.mjs",
-    "test:unit": "vitest run --config vitest.unit.config.ts --coverage",
+    "test:unit": "pnpm run i18n:sync && vitest run --config vitest.unit.config.ts --coverage",
     "test:unit:watch": "vitest --config vitest.unit.config.ts",
-    "test:integration": "vitest run --config vitest.integration.config.ts --passWithNoTests",
+    "test:integration": "pnpm run i18n:sync && vitest run --config vitest.integration.config.ts --passWithNoTests",
     "test:all": "pnpm test:unit && pnpm test:integration",
     "bundle-size:check": "node ./scripts/check-bundle-size.js",
     "quality:local": "pnpm run format:check && pnpm run lint:all && pnpm run openapi:codegen:check && pnpm run bundle-size:check && pnpm run test:all"
   },
   "dependencies": {
+    "@formatjs/intl-datetimeformat": "catalog:",
+    "@formatjs/intl-listformat": "catalog:",
+    "@formatjs/intl-numberformat": "catalog:",
+    "@formatjs/intl-relativetimeformat": "catalog:",
+    "@galanov-and-co/i18n": "catalog:",
     "@galanov-and-co/workers-logging": "catalog:",
     "hono": "catalog:",
     "zod": "catalog:"
@@ -43,6 +51,7 @@
     "@galanov-and-co/config-prettier": "catalog:",
     "@galanov-and-co/config-typescript": "catalog:",
     "@galanov-and-co/eslint-rules": "catalog:",
+    "@galanov-and-co/i18n-cli": "catalog:",
     "@galanov-and-co/openapi-toolkit": "catalog:",
     "@vitest/coverage-istanbul": "catalog:",
     "@vitest/runner": "catalog:",

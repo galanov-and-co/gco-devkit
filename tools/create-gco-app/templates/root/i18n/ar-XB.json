@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "⁣⁣‏‮Languages · ‬{site}‏",
+  "seo.languages.description": "⁣⁣‏‮Read ‬{site}‮ in your own language. Every language the site is available in, each named in itself.‬‏",
+  "seo.ogImageAlt": "⁣⁣‏{title}‮: preview image‬‏",
+  "web.home.tagline": "⁣⁣‏‮Your application is ready. Start building here.‬‏",
+  "web.nav.languages": "⁣⁣‏‮Languages‬‏",
+  "web.languages.heading": "⁣⁣‏‮Choose a language‬‏",
+  "web.notice.machineTranslation": "⁣⁣‏‮This page was translated by a machine and may contain mistakes.‬‏",
+  "api.greeting": "⁣⁣‏‮Hello, ‬{name}‮!‬‏",
+  "error.not_found": "⁣⁣‏‮Nothing was found at this address.‬‏",
+  "error.invalid_request": "⁣⁣‏‮The request could not be read. Check what was sent and try again.‬‏",
+  "error.internal": "⁣⁣‏‮Something went wrong on our side. Try again in a moment.‬‏",
+  "app.home.title": "⁣⁣‏‮Welcome‬‏",
+  "app.home.body": "⁣⁣‏‮Edit ‬{path}‮ to get started.‬‏",
+  "app.home.cta": "⁣⁣‏‮Get started‬‏",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "⁣⁣‏‮Change language‬‏",
+  "app.language.title": "⁣⁣‏‮Language‬‏",
+  "app.language.restartTitle": "⁣⁣‏‮Restart to change the layout‬‏",
+  "app.language.restartBody": "⁣⁣‏‮The app restarts to lay out its screens for this language.‬‏",
+  "app.language.restart": "⁣⁣‏‮Restart‬‏"
+}

@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Jezici · {site}",
+  "seo.languages.description": "Čitajte {site} na svom jeziku. Svi jezici na kojima je sajt dostupan, svaki naveden na sopstvenom jeziku.",
+  "seo.ogImageAlt": "{title}: slika za prikaz",
+  "web.home.tagline": "Vaša aplikacija je spremna. Počnite da razvijate ovde.",
+  "web.nav.languages": "Jezici",
+  "web.languages.heading": "Izaberite jezik",
+  "web.notice.machineTranslation": "Ovu stranicu je prevela mašina i može sadržati greške.",
+  "api.greeting": "Zdravo, {name}!",
+  "error.not_found": "Na ovoj adresi ništa nije nađeno.",
+  "error.invalid_request": "Zahtev nije mogao da se pročita. Proverite šta je poslato i pokušajte ponovo.",
+  "error.internal": "Nešto je pošlo naopako na našoj strani. Pokušajte ponovo za trenutak.",
+  "app.home.title": "Dobro došli",
+  "app.home.body": "Izmenite {path} da biste počeli.",
+  "app.home.cta": "Započnite",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Promenite jezik",
+  "app.language.title": "Jezik",
+  "app.language.restartTitle": "Ponovno pokretanje radi promene rasporeda",
+  "app.language.restartBody": "Aplikacija će se ponovo pokrenuti da bi prilagodila raspored ekrana ovom jeziku.",
+  "app.language.restart": "Ponovo pokrenite"
+}

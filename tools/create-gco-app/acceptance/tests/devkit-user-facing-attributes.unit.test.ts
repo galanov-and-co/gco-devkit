@@ -1,21 +1,21 @@
 /**
  * The ONE place that reads both halves of "the same property at two levels".
  *
- * Plan step 5.6 rests on a claim: `local/no-hardcoded-user-string` enforces at
- * SOURCE level exactly the property the string-coverage sweep enforces on the
- * RENDERED page, over exactly the same user-facing attributes. That claim is
- * only true if the two lists are the same list — and the template cannot import
- * the rule's, because a scaffolded project's `scripts/` cannot reach devkit's
- * `packages/` (the template is not a package), so the set is restated.
+ * `local/no-hardcoded-user-string` enforces at SOURCE level the property the
+ * pseudo-locale sweep (`templates/root/e2e/i18n-sweep.e2e.test.ts`, decisions.md
+ * PD-111) enforces on the RENDERED page: no unbracketed copy, over the same
+ * user-facing attributes. That claim is only true if the two lists are the same
+ * list, and the template cannot import the rule's: a scaffolded project cannot
+ * reach devkit's `packages/` (the template is not a package), so the set is
+ * restated.
  *
- * Restated sets drift. Before this file, each side had a test that asserted its
- * own set against an INLINE LITERAL COPY of itself, and nothing anywhere read
- * both files — so the two could diverge with every gate green.
+ * Restated sets drift, and nothing else reads both files, so the two could
+ * diverge with every gate green.
  *
  * It lives HERE, and it cannot live anywhere else:
  *
- *  - `templates/.../string-coverage.unit.test.ts` also runs inside the generated
- *    project, where `packages/` does not exist.
+ *  - The sweep runs inside the generated project, where `packages/` does not
+ *    exist.
  *  - `packages/eslint-rules`' own suite is published separately and has no
  *    reason to know a scaffolder template exists.
  *
@@ -23,9 +23,9 @@
  * that reads devkit's own tree across package boundaries, and it runs under the
  * default `pnpm test` rather than the acceptance config.
  *
- * Read as TEXT and parsed, not imported: importing the rule module would pull in
- * `packages/eslint-rules`' build, and the rule's own set is a module-private
- * `const` with no export to import.
+ * Read as TEXT and parsed, not imported: the sweep is a Playwright spec that
+ * runs on import, and the rule's own set is a module-private `const` with no
+ * export to import.
  */
 
 import { readFile } from 'node:fs/promises';
@@ -35,10 +35,7 @@ import { describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT, PACKAGE_ROOT } from '../harness/devkit-root.js';
 
 /** The template's copy — the set the rendered-page sweep grades. */
-const TEMPLATE_SOURCE = path.join(
-  PACKAGE_ROOT,
-  'templates/components/frontend/scripts/i18n/string-coverage.ts',
-);
+const TEMPLATE_SOURCE = path.join(PACKAGE_ROOT, 'templates/root/e2e/i18n-sweep.e2e.test.ts');
 
 /** The ESLint rule's copy — the set the source-level rule enforces. */
 const RULE_SOURCE = path.join(
@@ -78,7 +75,7 @@ function declaredAttributes(source: string, file: string): string[] {
   return members.sort();
 }
 
-describe('`no-hardcoded-user-string` and the string-coverage sweep grade the same attributes', () => {
+describe('`no-hardcoded-user-string` and the pseudo-locale sweep grade the same attributes', () => {
   it('the two restated sets are the SAME set', async () => {
     const template = declaredAttributes(await readFile(TEMPLATE_SOURCE, 'utf-8'), TEMPLATE_SOURCE);
     const rule = declaredAttributes(await readFile(RULE_SOURCE, 'utf-8'), RULE_SOURCE).filter(

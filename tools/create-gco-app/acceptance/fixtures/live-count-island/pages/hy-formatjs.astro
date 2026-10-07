@@ -1,0 +1,16 @@
+---
+// The live-count fixture's second `hy` page: its island also formats an undeclared type, so FormatJS formats it.
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { DEFAULT_LOCALE } from '@/i18n/locales.ts';
+import { serverT } from '@/i18n/server-t.ts';
+import LiveCount from '@/modules/live-count/LiveCountHyFormatJs.svelte';
+import { meta } from './_hy-formatjs.meta.ts';
+
+const t = await serverT(DEFAULT_LOCALE);
+---
+
+<BaseLayout locale={DEFAULT_LOCALE} t={t} meta={meta}>
+  <main>
+    <LiveCount client:load start={1234567} />
+  </main>
+</BaseLayout>

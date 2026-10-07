@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Gielat · {site}",
+  "seo.languages.description": "Loga {site} iežat gillii. Buot gielat main siidu lea oažžumis, juohkehaš namuhuvvon iežas gillii.",
+  "seo.ogImageAlt": "{title}: ovdagovva",
+  "web.home.tagline": "Du applikašuvdna lea gárvvis. Álgge hukset dás.",
+  "web.nav.languages": "Gielat",
+  "web.languages.heading": "Vállje giela",
+  "web.notice.machineTranslation": "Dát siidu lea mašiinnalaččat jorgaluvvon, ja dat sáhttá sisttisdoallat meattáhusaid.",
+  "api.greeting": "Bures, {name}!",
+  "error.not_found": "Dán čujuhusas ii gávdnon mihkkege.",
+  "error.invalid_request": "Jearahusa ii lean vejolaš lohkat. Dárkkis maid sáddejuvvui ja geahččal ođđasit.",
+  "error.internal": "Juoga šattai boastut min bealde. Geahččal veaháš maŋŋil ođđasit.",
+  "app.home.title": "Bures boahtin",
+  "app.home.body": "Rievdat {path} vai beasat álgit.",
+  "app.home.cta": "Álgge",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Rievdat giela",
+  "app.language.title": "Giella",
+  "app.language.restartTitle": "Álgge ođđasit vai siidohápmi rievdá",
+  "app.language.restartBody": "Applikašuvdna álggahuvvo ođđasit vai siiddut ortnejuvvojit dán gillii.",
+  "app.language.restart": "Álgge ođđasit"
+}

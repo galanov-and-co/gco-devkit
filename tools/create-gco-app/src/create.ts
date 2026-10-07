@@ -13,8 +13,8 @@
  *    `go mod tidy` internally so `go.sum` is in place by the end.
  * 9. Render GitHub workflows from templates/.github/workflows/, then seed the
  *    project's wiki section when a gco-wiki checkout is reachable
- * 10. pnpm install (if options.install)
- * 11. git init + initial commit (if options.git)
+ * 10. pnpm install (if options.install), then `pnpm openapi:codegen` when a worker or go is present
+ * 11. git init + initial commit (if options.git), then the git hooks (if options.install too)
  * 12. Preview the work-tracking schema for the new repository (if options.git) —
  *     ALWAYS a dry run, never `--apply`; the outcome is reported, never thrown
  */
@@ -45,9 +45,9 @@ import {
   resolveDatabasePath,
 } from './add.js';
 import type { AmbiguouslyUnboundComponent, ComponentType } from './add.js';
-import type { DatabaseResource, DatabaseType, I18nConfig } from './manifest/read.js';
-import { resolveFormatJsLocaleData } from './i18n/formatjs-locale-data.js';
-import { resolveLocaleFlags } from './i18n/locales.js';
+import { DEFAULT_I18N } from './manifest/read.js';
+import type { DatabaseResource, DatabaseType, I18nBlock } from './manifest/read.js';
+import { dropUnshippedLanguages, requireMaxTierShape, syncProduct } from './i18n/product.js';
 import { SPEC_FILENAME } from './manifest/find.js';
 import { renderWorkflows } from './scaffold/project-files/workflows.js';
 import { seedProjectWiki } from './scaffold/wiki-seed.js';
@@ -69,18 +69,10 @@ export interface CreateOptions {
   /** Absolute path where the project is created */
   targetDir: string;
   /**
-   * The project's locale declaration.
-   *
-   * OMITTED ⇒ the scaffolder authors one, through `resolveLocaleFlags({})` —
-   * today `{ defaultLocale: 'en', locales: ['en', 'en-XA'] }`, one market locale
-   * plus the pseudo-locale. There is no i18n-less scaffold, so every project
-   * gets the block.
-   *
-   * SUPPLIED ⇒ passed through VERBATIM, and that is how a caller opts OUT of the
-   * pseudo-locale: an explicit `{ defaultLocale: 'en', locales: ['en'] }` is the
-   * shape every "no-ops when none is declared" proof in this repository rests on.
+   * The spec's `i18n` block, written as given; omitted, `DEFAULT_I18N` (`maxTier: 1`). It must be of the `maxTier`
+   * shape: the templates read their languages from what `gco-i18n sync` writes.
    */
-  i18n?: I18nConfig;
+  i18n?: I18nBlock;
   components: {
     frontend?: string[];
     worker?: string[];
@@ -112,6 +104,11 @@ export interface CreateOptions {
    * deleted with every gate still green.
    */
   runIssueSchemaCommand?: CommandRunner;
+  /**
+   * Runs one `pnpm` command in the target directory: steps 10 and 11 call it. Injected by tests,
+   * which stand in for the registry install; production passes nothing and spawns `pnpm`.
+   */
+  runPnpmCommand?: (targetDir: string, args: string[]) => Promise<void>;
 }
 
 // ─── File helpers ────────────────────────────────────────────────────────────
@@ -188,7 +185,7 @@ async function preflight(targetDir: string): Promise<void> {
 
 async function writeRootManifest(
   targetDir: string,
-  options: Pick<CreateOptions, 'projectName' | 'org' | 'domain'>,
+  options: Pick<CreateOptions, 'projectName' | 'org' | 'domain'> & { i18n: I18nBlock },
   context: TemplateContext,
 ): Promise<void> {
   const pkgTemplatePath = path.join(TEMPLATES_DIR, 'root', 'package.json.eta');
@@ -201,15 +198,13 @@ async function writeRootManifest(
   // with `package.json`'s `name`. It is the authoritative identity field
   // (gco-doctor hard-errors when absent), so it must be emitted here and
   // survive every `writeManifest` round-trip.
-  // `i18n` is read off the render context rather than re-derived, so the block
-  // the manifest declares and the one the templates rendered against cannot
-  // diverge. Key order matches `writeManifest`'s fixed re-emit, so the first
-  // `gco add` produces no spurious diff.
+  // Key order matches `writeManifest`'s fixed re-emit, so the first `gco add`
+  // produces no spurious diff.
   const spec = {
     name: options.projectName,
     org: options.org,
     domain: options.domain,
-    i18n: context.i18n,
+    i18n: options.i18n,
     components: [],
     databases: [],
   };
@@ -411,11 +406,11 @@ async function writeInitialConfigs(
 
 // ─── pnpm install ─────────────────────────────────────────────────────────────
 
-async function runPnpmInstall(targetDir: string): Promise<void> {
+async function runPnpm(targetDir: string, args: string[]): Promise<void> {
   const { spawn } = await import('node:child_process');
 
   await new Promise<void>((resolve, reject) => {
-    const child = spawn('pnpm', ['install'], {
+    const child = spawn('pnpm', args, {
       cwd: targetDir,
       stdio: 'inherit',
       shell: false,
@@ -425,7 +420,7 @@ async function runPnpmInstall(targetDir: string): Promise<void> {
       if (code === 0) {
         resolve();
       } else {
-        reject(new Error(`pnpm install exited with code ${code}`));
+        reject(new Error(`pnpm ${args.join(' ')} exited with code ${code}`));
       }
     });
   });
@@ -445,6 +440,16 @@ async function runGitInit(targetDir: string): Promise<void> {
 
 // ─── Main orchestrator ────────────────────────────────────────────────────────
 
+/** A worker (orval) or a go service (oapi-codegen) consumes `packages/openapi`. */
+function hasOpenapiConsumer(context: TemplateContext): boolean {
+  return context.hasComponentType?.worker === true || context.hasComponentType?.go === true;
+}
+
+/** Printed when `createProject` returns `openapiCodegenPending` (gco-devkit#659). */
+export const OPENAPI_CODEGEN_PENDING_NOTICE =
+  'The OpenAPI artifacts are not generated yet: once `pnpm install` has run, run ' +
+  '`pnpm openapi:codegen` before the first commit, or the `openapi-codegen-check` hook refuses it.';
+
 export interface CreateProjectResult {
   /**
    * Worker/go components left unbound by an ambiguous DB spec (F15) — the
@@ -462,32 +467,47 @@ export interface CreateProjectResult {
    * must not do.
    */
   issueSchema?: ApplyIssueSchemaResult;
+  /**
+   * True when the project has an OpenAPI consumer (worker or go) and step 10.1 did not generate
+   * the committed OpenAPI artifacts, because `install` was off or the codegen failed: the caller
+   * tells the operator to run `pnpm openapi:codegen` before the first commit (gco-devkit#659).
+   */
+  openapiCodegenPending: boolean;
+  /**
+   * True when step 11 made the repository but `lefthook install` failed: the caller tells the
+   * operator to run it, because until then no hook refuses a commit.
+   */
+  gitHooksPending: boolean;
 }
+
+/** Printed when `createProject` returns `gitHooksPending`. */
+export const GIT_HOOKS_PENDING_NOTICE =
+  'The git hooks are not installed: run `pnpm exec lefthook install` in the project. Until then no ' +
+  'hook checks a commit, the catalog check and the branch guards included.';
 
 export async function createProject(options: CreateOptions): Promise<CreateProjectResult> {
   const { projectName, org, domain, targetDir, components, databases, install, git } = options;
+  const pnpm = options.runPnpmCommand ?? runPnpm;
   const seedWiki = options.seedWiki ?? true;
-  // A caller-supplied block passes through VERBATIM; only the absent case gets a
-  // scaffolder-authored declaration, and it gets it from the same resolver the
-  // `create` CLI uses, so there is one producer of a default declaration rather
-  // than two that can drift. `resolveLocaleFlags({})` is what `gco create` with
-  // no locale flags resolves to — today `{ defaultLocale: 'en', locales: ['en',
-  // 'en-XA'] }`. Passing an explicit block is how a caller opts OUT of the
-  // pseudo-locale, which is what every "no-ops when none is declared" proof in
-  // this repo depends on.
-  const i18n: I18nConfig = options.i18n ?? resolveLocaleFlags({});
+  const i18n: I18nBlock = options.i18n ?? DEFAULT_I18N;
+  requireMaxTierShape(i18n, 'the i18n option');
 
-  // Validate: check for duplicate names within each component type
+  // Validate: a component name is unique across types. The language spec keys components by name (`gco-i18n sync`
+  // refuses a duplicate), and `add --binding` looks a component up by name alone.
+  const seenAt = new Map<string, ComponentType>();
   for (const [type, names] of Object.entries(components) as [ComponentType, string[]][]) {
     if (!names) continue;
-    const seen = new Set<string>();
     for (const name of names) {
-      if (seen.has(name)) {
+      const first = seenAt.get(name);
+      if (first !== undefined) {
         throw new Error(
-          `Duplicate component name "${name}" for type "${type}". Each component name must be unique within its type.`,
+          first === type
+            ? `Duplicate component name "${name}" for type "${type}". Each component name must be unique.`
+            : `Duplicate component name "${name}" for types "${first}" and "${type}". Each component name must be ` +
+                'unique across types.',
         );
       }
-      seen.add(name);
+      seenAt.set(name, type);
     }
   }
 
@@ -518,12 +538,6 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     projectName,
     componentEntries.map(([type, name]) => ({ type, name })),
   );
-
-  // Fail before creating the target directory: mobile must be able to emit a
-  // real static locale-data import for every declared locale and Intl package.
-  if ((components.mobile?.length ?? 0) > 0) {
-    resolveFormatJsLocaleData(i18n.locales);
-  }
 
   const databaseEntries: [DatabaseType, string][] = [
     ...((databases.d1 ?? []).map((name) => ['d1', name] as [DatabaseType, string])),
@@ -572,7 +586,6 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     org,
     orgRepo: `${org}/${projectName}`,
     domain,
-    i18n,
     componentName: '',
     componentPath: '',
     components: requestedComponents,
@@ -591,7 +604,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   };
 
   // 4. Write root manifest
-  await writeRootManifest(targetDir, { projectName, org, domain }, rootContext);
+  await writeRootManifest(targetDir, { projectName, org, domain, i18n }, rootContext);
 
   // 5. Scaffold root files (includes e2e/ subtree)
   await scaffoldRoot(targetDir, rootContext);
@@ -612,11 +625,18 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
       projectRoot: targetDir,
       skipInstall: true,
       skipWorkflowRender: true,
+      skipI18nSync: true,
     });
   }
 
   // 9. Render GitHub workflows once at the end (after all components are added)
   await renderWorkflows(targetDir, rootContext);
+
+  // 9.2 Write every file `gco-i18n sync` owns, once, over the finished component list: the templates import the
+  // committed ones, and the built ones let a `--no-install` scaffold build after its first install. First, the
+  // template's catalogs for languages this product does not ship go: `gco-i18n check` refuses them as orphans.
+  dropUnshippedLanguages(targetDir);
+  syncProduct(targetDir);
 
   // `go mod tidy` runs per-component inside addComponent() (step 8) so each
   // go scaffold has its `go.sum` before this point — no separate pass needed.
@@ -644,13 +664,42 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   }
 
   // 10. pnpm install
+  let openapiCodegenPending = false;
   if (install) {
-    await runPnpmInstall(targetDir);
+    await pnpm(targetDir, ['install']);
+    // 10.1 The generated OpenAPI artifacts (the Worker's `src/generated/orval`, each caller's
+    // `src/generated/clients`) are committed, and `openapi-codegen-check` refuses any commit that
+    // touches the API specs while they are missing, a first commit made through the hooks included
+    // (gco-devkit#659). No template ships them, because they carry the project's name, so generate
+    // them here, where the dependencies first exist, for the initial commit to take in. A failure
+    // does not abort the scaffold: a go service's codegen needs `oapi-codegen` on PATH, which this
+    // machine may lack, and the tree is already written. It is reported instead.
+    if (hasOpenapiConsumer(rootContext)) {
+      try {
+        await pnpm(targetDir, ['openapi:codegen']);
+      } catch {
+        openapiCodegenPending = true;
+      }
+    }
+  } else {
+    openapiCodegenPending = hasOpenapiConsumer(rootContext);
   }
 
-  // 11. git init
+  // 11. git init, then the hooks. The install above ran lefthook's postinstall before the tree was
+  // a repository, so it installed nothing, and the scaffold would refuse no commit: not an
+  // incomplete catalog (`i18n-check`), not a commit to `main`. The hooks go in AFTER the initial
+  // commit, which they would refuse: it is made on `main`. A `--no-install` scaffold has no
+  // lefthook yet; its first `pnpm install` runs the postinstall inside the repository.
+  let gitHooksPending = false;
   if (git) {
     await runGitInit(targetDir);
+    if (install) {
+      try {
+        await pnpm(targetDir, ['exec', 'lefthook', 'install']);
+      } catch {
+        gitHooksPending = true;
+      }
+    }
   }
 
   // 12. Preview the work-tracking schema for the new repository — ALWAYS a dry run, never
@@ -668,5 +717,10 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
       })
     : undefined;
 
-  return { unboundComponents, ...(issueSchema === undefined ? {} : { issueSchema }) };
+  return {
+    unboundComponents,
+    openapiCodegenPending,
+    gitHooksPending,
+    ...(issueSchema === undefined ? {} : { issueSchema }),
+  };
 }

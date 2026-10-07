@@ -1,0 +1,23 @@
+{
+  "seo.home.description": "__PLACEHOLDER_SITE_DESCRIPTION__",
+  "seo.languages.title": "Nyambo · {site}",
+  "seo.languages.description": "Vhalani {site} nga luambo lwaṋu. Nyambo dzoṱhe dzine saiṱi ya wanala ngadzo, iṅwe na iṅwe yo bulwa nga lwayo.",
+  "seo.ogImageAlt": "{title}: tshifanyiso tsha mbonelo",
+  "web.home.tagline": "Apulikheishini yaṋu yo no lugela. Thomani u fhaṱa hafha.",
+  "web.nav.languages": "Nyambo",
+  "web.languages.heading": "Nangani luambo",
+  "web.notice.machineTranslation": "Siaṱari ḽino ḽo ṱalutshedzelwa nga mutshini nahone ḽi nga vha na vhukhakhi.",
+  "api.greeting": "Ndaa, {name}!",
+  "error.not_found": "A hu na tshithu tsho wanalaho kha ḓiresi iyi.",
+  "error.invalid_request": "Khumbelo a yo ngo kona u vhalwa. Sedzani zwe zwa rumelwa nahone lingedzani hafhu.",
+  "error.internal": "Ho itea vhukhakhi kha sia ḽashu. Lingedzani hafhu nga murahu ha tshifhinganyana.",
+  "app.home.title": "Ni a ṱanganedzwa",
+  "app.home.body": "Shandukisani {path} uri ni thome.",
+  "app.home.cta": "Thomani",
+  "app.home.apiCaption": "API: {apiBaseUrl}",
+  "app.home.language": "Shandukisani luambo",
+  "app.language.title": "Luambo",
+  "app.language.restartTitle": "Thomani hafhu uri ni shandule nzudzanyo",
+  "app.language.restartBody": "Apulikheishini i thoma hafhu uri i nzudzanye zwikirini zwayo u ya nga luambo ulu.",
+  "app.language.restart": "Thomani hafhu"
+}

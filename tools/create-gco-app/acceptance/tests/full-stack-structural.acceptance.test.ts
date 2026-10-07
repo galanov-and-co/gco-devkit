@@ -15,7 +15,7 @@
  *    Docker is unavailable, never silently passes (§6.8).
  *  - Cleanup — the scenario temp dir is removed on success and failure.
  *
- * `full-stack` = frontend:main + worker:api + go:api + d1:main.
+ * `full-stack` = frontend:main + worker:api + go:server + d1:main.
  */
 
 import path from 'node:path';
@@ -46,7 +46,7 @@ const EXPECTED_FULL_STACK_SERVICES = [
   'traefik',
   'frontend-main',
   'worker-api',
-  'go-api',
+  'go-server',
   'worker-d1-migrate-api-main',
   'worker-d1-ready-api',
 ];

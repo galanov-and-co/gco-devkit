@@ -1,0 +1,139 @@
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { liveStackProjectName, startLiveStack } from './live-stack.js';
+
+// A `docker` on PATH that logs each call and answers it from the environment:
+// `config` prints the services, a `build` naming FAKE_DOCKER_FAIL fails, one
+// naming FAKE_DOCKER_HANG sleeps until the harness kills it, the rest succeed.
+const FAKE_DOCKER = `#!/bin/sh
+printf '%s\\n' "$*" >> "$FAKE_DOCKER_LOG"
+case " $* " in
+  *" config "*) cat "$FAKE_DOCKER_CONFIG" ;;
+  *" build "*)
+    for a in "$@"; do
+      [ "$a" = "$FAKE_DOCKER_FAIL" ] && { echo "failed to solve: $a" >&2; exit 1; }
+      [ "$a" = "$FAKE_DOCKER_HANG" ] && exec sleep 30
+    done ;;
+esac
+exit 0
+`;
+
+// Three built services among two pulled ones, in the order `compose config` lists them.
+const SERVICES = {
+  services: {
+    traefik: { image: 'traefik:v3' },
+    'frontend-main': { build: { context: '.' } },
+    'worker-api': { build: { context: '.' } },
+    postgres: { image: 'postgres:17-alpine' },
+    'go-server': { build: { context: '.' } },
+  },
+};
+
+// One routed, healthchecked service, so the route wait after `up` has a path to poll.
+const COMPOSE = `
+services:
+  go-server:
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.go-server.rule=PathPrefix(\`/api/server\`)
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:8080/api/server/health || exit 1']
+`;
+
+let dir: string;
+let projectDir: string;
+let server: Server;
+
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(tmpdir(), 'live-stack-unit-'));
+  projectDir = path.join(dir, 'app');
+  const bin = path.join(dir, 'bin');
+  await Promise.all([mkdir(projectDir), mkdir(bin)]);
+  await writeFile(path.join(bin, 'docker'), FAKE_DOCKER);
+  await chmod(path.join(bin, 'docker'), 0o755);
+  await writeFile(path.join(dir, 'config.json'), JSON.stringify(SERVICES));
+  await writeFile(path.join(projectDir, 'compose.yaml'), COMPOSE);
+  server = createServer((_request, response) => response.end('ok'));
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  vi.stubEnv('PATH', `${bin}${path.delimiter}${process.env['PATH'] ?? ''}`);
+  vi.stubEnv('FAKE_DOCKER_LOG', path.join(dir, 'calls.log'));
+  vi.stubEnv('FAKE_DOCKER_CONFIG', path.join(dir, 'config.json'));
+  vi.stubEnv('FAKE_DOCKER_FAIL', '');
+  vi.stubEnv('FAKE_DOCKER_HANG', '');
+  vi.stubEnv('HOST_PORT', String((server.address() as AddressInfo).port));
+  vi.stubEnv('GCO_ACCEPTANCE_LIVE_STACK_BUILD_CONCURRENCY', '1');
+});
+
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await new Promise((resolve) => server.close(resolve));
+  await rm(dir, { recursive: true, force: true });
+});
+
+/** The logged calls, without the `compose -p <project> -f … -f …` prefix every call shares. */
+async function calls(): Promise<string[]> {
+  const prefix =
+    `compose -p ${liveStackProjectName(projectDir)} ` +
+    '-f compose.yaml -f compose.acceptance.yaml ';
+  const lines = (await readFile(path.join(dir, 'calls.log'), 'utf-8')).trim().split('\n');
+  return lines.map((line) => (line.startsWith(prefix) ? line.slice(prefix.length) : line));
+}
+
+describe('startLiveStack builds before it starts', () => {
+  it('builds each built service on its own, then starts without building', async () => {
+    await startLiveStack(projectDir, { timeoutMs: 30_000, routeTimeoutMs: 5_000 });
+    expect(await calls()).toEqual([
+      'config --format json',
+      'build frontend-main',
+      'build worker-api',
+      'build go-server',
+      'up -d --wait --no-build',
+    ]);
+  });
+
+  it('builds in batches of the configured concurrency', async () => {
+    vi.stubEnv('GCO_ACCEPTANCE_LIVE_STACK_BUILD_CONCURRENCY', '2');
+    await startLiveStack(projectDir, { timeoutMs: 30_000, routeTimeoutMs: 5_000 });
+    expect(await calls()).toEqual([
+      'config --format json',
+      'build frontend-main worker-api',
+      'build go-server',
+      'up -d --wait --no-build',
+    ]);
+  });
+
+  it('stops at a failed build, naming the service, and never starts the stack', async () => {
+    vi.stubEnv('FAKE_DOCKER_FAIL', 'worker-api');
+    await expect(startLiveStack(projectDir, { timeoutMs: 30_000 })).rejects.toThrow(
+      /docker compose build worker-api failed in .*\(exit 1\):\nfailed to solve: worker-api/s,
+    );
+    expect(await calls()).toEqual([
+      'config --format json',
+      'build frontend-main',
+      'build worker-api',
+    ]);
+  });
+
+  it('says a build killed at the deadline timed out, naming the variable that sets it', async () => {
+    // The first build hangs, so the deadline is the only thing that ends it, however slow the host.
+    vi.stubEnv('FAKE_DOCKER_HANG', 'frontend-main');
+    await expect(startLiveStack(projectDir, { timeoutMs: 3_000 })).rejects.toThrow(
+      /docker compose build frontend-main hit the live-stack setup deadline \(GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES\) and was killed/,
+    );
+    expect(await calls()).toEqual(['config --format json', 'build frontend-main']);
+  });
+
+  it('takes the deadline from the environment when the caller sets none', async () => {
+    // An invalid value is refused only if the environment is read, and it is refused before any call.
+    vi.stubEnv('GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES', 'nope');
+    await expect(startLiveStack(projectDir, { routeTimeoutMs: 5_000 })).rejects.toThrow(
+      /GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES must be a positive integer/,
+    );
+    await expect(readFile(path.join(dir, 'calls.log'), 'utf-8')).rejects.toThrow(/ENOENT/);
+  });
+});

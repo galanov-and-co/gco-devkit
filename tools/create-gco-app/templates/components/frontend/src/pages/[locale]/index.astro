@@ -1,0 +1,23 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { localePaths, servedLocale } from '@/i18n/served-locale.ts';
+import { serverT } from '@/i18n/server-t.ts';
+import { siteName } from '@/utils/site.ts';
+import { meta } from './_index.meta.ts';
+
+export const getStaticPaths = localePaths;
+
+const locale = servedLocale(Astro.params.locale);
+if (locale === undefined) return new Response(null, { status: 404 });
+const t = await serverT(locale);
+---
+
+<BaseLayout locale={locale} t={t} meta={meta} structuredData="WebPage">
+  <main class="mx-auto max-w-4xl p-8">
+    <div class="mb-8 text-center">
+      {/* The site's name is configuration, never a message: a product name is not translated. */}
+      <h1 class="mb-4 text-5xl font-bold">{siteName}</h1>
+      <p class="text-xl opacity-70">{t('web.home.tagline')}</p>
+    </div>
+  </main>
+</BaseLayout>
