@@ -723,7 +723,7 @@ describe('a reference generate_image is given', () => {
   it('the read is asynchronous and ends with the run: a kill during it sends nothing', async () => {
     const double = falDouble();
     let reads = 0;
-    const { run, logged } = setup(double, withReference, {
+    const { run, fake, logged } = setup(double, withReference, {
       files: {
         // A read that ends only with its signal's abort.
         readFile: (_path, signal) =>
@@ -740,5 +740,8 @@ describe('a reference generate_image is given', () => {
     await done;
     expect(logged.at(-1)).toMatchObject({ type: 'run.stopped', outcome: 'killed' });
     expect(double.sent).toEqual([]);
+    // The tool's answer is the stop's, not a refusal of the path: the file was never judged.
+    await waitFor(() => fake.toolResults.length === 1, 'the tool’s answer');
+    expect(fake.toolResults[0]!.result).toEqual({ ok: false, text: 'run is stopping' });
   });
 });

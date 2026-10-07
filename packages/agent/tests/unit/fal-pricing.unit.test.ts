@@ -200,6 +200,23 @@ describe('an image job’s cost', () => {
       'a pricing call answered 403',
       { pricing: [{ status: 403, headers: {}, body: { error: {} } }] },
     ],
+    // The price is in the body, so only the status tells these two from a price.
+    [
+      'a pricing call answered 500 with a price',
+      { pricing: [{ ...probe.pricingSunburstEdit, status: 500 }] },
+    ],
+    [
+      'a pricing call answered with a redirect',
+      {
+        pricing: [
+          {
+            ...probe.pricingSunburstEdit,
+            status: 302,
+            headers: { location: 'https://example.com/' },
+          },
+        ],
+      },
+    ],
     ['a pricing call that fails at the connection', { pricing: ['throw'] }],
     ['a price in another currency', { pricing: [priced({ unit_price: 1, currency: 'EUR' })] }],
     ['a price with no currency', { pricing: [priced({ unit_price: 1 })] }],
