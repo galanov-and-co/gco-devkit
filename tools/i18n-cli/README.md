@@ -62,6 +62,10 @@ four FormatJS formatter classes, about 317 kB of script (68 kB gzip) that such a
 `catalogFor` from this module, never from the package: [`bundle-inputs`](#build-gates) refuses the classes in a
 Worker script whose module names the lean entry, and the lean entry in every other.
 
+The lean line needs `@galanov-and-co/i18n` 3.1.0, the first release with that entry. The preflight's Versions row
+holds it: on a product whose installed `@galanov-and-co/i18n` is an older minor than the one this tool is built on,
+`sync` writes nothing and names the install to make.
+
 A frontend gets the file by the same rule, over its own languages. Its server is a Worker script in SSR mode
 (Astro's Cloudflare adapter), where `src/i18n/server-t/ssr-workers.ts` imports `catalogFor` from it; a static
 frontend carries the file and imports it nowhere, and its build is the same with it.
