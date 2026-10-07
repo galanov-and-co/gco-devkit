@@ -85,6 +85,8 @@ export interface LanguageResult {
    * held: nothing to write, and the lock entry, with a model value's review record, is this run's. Absent when none.
    */
   readonly unchanged?: readonly string[];
+  /** A transform, not a model, wrote the language in this run: the summary counts its unchanged keys and does not name them. */
+  readonly transformed?: true;
   readonly disputed: readonly Outcome[];
   readonly failed: readonly Outcome[];
   /** `manual` values the validators find problems in; kept, since they are a person's. */
@@ -440,6 +442,8 @@ interface Tally {
   readonly manual: Outcome[];
   readonly lid: Outcome[];
   readonly retried: string[];
+  /** Set when a transform, not a model, wrote the language. */
+  transformed?: true;
   /** The language's verdict from this run: that of the latest batch holding a unit other than those only `--keys` plans. */
   latest?: Judged;
   /** The verdict of the latest batch of units only `--keys` plans: not the language's. */
@@ -486,6 +490,7 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
   dropOrphans(session.lock, language, catalog);
   if (language.mode !== 'model' && language.needed.length > 0) {
     const transformed = transform({ en: session.en, lock: session.lock, keep: session.keep }, language, catalog);
+    tally.transformed = true;
     tally.translated += transformed.written;
     tally.unchanged.push(...transformed.unchanged);
     write(session, tag, catalog);

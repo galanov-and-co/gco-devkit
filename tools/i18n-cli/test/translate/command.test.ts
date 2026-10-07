@@ -12,7 +12,7 @@ import { fakeClient, fakeTranslation } from '../../src/translate/client.js';
 import type { FakeScript, Provider, ReviewItem } from '../../src/translate/client.js';
 import type { GitHub } from '../../src/translate/issue.js';
 import { lidProblems } from '../../src/translate/lid/model.js';
-import { copyFixture, read, runSync } from '../helpers.js';
+import { copyFixture, read, readJson, runSync, writeJson } from '../helpers.js';
 import { fakeLid, KEEP, tier3With } from './prompts.js';
 
 const FLAGS = ['--go-ahead', 'owner-2026-09-30.a', '--max-calls', '20', '--max-output-tokens', '100000'];
@@ -154,6 +154,20 @@ describe('gco-i18n translate', () => {
     const after = deps();
     expect(await translateCommand([...FLAGS, '--root', root], after.injected)).toBe(0);
     expect(after.client.requests).toEqual([]);
+  });
+
+  it("names the unchanged keys of a language a model writes, and only counts a pseudo-locale's or a transliterated language's", async () => {
+    const root = synced();
+    await translateCommand([...FLAGS, '--root', root], deps().injected);
+    // A new context makes the key work in every language, and no value differs: the fake answers as before, and the transform reads the message.
+    const en = readJson<Record<string, { context: string }>>(root, 'i18n/en.json');
+    (en['home.greeting'] as { context: string }).context = 'Greeting under the heading.';
+    writeJson(root, 'i18n/en.json', en);
+    runSync(root);
+    const { injected, out } = deps();
+    expect(await translateCommand([...FLAGS, '--root', root], injected)).toBe(0);
+    const named = 'verdict native\n  unchanged, the value is the one the catalog held: home.greeting\n';
+    expect(out[1]?.split('\n').slice(1).join('\n')).toBe(`fr: 0 written, 1 unchanged, ${named}ru: 0 written, 1 unchanged, ${named}en-XA: 0 written, 1 unchanged\nar-XB: 0 written, 1 unchanged\n`);
   });
 
   it('--keys with --retry-disputed translates the named keys and the disputed keys', async () => {

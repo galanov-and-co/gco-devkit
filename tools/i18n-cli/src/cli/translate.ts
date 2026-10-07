@@ -170,7 +170,8 @@ function summary(result: RunResult): string {
       ...(language.verdict === undefined ? [] : [`verdict ${language.verdict.value}`]),
     ];
     lines.push(`${tag}: ${parts.join(', ')}`);
-    if (language.unchanged !== undefined) lines.push(`  unchanged, the value is the one the catalog held: ${language.unchanged.join(', ')}`);
+    // A transformed language's unchanged keys are counted on the line above and not named: an edit to every key's context would name them all.
+    if (language.unchanged !== undefined && language.transformed !== true) lines.push(`  unchanged, the value is the one the catalog held: ${language.unchanged.join(', ')}`);
     if (language.unrecorded !== undefined) {
       const { value, reason, kept } = language.unrecorded;
       const judged = `verdict ${value}${reason === undefined ? '' : ` (${reason})`}`;

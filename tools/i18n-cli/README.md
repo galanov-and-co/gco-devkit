@@ -322,8 +322,8 @@ redoes the batch. `@galanov-and-co/llm`'s `prompt` takes no abort yet (gco-devki
 
 The summary prints the cells, then per language what was written (values that differ from the one the catalog held,
 or where it held none), unchanged (a model's answer, a transliteration or a pseudo transform that is the value the
-catalog held; the keys are named), disputed, not written, failing language-ID and retried, and the verdict the run
-recorded.
+catalog held; a model's keys are named, a transliterated language's and a pseudo-locale's are counted), disputed, not
+written, failing language-ID and retried, and the verdict the run recorded.
 Paste the `disputed` lines into the PR as review comments. A `doubt` line is the
 translator's note that the key's English is ambiguous: clarify the English or its `context`.
 
