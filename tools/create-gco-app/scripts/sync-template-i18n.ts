@@ -128,21 +128,31 @@ function refusal({ tag, reason }: Refused): string {
 }
 
 /**
+ * The catalog file of `tag` as the object of values it is, or `undefined` where it is none: not JSON, or JSON whose
+ * top level is not a plain object (`null`, an array, a number, a string). This script says nothing of such a file:
+ * the tool's preflight reports it, naming the file.
+ */
+function catalogObject(i18nDir: string, tag: string): Record<string, unknown> | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(path.join(i18nDir, `${tag}.json`), 'utf8'));
+  } catch {
+    return undefined;
+  }
+  return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : undefined;
+}
+
+/**
  * The translated catalogs holding a value marked `"manual": true`, each with why: the tool accepts one in a product,
  * and a template ships no hand-edited value. Each is reported here and left out of the product the tool reads. A
- * catalog that is no catalog (not JSON, not an object, or holding a value that is no message) is not judged here: the
- * tool's preflight reports it, naming the file.
+ * catalog that is no catalog (`catalogObject`), or that holds a value that is no message, is not judged here: the
+ * tool's preflight reports it, naming the file, and judges no language until it is repaired.
  */
 function handEdited(i18nDir: string, tags: readonly string[]): Map<string, string> {
   const found = new Map<string, string>();
   for (const tag of tags) {
-    let catalog: unknown;
-    try {
-      catalog = JSON.parse(readFileSync(path.join(i18nDir, `${tag}.json`), 'utf8'));
-    } catch {
-      continue;
-    }
-    if (typeof catalog !== 'object' || catalog === null) continue;
+    const catalog = catalogObject(i18nDir, tag);
+    if (catalog === undefined) continue;
     const manual = Object.entries(catalog).filter(([, value]) => typeof value === 'object' && value !== null && (value as { manual?: unknown }).manual === true);
     const keys = manual
       .slice(0, 3)
@@ -157,7 +167,8 @@ function handEdited(i18nDir: string, tags: readonly string[]): Map<string, strin
  * What the tool's own `check` finds in the template as a product that ships exactly the languages it holds:
  * `maxTier: 3` with every other registry language omitted. `sync` runs first, in the scratch copy, for the outputs a
  * product commits and the template does not. A language in `out` is left out: the registry cannot ship it, or its
- * catalog holds a hand-edited value.
+ * catalog holds a hand-edited value. A catalog that is no catalog stops the run at the preflight, whose report is
+ * then all there is: `check` has judged no language, the sound ones included.
  */
 function toolProblems(i18nDir: string, lock: Lock, out: ReadonlySet<string>): readonly Problem[] {
   const scratch = mkdtempSync(path.join(tmpdir(), 'cga-template-i18n-check-'));
@@ -182,11 +193,14 @@ function hashProblems(i18nDir: string, lock: Lock, tags: readonly string[]): str
   return tags.flatMap((tag) => {
     const recorded = lock.files[catalogPath(tag)];
     if (lock.entries[tag] === undefined) return [];
+    const catalog = catalogObject(i18nDir, tag);
+    // No catalog to hash: the tool's preflight has reported the file.
+    if (catalog === undefined) return [];
     let actual: string;
     try {
-      actual = catalogHash(JSON.parse(readFileSync(path.join(i18nDir, `${tag}.json`), 'utf8')) as Catalog, lock.entries[tag]);
+      actual = catalogHash(catalog as Catalog, lock.entries[tag]);
     } catch {
-      // No catalog to hash: the tool's preflight has reported the file.
+      // A value that is no message cannot be hashed: the tool's preflight has reported it, by file and key.
       return [];
     }
     if (recorded === actual) return [];

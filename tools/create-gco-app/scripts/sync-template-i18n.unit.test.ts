@@ -285,6 +285,36 @@ describe('the root template catalogs', () => {
       ]);
     }, 60_000);
 
+    it.each([
+      ['an empty array', []],
+      ['an array holding a value marked manual', [{ manual: true }]],
+      ['a number', 7],
+      ['a string', 'x'],
+    ])('says nothing of its own of a catalog whose top level is %s: the tool\'s report of the file is all there is', async (_, top) => {
+      const dir = await imported();
+      writeJson(dir, 'fr', top);
+      expect(await checkTemplateI18n(dir)).toEqual([
+        expect.stringMatching(/gco-i18n check refuses the template as a product/),
+        expect.stringMatching(/i18n: 1 problem,[^\n]*\n\n {2}i18n\/fr\.json\n\s+must be a JSON object of messages/),
+      ]);
+    }, 60_000);
+
+    it('judges no other language while one catalog is no catalog: the preflight\'s report is all there is', async () => {
+      const dir = await imported();
+      importLanguage(dir, 'ace');
+      const lock = readLock(dir);
+      lock.languages['ace'] = { keys: 19, failing: 0, verdict: { value: 'cannot', row: 'max-intelligence', provider: 'claude', model: 'fable' } } as never;
+      writeLock(dir, lock);
+      expect(await check(dir)).toMatch(/i18n\/ace\.json\n\s+over the qualification threshold/);
+      writeJson(dir, 'fr', { ...readCatalog(dir, 'fr'), 'web.home.tagline': null });
+      const problems = await checkTemplateI18n(dir);
+      expect(problems).toEqual([
+        expect.stringMatching(/gco-i18n check refuses the template as a product/),
+        expect.stringMatching(/i18n: 1 problem,[^\n]*\n\n {2}i18n\/fr\.json {2}web\.home\.tagline\n\s+is not a message/),
+      ]);
+      expect(problems.join('\n')).not.toContain('ace');
+    }, 60_000);
+
     it('reports a value marked "manual": true with no message as hand-edited, before the tool reads it', async () => {
       const dir = await imported();
       writeJson(dir, 'fr', { ...readCatalog(dir, 'fr'), 'web.home.tagline': { manual: true } });
