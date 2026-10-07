@@ -172,6 +172,28 @@ describe('translate: transliterated locales (PD-22)', () => {
     expect(ofDerived()).toEqual([]);
   });
 
+  it('a manual value whose English changed is left where the source language has no value to derive from, and check reports both keys', async () => {
+    const root = synced('transliterated');
+    await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['sr', 'sr-Latn'] });
+    const mine = { message: 'Zdravo ručno, {name}!', manual: true };
+    writeJson(root, 'i18n/sr-Latn.json', { ...readJson<Record<string, unknown>>(root, 'i18n/sr-Latn.json'), 'home.greeting': mine });
+    await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['sr-Latn'] });
+    const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
+    (en['home.greeting'] as { message: string }).message = 'Hello again, {name}!';
+    writeJson(root, 'i18n/en.json', en);
+    runSync(root);
+    translateWrite(root, 'sr', 'home.greeting', undefined);
+    const client = fakeClient({ keep: KEEP });
+    const result = await translate(root, { client, cells: CELLS, only: ['sr-Latn'] });
+    expect([client.requests, result.languages]).toEqual([[], {}]);
+    expect(readJson(root, 'i18n/sr-Latn.json')['home.greeting']).toEqual(mine);
+    expect(lockOf(root).entries['sr-Latn']?.['home.greeting']).toMatchObject({ kind: 'manual' });
+    expect(lines(runCheck(root)).filter((l) => /^i18n\/sr(-Latn)?\.json home\.greeting: /.test(l))).toEqual([
+      'i18n/sr.json home.greeting: missing. | run gco-i18n translate.',
+      'i18n/sr-Latn.json home.greeting: stale: the English, its context or its limits changed. | run gco-i18n translate.',
+    ]);
+  });
+
   it('is derived only from a language the product ships; otherwise a model writes it', () => {
     expect(modeOf('sr-Latn', ['en', 'sr', 'sr-Latn'])).toEqual({ mode: 'transliterated', from: 'sr' });
     expect(modeOf('sr-Latn', ['en', 'sr-Latn'])).toEqual({ mode: 'model' });
