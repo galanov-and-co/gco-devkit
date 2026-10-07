@@ -1,5 +1,22 @@
 # Changelog
 
+## [3.0.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v2.9.1...i18n-v3.0.0) (2026-10-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* **i18n:** the 25 excluded codes are no longer registry languages; a spec naming one is refused.
+
+### Features
+
+* **i18n:** exclude the 25 languages that failed qualification ([#774](https://github.com/galanov-and-co/gco-devkit/issues/774)) ([5c0e38d](https://github.com/galanov-and-co/gco-devkit/commit/5c0e38de9e17f43022021503200bd9ab46f29320))
+
+
+### Bug Fixes
+
+* **i18n:** format a language loaded alone on React Native and probe Hermes in a scaffolded app ([#795](https://github.com/galanov-and-co/gco-devkit/issues/795)) ([9849bbb](https://github.com/galanov-and-co/gco-devkit/commit/9849bbb98b679d71bae887b529cb7dd5bf7067f9))
+* **i18n:** judge a capability by the engine's claim and a second default locale ([#789](https://github.com/galanov-and-co/gco-devkit/issues/789)) ([b8d7ad2](https://github.com/galanov-and-co/gco-devkit/commit/b8d7ad26a77d1befef210b475a9f5a782628b5e4))
+
 ## [2.9.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v2.9.0...i18n-v2.9.1) (2026-10-05)
 
 
