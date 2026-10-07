@@ -388,9 +388,9 @@ export function jobsCost(jobs: readonly JobState[]): Cost {
 /**
  * One media run. It ends through the routine every run ends through (src/stop.ts), with no session to interrupt:
  * the routine fixes the end and aborts the signal the reads wait on, and `finish` waits for the work to notice. A
- * submit in flight is waited for, by a stop and by a kill, so that a job whose submit the provider answers is
- * always logged; a stop then waits for its cancel's reply, a wait a kill ends. Each wait is as long as one request
- * at most.
+ * submit in flight is waited for, by a stop and by a kill, so that a job the provider's submit returns is logged
+ * before the run ends; a stop then waits for its cancel's reply, a wait a kill ends. Each wait is as long as one
+ * request at most.
  */
 class MediaEngine implements Stoppable, JobHost {
   readonly stream = new EventQueue<RunStreamEvent>();

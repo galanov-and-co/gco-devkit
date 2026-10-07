@@ -1371,9 +1371,9 @@ class RunEngine implements Stoppable, Orchestration, JobHost {
 
   async finish(wait: StopWait): Promise<void> {
     const end = this.end!;
-    // A submit in flight is waited for, by a stop past its timeout and by a kill: a job whose submit the provider
-    // answers is logged with its URLs before `run.stopped`. The wait is one request's at most; none starts once the
-    // run ends.
+    // A submit in flight is waited for, by a stop past its timeout and by a kill: a job the provider's submit
+    // returns is logged before the run ends, with its URLs and ahead of `run.stopped`. The wait is one request's at
+    // most; none starts once the run ends.
     if (this.submitting.size > 0) await Promise.allSettled([...this.submitting]);
     // A stop asks the provider to cancel each job still waiting, and waits for the replies no longer than its
     // timeout; a run a kill ended sends nothing, and a kill after the stop ends that wait (RFC §14, §17).
@@ -1564,6 +1564,9 @@ class RunEngine implements Stoppable, Orchestration, JobHost {
       if (data === undefined) throw refused(`${path} cannot be used as a reference`);
       read.push(data);
     }
+    // The read's end and this line are turns apart, and the run may have begun to end in one of them. Nothing is
+    // awaited from here until the submit is in `submitting`.
+    this.running();
     const submit = submitJob(this, cells, {
       input: {
         prompt,

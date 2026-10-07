@@ -1,12 +1,20 @@
 // A Pi run through the edge build inside `workerd`, its fal requests answered from the recording of the live file
 // round trip (tests/contract/recordings/pi/file-roundtrip.json) by the outbound service (tests/workers/outbound.ts):
 // the model's `write` and `read` calls work on the Worker's own files under `/tmp/agent/<runId>/`.
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { decoysIn, HOST_DECOYS } from './decoys.js';
 import type { OutboundLog } from './outbound.js';
-import { builtin, createAgent, type RunStreamEvent } from '../../src/edge.js';
+import {
+  builtin,
+  createAgent,
+  imageTools,
+  onEvent,
+  type LogEvent,
+  type Run,
+  type RunStreamEvent,
+} from '../../src/edge.js';
 import recording from '../contract/recordings/pi/file-roundtrip.json' with { type: 'json' };
 
 const KEY = 'the-passed-key';
@@ -183,4 +191,90 @@ describe('a Pi run in workerd, replayed', () => {
     expect(affinity).toHaveLength(1);
     expect(affinity).not.toContain(id);
   });
+});
+
+describe('generate_image in workerd, the run ended beside its reference’s read', () => {
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const chunk = (delta: object, finish: string | null): string =>
+    `data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+  /** A reply in which the model calls `generate_image` with one reference, by its path in the run folder. */
+  const calling = {
+    request: {
+      method: 'POST',
+      path: '/chat/completions',
+      headers: {},
+      body: { messages: [{ role: 'user', content: 'draw' }] },
+    },
+    response: {
+      status: 200,
+      body: [
+        chunk(
+          {
+            role: 'assistant',
+            content: null,
+            tool_calls: [
+              {
+                index: 0,
+                id: 'call_1',
+                type: 'function',
+                function: {
+                  name: 'generate_image',
+                  arguments: JSON.stringify({ prompt: 'p', images: ['reference.png'] }),
+                },
+              },
+            ],
+          },
+          null,
+        ),
+        chunk({ role: 'assistant', content: '' }, 'tool_calls'),
+        'data: [DONE]\n\n',
+      ].join(''),
+    },
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([0, 1, 2, 3, 4, 5, 6])(
+    'an onEvent sink that calls run.kill() %i awaits after tool.calling: no submit is sent once it has',
+    async (awaits) => {
+      await load([calling]);
+      const runId = globalThis.crypto.randomUUID();
+      mkdirSync(`/tmp/agent/${runId}`, { recursive: true });
+      writeFileSync(`/tmp/agent/${runId}/reference.png`, PNG);
+      // The submits counted at the call, which is where the provider looks `fetch` up.
+      const real = globalThis.fetch;
+      let submits = 0;
+      vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (url.startsWith('https://queue.fal.run/')) submits += 1;
+        return real(input, init);
+      });
+      let before = -1;
+      const handle: { run?: Run } = {};
+      const logged: LogEvent[] = [];
+      const guard = async (event: LogEvent): Promise<void> => {
+        logged.push(event);
+        if (event.type !== 'tool.calling') return;
+        for (let turn = 0; turn < awaits; turn++) await Promise.resolve();
+        before = submits;
+        void handle.run!.kill();
+      };
+      const made = createAgent({
+        harnesses: { pi: { auth: { provider: 'fal', apiKey: KEY } } },
+        tools: [imageTools],
+        eventLog: [onEvent((event) => void guard(event))],
+      });
+      handle.run = made.run({ input: 'draw', model: MODEL, tooling: 'none', runId });
+      const events: RunStreamEvent[] = [];
+      for await (const event of handle.run) events.push(event);
+      // Anything the run left is sent by the time the outbound service has answered again.
+      const { requests } = await log();
+      expect(before, JSON.stringify(logged.map((event) => event.type))).toBeGreaterThanOrEqual(0);
+      expect(submits).toBe(before);
+      expect(
+        requests.filter((request) => request.url.startsWith('https://queue.fal.run/')),
+      ).toHaveLength(before);
+      expect(logged.at(-1)).toMatchObject({ type: 'run.stopped', outcome: 'killed' });
+    },
+  );
 });

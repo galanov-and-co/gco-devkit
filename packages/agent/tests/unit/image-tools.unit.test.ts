@@ -22,6 +22,8 @@ import { unknownOutcome } from '../../src/continue.js';
 import type { RoutingTable } from '../../src/contracts.js';
 import { defaults } from '../../src/declarations/defaults.js';
 import type { LogEvent } from '../../src/events.js';
+import { edgeFiles } from '../../src/harnesses/pi/env-edge.js';
+import { onEvent } from '../../src/log.js';
 import { eventLogDir } from '../../src/log.server.js';
 import { createFalMedia } from '../../src/providers/fal/media.js';
 import { createAgent, imageTools as exported } from '../../src/server.js';
@@ -104,6 +106,10 @@ interface SetupExtra {
   readonly logDir?: string;
   /** The script of the session a continue resumes. */
   readonly resumed?: FakeAttempt;
+  /** The session's steps in place of its `generate_image` call. */
+  readonly steps?: FakeStep[];
+  /** A sink of the host's own, handed every event. */
+  readonly sink?: (event: LogEvent) => void;
 }
 
 /**
@@ -126,14 +132,16 @@ function setup(
           {
             turns: [
               [
-                {
-                  type: 'toolCall',
-                  name: 'generate_image',
-                  args:
-                    typeof args === 'function'
-                      ? () => (args as (w: string) => unknown)(work)
-                      : args,
-                },
+                ...(extra.steps ?? [
+                  {
+                    type: 'toolCall' as const,
+                    name: 'generate_image',
+                    args:
+                      typeof args === 'function'
+                        ? () => (args as (w: string) => unknown)(work)
+                        : args,
+                  },
+                ]),
                 ...after,
                 {
                   type: 'turnEnd',
@@ -154,6 +162,7 @@ function setup(
     config: {
       tools: [imageTools],
       ...(extra.logDir === undefined ? {} : { eventLog: [eventLogDir(extra.logDir)] }),
+      ...(extra.sink === undefined ? {} : { eventLog: [onEvent(extra.sink)] }),
     },
     internals: {
       tmpRoot,
@@ -855,4 +864,110 @@ describe('a reference generate_image is given', () => {
     await waitFor(() => fake.toolResults.length === 1, 'the tool’s answer');
     expect(fake.toolResults[0]!.result).toEqual({ ok: false, text: 'run is stopping' });
   });
+});
+
+describe('a run that began to end between a reference’s read and the submit', () => {
+  // The edge build's read settles by microtask, so a stop or a kill can land in the same drain as the tool call.
+  const files: Partial<AgentInternals['files']> = {
+    readFile: (path, signal) => edgeFiles.readFile(path, signal),
+  };
+  const order = (logged: readonly LogEvent[]): string[] => logged.map((event) => event.type);
+  /** The double's `fetch`, with its submits counted at the call: the double lists a request once its body is read. */
+  function counted(double: FalDouble): { fetch: typeof fetch; submits: () => number } {
+    let submits = 0;
+    return {
+      fetch: (input, init) => {
+        if (init?.method === 'POST') submits += 1;
+        return double.fetch(input, init);
+      },
+      submits: () => submits,
+    };
+  }
+  /** The macrotasks in which anything the run left would be sent. */
+  const later = async (): Promise<void> => {
+    for (let turn = 0; turn < 30; turn++) await new Promise((resolve) => setImmediate(resolve));
+  };
+  /** Whether each row had sent its submit when the run was ended, by the microtasks before that. */
+  const rows = new Map<string, boolean[]>();
+
+  for (const how of ['kill', 'stop'] as const)
+    it.each([0, 1, 2, 3, 4, 5, 6])(
+      `a ${how} %i microtasks after the tool call: no submit is sent once the run began to end, and one sent before is logged before run.stopped`,
+      async (microtasks) => {
+        const double = falDouble({ status: [probe.statusInProgress] });
+        const sends = counted(double);
+        const { run, fake, logged, work } = setup(
+          double,
+          {},
+          { files, fetch: sends.fetch, steps: [{ type: 'acknowledged' }, { type: 'hold' }] },
+        );
+        const started = run();
+        const { done } = reading(started);
+        await waitFor(() => fake.callsOf('start').length === 1, 'the session');
+        const { tools } = fake.callsOf('start')[0]!.spec;
+        const args = { prompt: 'p', images: [referenceIn(work)] };
+        const answer = tools.call({ callId: 'c0', name: 'generate_image', args });
+        for (let turn = 0; turn < microtasks; turn++) await Promise.resolve();
+        const before = sends.submits();
+        await (how === 'kill' ? started.kill() : started.stop({ timeoutMs: 50 }));
+        await done;
+        await later();
+        expect(sends.submits()).toBe(before);
+        if (before === 0) {
+          expect(double.sent).toEqual([]);
+          expect(ofType(logged, 'job.submitted')).toEqual([]);
+          // The entry check's answer, or the core's for a call the session's end came before.
+          expect(['run is stopping', 'the turn has ended']).toContain((await answer).text);
+        } else {
+          expect(ofType(logged, 'job.submitted')).toMatchObject([JOB]);
+          expect(order(logged).indexOf('job.submitted')).toBeLessThan(
+            order(logged).indexOf('run.stopped'),
+          );
+        }
+        expect(logged.at(-1)).toMatchObject({ type: 'run.stopped' });
+        rows.set(how, [...(rows.get(how) ?? []), before === 1]);
+      },
+    );
+
+  it.each(['kill', 'stop'] as const)(
+    'the rows of a %s hold both sides: the first find no submit sent, the last find it in flight',
+    (how) => {
+      const row = rows.get(how)!;
+      expect(row).toHaveLength(7);
+      expect(row[0]).toBe(false);
+      expect(row[6]).toBe(true);
+    },
+  );
+
+  it.each([0, 1, 2, 3, 4, 5, 6])(
+    'an onEvent sink that calls run.kill() %i awaits after tool.calling: no submit is sent once it has',
+    async (awaits) => {
+      const double = falDouble({ status: [probe.statusInProgress] });
+      const sends = counted(double);
+      let before = -1;
+      const handle: { run?: ReturnType<ReturnType<typeof setup>['run']> } = {};
+      const guard = async (event: LogEvent): Promise<void> => {
+        if (event.type !== 'tool.calling') return;
+        for (let turn = 0; turn < awaits; turn++) await Promise.resolve();
+        before = sends.submits();
+        void handle.run!.kill();
+      };
+      const { run, logged } = setup(double, withReference, {
+        files,
+        fetch: sends.fetch,
+        sink: (event) => void guard(event),
+      });
+      handle.run = run();
+      await collect(handle.run);
+      await later();
+      expect(before).toBeGreaterThanOrEqual(0);
+      expect(sends.submits()).toBe(before);
+      if (before === 1)
+        expect(order(logged).indexOf('job.submitted')).toBeLessThan(
+          order(logged).indexOf('run.stopped'),
+        );
+      else expect(double.sent).toEqual([]);
+      expect(logged.at(-1)).toMatchObject({ type: 'run.stopped', outcome: 'killed' });
+    },
+  );
 });
