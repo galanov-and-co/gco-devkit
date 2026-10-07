@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/galanov-and-co/gco-devkit/compare/agent-v0.1.0...agent-v0.2.0) (2026-10-07)
+
+
+### Features
+
+* **agent:** add the Pi harness, the edge build and fal media ([#813](https://github.com/galanov-and-co/gco-devkit/issues/813)) ([32b1574](https://github.com/galanov-and-co/gco-devkit/commit/32b157400617c7df2f54027ac097ff8a172920f6))
+
 ## 0.1.0 (2026-10-05)
 
 
