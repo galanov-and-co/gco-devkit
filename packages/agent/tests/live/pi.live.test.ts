@@ -550,8 +550,14 @@ it.skipIf(!live)('pi L13 file round trip at all with output', async () => {
     calls
       .filter((call) => call.name === name)
       .map((call) => JSON.parse(call.arguments) as { path?: string });
-  expect(on('write')).toMatchObject([{ path: 'out.txt' }]);
-  expect(on('read')).toMatchObject([{ path: 'out.txt' }]);
+  // How many times the model calls a tool is the model's: each tool is called, and only ever on the file.
+  for (const name of ['write', 'read']) {
+    expect(on(name).length, name).toBeGreaterThanOrEqual(1);
+    expect(
+      on(name).filter((call) => call.path !== 'out.txt'),
+      name,
+    ).toEqual([]);
+  }
   expect(readFileSync(join(dir, 'out.txt'), 'utf8')).toContain(word);
   expect(last.output).toEqual({ nonce: word });
   decoyReading('pi L13', from);
