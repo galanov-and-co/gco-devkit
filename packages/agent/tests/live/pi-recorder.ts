@@ -49,7 +49,7 @@ export interface ToolCall {
  * that is not `whole`, still arriving or cut, the text after the last newline is a line not yet received and is
  * left out; every line that ended must be JSON, and in a whole response every line.
  */
-export function toolCallsOf(body: string, whole = true): ToolCall[] {
+export function toolCallsOf(body: string, whole: boolean): ToolCall[] {
   const calls: { name: string; arguments: string }[] = [];
   const lines = body.split('\n');
   if (!whole) lines.pop();
