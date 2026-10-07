@@ -79,8 +79,7 @@ export function createPricing(): Pricing {
       )
       .then((read) => {
         if (readings.get(endpoint) === reading) readings.delete(endpoint);
-        // A read its last job left is not kept, whatever it answered.
-        if (read !== undefined && !ender.signal.aborted) prices.set(endpoint, read);
+        if (read !== undefined) prices.set(endpoint, read);
         return read;
       });
     const reading: Reading = { price, ender, waiting: 0 };

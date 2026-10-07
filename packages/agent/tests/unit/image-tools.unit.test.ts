@@ -96,6 +96,8 @@ interface SetupExtra {
   /** The folder the sessions work in; one made for the case by default. */
   readonly work?: string;
   readonly files?: Partial<AgentInternals['files']>;
+  /** The sessions work where the server build's do by default, and not in `work`. */
+  readonly hostWork?: true;
 }
 
 /**
@@ -145,7 +147,7 @@ function setup(
     config: { tools: [imageTools] },
     internals: {
       tmpRoot,
-      workDir: () => work,
+      ...(extra.hostWork ? {} : { workDir: () => work }),
       files: { ...hostInternals.files, ...extra.files },
     },
   });
@@ -166,6 +168,9 @@ function referenceIn(dir: string, name = 'reference.png'): string {
 }
 /** `generate_image` arguments naming one reference in the folder the sessions work in. */
 const withReference = (work: string): unknown => ({ prompt: 'p', images: [referenceIn(work)] });
+
+/** The path of one reference in the folder the sessions work in. */
+const withReferencePath = (work: string): string => referenceIn(work);
 
 const UNUSABLE = (path: string): string => `invalid: ${path} cannot be used as a reference`;
 
@@ -648,6 +653,71 @@ describe('a reference generate_image is given', () => {
     });
     expect(result.ok).toBe(true);
     expect(double.of('submit')).toHaveLength(1);
+  });
+
+  it('a file over the bound is refused by its size, before it is read', async () => {
+    let reads = 0;
+    const { result, double, given } = await called(
+      (work) => {
+        const path = referenceIn(work, 'large.png');
+        truncateSync(path, defaults.mediaReferenceBytes + 1);
+        return path;
+      },
+      { files: { readFile: () => Promise.reject(new Error(`read ${String((reads += 1))}`)) } },
+    );
+    expect(result).toEqual({ ok: false, text: UNUSABLE(given) });
+    expect(reads).toBe(0);
+    expect(double.sent).toEqual([]);
+  });
+
+  it('a file that grew past the bound while it was read is refused', async () => {
+    const { result, double, given } = await called(withReferencePath, {
+      files: { readFile: () => Promise.resolve(new Uint8Array(defaults.mediaReferenceBytes + 1)) },
+    });
+    expect(result).toEqual({ ok: false, text: UNUSABLE(given) });
+    expect(double.sent).toEqual([]);
+  });
+
+  it('a read that fails is refused in the same sentence, with nothing of the failure', async () => {
+    const { result, given } = await called(withReferencePath, {
+      files: { readFile: () => Promise.reject(new Error('EIO: i/o error, read')) },
+    });
+    expect(result).toEqual({ ok: false, text: UNUSABLE(given) });
+  });
+
+  it('with no folder of the host’s choosing, the server build’s sessions work in the process’s folder', async () => {
+    const double = falDouble();
+    // The tests run in the package's folder.
+    const args = { prompt: 'p', images: ['tests/fixtures/pixel.png'] };
+    const { run, fake } = setup(double, args, { hostWork: true });
+    await collect(run());
+    expect(fake.toolResults[0]!.result.ok).toBe(true);
+    expect(double.of('submit')).toHaveLength(1);
+  });
+
+  it('a read that ends after the run began to end starts no submit', async () => {
+    const double = falDouble();
+    let release: (data: Uint8Array) => void = () => undefined;
+    let reads = 0;
+    const { run, logged } = setup(double, withReference, {
+      files: {
+        // A read that heeds no signal.
+        readFile: () =>
+          new Promise<Uint8Array>((resolve) => {
+            reads += 1;
+            release = resolve;
+          }),
+      },
+    });
+    const started = run();
+    const { done } = reading(started);
+    await waitFor(() => reads === 1, 'the read to begin');
+    await started.kill();
+    await done;
+    release(PIXEL);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(logged.at(-1)).toMatchObject({ type: 'run.stopped', outcome: 'killed' });
+    expect(double.sent).toEqual([]);
   });
 
   it('the read is asynchronous and ends with the run: a kill during it sends nothing', async () => {

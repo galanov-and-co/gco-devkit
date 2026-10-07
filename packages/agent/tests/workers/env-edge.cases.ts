@@ -28,7 +28,7 @@ import { measure, ROWS, type Measured } from './env-matrix.js';
 import recorded from './env-matrix.node.json' with { type: 'json' };
 import inWorkerd from './env-matrix.workerd.json' with { type: 'json' };
 import { edgeFiles, EdgeExecutionEnv } from '../../src/harnesses/pi/env-edge.js';
-import { RunFolder } from '../../src/run-folder.js';
+import { readInside, RunFolder } from '../../src/run-folder.js';
 
 /** What `pi-durable`'s Node environment answered for each row of the matrix, by the row's key. */
 export const NODE_ANSWERS: Readonly<Record<string, Measured>> = recorded;
@@ -661,6 +661,57 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
         '3-ü %41.txt',
         '4-b.txt',
       ]);
+    });
+
+    it('a file a session names is read only from inside the folders it may read, its links resolved', async () => {
+      const { dir } = fresh();
+      const { dir: other } = fresh();
+      const bytes = new TextEncoder().encode('a reference');
+      mkdirSync(`${dir}/sub`);
+      writeFileSync(`${dir}/sub/inside.png`, bytes);
+      writeFileSync(`${other}/outside.png`, bytes);
+      symlinkSync(`${dir}/sub/inside.png`, `${dir}/link-in.png`);
+      symlinkSync(`${other}/outside.png`, `${dir}/link-out.png`);
+      symlinkSync(other, `${dir}/dir-out`);
+      /** The file's text, or undefined where it is refused. */
+      const read = async (path: string, maxBytes = 1024): Promise<string | undefined> => {
+        const data = await readInside(edgeFiles, path, {
+          // The second folder is not there, as a run folder nothing was written to.
+          folders: [dir, `${dir}/none`],
+          maxBytes,
+          signal: new AbortController().signal,
+        });
+        return data === undefined ? undefined : new TextDecoder().decode(data);
+      };
+      for (const path of [
+        `${dir}/sub/inside.png`,
+        'sub/inside.png',
+        'link-in.png',
+        'sub/../sub/inside.png',
+      ])
+        expect(await read(path), path).toBe('a reference');
+      for (const path of [
+        `${other}/outside.png`,
+        'link-out.png',
+        'dir-out/outside.png',
+        `../${other.slice(other.lastIndexOf('/') + 1)}/outside.png`,
+        'missing.png',
+        'sub',
+        'sub/inside.png/x',
+      ])
+        expect(await read(path), path).toBeUndefined();
+      // The bound is on the file's size, to the byte.
+      expect(await read('sub/inside.png', bytes.byteLength)).toBe('a reference');
+      expect(await read('sub/inside.png', bytes.byteLength - 1)).toBeUndefined();
+      const stopped = new AbortController();
+      stopped.abort(new Error('the run is stopping'));
+      await expect(
+        readInside(edgeFiles, 'sub/inside.png', {
+          folders: [dir],
+          maxBytes: 1024,
+          signal: stopped.signal,
+        }),
+      ).rejects.toThrow('the run is stopping');
     });
 
     it('a file the Worker’s own code wrote with a plain name is the file that name means here', async () => {

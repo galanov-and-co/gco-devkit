@@ -1556,15 +1556,13 @@ class RunEngine implements Stoppable, Orchestration, JobHost {
           signal: this.handlers.signal,
         });
       } catch {
-        // The read ended with the run.
+        // The run began to end while the file was read: no submit starts then.
         throw new Error('run is stopping');
       }
       // One sentence for every path that cannot be used, so the answer says nothing of what is there.
       if (data === undefined) throw refused(`${path} cannot be used as a reference`);
       read.push(data);
     }
-    // The reads gave the run time to begin to end: no submit starts then.
-    this.running();
     const submit = submitJob(this, cells, {
       input: {
         prompt,
