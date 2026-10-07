@@ -3,12 +3,14 @@
 Agents over Claude, Codex and Pi behind one generic core. A host creates an agent once, with its harnesses,
 credentials, tools and event-log settings, then calls `run()`. The core routes the call to a model, falls back
 until a harness acknowledges the start, retries a vendor's passing failure, logs every change as an event, and
-streams the events, the text and a final `done` or `error`.
+streams the events, the text and a final `done` or `error`. `image()` is its counterpart for images: one queued
+job on fal, with no session ([Media](#media)).
 
 Design: `devkit/overview/agent.md` in the [gco-wiki](https://github.com/galanov-and-co/gco-wiki) corpus, and the
 RFC and decisions it links.
 
-**Requires Node >= 22.** The root entry, `dist/server.js`, is the server build.
+**Requires Node >= 22.19.0**, the floor Pi's packages declare. The root entry, `dist/server.js`, is the server build;
+a Cloudflare Worker gets the edge build, `dist/edge.js` ([At the edge](#at-the-edge)).
 
 ## What works
 
@@ -26,7 +28,8 @@ RFC and decisions it links.
 - Sessions and tasks (`sessionTools`, `taskTools`), messages between sessions, continuing a run from its log, and
   `run.stop()` / `run.kill()`, each below.
 - The Claude harness, `claude`, and the Codex harness, `codex`, each on a subscription login ([Claude](#claude),
-  [Codex](#codex)). Pi does not ship yet: `createAgent` refuses its name.
+  [Codex](#codex)), and the Pi harness, `pi`, on a fal key passed in code ([Pi](#pi)).
+- `agent.image({ input, model, runId })` and `imageTools`, on the same fal key ([Media](#media)).
 
 A run whose `run.started` reached the disk keeps its id in that directory, even when `run()` then threw a write
 error.
@@ -124,12 +127,455 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
   `eventLogDir`, the run's end removes each rollout file the thread answers named, once checked to be a `.jsonl` file
   under `<CODEX_HOME>/sessions/` named for the thread. A process killed before the run ends leaves them behind.
 
+## Pi
+
+`harnesses: { pi: { auth: { provider: 'fal', apiKey } } }` runs each session in the host's own process, on
+`@earendil-works/pi-ai` and `@earendil-works/pi-durable`, and sends its model requests to fal's OpenRouter endpoint
+(`https://fal.run/openrouter/router/openai/v1`). There is no vendor process and no login.
+
+- **The key is passed in code, and only there.** The package reads no credential from the environment: a fal,
+  OpenRouter or OpenAI key in the host's environment is never used, and `createAgent` throws when `apiKey` is
+  missing or empty. The key reaches a request as `Authorization: Key <key>` and nothing else: no transcript, log
+  event or setting holds it. Pi's subscription logins are not used, and the package's bundle holds none of Pi's OAuth code
+  (`tests/boundary/pi-imports.unit.test.ts`).
+- **A run names Pi's model exactly:** `model: { harness: 'pi', id: 'openai/gpt-5-nano', effort: 'low' }`, with any
+  model id fal's endpoint serves. No text category resolves to Pi; the one media category, `image-high`, is a Pi
+  cell, which `image()` sends to fal's media adapter on the same key ([Media](#media)).
+- **What each level gives:**
+
+  | `tooling` | Built-in tools                                                             | Settings and MCP servers                                                                                                                  |
+  | --------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+  | `none`    | none                                                                       | none                                                                                                                                      |
+  | `builtin` | `read`: `read`. `all`: `read`, `write`, `edit`, `bash`                     | none                                                                                                                                      |
+  | `full`    | as `builtin` | nothing more: Pi has no workspace settings and no MCP servers. On an agent with `workspace: true` or `mcp` servers, `run()` throws "pi does not support workspace settings or mcp servers; start it at 'builtin'" |
+
+  Our tools are offered at every level, after the built-in ones. The tools run in the host process's working
+  directory, which is where a relative path starts and not a boundary: an absolute path, or one with `..`, names
+  any file the process can reach. `bash` gets an allowlist of the host's environment and nothing else of it. In a Worker the `all` level
+  has no `bash`, and the tools' working directory is the run's own folder, no more a boundary than the server's
+  ([At the edge](#at-the-edge)).
+
+- **Known gaps.** The `read` level has no search tool. The `read` tool refuses an image file: it answers with the
+  tool error `unsupported_image` ("reading images is not supported"). An image in the run's `input` does reach the
+  model. Pi's one background mechanism of its own is the compaction it starts beside a turn as the context nears
+  the model's window. The adapter turns that band off (`compaction.backgroundTokens: 0`): a conversation over the
+  threshold is compacted inside the turn, before its request, so a turn's end leaves no task running and no spend
+  outside a turn. `bash` awaits its command, so nothing is cleaned at a turn's end: a process a `bash` command
+  detaches itself (`nohup … &`, `setsid`) outlives the turn and `close()`.
+- **Structured output.** A session with `output` sends the schema as a strict `response_format`, and the core
+  checks the final answer again. The format is on the answering requests alone: a compaction's summary call goes
+  out without it. The vendor constrains the answer to the schema, so a failing answer cannot be
+  provoked on purpose; the `output-invalid` contract case is refused by design and replays a live capture of one.
+- **Messages.** A message sent while the session's turn runs is steered into it, queued behind it for a turn of
+  its own, or, when the run ended while the message was being stored, placed on the idle conversation with a run
+  started for it. In each case Pi has stored it, so every such message is reported accepted, and the turn's end
+  waits for the answer: a message stored as the turn ends keeps it open (`continues`), and its run is the session's
+  next turn.
+- **Errors and retries.** Pi's own retries are off: a `transient` failure (a refused connection, a cut stream, a
+  5xx) ends the turn, and the core retries it on the same conversation ([below](#sessions-and-tasks)). A 401 or 403
+  is `auth`, a 400 `invalid`, a 429 `limit`, a content-policy body `refusal`. Pi reports a failed request as one
+  string, so no Pi error carries a reset time or a retry delay. A turn fails on what its run ended with: a context
+  overflow Pi recovers from by compacting the conversation and asking again ends the turn with the answer, the
+  summary call's tokens and cost in it.
+- **Cost** is estimated (`source: 'estimated'`) from the token counts and the prices in Pi's model catalog, a
+  compaction's summary call included, in the turn that made it; it is unknown for a model the catalog does not hold, and never 0. A turn an
+  error cut off after a paid request logs the tokens and cost counted up to the cut, and so does a stopped turn. A
+  killed turn logs none ([Stopping](#sessions-and-tasks)).
+- **Stop and kill.** Both abort the conversation. `stop()` waits for it to settle; `kill()` ends the session at
+  once. Pi is closed when the last open session of a run closes. If that close fails, the log carries one
+  `session.closeFailed` for that session; a session started after it, a retry's included, and the run's end go on
+  unaffected.
+- **Transcripts.** With `eventLogDir`, a run's conversations are kept as JSONL under `<dir>/<runId>/pi/`, which is
+  what continuing the run reads; they stay with the run's log. Without it they live in memory and go with the run.
+  A continued run first aborts whatever each stored conversation still had in flight, so a request placed before
+  the process died is not sent a second time.
+- **What fal receives.** The request's URL and JSON body, and the headers below. A host passes no `fetch`: every
+  request goes through the platform's, behind the package's wrapper. The package sends four, each with a value it vouches for: `accept: application/json`, which the wrapper sets
+  itself; `content-type`, only as `application/json`; `authorization`, only as the scheme and key this request
+  was given in code; and, on an answering request, `x-session-id`, only as the random id (UUIDv7) Pi made for that
+  conversation so the endpoint can keep it on one cache. That id holds nothing of the key, the host or the caller,
+  and a summary call carries none. Any other value of the four, and every other header Pi and its client library
+  would add, is dropped before the request leaves the package: whatever `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID` and
+  `OPENAI_CUSTOM_HEADERS` hold in the host's environment, every request has the same header names and values as
+  with them unset. Dropped too are the library's runtime and package-version headers, and Pi's `user-agent`, which names the host's
+  operating system, its release and its CPU architecture. The platform's `fetch` then adds its own, which the
+  package cannot remove. On Node they are `user-agent: node`, `accept-language`, `accept-encoding`,
+  `sec-fetch-mode`, `connection`, `content-length` and `host`, which name the runtime and nothing of the host. In a
+  Worker they are `cf-worker`, `content-length` and `host`: that list was measured in local `workerd`, where
+  `cf-worker` holds a placeholder. A deployed Worker was not measured. What follows is Cloudflare's statement, from
+  its HTTP headers reference (https://developers.cloudflare.com/fundamentals/reference/http-headers/, the parts on
+  `CF-Worker` and on `CF-Connecting-IP` in Worker subrequests), and not a measurement. Every subrequest a Worker makes
+  with `fetch` carries `CF-Worker`, set to the name of the zone that owns the Worker. It also carries client address
+  headers, by where it goes: to a host outside Cloudflare, `CF-Connecting-IP` and `x-real-ip` hold the address of the
+  client that called the Worker; to another zone on Cloudflare, `CF-Connecting-IP` holds one fixed address of
+  Cloudflare's own, which the reference gives; to the Worker's own zone, `CF-Connecting-IP` holds the value of
+  `x-real-ip`, the client's address. Which of these fal's host is was not found out. So take it that a request can
+  tell fal the zone's name and the address of the Worker's caller. The body is the package's alone to shape: it sets
+  Pi's prompt-cache retention itself, so `PI_CACHE_RETENTION` in the host's environment changes nothing in it. The URL
+  is the endpoint's, from the provider's declaration: a base URL that is not an absolute `http(s)` URL is refused as
+  `invalid` before any request, and `OPENAI_BASE_URL` is never read.
+
+## At the edge
+
+A Cloudflare Worker runs the edge build: Pi on a fal key, fal's media adapter on that key ([Media](#media)), and
+nothing else.
+
+```typescript
+import { builtin, createAgent, onEvent } from '@galanov-and-co/agent';
+
+export default {
+  async fetch(request: Request, env: { FAL_API_KEY: string }): Promise<Response> {
+    const agent = createAgent({
+      harnesses: { pi: { auth: { provider: 'fal', apiKey: env.FAL_API_KEY } } },
+      tools: [builtin('all')],
+      eventLog: [onEvent((event) => console.log(JSON.stringify(event)))],
+    });
+    const run = agent.run({
+      input: await request.text(),
+      model: { harness: 'pi', id: 'openai/gpt-5-nano' },
+    });
+    for await (const event of run) if (event.type === 'done') return new Response(event.text);
+    return new Response('the run failed', { status: 502 });
+  },
+};
+```
+
+- **The import name is the package's.** Wrangler bundles with the `workerd` condition, under which
+  `@galanov-and-co/agent` resolves to `dist/edge.js`. Any other bundler reaches the same build as
+  `@galanov-and-co/agent/edge`. TypeScript follows the same condition: a Worker's `tsconfig.json` sets
+  `customConditions: ["workerd"]` and is given the edge build's types, so an import the build lacks fails to
+  compile. Without it TypeScript shows the server build's types, and such an import fails only at the bundle.
+- **Compatibility date.** A Worker with `compatibility_date` `2026-08-04` or later needs no flag: from that date
+  `nodejs_compat` is on by default, and the edge build needs it for `node:fs`, `node:os`, `node:util` and
+  `process.getBuiltinModule`. With an earlier date the Worker fails to start (`No such module "node:fs"`) unless it
+  sets `compatibility_flags: ["nodejs_compat"]` on a date of `2025-09-15` or later. `tests/boundary/` names every
+  Node built-in the build loads, the module that loads it and why. That check reads the bundle's text. It counts every
+  `node:` specifier, and a bare built-in name given to `import()`, to `require()`, to the bundler's `__require`, to
+  what `createRequire` returns, or to a named function that passes its argument on to one of those, through any number
+  of such functions. It reads no other form: a bare name given to a loader that is held as a property or passed as a
+  value is not counted. Such a loader still shows, as a `dynamic` load in the function that holds its `import()` or
+  `require()`, or as the `node:module` import that `createRequire` comes from, and each of those needs a row.
+  `tests/boundary/edge-scan.ts` lists the forms of both sets.
+- **It does not run on Hermes**, nor in any runtime without those built-ins.
+- **What it lacks.**
+  - Claude and Codex: `createAgent` throws "claude is not available in the edge build: it needs Node and the Claude
+    Code binary", and the same for `codex`. No text category has a cell there, so a run names Pi's model exactly;
+    the one category the build routes is the media row `image-high` (`tests/unit/routing-table.unit.test.ts`).
+  - `bash`: a Worker has no shell and starts no process. `builtin('all')` gives `read`, `write` and `edit`;
+    `builtin('read')` gives `read`.
+  - `eventLogDir`: the entry does not export it. With no log on disk a run is not continued from one, and Pi's
+    transcripts live in memory and go with the run.
+  - The retry constants: the entry does not export `LIMIT_COOLDOWN_MS`, `RETRIES`, `RETRY_AFTER_MAX_MS`,
+    `RETRY_DELAYS_MS`, `RETRY_JITTER` or `RETRY_NOTE`. A run retries as on the server.
+  - Lasting files. The file tools' working directory is the run's folder, `/tmp/agent/<runId>/`, where an `input`
+    file part is written too. It is where a relative path starts, not a boundary: an absolute path, or one with
+    `..`, names any file of the Worker's file system. `/tmp` is the Worker's own temporary file system: each
+    request gets its own, empty, and loses it when the request ends.
+- **The file tools answer as on the server, over what was measured.** Each file method of the edge environment
+  gives the answer `pi-durable`'s Node environment gives, the same value or error and the same files afterwards,
+  for the states of a path the rows below name: missing, a file, a directory, a link to each, a path under a file.
+  The known differences are listed after them. `workerd`'s own `node:fs` does not (its rename of a directory
+  loses the directory, for one), so the environment looks before each call. `tests/workers/env-matrix.ts` lists
+  the rows, and `tests/workers/env-edge.cases.ts` holds each to the Node answer, on Node and in `workerd`, but
+  for the rows the known differences name.
+
+  The edge build tells whether the runtime reads a path as a file URL from the file system alone, by a look
+  through `node:fs` at `/%2e`, `/%2E` and the root directory's listing that writes nothing. It looks in
+  `createAgent`. When the look does not decide, `createAgent` throws an `AgentError` of kind `invalid` whose
+  `cause` is a `RuntimeUnknownError` (read `cause.name`), before a request is sent or a file is touched. The
+  server build makes no look: it gives Node every path as it is.
+
+  What the rule is held over, what is known to differ, and what was not measured.
+
+  Measured. `tests/workers/env-matrix.ts` has 863 rows, and `tests/workers/env-edge.cases.ts` holds the edge
+  environment to the Node environment's answer for each row, but for the rows the known differences name:
+
+  - The methods: `absolutePath`, `joinPath`, `readTextFile`, `readTextLines`, `readBinaryFile`, `openTextLineReader`,
+    `openBinaryReader` with and without `noFollow`, `writeFile`, `appendFile`, `truncateFile`, `flushFile`,
+    `renameFile`, `fileInfo`, `listDir`, `openDirReader`, `canonicalPath`, `exists`, `createDir` recursive and not,
+    `remove` with and without `recursive` and `force`, `createTempDir`, `createTempFile` and `exec`.
+  - The entries a path names: a missing path, a file, an empty directory, a full directory, a link to each of those
+    four, and a path under a file, under a missing directory, under a link to a directory, under a link to a file and
+    under a link to a missing path. A rename takes every pair of them. More rows take a name of unusual characters, a
+    name in another case, a hard link, a link by the form of its target, a path in a directory closed to writing, and
+    a directory read page by page. The directory that is closed is the one the path is in, not the entry the path
+    names.
+  - Where: on one device; on macOS 26 as a user and on Debian 12 as a user and as uid 0, both with Node 26.9.0; and in
+    `workerd` 1.20260815.1. The record, `tests/workers/env-matrix.node.json`, is macOS's. The unit tier measures the
+    Node environment again beside the edge environment on the machine it runs on.
+  - What is compared: whether the method answered a value or an error, the value, the error's code, and the files
+    afterwards. An error's `message`, `path` and `cause` are not compared, and they differ.
+
+  Known differences. Each line names the case that holds it: `cases` is `tests/workers/env-edge.cases.ts`, `devices`
+  is `tests/unit/pi-env-edge-devices.unit.test.ts`, and a row is a row of the matrix. Where a part of a line has no
+  case, the line says so.
+
+  On Node and in `workerd`:
+
+  - `~` is an ordinary name: a Worker has no home directory. Case: `cases`, "~ is an ordinary name".
+  - `exec` answers `shell_unavailable` and `watch` answers `not_supported`: nothing runs a command or watches a file.
+    Cases: `cases`, "what the edge has none of".
+  - A rename is carried out in steps, so it is not atomic. A directory is moved entry by entry, and a link is made
+    again at the destination. A file moved onto an entry goes into the destination's directory under a fresh name
+    first; then the destination is removed, and the fresh name becomes the destination's. A rename is refused before
+    anything is touched when its source and the directory of its destination are on two devices. So is a file moved
+    onto a file in a directory that cannot be written, and a full directory moved onto an empty directory whose
+    directory cannot be written. A failure of any other cause part-way leaves the steps done until then. A directory
+    can be half moved: each of its entries is then under the source's name or under the destination's. A file whose
+    first step fails leaves both as they were. One whose destination cannot be removed goes back under its name; when
+    that move back is refused too, the file stays under the fresh name in the destination's directory, the destination
+    stays, and the answer is the move back's refusal. One whose last step fails stays under the fresh name, with the
+    destination gone. A link's destination is removed before the link is made again, so a failure there leaves the
+    destination gone while the link keeps its name. A link whose own removal is refused after it was made again is
+    left under both names, and a destination it was moved onto is replaced. Cases: `devices`, "a rename across two
+    devices", "a rename whose source’s directory cannot be written", "a rename onto a path whose directory cannot be
+    written", "a rename that fails part-way" and "a file onto a file within one device", over a file system made up
+    for it. A later step that is refused was seen on a Node host, read by hand and held by no case: on macOS as a
+    user, a link with the flag that forbids a change to it (`uchg`), and on Linux as uid 1000, another user's entries
+    in a sticky directory. In `workerd` a rename into `/`, `/bundle` or `/dev` is refused before anything is touched.
+    Case: `cases`, "is closed to writing".
+  - Two mounts of one device have one device number, so a rename between them is not refused first. A file is refused
+    there by the system's own rename, `EXDEV`, with nothing touched, as Node refuses it. A link, an empty directory
+    and a directory of links are moved, where Node refuses. A directory that holds a file is half moved. A file onto a
+    directory, a directory onto a file and a missing source keep the answers they have on one device, `is_directory`,
+    `not_directory` and `not_found`, where Node answers `unknown` there. Cases: `devices`, "a rename between two
+    mounts of one device", over a file system made up for it. On Linux this was read by hand, on two volumes of one
+    device, and the three answers in the sentence before have that reading and no case.
+  - A directory that is itself closed to writing and has entries is refused, `permission_denied`, before anything is
+    touched, where Node moves it within its directory. A directory that holds a closed directory with entries is
+    refused part-way, and what was made at the destination until then stays. One that holds a closed, empty directory
+    is moved, as Node moves it. Cases: `devices`, "a rename of a directory that is itself closed to writing". Node's
+    answers were read by hand, on macOS and on Linux as a user.
+  - A directory that is closed to writing and empty is moved into another directory, onto a missing path and onto an
+    empty directory, where Node refuses it, `permission_denied`. Within its own directory Node moves it too. Cases:
+    `devices`, "an empty directory is moved into another directory" and "an empty directory is moved: only the
+    directories around it are written". Node's answers were read by hand, on macOS as a user and on Linux as uid 1000.
+  - A directory moved onto a missing path is a new directory there, so it has a new directory's mode and not the
+    source's. One moved onto an empty directory has that directory's mode, where Node leaves the source's. Cases:
+    `cases`, "a directory moved onto a missing path is a new directory there" and "a directory moved onto an empty
+    directory has that directory’s mode".
+  - A file moved onto the directory that holds it is refused as `is_directory`, as macOS's Node refuses it. Linux's
+    Node answers `unknown`, the system's `ENOTEMPTY`. Case: `cases`, "a file moved onto the directory that holds it".
+  - A full directory moved onto an empty directory in a directory closed to writing is refused, `permission_denied`,
+    as Linux's Node refuses it. macOS's Node carries the move out. Case: the row "renameFile: fullDir onto emptyDir in
+    a directory closed to writing".
+  - A rename of the root directory to a missing name in a directory is refused: as `invalid` where that directory is
+    on the root's device, and as `unknown`, the refusal of two devices, where it is on another. Node answers
+    `is_directory` on macOS and `unknown` on Linux, each on one device and on two. The case takes either answer from
+    Node, so which system gives which was read by hand; on two devices that was on a second APFS volume and on a
+    `tmpfs` mount. Cases: `cases`, "a rename of the root directory"; `devices`, "the root directory moved".
+  - A rename of a missing source answers `not_found`, as macOS's Node does: the source is looked at first. Linux's
+    Node answers for the destination first: `not_directory` onto a path under a file, and `unknown` onto another
+    device or inside a read-only file system. Cases: the rows "renameFile: missing onto underFile" and "renameFile:
+    missing onto underLinkToFile"; `devices`, the two cases of a missing source. Linux's answer for a device and for
+    a read-only file system was read by hand, on two `tmpfs` mounts and a read-only mount. macOS's answer for both
+    was read by hand too, on a second APFS volume and on macOS's root directory.
+  - An abort is seen before a method starts. The calls are synchronous, so a method that has started runs to its end,
+    which has no case. Cases: `cases`, "an aborted context".
+  - `noFollow` is a look at the path before the file is opened, not a flag of the open. A link put there between the
+    look and the open is followed, which has no case. Cases: the rows of `openBinaryReader noFollow`.
+  - A path through more than 40 links is refused as `unknown`. Node's limit is the platform's: 32 on macOS, 40 on
+    Linux. Cases: `cases`, "a path through links".
+  - A temporary directory is made under the environment's own temporary root, `/tmp` in a Worker, and its name is the
+    prefix and a UUID. Case: `cases`, "createTempDir and createTempFile make new paths under the temporary root".
+  - A method that makes a missing directory in a read-only file system answers `unknown`, the system's `EROFS`, where
+    the Node environment's recursive `mkdir` answers `not_found`. Case: `devices`, "a missing directory in a read-only
+    file system". Node's answer was read by hand, on macOS's root directory and on a read-only mount on Linux.
+  - A modification time is one the environment sets when it writes. Cases: `cases`, "modification times".
+
+  In `workerd` alone, from its file system:
+
+  - Times. `workerd` keeps no modification time of its own, so a file other code wrote, and every directory, has 0.
+    Pi's `read` tool takes a file of the same size and time after a read as before it to be unchanged, so it misses a
+    same-size rewrite the Worker's own code makes meanwhile; that is a reading of the tool's code and has no case.
+    Cases: `cases`, "a file other code wrote has the time the runtime keeps" and "a directory’s time is the
+    runtime’s".
+  - Sizes. A link and a directory have the size 0, where Node gives the length of the link's target and the platform's
+    size of a directory. Case: `cases`, "a link’s size and a directory’s are the runtime’s".
+  - Names. `workerd` reads a path as a file URL, in which two spellings can name one entry. The environment keeps one
+    entry for one spelled name: it gives the runtime another spelling of a name that holds a backslash, a tab, a line
+    break, a space or control character at its end, or a percent escape. The Worker's own `node:fs` does not reach
+    such an entry with the spelled name: it lists `my%20notes.txt` as `my%2520notes.txt` and opens it as
+    `my%252520notes.txt`. Three escapes are given as they are spelled, since the runtime keeps them and stores no
+    character as one of them: in upper hex, that of NUL, of the separator, and of a byte outside ASCII that is part of
+    no whole UTF-8 character (`%00`, `%2F`, `%80`). A name whose only escapes are of those, and any name without the
+    characters above, is the entry the Worker's own code reaches with that name. Cases: `cases`, "one name, one
+    entry"; `tests/workers/runtime-names.workers.test.ts`, which holds the record
+    `tests/workers/runtime-names.workerd.json` to the runtime; `tests/unit/runtime-names.unit.test.ts`, "an entry the
+    runtime lists under an escape it keeps".
+  - Limits. A path of more than 4,096 characters as stored, where a character stored as an escape counts three for
+    each of its bytes, or of more than 48 names, is refused as `unknown`. A name has no limit of its own, where Node
+    refuses one of more than 255 bytes. Cases: `cases`, "a name of 300 characters", "a path of more than 48 names" and
+    "workerd counts a path’s length as it stores it". A directory moved to where one of its entries would pass a limit
+    is refused there, `unknown`, after the entries before it were moved, so it is half moved. Cases: `cases`, "a
+    directory moved to where its link would be the 49th name" and "a directory moved to where its file would pass
+    4,096 characters".
+  - Identity. `workerd` gives an entry no identity, so a file and its hard link are two files to a rename: a rename of
+    one onto the other removes the source's name, where Node leaves both. Case: the row "renameFile: file onto its
+    hard link".
+  - Link targets. `workerd` resolves a link's target when the link is made, by the text alone: a relative target from
+    `/bundle`, and a `..` against the name before it. The environment makes no link itself. A link the Worker's own
+    code made points where the runtime put it, and a rename copies that. Cases: the rows of a link with a relative
+    target or a `..` in it, with `workerd`'s answers in `tests/workers/env-matrix.workerd.json`.
+  - Permissions. `workerd` keeps none: no directory is closed to writing but `/`, `/bundle` and `/dev`, where a write
+    is refused as `permission_denied`. Cases: the rows "in a directory closed to writing"; `cases`, "is closed to
+    writing".
+  - Case and Unicode form. A name in another case, or in another Unicode normal form, is another entry, as on Linux.
+    On macOS both are the same entry. Cases: the row "renameFile: fullDir into itself under its name in another case";
+    `cases`, "a name in another Unicode form".
+
+  Not measured. Nothing is claimed for these:
+
+  - More than one device, but for the answers named above: a mount point inside a directory that is moved, and a
+    destination that is itself a mount point.
+  - A read-only file system, but for the answers named above.
+  - A rename of the root directory onto a path that exists, itself included, but for the answers named above.
+  - A file system other than APFS, the Linux container's overlay file system and `tmpfs`, and Windows.
+  - A permission that no line above names: a file's own mode, an access control list, a directory that cannot be read,
+    and a file flag or a sticky directory but for the two readings named above.
+  - A file moved onto an entry whose path is within a fresh name's length of the system's limit for a path.
+  - What a rename answers in a directory closed to writing for a source and a destination that the rows do not pair.
+    The rows pair a file and a link to a file each with a file and with a missing path, and a full directory with an
+    empty directory and with a missing path.
+  - An entry that is no file, directory or link.
+  - A change another process makes while a method runs.
+  - Another version of Node or of `workerd`, and Cloudflare's deployed runtime.
+- **Events go to a callback.** `eventLog` takes `onEvent(fn)` entries only, and the Worker sends the events
+  wherever it keeps logs. The rest of the configuration, the run's stream, `run.stop()` and `run.kill()` are the
+  server build's.
+- **Size.** A Worker that only calls the package is under half a mebibyte gzipped as Wrangler builds it,
+  unminified. `tests/workers/bundle.integration.test.ts` holds the measured figure (`MEASURED_BYTES`) and keeps the
+  bundle under a budget a tenth above it.
+- **The key** comes from the Worker's binding and is passed in code, as on the server. A `FAL_KEY` or
+  `OPENROUTER_API_KEY` binding, which a Worker also sees as `process.env`, is never read.
+
+## Media
+
+`agent.image()` generates images with no session, tools or agent loop: one job on fal's queue, as a pipeline's
+"draw this page" step makes it. It needs a declared harness whose provider serves images, which is `pi` on a fal
+key, and uses that key.
+
+```typescript
+import { readFileSync } from 'node:fs';
+import { createAgent, eventLogDir } from '@galanov-and-co/agent';
+
+const agent = createAgent({
+  harnesses: { pi: { auth: { provider: 'fal', apiKey } } },
+  eventLog: [eventLogDir('/var/lib/my-host/runs')],
+});
+
+const run = agent.image({
+  input: { prompt: 'The same hill at dusk', images: [readFileSync('hill.png')], size: 'square' },
+  model: 'image-high',
+});
+for await (const event of run) {
+  if (event.type === 'done') console.log(event.files, event.cost);
+  if (event.type === 'error') console.error(event.kind, event.message);
+}
+```
+
+- **Input** is generic: `prompt`, reference `images` as bytes, and `size`, a name the endpoint knows or
+  `{ width, height }`. The fal adapter maps them to the endpoint's fields (`prompt`, `image_urls` as data URIs,
+  `image_size`) and the cell's effort to `quality`. A reference image is checked by its first bytes (PNG, JPEG,
+  WebP or GIF), and a request missing a field the endpoint requires, or carrying more than 16 images, is refused
+  `invalid` before anything is sent. A 3.1 MB PNG was accepted as a data URI in a live call; the adapter has no
+  upload route.
+- **Model** is required: a media category, of which the routing table holds one, `image-high`
+  (`openai/gpt-image-2.5/sunburst/edit` at quality `high`), or an exact `{ harness: 'pi', id, effort }`, sent as
+  it is. A text category is refused (`use run()`), and `run()` refuses a media one. A job moves to the next cell
+  only before fal accepted it.
+- **The run** is a run like any other: a `runId`, the event log, `stop()` and `kill()`. Its events are
+  `run.started{kind:'media'}`, `model.attempted`, `job.submitted{jobId, endpoint, statusUrl, responseUrl,
+  cancelUrl}`, logged as soon as the submit returns the job and before any status read, `job.finished{jobId,
+  outcome, files, cost}`, `run.stopped`, and the final `done{files, cost}` or `error`.
+- **Requests.** The adapter calls fal's queue with `fetch` and imports no client: one `POST` to
+  `https://queue.fal.run/<endpoint>`, never retried, since a second submit could be a second bill; then a status
+  read every second and one result read, at the URLs the submit returned, which must be on `queue.fal.run`; then
+  one `GET` per output file. Each request to fal's API carries `Authorization: Key <key>` and
+  `Accept: application/json`, a submit `Content-Type: application/json` too, and nothing else of the adapter's;
+  a redirect is not followed with the key. A job's failure is read from its result, or from a status read that
+  carries fal's error body; a failed job's status is otherwise a plain `COMPLETED`. A 422 maps by its first
+  `detail[].type` (`content_policy_violation` and `no_media_generated` are `refusal`, the rest `invalid`), other
+  statuses as elsewhere (401 and 403 `auth`, 429 `limit`, 5xx `transient`).
+- **Every request ends.** A request with no reply for 60 s is given up, and a reply whose body cannot be read to
+  its end is no reply. What that means differs by request:
+
+  | Request | Given up at 60 s | Its body unreadable |
+  | ------- | ---------------- | ------------------- |
+  | Submit | The run ends `transient` after its one `POST`, on no further cell: fal may have accepted the job | The same |
+  | Status or result read | The job ends `transient`: the read has filled the 60 s below by itself | A read without a reply, as a bare 5xx or a 3xx is: read again a second later |
+  | Output download | The job ends `transient`, as for a read | The result is read again a second later, as after a download that fails |
+  | Pricing read | The job's cost is `unknown`, and no price is kept | The same |
+  | Cancel | Dropped: the run ends `aborted` all the same | The same |
+
+  Reads without a reply that fill 60 s end the job `transient`, counted from the sending of the first of them; a
+  status read fal answers starts the count again, and the result's reads have a count of their own. Such a job is logged finished in
+  error, gets no cancel, and a continue does not collect it. fal may still complete and bill it: the URLs of its
+  `job.submitted` event stay in the log for a host that reads the result itself.
+- **Outputs.** fal answers with a URL per file. That URL is public: anyone holding it can fetch the file, with no
+  key, until fal deletes it. The adapter downloads each file, sending no header of its own, and the core writes it
+  into the run folder, `<tmpdir>/agent/<runId>/<n>-<jobId>-<name>`; `done.files` and `job.finished.files` are those
+  paths. The URLs are not logged.
+- **Cost** is `estimated`: the units the job's result bills (`x-fal-billable-units`) times the endpoint's unit
+  price, read once per endpoint and provider from fal's pricing API (`api.fal.ai/v1/models/pricing`). A reply that
+  carries fal's error body and the header is priced the same way, so a job fal failed has a cost too; 0 units cost
+  0 USD, with no price read. A reply the adapter cannot use (a result with no `images`, an image URL that is not
+  `https`, a status fal does not document) ends the job `unknown` with cost `unknown`, whatever its header.
+  Without the header, or without a price in USD, the cost is `unknown`, never 0.
+- **Continuing.** `image({ runId })` on an agent with `eventLogDir` collects the jobs that run's log holds and
+  never submits: a job whose `job.submitted` was logged is paid once, whatever happened to the process. It reads
+  them on the first declared harness that reaches an image provider. A run whose jobs all finished ends the same
+  way again, with no request. A log with no job needs `input` and `model`, and submits. `run({ runId })` refuses a
+  media run's log, and `image({ runId })` an agent run's.
+- **Stopping.** `stop()` sends each unfinished job one cancel request and ends the run `aborted`; it takes no
+  timeout, there being no harness to wait for, and waits for the cancel's reply, 60 s at most, or until a `kill()`.
+  `kill()` sends none. Both wait for a submit in flight, 60 s at most, so a job fal's reply names, with its URLs on
+  the queue, is in the log; a submit with no reply, or with a reply the package cannot read or use (one that names
+  no job, or a URL off the queue), may still have been accepted, and that job is in no log. Every read ends with the
+  run. A `kill()` after a `stop()` ends the wait for the cancel's reply and not the cancel, which stays in flight
+  until fal answers or its 60 s are up, and a host process stays alive that long. A cancel is a request: fal answers
+  202 and a job already running may still complete, as the live case's did, and is billed. A stopped or killed run
+  logs no `job.finished`; a continue collects the job and logs its one `job.finished`.
+
+`imageTools` gives a session that decides itself the same job. Its tool blocks until the job finishes and answers
+with the files' paths in the run folder; it runs on `image-high` and logs the job's events with the calling
+session's id.
+
+- **Reference images** are read from the paths the session names, and only where its sessions work. A relative
+  path names a file in the sessions' working folder: the process's working directory on a server, the run folder
+  at the edge. With every link resolved, the file must lie in that folder or in the run folder, be a regular file
+  and hold 16 MiB at most, each checked before it is read. Any other path gets one answer,
+  `invalid: <path> cannot be used as a reference`, whatever is or is not there, and no request is sent. The read
+  ends with the run.
+- **Stopping.** The run's `stop()` and `kill()` wait for a submit in flight, a `stop()` past its timeout and 60 s at
+  most, so a job fal's reply names, with its URLs on the queue, is in the log, as for `image()` above. A `stop()`
+  then sends the job one cancel request and waits for its reply within its timeout; a `kill()` sends none. After
+  `stop({ timeoutMs })` resolves with a cancel still unanswered, the cancel request stays in flight until fal
+  answers or its 60 s are up, and a host process stays alive that long.
+- **Cost.** A finished job's cost is in the run's totals, a failed job's too; a job whose cost is `unknown` makes
+  the run's `unknown`.
+- **Continuing** an agent run does not collect a job a tool submitted and left unfinished: its call is reported to
+  the session as an unknown outcome. The session can ask again, and that job is then paid again; the first job's
+  URLs are in its `job.submitted` event.
+
+The entry and its doc comment are in `src/tools/presets.ts`.
+
+The agent the edge build's `createAgent` returns has `image()` too, and the build exports `imageTools`. A Worker
+keeps no log ([At the edge](#at-the-edge)), so
+nothing there records a submitted job and `image({ runId })` has nothing to continue: a job lost with its request
+is paid again when it is sent again. A host that must not pay twice keeps the `job.submitted` event `onEvent`
+gives it and reads the job's URLs itself, in any later request. The live edge case does that: one request runs
+`image()` in `workerd` through the submit and answers with the events its `onEvent` sink received, and a second
+is given the `job.submitted` event's URLs and reads them with a plain `fetch`. In local
+`workerd` the runtime's `fetch` added `cf-worker`, `host` and, on the submit, `content-length` to the adapter's
+headers; what a deployed Worker adds is as for Pi's requests ([Pi](#pi)).
+
 ## Sessions and tasks
 
 Every tool entry, with its doc comment, is in `src/tools/presets.ts`.
 
 - **Session ids are the harness's.** A session exists once its harness acknowledges the start, and its id is the
-  one the harness gave it (Claude's `session_id`, Codex's thread id); the package mints none. Before that nothing is created and no
+  one the harness gave it (Claude's `session_id`, Codex's thread id, Pi's conversation id); the package mints none. Before that nothing is created and no
   `session.created` is logged.
 - **`sessionTools`** let a session start a batch of child sessions at once, each on a category of the routing table
   and at most its creator's tooling, send messages to the run's sessions, and list and read them. `session_create`
@@ -180,16 +626,23 @@ Every tool entry, with its doc comment, is in `src/tools/presets.ts`.
 - **Stopping:** `run.stop({ timeoutMs })` interrupts every active session and aborts our handlers' signal, waits up
   to `timeoutMs` (default 30 s) for the harnesses to confirm, then kills what is left. `run.kill()` kills at once.
   Both resolve, never reject, with the final event: each open turn is logged `aborted`, then `run.stopped` with
-  `stopped` or `killed`, and the run ends `error{kind:'aborted'}`. A stopped session shows `idle`, not `error`. A stop or kill called while the run is already
-  ending, at the step cap or an error, cuts or joins that wait and keeps that end. A tool result that settles after
-  its turn ended is dropped. A stopped run continues like any other.
+  `stopped` or `killed`, and the run ends `error{kind:'aborted'}`. A stopped turn logs what its harness had
+  counted when it stopped: on Claude the tokens and the cost of the result its CLI answers the interrupt with, on
+  Codex the tokens of the model calls completed before the interrupt and no cost, on Pi the tokens and the
+  estimated cost of the requests answered before the abort. A killed turn logs zero usage and an unknown cost on
+  every harness: what it spent before the kill is not in the log. A stopped session shows `idle`, not `error`. A
+  stop or kill called while the run is already ending, at the step cap or an error, cuts or joins that wait and
+  keeps that end. A tool result that settles after its turn ended is dropped. A stopped run continues like any
+  other.
 
 ## Status
 
-0.1.0 holds the core, the Claude harness and the Codex harness, on subscription logins only. Pi, API-key access,
-`ask` and media providers come in later releases. Each harness's contract cases run on recordings in CI and live on
-the machine's logins before each release; a case the vendor cannot be made to produce is replayed from a docs frame
-([below](#recordings)).
+0.1.0 holds the core, the Claude harness and the Codex harness, on subscription logins only. In the source and
+unreleased: the Pi harness on a fal key, the edge build, and media, which is `image()` and `imageTools` on fal.
+Not built: `video()`, a media provider other than fal, an upload route for reference images, and collecting a
+job from a log at the edge. Each harness's and provider's contract cases run on recordings in CI and live, on the
+machine's logins and the owner's fal key, before each release; a case the vendor cannot be made to produce is
+replayed from a docs frame ([below](#recordings)).
 
 ## Recordings
 
@@ -197,6 +650,8 @@ the machine's logins before each release; a case the vendor cannot be made to pr
 the probes' captures. Both are scrubbed when written (`tests/contract/scrub.ts`) of:
 
 - keys, bearer and OAuth tokens, authorization and cookie headers, account and Codex installation ids, and emails;
+- a vendor's encrypted reasoning (the `reasoning.encrypted` item fal's router returns and Pi echoes), replaced by
+  `<encrypted>`: a ciphertext only the vendor reads, in which a secret scanner would read a key;
 - the host Codex names as `serverName` beside an installation id, and any `hostname`, `computerName` or
   `machineName` field;
 - home paths, which hold the user's name, the temporary directory, and any path under `/tmp` or `/private/tmp`,
@@ -218,15 +673,64 @@ A capture with any residue left is not written. A test checks every committed re
 pattern above but the session id, so the machine running it cannot fail it; the node, package root and temporary
 directory it checks are that machine's. The replay compares params scrubbed the same way.
 
+For Pi, a recording holds each model request with the response fal gave it, or the connection failure it met, and
+keeps no `Authorization` header at all; the replay passes a key of its own and checks every request carried it.
+`tests/fixtures/pi-events/<case>.json` holds the events Pi reported in each live case, which the unit tests replay
+through the adapter.
+
+For fal's media provider, a recording holds each request of a case in order with fal's reply: the submit, the
+status and result reads, the cancel, the pricing read and the output's download. It keeps no `Authorization`
+header, only whether the request carried one; an output's bytes are not kept, only their number, and the replay
+answers with a one-pixel PNG; an output's URL is replaced by a placeholder. The replay double
+(`tests/contract/replay/fal.ts`) is a `fetch` that fails the case on any request that is not the recording's next
+one by method, URL, body and every header.
+
 For Codex, a `config/read` answer keeps only its MCP server names, each replaced by a placeholder (`server-1`…) that
 stays the same throughout the recording. `pnpm test` replays them.
 `pnpm test:record tests/live/contract.<harness>.live.test.ts` rewrites them from live calls.
 
 A case nothing can provoke on purpose, such as a spent subscription, is listed in
 `tests/contract/by-design/<harness>.ts` and replays a docs frame: a recording with `source: 'docs'` and a `ref`
-naming the vendor source it was built from, listed in `tests/contract/docs-frames.json`. When a live run meets that
+naming the vendor source it was built from, listed in `tests/contract/docs-frames.json`. Pi's `output-invalid` is
+the exception: its frame is a live capture, so it is not in that list. When a live run meets that
 vendor state, it saves the scrubbed frame to `tests/contract/captured/<harness>/<case>.json` (gitignored). To replace
 the docs frame, move the capture over it, update its entry in `docs-frames.json`, and run `pnpm test`.
+
+The frames still `source: 'docs'`, each with the live event that would replace it:
+
+| Docs frame | Replaced when a live run meets |
+| ---------- | ------------------------------ |
+| `claude/error-limit.json`, `claude/error-limit-reset.json` | a spent Claude subscription, without and with a reset time |
+| `claude/error-refusal.json` | a model refusal with no fallback |
+| `claude/output-invalid.json` | a final answer that fails the output schema |
+| `codex/error-limit.json`, `codex/error-limit-reset.json` | a spent Codex subscription, without and with a window at 100% |
+| `codex/error-refusal.json` | a turn Codex ends on its policy |
+| `codex/guard-api-key.json` | an app-server whose account is an API key, which the subscription guard refuses |
+| `codex/output-invalid.json` | a final answer that fails the output schema |
+| `codex/steer-refused.json` | a steer the app-server refuses |
+| `codex/request-*.json` but `request-mcpServer-elicitation-request.json`, a live recording (nine files) | the app-server sending that server request |
+| `pi/error-limit.json` | a 429 from fal's router |
+| `pi/error-refusal.json` | a moderation refusal from fal's router |
+| `fal/media-refusal.json` | a job fal's content checker refuses |
+
+## Install
+
+Under pnpm, three packages the Pi harness brings carry build scripts, and `pnpm install` ends
+`ERR_PNPM_IGNORED_BUILDS` until the consumer rules on each: `@google/genai` and `protobufjs`, through `pi-ai`, and
+`esbuild`, through `chord`. The package needs none of the scripts, so `false` is enough for each, in the consumer's
+`pnpm-workspace.yaml`:
+
+```yaml
+allowBuilds:
+  '@google/genai': false
+  esbuild: false
+  protobufjs: false
+```
+
+The package pins `pi-ai`, `pi-durable` and `chord` at one exact version and is tested on the set its lockfile holds.
+The Pi packages name each other by caret ranges: a fresh pnpm install keeps the pinned three as the only copies, and
+`pi-telemetry`, which only `pi-ai` names, resolves to the newest release that range allows. A consumer holds the
+tested set with `overrides` naming the four packages at the pinned version.
 
 ## Usage
 
@@ -259,10 +763,12 @@ for await (const event of agent.run({ input: 'Summarise README.md', model: 'revi
 
 | File                                                      | What it holds                                                                                                |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `src/tools/presets.ts`                                    | Every ready-made tool entry: `builtin`, `defineTool`, `sessionTools`, `taskTools`, each with its doc comment |
+| `src/tools/presets.ts`                                    | Every ready-made tool entry: `builtin`, `defineTool`, `sessionTools`, `taskTools`, `imageTools`, each with its doc comment |
+| `src/media.ts`, `src/providers/fal/media.ts`              | A media job in a run and `image()`; fal's queue calls                                                         |
 | `src/declarations/index.ts`                               | Every harness and provider declaration, the routing table and the fixed numbers                              |
 | `tests/unit/__snapshots__/declarations.unit.test.ts.snap` | The readable overview of what each harness supports and how each category routes                             |
 | `src/server.ts`                                           | The package entry: exactly what a host can import                                                            |
+| `src/edge.ts`                                             | The entry a Worker resolves the package to: what the edge build exports                                     |
 
 ## Commands
 
@@ -271,13 +777,18 @@ Run from `packages/agent/`.
 | Command              | What it does                                                                    |
 | -------------------- | ------------------------------------------------------------------------------- |
 | `pnpm quality:local` | Type-check, lint, format check, build, then the tests with coverage (90% floor) |
-| `pnpm test`          | Unit, contract-replay and boundary tests, with coverage                         |
+| `pnpm test`          | Unit, contract-replay and boundary tests, with coverage, then the tests that run inside `workerd` (`vitest.workers.config.ts`) |
 | `pnpm build`         | Compiles `src/` to `dist/`                                                      |
 | `pnpm lint:tsc`      | Type-checks the source and the tests                                            |
 | `pnpm lint`          | ESLint, no warnings allowed                                                     |
 | `pnpm format:write`  | Prettier over the package                                                       |
 | `pnpm test:live`     | The live tier, `tests/live/`, on the machine's real logins (`AGENT_LIVE=1`)     |
 | `pnpm test:record`   | The live tier, writing each contract case's recording (`AGENT_RECORD=1`)        |
+
+Pi's and fal's live files take the fal key from the file `AGENT_LIVE_FAL_KEY_FILE` names (a `FAL_KEY=` line); only
+the test helpers read it. They are paid: each case runs on the cheapest model that shows its feature, and each
+media case is one image at the endpoint's lowest quality and smallest named size, but for the two cases that run
+`image-high` as its row sets it, `fal L1` and `fal L6`.
 
 A single test file runs with coverage off, since the thresholds would measure only the files it imports:
 

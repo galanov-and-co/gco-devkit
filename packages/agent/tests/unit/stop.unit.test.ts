@@ -436,6 +436,52 @@ describe('stop() (RFC §14)', () => {
   });
 });
 
+describe('what a stopped and a killed turn log (D17)', () => {
+  const spend = {
+    usage: { input: 700, cached: 40, output: 9 },
+    cost: { usd: 0.0125, source: 'estimated' },
+  } as const;
+
+  it('a stopped turn its harness ends in an error logs the usage and the cost that error carries', async () => {
+    const { agent, logged } = fakeSetup({
+      attempts: [
+        holding({ interrupts: [{ steps: [{ type: 'error', kind: 'aborted', ...spend }] }] }),
+      ],
+    });
+    const r = await stopWhen(
+      agent.run({ input: 'x', model: exact() }),
+      () => ofType(logged, 'turn.started').length === 1,
+      (run) => run.stop(),
+    );
+    await r.done;
+    await r.settled;
+    expect(ofType(logged, 'turn.finished')).toEqual([
+      expect.objectContaining({ outcome: 'aborted', ...spend }),
+    ]);
+    expect(ofType(logged, 'run.stopped')).toMatchObject([{ outcome: 'stopped' }]);
+  });
+
+  it('a killed turn logs zero usage and an unknown cost, whatever the error its harness ends it with carries', async () => {
+    const { agent, fake, logged } = fakeSetup({ attempts: [holding({ killSpend: spend })] });
+    const r = await stopWhen(
+      agent.run({ input: 'x', model: exact() }),
+      () => ofType(logged, 'turn.started').length === 1,
+      (run) => run.kill(),
+    );
+    await r.done;
+    await r.settled;
+    expect(fake.callsOf('kill')).toHaveLength(1);
+    expect(ofType(logged, 'turn.finished')).toEqual([
+      expect.objectContaining({
+        outcome: 'aborted',
+        usage: { input: 0, cached: 0, output: 0 },
+        cost: { source: 'unknown' },
+      }),
+    ]);
+    expect(ofType(logged, 'run.stopped')).toMatchObject([{ outcome: 'killed' }]);
+  });
+});
+
 describe('the core assigns aborted (D6)', () => {
   /** A top session creating a child that is mid-turn when the run is stopped by `how`. */
   async function stoppedChild(child: FakeAttempt, how: (run: Run) => Promise<void>) {

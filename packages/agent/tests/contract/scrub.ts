@@ -8,7 +8,16 @@ import { hostname, tmpdir, userInfo } from 'node:os';
 import { resolve } from 'node:path';
 
 export type SecretClass =
-  'key' | 'bearer' | 'oauth' | 'authorization' | 'email' | 'account' | 'tmp' | 'home' | 'machine';
+  | 'key'
+  | 'bearer'
+  | 'oauth'
+  | 'authorization'
+  | 'email'
+  | 'account'
+  | 'tmp'
+  | 'home'
+  | 'machine'
+  | 'ciphertext';
 
 interface ValuePattern {
   readonly class: SecretClass;
@@ -169,8 +178,19 @@ export function machineWordRefusal(
   return `this machine’s ${what} in the capture: re-record on a machine whose names match nothing recorded`;
 }
 
+/** What a vendor's encrypted reasoning is replaced by. */
+export const ENCRYPTED = '<encrypted>';
+
 /** Patterns on any string, in the order they are applied. Each placeholder matches none of them. */
 const VALUE_PATTERNS: readonly ValuePattern[] = [
+  // A vendor's encrypted reasoning (OpenRouter's `reasoning.encrypted` item: a Fernet token and its routing suffix):
+  // a ciphertext only the vendor reads, which a replay never does, and in which a secret scanner reads a key by
+  // chance.
+  {
+    class: 'ciphertext',
+    pattern: /\bgAAAAA[A-Za-z0-9_-]{60,}={0,2}(?:\.[A-Za-z0-9_-]+={0,2})?/g,
+    replace: ENCRYPTED,
+  },
   // fal: `Key <key id>:<secret>`.
   { class: 'key', pattern: /\bKey [0-9a-f-]{36}:[0-9a-f]{16,}/gi, replace: 'Key <key>' },
   // Anthropic first: its keys and OAuth tokens start `sk-ant-`.

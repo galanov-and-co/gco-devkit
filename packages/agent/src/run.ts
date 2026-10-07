@@ -34,12 +34,23 @@ import {
 } from './errors.js';
 import type { EventDraft, Retry, RunStreamEvent } from './events.js';
 import { RunLog, type LogReplay } from './log.js';
+import {
+  cancelJobs,
+  finishJob,
+  IMAGE_CATEGORY,
+  jobsCost,
+  mediaCells,
+  submitJob,
+  type JobHost,
+  type LiveJob,
+} from './media.js';
 import { composeInput, Mailbox, messageText } from './messages.js';
 import { ORCHESTRATION, refused, type CoreContext, type Orchestration } from './orchestration.js';
 import { checkOutput } from './output.js';
 import { EventQueue } from './queue.js';
 import { categoryKind, movesOn, resolve, type Attempt } from './routing.js';
-import { RunFolder } from './run-folder.js';
+import { readInside, RunFolder } from './run-folder.js';
+import { inProgress, runIdFor } from './run-ids.js';
 import {
   cellRefusal,
   newId,
@@ -49,15 +60,18 @@ import {
   TOOLING,
   type CreateEntry,
   type Current,
+  type PendingRetry,
 } from './sessions.js';
-import { interruptTarget, stopRun, type RunEnd, type Stoppable, type StopTarget } from './stop.js';
+import {
+  interruptTarget,
+  stopRun,
+  type RunEnd,
+  type Stoppable,
+  type StopTarget,
+  type StopWait,
+} from './stop.js';
 import { taskCreate, taskList, taskLog, taskRead, taskUpdate, type TaskHost } from './tasks.js';
 import { checkArgs, resultChars, unsupportedKeyword } from './tool-args.js';
-
-const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
-
-/** Runs in progress in this process, until their final event is produced (D8, D20). */
-const inProgress = new Set<string>();
 
 const invalid = (message: string): AgentError => new AgentError('invalid', message);
 
@@ -75,10 +89,7 @@ function checkRun(setup: AgentSetup, options: RunOptions): Checked {
   const tooling = options.tooling ?? 'full';
   if (!TOOLING.includes(tooling))
     throw invalid(`tooling must be one of ${TOOLING.join(', ')}, not '${String(tooling)}'`);
-  // `globalThis.crypto`, not `node:crypto`: the core imports no Node built-in outside the edge allowlist (D29).
-  const runId = options.runId ?? globalThis.crypto.randomUUID();
-  if (!RUN_ID.test(runId)) throw invalid(`runId '${runId}' must match ${String(RUN_ID)}`);
-  if (inProgress.has(runId)) throw invalid(`run ${runId} is in progress`);
+  const runId = runIdFor(options.runId);
   const model: unknown = options.model;
   if (typeof model !== 'string' && (typeof model !== 'object' || model === null)) {
     throw invalid('run() needs a model: a category, or { harness, id, effort }');
@@ -165,6 +176,8 @@ type AttemptOutcome =
       readonly n: number;
       readonly delayMs: number;
       readonly closed?: Promise<void>;
+      /** The session's pending retry as it was marked; a stop may have cancelled it already. */
+      readonly pending: PendingRetry;
     };
 
 /** What a session's `start` carries: its input, and the messages in it, delivered at its acknowledgement (D4). */
@@ -176,7 +189,18 @@ interface StartInput {
 /** A promise that never settles: a `session_create` pending when the run stopped never returns (D29 S12). */
 const never = <T>(): Promise<T> => new Promise<T>(() => undefined);
 
-class RunEngine implements Stoppable, Orchestration {
+/**
+ * One entry per skipped harness, in the order first skipped, each with its latest reset time: a harness is skipped
+ * once per cell and per start (D19).
+ */
+function perHarness(skips: readonly SkippedHarness[]): SkippedHarness[] {
+  // A harness's reset time only moves later (`trip`), so its last skip holds the latest.
+  const latest = new Map<string, string>();
+  for (const { harness, until } of skips) latest.set(harness, until);
+  return [...latest].map(([harness, until]) => ({ harness, until }));
+}
+
+class RunEngine implements Stoppable, Orchestration, JobHost {
   readonly stream = new EventQueue<RunStreamEvent>();
   readonly log: RunLog;
   end: RunEnd | null = null;
@@ -196,7 +220,14 @@ class RunEngine implements Stoppable, Orchestration {
   private readonly skips: SkippedHarness[] = [];
   /** The session whose own error a final error is: its attempts and skips are the error's (RFC §10). */
   private readonly errorOf = new Map<AgentError, SessionRun>();
-  private readonly folder: RunFolder;
+  readonly folder: RunFolder;
+  /** The image jobs our tools submitted and that have not finished: what a stop cancels (RFC §17). */
+  readonly live = new Map<string, LiveJob>();
+  /**
+   * The image tool's submits in flight: the run's end waits for each, so a job the provider's submit returns is
+   * logged.
+   */
+  private readonly submitting = new Set<Promise<unknown>>();
   private readonly handlers = new AbortController();
   private idleWaiters: (() => void)[] = [];
   /** Steps of calls made and not yet answered (D27). */
@@ -220,7 +251,7 @@ class RunEngine implements Stoppable, Orchestration {
       callbacks: setup.callbacks,
       ...(checked.replay === undefined ? {} : { state: checked.replay.replayed.state }),
     });
-    this.folder = new RunFolder(setup.tmpRoot, this.runId);
+    this.folder = new RunFolder(setup.tmpRoot, this.runId, setup.files);
     this.finished = new Promise((resolve) => {
       this.resolveFinished = resolve;
     });
@@ -319,7 +350,7 @@ class RunEngine implements Stoppable, Orchestration {
     }
   }
 
-  private emit(draft: EventDraft): void {
+  emit(draft: EventDraft): void {
     if (this.finalProduced) return;
     let event;
     try {
@@ -407,7 +438,10 @@ class RunEngine implements Stoppable, Orchestration {
     if (harness === undefined) {
       const factory = this.setup.registry.adapters[id];
       if (factory === undefined) throw invalid(`${id} has no adapter`);
-      harness = factory({ runId: this.runId });
+      harness = factory({
+        runId: this.runId,
+        ...(this.setup.logDir === undefined ? {} : { logDir: this.setup.logDir }),
+      });
       this.harnesses.set(id, harness);
     }
     return harness;
@@ -511,7 +545,7 @@ class RunEngine implements Stoppable, Orchestration {
         this.noCell(session, start, outcome.error);
         return;
       }
-      if (!(await this.awaitRetry(session, outcome))) return;
+      if (!(await this.awaitRetry(outcome.pending, outcome, session))) return;
       // After the acknowledgement the retry resumes the session with the note and what was queued meanwhile; before
       // it, the same start again (D29 S5, S11).
       if (session.created) {
@@ -533,31 +567,44 @@ class RunEngine implements Stoppable, Orchestration {
     return Math.max(scheduled, Math.min(error.retryAfterMs ?? 0, RETRY_AFTER_MAX_MS));
   }
 
-  /** Waits out a retry: the failed session's close, then the delay. False when a stop cancelled it (D29 S5). */
-  private async awaitRetry(
-    session: SessionRun,
-    retry: Extract<AttemptOutcome, { type: 'retry' }>,
-  ): Promise<boolean> {
-    let cancelled = false;
+  /** `run.stopped` is logged, or being logged: the run logs nothing more for a session (D27). */
+  private stoppedLogged = false;
+
+  /**
+   * Marks a retry pending, at the point its failure is logged with the retry mark: a stop that lands before the wait
+   * begins finds it and cancels it, as one during the wait does. One that landed inside the logging call itself (an
+   * event sink that stops the run) cancels it here; after `run.stopped` nothing more is logged for it, and the mark
+   * is cleared when the run is continued, as for a log a process death cut there (D29 S5).
+   */
+  private pendRetry(session: SessionRun, n: number): PendingRetry {
     let wake = (): void => undefined;
     const woken = new Promise<void>((resolve) => {
       wake = resolve;
     });
-    session.retry = {
-      n: retry.n,
-      cancel: () => {
-        cancelled = true;
-        wake();
-      },
-    };
-    if (retry.closed !== undefined) await Promise.race([retry.closed, woken]);
-    if (!cancelled) {
-      const timer = setTimeout(wake, retry.delayMs);
-      await woken;
+    const pending: PendingRetry = { n, cancelled: false, woken, wake };
+    session.retry = pending;
+    if (this.stoppedLogged) {
+      pending.cancelled = true;
+      session.retry = null;
+      this.markIdle(session);
+    } else if (session.interrupted || this.end !== null) this.cancelRetry(session);
+    return pending;
+  }
+
+  /** Waits out a pending retry: the failed session's close, then the delay. False when a stop cancelled it (D29 S5). */
+  private async awaitRetry(
+    pending: PendingRetry,
+    retry: Extract<AttemptOutcome, { type: 'retry' }>,
+    session: SessionRun,
+  ): Promise<boolean> {
+    if (retry.closed !== undefined) await Promise.race([retry.closed, pending.woken]);
+    if (!pending.cancelled) {
+      const timer = setTimeout(pending.wake, retry.delayMs);
+      await pending.woken;
       clearTimeout(timer);
     }
-    session.retry = null;
-    return !cancelled;
+    if (session.retry === pending) session.retry = null;
+    return !pending.cancelled;
   }
 
   /** A stop during a retry's wait: no start is made, the attempt is logged aborted, the session idle (D29 S5). */
@@ -570,7 +617,8 @@ class RunEngine implements Stoppable, Orchestration {
       outcome: 'error',
       error: new AgentError('aborted', 'the retry was cancelled by a stop'),
     });
-    retry.cancel();
+    retry.cancelled = true;
+    retry.wake();
     this.markIdle(session);
   }
 
@@ -587,7 +635,11 @@ class RunEngine implements Stoppable, Orchestration {
         lastError ??
         new AgentError(
           'limit',
-          `every harness for this call is skipped until its limit resets: ${session.skips.map((s) => `${s.harness} until ${s.until}`).join(', ')}`,
+          `every harness for this call is skipped until its limit resets: ${perHarness(
+            session.skips,
+          )
+            .map((s) => `${s.harness} until ${s.until}`)
+            .join(', ')}`,
         );
       this.stopWith(session, error);
       return;
@@ -702,6 +754,7 @@ class RunEngine implements Stoppable, Orchestration {
       last,
       acknowledged: false,
       noFallback: false,
+      spend: {},
       over: false,
       opened,
       open,
@@ -757,6 +810,7 @@ class RunEngine implements Stoppable, Orchestration {
         this.turnEnded(session, current, event);
         return undefined;
       case 'error':
+        current.spend = event;
         return this.failed(session, current, event.error);
     }
   }
@@ -991,7 +1045,7 @@ class RunEngine implements Stoppable, Orchestration {
       session.retries = n;
       this.recordFailure(session, attempt, reported);
       this.attempted(session, attempt, { outcome: 'error', error: reported, retry });
-      return { type: 'retry', ...retry };
+      return { type: 'retry', ...retry, pending: this.pendRetry(session, n) };
     }
     const error = retried ? reported.withRetries(session.retries) : reported;
     this.recordFailure(session, attempt, error);
@@ -1012,6 +1066,9 @@ class RunEngine implements Stoppable, Orchestration {
     current: Current,
     reported: AgentError,
   ): AttemptOutcome {
+    // What the harness reported for the cut-off turn; zero and unknown when it reported none (D17).
+    const usage = current.spend.usage ?? zeroUsage;
+    const cost = current.spend.cost ?? { source: 'unknown' };
     this.recordFailure(session, current.attempt, reported);
     const hadTurn = session.turnId !== null;
     const stopping = session.interrupted || this.end !== null;
@@ -1023,22 +1080,17 @@ class RunEngine implements Stoppable, Orchestration {
       const n = session.retries + 1;
       const retry = { n, delayMs: this.retryDelay(n, reported) };
       session.retries = n;
-      this.finishTurn(session, {
-        usage: zeroUsage,
-        cost: { source: 'unknown' },
-        error: reported,
-        retry,
-      });
+      this.finishTurn(session, { usage, cost, error: reported, retry });
       const closed = this.close(session, current.session);
       session.current = null;
-      return { type: 'retry', ...retry, closed };
+      return { type: 'retry', ...retry, closed, pending: this.pendRetry(session, n) };
     }
     const error =
       reported.kind === 'transient' && session.retries > 0
         ? reported.withRetries(session.retries)
         : reported;
     session.retries = 0;
-    this.finishTurn(session, { usage: zeroUsage, cost: { source: 'unknown' }, error });
+    this.finishTurn(session, { usage, cost, error });
     this.markIdle(session);
     if (stopping) return { type: 'over' };
     if (session.isTop) this.stopWith(session, error);
@@ -1320,8 +1372,16 @@ class RunEngine implements Stoppable, Orchestration {
     return settled;
   }
 
-  async finish(): Promise<void> {
+  async finish(wait: StopWait): Promise<void> {
     const end = this.end!;
+    // A submit in flight is waited for, by a stop past its timeout and by a kill: a job the provider's submit
+    // returns is logged before the run ends, with its URLs and ahead of `run.stopped`. The wait is one request's at
+    // most; none starts once the run ends.
+    if (this.submitting.size > 0) await Promise.allSettled([...this.submitting]);
+    // A stop asks the provider to cancel each job still waiting, and waits for the replies no longer than its
+    // timeout; a run a kill ended sends nothing, and a kill after the stop ends that wait (RFC §14, §17).
+    if (end.outcome === 'stopped') await wait.until(cancelJobs(this.live.values()));
+    this.stoppedLogged = true;
     this.emit({
       type: 'run.stopped',
       outcome: end.outcome,
@@ -1375,7 +1435,7 @@ class RunEngine implements Stoppable, Orchestration {
         kind: error.kind,
         message: error.message,
         attempts: [...attempts],
-        ...(resets.length > 0 ? { resets: [...resets] } : {}),
+        ...(resets.length > 0 ? { resets: perHarness(resets) } : {}),
       });
     }
     this.finalProduced = true;
@@ -1396,9 +1456,16 @@ class RunEngine implements Stoppable, Orchestration {
       zeroUsage,
     );
     const known = turns.length > 0 && turns.every((turn) => turn.cost?.usd !== undefined);
-    const cost: Cost = known
-      ? { usd: turns.reduce((sum, turn) => sum + (turn.cost?.usd ?? 0), 0), source: 'estimated' }
-      : { source: 'unknown' };
+    // An image job a tool ran to its end is part of the run's cost; one never finished has none to count.
+    const jobs = [...this.log.state.jobs.values()].filter((job) => job.finished !== undefined);
+    const jobsUsd = jobs.length === 0 ? 0 : jobsCost(jobs).usd;
+    const cost: Cost =
+      known && jobsUsd !== undefined
+        ? {
+            usd: turns.reduce((sum, turn) => sum + (turn.cost?.usd ?? 0), jobsUsd),
+            source: 'estimated',
+          }
+        : { source: 'unknown' };
     return { usage, cost };
   }
 
@@ -1459,6 +1526,65 @@ class RunEngine implements Stoppable, Orchestration {
     } catch (error) {
       return { ok: false, text: error instanceof Error ? error.message : String(error) };
     }
+  }
+
+  // ---- imageTools (RFC §17) ----
+
+  get signal(): AbortSignal {
+    return this.handlers.signal;
+  }
+
+  ended(): boolean {
+    return this.end !== null;
+  }
+
+  /** One image job for the calling session: submitted, waited for, its files' paths returned. */
+  async generateImage(from: string, args: unknown): Promise<unknown> {
+    this.running();
+    const session = this.known(from);
+    const { prompt, images, size } = args as {
+      prompt: string;
+      images?: string[];
+      size?: string | { width: number; height: number };
+    };
+    const cells = mediaCells(this.setup, IMAGE_CATEGORY);
+    // A reference is read only from where the session works, or from the run's folder, where its own files are.
+    const folders = [this.setup.workDir?.() ?? this.folder.path, this.folder.path] as const;
+    const read: Uint8Array[] = [];
+    for (const path of images ?? []) {
+      let data: Uint8Array | undefined;
+      try {
+        data = await readInside(this.setup.files, path, {
+          folders,
+          maxBytes: defaults.mediaReferenceBytes,
+          signal: this.handlers.signal,
+        });
+      } catch {
+        // The run began to end while the file was read: no submit starts then.
+        throw new Error('run is stopping');
+      }
+      // One sentence for every path that cannot be used, so the answer says nothing of what is there.
+      if (data === undefined) throw refused(`${path} cannot be used as a reference`);
+      read.push(data);
+    }
+    // The read's end and this line are turns apart, and the run may have begun to end in one of them. Nothing is
+    // awaited from here until the submit is in `submitting`.
+    this.running();
+    const submit = submitJob(this, cells, {
+      input: {
+        prompt,
+        ...(images === undefined ? {} : { images: read }),
+        ...(size === undefined ? {} : { size }),
+      },
+      sessionId: session.sessionId,
+    });
+    this.submitting.add(submit);
+    const submitted = await submit.finally(() => this.submitting.delete(submit));
+    if (submitted instanceof AgentError) throw submitted;
+    const end = await finishJob(this, submitted);
+    if (end === undefined) throw new Error('run is stopping');
+    if ('error' in end) throw end.error;
+    return { files: end.files };
   }
 
   // ---- sessionTools and taskTools (RFC §11) ----

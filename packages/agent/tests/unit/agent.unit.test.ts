@@ -48,7 +48,7 @@ describe('createAgentFrom on a fake registry', () => {
 describe('createAgent', () => {
   it('is createAgentFrom bound to the server registry', () => {
     const known = serverRegistry.harnesses.map((d: { id: string }) => d.id).join(', ') || 'none';
-    expect(known).toBe('claude, codex');
+    expect(known).toBe('claude, codex, pi');
     // @ts-expect-error nope is not a declared harness
     expect(() => createAgent({ harnesses: { nope: { auth: 'subscription' } } })).toThrow(
       `unknown harness 'nope': known harnesses are ${known}`,

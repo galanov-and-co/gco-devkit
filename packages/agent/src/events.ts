@@ -150,6 +150,8 @@ export interface DoneEvent {
   type: 'done';
   text: string;
   output?: unknown;
+  /** A media run's outputs: each a file in the run folder (RFC §17). */
+  files?: readonly string[];
   usage: Usage;
   cost: Cost;
 }
@@ -160,7 +162,7 @@ export interface ErrorEvent {
   kind: ErrorKind;
   message: string;
   attempts: readonly AttemptError[];
-  /** When every cell was skipped by the breaker: each harness's reset time (D19). */
+  /** When the breaker skipped any cell: each skipped harness once, with its latest reset time (D19). */
   resets?: readonly SkippedHarness[];
 }
 

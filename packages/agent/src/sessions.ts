@@ -1,7 +1,7 @@
 // A run's sessions (RFC §11, D4, D26): what the core keeps per session beside the log, the checks a session's cells
 // pass before it starts (D9), and a child's plan from a `session_create` item. No Node built-in (D29).
 import type { AgentSetup, HarnessEntry } from './agent.js';
-import type { HarnessSession, JsonSchema, ToolingLevel } from './contracts.js';
+import type { Cost, HarnessSession, JsonSchema, ToolingLevel, Usage } from './contracts.js';
 import { RETRIES } from './declarations/defaults.js';
 import {
   errorSentence,
@@ -33,6 +33,8 @@ export interface Current {
   acknowledged: boolean;
   /** A failure before the acknowledgement that must not move to the next cell: the vendor already answered (D5). */
   noFallback: boolean;
+  /** What the harness's `error` event reported for the turn it cut off (D17); empty until one does. */
+  spend: { readonly usage?: Usage; readonly cost?: Cost };
   /** The attempt or its session has ended: no further event changes anything. */
   over: boolean;
   /** Resolves once the core has applied the acknowledgement, or the attempt is over. */
@@ -40,11 +42,17 @@ export interface Current {
   readonly open: () => void;
 }
 
-/** A retry waiting for its delay, or for the failed harness session's `close()` (D29 S5). */
+/**
+ * A retry from the moment its failure is logged with the retry mark: waiting for the failed harness session's
+ * `close()`, then for its delay (D29 S5).
+ */
 export interface PendingRetry {
   readonly n: number;
-  /** Ends the wait at once: the retry is not made. */
-  readonly cancel: () => void;
+  /** A stop cancelled it: the retry is not made. */
+  cancelled: boolean;
+  /** Resolves when the wait is over: its delay ran out, or it was cancelled. */
+  readonly woken: Promise<void>;
+  readonly wake: () => void;
 }
 
 /** One `session_create` item's answer: the child's id, or why it was never created (D29 S12). */

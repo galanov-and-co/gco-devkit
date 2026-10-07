@@ -9,7 +9,7 @@ import {
   type AgentInternals,
   type Run,
 } from '../../src/agent.js';
-import type { HarnessDeclaration, RoutingTable } from '../../src/contracts.js';
+import type { HarnessDeclaration, MediaProvider, RoutingTable } from '../../src/contracts.js';
 import type { LogEvent, RunStreamEvent } from '../../src/events.js';
 import { serverInternals } from '../../src/host.server.js';
 import { onEvent } from '../../src/log.js';
@@ -41,6 +41,8 @@ export interface FakeSetupOptions {
   end?: FakeOptions['end'];
   config?: Partial<AgentConfig>;
   table?: RoutingTable;
+  /** The registry's media providers, by provider id. */
+  media?: Record<string, () => MediaProvider>;
   internals?: Partial<AgentInternals>;
 }
 
@@ -67,6 +69,7 @@ export function fakeSetup(options: FakeSetupOptions = {}): FakeSetup {
     harnesses: specs.map((spec) => spec.declaration),
     adapters: Object.fromEntries(fakes.map((fake) => [fake.declaration.id, fake.factory])),
     ...(options.table ? { table: options.table } : {}),
+    ...(options.media ? { media: options.media } : {}),
   });
   const harnesses = Object.fromEntries(
     specs.map((spec) => [spec.declaration.id, { auth: spec.auth ?? 'subscription' }]),

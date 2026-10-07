@@ -84,8 +84,20 @@ export interface TaskState {
   notes: TaskNote[];
 }
 
+/** A media job as its `job.submitted` recorded it, and its `job.finished` once logged: what a continue collects. */
+export interface JobState {
+  endpoint: string;
+  statusUrl: string;
+  responseUrl: string;
+  cancelUrl: string;
+  sessionId?: string;
+  /** Its `job.finished`: absent while the job is still to be collected. */
+  finished?: { outcome: string; files: readonly string[]; cost: Cost; error?: ErrorInfo };
+}
+
 /** What the last `run.started` recorded, which a continue is checked against (RFC §13). */
 export interface RecordedRun {
+  kind: 'agent' | 'media';
   harnesses: readonly string[];
   tools: readonly string[];
   tooling: ToolingLevel;
@@ -101,7 +113,7 @@ export interface RunState {
   turns: Map<string, TurnState>;
   messages: Map<string, MessageState>;
   tasks: Map<string, TaskState>;
-  jobs: Set<string>;
+  jobs: Map<string, JobState>;
   calls: Map<string, { sessionId: string; tool: string; called: boolean }>;
   /** Sessions `error` in this run, with the error their sentence is built from (D4, D29 S2, S4). */
   terminal: Map<string, ErrorInfo>;
@@ -119,7 +131,7 @@ export function emptyState(): RunState {
     turns: new Map(),
     messages: new Map(),
     tasks: new Map(),
-    jobs: new Set(),
+    jobs: new Map(),
     calls: new Map(),
     terminal: new Map(),
     retrying: new Set(),
@@ -145,6 +157,7 @@ function change(state: RunState, event: LogEvent): void {
     case 'run.started':
       // A continued run starts with no terminal session and not stopped: terminal lasts one run (D4).
       state.recorded = {
+        kind: event.kind,
         harnesses: event.harnesses.map((h) => h.harness),
         tools: [...event.tools],
         tooling: event.tooling,
@@ -303,11 +316,25 @@ function change(state: RunState, event: LogEvent): void {
     }
     case 'job.submitted':
       if (event.sessionId !== undefined) need(state.sessions.has(event.sessionId), 'session');
-      state.jobs.add(event.jobId);
+      state.jobs.set(event.jobId, {
+        endpoint: event.endpoint,
+        statusUrl: event.statusUrl,
+        responseUrl: event.responseUrl,
+        cancelUrl: event.cancelUrl,
+        ...(event.sessionId === undefined ? {} : { sessionId: event.sessionId }),
+      });
       return;
-    case 'job.finished':
-      need(state.jobs.has(event.jobId), 'job');
+    case 'job.finished': {
+      const job = state.jobs.get(event.jobId);
+      need(job !== undefined, 'job');
+      job!.finished = {
+        outcome: event.outcome,
+        files: [...event.files],
+        cost: event.cost,
+        ...(event.error === undefined ? {} : { error: event.error }),
+      };
       return;
+    }
   }
 }
 

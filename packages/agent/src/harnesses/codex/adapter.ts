@@ -102,19 +102,20 @@ interface Steer {
 interface TurnState {
   id: string | undefined;
   text: string;
-  usage: { input: number; cached: number; output: number };
   /** The turn's items in the order first seen: type, and a `userMessage`'s `clientId`. */
   readonly items: { id: string; type: string; clientId: string | null }[];
   /** `turn/completed` arrived: anything later for this turn is ignored. */
   done: boolean;
+  /** Its `turnEnd` carried the usage: an error after it reports none again. */
+  reported: boolean;
 }
 
 const newTurn = (): TurnState => ({
   id: undefined,
   text: '',
-  usage: { input: 0, cached: 0, output: 0 },
   items: [],
   done: false,
+  reported: false,
 });
 
 class CodexSession implements HarnessSession {
@@ -133,6 +134,8 @@ class CodexSession implements HarnessSession {
   private active: TurnState | undefined;
   /** Waiters for the current turn's id. */
   private idWaiters: ((id: string | undefined) => void)[] = [];
+  /** Tokens by the turn id each report named. */
+  private readonly spent = new Map<string, { input: number; cached: number; output: number }>();
   /** Accepted steers no turn has answered yet (D4). */
   private steers: Steer[] = [];
   /** `turn/start` was sent: a stop now interrupts the turn. */
@@ -237,8 +240,15 @@ class CodexSession implements HarnessSession {
     if (!this.over) this.events.push(event);
   }
 
+  /**
+   * Reports the session's one error, with the tokens the turn it cut off had counted and no `turnEnd` carried (D17):
+   * Codex reports them after each completed model call and never a cost.
+   */
   private fail(error: AgentError): void {
-    this.emit({ type: 'error', error });
+    const cut = this.active;
+    const usage = cut === undefined || cut.reported ? undefined : this.usageOf(cut);
+    const counted = usage !== undefined && usage.input + usage.cached + usage.output > 0;
+    this.emit({ type: 'error', error, ...(counted ? { usage } : {}) });
     this.end();
   }
 
@@ -371,6 +381,12 @@ class CodexSession implements HarnessSession {
     }
   }
 
+  /** The tokens of the model calls the vendor reported under this turn's id (`ThreadTokenUsageUpdatedNotification.turnId`). */
+  private usageOf(current: TurnState): { input: number; cached: number; output: number } {
+    const spent = current.id === undefined ? undefined : this.spent.get(current.id);
+    return { input: spent?.input ?? 0, cached: spent?.cached ?? 0, output: spent?.output ?? 0 };
+  }
+
   private setTurnId(current: TurnState, id: string | undefined): void {
     if (id === undefined || current.id !== undefined) return;
     current.id = id;
@@ -413,6 +429,19 @@ class CodexSession implements HarnessSession {
     if (p?.threadId !== undefined && p.threadId !== this.threadId) return;
     // The thread's id is set in the same task as its first `turn/start`, so there is a current turn.
     const current = this.active!;
+    if (method === 'thread/tokenUsage/updated') {
+      // Counted under the turn the report names, never under the current one: a resumed thread replays its
+      // previous turn's report before the new turn's id is known, and that turn's tokens are logged already. One
+      // that follows its turn's `turn/completed` is still counted: the turn end goes out after the clean.
+      const { turnId, tokenUsage } = params as ThreadTokenUsageUpdatedNotification;
+      const { last } = tokenUsage;
+      const spent = this.spent.get(turnId) ?? { input: 0, cached: 0, output: 0 };
+      spent.input += last.inputTokens - last.cachedInputTokens;
+      spent.cached += last.cachedInputTokens;
+      spent.output += last.outputTokens;
+      this.spent.set(turnId, spent);
+      return;
+    }
     if (current.done) return;
     switch (method) {
       case 'turn/started':
@@ -427,13 +456,6 @@ class CodexSession implements HarnessSession {
       case 'item/completed':
         this.onItem(current, (params as { item: ThreadItem }).item, method === 'item/completed');
         return;
-      case 'thread/tokenUsage/updated': {
-        const last = (params as ThreadTokenUsageUpdatedNotification).tokenUsage.last;
-        current.usage.input += last.inputTokens - last.cachedInputTokens;
-        current.usage.cached += last.cachedInputTokens;
-        current.usage.output += last.outputTokens;
-        return;
-      }
       case 'turn/completed':
         void this.onCompleted(current, p!.turn!);
         return;
@@ -495,10 +517,11 @@ class CodexSession implements HarnessSession {
     // The app-server exited during the clean: the turn ends as it ended, with no next turn to continue into, and the
     // exit is then the session's transient error.
     const exited = this.exitedWhileCleaning;
+    current.reported = true;
     this.emit({
       type: 'turnEnd',
       text: current.text,
-      usage: { ...current.usage },
+      usage: this.usageOf(current),
       cost: { source: 'unknown' },
       continues: resend !== undefined && exited === undefined,
     });

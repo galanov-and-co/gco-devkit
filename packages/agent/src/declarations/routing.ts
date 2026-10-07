@@ -1,5 +1,7 @@
-// The one routing table (D18): llm 0.3.1's nine rows and model ids, the four tiers renamed to their level. A cell
-// names its harness as data; each registry filters the table by the declarations' `builds`. No `default` row.
+// The one routing table (D18): llm 0.3.1's nine rows and model ids, the four tiers renamed to their level, and the
+// media row. A cell names its harness as data; each registry filters the table by the declarations' `builds`. No
+// `default` row. A media cell's harness is the declared harness whose key the job is sent with, and its model is the
+// provider's endpoint.
 import type { RoutingTable } from '../contracts.js';
 
 export const routingTable = {
@@ -64,6 +66,12 @@ export const routingTable = {
     cells: [
       { harness: 'claude', model: 'haiku', effort: 'high', priority: 1 },
       { harness: 'codex', model: 'gpt-5.6-luna', effort: 'medium', priority: 0 },
+    ],
+  },
+  'image-high': {
+    kind: 'media',
+    cells: [
+      { harness: 'pi', model: 'openai/gpt-image-2.5/sunburst/edit', effort: 'high', priority: 0 },
     ],
   },
 } as const satisfies RoutingTable;

@@ -697,7 +697,7 @@ it.skipIf(!live)('claude L18 an input file part at builtin read', async () => {
   );
   const runId = ofType(logged, 'run.started')[0]?.runId;
   // The run's folder under the server's root (D16), numbering each file it writes: the first is `1-<name>`.
-  const folder = new RunFolder(serverInternals().tmpRoot, runId!).path;
+  const folder = new RunFolder(serverInternals().tmpRoot, runId!, serverInternals().files).path;
   expect(readFileSync(join(folder, '1-note.txt'), 'utf8')).toBe(`${word}\n`);
   expect(answer.text).toContain(word);
 });

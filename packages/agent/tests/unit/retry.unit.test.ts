@@ -2,11 +2,12 @@
 // every wait is a timer the test advances, never the wall clock.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { Run } from '../../src/agent.js';
 import { resetBreaker, trip } from '../../src/breaker.js';
 import { RETRY_NOTE } from '../../src/declarations/defaults.js';
 import { errorSentence } from '../../src/errors.js';
 import type { LogEvent } from '../../src/events.js';
-import { apply, emptyState } from '../../src/log.js';
+import { apply, emptyState, onEvent } from '../../src/log.js';
 import { messageText } from '../../src/messages.js';
 import { sessionTools } from '../../src/tools/presets.js';
 import { exact, fakeSetup, final, ofType, parsed, reading } from '../fake/agent.js';
@@ -229,6 +230,8 @@ describe('a transient failure after the acknowledgement (D29 S5)', () => {
       expect(ofType(logged, 'run.stopped')).toEqual([
         expect.objectContaining({ outcome: how === 'stop' ? 'stopped' : 'killed' }),
       ]);
+      // The wait ended with the stop: its timer is cleared, not left to run out.
+      expect(vi.getTimerCount()).toBe(0);
       await at(10_000);
       await done;
       expect(fake.callsOf('start')).toHaveLength(1);
@@ -396,6 +399,118 @@ describe('a transient failure before the acknowledgement (D29 S5)', () => {
     });
     expect(result.text).toContain('when its transcript was resumed');
     expect(final(events)).toMatchObject({ type: 'done' });
+  });
+});
+
+describe('a stop that lands as the retry is marked, before its wait began (D29 S5)', () => {
+  // The event sink runs inside the core's own logging call, so the stop is entered before the wait is.
+  for (const how of ['stop', 'kill'] as const)
+    for (const [where, attempt, marked] of [
+      ['after the acknowledgement', cutOff(true), 'turn.finished'],
+      ['before the acknowledgement', { turns: [[transient()]] }, 'model.attempted'],
+    ] satisfies [string, FakeAttempt, 'turn.finished' | 'model.attempted'][])
+      it(`${how}() on the retry-marked ${marked} ${where} leaves no timer and makes no start`, async () => {
+        random(0.5);
+        const handle: { run?: Run } = {};
+        const { agent, fake, logged } = fakeSetup({
+          attempts: [attempt, oneShot('never')],
+          config: {
+            eventLog: [
+              onEvent((event) => {
+                if (event.type === marked && event.retry !== undefined)
+                  void (how === 'stop' ? handle.run!.stop() : handle.run!.kill());
+              }),
+            ],
+          },
+        });
+        handle.run = agent.run({ input: 'x', model: exact() });
+        // No timer is advanced: the run ends without its retry's delay.
+        await reading(handle.run).done;
+        expect(vi.getTimerCount()).toBe(0);
+        expect(ofType(logged, 'run.stopped')).toEqual([
+          expect.objectContaining({ outcome: how === 'stop' ? 'stopped' : 'killed' }),
+        ]);
+        expect(fake.callsOf('start')).toHaveLength(1);
+        expect(logged.at(-1)!.type).toBe('run.stopped');
+        // A stop waits for the session, so the cancelled retry is logged aborted before `run.stopped`; a kill made
+        // inside the logging call has logged `run.stopped` by then, and the mark stays until the run is continued.
+        const aborted = ofType(logged, 'model.attempted').filter(
+          (event) => event.error?.kind === 'aborted',
+        );
+        expect(aborted).toHaveLength(how === 'stop' ? 1 : 0);
+        expect(replayed(logged).retrying.size).toBe(
+          how === 'stop' || marked === 'model.attempted' ? 0 : 1,
+        );
+      });
+});
+
+describe('what a harness reports for a turn its error cut off', () => {
+  const spend = {
+    usage: { input: 700, cached: 40, output: 9 },
+    cost: { usd: 0.0125, source: 'estimated' },
+  } as const;
+
+  it('is logged on the retried turn.finished and counts in the run totals', async () => {
+    random(0.5);
+    const { agent, logged } = fakeSetup({
+      attempts: [
+        { turns: [[{ type: 'text', delta: 'partial' }, transient(spend)]] },
+        oneShot('resumed'),
+      ],
+    });
+    const { events, done } = reading(agent.run({ input: 'x', model: exact() }));
+    await at(10_000);
+    await done;
+    const [cut, resumed] = ofType(logged, 'turn.finished');
+    expect(cut).toMatchObject({ outcome: 'error', retry: { n: 1 }, ...spend });
+    expect(resumed).toMatchObject({ outcome: 'done' });
+    // The resumed turn's own 10/5 tokens and 0.01 USD, added to the cut-off turn's.
+    const end = final(events);
+    expect(end).toMatchObject({ type: 'done', usage: { input: 710, cached: 40, output: 14 } });
+    expect(end).toMatchObject({ cost: { source: 'estimated' } });
+    expect((end as { cost: { usd: number } }).cost.usd).toBeCloseTo(0.0225, 10);
+  });
+
+  it('is logged on the turn.finished of an error that is not retried', async () => {
+    const { agent, logged } = fakeSetup({
+      attempts: [
+        { turns: [[{ type: 'acknowledged' }, { type: 'error', kind: 'invalid', ...spend }]] },
+      ],
+    });
+    const { events, done } = reading(agent.run({ input: 'x', model: exact() }));
+    await at(0);
+    await done;
+    expect(ofType(logged, 'turn.finished')).toMatchObject([{ outcome: 'error', ...spend }]);
+    expect(final(events)).toMatchObject({ type: 'error', kind: 'invalid' });
+  });
+
+  it('usage alone keeps the cost unknown, and cost alone keeps the usage zero', async () => {
+    random(0.5, 0.5);
+    const { agent, logged } = fakeSetup({
+      attempts: [
+        { turns: [[{ type: 'acknowledged' }, transient({ usage: spend.usage })]] },
+        { turns: [[{ type: 'acknowledged' }, transient({ cost: spend.cost })]] },
+        oneShot('resumed'),
+      ],
+    });
+    const { done } = reading(agent.run({ input: 'x', model: exact() }));
+    await at(60_000);
+    await done;
+    const [first, second] = ofType(logged, 'turn.finished');
+    expect(first).toMatchObject({ usage: spend.usage, cost: { source: 'unknown' } });
+    expect(first!.cost).not.toHaveProperty('usd');
+    expect(second).toMatchObject({ usage: { input: 0, cached: 0, output: 0 }, cost: spend.cost });
+  });
+
+  it('an error naming neither keeps zero usage and an unknown cost', async () => {
+    random(0.5);
+    const { agent, logged } = fakeSetup({ attempts: [cutOff(true), oneShot('resumed')] });
+    const { done } = reading(agent.run({ input: 'x', model: exact() }));
+    await at(10_000);
+    await done;
+    const [cut] = ofType(logged, 'turn.finished');
+    expect(cut).toMatchObject({ usage: { input: 0, cached: 0, output: 0 } });
+    expect(cut!.cost).toEqual({ source: 'unknown' });
   });
 });
 

@@ -22,7 +22,16 @@ export type FakeStep =
       continues?: boolean;
       coverage?: 'count';
     }
-  | { type: 'error'; kind: ErrorKind; message?: string; resetsAt?: string; retryAfterMs?: number }
+  | {
+      type: 'error';
+      kind: ErrorKind;
+      message?: string;
+      resetsAt?: string;
+      retryAfterMs?: number;
+      /** What the vendor reported for the cut-off turn, carried on the harness `error` event. */
+      usage?: Usage;
+      cost?: Cost;
+    }
   | { type: 'delay'; ms: number }
   /** Waits mid-turn until a `message()` it accepts, then one macrotask, so the core logs the delivery first. */
   | { type: 'awaitMessage' }
@@ -54,6 +63,8 @@ export interface FakeAttempt {
   /** One per `interrupt()` call, in order; the last repeats. */
   interrupts?: FakeInterrupt[];
   killEnd?: FakeEnd;
+  /** What the error a `kill()` ends the turn with carries for it, as an adapter that counted a call before the kill. */
+  killSpend?: { usage?: Usage; cost?: Cost };
   /** One per `message()` call, in order; absent means not accepted. `after` holds the answer until it settles. */
   messages?: { accepted: boolean; delayMs?: number; after?: Promise<void> }[];
   /** `after` holds the settling until it settles; else `delayMs`. */

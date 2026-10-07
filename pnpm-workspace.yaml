@@ -12,15 +12,28 @@ packages:
 minimumReleaseAge: 10080
 
 minimumReleaseAgeExclude:
-  # The ONLY permitted entry: the first-party scope, globbed rather than pinned per
+  # The ONLY permitted glob: the first-party scope, globbed rather than pinned per
   # release (tech-stack.md §4). The glob is safe because `@galanov-and-co` is an npm
   # org scope, which the registry publisher-locks; every other exemption is pinned to
   # an exact version. Widening this list is a security waiver governed by
   # portfolio/rules/mobile/security.md §5 — if you arrived here from
   # ERR_PNPM_NO_MATURE_MATCHING_VERSION, the named entry is too young: lower it or
   # wait for it to mature, never add a line below
-  # (portfolio/how-to/mobile/sdk-upgrade.md).
+  # (portfolio/how-to/mobile/sdk-upgrade.md). The one exception to that is the
+  # owner's, recorded with its entries under the glob.
   - "@galanov-and-co/*"
+  # The owner's exception, for Pi's newest 1.x alone: packages/agent builds its Pi
+  # harness on 1.0.3, published 2026-10-05, before that release is 7 days old. Each
+  # entry is the exact version reviewed, so no later release rides on it:
+  # pi-ai, pi-durable and chord are the three packages/agent depends on, and
+  # pi-telemetry is pi-ai's own `^1.0.3` dependency, with no older release in that
+  # range for the gate to fall back to. Every other dependency of theirs waits out
+  # its 7 days, and Renovate holds each later Pi bump to the same age. Remove all
+  # four once 1.0.3 is 7 days old (2026-10-12).
+  - "@earendil-works/pi-ai@1.0.3"
+  - "@earendil-works/pi-durable@1.0.3"
+  - "@earendil-works/chord@1.0.3"
+  - "@earendil-works/pi-telemetry@1.0.3"
 
 # GHSA-4q55-j62x-fr9h, GHSA-hx4r-w6wj-j8fg, GHSA-j22f-vq7h-c4qm, GHSA-mcm9-63f2-9j32,
 # GHSA-r9w8-h9r3-54w4, GHSA-wf3x-273g-mvxv and GHSA-x5rw-q4pp-hg5g (2026-10-01, fixed
@@ -56,6 +69,11 @@ allowBuilds:
   # eslint-plugin-import-x (config-eslint 3's import ordering) resolves through
   # this native resolver; its postinstall checks for the platform binding.
   unrs-resolver: true
+  # Both arrive under @earendil-works/pi-ai (packages/agent's Pi harness), for its
+  # Google provider, which packages/agent never loads: their install scripts stay
+  # unrun.
+  "@google/genai": false
+  protobufjs: false
 
 catalog:
   # DECLARATIVE TODAY - this entry binds nothing yet. No package.json in this repo

@@ -1,0 +1,35 @@
+{
+  "vendor": "@earendil-works/pi-durable",
+  "version": "1.0.3",
+  "source": "docs",
+  "ref": "https://openrouter.ai/docs/errors-and-debugging (ErrorResponse; 429 Too Many Requests), the endpoint fal's router fronts, as pi-ai 1.0.3 formats a failed request (dist/utils/error-body.js)",
+  "case": "error-limit",
+  "frames": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/completions",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "model": "openai/gpt-5-nano",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Reply with the single word ok."
+            }
+          ],
+          "stream": true
+        }
+      },
+      "response": {
+        "status": 429,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"error\": {\"code\": 429, \"message\": \"You are being rate limited\"}}"
+      }
+    }
+  ]
+}

@@ -26,6 +26,8 @@ export interface Orchestration {
   taskRead(from: string, args: unknown): unknown;
   taskList(from: string, args: unknown): unknown;
   taskLog(from: string, args: unknown): unknown;
+  /** One image job for the calling session, to its end (RFC §17). */
+  generateImage(from: string, args: unknown): unknown;
 }
 
 export type CoreContext = ToolContext & {

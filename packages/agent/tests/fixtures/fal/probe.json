@@ -1,0 +1,257 @@
+{
+  "source": "probe",
+  "ref": "wiki/portfolio/planning/2026/09/20260930-universal-llm-layer/probes/fal-live (gco-wiki)",
+  "note": "Replies the live fal probe captured with the owner key (2026-10-03), copied unchanged: status, headers and body. An output URL the probe redacted stays redacted; a test names its own.",
+  "frames": {
+    "submit": {
+      "from": "A1-submit-datauri.json",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json",
+        "x-fal-request-id": "01a10074-8d5b-7ca1-aaef-bfa3756542d9"
+      },
+      "body": {
+        "status": "IN_QUEUE",
+        "request_id": "01a10074-8d5b-7ca1-aaef-bfa3756542d9",
+        "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a10074-8d5b-7ca1-aaef-bfa3756542d9",
+        "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a10074-8d5b-7ca1-aaef-bfa3756542d9/status",
+        "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a10074-8d5b-7ca1-aaef-bfa3756542d9/cancel",
+        "logs": null,
+        "metrics": {},
+        "queue_position": 0
+      }
+    },
+    "statusInProgress": {
+      "from": "A3-cancel.json statusFrames[0]",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "status": "IN_PROGRESS",
+        "request_id": "01a10075-0e49-7280-b948-8b05caab6a26",
+        "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a10075-0e49-7280-b948-8b05caab6a26",
+        "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a10075-0e49-7280-b948-8b05caab6a26/status",
+        "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a10075-0e49-7280-b948-8b05caab6a26/cancel",
+        "logs": [],
+        "metrics": {}
+      }
+    },
+    "statusCompleted": {
+      "from": "A1-client-built-urls.json client_status",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "status": "COMPLETED",
+        "request_id": "01a10074-8d5b-7ca1-aaef-bfa3756542d9",
+        "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a10074-8d5b-7ca1-aaef-bfa3756542d9",
+        "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a10074-8d5b-7ca1-aaef-bfa3756542d9/status",
+        "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a10074-8d5b-7ca1-aaef-bfa3756542d9/cancel",
+        "logs": null,
+        "metrics": {
+          "inference_time": 7.386000156402588
+        }
+      }
+    },
+    "result": {
+      "from": "A1-result-response_url.json",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json",
+        "x-fal-billable-units": "0.0053",
+        "x-fal-request-id": "01a10074-8d5b-7ca1-aaef-bfa3756542d9",
+        "x-fal-served-from": "69374a2f-eb4f-43b4-af8a-b0d732cc084a"
+      },
+      "body": {
+        "images": [
+          {
+            "url": "<fal CDN output URL, redacted>",
+            "content_type": "image/png",
+            "file_name": "TQBxnrQD8QP0I0ynGgNuH_DjllMWiZ.png",
+            "file_size": null,
+            "width": null,
+            "height": null
+          }
+        ]
+      }
+    },
+    "cancelRequested": {
+      "from": "A3-cancel.json cancelImmediately",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "status": "CANCELLATION_REQUESTED"
+      }
+    },
+    "cancelCompleted": {
+      "from": "A3-cancel.json cancelAgainAfterTerminal",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "status": "ALREADY_COMPLETED"
+      }
+    },
+    "failedMissing": {
+      "from": "A4-failed-jobs.json missing_prompt.result",
+      "status": 422,
+      "headers": {
+        "content-type": "application/json",
+        "x-fal-billable-units": "0",
+        "x-fal-request-id": "01a10075-9a92-79f1-9c27-65a49bfdc867",
+        "x-fal-served-from": "2f4923a7-55b8-4b38-8f70-848f8c4938a0"
+      },
+      "body": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": ["body", "prompt"],
+            "msg": "Field required",
+            "input": {
+              "image_urls": [
+                "data:image/png;base64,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"
+              ],
+              "quality": "low",
+              "image_size": "square"
+            }
+          }
+        ]
+      }
+    },
+    "failedGreaterThan": {
+      "from": "A4-failed-jobs.json invalid_image_size.result",
+      "status": 422,
+      "headers": {
+        "content-type": "application/json",
+        "x-fal-billable-units": "0",
+        "x-fal-request-id": "01a10075-9ec5-7451-9741-5dac0a031af0",
+        "x-fal-served-from": "69374a2f-eb4f-43b4-af8a-b0d732cc084a"
+      },
+      "body": {
+        "detail": [
+          {
+            "type": "greater_than",
+            "loc": ["body", "image_size", "ImageSize", "width"],
+            "msg": "Input should be greater than 0",
+            "input": -1,
+            "ctx": {
+              "gt": 0
+            }
+          },
+          {
+            "type": "greater_than",
+            "loc": ["body", "image_size", "ImageSize", "height"],
+            "msg": "Input should be greater than 0",
+            "input": 0,
+            "ctx": {
+              "gt": 0
+            }
+          },
+          {
+            "type": "literal_error",
+            "loc": [
+              "body",
+              "image_size",
+              "literal['square_hd','square','portrait_4_3','portrait_16_9','landscape_4_3','landscape_16_9','auto']"
+            ],
+            "msg": "Input should be 'square_hd', 'square', 'portrait_4_3', 'portrait_16_9', 'landscape_4_3', 'landscape_16_9' or 'auto'",
+            "input": {
+              "width": -1,
+              "height": 0
+            },
+            "ctx": {
+              "expected": "'square_hd', 'square', 'portrait_4_3', 'portrait_16_9', 'landscape_4_3', 'landscape_16_9' or 'auto'"
+            }
+          }
+        ]
+      }
+    },
+    "failedLiteralError": {
+      "from": "A4-failed-jobs.json invalid_enum_quality.result",
+      "status": 422,
+      "headers": {
+        "content-type": "application/json",
+        "x-fal-billable-units": "0",
+        "x-fal-request-id": "01a10075-aa45-7902-9282-b63b12356e9a",
+        "x-fal-served-from": "2f4923a7-55b8-4b38-8f70-848f8c4938a0"
+      },
+      "body": {
+        "detail": [
+          {
+            "type": "literal_error",
+            "loc": ["body", "quality"],
+            "msg": "Input should be 'auto', 'low', 'medium', 'high', 'xhigh' or 'max'",
+            "input": "ultra",
+            "ctx": {
+              "expected": "'auto', 'low', 'medium', 'high', 'xhigh' or 'max'"
+            }
+          }
+        ]
+      }
+    },
+    "failedFileDownload": {
+      "from": "A4-failed-jobs.json unreachable_image_url.result",
+      "status": 422,
+      "headers": {
+        "content-type": "application/json",
+        "x-fal-billable-units": "0",
+        "x-fal-request-id": "01a10075-adbc-7b10-948f-8d73df3ac6b9",
+        "x-fal-served-from": "29d58755-150d-4e59-bad0-02adabbf6a12"
+      },
+      "body": {
+        "detail": [
+          {
+            "loc": ["body", "input.image_urls"],
+            "msg": "Failed to download the file. Please check if the URL is accessible and try again.",
+            "type": "file_download_error",
+            "url": "https://docs.fal.ai/errors#file_download_error",
+            "input": "https://example.invalid/nothing.png"
+          }
+        ]
+      }
+    },
+    "pricingSunburstEdit": {
+      "from": "A5-account-1.json pricing_sunburst_edit",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "prices": [
+          {
+            "endpoint_id": "openai/gpt-image-2.5/sunburst/edit",
+            "unit_price": 1,
+            "unit": "units",
+            "currency": "USD"
+          }
+        ],
+        "next_cursor": null,
+        "has_more": false
+      }
+    },
+    "pricingOpenrouter": {
+      "from": "A5-account-1.json pricing_openrouter",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "prices": [
+          {
+            "endpoint_id": "openrouter/router/openai/v1/chat/completions",
+            "unit_price": 0.01,
+            "unit": "units",
+            "currency": "USD"
+          }
+        ],
+        "next_cursor": null,
+        "has_more": false
+      }
+    }
+  }
+}

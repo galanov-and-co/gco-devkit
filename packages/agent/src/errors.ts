@@ -1,4 +1,4 @@
-import type { Effort } from './contracts.js';
+import type { Cost, Effort } from './contracts.js';
 
 /** Every error the package reports carries one of these kinds (D6). */
 export const ERROR_KINDS = [
@@ -47,6 +47,8 @@ interface AgentErrorDetails {
   retryAfterMs?: number;
   attempts?: readonly AttemptError[];
   skipped?: readonly SkippedHarness[];
+  /** What a refusal rests on, when it is another error. */
+  cause?: unknown;
 }
 
 /** The package's one error class. Adapters report their vendor's failures as one of these (D6). */
@@ -59,7 +61,7 @@ export class AgentError extends Error {
   readonly skipped: readonly SkippedHarness[];
 
   constructor(kind: ErrorKind, message: string, details: AgentErrorDetails = {}) {
-    super(message);
+    super(message, details.cause === undefined ? undefined : { cause: details.cause });
     this.name = 'AgentError';
     this.kind = kind;
     if (details.resetsAt !== undefined) this.resetsAt = details.resetsAt;
@@ -146,4 +148,29 @@ export function noSessionSentence(options: readonly NoSessionOption[]): string {
       )}`,
   );
   return `No session was created; ${parts.join('; ')}; create a new session.`;
+}
+
+/**
+ * A media job's submit that got no reply to read: the request failed at the connection, its reply's body could not
+ * be read, or no reply came in the time a request is given. Whether the provider took the job is not known, so the
+ * job is submitted nowhere else (RFC §17).
+ */
+export class SubmitUnanswered extends AgentError {
+  constructor(message: string, cause: unknown) {
+    super('transient', message, { cause });
+  }
+}
+
+/** A media job's failure as the provider's reply states it, with what that reply says the job cost (D17). */
+export class MediaJobError extends AgentError {
+  constructor(
+    stated: AgentError,
+    readonly cost: Cost,
+  ) {
+    super(stated.kind, stated.message, {
+      ...(stated.resetsAt === undefined ? {} : { resetsAt: stated.resetsAt }),
+      ...(stated.retryAfterMs === undefined ? {} : { retryAfterMs: stated.retryAfterMs }),
+      ...(stated.cause === undefined ? {} : { cause: stated.cause }),
+    });
+  }
 }

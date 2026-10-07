@@ -8,6 +8,10 @@ import type {
   HarnessFactory,
   HarnessInput,
   HarnessSession,
+  MediaAccess,
+  MediaInput,
+  MediaProvider,
+  MediaRequest,
   ProviderDeclaration,
   SessionSpec,
 } from '../../../src/contracts.js';
@@ -89,9 +93,10 @@ export interface DuringContext {
   vendorPid(): number;
 }
 
-export interface ContractCase {
+/** A case on the harness contract, run through an agent on the adapter's harness. */
+export interface TextCase {
   readonly name: string;
-  readonly kind: 'text' | 'media';
+  readonly kind: 'text';
   readonly needs?: readonly Need[];
   /** Live, its failure is provoked by the adapter's trigger, or the case is on its `byDesign` list (D3). */
   readonly trigger?: true;
@@ -99,6 +104,43 @@ export interface ContractCase {
   readonly errorKind?: ErrorKind;
   run(ctx: CaseContext): Promise<void>;
 }
+
+/** One request a media provider sent during a case. */
+export interface MediaSent {
+  readonly method: string;
+  readonly url: string;
+}
+
+/** What the frame hands a media case: the provider's four calls, on the adapter's endpoint and key. */
+export interface MediaContext {
+  readonly mode: Mode;
+  readonly provider: MediaProvider;
+  readonly access: MediaAccess;
+  /** A key the provider's vendor does not know. */
+  readonly wrongAccess: MediaAccess;
+  /** The cheapest request the endpoint takes: one image. */
+  readonly request: MediaRequest;
+  /** The same request with an input the endpoint refuses once it runs the job. */
+  readonly refusedRequest: MediaRequest;
+  /** The wait between two status reads: the package's own live, none on a replay. */
+  readonly pollMs: number;
+  /** Every request the provider has sent in this case, in order. */
+  sent(): readonly MediaSent[];
+}
+
+/** A case on the media-provider contract, run on the provider's calls themselves, with no agent. */
+export interface MediaCase {
+  readonly name: string;
+  readonly kind: 'media';
+  readonly needs?: undefined;
+  /** Live, the vendor cannot be made to give it on purpose: the case is on the adapter's `byDesign` list (D3). */
+  readonly trigger?: true;
+  /** The error kind this case's vendor frame carries: a live run that meets one saves the real frame (D3). */
+  readonly errorKind?: ErrorKind;
+  run(ctx: MediaContext): Promise<void>;
+}
+
+export type ContractCase = TextCase | MediaCase;
 
 /** A trigger for a case a live call provokes on purpose (D3). */
 export type Trigger =
@@ -159,4 +201,31 @@ export interface ContractAdapter {
   recorded?(): { vendor: string; version: string; recorded: Recorded } | undefined;
   /** The vendor's own frame for the case's last error, saved when its case replays from a docs frame. */
   errorFrame?(): unknown;
+}
+
+/** What a media provider's contract files hand the suite. */
+export interface MediaContractAdapter {
+  readonly declaration: ProviderDeclaration;
+  /** The endpoint the cases run on, and its cheapest setting. */
+  readonly endpoint: string;
+  readonly effort?: Effort;
+  readonly auth: { readonly provider: string; readonly apiKey: string };
+  readonly input: MediaInput;
+  /** An input the endpoint accepts at the submit and refuses once it runs the job. */
+  readonly refusedInput: MediaInput;
+  /** One case's provider: live, the real one; replay, the provider over the case's recording, or `missing`. */
+  media(
+    caseName: string,
+    mode: Mode,
+  ):
+    | {
+        readonly provider: MediaProvider;
+        sent(): readonly MediaSent[];
+        problems?(): readonly string[];
+      }
+    | { readonly missing: string };
+  /** Record mode: the exchanges of the case. */
+  recorded?(): { vendor: string; version: string; recorded: Recorded } | undefined;
+  /** Live: the vendor's own frame for the case's last error reply, with the kind the adapter gave it. */
+  errorFrame?(): { readonly kind: ErrorKind; readonly frame: unknown } | undefined;
 }

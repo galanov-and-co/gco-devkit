@@ -131,13 +131,20 @@ describe('untilExited (a teardown waits for what a child left running)', () => {
     listProcesses().find((entry) => entry.pid === child.pid)!;
 
   it('waits for a listed process that exits by itself, and kills none', async () => {
-    const child = spawn('sleep', ['0.4']);
+    // `cat` runs until its input ends, so the test ends it by an event, with no clock.
+    const child = spawn('cat', { stdio: ['pipe', 'ignore', 'ignore'] });
     children.push(child);
+    const exited = new Promise<{ code: number | null; signal: string | null }>((resolve) =>
+      child.once('exit', (code, signal) => resolve({ code, signal })),
+    );
     const entry = entryOf(child);
-    const started = Date.now();
-    expect(await untilExited([entry], 10_000)).toEqual([]);
-    expect(Date.now() - started).toBeGreaterThanOrEqual(300);
+    const waiting = untilExited([entry], 10_000);
+    expect(alive(entry.pid)).toBe(true);
+    child.stdin.end();
+    expect(await waiting).toEqual([]);
+    // It waited: the process is gone. It killed none: the child ended with its own exit code, by no signal.
     expect(alive(entry.pid)).toBe(false);
+    expect(await exited).toEqual({ code: 0, signal: null });
   });
 
   it('kills one still running after the bound, and names it', async () => {

@@ -58,13 +58,25 @@ function contentOf(input: HarnessInput): SDKUserMessage['message']['content'] {
   });
 }
 
-function usageOf(result: SDKResultMessage): Usage {
-  const usage = result.usage;
+interface VendorUsage {
+  readonly input_tokens?: number | null;
+  readonly cache_creation_input_tokens?: number | null;
+  readonly cache_read_input_tokens?: number | null;
+  readonly output_tokens?: number | null;
+}
+
+function usageOf({ usage }: { readonly usage: VendorUsage }): Usage {
   return {
     input: (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0),
     cached: usage.cache_read_input_tokens ?? 0,
     output: usage.output_tokens ?? 0,
   };
+}
+
+/** What an error event carries of the turn it cut off. */
+interface Spend {
+  readonly usage?: Usage;
+  readonly cost?: Cost;
 }
 
 /** Whether an assistant message is the CLI's synthetic API-error message (D5); the flag is present at runtime only. */
@@ -96,6 +108,11 @@ class ClaudeSession implements HarnessSession {
   private readonly pushed: string[] = [];
   private readonly covered = new Set<string>();
   private baseline: number;
+  /**
+   * What each assistant message of the turn in flight reported, by message id: a turn cut off before its result has
+   * no other report. The CLI repeats a message's usage on every frame carrying one of its content blocks.
+   */
+  private readonly inFlight = new Map<string, Usage>();
   /** The first init's `session_id`: the acknowledgement, and the leftovers to remove (D16, D29 S1). */
   private transcriptId: string | undefined;
   /** The first prompt was pushed: the guard passed. */
@@ -193,9 +210,29 @@ class ClaudeSession implements HarnessSession {
   }
 
   /** Reports the session's one error and ends its events. */
-  private fail(error: AgentError): void {
-    this.emit({ type: 'error', error });
+  private fail(error: AgentError, spend: Spend = this.cutOff()): void {
+    this.emit({ type: 'error', error, ...spend });
     this.end();
+  }
+
+  /** The tokens of a turn that ended with no result (D17): the sum over its assistant messages; never a cost. */
+  private cutOff(): Spend {
+    const usage = { input: 0, cached: 0, output: 0 };
+    for (const one of this.inFlight.values()) {
+      usage.input += one.input;
+      usage.cached += one.cached;
+      usage.output += one.output;
+    }
+    return usage.input + usage.cached + usage.output > 0 ? { usage } : {};
+  }
+
+  /** What an error result reports of its turn (D17): its tokens when it counted any, its cost when the total rose. */
+  private resultSpend(result: SDKResultMessage): Spend {
+    const usage = usageOf(result);
+    return {
+      ...(usage.input + usage.cached + usage.output > 0 ? { usage } : {}),
+      ...(result.total_cost_usd > this.baseline ? { cost: this.cost(result) } : {}),
+    };
   }
 
   private end(): void {
@@ -252,12 +289,15 @@ class ClaudeSession implements HarnessSession {
     }
     if (message.type === 'result') {
       this.onResult(message);
+      this.inFlight.clear();
       return;
     }
     if (message.type === 'assistant' && this.transcriptId === undefined) {
       this.fail(new AgentError('unknown', 'the Claude CLI answered before its init'));
       return;
     }
+    if (message.type === 'assistant' && !isApiError(message))
+      this.inFlight.set(message.message.id, usageOf(message.message));
     const refused = this.errors.observe(message);
     if (refused) {
       this.fail(refused);
@@ -273,7 +313,7 @@ class ClaudeSession implements HarnessSession {
     const acknowledged = this.transcriptId !== undefined;
     const error = this.errors.result(result, acknowledged);
     if (error) {
-      this.fail(error);
+      this.fail(error, this.resultSpend(result));
       return;
     }
     // A turn's end with no init before it acknowledged nothing to end.

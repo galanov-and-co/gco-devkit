@@ -1,7 +1,9 @@
 // The scripted fake harness (D2). Test-only: it lives in the test tree, never in a registry.
 import type { FakeAttempt, FakeEnd, FakeInterrupt, FakeStep } from './script.js';
 import type {
+  Cost,
   Harness,
+  HarnessContext,
   HarnessDeclaration,
   HarnessEvent,
   HarnessFactory,
@@ -9,6 +11,7 @@ import type {
   HarnessSession,
   SessionSpec,
   ToolResult,
+  Usage,
 } from '../../src/contracts.js';
 import { AgentError } from '../../src/errors.js';
 import { EventQueue } from '../../src/queue.js';
@@ -160,7 +163,7 @@ class FakeSession implements HarnessSession {
     this.fake.record({ type: 'kill', session: this.index });
     this.halted = true;
     this.releaseGate = null;
-    if (!this.turnOver) this.end(this.script.killEnd ?? 'aborted');
+    if (!this.turnOver) this.end(this.script.killEnd ?? 'aborted', this.script.killSpend);
     this.events.end();
   }
 
@@ -245,6 +248,10 @@ class FakeSession implements HarnessSession {
             ...(step.resetsAt ? { resetsAt: step.resetsAt } : {}),
             ...(step.retryAfterMs === undefined ? {} : { retryAfterMs: step.retryAfterMs }),
           }),
+          {
+            ...(step.usage === undefined ? {} : { usage: step.usage }),
+            ...(step.cost === undefined ? {} : { cost: step.cost }),
+          },
         );
         return;
       case 'delay':
@@ -297,7 +304,7 @@ class FakeSession implements HarnessSession {
     return true;
   }
 
-  private end(how: FakeEnd): void {
+  private end(how: FakeEnd, spend: { usage?: Usage; cost?: Cost } = {}): void {
     this.turnOver = true;
     this.finalEnded = true;
     if (how === 'normal') {
@@ -310,14 +317,14 @@ class FakeSession implements HarnessSession {
       });
       return;
     }
-    this.emitError(new AgentError(how, `${how} after a stop`));
+    this.emitError(new AgentError(how, `${how} after a stop`), spend);
   }
 
-  private emitError(error: AgentError): void {
+  private emitError(error: AgentError, spend: { usage?: Usage; cost?: Cost } = {}): void {
     this.turnOver = true;
     this.finalEnded = true;
     this.halted = true;
-    this.events.push({ type: 'error', error });
+    this.events.push({ type: 'error', error, ...spend });
     this.events.end();
   }
 }
@@ -353,7 +360,15 @@ export class FakeHarness {
     return this.calls.filter((call): call is Extract<FakeCall, { type: T }> => call.type === type);
   }
 
-  readonly factory: HarnessFactory = (): Harness => ({
+  /** What the core passed the factory, one per run that used this harness. */
+  readonly contexts: HarnessContext[] = [];
+
+  readonly factory: HarnessFactory = (context): Harness => {
+    this.contexts.push(context);
+    return this.harness();
+  };
+
+  private harness = (): Harness => ({
     start: (spec, input) => {
       const index = this.sessions.length;
       const script = this.attempts.shift() ?? {
