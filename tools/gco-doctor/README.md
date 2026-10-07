@@ -39,6 +39,17 @@ not achieve this: it is mobile-gated, so while the catalog was emitted
 unconditionally every non-mobile scaffold failed this rule from birth.
 `src/runner.ts` carries the registration constraint in full.
 
+`seo` reports, for a product with a frontend, the placeholder meta description
+(`__PLACEHOLDER_SITE_DESCRIPTION__`) where it is the `message` of a key in the
+product's English source catalog, `i18n/en.json`, on that line, and tells the
+developer to replace it and to remove `"translate": false` from the key in the
+same edit; a `seo.home.description` there whose message is written and which
+still carries `"translate": false`, since every language would then show the
+English; the placeholder in any `.astro`, `.ts`, `.tsx` or `.html` file under a
+frontend's `src/`; and the placeholder theme color in a frontend's
+`public/site.webmanifest`. A missing or malformed `i18n/en.json` reports nothing
+under `seo`.
+
 `i18n` checks a `.gco.spec.json` `i18n` block of the `locales` shape itself. A block
 of the `maxTier` shape belongs to `@galanov-and-co/i18n-cli`: the rule runs the
 project's installed `gco-i18n preflight --json` and reports its problems, or asks
