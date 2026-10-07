@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { readLock, writeLock } from '../../src/lock/format.js';
 import type { Entry } from '../../src/lock/format.js';
 import { LOCK_FILE } from '../../src/product.js';
-import { fakeClient } from '../../src/translate/client.js';
+import { fakeClient, fakeTranslation } from '../../src/translate/client.js';
 import { derivedHash, modeOf } from '../../src/translate/plan.js';
 import { translate } from '../../src/translate/run.js';
 import { copyFixture, lines, readJson, runCheck, runSync, translateWrite, writeJson } from '../helpers.js';
@@ -192,6 +192,62 @@ describe('translate: transliterated locales (PD-22)', () => {
       'i18n/sr.json home.greeting: missing. | run gco-i18n translate.',
       'i18n/sr-Latn.json home.greeting: stale: the English, its context or its limits changed. | run gco-i18n translate.',
     ]);
+  });
+
+  describe("a person's value whose English changed, where the source language's value is for the earlier English", () => {
+    const KEY = 'home.greeting';
+    const MINE = { message: 'Zdravo ručno, {name}!', manual: true };
+    const STALE = 'stale: the English, its context or its limits changed. | run gco-i18n translate.';
+    const both = { cells: CELLS, only: ['sr', 'sr-Latn'] };
+    const state = (root: string) => ({
+      value: readJson(root, 'i18n/sr-Latn.json')[KEY],
+      kind: lockOf(root).entries['sr-Latn']?.[KEY]?.kind,
+      check: lines(runCheck(root)).filter((l) => /^i18n\/sr(-Latn)?\.json /.test(l)),
+    });
+    /** sr and sr-Latn translated, MINE recorded as sr-Latn's value of KEY (`sr` gives sr its own value first), then KEY's English changed. */
+    async function prepared(sr?: (root: string) => void): Promise<string> {
+      const root = synced('transliterated');
+      await translate(root, { client: fakeClient({ keep: KEEP }), ...both });
+      sr?.(root);
+      writeJson(root, 'i18n/sr-Latn.json', { ...readJson<Record<string, unknown>>(root, 'i18n/sr-Latn.json'), [KEY]: MINE });
+      await translate(root, { client: fakeClient({ keep: KEEP }), ...both });
+      const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
+      (en[KEY] as { message: string }).message = 'Hello again, {name}!';
+      writeJson(root, 'i18n/en.json', en);
+      runSync(root);
+      return root;
+    }
+    const kept = { value: MINE, kind: 'manual', check: [`i18n/sr.json ${KEY}: ${STALE}`, `i18n/sr-Latn.json ${KEY}: ${STALE}`] };
+
+    it('a run on the derived language alone leaves it; the run that writes the source derives it from the new value', async () => {
+      const root = await prepared();
+      const alone = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['sr-Latn'] });
+      expect([alone.languages, alone.written]).toEqual([{}, []]);
+      expect(state(root)).toEqual(kept);
+      const client = fakeClient({ keep: KEEP });
+      const result = await translate(root, { client, ...both });
+      expect(client.requests.map((r) => `${r.kind} ${r.language} ${r.items.map((i) => i.key).join()}`)).toEqual([`translate sr ${KEY}`, `review sr ${KEY}`]);
+      const source = readJson<Catalog>(root, 'i18n/sr.json')[KEY] as string;
+      expect(result.languages['sr-Latn']).toMatchObject({ translated: 1 });
+      expect(state(root)).toEqual({ value: transliterate(source, 'sr-Latn', { keep: KEEP }), kind: 'transliterated', check: [] });
+    });
+
+    for (const [name, sr] of [
+      ['a model value', undefined],
+      ['a person\'s value', (root: string) => writeJson(root, 'i18n/sr.json', { ...readJson<Record<string, unknown>>(root, 'i18n/sr.json'), [KEY]: { message: 'Поздрав ручно, {name}!', manual: true } })],
+    ] as const) {
+      it(`a run whose answer for the source is not written leaves it: the source holds ${name}`, async () => {
+        const root = await prepared(sr);
+        const before = readJson(root, 'i18n/sr.json')[KEY];
+        // The answer drops {name}: the validators refuse it, and sr keeps the value it had for the earlier English.
+        const refused = fakeClient({ keep: KEEP, translate: (item, request) => ({ message: item.key === KEY ? 'без аргумента' : fakeTranslation(item.english, request.language, KEEP) }) });
+        const result = await translate(root, { client: refused, ...both });
+        expect(result.languages['sr']?.failed.map((outcome) => outcome.key)).toEqual([KEY]);
+        expect(result.languages['sr-Latn']).toBeUndefined();
+        expect(readJson(root, 'i18n/sr.json')[KEY]).toEqual(before);
+        expect(state(root)).toEqual(kept);
+      });
+    }
   });
 
   it('is derived only from a language the product ships; otherwise a model writes it', () => {

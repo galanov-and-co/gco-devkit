@@ -179,6 +179,8 @@ export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready, opti
     const source = sources[key];
     // No source value yet: nothing to derive from, and check reports the key missing.
     if (source === undefined || messageOf(source).trim() === '') continue;
+    // A person's value gives way only to a source value for the current English: until the source language has one, it stays.
+    if (isManual(value) && ready.lock.entries[from as string]?.[key]?.source !== hash) continue;
     const derived = derivedHash(tag, messageOf(source));
     if (stale(value, entry, { hash, mode, derived })) needed.push({ key, english, source: messageOf(source) });
   }
