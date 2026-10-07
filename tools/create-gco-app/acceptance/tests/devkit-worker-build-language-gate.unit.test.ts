@@ -80,8 +80,9 @@ async function bundle(failAt = '', failCode = 1): Promise<BundleResult> {
 
 describe('template Worker build: the language gates run between the sync and the bundle', () => {
   it('a failing i18n:check ends the build with its exit code, before anything is bundled', async () => {
-    const refused = await bundle(CHECK);
-    expect(refused).toEqual({ code: 1, stderr: 'Worker build failed at: pnpm run i18n:check\n', calls: [SYNC, CHECK] });
+    // A code no other path of the build produces: a constant in place of the check's own code would not pass.
+    const refused = await bundle(CHECK, 4);
+    expect(refused).toEqual({ code: 4, stderr: 'Worker build failed at: pnpm run i18n:check\n', calls: [SYNC, CHECK] });
     // Control: the same build with a passing check goes on to the dry run.
     expect(await bundle()).toEqual({ code: 0, stderr: '', calls: [SYNC, CHECK, DRY_RUN] });
   });
