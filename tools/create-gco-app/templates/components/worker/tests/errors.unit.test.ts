@@ -1,9 +1,9 @@
 import { toLocaleTag } from '@galanov-and-co/i18n';
-import { catalogFor } from '@galanov-and-co/i18n/workers';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
 import { ApiError, ERROR_CODES, ERROR_STATUS, errorEnvelope } from '@/errors';
+import { catalogFor } from '@/i18n/catalog';
 
 /** The keys of the product's `i18n/en.json`, read at config time (`tests/helpers/product-catalog.ts`). */
 declare const __PRODUCT_MESSAGE_KEYS__: string[];
