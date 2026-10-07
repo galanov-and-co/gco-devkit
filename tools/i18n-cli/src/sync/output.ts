@@ -1,7 +1,7 @@
 /**
  * What a `sync` generator returns: files as a pure function of the spec, the registry and the catalogs.
  */
-import { LEAN_WORKERS_ENTRY } from '@galanov-and-co/i18n/build';
+import { FULL_WORKERS_ENTRY, LEAN_WORKERS_ENTRY } from '@galanov-and-co/i18n/build';
 import { formatDataSets, getLanguage, getPseudoLocale } from '@galanov-and-co/i18n/registry';
 import type { ComponentSets } from '@galanov-and-co/i18n/registry';
 
@@ -55,5 +55,5 @@ export function localesModule(sets: ComponentSets, extra = ''): string {
  */
 export function catalogForModule(shipped: readonly string[]): string {
   const lean = shipped.every((tag) => formatDataSets(tag, 'workerd').length === 0);
-  return `${HEADER}\nexport { catalogFor } from '${lean ? LEAN_WORKERS_ENTRY : '@galanov-and-co/i18n/workers'}';\n`;
+  return `${HEADER}\nexport { catalogFor } from '${lean ? LEAN_WORKERS_ENTRY : FULL_WORKERS_ENTRY}';\n`;
 }
