@@ -50,7 +50,9 @@ export const modeConfig: ModeConfig = {
       // each; where the package is linked from a checkout and not installed,
       // it discovered the four `@formatjs/intl-*` packages `/workers` imports
       // instead. With these entries neither start reloads: `/workers` is
-      // pre-bundled with what it imports.
+      // pre-bundled with what it imports. `workers-og`, which the Open Graph
+      // endpoint imports, was discovered the same way on the first request
+      // for the image.
       optimizeDeps: {
         include: [
           'astro-seo',
@@ -58,6 +60,7 @@ export const modeConfig: ModeConfig = {
           '@galanov-and-co/i18n/registry',
           '@galanov-and-co/i18n/routing',
           '@galanov-and-co/i18n/workers',
+          'workers-og',
         ],
       },
     },

@@ -19,6 +19,7 @@
  * differently for one and for two frontends, so it is read in both shapes.
  */
 
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -125,7 +126,7 @@ describe('frontend template: ssr.optimizeDeps lives in the SSR Workers fragment 
     ]);
   });
 
-  it('modes/ssr-workers.ts pre-bundles astro-seo and the i18n entry points the server code imports', async () => {
+  it('modes/ssr-workers.ts pre-bundles astro-seo, the i18n entry points the server code imports and workers-og', async () => {
     expect(ssrIncludes(await render('src/config/modes/ssr-workers.ts'))).toEqual([
       [
         'astro-seo',
@@ -133,8 +134,29 @@ describe('frontend template: ssr.optimizeDeps lives in the SSR Workers fragment 
         '@galanov-and-co/i18n/registry',
         '@galanov-and-co/i18n/routing',
         '@galanov-and-co/i18n/workers',
+        'workers-og',
       ],
     ]);
+  });
+
+  it('the include names every @galanov-and-co/i18n entry point the sources SSR mode keeps import, and no other', async () => {
+    // SSR mode leaves out each `static.ts` that sits beside an `ssr-workers.ts`: the mode switch re-exports one of the
+    // pair (`modes/`, `server-t/`, `og/endpoints/`). Tests are not served.
+    const src = path.join(FRONTEND_TEMPLATE_DIR, 'src');
+    const kept = readdirSync(src, { recursive: true, encoding: 'utf-8', withFileTypes: true }).filter(
+      (entry) =>
+        entry.isFile() &&
+        !/\.test\.tsx?(\.eta)?$/.test(entry.name) &&
+        !(entry.name === 'static.ts' && readdirSync(entry.parentPath).includes('ssr-workers.ts')),
+    );
+    const imported = new Set(
+      kept.flatMap((entry) =>
+        [...readFileSync(path.join(entry.parentPath, entry.name), 'utf-8').matchAll(/\b(?:from|import)\s*\(?\s*'(@galanov-and-co\/i18n(?:\/[\w-]+)*)'/g)].map((match) => match[1] ?? ''),
+      ),
+    );
+    expect(kept.some((entry) => entry.name === 'ssr-workers.ts'), 'the walk found no SSR variant').toBe(true);
+    const [include = []] = ssrIncludes(await render('src/config/modes/ssr-workers.ts'));
+    expect(include.filter((name) => name.startsWith('@galanov-and-co/i18n')).sort()).toEqual([...imported].sort());
   });
 
   it('modes/static.ts declares no ssr key', async () => {
