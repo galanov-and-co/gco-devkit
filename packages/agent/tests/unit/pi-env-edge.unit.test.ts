@@ -31,7 +31,12 @@ if (process.env['AGENT_ENV_MATRIX_WRITE'] === '1')
     );
   });
 
-describe('Pi’s edge environment, on Node', () => {
+// A case here is about a millisecond of file-system calls, and under load its time is the file system's: while
+// another process wrote a dependency tree to the same volume (a `pnpm install`), one rename by the Node environment
+// was held for 6.4 s and one case took 13.2 s, past the tier's 10 s. So these cases wait longer.
+const HELD_BY_THE_FILE_SYSTEM_MS = 60_000;
+
+describe('Pi’s edge environment, on Node', { timeout: HELD_BY_THE_FILE_SYSTEM_MS }, () => {
   envEdgeCases(() => scratch, { runtime: 'node', reference: nodeEnv });
 
   it('pi-durable’s Node environment reads ~ as the home directory, which the edge has none of', async () => {
