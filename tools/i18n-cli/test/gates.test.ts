@@ -134,6 +134,15 @@ describe('gco-i18n bundle-inputs', () => {
         'Worker ships may load format data, which that entry refuses at runtime: import catalogFor from the ' +
         'src/i18n/catalog.ts `gco-i18n sync` writes, never from "@galanov-and-co/i18n/workers/lean"\n',
     );
+
+    // The same metafile read from the product root, where the input resolves to no file: refused by its installed
+    // path, so the line that says the entry is refused is true of a run in the wrong directory too.
+    const elsewhere = run('bundle-inputs', '--metafile', path.join(scratch, 'full-direct-lean-meta.json'), '--root', root, '--base-dir', root);
+    expect(elsewhere.status).toBe(1);
+    expect(elsewhere.stderr).toBe(directLean.stderr);
+    expect(elsewhere.stdout).toContain('3 inputs read from');
+    expect(elsewhere.stdout).toContain(', 1 refused\n');
+    expect(elsewhere.stdout).toContain(`no src/i18n/catalog.ts under ${root} names a workers entry`);
   });
 
   it('exits 2 when it cannot check: usage, or a record that is not there', () => {

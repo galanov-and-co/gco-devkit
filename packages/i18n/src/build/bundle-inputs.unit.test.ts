@@ -148,16 +148,35 @@ describe('the FormatJS classes, by the entry `gco-i18n sync` named in the compon
     expect(bundleInputProblems([...own, leanEntry], component('lean-with-entry', LEAN_WORKERS_ENTRY))).toEqual([]);
   });
 
-  it('knows the lean entry by the package.json it sits under, installed or linked, and no other dist/workers/lean.js', () => {
+  // The installed path alone tells the lean entry, so these two hold with no file to read a package.json beside.
+  it('refuses the lean entry by its installed path where the gate runs from another directory, and the input resolves to no file', () => {
+    // The product root in place of the component: no module is there either.
+    expect(existsSync(path.resolve(root, leanEntry))).toBe(false);
+    expect(syncedCatalogForEntry(root)).toBeUndefined();
+    expect(bundleInputProblems([...own, leanEntry], { productRoot: root, baseDir: root })).toEqual([{ input: leanEntry, reason: 'lean-entry' }]);
+  });
+
+  it('refuses the lean entry by its installed path in a tree with the synced module and no install: a build in one job, the gate in another', () => {
+    const productRoot = path.join(scratch, 'no-install');
+    const baseDir = path.join(productRoot, 'edge/workers/api');
+    mkdirSync(path.join(baseDir, 'src/i18n'), { recursive: true });
+    writeFileSync(path.join(baseDir, SYNCED_CATALOG_FOR), "export { catalogFor } from '@galanov-and-co/i18n/workers';\n");
+    expect(existsSync(path.resolve(baseDir, leanEntry))).toBe(false);
+    expect(bundleInputProblems([...own, leanEntry], { productRoot, baseDir })).toEqual([{ input: leanEntry, reason: 'lean-entry' }]);
+  });
+
+  it('knows the lean entry of a linked package by its package.json; by its installed path whatever package.json is there, even another package\'s or none; and no other dist/workers/lean.js', () => {
     const options = component('full-linked', '@galanov-and-co/i18n/workers');
     // A `link:` dependency or a workspace: the bundler records the real path, outside node_modules.
     const linked = packageAt('devkit/packages/i18n', '@galanov-and-co/i18n');
     const other = packageAt('elsewhere/other', 'other');
-    // A directory of the package's name is not the package: one named otherwise, and one with no package.json.
+    // The installed path is enough by itself: under it, a package.json naming another package, and none at all.
     const renamed = packageAt('fork/node_modules/@galanov-and-co/i18n', '@elsewhere/i18n');
     const unnamed = packageAt('bare/node_modules/@galanov-and-co/i18n');
     expect(bundleInputProblems([...own, linked, other, renamed, unnamed, `${linked}?v=1`], options)).toEqual([
       { input: linked, reason: 'lean-entry' },
+      { input: renamed, reason: 'lean-entry' },
+      { input: unnamed, reason: 'lean-entry' },
       { input: `${linked}?v=1`, reason: 'lean-entry' },
     ]);
   });
