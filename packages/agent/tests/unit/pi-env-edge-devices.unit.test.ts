@@ -167,6 +167,16 @@ describe('a rename across two devices', () => {
     },
   );
 
+  it('the root directory moved is refused, as unknown onto another device and as invalid within its own, and nothing is touched', async () => {
+    const before = new Map(disk.entries);
+    // The refusal of two devices comes before the one of a directory moved into itself.
+    expect(await renamed('/', '/b/new')).toBe('unknown EXDEV');
+    expect(await renamed('/', '/a/new')).toBe('invalid EINVAL');
+    expect(await renamed('/', 'new')).toBe('invalid EINVAL');
+    expect(disk.changes).toEqual([]);
+    expect(disk.entries).toEqual(before);
+  });
+
   it('is refused for its devices before its source’s directory is asked about', async () => {
     disk.refused.set('write /a', 'EACCES');
     expect(await renamed('f', '/b/g')).toBe('unknown EXDEV');

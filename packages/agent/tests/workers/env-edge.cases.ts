@@ -808,9 +808,14 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
       }
     });
 
-    it('a rename of the root directory is refused as invalid, where Node’s answer is the platform’s', async () => {
+    it('a rename of the root directory is refused, as invalid or, where this directory is on another device than the root, as unknown; Node’s answer is the platform’s', async () => {
       const { dir, env } = fresh();
-      expect(codeOf(await env.renameFile('/', 'moved', context))).toBe('invalid');
+      // The machine's mounts decide: a runner's temporary directory may be a mount of its own. The refusal of two
+      // devices comes first; both answers are held on every machine in tests/unit/pi-env-edge-devices.unit.test.ts.
+      const oneDevice = lstatSync('/').dev === lstatSync(dir).dev;
+      expect(codeOf(await env.renameFile('/', 'moved', context))).toBe(
+        oneDevice ? 'invalid' : 'unknown',
+      );
       expect(valueOf(await env.exists('moved', context))).toBe(false);
       if (where.reference !== undefined)
         // `EISDIR` on macOS, `EBUSY` on Linux.
