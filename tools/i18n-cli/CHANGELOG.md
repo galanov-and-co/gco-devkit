@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.1.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v4.0.0...i18n-cli-v4.1.0) (2026-10-07)
+
+
+### Features
+
+* **i18n:** scan the upload form, answer --help, and check languages in the template Worker build ([#817](https://github.com/galanov-and-co/gco-devkit/issues/817)) ([4dbd24c](https://github.com/galanov-and-co/gco-devkit/commit/4dbd24cb3e3beede00fb51081ebb2271ef8a785d))
+
 ## [4.0.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v3.0.1...i18n-cli-v4.0.0) (2026-10-07)
 
 
