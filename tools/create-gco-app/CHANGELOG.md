@@ -1,5 +1,16 @@
 # Changelog
 
+## [5.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.7.2...create-gco-app-v5.0.0) (2026-10-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* **create-gco-app:** `create-gco-app create` no longer accepts `--locale` or `--default-locale`; `--max-tier <0-3>` replaces them and sets the spec's `i18n.maxTier` (the project ships English and every language of tiers 0 to n, default 1). `create` and `add` refuse a component name already used by a component of another type, such as `--worker api --go api`. `add` of a frontend, Worker or mobile component refuses a spec whose `i18n` block is missing or has the old `locales` shape.
+
+### Features
+
+* **create-gco-app:** scaffold i18n from the shared catalogs, registry and gco-i18n sync ([#715](https://github.com/galanov-and-co/gco-devkit/issues/715)) ([0124269](https://github.com/galanov-and-co/gco-devkit/commit/0124269e4f4919a13bfa8623156e6615ecea16ea))
+
 ## [4.7.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v4.7.1...create-gco-app-v4.7.2) (2026-10-06)
 
 
