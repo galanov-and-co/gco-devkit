@@ -7,7 +7,7 @@ import { readLock, writeLock } from '../../src/lock/format.js';
 import type { Entry } from '../../src/lock/format.js';
 import { LOCK_FILE } from '../../src/product.js';
 import { fakeClient } from '../../src/translate/client.js';
-import { modeOf } from '../../src/translate/plan.js';
+import { derivedHash, modeOf } from '../../src/translate/plan.js';
 import { translate } from '../../src/translate/run.js';
 import { copyFixture, lines, readJson, runCheck, runSync, translateWrite, writeJson } from '../helpers.js';
 import { CELLS, KEEP } from './prompts.js';
@@ -139,6 +139,35 @@ describe('translate: transliterated locales (PD-22)', () => {
     await translate(root, { client, cells: CELLS, only: ['sr-Latn'] });
     expect(client.requests).toEqual([]);
     expect(readJson<Catalog>(root, 'i18n/sr-Latn.json')['home.title']).toBe('Dobro došli nazad u Nightale');
+    runSync(root);
+    expect(ofDerived()).toEqual([]);
+  });
+
+  it('a manual value whose English changed is derived again from the source language, like any stale value there: no pseudo-locale text', async () => {
+    const root = synced('transliterated');
+    const run = () => translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['sr', 'sr-Latn'] });
+    await run();
+    const ofDerived = () => lines(runCheck(root)).filter((l) => l.startsWith('i18n/sr-Latn.json'));
+    const mine = { message: 'Zdravo ručno, {name}!', manual: true };
+    writeJson(root, 'i18n/sr-Latn.json', { ...readJson<Record<string, unknown>>(root, 'i18n/sr-Latn.json'), 'home.greeting': mine });
+    // For the current English the value is the person's: a run records it and leaves it.
+    await run();
+    expect(readJson(root, 'i18n/sr-Latn.json')['home.greeting']).toEqual(mine);
+    expect(lockOf(root).entries['sr-Latn']?.['home.greeting']).toMatchObject({ kind: 'manual' });
+    runSync(root);
+    expect(ofDerived()).toEqual([]);
+
+    const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
+    (en['home.greeting'] as { message: string }).message = 'Hello again, {name}!';
+    writeJson(root, 'i18n/en.json', en);
+    runSync(root);
+    const result = await run();
+    const source = readJson<Catalog>(root, 'i18n/sr.json')['home.greeting'] as string;
+    expect(readJson(root, 'i18n/sr-Latn.json')['home.greeting']).toBe(transliterate(source, 'sr-Latn', { keep: KEEP }));
+    expect(lockOf(root).entries['sr-Latn']?.['home.greeting']).toMatchObject({ kind: 'transliterated', derived: derivedHash('sr-Latn', source) });
+    expect(Object.values(lockOf(root).entries['sr-Latn'] ?? {}).map((entry) => entry.kind)).not.toContain('pseudo');
+    expect(result.languages['sr-Latn']).toMatchObject({ translated: 1, manual: [] });
+    expect(result.languages['sr-Latn']?.unchanged).toBeUndefined();
     runSync(root);
     expect(ofDerived()).toEqual([]);
   });

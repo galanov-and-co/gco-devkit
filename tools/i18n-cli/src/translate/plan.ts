@@ -153,9 +153,12 @@ export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready, opti
       if (value === undefined || messageOf(value) !== english.message || entry?.kind !== 'copy' || entry.source !== hash) copies.push(key);
       continue;
     }
-    if (isManual(value)) {
+    const outdated = entry !== undefined && entry.source !== hash;
+    // A manual value whose English changed is written again: by a model with the person's text as reference, and in
+    // a transliterated language from its source language's value, below, as any stale value there.
+    if (isManual(value) && (sources === undefined || !outdated)) {
       const text = messageOf(value as TranslationCatalog[string]);
-      if (entry !== undefined && entry.source !== hash) needed.push({ key, english, reference: text });
+      if (outdated) needed.push({ key, english, reference: text });
       else {
         if (entry?.kind !== 'manual') manual.push(key);
         // A person's value for the current English is theirs to change: no run writes over it.
