@@ -39,8 +39,26 @@ export const modeConfig: ModeConfig = {
       // `@astrojs/svelte` makes `astro dev` answer every page with 500
       // "Unexpectedly unable to find a component instance for route".
       // SSR Workers mode serves 200 with it.
+      //
+      // The four `@galanov-and-co/i18n` entry points this frontend's server
+      // code imports are named too, so that they do not depend on the scan.
+      // Measured under Astro 7.3.6 (published 2026-10-06): the scan reaches
+      // `src/og/endpoints/static.ts`, whose packages only static mode
+      // installs, fails on them and pre-bundles nothing it found. On a cold
+      // cache the first request then discovered `@galanov-and-co/i18n/routing`,
+      // `@galanov-and-co/i18n` with `/registry`, and `/workers`, one reload
+      // each; where the package is linked from a checkout and not installed,
+      // it discovered the four `@formatjs/intl-*` packages `/workers` imports
+      // instead. With these entries neither start reloads: `/workers` is
+      // pre-bundled with what it imports.
       optimizeDeps: {
-        include: ['astro-seo'],
+        include: [
+          'astro-seo',
+          '@galanov-and-co/i18n',
+          '@galanov-and-co/i18n/registry',
+          '@galanov-and-co/i18n/routing',
+          '@galanov-and-co/i18n/workers',
+        ],
       },
     },
   },

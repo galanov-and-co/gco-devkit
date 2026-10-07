@@ -125,8 +125,16 @@ describe('frontend template: ssr.optimizeDeps lives in the SSR Workers fragment 
     ]);
   });
 
-  it('modes/ssr-workers.ts pre-bundles astro-seo', async () => {
-    expect(ssrIncludes(await render('src/config/modes/ssr-workers.ts'))).toEqual([['astro-seo']]);
+  it('modes/ssr-workers.ts pre-bundles astro-seo and the i18n entry points the server code imports', async () => {
+    expect(ssrIncludes(await render('src/config/modes/ssr-workers.ts'))).toEqual([
+      [
+        'astro-seo',
+        '@galanov-and-co/i18n',
+        '@galanov-and-co/i18n/registry',
+        '@galanov-and-co/i18n/routing',
+        '@galanov-and-co/i18n/workers',
+      ],
+    ]);
   });
 
   it('modes/static.ts declares no ssr key', async () => {
