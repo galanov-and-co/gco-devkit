@@ -146,7 +146,7 @@ function catalogObject(i18nDir: string, tag: string): Record<string, unknown> | 
  * The translated catalogs holding a value marked `"manual": true`, each with why: the tool accepts one in a product,
  * and a template ships no hand-edited value. Each is reported here and left out of the product the tool reads. A
  * catalog that is no catalog (`catalogObject`), or that holds a value that is no message, is not judged here: the
- * tool's preflight reports it, naming the file, and judges no language until it is repaired.
+ * tool's preflight reports it, naming the file, and the tool's `check` judges no language until it is repaired.
  */
 function handEdited(i18nDir: string, tags: readonly string[]): Map<string, string> {
   const found = new Map<string, string>();

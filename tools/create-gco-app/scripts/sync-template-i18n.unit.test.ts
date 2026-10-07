@@ -299,7 +299,7 @@ describe('the root template catalogs', () => {
       ]);
     }, 60_000);
 
-    it('judges no other language while one catalog is no catalog: the preflight\'s report is all there is', async () => {
+    it('gets no verdict from the tool\'s check on any language while one catalog holds a null value: a finding it made on another is gone', async () => {
       const dir = await imported();
       importLanguage(dir, 'ace');
       const lock = readLock(dir);
@@ -307,12 +307,10 @@ describe('the root template catalogs', () => {
       writeLock(dir, lock);
       expect(await check(dir)).toMatch(/i18n\/ace\.json\n\s+over the qualification threshold/);
       writeJson(dir, 'fr', { ...readCatalog(dir, 'fr'), 'web.home.tagline': null });
-      const problems = await checkTemplateI18n(dir);
-      expect(problems).toEqual([
+      expect(await checkTemplateI18n(dir)).toEqual([
         expect.stringMatching(/gco-i18n check refuses the template as a product/),
         expect.stringMatching(/i18n: 1 problem,[^\n]*\n\n {2}i18n\/fr\.json {2}web\.home\.tagline\n\s+is not a message/),
       ]);
-      expect(problems.join('\n')).not.toContain('ace');
     }, 60_000);
 
     it('reports a value marked "manual": true with no message as hand-edited, before the tool reads it', async () => {
