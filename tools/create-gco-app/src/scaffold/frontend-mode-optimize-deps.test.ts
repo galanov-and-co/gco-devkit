@@ -122,7 +122,7 @@ describe('frontend template: ssr.optimizeDeps lives in the SSR Workers fragment 
     expect(ssrIncludes(config)).toEqual(ssrIncludes(config).map(() => undefined));
     // Positive control: the walker finds an `optimizeDeps` block in this file.
     expect(objectProperties(config, 'optimizeDeps').map((o) => member(o, 'include')?.getText())).toEqual([
-      "['astro-seo']",
+      "['astro-seo', '@galanov-and-co/i18n/routing']",
     ]);
   });
 
@@ -160,6 +160,31 @@ describe('frontend template: ssr.optimizeDeps lives in the SSR Workers fragment 
     expect(kept.some((entry) => entry.name === 'ssr-workers.ts'), 'the walk found no SSR variant').toBe(true);
     const [include = []] = ssrIncludes(await render('src/config/modes/ssr-workers.ts'));
     expect(include.filter((name) => name.startsWith('@galanov-and-co/i18n')).sort()).toEqual([...imported].sort());
+  });
+
+  it('the client include names every package a client <script> of an .astro file imports', async () => {
+    // Astro before 7.3 leaves `.astro` files out of the client environment's dependency scan, so a package only such
+    // a script imports is discovered on the first visit to its page (measured on 7.2.8, which the template's `^7.0.0`
+    // admits; 7.3.5 scans the script). The walk reads each script's own imports, not what a local module it imports
+    // goes on to import, and errs toward red: a type-only import counts.
+    const src = path.join(FRONTEND_TEMPLATE_DIR, 'src');
+    const scripts = readdirSync(src, { recursive: true, encoding: 'utf-8', withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.astro(\.eta)?$/.test(entry.name))
+      .flatMap((entry) =>
+        [...readFileSync(path.join(entry.parentPath, entry.name), 'utf-8').matchAll(/<script(?![^>]*\bis:inline\b)[^>]*>([\s\S]*?)<\/script>/g)].map((match) => match[1] ?? ''),
+      );
+    expect(scripts, 'the walk found no client script').not.toEqual([]);
+    const imported = scripts
+      .flatMap((script) => [...script.matchAll(/\b(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map((match) => match[1] ?? ''))
+      .filter((name) => !/^(?:[./]|@\/|astro:)/.test(name));
+    expect(imported, 'the walk found no package import').not.toEqual([]);
+    for (const [, context] of SHAPES) {
+      const [client] = objectProperties(await render('astro.config.ts.eta', context), 'optimizeDeps');
+      const include = client === undefined ? undefined : member(client, 'include');
+      expect(include !== undefined && ts.isArrayLiteralExpression(include)).toBe(true);
+      const named = (include as ts.ArrayLiteralExpression).elements.map((element) => (ts.isStringLiteral(element) ? element.text : element.getText()));
+      expect(imported.filter((name) => !named.includes(name))).toEqual([]);
+    }
   });
 
   it('modes/static.ts declares no ssr key', async () => {

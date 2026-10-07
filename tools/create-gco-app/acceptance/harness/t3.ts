@@ -1124,6 +1124,7 @@ const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
     { key: 'build:p2', check: 'build', laterInstances: false },
     { key: 'build:p3', check: 'build', laterInstances: false },
     { key: 'build:bundle-input:p3', check: 'build', laterInstances: false },
+    { key: 'build:language-gate:p3', check: 'build', laterInstances: false },
     { key: 'format:check:p2', check: 'format:check', laterInstances: false },
     { key: 'format:check:p3', check: 'format:check', laterInstances: false },
     { key: 'lint:code:p2', check: 'lint:code', laterInstances: false },

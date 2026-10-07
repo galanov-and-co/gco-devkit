@@ -5,7 +5,7 @@
  * asserts the expected project structure and config file contents.
  */
 
-import { mkdir, rm, readFile, stat, lstat, readlink, writeFile } from 'node:fs/promises';
+import { mkdir, rm, readFile, readdir, stat, lstat, readlink, writeFile } from 'node:fs/promises';
 import { parse as parseYaml } from 'yaml';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -544,6 +544,51 @@ describe('createProject — full create (all component types)', () => {
     expect(
       await fileExists(path.join(workflowsDir, 'd1-main-ci.yml')),
     ).toBe(false);
+  });
+
+  it('runs every path-filtered caller that judges the catalogs on a change to i18n/ or .gco.spec.json', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'my-product',
+      org: 'test-org',
+      domain: 'my-product.dev',
+      targetDir,
+      components: { frontend: ['main'], worker: ['api'], go: ['svc'], mobile: ['app'] },
+      databases: { d1: ['main'] },
+      install: false,
+      git: false,
+    });
+
+    // Per caller with a `paths:` filter: whether each filtered event names both paths. A caller
+    // without a filter runs on every change and is not listed.
+    const workflowsDir = path.join(targetDir, '.github', 'workflows');
+    const carried: Record<string, boolean | 'partly'> = {};
+    for (const fileName of (await readdir(workflowsDir)).sort()) {
+      const { on } = parseYaml(await readText(path.join(workflowsDir, fileName))) as {
+        on?: Record<string, { paths?: string[] } | null>;
+      };
+      const filters = (['push', 'pull_request'] as const).flatMap((event) => on?.[event]?.paths ?? []);
+      const events = (['push', 'pull_request'] as const).filter((event) => on?.[event]?.paths !== undefined);
+      if (events.length === 0) continue;
+      const named = ['i18n/**', '.gco.spec.json'].map((p) => filters.filter((f) => f === p).length);
+      carried[fileName] = named.every((n) => n === events.length) ? true : named.every((n) => n === 0) ? false : 'partly';
+    }
+
+    expect(carried).toEqual({
+      // The migrations under edge/d1/main: no job reads a catalog.
+      'd1-main-ci.yml': false,
+      // The pseudo-locale sweep reads `.gco.spec.json` and `i18n/resolved-sets.json`, and the stack serves the catalogs.
+      'e2e-ci.yml': true,
+      'frontend-main-ci.yml': true,
+      // A Go service has no locale surface.
+      'go-svc-ci.yml': false,
+      'mobile-app-ci.yml': true,
+      // The OpenAPI contract and the code generated from it.
+      'openapi-ci.yml': false,
+      'worker-api-ci.yml': true,
+    });
   });
 
   it('pnpm-workspace.yaml contains all component paths', async () => {

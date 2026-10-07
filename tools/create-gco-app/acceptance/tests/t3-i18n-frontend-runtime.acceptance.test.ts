@@ -156,15 +156,18 @@ interface ScanResult {
 /**
  * What `.github/actions/pseudo-scan` runs for a frontend: a production-env
  * `wrangler deploy --dry-run` at debug level into a fresh directory, then
- * `gco-i18n pseudo-scan` over its log and outdir. The dry run must succeed;
- * the scan's exit is the result.
+ * `gco-i18n pseudo-scan` over its log and its upload form (`--outfile`).
+ * The dry run must succeed; the scan's exit is the result.
  */
 async function pseudoScan(cwd: string, scratch: string): Promise<ScanResult> {
   const out = await mkdtemp(path.join(scratch, "pseudo-scan-"));
   const log = path.join(out, "wrangler.log");
   const dry = await runCommand(
     "pnpm",
-    ["exec", "wrangler", "deploy", "--dry-run", "--env", "production", "--outdir", path.join(out, "outdir")],
+    [
+      "exec", "wrangler", "deploy", "--dry-run", "--env", "production",
+      "--outdir", path.join(out, "outdir"), "--outfile", path.join(out, "upload.form"),
+    ],
     {
       cwd,
       timeout: 5 * 60_000,
@@ -176,7 +179,7 @@ async function pseudoScan(cwd: string, scratch: string): Promise<ScanResult> {
   expect(dry.exitCode, `wrangler deploy --dry-run in ${cwd}:\n${dry.output.slice(-3000)}`).toBe(0);
   const scan = await runCommand(
     "pnpm",
-    ["exec", "gco-i18n", "pseudo-scan", "--wrangler-log", log, "--dir", path.join(out, "outdir")],
+    ["exec", "gco-i18n", "pseudo-scan", "--wrangler-log", log, "--upload-form", path.join(out, "upload.form")],
     { cwd, timeout: 5 * 60_000 },
   );
   const files = /pseudo-scan: .*?: (\d+) files/.exec(scan.output);

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -157,6 +157,90 @@ describe('gco-i18n pseudo-scan', () => {
     expect(red.status).toBe(1);
     expect(red.stdout).toContain(`upload from ${assets} (5 ignored): 1 files, 1 bytes, 0 findings\n`);
     expect(red.stderr).toBe(`  ${out}: link-based.mjs: path-in-text "/en-XA/"\n  ${out}: link-root.mjs: path-in-text "/en-XA/"\n`);
+  });
+
+  interface FormPart {
+    readonly name: string;
+    /** Without one the part is a plain field, as wrangler writes `metadata`. */
+    readonly type?: string;
+    readonly content: string | Uint8Array<ArrayBuffer>;
+  }
+  const MODULE = 'application/javascript+module';
+  const SOURCE_MAP = 'application/source-map';
+  const METADATA: FormPart = { name: 'metadata', content: '{"main_module":"index.js"}' };
+  const mapOf = (source: string): string => JSON.stringify({ version: 3, sources: ['../src/index.ts'], sourcesContent: [source], mappings: 'AAAA' });
+
+  /** A `wrangler deploy --dry-run --outfile` form, serialized as wrangler does it: a FormData through a Response. */
+  async function uploadForm(name: string, parts: readonly FormPart[]): Promise<string> {
+    const form = new FormData();
+    for (const part of parts) {
+      if (part.type === undefined) form.set(part.name, part.content as string);
+      else form.set(part.name, new File([part.content], part.name, { type: part.type }));
+    }
+    const file = path.join(scratch, `${name}.form`);
+    writeFileSync(file, Buffer.from(await new Response(form).arrayBuffer()));
+    return file;
+  }
+
+  it('--upload-form reads the script parts and not a source-map part: a no_bundle Worker that uploads its map', async () => {
+    // The gco-iam case: a doc comment spells a pseudo path, so the map's sourcesContent holds it and the script does not.
+    const map: FormPart = { name: 'index.js.map', type: SOURCE_MAP, content: mapOf('/** Routes /en-XA/ away. */\nexport default {};\n') };
+    const clean = await uploadForm('map-only', [METADATA, { name: 'index.js', type: MODULE, content: 'export default {};\n' }, map]);
+    expect(run('pseudo-scan', '--upload-form', clean)).toEqual({
+      status: 0,
+      stdout: `pseudo-scan: upload form ${clean} (1 source maps not read): 2 parts, 45 bytes, 0 findings\npseudo-scan: 2 files, 45 bytes, 0 findings\n`,
+      stderr: '',
+    });
+    // Control: the same path in the script's own part is a finding, and so is the sentinel in a part's bytes.
+    const live: FormPart = { name: 'index.js', type: MODULE, content: 'export default { home: "/ar-XB/live" };\n' };
+    const chunk: FormPart = { name: 'chunks/page.mjs', type: MODULE, content: Buffer.from(pseudoLocalize('Welcome', 'en-XA'), 'utf16le') };
+    const red = run('pseudo-scan', '--upload-form', await uploadForm('script', [METADATA, live, chunk, map]));
+    expect(red.status).toBe(1);
+    expect(red.stdout).toMatch(/\(1 source maps not read\): 3 parts, \d+ bytes, 2 findings\n/);
+    expect(red.stderr).toMatch(/^ {2}upload form .*: index\.js: path-in-text "\/ar-XB\/"\n {2}upload form .*: chunks\/page\.mjs: sentinel "UTF-16LE"\n$/);
+  });
+
+  it('--upload-form tells a source map by its content type, never by its name or by a line of its text', async () => {
+    // A Text module named *.map (rules = [{ type = "Text", globs = ["**/*.map"] }]) is uploaded and served as data.
+    const tiles = { name: './49d3735a-tiles.map', content: 'region /en-XA/ tiles\n' };
+    const text = run('pseudo-scan', '--upload-form', await uploadForm('text-map', [METADATA, { ...tiles, type: 'text/plain' }]));
+    expect(text.status).toBe(1);
+    expect(text.stderr).toMatch(/: \.\/49d3735a-tiles\.map: path-in-text "\/en-XA\/"\n$/);
+    // Control: the same part as a source map is not read.
+    expect(run('pseudo-scan', '--upload-form', await uploadForm('typed-map', [METADATA, { ...tiles, type: SOURCE_MAP }]))).toMatchObject({ status: 0, stderr: '' });
+    // A script that spells a source map's headers and a boundary of its own is still one part, read to its end.
+    const decoy = 'const a = `\r\n------formdata-undici-000000000000\r\nContent-Type: application/source-map\r\n\r\n`;\r\nexport const b = "/en-XA/after";\n';
+    const red = run('pseudo-scan', '--upload-form', await uploadForm('decoy', [METADATA, { name: 'index.js', type: MODULE, content: decoy }]));
+    expect(red.stdout).toMatch(/\(0 source maps not read\): 2 parts, /);
+    expect(red.stderr).toMatch(/: index\.js: path-in-text "\/en-XA\/"\n$/);
+    // A module named for a pseudo-locale is a path finding, as a file in a scanned directory is.
+    const named = run('pseudo-scan', '--upload-form', await uploadForm('named', [METADATA, { name: 'locales/en-XA.js', type: MODULE, content: 'export default {};\n' }]));
+    expect(named.stderr).toMatch(/: locales\/en-XA\.js: path "en-XA\.js"\n$/);
+  });
+
+  it("--upload-form passes an SSR build's manifest naming the pseudo catalogs the same dry run ignored (PD-115)", async () => {
+    const { log } = ssrDryRun('ssr-form', ['_i18n/ar-XB.json', '_i18n/en-XA.json']);
+    const manifest = readFileSync(path.join(import.meta.dirname, 'fixtures/pseudo-scan/entrypoints.mjs'), 'utf8');
+    const form = await uploadForm('ssr', [METADATA, { name: 'chunks/entrypoints_DONh-Mex.mjs', type: MODULE, content: manifest }]);
+    expect(run('pseudo-scan', '--wrangler-log', log, '--upload-form', form)).toMatchObject({ status: 0, stderr: '' });
+    // Control: without the dry run's log nothing is known to be ignored.
+    const alone = run('pseudo-scan', '--upload-form', form);
+    expect(alone.status).toBe(1);
+    expect(alone.stderr).toMatch(/: chunks\/entrypoints_DONh-Mex\.mjs: path-in-text "ar-XB\.json"\n.*: chunks\/entrypoints_DONh-Mex\.mjs: path-in-text "en-XA\.json"\n$/);
+  });
+
+  it('--upload-form exits 2 on a file that is not a whole form, so a form it could not read never passes', async () => {
+    const whole = await uploadForm('whole', [METADATA, { name: 'index.js', type: MODULE, content: 'export default {};\n' }]);
+    expect(run('pseudo-scan', '--upload-form', whole).status).toBe(0);
+    const cut = path.join(scratch, 'cut.form');
+    writeFileSync(cut, readFileSync(whole).subarray(0, -10));
+    const notForm = path.join(scratch, 'not-a.form');
+    writeFileSync(notForm, 'export default {};\n');
+    for (const file of [cut, notForm, path.join(scratch, 'absent.form')]) {
+      const refused = run('pseudo-scan', '--upload-form', file);
+      expect({ status: refused.status, stdout: refused.stdout }, file).toEqual({ status: 2, stdout: '' });
+      expect(refused.stderr, file).toMatch(/^gco-i18n: pseudo scan: (cannot read the upload form .*|.* is not an upload form \(.*\); write it with `wrangler deploy --dry-run --outfile`\.)\n$/);
+    }
   });
 
   it('exits 2 when it cannot check: no source, an empty directory, a log without the upload list', () => {

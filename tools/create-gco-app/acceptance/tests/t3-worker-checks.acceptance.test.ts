@@ -6,7 +6,8 @@
  *  | check                  | positive + no-op proof          | negative          |
  *  |------------------------|---------------------------------|-------------------|
  *  | build (wrangler)       | `dist/index.js` exists          | breaking import;  |
- *  |                        |                                 | catalog import    |
+ *  |                        |                                 | catalog import;   |
+ *  |                        |                                 | untranslated key  |
  *  | format:check           | runs                            | mis-indented file |
  *  | lint:code              | runs; files-linted > 0          | no-debugger rule; |
  *  |                        |                                 | `ml-4` class      |
@@ -251,6 +252,36 @@ function workerChecks(
           `worker ${name} build must FAIL on a catalog import:\n` + result.output.slice(-2000),
         ).not.toBe(0);
         expect(result.output).toContain("i18n/en.json is under the product's i18n/");
+      },
+      12 * 60_000,
+    );
+
+    // The language gates (`gco-i18n check`, run by the build after its sync): the Worker's own sync compiles each
+    // catalog as it finds it, so without the check a shipped language lacking a message builds and deploys.
+    rows('build:language-gate:p3').skipIf(gate.skip)(
+      'build — fails on a message a shipped language lacks [Phase 3 language gate]',
+      async () => {
+        const scaffold = getScaffold();
+        let key = '';
+        const result = await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            key = await mutations.mutateUntranslatedMessage(copy);
+            return runCommand('pnpm', ['run', 'build'], {
+              cwd: path.join(copy, workerDir(name)),
+              timeout: 8 * 60_000,
+            });
+          },
+          { label: `worker-${name}-language-gate-neg`, excludeNodeModules: false },
+        );
+        expect(
+          result.exitCode,
+          `worker ${name} build must FAIL on an untranslated message:\n` + result.output.slice(-2000),
+        ).not.toBe(0);
+        // The sync accepted the tree; the check is the step that refused it, naming the message.
+        expect(result.output).not.toContain('Worker build failed at: pnpm run i18n:sync');
+        expect(result.output).toContain('Worker build failed at: pnpm run i18n:check');
+        expect(result.output).toContain(key);
       },
       12 * 60_000,
     );

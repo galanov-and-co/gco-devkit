@@ -157,7 +157,13 @@ export default defineConfig({
         // re-optimization and a program reload. Pre-include them for the client
         // in every mode. The SSR-environment include lives in
         // `src/config/modes/ssr-workers.ts` only; that file says why.
-        include: ['astro-seo'],
+        //
+        // `@galanov-and-co/i18n/routing` is what the client `<script>` of
+        // `src/pages/[locale]/languages.astro` imports. Astro before 7.3 leaves
+        // `.astro` files out of the client scan, so a cold dev server discovered
+        // the entry on the first visit to that page (measured on Astro 7.2.8;
+        // 7.3.5 scans the script and finds it).
+        include: ['astro-seo', '@galanov-and-co/i18n/routing'],
       },
       plugins: [
         // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- Tailwind Vite plugin is untyped but safe to invoke

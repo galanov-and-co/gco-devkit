@@ -1,8 +1,9 @@
 // The Worker's build, in three steps `build` in package.json runs in order, so the bundle-input gate is in the
 // script `gco-doctor` reads:
 //   1. `node ./scripts/build.js bundle`: `pnpm run i18n:sync` (this Worker alone) writes the locale modules and builds
-//      the catalogs and format data into `public/_i18n/`, and a wrangler dry run bundles the script into `dist/`,
-//      writing its metafile to `.wrangler/build/meta.json`.
+//      the catalogs and format data into `public/_i18n/`, `pnpm run i18n:check` refuses a product whose language
+//      gates fail, and a wrangler dry run bundles the script into `dist/`, writing its metafile to
+//      `.wrangler/build/meta.json`.
 //   2. `pnpm run i18n:bundle-inputs`: the bundle-input gate refuses a script built from a catalog or FormatJS locale
 //      data, which the Worker reads through ASSETS, and one over the gzip budget. The budget is the template Worker
 //      measured + 20% (233,597 B gzip on 2026-10-02); raise it with the measurement that justifies it.
@@ -31,6 +32,10 @@ function bundle() {
   // The component's own `i18n:sync`, scoped with `--component`: a plain sync would rewrite every sibling's files.
   const synced = run('pnpm', ['run', 'i18n:sync']);
   if (synced !== 0) return synced;
+  // The product's language gates, on what the sync just built. Nothing else in this build reads a catalog's keys: a
+  // shipped language whose catalog lacks a message would build, deploy, and throw where the Worker formats it.
+  const checked = run('pnpm', ['run', 'i18n:check']);
+  if (checked !== 0) return checked;
   // A fresh dist/: wrangler keeps an earlier run's files there, and the gate would read the copied catalogs as script.
   rmSync('dist', { recursive: true, force: true });
   rmSync(METAFILE, { force: true });
