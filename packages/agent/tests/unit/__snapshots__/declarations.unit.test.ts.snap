@@ -8,6 +8,7 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
     "maxSteps": 200,
     "mediaFailMs": 60000,
     "mediaPollMs": 1000,
+    "mediaReferenceBytes": 16777216,
     "stopTimeoutMs": 30000,
   },
   "harnesses": [

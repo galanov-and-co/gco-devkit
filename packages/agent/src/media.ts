@@ -13,14 +13,14 @@ import type {
   Usage,
 } from './contracts.js';
 import { defaults } from './declarations/defaults.js';
-import { AgentError, type AttemptError } from './errors.js';
+import { AgentError, MediaJobError, SubmitUnanswered, type AttemptError } from './errors.js';
 import type { EventDraft, ModelChoice, RunStreamEvent } from './events.js';
 import { RunLog, type JobState, type LogReplay } from './log.js';
 import { EventQueue } from './queue.js';
 import { categoryKind, movesOn, resolve, type Attempt } from './routing.js';
 import { RunFolder } from './run-folder.js';
 import { inProgress, runIdFor } from './run-ids.js';
-import { stopRun, type RunEnd, type Stoppable } from './stop.js';
+import { stopRun, type RunEnd, type Stoppable, type StopWait } from './stop.js';
 
 export interface CollectOptions {
   /** The key the provider's calls take. */
@@ -71,11 +71,13 @@ export async function collectJob(
 ): Promise<Collected> {
   const { access, pollMs, failMs, signal } = options;
   let failingSince: number | undefined;
-  /** Counts a read without a reply; throws once they have filled the window. */
-  const unanswered = (): void => {
-    const now = Date.now();
-    failingSince ??= now;
-    if (now - failingSince >= failMs)
+  /**
+   * Counts a read without a reply, sent at `sentAt`; throws once such reads have filled the window. The window is
+   * counted from the sending of the first of them, so one read that was waited on for all of it ends the job.
+   */
+  const unanswered = (sentAt: number): void => {
+    failingSince ??= sentAt;
+    if (Date.now() - failingSince >= failMs)
       throw new AgentError(
         'transient',
         `the job's reads went without a reply for ${String(failMs / 1000)} s`,
@@ -83,18 +85,20 @@ export async function collectJob(
   };
   for (;;) {
     signal?.throwIfAborted();
+    const sentAt = Date.now();
     const status = await provider.status(access, job, signal);
     if (status === 'completed') break;
-    if (status === 'unreadable') unanswered();
+    if (status === 'unreadable') unanswered(sentAt);
     else failingSince = undefined;
     await sleep(pollMs, signal);
   }
   failingSince = undefined;
   for (;;) {
     signal?.throwIfAborted();
+    const sentAt = Date.now();
     const result = await provider.result(access, job, signal);
     if (result.read) return { files: result.files, cost: result.cost };
-    unanswered();
+    unanswered(sentAt);
     await sleep(pollMs, signal);
   }
 }
@@ -178,9 +182,10 @@ export interface SubmitOptions {
 
 /**
  * Submits a job on the first cell that accepts it, and logs `job.submitted` with the URLs the provider returned
- * before anything else is done with it. A failure moves to the next cell only where a text attempt's would (the
- * provider has not accepted the job), and never once the run has begun to end. Resolves with the job, or with the
- * error of the cell it ended on.
+ * before anything else is done with it. A failure moves to the next cell only where a text attempt's would and the
+ * provider answered that it has not accepted the job: a submit that got no reply to read may have been accepted, so
+ * it ends the submitting there. Nor does a failure move on once the run has begun to end. Resolves with the job, or
+ * with the error of the cell it ended on.
  */
 export async function submitJob(
   host: JobHost,
@@ -200,6 +205,7 @@ export async function submitJob(
     } catch (thrown) {
       error = agentError(thrown);
       options.attempted?.(attempt, error);
+      if (thrown instanceof SubmitUnanswered) break;
       if (host.ended() || !movesOn(error.kind, 'apiKey') || index === cells.length - 1) break;
       continue;
     }
@@ -220,14 +226,16 @@ export async function submitJob(
   return error;
 }
 
-/** A finished job: its files in the run folder and its cost, or its error. */
+/** A finished job: its files in the run folder and its cost, or its error with the cost its reply stated. */
 export type JobEnd =
-  { readonly files: readonly string[]; readonly cost: Cost } | { readonly error: AgentError };
+  | { readonly files: readonly string[]; readonly cost: Cost }
+  | { readonly error: AgentError; readonly cost: Cost };
 
 /**
  * Waits for a submitted job, copies its outputs into the run folder and logs `job.finished`. Resolves with the
  * job's end, or with undefined when the run began to end first: then nothing is logged, since the job has not
- * finished, and a continue collects it.
+ * finished. Continuing a media run collects such a job; continuing an agent run does not collect the job a tool
+ * submitted, whose URLs stay in its `job.submitted` event.
  */
 export async function finishJob(host: JobHost, live: LiveJob): Promise<JobEnd | undefined> {
   const { job, provider, access } = live;
@@ -243,14 +251,18 @@ export async function finishJob(host: JobHost, live: LiveJob): Promise<JobEnd | 
     end = { files: writeOutputs(host.folder, job, collected.files), cost: collected.cost };
   } catch (thrown) {
     if (host.ended()) return undefined;
-    end = { error: agentError(thrown) };
+    // A failure the provider's reply stated carries what that reply billed; any other end has no cost to read.
+    end = {
+      error: agentError(thrown),
+      cost: thrown instanceof MediaJobError ? thrown.cost : { source: 'unknown' },
+    };
   }
   host.live.delete(job.jobId);
   host.emit({
     type: 'job.finished',
     jobId: job.jobId,
     ...('error' in end
-      ? { outcome: 'error', files: [], cost: { source: 'unknown' }, error: end.error.info() }
+      ? { outcome: 'error', files: [], cost: end.cost, error: end.error.info() }
       : { outcome: 'done', files: end.files, cost: end.cost }),
   });
   return end;
@@ -267,12 +279,15 @@ function writeOutputs(folder: RunFolder, job: MediaJob, files: readonly MediaFil
   }
 }
 
-/** One cancel request per job, whatever each is answered (RFC §17): a stop's, never a kill's. */
-export async function cancelJobs(jobs: Iterable<LiveJob>): Promise<void> {
+/**
+ * One cancel request per job, whatever each is answered (RFC §17): a stop's, never a kill's. Each is sent at the
+ * call; an abort of `signal` ends the wait for its reply.
+ */
+export async function cancelJobs(jobs: Iterable<LiveJob>, signal?: AbortSignal): Promise<void> {
   await Promise.all(
     [...jobs].map(({ job, provider, access }) =>
       // A provider's `cancel` settles whatever the reply; this guards one that does not.
-      provider.cancel(access, job).catch(() => undefined),
+      provider.cancel(access, job, signal).catch(() => undefined),
     ),
   );
 }
@@ -363,7 +378,8 @@ export function jobsCost(jobs: readonly JobState[]): Cost {
 /**
  * One media run. It ends through the routine every run ends through (src/stop.ts), with no session to interrupt:
  * the routine fixes the end and aborts the signal the reads wait on, and `finish` waits for the work to notice. A
- * submit in flight is waited for, by a stop and by a kill, so that a job the provider accepted is always logged.
+ * submit in flight is waited for, by a stop and by a kill, so that a job the provider accepted is always logged; a
+ * stop then waits for its cancel's reply, which a kill ends. Each wait is as long as one request at most.
  */
 class MediaEngine implements Stoppable, JobHost {
   readonly stream = new EventQueue<RunStreamEvent>();
@@ -521,12 +537,12 @@ class MediaEngine implements Stoppable, JobHost {
     return Promise.resolve();
   }
 
-  async finish(): Promise<void> {
+  async finish(wait: StopWait): Promise<void> {
     // `end` is fixed before the routine calls `finish`.
     const fixed = this.end!;
     // The reads end on the abort; a submit in flight answers, and the job it made is logged.
     await this.working;
-    if (fixed.outcome === 'stopped') await cancelJobs(this.live.values());
+    if (fixed.outcome === 'stopped') await cancelJobs(this.live.values(), wait.killed);
     this.emit({
       type: 'run.stopped',
       outcome: fixed.outcome,

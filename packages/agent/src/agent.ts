@@ -89,10 +89,16 @@ export interface Run extends AsyncIterable<RunStreamEvent> {
   readonly runId: string;
   /**
    * Interrupts every active session and aborts our handlers' signal, waits up to `timeoutMs` (default 30 s) for the
-   * harnesses to confirm, then kills what is left (RFC §14). Resolves, never rejects, with the run's final event.
+   * harnesses to confirm, then kills what is left (RFC §14). It sends each image job still waiting one cancel
+   * request, and waits for the replies within the same `timeoutMs`. Resolves, never rejects, with the run's final
+   * event.
    */
   stop(options?: { readonly timeoutMs?: number }): Promise<void>;
-  /** Kills every active session at once (RFC §14). Resolves, never rejects, with the run's final event. */
+  /**
+   * Kills every active session at once (RFC §14). Resolves, never rejects, with the run's final event. A stop and a
+   * kill both wait for an image job's submit in flight, a stop past its `timeoutMs`, for as long as one request is
+   * given at most: a job the provider accepted is always logged.
+   */
   kill(): Promise<void>;
 }
 
@@ -100,8 +106,9 @@ export interface Agent {
   run(options: RunOptions): Run;
   /**
    * Generates images: one job on the provider of a declared harness that serves images, with no session, tools
-   * or agent loop (RFC §17). The run's `stop()` sends one cancel request and takes no timeout; its `kill()` sends
-   * none; both wait for a submit in flight, so a job the provider accepted is always logged.
+   * or agent loop (RFC §17). The run's `stop()` sends one cancel request, takes no timeout and waits for the reply
+   * as long as one request is given, which a `kill()` cuts short; its `kill()` sends none; both wait for a submit
+   * in flight, so a job the provider accepted is always logged.
    */
   image(options: ImageOptions): Run;
 }
@@ -116,6 +123,11 @@ export interface AgentInternals {
   readonly random?: () => number;
   readonly retryDelaysMs?: readonly number[];
   readonly tmpRoot: string;
+  /**
+   * The folder a run's sessions work in, where the build's adapters start them all in one; a build without it
+   * starts each run's sessions in the run's own folder.
+   */
+  readonly workDir?: () => string;
 }
 
 export interface HarnessEntry {
@@ -147,6 +159,8 @@ export interface AgentSetup {
   readonly tmpRoot: string;
   /** The file system the run folder is written on: the build's own. */
   readonly files: FolderFiles;
+  /** The folder a run's sessions work in; undefined where it is the run's own folder. */
+  readonly workDir: (() => string) | undefined;
   /** This agent's media providers by provider id, each made once: its price cache is the agent's (D17). */
   readonly media: ReadonlyMap<string, MediaProvider>;
 }
@@ -337,6 +351,7 @@ export function createAgentFrom<R extends Registry>(
     retryDelaysMs: internals.retryDelaysMs ?? RETRY_DELAYS_MS,
     tmpRoot: internals.tmpRoot,
     files: internals.files,
+    workDir: internals.workDir,
     media: mediaProviders(registry, harnesses),
   };
   return {

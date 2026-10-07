@@ -1,25 +1,48 @@
 // imageTools (src/tools/presets.ts): `generate_image`, a tool of ours that submits one image job on the agent's
 // image provider, blocks until the job finishes and answers with the files' paths. Its job events carry the calling
-// session's id. The provider is fal's on a `fetch` double (tests/fake/fal-queue.ts), under a test provider id.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+// session's id. The provider is fal's on a `fetch` double (tests/fake/fal-queue.ts), under a test provider id. A
+// reference is read only from the folder the sessions work in, which each case makes for itself, or the run's folder.
+import { execFileSync } from 'node:child_process';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  truncateSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { AgentInternals } from '../../src/agent.js';
 import type { RoutingTable } from '../../src/contracts.js';
+import { defaults } from '../../src/declarations/defaults.js';
 import type { LogEvent } from '../../src/events.js';
 import { createFalMedia } from '../../src/providers/fal/media.js';
 import { createAgent, imageTools as exported } from '../../src/server.js';
 import { imageTools } from '../../src/tools/presets.js';
-import { collect, fakeSetup, final, parsed, reading, waitFor } from '../fake/agent.js';
+import {
+  collect,
+  fakeSetup,
+  final,
+  hostInternals,
+  parsed,
+  reading,
+  waitFor,
+} from '../fake/agent.js';
 import {
   ENDPOINT,
   JOB,
   PIXEL,
   bare,
   falDouble,
+  gated,
   probe,
   type FalDouble,
+  type Frame,
   type Script,
 } from '../fake/fal-queue.js';
 import { fakeDeclaration } from '../fake/harness.js';
@@ -39,20 +62,54 @@ const TABLE: RoutingTable = {
 
 const dirs: string[] = [];
 function scratch(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'agent-image-tools-'));
+  // The real path: a reference is compared after its links are resolved.
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'agent-image-tools-')));
   dirs.push(dir);
   return dir;
 }
 afterEach(() => {
+  vi.useRealTimers();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
+
+/** Fake timers and a clock at 0, with `setImmediate` left real for `waitFor`. */
+function fakeClock(): void {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  vi.setSystemTime(0);
+}
+
+/** Whether a promise has settled after the turns queued so far, with no timer advanced. */
+async function settledNow(promise: Promise<unknown>): Promise<boolean> {
+  let settled = false;
+  void promise.then(() => (settled = true));
+  for (let turn = 0; turn < 30; turn++) await new Promise((resolve) => setImmediate(resolve));
+  return settled;
+}
 
 const ofType = <T extends LogEvent['type']>(logged: readonly LogEvent[], type: T) =>
   logged.filter((event): event is Extract<LogEvent, { type: T }> => event.type === type);
 
-/** An agent whose `fake-a` session calls `generate_image` with `args`, beside `fake-k` on the image provider. */
-function setup(double: FalDouble, args: unknown, after: FakeStep[] = []) {
+interface SetupExtra {
+  readonly after?: FakeStep[];
+  /** The `fetch` the provider sends through, when it is not the double's own. */
+  readonly fetch?: typeof fetch;
+  /** The folder the sessions work in; one made for the case by default. */
+  readonly work?: string;
+  readonly files?: Partial<AgentInternals['files']>;
+}
+
+/**
+ * An agent whose `fake-a` session calls `generate_image` with `args`, beside `fake-k` on the image provider. The
+ * sessions work in `work`; `args` may be made from it.
+ */
+function setup(
+  double: FalDouble,
+  args: object | ((work: string) => unknown),
+  extra: SetupExtra = {},
+) {
   const tmpRoot = scratch();
+  const work = extra.work ?? scratch();
+  const after = extra.after ?? [];
   const made = fakeSetup({
     harnesses: [
       {
@@ -61,7 +118,14 @@ function setup(double: FalDouble, args: unknown, after: FakeStep[] = []) {
           {
             turns: [
               [
-                { type: 'toolCall', name: 'generate_image', args },
+                {
+                  type: 'toolCall',
+                  name: 'generate_image',
+                  args:
+                    typeof args === 'function'
+                      ? () => (args as (w: string) => unknown)(work)
+                      : args,
+                },
                 ...after,
                 {
                   type: 'turnEnd',
@@ -77,14 +141,33 @@ function setup(double: FalDouble, args: unknown, after: FakeStep[] = []) {
       { declaration: keyed, attempts: [], auth: { provider: 'test-media', apiKey: KEY } },
     ],
     table: TABLE,
-    media: { 'test-media': () => createFalMedia({ fetch: double.fetch }) },
+    media: { 'test-media': () => createFalMedia({ fetch: extra.fetch ?? double.fetch }) },
     config: { tools: [imageTools] },
-    internals: { tmpRoot },
+    internals: {
+      tmpRoot,
+      workDir: () => work,
+      files: { ...hostInternals.files, ...extra.files },
+    },
   });
-  const run = (): ReturnType<typeof made.agent.run> =>
-    made.agent.run({ input: 'draw', model: { harness: 'fake-a', id: 'fake-model' } });
-  return { ...made, run, tmpRoot };
+  const run = (runId?: string): ReturnType<typeof made.agent.run> =>
+    made.agent.run({
+      input: 'draw',
+      model: { harness: 'fake-a', id: 'fake-model' },
+      ...(runId === undefined ? {} : { runId }),
+    });
+  return { ...made, run, tmpRoot, work };
 }
+
+/** A reference image in a folder, by its path. */
+function referenceIn(dir: string, name = 'reference.png'): string {
+  const path = join(dir, name);
+  writeFileSync(path, PIXEL);
+  return path;
+}
+/** `generate_image` arguments naming one reference in the folder the sessions work in. */
+const withReference = (work: string): unknown => ({ prompt: 'p', images: [referenceIn(work)] });
+
+const UNUSABLE = (path: string): string => `invalid: ${path} cannot be used as a reference`;
 
 describe('imageTools', () => {
   it('is one set that needs a provider serving images, holding generate_image', () => {
@@ -133,13 +216,11 @@ describe('imageTools', () => {
 describe('generate_image', () => {
   it('submits one job, blocks until it finishes and answers with the files’ paths', async () => {
     const double = falDouble();
-    const reference = join(scratch(), 'reference.png');
-    writeFileSync(reference, PIXEL);
-    const { run, fake, logged, tmpRoot } = setup(double, {
+    const { run, fake, logged, tmpRoot } = setup(double, (work: string) => ({
       prompt: 'Redraw it.',
-      images: [reference],
+      images: [referenceIn(work)],
       size: 'square',
-    });
+    }));
     const started = run();
     const events = await collect(started);
     expect(final(events)).toMatchObject({ type: 'done', text: 'drawn' });
@@ -177,13 +258,11 @@ describe('generate_image', () => {
 
   it('a size given as a width and a height goes as the object', async () => {
     const double = falDouble();
-    const reference = join(scratch(), 'reference.png');
-    writeFileSync(reference, PIXEL);
-    const { run } = setup(double, {
+    const { run } = setup(double, (work: string) => ({
       prompt: 'p',
-      images: [reference],
+      images: [referenceIn(work)],
       size: { width: 1086, height: 1448 },
-    });
+    }));
     await collect(run());
     expect(double.of('submit')[0]!.body).toMatchObject({
       image_size: { width: 1086, height: 1448 },
@@ -199,18 +278,6 @@ describe('generate_image', () => {
     await collect(run());
     expect(fake.toolResults[0]!.result.ok).toBe(false);
     expect(fake.toolResults[0]!.result.text).toContain(field);
-    expect(double.sent).toEqual([]);
-  });
-
-  it('a reference that cannot be read is a tool error naming the path, with no request', async () => {
-    const double = falDouble();
-    const missing = join(scratch(), 'missing.png');
-    const { run, fake, logged } = setup(double, { prompt: 'p', images: [missing] });
-    const events = await collect(run());
-    expect(final(events)).toMatchObject({ type: 'done' });
-    expect(fake.toolResults[0]!.result.ok).toBe(false);
-    expect(fake.toolResults[0]!.result.text).toContain(`invalid: ${missing} cannot be read`);
-    expect(ofType(logged, 'tool.called')).toMatchObject([{ ok: false }]);
     expect(double.sent).toEqual([]);
   });
 
@@ -235,9 +302,7 @@ describe('generate_image', () => {
     '%s is a tool error the session reads, and the run goes on',
     async (_, { script, text, jobs }) => {
       const double = falDouble(script);
-      const reference = join(scratch(), 'reference.png');
-      writeFileSync(reference, PIXEL);
-      const { run, fake, logged } = setup(double, { prompt: 'p', images: [reference] });
+      const { run, fake, logged } = setup(double, withReference);
       const events = await collect(run());
       expect(final(events)).toMatchObject({ type: 'done', text: 'drawn' });
       expect(fake.toolResults[0]!.result.ok).toBe(false);
@@ -249,9 +314,7 @@ describe('generate_image', () => {
   );
 
   it('the run’s cost counts the job’s, and is unknown when the job’s is', async () => {
-    const reference = join(scratch(), 'reference.png');
-    writeFileSync(reference, PIXEL);
-    const args = { prompt: 'p', images: [reference] };
+    const args = withReference;
     const known = final(await collect(setup(falDouble(), args).run()));
     expect(known).toMatchObject({ type: 'done', cost: { source: 'estimated' } });
     expect((known as { cost: { usd: number } }).cost.usd).toBeCloseTo(0.0153, 9);
@@ -268,15 +331,16 @@ describe('generate_image', () => {
     'a %s while the job waits ends the run with %i cancel requests and no job.finished',
     async (how, cancels) => {
       const double = falDouble({ status: [probe.statusInProgress] });
-      const reference = join(scratch(), 'reference.png');
-      writeFileSync(reference, PIXEL);
-      const { run, logged } = setup(double, { prompt: 'p', images: [reference] });
+      const { run, fake, logged } = setup(double, withReference);
       const started = run();
       const { events, done } = reading(started);
       await waitFor(() => double.of('status').length > 0, 'a status read');
       await started[how]();
       await done;
       expect(events.at(-1)).toMatchObject({ type: 'error', kind: 'aborted' });
+      // The tool's call ends in an error: it never answers with files it does not have.
+      await waitFor(() => fake.toolResults.length === 1, 'the tool’s answer');
+      expect(fake.toolResults[0]!.result).toEqual({ ok: false, text: 'run is stopping' });
       expect(double.of('cancel').map((request) => request.url)).toEqual(
         cancels === 1 ? [JOB.cancelUrl] : [],
       );
@@ -288,4 +352,323 @@ describe('generate_image', () => {
       });
     },
   );
+
+  it('a job that finished is not cancelled by a later stop: only the job still waiting is', async () => {
+    const OTHER = `https://queue.fal.run/other-1/requests/second-job`;
+    const second: Frame = {
+      ...probe.submit,
+      body: {
+        ...(probe.submit.body as object),
+        request_id: 'second-job',
+        status_url: `${OTHER}/status`,
+        response_url: OTHER,
+        cancel_url: `${OTHER}/cancel`,
+      },
+    };
+    const double = falDouble({
+      submit: [probe.submit, second],
+      status: [probe.statusCompleted, probe.statusInProgress],
+    });
+    let work = '';
+    const { run, logged } = setup(
+      double,
+      (dir: string) => {
+        work = dir;
+        return { prompt: 'p', images: [referenceIn(dir)] };
+      },
+      {
+        after: [
+          {
+            type: 'toolCall',
+            name: 'generate_image',
+            args: () => ({ prompt: 'again', images: [join(work, 'reference.png')] }),
+          },
+        ],
+      },
+    );
+    const started = run();
+    const { done } = reading(started);
+    await waitFor(() => double.of('status').length === 2, 'the second job’s status read');
+    await started.stop();
+    await done;
+    expect(ofType(logged, 'job.finished').map((event) => event.jobId)).toEqual([JOB.jobId]);
+    expect(double.of('cancel').map((request) => request.url)).toEqual([`${OTHER}/cancel`]);
+  });
+});
+
+describe('a job generate_image submitted is always logged', () => {
+  it.each(['kill', 'stop'] as const)(
+    'a %s while the submit is in flight waits for it: the job the provider accepted is logged before run.stopped',
+    async (how) => {
+      fakeClock();
+      const double = falDouble({ status: [probe.statusInProgress] });
+      const gate = gated(double.fetch, 'POST');
+      const { run, logged } = setup(double, withReference, { fetch: gate.fetch });
+      const started = run();
+      const { events, done } = reading(started);
+      await waitFor(() => gate.held() === 1, 'the submit to be held');
+      const ended = how === 'kill' ? started.kill() : started.stop({ timeoutMs: 50 });
+      // The stop's timeout passes: the submit is still waited for.
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(await settledNow(ended)).toBe(false);
+      expect(ofType(logged, 'run.stopped')).toEqual([]);
+      gate.release();
+      await ended;
+      await done;
+      const order = logged.map((event) => event.type);
+      expect(ofType(logged, 'job.submitted')).toMatchObject([JOB]);
+      expect(order.indexOf('job.submitted')).toBeLessThan(order.indexOf('run.stopped'));
+      expect(logged.at(-1)).toMatchObject({
+        type: 'run.stopped',
+        outcome: how === 'stop' ? 'stopped' : 'killed',
+      });
+      expect(ofType(logged, 'job.finished')).toEqual([]);
+      // A stop then sends its one cancel; a kill sends nothing, and neither reads the job's status.
+      expect(double.sent.map((request) => request.kind)).toEqual(
+        how === 'stop' ? ['submit', 'cancel'] : ['submit'],
+      );
+      expect(events.at(-1)).toMatchObject({ type: 'error', kind: 'aborted' });
+    },
+  );
+
+  it.each(['kill', 'stop'] as const)(
+    'a %s while the submit never answers ends when the submit is given up, at 60 s, with no job',
+    async (how) => {
+      fakeClock();
+      const double = falDouble({ submit: ['never'] });
+      const { run, logged } = setup(double, withReference);
+      const started = run();
+      const { done } = reading(started);
+      await waitFor(() => double.of('submit').length === 1, 'the submit');
+      const ended = how === 'kill' ? started.kill() : started.stop({ timeoutMs: 50 });
+      await vi.advanceTimersByTimeAsync(defaults.mediaFailMs - 1);
+      expect(await settledNow(ended)).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await ended;
+      await done;
+      expect(ofType(logged, 'job.submitted')).toEqual([]);
+      expect(logged.at(-1)).toMatchObject({ type: 'run.stopped' });
+      expect(double.sent.map((request) => request.kind)).toEqual(['submit']);
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+});
+
+describe('a stop or a kill of an agent run waits on no request without an end', () => {
+  it('stop({ timeoutMs: 50 }) with a cancel that never answers ends at its timeout, stopped', async () => {
+    const double = falDouble({ status: [probe.statusInProgress], cancel: ['never'] });
+    const { run, logged } = setup(double, withReference);
+    const started = run();
+    const { events, done } = reading(started);
+    await waitFor(() => double.of('status').length > 0, 'a status read');
+    fakeClock();
+    const stopped = started.stop({ timeoutMs: 50 });
+    await waitFor(() => double.of('cancel').length === 1, 'the cancel');
+    await vi.advanceTimersByTimeAsync(49);
+    expect(await settledNow(stopped)).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await stopped;
+    await done;
+    expect(logged.at(-1)).toMatchObject({ type: 'run.stopped', outcome: 'stopped' });
+    expect(events.at(-1)).toMatchObject({ type: 'error', kind: 'aborted' });
+    expect(double.of('cancel')).toHaveLength(1);
+    // The cancel left unanswered is given up with every other request, 60 s after it was sent.
+    await vi.advanceTimersByTimeAsync(defaults.mediaFailMs);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a kill during a stop whose cancel never answers ends the run at once and ends the cancel', async () => {
+    const double = falDouble({ status: [probe.statusInProgress], cancel: ['never'] });
+    const { run, logged } = setup(double, withReference);
+    const started = run();
+    const { done } = reading(started);
+    await waitFor(() => double.of('status').length > 0, 'a status read');
+    fakeClock();
+    const stopped = started.stop();
+    await waitFor(() => double.of('cancel').length === 1, 'the cancel');
+    expect(await settledNow(stopped)).toBe(false);
+    await started.kill();
+    await stopped;
+    await done;
+    expect(logged.at(-1)).toMatchObject({ type: 'run.stopped', outcome: 'stopped' });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each(['kill', 'stop'] as const)(
+    'a %s while a job’s pricing read never answers ends at once',
+    async (how) => {
+      const double = falDouble({ pricing: ['never'] });
+      const { run, logged } = setup(double, withReference);
+      const started = run();
+      const { done } = reading(started);
+      await waitFor(() => double.of('pricing').length === 1, 'the pricing read');
+      fakeClock();
+      // No timer is advanced.
+      await (how === 'kill' ? started.kill() : started.stop({ timeoutMs: 50 }));
+      await done;
+      expect(logged.at(-1)).toMatchObject({
+        type: 'run.stopped',
+        outcome: how === 'stop' ? 'stopped' : 'killed',
+      });
+      expect(ofType(logged, 'job.finished')).toEqual([]);
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+});
+
+describe('the cost of a tool’s job that ended in error', () => {
+  it('a 422 billing 0 units costs 0 USD, and the run’s cost stays known', async () => {
+    const double = falDouble({ result: [probe.failedMissing] });
+    const { run, logged } = setup(double, withReference);
+    const end = final(await collect(run()));
+    expect(end).toMatchObject({ type: 'done', cost: { usd: 0.01, source: 'estimated' } });
+    expect(ofType(logged, 'job.finished')).toMatchObject([
+      { outcome: 'error', cost: { usd: 0, source: 'estimated' } },
+    ]);
+  });
+
+  it('an error reply with no billable-units header makes the run’s cost unknown', async () => {
+    const double = falDouble({ result: [{ ...probe.failedMissing, headers: {} }] });
+    const { run, logged } = setup(double, withReference);
+    const end = final(await collect(run()));
+    expect(end).toMatchObject({ type: 'done', cost: { source: 'unknown' } });
+    expect(ofType(logged, 'job.finished')[0]!.cost).toEqual({ source: 'unknown' });
+  });
+});
+
+describe('a reference generate_image is given', () => {
+  /** Runs one call naming `path`, and answers the tool's result with the requests sent. */
+  async function called(
+    path: string | ((work: string, tmpRoot: string) => string),
+    extra: SetupExtra & { runId?: string } = {},
+  ): Promise<{ result: { ok: boolean; text: string }; double: FalDouble; given: string }> {
+    const double = falDouble();
+    let given = '';
+    const made = setup(
+      double,
+      (work: string) => {
+        given = typeof path === 'string' ? path : path(work, made.tmpRoot);
+        return { prompt: 'p', images: [given] };
+      },
+      extra,
+    );
+    await collect(made.run(extra.runId));
+    return { result: made.fake.toolResults[0]!.result, double, given };
+  }
+
+  it('a relative path names a file in the folder the sessions work in, not the process’s', async () => {
+    const { result, double } = await called((work) => {
+      mkdirSync(join(work, 'art'));
+      referenceIn(join(work, 'art'), 'plate.png');
+      return 'art/plate.png';
+    });
+    expect(result.ok).toBe(true);
+    expect((double.of('submit')[0]!.body as { image_urls: string[] }).image_urls).toEqual([
+      `data:image/png;base64,${Buffer.from(PIXEL).toString('base64')}`,
+    ]);
+  });
+
+  it('a file in the run’s own folder is read, by its absolute path', async () => {
+    const { result, double } = await called(
+      (_, tmpRoot) => {
+        mkdirSync(join(tmpRoot, 'agent', 'run-with-a-file'), { recursive: true });
+        return referenceIn(join(tmpRoot, 'agent', 'run-with-a-file'), '1-attached.png');
+      },
+      { runId: 'run-with-a-file' },
+    );
+    expect(result.ok).toBe(true);
+    expect(double.of('submit')).toHaveLength(1);
+  });
+
+  it('a link in the folder to a file in the folder is read', async () => {
+    const { result } = await called((work) => {
+      symlinkSync(referenceIn(work, 'real.png'), join(work, 'link.png'));
+      return join(work, 'link.png');
+    });
+    expect(result.ok).toBe(true);
+  });
+
+  it.each([
+    ['a path that names nothing', (work: string) => join(work, 'missing.png')],
+    ['a directory', (work: string) => (mkdirSync(join(work, 'dir.png')), join(work, 'dir.png'))],
+    [
+      'a FIFO, which a read would wait on',
+      (work: string) => (execFileSync('mkfifo', [join(work, 'fifo.png')]), join(work, 'fifo.png')),
+    ],
+    ['an image outside the folder', () => referenceIn(scratch())],
+    [
+      'an image in another run’s folder',
+      (_: string, tmpRoot: string) => {
+        mkdirSync(join(tmpRoot, 'agent', 'another-run'), { recursive: true });
+        return referenceIn(join(tmpRoot, 'agent', 'another-run'));
+      },
+    ],
+    [
+      'a link in the folder to an image outside it',
+      (work: string) => (
+        symlinkSync(referenceIn(scratch()), join(work, 'out.png')),
+        join(work, 'out.png')
+      ),
+    ],
+    [
+      'a relative path that leaves the folder',
+      (work: string) => {
+        const outside = scratch();
+        referenceIn(outside);
+        mkdirSync(join(work, 'sub'));
+        // From the folder, up to the scratch root and down into the other one.
+        return `sub/../../${outside.split('/').pop()!}/reference.png`;
+      },
+    ],
+    ['a relative path to a file the process’s folder holds', () => 'package.json'],
+    [
+      'a file one byte over the bound',
+      (work: string) => {
+        const path = referenceIn(work, 'large.png');
+        truncateSync(path, defaults.mediaReferenceBytes + 1);
+        return path;
+      },
+    ],
+    ['a path with a NUL in it', (work: string) => join(work, 'a\0b.png')],
+  ] as [string, (work: string, tmpRoot: string) => string][])(
+    '%s is refused before any request, in the one sentence that names the path as given',
+    async (_, path) => {
+      const { result, double, given } = await called(path);
+      expect(result).toEqual({ ok: false, text: UNUSABLE(given) });
+      expect(double.sent).toEqual([]);
+    },
+  );
+
+  it('the bound is 16 MiB, and a file of exactly that size is read', async () => {
+    expect(defaults.mediaReferenceBytes).toBe(16 * 1024 * 1024);
+    const { result, double } = await called((work) => {
+      const path = referenceIn(work, 'largest.png');
+      truncateSync(path, defaults.mediaReferenceBytes);
+      return path;
+    });
+    expect(result.ok).toBe(true);
+    expect(double.of('submit')).toHaveLength(1);
+  });
+
+  it('the read is asynchronous and ends with the run: a kill during it sends nothing', async () => {
+    const double = falDouble();
+    let reads = 0;
+    const { run, logged } = setup(double, withReference, {
+      files: {
+        // A read that ends only with its signal's abort.
+        readFile: (_path, signal) =>
+          new Promise<Uint8Array>((_resolve, reject) => {
+            reads += 1;
+            signal.addEventListener('abort', () => reject(signal.reason as Error));
+          }),
+      },
+    });
+    const started = run();
+    const { done } = reading(started);
+    await waitFor(() => reads === 1, 'the read to begin');
+    await started.kill();
+    await done;
+    expect(logged.at(-1)).toMatchObject({ type: 'run.stopped', outcome: 'killed' });
+    expect(double.sent).toEqual([]);
+  });
 });

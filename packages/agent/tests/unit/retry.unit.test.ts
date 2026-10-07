@@ -230,6 +230,8 @@ describe('a transient failure after the acknowledgement (D29 S5)', () => {
       expect(ofType(logged, 'run.stopped')).toEqual([
         expect.objectContaining({ outcome: how === 'stop' ? 'stopped' : 'killed' }),
       ]);
+      // The wait ended with the stop: its timer is cleared, not left to run out.
+      expect(vi.getTimerCount()).toBe(0);
       await at(10_000);
       await done;
       expect(fake.callsOf('start')).toHaveLength(1);

@@ -10,8 +10,16 @@ export const defaults = {
   maxResultChars: 500_000,
   /** The wait between two reads of a media job's status or result (D23). */
   mediaPollMs: 1000,
-  /** How long a media job's reads may go without a reply before the job ends `transient` (D23). */
+  /**
+   * How long a media job's reads may go without a reply before the job ends `transient` (D23), and how long any
+   * one request of a media provider is waited on before it counts as a request without a reply.
+   */
   mediaFailMs: 60_000,
+  /**
+   * The largest reference image a session's image tool reads, 16 MiB: five times the largest reference measured
+   * (a 3,106,468-byte PNG), no vendor limit being known.
+   */
+  mediaReferenceBytes: 16 * 1024 * 1024,
 } as const;
 
 /** The retries a `transient` failure gets (D29 S5). */

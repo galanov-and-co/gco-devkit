@@ -255,16 +255,20 @@ export type MediaRead =
 
 /**
  * A media provider's job calls (D23). Each takes the key in code. A failure the provider's reply states rejects
- * with an `AgentError` of its kind; a read with no such reply is `unreadable` or `{ read: false }`, for the caller
- * to repeat; an abort of `signal` rejects with the abort.
+ * with an `AgentError` of its kind, a `MediaJobError` where the reply says what the job cost; a read with no such
+ * reply is `unreadable` or `{ read: false }`, for the caller to repeat; an abort of `signal` rejects with the
+ * abort. Every request has an end of its own: one with no reply for `mediaFailMs` is a request without a reply.
  */
 export interface MediaProvider {
-  /** One request, never retried. */
+  /**
+   * One request, never retried, and ended by no signal: a submit sent is waited for. One that got no reply to read
+   * rejects with `SubmitUnanswered`.
+   */
   submit(access: MediaAccess, request: MediaRequest): Promise<MediaJob>;
   status(access: MediaAccess, job: MediaJob, signal?: AbortSignal): Promise<MediaStatus>;
   result(access: MediaAccess, job: MediaJob, signal?: AbortSignal): Promise<MediaRead>;
   /** One request; resolves whatever the provider answers, since a cancel is a request a running job may outlive. */
-  cancel(access: MediaAccess, job: MediaJob): Promise<void>;
+  cancel(access: MediaAccess, job: MediaJob, signal?: AbortSignal): Promise<void>;
 }
 
 /** A routing cell (D18). */

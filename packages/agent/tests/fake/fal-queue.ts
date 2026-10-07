@@ -14,8 +14,19 @@ export interface Frame {
   readonly body?: unknown;
 }
 
-/** A reply: a frame, bytes for a download, or `'throw'` for a `fetch` that fails at the connection. */
-export type Reply = Frame | { readonly status: number; readonly bytes: Uint8Array } | 'throw';
+/** A reply whose body cannot be read whole: its stream fails after the first bytes, or never ends. */
+export interface Broken {
+  readonly status: number;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly broken: 'fails' | 'never ends';
+}
+
+/**
+ * A reply: a frame, bytes for a download, a reply whose body cannot be read, `'throw'` for a `fetch` that fails at
+ * the connection, or `'never'` for one that never settles, whatever its signal does.
+ */
+export type Reply =
+  Frame | { readonly status: number; readonly bytes: Uint8Array } | Broken | 'throw' | 'never';
 
 export type Kind = 'submit' | 'status' | 'result' | 'cancel' | 'pricing' | 'download';
 
@@ -147,6 +158,17 @@ export function falDouble(script: Script = {}): FalDouble {
     const reply = list[Math.min(played[kind]++, list.length - 1)];
     if (reply === undefined) throw new Error(`the double has no ${kind} reply`);
     if (reply === 'throw') throw new TypeError('fetch failed');
+    if (reply === 'never') return new Promise<Response>(() => undefined);
+    if ('broken' in reply) {
+      const { broken } = reply;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"sta'));
+          if (broken === 'fails') controller.error(new TypeError('terminated'));
+        },
+      });
+      return new Response(body, { status: reply.status, headers: reply.headers ?? {} });
+    }
     if ('bytes' in reply)
       return new Response(new Blob([new Uint8Array(reply.bytes)]), { status: reply.status });
     return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), {
@@ -155,6 +177,27 @@ export function falDouble(script: Script = {}): FalDouble {
     });
   };
   return { fetch: double, sent, of: (kind) => sent.filter((request) => request.kind === kind) };
+}
+
+/** A `fetch` that holds every `method` request until `release`, then lets all through. */
+export function gated(
+  inner: typeof fetch,
+  method: string,
+): { fetch: typeof fetch; held: () => number; release: () => void } {
+  let open = false;
+  const waiting: (() => void)[] = [];
+  return {
+    fetch: async (input, init) => {
+      if (!open && new Request(input, init).method === method)
+        await new Promise<void>((resolve) => waiting.push(resolve));
+      return inner(input, init);
+    },
+    held: () => waiting.length,
+    release: () => {
+      open = true;
+      for (const resolve of waiting.splice(0)) resolve();
+    },
+  };
 }
 
 /** `count` copies of a reply. */

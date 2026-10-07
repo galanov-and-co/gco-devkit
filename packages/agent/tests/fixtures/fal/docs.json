@@ -1,6 +1,6 @@
 {
   "source": "docs",
-  "note": "Replies no live call was made to give on purpose, each built from the body fal's docs print, read 2026-10-07. Every frame is a docs frame: fal has not been seen to send it. A live capture of the same state replaces its frame.",
+  "note": "Replies no live call was made to give on purpose, read against fal's docs on 2026-10-07. Every frame is a docs frame: fal has not been seen to send it, and a live capture of the same state replaces its frame. Each frame's body is one fal's docs print, at the status they give it, but for two, as their `ref` says: `rateLimited429` is fal's request-error shape at a status its docs name and print no body for, and `requestError404` is that shape at a status the docs do not list, staged.",
   "frames": {
     "statusCompletedWithError": {
       "ref": "https://fal.ai/docs/model-apis/model-endpoints/queue, the status fields `error` (\"a human-readable error message\", present only if the request failed) and `error_type` (the plan's copy: docs/documentation_model-apis_inference_queue.md l.202-203); the other fields are the captured COMPLETED status of tests/fixtures/fal/probe.json. The live probe saw no failed job carry either field (probes/fal-live-report.md A4)",

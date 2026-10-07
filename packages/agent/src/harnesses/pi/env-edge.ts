@@ -1003,7 +1003,16 @@ export class EdgeExecutionEnv implements ExecutionEnv {
 export const edgeFiles: FolderFiles = {
   mkdirSync,
   writeFileSync,
-  readFileSync: (path) => readFileSync(path),
+  realpathSync: (path) => {
+    // As `canonicalPath` does: the links walked here, and the entry looked at, so a missing one throws.
+    const real = walk(normalize(path), true);
+    lstatSync(real);
+    return real;
+  },
+  // Asked of a path `realpathSync` answered, which holds no link.
+  statSync: (path) => lstatSync(path),
+  // A Worker's files are in memory: no read of one waits, so the read is made at the call and ends there.
+  readFile: (path) => Promise.resolve().then(() => readFileSync(path)),
 };
 
 /**

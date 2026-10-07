@@ -49,7 +49,7 @@ import { ORCHESTRATION, refused, type CoreContext, type Orchestration } from './
 import { checkOutput } from './output.js';
 import { EventQueue } from './queue.js';
 import { categoryKind, movesOn, resolve, type Attempt } from './routing.js';
-import { RunFolder } from './run-folder.js';
+import { readInside, RunFolder } from './run-folder.js';
 import { inProgress, runIdFor } from './run-ids.js';
 import {
   cellRefusal,
@@ -62,7 +62,14 @@ import {
   type Current,
   type PendingRetry,
 } from './sessions.js';
-import { interruptTarget, stopRun, type RunEnd, type Stoppable, type StopTarget } from './stop.js';
+import {
+  interruptTarget,
+  stopRun,
+  type RunEnd,
+  type Stoppable,
+  type StopTarget,
+  type StopWait,
+} from './stop.js';
 import { taskCreate, taskList, taskLog, taskRead, taskUpdate, type TaskHost } from './tasks.js';
 import { checkArgs, resultChars, unsupportedKeyword } from './tool-args.js';
 
@@ -216,6 +223,8 @@ class RunEngine implements Stoppable, Orchestration, JobHost {
   readonly folder: RunFolder;
   /** The image jobs our tools submitted and that have not finished: what a stop cancels (RFC §17). */
   readonly live = new Map<string, LiveJob>();
+  /** The image tool's submits in flight: the run's end waits for each, so a job the provider took is logged. */
+  private readonly submitting = new Set<Promise<unknown>>();
   private readonly handlers = new AbortController();
   private idleWaiters: (() => void)[] = [];
   /** Steps of calls made and not yet answered (D27). */
@@ -1360,10 +1369,14 @@ class RunEngine implements Stoppable, Orchestration, JobHost {
     return settled;
   }
 
-  async finish(): Promise<void> {
+  async finish(wait: StopWait): Promise<void> {
     const end = this.end!;
-    // A stop asks the provider to cancel each job still waiting; a kill sends nothing (RFC §17).
-    if (end.outcome === 'stopped') await cancelJobs(this.live.values());
+    // A submit in flight is waited for, by a stop past its timeout and by a kill: a job the provider accepted is
+    // logged with its URLs before `run.stopped`. The wait is one request's at most; none starts once the run ends.
+    if (this.submitting.size > 0) await Promise.allSettled([...this.submitting]);
+    // A stop asks the provider to cancel each job still waiting, and waits for the replies no longer than its
+    // timeout; a kill sends nothing, and ends that wait (RFC §14, §17).
+    if (end.outcome === 'stopped') await wait.until(cancelJobs(this.live.values(), wait.killed));
     this.stoppedLogged = true;
     this.emit({
       type: 'run.stopped',
@@ -1531,15 +1544,28 @@ class RunEngine implements Stoppable, Orchestration, JobHost {
       size?: string | { width: number; height: number };
     };
     const cells = mediaCells(this.setup, IMAGE_CATEGORY);
-    const read = (images ?? []).map((path) => {
+    // A reference is read only from where the session works, or from the run's folder, where its own files are.
+    const folders = [this.setup.workDir?.() ?? this.folder.path, this.folder.path] as const;
+    const read: Uint8Array[] = [];
+    for (const path of images ?? []) {
+      let data: Uint8Array | undefined;
       try {
-        return this.setup.files.readFileSync(path);
-      } catch (cause) {
-        const reason = cause instanceof Error ? cause.message : String(cause);
-        throw refused(`${path} cannot be read: ${reason}`);
+        data = await readInside(this.setup.files, path, {
+          folders,
+          maxBytes: defaults.mediaReferenceBytes,
+          signal: this.handlers.signal,
+        });
+      } catch {
+        // The read ended with the run.
+        throw new Error('run is stopping');
       }
-    });
-    const submitted = await submitJob(this, cells, {
+      // One sentence for every path that cannot be used, so the answer says nothing of what is there.
+      if (data === undefined) throw refused(`${path} cannot be used as a reference`);
+      read.push(data);
+    }
+    // The reads gave the run time to begin to end: no submit starts then.
+    this.running();
+    const submit = submitJob(this, cells, {
       input: {
         prompt,
         ...(images === undefined ? {} : { images: read }),
@@ -1547,6 +1573,8 @@ class RunEngine implements Stoppable, Orchestration, JobHost {
       },
       sessionId: session.sessionId,
     });
+    this.submitting.add(submit);
+    const submitted = await submit.finally(() => this.submitting.delete(submit));
     if (submitted instanceof AgentError) throw submitted;
     const end = await finishJob(this, submitted);
     if (end === undefined) throw new Error('run is stopping');

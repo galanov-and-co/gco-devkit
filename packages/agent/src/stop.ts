@@ -1,7 +1,8 @@
 // The stopping routine (D27): the one way a run ends, and the core's one caller of a session's `interrupt()` and
 // `kill()`. It fixes the run's end on entry, aborts our handlers' signal, interrupts every active session (its turn,
 // or its attempt in flight), waits up to `timeoutMs` for them, kills what is left, then lets the run log
-// `run.stopped` and finish. Later entries change nothing, except that one with `timeoutMs: 0` cuts an active wait.
+// `run.stopped` and finish. Later entries change nothing, except that one with `timeoutMs: 0` cuts an active wait,
+// and a kill ends whatever the finish still waits on for a stop.
 import type { HarnessSession } from './contracts.js';
 import type { AgentError } from './errors.js';
 import type { RunOutcome } from './events.js';
@@ -33,7 +34,7 @@ export interface Stoppable {
   whenIdle(): Promise<void>;
   hasActive(): boolean;
   /** Logs `run.stopped`, closes the sessions and produces the final event. */
-  finish(): Promise<void>;
+  finish(wait: StopWait): Promise<void>;
   /** Resolves with the run's final event. */
   readonly finished: Promise<void>;
 }
@@ -44,8 +45,48 @@ export interface StopOptions {
   readonly error?: AgentError;
 }
 
+/** What a run's `finish` may wait on of the stop that ends it. */
+export interface StopWait {
+  /** Aborted by a kill that comes while the routine runs: whatever a stop still waits on ends then. */
+  readonly killed: AbortSignal;
+  /**
+   * Waits for `work` until the stop's timeout, counted from the routine's entry, or a kill: what is unfinished
+   * then is left behind. Never rejects.
+   */
+  until(work: Promise<unknown>): Promise<void>;
+}
+
 /** The kill that cuts a run's active wait short. */
 const cuts = new WeakMap<Stoppable, () => void>();
+/** The kill that ends what a run's finish waits on. */
+const kills = new WeakMap<Stoppable, () => void>();
+
+/** The wait a finish is given: `timeoutMs` from `entered`, cut by a kill. */
+function stopWait(run: Stoppable, timeoutMs: number, entered: number): StopWait {
+  const killer = new AbortController();
+  kills.set(run, () => killer.abort());
+  return {
+    killed: killer.signal,
+    until(work) {
+      const settled = work.then(
+        () => undefined,
+        () => undefined,
+      );
+      const left = entered + timeoutMs - Date.now();
+      if (killer.signal.aborted || left <= 0) return Promise.resolve();
+      return new Promise<void>((resolve) => {
+        const end = (): void => {
+          clearTimeout(timer);
+          killer.signal.removeEventListener('abort', end);
+          resolve();
+        };
+        const timer = setTimeout(end, left);
+        killer.signal.addEventListener('abort', end, { once: true });
+        void settled.then(end);
+      });
+    },
+  };
+}
 
 /** Interrupts one session: the routine at its entry, and the run for a turn that starts while the routine waits. */
 export function interruptTarget(target: StopTarget): void {
@@ -71,8 +112,10 @@ export async function stopRun(run: Stoppable, options: StopOptions): Promise<voi
   if (run.end !== null) {
     // The end stands; a kill only cuts the wait, at the call (D27).
     if (options.timeoutMs === 0) cuts.get(run)?.();
+    if (options.outcome === 'killed') kills.get(run)?.();
     return run.finished;
   }
+  const wait = stopWait(run, options.timeoutMs, Date.now());
   run.end = { outcome: options.outcome, ...(options.error ? { error: options.error } : {}) };
   run.abortHandlers();
   if (run.hasActive() && options.timeoutMs === 0) killAll(run);
@@ -93,5 +136,9 @@ export async function stopRun(run: Stoppable, options: StopOptions): Promise<voi
     cuts.delete(run);
     if (run.hasActive()) killAll(run);
   }
-  await run.finish();
+  try {
+    await run.finish(wait);
+  } finally {
+    kills.delete(run);
+  }
 }

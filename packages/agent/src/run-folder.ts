@@ -10,12 +10,17 @@
 
 /**
  * The calls a run makes on the file system of the build that made it: the two a run folder is written with, and the
- * read of a file a session names by its path (a reference image, src/media.ts).
+ * three a file a session names by its path is read with (a reference image, src/media.ts).
  */
 export interface FolderFiles {
   mkdirSync(path: string, options: { recursive: true }): unknown;
   writeFileSync(path: string, data: Uint8Array): void;
-  readFileSync(path: string): Uint8Array;
+  /** An absolute path with every link in it resolved. Throws where the path names nothing. */
+  realpathSync(path: string): string;
+  /** What a path names, a link followed. Throws where it names nothing. */
+  statSync(path: string): { isFile(): boolean; readonly size: number };
+  /** A file's bytes, read without holding the event loop where a read can wait; rejects when `signal` aborts. */
+  readFile(path: string, signal: AbortSignal): Promise<Uint8Array>;
 }
 
 /** The last segment of `name`, split on `/` and `\\`, as `path.basename` reads a file name. */
@@ -23,6 +28,55 @@ export interface FolderFiles {
 const baseName = (name: string): string => name.split(/[\\/]/).pop()!;
 const joinPath = (...parts: string[]): string =>
   parts.map((part, i) => (i === 0 ? part.replace(/\/+$/, '') : part)).join('/');
+
+/** Whether the resolved path `path` is `folder`, itself resolved, or lies inside it. */
+const inside = (path: string, folder: string): boolean =>
+  path === folder || path.startsWith(folder.endsWith('/') ? folder : `${folder}/`);
+
+/**
+ * Reads a file a session named by `path`, for a session that works in `folders[0]`: a relative path names a file
+ * there. Every link is resolved first, and the file must then lie inside one of `folders`, be a regular file and
+ * hold `maxBytes` at most, each checked before it is read. Resolves with `undefined` for a path that fails any of
+ * this, whatever the reason, so that a caller's answer tells a session nothing of what is at a path it may not
+ * read. Rejects when `signal` aborts.
+ */
+export async function readInside(
+  files: FolderFiles,
+  path: string,
+  options: {
+    readonly folders: readonly [string, ...string[]];
+    readonly maxBytes: number;
+    readonly signal: AbortSignal;
+  },
+): Promise<Uint8Array | undefined> {
+  const { folders } = options;
+  let real: string;
+  try {
+    real = files.realpathSync(path.startsWith('/') ? path : joinPath(folders[0], path));
+    // A folder that is not there, as a run folder nothing was written to, holds no file.
+    const allowed = folders.some((folder) => {
+      try {
+        return inside(real, files.realpathSync(folder));
+      } catch {
+        return false;
+      }
+    });
+    const stats = files.statSync(real);
+    if (!allowed || !stats.isFile() || stats.size > options.maxBytes) return undefined;
+  } catch {
+    return undefined;
+  }
+  let data: Uint8Array;
+  try {
+    data = await files.readFile(real, options.signal);
+  } catch {
+    options.signal.throwIfAborted();
+    return undefined;
+  }
+  options.signal.throwIfAborted();
+  // The file may have grown since it was measured.
+  return data.byteLength > options.maxBytes ? undefined : data;
+}
 
 export class RunFolder {
   readonly path: string;

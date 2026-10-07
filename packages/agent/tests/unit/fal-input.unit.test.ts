@@ -127,6 +127,17 @@ describe('fal’s input mapping', () => {
     expect(await refused(made)).toMatchObject({ kind: 'invalid', sent: 0 });
   });
 
+  it('a RIFF file that is not WebP is refused: the sniff reads the WEBP mark too', async () => {
+    const riff = (mark: string): Uint8Array =>
+      new Uint8Array([...Buffer.from('RIFF'), 36, 0, 0, 0, ...Buffer.from(mark), 1, 2, 3, 4]);
+    expect(await refused(request({ prompt: 'p', images: [riff('WAVE')] }))).toMatchObject({
+      kind: 'invalid',
+      sent: 0,
+    });
+    const sent = falInput(request({ prompt: 'p', images: [riff('WEBP')] }))['image_urls'];
+    expect((sent as string[])[0]).toMatch(/^data:image\/webp;base64,/);
+  });
+
   it('an endpoint with no required fields listed takes what it is given', () => {
     expect(falInput(request({ prompt: 'p' }, { endpoint: 'some/other-model' }))).toEqual({
       prompt: 'p',

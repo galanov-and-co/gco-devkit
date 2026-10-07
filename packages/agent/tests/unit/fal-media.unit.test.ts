@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { MediaJob, MediaProvider } from '../../src/contracts.js';
 import { defaults } from '../../src/declarations/defaults.js';
-import { AgentError } from '../../src/errors.js';
+import { AgentError, MediaJobError, SubmitUnanswered } from '../../src/errors.js';
 import { collectJob } from '../../src/media.js';
 import { createFalMedia } from '../../src/providers/fal/media.js';
 import {
@@ -20,6 +20,7 @@ import {
   probe,
   resultAt,
   times,
+  type Broken,
   type FalDouble,
   type Reply,
   type Script,
@@ -168,6 +169,8 @@ describe('the key and the headers', () => {
         'http://queue.fal.run/x',
         'https://queue.fal.run.example/x',
         'https://user@queue.fal.run:8443/x',
+        'https://user@queue.fal.run/x',
+        'https://user:word@queue.fal.run/x',
         'not a url',
       ]) {
         const job: MediaJob = { ...JOB, [field]: url };
@@ -388,8 +391,7 @@ describe('a job’s outcome', () => {
     expect(seconds(double, 'status')).toEqual(upTo(101));
   });
 
-  it('the count runs across the status and the result: 30 s of each without a reply end the job', async () => {
-    // A status that never reads, then COMPLETED, restarts the count; from there the result alone must fill 60 s.
+  it('COMPLETED restarts the count: after 30 s of status reads without a reply, the result alone must fill 60 s', async () => {
     const double = falDouble({
       status: [...times(30, bare(503)), probe.statusCompleted],
       result: [bare(503)],
@@ -419,5 +421,286 @@ describe('a job’s outcome', () => {
     expect(await ended).toMatchObject({ name: 'AbortError' });
     expect(vi.getTimerCount()).toBe(0);
     expect(double.of('status')).toHaveLength(3);
+  });
+});
+
+/** How a promise has ended after the microtasks queued so far, with no timer advanced. */
+async function stateOf(promise: Promise<unknown>): Promise<unknown> {
+  let state: unknown = 'pending';
+  void promise.then(
+    (value) => (state = { value }),
+    (error: unknown) => (state = { error }),
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  return state;
+}
+
+/**
+ * Lets the double's replies be read until `ready`, with no time passing: a download's bytes are read off the
+ * thread, which no microtask waits for.
+ */
+async function reached(ready: () => boolean): Promise<void> {
+  for (let turn = 0; turn < 500 && !ready(); turn++) await vi.advanceTimersByTimeAsync(0);
+}
+
+const UNREAD: Broken[] = [
+  { status: 200, broken: 'fails' },
+  { status: 422, broken: 'fails' },
+];
+
+describe('every request has an end: no reply for 60 s is a request without a reply', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+  });
+
+  it.each([
+    ['a status read', (p: MediaProvider) => p.status(ACCESS, JOB), { value: 'unreadable' }],
+    ['a result read', (p: MediaProvider) => p.result(ACCESS, JOB), { value: { read: false } }],
+    ['a cancel', (p: MediaProvider) => p.cancel(ACCESS, JOB), { value: undefined }],
+  ] as [string, (p: MediaProvider) => Promise<unknown>, unknown][])(
+    '%s that never answers is pending at 59.999 s and given up at 60 s, leaving no timer',
+    async (_, call, end) => {
+      const never: Script = { status: ['never'], result: ['never'], cancel: ['never'] };
+      const { double, provider } = on(never);
+      const called = call(provider);
+      await vi.advanceTimersByTimeAsync(59_999);
+      expect(await stateOf(called)).toBe('pending');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await stateOf(called)).toEqual(end);
+      expect(double.sent).toHaveLength(1);
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
+  it('a submit that never answers is given up at 60 s: transient, one POST, acceptance not known', async () => {
+    const { double, provider } = on({ submit: ['never'] });
+    const submitted = provider.submit(ACCESS, REQUEST).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(await stateOf(submitted)).toBe('pending');
+    await vi.advanceTimersByTimeAsync(1);
+    const error = await submitted;
+    expect(error).toBeInstanceOf(SubmitUnanswered);
+    expect(error).toMatchObject({
+      kind: 'transient',
+      message: 'the submit to fal had no reply for 60 s',
+    });
+    expect(double.of('submit')).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a download that never answers leaves the result unread at 60 s, with no pricing read', async () => {
+    const { double, provider } = on({ download: ['never'] });
+    const read = provider.result(ACCESS, JOB);
+    await reached(() => double.of('download').length === 1);
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(await stateOf(read)).toBe('pending');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await read).toEqual({ read: false });
+    expect(double.of('pricing')).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a pricing read that never answers gives the job an unknown cost at 60 s, and no price is kept', async () => {
+    const { double, provider } = on({ pricing: ['never', probe.pricingSunburstEdit] });
+    const read = provider.result(ACCESS, JOB);
+    await reached(() => double.of('pricing').length === 1);
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(await stateOf(read)).toBe('pending');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await read).toMatchObject({ read: true, cost: { source: 'unknown' } });
+    expect(vi.getTimerCount()).toBe(0);
+    // The next job asks again, and is priced.
+    const next = provider.result(ACCESS, JOB);
+    await reached(() => double.of('pricing').length === 2);
+    expect(await next).toMatchObject({ cost: { usd: 0.0053 } });
+    expect(double.of('pricing')).toHaveLength(2);
+  });
+
+  it('a status read that never answers ends the job transient at t=60, in one read', async () => {
+    vi.useRealTimers();
+    const double = falDouble({ status: ['never'] });
+    const ended = await collected(double);
+    expect(ended).toMatchObject({ done: false, kind: 'transient' });
+    expect(ended.message).toMatch(/without a reply for 60 s/);
+    expect(double.of('status')).toHaveLength(1);
+  });
+
+  it('after 30 s of bare 503s, a status read that never answers ends the job when it is given up', async () => {
+    vi.useRealTimers();
+    const double = falDouble({ status: [...times(30, bare(503)), 'never'] });
+    expect(await collected(double)).toMatchObject({ done: false, kind: 'transient' });
+    expect(seconds(double, 'status')).toEqual(upTo(30));
+  });
+
+  it('a download that never answers ends the job transient 60 s after its result read was sent', async () => {
+    vi.useRealTimers();
+    const double = falDouble({ download: ['never'] });
+    expect(await collected(double)).toMatchObject({ done: false, kind: 'transient' });
+    expect(double.of('result')).toHaveLength(1);
+    expect(double.of('download')).toHaveLength(1);
+  });
+
+  it.each([
+    ['a status read', (p: MediaProvider, s: AbortSignal) => p.status(ACCESS, JOB, s), 'status'],
+    ['a result read', (p: MediaProvider, s: AbortSignal) => p.result(ACCESS, JOB, s), 'result'],
+    ['a download', (p: MediaProvider, s: AbortSignal) => p.result(ACCESS, JOB, s), 'download'],
+    ['a pricing read', (p: MediaProvider, s: AbortSignal) => p.result(ACCESS, JOB, s), 'pricing'],
+  ] as [string, (p: MediaProvider, s: AbortSignal) => Promise<unknown>, keyof Script][])(
+    '%s that never answers rejects with the abort at once, leaving no timer',
+    async (_, call, kind) => {
+      const { double, provider } = on({ [kind]: ['never'] });
+      const stop = new AbortController();
+      const called = call(provider, stop.signal);
+      await reached(() => double.of(kind).length === 1);
+      expect(double.of(kind)).toHaveLength(1);
+      const reason = new Error('the run is stopping');
+      stop.abort(reason);
+      expect(await stateOf(called)).toEqual({ error: reason });
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
+  it('a cancel that never answers ends at the abort of its signal, resolved', async () => {
+    const { double, provider } = on({ cancel: ['never'] });
+    const stop = new AbortController();
+    const cancelled = provider.cancel(ACCESS, JOB, stop.signal);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(await stateOf(cancelled)).toBe('pending');
+    stop.abort();
+    expect(await stateOf(cancelled)).toEqual({ value: undefined });
+    expect(double.of('cancel')).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('a reply whose body cannot be read is a request without a reply', () => {
+  it.each(UNREAD)(
+    'a status read answered $status whose body fails is unreadable',
+    async (reply) => {
+      const { provider } = on({ status: [reply] });
+      expect(await provider.status(ACCESS, JOB)).toBe('unreadable');
+    },
+  );
+
+  it.each(UNREAD)('a result read answered $status whose body fails is not read', async (reply) => {
+    const { provider } = on({ result: [reply] });
+    expect(await provider.result(ACCESS, JOB)).toEqual({ read: false });
+  });
+
+  it.each(UNREAD)(
+    'a submit answered $status whose body fails is the thrown fetch: transient, acceptance not known',
+    async (reply) => {
+      const { double, provider } = on({ submit: [reply] });
+      const error: unknown = await provider
+        .submit(ACCESS, REQUEST)
+        .catch((thrown: unknown) => thrown);
+      expect(error).toBeInstanceOf(SubmitUnanswered);
+      expect(error).toMatchObject({
+        kind: 'transient',
+        message: 'the submit to fal failed at the connection',
+      });
+      expect(double.of('submit')).toHaveLength(1);
+    },
+  );
+
+  it('a body that never ends is given up at 60 s, at each request', async () => {
+    vi.useFakeTimers();
+    const hung: Broken = { status: 200, broken: 'never ends' };
+    const { provider } = on({ status: [hung], result: [hung], submit: [hung] });
+    const calls = [
+      provider.status(ACCESS, JOB),
+      provider.result(ACCESS, JOB),
+      provider.submit(ACCESS, REQUEST).catch((error: unknown) => (error as AgentError).message),
+    ];
+    await vi.advanceTimersByTimeAsync(59_999);
+    for (const call of calls) expect(await stateOf(call)).toBe('pending');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await Promise.all(calls)).toEqual([
+      'unreadable',
+      { read: false },
+      'the submit to fal had no reply for 60 s',
+    ]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('an abort during a body read rejects with the abort, not with an outcome', async () => {
+    vi.useFakeTimers();
+    for (const call of ['status', 'result'] as const) {
+      const { provider } = on({ [call]: [{ status: 200, broken: 'never ends' }] });
+      const stop = new AbortController();
+      const called = provider[call](ACCESS, JOB, stop.signal);
+      await vi.advanceTimersByTimeAsync(10);
+      const reason = new Error('the run is stopping');
+      stop.abort(reason);
+      expect(await stateOf(called), call).toEqual({ error: reason });
+    }
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('status reads whose bodies fail are read again within the window, and the job ends done', async () => {
+    const double = falDouble({
+      status: [...times(5, UNREAD[0]!), probe.statusCompleted],
+      result: [...times(5, UNREAD[0]!), resultAt()],
+    });
+    expect(await collected(double)).toEqual({ done: true });
+    expect(seconds(double, 'status')).toEqual(upTo(5));
+    expect(double.of('result')).toHaveLength(6);
+  });
+
+  it('a body that is read and is not JSON stays what it was: unknown at a 2xx status read', async () => {
+    const { provider } = on({ status: [{ status: 200, headers: {}, body: undefined }] });
+    expect(await kindOf(provider.status(ACCESS, JOB))).toBe('unknown');
+  });
+});
+
+describe('the cost of a job that ended in error', () => {
+  const unbilled = (frame: Reply): Reply => ({ ...(frame as object), headers: {} }) as Reply;
+
+  it('a 422 at the result carrying `x-fal-billable-units: 0` costs 0 USD, estimated, with no price read', async () => {
+    // Nothing billed costs nothing at any price, so none is asked for, and an unreadable price changes nothing.
+    const { double, provider } = on({ result: [probe.failedMissing], pricing: [bare(503)] });
+    const error: unknown = await provider.result(ACCESS, JOB).catch((thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(MediaJobError);
+    expect(error).toMatchObject({ kind: 'invalid', cost: { usd: 0, source: 'estimated' } });
+    expect(double.of('pricing')).toEqual([]);
+  });
+
+  it('a result that bills 0 units costs 0 USD, with no price read', async () => {
+    const free = { ...resultAt(), headers: { 'x-fal-billable-units': '0' } };
+    const { double, provider } = on({ result: [free] });
+    expect(await provider.result(ACCESS, JOB)).toMatchObject({
+      read: true,
+      cost: { usd: 0, source: 'estimated' },
+    });
+    expect(double.of('pricing')).toEqual([]);
+  });
+
+  it('billed units on an error reply cost unknown where the price cannot be read', async () => {
+    const billed = { ...probe.failedMissing, headers: { 'x-fal-billable-units': '0.5' } };
+    const { double, provider } = on({ result: [billed], pricing: [bare(503)] });
+    const error: unknown = await provider.result(ACCESS, JOB).catch((thrown: unknown) => thrown);
+    expect(error).toMatchObject({ kind: 'invalid', cost: { source: 'unknown' } });
+    expect(double.of('pricing')).toHaveLength(1);
+  });
+
+  it('billed units on an error reply are priced as a result’s are', async () => {
+    const billed = { ...probe.failedMissing, headers: { 'x-fal-billable-units': '0.5' } };
+    const { provider } = on({ result: [billed], status: [billed] });
+    for (const call of ['result', 'status'] as const) {
+      const error: unknown = await provider[call](ACCESS, JOB).catch((thrown: unknown) => thrown);
+      expect(error, call).toMatchObject({
+        kind: 'invalid',
+        cost: { usd: 0.5, source: 'estimated' },
+      });
+    }
+  });
+
+  it('an error reply without the header has no cost, and makes no pricing read', async () => {
+    const { double, provider } = on({ result: [unbilled(probe.failedMissing)] });
+    const error: unknown = await provider.result(ACCESS, JOB).catch((thrown: unknown) => thrown);
+    expect(error).toMatchObject({ kind: 'invalid' });
+    expect(error).not.toBeInstanceOf(MediaJobError);
+    expect(double.of('pricing')).toEqual([]);
   });
 });

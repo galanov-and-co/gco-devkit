@@ -215,9 +215,12 @@ export const taskTools: ToolSet = {
 /**
  * Image generation for a session that decides itself (RFC §17): `generate_image` submits one job on the agent's
  * image provider, the one `image()` uses, on the `image-high` category, blocks until the job finishes and answers
- * with the paths of the files, which are in the run folder. `images` are paths of reference images, read on the
- * host as the session names them. The job's events carry the calling session's id. A stop of the run sends the job
- * one cancel request. The agent needs a declared harness on a provider that serves images.
+ * with the paths of the files, which are in the run folder. `images` are paths of reference images: each is read
+ * only from the folder the session works in, against which a relative path is taken, or from the run folder, must
+ * be a regular file of `mediaReferenceBytes` at most, and is otherwise refused in one sentence that says nothing of
+ * what is at the path. The job's events carry the calling session's id. A stop or a kill of the run waits for a
+ * submit in flight, so a job the provider accepted is logged; a stop then sends the job one cancel request. The
+ * agent needs a declared harness on a provider that serves images.
  */
 export const imageTools: ToolSet = {
   kind: 'set',
@@ -226,7 +229,7 @@ export const imageTools: ToolSet = {
   tools: [
     runTool('generate_image', {
       description:
-        'Generates images from a prompt and, where the model takes them, reference images given as file paths. Blocks until the images are ready and returns their file paths.',
+        'Generates images from a prompt and, where the model takes them, reference images given as paths of files in the working folder. Blocks until the images are ready and returns their file paths.',
       input: {
         type: 'object',
         properties: {

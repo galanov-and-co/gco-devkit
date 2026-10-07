@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createAgentFrom, type Agent, type Run } from '../../src/agent.js';
-import type { MediaProvider, Registry, RoutingTable } from '../../src/contracts.js';
+import type { Cost, MediaProvider, Registry, RoutingTable } from '../../src/contracts.js';
 import { AgentError } from '../../src/errors.js';
 import type { LogEvent, RunStreamEvent } from '../../src/events.js';
 import { LOG_FILE, onEvent } from '../../src/log.js';
@@ -25,7 +25,9 @@ import {
   bare,
   docs,
   falDouble,
+  gated,
   probe,
+  type Broken,
   type FalDouble,
   type Frame,
   type Script,
@@ -79,6 +81,8 @@ interface SetupOptions {
   readonly harnesses?: readonly ('fake-k' | 'fake-m' | 'fake-a')[];
   readonly provider?: (made: MediaProvider) => MediaProvider;
   readonly tmpRoot?: string;
+  /** The provider the keyed harnesses' key is for; the media provider's by default. */
+  readonly keyOn?: string;
 }
 
 function mediaSetup(options: SetupOptions): MediaSetup {
@@ -100,7 +104,7 @@ function mediaSetup(options: SetupOptions): MediaSetup {
   const logged: LogEvent[] = [];
   const sentAt: number[] = [];
   const tmpRoot = options.tmpRoot ?? scratch();
-  const auth = { provider: 'test-media', apiKey: KEY };
+  const auth = { provider: options.keyOn ?? 'test-media', apiKey: KEY };
   const agent = createAgentFrom(
     registry,
     {
@@ -169,25 +173,18 @@ const stagedSubmit: Frame = {
   },
 };
 
-/** A `fetch` that holds every request of one method until `release()`. */
-function gated(
-  inner: typeof fetch,
-  method: string,
-): { fetch: typeof fetch; held: () => number; release: () => void } {
-  let open = false;
-  const waiting: (() => void)[] = [];
-  return {
-    fetch: async (input, init) => {
-      if (!open && new Request(input, init).method === method)
-        await new Promise<void>((resolve) => waiting.push(resolve));
-      return inner(input, init);
-    },
-    held: () => waiting.length,
-    release: () => {
-      open = true;
-      for (const resolve of waiting.splice(0)) resolve();
-    },
-  };
+/** Fake timers and a clock at 0, with `setImmediate` left real for `waitFor`. */
+function fakeClock(): void {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  vi.setSystemTime(0);
+}
+
+/** Whether a promise has settled after the turns queued so far, with no timer advanced. */
+async function settledNow(promise: Promise<unknown>): Promise<boolean> {
+  let settled = false;
+  void promise.then(() => (settled = true));
+  for (let turn = 0; turn < 30; turn++) await new Promise((resolve) => setImmediate(resolve));
+  return settled;
 }
 
 describe('image() on a media category', () => {
@@ -484,15 +481,18 @@ describe('a submit that fails', () => {
   });
 });
 
+const ZERO: Cost = { usd: 0, source: 'estimated' };
+
 describe('a job that fails once the provider accepted it', () => {
   it.each([
-    ['the captured 422 at the result', { result: [probe.failedMissing] }, 'invalid'],
+    // The capture's reply bills 0 units, so the job cost 0 USD; the frames from fal's docs carry no such header.
+    ['the captured 422 at the result', { result: [probe.failedMissing] }, 'invalid', ZERO],
     ['the documented 504 at the result', { result: [docs.generationTimeout504] }, 'transient'],
     ['a refusal at the result', { result: [docs.contentPolicy422] }, 'refusal'],
     ['the staged 404 at a status read', { status: [docs.requestError404] }, 'invalid'],
-  ] as [string, Script, string][])(
+  ] as [string, Script, string, Cost?][])(
     '%s ends the job and the run %s, with no second submit though a cell is left',
-    async (_, script, kind) => {
+    async (...[, script, kind, cost = { source: 'unknown' }]) => {
       const double = falDouble(script);
       const { agent, logged } = onDouble(double, { harnesses: ['fake-k', 'fake-m'] });
       const events = await collect(agent.image({ input: INPUT, model: 'image-high' }));
@@ -507,7 +507,7 @@ describe('a job that fails once the provider accepted it', () => {
         jobId: JOB.jobId,
         outcome: 'error',
         files: [],
-        cost: { source: 'unknown' },
+        cost,
         error: { kind },
       });
       expect(logged[4]).toMatchObject({ outcome: 'error', error: { kind } });
@@ -752,6 +752,213 @@ describe('stop() and kill()', () => {
   });
 });
 
+describe('every request of a media run has an end', () => {
+  it('a kill while the submit is in flight waits for it and logs the job the provider accepted, uncancelled', async () => {
+    const double = falDouble(WAITING);
+    const gate = gated(double.fetch, 'POST');
+    const { agent, logged } = mediaSetup({ fetch: gate.fetch, sent: double.sent });
+    const run = agent.image({ input: INPUT, model: 'image-high' });
+    const { events, done } = reading(run);
+    await waitFor(() => gate.held() === 1, 'the submit to be held');
+    const killed = run.kill();
+    expect(await settledNow(killed)).toBe(false);
+    expect(typesOf(logged)).toEqual(['run.started']);
+    gate.release();
+    await killed;
+    await done;
+    expect(typesOf(logged)).toEqual([
+      'run.started',
+      'model.attempted',
+      'job.submitted',
+      'run.stopped',
+    ]);
+    expect(ofType(logged, 'job.submitted')[0]).toMatchObject(JOB);
+    expect(double.sent.map((request) => request.kind)).toEqual(['submit']);
+    expect(events.at(-1)).toMatchObject({ type: 'error', kind: 'aborted' });
+  });
+
+  it.each(['stop', 'kill'] as const)(
+    'a %s while the submit never answers ends when the submit is given up, at 60 s: one POST, no job',
+    async (how) => {
+      fakeClock();
+      const double = falDouble({ submit: ['never'] });
+      const { agent, logged } = onDouble(double, { harnesses: ['fake-k', 'fake-m'] });
+      const run = agent.image({ input: INPUT, model: 'image-high' });
+      const { events, done } = reading(run);
+      await waitFor(() => double.of('submit').length === 1, 'the submit');
+      const ended = run[how]();
+      await vi.advanceTimersByTimeAsync(59_999);
+      expect(await settledNow(ended)).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await ended;
+      await done;
+      expect(double.sent.map((request) => request.kind)).toEqual(['submit']);
+      expect(typesOf(logged)).toEqual(['run.started', 'model.attempted', 'run.stopped']);
+      expect(ofType(logged, 'model.attempted')[0]).toMatchObject({
+        outcome: 'error',
+        error: { kind: 'transient', message: 'the submit to fal had no reply for 60 s' },
+      });
+      expect(logged.at(-1)).toMatchObject({ outcome: how === 'stop' ? 'stopped' : 'killed' });
+      expect(events.at(-1)).toMatchObject({ type: 'error', kind: 'aborted' });
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
+  it('a stop whose cancel never answers ends stopped when the cancel is given up, at 60 s', async () => {
+    const double = falDouble({ ...WAITING, cancel: ['never'] });
+    const { agent, logged } = onDouble(double);
+    const run = agent.image({ input: INPUT, model: 'image-high' });
+    const { events, done } = reading(run);
+    await waitFor(() => double.of('status').length > 0, 'a status read');
+    fakeClock();
+    const stopped = run.stop();
+    await waitFor(() => double.of('cancel').length === 1, 'the cancel');
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(await settledNow(stopped)).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await stopped;
+    await done;
+    expect(logged.at(-1)).toMatchObject({ type: 'run.stopped', outcome: 'stopped' });
+    expect(events.at(-1)).toMatchObject({ type: 'error', kind: 'aborted' });
+    expect(double.of('cancel')).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a kill during a stop whose cancel never answers ends the run at once, stopped', async () => {
+    const double = falDouble({ ...WAITING, cancel: ['never'] });
+    const { agent, logged } = onDouble(double);
+    const run = agent.image({ input: INPUT, model: 'image-high' });
+    const { done } = reading(run);
+    await waitFor(() => double.of('status').length > 0, 'a status read');
+    fakeClock();
+    const stopped = run.stop();
+    await waitFor(() => double.of('cancel').length === 1, 'the cancel');
+    expect(await settledNow(stopped)).toBe(false);
+    // No timer is advanced.
+    await run.kill();
+    await stopped;
+    await done;
+    expect(logged.at(-1)).toMatchObject({ type: 'run.stopped', outcome: 'stopped' });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each(['stop', 'kill'] as const)(
+    'a %s while the pricing read never answers ends at once, the job unfinished',
+    async (how) => {
+      const double = falDouble({ pricing: ['never'] });
+      const { agent, logged } = onDouble(double);
+      const run = agent.image({ input: INPUT, model: 'image-high' });
+      const { events, done } = reading(run);
+      await waitFor(() => double.of('pricing').length === 1, 'the pricing read');
+      fakeClock();
+      // No timer is advanced: the run does not wait for the price.
+      await run[how]();
+      await done;
+      expect(ofType(logged, 'job.finished')).toEqual([]);
+      expect(logged.at(-1)).toMatchObject({ outcome: how === 'stop' ? 'stopped' : 'killed' });
+      expect(events.at(-1)).toMatchObject({ type: 'error', kind: 'aborted' });
+      expect(double.of('cancel')).toHaveLength(how === 'stop' ? 1 : 0);
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
+  it('a job whose pricing read never answers ends done at 60 s with an unknown cost', async () => {
+    fakeClock();
+    const double = falDouble({ pricing: ['never'] });
+    const { agent, logged } = onDouble(double);
+    const { events, done } = reading(agent.image({ input: INPUT, model: 'image-high' }));
+    await waitFor(() => double.of('pricing').length === 1, 'the pricing read');
+    await vi.advanceTimersByTimeAsync(60_000);
+    await done;
+    expect(events.at(-1)).toMatchObject({ type: 'done', cost: { source: 'unknown' } });
+    expect(ofType(logged, 'job.finished')).toMatchObject([{ outcome: 'done' }]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('a submit whose acceptance is not known', () => {
+  const unread: Broken = { status: 200, broken: 'fails' };
+
+  it.each([
+    ['a thrown fetch', 'throw' as const, 'the submit to fal failed at the connection'],
+    ['a reply whose body cannot be read', unread, 'the submit to fal failed at the connection'],
+  ])('%s moves to no next cell: one POST, transient', async (_, reply, message) => {
+    const double = falDouble({ submit: [reply, probe.submit] });
+    const { agent, logged } = onDouble(double, { harnesses: ['fake-k', 'fake-m'] });
+    const events = await collect(agent.image({ input: INPUT, model: 'image-high' }));
+    expect(last(events)).toMatchObject({ type: 'error', kind: 'transient', message });
+    expect(last(events)).toMatchObject({ attempts: [{ harness: 'fake-k' }] });
+    expect(double.of('submit')).toHaveLength(1);
+    expect(ofType(logged, 'model.attempted')).toMatchObject([
+      { outcome: 'error', harness: 'fake-k', error: { kind: 'transient' } },
+    ]);
+    expect(ofType(logged, 'job.submitted')).toEqual([]);
+  });
+
+  it('a submit that never answers moves to no next cell: given up at 60 s, one POST, transient', async () => {
+    fakeClock();
+    const double = falDouble({ submit: ['never', probe.submit] });
+    const { agent } = onDouble(double, { harnesses: ['fake-k', 'fake-m'] });
+    const { events, done } = reading(agent.image({ input: INPUT, model: 'image-high' }));
+    await waitFor(() => double.of('submit').length === 1, 'the submit');
+    await vi.advanceTimersByTimeAsync(60_000);
+    await done;
+    expect(events.at(-1)).toMatchObject({
+      type: 'error',
+      kind: 'transient',
+      message: 'the submit to fal had no reply for 60 s',
+    });
+    expect(double.of('submit')).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('the cost of a job that ended in error', () => {
+  it('a 422 at the result billing 0 units is logged with a cost of 0 USD, estimated', async () => {
+    const double = falDouble({ result: [probe.failedMissing] });
+    const { agent, logged } = onDouble(double);
+    const events = await collect(agent.image({ input: INPUT, model: 'image-high' }));
+    expect(last(events)).toMatchObject({ type: 'error', kind: 'invalid' });
+    expect(ofType(logged, 'job.finished')).toMatchObject([
+      { outcome: 'error', cost: { usd: 0, source: 'estimated' }, error: { kind: 'invalid' } },
+    ]);
+  });
+
+  it('an error reply with no billable-units header leaves the cost unknown', async () => {
+    const double = falDouble({ result: [{ ...probe.failedMissing, headers: {} }] });
+    const { agent, logged } = onDouble(double);
+    await collect(agent.image({ input: INPUT, model: 'image-high' }));
+    expect(ofType(logged, 'job.finished')[0]!.cost).toEqual({ source: 'unknown' });
+  });
+});
+
+describe('a job its reads’ 60 s without a reply ended', () => {
+  it('is logged finished in error, its URLs stay in the log, and a continue sends nothing for it', async () => {
+    fakeClock();
+    const logDir = scratch();
+    const double = falDouble({ status: [bare(503)] });
+    const first = onDouble(double, { logDir });
+    const run = first.agent.image({ input: INPUT, model: 'image-high' });
+    const { events, done } = reading(run);
+    await waitFor(() => double.of('status').length === 1, 'the first status read');
+    await vi.advanceTimersByTimeAsync(60_000);
+    await done;
+    expect(events.at(-1)).toMatchObject({ type: 'error', kind: 'transient' });
+    expect(ofType(first.logged, 'job.finished')).toMatchObject([
+      { outcome: 'error', error: { kind: 'transient' }, cost: { source: 'unknown' } },
+    ]);
+    expect(double.of('cancel')).toEqual([]);
+    const kept = fileLines(logDir, run.runId).filter((event) => event.type === 'job.submitted');
+    expect(kept).toMatchObject([JOB]);
+    vi.useRealTimers();
+    const again = falDouble();
+    const second = onDouble(again, { logDir });
+    const continued = await collect(second.agent.image({ runId: run.runId }));
+    expect(last(continued)).toEqual(events.at(-1));
+    expect(again.sent).toEqual([]);
+  });
+});
+
 describe('continuing a media run', () => {
   /** A run killed right after its job was submitted on the staged URLs, as a process that died would leave it. */
   async function killedRun(logDir: string): Promise<{ runId: string; first: FalDouble }> {
@@ -878,6 +1085,17 @@ describe('continuing a media run', () => {
     expect(ofType(two.logged, 'job.finished')).toMatchObject([{ outcome: 'done' }]);
     expect(double.of('submit')).toEqual([]);
     expect(double.of('cancel')).toEqual([]);
+  });
+
+  it('a continue with a job to collect on an agent no harness of which reaches an image provider is refused', async () => {
+    const logDir = scratch();
+    const { runId } = await killedRun(logDir);
+    const double = falDouble();
+    const { agent } = onDouble(double, { logDir, keyOn: testProvider.id });
+    expect(() => agent.image({ runId })).toThrow(
+      `run ${runId} cannot continue: no harness is on a provider that serves image`,
+    );
+    expect(double.sent).toEqual([]);
   });
 
   it('a collected job that failed ends the continue with the mapped outcome', async () => {

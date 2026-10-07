@@ -1,15 +1,23 @@
 // An image job's cost (src/providers/fal/pricing.ts): the units the result bills, `x-fal-billable-units`, times the
 // endpoint's unit price from fal's pricing API, read once per endpoint on a provider instance. The pricing replies
 // are the two the live probe captured (tests/fixtures/fal/probe.json, from A5-account-1.json).
-import { describe, expect, it } from 'vitest';
+import { existsSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Cost, MediaJob } from '../../src/contracts.js';
+import type { RunStreamEvent } from '../../src/events.js';
 import { createFalMedia } from '../../src/providers/fal/media.js';
+import { createAgent } from '../../src/server.js';
+import { collect, waitFor } from '../fake/agent.js';
 import {
   ENDPOINT,
   JOB,
+  PIXEL,
   bare,
   falDouble,
+  gated,
   probe,
   resultAt,
   type Frame,
@@ -46,6 +54,40 @@ const withUnits = (units: string | undefined): Frame => {
   };
 };
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('two agents with different keys', () => {
+  it('each read the price with their own key: two pricing GETs on the server build', async () => {
+    const double = falDouble();
+    vi.stubGlobal('fetch', double.fetch);
+    const folders: string[] = [];
+    try {
+      for (const apiKey of ['key-one', 'key-two']) {
+        const agent = createAgent({ harnesses: { pi: { auth: { provider: 'fal', apiKey } } } });
+        const events = await collect(
+          agent.image({ input: { prompt: 'p', images: [PIXEL] }, model: 'image-high' }),
+        );
+        const last = events.at(-1) as Extract<RunStreamEvent, { type: 'done' }>;
+        expect(last).toMatchObject({ type: 'done', cost: { usd: 0.0053, source: 'estimated' } });
+        folders.push(dirname(last.files![0]!));
+      }
+    } finally {
+      // The server build writes under the system's temporary directory: each run's own folder is removed.
+      for (const folder of folders) {
+        const parent = dirname(folder);
+        if (basename(parent) === 'agent' && dirname(parent) === tmpdir() && existsSync(folder))
+          rmSync(folder, { recursive: true });
+      }
+    }
+    expect(double.of('pricing').map((request) => request.headers['authorization'])).toEqual([
+      'Key key-one',
+      'Key key-two',
+    ]);
+  });
+});
+
 describe('an image job’s cost', () => {
   it('is the billed units times the unit price: 0.0053 units at 1 USD', async () => {
     expect(await costOf({})).toEqual({ usd: 0.0053, source: 'estimated' });
@@ -81,10 +123,52 @@ describe('an image job’s cost', () => {
     expect(double.of('pricing')).toHaveLength(1);
   });
 
-  it('two jobs read at once on one endpoint make one pricing GET', async () => {
+  it('two jobs read at once on one endpoint share the one pricing GET in flight', async () => {
     const double = falDouble();
-    const provider = createFalMedia({ fetch: double.fetch });
-    await Promise.all([costOn(provider), costOn(provider)]);
+    // Each job's result is read and downloaded before either's price is answered.
+    const gate = gated(double.fetch, 'GET');
+    const held: typeof fetch = (input, init) =>
+      new URL(new Request(input, init).url).hostname === 'api.fal.ai'
+        ? gate.fetch(input, init)
+        : double.fetch(input, init);
+    const provider = createFalMedia({ fetch: held });
+    const both = Promise.all([costOn(provider), costOn(provider)]);
+    await waitFor(() => double.of('download').length === 2, 'both results to be downloaded');
+    await waitFor(() => gate.held() === 1, 'a pricing read to be held');
+    // The second job has had every turn it needs to send a pricing read of its own.
+    for (let turn = 0; turn < 20; turn++) await new Promise((resolve) => setImmediate(resolve));
+    expect(gate.held()).toBe(1);
+    gate.release();
+    expect(await both).toEqual([
+      { usd: 0.0053, source: 'estimated' },
+      { usd: 0.0053, source: 'estimated' },
+    ]);
+    expect(double.of('pricing')).toHaveLength(1);
+  });
+
+  it('a job that stops waiting leaves the shared pricing read to the other; the last to leave ends it', async () => {
+    const aborted: boolean[] = [];
+    const double = falDouble({ pricing: ['never'] });
+    const watching: typeof fetch = (input, init) => {
+      const signal = init?.signal;
+      if (new URL(new Request(input, init).url).hostname === 'api.fal.ai' && signal)
+        signal.addEventListener('abort', () => aborted.push(true));
+      return double.fetch(input, init);
+    };
+    const provider = createFalMedia({ fetch: watching });
+    const [first, second] = [new AbortController(), new AbortController()];
+    const reads = [first, second].map((stop) =>
+      provider.result({ apiKey: 'key-one' }, JOB, stop.signal).catch((error: unknown) => error),
+    );
+    await waitFor(() => double.of('pricing').length === 1, 'the pricing read');
+    await waitFor(() => double.of('download').length === 2, 'both downloads');
+    for (let turn = 0; turn < 20; turn++) await new Promise((resolve) => setImmediate(resolve));
+    first.abort(new Error('first stops'));
+    expect(await reads[0]).toMatchObject({ message: 'first stops' });
+    expect(aborted).toEqual([]);
+    second.abort(new Error('second stops'));
+    expect(await reads[1]).toMatchObject({ message: 'second stops' });
+    expect(aborted).toEqual([true]);
     expect(double.of('pricing')).toHaveLength(1);
   });
 
