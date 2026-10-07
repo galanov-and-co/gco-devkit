@@ -2,8 +2,8 @@ name: Pseudo-locale Scan
 description: >-
   Fail when a production upload or an exported app carries a pseudo-locale (en-XA, ar-XB), by path or by the pseudo
   transform's sentinel: `gco-i18n pseudo-scan` over a WRANGLER_LOG=debug `wrangler deploy --dry-run` (its asset
-  upload list and its script outdir, without the source maps the deploy does not upload) or over an `expo export`
-  of one platform. The product installs @galanov-and-co/i18n-cli; the job has installed the product's dependencies.
+  upload list and the parts of its upload form; a source-map part is not read) or over an `expo export` of one
+  platform. The product installs @galanov-and-co/i18n-cli; the job has installed the product's dependencies.
 
 inputs:
   working-directory:
@@ -69,20 +69,12 @@ runs:
                 echo "Using ${written[0]}, the config the build wrote"
               fi
             fi
-            # The upload list is printed only at debug level; the dry run holds no Cloudflare token.
+            # The upload list is printed only at debug level; the dry run holds no Cloudflare token. --outfile is the
+            # upload form, the body a deploy sends: the scan reads the script from it.
             if ! WRANGLER_LOG=debug WRANGLER_SEND_METRICS=false pnpm exec wrangler deploy --dry-run ${config[@]+"${config[@]}"} --env "$WRANGLER_ENV" --outdir "$out/outdir" --outfile "$out/upload.form" > "$out/wrangler.log" 2>&1; then
               tail -n 60 "$out/wrangler.log"
               echo "::error::wrangler deploy --dry-run --env $WRANGLER_ENV failed"
               exit 1
-            fi
-            # wrangler writes every source map into --outdir and uploads them only under `upload_source_maps`; its
-            # log and its outdir are the same either way (measured, wrangler 4.144.0). The upload form (--outfile) is
-            # the body a deploy sends: it holds each uploaded map as an application/source-map part. With a form
-            # that holds none, the maps are no part of the upload and are left out of the scan. Without a form they
-            # stay in it.
-            if [[ -f "$out/upload.form" && -d "$out/outdir" ]] && ! grep -aq '^Content-Type: application/source-map' "$out/upload.form"; then
-              kept_back="$(find "$out/outdir" -type f -name '*.map' -print -delete | wc -l)"
-              echo "Left $((kept_back)) source map(s) out of the scan: this deploy does not upload them"
             fi
             ;;
           expo)
@@ -110,8 +102,24 @@ runs:
       run: |
         set -euo pipefail
         # gco-i18n exits 1 on a finding and 2 when it read nothing, so a scan that checked nothing never passes.
-        if [[ "$TARGET" == wrangler ]]; then
-          pnpm exec gco-i18n pseudo-scan --wrangler-log "$OUT/wrangler.log" --dir "$OUT/outdir"
-        else
+        if [[ "$TARGET" != wrangler ]]; then
           pnpm exec gco-i18n pseudo-scan --dir "$OUT/export"
+        else
+          # The assets are read from the upload list in the log, the script from the upload form: every part of it
+          # but a source map. A map's sourcesContent is source text, comments included, that is never executed and
+          # never served to a person; every string of the script it describes is in the script's own part. The
+          # outdir is not what a deploy sends (wrangler adds a README.md and, when it bundles, each source map,
+          # uploaded or not), so it is read, whole and source maps included, only where the form cannot be: the
+          # dry run wrote none, or the product's gco-i18n predates --upload-form.
+          usage="$(pnpm exec gco-i18n pseudo-scan --help 2>/dev/null || true)"
+          if [[ ! -s "$OUT/upload.form" ]]; then
+            echo "The dry run wrote no upload form: reading its whole outdir, source maps included"
+            script=(--dir "$OUT/outdir")
+          elif [[ "$usage" != *--upload-form* ]]; then
+            echo "::notice::The installed gco-i18n has no pseudo-scan --upload-form: reading the whole dry-run outdir, source maps included. Update @galanov-and-co/i18n-cli to scan the upload form instead."
+            script=(--dir "$OUT/outdir")
+          else
+            script=(--upload-form "$OUT/upload.form")
+          fi
+          pnpm exec gco-i18n pseudo-scan --wrangler-log "$OUT/wrangler.log" "${script[@]}"
         fi
