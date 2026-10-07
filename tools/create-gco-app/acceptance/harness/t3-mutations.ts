@@ -1461,6 +1461,27 @@ export async function mutateWorkerBuild(
   );
 }
 
+/**
+ * worker `build` (its `i18n:check` step) ← an English message no other shipped
+ * language has: a key added to `i18n/en.json` and never translated. The
+ * Worker's own `i18n:sync` accepts the tree and compiles every other language's
+ * catalog without the key; `gco-i18n check` is the step that refuses it.
+ * Returns the key, which the refusal must name.
+ */
+export async function mutateUntranslatedMessage(projectDir: string): Promise<string> {
+  const key = 'api.t3LanguageGateProbe';
+  await patchFile(path.join(projectDir, 'i18n/en.json'), (content) => {
+    const catalog = JSON.parse(content) as Record<string, unknown>;
+    if (key in catalog) return content;
+    catalog[key] = {
+      message: 'Goodbye, {name}!',
+      context: 'T3 Phase-3 negative: what the API answers when a client signs off; {name} is the caller.',
+    };
+    return `${JSON.stringify(catalog, null, 2)}\n`;
+  });
+  return key;
+}
+
 /** worker `format:check` ← a mis-indented file. */
 export async function mutateWorkerFormat(
   projectDir: string,
