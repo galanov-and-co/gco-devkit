@@ -40,7 +40,7 @@ export const modeConfig: ModeConfig = {
       // "Unexpectedly unable to find a component instance for route".
       // SSR Workers mode serves 200 with it.
       //
-      // The four `@galanov-and-co/i18n` entry points this frontend's server
+      // The `@galanov-and-co/i18n` entry points this frontend's server
       // code imports are named too, so that they do not depend on the scan.
       // Measured under Astro 7.3.6 (published 2026-10-06): the scan reaches
       // `src/og/endpoints/static.ts`, whose packages only static mode
@@ -53,6 +53,10 @@ export const modeConfig: ModeConfig = {
       // pre-bundled with what it imports. `workers-og`, which the Open Graph
       // endpoint imports, was discovered the same way on the first request
       // for the image.
+      //
+      // `/workers` and `/workers/lean` are both named: the server imports
+      // `catalogFor` from `src/i18n/catalog.ts`, which `gco-i18n sync` writes
+      // to name one of the two by the languages this frontend ships.
       optimizeDeps: {
         include: [
           'astro-seo',
@@ -60,6 +64,7 @@ export const modeConfig: ModeConfig = {
           '@galanov-and-co/i18n/registry',
           '@galanov-and-co/i18n/routing',
           '@galanov-and-co/i18n/workers',
+          '@galanov-and-co/i18n/workers/lean',
           'workers-og',
         ],
       },

@@ -12,6 +12,12 @@
  * SSR, leaves the pseudo-locale pages and catalogs behind (decisions.md PD-114
  * and PD-115): the CI `pseudo-scan` action's dry run and scan, run here.
  *
+ * It is also the Tier 0 SSR build: workerd formats every language of Tier 0
+ * from its own `Intl`, so `gco-i18n sync` names the `catalogFor` without the
+ * FormatJS classes in `src/i18n/catalog.ts` and each SSR server script carries
+ * none of them (about 300 KB). `catalogFor` taken from the package itself puts
+ * them back, which is the negative.
+ *
  * What it no longer owns, and where that went:
  *  - hydration probes and the catalog-parity guard: the template ships no
  *    client message runtime (an island takes its strings as props from
@@ -99,6 +105,24 @@ async function runOrThrow(
     throw new Error(commandFailureMessage(label, result, timeout));
   }
   return result.stdout;
+}
+
+/** Where the SSR variant of the server `t` takes `catalogFor` from: the module `gco-i18n sync` writes. */
+const SYNCED_IMPORT = "from '../catalog.ts'";
+
+/**
+ * The scripts under `dir` that carry a FormatJS formatter class: each of the
+ * four has the static `__addLocaleData`, which `@galanov-and-co/i18n/workers`
+ * calls with a language's format data.
+ */
+async function formatJsCarriers(dir: string): Promise<string[]> {
+  const scripts = (await readdir(dir, { recursive: true })).filter((file) => /\.m?js$/.test(file));
+  expect(scripts.length, `no script under ${dir}`).toBeGreaterThan(0);
+  const carriers: string[] = [];
+  for (const file of scripts) {
+    if ((await readFile(path.join(dir, file), "utf-8")).includes("__addLocaleData")) carriers.push(file);
+  }
+  return carriers;
 }
 
 function localeIndex(
@@ -297,6 +321,33 @@ describe("T3 — two-frontend i18n build artifacts [Phase 8 / T3]", () => {
         );
         expect(ssrWrangler).not.toContain("{{");
         await build(scaffold.projectDir, frontend);
+        // No Tier 0 language loads format data in workerd: sync names the lean
+        // `catalogFor`, and the server script carries no FormatJS class.
+        expect(await readFile(path.join(cwd, "src/i18n/catalog.ts"), "utf-8")).toContain(
+          "from '@galanov-and-co/i18n/workers/lean';",
+        );
+        const server = path.join(cwd, "dist", frontend, "server");
+        expect(
+          await formatJsCarriers(server),
+          `${frontend}: the SSR server script carries FormatJS classes`,
+        ).toEqual([]);
+        if (frontend === "main") {
+          // The negative, in place and undone before the drift check below:
+          // `catalogFor` from the package itself brings the classes back.
+          const variant = path.join(cwd, "src/i18n/server-t/ssr-workers.ts");
+          const source = await readFile(variant, "utf-8");
+          expect(source).toContain(SYNCED_IMPORT);
+          await writeFile(variant, source.replace(SYNCED_IMPORT, "from '@galanov-and-co/i18n/workers'"), "utf-8");
+          try {
+            await build(scaffold.projectDir, frontend);
+            expect(
+              await formatJsCarriers(server),
+              "catalogFor from the package: the server script still carries no FormatJS class",
+            ).not.toEqual([]);
+          } finally {
+            await writeFile(variant, source, "utf-8");
+          }
+        }
         await runOrThrow(
           cwd,
           "pnpm",

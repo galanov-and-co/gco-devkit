@@ -7,7 +7,9 @@
  *
  * Controls: the SSR server `t` swapped for `createT` over the catalog alone, on workerd's own `Intl`, prints English
  * or root and the comparison goes red naming the element; `/_i18n/intl/hy.json` deleted from the built assets makes
- * the page a 500 whose `wrangler dev` log names `CatalogNotFoundError` and the path.
+ * the page a 500 whose `wrangler dev` log names `CatalogNotFoundError` and the path; the server `t` built on
+ * `@galanov-and-co/i18n/workers/lean`, the `catalogFor` without the FormatJS classes that `gco-i18n sync` names only
+ * for a frontend none of whose languages loads format data, makes it a 500 naming `FormatClassesMissingError`.
  *
  * Its own `frontend-only` scaffold, as the `hy` E2E and live-count scopes have their own, not the shared
  * `full-multi-stack` one: it adds a page, keys and the catalogs' translations, and switches mode. Its sole frontend
@@ -48,6 +50,9 @@ const PAGE = '/hy/ssr-format/';
 /** Where `catalogFor` reads `hy`'s workerd format data through `ASSETS`. */
 const FORMAT_DATA = '/_i18n/intl/hy.json';
 const SSR_VARIANT = path.join('src', 'i18n', 'server-t', 'ssr-workers.ts');
+/** Where the SSR variant takes `catalogFor` from: the module `gco-i18n sync` writes, by the languages shipped. */
+const SYNCED_CATALOG_FOR = path.join('src', 'i18n', 'catalog.ts');
+const SYNCED_IMPORT = "from '../catalog.ts'";
 const REQUEST_LOGGED = new RegExp(`GET ${PAGE} \\d{3}`);
 /** `t` wraps each interpolated value in FSI…PDI. */
 const stripIsolates = (text: string): string => text.replace(/[⁨⁩]/g, '');
@@ -185,6 +190,27 @@ describe('T3 — the ssr-format hy page served in workerd prints as its static t
       expect(status, boot.output.slice(-3000)).toBe(500);
     } finally {
       await rename(parked, file);
+    }
+  });
+
+  it.skipIf(gate.skip)('control: built on the lean catalogFor, the page is a 500 naming FormatClassesMissingError, never English', async () => {
+    // `hy` loads format data in workerd, so sync named the entry with the FormatJS classes, and the row above served it.
+    expect(await readFile(path.join(frontend, SYNCED_CATALOG_FOR), 'utf-8')).toContain("from '@galanov-and-co/i18n/workers';");
+    const variant = path.join(frontend, SSR_VARIANT);
+    const source = await readFile(variant, 'utf-8');
+    expect(source).toContain(SYNCED_IMPORT);
+    // The variant, not the synced module: `pnpm build` runs `gco-i18n sync` first, which would write that one back.
+    await writeFile(variant, source.replace(SYNCED_IMPORT, "from '@galanov-and-co/i18n/workers/lean'"), 'utf-8');
+    try {
+      await build('SSR build, lean catalogFor');
+      const boot = await serve('control-lean-catalog-for');
+      const status = boot.response?.status;
+      await record('control-lean-catalog-for.status', `${String(status)}\n`);
+      expect(boot.output).toMatch(/FormatClassesMissingError: hy loads FormatJS format data for [A-Za-z, ]+ in workerd/);
+      expect(boot.response?.body ?? '').not.toMatch(/1,234,567|January/);
+      expect(status, boot.output.slice(-3000)).toBe(500);
+    } finally {
+      await writeFile(variant, source, 'utf-8');
     }
   });
 

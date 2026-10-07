@@ -134,6 +134,7 @@ describe('frontend template: ssr.optimizeDeps lives in the SSR Workers fragment 
         '@galanov-and-co/i18n/registry',
         '@galanov-and-co/i18n/routing',
         '@galanov-and-co/i18n/workers',
+        '@galanov-and-co/i18n/workers/lean',
         'workers-og',
       ],
     ]);
@@ -152,12 +153,20 @@ describe('frontend template: ssr.optimizeDeps lives in the SSR Workers fragment 
         !/\.test\.tsx?(\.eta)?$/.test(entry.name) &&
         !(entry.name === 'static.ts' && readdirSync(entry.parentPath).includes('ssr-workers.ts')),
     );
+    const sources = kept.map((entry) => readFileSync(path.join(entry.parentPath, entry.name), 'utf-8'));
     const imported = new Set(
-      kept.flatMap((entry) =>
-        [...readFileSync(path.join(entry.parentPath, entry.name), 'utf-8').matchAll(/\b(?:from|import)\s*\(?\s*'(@galanov-and-co\/i18n(?:\/[\w-]+)*)'/g)].map((match) => match[1] ?? ''),
+      sources.flatMap((source) =>
+        [...source.matchAll(/\b(?:from|import)\s*\(?\s*'(@galanov-and-co\/i18n(?:\/[\w-]+)*)'/g)].map((match) => match[1] ?? ''),
       ),
     );
     expect(kept.some((entry) => entry.name === 'ssr-workers.ts'), 'the walk found no SSR variant').toBe(true);
+    // `src/i18n/catalog.ts` is `gco-i18n sync`'s, never a template: it names one of the two `catalogFor` entry points
+    // by the languages the frontend ships, so the source that imports it stands for both. No source takes a value
+    // from either entry point itself (`import type` is erased): that would put the FormatJS classes in the server
+    // script of a frontend none of whose languages needs them.
+    expect(sources.filter((source) => /\bfrom '(?:\.\.?\/)+catalog\.ts'/.test(source))).toHaveLength(1);
+    expect(sources.filter((source) => /^import \{[^}]*\} from '@galanov-and-co\/i18n\/workers(?:\/lean)?'/m.test(source))).toEqual([]);
+    imported.add('@galanov-and-co/i18n/workers').add('@galanov-and-co/i18n/workers/lean');
     const [include = []] = ssrIncludes(await render('src/config/modes/ssr-workers.ts'));
     expect(include.filter((name) => name.startsWith('@galanov-and-co/i18n')).sort()).toEqual([...imported].sort());
   });
