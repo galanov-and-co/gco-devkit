@@ -19,7 +19,7 @@ gco-i18n lock import --from <lock> [--into <lock>]
                                  merge one lock's translations into another
 gco-i18n bundle-inputs (--metafile <f> | --record <f>) [--base-dir <dir>] [--outdir <dir> [--max-gzip <bytes>]]
                                  what a Worker script was built from, and its gzip size
-gco-i18n pseudo-scan [--wrangler-log <f>] [--dir <dir>]…
+gco-i18n pseudo-scan [--wrangler-log <f>] [--upload-form <f>] [--dir <dir>]…
                                  a pseudo-locale path or text in an upload or an export
         --root <dir>             the product root (default: the current directory)
 gco-i18n [<command>] --help      the usage, the command's own where it has one (also -h); runs nothing
@@ -30,7 +30,9 @@ Exit 0: nothing to report. Exit 1: problems, printed to stderr (or as `{ "proble
 `--json`). Exit 2: a usage error, a lock `lock import` cannot find, a [build gate](#build-gates) that could not
 check anything, or scope shrink refusing to judge: a `--base` that is not a commit, or a shallow history
 ([Scope shrink in CI](#scope-shrink-in-ci)). `translate`'s codes are under [`translate`](#translate). A flag the
-command does not take is a usage error: stderr names it, then prints the usage.
+command does not take is a usage error: stderr names it, then prints the usage. `--version` stands alone: after
+`translate`, `bundle-inputs` or `pseudo-scan` it is such a flag, and after any other command stderr holds the usage
+alone.
 
 Install it as a root devDependency: `pnpm add -D -w @galanov-and-co/i18n-cli`.
 
@@ -597,19 +599,29 @@ pnpm exec gco-i18n bundle-inputs --metafile /tmp/meta.json --outdir /tmp/out
 **`pseudo-scan`** refuses an upload or an exported app that carries a pseudo-locale (`en-XA`, `ar-XB`): a path
 segment named for one in any case, such a path written in a file (`/en-XA/`, `en-XA.json`), or the pseudo transform's
 sentinel in any file. `--wrangler-log` reads the asset upload list from a `WRANGLER_LOG=debug` dry run's log and scans
-the files wrangler would upload, not those `.assetsignore` keeps back; each `--dir` scans every file under it.
+the files wrangler would upload, not those `.assetsignore` keeps back. `--upload-form` reads the script wrangler would
+upload from the form the dry run writes to `--outfile`, the body a deploy sends: each part is scanned under its name,
+the `metadata` part included. Each `--dir` scans every file under it.
+
+A source-map part of the form (`application/source-map`, uploaded under `upload_source_maps`) is not read. A map's
+`sourcesContent` is source text, comments included, that is never executed and never served to a person; every string
+of the script it describes is in the script's own part, which is read. What is and is not a source map is its content
+type: a Text module named `tiles.map` is a `text/plain` part and is read. The dry run's `--outdir` is not what a
+deploy sends: wrangler adds a `README.md` to it and, when it bundles, each source map, uploaded or not, while a
+`no_bundle` Worker's uploaded map is in the form alone. A `--dir` over it reads every file there, source maps included.
 
 A path written in a file is not a finding when the whole quoted string holding it names a file the same dry run
 ignored (decisions.md PD-115). An Astro SSR build lists every `public/` file in its server manifest, the pseudo
 catalogs among them, and a request for one is a 404. The string is read from the assets root, with one leading `/`
 dropped; a base is not stripped, because Astro writes it into the manifest (`"/main/_i18n/en-XA.json"`) and wrangler
 into the ignored path (`main/_i18n/en-XA.json`) alike. A link to `/en-XA/`, a path inside a longer string, and a path
-to a catalog that was uploaded stay findings, and so does every upload path and sentinel. Without `--wrangler-log`
-nothing is known to be ignored, so every path written in a file is a finding.
+to a catalog that was uploaded stay findings, and so does every upload path and sentinel. This holds for the upload,
+the form's parts and each `--dir` alike. Without `--wrangler-log` nothing is known to be ignored, so every path
+written in a file is a finding.
 
 ```sh
-WRANGLER_LOG=debug pnpm exec wrangler deploy --dry-run --env production --outdir /tmp/out > /tmp/wrangler.log 2>&1
-pnpm exec gco-i18n pseudo-scan --wrangler-log /tmp/wrangler.log --dir /tmp/out
+WRANGLER_LOG=debug pnpm exec wrangler deploy --dry-run --env production --outdir /tmp/out --outfile /tmp/upload.form > /tmp/wrangler.log 2>&1
+pnpm exec gco-i18n pseudo-scan --wrangler-log /tmp/wrangler.log --upload-form /tmp/upload.form
 EXPO_PUBLIC_APP_ENV=production pnpm exec expo export --clear --platform ios --output-dir /tmp/ios
 pnpm exec gco-i18n pseudo-scan --dir /tmp/ios
 ```
@@ -621,7 +633,6 @@ needs this package among the product's devDependencies. On a dist/ without wrang
 pointer, the action dry-runs the Worker config the Astro SSR build wrote, `dist/server/wrangler.json` or, under a
 `base`, `dist/<name>/server/wrangler.json`; it refuses a dist/ holding more than one.
 
-wrangler writes every source map into `--outdir` and uploads them only under `upload_source_maps`; the outdir and the
-log are the same either way. The action also has the dry run write its upload form (`--outfile`) and, when the form
-holds no source map, removes the maps from the outdir before the scan: a map the deploy does not upload is not
-judged, one it uploads is. A `--dir` run by hand over the outdir, as above, reads them all.
+The action runs the two commands above. Where it cannot read the form it reads the whole outdir with `--dir`, source
+maps included: when the dry run wrote no form, and when the product's `gco-i18n` predates `--upload-form` (the action
+moves with gco-devkit's `v1` tag, the tool with the product's lockfile).

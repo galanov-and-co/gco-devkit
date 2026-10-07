@@ -14,7 +14,7 @@
  *                            fill every shipped language by model under one owner go-ahead's caps (cli/translate.ts)
  *   bundle-inputs (--metafile <f> | --record <f>) [--base-dir <dir>] [--outdir <dir> [--max-gzip <bytes>]]
  *                            what a Worker script was built from, and its gzip size (cli/gates.ts)
- *   pseudo-scan [--wrangler-log <f>] [--dir <dir>]…
+ *   pseudo-scan [--wrangler-log <f>] [--upload-form <f>] [--dir <dir>]…
  *                            a pseudo-locale path or text in an upload or an export (cli/gates.ts)
  *
  * gco-i18n [<command>] --help | -h   the usage (the command's own where it has one) on stdout, exit 0; runs nothing

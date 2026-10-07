@@ -14,14 +14,17 @@ import {
   inputsFromMetafile,
   inputsFromRecord,
   listFiles,
+  pseudoPathSegment,
   SCRIPT_GZIP_BUDGETS,
+  scanContent,
   scanFiles,
   scriptSize,
   uploadListFromWranglerLog,
 } from '@galanov-and-co/i18n/build';
-import type { PseudoFinding } from '@galanov-and-co/i18n/build';
+import type { PseudoFinding, ScanResult } from '@galanov-and-co/i18n/build';
 
 import { flags, HELP } from './args.js';
+import { SOURCE_MAP_TYPE, uploadFormParts } from './upload-form.js';
 
 export interface GateIo {
   readonly out: (text: string) => void;
@@ -30,7 +33,8 @@ export interface GateIo {
 
 export const BUNDLE_INPUTS_USAGE =
   'usage: gco-i18n bundle-inputs (--metafile <esbuild metafile> | --record <bundleInputsPlugin record>) [--base-dir <dir>] [--outdir <dry-run outdir> [--max-gzip <bytes>]] [--root <product>]\n';
-export const PSEUDO_SCAN_USAGE = 'usage: gco-i18n pseudo-scan [--wrangler-log <WRANGLER_LOG=debug dry-run log>] [--dir <dir>]…\n';
+export const PSEUDO_SCAN_USAGE =
+  'usage: gco-i18n pseudo-scan [--wrangler-log <WRANGLER_LOG=debug dry-run log>] [--upload-form <dry-run --outfile>] [--dir <dir>]…\n';
 
 /**
  * `bundle-inputs`: refuse a Worker script built from the product's catalogs, a built catalog, Astro's content data
@@ -84,15 +88,20 @@ export function bundleInputsCommand(argv: readonly string[], io: GateIo): number
 
 /**
  * `pseudo-scan`: refuse an upload or an exported app that carries a pseudo-locale, by path or by the transform's
- * sentinel. `--wrangler-log` scans the assets wrangler uploads; each `--dir` scans every file under it (a Worker's
- * dry-run outdir, an `expo export` directory). A path written in a file whose whole quoted string names a file the
- * same dry run ignored is not a finding (decisions.md PD-115): with `--wrangler-log`, in the upload and in each `--dir`.
+ * sentinel. `--wrangler-log` scans the assets wrangler uploads; `--upload-form` scans the script it uploads, the parts
+ * of the dry run's `--outfile`; each `--dir` scans every file under it (an `expo export` directory, a Worker's dry-run
+ * outdir). A path written in a file whose whole quoted string names a file the same dry run ignored is not a finding
+ * (decisions.md PD-115): with `--wrangler-log`, in the upload, in the form and in each `--dir`.
+ *
+ * A source-map part of the form is not read. A map's `sourcesContent` is source text, comments included, that is
+ * never executed and never served to a person; every string of the script it describes is in the script's own part,
+ * which is read.
  */
 export function pseudoScanCommand(argv: readonly string[], io: GateIo): number {
   const { values } = flags(PSEUDO_SCAN_USAGE, () =>
     parseArgs({
       args: [...argv],
-      options: { 'wrangler-log': { type: 'string' }, dir: { type: 'string', multiple: true }, help: HELP },
+      options: { 'wrangler-log': { type: 'string' }, 'upload-form': { type: 'string' }, dir: { type: 'string', multiple: true }, help: HELP },
     }),
   );
   if (values.help) {
@@ -100,7 +109,8 @@ export function pseudoScanCommand(argv: readonly string[], io: GateIo): number {
     return 0;
   }
   const dirs = values.dir ?? [];
-  if (values['wrangler-log'] === undefined && dirs.length === 0) {
+  const form = values['upload-form'];
+  if (values['wrangler-log'] === undefined && form === undefined && dirs.length === 0) {
     io.err(PSEUDO_SCAN_USAGE);
     return 2;
   }
@@ -109,17 +119,27 @@ export function pseudoScanCommand(argv: readonly string[], io: GateIo): number {
   let bytes = 0;
   const upload = values['wrangler-log'] === undefined ? undefined : uploadListFromWranglerLog(readFileSync(values['wrangler-log'], 'utf8'));
   const ignored = new Set(upload?.ignored ?? []);
-  const scan = (source: string, dir: string, list: readonly string[]): void => {
-    const result = scanFiles(dir, list, ignored);
+  const record = (source: string, result: ScanResult, unit = 'files'): void => {
     files += result.files;
     bytes += result.bytes;
     for (const finding of result.findings) findings.push({ source, finding });
-    io.out(`pseudo-scan: ${source}: ${result.files} files, ${result.bytes} bytes, ${result.findings.length} findings\n`);
+    io.out(`pseudo-scan: ${source}: ${result.files} ${unit}, ${result.bytes} bytes, ${result.findings.length} findings\n`);
   };
   if (upload !== undefined) {
-    scan(`upload from ${upload.assetsDir} (${upload.ignored.length} ignored)`, upload.assetsDir, upload.files);
+    record(`upload from ${upload.assetsDir} (${upload.ignored.length} ignored)`, scanFiles(upload.assetsDir, upload.files, ignored));
   }
-  for (const dir of dirs) scan(dir, dir, listFiles(dir));
+  if (form !== undefined) {
+    const parts = uploadFormParts(form);
+    const read = parts.filter((part) => part.type !== SOURCE_MAP_TYPE);
+    const found = read.flatMap((part): PseudoFinding[] => {
+      const segment = pseudoPathSegment(part.name);
+      const named: PseudoFinding[] = segment === undefined ? [] : [{ file: part.name, kind: 'path', found: segment }];
+      return [...named, ...scanContent(part.name, part.content, ignored)];
+    });
+    const size = read.reduce((sum, part) => sum + part.content.byteLength, 0);
+    record(`upload form ${form} (${parts.length - read.length} source maps not read)`, { files: read.length, bytes: size, findings: found }, 'parts');
+  }
+  for (const dir of dirs) record(dir, scanFiles(dir, listFiles(dir), ignored));
   for (const { source, finding } of findings) io.err(`  ${source}: ${finding.file}: ${finding.kind} ${JSON.stringify(finding.found)}\n`);
   if (files === 0) {
     io.err('pseudo-scan: nothing to scan, so nothing was checked\n');
