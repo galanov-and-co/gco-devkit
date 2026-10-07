@@ -393,7 +393,7 @@ describe('translate: the named keys (--keys)', () => {
     expect(named.result?.verdict).toBeUndefined();
   });
 
-  it('the verdict on record is that of the latest batch holding ordinary work: a batch of forced keys alone, after it or before it, is reported and not recorded', async () => {
+  it('a batch of forced keys alone, after the batch holding ordinary work or before it, is reported and not recorded', async () => {
     // A budget of 1 puts each feature in a batch of its own: `home` first, `seo` last.
     for (const [ordinary, named] of [
       ['home.title', 'seo.home.title'],
@@ -412,6 +412,62 @@ describe('translate: the named keys (--keys)', () => {
       expect(result.languages['fr']?.over).toBeUndefined();
       expect(runCheck(root).filter((problem) => problem.language === 'fr')).toEqual([]);
     }
+  });
+
+  it('the verdict on record is that of the latest batch holding ordinary work, whichever way round two such batches are judged', async () => {
+    const CANNOT: Verdict = { value: 'cannot', reason: 'no written standard' };
+    const OVER = 'i18n/fr.json: over the qualification threshold: a "cannot" verdict from high-intelligence (claude opus): no written standard. | omit fr in .gco.spec.json.';
+    // A budget of 1 puts each feature in a batch of its own: `home` first, `seo` last.
+    for (const [first, last, check] of [
+      [CANNOT, { value: 'native' }, []],
+      [{ value: 'native' }, CANNOT, [OVER]],
+    ] as const) {
+      const root = await translated('web-only', { only: ['fr'] });
+      for (const key of ['home.title', 'seo.home.title']) translateWrite(root, 'fr', key, undefined);
+      const client = fakeClient({ keep: KEEP, verdict: (request) => (request.items.some((item) => item.key === 'home.title') ? first : last) });
+      const result = await translate(root, { client, cells: CELLS, only: ['fr'], budget: 1 });
+      expect(asked(client.requests)).toEqual(['home.title', 'seo.home.title'].flatMap((key) => [`translate fr ${key}`, `review fr ${key}`]));
+      expect(lockOf(root).languages['fr']?.verdict).toEqual({ ...cell(CELLS.translator), ...last });
+      expect(result.languages['fr']?.verdict).toEqual(last);
+      expect(lines(runCheck(root)).filter((line) => line.startsWith('i18n/fr.json'))).toEqual(check);
+    }
+  });
+
+  it('of two batches of forced keys alone, the verdict reported as not recorded is the later one', async () => {
+    const STIFF: Verdict = { value: 'usable', reason: 'stiff' };
+    const CANNOT: Verdict = { value: 'cannot', reason: 'one named line' };
+    for (const [first, last] of [
+      [STIFF, CANNOT],
+      [CANNOT, STIFF],
+    ] as const) {
+      const root = await translated('web-only', { only: ['fr'] });
+      const client = fakeClient({ keep: KEEP, verdict: (request) => (request.items.some((item) => item.key === 'home.title') ? first : last) });
+      const result = await translate(root, { client, cells: CELLS, only: ['fr'], keys: ['home.title', 'seo.home.title'], budget: 1 });
+      expect(asked(client.requests)).toEqual(['home.title', 'seo.home.title'].flatMap((key) => [`translate fr ${key}`, `review fr ${key}`]));
+      expect(result.languages['fr']?.unrecorded).toEqual({ ...last, kept: 'native' });
+      expect(result.languages['fr']?.verdict).toBeUndefined();
+      expect(lockOf(root).languages['fr']?.verdict?.value).toBe('native');
+    }
+  });
+
+  it('a named manual value whose English changed is ordinary work: the run records the verdict a plain run records after the same edit', async () => {
+    const run = async (options: Partial<RunOptions>) => {
+      const root = await translated('manual-entry', { only: ['fr'] });
+      const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
+      (en['home.greeting'] as { message: string }).message = 'Hello again, {name}!';
+      writeJson(root, 'i18n/en.json', en);
+      runSync(root);
+      const client = fakeClient({ keep: KEEP, verdict: () => ({ value: 'usable', reason: 'stiff' }) });
+      const result = await translate(root, { client, cells: CELLS, only: ['fr'], ...options });
+      expect(asked(client.requests)).toEqual(['translate fr home.greeting', 'review fr home.greeting']);
+      expect((client.requests[0] as TranslateRequest).items[0]).toMatchObject({ reference: 'Bonjour, {name} !' });
+      return { result: result.languages['fr'], kept: result.kept, verdict: lockOf(root).languages['fr']?.verdict };
+    };
+    const plain = await run({});
+    expect(plain.verdict).toEqual({ ...cell(CELLS.translator), value: 'usable', reason: 'stiff' });
+    expect(plain.result).toMatchObject({ translated: 1, verdict: { value: 'usable', reason: 'stiff' } });
+    expect(plain.result?.unrecorded).toBeUndefined();
+    expect(await run({ keys: ['home.greeting'] })).toEqual(plain);
   });
 
   it('a batch of named keys alone still counts its disputed keys: over the threshold on their share, with the verdict as it was', async () => {
