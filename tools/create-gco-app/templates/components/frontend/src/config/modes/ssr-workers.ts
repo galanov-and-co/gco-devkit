@@ -3,6 +3,7 @@
 
 // @ts-expect-error — @astrojs/cloudflare is only installed in SSR mode (run `pnpm mode:ssr`)
 import cloudflare from '@astrojs/cloudflare';
+import { bundleInputsPlugin } from '@galanov-and-co/i18n/build';
 
 import type { ModeConfig } from './types.ts';
 
@@ -20,6 +21,10 @@ export const modeConfig: ModeConfig = {
     output: 'server',
   },
   vite: {
+    // The server script's inputs, recorded for the gate `pnpm build` runs
+    // after the build in this mode (`scripts/bundle-input-gate.ts`): an Astro
+    // server build writes no metafile for `gco-i18n bundle-inputs` to read.
+    plugins: [bundleInputsPlugin({ outFile: '.astro/bundle-inputs.json' })],
     ssr: {
       // Bundle workers-og for SSR instead of treating it as external.
       // Its WASM imports (yoga, resvg) use static ESM `import` syntax designed

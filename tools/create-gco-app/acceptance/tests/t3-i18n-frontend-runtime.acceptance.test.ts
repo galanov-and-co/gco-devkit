@@ -15,8 +15,12 @@
  * It is also the Tier 0 SSR build: workerd formats every language of Tier 0
  * from its own `Intl`, so `gco-i18n sync` names the `catalogFor` without the
  * FormatJS classes in `src/i18n/catalog.ts` and each SSR server script carries
- * none of them (about 300 KB). `catalogFor` taken from the package itself puts
- * them back, which is the negative.
+ * none of them (about 300 KB). `pnpm mode:ssr` puts the bundle-input gate
+ * (`gco-i18n bundle-inputs`, on the inputs the build records) after the build,
+ * which `gco-doctor` asks of a frontend on the Cloudflare adapter, and
+ * `pnpm mode:static` takes it out again. `catalogFor` taken from the package
+ * itself puts the classes back and the gate refuses the build, which is the
+ * negative.
  *
  * What it no longer owns, and where that went:
  *  - hydration probes and the catalog-parity guard: the template ships no
@@ -49,6 +53,7 @@ import {
   runCommand,
   Tier,
   withMutatedCopy,
+  type CommandResult,
   type GeneratedScaffold,
 } from "../harness/index.js";
 import { pseudoFill } from "../harness/pseudo-fill.js";
@@ -75,20 +80,26 @@ async function install(scaffold: GeneratedScaffold): Promise<void> {
   }
 }
 
-async function build(scaffoldDir: string, frontend: string): Promise<void> {
+async function tryBuild(scaffoldDir: string, frontend: string): Promise<CommandResult> {
   const cwd = path.join(scaffoldDir, frontendDir(frontend));
   // Astro's `outDir` is cacheable. Clear it so a removed locale's route is
   // evidence from this build, not an artifact a previous build left behind.
   await rm(path.join(cwd, "dist"), { recursive: true, force: true });
-  const result = await runCommand("pnpm", ["run", "build"], {
+  return runCommand("pnpm", ["run", "build"], {
     cwd,
     timeout: 8 * 60_000,
   });
+}
+
+/** `pnpm run build`, which must pass; its output. */
+async function build(scaffoldDir: string, frontend: string): Promise<string> {
+  const result = await tryBuild(scaffoldDir, frontend);
   if (result.exitCode !== 0) {
     throw new Error(
       `${frontend} build failed:\n${result.output.slice(-3000)}`,
     );
   }
+  return result.output;
 }
 
 async function runOrThrow(
@@ -109,6 +120,21 @@ async function runOrThrow(
 
 /** Where the SSR variant of the server `t` takes `catalogFor` from: the module `gco-i18n sync` writes. */
 const SYNCED_IMPORT = "from '../catalog.ts'";
+
+/** What an SSR build's bundle-input gate prints when it passes on a Tier 0 frontend, and for each class it refuses. */
+const GATE_READ = /bundle-inputs: (\d+) inputs read from \.astro\/bundle-inputs\.json, (\d+) refused/;
+const GATE_NAMES_LEAN =
+  'names "@galanov-and-co/i18n/workers/lean": the FormatJS classes are refused as inputs';
+const GATE_REFUSES_CLASS = "is a FormatJS class, and no language this Worker ships loads format data";
+const GATE_CALL = " && pnpm i18n:bundle-inputs";
+const BUILD_SCRIPTS = ["build", "build:staging", "build:production"] as const;
+
+async function scriptsOf(cwd: string): Promise<Record<string, string>> {
+  const pkg = JSON.parse(await readFile(path.join(cwd, "package.json"), "utf-8")) as {
+    scripts: Record<string, string>;
+  };
+  return pkg.scripts;
+}
 
 /**
  * The scripts under `dir` that carry a FormatJS formatter class: each of the
@@ -323,12 +349,36 @@ describe("T3 — two-frontend i18n build artifacts [Phase 8 / T3]", () => {
           `run_worker_first = ["/${frontend}", "/${frontend}/"]`,
         );
         expect(ssrWrangler).not.toContain("{{");
-        await build(scaffold.projectDir, frontend);
+        // SSR mode makes a Worker script, so the switch has every build run
+        // the bundle-input gate, and the doctor's rule for a frontend on the
+        // Cloudflare adapter is satisfied.
+        const ssrScripts = await scriptsOf(cwd);
+        for (const name of BUILD_SCRIPTS) {
+          expect(ssrScripts[name], `${frontend}: ${name} does not end with the gate in SSR mode`).toMatch(
+            /&& pnpm i18n:bundle-inputs$/,
+          );
+        }
+        expect(ssrScripts["i18n:bundle-inputs"]).toBe(
+          "gco-i18n bundle-inputs --root ../.. --record .astro/bundle-inputs.json",
+        );
+        const doctor = await runCommand("pnpm", ["exec", "gco-doctor", "--rule", "i18n"], {
+          cwd: scaffold.projectDir,
+          timeout: 2 * 60_000,
+        });
+        expect(doctor.output, `${frontend}: gco-doctor --rule i18n in SSR mode`).not.toContain("bundle-input gate");
+        expect(doctor.exitCode, `${frontend}: gco-doctor --rule i18n in SSR mode:\n${doctor.output}`).toBe(0);
+        const ssrBuild = await build(scaffold.projectDir, frontend);
         // No Tier 0 language loads format data in workerd: sync names the lean
-        // `catalogFor`, and the server script carries no FormatJS class.
+        // `catalogFor`, the gate read the server script's inputs and refused
+        // none, and the server script carries no FormatJS class.
         expect(await readFile(path.join(cwd, "src/i18n/catalog.ts"), "utf-8")).toContain(
           "from '@galanov-and-co/i18n/workers/lean';",
         );
+        const read = GATE_READ.exec(ssrBuild);
+        expect(read, `${frontend}: the SSR build did not run the gate:\n${ssrBuild.slice(-2000)}`).not.toBeNull();
+        expect(Number(read?.[1]), `${frontend}: the gate read an empty record`).toBeGreaterThan(0);
+        expect(read?.[2]).toBe("0");
+        expect(ssrBuild).toContain(GATE_NAMES_LEAN);
         const server = path.join(cwd, "dist", frontend, "server");
         expect(
           await formatJsCarriers(server),
@@ -336,17 +386,28 @@ describe("T3 — two-frontend i18n build artifacts [Phase 8 / T3]", () => {
         ).toEqual([]);
         if (frontend === "main") {
           // The negative, in place and undone before the drift check below:
-          // `catalogFor` from the package itself brings the classes back.
+          // `catalogFor` from the package itself brings the classes back, and
+          // the gate refuses the build, naming each of the four.
           const variant = path.join(cwd, "src/i18n/server-t/ssr-workers.ts");
           const source = await readFile(variant, "utf-8");
           expect(source).toContain(SYNCED_IMPORT);
           await writeFile(variant, source.replace(SYNCED_IMPORT, "from '@galanov-and-co/i18n/workers'"), "utf-8");
           try {
-            await build(scaffold.projectDir, frontend);
+            const refused = await tryBuild(scaffold.projectDir, frontend);
             expect(
               await formatJsCarriers(server),
               "catalogFor from the package: the server script still carries no FormatJS class",
             ).not.toEqual([]);
+            expect(refused.exitCode, `catalogFor from the package: the build passed:\n${refused.output.slice(-2000)}`).not.toBe(0);
+            for (const formatter of ["datetimeformat", "listformat", "numberformat", "relativetimeformat"]) {
+              expect(
+                refused.output.split("\n").filter(
+                  (line) => line.includes(`/@formatjs/intl-${formatter}/`) && line.includes(GATE_REFUSES_CLASS),
+                ),
+                `the gate did not refuse @formatjs/intl-${formatter}:\n${refused.output.slice(-3000)}`,
+              ).not.toEqual([]);
+            }
+            expect(refused.output).toContain(GATE_NAMES_LEAN);
           } finally {
             await writeFile(variant, source, "utf-8");
           }
@@ -357,7 +418,11 @@ describe("T3 — two-frontend i18n build artifacts [Phase 8 / T3]", () => {
           ["run", "mode:static"],
           `${frontend} mode:static`,
         );
-        await build(scaffold.projectDir, frontend);
+        // A static build makes no Worker script: the switch takes the gate out.
+        const staticScripts = await scriptsOf(cwd);
+        expect(Object.keys(staticScripts)).not.toContain("i18n:bundle-inputs");
+        for (const name of BUILD_SCRIPTS) expect(staticScripts[name]).not.toContain(GATE_CALL);
+        expect(await build(scaffold.projectDir, frontend)).not.toMatch(GATE_READ);
       }
 
       const changed = await runOrThrow(

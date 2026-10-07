@@ -167,6 +167,15 @@ describe('frontend template: ssr.optimizeDeps lives in the SSR Workers fragment 
     expect(sources.filter((source) => /\bfrom '(?:\.\.?\/)+catalog\.ts'/.test(source))).toHaveLength(1);
     expect(sources.filter((source) => /^import \{[^}]*\} from '@galanov-and-co\/i18n\/workers(?:\/lean)?'/m.test(source))).toEqual([]);
     imported.add('@galanov-and-co/i18n/workers').add('@galanov-and-co/i18n/workers/lean');
+    // `@galanov-and-co/i18n/build` is the mode fragment's own import, for the plugin that records the server script's
+    // inputs: Astro's config runs it in Node during the build, and workerd never loads it, so the include leaves it out.
+    const buildEntry = '@galanov-and-co/i18n/build';
+    expect(
+      kept
+        .filter((_entry, index) => sources[index]?.includes(`'${buildEntry}'`))
+        .map((entry) => path.relative(src, path.join(entry.parentPath, entry.name))),
+    ).toEqual(['config/modes/ssr-workers.ts']);
+    imported.delete(buildEntry);
     const [include = []] = ssrIncludes(await render('src/config/modes/ssr-workers.ts'));
     expect(include.filter((name) => name.startsWith('@galanov-and-co/i18n')).sort()).toEqual([...imported].sort());
   });

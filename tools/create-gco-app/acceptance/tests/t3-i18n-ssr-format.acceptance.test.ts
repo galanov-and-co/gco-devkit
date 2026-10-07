@@ -9,7 +9,8 @@
  * or root and the comparison goes red naming the element; `/_i18n/intl/hy.json` deleted from the built assets makes
  * the page a 500 whose `wrangler dev` log names `CatalogNotFoundError` and the path; the server `t` built on
  * `@galanov-and-co/i18n/workers/lean`, the `catalogFor` without the FormatJS classes that `gco-i18n sync` names only
- * for a frontend none of whose languages loads format data, makes it a 500 naming `FormatClassesMissingError`.
+ * for a frontend none of whose languages loads format data, is refused by the bundle-input gate an SSR build ends
+ * with, and the script it refused, served, is a 500 naming `FormatClassesMissingError`.
  *
  * Its own `frontend-only` scaffold, as the `hy` E2E and live-count scopes have their own, not the shared
  * `full-multi-stack` one: it adds a page, keys and the catalogs' translations, and switches mode. Its sole frontend
@@ -54,6 +55,10 @@ const SSR_VARIANT = path.join('src', 'i18n', 'server-t', 'ssr-workers.ts');
 const SYNCED_CATALOG_FOR = path.join('src', 'i18n', 'catalog.ts');
 const SYNCED_IMPORT = "from '../catalog.ts'";
 const REQUEST_LOGGED = new RegExp(`GET ${PAGE} \\d{3}`);
+/** An SSR build's bundle-input gate: read a non-empty record and refused nothing; which entry it found named; the lean one refused. */
+const GATE_PASSED = /bundle-inputs: [1-9]\d* inputs read from \.astro\/bundle-inputs\.json, 0 refused/;
+const GATE_NAMES_FULL = 'names "@galanov-and-co/i18n/workers": "@galanov-and-co/i18n/workers/lean" is refused as an input';
+const GATE_REFUSES_LEAN = 'dist/workers/lean.js is the entry without the FormatJS classes';
 /** `t` wraps each interpolated value in FSI…PDI. */
 const stripIsolates = (text: string): string => text.replace(/[⁨⁩]/g, '');
 
@@ -108,10 +113,11 @@ describe('T3 — the ssr-format hy page served in workerd prints as its static t
     if (evidence) await writeFile(path.join(evidence, name), text, 'utf-8');
   }
 
-  async function build(label: string): Promise<void> {
+  /** `pnpm run build`, which must pass; its output. */
+  async function build(label: string): Promise<string> {
     // Astro's `outDir` is cacheable: clear it so every page and asset read below is this build's.
     await rm(path.join(frontend, 'dist'), { recursive: true, force: true });
-    await run(frontend, 'pnpm', ['run', 'build'], label);
+    return (await run(frontend, 'pnpm', ['run', 'build'], label)).output;
   }
 
   async function serve(label: string): Promise<WorkerBootResult> {
@@ -168,7 +174,11 @@ describe('T3 — the ssr-format hy page served in workerd prints as its static t
 
   it.skipIf(gate.skip)('pnpm mode:ssr, built and served in workerd, prints the twin’s number, date and island text', async () => {
     await run(frontend, 'pnpm', ['mode:ssr'], 'mode:ssr');
-    await build('SSR build');
+    const built = await build('SSR build');
+    await record('ssr.build.log', built);
+    // An SSR build ends with the bundle-input gate. `hy` loads format data, so the classes are inputs it accepts.
+    expect(built).toMatch(GATE_PASSED);
+    expect(built).toContain(GATE_NAMES_FULL);
     const boot = await serve('ssr');
     expect(boot.response?.status, boot.output.slice(-3000)).toBe(200);
     const served = ssrFormatElements(boot.response?.body ?? '', 'the SSR page');
@@ -193,7 +203,7 @@ describe('T3 — the ssr-format hy page served in workerd prints as its static t
     }
   });
 
-  it.skipIf(gate.skip)('control: built on the lean catalogFor, the page is a 500 naming FormatClassesMissingError, never English', async () => {
+  it.skipIf(gate.skip)('control: the lean catalogFor is refused by the build, and what it refused is a 500 naming FormatClassesMissingError, never English', async () => {
     // `hy` loads format data in workerd, so sync named the entry with the FormatJS classes, and the row above served it.
     expect(await readFile(path.join(frontend, SYNCED_CATALOG_FOR), 'utf-8')).toContain("from '@galanov-and-co/i18n/workers';");
     const variant = path.join(frontend, SSR_VARIANT);
@@ -202,7 +212,14 @@ describe('T3 — the ssr-format hy page served in workerd prints as its static t
     // The variant, not the synced module: `pnpm build` runs `gco-i18n sync` first, which would write that one back.
     await writeFile(variant, source.replace(SYNCED_IMPORT, "from '@galanov-and-co/i18n/workers/lean'"), 'utf-8');
     try {
-      await build('SSR build, lean catalogFor');
+      await rm(path.join(frontend, 'dist'), { recursive: true, force: true });
+      const refused = await runCommand('pnpm', ['run', 'build'], { cwd: frontend, timeout: 15 * 60_000 });
+      await record('control-lean-catalog-for.build.log', refused.output);
+      expect(refused.output).toContain(GATE_REFUSES_LEAN);
+      expect(refused.output).toContain(GATE_NAMES_FULL);
+      expect(refused.exitCode, refused.output.slice(-3000)).not.toBe(0);
+      // The gate runs after `astro build`, so the script it refused is built: served, it is what the gate keeps from
+      // a deploy.
       const boot = await serve('control-lean-catalog-for');
       const status = boot.response?.status;
       await record('control-lean-catalog-for.status', `${String(status)}\n`);
