@@ -57,7 +57,7 @@
 //   left under both names, and a destination it was moved onto is replaced. Cases: `devices`, "a rename across two
 //   devices", "a rename whose source’s directory cannot be written", "a rename onto a path whose directory cannot be
 //   written", "a rename that fails part-way" and "a file onto a file within one device", over a file system made up
-//   for it. A later step that is refused was seen on a Node host, as two hand readings of the review: on macOS as a
+//   for it. A later step that is refused was seen on a Node host, read by hand and held by no case: on macOS as a
 //   user, a link with the flag that forbids a change to it (`uchg`), and on Linux as uid 1000, another user's entries
 //   in a sticky directory. In `workerd` a rename into `/`, `/bundle` or `/dev` is refused before anything is touched.
 //   Case: `cases`, "is closed to writing".

@@ -330,7 +330,7 @@ export default {
     left under both names, and a destination it was moved onto is replaced. Cases: `devices`, "a rename across two
     devices", "a rename whose source’s directory cannot be written", "a rename onto a path whose directory cannot be
     written", "a rename that fails part-way" and "a file onto a file within one device", over a file system made up
-    for it. A later step that is refused was seen on a Node host, as two hand readings of the review: on macOS as a
+    for it. A later step that is refused was seen on a Node host, read by hand and held by no case: on macOS as a
     user, a link with the flag that forbids a change to it (`uchg`), and on Linux as uid 1000, another user's entries
     in a sticky directory. In `workerd` a rename into `/`, `/bundle` or `/dev` is refused before anything is touched.
     Case: `cases`, "is closed to writing".
@@ -524,11 +524,13 @@ for await (const event of run) {
   media run's log, and `image({ runId })` an agent run's.
 - **Stopping.** `stop()` sends each unfinished job one cancel request and ends the run `aborted`; it takes no
   timeout, there being no harness to wait for, and waits for the cancel's reply, 60 s at most, or until a `kill()`.
-  `kill()` sends none. Both wait for a submit in flight, 60 s at most, so a job whose submit fal answers is always
-  in the log, and the Submit row above says what becomes of one whose submit it does not; every read ends with the
-  run. A cancel is a request: fal answers 202 and a job already running may still complete, as the live case's
-  did, and is billed. A stopped or killed run logs no `job.finished`; a continue collects the job and logs its one
-  `job.finished`.
+  `kill()` sends none. Both wait for a submit in flight, 60 s at most, so a job fal's reply names, with its URLs on
+  the queue, is in the log; a submit with no reply, or with a reply the package cannot read or use (one that names
+  no job, or a URL off the queue), may still have been accepted, and that job is in no log. Every read ends with the
+  run. A `kill()` after a `stop()` ends the wait and not the cancel, which stays in flight until fal answers or its
+  60 s are up, and a host process stays alive that long. A cancel is a request: fal answers 202 and a job already
+  running may still complete, as the live case's did, and is billed. A stopped or killed run logs no `job.finished`;
+  a continue collects the job and logs its one `job.finished`.
 
 `imageTools` gives a session that decides itself the same job. Its tool blocks until the job finishes and answers
 with the files' paths in the run folder; it runs on `image-high` and logs the job's events with the calling
@@ -540,11 +542,11 @@ session's id.
   and hold 16 MiB at most, each checked before it is read. Any other path gets one answer,
   `invalid: <path> cannot be used as a reference`, whatever is or is not there, and no request is sent. The read
   ends with the run.
-- **Stopping.** The run's `stop()` and `kill()` wait for a submit in flight, a `stop()` past its timeout and 60 s
-  at most, so a job whose submit fal answers is in the log; the Submit row above says what becomes of one whose
-  submit it does not. A `stop()` then sends the job one cancel request and waits for its reply within its timeout;
-  a `kill()` sends none. After `stop({ timeoutMs })` resolves with a cancel still unanswered, the cancel request
-  stays in flight until fal answers or its 60 s are up, and a host process stays alive that long.
+- **Stopping.** The run's `stop()` and `kill()` wait for a submit in flight, a `stop()` past its timeout and 60 s at
+  most, so a job fal's reply names, with its URLs on the queue, is in the log, as for `image()` above. A `stop()`
+  then sends the job one cancel request and waits for its reply within its timeout; a `kill()` sends none. After
+  `stop({ timeoutMs })` resolves with a cancel still unanswered, the cancel request stays in flight until fal
+  answers or its 60 s are up, and a host process stays alive that long.
 - **Cost.** A finished job's cost is in the run's totals, a failed job's too; a job whose cost is `unknown` makes
   the run's `unknown`.
 - **Continuing** an agent run does not collect a job a tool submitted and left unfinished: its call is reported to
