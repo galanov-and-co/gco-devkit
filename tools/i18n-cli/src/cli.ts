@@ -9,8 +9,8 @@
  *                            every check class (scope shrink only with --base), or one; never calls a model
  *   preflight [--json]       the shared preflight alone (gco-doctor runs it with --json)
  *   lock import --from <lock> [--into <lock>]
- *   translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--retry-disputed] [--category <row>]
- *             [--issues-dry-run]
+ *   translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--retry-disputed]
+ *             [--keys <key,…> [--note <text>]] [--category <row>] [--issues-dry-run]
  *                            fill every shipped language by model under one owner go-ahead's caps (cli/translate.ts)
  *   bundle-inputs (--metafile <f> | --record <f>) [--base-dir <dir>] [--outdir <dir> [--max-gzip <bytes>]]
  *                            what a Worker script was built from, and its gzip size (cli/gates.ts)

@@ -1,6 +1,6 @@
 /**
  * gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--retry-disputed]
- *   [--category <row>] [--providers <claude,codex>]
+ *   [--keys <key,…> [--note <text>]] [--category <row>] [--providers <claude,codex>]
  *   [--issues-dry-run] [--root <dir>] (in full: `TRANSLATE_USAGE`)
  *
  * The local runner (design §4.4): the model client on `@galanov-and-co/llm`, routed by the D14 ruling (route.ts:
@@ -9,8 +9,10 @@
  * leaves over the qualification threshold (issue.ts; `--issues-dry-run` prints the request instead of sending it).
  * `--providers` limits the run to the providers named, as if only they were logged in (PD-129); with one, each row
  * is reviewed on that provider's cell of the partner row (route.ts), so it is a usage error on a row with none.
- * `--retry-disputed` plans the disputed keys of the languages the run covers as new work (plan.ts); without it no run
- * spends on a key already reviewed.
+ * `--retry-disputed` plans the disputed keys of the languages the run covers as new work (plan.ts), and `--keys` the
+ * keys it names, in every language of the run a model writes; without them no run spends on a key already reviewed.
+ * `--note` says in one line what was wrong with the named keys' values: the translator and the reviewer get it with
+ * each value being replaced (brief.ts), and nothing stores it.
  *
  * Exit 0 when every language is written and qualifies, 1 when the run stopped at a cap, refused, failed a key or left
  * a language over the threshold, 2 on a usage error.
@@ -21,13 +23,14 @@ import { parseArgs } from 'node:util';
 import { readLock } from '../lock/format.js';
 import { formatReport } from '../problem.js';
 import type { Problem } from '../problem.js';
-import { LOCK_FILE } from '../product.js';
+import { EN_FILE, LOCK_FILE, readProduct } from '../product.js';
 import { GO_AHEAD } from '../translate/budget.js';
 import { PROVIDERS } from '../translate/client.js';
 import type { ModelClient, Provider } from '../translate/client.js';
 import { fileExclusion, ghTransport } from '../translate/issue.js';
 import type { GitHub } from '../translate/issue.js';
 import type { LanguageId } from '../translate/lid/index.js';
+import { keyProblems } from '../translate/plan.js';
 import { DEFAULT_ROW, partnerRow, RETRY_ROW, route } from '../translate/route.js';
 import type { Cells, Partner, RowCell } from '../translate/route.js';
 import { labelledNeeds, planOptions, translate } from '../translate/run.js';
@@ -35,7 +38,7 @@ import type { LanguageResult, RunResult } from '../translate/run.js';
 import { flags, HELP } from './args.js';
 
 export const TRANSLATE_USAGE =
-  'usage: gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--retry-disputed] [--category <row>] [--providers <claude,codex>] [--issues-dry-run]' +
+  'usage: gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--retry-disputed] [--keys <key,…> [--note <text>]] [--category <row>] [--providers <claude,codex>] [--issues-dry-run]' +
   ' [--root <dir>]\n';
 
 /** What the command reaches outside the product: injected, so tests make no model call and send no request. */
@@ -58,6 +61,9 @@ interface Parsed {
   readonly maxOutputTokens: number;
   readonly only?: string[];
   readonly retryDisputed: boolean;
+  /** `--keys`, as given: an empty list is refused with its own message. */
+  readonly keys?: string[];
+  readonly note?: string;
   readonly category?: string;
   readonly providers?: Provider[];
   readonly dryRun: boolean;
@@ -77,6 +83,8 @@ function parse(argv: readonly string[]): Parsed | 'help' | undefined {
         'max-output-tokens': { type: 'string' },
         only: { type: 'string' },
         'retry-disputed': { type: 'boolean', default: false },
+        keys: { type: 'string' },
+        note: { type: 'string' },
         category: { type: 'string' },
         providers: { type: 'string' },
         'issues-dry-run': { type: 'boolean', default: false },
@@ -97,11 +105,22 @@ function parse(argv: readonly string[]): Parsed | 'help' | undefined {
     maxCalls,
     maxOutputTokens,
     ...(values.only === undefined ? {} : { only: values.only.split(',').filter((t) => t !== '') }),
+    ...(values.keys === undefined ? {} : { keys: [...new Set(values.keys.split(',').filter((k) => k !== ''))] }),
+    ...(values.note === undefined ? {} : { note: values.note.trim() }),
     ...(values.category === undefined ? {} : { category: values.category }),
     ...(providers === undefined ? {} : { providers: providers as Provider[] }),
     retryDisputed: values['retry-disputed'],
     dryRun: values['issues-dry-run'],
   };
+}
+
+/** Why `--keys` and `--note` cannot run as given, with the fix; undefined when they can. */
+function keysRefusal(parsed: Parsed): string | undefined {
+  const { keys, note } = parsed;
+  if (keys === undefined) return note === undefined ? undefined : '--note is a remark on the keys --keys names: give --keys with it';
+  if (keys.length === 0) return `--keys names no key: give it keys of ${EN_FILE}, separated by commas`;
+  if (note !== undefined && (note === '' || /[\r\n]/.test(note))) return '--note is one line saying what was wrong with the named keys: give it text, with no line break';
+  return undefined;
 }
 
 const cellText = (cells: Cells): string =>
@@ -112,6 +131,12 @@ function summary(result: RunResult): string {
   const lines = [`i18n translate: ${result.calls} calls, ${result.outputTokens} output tokens, ${result.written.length} files written`];
   const unretried = result.unretried ?? [];
   if (unretried.length > 0) lines.push(`not retried, verdict "cannot": ${unretried.join(', ')}. Omit ${unretried.length === 1 ? 'it' : 'each'} in .gco.spec.json.`);
+  const kept = Object.entries(result.kept ?? {}).map(([tag, keys]) => `${tag} ${keys.join(', ')}`);
+  if (kept.length > 0) lines.push(`not translated again, "manual": ${kept.join('; ')}. A manual value is a person's: edit it in its catalog.`);
+  if (result.unforced !== undefined) {
+    const covered = result.unforced.length === 0 ? 'it covers none the product ships' : result.unforced.join(', ');
+    lines.push(`not translated again, no language of this run is written by a model: ${covered}. Name a language a model writes in --only; a derived language follows its source.`);
+  }
   const listed = (label: string, outcomes: LanguageResult['disputed']): string[] => outcomes.map((o) => `  ${label} ${o.key}: ${o.reason}`);
   for (const [tag, language] of Object.entries(result.languages)) {
     const parts = [
@@ -171,6 +196,18 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
   }
   if (parsed === undefined) {
     deps.err(TRANSLATE_USAGE);
+    return 2;
+  }
+  const refusal = keysRefusal(parsed);
+  if (refusal !== undefined) {
+    deps.err(`gco-i18n: ${refusal}\n${TRANSLATE_USAGE}`);
+    return 2;
+  }
+  // An English that cannot be read names no key: the preflight reports it when the run starts.
+  const en = parsed.keys === undefined ? undefined : readProduct(parsed.root).en;
+  const unnameable = typeof en === 'object' ? keyProblems(en, parsed.keys) : [];
+  if (unnameable.length > 0) {
+    deps.err(`${formatReport(unnameable, 'nothing was changed')}${TRANSLATE_USAGE}`);
     return 2;
   }
   const row = parsed.category ?? DEFAULT_ROW;

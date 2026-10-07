@@ -11,7 +11,7 @@ import { fakeClient, fakeTranslation } from '../../src/translate/client.js';
 import type { FakeScript, Provider, ReviewItem } from '../../src/translate/client.js';
 import type { GitHub } from '../../src/translate/issue.js';
 import { lidProblems } from '../../src/translate/lid/model.js';
-import { copyFixture, runSync } from '../helpers.js';
+import { copyFixture, read, runSync } from '../helpers.js';
 import { fakeLid, KEEP, tier3With } from './prompts.js';
 
 const FLAGS = ['--go-ahead', 'owner-2026-09-30.a', '--max-calls', '20', '--max-output-tokens', '100000'];
@@ -125,6 +125,106 @@ describe('gco-i18n translate', () => {
     const routine = deps();
     await translateCommand([...FLAGS, '--only', 'fr,ru', '--root', root], routine.injected);
     expect(routine.out.join('')).not.toContain('not retried');
+  });
+
+  it('--keys translates the named key again in every model language of the run, with --note in both prompts; a run without it calls nothing', async () => {
+    const root = synced();
+    await translateCommand([...FLAGS, '--root', root], deps().injected);
+    const routine = deps();
+    expect(await translateCommand([...FLAGS, '--root', root], routine.injected)).toBe(0);
+    expect(routine.client.requests).toEqual([]);
+    const asked = deps();
+    expect(await translateCommand([...FLAGS, '--keys', 'home.title,,home.title', '--note', ' too formal ', '--root', root], asked.injected)).toBe(0);
+    expect(asked.client.requests.map((r) => `${r.kind} ${r.language} ${r.items.map((i) => i.key).join()}`)).toEqual([
+      'translate fr home.title',
+      'review fr home.title',
+      'translate ru home.title',
+      'review ru home.title',
+    ]);
+    for (const request of asked.client.requests) {
+      expect(request.items[0]?.earlier).toEqual({ translation: fakeTranslation('Welcome to Nightale', request.language, KEEP), remark: 'too formal' });
+      expect(request.prompt).toContain(': too formal"');
+    }
+    // The fake answers as it did before, so no catalog changes: the lock alone is written, with the new entries and the ledger.
+    expect(asked.out[1]).toMatch(/^i18n translate: 4 calls, \d+ output tokens, 1 files written\nfr: 1 written, verdict native\nru: 1 written, verdict native\n$/);
+    expect(readLock(path.join(root, LOCK_FILE)).ledger['owner-2026-09-30.a']).toMatchObject({ calls: 8 });
+    const after = deps();
+    expect(await translateCommand([...FLAGS, '--root', root], after.injected)).toBe(0);
+    expect(after.client.requests).toEqual([]);
+  });
+
+  it('--keys with --retry-disputed translates the named keys and the disputed keys', async () => {
+    const root = synced();
+    const first = deps({ review: (item) => (item.key === 'home.greeting' ? disputing(item) : { key: item.key, result: 'pass' }) });
+    await translateCommand([...FLAGS, '--only', 'fr', '--root', root], first.injected);
+    const both = deps();
+    expect(await translateCommand([...FLAGS, '--only', 'fr', '--keys', 'home.title', '--retry-disputed', '--root', root], both.injected)).toBe(0);
+    expect(both.client.requests.map((r) => `${r.kind} ${r.items.map((i) => i.key).join()}`)).toEqual(['translate home.title,home.greeting', 'review home.title,home.greeting']);
+    expect(both.out[1]).toContain('\nfr: 2 written, verdict native\n');
+  });
+
+  it('--keys starts the language identifier for a Tier 2–3 language whose only work is the named key', async () => {
+    const root = tier3With('os');
+    await translateCommand([...FLAGS, '--only', 'os', '--root', root], deps().injected);
+    const asked = deps();
+    expect(await translateCommand([...FLAGS, '--only', 'os', '--keys', 'home.title', '--root', root], asked.injected)).toBe(0);
+    expect(asked.lids).toEqual([['os']]);
+    expect(asked.client.requests.map((r) => `${r.kind} ${r.items.map((i) => i.key).join()}`)).toEqual(['translate home.title', 'review home.title']);
+  });
+
+  it('refuses --keys and --note it cannot run, each with its fix, before any model is asked and with no file changed', async () => {
+    const root = synced();
+    await translateCommand([...FLAGS, '--root', root], deps().injected);
+    const lock = read(root, LOCK_FILE);
+    const unnameable = (key: string, problem: string, fix: string): string => `i18n: 1 problem, nothing was changed\n\n  i18n/en.json  ${key}\n    ${problem}\n    fix: ${fix}\n`;
+    const cases: [string[], string][] = [
+      [['--note', 'too formal'], 'gco-i18n: --note is a remark on the keys --keys names: give --keys with it\n'],
+      [['--keys', ''], 'gco-i18n: --keys names no key: give it keys of i18n/en.json, separated by commas\n'],
+      [['--keys', ','], 'gco-i18n: --keys names no key: give it keys of i18n/en.json, separated by commas\n'],
+      [['--keys', 'home.title', '--note', '  '], 'gco-i18n: --note is one line saying what was wrong with the named keys: give it text, with no line break\n'],
+      [['--keys', 'home.title', '--note', 'too formal\nand stiff'], 'gco-i18n: --note is one line saying what was wrong with the named keys: give it text, with no line break\n'],
+      [['--keys', 'home.title,nope.key'], unnameable('nope.key', '--keys names it, and English has no such key.', 'name keys of i18n/en.json.')],
+      [['--keys', 'brand.name'], unnameable('brand.name', '--keys names it, and it is `translate: false`: every language holds a copy of the English.', 'leave it out of --keys.')],
+    ];
+    for (const [argv, message] of cases) {
+      const refused = deps();
+      let rows = 0;
+      const counting: TranslateDeps = { ...refused.injected, models: (row) => ((rows += 1), refused.injected.models(row)) };
+      expect(await translateCommand([...FLAGS, ...argv, '--root', root], counting), argv.join(' ')).toBe(2);
+      expect(refused.err.join(''), argv.join(' ')).toBe(`${message}${TRANSLATE_USAGE}`);
+      expect([refused.client.requests, refused.out, rows], argv.join(' ')).toEqual([[], [], 0]);
+      expect(read(root, LOCK_FILE)).toBe(lock);
+    }
+  });
+
+  it('--keys says what it left alone and why: a manual value, a "cannot" language, and a run no model language is in', async () => {
+    const manual = synced('manual-entry');
+    await translateCommand([...FLAGS, '--root', manual], deps().injected);
+    const kept = deps();
+    expect(await translateCommand([...FLAGS, '--keys', 'home.greeting', '--only', 'fr', '--root', manual], kept.injected)).toBe(0);
+    expect(kept.client.requests).toEqual([]);
+    expect(kept.out[1]).toBe('i18n translate: 0 calls, 0 output tokens, 0 files written\nnot translated again, "manual": fr home.greeting. A manual value is a person\'s: edit it in its catalog.\n');
+
+    const root = synced();
+    await translateCommand([...FLAGS, '--root', root], deps({ verdict: (r) => (r.language === 'ru' ? { value: 'cannot', reason: 'no written standard' } : { value: 'native' }) }).injected);
+    const skipped = deps();
+    expect(await translateCommand([...FLAGS, '--keys', 'home.title', '--root', root], skipped.injected)).toBe(0);
+    expect(skipped.client.requests.map((r) => `${r.kind} ${r.language}`)).toEqual(['translate fr', 'review fr']);
+    expect(skipped.out[1]).toMatch(/^i18n translate: 2 calls, \d+ output tokens, 1 files written\nnot retried, verdict "cannot": ru\. Omit it in \.gco\.spec\.json\.\nfr: 1 written, verdict native\n$/);
+    expect(readLock(path.join(root, LOCK_FILE)).languages['ru']?.verdict?.value).toBe('cannot');
+
+    const derived = deps();
+    expect(await translateCommand([...FLAGS, '--keys', 'home.title', '--only', 'en-XA,ar-XB', '--root', root], derived.injected)).toBe(0);
+    expect(derived.client.requests).toEqual([]);
+    const why = 'Name a language a model writes in --only; a derived language follows its source.';
+    expect(derived.out[1]).toBe(`i18n translate: 0 calls, 0 output tokens, 0 files written\nnot translated again, no language of this run is written by a model: en-XA, ar-XB. ${why}\n`);
+    const none = deps();
+    expect(await translateCommand([...FLAGS, '--keys', 'home.title', '--only', 'de', '--root', root], none.injected)).toBe(0);
+    expect(none.out[1]).toBe(`i18n translate: 0 calls, 0 output tokens, 0 files written\nnot translated again, no language of this run is written by a model: it covers none the product ships. ${why}\n`);
+    // The same runs without --keys say none of it.
+    const plain = deps();
+    await translateCommand([...FLAGS, '--only', 'en-XA,ar-XB', '--root', root], plain.injected);
+    expect(plain.out.join('')).not.toContain('not translated again');
   });
 
   it('refuses a row the routing table does not have', async () => {

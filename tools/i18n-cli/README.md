@@ -12,7 +12,8 @@ gco-i18n check [--json] [--base <ref> [--message-file <f>]] [--class <name>]
                                  every check class (scope shrink only with --base), or one;
                                  never calls a model
 gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>
-                   [--only <tag,…>] [--retry-disputed] [--category <row>] [--issues-dry-run]
+                   [--only <tag,…>] [--retry-disputed] [--keys <key,…> [--note <text>]]
+                   [--category <row>] [--issues-dry-run]
                                  fill every catalog with model translations, reviewed
 gco-i18n preflight [--json]      the shared preflight alone (gco-doctor runs it)
 gco-i18n lock import --from <lock> [--into <lock>]
@@ -275,6 +276,8 @@ It writes every value `check` would report `missing`, `stale` or `unreviewed`. I
 | `--max-calls <n>`, `--max-output-tokens <n>` | the go-ahead's caps, counted over every run under that id |
 | `--only <tag,…>` | only these languages |
 | `--retry-disputed` | translate again the keys whose review ended `disputed`, in the languages the run covers; without it a run never spends on them |
+| `--keys <key,…>` | translate these keys again in every language of the run a model writes, whatever the lock records of them: see [A translation someone faulted](#a-translation-someone-faulted) |
+| `--note <text>` | with `--keys`: one line saying what was wrong, given to the translator and the reviewer with each value being replaced; stored nowhere |
 | `--category <row>` | every call on this `@galanov-and-co/llm` row, with no retry |
 | `--issues-dry-run` | print the exclusion issue request instead of sending it |
 | `--root <dir>` | the product root (default: the current directory) |
@@ -354,6 +357,39 @@ complete, prints `stopped: go-ahead <id> is spent: …` and exits 1. A further r
 The lock records what `translate` wrote; it is no tamper seal. A value edited together with its lock entry passes the
 preflight, so keep a value of your own with `"manual": true`.
 
+### A translation someone faulted
+
+A reader, a review or a user faults a value the lock records as reviewed. Where the fault lies decides what to do:
+
+| The fault is in | Do this |
+|---|---|
+| one language's wording of a key | `gco-i18n translate … --only <tag,…> --keys <key,…> --note "<what was wrong>"` |
+| the English, or what its `context` leaves unsaid | edit the message or the `context` in `i18n/en.json`; the next run translates the key again in every language |
+| a value a person should write | write it in the catalog as `{ "message": …, "manual": true }` ([Values you keep](#values-you-keep)) |
+
+`--keys` plans the named keys as new work in every language of the run that a model writes, whatever the lock records
+of them. `--only` narrows the languages; everything else in the run is planned as without the flag. A named key takes
+the course of any key ([What a run does](#what-a-run-does)): translated, validated, reviewed on the other cell,
+checked by language-ID on Tiers 2–3, retried on `max-intelligence`, and counted in the go-ahead's ledger and caps. The
+new value's lock entry and review record replace the old ones, so a later run without the flag spends nothing on it.
+The run's batch is the language's latest, so its verdict replaces the one on record
+([Qualification](#qualification)).
+
+`--note` is one line saying what was wrong. For each named key the translator and the reviewer get it beside the value
+being replaced, labelled as a remark on that earlier translation. Nothing stores it. Without it neither model is told
+that a value was faulted, or what the value was, and the same English and brief tend to give the same translation.
+
+| Case | What the run does | Why |
+|---|---|---|
+| a named key `i18n/en.json` does not have | usage error, exit 2, before any call | there is nothing to translate |
+| a named key marked `translate: false` | usage error, exit 2, before any call | every language holds a copy of the English, so no model writes it in any language |
+| `--keys` naming no key; `--note` without `--keys`, empty, or holding a line break | usage error, exit 2, before any call | the note is a one-line remark on the named keys' values |
+| a named key whose value is `manual` in a covered language | leaves that value and prints `not translated again, "manual": <tag> <keys>`; the key is translated in the other languages | the value is a person's, and theirs to change: edit it in the catalog |
+| a covered language whose verdict is `cannot` | leaves its named keys and prints `not retried, verdict "cannot": <tags>`, as `--retry-disputed` does | a batch of the named keys alone would give the verdict that replaces `cannot`, and `check` would pass |
+| a named key with no value yet in a covered language | translates it as new work, without the note | there is no earlier translation for the remark to be about |
+| a pseudo-locale, or a language transliterated from another of the product | not translated again; `sr-Latn` and `uz-Cyrl` are written again from the new `sr` and `uz` values by any run that covers them | no model writes them ([Derived languages](#derived-languages)), so the fault is in the English or in the source language's value |
+| a run that covers no language a model writes | calls nothing and prints `not translated again, no language of this run is written by a model: <tags>` | the same: name a language a model writes in `--only` |
+
 ### Derived languages
 
 - `en-XA` and `ar-XB` are written from English by `@galanov-and-co/i18n`'s pseudo transforms, kind `pseudo`, no
@@ -383,7 +419,7 @@ elsewhere; `GCO_I18N_GLOTLID_MODEL` names another file.
 After every batch the lock's `languages` record is recomputed from the language's model entries: the keys
 failing language-ID, the keys disputed, and the latest verdict (`native`, `usable`, `cannot`; the lower of
 translator's and reviewer's). The verdict is the latest batch's, whatever the batch held: a later run that translates
-two changed keys, or `--retry-disputed`'s keys alone, replaces the verdict a run of the whole catalog gave. A
+two changed keys, or `--retry-disputed`'s or `--keys`' keys alone, replaces the verdict a run of the whole catalog gave. A
 language is over the threshold with at least 5 failing keys and either 5% failing
 language-ID or 10% disputed, or with a `cannot` verdict. `check` reads the same threshold, so it fails the product
 until the language is back under it or omitted. Disputed keys are translated again only by a run that asks:

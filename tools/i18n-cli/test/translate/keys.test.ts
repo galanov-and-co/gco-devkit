@@ -1,0 +1,290 @@
+/**
+ * `translate --keys <key,…> [--note <text>]`: the named keys planned as new work in every language of the run a model
+ * writes, whatever the lock records of them, and the note sent with each value it replaces. The command's refusals and
+ * summary lines are in command.test.ts.
+ */
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { readLock, writeLock } from '../../src/lock/format.js';
+import { sourceHash, valueHash } from '../../src/lock/hash.js';
+import { preflight } from '../../src/preflight/index.js';
+import { LOCK_FILE, readProduct } from '../../src/product.js';
+import { EARLIER_REMARK } from '../../src/translate/brief.js';
+import type { Ledger } from '../../src/translate/budget.js';
+import { fakeClient, fakeTranslation } from '../../src/translate/client.js';
+import type { Cell, FakeClient, Item, Request, TranslateRequest } from '../../src/translate/client.js';
+import { keyProblems, plan } from '../../src/translate/plan.js';
+import type { LanguagePlan, PlanOptions } from '../../src/translate/plan.js';
+import { translate } from '../../src/translate/run.js';
+import type { RunOptions } from '../../src/translate/run.js';
+import { copyFixture, lines, read, readJson, runCheck, runSync, translatedFixture, translateWrite } from '../helpers.js';
+import { ASTRA, CELLS, FABLE, KEEP, RETRY } from './prompts.js';
+
+const lockOf = (root: string) => readLock(path.join(root, LOCK_FILE));
+const cell = (c: Cell) => ({ row: c.row, provider: c.provider, model: c.model });
+const asked = (requests: readonly Request[]) => requests.map((r) => `${r.kind} ${r.language} ${r.items.map((i) => i.key).join()}`);
+
+function planOf(root: string, options: PlanOptions = {}): LanguagePlan[] {
+  const product = readProduct(root);
+  const { ready, problems } = preflight(product, 'translate');
+  if (ready === undefined) throw new Error(JSON.stringify(problems));
+  return plan(product, ready, options);
+}
+
+const needed = (root: string, options: PlanOptions): Record<string, string[]> => Object.fromEntries(planOf(root, options).map((p) => [p.tag, p.needed.map((u) => u.key)]));
+
+/** Gives `tag` the verdict "cannot" in the lock, as a run that judged it so leaves it. */
+function cannot(root: string, tag: string): void {
+  const file = path.join(root, LOCK_FILE);
+  const lock = readLock(file);
+  lock.languages[tag] = { keys: 5, failing: 0, verdict: { model: 'fake-1', provider: 'fake', row: 'max-intelligence', value: 'cannot', reason: 'no reliable grammar' } };
+  writeLock(file, lock);
+}
+
+/** `fixture` synced and translated by the fake on the default row, as a first run leaves it. */
+async function translated(fixture = 'web-only', options: Partial<RunOptions> = {}): Promise<string> {
+  const root = copyFixture(fixture);
+  runSync(root);
+  await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, ...options });
+  return root;
+}
+
+/** New wording for `home.title`, per language; every other key as the fake writes it. */
+const REWORDED: Readonly<Record<string, string>> = { fr: 'Bienvenue sur Nightale', ru: 'Добро пожаловать в Nightale', sr: 'Добро дошли у Nightale' };
+const rewording = (): FakeClient =>
+  fakeClient({
+    keep: KEEP,
+    translate: (item: Item, request: TranslateRequest) => ({ message: (item.key === 'home.title' ? REWORDED[request.language] : undefined) ?? fakeTranslation(item.english, request.language, KEEP) }),
+  });
+
+describe('plan: the named keys (--keys)', () => {
+  it('plans exactly the named keys in each model language the run covers, with what was already stale', () => {
+    const root = translatedFixture('web-only', { unreviewed: ['ru home.greeting'] });
+    const keys = ['seo.home.title', 'home.title'];
+    expect(needed(root, {})).toEqual({ fr: [], ru: ['home.greeting'], 'en-XA': [], 'ar-XB': [] });
+    expect(needed(root, { keys })).toEqual({ fr: ['home.title', 'seo.home.title'], ru: ['home.title', 'home.greeting', 'seo.home.title'], 'en-XA': [], 'ar-XB': [] });
+    expect(needed(root, { keys, only: ['fr'] })).toEqual({ fr: ['home.title', 'seo.home.title'] });
+    // Without a note no unit carries anything of the value it replaces.
+    expect(planOf(root, { keys }).flatMap((p) => p.needed.filter((u) => u.earlier !== undefined))).toEqual([]);
+  });
+
+  it('with a note, a named key carries the value it replaces and the remark; a key with no value yet and a key not named carry none', () => {
+    const root = translatedFixture('web-only', { unreviewed: ['fr home.greeting'] });
+    translateWrite(root, 'fr', 'seo.home.title', undefined);
+    const fr = planOf(root, { keys: ['home.title', 'seo.home.title'], note: 'too formal', only: ['fr'] })[0] as LanguagePlan;
+    const earlier = { translation: readJson<Record<string, string>>(root, 'i18n/fr.json')['home.title'], remark: 'too formal' };
+    expect(fr.needed.map((u) => [u.key, u.earlier])).toEqual([
+      ['home.title', earlier],
+      ['home.greeting', undefined],
+      ['seo.home.title', undefined],
+    ]);
+  });
+
+  it('a named key already stale carries the note too, with the value it has', () => {
+    const root = translatedFixture('web-only', { unreviewed: ['fr home.title'] });
+    const fr = planOf(root, { keys: ['home.title'], note: 'too formal', only: ['fr'] })[0] as LanguagePlan;
+    expect(fr.needed).toHaveLength(1);
+    expect(fr.needed[0]?.earlier).toEqual({ translation: fakeTranslation('Welcome to Nightale', 'fr', KEEP), remark: 'too formal' });
+  });
+
+  it("a manual value is kept and named as kept; where the key is a model's it is planned", () => {
+    const root = translatedFixture('manual-entry');
+    const plans = Object.fromEntries(planOf(root, { keys: ['home.greeting', 'home.title'], note: 'too formal' }).map((p) => [p.tag, { needed: p.needed.map((u) => u.key), kept: p.kept }]));
+    expect(plans).toEqual({
+      fr: { needed: ['home.title'], kept: ['home.greeting'] },
+      ru: { needed: ['home.title', 'home.greeting'], kept: undefined },
+      'en-XA': { needed: [], kept: undefined },
+      'ar-XB': { needed: [], kept: undefined },
+    });
+    expect(planOf(root).every((p) => p.kept === undefined)).toBe(true);
+  });
+
+  it('a language whose verdict is "cannot" is left alone and counted, as --retry-disputed leaves it; what was stale there is still planned', () => {
+    const root = translatedFixture('web-only', { unreviewed: ['ru home.greeting'] });
+    cannot(root, 'ru');
+    const plans = Object.fromEntries(planOf(root, { keys: ['home.title', 'seo.home.title'] }).map((p) => [p.tag, { needed: p.needed.map((u) => u.key), unretried: p.unretried }]));
+    expect(plans['fr']).toEqual({ needed: ['home.title', 'seo.home.title'], unretried: undefined });
+    expect(plans['ru']).toEqual({ needed: ['home.greeting'], unretried: 2 });
+  });
+
+  it('with --retry-disputed too, the named keys and the disputed keys are both planned, each once', () => {
+    const root = translatedFixture('web-only');
+    const file = path.join(root, LOCK_FILE);
+    const lock = readLock(file);
+    for (const key of ['home.greeting', 'legal.terms']) {
+      const entry = lock.entries['fr']?.[key] as { review: { result: string; reason?: string } };
+      entry.review = { ...entry.review, result: 'disputed', reason: 'a calque' };
+    }
+    writeLock(file, lock);
+    const only = ['fr'];
+    expect(needed(root, { only, retryDisputed: true })).toEqual({ fr: ['home.greeting', 'legal.terms'] });
+    expect(needed(root, { only, keys: ['home.title', 'legal.terms'] })).toEqual({ fr: ['home.title', 'legal.terms'] });
+    expect(needed(root, { only, keys: ['home.title', 'legal.terms'], retryDisputed: true })).toEqual({ fr: ['home.title', 'home.greeting', 'legal.terms'] });
+  });
+
+  it('forces no language a model does not write: a pseudo-locale and a transliterated language plan nothing', () => {
+    const root = translatedFixture('transliterated', { kinds: { 'sr-Latn': 'transliterated' } });
+    const plans = Object.fromEntries(planOf(root, { keys: ['home.title'], note: 'too formal' }).map((p) => [p.tag, `${p.mode} ${p.needed.map((u) => u.key).join()}`]));
+    expect(plans['sr']).toBe('model home.title');
+    expect(plans['en-XA']).toBe('pseudo ');
+    expect(plans['ar-XB']).toBe('pseudo ');
+    // sr-Latn is planned from sr's value as before: the named key is not among what --keys adds to it.
+    const without = planOf(root).find((p) => p.tag === 'sr-Latn');
+    expect(planOf(root, { keys: ['home.title'] }).find((p) => p.tag === 'sr-Latn')).toEqual(without);
+    expect(without?.mode).toBe('transliterated');
+  });
+
+  it('keyProblems names a key English does not have and a translate: false key, each with its fix; a key a model writes has none', () => {
+    const en = readJson<Parameters<typeof keyProblems>[0]>(copyFixture('web-only'), 'i18n/en.json');
+    expect(lines(keyProblems(en, ['home.title', 'nope.key', 'brand.name']))).toEqual([
+      'i18n/en.json nope.key: --keys names it, and English has no such key. | name keys of i18n/en.json.',
+      'i18n/en.json brand.name: --keys names it, and it is `translate: false`: every language holds a copy of the English. | leave it out of --keys.',
+    ]);
+    expect(keyProblems(en, ['home.title'])).toEqual([]);
+    expect(keyProblems(en)).toEqual([]);
+  });
+});
+
+describe('translate: the named keys (--keys)', () => {
+  it('translates the named key again in each covered model language, replacing its value, lock entry and review record; a second plain run calls nothing', async () => {
+    const spend = { goAhead: 'g', maxCalls: 100, maxOutputTokens: 1_000_000 };
+    const root = await translated('web-only', { spend });
+    const before = lockOf(root);
+    expect((before.ledger['g'] as Ledger).calls).toBe(4);
+    const english = readJson<Record<string, Parameters<typeof sourceHash>[0]>>(root, 'i18n/en.json')['home.title'] as Parameters<typeof sourceHash>[0];
+    const client = rewording();
+    const result = await translate(root, { client, cells: RETRY, spend, keys: ['home.title'], note: 'too formal' });
+    expect(result.problems).toEqual([]);
+    expect(asked(client.requests)).toEqual(['translate fr home.title', 'review fr home.title', 'translate ru home.title', 'review ru home.title']);
+    const after = lockOf(root);
+    for (const tag of ['fr', 'ru']) {
+      expect(readJson<Record<string, string>>(root, `i18n/${tag}.json`)['home.title']).toBe(REWORDED[tag]);
+      // The whole entry: this run's cells and review, with nothing of the entry it replaces and no record of the note.
+      expect(after.entries[tag]?.['home.title']).toEqual({
+        source: sourceHash(english),
+        value: valueHash(REWORDED[tag] as string),
+        kind: 'model',
+        translator: cell(FABLE),
+        review: { ...cell(ASTRA), result: 'pass' },
+      });
+      expect(before.entries[tag]?.['home.title']?.translator).toEqual(cell(CELLS.translator));
+      const { 'home.title': _named, ...rest } = after.entries[tag] ?? {};
+      const { 'home.title': _was, ...previous } = before.entries[tag] ?? {};
+      expect(rest).toEqual(previous);
+      expect(result.languages[tag]).toMatchObject({ translated: 1, disputed: [], failed: [] });
+    }
+    expect(Object.keys(result.languages)).toEqual(['fr', 'ru']);
+    expect(read(root, LOCK_FILE)).not.toContain('too formal');
+    // The go-ahead's ledger counts the four calls, each on the row it ran on.
+    const ledger = after.ledger['g'] as Ledger;
+    expect(ledger.calls).toBe(8);
+    expect(ledger.log.slice(4).map((c) => `${c.kind} ${c.language} ${c.row}`)).toEqual(['translate fr max-intelligence', 'review fr max-intelligence', 'translate ru max-intelligence', 'review ru max-intelligence']);
+    expect(runCheck(root)).toEqual([]);
+    const plain = fakeClient({ keep: KEEP });
+    expect((await translate(root, { client: plain, cells: CELLS, spend })).written).toEqual([]);
+    expect(plain.requests).toEqual([]);
+  });
+
+  it('--only narrows the languages, and a cap reached stops the run before the call, the value as it was', async () => {
+    const root = await translated();
+    const was = readJson<Record<string, string>>(root, 'i18n/ru.json')['home.title'];
+    const one = rewording();
+    await translate(root, { client: one, cells: CELLS, only: ['fr'], keys: ['home.title'] });
+    expect(asked(one.requests)).toEqual(['translate fr home.title', 'review fr home.title']);
+    expect(readJson<Record<string, string>>(root, 'i18n/ru.json')['home.title']).toBe(was);
+    const capped = rewording();
+    const stopped = await translate(root, { client: capped, cells: CELLS, only: ['ru'], keys: ['home.title'], spend: { goAhead: 'tiny', maxCalls: 1, maxOutputTokens: 1_000_000 } });
+    expect(asked(capped.requests)).toEqual(['translate ru home.title']);
+    expect(stopped.aborted).toMatch(/^go-ahead tiny is spent: 1 of 1 calls/);
+    expect(readJson<Record<string, string>>(root, 'i18n/ru.json')['home.title']).toBe(was);
+  });
+
+  it('the note and the value being replaced reach the translator and the reviewer, for the named key only; without --note neither prompt holds them', async () => {
+    const note = 'reads as a legal notice';
+    const earlier = fakeTranslation('Welcome to Nightale', 'fr', KEEP);
+    const run = async (options: Partial<RunOptions>): Promise<Request[]> => {
+      const root = await translated('web-only', { only: ['fr'] });
+      expect(readJson<Record<string, string>>(root, 'i18n/fr.json')['home.title']).toBe(earlier);
+      // A second key is stale, so the named key shares its batch with one that is not named.
+      translateWrite(root, 'fr', 'seo.home.title', undefined);
+      const client = rewording();
+      await translate(root, { client, cells: CELLS, only: ['fr'], keys: ['home.title'], ...options });
+      return client.requests;
+    };
+    const withNote = await run({ note });
+    expect(asked(withNote)).toEqual(['translate fr home.title,seo.home.title', 'review fr home.title,seo.home.title']);
+    for (const request of withNote) {
+      expect(request.items.map((i) => i.earlier)).toEqual([{ translation: earlier, remark: note }, undefined]);
+      expect(request.prompt).toContain(`"earlier": {\n      "translation": ${JSON.stringify(earlier)},\n      "remark": ${JSON.stringify(`${EARLIER_REMARK}: ${note}`)}\n    }`);
+      expect(request.prompt.split(note)).toHaveLength(2);
+      expect(request.prompt.split(JSON.stringify(earlier))).toHaveLength(2);
+    }
+    const without = await run({});
+    expect(asked(without)).toEqual(asked(withNote));
+    for (const request of without) {
+      expect(request.items.map((i) => i.earlier)).toEqual([undefined, undefined]);
+      for (const absent of [note, earlier, '"earlier"', EARLIER_REMARK]) expect(request.prompt).not.toContain(absent);
+    }
+  });
+
+  it('a transliterated language follows its source: the named key rewritten in sr is derived again in sr-Latn', async () => {
+    const root = await translated('transliterated');
+    const was = readJson<Record<string, string>>(root, 'i18n/sr-Latn.json');
+    const client = rewording();
+    const result = await translate(root, { client, cells: CELLS, only: ['sr', 'sr-Latn'], keys: ['home.title'] });
+    expect(asked(client.requests)).toEqual(['translate sr home.title', 'review sr home.title']);
+    const now = readJson<Record<string, string>>(root, 'i18n/sr-Latn.json');
+    expect(now['home.title']).toBe('Dobro došli u Nightale');
+    expect({ ...now, 'home.title': was['home.title'] }).toEqual(was);
+    expect(result.languages['sr-Latn']?.translated).toBe(1);
+    expect(result.unforced).toBeUndefined();
+  });
+
+  it("the run's batch gives the language's verdict, and its counts are recomputed from every entry", async () => {
+    const root = await translated('web-only', { only: ['fr'] });
+    expect(lockOf(root).languages['fr']).toMatchObject({ keys: 5, failing: 0, verdict: { value: 'native' } });
+    const client = fakeClient({ keep: KEEP, verdict: () => ({ value: 'usable', reason: 'two keys read stiffly' }) });
+    const result = await translate(root, { client, cells: CELLS, only: ['fr'], keys: ['home.title', 'home.greeting'] });
+    expect(lockOf(root).languages['fr']).toMatchObject({ keys: 5, failing: 0, verdict: { ...cell(CELLS.translator), value: 'usable', reason: 'two keys read stiffly' } });
+    expect(result.languages['fr']?.over).toBeUndefined();
+  });
+
+  it('names what it left alone: a manual value per language, a "cannot" language, and a run that covers no model language', async () => {
+    const manual = copyFixture('manual-entry');
+    runSync(manual);
+    await translate(manual, { client: fakeClient({ keep: KEEP }), cells: CELLS });
+    const kept = fakeClient({ keep: KEEP });
+    const first = await translate(manual, { client: kept, cells: CELLS, keys: ['home.greeting'] });
+    expect(asked(kept.requests)).toEqual(['translate ru home.greeting', 'review ru home.greeting']);
+    expect(first.kept).toEqual({ fr: ['home.greeting'] });
+    expect(readJson<Record<string, unknown>>(manual, 'i18n/fr.json')['home.greeting']).toEqual({ message: 'Bonjour, {name} !', manual: true });
+
+    const root = await translated();
+    cannot(root, 'ru');
+    const skipping = fakeClient({ keep: KEEP });
+    const second = await translate(root, { client: skipping, cells: CELLS, keys: ['home.title'] });
+    expect(asked(skipping.requests)).toEqual(['translate fr home.title', 'review fr home.title']);
+    expect(second.unretried).toEqual(['ru']);
+    expect(lockOf(root).languages['ru']?.verdict?.value).toBe('cannot');
+    expect([second.kept, second.unforced]).toEqual([undefined, undefined]);
+
+    const derived = fakeClient({ keep: KEEP });
+    const third = await translate(root, { client: derived, cells: CELLS, only: ['en-XA', 'ar-XB'], keys: ['home.title'] });
+    expect(derived.requests).toEqual([]);
+    expect(third.unforced).toEqual(['en-XA', 'ar-XB']);
+    // Without --keys the same run reports nothing of the kind.
+    expect((await translate(root, { client: derived, cells: CELLS, only: ['en-XA', 'ar-XB'] })).unforced).toBeUndefined();
+  });
+
+  it('refuses a key English does not have, and a translate: false key, with no call and no file changed', async () => {
+    const root = await translated();
+    const lock = read(root, LOCK_FILE);
+    const client = fakeClient({ keep: KEEP });
+    const result = await translate(root, { client, cells: CELLS, keys: ['home.title', 'nope.key', 'brand.name'] });
+    expect(result.problems.map((p) => p.key)).toEqual(['nope.key', 'brand.name']);
+    expect([client.requests, result.written, result.calls]).toEqual([[], [], 0]);
+    expect(read(root, LOCK_FILE)).toBe(lock);
+  });
+});

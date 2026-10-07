@@ -32,7 +32,7 @@ import type { Spend } from './budget.js';
 import type { Cell, Item, ModelClient, Reply, Request, ReviewItem, Verdict } from './client.js';
 import { correctiveNote, labelled, mislabelled, passages } from './lid/index.js';
 import type { LanguageId } from './lid/index.js';
-import { languagePlan, plan } from './plan.js';
+import { keyProblems, languagePlan, plan } from './plan.js';
 import type { LanguagePlan, Mode, PlanOptions, Unit } from './plan.js';
 import { languageRecord, lower, overThreshold, recordedVerdict } from './qualify.js';
 import type { Judged } from './qualify.js';
@@ -56,6 +56,10 @@ export interface RunOptions {
   readonly only?: readonly string[];
   /** Translate the disputed keys of the languages the run covers again (plan.ts); absent, a run leaves them. */
   readonly retryDisputed?: boolean;
+  /** Translate these keys again in the model languages the run covers, whatever the lock records of them (plan.ts). */
+  readonly keys?: readonly string[];
+  /** What was wrong with the `keys`' values, in one line: sent with each value it replaces, stored nowhere. */
+  readonly note?: string;
   /** Output tokens per call (decisions.md PD-17). */
   readonly budget?: number;
   /** The language identifier for Tiers 2–3; a run that would label a language refuses without one. */
@@ -104,8 +108,12 @@ export interface RunResult {
   /** What a killed run left that this run finished or removed first (`recover`). */
   readonly recovered: readonly string[];
   readonly languages: Readonly<Record<string, LanguageResult>>;
-  /** The languages whose disputed keys `--retry-disputed` left alone for their "cannot" verdict (plan.ts). */
+  /** The languages whose disputed keys (`--retry-disputed`) or named keys (`--keys`) were left alone for their "cannot" verdict (plan.ts). */
   readonly unretried?: readonly string[];
+  /** Per language, the named keys (`--keys`) left alone because their value is a person's (`manual`). */
+  readonly kept?: Readonly<Record<string, readonly string[]>>;
+  /** With `keys`, when no language the run covers is written by a model: the languages it covers, none translated again. */
+  readonly unforced?: readonly string[];
   /** Why the run stopped before a call: the go-ahead's caps were reached (budget.ts). */
   readonly aborted?: string;
 }
@@ -445,9 +453,11 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
 }
 
 /** The plan options a run's options name. */
-export const planOptions = (options: Pick<RunOptions, 'only' | 'retryDisputed'>): PlanOptions => ({
+export const planOptions = (options: Pick<RunOptions, 'only' | 'retryDisputed' | 'keys' | 'note'>): PlanOptions => ({
   ...(options.only === undefined ? {} : { only: options.only }),
   ...(options.retryDisputed === true ? { retryDisputed: true } : {}),
+  ...(options.keys === undefined ? {} : { keys: options.keys }),
+  ...(options.note === undefined ? {} : { note: options.note }),
 });
 
 /**
@@ -487,6 +497,8 @@ async function translateAlone(root: string, options: RunOptions): Promise<RunRes
   const { problems, ready } = preflight(product, 'translate');
   const empty = { calls: 0, outputTokens: 0, written: [], recovered, languages: {} };
   if (ready === undefined) return { problems, ...empty };
+  const unnameable = keyProblems(ready.en, options.keys);
+  if (unnameable.length > 0) return { problems: unnameable, ...empty };
   const spec = product.spec as { i18n: { keep?: string[] } };
   const session: Session = {
     root,
@@ -535,6 +547,8 @@ async function translateAlone(root: string, options: RunOptions): Promise<RunRes
   }
   for (const [tag, tally] of tallies) languages[tag] = resultOf(session, tag, tally);
   const unretried = plans.filter((p) => p.unretried !== undefined).map((p) => p.tag);
+  const kept = Object.fromEntries(plans.flatMap((p) => (p.kept === undefined ? [] : [[p.tag, p.kept] as const])));
+  const named = (options.keys ?? []).length > 0;
   const result = {
     problems: [],
     calls: session.calls,
@@ -543,6 +557,8 @@ async function translateAlone(root: string, options: RunOptions): Promise<RunRes
     recovered,
     languages,
     ...(unretried.length > 0 ? { unretried } : {}),
+    ...(Object.keys(kept).length > 0 ? { kept } : {}),
+    ...(named && plans.every((p) => p.mode !== 'model') ? { unforced: plans.map((p) => p.tag) } : {}),
   };
   return aborted === undefined ? result : { ...result, aborted };
 }
