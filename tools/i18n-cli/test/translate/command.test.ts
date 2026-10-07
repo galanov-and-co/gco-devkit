@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 
 import { translateCommand, TRANSLATE_USAGE } from '../../src/cli/translate.js';
 import type { TranslateDeps } from '../../src/cli/translate.js';
-import { readLock } from '../../src/lock/format.js';
+import { readLock, writeLock } from '../../src/lock/format.js';
+import type { LanguageRecord } from '../../src/lock/format.js';
 import { LOCK_FILE } from '../../src/product.js';
 import { fakeClient, fakeTranslation } from '../../src/translate/client.js';
 import type { FakeScript, Provider, ReviewItem } from '../../src/translate/client.js';
@@ -263,11 +264,22 @@ describe('gco-i18n translate', () => {
     );
     expect([named.posts, named.err]).toEqual([[], []]);
     expect(readLock(path.join(root, LOCK_FILE)).languages['fr']?.verdict).toMatchObject({ value: 'native' });
+    // A language with no verdict on record keeps none: the line says so, with no reason when the reviewer gave none.
+    const file = path.join(root, LOCK_FILE);
+    const lock = readLock(file);
+    const { verdict: _verdict, ...unjudged } = lock.languages['fr'] as LanguageRecord;
+    lock.languages['fr'] = unjudged as LanguageRecord;
+    writeLock(file, lock);
+    const first = deps({ translate: reworded });
+    expect(await translateCommand([...FLAGS, '--only', 'fr', '--keys', 'home.title', '--root', root], first.injected)).toBe(0);
+    expect(first.out[1]).toContain('\nfr: 0 written, 1 unchanged\n');
+    expect(first.out[1]).toContain('\n  verdict native on the named keys alone: not recorded, the language has no verdict on record\n');
+    expect(readLock(file).languages['fr']?.verdict).toBeUndefined();
     // With other work of the language in the batch, the same verdict is the language's: over the threshold, exit 1.
     const mixed = deps({ translate: reworded, verdict: () => ({ value: 'cannot', reason: 'no register' }) });
     expect(await translateCommand([...FLAGS, '--keys', 'home.title', '--issues-dry-run', '--root', root], mixed.injected)).toBe(1);
     expect(mixed.out[1]).toContain('\nru: 5 written, 5 retried on max-intelligence, verdict cannot\n  over the qualification threshold: a "cannot" verdict from max-intelligence');
-    expect(mixed.out[1]).toContain('\nfr: 0 written, 1 unchanged, 1 retried on max-intelligence\n  unchanged, the answer is the value the catalog held: home.title\n  verdict cannot (no register) on the named keys alone: not recorded, the language keeps native\n');
+    expect(mixed.out[1]).toContain('\nfr: 0 written, 1 unchanged, 1 retried on max-intelligence\n  unchanged, the answer is the value the catalog held: home.title\n  verdict cannot (no register) on the named keys alone: not recorded, the language has no verdict on record\n');
   });
 
   it('refuses a row the routing table does not have', async () => {
