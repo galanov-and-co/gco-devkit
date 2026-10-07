@@ -481,8 +481,8 @@ for await (const event of run) {
   only before fal accepted it.
 - **The run** is a run like any other: a `runId`, the event log, `stop()` and `kill()`. Its events are
   `run.started{kind:'media'}`, `model.attempted`, `job.submitted{jobId, endpoint, statusUrl, responseUrl,
-  cancelUrl}`, logged as soon as fal accepts the job and before any status read, `job.finished{jobId, outcome,
-  files, cost}`, `run.stopped`, and the final `done{files, cost}` or `error`.
+  cancelUrl}`, logged as soon as the submit returns the job and before any status read, `job.finished{jobId,
+  outcome, files, cost}`, `run.stopped`, and the final `done{files, cost}` or `error`.
 - **Requests.** The adapter calls fal's queue with `fetch` and imports no client: one `POST` to
   `https://queue.fal.run/<endpoint>`, never retried, since a second submit could be a second bill; then a status
   read every second and one result read, at the URLs the submit returned, which must be on `queue.fal.run`; then
@@ -527,10 +527,10 @@ for await (const event of run) {
   `kill()` sends none. Both wait for a submit in flight, 60 s at most, so a job fal's reply names, with its URLs on
   the queue, is in the log; a submit with no reply, or with a reply the package cannot read or use (one that names
   no job, or a URL off the queue), may still have been accepted, and that job is in no log. Every read ends with the
-  run. A `kill()` after a `stop()` ends the wait and not the cancel, which stays in flight until fal answers or its
-  60 s are up, and a host process stays alive that long. A cancel is a request: fal answers 202 and a job already
-  running may still complete, as the live case's did, and is billed. A stopped or killed run logs no `job.finished`;
-  a continue collects the job and logs its one `job.finished`.
+  run. A `kill()` after a `stop()` ends the wait for the cancel's reply and not the cancel, which stays in flight
+  until fal answers or its 60 s are up, and a host process stays alive that long. A cancel is a request: fal answers
+  202 and a job already running may still complete, as the live case's did, and is billed. A stopped or killed run
+  logs no `job.finished`; a continue collects the job and logs its one `job.finished`.
 
 `imageTools` gives a session that decides itself the same job. Its tool blocks until the job finishes and answers
 with the files' paths in the run folder; it runs on `image-high` and logs the job's events with the calling

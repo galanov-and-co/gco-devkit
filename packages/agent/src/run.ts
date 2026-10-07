@@ -223,7 +223,10 @@ class RunEngine implements Stoppable, Orchestration, JobHost {
   readonly folder: RunFolder;
   /** The image jobs our tools submitted and that have not finished: what a stop cancels (RFC §17). */
   readonly live = new Map<string, LiveJob>();
-  /** The image tool's submits in flight: the run's end waits for each, so a job the provider took is logged. */
+  /**
+   * The image tool's submits in flight: the run's end waits for each, so a job the provider's submit returns is
+   * logged.
+   */
   private readonly submitting = new Set<Promise<unknown>>();
   private readonly handlers = new AbortController();
   private idleWaiters: (() => void)[] = [];

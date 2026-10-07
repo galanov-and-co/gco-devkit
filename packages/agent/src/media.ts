@@ -163,7 +163,7 @@ export interface LiveJob {
 /** What a job needs of the run it belongs to. */
 export interface JobHost {
   emit(draft: EventDraft): void;
-  /** Whether the run has begun to end: nothing is logged for a job from then on. */
+  /** Whether the run has begun to end: from then on no further cell is tried and no `job.finished` is logged. */
   ended(): boolean;
   /** Aborted when the run begins to end. */
   readonly signal: AbortSignal;
@@ -551,7 +551,7 @@ class MediaEngine implements Stoppable, JobHost {
   async finish(wait: StopWait): Promise<void> {
     // `end` is fixed before the routine calls `finish`.
     const fixed = this.end!;
-    // The reads end on the abort; a submit in flight answers, and the job it made is logged.
+    // The reads end on the abort; a submit in flight is waited for, and a job it returns is logged.
     await this.working;
     if (fixed.outcome === 'stopped') await cancelJobs(this.live.values(), wait.killed);
     this.emit({
