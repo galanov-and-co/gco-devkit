@@ -562,6 +562,12 @@ it.skipIf(!live)('pi L13 file round trip at all with output', async () => {
   expect(last.output).toEqual({ nonce: word });
   decoyReading('pi L13', from);
   if (process.env['AGENT_RECORD'] === '1') {
+    // The replay of this recording counts its requests (tests/workers/run.workers.test.ts).
+    for (const name of ['write', 'read'])
+      expect(
+        on(name),
+        `the recording needs the three-request run, one write and one read: the model called ${name} ${String(on(name).length)} times, so record again`,
+      ).toHaveLength(1);
     const result = writeRecording({
       adapter: 'pi',
       caseName: 'file-roundtrip',
