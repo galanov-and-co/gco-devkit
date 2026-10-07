@@ -173,11 +173,19 @@ describe('the FormatJS classes, by the entry `gco-i18n sync` named in the compon
     // The installed path is enough by itself: under it, a package.json naming another package, and none at all.
     const renamed = packageAt('fork/node_modules/@galanov-and-co/i18n', '@elsewhere/i18n');
     const unnamed = packageAt('bare/node_modules/@galanov-and-co/i18n');
-    expect(bundleInputProblems([...own, linked, other, renamed, unnamed, `${linked}?v=1`], options)).toEqual([
+    // The installed path names this package in full: another scope's i18n and an unscoped i18n pass, neither on disk.
+    const otherScope = '../../../node_modules/@elsewhere/i18n/dist/workers/lean.js';
+    const unscoped = '../../../node_modules/i18n/dist/workers/lean.js';
+    // A store directory with a peer suffix, not on disk either.
+    const withPeer = `../../../${installed.replace('@3.1.0', '@3.1.0_react@19.2.0')}/dist/workers/lean.js`;
+    for (const input of [otherScope, unscoped, withPeer]) expect(existsSync(path.resolve(options.baseDir, input))).toBe(false);
+    const inputs = [...own, linked, other, renamed, unnamed, `${linked}?v=1`, otherScope, unscoped, withPeer];
+    expect(bundleInputProblems(inputs, options)).toEqual([
       { input: linked, reason: 'lean-entry' },
       { input: renamed, reason: 'lean-entry' },
       { input: unnamed, reason: 'lean-entry' },
       { input: `${linked}?v=1`, reason: 'lean-entry' },
+      { input: withPeer, reason: 'lean-entry' },
     ]);
   });
 
