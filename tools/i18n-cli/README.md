@@ -194,8 +194,9 @@ file, key or language, the problem and the fix. The rows run in this order:
 
 ## `check`
 
-Missing, stale (the English, its context or its limits changed since the value was written, or the value was never
-recorded), orphan (a key not in `en.json`, or a catalog no component ships), empty, context-less, invalid (the
+Missing, stale (the English, its context or its limits changed since the value was written, the value was never
+recorded, or a transliterated value's source language value changed since it was derived), orphan (a key not in
+`en.json`, or a catalog no component ships), empty, context-less, invalid (the
 compiler's placeholder, plural and tag checks; `maxLength` in code points; the language's script; identical to the
 English unless `manual`; a dropped `keep` term; `translate: false` not equal to the English), unreviewed (a `model`
 value with no review record), out-of-date `sync` output, and a shipped language over the qualification threshold.
@@ -405,7 +406,8 @@ name enough of them together that their values hold 60 characters.
   model. Both open with an invisible sentinel (U+2063 U+2063) that `check` refuses in any real language.
 - `sr-Latn` and `uz-Cyrl` are transliterated from the product's `sr` and `uz` values by fixed tables, kind
   `transliterated`, no model and no review. A run that covers `sr` or `uz` writes the derived language too, whether
-  or not `--only` names it. Without `sr` or `uz` in the product, a model writes them.
+  or not `--only` names it. The lock records the source value each one was derived from, and `check` reports as
+  `stale` a derived value whose source value is another one. Without `sr` or `uz` in the product, a model writes them.
 
 ### Language-ID
 

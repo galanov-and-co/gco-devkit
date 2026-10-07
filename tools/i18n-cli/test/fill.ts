@@ -10,6 +10,7 @@ import { LANGUAGES, getPseudoLocale } from '@galanov-and-co/i18n/registry';
 
 import { LOCK_FILE, preflight, readLock, readProduct, recordCatalog, sourceHash, valueHash, writeLock } from '../src/index.js';
 import type { Entry, EntryKind, LanguageRecord } from '../src/index.js';
+import { derivedHash, modeOf } from '../src/translate/plan.js';
 
 const COMPOSITE: Readonly<Record<string, string>> = { Jpan: 'Hira', Kore: 'Hang', Hans: 'Hani', Hant: 'Hani' };
 const LETTERS = new Map<string, string[]>();
@@ -131,6 +132,17 @@ export function fill(root: string, options: FillOptions = {}): void {
     if (record !== undefined) lock.languages[tag] = record;
     writeFileSync(file, `${JSON.stringify(catalog, null, 2)}\n`);
     recordCatalog(lock, tag, catalog);
+  }
+  // A transliterated entry records what it was derived from, as translate writes it: the source language's value.
+  for (const tag of ready.languages) {
+    const { from } = modeOf(tag, ready.languages);
+    if (from === undefined) continue;
+    const source = JSON.parse(readFileSync(path.join(root, 'i18n', `${from}.json`), 'utf8')) as Record<string, string | { message: string }>;
+    for (const [key, entry] of Object.entries(lock.entries[tag] ?? {})) {
+      const value = source[key];
+      if (entry.kind !== 'transliterated' || value === undefined) continue;
+      (lock.entries[tag] as Record<string, Entry>)[key] = { ...entry, derived: derivedHash(tag, typeof value === 'string' ? value : value.message) };
+    }
   }
   writeLock(path.join(root, LOCK_FILE), lock);
 }

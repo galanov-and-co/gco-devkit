@@ -9,7 +9,7 @@ import { LOCK_FILE } from '../../src/product.js';
 import { fakeClient } from '../../src/translate/client.js';
 import { modeOf } from '../../src/translate/plan.js';
 import { translate } from '../../src/translate/run.js';
-import { copyFixture, lines, readJson, runCheck, runSync, writeJson } from '../helpers.js';
+import { copyFixture, lines, readJson, runCheck, runSync, translateWrite, writeJson } from '../helpers.js';
 import { CELLS, KEEP } from './prompts.js';
 
 const lockOf = (root: string) => readLock(path.join(root, LOCK_FILE));
@@ -101,6 +101,25 @@ describe('translate: transliterated locales (PD-22)', () => {
     expect(client.requests).toEqual([]);
     expect(result.languages['sr-Latn']?.translated).toBe(1);
     expect(lockOf(root).entries['sr-Latn']?.['home.greeting']?.['derived']).toBe(entry['derived']);
+  });
+
+  it('check reports a derived value its source has moved on from, and a run on the derived language alone clears it', async () => {
+    const root = synced('transliterated');
+    await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['sr'] });
+    runSync(root);
+    const ofDerived = () => lines(runCheck(root)).filter((l) => l.startsWith('i18n/sr-Latn.json'));
+    expect(ofDerived()).toEqual([]);
+    // sr's value rewritten with no run after it: a hand edit recorded in the lock, or a run a cap stopped before sr-Latn.
+    translateWrite(root, 'sr', 'home.title', 'Добро дошли назад у Nightale');
+    expect(ofDerived()).toEqual([
+      'i18n/sr-Latn.json home.title: stale: its value in i18n/sr.json or the transliteration table changed since it was derived. | run gco-i18n translate.',
+    ]);
+    const client = fakeClient({ keep: KEEP });
+    await translate(root, { client, cells: CELLS, only: ['sr-Latn'] });
+    expect(client.requests).toEqual([]);
+    expect(readJson<Catalog>(root, 'i18n/sr-Latn.json')['home.title']).toBe('Dobro došli nazad u Nightale');
+    runSync(root);
+    expect(ofDerived()).toEqual([]);
   });
 
   it('is derived only from a language the product ships; otherwise a model writes it', () => {
