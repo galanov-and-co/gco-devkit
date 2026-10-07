@@ -20,6 +20,7 @@ import {
 import { nonce } from './nonce.js';
 import {
   alive,
+  appendCaptured,
   descendants,
   innermost,
   runningCommand,
@@ -261,13 +262,16 @@ it.skipIf(!live)('codex L2 guard with decoys', async () => {
     ),
   );
   // Per app-server: a start the core retried (D29 S5) spawned one that failed before this one. The one that
-  // reached `done` is the last, and no spawn that named an account named another type.
+  // reached `done` is the last, and every answer that is not an error names a ChatGPT account.
   const answers = recorder.spawns.map(
-    (spawn) => answersOf(spawn.frames, 'account/read') as { account?: { type?: string } | null }[],
+    (spawn) =>
+      answersOf(spawn.frames, 'account/read') as (
+        { account?: { type?: string } | null } | { error: unknown }
+      )[],
   );
-  expect(answers.at(-1)?.map((answer) => answer.account?.type)).toEqual(['chatgpt']);
+  expect(answers.at(-1)).toMatchObject([{ account: { type: 'chatgpt' } }]);
   for (const answer of answers.flat())
-    if (answer.account != null) expect(answer.account.type).toBe('chatgpt');
+    if (!('error' in answer)) expect(answer.account?.type).toBe('chatgpt');
 });
 
 it.skipIf(!live)('codex L3 read level cannot write, all can', async () => {
@@ -459,6 +463,8 @@ it.skipIf(!live)('codex L8 unknown exact model id', async () => {
 
 it.skipIf(!live)('codex L9 account/rateLimits/read', async () => {
   const transport = stdioTransport()({});
+  // Spawned outside the recording transport, so recorded here (Phase 9 E2).
+  if (transport.pid !== undefined) appendCaptured(transport.pid);
   const exited = new Promise((resolve) => transport.onExit(resolve));
   await transport.request('initialize', {
     clientInfo: { name: '@galanov-and-co/agent', title: null, version: '0.1.0' },

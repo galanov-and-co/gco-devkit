@@ -28,6 +28,7 @@ vi.mock('node:child_process', async (importOriginal) => {
 const {
   alive,
   appendCaptured,
+  captureVendor,
   descendants,
   innermost,
   listProcesses,
@@ -36,6 +37,7 @@ const {
   survivors,
   until,
   untilExited,
+  vendorTracker,
 } = await import('../../tests/live/processes.js');
 
 /** `ps -ww -o <field>= -p <pid>` in the C locale, trimmed, through the real module, so the mock records nothing. */
@@ -123,6 +125,31 @@ describe('appendCaptured (D3)', () => {
     expect(command).toBe(await reference('command', pid));
     expect(recorded.length).toBeGreaterThan(0);
     for (const call of recorded) expect(call.env?.['LC_ALL']).toBe('C');
+  });
+});
+
+describe('captureVendor and vendorTracker (a vendor process the SDK spawned, found by its command line)', () => {
+  it('write one line a process, however often and by whichever of the two it is read', () => {
+    const tracker = vendorTracker('sleep 30');
+    const first = sleeper().pid!;
+    captureVendor('sleep 30');
+    captureVendor('sleep 30');
+    expect(tracker.pids()).toEqual([first]);
+    const second = sleeper().pid!;
+    expect(tracker.pids().sort()).toEqual([first, second].sort());
+    captureVendor('sleep 30');
+    const lines = readFileSync(file, 'utf8').split('\n').slice(0, -1);
+    expect(lines.map((line) => Number(line.split('\t')[0])).sort()).toEqual([first, second].sort());
+    for (const line of lines) expect(line.split('\t')[2]).toBe('sleep 30');
+  });
+
+  it('captureVendor() reads no process list when no file is named', () => {
+    vi.stubEnv('AGENT_LIVE_PIDS', '');
+    sleeper();
+    spawned.calls.length = 0;
+    captureVendor('sleep 30');
+    expect(spawned.calls).toEqual([]);
+    expect(readFileSync(file, 'utf8')).toBe('');
   });
 });
 

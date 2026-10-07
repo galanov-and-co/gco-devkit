@@ -1,7 +1,7 @@
 // The contract suite on the real Claude CLI (D3), on the machine's subscription login: every text case runs, or is
 // refused by design from tests/contract/by-design/claude.ts. The triggers provoke the failures a live call can (D3).
 // `AGENT_RECORD=1` (`pnpm test:record`) writes each case's recording.
-import { recordingQuery, SDK_PACKAGE, SDK_VERSION, outOf } from './claude-query.js';
+import { recordingQuery, SDK_PACKAGE, SDK_VERSION, VENDOR_COMMAND, outOf } from './claude-query.js';
 import { vendorTracker, type VendorTracker } from './processes.js';
 import { liveTempDir } from './residue.js';
 import { createClaudeHarness } from '../../src/harnesses/claude/adapter.js';
@@ -10,7 +10,6 @@ import { byDesign } from '../contract/by-design/claude.js';
 import { observedTools } from '../contract/replay/claude.js';
 import { contractSuite, type ContractAdapter, type Triggers } from '../contract/suite.js';
 
-const VENDOR_COMMAND = 'claude-agent-sdk-';
 const recorder = recordingQuery();
 let tracker: VendorTracker | undefined;
 /**

@@ -1,7 +1,10 @@
 // The test process's descendants (D3): `ps` listings, `kill -0`, the contract suite's `vendorPid()`, and the capture
-// of each vendor pid to the file `AGENT_LIVE_PIDS` names (Phase 9 E2): the Claude CLI's through `vendorTracker()`,
-// each Codex app-server's where it is spawned (codex-transport.ts's recording transport, and codex-mock's own). Pi
-// runs in this process and has no vendor process, so no line.
+// of vendor pids to the file `AGENT_LIVE_PIDS` names (Phase 9 E2). A Codex app-server's pid is written where the
+// test spawns it: in codex-transport.ts's recording transport, in codex-mock's own spawn and in `codex L9`'s. A
+// Claude CLI is spawned by the vendor SDK, which names no pid, so it is found among this process's descendants by
+// its command line: at each call of claude-query.ts's recording `query()`, at that call's first message and at its
+// end (`captureVendor()`), and whenever a case polls `vendorTracker()`. A CLI that starts and exits between those
+// reads leaves no line. Pi runs in this process and has no vendor process, so no line.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 
@@ -154,26 +157,41 @@ export function appendCaptured(pid: number): CaptureResult {
   return { appended: true };
 }
 
+/** The pid and start of each process `captureOnce()` has passed to `appendCaptured()`: one line a process. */
+const captured = new Set<string>();
+
+function captureOnce(entry: ProcessEntry): void {
+  const key = `${String(entry.pid)}\t${entry.lstart}`;
+  if (captured.has(key)) return;
+  captured.add(key);
+  appendCaptured(entry.pid);
+}
+
+const matching = (vendorCommand: string) =>
+  descendants().filter((entry) => entry.command.includes(vendorCommand));
+
+/**
+ * Writes each descendant now running `vendorCommand` to the `AGENT_LIVE_PIDS` file, once a process. One `ps` read
+ * and no wait; with no file named, not even the read.
+ */
+export function captureVendor(vendorCommand: string): void {
+  const file = process.env['AGENT_LIVE_PIDS'];
+  if (file === undefined || file === '') return;
+  for (const entry of matching(vendorCommand)) captureOnce(entry);
+}
+
 /** The vendor processes that appeared under this process since `vendorTracker()` was called (a case's start). */
 export interface VendorTracker {
   pids(): number[];
 }
 
 export function vendorTracker(vendorCommand: string): VendorTracker {
-  const matching = () => descendants().filter((entry) => entry.command.includes(vendorCommand));
-  const before = new Set(matching().map((entry) => entry.pid));
-  const captured = new Set<number>();
+  const before = new Set(matching(vendorCommand).map((entry) => entry.pid));
   return {
     pids: () => {
-      const fresh = matching()
-        .map((entry) => entry.pid)
-        .filter((pid) => !before.has(pid));
-      for (const pid of fresh) {
-        if (captured.has(pid)) continue;
-        captured.add(pid);
-        appendCaptured(pid);
-      }
-      return fresh;
+      const fresh = matching(vendorCommand).filter((entry) => !before.has(entry.pid));
+      for (const entry of fresh) captureOnce(entry);
+      return fresh.map((entry) => entry.pid);
     },
   };
 }
