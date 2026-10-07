@@ -1,5 +1,7 @@
 // The test process's descendants (D3): `ps` listings, `kill -0`, the contract suite's `vendorPid()`, and the capture
-// of each vendor pid to the file `AGENT_LIVE_PIDS` names (Phase 9 E2).
+// of each vendor pid to the file `AGENT_LIVE_PIDS` names (Phase 9 E2): the Claude CLI's through `vendorTracker()`,
+// each Codex app-server's where it is spawned (codex-transport.ts's recording transport, and codex-mock's own). Pi
+// runs in this process and has no vendor process, so no line.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 

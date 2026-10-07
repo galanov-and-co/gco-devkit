@@ -1,10 +1,12 @@
 // A recording transport factory for Codex's live cases and record mode (D3): it wraps the real stdio transport and
-// keeps, per app-server spawn in order, every frame sent and received and how the process ended. It registers each
+// keeps, per app-server spawn in order, every frame sent and received and how the process ended. It appends each
+// spawn's pid to the file `AGENT_LIVE_PIDS` names (processes.ts), registers each
 // rollout a `thread/start` or `thread/resume` answer names for the file's teardown, and calls the output listener at each spawn's first output: its first agent text or output item (D3).
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
+import { appendCaptured } from './processes.js';
 import { keepRollout } from './residue.js';
 import {
   stdioTransport,
@@ -93,6 +95,8 @@ export function recordingTransport(base: TransportFactory = stdioTransport()): C
     spawns.push(spawned);
     const inner = base(options);
     spawned.pid = inner.pid;
+    // Every app-server a live Codex case spawns passes here: its pid goes to the `AGENT_LIVE_PIDS` file (Phase 9 E2).
+    if (inner.pid !== undefined) appendCaptured(inner.pid);
     transports.push(inner);
     const requests = new Map<unknown, string>();
     let outputReported = false;
