@@ -15,6 +15,7 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from './spelled-fs.js';
@@ -227,6 +228,16 @@ function said(result: Answered, dir: string): string {
  */
 const brief = (info: FileInfo): string =>
   `${info.name} ${info.kind}${info.kind === 'file' ? ` ${String(info.size)}` : ''} at ${info.path}`;
+
+/** What a row read of a temporary path its call made, with the path removed: a directory, or a file's own. */
+function readThenRemoved(path: string, read: (path: string) => string[]): string[] {
+  const isFile = lstatSync(path).isFile();
+  try {
+    return read(path);
+  } finally {
+    rmSync(isFile ? path.slice(0, path.lastIndexOf('/')) : path, { recursive: true });
+  }
+}
 
 async function mapped<T>(
   result: Result<T, { readonly code: string }>,
@@ -460,23 +471,24 @@ function nameRows(): Row[] {
   rows.push({
     key: 'createTempDir: a prefix with a space and an escape',
     run: async (env) =>
-      mapped(await env.createTempDir('a b%20-', context), (path) => [
-        lstatSync(path).isDirectory() ? 'a directory' : 'not a directory',
-        path.slice(path.lastIndexOf('/') + 1).startsWith('a b%20-') ? 'prefixed' : 'not prefixed',
-      ]),
+      mapped(await env.createTempDir('a b%20-', context), (made) =>
+        readThenRemoved(made, (path) => [
+          lstatSync(path).isDirectory() ? 'a directory' : 'not a directory',
+          path.slice(path.lastIndexOf('/') + 1).startsWith('a b%20-') ? 'prefixed' : 'not prefixed',
+        ]),
+      ),
   });
   rows.push({
     key: 'createTempFile: a prefix and a suffix with a space and an escape',
     run: async (env) =>
-      mapped(
-        await env.createTempFile({ prefix: 'a b%20-', suffix: ' %41.txt' }, context),
-        (path) => {
+      mapped(await env.createTempFile({ prefix: 'a b%20-', suffix: ' %41.txt' }, context), (made) =>
+        readThenRemoved(made, (path) => {
           const name = path.slice(path.lastIndexOf('/') + 1);
           return [
             `file of ${String(lstatSync(path).size)}`,
             name.startsWith('a b%20-') && name.endsWith(' %41.txt') ? 'named' : 'not named',
           ];
-        },
+        }),
       ),
   });
   return rows;
@@ -759,21 +771,25 @@ function rowsOf(): Row[] {
   rows.push({
     key: 'createTempDir',
     run: async (env) =>
-      mapped(await env.createTempDir('pre-', context), (path) => [
-        lstatSync(path).isDirectory() ? 'a directory' : 'not a directory',
-        path.slice(path.lastIndexOf('/') + 1).startsWith('pre-') ? 'prefixed' : 'not prefixed',
-      ]),
+      mapped(await env.createTempDir('pre-', context), (made) =>
+        readThenRemoved(made, (path) => [
+          lstatSync(path).isDirectory() ? 'a directory' : 'not a directory',
+          path.slice(path.lastIndexOf('/') + 1).startsWith('pre-') ? 'prefixed' : 'not prefixed',
+        ]),
+      ),
   });
   rows.push({
     key: 'createTempFile',
     run: async (env) =>
-      mapped(await env.createTempFile({ prefix: 'pre-', suffix: '.txt' }, context), (path) => {
-        const name = path.slice(path.lastIndexOf('/') + 1);
-        return [
-          `file of ${String(lstatSync(path).size)}`,
-          name.startsWith('pre-') && name.endsWith('.txt') ? 'named' : 'not named',
-        ];
-      }),
+      mapped(await env.createTempFile({ prefix: 'pre-', suffix: '.txt' }, context), (made) =>
+        readThenRemoved(made, (path) => {
+          const name = path.slice(path.lastIndexOf('/') + 1);
+          return [
+            `file of ${String(lstatSync(path).size)}`,
+            name.startsWith('pre-') && name.endsWith('.txt') ? 'named' : 'not named',
+          ];
+        }),
+      ),
   });
   rows.push({
     key: 'exec: aborted',

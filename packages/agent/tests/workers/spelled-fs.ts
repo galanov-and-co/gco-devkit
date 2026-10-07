@@ -21,6 +21,8 @@ export const readlinkSync = (path: string): string => {
   const target = fs.readlinkSync(given(path));
   return IN_WORKERD ? spelledPath(target) : target;
 };
+export const rmSync = (path: string, options?: fs.RmOptions): void =>
+  fs.rmSync(given(path), options);
 export const symlinkSync = (target: string, path: string): void =>
   fs.symlinkSync(given(target), given(path));
 export const linkSync = (existing: string, path: string): void =>
