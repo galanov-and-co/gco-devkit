@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -26,5 +26,16 @@ describe('the run folder, its paths joined as strings (D16, D29)', () => {
     const unnamed = folder.write('dir/', data);
     expect(unnamed).toBe(join(scratch, 'agent', 'r2', '3-file'));
     expect(readFileSync(unnamed, 'utf8')).toBe('x');
+  });
+});
+
+describe('the server build’s read of a file a session names', () => {
+  it('is handed the run’s signal: Node’s own read rejects with the abort', async () => {
+    const path = join(scratch, 'reference.png');
+    writeFileSync(path, 'x');
+    await expect(files.readFile(path, AbortSignal.abort())).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    expect(await files.readFile(path, new AbortController().signal)).toEqual(Buffer.from('x'));
   });
 });

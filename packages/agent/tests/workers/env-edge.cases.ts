@@ -714,6 +714,27 @@ export function envEdgeCases(root: () => string, where: Where, tmp: () => string
       ).rejects.toThrow('the run is stopping');
     });
 
+    it('a folder that is itself a link is resolved before the comparison, and a sibling whose name begins with a folder’s name is outside it', async () => {
+      const { dir } = fresh();
+      const bytes = new TextEncoder().encode('a reference');
+      mkdirSync(`${dir}/work`);
+      mkdirSync(`${dir}/work-twin`);
+      writeFileSync(`${dir}/work/inside.png`, bytes);
+      writeFileSync(`${dir}/work-twin/outside.png`, bytes);
+      symlinkSync(`${dir}/work`, `${dir}/link`);
+      /** The file's text, or undefined where it is refused. */
+      const read = async (path: string, folder: string): Promise<string | undefined> => {
+        const data = await readInside(edgeFiles, path, {
+          folders: [folder],
+          maxBytes: 1024,
+          signal: new AbortController().signal,
+        });
+        return data === undefined ? undefined : new TextDecoder().decode(data);
+      };
+      expect(await read('inside.png', `${dir}/link`)).toBe('a reference');
+      expect(await read(`${dir}/work-twin/outside.png`, `${dir}/work`)).toBeUndefined();
+    });
+
     it('a file the Worker’s own code wrote with a plain name is the file that name means here', async () => {
       const { dir, env } = fresh();
       writeFileSync(`${dir}/plain name ü.txt`, 'written with node:fs');
