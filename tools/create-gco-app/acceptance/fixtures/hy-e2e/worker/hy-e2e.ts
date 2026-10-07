@@ -7,10 +7,11 @@
  *   not the engine, prints Armenian.
  */
 import { toLocaleTag } from '@galanov-and-co/i18n';
-import { catalogFor } from '@galanov-and-co/i18n/workers';
 import type { Hono } from 'hono';
 
 import type { AppBindings } from './env.js';
+// Written by `gco-i18n sync`: the `catalogFor` this Worker's languages need, the one with the FormatJS classes for `hy`.
+import { catalogFor } from './i18n/catalog.js';
 
 const NUMBER = 1234567.891;
 const DAY = new Date('2026-01-15T12:00:00.000Z');
