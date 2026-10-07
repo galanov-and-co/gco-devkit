@@ -38,10 +38,11 @@
  *
  * Pseudo-locales (`en-XA`, `ar-XB`) match only their exact tag, in pass 1, and only when `mode` is not
  * `production`; in production a declared pseudo-locale is dropped before matching and a request for one is
- * matched like any other tag (`en-XA` takes `en`).
+ * matched like any other tag (`en-XA` takes `en`). A caller that must not take such a request to a real language
+ * (a root's negotiation, a Worker's, a deep link) drops it first, by `isPseudoRequest`.
  */
 import { LANGUAGE_ALIASES, LIKELY_SUBTAGS, PARENT_LOCALES } from './data.generated.js';
-import { LANGUAGES, getPseudoLocale } from './languages.js';
+import { LANGUAGES, PSEUDO_LOCALES, getPseudoLocale } from './languages.js';
 import { assertMode } from './mode.js';
 import type { Mode } from './mode.js';
 
@@ -93,6 +94,20 @@ function parse(value: string): Parsed | undefined {
   }
   const tag = [language, script, region].filter((part) => part !== undefined).join('-');
   return { language, script, region, tag };
+}
+
+/** The regions the registry's pseudo-locales carry (`XA`, `XB`): private use, so no real locale has one. */
+const PSEUDO_REGIONS = new Set(PSEUDO_LOCALES.map((pseudo) => pseudo.code.split('-')[1]));
+
+/**
+ * Whether a requested tag asks for a pseudo-locale: its region, as the matcher parses the tag, is one a pseudo-locale
+ * carries (`portfolio/rules/i18n.md` §1). So it holds in any case, padding, script, variant or extension
+ * (`AR-xb`, `ar-Arab-XB`, `ar-XB-u-nu-latn`), all of which `match` reads as the language, and never for a tag `match`
+ * skips as malformed. The one comparison for every caller that drops such a request before matching.
+ */
+export function isPseudoRequest(tag: string): boolean {
+  const region = parse(tag)?.region;
+  return region !== undefined && PSEUDO_REGIONS.has(region);
 }
 
 /** A locale's identity after step 0: language, script and region. */

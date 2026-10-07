@@ -17,7 +17,7 @@ export { formatDataLanguage, formatDataSets } from './format-data-sets.js';
 export type { FormatDataSet } from './format-data-sets.js';
 export { hasOtherOnlyPlurals, pluralRuleFor, resolveFormatLocale } from './format-locale.js';
 export type { PluralRule } from './format-locale.js';
-export { assertMode, match } from './match.js';
+export { assertMode, isPseudoRequest, match } from './match.js';
 export type { Mode } from './match.js';
 export { resolveSets } from './spec.js';
 export type { ComponentSets, I18nComponentSpec, I18nProductSpec, ResolvedSets, SpecInput } from './spec.js';

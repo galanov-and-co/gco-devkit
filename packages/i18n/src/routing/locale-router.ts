@@ -1,9 +1,5 @@
-import { PSEUDO_LOCALES } from '../registry/languages.js';
-import { match } from '../registry/match.js';
+import { isPseudoRequest, match } from '../registry/match.js';
 import { LOCALE_COOKIE_NAME } from './cookie.js';
-
-/** The registry's pseudo-locales, lower-cased: a request for one is no request at all. */
-const PSEUDO = new Set(PSEUDO_LOCALES.map((pseudo) => pseudo.code.toLowerCase()));
 
 /** The bindings `createLocaleRouter`'s handler reads: the Worker's static assets. */
 export interface RouterEnv {
@@ -78,19 +74,19 @@ export function isComponentRoot(pathname: string, componentRoot: string): boolea
 /**
  * The redirect from this frontend's root to a language, or `undefined` for any other path
  * (`portfolio/rules/i18n.md` §8). The stored choice comes first, then `Accept-Language`, through the
- * registry matcher over `locales`, the user-facing languages; `en` when nothing matches. A pseudo-locale is
- * dropped before matching, so `ar-XB` does not reach `ar` (`portfolio/rules/i18n.md` §3).
+ * registry matcher over `locales`, the user-facing languages; `en` when nothing matches. A request for a
+ * pseudo-locale (`isPseudoRequest`: the tag as the matcher parses it) is dropped before matching, so `ar-XB` does
+ * not reach `ar`, however it is spelt (`portfolio/rules/i18n.md` §3).
  */
 export function localeRedirect(request: Request, options: LocaleRouterOptions): Response | undefined {
   const url = new URL(request.url);
   if (!isComponentRoot(url.pathname, options.componentRoot)) return undefined;
 
   const stored = cookieValue(request.headers.get('Cookie'), LOCALE_COOKIE_NAME);
-  // Trimmed, as the matcher trims a tag before parsing it: a padded stored `ar-XB` is still the pseudo-locale.
   const requested = [
     ...(stored === undefined ? [] : [stored]),
     ...acceptLanguageTags(request.headers.get('Accept-Language')),
-  ].filter((tag) => !PSEUDO.has(tag.trim().toLowerCase()));
+  ].filter((tag) => !isPseudoRequest(tag));
   const locale = match(requested, options.locales, { mode: 'production' });
 
   // The query string rides along: campaign and referral links land on the root.
