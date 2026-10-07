@@ -22,8 +22,10 @@ a Cloudflare Worker gets the edge build, `dist/edge.js` ([At the edge](#at-the-e
   process-wide skip of a spent subscription until it renews (for `LIMIT_COOLDOWN_MS`, an hour, when the
   vendor gives no reset time or one that does not parse), output validation
   against a JSON Schema, the step cap, and the event log, as a callback (`onEvent`) or a folder (`eventLogDir`,
-  one `events.jsonl` per run). When that skip passed over any cell, the final `error` carries `resets`: each
-  skipped harness once, as `{ harness, until }`, `until` being the latest time it is skipped until.
+  one `events.jsonl` per run). The final `error` carries `resets` when that skip passed over a cell: of the top
+  session, when the error is the top session's own; of any session of the run, on any other end (a stop, a kill,
+  the step cap, an invalid `output`, a failed log write). It holds each of those skipped harnesses once, as
+  `{ harness, until }`, `until` being the latest time it is skipped until.
 - Our tools (`defineTool`), with argument coercion and validation, and the harness's built-in tools at a level
   (`builtin('read')`, `builtin('all')`).
 - Sessions and tasks (`sessionTools`, `taskTools`), messages between sessions, continuing a run from its log, and
@@ -745,6 +747,7 @@ tested set with `overrides` naming the four packages at the pinned version.
 - **The event types are the ones 0.1.0 declared**, with one optional field more, `done.files`. `job.submitted` and
   `job.finished`, each job's cost in the second, are logged where `image()` or an `imageTools` call submits a job;
   `run.started` with `kind: 'media'` and `done.files` come from `image()` alone.
+- **`resets`** on the final `error` names a harness once; 0.1.0 named it once per skipped cell.
 
 ## Usage
 

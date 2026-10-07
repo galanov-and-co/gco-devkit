@@ -162,7 +162,10 @@ export interface ErrorEvent {
   kind: ErrorKind;
   message: string;
   attempts: readonly AttemptError[];
-  /** When the breaker skipped any cell: each skipped harness once, with its latest reset time (D19). */
+  /**
+   * When the breaker skipped a cell of the top session, on the top session's own error, or of any session of the
+   * run, on any other end: each of those skipped harnesses once, with its latest reset time (D19).
+   */
   resets?: readonly SkippedHarness[];
 }
 

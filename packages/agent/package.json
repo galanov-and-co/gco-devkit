@@ -2,7 +2,7 @@
   "name": "@galanov-and-co/agent",
   "version": "0.2.0",
   "type": "module",
-  "description": "Agents over Claude, Codex and Pi behind one generic core, on Node and at the edge: createAgent, run(), image(), tools, routing with fallback, the event log",
+  "description": "Agents over Claude, Codex and Pi behind one generic core on Node, and over Pi at the edge: createAgent, run(), image(), tools, routing with fallback, the event log",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
