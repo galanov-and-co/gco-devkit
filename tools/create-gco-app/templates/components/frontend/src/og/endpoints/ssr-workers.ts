@@ -19,7 +19,9 @@ assertEveryAstroPageHasMeta(
 );
 
 export const GET: APIRoute = async ({ params, request, site }) => {
-  if (params['route'] !== OG_IMAGE_ROUTE) return new Response(null, { status: 404 });
+  // `src/pages/og/[...route].ts` has no extension of its own, so the rest parameter carries the `.png` of the URL
+  // the pages advertise (`getOGImagePath`); the static endpoint's file, `[...route].png.ts`, takes it off.
+  if (params['route'] !== `${OG_IMAGE_ROUTE}.png`) return new Response(null, { status: 404 });
 
   // Cache the rendered image by request URL: rendering is the expensive part of a long-lived isolate.
   const cache = (globalThis.caches as CloudflareCacheStorage | undefined)?.default;

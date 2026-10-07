@@ -12,15 +12,17 @@
  *  | mode   | server                         | asserts                         |
  *  |--------|--------------------------------|---------------------------------|
  *  | static | `astro dev`, twice             | 200, `lang`, `<h1>` per locale; |
- *  |        |                                | no dependency optimized or      |
+ *  |        |                                | the page's `og:image` URL is a  |
+ *  |        |                                | PNG; no dependency optimized or |
  *  |        |                                | reload                          |
- *  | static | `astro build`, `astro preview` | exit 0; 200, `lang`, `<h1>`     |
+ *  | static | `astro build`, `astro preview` | exit 0; 200, `lang`, `<h1>`;    |
+ *  |        |                                | the `og:image` PNG              |
  *  | ssr    | `pnpm run mode:ssr`            | exit 0; the SSR fragment is in  |
  *  | ssr    | `astro dev`, twice             | as static                       |
  *  | ssr    | `astro build`                  | exit 0; a Worker config and no  |
  *  |        |                                | prerendered HTML document       |
- *  | ssr    | the built Worker, `wrangler    | 200, `lang`, `<h1>`             |
- *  |        | dev`                           |                                 |
+ *  | ssr    | the built Worker, `wrangler    | 200, `lang`, `<h1>`; the        |
+ *  |        | dev`                           | `og:image` PNG                  |
  *  | ssr    | `pnpm run deploy:staging       | exit 0; the config wrangler     |
  *  |        | --dry-run`                     | deploys is `[env.staging]`'s    |
  *  |        |                                | name and routes; the assets     |
@@ -37,10 +39,17 @@
  * uploaded the top-level Worker with no routes.
  *
  * Both starts are held to everything. The first `astro dev` after `mode:ssr`
- * is the one a mid-request dependency discovery shows on: before the SSR
- * include named `@inlang/paraglide-js/urlpattern-polyfill`, vite discovered it
- * there, reloaded the workerd program, and the request in flight answered 200
- * with an empty body. The second, warm start would not have shown it.
+ * is the one a mid-request dependency discovery shows on: a package the server
+ * code imports and the SSR include (`src/config/modes/ssr-workers.ts`) does not
+ * name is discovered there, vite reloads the workerd program, and the request
+ * in flight can answer 200 with an empty body. The second, warm start would
+ * not show it.
+ *
+ * Each server is also asked for the Open Graph image at the URL its own page
+ * advertises in `og:image`, and for a sibling no page advertises. The endpoint
+ * file differs by mode (`src/pages/og/[...route].png.ts` static,
+ * `[...route].ts` SSR), and in SSR mode the advertised URL answered 404 while
+ * every locale page answered 200.
  *
  * Servers and builds run without vitest's own environment
  * (`isTestRunnerEnv`), as a user's `pnpm dev` and `pnpm build` do.
@@ -120,6 +129,29 @@ function expectEveryRoute(
   console.log(`[frontend-modes] ${label}: ${JSON.stringify(served.routes)}`);
 }
 
+/**
+ * The paths that follow a server's locale routes: the first page's own `og:image` URL, and a sibling of it that no
+ * page advertises. A page with no `og:image` yields a path that fails `expectOgImage` by its name.
+ */
+function ogPaths(routes: readonly { ogImage: string | undefined }[]): string[] {
+  const advertised = routes[0]?.ogImage;
+  if (advertised === undefined) return ['/no-og-image-on-the-first-page'];
+  const { pathname } = new URL(advertised);
+  return [pathname, pathname.replace(/[^/]+$/, 'no-such-image.png')];
+}
+
+/** The advertised image answered 200 as a PNG under this frontend's base, and its unadvertised sibling 404. */
+function expectOgImage(label: string, served: ServeResult): void {
+  const answers = served.followed.map(({ path: routePath, status, contentType }) =>
+    status === 200 ? { path: routePath, status, contentType } : { path: routePath, status },
+  );
+  expect(answers, `${label}: the og:image URL the page advertises\n${served.output.slice(-4000)}`).toEqual([
+    { path: `/${FRONTEND}/og/site.png`, status: 200, contentType: 'image/png' },
+    { path: `/${FRONTEND}/og/no-such-image.png`, status: 404 },
+  ]);
+  console.log(`[frontend-modes] ${label}: ${JSON.stringify(answers)}`);
+}
+
 function reloadLines(output: string): string[] {
   return output.split('\n').filter((line) => RELOAD_MARKERS.test(line));
 }
@@ -144,12 +176,18 @@ async function devTwice(
   await runOrThrow(cwd, ['run', 'i18n:sync'], `${mode} i18n:sync`);
   await rm(path.join(cwd, 'node_modules/.vite'), { recursive: true, force: true });
   for (const start of ['first start', 'second start']) {
-    const served = await serveAndFetch({ cwd, args: astroDev, paths: routesFor([...locales, ...unserved]) });
+    const served = await serveAndFetch({
+      cwd,
+      args: astroDev,
+      paths: routesFor([...locales, ...unserved]),
+      followUp: ogPaths,
+    });
     const label = `${mode} astro dev (${start})`;
     // The package first: an empty page is what a mid-request discovery serves.
     expect(optimizedDependencies(served.output), `${label} optimized dependencies mid-request`).toEqual([]);
     expect(reloadLines(served.output), `${label} reloaded:\n${served.output.slice(-4000)}`).toEqual([]);
     expectEveryRoute(label, served, locales, unserved);
+    expectOgImage(label, served);
   }
 }
 
@@ -193,8 +231,10 @@ describe('T3 — each frontend mode serves every locale route [gco-devkit#552]',
             cwd,
             args: (port) => ['astro', 'preview', '--ignore-lock', '--host', '127.0.0.1', '--port', String(port)],
             paths: routesFor(locales),
+            followUp: ogPaths,
           });
           expectEveryRoute('static astro preview', preview, locales);
+          expectOgImage('static astro preview', preview);
         },
         { label: 'frontend-modes-static', excludeNodeModules: false },
       );
@@ -231,8 +271,10 @@ describe('T3 — each frontend mode serves every locale route [gco-devkit#552]',
             cwd,
             args: (port) => ['wrangler', 'dev', '--ip', '127.0.0.1', '--port', String(port)],
             paths: routesFor([...locales, ...unserved]),
+            followUp: ogPaths,
           });
           expectEveryRoute('ssr wrangler dev (built Worker)', worker, locales, unserved);
+          expectOgImage('ssr wrangler dev (built Worker)', worker);
 
           // `deploy:staging` builds with CLOUDFLARE_ENV, so the config wrangler is redirected to
           // carries [env.staging]; `--dry-run` stops before any upload and needs no account.
