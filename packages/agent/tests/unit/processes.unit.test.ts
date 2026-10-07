@@ -129,18 +129,30 @@ describe('appendCaptured (D3)', () => {
 });
 
 describe('captureVendor and vendorTracker (a vendor process the SDK spawned, found by its command line)', () => {
+  /** The pid of each line of the file, in the order written. */
+  const written = () =>
+    readFileSync(file, 'utf8')
+      .split('\n')
+      .slice(0, -1)
+      .map((line) => Number(line.split('\t')[0]));
+
   it('write one line a process, however often and by whichever of the two it is read', () => {
     const tracker = vendorTracker('sleep 30');
     const first = sleeper().pid!;
+    // Read by captureVendor() alone: the tracker has not been polled.
     captureVendor('sleep 30');
+    expect(written()).toEqual([first]);
     captureVendor('sleep 30');
     expect(tracker.pids()).toEqual([first]);
+    expect(written()).toEqual([first]);
     const second = sleeper().pid!;
+    // Read by the tracker alone: captureVendor() has not run since it started.
     expect(tracker.pids().sort()).toEqual([first, second].sort());
+    expect(written()).toEqual([first, second]);
     captureVendor('sleep 30');
-    const lines = readFileSync(file, 'utf8').split('\n').slice(0, -1);
-    expect(lines.map((line) => Number(line.split('\t')[0])).sort()).toEqual([first, second].sort());
-    for (const line of lines) expect(line.split('\t')[2]).toBe('sleep 30');
+    expect(written()).toEqual([first, second]);
+    for (const line of readFileSync(file, 'utf8').split('\n').slice(0, -1))
+      expect(line.split('\t')[2]).toBe('sleep 30');
   });
 
   it('captureVendor() reads no process list when no file is named', () => {
@@ -149,7 +161,15 @@ describe('captureVendor and vendorTracker (a vendor process the SDK spawned, fou
     spawned.calls.length = 0;
     captureVendor('sleep 30');
     expect(spawned.calls).toEqual([]);
-    expect(readFileSync(file, 'utf8')).toBe('');
+  });
+
+  it('vendorTracker() lists and writes only what started after it was made', () => {
+    sleeper();
+    const tracker = vendorTracker('sleep 30');
+    expect(tracker.pids()).toEqual([]);
+    const later = sleeper().pid!;
+    expect(tracker.pids()).toEqual([later]);
+    expect(written()).toEqual([later]);
   });
 });
 
