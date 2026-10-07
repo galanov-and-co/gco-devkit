@@ -22,7 +22,8 @@ a Cloudflare Worker gets the edge build, `dist/edge.js` ([At the edge](#at-the-e
   process-wide skip of a spent subscription until it renews (for `LIMIT_COOLDOWN_MS`, an hour, when the
   vendor gives no reset time or one that does not parse), output validation
   against a JSON Schema, the step cap, and the event log, as a callback (`onEvent`) or a folder (`eventLogDir`,
-  one `events.jsonl` per run).
+  one `events.jsonl` per run). When that skip passed over any cell, the final `error` carries `resets`: each
+  skipped harness once, as `{ harness, until }`, `until` being the latest time it is skipped until.
 - Our tools (`defineTool`), with argument coercion and validation, and the harness's built-in tools at a level
   (`builtin('read')`, `builtin('all')`).
 - Sessions and tasks (`sessionTools`, `taskTools`), messages between sessions, continuing a run from its log, and
@@ -637,8 +638,8 @@ Every tool entry, with its doc comment, is in `src/tools/presets.ts`.
 
 ## Status
 
-0.1.0 holds the core, the Claude harness and the Codex harness, on subscription logins only. In the source and
-unreleased: the Pi harness on a fal key, the edge build, and media, which is `image()` and `imageTools` on fal.
+The published package holds the core, the Claude harness and the Codex harness, each on a subscription login, the
+Pi harness on a fal key, the edge build, and media, which is `image()` and `imageTools` on fal.
 Not built: `video()`, a media provider other than fal, an upload route for reference images, and collecting a
 job from a log at the edge. Each harness's and provider's contract cases run on recordings in CI and live, on the
 machine's logins and the owner's fal key, before each release; a case the vendor cannot be made to produce is
@@ -731,6 +732,19 @@ The package pins `pi-ai`, `pi-durable` and `chord` at one exact version and is t
 The Pi packages name each other by caret ranges: a fresh pnpm install keeps the pinned three as the only copies, and
 `pi-telemetry`, which only `pi-ai` names, resolves to the newest release that range allows. A consumer holds the
 tested set with `overrides` naming the four packages at the pinned version.
+
+## Moving from 0.1.0
+
+- **Node:** `engines.node` is `>=22.19.0`; 0.1.0 declared `>=22`.
+- **pnpm:** the `allowBuilds` entries and the `overrides` of [Install](#install).
+- **`Agent` has a required `image()` member.** A hand-written implementation of the exported `Agent` interface,
+  such as a test double, adds it to compile.
+- **A turn an error cut off** logs in its `turn.finished` the usage its harness reported, and the cost where it
+  reported one, a retried turn included; 0.1.0 logged zero usage and an unknown cost. A host that sums a run's
+  spend from the log counts them.
+- **The event types are the ones 0.1.0 declared**, with one optional field more, `done.files`. `job.submitted` and
+  `job.finished`, each job's cost in the second, are logged where `image()` or an `imageTools` call submits a job;
+  `run.started` with `kind: 'media'` and `done.files` come from `image()` alone.
 
 ## Usage
 
