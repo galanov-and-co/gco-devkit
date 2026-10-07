@@ -427,8 +427,10 @@ Tier 2–3 values of languages with `lid: on` are pooled, batch by batch, into p
 labelled by the GlotLID V3 model through `uv run`. A passage is mislabelled when its label is not among the registry's
 accepted labels for the language (`glotlidAccepted`). A batch whose values hold fewer than 60 characters in all makes
 no passage and is not labelled. A key's failure is cleared only by a passage that holds its value and passes: written
-again in a batch that makes none, the key keeps `lid: failed`. The exception is a new value with no literal text, a
-lone placeholder for one: language-ID has nothing in it to read, so the key keeps no failure.
+again in a batch that makes none, the key keeps `lid: failed`. There are two exceptions, where language-ID has
+nothing to read and the key written again keeps no failure: a new value with no literal text, a lone placeholder for
+one; and any value of a language that is not labelled (outside Tiers 2–3, or `lid: off`), whose lock holds a failure
+only after a registry change or a hand edit.
 
 The model is 1.7 GB, free, and not shipped. Download it once; `translate` refuses without it and prints this command
 with the path:
@@ -450,8 +452,9 @@ failing language-ID, the keys disputed, and the latest verdict (`native`, `usabl
 translator's and reviewer's). The verdict is the latest batch's, whatever the batch held: a later run that translates
 two changed keys, or `--retry-disputed`'s keys alone, replaces the verdict a run of the whole catalog gave. The
 exception is a batch holding only keys that are translated again because `--keys` names them, their values current
-and reviewed: it leaves the verdict on record, before or after another batch of the run, and the run prints the one
-it did not record ([A translation someone faulted](#a-translation-someone-faulted)). A
+and reviewed: it leaves the verdict on record, before or after another batch of the run, and the run prints the
+verdict of the latest such batch when it is not the one on record
+([A translation someone faulted](#a-translation-someone-faulted)). A
 language is over the threshold with at least 5 failing keys and either 5% failing
 language-ID or 10% disputed, or with a `cannot` verdict. `check` reads the same threshold, so it fails the product
 until the language is back under it or omitted. A routine run leaves disputed keys as they are:
@@ -459,9 +462,9 @@ until the language is back under it or omitted. A routine run leaves disputed ke
 key that then passes is disputed no more. It skips a language whose verdict is `cannot` and prints
 `not retried, verdict "cannot": <tags>` with the fix. Keys failing language-ID are not translated again for that
 failure: a run translates one when it names it with `--keys`, or when the key is work for another reason, such as an
-edit to its English. Only a passage that passes clears a failure ([Language-ID](#language-id)); `check`'s fix for
-that share is to omit the language. With both shares over, the fix names the retry and says the keys failing
-language-ID can keep the language over.
+edit to its English. A failure is cleared by a passage that passes, with two exceptions
+([Language-ID](#language-id)); `check`'s fix for that share is to omit the language. With both shares over, the fix
+names the retry and says the keys failing language-ID can keep the language over.
 
 For each language a run leaves over the threshold, `translate` opens an issue in gco-devkit through `gh api` with
 your credentials, titled "`<tag>` fails language qualification", labelled `language-qualification` and

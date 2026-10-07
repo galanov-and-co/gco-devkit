@@ -26,8 +26,9 @@ export function closed(reading: string): string {
  * them again, and skips a language whose verdict is "cannot". Keys failing language-ID are not translated again for
  * that failure: a run translates one when it names it (`translate --keys`) or the key is work for another reason,
  * such as an edit to its English. A failure goes only when a passage holding the new value is labelled as the
- * language, or the new value has no literal text to read; for that share the product omits the language. With both
- * shares over, a retry that passes every disputed key can leave the language-ID share over, and the fix says so.
+ * language, the new value has no literal text to read, or language-ID does not label the language; for that share the
+ * product omits the language. With both shares over, a retry that passes every disputed key can leave the language-ID
+ * share over, and the fix says so.
  */
 export function remedy(tag: string, record: LanguageRecord): string {
   const omit = `omit ${tag} in .gco.spec.json.`;
