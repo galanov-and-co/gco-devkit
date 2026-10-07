@@ -8,13 +8,14 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { readLock, writeLock } from '../../src/lock/format.js';
+import type { LanguageRecord } from '../../src/lock/format.js';
 import { sourceHash, valueHash } from '../../src/lock/hash.js';
 import { preflight } from '../../src/preflight/index.js';
 import { LOCK_FILE, readProduct } from '../../src/product.js';
 import { EARLIER_REMARK } from '../../src/translate/brief.js';
 import type { Ledger } from '../../src/translate/budget.js';
 import { fakeClient, fakeTranslation } from '../../src/translate/client.js';
-import type { Cell, FakeClient, Item, Request, TranslateRequest } from '../../src/translate/client.js';
+import type { Cell, FakeClient, Item, Request, TranslateRequest, Verdict } from '../../src/translate/client.js';
 import { keyProblems, plan } from '../../src/translate/plan.js';
 import type { LanguagePlan, PlanOptions } from '../../src/translate/plan.js';
 import { translate } from '../../src/translate/run.js';
@@ -242,13 +243,55 @@ describe('translate: the named keys (--keys)', () => {
     expect(result.unforced).toBeUndefined();
   });
 
-  it("the run's batch gives the language's verdict, and its counts are recomputed from every entry", async () => {
+  it('a batch of named keys alone leaves the verdict on record, lower or higher, and reports the one it did not record', async () => {
     const root = await translated('web-only', { only: ['fr'] });
-    expect(lockOf(root).languages['fr']).toMatchObject({ keys: 5, failing: 0, verdict: { value: 'native' } });
+    const native = (lockOf(root).languages['fr'] as LanguageRecord).verdict;
+    expect(native).toEqual({ ...cell(CELLS.translator), value: 'native' });
+    const run = (verdict: Verdict) =>
+      translate(root, { client: fakeClient({ keep: KEEP, verdict: () => verdict }), cells: CELLS, retry: RETRY, only: ['fr'], keys: ['home.title', 'home.greeting'] });
+
+    // Lower: "cannot" on two keys excludes no language, and no supported command would undo it.
+    const lowered = await run({ value: 'cannot', reason: 'two keys read as a calque' });
+    expect(lockOf(root).languages['fr']?.verdict).toEqual(native);
+    expect(lowered.languages['fr']).toMatchObject({ unrecorded: { value: 'cannot', reason: 'two keys read as a calque', kept: 'native' }, retried: ['home.title', 'home.greeting'] });
+    expect([lowered.languages['fr']?.verdict, lowered.languages['fr']?.over]).toEqual([undefined, undefined]);
+    expect(runCheck(root).filter((problem) => problem.language === 'fr')).toEqual([]);
+
+    // Higher: two keys judged "native" do not lift a catalog judged "usable".
+    const file = path.join(root, LOCK_FILE);
+    const lock = readLock(file);
+    const usable = { ...cell(CELLS.translator), value: 'usable' as const, reason: 'stiff throughout' };
+    lock.languages['fr'] = { ...(lock.languages['fr'] as LanguageRecord), verdict: usable };
+    writeLock(file, lock);
+    const raised = await run({ value: 'native' });
+    expect(lockOf(root).languages['fr']?.verdict).toEqual(usable);
+    expect(raised.languages['fr']?.unrecorded).toEqual({ value: 'native', kept: 'usable' });
+
+    // The same verdict as on record: nothing to report.
+    const same = await run({ value: 'usable', reason: 'two keys read stiffly' });
+    expect(lockOf(root).languages['fr']?.verdict).toEqual(usable);
+    expect([same.languages['fr']?.unrecorded, same.languages['fr']?.verdict]).toEqual([undefined, undefined]);
+  });
+
+  it("named keys beside other work of the language: the batch gives the language's verdict, as any run's does", async () => {
+    const root = await translated('web-only', { only: ['fr'] });
+    translateWrite(root, 'fr', 'seo.home.title', undefined);
     const client = fakeClient({ keep: KEEP, verdict: () => ({ value: 'usable', reason: 'two keys read stiffly' }) });
-    const result = await translate(root, { client, cells: CELLS, only: ['fr'], keys: ['home.title', 'home.greeting'] });
+    const result = await translate(root, { client, cells: CELLS, only: ['fr'], keys: ['home.title'] });
+    expect(asked(client.requests)).toEqual(['translate fr home.title,seo.home.title', 'review fr home.title,seo.home.title']);
     expect(lockOf(root).languages['fr']).toMatchObject({ keys: 5, failing: 0, verdict: { ...cell(CELLS.translator), value: 'usable', reason: 'two keys read stiffly' } });
-    expect(result.languages['fr']?.over).toBeUndefined();
+    expect(result.languages['fr']).toMatchObject({ verdict: { value: 'usable', reason: 'two keys read stiffly' } });
+    expect(result.languages['fr']?.unrecorded).toBeUndefined();
+  });
+
+  it('a batch of named keys alone still counts its disputed keys: over the threshold on their share, with the verdict as it was', async () => {
+    const root = await translated('web-only', { only: ['fr'] });
+    const keys = ['home.title', 'home.greeting', 'library.count', 'legal.terms', 'seo.home.title'];
+    const client = fakeClient({ keep: KEEP, review: (item) => ({ key: item.key, result: 'corrected' as const, message: item.translation, reason: 'a calque' }) });
+    const result = await translate(root, { client, cells: CELLS, only: ['fr'], keys });
+    expect(lockOf(root).languages['fr']).toMatchObject({ keys: 5, failing: 5, disputed: { count: 5 }, verdict: { value: 'native' } });
+    expect(result.languages['fr']?.over).toBe('5 failing keys: 5 of 5 keys disputed on high-intelligence (codex gpt-5.6-sol)');
+    expect(result.languages['fr']?.unrecorded).toBeUndefined();
   });
 
   it('names what it left alone: a manual value per language, a "cannot" language, and a run that covers no model language', async () => {

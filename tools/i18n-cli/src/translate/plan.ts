@@ -120,8 +120,9 @@ export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready, opti
   const catalog = catalogs.get(tag) as TranslationCatalog;
   const sources = from === undefined ? undefined : (catalogs.get(from) as TranslationCatalog | undefined);
   const entries = ready.lock.entries[tag] ?? {};
-  // A "cannot" language's current keys are not planned again, disputed or named: a batch of them alone would give the
-  // verdict that replaces it (run.ts keeps the latest batch's), and check would pass.
+  // A "cannot" language's current keys are not planned again. A batch of its disputed keys alone would give the
+  // verdict that replaces it (run.ts keeps the latest batch's), and check would pass; a batch of named keys leaves
+  // the verdict (run.ts), so the language stays excluded whatever it writes.
   const cannot = ready.lock.languages[tag]?.verdict?.value === 'cannot';
   const named = new Set(options.keys ?? []);
   /** A model unit, with the value it replaces and the run's remark when it is a named key that has one. */

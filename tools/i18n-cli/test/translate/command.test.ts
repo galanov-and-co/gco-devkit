@@ -146,7 +146,7 @@ describe('gco-i18n translate', () => {
       expect(request.prompt).toContain(': too formal"');
     }
     // The fake answers as it did before, so no catalog changes: the lock alone is written, with the new entries and the ledger.
-    expect(asked.out[1]).toMatch(/^i18n translate: 4 calls, \d+ output tokens, 1 files written\nfr: 1 written, verdict native\nru: 1 written, verdict native\n$/);
+    expect(asked.out[1]).toMatch(/^i18n translate: 4 calls, \d+ output tokens, 1 files written\nfr: 1 written\nru: 1 written\n$/);
     expect(readLock(path.join(root, LOCK_FILE)).ledger['owner-2026-09-30.a']).toMatchObject({ calls: 8 });
     const after = deps();
     expect(await translateCommand([...FLAGS, '--root', root], after.injected)).toBe(0);
@@ -210,7 +210,7 @@ describe('gco-i18n translate', () => {
     const skipped = deps();
     expect(await translateCommand([...FLAGS, '--keys', 'home.title', '--root', root], skipped.injected)).toBe(0);
     expect(skipped.client.requests.map((r) => `${r.kind} ${r.language}`)).toEqual(['translate fr', 'review fr']);
-    expect(skipped.out[1]).toMatch(/^i18n translate: 2 calls, \d+ output tokens, 1 files written\nnot retried, verdict "cannot": ru\. Omit it in \.gco\.spec\.json\.\nfr: 1 written, verdict native\n$/);
+    expect(skipped.out[1]).toMatch(/^i18n translate: 2 calls, \d+ output tokens, 1 files written\nnot retried, verdict "cannot": ru\. Omit it in \.gco\.spec\.json\.\nfr: 1 written\n$/);
     expect(readLock(path.join(root, LOCK_FILE)).languages['ru']?.verdict?.value).toBe('cannot');
 
     const derived = deps();
@@ -225,6 +225,26 @@ describe('gco-i18n translate', () => {
     const plain = deps();
     await translateCommand([...FLAGS, '--only', 'en-XA,ar-XB', '--root', root], plain.injected);
     expect(plain.out.join('')).not.toContain('not translated again');
+  });
+
+  it('--keys alone leaves the verdict: a "cannot" on the named keys is printed as not recorded, opens no issue and exits 0', async () => {
+    const root = synced();
+    expect(await translateCommand([...FLAGS, '--only', 'fr', '--root', root], deps().injected)).toBe(0);
+    const reworded: NonNullable<FakeScript['translate']> = (item, request) => ({ message: `${fakeTranslation(item.english, request.language, KEEP)}!` });
+    const named = deps({ translate: reworded, verdict: () => ({ value: 'cannot', reason: 'no register' }) });
+    expect(await translateCommand([...FLAGS, '--only', 'fr', '--keys', 'home.title,legal.terms', '--root', root], named.injected)).toBe(0);
+    expect(named.out[1]).toBe(
+      'i18n translate: 4 calls, 170 output tokens, 2 files written\n' +
+        'fr: 2 written, 2 retried on max-intelligence\n' +
+        '  verdict cannot (no register) on the named keys alone: not recorded, the language keeps native\n',
+    );
+    expect([named.posts, named.err]).toEqual([[], []]);
+    expect(readLock(path.join(root, LOCK_FILE)).languages['fr']?.verdict).toMatchObject({ value: 'native' });
+    // With other work of the language in the batch, the same verdict is the language's: over the threshold, exit 1.
+    const mixed = deps({ translate: reworded, verdict: () => ({ value: 'cannot', reason: 'no register' }) });
+    expect(await translateCommand([...FLAGS, '--keys', 'home.title', '--issues-dry-run', '--root', root], mixed.injected)).toBe(1);
+    expect(mixed.out[1]).toContain('\nru: 5 written, 5 retried on max-intelligence, verdict cannot\n  over the qualification threshold: a "cannot" verdict from max-intelligence');
+    expect(mixed.out[1]).toContain('\nfr: 1 written, 1 retried on max-intelligence\n  verdict cannot (no register) on the named keys alone: not recorded, the language keeps native\n');
   });
 
   it('refuses a row the routing table does not have', async () => {

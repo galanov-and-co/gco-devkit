@@ -149,6 +149,11 @@ function summary(result: RunResult): string {
       ...(language.verdict === undefined ? [] : [`verdict ${language.verdict.value}`]),
     ];
     lines.push(`${tag}: ${parts.join(', ')}`);
+    if (language.unrecorded !== undefined) {
+      const { value, reason, kept } = language.unrecorded;
+      const judged = `verdict ${value}${reason === undefined ? '' : ` (${reason})`}`;
+      lines.push(`  ${judged} on the named keys alone: not recorded, the language ${kept === undefined ? 'has no verdict on record' : `keeps ${kept}`}`);
+    }
     if (language.singleProvider === true) lines.push(`  single-provider: reviewed on the translator's provider, the only one logged in or named by --providers (PD-18, PD-129)`);
     lines.push(...listed('disputed', language.disputed), ...listed('not written', language.failed), ...listed('language-ID', language.lid));
     lines.push(...listed('manual', language.manual), ...listed('doubt', language.doubts ?? []));
