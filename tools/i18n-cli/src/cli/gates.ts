@@ -10,6 +10,9 @@ import { parseArgs } from 'node:util';
 
 import {
   BUNDLE_INPUT_REASONS,
+  FULL_WORKERS_ENTRY,
+  LEAN_WORKERS_ENTRY,
+  SYNCED_CATALOG_FOR,
   bundleInputProblems,
   inputsFromMetafile,
   inputsFromRecord,
@@ -18,6 +21,7 @@ import {
   SCRIPT_GZIP_BUDGETS,
   scanContent,
   scanFiles,
+  syncedCatalogForEntry,
   scriptSize,
   uploadListFromWranglerLog,
 } from '@galanov-and-co/i18n/build';
@@ -35,6 +39,18 @@ export const BUNDLE_INPUTS_USAGE =
   'usage: gco-i18n bundle-inputs (--metafile <esbuild metafile> | --record <bundleInputsPlugin record>) [--base-dir <dir>] [--outdir <dry-run outdir> [--max-gzip <bytes>]] [--root <product>]\n';
 export const PSEUDO_SCAN_USAGE =
   'usage: gco-i18n pseudo-scan [--wrangler-log <WRANGLER_LOG=debug dry-run log>] [--upload-form <dry-run --outfile>] [--dir <dir>]…\n';
+
+/**
+ * Which half of the rule over the FormatJS classes ran, by the entry the module `gco-i18n sync` wrote under `baseDir`
+ * names: said on every run, so a module looked for under the wrong directory does not read as a clean result.
+ */
+function entryRule(baseDir: string): string {
+  const entry = syncedCatalogForEntry(baseDir);
+  const leanRefused = `"${LEAN_WORKERS_ENTRY}" is refused as an input`;
+  if (entry === 'lean') return `${SYNCED_CATALOG_FOR} under ${baseDir} names "${LEAN_WORKERS_ENTRY}": the FormatJS classes are refused as inputs`;
+  if (entry === 'full') return `${SYNCED_CATALOG_FOR} under ${baseDir} names "${FULL_WORKERS_ENTRY}": ${leanRefused}`;
+  return `no ${SYNCED_CATALOG_FOR} under ${baseDir} names a workers entry: the FormatJS classes are not checked, and ${leanRefused}`;
+}
 
 /**
  * `bundle-inputs`: refuse a Worker script built from the product's catalogs, a built catalog, Astro's content data
@@ -75,6 +91,7 @@ export function bundleInputsCommand(argv: readonly string[], io: GateIo): number
   const problems = bundleInputProblems(inputs, options);
   for (const problem of problems) io.err(`  ${problem.input} ${BUNDLE_INPUT_REASONS[problem.reason]}\n`);
   io.out(`bundle-inputs: ${inputs.length} inputs read from ${source}, ${problems.length} refused\n`);
+  io.out(`bundle-inputs: ${entryRule(options.baseDir)}\n`);
   let over = false;
   if (values.outdir !== undefined) {
     const budget = maxGzip ?? (values.metafile === undefined ? SCRIPT_GZIP_BUDGETS.astro : SCRIPT_GZIP_BUDGETS.worker);
