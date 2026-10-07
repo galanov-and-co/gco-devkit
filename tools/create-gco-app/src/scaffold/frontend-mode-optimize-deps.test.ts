@@ -141,7 +141,10 @@ describe('frontend template: ssr.optimizeDeps lives in the SSR Workers fragment 
 
   it('the include names every @galanov-and-co/i18n entry point the sources SSR mode keeps import, and no other', async () => {
     // SSR mode leaves out each `static.ts` that sits beside an `ssr-workers.ts`: the mode switch re-exports one of the
-    // pair (`modes/`, `server-t/`, `og/endpoints/`). Tests are not served.
+    // pair (`modes/`, `server-t/`, `og/endpoints/`). Tests are not served. The walk errs toward red: it also demands
+    // an entry point that only a static-only file outside such a pair imports (`src/locale-router.ts`, harmless
+    // while `src/middleware.ts` imports the same one), one imported for its types alone, and one imported in the
+    // client `<script>` of an `.astro` file.
     const src = path.join(FRONTEND_TEMPLATE_DIR, 'src');
     const kept = readdirSync(src, { recursive: true, encoding: 'utf-8', withFileTypes: true }).filter(
       (entry) =>

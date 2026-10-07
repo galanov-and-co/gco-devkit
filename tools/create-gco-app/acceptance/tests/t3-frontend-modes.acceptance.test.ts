@@ -140,13 +140,16 @@ function ogPaths(routes: readonly { ogImage: string | undefined }[]): string[] {
   return [pathname, pathname.replace(/[^/]+$/, 'no-such-image.png')];
 }
 
-/** The advertised image answered 200 as a PNG under this frontend's base, and its unadvertised sibling 404. */
+/**
+ * The advertised image answered 200 as a PNG with a body under this frontend's base, and its unadvertised sibling
+ * 404. The body counts: a request a reload cuts answers 200 with none.
+ */
 function expectOgImage(label: string, served: ServeResult): void {
-  const answers = served.followed.map(({ path: routePath, status, contentType }) =>
-    status === 200 ? { path: routePath, status, contentType } : { path: routePath, status },
+  const answers = served.followed.map(({ path: routePath, status, contentType, length }) =>
+    status === 200 ? { path: routePath, status, contentType, empty: length === 0 } : { path: routePath, status },
   );
   expect(answers, `${label}: the og:image URL the page advertises\n${served.output.slice(-4000)}`).toEqual([
-    { path: `/${FRONTEND}/og/site.png`, status: 200, contentType: 'image/png' },
+    { path: `/${FRONTEND}/og/site.png`, status: 200, contentType: 'image/png', empty: false },
     { path: `/${FRONTEND}/og/no-such-image.png`, status: 404 },
   ]);
   console.log(`[frontend-modes] ${label}: ${JSON.stringify(answers)}`);
