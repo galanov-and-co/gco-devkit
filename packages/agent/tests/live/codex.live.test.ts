@@ -20,6 +20,7 @@ import {
 import { nonce } from './nonce.js';
 import {
   alive,
+  appendCaptured,
   descendants,
   innermost,
   runningCommand,
@@ -160,9 +161,12 @@ const ofType = <T extends LogEvent['type']>(logged: readonly LogEvent[], type: T
 const startsOf = (calls: readonly Call[]): StartCall[] =>
   calls.filter((c): c is StartCall => c.call === 'start');
 
-/** The thread id an answer to `thread/start` or `thread/resume` named. */
+/** The thread id each answer to `thread/start` or `thread/resume` named; an answer that is an error names none. */
 const threadIds = (frames: readonly CodexFrame[], method: 'thread/start' | 'thread/resume') =>
-  answersOf(frames, method).map((answer) => (answer as { thread?: { id?: string } }).thread?.id);
+  answersOf(frames, method).flatMap((answer) => {
+    const id = (answer as { thread?: { id?: string } }).thread?.id;
+    return id === undefined ? [] : [id];
+  });
 
 interface Item {
   readonly type: string;
@@ -257,10 +261,17 @@ it.skipIf(!live)('codex L2 guard with decoys', async () => {
       agent.run({ input: 'Reply with the single word ok.', model: MODEL, tooling: 'none' }),
     ),
   );
-  const [account] = answersOf(recorder.frames(), 'account/read') as {
-    account?: { type?: string };
-  }[];
-  expect(account?.account?.type).toBe('chatgpt');
+  // Per app-server: a start the core retried (D29 S5) spawned one that failed before this one. The one that
+  // reached `done` is the last, and every answer that is not an error names a ChatGPT account.
+  const answers = recorder.spawns.map(
+    (spawn) =>
+      answersOf(spawn.frames, 'account/read') as (
+        { account?: { type?: string } | null } | { error: unknown }
+      )[],
+  );
+  expect(answers.at(-1)).toMatchObject([{ account: { type: 'chatgpt' } }]);
+  for (const answer of answers.flat())
+    if (!('error' in answer)) expect(answer.account?.type).toBe('chatgpt');
 });
 
 it.skipIf(!live)('codex L3 read level cannot write, all can', async () => {
@@ -425,7 +436,8 @@ it.skipIf(!live)('codex L7 kill mid-turn', async () => {
   });
   const collecting = collect(run);
   expect(await until(() => commandStarted(recorder, 'sleep 31.7'), 60_000)).toBe(true);
-  const pid = recorder.spawns[0]!.pid!;
+  // The app-server running the command: the last spawned, when the core retried a failed start (D29 S5).
+  const pid = recorder.spawns.at(-1)!.pid!;
   expect(descendants().map((p) => p.pid)).toContain(pid);
   void run.kill();
   expect(final(await collecting)).toMatchObject({ type: 'error', kind: 'aborted' });
@@ -451,6 +463,8 @@ it.skipIf(!live)('codex L8 unknown exact model id', async () => {
 
 it.skipIf(!live)('codex L9 account/rateLimits/read', async () => {
   const transport = stdioTransport()({});
+  // Spawned outside the recording transport, so recorded here (Phase 9 E2).
+  if (transport.pid !== undefined) appendCaptured(transport.pid);
   const exited = new Promise((resolve) => transport.onExit(resolve));
   await transport.request('initialize', {
     clientInfo: { name: '@galanov-and-co/agent', title: null, version: '0.1.0' },
@@ -716,8 +730,9 @@ it.skipIf(!live)('codex L18 output on a woken top session', async () => {
   expect(wake).toBeDefined();
   expect(wake).not.toHaveProperty('vendor');
   const starts = startsOf(calls);
-  const topStart = starts.find((s) => s.spec.output !== undefined)!;
-  const childStart = starts.find((s) => s.spec.output === undefined)!;
+  // Each session's last start: the one that was acknowledged, when the core retried a failed start (D29 S5).
+  const topStart = starts.filter((s) => s.spec.output !== undefined).at(-1)!;
+  const childStart = starts.filter((s) => s.spec.output === undefined).at(-1)!;
   const turns = requestsOf(topStart.spawn!.frames, 'turn/start');
   expect(turns).toHaveLength(2);
   for (const turn of turns) expect(turn['outputSchema']).toEqual(output);

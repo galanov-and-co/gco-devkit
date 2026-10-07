@@ -12,6 +12,7 @@ import {
   initTools,
   outOf,
   toolUses,
+  VENDOR_COMMAND,
   type QueryRecorder,
 } from './claude-query.js';
 import { nonce } from './nonce.js';
@@ -45,7 +46,6 @@ import { live } from '../contract/suite.js';
 
 const MODEL = { harness: 'claude', id: 'haiku', effort: 'low' } as const;
 const CATEGORY = 'live';
-const VENDOR_COMMAND = 'claude-agent-sdk-';
 const ECHO_FIXTURE = resolve(import.meta.dirname, '../fixtures/mcp-echo.mjs');
 const echoServer = { command: process.execPath, args: [ECHO_FIXTURE] };
 

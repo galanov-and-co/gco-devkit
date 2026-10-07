@@ -125,9 +125,11 @@ it.skipIf(!live)('codex L11 a Claude top session starts a Codex child', async ()
   );
   const [top, child] = ofType(logged, 'session.created');
   expect(child).toMatchObject({ parentSessionId: top?.sessionId, harness: 'codex' });
-  const threadId = (answersOf(recorder.frames(), 'thread/start')[0] as { thread: { id: string } })
-    .thread.id;
-  expect(child?.sessionId).toBe(threadId);
+  // The answer that named a thread: a start the core retried (D29 S5) may have answered with an error first.
+  const threadIds = (answersOf(recorder.frames(), 'thread/start') as { thread?: { id: string } }[])
+    .map((answer) => answer.thread?.id)
+    .filter((id) => id !== undefined);
+  expect(threadIds).toEqual([child?.sessionId]);
   // Logged before its creator's `session_create` call returns (D29 S1).
   const creating = ofType(logged, 'tool.calling').filter(
     (e) => e.sessionId === top?.sessionId && e.tool === 'session_create',
