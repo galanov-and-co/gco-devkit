@@ -1,7 +1,7 @@
 // An image job's cost (src/providers/fal/pricing.ts): the units the result bills, `x-fal-billable-units`, times the
 // endpoint's unit price from fal's pricing API, read once per endpoint on a provider instance. The pricing replies
 // are the two the live probe captured (tests/fixtures/fal/probe.json, from A5-account-1.json).
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, rmdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -63,6 +63,7 @@ describe('two agents with different keys', () => {
     const double = falDouble();
     vi.stubGlobal('fetch', double.fetch);
     const folders: string[] = [];
+    const hadAgentDir = readdirSync(tmpdir()).includes('agent');
     try {
       for (const apiKey of ['key-one', 'key-two']) {
         const agent = createAgent({ harnesses: { pi: { auth: { provider: 'fal', apiKey } } } });
@@ -77,8 +78,15 @@ describe('two agents with different keys', () => {
       // The server build writes under the system's temporary directory: each run's own folder is removed.
       for (const folder of folders) {
         const parent = dirname(folder);
-        if (basename(parent) === 'agent' && dirname(parent) === tmpdir() && existsSync(folder))
-          rmSync(folder, { recursive: true });
+        if (basename(parent) !== 'agent' || dirname(parent) !== tmpdir()) continue;
+        if (existsSync(folder)) rmSync(folder, { recursive: true });
+        if (!hadAgentDir)
+          try {
+            // The folder the runs made: only an empty directory goes, so another process's run folder keeps it.
+            rmdirSync(parent);
+          } catch {
+            // not empty, or already gone
+          }
       }
     }
     expect(double.of('pricing').map((request) => request.headers['authorization'])).toEqual([
