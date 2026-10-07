@@ -13,7 +13,7 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 |---|---|---|
 | `.` | The message runtime (`createT`, `t`, `t.html`), formatters, the `LocaleTag` type, the capability probe (React Native), and `registerFormatData` with its types `FormatData`, `FormatJsClass` and `FormatJsClasses`, which the generated page modules import (`src/shared/`) | Everywhere: browser, Cloudflare Worker, build step, React Native |
 | `./workers` | `catalogFor`: a language's `t` read through the `ASSETS` binding, with a per-isolate cache bounded by bytes (`src/workers/`) | Cloudflare Worker |
-| `./workers/lean` | The same `catalogFor` without the FormatJS classes, for a Worker none of whose languages loads format data (`src/workers/lean.ts`; see [Messages](#messages), "In a Worker") | Cloudflare Worker |
+| `./workers/lean` | The same `catalogFor` without the FormatJS classes, for a Worker, or a frontend's server on Workers, none of whose languages loads format data (`src/workers/lean.ts`; see [Messages](#messages), "In a Worker") | Cloudflare Worker |
 | `./routing` | A frontend's root negotiation, `createLocaleRouter`, `localeRedirect`, `isComponentRoot`, `acceptLanguageTags` and `cookieValue`; the cookie it reads the stored preference from, `LOCALE_COOKIE_NAME`; and that cookie's writer for a language switcher, `localeCookie` with `LOCALE_COOKIE_MAX_AGE_SECONDS` (see [Routing](#routing)) (`src/routing/`) | Cloudflare Worker, SSR middleware, browser (the cookie writer) |
 | `./react` | `withJsx`: `t.jsx` for React and React Native; React is an optional peer (`src/react/`) | React, React Native |
 | `./build` | The catalog compiler and the type generator `gco-i18n sync` runs, the pseudo-locale and transliteration transforms `gco-i18n translate` runs, and the [build gates](#build-gates) (`src/build/`) | Build step (Node) |
@@ -200,8 +200,9 @@ const t = await catalogFor(env, toLocaleTag('fr'), { mode: 'production' });
   has an empty `formatDataSets(tag, 'workerd')`: all of Tier 0 and both pseudo-locales. It throws
   `FormatClassesMissingError` for any other language once `ASSETS` has served its catalog, before reading format
   data: it never formats such a language with the engine's own data. A product does not choose between them:
-  `gco-i18n sync` writes the entry its languages need into the Worker's `src/i18n/catalog.ts`, and the Worker imports
-  `catalogFor` from there.
+  `gco-i18n sync` writes the entry a component's languages need into its `src/i18n/catalog.ts`, in a Worker and in a
+  frontend, and the server code imports `catalogFor` from there. A frontend's server is a Worker script in SSR mode
+  only; a static frontend carries the file and imports it nowhere.
 
 **Compiling.** `compileSource(en)` compiles English and returns its catalog, its problems and the shapes every
 translation is checked against; `compileTranslation(catalog, { locale, source })` compiles one language against

@@ -41,9 +41,9 @@ const FORMATJS_LOCALE_DATA = /\/@formatjs\/[^/]+\/locale-data\//;
 /** The format-data modules `gco-i18n sync` writes for a web component's islands (`writeFormatData`). */
 const SYNCED_FORMAT_DATA = /\/src\/i18n\/intl\/[^/]+\.js$/;
 const VIRTUAL = /^[a-z][\w-]*:(?!\/\/)/i;
-/** Where `gco-i18n sync` writes a Worker component's `catalogFor`, from the component's directory. */
+/** Where `gco-i18n sync` writes a Worker's and a frontend's `catalogFor`, from the component's directory. */
 export const SYNCED_CATALOG_FOR = 'src/i18n/catalog.ts';
-/** The entry that module names when no language the Worker ships loads format data in workerd. */
+/** The entry that module names when no language the component ships loads format data in workerd. */
 export const LEAN_WORKERS_ENTRY = '@galanov-and-co/i18n/workers/lean';
 /** The four classes `./workers` binds (`workers/format-data-for.ts`). */
 const FORMATJS_CLASS = /\/@formatjs\/intl-(?:datetimeformat|listformat|numberformat|relativetimeformat)\//;
