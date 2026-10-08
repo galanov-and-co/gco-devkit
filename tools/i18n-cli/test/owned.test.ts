@@ -418,6 +418,13 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
         await expectResumable(root);
       });
 
+      it('by a go-ahead spent between two batches of a run on named keys', async () => {
+        const root = shippedAgain();
+        const run = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'], keys: ['home.title'], ...cap });
+        expect(run.aborted).toMatch(/2 of 2 calls/);
+        await expectResumable(root);
+      });
+
       it('by a call that throws after the first batch', async () => {
         const root = shippedAgain();
         const client = fakeClient({ keep: KEEP, fail: (_request, n) => n === 3 });
@@ -500,6 +507,20 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
         const run = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'], spend: spend(0) });
         expect([run.aborted, run.calls, run.written]).toEqual([expect.stringMatching(/0 of 0 calls/), 0, [LOCK_FILE]]);
         await expectUntouched(root, before);
+      });
+
+      it('by a go-ahead already spent in a run on named keys; in the restored catalog such a run translates the named key alone', async () => {
+        const root = shippedAgain();
+        const before = lockOf(root);
+        const named = { cells: CELLS, only: ['fr'], keys: ['home.title'] };
+        const spent = await translate(root, { client: fakeClient({ keep: KEEP }), ...named, spend: spend(0) });
+        expect([spent.aborted, spent.calls, spent.written]).toEqual([expect.stringMatching(/0 of 0 calls/), 0, [LOCK_FILE]]);
+        await expectUntouched(root, before);
+        const run = await translate(root, { client: fakeClient({ keep: KEEP }), ...named });
+        expect([run.problems, run.calls, run.languages['fr']?.unchanged]).toEqual([[], 2, ['home.title']]);
+        expect(Object.keys(lockOf(root).entries['fr'] ?? {})).toEqual(Object.keys(before.entries['fr'] ?? {}));
+        expect(listed(root)).toContain(file);
+        expect(lines(runCheck(root))).toEqual([]);
       });
 
       it('by a go-ahead spent at the end of the language before it', async () => {
