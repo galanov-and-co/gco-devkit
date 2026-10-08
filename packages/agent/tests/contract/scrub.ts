@@ -269,7 +269,12 @@ interface FieldPattern extends ValuePattern {
   readonly beside?: RegExp;
   /** Replaced only in an object that is the value of a field so named. */
   readonly under?: RegExp;
+  /** Replaced only in an object whose `name` is this string. */
+  readonly named?: string;
 }
+
+/** The name the package gives itself as a client: `clientInfo.name` in Codex's `initialize` request. */
+const CLIENT = '@galanov-and-co/agent';
 
 /** What the package's own version is replaced by. */
 export const VERSION = '<version>';
@@ -299,20 +304,29 @@ const FIELD_PATTERNS: readonly FieldPattern[] = [
   { class: 'machine', pattern: /^(?:host|computer|machine)[-_]?name$/i, replace: '<host>' },
   // The package's own version, which Codex's `initialize` request sends as `clientInfo.version`: it changes at every
   // release, and a recording is not made again then. No secret; the replay compares the placeholder on both sides.
-  { class: 'version', pattern: /^version$/, under: /^clientInfo$/, replace: VERSION },
+  // Another client's version, a vendor's MCP `initialize` for one, is what was recorded and is kept.
+  {
+    class: 'version',
+    pattern: /^version$/,
+    under: /^clientInfo$/,
+    named: CLIENT,
+    replace: VERSION,
+  },
 ];
 
-/** The field pattern for `name` in an object with `names` that is the value of the field `parent`, if any. */
+/** The field pattern for `name` in the object `holder` that is the value of the field `parent`, if any. */
 function fieldFor(
   name: string,
-  names: readonly string[],
+  holder: Readonly<Record<string, unknown>>,
   parent: string | undefined,
 ): FieldPattern | undefined {
+  const names = Object.keys(holder);
   return FIELD_PATTERNS.find(
     (f) =>
       f.pattern.test(name) &&
       (f.beside === undefined || names.some((n) => f.beside!.test(n))) &&
-      (f.under === undefined || (parent !== undefined && f.under.test(parent))),
+      (f.under === undefined || (parent !== undefined && f.under.test(parent))) &&
+      (f.named === undefined || holder['name'] === f.named),
   );
 }
 
@@ -337,10 +351,10 @@ function scrubValue(value: unknown, patterns: readonly ValuePattern[], parent?: 
   if (typeof value === 'string') return scrubString(value, patterns);
   if (Array.isArray(value)) return value.map((inner) => scrubValue(inner, patterns));
   if (typeof value !== 'object' || value === null) return value;
-  const names = Object.keys(value);
+  const holder = value as Readonly<Record<string, unknown>>;
   return Object.fromEntries(
-    Object.entries(value).map(([name, inner]) => {
-      const field = fieldFor(name, names, parent);
+    Object.entries(holder).map(([name, inner]) => {
+      const field = fieldFor(name, holder, parent);
       const scrubbed =
         field && typeof inner === 'string' ? field.replace : scrubValue(inner, patterns, name);
       return [scrubString(name, patterns), scrubbed];
@@ -379,10 +393,10 @@ function residue(
     return value.flatMap((inner, i) => residue(inner, { path: `${path}[${i}]` }, patterns));
   }
   if (typeof value !== 'object' || value === null) return [];
-  const names = Object.keys(value);
-  return Object.entries(value).flatMap(([name, inner]) => {
+  const holder = value as Readonly<Record<string, unknown>>;
+  return Object.entries(holder).flatMap(([name, inner]) => {
     const found = stringResidue(name, path, patterns);
-    const field = fieldFor(name, names, parent);
+    const field = fieldFor(name, holder, parent);
     if (field && typeof inner === 'string' && !PLACEHOLDERS.has(inner)) {
       return [...found, { path: `${path}.${name}`, class: field.class }];
     }

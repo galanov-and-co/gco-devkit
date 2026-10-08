@@ -200,9 +200,26 @@ describe('the package’s own version', () => {
       serverInfo: { name: 'echo', version: '1.0.0' },
       clientInfo: { build: { version: '7' }, versions: ['0.2.1'], Version: '0.2.1' },
       list: [{ clientInfo: 'x', version: '0.2.1' }],
+      // A list is no client: its items are the value of no field.
+      nested: { clientInfo: [{ name: '@galanov-and-co/agent', version: '0.2.1' }] },
     };
     expect(scrub(kept)).toEqual(kept);
     expect(findResidue(kept)).toEqual([]);
+  });
+
+  it('keeps another client’s version, which is not residue: the rule is this package’s own', () => {
+    // A vendor's MCP `initialize`, for one, names itself the same way.
+    const others = [
+      { clientInfo: { name: 'codex-mcp-client', title: 'Codex', version: '0.130.0' } },
+      { clientInfo: { name: '@galanov-and-co/agent-next', version: '0.2.1' } },
+      { clientInfo: { name: ['@galanov-and-co/agent'], version: '0.2.1' } },
+      { clientInfo: { version: '0.2.1' } },
+    ];
+    for (const other of others) {
+      expect(scrub(other)).toEqual(other);
+      expect(findResidue(other)).toEqual([]);
+      expect(findCaptureResidue(other, {})).toEqual([]);
+    }
   });
 
   it('is residue until it is the placeholder', () => {
