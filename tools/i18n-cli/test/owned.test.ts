@@ -317,6 +317,15 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
         `${file}: edited by hand (home.extra); translate owns this file. | ${unrecordedAdvice(['home.extra'], file)}`,
         recovery(root),
       ]);
+      // A key English has, its value left with no entry: the row's refusal in check too, not check's "stale: not recorded".
+      git(root, 'checkout', '--', file);
+      const lock = readLock(path.join(root, LOCK_FILE));
+      delete lock.entries['fr']?.['home.title'];
+      writeLock(path.join(root, LOCK_FILE), lock);
+      expect(lines(runCheck(root))).toEqual([
+        `${file}: edited by hand (home.title); translate owns this file. | ${unrecordedAdvice(['home.title'], file)}`,
+        recovery(root),
+      ]);
     });
 
     it('reads a key named like an Object.prototype member as one the lock has no entry for', () => {
