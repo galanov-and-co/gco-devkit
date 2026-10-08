@@ -27,6 +27,7 @@ import {
   untilExited,
   type ProcessEntry,
 } from '../live/processes.js';
+import { PACKAGE_VERSION } from '../package-version.js';
 
 const ECHO_FIXTURE = resolve(import.meta.dirname, '../fixtures/mcp-echo.mjs');
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'agent-codex-mock-')));
@@ -155,7 +156,7 @@ async function thread(session: SessionSpec, options: ThreadOptions = {}): Promis
     lingered.push(...stillRunning([...mine.values()]).map((entry) => entry.command));
   };
   await transport.request('initialize', {
-    clientInfo: { name: '@galanov-and-co/agent', title: null, version: '0.1.0' },
+    clientInfo: { name: '@galanov-and-co/agent', title: null, version: PACKAGE_VERSION },
     capabilities: { experimentalApi: true, requestAttestation: false },
   });
   transport.notify('initialized');

@@ -32,6 +32,7 @@ import type {
   SessionSpec,
 } from '../../contracts.js';
 import { AgentError } from '../../errors.js';
+import { VERSION } from '../../version.js';
 import { Channel } from '../channel.js';
 
 export interface CodexDeps {
@@ -273,7 +274,7 @@ class CodexSession implements HarnessSession {
   private async run(transport: CodexTransport, input: HarnessInput): Promise<void> {
     try {
       await transport.request('initialize', {
-        clientInfo: { name: PACKAGE, title: null, version: '0.1.0' },
+        clientInfo: { name: PACKAGE, title: null, version: VERSION },
         capabilities: { experimentalApi: true, requestAttestation: false },
       });
       if (!this.live()) return;

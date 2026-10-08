@@ -75,3 +75,6 @@ export const routingTable = {
     ],
   },
 } as const satisfies RoutingTable;
+
+/** A category of the table: the same names in every build, whichever cells a build carries. */
+export type Category = keyof typeof routingTable;

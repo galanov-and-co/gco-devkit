@@ -2,6 +2,7 @@
 // (`pnpm build` comes first): TypeScript with and without the `workerd` condition, and Node. Wrangler's bundle is
 // tests/workers/bundle.integration.test.ts's. A Worker's project sets `customConditions: ["workerd"]` to be given
 // the edge build's types, under which an import the edge build lacks fails to compile, not later at the bundle.
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -80,6 +81,28 @@ describe('what the package’s name resolves to', () => {
         'export const used = [builtin, createAgent, onEvent];',
       ].join('\n');
       expect(compile(source, WORKER)).toEqual([]);
+    },
+    COMPILE_MS,
+  );
+
+  it(
+    'the README’s models() example compiles for a consumer on the shared config, where an indexed read may be missing',
+    () => {
+      const readme = readFileSync(path.join(PACKAGE, 'README.md'), 'utf8');
+      const example = /```typescript\n( *import \{ models \} from [^\n]+\n[\s\S]*?)\n *```/.exec(
+        readme,
+      )?.[1];
+      expect(example?.split('\n')).toHaveLength(3);
+      const lines = example!.split('\n').map((line) => line.replace(/^ {2}/, ''));
+      const consumer = (body: readonly string[]): string =>
+        [...body, "declare const agent: import('@galanov-and-co/agent').Agent;"].join('\n');
+      const strict = { ...node, noUncheckedIndexedAccess: true };
+      expect(compile(consumer(lines), strict)).toEqual([]);
+      expect(compile(consumer(lines), { ...WORKER, noUncheckedIndexedAccess: true })).toEqual([]);
+      // The same lines with the cell not guarded do not compile there: the flag is what the guard answers.
+      const unguarded = lines.map((line) => line.replace(/^if \(\w+\) /, ''));
+      expect(unguarded).not.toEqual(lines);
+      expect(compile(consumer(unguarded), strict)).toHaveLength(1);
     },
     COMPILE_MS,
   );

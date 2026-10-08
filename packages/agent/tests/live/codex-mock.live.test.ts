@@ -22,6 +22,7 @@ import { startParams, turnParams } from '../../src/harnesses/codex/config.js';
 import { RpcFailure, stdioTransport } from '../../src/harnesses/codex/transport.js';
 import { live } from '../contract/suite.js';
 import { execCall, startMockResponses } from '../fixtures/mock-responses.js';
+import { PACKAGE_VERSION } from '../package-version.js';
 
 const MODEL = { id: 'gpt-5.6-luna', effort: 'low' } as const;
 
@@ -90,7 +91,7 @@ it.skipIf(!live)(
     let children: ProcessEntry[] = [];
     try {
       await transport.request('initialize', {
-        clientInfo: { name: '@galanov-and-co/agent', title: null, version: '0.1.0' },
+        clientInfo: { name: '@galanov-and-co/agent', title: null, version: PACKAGE_VERSION },
         capabilities: { experimentalApi: true, requestAttestation: false },
       });
       transport.notify('initialized');

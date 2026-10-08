@@ -18,6 +18,7 @@ import {
   scrubCapture,
   ServerNames,
   tmpDirPatterns,
+  VERSION,
 } from './scrub.js';
 
 /** The agent package's root, as a checkout names it. */
@@ -177,6 +178,76 @@ describe('scrub', () => {
 
   it('is idempotent', () => {
     expect(scrub(scrub(planted))).toEqual(scrub(planted));
+  });
+});
+
+// Codex's `initialize` request names the client: the package's name and its version, which moves at every release.
+describe('the package’s own version', () => {
+  const initialize = (version: string) => ({
+    method: 'initialize',
+    params: { clientInfo: { name: '@galanov-and-co/agent', title: null, version } },
+  });
+
+  it('replaces clientInfo.version, whatever it holds, and keeps the fields beside it', () => {
+    expect(scrub(initialize('0.2.1'))).toEqual(initialize(VERSION));
+    expect(scrub(initialize('12.0.0-beta.1'))).toEqual(initialize(VERSION));
+    expect(scrub(scrub(initialize('0.2.1')))).toEqual(initialize(VERSION));
+  });
+
+  it('keeps a version that is not clientInfo’s own', () => {
+    const kept = {
+      version: '0.2.1',
+      serverInfo: { name: 'echo', version: '1.0.0' },
+      clientInfo: { build: { version: '7' }, versions: ['0.2.1'], Version: '0.2.1' },
+      list: [{ clientInfo: 'x', version: '0.2.1' }],
+      // A list is no client: its items are the value of no field.
+      nested: { clientInfo: [{ name: '@galanov-and-co/agent', version: '0.2.1' }] },
+    };
+    expect(scrub(kept)).toEqual(kept);
+    expect(findResidue(kept)).toEqual([]);
+  });
+
+  it('keeps another client’s version, which is not residue: the rule is this package’s own', () => {
+    // A vendor's MCP `initialize`, for one, names itself the same way.
+    const others = [
+      { clientInfo: { name: 'codex-mcp-client', title: 'Codex', version: '0.130.0' } },
+      { clientInfo: { name: '@galanov-and-co/agent-next', version: '0.2.1' } },
+      { clientInfo: { name: ['@galanov-and-co/agent'], version: '0.2.1' } },
+      { clientInfo: { version: '0.2.1' } },
+    ];
+    for (const other of others) {
+      expect(scrub(other)).toEqual(other);
+      expect(findResidue(other)).toEqual([]);
+      expect(findCaptureResidue(other, {})).toEqual([]);
+    }
+  });
+
+  it('is residue until it is the placeholder', () => {
+    expect(findResidue(initialize('0.2.1'))).toEqual([
+      { path: '$.params.clientInfo.version', class: 'version' },
+    ]);
+    expect(findResidue(initialize(VERSION))).toEqual([]);
+    expect(findCaptureResidue(initialize('0.2.1'), {})).toEqual([
+      { path: '$.params.clientInfo.version', class: 'version' },
+    ]);
+  });
+
+  it('is the placeholder in every initialize request of every committed Codex recording', () => {
+    const root = join(import.meta.dirname, 'recordings/codex');
+    const sent = (value: unknown): unknown[] => {
+      if (Array.isArray(value)) return value.flatMap(sent);
+      if (typeof value !== 'object' || value === null) return [];
+      return Object.entries(value).flatMap(([name, inner]) =>
+        name === 'clientInfo' ? [(inner as { version?: unknown }).version] : sent(inner),
+      );
+    };
+    const files = readdirSync(root).filter((f) => f.endsWith('.json'));
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
+      const versions = sent(JSON.parse(readFileSync(join(root, file), 'utf8')));
+      expect(versions.length, file).toBeGreaterThan(0);
+      expect(new Set(versions), file).toEqual(new Set([VERSION]));
+    }
   });
 });
 
