@@ -734,6 +734,50 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       });
     });
 
+    it('holding the transliterated entry of a value marked manual that no translate has settled, shipped again with its source: the entry goes, and the restored value is recorded manual against the English of today while its source is written again', async () => {
+      const pair = ['sr', 'sr-Latn'];
+      const [key, source, derived, text] = ['seo.home.title', 'i18n/sr.json', 'i18n/sr-Latn.json', 'Priče za svaku noć'];
+      const root = copyFixture('transliterated');
+      const ship = (add: string[]): void => {
+        const spec = readJson<{ components: { i18n: { add: string[] } }[] }>(root, SPEC_FILE);
+        (spec.components[0] as { i18n: { add: string[] } }).i18n.add = add;
+        writeJson(root, SPEC_FILE, spec);
+        runSync(root);
+      };
+      const entry = (tag: string) => lockOf(root).entries[tag]?.[key];
+      const ofPair = (): string[] => lines(runCheck(root)).filter((line) => pair.some((tag) => line.startsWith(`i18n/${tag}.json`)));
+      ship(pair);
+      await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: pair });
+      edit(root, (catalog) => (catalog[key] = { message: text, manual: true }), derived);
+      expect([ofPair(), entry('sr-Latn')?.kind]).toEqual([[], 'transliterated']);
+      committed(root);
+      ship([]);
+      for (const tag of pair) rmSync(path.join(root, `i18n/${tag}.json`));
+      ship(pair);
+      const en = readJson<SourceCatalog>(root, 'i18n/en.json');
+      (en[key] as { message: string }).message = 'Bedtime stories for every evening';
+      writeJson(root, 'i18n/en.json', en);
+      runSync(root);
+      const refusing = fakeClient({
+        keep: KEEP,
+        translate: (item, request) => ({ message: item.key === key ? 'Здраво, {ime}!' : fakeTranslation(item.english, request.language, KEEP) }),
+      });
+      const run = await translate(root, { client: refusing, cells: CELLS, only: pair });
+      expect(run.languages['sr']?.failed.map((f) => f.key)).toEqual([key]);
+      expect([pair.map(entry), lines(runPreflight(root, 'translate'))]).toEqual([[undefined, undefined], []]);
+      for (const at of [source, derived]) git(root, 'checkout', '--', at);
+      expect(lines(runPreflight(root, 'translate'))).toEqual([`${source}: edited by hand (${key}); translate owns this file. | ${unrecordedAdvice([key], source)}`, recoveryLine(root)]);
+      del(root, source, [key]);
+      const client = fakeClient({ keep: KEEP });
+      const next = await translate(root, { client, cells: CELLS, only: pair });
+      expect(next.problems).toEqual([]);
+      expect(client.requests.map((r) => `${r.kind} ${r.language} ${r.items.map((item) => item.key).join()}`)).toEqual([`translate sr ${key}`, `review sr ${key}`]);
+      expect(readJson<Catalog>(root, derived)[key]).toEqual({ message: text, manual: true });
+      expect(entry('sr-Latn')).toEqual({ source: sourceHash(en[key] as SourceCatalog[string]), value: valueHash(text), kind: 'manual' });
+      expect(entry('sr')).toMatchObject({ source: sourceHash(en[key] as SourceCatalog[string]), kind: 'model' });
+      expect(ofPair()).toEqual([]);
+    });
+
     it('leaves one that cannot be read, or holds a value that is no message, to the Catalogs row', () => {
       const root = restored();
       edit(root, (catalog) => {
