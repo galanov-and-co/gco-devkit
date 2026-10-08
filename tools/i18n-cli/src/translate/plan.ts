@@ -154,8 +154,8 @@ export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready, opti
       continue;
     }
     const outdated = entry !== undefined && entry.source !== hash;
-    // A manual value whose English changed is written again: by a model with the person's text as reference, and in
-    // a transliterated language from its source language's value, below, as any stale value there.
+    // A manual value whose English changed: a model writes it again with the person's text as reference; a
+    // transliterated language takes it below.
     if (isManual(value) && (sources === undefined || !outdated)) {
       const text = messageOf(value as TranslationCatalog[string]);
       if (outdated) needed.push({ key, english, reference: text });

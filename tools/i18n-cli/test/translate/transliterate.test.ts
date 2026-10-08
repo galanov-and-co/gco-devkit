@@ -143,7 +143,7 @@ describe('translate: transliterated locales (PD-22)', () => {
     expect(ofDerived()).toEqual([]);
   });
 
-  it('a manual value whose English changed is derived again from the source language, like any stale value there: no pseudo-locale text', async () => {
+  it("a manual value whose English changed is derived again from the source language's new value in the run that writes it: no pseudo-locale text", async () => {
     const root = synced('transliterated');
     const run = () => translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['sr', 'sr-Latn'] });
     await run();
