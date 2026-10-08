@@ -2,8 +2,8 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import type { Entry } from '../../src/lock/format.js';
-import { readLock } from '../../src/lock/format.js';
+import type { Entry, LanguageRecord } from '../../src/lock/format.js';
+import { readLock, writeLock } from '../../src/lock/format.js';
 import { LOCK_FILE } from '../../src/product.js';
 import { fakeClient } from '../../src/translate/client.js';
 import type { ReviewItem, Verdict } from '../../src/translate/client.js';
@@ -141,6 +141,19 @@ describe('qualification in a run: the lockfile record, the result and check shar
     await translate(root, { client, cells: CELLS, only: ['fr'] });
     expect(client.requests).toEqual([]);
     expect(lockOf(root).languages['fr']).toMatchObject({ keys: 4, verdict: { ...cell(OPUS), value: 'usable' } });
+  });
+
+  it('a later run keeps a field of the record it does not know, and counts the disputed keys again from the entries', async () => {
+    const root = synced('web-only');
+    const review = disputing((key) => key.startsWith('home.'));
+    await translate(root, { client: fakeClient({ keep: KEEP, review }), cells: CELLS, only: ['fr'] });
+    const lock = lockOf(root);
+    expect(lock.languages['fr']).toMatchObject({ keys: 5, failing: 2, disputed: { count: 2 } });
+    lock.languages['fr'] = { ...(lock.languages['fr'] as LanguageRecord), since: '9.0.0' };
+    writeLock(path.join(root, LOCK_FILE), lock);
+    const run = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'], retryDisputed: true });
+    expect(run.languages['fr']?.unchanged).toEqual(['home.title', 'home.greeting']);
+    expect(lockOf(root).languages['fr']).toMatchObject({ keys: 5, failing: 0, disputed: { count: 0 }, since: '9.0.0' });
   });
 
   it('keys still mislabelled after the language-ID retry count, on the translator cell', async () => {

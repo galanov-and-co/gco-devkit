@@ -1,3 +1,4 @@
+import { rmSync } from 'node:fs';
 import path from 'node:path';
 
 import { models } from '@galanov-and-co/llm';
@@ -12,8 +13,9 @@ import { fakeClient, fakeTranslation } from '../../src/translate/client.js';
 import type { FakeScript, Provider, ReviewItem } from '../../src/translate/client.js';
 import type { GitHub } from '../../src/translate/issue.js';
 import { lidProblems } from '../../src/translate/lid/model.js';
+import { translate } from '../../src/translate/run.js';
 import { copyFixture, read, readJson, runSync, writeJson } from '../helpers.js';
-import { fakeLid, KEEP, tier3With } from './prompts.js';
+import { CELLS, fakeLid, KEEP, tier3With } from './prompts.js';
 
 const FLAGS = ['--go-ahead', 'owner-2026-09-30.a', '--max-calls', '20', '--max-output-tokens', '100000'];
 
@@ -451,6 +453,68 @@ describe('gco-i18n translate', () => {
     expect(boarded).toEqual([]);
     expect(out.join('')).not.toContain('exclusion issue');
     expect(err.join('')).toContain("gco-i18n: fr: exclusion issue: galanov-and-co/gco-devkit has no `language-qualification` or `needs-triage` label, so no issue was opened");
+  });
+
+  describe('the exclusion issue of a language shipped again, its every key refused and the verdict "cannot": the record counts the entries left', () => {
+    const cannot: FakeScript = { translate: () => ({ message: 'Bonjour, {nom} !' }), verdict: () => ({ value: 'cannot', reason: 'no written standard' }) };
+    const record = (root: string, tag: string): LanguageRecord | undefined => readLock(path.join(root, LOCK_FILE)).languages[tag];
+
+    /** The dry run's issue for `tag`: no key assessed, none failing, and the verdict; no row for a signal of entries that are gone. */
+    async function expectNoSignalOfEntriesGone(root: string, tag: string): Promise<void> {
+      const { injected, out, client } = deps(cannot);
+      expect(await translateCommand([...FLAGS, '--only', tag, '--issues-dry-run', '--root', root], injected)).toBe(1);
+      expect(client.requests.length).toBeGreaterThan(0);
+      const text = out.join('');
+      expect(text).toContain(`"title": "\`${tag}\` fails language qualification"`);
+      expect(text).toContain('| Keys assessed | 0 | |');
+      expect(text).toContain('| Failing keys | 0 | |');
+      expect(text).toContain('| Verdict | cannot: no written standard |');
+      expect(text).not.toContain('Keys failing language-ID');
+      expect(text).not.toContain('Keys disputed after their last review round');
+      expect(record(root, tag)).toEqual({ keys: 0, failing: 0, verdict: expect.objectContaining({ value: 'cannot' }) as unknown });
+      expect(Object.values(readLock(path.join(root, LOCK_FILE)).entries[tag] ?? {}).filter((entry) => entry.kind === 'model')).toEqual([]);
+    }
+
+    it('with language-ID failures on record', async () => {
+      const root = synced('tier3');
+      await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['gn'], lid: fakeLid('gn', () => 'eng_Latn') });
+      expect(record(root, 'gn')).toMatchObject({ keys: 5, failing: 5, lid: { failed: 5 } });
+      const ship = (on: boolean): void => {
+        const spec = readJson<{ components: { i18n: { add: string[] } }[] }>(root, '.gco.spec.json');
+        const component = spec.components[0] as { i18n: { add: string[] } };
+        component.i18n.add = [...component.i18n.add.filter((tag) => tag !== 'gn'), ...(on ? ['gn'] : [])];
+        writeJson(root, '.gco.spec.json', spec);
+        runSync(root);
+      };
+      ship(false);
+      rmSync(path.join(root, 'i18n/gn.json'));
+      ship(true);
+      expect(record(root, 'gn')).toMatchObject({ keys: 5, lid: { failed: 5 } });
+      await expectNoSignalOfEntriesGone(root, 'gn');
+    });
+
+    it('with disputed keys on record', async () => {
+      const root = synced();
+      await translateCommand([...FLAGS, '--only', 'fr', '--issues-dry-run', '--root', root], deps({ review: disputing }).injected);
+      expect(record(root, 'fr')).toMatchObject({ keys: 5, failing: 5, disputed: { count: 5 } });
+      const ship = (on: boolean): void => {
+        const spec = readJson<{ i18n: { omit: string[] } }>(root, '.gco.spec.json');
+        spec.i18n.omit = [...spec.i18n.omit.filter((tag) => tag !== 'fr'), ...(on ? [] : ['fr'])];
+        writeJson(root, '.gco.spec.json', spec);
+        runSync(root);
+      };
+      ship(false);
+      rmSync(path.join(root, 'i18n/fr.json'));
+      ship(true);
+      expect(record(root, 'fr')).toMatchObject({ keys: 5, disputed: { count: 5 } });
+      await expectNoSignalOfEntriesGone(root, 'fr');
+    });
+
+    it('the control: a language never translated', async () => {
+      const root = synced('tier3');
+      expect(record(root, 'gn')).toBeUndefined();
+      await expectNoSignalOfEntriesGone(root, 'gn');
+    });
   });
 
   it('a run stopped at its cap prints the abort and exits 1', async () => {

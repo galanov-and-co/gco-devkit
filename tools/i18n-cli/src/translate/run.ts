@@ -420,11 +420,16 @@ function record(session: Session, tag: string, states: readonly State[], catalog
   return { translated, unchanged, disputed, failed, lid };
 }
 
-/** Recomputes `tag`'s qualification record from its entries, with `latest` as its verdict when this run gives it one. */
+/**
+ * Recomputes `tag`'s qualification record from its entries, with `latest` as its verdict when this run gives it one.
+ * The record before gives the verdict when the run gives none, and the fields this version does not know. Its `lid`
+ * and `disputed` blocks count entries: one the entries left do not give is not carried.
+ */
 function requalify(session: Session, tag: string, latest: Judged | undefined): void {
   const previous = session.lock.languages[tag];
   const record = languageRecord(tag, session.lock.entries[tag] ?? {}, latest === undefined ? previous?.verdict : recordedVerdict(latest));
-  if (record.keys > 0 || record.verdict !== undefined || previous !== undefined) session.lock.languages[tag] = { ...previous, ...record };
+  const kept = Object.fromEntries(Object.entries(previous ?? {}).filter(([field]) => field !== 'lid' && field !== 'disputed'));
+  if (record.keys > 0 || record.verdict !== undefined || previous !== undefined) session.lock.languages[tag] = { ...kept, ...record };
 }
 
 function write(session: Session, tag: string, catalog: TranslationCatalog): void {
