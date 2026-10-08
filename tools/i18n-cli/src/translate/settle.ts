@@ -40,13 +40,12 @@ export function settle(context: SettleContext, language: LanguagePlan, catalog: 
   return problems;
 }
 
-/** Removes the keys English no longer has; first, so no brief shows them as current translations. */
-export function dropOrphans(lock: Lock, language: LanguagePlan, catalog: Record<string, TranslationCatalog[string]>): void {
-  const entries = lock.entries[language.tag] ?? {};
-  for (const key of language.orphans) {
-    delete catalog[key];
-    delete entries[key];
-  }
+/**
+ * Removes the keys English no longer has from `catalog`; first, so no brief shows them as current translations. Their
+ * entries go when the catalog is written.
+ */
+export function dropOrphans(language: LanguagePlan, catalog: Record<string, TranslationCatalog[string]>): void {
+  for (const key of language.orphans) delete catalog[key];
 }
 
 /** Whether `language` has anything for `settle` to do. */

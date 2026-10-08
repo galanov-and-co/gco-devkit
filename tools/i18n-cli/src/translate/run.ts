@@ -360,12 +360,12 @@ function requalify(session: Session, tag: string, latest: Judged | undefined): v
 
 /**
  * Every catalog write of a run. An entry describes a value the catalog holds, so the entry of each key `catalog` lacks
- * goes with the write and not before. Such a key is one this run has not written whose value was deleted: with its
- * catalog while no component shipped the language, or by hand where the entry is `manual`. Left in the lock, its
- * entry, unless it is `manual`, has the Owned row refuse the written catalog as deleting the key. A model language
- * gives `judged`, and its qualification record is recomputed from the entries left. A run that stops before a
- * language's first write leaves those entries and its record as they were, so a catalog restored from git still agrees
- * with them.
+ * goes with the write and at no other point. Such a key is one English dropped, or one this run has not written whose
+ * value was deleted: with its catalog while no component shipped the language, or by hand where the entry is `manual`.
+ * Left in the lock, the entry of a key English still has, unless it is `manual`, has the Owned row refuse the written
+ * catalog as deleting the key. A model language gives `judged`, and its qualification record is recomputed from the
+ * entries left. A run that stops before a language's first write leaves its entries and its record as they were, so a
+ * catalog restored from git still agrees with them.
  */
 function write(session: Session, tag: string, catalog: TranslationCatalog, judged?: { readonly latest: Judged | undefined }): void {
   const entries = session.lock.entries[tag] ?? {};
@@ -422,7 +422,7 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
   const save = (): void => {
     write(session, tag, catalog, language.mode === 'model' ? { latest: tally.latest } : undefined);
   };
-  dropOrphans(session.lock, language, catalog);
+  dropOrphans(language, catalog);
   if (language.mode !== 'model' && language.needed.length > 0) {
     tally.translated += transform({ en: session.en, lock: session.lock, keep: session.keep }, language, catalog);
     write(session, tag, catalog);

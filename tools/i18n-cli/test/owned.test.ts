@@ -698,6 +698,34 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     expect(lines(runCheck(root))).toEqual([]);
   });
 
+  it('keeps the entry of a key English dropped until translate writes the catalog without it', async () => {
+    const root = translatedFixture('web-only');
+    const file = 'i18n/fr.json';
+    const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
+    delete en['home.title'];
+    (en['home.greeting'] as { message: string }).message = 'Hello again, {name}!';
+    writeJson(root, 'i18n/en.json', en);
+    runSync(root);
+    const ofFile = (root: string): string[] => lines(runCheck(root)).filter((line) => line.startsWith(file));
+    const before = ofFile(root);
+    expect(before).toEqual([
+      `${file} home.title: is not in i18n/en.json. | delete it from ${file}.`,
+      `${file} home.greeting: stale: the English, its context or its limits changed. | run gco-i18n translate.`,
+    ]);
+    // A run that stops before its first write for fr writes the lock for its ledger, and the catalog still holds the key.
+    const spend = { goAhead: 'g1', maxCalls: 0, maxOutputTokens: 1_000_000 };
+    const stopped = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'], spend });
+    expect([stopped.aborted, stopped.written]).toEqual([expect.stringMatching(/0 of 0 calls/), [LOCK_FILE]]);
+    expect(Object.hasOwn(readLock(path.join(root, LOCK_FILE)).entries['fr'] ?? {}, 'home.title')).toBe(true);
+    expect(lines(runPreflight(root, 'translate'))).toEqual([]);
+    expect(ofFile(root)).toEqual(before);
+    const run = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'] });
+    expect([run.problems, run.written]).toEqual([[], [file, LOCK_FILE]]);
+    expect(Object.hasOwn(readJson(root, file), 'home.title')).toBe(false);
+    expect(Object.hasOwn(readLock(path.join(root, LOCK_FILE)).entries['fr'] ?? {}, 'home.title')).toBe(false);
+    expect(ofFile(root)).toEqual([]);
+  });
+
   it('names a real-language value whose recorded manual mark was removed', () => {
     const root = translatedFixture('web-only');
     const file = 'i18n/fr.json';
