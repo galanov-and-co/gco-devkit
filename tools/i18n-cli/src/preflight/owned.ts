@@ -40,7 +40,7 @@ function editedKeys(
   const edited: string[] = [];
   for (const key of Object.keys(catalog)) {
     const value = catalog[key] as TranslationCatalog[string];
-    const entry = entries[key];
+    const entry = Object.hasOwn(entries, key) ? entries[key] : undefined;
     if (isManual(value)) continue;
     if (entry === undefined) unrecorded.push(key);
     else if (entry.kind === 'manual' || entry.value !== valueHash(messageOf(value))) edited.push(key);
@@ -76,7 +76,7 @@ export function ownedFiles(product: Product, recorded: readonly string[], langua
   const entries = typeof product.lock === 'object' ? product.lock.entries : {};
   const translated = languages.filter((tag) => {
     const catalog = product.catalogs.get(tag);
-    return typeof catalog === 'object' && Object.keys(catalog).some((key) => entries[tag]?.[key] !== undefined);
+    return typeof catalog === 'object' && Object.keys(catalog).some((key) => Object.hasOwn(entries[tag] ?? {}, key));
   });
   return [...new Set([...recorded, ...translated.map(catalogPath)])].sort();
 }

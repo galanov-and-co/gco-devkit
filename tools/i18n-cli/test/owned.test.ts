@@ -319,6 +319,18 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       ]);
     });
 
+    it('reads a key named like an Object.prototype member as one the lock has no entry for', () => {
+      const root = shippedAgain();
+      writeJson(root, file, { constructor: 'x' });
+      expect(runPreflight(root)).toEqual([]);
+      git(root, 'checkout', '--', file);
+      edit(root, (catalog) => (catalog['constructor'] = 'x'));
+      expect(lines(runPreflight(root))).toEqual([
+        `${file}: edited by hand (constructor); translate owns this file. | ${unrecordedAdvice(['constructor'], file)}`,
+        recovery(root),
+      ]);
+    });
+
     it("holds a pseudo-locale's by the pseudo-locale's rules: a deleted key is no edit, an edited one is deleted and written again", () => {
       const root = translatedFixture('web-only');
       const lock = readLock(path.join(root, LOCK_FILE));
