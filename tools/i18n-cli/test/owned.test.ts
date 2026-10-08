@@ -503,6 +503,14 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
         await expectUntouched(root, before);
       });
 
+      it('by a go-ahead spent inside its first batch, after a paid call', async () => {
+        const root = shippedAgain();
+        const before = lockOf(root);
+        const run = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'], budget: 30, spend: spend(1) });
+        expect([run.aborted, run.calls, run.written]).toEqual([expect.stringMatching(/1 of 1 calls/), 1, [LOCK_FILE]]);
+        await expectUntouched(root, before);
+      });
+
       it('by a go-ahead already spent', async () => {
         const root = shippedAgain();
         const before = lockOf(root);
