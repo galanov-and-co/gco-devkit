@@ -755,6 +755,10 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       ]);
       write(root, LOCK_FILE, before);
       expect([lines(runPreflight(root, 'translate')), Object.keys(lockOf(root).ledger)]).toEqual([[], []]);
+      // The control that the row reads the catalog: a value changed by hand is refused.
+      edit(root, (catalog) => (catalog['home.title'] = 'Bienvenue sur Nightale'));
+      expect(lines(runPreflight(root, 'translate'))).toEqual([`${file}: edited by hand (home.title); translate owns this file. | ${reconcileAdvice(file)}`, recovery(root)]);
+      git(root, 'checkout', '--', file);
       expect(lines(runCheck(root)).filter((line) => line.startsWith(file))).toEqual([`${file} ${gained}: missing. | run gco-i18n translate.`]);
       const client = fakeClient({ keep: KEEP });
       const next = await translate(root, { client, cells: CELLS, only: ['fr'] });
