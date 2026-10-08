@@ -475,13 +475,15 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       const spend = (maxCalls: number) => ({ goAhead: 'g1', maxCalls, maxOutputTokens: 1_000_000 });
 
       /**
-       * What such a run leaves of `tag`, though it wrote the lock for its ledger: the entries and the qualification
-       * record of `before`, and the catalog empty and unlisted. Restored from git, the catalog passes with no call.
+       * What such a run leaves of `tag`: the entries and the qualification record of `before`, and the catalog empty
+       * and unlisted. Under a go-ahead it wrote the lock for its ledger; with none it wrote nothing. Restored from
+       * git, the catalog passes with no call.
        */
-      async function expectUntouched(root: string, before: ReturnType<typeof lockOf>, tag = 'fr'): Promise<void> {
+      async function expectUntouched(root: string, before: ReturnType<typeof lockOf>, { tag = 'fr', goAhead = true } = {}): Promise<void> {
         const at = `i18n/${tag}.json`;
         const after = lockOf(root);
-        expect(after.ledger).not.toEqual(before.ledger);
+        if (goAhead) expect(after.ledger).not.toEqual(before.ledger);
+        else expect(after).toEqual(before);
         expect(read(root, at)).toBe('{}\n');
         expect(listed(root)).not.toContain(at);
         expect(after.entries[tag]).toEqual(before.entries[tag]);
@@ -529,7 +531,42 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
         const run = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, spend: spend(2) });
         expect([run.aborted, run.calls, run.written]).toEqual([expect.stringMatching(/2 of 2 calls/), 2, [file, LOCK_FILE]]);
         expect(Object.keys(readJson(root, file))).toEqual(Object.keys(readJson(root, 'i18n/en.json')));
-        await expectUntouched(root, before, 'ru');
+        await expectUntouched(root, before, { tag: 'ru' });
+      });
+
+      describe('after a first batch the validators refuse whole, so the catalog still holds no key', () => {
+        const first = ['home.title', 'home.greeting'];
+        /** Refuses the first batch; with `throws`, the first call of the second batch fails. */
+        const client = (throws: boolean) =>
+          fakeClient({
+            keep: KEEP,
+            translate: (item, request) => ({ message: first.includes(item.key) ? 'Bonjour, {nom} !' : fakeTranslation(item.english, request.language, KEEP) }),
+            fail: (request) => throws && request.items.some((item) => !first.includes(item.key)),
+          });
+
+        it('by a go-ahead spent before the second batch', async () => {
+          const root = shippedAgain();
+          const before = lockOf(root);
+          const run = await translate(root, { client: client(false), cells: CELLS, only: ['fr'], budget: 30, spend: spend(3) });
+          expect([run.aborted, run.calls, run.written]).toEqual([expect.stringMatching(/3 of 3 calls/), 3, [LOCK_FILE]]);
+          expect(run.languages['fr']?.failed.map((f) => f.key)).toEqual(first);
+          await expectUntouched(root, before);
+        });
+
+        it("by the second batch's first call throwing, with no go-ahead", async () => {
+          const root = shippedAgain();
+          const before = lockOf(root);
+          await expect(translate(root, { client: client(true), cells: CELLS, only: ['fr'], budget: 30 })).rejects.toThrow('fake: call 4 failed');
+          await expectUntouched(root, before, { goAhead: false });
+        });
+
+        it("by the second batch's first call throwing, under a go-ahead with room", async () => {
+          const root = shippedAgain();
+          const before = lockOf(root);
+          const options = { client: client(true), cells: CELLS, only: ['fr'], budget: 30, spend: spend(50) };
+          await expect(translate(root, options)).rejects.toThrow('fake: call 4 failed');
+          await expectUntouched(root, before);
+        });
       });
     });
 

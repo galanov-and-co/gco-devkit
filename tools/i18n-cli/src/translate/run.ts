@@ -17,7 +17,7 @@ import { textOf } from '../check/validate.js';
 
 import { serializeLock } from '../lock/format.js';
 import type { Entry, Lock } from '../lock/format.js';
-import { sourceHash, valueHash } from '../lock/hash.js';
+import { catalogPath, sourceHash, valueHash } from '../lock/hash.js';
 import { takeHold } from '../lock/hold.js';
 import { preflight } from '../preflight/index.js';
 import type { Problem } from '../problem.js';
@@ -488,10 +488,15 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
    * written whose value was deleted: with its catalog while no component shipped the language, or by hand where the
    * entry is `manual`. Left in the lock, the entry of a key English still has, unless it is `manual`, has the Owned row
    * refuse the written catalog as deleting the key. A model language's qualification record is recomputed from the
-   * entries left. A run that stops before a language's first write leaves its entries and its record as they were, so
-   * a catalog restored from git still agrees with them.
+   * entries left.
+   *
+   * A catalog that holds no key and that the lock does not list is not written: no file, no listing, no drop, no
+   * recomputed record. The run has given the language no value, so its entries and its record stay as they were and a
+   * catalog restored from git still agrees with them. The cost: the verdict of a batch refused whole is not recorded.
+   * A run that stops before a language's first write leaves the same.
    */
   const save = (): void => {
+    if (Object.keys(catalog).length === 0 && session.lock.files[catalogPath(tag)] === undefined) return;
     const entries = session.lock.entries[tag] ?? {};
     for (const key of Object.keys(entries)) if (!Object.hasOwn(catalog, key)) delete entries[key];
     if (language.mode === 'model') requalify(session, tag, tally.latest);
