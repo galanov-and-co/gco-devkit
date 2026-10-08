@@ -22,10 +22,12 @@ a Cloudflare Worker gets the edge build, `dist/edge.js` ([At the edge](#at-the-e
   process-wide skip of a spent subscription until it renews (for `LIMIT_COOLDOWN_MS`, an hour, when the
   vendor gives no reset time or one that does not parse), output validation
   against a JSON Schema, the step cap, and the event log, as a callback (`onEvent`) or a folder (`eventLogDir`,
-  one `events.jsonl` per run). The final `error` carries `resets` when that skip passed over a cell: of the top
-  session, when the error is the top session's own; of any session of the run, on any other end (a stop, a kill,
-  the step cap, an invalid `output`, a failed log write). It holds each of those skipped harnesses once, as
-  `{ harness, until }`, `until` being the latest time it is skipped until.
+  one `events.jsonl` per run). With `output`, the validated value is the `output` field of the final `done` event;
+  an answer that fails the schema ends the run with an `invalid_output` error instead. The final `error` carries
+  `resets` when that skip passed over a cell: of the top session, when the error is the top session's own; of any
+  session of the run, on any other end (a stop, a kill, the step cap, an invalid `output`, a failed log write). It
+  holds each of those skipped harnesses once, as `{ harness, until }`, `until` being the latest time it is skipped
+  until.
 - Our tools (`defineTool`), with argument coercion and validation, and the harness's built-in tools at a level
   (`builtin('read')`, `builtin('all')`).
 - Sessions and tasks (`sessionTools`, `taskTools`), messages between sessions, continuing a run from its log, and
