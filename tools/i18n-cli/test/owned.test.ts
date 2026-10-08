@@ -196,8 +196,8 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     const listed = (root: string): string[] => Object.keys(readLock(path.join(root, LOCK_FILE)).files);
 
     /** `tags` omitted and their catalogs deleted, then shipped again: sync creates each catalog empty, and the lock keeps the entries. */
-    function shippedAgain(tags = ['fr']): string {
-      const root = committed(translatedFixture('web-only'));
+    function shippedAgain(tags = ['fr'], translated = translatedFixture('web-only')): string {
+      const root = committed(translated);
       omit(root, tags);
       for (const tag of tags) rmSync(path.join(root, `i18n/${tag}.json`));
       omit(root, []);
@@ -471,7 +471,7 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       });
     });
 
-    describe('left with every entry by a translate that stops before it writes the catalog', () => {
+    describe('left with every entry by a translate that writes no catalog for it', () => {
       const spend = (maxCalls: number) => ({ goAhead: 'g1', maxCalls, maxOutputTokens: 1_000_000 });
 
       /**
@@ -567,6 +567,22 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
           await expect(translate(root, options)).rejects.toThrow('fake: call 4 failed');
           await expectUntouched(root, before);
         });
+      });
+
+      it('by a run that finishes with every key refused, where English has no key to copy', async () => {
+        // English without its `translate: false` key: a run that has every key refused has no value to write.
+        const translated = translatedFixture('web-only');
+        const en = readJson(translated, 'i18n/en.json');
+        delete en['brand.name'];
+        writeJson(translated, 'i18n/en.json', en);
+        runSync(translated);
+        expect((await translate(translated, { client: fakeClient({ keep: KEEP }), cells: CELLS })).problems).toEqual([]);
+        const root = shippedAgain(['fr'], translated);
+        const before = lockOf(root);
+        const client = fakeClient({ keep: KEEP, translate: () => ({ message: 'Bonjour, {nom} !' }) });
+        const run = await translate(root, { client, cells: CELLS, only: ['fr'] });
+        expect([run.aborted, run.written, run.languages['fr']?.failed.map((f) => f.key)]).toEqual([undefined, [], Object.keys(en)]);
+        await expectUntouched(root, before, { goAhead: false });
       });
     });
 
