@@ -31,6 +31,7 @@ export const ENTRY_POLICY: Readonly<Record<string, readonly ImportClass[]>> = {
   '.': [],
   './registry': [],
   './workers': [],
+  './workers/lean': [],
   './routing': [],
   './react': ['react'],
   './react-native': ['react'],

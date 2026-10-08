@@ -4,8 +4,8 @@
  * A component's image builds from a context holding that component alone, and a plain `gco-i18n sync` there
  * refuses each absent web or Worker sibling. So every `i18n:sync` script and every `gco-i18n sync` in a Dockerfile
  * names its component with `--component`, and the name is the one `.gco.spec.json` lists for that path: a name the
- * spec does not list exits 2. So does every script in the component that calls `gco-i18n sync` itself; one that
- * reaches it through `i18n:sync` inherits the script's scope. Render-only, on both entry points.
+ * spec does not list exits 2. So does every script in the component, test files apart, that calls `gco-i18n sync`
+ * itself; one that reaches it through `i18n:sync` inherits the script's scope. Render-only, on both entry points.
  */
 
 import { existsSync } from 'node:fs';
@@ -39,6 +39,9 @@ async function specComponents(scaffold: GeneratedScaffold): Promise<SpecComponen
 /** The component's script files: everything a `node`, `tsx` or shell step can run, outside `node_modules`. */
 const SCRIPT_FILE = /\.(?:c|m)?(?:j|t)s$|\.sh$/;
 
+/** A test file: a test runner reads it, no `node`, `tsx` or shell step does, and a sync call in it is a fixture. */
+const TEST_FILE = /\.test\.(?:c|m)?(?:j|t)s$/;
+
 /** A line that calls `gco-i18n sync` directly, as a shell word pair or as an argument list. */
 const DIRECT_SYNC = /gco-i18n['"]?\s*,?\s*['"]?sync\b/;
 
@@ -53,13 +56,13 @@ async function scriptFiles(dir: string): Promise<string[]> {
   for (const entry of await readdir(dir, { withFileTypes: true, recursive: true })) {
     const full = path.join(entry.parentPath, entry.name);
     if (!entry.isFile() || full.split(path.sep).includes('node_modules')) continue;
-    if (SCRIPT_FILE.test(entry.name)) files.push(full);
+    if (SCRIPT_FILE.test(entry.name) && !TEST_FILE.test(entry.name)) files.push(full);
   }
   return files;
 }
 
 /**
- * Asserts every script file in the component that syncs: a direct call names the component, as
+ * Asserts every script file in the component that syncs, test files apart: a direct call names the component, as
  * `--component <name>` or as the argument pair `'--component', '<name>'`. Returns how many it read.
  */
 async function assertScriptsScoped(dir: string, name: string, label: string): Promise<number> {

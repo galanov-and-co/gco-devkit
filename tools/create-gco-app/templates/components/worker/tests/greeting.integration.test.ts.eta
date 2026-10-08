@@ -1,9 +1,9 @@
 import { toLocaleTag } from '@galanov-and-co/i18n';
 import type { Mode } from '@galanov-and-co/i18n/registry';
-import { catalogFor } from '@galanov-and-co/i18n/workers';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
+import { catalogFor } from '@/i18n/catalog';
 import { DEFAULT_LOCALE, LOCALES, USER_FACING_LOCALES } from '@/i18n/locales';
 import app from '@/index';
 

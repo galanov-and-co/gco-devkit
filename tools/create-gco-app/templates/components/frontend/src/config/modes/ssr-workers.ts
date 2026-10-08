@@ -3,6 +3,7 @@
 
 // @ts-expect-error — @astrojs/cloudflare is only installed in SSR mode (run `pnpm mode:ssr`)
 import cloudflare from '@astrojs/cloudflare';
+import { bundleInputsPlugin } from '@galanov-and-co/i18n/build';
 
 import type { ModeConfig } from './types.ts';
 
@@ -20,6 +21,10 @@ export const modeConfig: ModeConfig = {
     output: 'server',
   },
   vite: {
+    // The server script's inputs, recorded for the gate `pnpm build` runs
+    // after the build in this mode (`scripts/bundle-input-gate.ts`): an Astro
+    // server build writes no metafile for `gco-i18n bundle-inputs` to read.
+    plugins: [bundleInputsPlugin({ outFile: '.astro/bundle-inputs.json' })],
     ssr: {
       // Bundle workers-og for SSR instead of treating it as external.
       // Its WASM imports (yoga, resvg) use static ESM `import` syntax designed
@@ -40,7 +45,7 @@ export const modeConfig: ModeConfig = {
       // "Unexpectedly unable to find a component instance for route".
       // SSR Workers mode serves 200 with it.
       //
-      // The four `@galanov-and-co/i18n` entry points this frontend's server
+      // The `@galanov-and-co/i18n` entry points this frontend's server
       // code imports are named too, so that they do not depend on the scan.
       // Measured under Astro 7.3.6 (published 2026-10-06): the scan reaches
       // `src/og/endpoints/static.ts`, whose packages only static mode
@@ -53,6 +58,10 @@ export const modeConfig: ModeConfig = {
       // pre-bundled with what it imports. `workers-og`, which the Open Graph
       // endpoint imports, was discovered the same way on the first request
       // for the image.
+      //
+      // `/workers` and `/workers/lean` are both named: the server imports
+      // `catalogFor` from `src/i18n/catalog.ts`, which `gco-i18n sync` writes
+      // to name one of the two by the languages this frontend ships.
       optimizeDeps: {
         include: [
           'astro-seo',
@@ -60,6 +69,7 @@ export const modeConfig: ModeConfig = {
           '@galanov-and-co/i18n/registry',
           '@galanov-and-co/i18n/routing',
           '@galanov-and-co/i18n/workers',
+          '@galanov-and-co/i18n/workers/lean',
           'workers-og',
         ],
       },

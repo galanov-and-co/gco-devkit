@@ -11,7 +11,8 @@ import { resolveFormatLocale } from '../../src/registry/format-locale.js';
 import { CatalogTooLargeError } from '../../src/shared/errors.js';
 import { formatJsFor } from '../../src/shared/format-data.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
-import { catalogFor, heldCatalogBytes, resetCatalogCache } from '../../src/workers/catalog-for.js';
+import { heldCatalogBytes, resetCatalogCache } from '../../src/workers/catalog-for.js';
+import { catalogFor } from '../../src/workers/index.js';
 import type { CatalogForOptions } from '../../src/workers/catalog-for.js';
 
 let reads: string[] = [];

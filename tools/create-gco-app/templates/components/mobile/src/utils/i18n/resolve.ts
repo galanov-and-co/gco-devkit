@@ -6,8 +6,12 @@
  * reaches `zh-Hant`), accepts a pseudo-locale only by its exact tag and only
  * outside production, and answers `en` when nothing matches. A stored choice
  * outranks the device (portfolio/rules/i18n.md §8).
+ *
+ * In production a request for a pseudo-locale is passed over, however it is
+ * spelt (`isPseudoRequest`: the tag as the matcher parses it): the matcher
+ * alone would take `ar-XB` to `ar`.
  */
-import { getPseudoLocale, match } from '@galanov-and-co/i18n/registry';
+import { isPseudoRequest, match } from '@galanov-and-co/i18n/registry';
 import type { Mode } from '@galanov-and-co/i18n/registry';
 
 import { LOCALES } from './locales';
@@ -20,7 +24,9 @@ export function resolveLanguage(
   mode: Mode,
 ): Locale {
   const requested = stored === undefined ? device : [stored, ...device];
-  return match(requested, LOCALES, { mode }) as Locale;
+  const asked =
+    mode === 'production' ? requested.filter((tag) => !isPseudoRequest(tag)) : requested;
+  return match(asked, LOCALES, { mode }) as Locale;
 }
 
 /**
@@ -28,6 +34,6 @@ export function resolveLanguage(
  * the link must do nothing: a pseudo-locale in production.
  */
 export function linkedLanguage(tag: string, mode: Mode): Locale | undefined {
-  if (mode === 'production' && getPseudoLocale(tag) !== undefined) return undefined;
+  if (mode === 'production' && isPseudoRequest(tag)) return undefined;
   return match([tag], LOCALES, { mode }) as Locale;
 }

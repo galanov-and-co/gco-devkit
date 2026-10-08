@@ -1,7 +1,8 @@
 /**
  * What a `sync` generator returns: files as a pure function of the spec, the registry and the catalogs.
  */
-import { getLanguage, getPseudoLocale } from '@galanov-and-co/i18n/registry';
+import { FULL_WORKERS_ENTRY, LEAN_WORKERS_ENTRY } from '@galanov-and-co/i18n/build';
+import { formatDataSets, getLanguage, getPseudoLocale } from '@galanov-and-co/i18n/registry';
 import type { ComponentSets } from '@galanov-and-co/i18n/registry';
 
 export interface Output {
@@ -47,3 +48,12 @@ export function localesModule(sets: ComponentSets, extra = ''): string {
     .concat('\n');
 }
 
+/**
+ * The module a Worker, or a frontend's server in workerd, imports `catalogFor` from: the entry without the FormatJS
+ * classes when no language the component ships, pseudo-locales included, loads format data in workerd, so its script
+ * carries none. The bundle-input gate reads it.
+ */
+export function catalogForModule(shipped: readonly string[]): string {
+  const lean = shipped.every((tag) => formatDataSets(tag, 'workerd').length === 0);
+  return `${HEADER}\nexport { catalogFor } from '${lean ? LEAN_WORKERS_ENTRY : FULL_WORKERS_ENTRY}';\n`;
+}

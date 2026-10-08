@@ -169,6 +169,19 @@ describe('check', () => {
     expect(lines(runCheck(root))).toEqual([`${file}: out of date: sync would write it differently. | run gco-i18n sync.`]);
   });
 
+  it.each(['workers/api', 'frontend'])("stale sync output: %s's catalogFor module naming the entry its languages no longer take", (component) => {
+    const root = translatedFixture('web-mobile-worker');
+    const file = `${component}/src/i18n/catalog.ts`;
+    expect(read(root, file)).toContain("from '@galanov-and-co/i18n/workers/lean';");
+    // As a sync before the set changed wrote it, with the hash that sync recorded.
+    const older = read(root, file).replace('/workers/lean', '/workers');
+    writeFileSync(path.join(root, file), older);
+    const lock = readLock(path.join(root, 'i18n/translate.lock'));
+    lock.files[file] = textHash(older);
+    writeLock(path.join(root, 'i18n/translate.lock'), lock);
+    expect(lines(runCheck(root))).toEqual([`${file}: out of date: sync would write it differently. | run gco-i18n sync.`]);
+  });
+
   it('a shipped language over the qualification threshold, naming the row', () => {
     const root = translatedFixture('web-only', {
       languages: {

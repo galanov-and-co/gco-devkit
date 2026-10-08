@@ -5,8 +5,10 @@
 //      gates fail, and a wrangler dry run bundles the script into `dist/`, writing its metafile to
 //      `.wrangler/build/meta.json`.
 //   2. `pnpm run i18n:bundle-inputs`: the bundle-input gate refuses a script built from a catalog or FormatJS locale
-//      data, which the Worker reads through ASSETS, and one over the gzip budget. The budget is the template Worker
-//      measured + 20% (233,597 B gzip on 2026-10-02); raise it with the measurement that justifies it.
+//      data, which the Worker reads through ASSETS, the FormatJS classes where `src/i18n/catalog.ts` names the entry
+//      without them (import `catalogFor` from that module, never from the package), and one over the gzip budget.
+//      The budget is the template Worker measured + 20% (233,597 B gzip on 2026-10-02); raise it with the
+//      measurement that justifies it.
 //   3. `node ./scripts/build.js assets`: `public/` is copied to `dist/assets/`, the directory the staging and
 //      production environments serve. It runs after the gate, which would read the copied catalogs as script. A
 //      release ships `dist/` alone.

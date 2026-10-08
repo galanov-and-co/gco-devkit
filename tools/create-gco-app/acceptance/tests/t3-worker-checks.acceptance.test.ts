@@ -5,9 +5,10 @@
  *
  *  | check                  | positive + no-op proof          | negative          |
  *  |------------------------|---------------------------------|-------------------|
- *  | build (wrangler)       | `dist/index.js` exists          | breaking import;  |
- *  |                        |                                 | catalog import;   |
- *  |                        |                                 | untranslated key  |
+ *  | build (wrangler)       | `dist/index.js` exists; the     | breaking import;  |
+ *  |                        | metafile holds the four FormatJS| catalog import;   |
+ *  |                        | classes the synced module's     | lean entry import;|
+ *  |                        | entry brings                    | untranslated key  |
  *  | format:check           | runs                            | mis-indented file |
  *  | lint:code              | runs; files-linted > 0          | no-debugger rule; |
  *  |                        |                                 | `ml-4` class      |
@@ -50,6 +51,11 @@
  *  |                        | the positive is the differential half, and it   |
  *  |                        | subsumes the `build` row for this instance      |
  *
+ * A TIER 0 WORKER, in its own scaffold (`single-worker`, `maxTier: 0`), is the last describe. The shared scaffold
+ * ships the default tier, where a language loads format data and `gco-i18n sync` names the `catalogFor` entry with
+ * the FormatJS classes. Only a Worker none of whose languages loads data gets the entry without them, so only its
+ * build can show the script carrying no formatter package, and the gate refusing them when they come back.
+ *
  * Everything else executes identical code over identical inputs on `api`:
  * nothing in a worker's prettier/eslint/vitest configuration is interpolated
  * per instance, and `t2-install-and-typecheck` typechecks EVERY worker instance
@@ -59,11 +65,14 @@
 
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  cleanupDir,
   countFilesRecursive,
   countEslintFiles,
   countTotalTests,
+  generateViaCreate,
+  getScenario,
   loadSharedScaffolds,
   mutations,
   parseBundleSizeKb,
@@ -76,8 +85,33 @@ import {
   type GeneratedScaffold,
   type InstanceBattery,
 } from '../harness/index.js';
+import { pseudoFill } from '../harness/pseudo-fill.js';
 
 const gate = requireTier(Tier.T3);
+
+/** The packages of the four FormatJS classes `@galanov-and-co/i18n/workers` registers a language's format data with. */
+const FORMATJS_CLASS_PACKAGES = [
+  '@formatjs/intl-datetimeformat',
+  '@formatjs/intl-listformat',
+  '@formatjs/intl-numberformat',
+  '@formatjs/intl-relativetimeformat',
+] as const;
+
+/** What `gco-i18n bundle-inputs` prints for the `catalogFor` entry the synced `src/i18n/catalog.ts` names. */
+const NAMES_FULL_ENTRY =
+  'names "@galanov-and-co/i18n/workers": "@galanov-and-co/i18n/workers/lean" is refused as an input';
+const NAMES_LEAN_ENTRY =
+  'names "@galanov-and-co/i18n/workers/lean": the FormatJS classes are refused as inputs';
+
+/**
+ * The inputs of a Worker's script, from the metafile its build's wrangler dry run wrote: the list
+ * `gco-i18n bundle-inputs` reads, with `/` separators.
+ */
+async function bundleInputs(projectDir: string, name: string): Promise<string[]> {
+  const metafile = path.join(projectDir, workerDir(name), '.wrangler/build/meta.json');
+  const meta = JSON.parse(await readFile(metafile, 'utf-8')) as { inputs: Record<string, unknown> };
+  return Object.keys(meta.inputs).map((input) => input.split(path.sep).join('/'));
+}
 
 /** Run a worker `package.json` script; never throws. */
 function workerScript(
@@ -204,6 +238,17 @@ function workerChecks(
           distIndex,
           `worker ${name} build emitted no dist/ output`,
         ).toBeGreaterThan(0);
+        // The class rule on real paths, the half this scaffold takes: a language it ships loads format data, so
+        // the synced module names the entry with the FormatJS classes, the gate says which entry it read, and the
+        // metafile holds each of the four class packages. The Tier 0 describe below must find none of them.
+        expect(result.output).toContain(NAMES_FULL_ENTRY);
+        const inputs = await bundleInputs(scaffold.projectDir, name);
+        for (const formatter of FORMATJS_CLASS_PACKAGES) {
+          expect(
+            inputs.filter((input) => input.includes(`/${formatter}/`)),
+            `worker ${name}: the metafile names no input of ${formatter}`,
+          ).not.toEqual([]);
+        }
       },
       10 * 60_000,
     );
@@ -252,6 +297,36 @@ function workerChecks(
           `worker ${name} build must FAIL on a catalog import:\n` + result.output.slice(-2000),
         ).not.toBe(0);
         expect(result.output).toContain("i18n/en.json is under the product's i18n/");
+      },
+      12 * 60_000,
+    );
+
+    // The class rule's other half (`gco-i18n bundle-inputs`): this Worker ships languages that load format data, so
+    // `catalogFor` from the entry without the FormatJS classes would throw for them at runtime. Typecheck and lint
+    // accept the import; the build's gate refuses the entry's file as an input.
+    rows('build:lean-entry:p3').skipIf(gate.skip)(
+      'build — fails on catalogFor imported from the lean entry [Phase 3 bundle-input]',
+      async () => {
+        const scaffold = getScaffold();
+        const result = await withMutatedCopy(
+          scaffold.projectDir,
+          async (copy) => {
+            await mutations.mutateWorkerCatalogForEntry(copy, name, '@galanov-and-co/i18n/workers/lean');
+            return runCommand('pnpm', ['run', 'build'], {
+              cwd: path.join(copy, workerDir(name)),
+              timeout: 8 * 60_000,
+            });
+          },
+          { label: `worker-${name}-lean-entry-neg`, excludeNodeModules: false },
+        );
+        expect(
+          result.exitCode,
+          `worker ${name} build must FAIL on the lean entry:\n` + result.output.slice(-2000),
+        ).not.toBe(0);
+        // The gate is the step that refused it, and the entry's file is the one input it names.
+        expect(result.output).toContain(NAMES_FULL_ENTRY);
+        expect(result.output).toContain('dist/workers/lean.js is the entry without the FormatJS classes');
+        expect(result.output).toContain(', 1 refused');
       },
       12 * 60_000,
     );
@@ -791,4 +866,89 @@ describe('T3 — worker checks per-instance (full-multi-stack, §6.7) [T3]', () 
   // installed once by globalSetup and read-only across files.
   workerChecks(() => scaffold, 'api', 'full');
   workerChecks(() => scaffold, 'edge', 'per-instance');
+});
+
+describe('T3 — a Tier 0 worker builds without the FormatJS classes (single-worker, maxTier 0) [T3]', () => {
+  const NAME = 'api';
+  let scaffold: GeneratedScaffold;
+
+  beforeAll(async () => {
+    if (gate.skip) return;
+    // Its own scaffold: the language set is the spec's, and narrowing a built scaffold's leaves catalogs no
+    // component ships, which `gco-i18n check` refuses.
+    scaffold = await generateViaCreate(getScenario('single-worker'), {
+      generateLockfile: true,
+      i18n: { defaultLocale: 'en', maxTier: 0 },
+    });
+    const install = await runCommand('pnpm', ['install', '--frozen-lockfile'], {
+      cwd: scaffold.projectDir,
+      timeout: 20 * 60_000,
+    });
+    if (install.exitCode !== 0) {
+      throw new Error(`Tier 0 worker scaffold install failed:\n${install.output.slice(-3000)}`);
+    }
+    // The pseudo-filled fixture: whatever this scaffold's set leaves untranslated is filled, since a tree short of
+    // a key fails its build closed.
+    const fill = await pseudoFill(scaffold.projectDir, scaffold.scenarioDir);
+    console.log(`[t3-worker-checks] Tier 0 pseudo-filled: ${fill.calls} fake calls, ${fill.written} catalogs written`);
+  }, 30 * 60_000);
+
+  afterAll(async () => {
+    if (!gate.skip && scaffold) await cleanupDir(scaffold.scenarioDir);
+  });
+
+  it.skipIf(gate.skip)(
+    `build — the synced module names the lean entry and the metafile holds no formatter package [Phase 2] (${gate.reason})`,
+    async () => {
+      const result = await workerScript(scaffold, NAME, 'build');
+      expect(result.exitCode, `Tier 0 worker build failed:\n` + result.output.slice(-2000)).toBe(0);
+      // No Tier 0 language loads format data in workerd, so `gco-i18n sync` names the entry without the classes,
+      // and the gate read that module: the class rule was on for this build.
+      expect(
+        await readFile(path.join(scaffold.projectDir, workerDir(NAME), 'src/i18n/catalog.ts'), 'utf-8'),
+      ).toContain("from '@galanov-and-co/i18n/workers/lean';");
+      expect(result.output).toContain(NAMES_LEAN_ENTRY);
+      expect(result.output).toContain(', 0 refused');
+      // §6.4 no-op proof — the metafile is this build's and the script is built from the lean entry.
+      const inputs = await bundleInputs(scaffold.projectDir, NAME);
+      expect(inputs.filter((input) => input.endsWith('/dist/workers/lean.js'))).toHaveLength(1);
+      expect(
+        inputs.filter((input) => input.includes('/@formatjs/')),
+        'a Tier 0 worker script is built from a FormatJS package',
+      ).toEqual([]);
+    },
+    10 * 60_000,
+  );
+
+  it.skipIf(gate.skip)(
+    'build — fails on catalogFor imported from the full entry, naming each FormatJS class [Phase 3 bundle-input]',
+    async () => {
+      const result = await withMutatedCopy(
+        scaffold.projectDir,
+        async (copy) => {
+          await mutations.mutateWorkerCatalogForEntry(copy, NAME, '@galanov-and-co/i18n/workers');
+          return runCommand('pnpm', ['run', 'build'], {
+            cwd: path.join(copy, workerDir(NAME)),
+            timeout: 8 * 60_000,
+          });
+        },
+        { label: 'worker-tier0-full-entry-neg', excludeNodeModules: false },
+      );
+      expect(
+        result.exitCode,
+        `a Tier 0 worker build must FAIL on the full entry:\n` + result.output.slice(-2000),
+      ).not.toBe(0);
+      expect(result.output).toContain(NAMES_LEAN_ENTRY);
+      const refused = result.output
+        .split('\n')
+        .filter((line) => line.includes('is a FormatJS class, and no language this Worker ships loads format data'));
+      for (const formatter of FORMATJS_CLASS_PACKAGES) {
+        expect(
+          refused.filter((line) => line.includes(`/${formatter}/`)),
+          `the gate named no input of ${formatter}:\n` + result.output.slice(-2000),
+        ).not.toEqual([]);
+      }
+    },
+    12 * 60_000,
+  );
 });

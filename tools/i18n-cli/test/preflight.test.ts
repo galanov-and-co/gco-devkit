@@ -117,6 +117,9 @@ describe('preflight', () => {
     expect(incompatible.length).toBe(minor > 0 ? 3 : 2);
     expect(readsCatalogsOf('0.3.1', '0.3.0')).toBe(true);
     expect(readsCatalogsOf('0.4.0', '0.3.0')).toBe(false);
+    // Whatever version the package is at: an older minor of the same major is refused, a newer one read.
+    expect(readsCatalogsOf('3.0.0', '3.1.0')).toBe(false);
+    expect(readsCatalogsOf('3.1.0', '3.0.0')).toBe(true);
   });
 
   it('Versions: refuses a FormatJS install older than the data a component loads, naming the components and languages', () => {

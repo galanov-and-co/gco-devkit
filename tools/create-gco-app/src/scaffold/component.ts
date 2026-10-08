@@ -266,7 +266,7 @@ export const FRONTEND_I18N_CLOSURE: readonly string[] = [
 ];
 
 /** The files the closure imports that `gco-i18n sync` writes, never a template. */
-export const FRONTEND_I18N_SYNC_WRITTEN: readonly string[] = ['src/i18n/locales.ts'];
+export const FRONTEND_I18N_SYNC_WRITTEN: readonly string[] = ['src/i18n/catalog.ts', 'src/i18n/locales.ts'];
 
 /**
  * The frontend `Dockerfile.eta` lines that copy the product's i18n inputs into
