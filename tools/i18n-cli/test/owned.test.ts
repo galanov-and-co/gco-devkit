@@ -382,8 +382,9 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
         });
 
       /**
-       * What a stopped run leaves: the catalog listed with part of the keys, no entry for a key it lacks, `check`
-       * naming each such key missing, `sync` running, and the next `translate` writing them.
+       * What a stopped run leaves: the catalog listed with part of the keys, no entry for a key it lacks, the
+       * qualification record counting the model keys it holds, `check` naming each key it lacks missing, `sync`
+       * running, and the next `translate` writing them.
        */
       async function expectResumable(root: string): Promise<void> {
         const keys = Object.keys(readJson(root, 'i18n/en.json'));
@@ -394,7 +395,9 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
         expect(listed(root)).toContain(file);
         expect(lines(runPreflight(root, 'translate'))).toEqual([]);
         expect(lines(runCheck(root)).filter((line) => line.startsWith(file))).toEqual(left.map((key) => `${file} ${key}: missing. | run gco-i18n translate.`));
-        expect(Object.keys(lockOf(root).entries['fr'] ?? {}).filter((key) => left.includes(key))).toEqual([]);
+        const entries = lockOf(root).entries['fr'] ?? {};
+        expect(Object.keys(entries).filter((key) => left.includes(key))).toEqual([]);
+        expect(lockOf(root).languages['fr']?.keys).toBe(Object.values(entries).filter((entry) => entry.kind === 'model').length);
         runSync(root);
         const next = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'] });
         expect(next.problems).toEqual([]);
