@@ -1,8 +1,9 @@
 import type { T } from '@galanov-and-co/i18n';
-import { catalogFor } from '@galanov-and-co/i18n/workers';
 import type { Context } from 'hono';
 
 import type { AppBindings } from '../env.js';
+// Written by `gco-i18n sync`: `catalogFor` with the FormatJS classes only when a language this Worker ships needs them.
+import { catalogFor } from './catalog.js';
 import { negotiate } from './negotiate.js';
 
 /**

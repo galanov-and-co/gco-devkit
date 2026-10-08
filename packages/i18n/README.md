@@ -13,6 +13,7 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 |---|---|---|
 | `.` | The message runtime (`createT`, `t`, `t.html`), formatters, the `LocaleTag` type, the capability probe (React Native), and `registerFormatData` with its types `FormatData`, `FormatJsClass` and `FormatJsClasses`, which the generated page modules import (`src/shared/`) | Everywhere: browser, Cloudflare Worker, build step, React Native |
 | `./workers` | `catalogFor`: a language's `t` read through the `ASSETS` binding, with a per-isolate cache bounded by bytes (`src/workers/`) | Cloudflare Worker |
+| `./workers/lean` | The same `catalogFor` without the FormatJS classes, for a Worker, or a frontend's server on Workers, none of whose languages loads format data (`src/workers/lean.ts`; see [Messages](#messages), "In a Worker") | Cloudflare Worker |
 | `./routing` | A frontend's root negotiation, `createLocaleRouter`, `localeRedirect`, `isComponentRoot`, `acceptLanguageTags` and `cookieValue`; the cookie it reads the stored preference from, `LOCALE_COOKIE_NAME`; and that cookie's writer for a language switcher, `localeCookie` with `LOCALE_COOKIE_MAX_AGE_SECONDS` (see [Routing](#routing)) (`src/routing/`) | Cloudflare Worker, SSR middleware, browser (the cookie writer) |
 | `./react` | `withJsx`: `t.jsx` for React and React Native; React is an optional peer (`src/react/`) | React, React Native |
 | `./build` | The catalog compiler and the type generator `gco-i18n sync` runs, the pseudo-locale and transliteration transforms `gco-i18n translate` runs, and the [build gates](#build-gates) (`src/build/`) | Build step (Node) |
@@ -54,7 +55,7 @@ The `@formatjs/*` packages are **optional peer dependencies**. Install the ones 
 
 - `./workers`, and `./build`'s `loadFormatData` and `writeFormatData`: `@formatjs/intl-datetimeformat`,
   `intl-listformat`, `intl-numberformat` and `intl-relativetimeformat`, which format the data a runtime lacks
-  (see "Format data a runtime lacks").
+  (see "Format data a runtime lacks"). `./workers/lean` imports none of them.
 - `./react-native`: all seven (see "React Native").
 
 A web page that formats only what its browser already has, with no generated module, installs nothing extra.
@@ -170,6 +171,7 @@ errors at the call site. `params` may be left out only for a message without arg
 | `UnmappedTagError` | `t.html` or `t.jsx` got no mapping for one of the message's tags (`key`, `locale`, `tag`) |
 | `CatalogNotFoundError` | `catalogFor`: a pseudo-locale in `production`, or `ASSETS` did not serve the file (`failure`) |
 | `CatalogTooLargeError` | `catalogFor`: the file alone exceeds `maxBytes` (`path`, `bytes`, `pinnedBytes`, `maxBytes`) |
+| `FormatClassesMissingError` | `catalogFor` of `./workers/lean`: the language loads format data in workerd (`locale`, `sets`) |
 
 **In a Worker.** `catalogFor(env, locale, { mode, maxBytes?, timeZone? })` (`./workers`) reads
 `/_i18n/<locale>.json` through the `ASSETS` binding and returns a new `t`:
@@ -192,6 +194,15 @@ const t = await catalogFor(env, toLocaleTag('fr'), { mode: 'production' });
   data (812,843 B), read once, the first time `timeZone` is a zone other than UTC, a name of it or an offset for a
   language whose dates format through FormatJS (see "Time zones on the FormatJS date path").
   `CatalogTooLargeError`'s `pinnedBytes` is what the pinned files hold.
+- **Two entries, one `catalogFor`.** `./workers` carries the four FormatJS classes that format the data workerd
+  lacks, with what they import: about 317 kB of script, 68 kB gzip, measured on this package's fixture Worker.
+  `./workers/lean` is the same function and the same cache without them, for a Worker whose every shipped language
+  has an empty `formatDataSets(tag, 'workerd')`: all of Tier 0 and both pseudo-locales. It throws
+  `FormatClassesMissingError` for any other language once `ASSETS` has served its catalog, before reading format
+  data: it never formats such a language with the engine's own data. A product does not choose between them:
+  `gco-i18n sync` writes the entry a component's languages need into its `src/i18n/catalog.ts`, in a Worker and in a
+  frontend, and the server code imports `catalogFor` from there. A frontend's server is a Worker script in SSR mode
+  only; a static frontend carries the file and imports it nowhere.
 
 **Compiling.** `compileSource(en)` compiles English and returns its catalog, its problems and the shapes every
 translation is checked against; `compileTranslation(catalog, { locale, source })` compiles one language against
@@ -355,8 +366,14 @@ command line.
 
 - **Bundle inputs.** `bundleInputProblems(inputs, { productRoot, baseDir })` names every input a Worker script may
   not be built from: anything under the product's `i18n/`, a built catalog (`_i18n/`), Astro's content data store,
-  and FormatJS locale data, which a Worker reads through `ASSETS`. `assertBundleInputs` throws on any, and on an
-  empty list. The inputs come from an esbuild metafile (`inputsFromMetafile`, a Worker's `wrangler deploy
+  and FormatJS locale data, which a Worker reads through `ASSETS`. Where the `src/i18n/catalog.ts` under `baseDir`
+  (`SYNCED_CATALOG_FOR`, written by `gco-i18n sync`) names `./workers/lean` (`LEAN_WORKERS_ENTRY`), it also names
+  the four FormatJS classes: the Worker imported `./workers` directly and carries them for no language. Everywhere
+  else (the module names `./workers`, or is missing or unreadable) it names the lean entry's own file instead: the
+  Worker imported `./workers/lean` directly, and that entry throws `FormatClassesMissingError` for a language that
+  loads format data. `syncedCatalogForEntry(baseDir)` is which of the two the module names, `'lean'`, `'full'` or
+  `undefined`. `assertBundleInputs` throws on any, and on an empty list. The inputs come from an esbuild metafile
+  (`inputsFromMetafile`, a Worker's `wrangler deploy
   --dry-run --metafile`), or, for an Astro server build, which wrangler does not bundle, from the record
   `bundleInputsPlugin({ outFile })` writes as a Vite plugin (`inputsFromRecord`).
 - **Script size.** `scriptSize(outDir)` sums the gzip size of a dry run's script files, source maps left out.
@@ -507,8 +524,9 @@ const redirect = localeRedirect(request, { locales: USER_FACING_LOCALES, compone
   counts as `q=`. Both parsers take a header that is `null` (`Headers.get`) or `undefined` (Hono's
   `c.req.header()`). The tags go through the registry matcher over `locales` in `production` mode; nothing
   matched is `en`.
-- **Pseudo-locales.** `en-XA` and `ar-XB` are dropped from the cookie and the header before matching, in any
-  case, so `ar-XB` never reaches `ar`. Pass `locales` as the user-facing languages only.
+- **Pseudo-locales.** A tag whose region is a pseudo-locale's (`XA`, `XB`) is dropped from the cookie and the
+  header before matching, so `ar-XB` never reaches `ar`, however it is spelt: `isPseudoRequest` (`./registry`)
+  reads the tag as the matcher does. Pass `locales` as the user-facing languages only.
 - **The root.** `componentRoot` is leading- and trailing-slashed; `isComponentRoot` also matches a request
   pathname without the trailing slash (`/marketing` for `/marketing/`). A deep link such as
   `/marketing/de/about/` is not redirected: `localeRedirect` returns `undefined` and `createLocaleRouter`'s
@@ -589,6 +607,12 @@ So `zh-TW` takes `zh-Hant`, `pa-PK` takes `pa` (the registry holds Punjabi in Gu
 `sr-Latn`, a device's bare `mni` takes `mni-Mtei`, `pt-AO` takes `pt-PT` then `pt`, `zh-MO` takes `zh-HK`, `pt-US`
 takes `pt-BR` over `pt-PT`, and `['hi-Latn', 'fr']` takes `fr` before `hi-Latn`'s parent `en-IN`. Pseudo-locales match only their exact tag,
 in pass 1, and only outside `production`.
+
+In `production` the matcher reads a request for a pseudo-locale as its language: `ar-XB` takes `ar`. A caller that
+resolves what a person sent (a cookie, `Accept-Language`, a deep link) drops such a request first.
+`isPseudoRequest(tag)` is that test: the tag's region, as the matcher parses it, is `XA` or `XB`. So it holds for
+`AR-xb`, ` ar-XB `, `ar-Arab-XB`, `ar-XB-u-nu-latn` and `fr-XA`, and not for `ar-EG`, `ar-x-xb`, or a tag the
+matcher skips as malformed (`ar_XB`).
 
 **The spec.** `resolveSets(spec, { mode })` validates `.gco.spec.json`'s `i18n` (`defaultLocale` must be
 `en`; `maxTier`; `omit`, each a registry language inside the tier set and never `en`; `index.maxTier`;
@@ -723,6 +747,9 @@ The package-level tests live in `test/`, type-checked by `test/tsconfig.json` wi
   On Hermes it runs in a scratch React Native app, bundled with esbuild.
 - `workers/catalog-for.workers.test.ts` runs `catalogFor` inside workerd against a real `ASSETS` binding
   (`workers/wrangler.jsonc`, `workers/assets/`) and counts the reads that reach it.
+- `workers/bundle.integration.test.ts` bundles two fixture Workers with `wrangler deploy --dry-run` and reads the
+  metafile: the one on `./workers` has the four FormatJS classes among its inputs, the one on `./workers/lean` no
+  `@formatjs` input at all.
 - `consumer-smoke.integration.test.ts` packs the package, installs the tarball into a throwaway
   project, and imports every entry point in the table above under Node ESM, through esbuild and
   through the TypeScript resolver (`nodenext` and `bundler`). It packs with scripts off and first

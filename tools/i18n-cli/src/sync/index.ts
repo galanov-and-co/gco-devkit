@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync }
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { compileTranslation, generateTypes, writeFormatData } from '@galanov-and-co/i18n/build';
+import { SYNCED_CATALOG_FOR, compileTranslation, generateTypes, writeFormatData } from '@galanov-and-co/i18n/build';
 import type { CompiledMessage } from '@galanov-and-co/i18n/build';
 import { PSEUDO_LOCALES, isExcluded, resolveSets } from '@galanov-and-co/i18n/registry';
 
@@ -19,7 +19,7 @@ import type { Ready } from '../preflight/index.js';
 import { LOCK_FILE, SETS_FILE } from '../product.js';
 import type { Product } from '../product.js';
 import { NATIVE, mobileOutputs } from './mobile.js';
-import { HEADER, localesModule } from './output.js';
+import { HEADER, catalogForModule, localesModule } from './output.js';
 import type { Output } from './output.js';
 
 export type { Output } from './output.js';
@@ -117,6 +117,7 @@ export function generate(
       outputs.push(
         { file: at('src/i18n/locales.ts'), content: localesModule(componentSets), kind: 'committed' },
         { file: at('src/i18n/messages.d.ts'), content: types, kind: 'committed' },
+        { file: at(SYNCED_CATALOG_FOR), content: catalogForModule(shipped), kind: 'committed' },
         { file: at('public/.assetsignore'), content: ASSETS_IGNORE, kind: 'committed' },
         ...catalogs(at('public/_i18n'), shipped),
       );

@@ -7,6 +7,7 @@ import { pseudoLocalize } from '@galanov-and-co/i18n/build';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { BUNDLE_INPUTS_USAGE, PSEUDO_SCAN_USAGE } from '../src/cli/gates.js';
+import { copyFixture, read, readJson, runSync, writeJson } from './helpers.js';
 
 const CLI = path.join(import.meta.dirname, '..', 'dist', 'cli.js');
 const run = (...args: string[]): { status: number | null; stdout: string; stderr: string } => {
@@ -37,7 +38,34 @@ describe('gco-i18n bundle-inputs', () => {
     const result = run('bundle-inputs', '--metafile', meta, '--root', root, '--base-dir', path.join(root, 'edge/workers/api'), '--outdir', out);
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
-    expect(result.stdout).toMatch(/^bundle-inputs: 1 inputs read from .*, 0 refused\nbundle-inputs: 1 script files in .*, 19 bytes, \d+ gzip \(budget 171269\)\n$/);
+    expect(result.stdout).toMatch(
+      /^bundle-inputs: 1 inputs read from .*, 0 refused\nbundle-inputs: no src\/i18n\/catalog\.ts under .* names a workers entry: .*\nbundle-inputs: 1 script files in .*, 19 bytes, \d+ gzip \(budget 171269\)\n$/,
+    );
+  });
+
+  it('says which entry the synced catalogFor module names, or that there is none, so a rule that is off is seen', () => {
+    const root = copyFixture('web-mobile-worker');
+    runSync(root);
+    const dir = path.join(root, 'workers/api');
+    const meta = path.join(scratch, 'entry-line-meta.json');
+    writeFileSync(meta, JSON.stringify({ inputs: { 'src/index.ts': {} }, outputs: {} }));
+    const line = (baseDir: string): string | undefined =>
+      run('bundle-inputs', '--metafile', meta, '--root', root, '--base-dir', baseDir).stdout.split('\n')[1];
+
+    expect(line(dir)).toBe(
+      `bundle-inputs: src/i18n/catalog.ts under ${dir} names "@galanov-and-co/i18n/workers/lean": the FormatJS classes are refused as inputs`,
+    );
+    // Looked for under another directory (the product root here, as a run without --base-dir from there would).
+    expect(line(root)).toBe(
+      `bundle-inputs: no src/i18n/catalog.ts under ${root} names a workers entry: the FormatJS classes are not checked, and "@galanov-and-co/i18n/workers/lean" is refused as an input`,
+    );
+    const spec = readJson<{ i18n: { maxTier: number } }>(root, '.gco.spec.json');
+    spec.i18n.maxTier = 1;
+    writeJson(root, '.gco.spec.json', spec);
+    runSync(root);
+    expect(line(dir)).toBe(
+      `bundle-inputs: src/i18n/catalog.ts under ${dir} names "@galanov-and-co/i18n/workers": "@galanov-and-co/i18n/workers/lean" is refused as an input`,
+    );
   });
 
   it('exits 1 naming a catalog import, and a script over --max-gzip', () => {
@@ -49,6 +77,72 @@ describe('gco-i18n bundle-inputs', () => {
     const over = run('bundle-inputs', '--metafile', meta, '--root', path.join(scratch, 'elsewhere'), '--outdir', out, '--max-gzip', '1');
     expect(over.status).toBe(1);
     expect(over.stderr).toMatch(/the script is \d+ bytes gzip, over its budget of 1\n$/);
+  });
+
+  it("refuses the FormatJS classes in a Worker whose synced catalogFor module names the lean entry, and names the fix", () => {
+    const root = copyFixture('web-mobile-worker');
+    runSync(root);
+    const dir = path.join(root, 'workers/api');
+    const formatJs = (name: string): string => `../../node_modules/.pnpm/@formatjs+${name}@1.0.0/node_modules/@formatjs/${name}/index.js`;
+    const classes = ['intl-datetimeformat', 'intl-listformat', 'intl-numberformat', 'intl-relativetimeformat'].map(formatJs);
+    const gate = (name: string, inputs: readonly string[]): ReturnType<typeof run> => {
+      const meta = path.join(scratch, `${name}-meta.json`);
+      writeFileSync(meta, JSON.stringify({ inputs: Object.fromEntries(inputs.map((input) => [input, {}])), outputs: {} }));
+      return run('bundle-inputs', '--metafile', meta, '--root', root, '--base-dir', dir);
+    };
+    const own = ['src/index.ts', 'src/i18n/catalog.ts'];
+
+    // en, fr and ru load no format data in workerd: sync named the lean entry, so a class is a direct import of ./workers.
+    expect(read(root, 'workers/api/src/i18n/catalog.ts')).toContain("from '@galanov-and-co/i18n/workers/lean';");
+    const direct = gate('lean-direct', [...own, ...classes]);
+    expect(direct.status).toBe(1);
+    expect(direct.stderr.split('\n').filter((line) => line !== '')).toEqual(
+      classes.map(
+        (input) =>
+          `  ${input} is a FormatJS class, and no language this Worker ships loads format data: import catalogFor from the ` +
+          'src/i18n/catalog.ts `gco-i18n sync` writes, never from "@galanov-and-co/i18n/workers"',
+      ),
+    );
+    expect(gate('lean', own)).toMatchObject({ status: 0, stderr: '' });
+
+    // A frontend's server on Workers by the same rule, from the record its build writes.
+    expect(read(root, 'frontend/src/i18n/catalog.ts')).toContain("from '@galanov-and-co/i18n/workers/lean';");
+    const record = path.join(scratch, 'lean-frontend-record.json');
+    writeFileSync(record, JSON.stringify({ environment: 'ssr', inputs: [...own, ...classes].map((input) => path.join(root, 'frontend', input)) }));
+    const server = run('bundle-inputs', '--record', record, '--root', root, '--base-dir', path.join(root, 'frontend'));
+    expect(server.status).toBe(1);
+    expect(server.stderr.match(/ is a FormatJS class, and no language this Worker ships loads format data: /g)).toHaveLength(classes.length);
+
+    // Tier 1 ships languages that do: sync names ./workers, and the classes belong in the script.
+    const spec = readJson<{ i18n: { maxTier: number } }>(root, '.gco.spec.json');
+    spec.i18n.maxTier = 1;
+    writeJson(root, '.gco.spec.json', spec);
+    runSync(root);
+    expect(read(root, 'workers/api/src/i18n/catalog.ts')).toContain("from '@galanov-and-co/i18n/workers';");
+    expect(gate('full', [...own, ...classes])).toMatchObject({ status: 0, stderr: '' });
+
+    // And there the other entry is the direct import: it would refuse those languages at runtime.
+    const installed = 'node_modules/.pnpm/@galanov-and-co+i18n@3.1.0/node_modules/@galanov-and-co/i18n';
+    mkdirSync(path.join(root, installed, 'dist/workers'), { recursive: true });
+    writeFileSync(path.join(root, installed, 'package.json'), JSON.stringify({ name: '@galanov-and-co/i18n' }));
+    writeFileSync(path.join(root, installed, 'dist/workers/lean.js'), 'export {};\n');
+    const leanEntry = `../../${installed}/dist/workers/lean.js`;
+    const directLean = gate('full-direct-lean', [...own, leanEntry]);
+    expect(directLean.status).toBe(1);
+    expect(directLean.stderr).toBe(
+      `  ${leanEntry} is the entry without the FormatJS classes, and src/i18n/catalog.ts does not name it here, so a language this ` +
+        'Worker ships may load format data, which that entry refuses at runtime: import catalogFor from the ' +
+        'src/i18n/catalog.ts `gco-i18n sync` writes, never from "@galanov-and-co/i18n/workers/lean"\n',
+    );
+
+    // The same metafile read from the product root, where the input resolves to no file: refused by its installed
+    // path, so the line that says the entry is refused is true of a run in the wrong directory too.
+    const elsewhere = run('bundle-inputs', '--metafile', path.join(scratch, 'full-direct-lean-meta.json'), '--root', root, '--base-dir', root);
+    expect(elsewhere.status).toBe(1);
+    expect(elsewhere.stderr).toBe(directLean.stderr);
+    expect(elsewhere.stdout).toContain('3 inputs read from');
+    expect(elsewhere.stdout).toContain(', 1 refused\n');
+    expect(elsewhere.stdout).toContain(`no src/i18n/catalog.ts under ${root} names a workers entry`);
   });
 
   it('exits 2 when it cannot check: usage, or a record that is not there', () => {

@@ -22,7 +22,8 @@
  *  4. Generate the correct OG route wrapper in src/pages/og/ with generated-file header
  *  5. Write the wrangler.toml rendered in the preflight
  *  6. Drop the previous build's mode artifacts
- *  7. Update package.json preview/deploy scripts
+ *  7. Update package.json preview/deploy scripts, and have an SSR build run the bundle-input gate
+ *     (`./bundle-input-gate.ts`)
  *
  * `public/.assetsignore` is not the switch's: `gco-i18n sync` writes and commits it, in both modes.
  */
@@ -34,6 +35,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { withBundleInputGate } from './bundle-input-gate.ts';
 import { removeStaleModeArtifacts } from './mode-artifacts.ts';
 import {
   decidePreflight,
@@ -273,14 +275,17 @@ export function resolveDependencyOperations(
 /**
  * Returns the updated scripts object for the given mode.
  * Both modes deploy via `wrangler deploy` (static serves assets-only, ssr runs the
- * Worker), so both get `deploy:staging` / `deploy:production`. Only `preview` differs:
- * static uses `astro preview`, ssr uses `wrangler dev`.
+ * Worker), so both get `deploy:staging` / `deploy:production`. `preview` differs:
+ * static uses `astro preview`, ssr uses `wrangler dev`. And only an SSR build makes a
+ * Worker script, so only its build scripts run the bundle-input gate (`bundle-input-gate.ts`).
  */
 export function buildUpdatedScripts(mode: Mode, current: PackageJsonScripts): PackageJsonScripts {
   // Remove all mode-specific keys first so we can re-add only the correct ones
   const modeSpecificKeys = new Set(['deploy:staging', 'deploy:production']);
   const rest = Object.fromEntries(
-    Object.entries(current).filter(([key]) => !modeSpecificKeys.has(key)),
+    Object.entries(withBundleInputGate(mode, current)).filter(
+      ([key]) => !modeSpecificKeys.has(key),
+    ),
   ) as PackageJsonScripts;
 
   const deployScripts = {

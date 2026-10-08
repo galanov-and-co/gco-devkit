@@ -12,20 +12,23 @@
  * registered data for the isolate's life, so evicting the file would free no heap. So is FormatJS's time-zone data,
  * read once, for the first zone other than UTC or an offset on a date set that formats through FormatJS (PD-88).
  * Every file a call reads is checked against `maxBytes` before any is registered, so a refusal changes nothing.
+ *
+ * The FormatJS classes that data registers with come from the entry: `./workers` binds them (`format-data-for.ts`),
+ * and `./workers/lean` binds none, so a Worker whose languages load no format data bundles no FormatJS.
  */
 import { formatDataSets } from '../registry/format-data-sets.js';
 import { assertMode, isPseudoLocale } from '../registry/mode.js';
 import type { Mode } from '../registry/mode.js';
-import { CatalogNotFoundError, CatalogTooLargeError, I18nError } from '../shared/errors.js';
+import { CatalogNotFoundError, CatalogTooLargeError, FormatClassesMissingError, I18nError } from '../shared/errors.js';
 import { UTC_ALIAS } from '../shared/format/date.js';
 import { formattersFor } from '../shared/formatters.js';
+import { TIME_ZONE_DATA_FILE } from '../shared/format-data.js';
 import type { FormatData } from '../shared/format-data.js';
 import { toLocaleTag } from '../shared/locale.js';
 import type { LocaleTag } from '../shared/locale.js';
 import { assertNoRootPattern } from '../shared/root-pattern.js';
 import { createT } from '../shared/t.js';
 import type { CompiledCatalog, T } from '../shared/t.js';
-import { TIME_ZONE_DATA_PATH, formatDataPath, registerWorkerFormatData, registerWorkerTimeZoneData } from './format-data-for.js';
 
 export interface AssetsEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -49,6 +52,22 @@ export interface CatalogForOptions {
  */
 export const DEFAULT_MAX_BYTES = 46_137_344;
 const ORIGIN = 'https://assets.local';
+
+/** The path `catalogFor` reads `tag`'s format data from. */
+export const formatDataPath = (tag: string): string => `/_i18n/intl/${tag}.json`;
+
+/** The path `catalogFor` reads FormatJS's time-zone data from (decisions.md PD-88). */
+export const TIME_ZONE_DATA_PATH = `/_i18n/intl/${TIME_ZONE_DATA_FILE}.json`;
+
+/** How an entry registers the format data `catalogFor` reads: with the FormatJS classes its script carries. */
+export interface FormatJsBinding {
+  /** Registers one parsed format-data file for `tag`. */
+  readonly registerFormatData: (tag: string, data: FormatData) => void;
+  /** Adds FormatJS's parsed time-zone data to the entry's `DateTimeFormat`. */
+  readonly registerTimeZoneData: (data: unknown) => void;
+}
+
+export type CatalogFor = (env: AssetsEnv, locale: LocaleTag, options: CatalogForOptions) => Promise<T>;
 
 interface Held {
   readonly catalog: CompiledCatalog;
@@ -146,45 +165,51 @@ async function readToPin(env: AssetsEnv, path: string, locale: LocaleTag, regist
 const needsTimeZoneData = (timeZone: string | undefined): boolean =>
   timeZone !== undefined && !UTC_ALIAS.test(timeZone) && !/^[+-]\d{2}(?::?\d{2})?$/.test(timeZone);
 
-/** A new `t` for `locale`, its catalog read through `ASSETS` at `/_i18n/<locale>.json` or held from an earlier read. */
-export async function catalogFor(env: AssetsEnv, locale: LocaleTag, options: CatalogForOptions): Promise<T> {
-  assertMode(options.mode);
-  const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
-  if (!Number.isFinite(maxBytes) || maxBytes <= 0) {
-    throw new I18nError(`catalogFor: options.maxBytes must be a positive finite number of bytes, got ${typeof maxBytes} ${String(maxBytes)}`);
-  }
-  const tag = toLocaleTag(locale);
-  if (options.mode === 'production' && isPseudoLocale(tag)) {
-    throw new CatalogNotFoundError(tag, { reason: 'pseudo-in-production' });
-  }
-  const bound = { locale: tag, maxBytes };
-  const path = `/_i18n/${tag}.json`;
-  let held = catalogs.get(path);
-  const reads: Promise<ToPin>[] = [];
-  let catalogRead: Promise<{ value: CompiledCatalog; bytes: number }> | undefined;
-  if (held === undefined) {
-    const response = await fetchOk(env, path, tag);
-    catalogRead = parse<CompiledCatalog>(response);
-  }
-  // Only once the catalog was served: a tag outside the registry is not-served, not an unknown language.
-  const sets = formatDataSets(tag, 'workerd');
-  if (held === undefined) {
-    const dataPath = formatDataPath(tag);
-    if (sets.length > 0 && !pinned.has(dataPath)) {
-      reads.push(readToPin(env, dataPath, tag, (data: FormatData) => registerWorkerFormatData(tag, data)));
+/**
+ * An entry's `catalogFor`, registering format data through `formatJs`. Without one (`./workers/lean`) a language that
+ * loads format data throws `FormatClassesMissingError`. Every entry shares this module's cache.
+ */
+export function catalogForWith(formatJs: FormatJsBinding | undefined): CatalogFor {
+  return async (env, locale, options) => {
+    assertMode(options.mode);
+    const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
+    if (!Number.isFinite(maxBytes) || maxBytes <= 0) {
+      throw new I18nError(`catalogFor: options.maxBytes must be a positive finite number of bytes, got ${typeof maxBytes} ${String(maxBytes)}`);
     }
-  } else {
-    catalogs.delete(path);
-    catalogs.set(path, held);
-  }
-  // A zone other than UTC, on a date set this language formats through FormatJS (decisions.md PD-88).
-  if (sets.includes('date') && needsTimeZoneData(options.timeZone) && !pinned.has(TIME_ZONE_DATA_PATH)) {
-    reads.push(readToPin(env, TIME_ZONE_DATA_PATH, tag, registerWorkerTimeZoneData));
-  }
-  const [read, ...pins] = await Promise.all([catalogRead, ...reads]);
-  const fresh = read === undefined ? undefined : { path, held: { catalog: read.value, bytes: read.bytes } };
-  commit(pins, fresh, bound);
-  held ??= fresh?.held as Held;
-  assertNoRootPattern(tag);
-  return createT(held.catalog, { locale: tag, formatters: formattersFor(tag), timeZone: options.timeZone });
+    const tag = toLocaleTag(locale);
+    if (options.mode === 'production' && isPseudoLocale(tag)) {
+      throw new CatalogNotFoundError(tag, { reason: 'pseudo-in-production' });
+    }
+    const bound = { locale: tag, maxBytes };
+    const path = `/_i18n/${tag}.json`;
+    let held = catalogs.get(path);
+    const reads: Promise<ToPin>[] = [];
+    const response = held === undefined ? await fetchOk(env, path, tag) : undefined;
+    // Only once the catalog was served: a tag outside the registry is not-served, not an unknown language.
+    const sets = formatDataSets(tag, 'workerd');
+    // Refused before the catalog's body or any format data is read: without its FormatJS class the language would
+    // format as the engine's default.
+    if (sets.length > 0 && formatJs === undefined) throw new FormatClassesMissingError(tag, sets);
+    const catalogRead = response === undefined ? undefined : parse<CompiledCatalog>(response);
+    if (sets.length > 0 && formatJs !== undefined) {
+      const dataPath = formatDataPath(tag);
+      if (held === undefined && !pinned.has(dataPath)) {
+        reads.push(readToPin(env, dataPath, tag, (data: FormatData) => formatJs.registerFormatData(tag, data)));
+      }
+      // A zone other than UTC, on a date set this language formats through FormatJS (decisions.md PD-88).
+      if (sets.includes('date') && needsTimeZoneData(options.timeZone) && !pinned.has(TIME_ZONE_DATA_PATH)) {
+        reads.push(readToPin(env, TIME_ZONE_DATA_PATH, tag, formatJs.registerTimeZoneData));
+      }
+    }
+    if (held !== undefined) {
+      catalogs.delete(path);
+      catalogs.set(path, held);
+    }
+    const [read, ...pins] = await Promise.all([catalogRead, ...reads]);
+    const fresh = read === undefined ? undefined : { path, held: { catalog: read.value, bytes: read.bytes } };
+    commit(pins, fresh, bound);
+    held ??= fresh?.held as Held;
+    assertNoRootPattern(tag);
+    return createT(held.catalog, { locale: tag, formatters: formattersFor(tag), timeZone: options.timeZone });
+  };
 }

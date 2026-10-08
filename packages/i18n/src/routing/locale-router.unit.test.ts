@@ -202,6 +202,41 @@ describe('locale router', () => {
     );
   });
 
+  it.each(['%20ar-XB', 'ar-XB%20', '%09AR-xb%0A'])('drops a padded pseudo-locale cookie, %s, as it does a bare one', (stored) => {
+    // The matcher trims a tag before parsing it, so an untrimmed pseudo-locale check let `ar-XB` through to `ar`.
+    expect(negotiated({ Cookie: `locale=${stored}` }, ['en', 'ar'])).toBe('en');
+    expect(negotiated({ Cookie: `locale=${stored}`, 'Accept-Language': 'fr' }, ['en', 'ar', 'fr'])).toBe('fr');
+  });
+
+  it.each([
+    'ar-Arab-XB',
+    'ar-XB-u-nu-latn',
+    'AR-arab-xb',
+    'ar-XB-fonipa',
+    'ar-XB-x-test',
+    'ara-XB',
+  ])('drops %s, a pseudo-locale the matcher would read as ar, from the cookie and from Accept-Language', (tag) => {
+    expect(negotiated({ Cookie: `locale=${tag}` }, ['en', 'ar'])).toBe('en');
+    expect(negotiated({ Cookie: `locale=${tag}`, 'Accept-Language': 'fr' }, ['en', 'ar', 'fr'])).toBe('fr');
+    expect(negotiated({ 'Accept-Language': tag }, ['en', 'ar'])).toBe('en');
+    expect(negotiated({ 'Accept-Language': `${tag}, fr;q=0.5` }, ['en', 'ar', 'fr'])).toBe('fr');
+  });
+
+  it('drops a pseudo region on any language, from either signal', () => {
+    expect(negotiated({ Cookie: 'locale=fr-XA' }, ['en', 'fr'])).toBe('en');
+    expect(negotiated({ 'Accept-Language': 'fr-XA, de;q=0.5' }, ['en', 'fr', 'de'])).toBe('de');
+    expect(negotiated({ 'Accept-Language': 'en-Latn-XA, fr;q=0.5' }, ['en', 'fr'])).toBe('fr');
+  });
+
+  it.each(['ar-EG', 'ar-Arab', 'ar-u-nu-latn', 'ar-x-xb'])('still takes %s, which names no pseudo region, to ar', (tag) => {
+    expect(negotiated({ Cookie: `locale=${tag}`, 'Accept-Language': 'fr' }, ['en', 'ar', 'fr'])).toBe('ar');
+    expect(negotiated({ 'Accept-Language': `${tag}, fr;q=0.5` }, ['en', 'ar', 'fr'])).toBe('ar');
+  });
+
+  it('still honours a padded stored choice that is no pseudo-locale', () => {
+    expect(negotiated({ Cookie: 'locale=%20ar%20', 'Accept-Language': 'fr' }, ['en', 'ar', 'fr'])).toBe('ar');
+  });
+
   it('delegates every non-root request to static assets', async () => {
     const fetch = vi.fn().mockResolvedValue(new Response('asset'));
     const response = await createLocaleRouter(options).fetch(

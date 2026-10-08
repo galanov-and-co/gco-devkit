@@ -14,9 +14,10 @@ import { getPluralRules } from '../../src/shared/format/plural.js';
 import { formatRelativeTime } from '../../src/shared/format/relative-time.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
 import { pluralRuleFor } from '../../src/registry/format-locale.js';
-import { catalogFor, heldCatalogBytes, resetCatalogCache } from '../../src/workers/catalog-for.js';
+import { heldCatalogBytes, resetCatalogCache } from '../../src/workers/catalog-for.js';
+import { catalogFor } from '../../src/workers/index.js';
 import type { AssetsEnv, CatalogForOptions } from '../../src/workers/catalog-for.js';
-import { TIME_ZONE_DATA_PATH } from '../../src/workers/format-data-for.js';
+import { TIME_ZONE_DATA_PATH } from '../../src/workers/catalog-for.js';
 import {
   ABIDJAN_LINKS,
   DATE_OPTIONS,

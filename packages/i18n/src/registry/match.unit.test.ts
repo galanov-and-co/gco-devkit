@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { I18nError } from '../shared/errors.js';
 import { LANGUAGES, PSEUDO_LOCALES } from './languages.js';
-import { match } from './match.js';
+import { isPseudoRequest, match } from './match.js';
 import type { Mode } from './match.js';
 import { resolveSets } from './spec.js';
 
@@ -187,6 +187,61 @@ describe('match', () => {
   it('never returns a pseudo-locale in production, whatever is requested', () => {
     for (const pseudo of PSEUDO_LOCALES) {
       expect(match([pseudo.code, pseudo.code.toLowerCase()], ALL, { mode: 'production' })).not.toBe(pseudo.code);
+    }
+  });
+});
+
+describe('isPseudoRequest', () => {
+  it('holds for every registry pseudo-locale', () => {
+    expect(PSEUDO_LOCALES.length).toBeGreaterThan(0);
+    for (const pseudo of PSEUDO_LOCALES) expect(isPseudoRequest(pseudo.code), pseudo.code).toBe(true);
+  });
+
+  it.each([
+    ['another case', 'AR-xb'],
+    ['padding the matcher trims', ' ar-XB '],
+    ['a tab and a line feed', '\tar-XB\n'],
+    ['a no-break space', ' ar-XB'],
+    ['a byte order mark', '﻿ar-XB'],
+    ['a script', 'ar-Arab-XB'],
+    ['a script in another case', 'EN-latn-xa'],
+    ['a Unicode extension', 'ar-XB-u-nu-latn'],
+    ['a variant', 'ar-XB-fonipa'],
+    ['a private-use tail', 'en-XA-x-test'],
+    ['an aliased language', 'ara-XB'],
+    ['a pseudo region on another language', 'fr-XA'],
+    ['the other pseudo region', 'en-XB'],
+  ])('holds for a pseudo region spelt with %s: %j', (_label, tag) => {
+    // The matcher reads every one of these as its language (`ar-Arab-XB` takes `ar`), so a caller comparing strings
+    // let them through.
+    expect(isPseudoRequest(tag)).toBe(true);
+  });
+
+  it.each([
+    ['a bare language', 'ar'],
+    ['a real region', 'ar-EG'],
+    ['a script alone', 'ar-Arab'],
+    ['an extension alone', 'ar-u-nu-latn'],
+    ['a language subtag spelt like a pseudo region', 'xa-US'],
+    ['a private-use subtag spelt like one, which is no region', 'ar-x-xb'],
+    ['an underscore, which the matcher skips', 'ar_XB'],
+    ['quotes, which the matcher skips', '"ar-XB"'],
+    ['a zero-width space, which the matcher skips', '​ar-XB'],
+    ['two regions, which the matcher skips', 'ar-XB-XA'],
+    ['the wildcard', '*'],
+    ['nothing', ''],
+  ])('does not hold for %s: %j', (_label, tag) => {
+    expect(isPseudoRequest(tag)).toBe(false);
+  });
+
+  it('is false exactly where the matcher skips the tag or reads a real locale', () => {
+    // The two halves of the rule agree: whatever `isPseudoRequest` lets through and the matcher takes to `ar` has no
+    // pseudo region.
+    for (const tag of ['ar', 'ar-EG', 'ar-Arab', 'ar-u-nu-latn', 'ar-x-xb']) {
+      expect(match([tag], ['en', 'ar'], { mode: 'production' }), tag).toBe('ar');
+    }
+    for (const tag of ['ar_XB', '"ar-XB"', '​ar-XB', 'ar-XB-XA', '*', '']) {
+      expect(match([tag], ['en', 'ar'], { mode: 'production' }), tag).toBe('en');
     }
   });
 });

@@ -1,10 +1,10 @@
 import { toLocaleTag } from '@galanov-and-co/i18n';
-import { catalogFor } from '@galanov-and-co/i18n/workers';
 import { env } from 'cloudflare:workers';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 
 import type { AppBindings } from '@/env';
+import { catalogFor } from '@/i18n/catalog';
 import { DEFAULT_LOCALE, LOCALES, USER_FACING_LOCALES } from '@/i18n/locales';
 import { requestT } from '@/i18n/request';
 

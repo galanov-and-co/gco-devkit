@@ -33,7 +33,18 @@ describe('resolveLanguage', () => {
   it('serves a pseudo-locale only by its exact tag, and never in production', () => {
     expect(resolveLanguage('en-XA', [], 'development')).toBe('en-XA');
     expect(resolveLanguage('ar-XB', [], 'staging')).toBe('ar-XB');
-    expect(resolveLanguage('en-XA', ['fr'], 'production')).toBe('en');
+    expect(resolveLanguage('en-XA', ['fr'], 'production')).toBe('fr');
+  });
+
+  it('passes over a pseudo-locale in production, stored or from the device, however it is spelt', () => {
+    // The matcher reads each of these as `ar` (or `fr`); production goes on to the next signal instead.
+    for (const tag of ['ar-XB', 'ar-Arab-XB', 'AR-xb', 'ar-XB-u-nu-latn', ' ar-XB ', 'fr-XA']) {
+      expect(resolveLanguage(tag, ['de-DE'], 'production')).toBe('de');
+      expect(resolveLanguage(undefined, [tag, 'de-DE'], 'production')).toBe('de');
+      expect(resolveLanguage(tag, [], 'production')).toBe('en');
+    }
+    expect(resolveLanguage('ar-EG', ['de-DE'], 'production')).toBe('ar');
+    expect(resolveLanguage(undefined, ['ar-u-nu-latn', 'de-DE'], 'production')).toBe('ar');
   });
 });
 
@@ -46,6 +57,15 @@ describe('linkedLanguage', () => {
   it('does nothing for a pseudo-locale in production', () => {
     expect(linkedLanguage('en-XA', 'production')).toBeUndefined();
     expect(linkedLanguage('ar-XB', 'production')).toBeUndefined();
+  });
+
+  it('does nothing for a pseudo-locale in production, however the link spells it', () => {
+    // The matcher reads each of these as `ar` (or `fr`), so a check for the exact tag let the link through.
+    for (const tag of ['ar-Arab-XB', 'AR-xb', 'ar-XB-u-nu-latn', ' ar-XB ', 'fr-XA']) {
+      expect(linkedLanguage(tag, 'production')).toBeUndefined();
+    }
+    expect(linkedLanguage('ar-EG', 'production')).toBe('ar');
+    expect(linkedLanguage('ar-u-nu-latn', 'production')).toBe('ar');
   });
 });
 

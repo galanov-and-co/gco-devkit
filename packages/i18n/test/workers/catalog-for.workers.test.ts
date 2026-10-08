@@ -8,7 +8,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { CatalogNotFoundError, CatalogTooLargeError, I18nError } from '../../src/shared/errors.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
 import type { LocaleTag } from '../../src/shared/locale.js';
-import { catalogFor, heldCatalogBytes, resetCatalogCache } from '../../src/workers/catalog-for.js';
+import { heldCatalogBytes, resetCatalogCache } from '../../src/workers/catalog-for.js';
+import { catalogFor } from '../../src/workers/index.js';
 import type { AssetsEnv, CatalogForOptions } from '../../src/workers/catalog-for.js';
 
 const FSI = '⁨';

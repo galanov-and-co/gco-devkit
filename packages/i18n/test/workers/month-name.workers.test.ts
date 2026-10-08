@@ -9,7 +9,7 @@ import { describe, expect, inject, it, vi } from 'vitest';
 
 import { formatDataSets } from '../../src/registry/format-data-sets.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
-import { catalogFor } from '../../src/workers/catalog-for.js';
+import { catalogFor } from '../../src/workers/index.js';
 import type { AssetsEnv } from '../../src/workers/catalog-for.js';
 
 vi.mock('../../src/registry/format.generated.js', async (importOriginal) => {
