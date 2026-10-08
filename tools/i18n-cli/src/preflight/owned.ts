@@ -23,11 +23,11 @@ import { CONFLICT_MARKER, SEE_RECOVERY, TAKE_ONE_SIDE } from './merge.js';
 const CATALOG = /^i18n\/([^/]+)\.json$/;
 
 /**
- * The keys whose values differ from the lock's entries, split by the way out. `unrecorded`: a value with no entry.
- * `edited`: a value that differs from its entry, or one a person wrote (recorded `manual`) whose mark has gone.
- * `deleted`: outside a pseudo-locale, a key with an entry that is not `manual`, absent while English still has it. A
- * pseudo-locale's deleted key is no edit: translate writes it again from English; nor is a key English dropped, which
- * check's orphan fix deletes.
+ * The keys whose values differ from the lock's entries, split by the way out; a value marked `"manual": true` is in
+ * none. `unrecorded`: a value with no entry. `edited`: a value that differs from its entry, or one a person wrote
+ * (recorded `manual`) whose mark has gone. `deleted`: outside a pseudo-locale, a key with an entry that is not
+ * `manual`, absent while English still has it. A pseudo-locale's deleted key is no edit: translate writes it again
+ * from English; nor is a key English dropped, which check's orphan fix deletes.
  */
 function editedKeys(
   catalog: TranslationCatalog,
@@ -51,10 +51,7 @@ function editedKeys(
   return { unrecorded, edited, deleted };
 }
 
-/**
- * The way out for a key translate writes again once deleted: any key of a pseudo-locale, and a value with no lock
- * entry. `check` reports a deleted key missing until translate runs.
- */
+/** The way out for any key of a pseudo-locale, and for a value with no lock entry. */
 const rewrite = (keys: readonly string[], file: string): string =>
   `delete ${keys.join(', ')} from ${file}, then run gco-i18n translate, which writes each from English.`;
 
