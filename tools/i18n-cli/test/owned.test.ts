@@ -5,10 +5,10 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { pseudoLocalize } from '@galanov-and-co/i18n/build';
-import type { TranslationCatalog } from '@galanov-and-co/i18n/build';
+import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 
 import { readLock, writeLock } from '../src/lock/format.js';
-import { recordCatalog, valueHash } from '../src/lock/hash.js';
+import { recordCatalog, sourceHash, valueHash } from '../src/lock/hash.js';
 import { check } from '../src/check/index.js';
 import { formatReport } from '../src/problem.js';
 import { LOCK_FILE, readProduct, SPEC_FILE } from '../src/product.js';
@@ -665,6 +665,69 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
         expect(ofFile(root)).toEqual([`${file} home.title: missing. | run gco-i18n translate.`]);
         git(root, 'checkout', '--', file);
         await expectStaleThenWrittenAgain(root);
+      });
+    });
+
+    describe('holding the model entry of a value marked manual that no translate has settled: the entry goes like any other', () => {
+      const key = 'seo.home.title';
+      const text = 'Histoires du soir pour chaque nuit';
+      const ofFile = (root: string): string[] => lines(runCheck(root)).filter((line) => line.startsWith(file));
+      const sent = (client: ReturnType<typeof fakeClient>): string[] =>
+        client.requests.filter((r): r is TranslateRequest => r.kind === 'translate').flatMap((r) => r.items.map((item) => item.key));
+
+      /** `fr` translated and `key` then marked a person's value, which `check` passes; shipped again, and the key's English changed. */
+      function unsettled(): string {
+        const marked = translatedFixture('web-only');
+        edit(marked, (catalog) => (catalog[key] = { message: text, manual: true }));
+        expect(ofFile(marked)).toEqual([]);
+        expect(lockOf(marked).entries['fr']?.[key]?.kind).toBe('model');
+        const root = shippedAgain(['fr'], marked);
+        const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
+        (en[key] as { message: string }).message = 'Bedtime stories for every evening';
+        writeJson(root, 'i18n/en.json', en);
+        runSync(root);
+        return root;
+      }
+
+      /** The value put back is taken as written for today's English: recorded `manual` and current, and never sent to a model. */
+      async function expectRecordedCurrent(root: string): Promise<void> {
+        expect(lines(runPreflight(root, 'translate'))).toEqual([]);
+        const client = fakeClient({ keep: KEEP });
+        const next = await translate(root, { client, cells: CELLS, only: ['fr'] });
+        expect(next.problems).toEqual([]);
+        expect(sent(client)).not.toContain(key);
+        expect(readJson<Catalog>(root, file)[key]).toEqual({ message: text, manual: true });
+        const english = readJson<SourceCatalog>(root, 'i18n/en.json')[key] as SourceCatalog[string];
+        expect(lockOf(root).entries['fr']?.[key]).toEqual({ source: sourceHash(english), value: valueHash(text), kind: 'manual' });
+        expect(ofFile(root)).toEqual([]);
+      }
+
+      it('its key refused: the entry goes, and the restored catalog is no edit, its value recorded manual against the English of today', async () => {
+        const root = unsettled();
+        const refusing = fakeClient({
+          keep: KEEP,
+          translate: (item, request) => ({ message: item.key === key ? 'Bonjour, {nom} !' : fakeTranslation(item.english, request.language, KEEP) }),
+        });
+        const run = await translate(root, { client: refusing, cells: CELLS, only: ['fr'] });
+        expect(run.languages['fr']?.failed.map((f) => f.key)).toEqual([key]);
+        expect(lockOf(root).entries['fr']?.[key]).toBeUndefined();
+        expect(ofFile(root)).toEqual([`${file} ${key}: missing. | run gco-i18n translate.`]);
+        git(root, 'checkout', '--', file);
+        expect(ofFile(root)).toEqual([]);
+        await expectRecordedCurrent(root);
+      });
+
+      it('the run stopped before its key: the entry goes, and the refusal of the restored catalog names the other keys and not this one', async () => {
+        const root = unsettled();
+        const spend = { goAhead: 'g1', maxCalls: 2, maxOutputTokens: 1_000_000 };
+        const run = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'], budget: 30, spend });
+        expect([run.aborted, run.calls]).toEqual([expect.stringMatching(/2 of 2 calls/), 2]);
+        expect(Object.keys(lockOf(root).entries['fr'] ?? {}).sort()).toEqual(['home.greeting', 'home.title']);
+        git(root, 'checkout', '--', file);
+        const others = ['library.count', 'legal.terms', 'brand.name'];
+        expect(lines(runPreflight(root, 'translate'))[0]).toBe(`${file}: edited by hand (${others.join(', ')}); translate owns this file. | ${unrecordedAdvice(others, file)}`);
+        del(root, file, others);
+        await expectRecordedCurrent(root);
       });
     });
 
