@@ -602,10 +602,11 @@ gco-i18n check
 `maxTier`, and a tag the registry does not know (a language a newer release admitted, in a checkout whose installed
 tool is older) keep their entries, so shipping them costs no translation while the catalog file is kept, or restored
 before a `translate` writes it, which a `translate` can do without writing one value into it. `translate` writes again
-every key the catalog lacks, and its write drops the entry of each key the catalog still lacks, unless the entry is
-`manual`. A catalog restored after it is held to the entries left: each value whose entry went is refused as edited by
-hand, but for one the catalog marks `manual`, which is recorded against today's English. The ledger keeps what the
-language cost. An older tool still drops a language its own registry excludes and a newer release admitted again.
+every key the catalog lacks, and its write drops the entry of each key the catalog still lacks, but for the `manual`
+entry of a key English still has. A catalog restored after it is held to the entries left: each value whose entry went
+is refused as edited by hand, but for one the catalog marks `manual`, which is recorded against today's English. The
+ledger keeps what the language cost. An older tool still drops a language its own registry excludes and a newer release
+admitted again.
 
 ### Concurrent writers
 
