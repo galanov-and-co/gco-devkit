@@ -63,10 +63,10 @@ export const shapeless = (catalog: TranslationCatalog): string[] =>
   });
 
 /**
- * The files the Owned row reads and the merge recovery takes from one side: those `recorded` in the lock's `files`,
- * and the catalog of each language in `languages` that holds a key the lock has an entry for. Sync drops a catalog's
- * line while no component ships the language and keeps its entries, and a translate that writes the catalog records
- * the line again. A catalog holding no such key is the one sync created, or one translate has yet to write.
+ * The paths `recorded` in the lock's `files` and the catalog of each language in `languages` that holds a key the lock
+ * has an entry for: the list the Owned row's walk and the merge recovery start from. Sync drops a catalog's line while
+ * no component ships the language and keeps its entries, and a translate that writes the catalog records the line
+ * again. A catalog holding no such key is the one sync created, or one translate has yet to write.
  */
 export function ownedFiles(product: Product, recorded: readonly string[], languages: readonly string[]): string[] {
   const entries = typeof product.lock === 'object' ? product.lock.entries : {};
