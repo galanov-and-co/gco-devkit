@@ -289,7 +289,8 @@ interface Done {
 /**
  * Why a key no passage held still fails language-ID. A failure is cleared only by a passage that passes: a batch
  * whose values hold under `PASSAGE` code points makes none, so it says nothing of a key whose value failed before.
- * The failure is that value's: a key the catalog held no value for when the batch was recorded has none to keep.
+ * A failure on record is of the value the catalog held: where it held none for the key when the batch was recorded,
+ * the lock's record keeps none. A failure read in this run stays.
  */
 export const UNREAD = 'language-ID failed its earlier value and read no passage holding this one (60 characters make one): name it with more keys in --keys';
 
