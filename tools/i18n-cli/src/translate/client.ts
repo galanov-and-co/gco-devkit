@@ -32,6 +32,8 @@ export interface Item {
   readonly reference?: string;
   /** Why this unit is asked again: a validator's or language-ID's finding. */
   readonly note?: string;
+  /** The translation this one replaces and the run's remark on it (`--keys` with `--note`). */
+  readonly earlier?: { readonly translation: string; readonly remark: string };
 }
 
 /** One unit given to the reviewer: the English it judges against and the translation. */

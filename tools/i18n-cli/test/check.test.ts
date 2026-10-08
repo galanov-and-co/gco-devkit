@@ -3,13 +3,20 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { check } from '../src/check/index.js';
 import { readLock, writeLock } from '../src/lock/format.js';
+import type { Entry } from '../src/lock/format.js';
 import { textHash } from '../src/lock/hash.js';
-import { FIXTURE_NAMES, lines, read, readJson, runCheck, translatedFixture, translateWrite, write, writeJson } from './helpers.js';
+import { readProduct } from '../src/product.js';
+import { fakeClient } from '../src/translate/client.js';
+import { translate } from '../src/translate/run.js';
+import { FIXTURE_NAMES, lines, read, readJson, runCheck, runSync, translatedFixture, translateWrite, write, writeJson } from './helpers.js';
+import { CELLS, KEEP } from './translate/prompts.js';
 
 const RETRANSLATE = 'run gco-i18n translate.';
 const CORRECT = `correct it, marking it "manual": true, or ${RETRANSLATE}`;
 const cell = { model: 'fake-1', provider: 'fake', row: 'balanced' };
+const UNDERIVED = (from: string): string => `stale: its value in i18n/${from}.json or the transliteration table changed since it was derived.`;
 
 describe('check', () => {
   it.each(FIXTURE_NAMES)('passes the translated %s fixture', (name) => {
@@ -60,6 +67,38 @@ describe('check', () => {
     const root = translatedFixture('web-only');
     translateWrite(root, 'fr', 'home.title', '  ');
     expect(lines(runCheck(root))).toEqual([`i18n/fr.json home.title: empty. | ${RETRANSLATE}`]);
+  });
+
+  it("empty: a person's blank value no run writes is theirs to write; where a run writes it, the fix is translate", async () => {
+    const WRITE = 'write its message.';
+    const root = translatedFixture('web-only');
+    const put = (key: string, message: string): void =>
+      writeJson(root, 'i18n/fr.json', { ...readJson<Record<string, unknown>>(root, 'i18n/fr.json'), [key]: { message, manual: true } });
+    const ofFrench = (): string[] => lines(runCheck(root)).filter((line) => line.startsWith('i18n/fr.json'));
+    const run = async (): Promise<string[]> => {
+      const client = fakeClient({ keep: KEEP });
+      await translate(root, { client, cells: CELLS, only: ['fr'] });
+      return client.requests.map((r) => `${r.kind} ${r.language} ${r.items.map((item) => item.key).join()}`);
+    };
+    const values = (): unknown[] => ['home.title', 'brand.name'].map((key) => readJson(root, 'i18n/fr.json')[key]);
+    put('home.title', '');
+    put('brand.name', '');
+    expect(ofFrench()).toEqual([`i18n/fr.json home.title: empty. | ${WRITE}`, `i18n/fr.json brand.name: empty. | ${RETRANSLATE}`]);
+    // A run copies the English of a translate: false key over the blank value; the other it records and leaves.
+    expect(await run()).toEqual([]);
+    expect(values()).toEqual([{ message: '', manual: true }, 'Nightale']);
+    expect(ofFrench()).toEqual([`i18n/fr.json home.title: empty. | ${WRITE}`]);
+    put('home.title', 'Bienvenue sur Nightale');
+    expect(ofFrench()).toEqual([]);
+    // Blank again, and its English changes: a model writes it.
+    put('home.title', '');
+    const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
+    (en['home.title'] as { message: string }).message = 'Welcome back to Nightale';
+    writeJson(root, 'i18n/en.json', en);
+    runSync(root);
+    expect(ofFrench()).toEqual([`i18n/fr.json home.title: empty. | ${RETRANSLATE}`]);
+    expect(await run()).toEqual(['translate fr home.title', 'review fr home.title']);
+    expect([typeof values()[0], ofFrench()]).toEqual(['string', []]);
   });
 
   it('context-less: an English key with an empty context (the Catalogs row)', () => {
@@ -152,10 +191,46 @@ describe('check', () => {
     translateWrite(root, 'sr', 'home.greeting', 'Здраво, {name}!', false);
     expect(lines(runCheck(root))).toEqual([
       `i18n/sr.json home.greeting: unreviewed: a model translation with no review record. | ${RETRANSLATE}`,
+      `i18n/sr-Latn.json home.greeting: ${UNDERIVED('sr')} | ${RETRANSLATE}`,
     ]);
     const lock = readLock(path.join(root, 'i18n/translate.lock'));
     expect(lock.entries['sr-Latn']?.['home.greeting']).toMatchObject({ kind: 'transliterated' });
     expect(lock.entries['sr-Latn']?.['home.greeting']?.review).toBeUndefined();
+  });
+
+  it('stale: a transliterated value whose source value changed since it was derived, or that records no derivation', () => {
+    const root = translatedFixture('transliterated', { kinds: { 'sr-Latn': 'transliterated' } });
+    expect(lines(runCheck(root))).toEqual([]);
+    translateWrite(root, 'sr', 'home.title', 'Добро дошли назад у Nightale');
+    const file = path.join(root, 'i18n/translate.lock');
+    const lock = readLock(file);
+    const { derived: _derived, ...underived } = lock.entries['sr-Latn']?.['legal.terms'] as Entry;
+    (lock.entries['sr-Latn'] as Record<string, Entry>)['legal.terms'] = underived;
+    writeLock(file, lock);
+    expect(lines(runCheck(root))).toEqual([
+      `i18n/sr-Latn.json home.title: ${UNDERIVED('sr')} | ${RETRANSLATE}`,
+      `i18n/sr-Latn.json legal.terms: ${UNDERIVED('sr')} | ${RETRANSLATE}`,
+    ]);
+    // The class is `stale`: `check --class` runs it with that class and with no other.
+    expect(check(readProduct(root), { only: 'stale' })).toHaveLength(2);
+    expect(check(readProduct(root), { only: 'unreviewed' })).toEqual([]);
+    // No source value to derive from: the source language's missing key is the report, and the fix is the same run.
+    translateWrite(root, 'sr', 'home.title', undefined);
+    expect(lines(runCheck(root))).toEqual([
+      `i18n/sr.json home.title: missing. | ${RETRANSLATE}`,
+      `i18n/sr-Latn.json legal.terms: ${UNDERIVED('sr')} | ${RETRANSLATE}`,
+    ]);
+  });
+
+  it('stale: a derived value whose English changed too is reported once, for the English', () => {
+    const root = translatedFixture('transliterated', { kinds: { 'sr-Latn': 'transliterated' } });
+    const en = readJson<Record<string, Record<string, unknown>>>(root, 'i18n/en.json');
+    (en['home.title'] as Record<string, unknown>)['message'] = 'Welcome back to Nightale';
+    writeJson(root, 'i18n/en.json', en);
+    translateWrite(root, 'sr', 'home.title', 'Добро дошли назад у Nightale');
+    expect(lines(runCheck(root)).filter((l) => l.startsWith('i18n/sr-Latn.json'))).toEqual([
+      `i18n/sr-Latn.json home.title: stale: the English, its context or its limits changed. | ${RETRANSLATE}`,
+    ]);
   });
 
   it('stale sync output: a committed surface an older sync wrote', () => {

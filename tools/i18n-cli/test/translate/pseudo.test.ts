@@ -49,6 +49,17 @@ describe('translate: the pseudo-locales by transform', () => {
     expect(Object.keys(after).filter((key) => after[key] !== before[key])).toEqual(['home.title']);
   });
 
+  it('counts as written only a pseudo value that differs: a key whose context alone changed is transformed to the text the catalog held, unchanged', async () => {
+    const root = synced();
+    await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['en-XA'] });
+    const en = readJson<Record<string, { message: string; context: string }>>(root, 'i18n/en.json');
+    (en['home.title'] as { message: string }).message = 'Welcome back to Nightale';
+    (en['home.greeting'] as { context: string }).context = 'Greeting under the heading.';
+    writeJson(root, 'i18n/en.json', en);
+    const result = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['en-XA'] });
+    expect(result.languages['en-XA']).toMatchObject({ translated: 1, unchanged: ['home.greeting'] });
+  });
+
   it('the sentinel in a real language\'s value fails check (the script validator)', async () => {
     const root = synced();
     await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS });

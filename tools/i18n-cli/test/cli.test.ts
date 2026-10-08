@@ -108,6 +108,21 @@ describe('gco-i18n', () => {
     });
   });
 
+  it('translate --keys naming a key English does not have, or --note without --keys, exits 2 with the fix and the usage, before creating a model client', () => {
+    const flags = ['--go-ahead', 'a', '--max-calls', '1', '--max-output-tokens', '1', '--root', copyFixture('web-only')];
+    // No provider CLI is on this PATH, so the command could reach no model even if it did not refuse.
+    const translate = (...args: string[]) => {
+      const result = spawnSync(process.execPath, [CLI, 'translate', ...flags, ...args], { encoding: 'utf8', env: { PATH: '/nonexistent' } });
+      return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+    };
+    expect(translate('--keys', 'nope.key')).toEqual({
+      status: 2,
+      stdout: '',
+      stderr: `i18n: 1 problem, nothing was changed\n\n  i18n/en.json  nope.key\n    --keys names it, and English has no such key.\n    fix: name keys of i18n/en.json.\n${TRANSLATE_USAGE}`,
+    });
+    expect(translate('--note', 'too formal')).toEqual({ status: 2, stdout: '', stderr: `gco-i18n: --note is a remark on the keys --keys names: give --keys with it\n${TRANSLATE_USAGE}` });
+  });
+
   it.each([
     [[], TOP_USAGE],
     [['check'], CHECK_USAGE],

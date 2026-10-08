@@ -5,13 +5,14 @@ import { describe, expect, it } from 'vitest';
 
 import { translateCommand, TRANSLATE_USAGE } from '../../src/cli/translate.js';
 import type { TranslateDeps } from '../../src/cli/translate.js';
-import { readLock } from '../../src/lock/format.js';
+import { readLock, writeLock } from '../../src/lock/format.js';
+import type { LanguageRecord } from '../../src/lock/format.js';
 import { LOCK_FILE } from '../../src/product.js';
 import { fakeClient, fakeTranslation } from '../../src/translate/client.js';
 import type { FakeScript, Provider, ReviewItem } from '../../src/translate/client.js';
 import type { GitHub } from '../../src/translate/issue.js';
 import { lidProblems } from '../../src/translate/lid/model.js';
-import { copyFixture, runSync } from '../helpers.js';
+import { copyFixture, read, readJson, runSync, writeJson } from '../helpers.js';
 import { fakeLid, KEEP, tier3With } from './prompts.js';
 
 const FLAGS = ['--go-ahead', 'owner-2026-09-30.a', '--max-calls', '20', '--max-output-tokens', '100000'];
@@ -89,7 +90,7 @@ describe('gco-i18n translate', () => {
     const asked = deps();
     expect(await translateCommand([...FLAGS, '--only', 'fr', '--retry-disputed', '--root', root], asked.injected)).toBe(0);
     expect(asked.client.requests.map((r) => `${r.kind} ${r.items.map((i) => i.key).join()}`)).toEqual(['translate home.greeting', 'review home.greeting']);
-    expect(asked.out[1]).toContain('\nfr: 1 written, verdict native\n');
+    expect(asked.out[1]).toContain('\nfr: 0 written, 1 unchanged, verdict native\n  unchanged, the value is the one the catalog held: home.greeting\n');
   });
 
   it('--retry-disputed starts the language identifier for a Tier 2–3 language whose only work is its disputed keys', async () => {
@@ -125,6 +126,193 @@ describe('gco-i18n translate', () => {
     const routine = deps();
     await translateCommand([...FLAGS, '--only', 'fr,ru', '--root', root], routine.injected);
     expect(routine.out.join('')).not.toContain('not retried');
+  });
+
+  it('--keys translates the named key again in every model language of the run, with --note in both prompts; a run without it calls nothing', async () => {
+    const root = synced();
+    await translateCommand([...FLAGS, '--root', root], deps().injected);
+    const routine = deps();
+    expect(await translateCommand([...FLAGS, '--root', root], routine.injected)).toBe(0);
+    expect(routine.client.requests).toEqual([]);
+    const asked = deps();
+    expect(await translateCommand([...FLAGS, '--keys', 'home.title,,home.title', '--note', ' too formal ', '--root', root], asked.injected)).toBe(0);
+    expect(asked.client.requests.map((r) => `${r.kind} ${r.language} ${r.items.map((i) => i.key).join()}`)).toEqual([
+      'translate fr home.title',
+      'review fr home.title',
+      'translate ru home.title',
+      'review ru home.title',
+    ]);
+    for (const request of asked.client.requests) {
+      expect(request.items[0]?.earlier).toEqual({ translation: fakeTranslation('Welcome to Nightale', request.language, KEEP), remark: 'too formal' });
+      expect(request.prompt).toContain(': too formal"');
+    }
+    // The fake answers as it did before, so no catalog changes: the lock alone is written, with the new entries and the ledger.
+    const same = '  unchanged, the value is the one the catalog held: home.title\n';
+    expect(asked.out[1]).toMatch(/^i18n translate: 4 calls, \d+ output tokens, 1 files written\n/);
+    expect(asked.out[1]?.split('\n').slice(1).join('\n')).toBe(`fr: 0 written, 1 unchanged\n${same}ru: 0 written, 1 unchanged\n${same}`);
+    expect(readLock(path.join(root, LOCK_FILE)).ledger['owner-2026-09-30.a']).toMatchObject({ calls: 8 });
+    const after = deps();
+    expect(await translateCommand([...FLAGS, '--root', root], after.injected)).toBe(0);
+    expect(after.client.requests).toEqual([]);
+  });
+
+  it("names the unchanged keys of a language a model writes, and only counts a pseudo-locale's or a transliterated language's", async () => {
+    const named = 'verdict native\n  unchanged, the value is the one the catalog held: home.greeting\n';
+    for (const [fixture, only, summary] of [
+      ['web-only', [], `fr: 0 written, 1 unchanged, ${named}ru: 0 written, 1 unchanged, ${named}en-XA: 0 written, 1 unchanged\nar-XB: 0 written, 1 unchanged\n`],
+      ['transliterated', ['--only', 'sr'], `sr: 0 written, 1 unchanged, ${named}sr-Latn: 0 written, 1 unchanged\n`],
+    ] as const) {
+      const root = synced(fixture);
+      await translateCommand([...FLAGS, ...only, '--root', root], deps().injected);
+      // A new context makes the key work in every language, and no value differs: the fake answers as before, and the transforms read the message or the source's value.
+      const en = readJson<Record<string, { context: string }>>(root, 'i18n/en.json');
+      (en['home.greeting'] as { context: string }).context = 'Greeting under the heading.';
+      writeJson(root, 'i18n/en.json', en);
+      runSync(root);
+      const { injected, out } = deps();
+      expect(await translateCommand([...FLAGS, ...only, '--root', root], injected)).toBe(0);
+      expect(out[1]?.split('\n').slice(1).join('\n')).toBe(summary);
+    }
+  });
+
+  it('--keys with --retry-disputed translates the named keys and the disputed keys', async () => {
+    const root = synced();
+    const first = deps({ review: (item) => (item.key === 'home.greeting' ? disputing(item) : { key: item.key, result: 'pass' }) });
+    await translateCommand([...FLAGS, '--only', 'fr', '--root', root], first.injected);
+    const both = deps();
+    expect(await translateCommand([...FLAGS, '--only', 'fr', '--keys', 'home.title', '--retry-disputed', '--root', root], both.injected)).toBe(0);
+    expect(both.client.requests.map((r) => `${r.kind} ${r.items.map((i) => i.key).join()}`)).toEqual(['translate home.title,home.greeting', 'review home.title,home.greeting']);
+    expect(both.out[1]).toContain('\nfr: 0 written, 2 unchanged, verdict native\n  unchanged, the value is the one the catalog held: home.title, home.greeting\n');
+  });
+
+  it('--keys starts the language identifier for a Tier 2–3 language whose only work is the named key', async () => {
+    const root = tier3With('os');
+    await translateCommand([...FLAGS, '--only', 'os', '--root', root], deps().injected);
+    const asked = deps();
+    expect(await translateCommand([...FLAGS, '--only', 'os', '--keys', 'home.title', '--root', root], asked.injected)).toBe(0);
+    expect(asked.lids).toEqual([['os']]);
+    expect(asked.client.requests.map((r) => `${r.kind} ${r.items.map((i) => i.key).join()}`)).toEqual(['translate home.title', 'review home.title']);
+  });
+
+  it('refuses --keys and --note it cannot run, each with its fix, before any model is asked and with no file changed', async () => {
+    const root = synced();
+    await translateCommand([...FLAGS, '--root', root], deps().injected);
+    const lock = read(root, LOCK_FILE);
+    const unnameable = (key: string, problem: string, fix: string): string => `i18n: 1 problem, nothing was changed\n\n  i18n/en.json  ${key}\n    ${problem}\n    fix: ${fix}\n`;
+    const cases: [string[], string][] = [
+      [['--note', 'too formal'], 'gco-i18n: --note is a remark on the keys --keys names: give --keys with it\n'],
+      [['--keys', ''], 'gco-i18n: --keys names no key: give it keys of i18n/en.json, separated by commas\n'],
+      [['--keys', ','], 'gco-i18n: --keys names no key: give it keys of i18n/en.json, separated by commas\n'],
+      [['--keys', 'home.title', '--note', '  '], 'gco-i18n: --note is one line saying what was wrong with the named keys: give it text, with no line break\n'],
+      [['--keys', 'home.title', '--note', 'too formal\nand stiff'], 'gco-i18n: --note is one line saying what was wrong with the named keys: give it text, with no line break\n'],
+      [['--keys', 'home.title', '--note', 'too formal\rand stiff'], 'gco-i18n: --note is one line saying what was wrong with the named keys: give it text, with no line break\n'],
+      [['--keys', 'home.title', '--note', 'too formal\u2028and stiff'], 'gco-i18n: --note is one line saying what was wrong with the named keys: give it text, with no line break\n'],
+      [['--keys', 'home.title', '--note', 'too formal\u2029and stiff'], 'gco-i18n: --note is one line saying what was wrong with the named keys: give it text, with no line break\n'],
+      [['--keys', 'home.title', '--note', 'too formal\u0085and stiff'], 'gco-i18n: --note is one line saying what was wrong with the named keys: give it text, with no line break\n'],
+      [['--keys', 'home.title', '--note', '😀'.repeat(501)], 'gco-i18n: --note is 501 characters, and it holds 500 at most: say what was wrong in one short line\n'],
+      [['--keys', 'home.title', '--keys', 'home.greeting'], 'gco-i18n: --keys is given more than once: name every key in one --keys, separated by commas\n'],
+      [['--keys', 'home.title', '--note', 'too formal', '--note', 'and stiff'], 'gco-i18n: --note is given more than once: give one line for the keys --keys names\n'],
+      [['--keys', 'nope.key,home.title,nope.key'], unnameable('nope.key', '--keys names it, and English has no such key.', 'name keys of i18n/en.json.')],
+      [['--keys', 'home.title,nope.key'], unnameable('nope.key', '--keys names it, and English has no such key.', 'name keys of i18n/en.json.')],
+      [['--keys', 'brand.name'], unnameable('brand.name', '--keys names it, and it is `translate: false`: every language holds a copy of the English.', 'leave it out of --keys.')],
+    ];
+    for (const [argv, message] of cases) {
+      const refused = deps();
+      let rows = 0;
+      const counting: TranslateDeps = { ...refused.injected, models: (row) => ((rows += 1), refused.injected.models(row)) };
+      expect(await translateCommand([...FLAGS, ...argv, '--root', root], counting), argv.join(' ')).toBe(2);
+      expect(refused.err.join(''), argv.join(' ')).toBe(`${message}${TRANSLATE_USAGE}`);
+      expect([refused.client.requests, refused.out, rows], argv.join(' ')).toEqual([[], [], 0]);
+      expect(read(root, LOCK_FILE)).toBe(lock);
+    }
+  });
+
+  it('--keys takes spaces around its keys, and --note 500 characters counted in code points', async () => {
+    const root = synced();
+    await translateCommand([...FLAGS, '--only', 'fr', '--root', root], deps().injected);
+    const asked = deps();
+    const note = '😀'.repeat(500);
+    expect(await translateCommand([...FLAGS, '--only', 'fr', '--keys', ' home.title , home.greeting ', '--note', note, '--root', root], asked.injected)).toBe(0);
+    expect(asked.err).toEqual([]);
+    expect(asked.client.requests.map((r) => `${r.kind} ${r.items.map((i) => `${i.key} ${String(i.earlier?.remark === note)}`).join()}`)).toEqual([
+      'translate home.title true,home.greeting true',
+      'review home.title true,home.greeting true',
+    ]);
+  });
+
+  it('--keys says what it left alone and why: a manual value, a "cannot" language, and a run no model language is in', async () => {
+    const manual = synced('manual-entry');
+    await translateCommand([...FLAGS, '--root', manual], deps().injected);
+    const kept = deps();
+    expect(await translateCommand([...FLAGS, '--keys', 'home.greeting', '--only', 'fr', '--root', manual], kept.injected)).toBe(0);
+    expect(kept.client.requests).toEqual([]);
+    expect(kept.out[1]).toBe('i18n translate: 0 calls, 0 output tokens, 0 files written\nnot translated again, "manual": fr home.greeting. A manual value is a person\'s: edit it in its catalog.\n');
+
+    const root = synced();
+    await translateCommand([...FLAGS, '--root', root], deps({ verdict: (r) => (r.language === 'ru' ? { value: 'cannot', reason: 'no written standard' } : { value: 'native' }) }).injected);
+    const skipped = deps();
+    expect(await translateCommand([...FLAGS, '--keys', 'home.title', '--root', root], skipped.injected)).toBe(0);
+    expect(skipped.client.requests.map((r) => `${r.kind} ${r.language}`)).toEqual(['translate fr', 'review fr']);
+    expect(skipped.out[1]).toMatch(/^i18n translate: 2 calls, \d+ output tokens, 1 files written\nnot retried, verdict "cannot": ru\. Omit it in \.gco\.spec\.json\.\nfr: 0 written, 1 unchanged\n  unchanged, the value is the one the catalog held: home\.title\n$/);
+    expect(readLock(path.join(root, LOCK_FILE)).languages['ru']?.verdict?.value).toBe('cannot');
+
+    const derived = deps();
+    expect(await translateCommand([...FLAGS, '--keys', 'home.title', '--only', 'en-XA,ar-XB', '--root', root], derived.injected)).toBe(0);
+    expect(derived.client.requests).toEqual([]);
+    const why = 'Name a language a model writes in --only; a derived language follows its source.';
+    expect(derived.out[1]).toBe(`i18n translate: 0 calls, 0 output tokens, 0 files written\nnot translated again, no language of this run is written by a model: en-XA, ar-XB. ${why}\n`);
+    const none = deps();
+    expect(await translateCommand([...FLAGS, '--keys', 'home.title', '--only', 'de', '--root', root], none.injected)).toBe(0);
+    expect(none.out[1]).toBe(`i18n translate: 0 calls, 0 output tokens, 0 files written\nnot translated again, no language of this run is written by a model: it covers none the product ships. ${why}\n`);
+    // The same runs without --keys say none of it.
+    const plain = deps();
+    await translateCommand([...FLAGS, '--only', 'en-XA,ar-XB', '--root', root], plain.injected);
+    expect(plain.out.join('')).not.toContain('not translated again');
+  });
+
+  it('--keys alone leaves the verdict: a "cannot" on the named keys is printed as not recorded, opens no issue and exits 0', async () => {
+    const root = synced();
+    expect(await translateCommand([...FLAGS, '--only', 'fr', '--root', root], deps().injected)).toBe(0);
+    const reworded: NonNullable<FakeScript['translate']> = (item, request) => ({ message: `${fakeTranslation(item.english, request.language, KEEP)}!` });
+    const named = deps({ translate: reworded, verdict: () => ({ value: 'cannot', reason: 'no register' }) });
+    expect(await translateCommand([...FLAGS, '--only', 'fr', '--keys', 'home.title,legal.terms', '--root', root], named.injected)).toBe(0);
+    expect(named.out[1]).toBe(
+      'i18n translate: 4 calls, 170 output tokens, 2 files written\n' +
+        'fr: 2 written, 2 retried on max-intelligence\n' +
+        '  verdict cannot (no register) on the named keys alone: not recorded, the language keeps native\n',
+    );
+    expect([named.posts, named.err]).toEqual([[], []]);
+    expect(readLock(path.join(root, LOCK_FILE)).languages['fr']?.verdict).toMatchObject({ value: 'native' });
+    // A language with no verdict on record keeps none: the line says so, with no reason when the reviewer gave none.
+    const file = path.join(root, LOCK_FILE);
+    const lock = readLock(file);
+    const { verdict: _verdict, ...unjudged } = lock.languages['fr'] as LanguageRecord;
+    lock.languages['fr'] = unjudged as LanguageRecord;
+    writeLock(file, lock);
+    const first = deps({ translate: reworded });
+    expect(await translateCommand([...FLAGS, '--only', 'fr', '--keys', 'home.title', '--root', root], first.injected)).toBe(0);
+    expect(first.out[1]).toContain('\nfr: 0 written, 1 unchanged\n');
+    expect(first.out[1]).toContain('\n  verdict native on the named keys alone: not recorded, the language has no verdict on record\n');
+    expect(readLock(file).languages['fr']?.verdict).toBeUndefined();
+    // With other work of the language in the batch, the same verdict is the language's: over the threshold, exit 1.
+    const mixed = deps({ translate: reworded, verdict: () => ({ value: 'cannot', reason: 'no register' }) });
+    expect(await translateCommand([...FLAGS, '--keys', 'home.title', '--issues-dry-run', '--root', root], mixed.injected)).toBe(1);
+    expect(mixed.out[1]).toContain('\nru: 5 written, 5 retried on max-intelligence, verdict cannot\n  over the qualification threshold: a "cannot" verdict from max-intelligence');
+    expect(mixed.out[1]).toContain('\nfr: 0 written, 1 unchanged, 1 retried on max-intelligence\n  unchanged, the value is the one the catalog held: home.title\n  verdict cannot (no register) on the named keys alone: not recorded, the language has no verdict on record\n');
+  });
+
+  it('--keys naming keys with no value yet records the verdict as a plain run does: "cannot" on a new language opens the issue and exits 1', async () => {
+    const root = synced();
+    const named = deps({ verdict: () => ({ value: 'cannot', reason: 'no written standard' }) });
+    const keys = 'home.title,home.greeting,library.count,legal.terms,seo.home.title';
+    expect(await translateCommand([...FLAGS, '--only', 'fr', '--keys', keys, '--root', root], named.injected)).toBe(1);
+    expect(named.out[1]).toBe(
+      'i18n translate: 4 calls, 332 output tokens, 2 files written\n' +
+        'fr: 5 written, 5 retried on max-intelligence, verdict cannot\n' +
+        '  over the qualification threshold: a "cannot" verdict from max-intelligence (claude fable): no written standard\n',
+    );
+    expect(named.posts).toHaveLength(1);
+    expect(readLock(path.join(root, LOCK_FILE)).languages['fr']?.verdict).toMatchObject({ value: 'cannot', reason: 'no written standard' });
   });
 
   it('refuses a row the routing table does not have', async () => {
