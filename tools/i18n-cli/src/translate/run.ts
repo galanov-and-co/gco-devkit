@@ -497,8 +497,8 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
    * is one English dropped, or one this run has not written whose value was deleted: with its catalog while no
    * component shipped the language, or by hand where the entry is `manual`. Left in the lock, the entry of a key
    * English still has, unless it is `manual`, has the Owned row refuse the written catalog as deleting the key. The
-   * `manual` entry stays, so the value put back is `stale` where its English has changed. The mark is the catalog's: a
-   * value marked `manual` that no run has settled has no `manual` entry, and any entry it has goes like any other. A
+   * `manual` entry stays, so the value put back is `stale` where its English has changed. The mark is the catalog's and
+   * the kind is the entry's: an entry that is not `manual` goes like any other, whatever mark its value carries. A
    * model language's qualification record is recomputed from the entries left.
    */
   const save = (): void => {
