@@ -488,15 +488,19 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
   const catalog: Record<string, TranslationCatalog[string]> = { ...(session.catalogs.get(tag) as TranslationCatalog) };
   /**
    * Every catalog write of a run. An entry describes a value the catalog holds, so the entry of each key `catalog`
-   * lacks goes with the write and at no other point. Such a key is one English dropped, or one this run has not
-   * written whose value was deleted: with its catalog while no component shipped the language, or by hand where the
-   * entry is `manual`. Left in the lock, the entry of a key English still has, unless it is `manual`, has the Owned row
-   * refuse the written catalog as deleting the key. A model language's qualification record is recomputed from the
-   * entries left.
+   * lacks goes with the write and at no other point, but for the `manual` entry of a key English still has. Such a key
+   * is one English dropped, or one this run has not written whose value was deleted: with its catalog while no
+   * component shipped the language, or by hand where the entry is `manual`. Left in the lock, the entry of a key
+   * English still has, unless it is `manual`, has the Owned row refuse the written catalog as deleting the key. The
+   * `manual` entry stays: it alone records the English a person wrote the value for, so the value put back is `stale`
+   * where that English has changed. A model language's qualification record is recomputed from the entries left.
    */
   const save = (): void => {
     const entries = session.lock.entries[tag] ?? {};
-    for (const key of Object.keys(entries)) if (!Object.hasOwn(catalog, key)) delete entries[key];
+    for (const [key, entry] of Object.entries(entries)) {
+      const kept = entry.kind === 'manual' && Object.hasOwn(session.en, key);
+      if (!Object.hasOwn(catalog, key) && !kept) delete entries[key];
+    }
     if (language.mode === 'model') requalify(session, tag, tally.latest);
     write(session, tag, catalog);
   };
