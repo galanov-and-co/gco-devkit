@@ -598,7 +598,8 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     const lock = readJson<{ files: Record<string, string> }>(root, 'i18n/translate.lock');
     delete lock.files['i18n/en-XA.json'];
     writeJson(root, 'i18n/translate.lock', lock);
-    // The control: unrecorded and unmarked, the Owned row has nothing to say about the catalog.
+    // The control: unmarked, the catalog passes. The walk reads it, as it holds keys the lock has entries for, and
+    // skips a value marked manual, so the refusal below is the pseudo-locale loop's.
     expect(runPreflight(root)).toEqual([]);
     const catalog = readJson<Catalog>(root, 'i18n/en-XA.json');
     catalog['home.title'] = { message: 'Welcome to Nightale', manual: true };

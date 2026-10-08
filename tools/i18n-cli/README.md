@@ -169,9 +169,11 @@ whatever its languages. A component that gets none of a package's data is not ch
 
 A committed file `sync` writes is refused by the preflight when edited by hand: change `.gco.spec.json` and run
 `sync`. One equal to what `sync` writes now passes whatever hash the lock records, as a merge leaves it, and the next
-`sync` records its hash. A catalog value that no longer matches its lock entry (edited or added) is refused, naming
-the key, unless it carries `"manual": true`; so is a key deleted outside a pseudo-locale while English still has it,
-which restoring the file brings back. A pseudo-locale's catalog
+`sync` records its hash. A catalog value that differs from its lock entry is refused, naming the key, unless it
+carries `"manual": true`. In a catalog the lock's `files` lists, or one holding a key `entries` has, so is a value
+with no entry, and a key deleted outside a pseudo-locale while English still has it, which restoring the file brings
+back; in any other catalog `check` reports such a key `stale: not recorded` or `missing`, and `translate` writes it.
+A pseudo-locale's catalog
 (`en-XA`, `ar-XB`) takes no `"manual"` value and no hand edit: delete the keys the preflight names, and `translate`
 writes them again from English. A value with no lock entry takes the same fix in any language.
 
@@ -457,15 +459,16 @@ the merge is committed, `HEAD` or `MERGE_HEAD` before. In `--json` that entry ca
 the report's count leaves it out:
 
 ```sh
-git add -- <every file the lock records that git lists as unmerged>   # only when there is one
-git restore --source=<side> --staged --worktree -- i18n/translate.lock <every file the lock records that git tracks>
+git add -- <each path below that git lists as unmerged>   # only when there is one
+git restore --source=<side> --staged --worktree -- i18n/translate.lock <every file the preflight checks against the lock that git tracks>
 pnpm exec gco-i18n sync
 pnpm exec gco-i18n translate
 ```
 
 `git restore` removes a staged file the side does not have, where `git checkout <side> --` refuses the whole command.
-It refuses the whole command for a path in neither the side nor the index, so the command names only the recorded
-files git tracks, and `sync` stops recording a catalog no component ships. It also refuses an unmerged path the side does
+It refuses the whole command for a path in neither the side nor the index, so of the files the preflight checks
+against the lock (those `files` records, and a shipped catalog with no hash there that holds a key `entries` has) the
+command names only the ones git tracks, and `sync` stops recording a catalog no component ships. It also refuses an unmerged path the side does
 not have, such as the catalog of a language one branch dropped while the other translated it, taken from the side
 that dropped it, so the printed command stages those first. Taking the side that still has such a catalog brings it back where no component ships it, and `check` then
 says to delete it. The lock:

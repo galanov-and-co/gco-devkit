@@ -239,8 +239,8 @@ export function sync(product: Product, ready: Ready, options: { readonly compone
         if (!committed.has(file) && owns(file)) delete lock.files[file];
         continue;
       }
-      // A catalog no component ships leaves the lock with its file. One that ships keeps its hash while missing, so a
-      // copy restored from git and edited by hand is still judged against what translate wrote.
+      // A catalog no component ships leaves the lock with its file. One that ships keeps its hash while missing, so
+      // the empty catalog sync creates in its place is refused as deleting its keys, not left to translate to fill.
       const tag = /^i18n\/([^/]+)\.json$/.exec(file)?.[1];
       if (tag === undefined || !shipped.has(tag)) delete lock.files[file];
     }
