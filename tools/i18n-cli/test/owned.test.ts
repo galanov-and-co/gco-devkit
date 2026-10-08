@@ -734,6 +734,34 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       });
     });
 
+    it('lacking a key English gained, which a run writes before it stops: put back alone it is refused for that key and for each value whose entry went; with the lock as it was before the run it passes, and the next run requests that key alone', async () => {
+      const gained = 'home.subtitle';
+      const translated = translatedFixture('web-only');
+      const en = readJson<SourceCatalog>(translated, 'i18n/en.json');
+      writeJson(translated, 'i18n/en.json', { [gained]: { message: 'Stories for tonight', context: 'Line under the heading.' }, ...en });
+      runSync(translated);
+      const root = shippedAgain(['fr'], translated);
+      const before = read(root, LOCK_FILE);
+      const spend = { goAhead: 'g1', maxCalls: 2, maxOutputTokens: 1_000_000 };
+      const run = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'], budget: 30, spend });
+      expect([run.aborted, run.calls]).toEqual([expect.stringMatching(/2 of 2 calls/), 2]);
+      expect([Object.keys(readJson(root, file)), Object.keys(lockOf(root).ledger)]).toEqual([[gained, 'home.title'], ['g1']]);
+      git(root, 'checkout', '--', file);
+      const others = ['home.greeting', 'library.count', 'legal.terms', 'brand.name', 'seo.home.title'];
+      expect(lines(runPreflight(root, 'translate'))).toEqual([
+        `${file}: edited by hand (${others.join(', ')}); translate owns this file. | ${unrecordedAdvice(others, file)}`,
+        `${file}: deletes ${gained}, which English still has; translate owns this file. | restore the file (git checkout -- ${file}). ${SEE_RECOVERY}`,
+        recoveryLine(root),
+      ]);
+      write(root, LOCK_FILE, before);
+      expect([lines(runPreflight(root, 'translate')), Object.keys(lockOf(root).ledger)]).toEqual([[], []]);
+      expect(lines(runCheck(root)).filter((line) => line.startsWith(file))).toEqual([`${file} ${gained}: missing. | run gco-i18n translate.`]);
+      const client = fakeClient({ keep: KEEP });
+      const next = await translate(root, { client, cells: CELLS, only: ['fr'] });
+      expect(next.problems).toEqual([]);
+      expect(client.requests.map((r) => `${r.kind} ${r.language} ${r.items.map((item) => item.key).join()}`)).toEqual([`translate fr ${gained}`, `review fr ${gained}`]);
+    });
+
     it('holding the transliterated entry of a value marked manual that no translate has settled, shipped again with its source: the entry goes, and the restored value is recorded manual against the English of today while its source is written again', async () => {
       const pair = ['sr', 'sr-Latn'];
       const [key, source, derived, text] = ['seo.home.title', 'i18n/sr.json', 'i18n/sr-Latn.json', 'Priče za svaku noć'];
