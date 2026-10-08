@@ -725,7 +725,10 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
         expect(Object.keys(lockOf(root).entries['fr'] ?? {}).sort()).toEqual(['home.greeting', 'home.title']);
         git(root, 'checkout', '--', file);
         const others = ['library.count', 'legal.terms', 'brand.name'];
-        expect(lines(runPreflight(root, 'translate'))[0]).toBe(`${file}: edited by hand (${others.join(', ')}); translate owns this file. | ${unrecordedAdvice(others, file)}`);
+        expect(lines(runPreflight(root, 'translate'))).toEqual([
+          `${file}: edited by hand (${others.join(', ')}); translate owns this file. | ${unrecordedAdvice(others, file)}`,
+          recoveryLine(root),
+        ]);
         del(root, file, others);
         await expectRecordedCurrent(root);
       });
