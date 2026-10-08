@@ -156,6 +156,43 @@ describe('qualification in a run: the lockfile record, the result and check shar
     expect(lockOf(root).languages['fr']).toMatchObject({ keys: 5, failing: 0, disputed: { count: 0 }, since: '9.0.0' });
   });
 
+  it('a language language-ID does not label keeps no lid block of the record before, and check prints no threshold line from it', async () => {
+    const root = synced('web-only');
+    await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'] });
+    // Failures and a `lid` block on a language language-ID does not label: a registry change, or a hand edit.
+    const lock = lockOf(root);
+    const entries = lock.entries['fr'] ?? {};
+    for (const [key, held] of Object.entries(entries)) if (held.kind === 'model') entries[key] = { ...held, lid: 'failed' };
+    lock.languages['fr'] = { ...(lock.languages['fr'] as LanguageRecord), failing: 5, lid: { ...cell(OPUS), failed: 5 } };
+    writeLock(path.join(root, LOCK_FILE), lock);
+    const threshold = (): string[] => lines(runCheck(root)).filter((line) => line.includes('over the qualification threshold'));
+    expect(threshold()).toEqual([expect.stringContaining('5 of 5 keys fail language-ID')]);
+    const en = readJson<Record<string, { message: string; context?: string }>>(root, 'i18n/en.json');
+    en['home.subtitle'] = { message: 'Stories for tonight', context: 'Line under the heading.' };
+    writeJson(root, 'i18n/en.json', en);
+    runSync(root);
+    await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'] });
+    const record = lockOf(root).languages['fr'] as LanguageRecord;
+    expect(record).toMatchObject({ keys: 6, failing: 5 });
+    expect(record.lid).toBeUndefined();
+    expect(threshold()).toEqual([]);
+  });
+
+  it('a record keeps no disputed block of the record before where no model entry left has a review', async () => {
+    const root = synced('web-only');
+    await translate(root, { client: fakeClient({ keep: KEEP, review: disputing(() => true) }), cells: CELLS, only: ['fr'] });
+    expect(lockOf(root).languages['fr']).toMatchObject({ keys: 5, failing: 5, disputed: { count: 5 } });
+    const en = readJson<Record<string, { message: string; translate?: boolean }>>(root, 'i18n/en.json');
+    for (const value of Object.values(en)) if (value.translate !== false) value.message = `${value.message} again`;
+    writeJson(root, 'i18n/en.json', en);
+    runSync(root);
+    // No review round: each key is written again with a translator and no review.
+    await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'], rounds: 0 });
+    const record = lockOf(root).languages['fr'] as LanguageRecord;
+    expect(record).toMatchObject({ keys: 5, failing: 0 });
+    expect(record.disputed).toBeUndefined();
+  });
+
   it('keys still mislabelled after the language-ID retry count, on the translator cell', async () => {
     const root = synced('tier3');
     const result = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['gn'], lid: fakeLid('gn', () => 'grn_Latn') });
