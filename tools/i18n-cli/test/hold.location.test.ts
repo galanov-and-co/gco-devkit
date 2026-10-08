@@ -61,6 +61,8 @@ async function beforeAndAfter(dir: string, run: () => unknown): Promise<{ before
   for (const name of [...readdirSync(dir, { recursive: true, encoding: 'utf8' }), '.']) utimesSync(path.join(dir, name), AGED, AGED);
   const before = snapshot(dir);
   await run();
+  // A write the command left pending lands before the second look.
+  await new Promise((resolve) => setTimeout(resolve, 300));
   return { before, after: snapshot(dir) };
 }
 
