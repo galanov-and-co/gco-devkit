@@ -252,43 +252,51 @@ describe('translate: transliterated locales (PD-22)', () => {
       });
     }
 
-    it("the source holds a person's value the lock has no entry for: a run on the derived language alone leaves it, and check reports it alone; a run that covers the source records the source's value and derives it", async () => {
-      const root = copyFixture('transliterated');
-      const ship = (add: string[]): void => {
-        const spec = readJson<{ components: { i18n: { add: string[] } }[] }>(root, '.gco.spec.json');
-        (spec.components[0] as { i18n: { add: string[] } }).i18n.add = add;
-        writeJson(root, '.gco.spec.json', spec);
-        runSync(root);
-      };
-      const alone = { cells: CELLS, only: ['sr-Latn'] };
-      // The product ships sr-Latn without sr: a model writes it, and a run records the person's value there.
-      ship(['sr-Latn']);
-      const first = fakeClient({ keep: KEEP });
-      await translate(root, { client: first, ...alone });
-      expect(new Set(first.requests.map((r) => r.language))).toEqual(new Set(['sr-Latn']));
-      writeJson(root, 'i18n/sr-Latn.json', { ...readJson<Record<string, unknown>>(root, 'i18n/sr-Latn.json'), [KEY]: MINE });
-      await translate(root, { client: fakeClient({ keep: KEEP }), ...alone });
-      // sr joins the product with a value a person wrote, which no run has recorded; then the English changes.
-      ship(['sr', 'sr-Latn']);
-      const theirs = { message: 'Поздрав ручно, {name}!', manual: true };
-      writeJson(root, 'i18n/sr.json', { ...readJson<Record<string, unknown>>(root, 'i18n/sr.json'), [KEY]: theirs });
-      reword(root);
-      const ofKey = () => {
-        const { check, ...rest } = state(root);
-        return { ...rest, source: lockOf(root).entries['sr']?.[KEY]?.kind, check: check.filter((l) => l.includes(` ${KEY}: `)) };
-      };
-      const client = fakeClient({ keep: KEEP });
-      const left = await translate(root, { client, ...alone });
-      expect([client.requests, left.languages, left.written]).toEqual([[], {}, []]);
-      expect(ofKey()).toEqual({ value: MINE, kind: 'manual', source: undefined, check: [`i18n/sr-Latn.json ${KEY}: ${STALE}`] });
+    const HAND = 'Поздрав ручно, {name}!';
+    for (const { name, theirs, names, unrecorded, covered, asked, kind } of [
+      { name: "a person's value", theirs: { message: HAND, manual: true }, names: 'it alone', unrecorded: [], covered: "records the source's value", asked: false, kind: 'manual' },
+      { name: 'a plain value', theirs: HAND, names: 'both keys', unrecorded: [`i18n/sr.json ${KEY}: stale: not recorded in translate.lock. | run gco-i18n translate.`], covered: "has a model write the source's key again", asked: true, kind: 'model' },
+    ]) {
+      it(`the source holds ${name} the lock has no entry for: a run on the derived language alone leaves it, and check reports ${names}; a run that covers the source ${covered} and derives it`, async () => {
+        const root = copyFixture('transliterated');
+        const ship = (add: string[]): void => {
+          const spec = readJson<{ components: { i18n: { add: string[] } }[] }>(root, '.gco.spec.json');
+          (spec.components[0] as { i18n: { add: string[] } }).i18n.add = add;
+          writeJson(root, '.gco.spec.json', spec);
+          runSync(root);
+        };
+        const alone = { cells: CELLS, only: ['sr-Latn'] };
+        // The product ships sr-Latn without sr: a model writes it, and a run records the person's value there.
+        ship(['sr-Latn']);
+        const first = fakeClient({ keep: KEEP });
+        await translate(root, { client: first, ...alone });
+        expect(new Set(first.requests.map((r) => r.language))).toEqual(new Set(['sr-Latn']));
+        writeJson(root, 'i18n/sr-Latn.json', { ...readJson<Record<string, unknown>>(root, 'i18n/sr-Latn.json'), [KEY]: MINE });
+        await translate(root, { client: fakeClient({ keep: KEEP }), ...alone });
+        // sr joins the product with a value a person wrote, which no run has recorded; then the English changes.
+        ship(['sr', 'sr-Latn']);
+        writeJson(root, 'i18n/sr.json', { ...readJson<Record<string, unknown>>(root, 'i18n/sr.json'), [KEY]: theirs });
+        reword(root);
+        const ofKey = () => {
+          const { check, ...rest } = state(root);
+          return { ...rest, source: lockOf(root).entries['sr']?.[KEY]?.kind, check: check.filter((l) => l.includes(` ${KEY}: `)) };
+        };
+        const client = fakeClient({ keep: KEEP });
+        const left = await translate(root, { client, ...alone });
+        expect([client.requests, left.languages, left.written]).toEqual([[], {}, []]);
+        expect(ofKey()).toEqual({ value: MINE, kind: 'manual', source: undefined, check: [...unrecorded, `i18n/sr-Latn.json ${KEY}: ${STALE}`] });
 
-      const covering = fakeClient({ keep: KEEP });
-      await translate(root, { client: covering, ...both });
-      expect(covering.requests.flatMap((r) => r.items.map((item) => item.key))).not.toContain(KEY);
-      expect(readJson(root, 'i18n/sr.json')[KEY]).toEqual(theirs);
-      expect(ofKey()).toEqual({ value: transliterate(theirs.message, 'sr-Latn', { keep: KEEP }), kind: 'transliterated', source: 'manual', check: [] });
-      expect(state(root).check).toEqual([]);
-    });
+        const covering = fakeClient({ keep: KEEP });
+        await translate(root, { client: covering, ...both });
+        // A person's value is recorded as it stands; a plain one no run recorded is a model's to write again.
+        const source = readJson(root, 'i18n/sr.json')[KEY];
+        expect(covering.requests.some((r) => r.items.some((item) => item.key === KEY))).toBe(asked);
+        expect(JSON.stringify(source) === JSON.stringify(theirs)).toBe(!asked);
+        const message = typeof source === 'string' ? source : (source as { message: string }).message;
+        expect(ofKey()).toEqual({ value: transliterate(message, 'sr-Latn', { keep: KEEP }), kind: 'transliterated', source: kind, check: [] });
+        expect(state(root).check).toEqual([]);
+      });
+    }
   });
 
   it('is derived only from a language the product ships; otherwise a model writes it', () => {
