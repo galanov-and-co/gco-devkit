@@ -31,8 +31,8 @@ import { ledgerOf, reserve, settleCall, SpendStop } from './budget.js';
 import type { Spend } from './budget.js';
 import type { Cell, Item, ModelClient, Reply, Request, ReviewItem, Verdict } from './client.js';
 import { correctiveNote, labelled, mislabelled, passages } from './lid/index.js';
-import type { LanguageId } from './lid/index.js';
-import { languagePlan, plan } from './plan.js';
+import type { LanguageId, Mislabelled, Passage } from './lid/index.js';
+import { keyProblems, languagePlan, plan } from './plan.js';
 import type { LanguagePlan, Mode, PlanOptions, Unit } from './plan.js';
 import { languageRecord, lower, overThreshold, recordedVerdict } from './qualify.js';
 import type { Judged } from './qualify.js';
@@ -40,7 +40,7 @@ import { parseReview, parseTranslate, reviewPrompt } from './review.js';
 import { judge, reader, received } from './rounds.js';
 import type { Read, Reviewed } from './rounds.js';
 import type { Cells } from './route.js';
-import { transform } from './transform.js';
+import { holds, transform } from './transform.js';
 import { validate } from './validate.js';
 import { dropOrphans, settle, unsettled } from './settle.js';
 import { ordered, recover, writeLanguage, writeLockFile } from './write.js';
@@ -56,6 +56,10 @@ export interface RunOptions {
   readonly only?: readonly string[];
   /** Translate the disputed keys of the languages the run covers again (plan.ts); absent, a run leaves them. */
   readonly retryDisputed?: boolean;
+  /** Translate these keys again in the model languages the run covers, whatever the lock records of them (plan.ts). */
+  readonly keys?: readonly string[];
+  /** What was wrong with the `keys`' values, in one line: sent with each value it replaces, stored nowhere. */
+  readonly note?: string;
   /** Output tokens per call (decisions.md PD-17). */
   readonly budget?: number;
   /** The language identifier for Tiers 2–3; a run that would label a language refuses without one. */
@@ -74,15 +78,34 @@ export interface Outcome {
 }
 
 export interface LanguageResult {
+  /** Values written that differ from the value the catalog held, or where it held none. */
   readonly translated: number;
+  /**
+   * Keys whose value from this run (a model's answer, a transliteration, a pseudo transform) is the one the catalog
+   * held: nothing to write, and the lock entry, with a model value's review record, is this run's. Absent when none.
+   */
+  readonly unchanged?: readonly string[];
+  /** A transform, not a model, wrote the language in this run. */
+  readonly transformed?: true;
   readonly disputed: readonly Outcome[];
   readonly failed: readonly Outcome[];
   /** `manual` values the validators find problems in; kept, since they are a person's. */
   readonly manual: readonly Outcome[];
-  /** Keys whose passage language-ID still mislabels after the corrective retry, with the label it read. */
+  /**
+   * Keys failing language-ID: those whose passage it still mislabels after the corrective retry, with the label it
+   * read, and those whose earlier value failed and whose value now is in no passage it read (`UNREAD`).
+   */
   readonly lid: readonly Outcome[];
-  /** The latest batch's verdict, the lower of translator's and reviewer's (decisions.md PD-15). */
+  /**
+   * The verdict the run recorded, the lower of translator's and reviewer's (decisions.md PD-15): that of its latest
+   * batch holding a unit other than those only `--keys` plans (`Unit.forced`).
+   */
   readonly verdict?: Verdict;
+  /**
+   * The verdict of the run's latest batch of units only `--keys` plans, when it is not the one on record after the run
+   * (`kept`; absent when the language has none): a few named keys are no basis for a language's verdict, so it is not recorded.
+   */
+  readonly unrecorded?: Verdict & { readonly kept?: Verdict['value'] };
   /** Why the language is over the qualification threshold after this run (`overThreshold`); absent when it is not. */
   readonly over?: string;
   /** Keys translated again on the retry row (option C). */
@@ -104,8 +127,12 @@ export interface RunResult {
   /** What a killed run left that this run finished or removed first (`recover`). */
   readonly recovered: readonly string[];
   readonly languages: Readonly<Record<string, LanguageResult>>;
-  /** The languages whose disputed keys `--retry-disputed` left alone for their "cannot" verdict (plan.ts). */
+  /** The languages whose disputed keys (`--retry-disputed`) or named keys (`--keys`) were left alone for their "cannot" verdict (plan.ts). */
   readonly unretried?: readonly string[];
+  /** Per language, the named keys (`--keys`) left alone because their value is a person's (`manual`). */
+  readonly kept?: Readonly<Record<string, readonly string[]>>;
+  /** With `keys`, when no language the run covers is written by a model: the languages it covers, none translated again. */
+  readonly unforced?: readonly string[];
   /** Why the run stopped before a call: the go-ahead's caps were reached (budget.ts). */
   readonly aborted?: string;
 }
@@ -115,8 +142,10 @@ const ORDER: Readonly<Record<Mode, number>> = { model: 0, transliterated: 1, pse
 /** A unit's state through the review rounds. */
 interface State extends Reviewed {
   readonly unit: Unit;
-  /** The label language-ID still read after the corrective retry. */
+  /** The label language-ID still read after the corrective retry; on a version it has not read, the one it replaces. */
   lid?: string;
+  /** Language-ID labelled a passage holding this version. */
+  read?: true;
   /** The cells that translated and reviewed this version. */
   readonly cells: Cells;
 }
@@ -258,6 +287,24 @@ interface Done {
 }
 
 /**
+ * Why a key no passage held still fails language-ID. A failure is cleared only by a passage that passes: a batch
+ * whose values hold under `PASSAGE` code points makes none, so it says nothing of a key that failed before.
+ */
+export const UNREAD = 'language-ID failed its earlier value and read no passage holding this one (60 characters make one): name it with more keys in --keys';
+
+/** Records what language-ID read of `pooled`: each key's version as read, with its passage's label when `failed` holds it. */
+function labelStates(byKey: ReadonlyMap<string, State>, pooled: readonly Passage[], failed: readonly Mislabelled[]): void {
+  for (const passage of pooled) {
+    for (const key of passage.keys) {
+      const state = byKey.get(key) as State;
+      state.read = true;
+      delete state.lid;
+    }
+  }
+  for (const { passage, label } of failed) for (const key of passage.keys) (byKey.get(key) as State).lid = label;
+}
+
+/**
  * Language-ID of one reviewed batch (Tiers 2–3): each passage labelled outside the accepted labels has its keys
  * translated and reviewed once more with a corrective note; the same passages are labelled again, and a key in one
  * still mislabelled keeps the label it read.
@@ -267,14 +314,16 @@ async function languageId(session: Session, tag: string, batch: BatchRun, done: 
   if (lid === undefined || !labelled(tag)) return done;
   const byKey = new Map(done.states.map((s) => [s.unit.key, s]));
   const texts = (keys: readonly string[]) => keys.flatMap((k) => (byKey.get(k)?.valid === undefined ? [] : [literalText(session, tag, byKey.get(k) as State)]));
-  const first = await mislabelled(lid, tag, passages(texts(done.states.map((s) => s.unit.key))));
+  const pooled = passages(texts(done.states.map((s) => s.unit.key)));
+  const first = await mislabelled(lid, tag, pooled);
+  labelStates(byKey, pooled, first);
   if (first.length === 0) return done;
   const notes = new Map(first.flatMap(({ passage, label }) => passage.keys.map((k) => [k, correctiveNote(tag, label)] as const)));
   const units = done.states.filter((s) => notes.has(s.unit.key)).map((s) => s.unit);
   const retry = await runBatch(session, tag, { units, features: batch.features, catalog: batch.catalog, cells: batch.cells, notes });
   for (const state of retry.states) if (state.valid !== undefined) byKey.set(state.unit.key, state);
   const again = await mislabelled(lid, tag, first.map(({ passage }) => ({ keys: passage.keys, text: texts(passage.keys).map((t) => t.text).join(' ') })));
-  for (const { passage, label } of again) for (const key of passage.keys) (byKey.get(key) as State).lid = label;
+  labelStates(byKey, pooled, again);
   return { states: done.states.map((s) => byKey.get(s.unit.key) as State), verdict: lower(done.verdict, retry.verdict) };
 }
 
@@ -293,10 +342,15 @@ async function retryRow(session: Session, tag: string, input: { batch: BatchRun;
   const again = await runBatch(session, tag, { units: failing.map((s) => s.unit), features: batch.features, catalog: batch.catalog, cells: retry, rounds: 1 });
   const byKey = new Map(done.states.map((s) => [s.unit.key, s]));
   const replaced = again.states.filter((s) => s.valid !== undefined);
-  for (const state of replaced) byKey.set(state.unit.key, state);
+  for (const state of replaced) {
+    // The version replaces one language-ID mislabelled: the failure is its own until a passage holding it is read.
+    const before = (byKey.get(state.unit.key) as State).lid;
+    if (before !== undefined) state.lid = before;
+    byKey.set(state.unit.key, state);
+  }
   if (lid !== undefined && labelled(tag) && replaced.length > 0) {
     const pooled = passages(replaced.map((s) => literalText(session, tag, s)));
-    for (const { passage, label } of await mislabelled(lid, tag, pooled)) for (const key of passage.keys) (byKey.get(key) as State).lid = label;
+    labelStates(byKey, pooled, await mislabelled(lid, tag, pooled));
   }
   return {
     states: done.states.map((s) => byKey.get(s.unit.key) as State),
@@ -305,12 +359,16 @@ async function retryRow(session: Session, tag: string, input: { batch: BatchRun;
   };
 }
 
-/** Writes one batch's final states into the catalog and the lock; returns what was written and what was not. */
+/**
+ * Writes one batch's final states into the catalog and the lock; returns what was written, what was not, and the keys
+ * whose value is the one the catalog held.
+ */
 function record(session: Session, tag: string, states: readonly State[], catalog: Record<string, TranslationCatalog[string]>) {
   const entries = (session.lock.entries[tag] ??= {});
   const disputed: Outcome[] = [];
   const failed: Outcome[] = [];
   const lid: Outcome[] = [];
+  const unchanged: string[] = [];
   let translated = 0;
   for (const state of states) {
     const { key } = state.unit;
@@ -322,11 +380,19 @@ function record(session: Session, tag: string, states: readonly State[], catalog
     // unreviewed rather than the lock claiming a review that never ran.
     const { result } = state;
     if (result === 'disputed') disputed.push({ key, reason: state.reason ?? 'disputed' });
+    if (holds(catalog[key], state.valid)) unchanged.push(key);
+    else translated += 1;
     catalog[key] = state.valid;
     // Counted where the value is written: a folded answer that is refused or replaced adds nothing.
     if ((state.folded ?? 0) > 0) session.folded.set(tag, (session.folded.get(tag) ?? 0) + (state.folded as number));
     const cell = (c: Cell) => ({ row: c.row, provider: c.provider, model: c.model });
     const { translator, reviewer, singleProvider } = state.cells;
+    // No passage held this version: a failure read on the one it replaces, in this run or an earlier one, stays,
+    // unless language-ID does not label the language or the version has no literal text for it to read.
+    const unread =
+      state.read !== true && labelled(tag) && (state.lid !== undefined || entries[key]?.['lid'] === 'failed') && literalText(session, tag, state).text.trim() !== '';
+    const read = state.lid === undefined ? undefined : `language-ID read ${state.lid}`;
+    const mislabel = state.read === true ? read : unread ? UNREAD : undefined;
     const entry: Entry = {
       source: sourceHash(state.unit.english),
       value: valueHash(state.valid),
@@ -342,16 +408,15 @@ function record(session: Session, tag: string, states: readonly State[], catalog
               ...(singleProvider === true ? { 'single-provider': true } : {}),
             },
           }),
-      ...(state.lid === undefined ? {} : { lid: 'failed' }),
+      ...(mislabel === undefined ? {} : { lid: 'failed' }),
     };
-    if (state.lid !== undefined) lid.push({ key, reason: `language-ID read ${state.lid}` });
+    if (mislabel !== undefined) lid.push({ key, reason: mislabel });
     entries[key] = entry;
-    translated += 1;
   }
-  return { translated, disputed, failed, lid };
+  return { translated, unchanged, disputed, failed, lid };
 }
 
-/** Recomputes `tag`'s qualification record from its entries, with `latest` as its verdict when this run judged it. */
+/** Recomputes `tag`'s qualification record from its entries, with `latest` as its verdict when this run gives it one. */
 function requalify(session: Session, tag: string, latest: Judged | undefined): void {
   const previous = session.lock.languages[tag];
   const record = languageRecord(tag, session.lock.entries[tag] ?? {}, latest === undefined ? previous?.verdict : recordedVerdict(latest));
@@ -371,29 +436,39 @@ function write(session: Session, tag: string, catalog: TranslationCatalog): void
 /** What a language's run has done so far: a stopped run still reports it. */
 interface Tally {
   translated: number;
+  readonly unchanged: string[];
   readonly disputed: Outcome[];
   readonly failed: Outcome[];
   readonly manual: Outcome[];
   readonly lid: Outcome[];
   readonly retried: string[];
+  /** Set when a transform, not a model, wrote the language. */
+  transformed?: true;
+  /** The language's verdict from this run: that of the latest batch holding a unit other than those only `--keys` plans. */
   latest?: Judged;
+  /** The verdict of the latest batch of units only `--keys` plans: not the language's. */
+  aside?: Judged;
 }
 
-const newTally = (): Tally => ({ translated: 0, disputed: [], failed: [], manual: [], lid: [], retried: [] });
+const newTally = (): Tally => ({ translated: 0, unchanged: [], disputed: [], failed: [], manual: [], lid: [], retried: [] });
 
 /** Whether a review of this run may run on its translator's provider (PD-18). */
 const singleProvider = (session: Session): boolean => session.options.cells.singleProvider === true || session.options.retry?.singleProvider === true;
 
 /** One language's result from its tally, with its threshold reading from the lock. */
 function resultOf(session: Session, tag: string, tally: Tally): LanguageResult {
-  const { latest, ...rest } = tally;
+  const { latest, aside, unchanged: same, ...rest } = tally;
   const qualification = session.lock.languages[tag];
   const over = qualification === undefined ? undefined : overThreshold(qualification);
+  const shown = (judged: Judged): Verdict => ({ value: judged.value, ...(judged.reason === undefined ? {} : { reason: judged.reason }) });
+  const kept = qualification?.verdict?.value;
   return {
     ...rest,
-    ...(latest === undefined ? {} : { verdict: { value: latest.value, ...(latest.reason === undefined ? {} : { reason: latest.reason }) } }),
+    ...(same.length > 0 ? { unchanged: same } : {}),
+    ...(latest === undefined ? {} : { verdict: shown(latest) }),
+    ...(aside === undefined || aside.value === kept ? {} : { unrecorded: { ...shown(aside), ...(kept === undefined ? {} : { kept }) } }),
     ...(over === undefined ? {} : { over }),
-    ...(latest !== undefined && singleProvider(session) ? { singleProvider: true as const } : {}),
+    ...((latest ?? aside) !== undefined && singleProvider(session) ? { singleProvider: true as const } : {}),
     ...doubtsOf(session, tag),
     ...(session.folded.has(tag) ? { folded: session.folded.get(tag) as number } : {}),
   };
@@ -413,7 +488,10 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
   };
   dropOrphans(session.lock, language, catalog);
   if (language.mode !== 'model' && language.needed.length > 0) {
-    tally.translated += transform({ en: session.en, lock: session.lock, keep: session.keep }, language, catalog);
+    const transformed = transform({ en: session.en, lock: session.lock, keep: session.keep }, language, catalog);
+    tally.transformed = true;
+    tally.translated += transformed.written;
+    tally.unchanged.push(...transformed.unchanged);
     write(session, tag, catalog);
   }
   const units = language.mode === 'model' ? language.needed : [];
@@ -427,10 +505,13 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
     };
     const labelledDone = await languageId(session, tag, run, await runBatch(session, tag, run));
     const done = await retryRow(session, tag, { batch: run, done: labelledDone });
-    tally.latest = done.verdict;
+    // A batch whose every unit only `--keys` plans judges a few named keys, not the language: its verdict is set aside.
+    if (batch.units.every((unit) => unit.forced === true)) tally.aside = done.verdict;
+    else tally.latest = done.verdict;
     tally.retried.push(...done.retried);
     const recorded = record(session, tag, done.states, catalog);
     tally.translated += recorded.translated;
+    tally.unchanged.push(...recorded.unchanged);
     tally.disputed.push(...recorded.disputed);
     tally.failed.push(...recorded.failed);
     tally.lid.push(...recorded.lid);
@@ -445,9 +526,11 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
 }
 
 /** The plan options a run's options name. */
-export const planOptions = (options: Pick<RunOptions, 'only' | 'retryDisputed'>): PlanOptions => ({
+export const planOptions = (options: Pick<RunOptions, 'only' | 'retryDisputed' | 'keys' | 'note'>): PlanOptions => ({
   ...(options.only === undefined ? {} : { only: options.only }),
   ...(options.retryDisputed === true ? { retryDisputed: true } : {}),
+  ...(options.keys === undefined ? {} : { keys: options.keys }),
+  ...(options.note === undefined ? {} : { note: options.note }),
 });
 
 /**
@@ -487,6 +570,8 @@ async function translateAlone(root: string, options: RunOptions): Promise<RunRes
   const { problems, ready } = preflight(product, 'translate');
   const empty = { calls: 0, outputTokens: 0, written: [], recovered, languages: {} };
   if (ready === undefined) return { problems, ...empty };
+  const unnameable = keyProblems(ready.en, options.keys);
+  if (unnameable.length > 0) return { problems: unnameable, ...empty };
   const spec = product.spec as { i18n: { keep?: string[] } };
   const session: Session = {
     root,
@@ -535,6 +620,8 @@ async function translateAlone(root: string, options: RunOptions): Promise<RunRes
   }
   for (const [tag, tally] of tallies) languages[tag] = resultOf(session, tag, tally);
   const unretried = plans.filter((p) => p.unretried !== undefined).map((p) => p.tag);
+  const kept = Object.fromEntries(plans.flatMap((p) => (p.kept === undefined ? [] : [[p.tag, p.kept] as const])));
+  const named = (options.keys ?? []).length > 0;
   const result = {
     problems: [],
     calls: session.calls,
@@ -543,6 +630,8 @@ async function translateAlone(root: string, options: RunOptions): Promise<RunRes
     recovered,
     languages,
     ...(unretried.length > 0 ? { unretried } : {}),
+    ...(Object.keys(kept).length > 0 ? { kept } : {}),
+    ...(named && plans.every((p) => p.mode !== 'model') ? { unforced: plans.map((p) => p.tag) } : {}),
   };
   return aborted === undefined ? result : { ...result, aborted };
 }

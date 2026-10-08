@@ -2,7 +2,9 @@
  * The brief every translate call carries (design §4.4's table): the fixed instructions, the product's
  * `i18n/brief.md`, the language as the registry describes it, the `keep` terms, the language's current catalog,
  * the English of the batch's features for context, each unit with its English, context, `maxLength`, placeholder
- * meanings and tone, and the answer's JSON shape. The review prompt (review.ts) opens with the same brief.
+ * meanings and tone, and the answer's JSON shape. The review prompt (review.ts) opens with the same brief. A unit a
+ * run was told to translate again with a remark (`--keys` with `--note`) carries the translation it replaces and
+ * that remark, in both prompts.
  */
 import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 import { getLanguage, getPseudoLocale } from '@galanov-and-co/i18n/registry';
@@ -55,9 +57,12 @@ export function languageSection(tag: string): string {
 
 const json = (value: unknown): string => JSON.stringify(value, null, 2);
 
+/** How a unit's `earlier.remark` opens: it is about the translation being replaced, not the one asked for or under review. */
+export const EARLIER_REMARK = 'A remark on that earlier translation, which a new one replaces; the new one must not have the fault it names';
+
 /** One unit as the model sees it: only the fields it has. */
 export function itemView(item: Item): Record<string, unknown> {
-  const { key, english, context, maxLength, placeholders, tone, reference, note } = item;
+  const { key, english, context, maxLength, placeholders, tone, reference, note, earlier } = item;
   return {
     key,
     english,
@@ -67,6 +72,7 @@ export function itemView(item: Item): Record<string, unknown> {
     ...(tone === undefined ? {} : { tone }),
     ...(reference === undefined ? {} : { reference: `A native speaker wrote this for the previous English; keep its wording and register where it still fits: ${reference}` }),
     ...(note === undefined ? {} : { note }),
+    ...(earlier === undefined ? {} : { earlier: { translation: earlier.translation, remark: `${EARLIER_REMARK}: ${earlier.remark}` } }),
   };
 }
 
@@ -119,6 +125,7 @@ export function itemOf(unit: Unit, note?: string): Item {
     ...(typeof extra['tone'] === 'string' ? { tone: extra['tone'] } : {}),
     ...(unit.reference === undefined ? {} : { reference: unit.reference }),
     ...(note === undefined ? {} : { note }),
+    ...(unit.earlier === undefined ? {} : { earlier: unit.earlier }),
   };
 }
 

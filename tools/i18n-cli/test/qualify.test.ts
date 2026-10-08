@@ -55,7 +55,7 @@ describe('the qualification threshold: at least 5 failing keys and (LID >= 5% or
     expect(remedy('os', { keys: 100, failing: 6, lid: lid(6), disputed: disputed(9) })).toBe(omit);
     // Both over: a retry passing every disputed key can still leave the language-ID share over.
     expect(remedy('os', { keys: 100, failing: 16, lid: lid(6), disputed: disputed(10) })).toBe(
-      `${retry}; the keys failing language-ID are not translated again and can keep it over, and then ${omit}`,
+      `${retry}; the keys that fail language-ID only are not translated again by it and can keep it over, and then ${omit}`,
     );
   });
 

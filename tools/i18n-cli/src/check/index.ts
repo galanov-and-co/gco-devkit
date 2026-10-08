@@ -1,7 +1,8 @@
 /**
  * `gco-i18n check`: deterministic, never calls a model (design §4.4). After the preflight, the classes: missing,
- * stale, orphan, empty, context-less (the preflight's Catalogs row), invalid, unreviewed, stale sync output and a
- * shipped language over the qualification threshold; then the repository budget, and scope shrink against `--base`.
+ * stale (a transliterated value its source language's value has moved on from included), orphan, empty, context-less
+ * (the preflight's Catalogs row), invalid, unreviewed, stale sync output and a shipped language over the qualification
+ * threshold; then the repository budget, and scope shrink against `--base`.
  * `--class` runs one class (decisions.md PD-43: lefthook's `commit-msg` runs scope shrink alone).
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -17,6 +18,7 @@ import type { Problem } from '../problem.js';
 import type { Product } from '../product.js';
 import { generate } from '../sync/index.js';
 import { isPseudo } from '../sync/output.js';
+import { derivedHash, modeOf } from '../translate/plan.js';
 import { SPEC_FILE } from '../product.js';
 import { repositoryBudget } from './budget.js';
 import { closed, overThreshold, remedy } from './qualify.js';
@@ -53,8 +55,21 @@ export interface CheckOptions {
 type Classed = Problem & { readonly class: CheckClass };
 const strip = ({ class: _class, ...problem }: Classed): Problem => problem;
 
+/** The language `tag` is transliterated from and its catalog, when the product ships one the preflight let through. */
+interface Source {
+  readonly from: string;
+  readonly catalog: TranslationCatalog;
+}
+
+/** What one language's catalog is checked against; `derivedFrom` is the source of a transliterated language. */
+interface Against {
+  readonly ready: Ready;
+  readonly keep: readonly string[];
+  readonly derivedFrom?: Source | undefined;
+}
+
 /** The problems of one language's catalog. */
-function languageProblems(tag: string, catalog: TranslationCatalog, ready: Ready, keep: readonly string[]): Classed[] {
+function languageProblems(tag: string, catalog: TranslationCatalog, { ready, keep, derivedFrom }: Against): Classed[] {
   const file = `i18n/${tag}.json`;
   const problems: Classed[] = [];
   const add = (key: string, problem: string, fix: string, cls: CheckClass = 'invalid'): void =>
@@ -74,16 +89,25 @@ function languageProblems(tag: string, catalog: TranslationCatalog, ready: Ready
     if (english === undefined) continue;
     const value = catalog[key] as TranslationCatalog[string];
     const message = messageOf(value);
-    if (message.trim() === '') {
-      add(key, 'empty.', RETRANSLATE, 'empty');
-      continue;
-    }
     const manual = isManual(value);
     const entry = entries[key];
+    if (message.trim() === '') {
+      // No run writes over a person's value for the current English (plan.ts); a translate: false key is copied whatever it holds.
+      const theirs = manual && english['translate'] !== false && (entry === undefined || entry.source === sourceHashOf(english));
+      add(key, 'empty.', theirs ? 'write its message.' : RETRANSLATE, 'empty');
+      continue;
+    }
     if (entry !== undefined) {
       if (entry.source !== sourceHashOf(english)) add(key, 'stale: the English, its context or its limits changed.', RETRANSLATE, 'stale');
       else if (!manual && entry.kind === 'model' && entry.review === undefined) {
         add(key, 'unreviewed: a model translation with no review record.', RETRANSLATE, 'unreviewed');
+      } else if (entry.kind === 'transliterated' && derivedFrom !== undefined) {
+        // What translate would write again (plan.ts `stale`): the source language's value is not the one derived from.
+        const source = derivedFrom.catalog[key];
+        const text = source === undefined ? '' : messageOf(source);
+        if (text.trim() !== '' && entry['derived'] !== derivedHash(tag, text)) {
+          add(key, `stale: its value in i18n/${derivedFrom.from}.json or the transliteration table changed since it was derived.`, RETRANSLATE, 'stale');
+        }
       }
     } else if (!manual) add(key, 'stale: not recorded in translate.lock.', RETRANSLATE, 'stale');
     const kind = manual ? 'manual' : entry?.kind;
@@ -134,7 +158,10 @@ function catalogProblems(product: Product, ready: Ready): Classed[] {
   const found: Classed[] = [];
   for (const tag of ready.languages) {
     const catalog = product.catalogs.get(tag);
-    if (tag !== 'en' && typeof catalog === 'object') found.push(...languageProblems(tag, catalog, ready, keep));
+    const { from } = modeOf(tag, ready.languages);
+    const source = from === undefined ? undefined : product.catalogs.get(from);
+    const derivedFrom = from === undefined || typeof source !== 'object' ? undefined : { from, catalog: source };
+    if (tag !== 'en' && typeof catalog === 'object') found.push(...languageProblems(tag, catalog, { ready, keep, derivedFrom }));
     const record = ready.lock.languages[tag];
     const over = record === undefined ? undefined : overThreshold(record);
     if (record !== undefined && over !== undefined) {
