@@ -16,7 +16,7 @@ import type { CompiledSource, SourceCatalog, TranslationCatalog } from '@galanov
 import { textOf } from '../check/validate.js';
 
 import { serializeLock } from '../lock/format.js';
-import type { Entry, Lock } from '../lock/format.js';
+import type { Entry, LanguageRecord, Lock } from '../lock/format.js';
 import { sourceHash, valueHash } from '../lock/hash.js';
 import { takeHold } from '../lock/hold.js';
 import { preflight } from '../preflight/index.js';
@@ -428,7 +428,7 @@ function record(session: Session, tag: string, states: readonly State[], catalog
 function requalify(session: Session, tag: string, latest: Judged | undefined): void {
   const previous = session.lock.languages[tag];
   const record = languageRecord(tag, session.lock.entries[tag] ?? {}, latest === undefined ? previous?.verdict : recordedVerdict(latest));
-  const kept = Object.fromEntries(Object.entries(previous ?? {}).filter(([field]) => field !== 'lid' && field !== 'disputed'));
+  const { lid, disputed, ...kept }: Partial<LanguageRecord> = previous ?? {};
   if (record.keys > 0 || record.verdict !== undefined || previous !== undefined) session.lock.languages[tag] = { ...kept, ...record };
 }
 
