@@ -67,11 +67,19 @@ export const shapeless = (catalog: TranslationCatalog): string[] =>
 
 /**
  * The files the Owned row reads and the merge recovery takes from one side: those `recorded` in the lock's `files`,
- * and the catalog on disk of each language in `languages`. Sync drops a catalog's line while no component ships the
- * language and keeps its entries, and only a translate that writes the catalog records the line again.
+ * and the catalog of each language in `languages` that holds a key the lock has an entry for. Sync drops a catalog's
+ * line while no component ships the language and keeps its entries, and only a translate that writes the catalog
+ * records the line again. A catalog holding no such key is the one sync created, or one translate has yet to write:
+ * translate writes its values, and check names them.
  */
-export const ownedFiles = (product: Product, recorded: readonly string[], languages: readonly string[]): string[] =>
-  [...new Set([...recorded, ...languages.filter((tag) => product.catalogs.has(tag)).map(catalogPath)])].sort();
+export function ownedFiles(product: Product, recorded: readonly string[], languages: readonly string[]): string[] {
+  const entries = typeof product.lock === 'object' ? product.lock.entries : {};
+  const translated = languages.filter((tag) => {
+    const catalog = product.catalogs.get(tag);
+    return typeof catalog === 'object' && Object.keys(catalog).some((key) => entries[tag]?.[key] !== undefined);
+  });
+  return [...new Set([...recorded, ...translated.map(catalogPath)])].sort();
+}
 
 /** What the Owned row needs beyond the lock. */
 export interface OwnedContext {
@@ -96,9 +104,6 @@ export function ownedProblems(product: Product, lock: Lock, context: OwnedContex
       const catalog = product.catalogs.get(tag);
       // An unreadable catalog is the Catalogs row's, and so is one holding a value that is no message.
       if (typeof catalog !== 'object' || shapeless(catalog).length > 0) continue;
-      // A catalog `files` does not list is translate's once it holds a key the lock has an entry for. Without one it is
-      // the catalog sync created, or one translate has yet to write: translate writes its values, and check names them.
-      if (recorded === undefined && !Object.keys(catalog).some((key) => lock.entries[tag]?.[key] !== undefined)) continue;
       // Decided per key, from the values against the lock's entries; the catalog's own recorded hash is not compared,
       // so a merge that takes one side's hash over both sides' entries is no edit (decisions.md PD-12, PD-113).
       const { unrecorded, edited, deleted } = editedKeys(catalog, lock, tag, english);

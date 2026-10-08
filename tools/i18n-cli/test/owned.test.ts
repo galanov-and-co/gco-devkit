@@ -274,6 +274,9 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       write(root, file, read(root, 'i18n/ru.json'));
       expect(runPreflight(root)).toEqual([]);
       expect(lines(runCheck(root))[0]).toMatch(/^i18n\/fr\.json \S+: stale: not recorded in translate\.lock\. \| run gco-i18n translate\.$/);
+      // The merge recovery names the files the row holds, so not this one.
+      edit(root, (catalog) => (catalog['home.title'] = 'Добро пожаловать домой'), 'i18n/ru.json');
+      expect(lines(runPreflight(root))).toEqual([expect.stringMatching(/^i18n\/ru\.json: edited by hand \(home\.title\)/), recoveryLine(root)]);
     });
 
     it('refuses a value edited by hand as it does in a listed catalog, and the recovery names the catalog', () => {
