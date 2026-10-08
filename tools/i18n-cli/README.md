@@ -354,7 +354,7 @@ complete, prints `stopped: go-ahead <id> is spent: …` and exits 1. A further r
 | `"translate": false` | copies the English, kind `copy`; never sent to a model |
 | a `keep` term in `.gco.spec.json` | tells the model to keep it; a translation that drops it is not written |
 | `{ "message": …, "manual": true }` | keeps it, kind `manual`; not translated or reviewed. In a pseudo-locale the preflight refuses it |
-| a `manual` value whose English changed | translates it again with the manual text as reference; the result is a plain value. A transliterated language replaces it with the transliteration of its source language's value once that value is for the new English, in the run that writes it or a later one; while the source language has no value for the key, or one for the earlier English, the manual value stays and `check` reports it `stale` |
+| a `manual` value whose English changed | translates it again with the manual text as reference; the result is a plain value. A transliterated language replaces it with the transliteration of its source language's value once the lock records the key there for the new English, in the run that records it or a later one; while the source language has no value for the key, or the lock does not record it for the new English, the manual value stays and `check` reports it `stale` |
 | a `manual` value the validators reject | keeps it and lists it under `manual` in the summary |
 | a `manual` value whose key English dropped | removes it from the catalog and the lock, like any key English dropped |
 
