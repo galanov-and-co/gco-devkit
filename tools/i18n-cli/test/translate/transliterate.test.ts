@@ -279,11 +279,16 @@ describe('translate: transliterated locales (PD-22)', () => {
     }
 
     const HAND = 'Поздрав ручно, {name}!';
+    const BLANK = [
+      `i18n/sr.json ${KEY}: invalid: argument {name} of English is missing. | correct it, marking it "manual": true, or run gco-i18n translate.`,
+      `i18n/sr.json ${KEY}: empty. | write its message.`,
+    ];
     for (const { name, theirs, names, unrecorded, covered, asks, written, kind } of [
-      { name: "a person's value", theirs: { message: HAND, manual: true }, names: 'it alone', unrecorded: [], covered: "records the source's value", asks: [], written: { message: HAND, manual: true }, kind: 'manual' },
-      { name: 'a plain value', theirs: HAND, names: 'both keys', unrecorded: [`i18n/sr.json ${KEY}: stale: not recorded in translate.lock. | run gco-i18n translate.`], covered: "has a model write the source's key again", asks: ['translate sr', 'review sr'], written: fakeTranslation(AGAIN, 'sr', KEEP), kind: 'model' },
+      { name: "a person's value", theirs: { message: HAND, manual: true }, names: 'it alone', unrecorded: [], covered: "records the source's value and derives it", asks: [], written: { message: HAND, manual: true }, kind: 'manual' },
+      { name: 'a plain value', theirs: HAND, names: 'both keys', unrecorded: [`i18n/sr.json ${KEY}: stale: not recorded in translate.lock. | run gco-i18n translate.`], covered: "has a model write the source's key again and derives it", asks: ['translate sr', 'review sr'], written: fakeTranslation(AGAIN, 'sr', KEEP), kind: 'model' },
+      { name: "a person's blank value", theirs: { message: '  ', manual: true }, names: 'both keys', unrecorded: BLANK, covered: "records the source's value and, like a later run, leaves it until the source has a text", asks: [], written: { message: '  ', manual: true }, kind: 'manual' },
     ]) {
-      it(`the source holds ${name} the lock has no entry for: a run on the derived language alone leaves it, and check reports ${names}; a run that covers the source ${covered} and derives it`, async () => {
+      it(`the source holds ${name} the lock has no entry for: a run on the derived language alone leaves it, and check reports ${names}; a run that covers the source ${covered}`, async () => {
         const root = copyFixture('transliterated');
         const ship = (add: string[]): void => {
           const spec = readJson<{ components: { i18n: { add: string[] } }[] }>(root, '.gco.spec.json');
@@ -315,9 +320,20 @@ describe('translate: transliterated locales (PD-22)', () => {
         const covering = fakeClient({ keep: KEEP });
         await translate(root, { client: covering, ...both });
         // A person's value is recorded as it stands; a plain one no run recorded is a model's to write again.
-        const source = readJson(root, 'i18n/sr.json')[KEY];
+        const held = (): unknown => readJson(root, 'i18n/sr.json')[KEY];
         expect(covering.requests.filter((r) => r.items.some((item) => item.key === KEY)).map((r) => `${r.kind} ${r.language}`)).toEqual(asks);
-        expect(source).toEqual(written);
+        expect(held()).toEqual(written);
+        if (unrecorded === BLANK) {
+          // Recorded for the current English, and nothing to derive from: this run and a later one leave the person's value.
+          const stays = { value: MINE, kind: 'manual', source: 'manual', check: [...BLANK, `i18n/sr-Latn.json ${KEY}: ${STALE}`] };
+          expect(ofKey()).toEqual(stays);
+          const later = fakeClient({ keep: KEEP });
+          const again = await translate(root, { client: later, ...both });
+          expect([later.requests, again.written, ofKey()]).toEqual([[], [], stays]);
+          writeJson(root, 'i18n/sr.json', { ...readJson<Record<string, unknown>>(root, 'i18n/sr.json'), [KEY]: { message: HAND, manual: true } });
+          await translate(root, { client: fakeClient({ keep: KEEP }), ...alone });
+        }
+        const source = held();
         const message = typeof source === 'string' ? source : (source as { message: string }).message;
         expect(ofKey()).toEqual({ value: transliterate(message, 'sr-Latn', { keep: KEEP }), kind: 'transliterated', source: kind, check: [] });
         expect(state(root).check).toEqual([]);
