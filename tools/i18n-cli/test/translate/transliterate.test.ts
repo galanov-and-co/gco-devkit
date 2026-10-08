@@ -240,9 +240,10 @@ describe('translate: transliterated locales (PD-22)', () => {
       return root;
     }
     const kept = { value: MINE, kind: 'manual', check: [`i18n/sr.json ${KEY}: ${STALE}`, `i18n/sr-Latn.json ${KEY}: ${STALE}`] };
+    const AGAIN = 'Hello again, {name}!';
     const reword = (root: string): void => {
       const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
-      (en[KEY] as { message: string }).message = 'Hello again, {name}!';
+      (en[KEY] as { message: string }).message = AGAIN;
       writeJson(root, 'i18n/en.json', en);
       runSync(root);
     };
@@ -278,9 +279,9 @@ describe('translate: transliterated locales (PD-22)', () => {
     }
 
     const HAND = 'Поздрав ручно, {name}!';
-    for (const { name, theirs, names, unrecorded, covered, asked, kind } of [
-      { name: "a person's value", theirs: { message: HAND, manual: true }, names: 'it alone', unrecorded: [], covered: "records the source's value", asked: false, kind: 'manual' },
-      { name: 'a plain value', theirs: HAND, names: 'both keys', unrecorded: [`i18n/sr.json ${KEY}: stale: not recorded in translate.lock. | run gco-i18n translate.`], covered: "has a model write the source's key again", asked: true, kind: 'model' },
+    for (const { name, theirs, names, unrecorded, covered, asks, written, kind } of [
+      { name: "a person's value", theirs: { message: HAND, manual: true }, names: 'it alone', unrecorded: [], covered: "records the source's value", asks: [], written: { message: HAND, manual: true }, kind: 'manual' },
+      { name: 'a plain value', theirs: HAND, names: 'both keys', unrecorded: [`i18n/sr.json ${KEY}: stale: not recorded in translate.lock. | run gco-i18n translate.`], covered: "has a model write the source's key again", asks: ['translate sr', 'review sr'], written: fakeTranslation(AGAIN, 'sr', KEEP), kind: 'model' },
     ]) {
       it(`the source holds ${name} the lock has no entry for: a run on the derived language alone leaves it, and check reports ${names}; a run that covers the source ${covered} and derives it`, async () => {
         const root = copyFixture('transliterated');
@@ -315,8 +316,8 @@ describe('translate: transliterated locales (PD-22)', () => {
         await translate(root, { client: covering, ...both });
         // A person's value is recorded as it stands; a plain one no run recorded is a model's to write again.
         const source = readJson(root, 'i18n/sr.json')[KEY];
-        expect(covering.requests.some((r) => r.items.some((item) => item.key === KEY))).toBe(asked);
-        expect(JSON.stringify(source) === JSON.stringify(theirs)).toBe(!asked);
+        expect(covering.requests.filter((r) => r.items.some((item) => item.key === KEY)).map((r) => `${r.kind} ${r.language}`)).toEqual(asks);
+        expect(source).toEqual(written);
         const message = typeof source === 'string' ? source : (source as { message: string }).message;
         expect(ofKey()).toEqual({ value: transliterate(message, 'sr-Latn', { keep: KEEP }), kind: 'transliterated', source: kind, check: [] });
         expect(state(root).check).toEqual([]);
