@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.3.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v4.2.0...i18n-cli-v4.3.0) (2026-10-08)
+
+
+### Features
+
+* **i18n-cli:** translate named keys again with --keys and --note ([#830](https://github.com/galanov-and-co/gco-devkit/issues/830)) ([b19aab1](https://github.com/galanov-and-co/gco-devkit/commit/b19aab15a7c4b172fd05a3eb09b3b16bfc72891d))
+
+
+### Bug Fixes
+
+* **i18n-cli:** hold and fill the catalog of a language shipped again ([#836](https://github.com/galanov-and-co/gco-devkit/issues/836)) ([e49060d](https://github.com/galanov-and-co/gco-devkit/commit/e49060d09b928e38ff11e2897d5b7b80505bb66c))
+
 ## [4.2.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v4.1.0...i18n-cli-v4.2.0) (2026-10-08)
 
 
