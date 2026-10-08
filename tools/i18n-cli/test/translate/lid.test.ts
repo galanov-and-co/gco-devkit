@@ -1,17 +1,17 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
 import { readLock, writeLock } from '../../src/lock/format.js';
 import type { Entry } from '../../src/lock/format.js';
-import { LOCK_FILE } from '../../src/product.js';
+import { LOCK_FILE, SPEC_FILE } from '../../src/product.js';
 import { fakeClient, fakeTranslation } from '../../src/translate/client.js';
 import type { Item, TranslateRequest } from '../../src/translate/client.js';
 import { acceptedLabels, acceptedOf, correctiveNote, labelled, PASSAGE, passages } from '../../src/translate/lid/index.js';
 import { downloadCommand, lidProblems, MODEL, MODEL_ENV, modelPath } from '../../src/translate/lid/model.js';
 import { translate } from '../../src/translate/run.js';
-import { copyFixture, readJson, runSync, writeJson } from '../helpers.js';
+import { copyFixture, lines, read, readJson, runCheck, runSync, write, writeJson } from '../helpers.js';
 import { CELLS, fakeLid, KEEP, RETRY } from './prompts.js';
 
 const lockOf = (root: string) => readLock(path.join(root, LOCK_FILE));
@@ -199,6 +199,94 @@ describe('language-ID: a failure is cleared only by a passage that passes', () =
     expect(result.languages['fr']).toMatchObject({ unchanged: ['home.title'], lid: [] });
     expect(lockOf(root).entries['fr']?.['home.title']).toMatchObject({ kind: 'model', review: { result: 'pass' } });
     expect(lockOf(root).entries['fr']?.['home.title']?.['lid']).toBeUndefined();
+  });
+
+  describe('a language shipped again: a failure is of a value, so a key whose value the catalog does not hold keeps none', () => {
+    const file = 'i18n/gn.json';
+    const READ = 'language-ID read grn_Latn';
+    const spend = { goAhead: 'g1', maxCalls: 2, maxOutputTokens: 1_000_000 };
+    const checked = (root: string): string[] => lines(runCheck(root)).filter((line) => line.startsWith(file));
+    const threshold = (root: string): string[] => checked(root).filter((line) => line.includes('over the qualification threshold'));
+    const reasons = (outcomes: readonly { key: string; reason: string }[] = []) => Object.fromEntries(outcomes.map((o) => [o.key, o.reason]));
+
+    function ship(root: string, on: boolean): void {
+      const spec = readJson<{ components: { i18n: { add: string[] } }[] }>(root, SPEC_FILE);
+      const component = spec.components[0] as { i18n: { add: string[] } };
+      component.i18n.add = [...component.i18n.add.filter((tag) => tag !== 'gn'), ...(on ? ['gn'] : [])];
+      writeJson(root, SPEC_FILE, spec);
+      runSync(root);
+    }
+
+    /** `failing()`, then `gn` dropped from the product and shipped again: its catalog deleted meanwhile, kept, or deleted and put back. */
+    async function shippedAgain(catalog: 'gone' | 'kept' | 'restored'): Promise<string> {
+      const root = await failing();
+      const text = read(root, file);
+      ship(root, false);
+      if (catalog !== 'kept') rmSync(path.join(root, file));
+      ship(root, true);
+      if (catalog === 'restored') write(root, file, text);
+      expect(read(root, file)).toBe(catalog === 'gone' ? '{}\n' : text);
+      expect(failedKeys(root)).toEqual(KEYS);
+      expect(threshold(root)).toHaveLength(1);
+      return root;
+    }
+
+    /** A run of one key a batch: no batch holds 60 code points, so language-ID reads no passage. */
+    async function unread(root: string, options: { keys?: string[]; spend?: typeof spend } = {}) {
+      const lid = fakeLid('gn');
+      const result = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['gn'], budget: 1, lid, ...options });
+      expect(lid.texts).toEqual([]);
+      return result;
+    }
+
+    const runs: [string, { keys?: string[] }][] = [
+      ['a plain run', {}],
+      ['a run naming one key', { keys: ['home.greeting'] }],
+    ];
+    it.each(runs)(
+      'the catalog gone, %s that finishes and reads no passage: no failure, and no threshold line',
+      async (_run, options) => {
+        const root = await shippedAgain('gone');
+        const result = await unread(root, options);
+        expect([result.calls, result.languages['gn']?.translated, result.languages['gn']?.lid, result.languages['gn']?.over]).toEqual([10, 5, [], undefined]);
+        expect(failedKeys(root)).toEqual([]);
+        expect(lockOf(root).languages['gn']).toMatchObject({ keys: 5, failing: 0 });
+        expect(checked(root)).toEqual([]);
+      },
+    );
+
+    it('the catalog gone, a run stopped after its first batch, then resumed: none at the stop, none at the end', async () => {
+      const root = await shippedAgain('gone');
+      const stopped = await unread(root, { spend });
+      expect([stopped.aborted, stopped.languages['gn']?.translated, stopped.languages['gn']?.lid]).toEqual([expect.stringMatching(/2 of 2 calls/), 1, []]);
+      expect(Object.keys(lockOf(root).entries['gn'] ?? {})).toEqual(['home.title']);
+      expect(failedKeys(root)).toEqual([]);
+      expect(threshold(root)).toEqual([]);
+      const resumed = await unread(root);
+      expect([resumed.languages['gn']?.translated, resumed.languages['gn']?.lid]).toEqual([4, []]);
+      expect(failedKeys(root)).toEqual([]);
+      expect(checked(root)).toEqual([]);
+    });
+
+    it.each(['kept', 'restored'] as const)('the control: the catalog %s, every key written again and no passage read: every failure stays', async (catalog) => {
+      const root = await shippedAgain(catalog);
+      const result = await unread(root, { keys: KEYS });
+      expect(result.languages['gn']?.unchanged).toEqual(expect.arrayContaining(KEYS));
+      expect(reasons(result.languages['gn']?.lid)).toEqual(Object.fromEntries(KEYS.map((key) => [key, UNREAD])));
+      expect(failedKeys(root)).toEqual(KEYS);
+      expect(lockOf(root).languages['gn']).toMatchObject({ keys: 5, failing: 5, lid: { failed: 5 } });
+      expect(threshold(root)).toHaveLength(1);
+    });
+
+    it('the control: the catalog gone, a passage pooled and mislabelled: the failures are the ones this run read', async () => {
+      const root = await shippedAgain('gone');
+      const lid = fakeLid('gn', () => 'grn_Latn');
+      const result = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['gn'], lid });
+      expect(lid.texts.length).toBeGreaterThan(0);
+      expect(reasons(result.languages['gn']?.lid)).toEqual(Object.fromEntries(KEYS.map((key) => [key, READ])));
+      expect(failedKeys(root)).toEqual(KEYS);
+      expect(threshold(root)).toHaveLength(1);
+    });
   });
 });
 

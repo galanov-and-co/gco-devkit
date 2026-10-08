@@ -288,7 +288,8 @@ interface Done {
 
 /**
  * Why a key no passage held still fails language-ID. A failure is cleared only by a passage that passes: a batch
- * whose values hold under `PASSAGE` code points makes none, so it says nothing of a key that failed before.
+ * whose values hold under `PASSAGE` code points makes none, so it says nothing of a key whose value failed before.
+ * The failure is that value's: a key the catalog held no value for when the batch was recorded has none to keep.
  */
 export const UNREAD = 'language-ID failed its earlier value and read no passage holding this one (60 characters make one): name it with more keys in --keys';
 
@@ -382,15 +383,17 @@ function record(session: Session, tag: string, states: readonly State[], catalog
     if (result === 'disputed') disputed.push({ key, reason: state.reason ?? 'disputed' });
     if (holds(catalog[key], state.valid)) unchanged.push(key);
     else translated += 1;
+    const held = Object.hasOwn(catalog, key);
     catalog[key] = state.valid;
     // Counted where the value is written: a folded answer that is refused or replaced adds nothing.
     if ((state.folded ?? 0) > 0) session.folded.set(tag, (session.folded.get(tag) ?? 0) + (state.folded as number));
     const cell = (c: Cell) => ({ row: c.row, provider: c.provider, model: c.model });
     const { translator, reviewer, singleProvider } = state.cells;
-    // No passage held this version: a failure read on the one it replaces, in this run or an earlier one, stays,
-    // unless language-ID does not label the language or the version has no literal text for it to read.
-    const unread =
-      state.read !== true && labelled(tag) && (state.lid !== undefined || entries[key]?.['lid'] === 'failed') && literalText(session, tag, state).text.trim() !== '';
+    // No passage held this version: a failure read on the one it replaces stays, whether read in this run or recorded
+    // for the value the catalog held, unless language-ID does not label the language or the version has no literal text
+    // for it to read. A failure is of a value: where the catalog held none for the key, the lock's record keeps none.
+    const earlier = state.lid !== undefined || (held && entries[key]?.['lid'] === 'failed');
+    const unread = state.read !== true && labelled(tag) && earlier && literalText(session, tag, state).text.trim() !== '';
     const read = state.lid === undefined ? undefined : `language-ID read ${state.lid}`;
     const mislabel = state.read === true ? read : unread ? UNREAD : undefined;
     const entry: Entry = {
