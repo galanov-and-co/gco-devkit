@@ -100,6 +100,21 @@ describe('translate: manual, keep, translate:false', () => {
     }
   });
 
+  it('a manual value whose key English dropped is removed from the catalog and the lock', async () => {
+    const root = translatedFixture('manual-entry');
+    expect(lockOf(root).entries['fr']?.['home.greeting']).toMatchObject({ kind: 'manual' });
+    const en = readJson<English>(root, 'i18n/en.json');
+    delete en['home.greeting'];
+    writeJson(root, 'i18n/en.json', en);
+    const client = fakeClient({ keep: KEEP });
+    await translate(root, { client, cells: CELLS, only: ['fr'] });
+    expect(client.requests).toEqual([]);
+    expect(readJson<Catalog>(root, 'i18n/fr.json')['home.greeting']).toBeUndefined();
+    expect(lockOf(root).entries['fr']?.['home.greeting']).toBeUndefined();
+    // The entry gone, no later run finds the key again.
+    expect((await translate(root, { client, cells: CELLS, only: ['fr'] })).written).toEqual([]);
+  });
+
   it('a lock entry for a key neither English nor the catalog has is removed by the next run, at no model call', async () => {
     const root = translatedFixture('web-only');
     const file = path.join(root, 'i18n/translate.lock');
