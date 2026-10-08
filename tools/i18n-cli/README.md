@@ -604,9 +604,9 @@ tool is older) keep their entries, so shipping them costs no translation while t
 before a `translate` writes it, which a `translate` can do without writing one value into it. The ledger keeps what the
 language cost. `translate` writes again every key the catalog lacks, and its write drops the entry of each key the
 catalog still lacks, but for the `manual` entry of a key English still has. A catalog restored after it is held to the
-entries left: to undo a run, put back the lock and every catalog the run wrote, as they were before it; the ledger rows
-of the run go with the lock. An older tool still drops a language its own registry excludes and a newer release admitted
-again.
+entries left: to undo a run, put back every file the run changed or removed, the lock among them, as each was before it;
+the ledger rows of the run go with the lock. An older tool still drops a language its own registry excludes and a newer
+release admitted again.
 
 ### Concurrent writers
 
