@@ -495,10 +495,10 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
    * Every catalog write of a run. An entry describes a value the catalog holds, so the entry of each key `catalog`
    * lacks goes with the write and at no other point, but for the `manual` entry of a key English still has. Such a key
    * is one English dropped, or one this run has not written whose value was deleted. Left in the lock, the entry of a
-   * key English still has, unless it is `manual`, has the Owned row refuse the written catalog as deleting the key. The
-   * `manual` entry stays, so the value put back is `stale` where its English has changed. The mark is the catalog's and
-   * the kind is the entry's: an entry that is not `manual` goes like any other, whatever mark its value carries. A
-   * model language's qualification record is recomputed from the entries left.
+   * key English still has, unless it is `manual`, has the Owned row refuse the written catalog as deleting the key, but
+   * for a pseudo-locale's. The `manual` entry stays, so the value put back is `stale` where its English has changed.
+   * The mark is the catalog's and the kind is the entry's: an entry that is not `manual` goes like any other, whatever
+   * mark its value carries. A model language's qualification record is recomputed from the entries left.
    */
   const save = (): void => {
     const entries = session.lock.entries[tag] ?? {};
