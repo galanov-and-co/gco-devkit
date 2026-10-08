@@ -5,7 +5,7 @@
  * upgrade from 2.4.1, which held inside `i18n/`.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, symlinkSync, watch, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -41,27 +41,29 @@ function gcoI18n(root: string, args: readonly string[]): Promise<{ status: numbe
   });
 }
 
-/** `dir`'s own mtime and each entry's name and mtime. */
+/** A modification time no write made during a test leaves behind. */
+const AGED = new Date('2000-01-01T00:00:00Z');
+
+/** `dir` and everything under it: each one's modification time and status-change time. */
 function snapshot(dir: string): string[] {
-  const entries = readdirSync(dir).sort();
-  return [`. ${statSync(dir).mtimeMs}`, ...entries.map((name) => `${name} ${statSync(path.join(dir, name)).mtimeMs}`)];
+  return ['.', ...readdirSync(dir, { recursive: true, encoding: 'utf8' }).sort()].map((name) => {
+    const { mtimeNs, ctimeNs } = statSync(path.join(dir, name), { bigint: true });
+    return `${name} ${mtimeNs} ${ctimeNs}`;
+  });
 }
 
-/** Runs `run` while watching `dir`: the events seen, and the directory before and after. */
-async function watched(dir: string, run: () => unknown): Promise<{ events: string[]; before: string[]; after: string[] }> {
+/**
+ * Runs `run` and returns `dir` before and after it. Every modification time under `dir` is set to AGED first, so a write
+ * to a file, or an entry made, renamed or removed, leaves the present time on the file or on its directory: never AGED,
+ * whatever the resolution of the file system's clock. A change of attributes alone moves the status-change time.
+ */
+async function beforeAndAfter(dir: string, run: () => unknown): Promise<{ before: string[]; after: string[] }> {
+  for (const name of [...readdirSync(dir, { recursive: true, encoding: 'utf8' }), '.']) utimesSync(path.join(dir, name), AGED, AGED);
   const before = snapshot(dir);
-  const events: string[] = [];
-  const watcher = watch(dir, (event, name) => events.push(`${event} ${name ?? ''}`));
-  try {
-    // macOS reports, a moment late, changes made just before the watcher was created: let them pass and drop them.
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    events.length = 0;
-    await run();
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  } finally {
-    watcher.close();
-  }
-  return { events, before, after: snapshot(dir) };
+  await run();
+  // A write the command left pending lands before the second look.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  return { before, after: snapshot(dir) };
 }
 
 /** A product synced and translated, so every command after it has nothing to change. */
@@ -72,8 +74,6 @@ async function settled(): Promise<string> {
   runSync(root);
   return root;
 }
-
-const untouched = { events: [] as string[] };
 
 describe('the hold location', () => {
   it("is the i18n/ folder's parent for a lock in an i18n/ folder: the product root for i18n/translate.lock", () => {
@@ -159,39 +159,34 @@ describe('the hold location', () => {
 describe('a run with nothing to change', () => {
   it('leaves i18n/ untouched: sync', async () => {
     const root = await settled();
-    const seen = await watched(path.join(root, 'i18n'), () => expect(runSync(root)).toEqual({ written: [], removed: [], dropped: [] }));
-    expect(seen).toMatchObject(untouched);
+    const seen = await beforeAndAfter(path.join(root, 'i18n'), () => expect(runSync(root)).toEqual({ written: [], removed: [], dropped: [] }));
     expect(seen.after).toEqual(seen.before);
   });
 
   it('leaves i18n/ untouched: sync --component', async () => {
     const root = await settled();
-    const seen = await watched(path.join(root, 'i18n'), async () => expect(await gcoI18n(root, ['sync', '--component', 'web'])).toEqual({ status: 0, stderr: '' }));
-    expect(seen).toMatchObject(untouched);
+    const seen = await beforeAndAfter(path.join(root, 'i18n'), async () => expect(await gcoI18n(root, ['sync', '--component', 'web'])).toEqual({ status: 0, stderr: '' }));
     expect(seen.after).toEqual(seen.before);
   });
 
   it('leaves i18n/ untouched: check', async () => {
     const root = await settled();
-    const seen = await watched(path.join(root, 'i18n'), () => expect(check(readProduct(root))).toEqual([]));
-    expect(seen).toMatchObject(untouched);
+    const seen = await beforeAndAfter(path.join(root, 'i18n'), () => expect(check(readProduct(root))).toEqual([]));
     expect(seen.after).toEqual(seen.before);
   });
 
   it('leaves i18n/ untouched: lock import', async () => {
     const root = await settled();
     const lockFile = path.join(root, LOCK_FILE);
-    const seen = await watched(path.join(root, 'i18n'), () => expect(importLock(lockFile, lockFile)).toEqual({ changed: [], skipped: [], written: false }));
-    expect(seen).toMatchObject(untouched);
+    const seen = await beforeAndAfter(path.join(root, 'i18n'), () => expect(importLock(lockFile, lockFile)).toEqual({ changed: [], skipped: [], written: false }));
     expect(seen.after).toEqual(seen.before);
   });
 
   it('leaves i18n/ untouched: translate', async () => {
     const root = await settled();
     const client = fakeClient({ keep: KEEP });
-    const seen = await watched(path.join(root, 'i18n'), async () => expect((await translate(root, { client, cells: CELLS })).written).toEqual([]));
+    const seen = await beforeAndAfter(path.join(root, 'i18n'), async () => expect((await translate(root, { client, cells: CELLS })).written).toEqual([]));
     expect(client.requests).toEqual([]);
-    expect(seen).toMatchObject(untouched);
     expect(seen.after).toEqual(seen.before);
   });
 
