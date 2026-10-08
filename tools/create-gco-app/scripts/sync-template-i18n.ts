@@ -21,8 +21,8 @@
  * `sync` and `check` on it: whatever `gco-i18n check` refuses in a product, it refuses in the template. Four things
  * are held here because the tool does not own them: a language the registry no longer has or whose catalog is gone,
  * which a write refuses too, since it would otherwise carry its entries along; a translated catalog whose recorded
- * file hash is missing or is not the catalog's (the tool holds a catalog's values to its entries only where the lock
- * records a hash for it, so one with none is skipped); a value marked `"manual": true`, the one hand edit the tool
+ * file hash is missing or is not the catalog's (`check` holds a catalog's values to its entries and never compares
+ * that hash, so it refuses neither); a value marked `"manual": true`, the one hand edit the tool
  * accepts in a product and a template never ships; and a go-ahead ledger or the hash of any other file, neither of
  * which belongs in a scaffold.
  *
