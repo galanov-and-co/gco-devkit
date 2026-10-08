@@ -23,11 +23,11 @@ import { CONFLICT_MARKER, SEE_RECOVERY, TAKE_ONE_SIDE } from './merge.js';
 const CATALOG = /^i18n\/([^/]+)\.json$/;
 
 /**
- * The keys whose values differ from the lock's entries, split by the way out. `unrecorded`: a value with no entry,
- * which translate writes again once it is deleted. `edited`: a value that differs from its entry, or one a person wrote
- * (recorded `manual`) whose mark has gone. `deleted`: outside a pseudo-locale, a recorded value deleted while English
- * still has the key. A pseudo-locale's deleted key is no edit: translate writes it again from English; nor is a key
- * English dropped, which check's orphan fix deletes.
+ * The keys whose values differ from the lock's entries, split by the way out. `unrecorded`: a value with no entry.
+ * `edited`: a value that differs from its entry, or one a person wrote (recorded `manual`) whose mark has gone.
+ * `deleted`: outside a pseudo-locale, a key with an entry that is not `manual`, absent while English still has it. A
+ * pseudo-locale's deleted key is no edit: translate writes it again from English; nor is a key English dropped, which
+ * check's orphan fix deletes.
  */
 function editedKeys(
   catalog: TranslationCatalog,
@@ -69,8 +69,7 @@ export const shapeless = (catalog: TranslationCatalog): string[] =>
  * The files the Owned row reads and the merge recovery takes from one side: those `recorded` in the lock's `files`,
  * and the catalog of each language in `languages` that holds a key the lock has an entry for. Sync drops a catalog's
  * line while no component ships the language and keeps its entries, and a translate that writes the catalog records
- * the line again. A catalog holding no such key is the one sync created, or one translate has yet to write: translate
- * writes its values, and check names them.
+ * the line again. A catalog holding no such key is the one sync created, or one translate has yet to write.
  */
 export function ownedFiles(product: Product, recorded: readonly string[], languages: readonly string[]): string[] {
   const entries = typeof product.lock === 'object' ? product.lock.entries : {};
