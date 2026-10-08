@@ -522,8 +522,9 @@ gco-i18n check
 
 `sync` drops those records only for a language its registry lists as excluded. A language the spec omits, one above
 `maxTier`, and a tag the registry does not know (a language a newer release admitted, in a checkout whose installed
-tool is older) keep their entries, so shipping them costs no translation. The ledger keeps what the language cost. An
-older tool still drops a language its own registry excludes and a newer release admitted again.
+tool is older) keep their entries, so shipping them costs no translation while the catalog file is kept or restored;
+`translate` writes again every key the catalog lacks. The ledger keeps what the language cost. An older tool still
+drops a language its own registry excludes and a newer release admitted again.
 
 ### Concurrent writers
 

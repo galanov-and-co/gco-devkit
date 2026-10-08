@@ -412,6 +412,11 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
     write(session, tag, catalog);
   };
   dropOrphans(session.lock, language, catalog);
+  // An entry describes a value the catalog holds. One whose value is gone (a catalog deleted while no component
+  // shipped the language, a manual value deleted by hand) goes before the first write: a run that stops before the key
+  // would list a catalog the Owned row reads as deleting it.
+  const entries = session.lock.entries[tag] ?? {};
+  for (const key of Object.keys(entries)) if (!Object.hasOwn(catalog, key)) delete entries[key];
   if (language.mode !== 'model' && language.needed.length > 0) {
     tally.translated += transform({ en: session.en, lock: session.lock, keep: session.keep }, language, catalog);
     write(session, tag, catalog);

@@ -12,7 +12,7 @@ import { recordCatalog, valueHash } from '../src/lock/hash.js';
 import { check } from '../src/check/index.js';
 import { formatReport } from '../src/problem.js';
 import { LOCK_FILE, readProduct, SPEC_FILE } from '../src/product.js';
-import { fakeClient } from '../src/translate/client.js';
+import { fakeClient, fakeTranslation } from '../src/translate/client.js';
 import { translate } from '../src/translate/run.js';
 import {
   copyFixture,
@@ -366,6 +366,96 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       expect(lines(runCheck(root))).toEqual([
         `${file}: orphan: no component ships this language. | delete ${file}, or add fr to the product set in .gco.spec.json.`,
       ]);
+    });
+
+    describe('filled part way by a translate that stops', () => {
+      const lockOf = (root: string) => readLock(path.join(root, LOCK_FILE));
+      const cap = { budget: 30, spend: { goAhead: 'g1', maxCalls: 2, maxOutputTokens: 1_000_000 } };
+      /** A client whose French for `key` has the wrong placeholder, which the validators refuse. */
+      const refusing = (key: string) =>
+        fakeClient({
+          keep: KEEP,
+          translate: (item, request) => ({ message: item.key === key ? 'Bonjour, {nom} !' : fakeTranslation(item.english, request.language, KEEP) }),
+        });
+
+      /**
+       * What a stopped run leaves: the catalog listed with part of the keys, no entry for a key it lacks, `check`
+       * naming each such key missing, `sync` running, and the next `translate` writing them.
+       */
+      async function expectResumable(root: string): Promise<void> {
+        const keys = Object.keys(readJson(root, 'i18n/en.json'));
+        const catalog = readJson(root, file);
+        const left = keys.filter((key) => !Object.hasOwn(catalog, key));
+        expect(left.length).toBeGreaterThan(0);
+        expect(left.length).toBeLessThan(keys.length);
+        expect(listed(root)).toContain(file);
+        expect(lines(runPreflight(root, 'translate'))).toEqual([]);
+        expect(lines(runCheck(root)).filter((line) => line.startsWith(file))).toEqual(left.map((key) => `${file} ${key}: missing. | run gco-i18n translate.`));
+        expect(Object.keys(lockOf(root).entries['fr'] ?? {}).filter((key) => left.includes(key))).toEqual([]);
+        runSync(root);
+        const next = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'] });
+        expect(next.problems).toEqual([]);
+        expect(lines(runCheck(root)).filter((line) => line.startsWith(file))).toEqual([]);
+      }
+
+      it('by a key the validators refuse', async () => {
+        const root = shippedAgain();
+        const run = await translate(root, { client: refusing('home.greeting'), cells: CELLS, only: ['fr'] });
+        expect(run.languages['fr']?.failed.map((f) => f.key)).toEqual(['home.greeting']);
+        await expectResumable(root);
+      });
+
+      it('by a go-ahead spent between two batches', async () => {
+        const root = shippedAgain();
+        const run = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'], ...cap });
+        expect(run.aborted).toMatch(/2 of 2 calls/);
+        await expectResumable(root);
+      });
+
+      it('by a call that throws after the first batch', async () => {
+        const root = shippedAgain();
+        const client = fakeClient({ keep: KEEP, fail: (_request, n) => n === 3 });
+        await expect(translate(root, { client, cells: CELLS, only: ['fr'], budget: cap.budget })).rejects.toThrow('fake: call 3 failed');
+        await expectResumable(root);
+      });
+
+      it('the control: a language never excluded stops under the same cap the same way', async () => {
+        const root = copyFixture('web-only');
+        runSync(root);
+        const run = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'], ...cap });
+        expect(run.aborted).toMatch(/2 of 2 calls/);
+        await expectResumable(root);
+      });
+
+      it('the control: a key refused in a listed catalog that holds its earlier value keeps its entry, and check says stale', async () => {
+        const root = translatedFixture('web-only');
+        const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
+        (en['home.greeting'] as { message: string }).message = 'Hello again, {name}!';
+        writeJson(root, 'i18n/en.json', en);
+        runSync(root);
+        const before = lockOf(root).entries['fr']?.['home.greeting'];
+        const run = await translate(root, { client: refusing('home.greeting'), cells: CELLS, only: ['fr'] });
+        expect(run.languages['fr']?.failed.map((f) => f.key)).toEqual(['home.greeting']);
+        expect(lockOf(root).entries['fr']?.['home.greeting']).toEqual(before);
+        expect(lines(runCheck(root)).filter((line) => line.startsWith(file))).toEqual([
+          `${file} home.greeting: stale: the English, its context or its limits changed. | run gco-i18n translate.`,
+        ]);
+      });
+
+      it('drops the entry of a manual value deleted from a listed catalog when the run does not write the key', async () => {
+        const root = translatedFixture('web-only');
+        edit(root, (catalog) => (catalog['home.greeting'] = { message: 'Salut, {name} !', manual: true }));
+        const settled = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'] });
+        expect(settled.problems).toEqual([]);
+        expect(lockOf(root).entries['fr']?.['home.greeting']?.kind).toBe('manual');
+        del(root, file, ['home.greeting']);
+        expect(runPreflight(root, 'translate')).toEqual([]);
+        const run = await translate(root, { client: refusing('home.greeting'), cells: CELLS, only: ['fr'] });
+        expect(run.languages['fr']?.failed.map((f) => f.key)).toEqual(['home.greeting']);
+        expect(lines(runPreflight(root, 'translate'))).toEqual([]);
+        expect(lines(runCheck(root)).filter((line) => line.startsWith(file))).toEqual([`${file} home.greeting: missing. | run gco-i18n translate.`]);
+        expect(lockOf(root).entries['fr']?.['home.greeting']).toBeUndefined();
+      });
     });
 
     it('leaves one that cannot be read, or holds a value that is no message, to the Catalogs row', () => {
