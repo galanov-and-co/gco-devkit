@@ -189,21 +189,23 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
     const file = 'i18n/fr.json';
     const omit = (root: string, tags: string[]): void => {
       const spec = readJson<{ i18n: { omit: string[] } }>(root, SPEC_FILE);
-      writeJson(root, SPEC_FILE, { ...spec, i18n: { ...spec.i18n, omit: [...spec.i18n.omit.filter((tag) => tag !== 'fr'), ...tags] } });
+      writeJson(root, SPEC_FILE, { ...spec, i18n: { ...spec.i18n, omit: [...spec.i18n.omit.filter((tag) => tag !== 'fr' && tag !== 'ru'), ...tags] } });
       runSync(root);
     };
 
     const listed = (root: string): string[] => Object.keys(readLock(path.join(root, LOCK_FILE)).files);
 
-    /** fr omitted and its catalog deleted, then shipped again: sync creates the catalog empty, and the lock keeps fr's entries. */
-    function shippedAgain(): string {
+    /** `tags` omitted and their catalogs deleted, then shipped again: sync creates each catalog empty, and the lock keeps the entries. */
+    function shippedAgain(tags = ['fr']): string {
       const root = committed(translatedFixture('web-only'));
-      omit(root, ['fr']);
-      rmSync(path.join(root, file));
+      omit(root, tags);
+      for (const tag of tags) rmSync(path.join(root, `i18n/${tag}.json`));
       omit(root, []);
-      expect(read(root, file)).toBe('{}\n');
-      expect(listed(root)).not.toContain(file);
-      expect(Object.keys(readLock(path.join(root, LOCK_FILE)).entries['fr'] ?? {})).toContain('home.title');
+      for (const tag of tags) {
+        expect(read(root, `i18n/${tag}.json`)).toBe('{}\n');
+        expect(listed(root)).not.toContain(`i18n/${tag}.json`);
+        expect(Object.keys(readLock(path.join(root, LOCK_FILE)).entries[tag] ?? {})).toContain('home.title');
+      }
       return root;
     }
 
@@ -368,8 +370,9 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       ]);
     });
 
+    const lockOf = (root: string) => readLock(path.join(root, LOCK_FILE));
+
     describe('filled part way by a translate that stops', () => {
-      const lockOf = (root: string) => readLock(path.join(root, LOCK_FILE));
       const cap = { budget: 30, spend: { goAhead: 'g1', maxCalls: 2, maxOutputTokens: 1_000_000 } };
       /** A client whose French for `key` has the wrong placeholder, which the validators refuse. */
       const refusing = (key: string) =>
@@ -455,6 +458,54 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
         expect(lines(runPreflight(root, 'translate'))).toEqual([]);
         expect(lines(runCheck(root)).filter((line) => line.startsWith(file))).toEqual([`${file} home.greeting: missing. | run gco-i18n translate.`]);
         expect(lockOf(root).entries['fr']?.['home.greeting']).toBeUndefined();
+      });
+    });
+
+    describe('left with every entry by a translate that stops before it writes the catalog', () => {
+      const spend = (maxCalls: number) => ({ goAhead: 'g1', maxCalls, maxOutputTokens: 1_000_000 });
+
+      /**
+       * What such a run leaves of `tag`, though it wrote the lock for its ledger: the entries and the qualification
+       * record of `before`, and the catalog empty and unlisted. Restored from git, the catalog passes with no call.
+       */
+      async function expectUntouched(root: string, before: ReturnType<typeof lockOf>, tag = 'fr'): Promise<void> {
+        const at = `i18n/${tag}.json`;
+        const after = lockOf(root);
+        expect(after.ledger).not.toEqual(before.ledger);
+        expect(read(root, at)).toBe('{}\n');
+        expect(listed(root)).not.toContain(at);
+        expect(after.entries[tag]).toEqual(before.entries[tag]);
+        expect(after.languages[tag]).toEqual(before.languages[tag]);
+        git(root, 'checkout', '--', at);
+        expect(lines(runPreflight(root, 'translate'))).toEqual([]);
+        expect(lines(runCheck(root))).toEqual([]);
+        const next = await translate(root, { client: fakeClient({ keep: KEEP, fail: () => true }), cells: CELLS });
+        expect([next.problems, next.calls, next.written]).toEqual([[], 0, []]);
+      }
+
+      it('by a first call that throws under a go-ahead with room', async () => {
+        const root = shippedAgain();
+        const before = lockOf(root);
+        const client = fakeClient({ keep: KEEP, fail: (_request, n) => n === 1 });
+        await expect(translate(root, { client, cells: CELLS, only: ['fr'], spend: spend(10) })).rejects.toThrow('fake: call 1 failed');
+        await expectUntouched(root, before);
+      });
+
+      it('by a go-ahead already spent', async () => {
+        const root = shippedAgain();
+        const before = lockOf(root);
+        const run = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'], spend: spend(0) });
+        expect([run.aborted, run.calls, run.written]).toEqual([expect.stringMatching(/0 of 0 calls/), 0, [LOCK_FILE]]);
+        await expectUntouched(root, before);
+      });
+
+      it('by a go-ahead spent at the end of the language before it', async () => {
+        const root = shippedAgain(['fr', 'ru']);
+        const before = lockOf(root);
+        const run = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, spend: spend(2) });
+        expect([run.aborted, run.calls, run.written]).toEqual([expect.stringMatching(/2 of 2 calls/), 2, [file, LOCK_FILE]]);
+        expect(Object.keys(readJson(root, file))).toEqual(Object.keys(readJson(root, 'i18n/en.json')));
+        await expectUntouched(root, before, 'ru');
       });
     });
 
