@@ -5,7 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { routingTable } from '../../src/declarations/routing.js';
 import { AgentError } from '../../src/errors.js';
 import { modelsOf } from '../../src/routing.js';
-import { models, type Category } from '../../src/server.js';
+import {
+  models,
+  type Category,
+  type CategoryModel,
+  type CategoryModels,
+} from '../../src/server.js';
 import { collect, fakeSetup, final, ofType } from '../fake/agent.js';
 import { fakeDeclaration } from '../fake/harness.js';
 import { fakeRegistry } from '../fake/registry.js';
@@ -100,6 +105,25 @@ describe('models() at the server entry', () => {
     expect(all.hihg).toBeUndefined();
     // @ts-expect-error -- a list read holds only the names it was given
     expect(models(['review']).high).toBeUndefined();
+  });
+
+  it('is typed by what it is given: no list or undefined, a list of categories, any other list', () => {
+    const whole: Readonly<Record<Category, CategoryModels>> = models(undefined);
+    expect(Object.keys(whole)).toEqual(NAMES);
+    // A list a caller forwards, which may be absent: any key, each possibly missing.
+    const forward = (list?: readonly string[]): Readonly<Record<string, CategoryModels>> =>
+      models(list);
+    expect(Object.keys(forward())).toEqual(NAMES);
+    expect(Object.keys(forward(['high']))).toEqual(['high']);
+    const loose = forward(['review']);
+    // @ts-expect-error -- a key of a list of plain strings may be missing
+    expect(loose['review'].kind).toBe('text');
+    expect(loose['review']?.cells).toEqual(REVIEW);
+    // A list of category literals: exactly those keys, each present.
+    const cells: readonly CategoryModel[] = models(['review', 'high']).review.cells;
+    expect(cells).toEqual(REVIEW);
+    // @ts-expect-error -- `reveiw` is no category, so its key may be missing: this compiles nowhere, and throws here
+    expect(() => models(['reveiw']).reveiw.cells).toThrow('reveiw is not a category');
   });
 
   it.each([

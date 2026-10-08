@@ -34,11 +34,16 @@ export function createAgent(config: AgentConfig<typeof edgeRegistry.harnesses>):
  * is not the order `run()` tries. Every category of the table is a key in every build: one this build carries no
  * cell of, as every text category here, has `cells: []`. A name that is no category throws, naming it and the ones
  * that exist; an empty list gives an empty record. The result is made anew at each call and frozen throughout.
+ *
+ * Its type follows what it is given: with no list, every category; with a list of category names, those keys, so a
+ * list typed `Category[]` claims every key whatever it holds; with any other list of strings, or one that may be
+ * absent, any key, each possibly missing.
  */
-export function models(): Readonly<Record<Category, CategoryModels>>;
-export function models<C extends string>(
+export function models(categories?: undefined): Readonly<Record<Category, CategoryModels>>;
+export function models<C extends Category>(
   categories: readonly C[],
 ): Readonly<Record<C, CategoryModels>>;
+export function models(categories?: readonly string[]): Readonly<Record<string, CategoryModels>>;
 export function models(categories?: readonly string[]): Readonly<Record<string, CategoryModels>> {
   return modelsOf(edgeRegistry, categories);
 }

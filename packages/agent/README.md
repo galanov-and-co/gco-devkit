@@ -37,14 +37,14 @@ a Cloudflare Worker gets the edge build, `dist/edge.js` ([At the edge](#at-the-e
   order `run()` tries. Every category is a key in every build: one with no cell in this build, as every text
   category at the edge, has `cells: []`. A name that is no category throws, naming it and the ones that exist; an
   empty list gives an empty record. The result is made anew at each call and frozen throughout, and typed
-  read-only; with no argument it is keyed by the exported `Category` type, so a misspelt category does not
-  compile. The cells are the build's, not an agent's: one may name a harness the agent did not declare, which
-  `run()` refuses.
+  read-only: with no argument, or a list of category names, it is keyed by the exported `Category` type, so a
+  misspelt category does not compile; with any other list of strings each key reads as possibly missing. The cells
+  are the build's, not an agent's: one may name a harness the agent did not declare, which `run()` refuses.
 
   ```typescript
   import { models } from '@galanov-and-co/agent';
   const [translator] = models(['implementation']).implementation.cells; // codex gpt-5.6-luna, at priority 0
-  agent.run({ input: 'Translate the keys', model: translator });
+  if (translator) agent.run({ input: 'Translate the keys', model: translator });
   ```
 
 - Our tools (`defineTool`), with argument coercion and validation, and the harness's built-in tools at a level

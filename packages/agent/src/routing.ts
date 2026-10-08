@@ -66,7 +66,7 @@ export function modelsOf(
   categories?: readonly string[],
 ): Readonly<Record<string, CategoryModels>> {
   const known = Object.keys(registry.table);
-  const names = categories === undefined ? known : [...new Set(categories)];
+  const names = categories ?? known;
   const unknown = names.find((name) => !Object.hasOwn(registry.table, name));
   if (unknown !== undefined) {
     throw new AgentError(
