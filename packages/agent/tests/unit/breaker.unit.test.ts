@@ -5,9 +5,10 @@ import type { RoutingTable } from '../../src/contracts.js';
 import { LIMIT_COOLDOWN_MS } from '../../src/declarations/defaults.js';
 import type { RunStreamEvent } from '../../src/events.js';
 import { onEvent } from '../../src/log.js';
-import { collect, fakeSetup, final } from '../fake/agent.js';
+import { sessionTools } from '../../src/tools/presets.js';
+import { collect, fakeSetup, final, reading, waitFor } from '../fake/agent.js';
 import { fakeDeclaration } from '../fake/harness.js';
-import { failsBeforeAck, oneShot, type FakeAttempt } from '../fake/script.js';
+import { failsBeforeAck, oneShot, type FakeAttempt, type FakeStep } from '../fake/script.js';
 
 const NOW = new Date('2026-10-03T10:00:00.000Z');
 const RESET = '2026-10-03T12:00:00.000Z';
@@ -223,6 +224,99 @@ describe('the breaker (RFC §10, D19)', () => {
       kind: 'limit',
       message: `every harness for this call is skipped until its limit resets: fake-a until ${LATER}`,
       resets: [{ harness: 'fake-a', until: LATER }],
+    });
+  });
+});
+
+describe('resets on the final error of a run with more than one session (RFC §10)', () => {
+  const RESET_CHILD = '2026-10-03T13:00:00.000Z';
+
+  /**
+   * The top session skips fake-x and runs on fake-a; the child it creates skips fake-b and runs on fake-c. So the top
+   * session's own skips and the run's differ by one harness.
+   */
+  const parentAndChild = (afterCreate: FakeStep) => {
+    trip('fake-x', 'subscription', RESET);
+    trip('fake-b', 'subscription', RESET_CHILD);
+    const create: FakeStep = {
+      type: 'toolCall',
+      name: 'session_create',
+      args: { sessions: [{ prompt: 'child', model: 'help' }] },
+    };
+    return fakeSetup({
+      harnesses: [
+        { declaration: fakeDeclaration({ id: 'fake-x' }), attempts: [] },
+        {
+          declaration: fakeDeclaration({ id: 'fake-a' }),
+          attempts: [{ turns: [[create, afterCreate]] }],
+        },
+        { declaration: fakeDeclaration({ id: 'fake-b' }), attempts: [] },
+        {
+          declaration: fakeDeclaration({ id: 'fake-c' }),
+          attempts: [{ turns: [[{ type: 'text', delta: 'working' }, { type: 'hold' }]] }],
+        },
+      ],
+      table: {
+        lead: {
+          kind: 'text',
+          cells: [
+            { harness: 'fake-x', model: 'model-x', effort: 'low', priority: 0 },
+            { harness: 'fake-a', model: 'model-a', effort: 'low', priority: 1 },
+          ],
+        },
+        help: {
+          kind: 'text',
+          cells: [
+            { harness: 'fake-b', model: 'model-b', effort: 'low', priority: 0 },
+            { harness: 'fake-c', model: 'model-c', effort: 'low', priority: 1 },
+          ],
+        },
+      },
+      config: { tools: [sessionTools] },
+    });
+  };
+
+  /** Each skip with whose it is: a fresh child's names its creator's `session_create` call, the top session's none. */
+  const skippedFor = (events: RunStreamEvent[]) =>
+    skipped(events).map((event) => [event.harness, event.callId === undefined ? 'top' : 'child']);
+
+  it('the top session’s own error carries its own skips, a skip of its child’s cell left out', async () => {
+    const { agent } = parentAndChild({ type: 'error', kind: 'refusal', message: 'no' });
+    const events = await collect(agent.run({ input: 'x', model: 'lead' }));
+    expect(skippedFor(events)).toEqual([
+      ['fake-x', 'top'],
+      ['fake-b', 'child'],
+    ]);
+    expect(attempted(events)).toEqual(['fake-a:ok', 'fake-c:ok']);
+    expect(final(events)).toMatchObject({
+      type: 'error',
+      kind: 'refusal',
+      message: 'no',
+      resets: [{ harness: 'fake-x', until: RESET }],
+    });
+  });
+
+  it('a stop carries every session’s skips, the child’s with the top session’s', async () => {
+    const { agent, logged } = parentAndChild({ type: 'hold' });
+    const run = agent.run({ input: 'x', model: 'lead' });
+    const reader = reading(run);
+    await waitFor(
+      () => logged.filter((event) => event.type === 'session.created').length === 2,
+      'the child to be acknowledged',
+    );
+    await run.stop();
+    await reader.done;
+    expect(skippedFor(reader.events)).toEqual([
+      ['fake-x', 'top'],
+      ['fake-b', 'child'],
+    ]);
+    expect(final(reader.events)).toMatchObject({
+      type: 'error',
+      kind: 'aborted',
+      resets: [
+        { harness: 'fake-x', until: RESET },
+        { harness: 'fake-b', until: RESET_CHILD },
+      ],
     });
   });
 });
