@@ -9,6 +9,9 @@ import { RunFolder } from '../../src/run-folder.js';
 
 const withPi = { pi: { auth: { provider: 'fal', apiKey: 'a-key' } } } as const;
 
+const CATEGORIES =
+  'orchestration, planning, implementation, review, max, high, medium, basic, retrieval, image-high';
+
 describe('the edge build in workerd', () => {
   it('runs where there is no Node process to spawn from', () => {
     expect(navigator.userAgent).toBe('Cloudflare-Workers');
@@ -19,12 +22,13 @@ describe('the edge build in workerd', () => {
     expect(typeof setImmediate).toBe('function');
   });
 
-  it('exports createAgent and the presets, and no eventLogDir', () => {
+  it('exports createAgent, models and the presets, and no eventLogDir', () => {
     expect(Object.keys(edge).sort()).toEqual([
       'builtin',
       'createAgent',
       'defineTool',
       'imageTools',
+      'models',
       'onEvent',
       'sessionTools',
       'taskTools',
@@ -53,6 +57,40 @@ describe('the edge build in workerd', () => {
     const agent = edge.createAgent({ harnesses: withPi });
     expect(() => agent.run({ input: 'x', model: 'review' })).toThrow(
       /^review has no model for this agent's harnesses$/,
+    );
+  });
+
+  it('models() reads the edge table: every category a key, cells only under image-high', () => {
+    const all = edge.models();
+    expect(Object.keys(all)).toEqual(Object.keys(edgeRegistry.table));
+    expect(Object.keys(all).join(', ')).toBe(CATEGORIES);
+    const image = {
+      kind: 'media',
+      cells: [
+        { harness: 'pi', id: 'openai/gpt-image-2.5/sunburst/edit', effort: 'high', priority: 0 },
+      ],
+    };
+    for (const [name, row] of Object.entries(all))
+      expect(row, name).toEqual(name === 'image-high' ? image : { kind: 'text', cells: [] });
+    expect(edge.models(['review', 'image-high'])).toEqual({
+      review: { kind: 'text', cells: [] },
+      'image-high': image,
+    });
+    expect(edge.models([])).toEqual({});
+  });
+
+  it('models() is frozen at the edge too, and refuses a name that is no category', () => {
+    const all = edge.models();
+    for (const part of [all, all.review, all.review.cells, all['image-high'].cells[0]])
+      expect(Object.isFrozen(part)).toBe(true);
+    expect(() => {
+      (all['image-high'].cells[0] as { harness: string }).harness = 'changed';
+    }).toThrow(TypeError);
+    expect(() => {
+      (all.review as { kind: string }).kind = 'media';
+    }).toThrow(TypeError);
+    expect(() => edge.models(['image-high', 'toString'])).toThrow(
+      `toString is not a category: the categories are ${CATEGORIES}`,
     );
   });
 

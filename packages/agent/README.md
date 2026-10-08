@@ -28,6 +28,25 @@ a Cloudflare Worker gets the edge build, `dist/edge.js` ([At the edge](#at-the-e
   session of the run, on any other end (a stop, a kill, the step cap, an invalid `output`, a failed log write). It
   holds each of those skipped harnesses once, as `{ harness, until }`, `until` being the latest time it is skipped
   until.
+- `models(categories?)`, exported beside `createAgent`: the read of the routing table for a host that picks a model
+  itself. With no argument it returns every category of the table; with a list of names, those categories. Either
+  way the result is a record keyed by category, each value `{ kind, cells }`: `kind` is `text` or `media`, and each
+  cell an exact model with its priority, `{ harness, id, effort, priority }`, which `run({ model })` and
+  `image({ model })` take as it is. The cells come in priority order from 0, and in the table's order within one
+  priority; `run()` picks at random among cells of equal priority, so the order within one priority is not the
+  order `run()` tries. Every category is a key in every build: one with no cell in this build, as every text
+  category at the edge, has `cells: []`. A name that is no category throws, naming it and the ones that exist; an
+  empty list gives an empty record. The result is made anew at each call and frozen throughout, and typed
+  read-only; with no argument it is keyed by the exported `Category` type, so a misspelt category does not
+  compile. The cells are the build's, not an agent's: one may name a harness the agent did not declare, which
+  `run()` refuses.
+
+  ```typescript
+  import { models } from '@galanov-and-co/agent';
+  const [translator] = models(['implementation']).implementation.cells; // codex gpt-5.6-luna, at priority 0
+  agent.run({ input: 'Translate the keys', model: translator });
+  ```
+
 - Our tools (`defineTool`), with argument coercion and validation, and the harness's built-in tools at a level
   (`builtin('read')`, `builtin('all')`).
 - Sessions and tasks (`sessionTools`, `taskTools`), messages between sessions, continuing a run from its log, and
@@ -264,8 +283,9 @@ export default {
 - **It does not run on Hermes**, nor in any runtime without those built-ins.
 - **What it lacks.**
   - Claude and Codex: `createAgent` throws "claude is not available in the edge build: it needs Node and the Claude
-    Code binary", and the same for `codex`. No text category has a cell there, so a run names Pi's model exactly;
-    the one category the build routes is the media row `image-high` (`tests/unit/routing-table.unit.test.ts`).
+    Code binary", and the same for `codex`. No text category has a cell there, so a run names Pi's model exactly,
+    and `models()` holds each with `cells: []`; the one category the build routes is the media row `image-high`
+    (`tests/unit/routing-table.unit.test.ts`).
   - `bash`: a Worker has no shell and starts no process. `builtin('all')` gives `read`, `write` and `edit`;
     `builtin('read')` gives `read`.
   - `eventLogDir`: the entry does not export it. With no log on disk a run is not continued from one, and Pi's
