@@ -194,6 +194,31 @@ describe('translate: transliterated locales (PD-22)', () => {
     ]);
   });
 
+  it("an empty source value is nothing to derive from: the derived value stays, check reports the source's key empty, and no run writes either until a person gives the source a text", async () => {
+    const KEY = 'home.greeting';
+    const root = synced('transliterated');
+    await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['sr', 'sr-Latn'] });
+    const derived = readJson(root, 'i18n/sr-Latn.json')[KEY];
+    // sr's key is recorded for the current English; a person then empties its value.
+    const give = (message: string): void => writeJson(root, 'i18n/sr.json', { ...readJson<Record<string, unknown>>(root, 'i18n/sr.json'), [KEY]: { message, manual: true } });
+    give('');
+    const ofKey = () => lines(runCheck(root)).filter((l) => l.startsWith('i18n/sr') && l.includes(` ${KEY}: `));
+    for (const only of [['sr-Latn'], ['sr', 'sr-Latn']]) {
+      const client = fakeClient({ keep: KEEP });
+      const result = await translate(root, { client, cells: CELLS, only });
+      expect([client.requests, result.languages['sr-Latn']]).toEqual([[], undefined]);
+      expect([readJson(root, 'i18n/sr.json')[KEY], readJson(root, 'i18n/sr-Latn.json')[KEY]]).toEqual([{ message: '', manual: true }, derived]);
+      expect(ofKey()).toEqual([
+        `i18n/sr.json ${KEY}: invalid: argument {name} of English is missing. | correct it, marking it "manual": true, or run gco-i18n translate.`,
+        `i18n/sr.json ${KEY}: empty. | run gco-i18n translate.`,
+      ]);
+    }
+    give('Поздрав ручно, {name}!');
+    await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['sr-Latn'] });
+    expect(readJson(root, 'i18n/sr-Latn.json')[KEY]).toBe('Pozdrav ručno, {name}!');
+    expect(ofKey()).toEqual([]);
+  });
+
   describe("a person's value whose English changed, where the source language's value is not recorded for the current English", () => {
     const KEY = 'home.greeting';
     const MINE = { message: 'Zdravo ručno, {name}!', manual: true };
