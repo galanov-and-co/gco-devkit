@@ -12,8 +12,8 @@ import { parse } from 'yaml';
 const REQUIRED: readonly { name: string; floor: string; because: string; source: string }[] = [
   {
     name: '@galanov-and-co/i18n-cli',
-    floor: '3.0.0',
-    because: 'the tool is published under this name from 3.0.0, `gco-i18n sync --component` included (PD-114, PD-121)',
+    floor: '4.2.0',
+    because: '`gco-i18n sync` writes `src/i18n/catalog.ts` from 4.2.0, the module the Worker imports `catalogFor` from',
     source: 'tools/i18n-cli/package.json',
   },
   {
@@ -24,8 +24,8 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
   },
   {
     name: '@galanov-and-co/i18n',
-    floor: '2.8.0',
-    because: '`pseudo-scan` skips a path that names a file the dry run ignored (PD-115)',
+    floor: '3.1.0',
+    because: 'it exports `@galanov-and-co/i18n/workers/lean` from 3.1.0, which that module names for a Tier 0 Worker',
     source: 'packages/i18n/package.json',
   },
 ];
