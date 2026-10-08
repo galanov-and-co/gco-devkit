@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/galanov-and-co/gco-devkit/compare/agent-v0.2.1...agent-v0.3.0) (2026-10-08)
+
+
+### Features
+
+* **agent:** read the routing table with models() ([#842](https://github.com/galanov-and-co/gco-devkit/issues/842)) ([18be43c](https://github.com/galanov-and-co/gco-devkit/commit/18be43c194da82d91ecbefa15c4df9f331646374))
+
+
+### Bug Fixes
+
+* **agent:** carry each source in the published source maps ([18be43c](https://github.com/galanov-and-co/gco-devkit/commit/18be43c194da82d91ecbefa15c4df9f331646374))
+* **agent:** send the package's own version to Codex as clientInfo.version ([18be43c](https://github.com/galanov-and-co/gco-devkit/commit/18be43c194da82d91ecbefa15c4df9f331646374))
+
 ## [0.2.1](https://github.com/galanov-and-co/gco-devkit/compare/agent-v0.2.0...agent-v0.2.1) (2026-10-07)
 
 
