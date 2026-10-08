@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.2.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.1.0...create-gco-app-v5.2.0) (2026-10-08)
+
+
+### Features
+
+* **i18n:** a Worker bundles the FormatJS classes only when its languages need them ([#818](https://github.com/galanov-and-co/gco-devkit/issues/818)) ([ad5688b](https://github.com/galanov-and-co/gco-devkit/commit/ad5688bb5935181a4a58c5c569e605ea138ae8f1))
+
+
+### Bug Fixes
+
+* **create-gco-app:** scaffold i18n 3.1.0 and i18n-cli 4.2.0 as floors ([#838](https://github.com/galanov-and-co/gco-devkit/issues/838)) ([ae26d77](https://github.com/galanov-and-co/gco-devkit/commit/ae26d77a2d81e8ea63baebd6794120cd6792fda8))
+
 ## [5.1.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.0.0...create-gco-app-v5.1.0) (2026-10-07)
 
 
