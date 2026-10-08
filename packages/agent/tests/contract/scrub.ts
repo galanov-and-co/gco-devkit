@@ -17,7 +17,8 @@ export type SecretClass =
   | 'tmp'
   | 'home'
   | 'machine'
-  | 'ciphertext';
+  | 'ciphertext'
+  | 'version';
 
 interface ValuePattern {
   readonly class: SecretClass;
@@ -266,7 +267,17 @@ const VALUE_PATTERNS: readonly ValuePattern[] = [
 interface FieldPattern extends ValuePattern {
   /** Replaced only in an object that also has a field so named. */
   readonly beside?: RegExp;
+  /** Replaced only in an object that is the value of a field so named. */
+  readonly under?: RegExp;
+  /** Replaced only in an object whose `name` is this string. */
+  readonly named?: string;
 }
+
+/** The name the package gives itself as a client: `clientInfo.name` in Codex's `initialize` request. */
+const CLIENT = '@galanov-and-co/agent';
+
+/** What the package's own version is replaced by. */
+export const VERSION = '<version>';
 
 /** Field names whose string value is replaced whole. */
 const FIELD_PATTERNS: readonly FieldPattern[] = [
@@ -291,12 +302,31 @@ const FIELD_PATTERNS: readonly FieldPattern[] = [
     replace: '<host>',
   },
   { class: 'machine', pattern: /^(?:host|computer|machine)[-_]?name$/i, replace: '<host>' },
+  // The package's own version, which Codex's `initialize` request sends as `clientInfo.version`: it changes at every
+  // release, and a recording is not made again then. No secret; the replay compares the placeholder on both sides.
+  // Another client's version, a vendor's MCP `initialize` for one, is what was recorded and is kept.
+  {
+    class: 'version',
+    pattern: /^version$/,
+    under: /^clientInfo$/,
+    named: CLIENT,
+    replace: VERSION,
+  },
 ];
 
-/** The field pattern for `name` in an object with `names`, if any. */
-function fieldFor(name: string, names: readonly string[]): FieldPattern | undefined {
+/** The field pattern for `name` in the object `holder` that is the value of the field `parent`, if any. */
+function fieldFor(
+  name: string,
+  holder: Readonly<Record<string, unknown>>,
+  parent: string | undefined,
+): FieldPattern | undefined {
+  const names = Object.keys(holder);
   return FIELD_PATTERNS.find(
-    (f) => f.pattern.test(name) && (f.beside === undefined || names.some((n) => f.beside!.test(n))),
+    (f) =>
+      f.pattern.test(name) &&
+      (f.beside === undefined || names.some((n) => f.beside!.test(n))) &&
+      (f.under === undefined || (parent !== undefined && f.under.test(parent))) &&
+      (f.named === undefined || holder['name'] === f.named),
   );
 }
 
@@ -316,16 +346,17 @@ export function scrubCapture<T>(value: T, names: MachineNames = machineNames()):
   return scrubValue(value, [...VALUE_PATTERNS, ...sessionPatterns(names)]) as T;
 }
 
-function scrubValue(value: unknown, patterns: readonly ValuePattern[]): unknown {
+/** `parent` is the field `value` is the value of: undefined at the top and for an array's items. */
+function scrubValue(value: unknown, patterns: readonly ValuePattern[], parent?: string): unknown {
   if (typeof value === 'string') return scrubString(value, patterns);
   if (Array.isArray(value)) return value.map((inner) => scrubValue(inner, patterns));
   if (typeof value !== 'object' || value === null) return value;
-  const names = Object.keys(value);
+  const holder = value as Readonly<Record<string, unknown>>;
   return Object.fromEntries(
-    Object.entries(value).map(([name, inner]) => {
-      const field = fieldFor(name, names);
+    Object.entries(holder).map(([name, inner]) => {
+      const field = fieldFor(name, holder, parent);
       const scrubbed =
-        field && typeof inner === 'string' ? field.replace : scrubValue(inner, patterns);
+        field && typeof inner === 'string' ? field.replace : scrubValue(inner, patterns, name);
       return [scrubString(name, patterns), scrubbed];
     }),
   );
@@ -339,7 +370,7 @@ export interface Residue {
 
 /** Every secret `scrub` would replace, by path and class. Empty means the value is safe to commit, on any machine. */
 export function findResidue(value: unknown): Residue[] {
-  return residue(value, '$', VALUE_PATTERNS);
+  return residue(value, { path: '$' }, VALUE_PATTERNS);
 }
 
 /** Every secret `scrubCapture` would replace: what a capture checks before it writes. */
@@ -347,23 +378,29 @@ export function findCaptureResidue(
   value: unknown,
   names: MachineNames = machineNames(),
 ): Residue[] {
-  return residue(value, '$', [...VALUE_PATTERNS, ...sessionPatterns(names)]);
+  return residue(value, { path: '$' }, [...VALUE_PATTERNS, ...sessionPatterns(names)]);
 }
 
-function residue(value: unknown, path: string, patterns: readonly ValuePattern[]): Residue[] {
+/** `at.parent` is the field `value` is the value of: undefined at the top and for an array's items. */
+function residue(
+  value: unknown,
+  at: { readonly path: string; readonly parent?: string },
+  patterns: readonly ValuePattern[],
+): Residue[] {
+  const { path, parent } = at;
   if (typeof value === 'string') return stringResidue(value, path, patterns);
   if (Array.isArray(value)) {
-    return value.flatMap((inner, i) => residue(inner, `${path}[${i}]`, patterns));
+    return value.flatMap((inner, i) => residue(inner, { path: `${path}[${i}]` }, patterns));
   }
   if (typeof value !== 'object' || value === null) return [];
-  const names = Object.keys(value);
-  return Object.entries(value).flatMap(([name, inner]) => {
+  const holder = value as Readonly<Record<string, unknown>>;
+  return Object.entries(holder).flatMap(([name, inner]) => {
     const found = stringResidue(name, path, patterns);
-    const field = fieldFor(name, names);
+    const field = fieldFor(name, holder, parent);
     if (field && typeof inner === 'string' && !PLACEHOLDERS.has(inner)) {
       return [...found, { path: `${path}.${name}`, class: field.class }];
     }
-    return [...found, ...residue(inner, `${path}.${name}`, patterns)];
+    return [...found, ...residue(inner, { path: `${path}.${name}`, parent: name }, patterns)];
   });
 }
 

@@ -4,6 +4,7 @@ import type {
   Build,
   Effort,
   HarnessDeclaration,
+  Registry,
   RoutingCell,
   RoutingTable,
 } from './contracts.js';
@@ -36,6 +37,62 @@ export function filterTable(
 /** A category's kind, read from the table module whatever an agent's filtered table holds (D18). */
 export function categoryKind(table: RoutingTable, name: string): 'text' | 'media' | undefined {
   return Object.hasOwn(table, name) ? table[name]?.kind : undefined;
+}
+
+/** One cell of a category, as an exact model a call can name, with the cell's priority. */
+export interface CategoryModel {
+  readonly harness: string;
+  readonly id: string;
+  readonly effort: Effort;
+  /** 0 is tried first. */
+  readonly priority: number;
+}
+
+/** One category as a host reads it: its kind, and its cells in one build. */
+export interface CategoryModels {
+  readonly kind: 'text' | 'media';
+  /** In priority order from 0, and in the table's order within one priority. */
+  readonly cells: readonly CategoryModel[];
+}
+
+/**
+ * The routing table as one build has it, by category: every category of the table module, or the ones named, each
+ * with its kind and the cells the registry's filtered routes hold for it, so a category this build carries no cell
+ * of has none. A name the table lacks throws `invalid` before anything is returned; a name given twice is one key.
+ * Each call makes the whole structure anew and freezes it, so nothing reached through it is the table's.
+ */
+export function modelsOf(
+  registry: Pick<Registry, 'table' | 'routes'>,
+  categories?: readonly string[],
+): Readonly<Record<string, CategoryModels>> {
+  const known = Object.keys(registry.table);
+  const names = categories ?? known;
+  const unknown = names.find((name) => !Object.hasOwn(registry.table, name));
+  if (unknown !== undefined) {
+    throw new AgentError(
+      'invalid',
+      `${unknown} is not a category: the categories are ${known.join(', ')}`,
+    );
+  }
+  const read = (name: string): CategoryModels => {
+    const cells = Object.hasOwn(registry.routes, name) ? (registry.routes[name]?.cells ?? []) : [];
+    return Object.freeze({
+      kind: registry.table[name]!.kind,
+      cells: Object.freeze(
+        cells
+          .map((cell) =>
+            Object.freeze({
+              harness: cell.harness,
+              id: cell.model,
+              effort: cell.effort,
+              priority: cell.priority,
+            }),
+          )
+          .sort((a, b) => a.priority - b.priority),
+      ),
+    });
+  };
+  return Object.freeze(Object.fromEntries(names.map((name) => [name, read(name)])));
 }
 
 /** Cells in priority order from 0, a random pick among equal priorities (RFC §10). */

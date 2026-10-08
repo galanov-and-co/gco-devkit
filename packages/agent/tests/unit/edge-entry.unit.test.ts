@@ -3,6 +3,7 @@
 import { existsSync, readFileSync, rmdirSync, rmSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { routingTable } from '../../src/declarations/routing.js';
 import * as edge from '../../src/edge.js';
 import { EDGE_TMP_ROOT, edgeRegistry } from '../../src/registry.edge.js';
 import { answering } from '../fake/pi-mock.js';
@@ -15,12 +16,13 @@ interface PackageJson {
 }
 
 describe('the edge entry’s exports', () => {
-  it('are builtin, createAgent, defineTool, imageTools, onEvent, sessionTools and taskTools, and no eventLogDir', () => {
+  it('are builtin, createAgent, defineTool, imageTools, models, onEvent, sessionTools and taskTools, and no eventLogDir', () => {
     expect(Object.keys(edge).sort()).toEqual([
       'builtin',
       'createAgent',
       'defineTool',
       'imageTools',
+      'models',
       'onEvent',
       'sessionTools',
       'taskTools',
@@ -42,6 +44,21 @@ describe('the edge entry’s exports', () => {
     // The first condition that matches wins, so `workerd` comes before the server's `types`: TypeScript under that
     // condition is given the edge build's types (tests/workers/types.integration.test.ts).
     expect(Object.keys(pkg.exports['.'] as object)).toEqual(['workerd', 'types', 'default']);
+  });
+});
+
+describe('the edge entry’s models()', () => {
+  it('holds every category of the table module, with cells only under image-high', () => {
+    const all = edge.models();
+    expect(Object.keys(all)).toEqual(Object.keys(routingTable));
+    for (const [name, row] of Object.entries(all)) {
+      expect(row.kind, name).toBe(routingTable[name as keyof typeof routingTable].kind);
+      expect(row.cells.length > 0, name).toBe(name === 'image-high');
+    }
+    expect(all['image-high'].cells).toEqual([
+      { harness: 'pi', id: 'openai/gpt-image-2.5/sunburst/edit', effort: 'high', priority: 0 },
+    ]);
+    expect(Object.isFrozen(all.review.cells)).toBe(true);
   });
 });
 

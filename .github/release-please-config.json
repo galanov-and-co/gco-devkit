@@ -57,7 +57,8 @@
     "packages/agent": {
       "release-type": "node",
       "component": "agent",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": ["src/version.ts"]
     },
     "tools/start-stack": {
       "release-type": "node",

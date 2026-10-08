@@ -16,7 +16,7 @@
               "clientInfo": {
                 "name": "@galanov-and-co/agent",
                 "title": null,
-                "version": "0.1.0"
+                "version": "<version>"
               },
               "capabilities": {
                 "experimentalApi": true,

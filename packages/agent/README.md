@@ -22,10 +22,33 @@ a Cloudflare Worker gets the edge build, `dist/edge.js` ([At the edge](#at-the-e
   process-wide skip of a spent subscription until it renews (for `LIMIT_COOLDOWN_MS`, an hour, when the
   vendor gives no reset time or one that does not parse), output validation
   against a JSON Schema, the step cap, and the event log, as a callback (`onEvent`) or a folder (`eventLogDir`,
-  one `events.jsonl` per run). The final `error` carries `resets` when that skip passed over a cell: of the top
-  session, when the error is the top session's own; of any session of the run, on any other end (a stop, a kill,
-  the step cap, an invalid `output`, a failed log write). It holds each of those skipped harnesses once, as
-  `{ harness, until }`, `until` being the latest time it is skipped until.
+  one `events.jsonl` per run). With `output`, the validated value is the `output` field of the final `done` event;
+  an answer that fails the schema ends the run with an `invalid_output` error instead. The final `error` carries
+  `resets` when that skip passed over a cell: of the top session, when the error is the top session's own; of any
+  session of the run, on any other end (a stop, a kill, the step cap, an invalid `output`, a failed log write). It
+  holds each of those skipped harnesses once, as `{ harness, until }`, `until` being the latest time it is skipped
+  until.
+- `models(categories?)`, exported beside `createAgent`: the read of the routing table for a host that picks a model
+  itself. With no argument it returns every category of the table; with a list of names, those categories. Either
+  way the result is a record keyed by category, each value `{ kind, cells }`: `kind` is `text` or `media`, and each
+  cell an exact model with its priority, `{ harness, id, effort, priority }`, which `run({ model })` and
+  `image({ model })` take as it is. The cells come in priority order from 0, and in the table's order within one
+  priority; `run()` picks at random among cells of equal priority, so the order within one priority is not the
+  order `run()` tries. Every category is a key in every build: one with no cell in this build, as every text
+  category at the edge, has `cells: []`. A name that is no category throws, naming it and the ones that exist; an
+  empty list gives an empty record. The result is made anew at each call and frozen throughout, and typed
+  read-only: with no argument it is keyed by the exported `Category` type, so `models().hihg` does not compile, and
+  with a list of category names by those names. With any other list of strings, a misspelt name among them, the
+  call compiles and each key reads as possibly missing, which `noUncheckedIndexedAccess` makes an error to use
+  unguarded. The cells are the build's, not an agent's: one may name a harness the agent did not declare, which
+  `run()` refuses.
+
+  ```typescript
+  import { models } from '@galanov-and-co/agent';
+  const [translator] = models(['implementation']).implementation.cells; // codex gpt-5.6-luna, at priority 0
+  if (translator) agent.run({ input: 'Translate the keys', model: translator });
+  ```
+
 - Our tools (`defineTool`), with argument coercion and validation, and the harness's built-in tools at a level
   (`builtin('read')`, `builtin('all')`).
 - Sessions and tasks (`sessionTools`, `taskTools`), messages between sessions, continuing a run from its log, and
@@ -262,8 +285,9 @@ export default {
 - **It does not run on Hermes**, nor in any runtime without those built-ins.
 - **What it lacks.**
   - Claude and Codex: `createAgent` throws "claude is not available in the edge build: it needs Node and the Claude
-    Code binary", and the same for `codex`. No text category has a cell there, so a run names Pi's model exactly;
-    the one category the build routes is the media row `image-high` (`tests/unit/routing-table.unit.test.ts`).
+    Code binary", and the same for `codex`. No text category has a cell there, so a run names Pi's model exactly,
+    and `models()` holds each with `cells: []`; the one category the build routes is the media row `image-high`
+    (`tests/unit/routing-table.unit.test.ts`).
   - `bash`: a Worker has no shell and starts no process. `builtin('all')` gives `read`, `write` and `edit`;
     `builtin('read')` gives `read`.
   - `eventLogDir`: the entry does not export it. With no log on disk a run is not continued from one, and Pi's
@@ -448,7 +472,7 @@ export default {
   server build's.
 - **Size.** A Worker that only calls the package is under half a mebibyte gzipped as Wrangler builds it,
   unminified. `tests/workers/bundle.integration.test.ts` holds the measured figure (`MEASURED_BYTES`) and keeps the
-  bundle under a budget a tenth above it.
+  bundle under a budget a tenth above it, and never over half a mebibyte.
 - **The key** comes from the Worker's binding and is passed in code, as on the server. A `FAL_KEY` or
   `OPENROUTER_API_KEY` binding, which a Worker also sees as `process.env`, is never read.
 
@@ -660,6 +684,8 @@ the probes' captures. Both are scrubbed when written (`tests/contract/scrub.ts`)
 - home paths, which hold the user's name, the temporary directory, and any path under `/tmp` or `/private/tmp`,
   its slashes plain or JSON-escaped, that does not follow a letter or digit (so `/var/tmp` stays);
 - the OS version in Codex's user agent, and the process id in a socket's name;
+- the package's own version, which Codex's `initialize` request sends as `clientInfo.version`, as `<version>`, so a
+  release changes no recording;
 - the node that runs the tests and the package's root, as `<node>` and `<package>`, so a replay compares the echo
   MCP server's command on any checkout;
 - at capture only, the Claude Code session id.
