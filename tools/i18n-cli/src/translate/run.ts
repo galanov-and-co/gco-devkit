@@ -423,19 +423,7 @@ function requalify(session: Session, tag: string, latest: Judged | undefined): v
   if (record.keys > 0 || record.verdict !== undefined || previous !== undefined) session.lock.languages[tag] = { ...previous, ...record };
 }
 
-/**
- * Every catalog write of a run. An entry describes a value the catalog holds, so the entry of each key `catalog` lacks
- * goes with the write and at no other point. Such a key is one English dropped, or one this run has not written whose
- * value was deleted: with its catalog while no component shipped the language, or by hand where the entry is `manual`.
- * Left in the lock, the entry of a key English still has, unless it is `manual`, has the Owned row refuse the written
- * catalog as deleting the key. A model language gives `judged`, and its qualification record is recomputed from the
- * entries left. A run that stops before a language's first write leaves its entries and its record as they were, so a
- * catalog restored from git still agrees with them.
- */
-function write(session: Session, tag: string, catalog: TranslationCatalog, judged?: { readonly latest: Judged | undefined }): void {
-  const entries = session.lock.entries[tag] ?? {};
-  for (const key of Object.keys(entries)) if (!Object.hasOwn(catalog, key)) delete entries[key];
-  if (judged !== undefined) requalify(session, tag, judged.latest);
+function write(session: Session, tag: string, catalog: TranslationCatalog): void {
   const written = ordered(catalog, session.en);
   session.catalogs.set(tag, written);
   const language = {
@@ -494,8 +482,20 @@ function doubtsOf(session: Session, tag: string): Pick<LanguageResult, 'doubts'>
 async function runLanguage(session: Session, language: LanguagePlan, tally: Tally): Promise<void> {
   const { tag } = language;
   const catalog: Record<string, TranslationCatalog[string]> = { ...(session.catalogs.get(tag) as TranslationCatalog) };
+  /**
+   * Every catalog write of a run. An entry describes a value the catalog holds, so the entry of each key `catalog`
+   * lacks goes with the write and at no other point. Such a key is one English dropped, or one this run has not
+   * written whose value was deleted: with its catalog while no component shipped the language, or by hand where the
+   * entry is `manual`. Left in the lock, the entry of a key English still has, unless it is `manual`, has the Owned row
+   * refuse the written catalog as deleting the key. A model language's qualification record is recomputed from the
+   * entries left. A run that stops before a language's first write leaves its entries and its record as they were, so
+   * a catalog restored from git still agrees with them.
+   */
   const save = (): void => {
-    write(session, tag, catalog, language.mode === 'model' ? { latest: tally.latest } : undefined);
+    const entries = session.lock.entries[tag] ?? {};
+    for (const key of Object.keys(entries)) if (!Object.hasOwn(catalog, key)) delete entries[key];
+    if (language.mode === 'model') requalify(session, tag, tally.latest);
+    write(session, tag, catalog);
   };
   dropOrphans(language, catalog);
   if (language.mode !== 'model' && language.needed.length > 0) {
@@ -503,7 +503,7 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
     tally.transformed = true;
     tally.translated += transformed.written;
     tally.unchanged.push(...transformed.unchanged);
-    write(session, tag, catalog);
+    save();
   }
   const units = language.mode === 'model' ? language.needed : [];
   const batching = { ratio: outputRatio(tag), budget: session.options.budget ?? OUTPUT_BUDGET };
