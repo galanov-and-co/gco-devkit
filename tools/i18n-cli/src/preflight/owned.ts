@@ -1,10 +1,11 @@
 /**
  * The Owned files row: every `sync` output whose hash the lock holds must still be what `sync` wrote, and every
- * catalog the lock records must agree, key by key, with the lock's entries. The one allowed edit is a catalog value
- * marked `"manual": true` (design §4.4), and never in a pseudo-locale's catalog: translate writes those from English,
- * so none of their values is manual (decisions.md PD-111). The lock is no tamper seal: a value edited together with
- * its entry passes (PD-113). A sync output that differs from its recorded hash but equals what sync would write now
- * is sync's own output, as a merge leaves it, so it passes too; the next sync records its hash.
+ * catalog translate wrote must agree, key by key, with the lock's entries: one the lock's `files` lists, and a shipped
+ * language's that holds a key the lock has an entry for. The one allowed edit is a catalog value marked
+ * `"manual": true` (design §4.4), and never in a pseudo-locale's catalog: translate writes those from English, so none
+ * of their values is manual (decisions.md PD-111). The lock is no tamper seal: a value edited together with its entry
+ * passes (PD-113). A sync output that differs from its recorded hash but equals what sync would write now is sync's
+ * own output, as a merge leaves it, so it passes too; the next sync records its hash.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -12,7 +13,7 @@ import path from 'node:path';
 import type { TranslationCatalog } from '@galanov-and-co/i18n/build';
 
 import type { Lock } from '../lock/format.js';
-import { isManual, messageOf, textHash, valueHash } from '../lock/hash.js';
+import { catalogPath, isManual, messageOf, textHash, valueHash } from '../lock/hash.js';
 import type { Problem } from '../problem.js';
 import { SETS_FILE } from '../product.js';
 import type { Product } from '../product.js';
@@ -64,8 +65,18 @@ export const shapeless = (catalog: TranslationCatalog): string[] =>
     return typeof value !== 'string' && (typeof value !== 'object' || value === null || typeof (value as { message?: unknown }).message !== 'string');
   });
 
+/**
+ * The files the Owned row reads and the merge recovery takes from one side: those `recorded` in the lock's `files`,
+ * and the catalog on disk of each language in `languages`. Sync drops a catalog's line while no component ships the
+ * language and keeps its entries, and only a translate that writes the catalog records the line again.
+ */
+export const ownedFiles = (product: Product, recorded: readonly string[], languages: readonly string[]): string[] =>
+  [...new Set([...recorded, ...languages.filter((tag) => product.catalogs.has(tag)).map(catalogPath)])].sort();
+
 /** What the Owned row needs beyond the lock. */
 export interface OwnedContext {
+  /** Every language some component ships. */
+  readonly languages: readonly string[];
   /** What sync would write now for each committed output, or undefined when the spec or English cannot say. */
   readonly regenerate: () => ReadonlyMap<string, string> | undefined;
 }
@@ -77,7 +88,7 @@ export function ownedProblems(product: Product, lock: Lock, context: OwnedContex
   const merge = SEE_RECOVERY;
   const english = new Set(typeof product.en === 'object' ? Object.keys(product.en) : []);
   let regenerated: ReadonlyMap<string, string> | undefined | null = null;
-  for (const file of Object.keys(lock.files).sort()) {
+  for (const file of ownedFiles(product, Object.keys(lock.files), context.languages)) {
     const recorded = lock.files[file];
     // resolved-sets.json sits beside the catalogs, but sync writes it.
     const tag = file === SETS_FILE ? undefined : CATALOG.exec(file)?.[1];
@@ -85,6 +96,9 @@ export function ownedProblems(product: Product, lock: Lock, context: OwnedContex
       const catalog = product.catalogs.get(tag);
       // An unreadable catalog is the Catalogs row's, and so is one holding a value that is no message.
       if (typeof catalog !== 'object' || shapeless(catalog).length > 0) continue;
+      // A catalog `files` does not list is translate's once it holds a key the lock has an entry for. Without one it is
+      // the catalog sync created, or one translate has yet to write: translate writes its values, and check names them.
+      if (recorded === undefined && !Object.keys(catalog).some((key) => lock.entries[tag]?.[key] !== undefined)) continue;
       // Decided per key, from the values against the lock's entries; the catalog's own recorded hash is not compared,
       // so a merge that takes one side's hash over both sides' entries is no edit (decisions.md PD-12, PD-113).
       const { unrecorded, edited, deleted } = editedKeys(catalog, lock, tag, english);

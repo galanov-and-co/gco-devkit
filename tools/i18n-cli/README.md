@@ -472,7 +472,10 @@ says to delete it. The lock:
   hash, the kind (`model`, `manual`, `copy`, `transliterated`, `pseudo`), and for `model` values the translator's and
   reviewer's row, provider and model.
 - `files`: the hash of each committed `sync` output, which the preflight compares (a differing file passes when it
-  equals what `sync` writes now), and of each catalog `translate` wrote. The preflight checks a recorded catalog key by key against `entries`, never by this hash.
+  equals what `sync` writes now), and of each catalog `translate` wrote. The preflight checks a catalog key by key
+  against `entries`, never by this hash. A shipped language's catalog with no hash here is checked the same once it
+  holds a key `entries` has, and the merge recovery names it: `sync` drops the hash while no component ships the
+  language and keeps the entries, and a `translate` that writes the catalog records the hash again.
 - `languages`: each language's qualification signals and latest verdict, each naming the row that produced it.
 - `ledger`: calls and output tokens spent under each owner go-ahead id, with each call's record.
 

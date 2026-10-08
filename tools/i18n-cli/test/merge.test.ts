@@ -189,15 +189,15 @@ function takeHunks(text: string, keep: 'ours' | 'theirs'): string {
 }
 
 /**
- * The ru catalog in the recoveries followed and in the tree after. `dropped`: recorded nowhere, never named, gone.
- * `language`: named exactly when the merged lock records it (both sides' lines when conflicted, a's under -X theirs,
- * not b's under -X ours, which leaves a's catalog in place); ru ships after either side.
+ * The ru catalog in the recoveries followed and in the tree after. `dropped`: recorded nowhere and shipped by neither
+ * side, never named, gone. `language`: the merge ships ru and its tree has a's catalog, so every recovery names it,
+ * whichever side's lock lines the merge took; ru ships after either side.
  */
-function expectRu(root: string, scenario: Scenario, followed: readonly string[], recorded: boolean): void {
+function expectRu(root: string, scenario: Scenario, followed: readonly string[]): void {
   if (scenario !== 'dropped' && scenario !== 'language') return;
-  const restores = followed.flatMap((line) => RESTORE.exec(line)?.[2]?.split(' ') ?? []);
+  const restores = followed.map((line) => RESTORE.exec(line)?.[2]?.split(' ')).filter((paths) => paths !== undefined);
   expect(restores.length).toBeGreaterThan(0);
-  expect(restores.includes('i18n/ru.json')).toBe(scenario === 'language' && recorded);
+  for (const paths of restores) expect(paths.includes('i18n/ru.json')).toBe(scenario === 'language');
   expect(existsSync(path.join(root, 'i18n/ru.json'))).toBe(scenario === 'language');
 }
 
@@ -214,21 +214,19 @@ describe('a merge of two translated branches: following the printed advice ends 
         it.each(SIDES_AFTER)(`-X ${strategy}, committed, taking %s`, async (side) => {
           const root = await branched(scenario);
           git(root, 'merge', '-q', '--no-edit', '-X', strategy, 'a');
-          const recorded = recordsRu(root);
           const followed = await follow(root, side);
           expect(followed.length > 0).toBe(scenario !== 'add2');
           await clean(root, scenario);
-          expectRu(root, scenario, followed, recorded);
+          expectRu(root, scenario, followed);
         });
 
         it.each(SIDES_BEFORE)(`-X ${strategy} --no-commit, taking %s`, async (side) => {
           const root = await branched(scenario);
           git(root, 'merge', '-q', '--no-commit', '-X', strategy, 'a');
-          const recorded = recordsRu(root);
           const followed = await follow(root, side);
           expect(followed.length > 0).toBe(scenario !== 'add2');
           await clean(root, scenario);
-          expectRu(root, scenario, followed, recorded);
+          expectRu(root, scenario, followed);
           git(root, 'add', '-A');
           git(root, 'commit', '-q', '--no-edit');
           expect(runPreflight(root)).toEqual([]);
@@ -239,11 +237,10 @@ describe('a merge of two translated branches: following the printed advice ends 
         const root = await branched(scenario);
         expect(() => git(root, 'merge', '-q', '--no-edit', 'a')).toThrow();
         expect(git(root, 'diff', '--name-only', '--diff-filter=U').trim()).toBe(LOCK_FILE);
-        const recorded = recordsRu(root);
         const followed = await follow(root, side);
         expect(followed[0]).toBe(`${LOCK_FILE}: has merge conflict markers. | ${TAKE_ONE_SIDE}`);
         await clean(root, scenario);
-        expectRu(root, scenario, followed, recorded);
+        expectRu(root, scenario, followed);
         git(root, 'add', '-A');
         git(root, 'commit', '-q', '--no-edit');
         expect(runPreflight(root)).toEqual([]);
