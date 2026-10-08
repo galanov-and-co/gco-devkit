@@ -9,8 +9,9 @@ import { NumberFormat } from '@formatjs/intl-numberformat';
 import RelativeTimeFormat from '@formatjs/intl-relativetimeformat';
 
 import { clearFormatterCaches } from '../shared/format/cache.js';
-import { TIME_ZONE_DATA_FILE, registerFormatData } from '../shared/format-data.js';
-import type { FormatData, FormatJsClass } from '../shared/format-data.js';
+import { registerFormatData } from '../shared/format-data.js';
+import type { FormatJsClass } from '../shared/format-data.js';
+import type { FormatJsBinding } from './catalog-for.js';
 
 const CLASSES = {
   number: NumberFormat as unknown as FormatJsClass,
@@ -19,19 +20,11 @@ const CLASSES = {
   list: ListFormat as unknown as FormatJsClass,
 };
 
-/** The path `catalogFor` reads `tag`'s format data from. */
-export const formatDataPath = (tag: string): string => `/_i18n/intl/${tag}.json`;
-
-/** Registers one parsed format-data file for `tag`. */
-export function registerWorkerFormatData(tag: string, data: FormatData): void {
-  registerFormatData(tag, data, CLASSES);
-}
-
-/** The path `catalogFor` reads FormatJS's time-zone data from (decisions.md PD-88). */
-export const TIME_ZONE_DATA_PATH = `/_i18n/intl/${TIME_ZONE_DATA_FILE}.json`;
-
-/** Adds FormatJS's parsed time-zone data to the Worker's `DateTimeFormat`. */
-export function registerWorkerTimeZoneData(data: unknown): void {
-  (DateTimeFormat as unknown as { __addTZData(value: unknown): void }).__addTZData(data);
-  clearFormatterCaches();
-}
+/** `./workers`' binding: format data registers with the four FormatJS classes this module imports. */
+export const FORMAT_JS: FormatJsBinding = {
+  registerFormatData: (tag, data) => registerFormatData(tag, data, CLASSES),
+  registerTimeZoneData: (data) => {
+    (DateTimeFormat as unknown as { __addTZData(value: unknown): void }).__addTZData(data);
+    clearFormatterCaches();
+  },
+};

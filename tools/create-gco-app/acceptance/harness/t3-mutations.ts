@@ -1462,6 +1462,24 @@ export async function mutateWorkerBuild(
 }
 
 /**
+ * worker `build` (its `i18n:bundle-inputs` step) ← `catalogFor` imported from a
+ * package entry point itself, `entry`, instead of from the `src/i18n/catalog.ts`
+ * that `gco-i18n sync` writes. The gate refuses the entry the synced module
+ * does not name: the FormatJS classes of `@galanov-and-co/i18n/workers` where
+ * no shipped language loads format data, and `@galanov-and-co/i18n/workers/lean`
+ * where one may. Typecheck and lint accept either import.
+ */
+export async function mutateWorkerCatalogForEntry(
+  projectDir: string,
+  name: string,
+  entry: '@galanov-and-co/i18n/workers' | '@galanov-and-co/i18n/workers/lean',
+): Promise<void> {
+  await patchFile(path.join(projectDir, workerDir(name), 'src/i18n/request.ts'), (content) =>
+    content.replace("import { catalogFor } from './catalog.js';", `import { catalogFor } from '${entry}';`),
+  );
+}
+
+/**
  * worker `build` (its `i18n:check` step) ← an English message no other shipped
  * language has: a key added to `i18n/en.json` and never translated. The
  * Worker's own `i18n:sync` accepts the tree and compiles every other language's

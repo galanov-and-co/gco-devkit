@@ -26,6 +26,10 @@
       "types": "./dist/workers/index.d.ts",
       "default": "./dist/workers/index.js"
     },
+    "./workers/lean": {
+      "types": "./dist/workers/lean.d.ts",
+      "default": "./dist/workers/lean.js"
+    },
     "./routing": {
       "types": "./dist/routing/index.d.ts",
       "default": "./dist/routing/index.js"

@@ -55,4 +55,23 @@ describe('negotiate', () => {
       }
     },
   );
+
+  // The matcher reads a pseudo region with an extension or a private-use tail, or on another language, as the
+  // language itself, so a filter comparing whole tags let such a request through to a shipped language.
+  it.each(['production', 'staging', 'development'] as const)(
+    'drops a request for a pseudo-locale however it is spelt in %s',
+    (mode) => {
+      expect(OTHER).toBeDefined();
+      for (const tag of [
+        `${OTHER}-XA`,
+        `${OTHER}-xb`,
+        `${OTHER}-XB-u-nu-latn`,
+        `${OTHER}-XA-x-test`,
+      ]) {
+        expect(negotiate(`${tag}, xx;q=0.5`, mode), tag).toBe(DEFAULT_LOCALE);
+      }
+      // The control: the same tail without the pseudo region still reaches the language.
+      expect(negotiate(`${OTHER}-u-nu-latn, xx;q=0.5`, mode)).toBe(OTHER);
+    },
+  );
 });
