@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.2.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v4.1.0...i18n-cli-v4.2.0) (2026-10-08)
+
+
+### Features
+
+* **i18n:** a Worker bundles the FormatJS classes only when its languages need them ([#818](https://github.com/galanov-and-co/gco-devkit/issues/818)) ([ad5688b](https://github.com/galanov-and-co/gco-devkit/commit/ad5688bb5935181a4a58c5c569e605ea138ae8f1))
+
 ## [4.1.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v4.0.0...i18n-cli-v4.1.0) (2026-10-07)
 
 
