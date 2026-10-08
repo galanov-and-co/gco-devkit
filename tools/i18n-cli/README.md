@@ -170,11 +170,12 @@ whatever its languages. A component that gets none of a package's data is not ch
 
 A committed file `sync` writes is refused by the preflight when edited by hand: change `.gco.spec.json` and run
 `sync`. One equal to what `sync` writes now passes whatever hash the lock records, as a merge leaves it, and the next
-`sync` records its hash. A catalog value that no longer matches its lock entry (edited or added) is refused, naming
-the key, unless it carries `"manual": true`; so is a key deleted outside a pseudo-locale while English still has it,
-which restoring the file brings back. A pseudo-locale's catalog
-(`en-XA`, `ar-XB`) takes no `"manual"` value and no hand edit: delete the keys the preflight names, and `translate`
-writes them again from English. A value with no lock entry takes the same fix in any language.
+`sync` records its hash. In a catalog the lock's `files` lists, or a shipped language's holding a key `entries` has, a
+value that differs from its lock entry or has none is refused, naming the key, unless it carries `"manual": true`; so
+is a key with an entry that is not `manual`, deleted outside a pseudo-locale while English still has it, which
+restoring the file brings back. A pseudo-locale's catalog (`en-XA`, `ar-XB`) takes no `"manual"` value and no hand
+edit: delete the keys the preflight names, and `translate` writes them again from English. A value with no lock entry
+takes the same fix in any language.
 
 A formatter's rewrite counts as a hand edit, so each component's `.prettierignore` lists the committed files `sync`
 writes there. Prettier also reads the `.gitignore`, which covers the built paths. The frontend's list:
@@ -419,9 +420,9 @@ being replaced, labelled as a remark on that earlier translation. Nothing stores
 of any run that translates the key: neither model is told that a value was faulted, or what the value was.
 
 Language-ID reads passages of at least 60 characters, pooled from one batch's values ([Language-ID](#language-id)). One
-or two short named keys make no passage, so language-ID does not check their new values. A key it failed before then
-keeps its failure: the summary lists it under `language-ID` and the lock still counts it. To have named keys checked,
-name enough of them together that their values hold 60 characters.
+or two short named keys make no passage, so language-ID does not check their new values. A key whose value in the
+catalog it failed before then keeps its failure: the summary lists it under `language-ID` and the lock still counts
+it. To have named keys checked, name enough of them together that their values hold 60 characters.
 
 | Case | What the run does | Why |
 |---|---|---|
@@ -450,10 +451,11 @@ Tier 2–3 values of languages with `lid: on` are pooled, batch by batch, into p
 labelled by the GlotLID V3 model through `uv run`. A passage is mislabelled when its label is not among the registry's
 accepted labels for the language (`glotlidAccepted`). A batch whose values hold fewer than 60 characters in all makes
 no passage and is not labelled. A key's failure is cleared only by a passage that holds its value and passes: written
-again in a batch that makes none, the key keeps `lid: failed`. There are two exceptions, where language-ID has
-nothing to read and the key written again keeps no failure: a new value with no literal text, a lone placeholder for
-one; and any value of a language that is not labelled (outside Tiers 2–3, or `lid: off`), whose lock holds a failure
-only after a registry change or a hand edit.
+again in a batch that makes none, the key keeps `lid: failed`. There are three exceptions, where the key written
+again keeps no failure. In two, language-ID has nothing to read: a new value with no literal text, a lone placeholder
+for one; and any value of a language that is not labelled (outside Tiers 2–3, or `lid: off`), whose lock holds a
+failure only after a registry change or a hand edit. The third is a key whose value the catalog did not hold, as in a
+language shipped again without its catalog: the failure was that value's.
 
 The model is 1.7 GB, free, and not shipped. Download it once; `translate` refuses without it and prints this command
 with the path:
@@ -485,7 +487,7 @@ until the language is back under it or omitted. A routine run leaves disputed ke
 key that then passes is disputed no more. It skips a language whose verdict is `cannot` and prints
 `not retried, verdict "cannot": <tags>` with the fix. Keys failing language-ID are not translated again for that
 failure: a run translates one when it names it with `--keys`, or when the key is work for another reason, such as an
-edit to its English. A failure is cleared by a passage that passes, with two exceptions
+edit to its English. A failure is cleared by a passage that passes, with three exceptions
 ([Language-ID](#language-id)); `check`'s fix for that share is to omit the language. With both shares over, the fix
 names the retry and says the keys failing language-ID can keep the language over.
 
@@ -531,15 +533,16 @@ the merge is committed, `HEAD` or `MERGE_HEAD` before. In `--json` that entry ca
 the report's count leaves it out:
 
 ```sh
-git add -- <every file the lock records that git lists as unmerged>   # only when there is one
-git restore --source=<side> --staged --worktree -- i18n/translate.lock <every file the lock records that git tracks>
+git add -- <each path below that git lists as unmerged>   # only when there is one
+git restore --source=<side> --staged --worktree -- i18n/translate.lock <every file the preflight checks against the lock that git tracks>
 pnpm exec gco-i18n sync
 pnpm exec gco-i18n translate
 ```
 
 `git restore` removes a staged file the side does not have, where `git checkout <side> --` refuses the whole command.
-It refuses the whole command for a path in neither the side nor the index, so the command names only the recorded
-files git tracks, and `sync` stops recording a catalog no component ships. It also refuses an unmerged path the side does
+It refuses the whole command for a path in neither the side nor the index, so of the files the preflight checks
+against the lock (those `files` records, and a shipped catalog with no hash there that holds a key `entries` has) the
+command names only the ones git tracks, and `sync` stops recording a catalog no component ships. It also refuses an unmerged path the side does
 not have, such as the catalog of a language one branch dropped while the other translated it, taken from the side
 that dropped it, so the printed command stages those first. Taking the side that still has such a catalog brings it back where no component ships it, and `check` then
 says to delete it. The lock:
@@ -568,7 +571,10 @@ says to delete it. The lock:
   hash, the kind (`model`, `manual`, `copy`, `transliterated`, `pseudo`), and for `model` values the translator's and
   reviewer's row, provider and model.
 - `files`: the hash of each committed `sync` output, which the preflight compares (a differing file passes when it
-  equals what `sync` writes now), and of each catalog `translate` wrote. The preflight checks a recorded catalog key by key against `entries`, never by this hash.
+  equals what `sync` writes now), and of each catalog `translate` wrote. The preflight checks a catalog key by key
+  against `entries`, never by this hash. A shipped language's catalog with no hash here is checked the same once it
+  holds a key `entries` has, and the merge recovery names it: `sync` drops the hash while no component ships the
+  language and keeps the entries, and a `translate` that writes the catalog records the hash again.
 - `languages`: each language's qualification signals and latest verdict, each naming the row that produced it.
 - `ledger`: calls and output tokens spent under each owner go-ahead id, with each call's record.
 
@@ -593,8 +599,11 @@ gco-i18n check
 
 `sync` drops those records only for a language its registry lists as excluded. A language the spec omits, one above
 `maxTier`, and a tag the registry does not know (a language a newer release admitted, in a checkout whose installed
-tool is older) keep their entries, so shipping them costs no translation. The ledger keeps what the language cost. An
-older tool still drops a language its own registry excludes and a newer release admitted again.
+tool is older) keep their entries, so shipping them costs no translation while the catalog file is kept, or restored
+before a `translate` writes it, which a `translate` can do without writing one value into it. The ledger keeps what the
+language cost. `translate` writes again every key the catalog lacks, and its write drops the entry of each key the
+catalog still lacks, but for the `manual` entry of a key English still has. A catalog restored after it is held to the
+entries left. An older tool still drops a language its own registry excludes and a newer release admitted again.
 
 ### Concurrent writers
 

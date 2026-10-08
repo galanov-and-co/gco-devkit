@@ -1,3 +1,4 @@
+import { rmSync } from 'node:fs';
 import path from 'node:path';
 
 import { transliterate } from '@galanov-and-co/i18n/build';
@@ -9,7 +10,7 @@ import { LOCK_FILE } from '../../src/product.js';
 import { fakeClient, fakeTranslation } from '../../src/translate/client.js';
 import { derivedHash, modeOf } from '../../src/translate/plan.js';
 import { translate } from '../../src/translate/run.js';
-import { copyFixture, lines, readJson, runCheck, runSync, translateWrite, writeJson } from '../helpers.js';
+import { copyFixture, lines, readJson, runCheck, runPreflight, runSync, translateWrite, writeJson } from '../helpers.js';
 import { CELLS, KEEP } from './prompts.js';
 
 const lockOf = (root: string) => readLock(path.join(root, LOCK_FILE));
@@ -339,6 +340,37 @@ describe('translate: transliterated locales (PD-22)', () => {
         expect(state(root).check).toEqual([]);
       });
     }
+  });
+
+  it('shipped again with its source, it keeps no entry for a key the source does not hold yet: the key stays missing and no command is refused', async () => {
+    const root = copyFixture('transliterated');
+    // English without its `translate: false` key: the derived language's one write is then the transform's.
+    const en = readJson<Record<string, unknown>>(root, 'i18n/en.json');
+    delete en['brand.name'];
+    writeJson(root, 'i18n/en.json', en);
+    const pair = ['sr', 'sr-Latn'];
+    const ship = (add: string[]): void => {
+      const spec = readJson<{ components: { i18n: { add: string[] } }[] }>(root, '.gco.spec.json');
+      (spec.components[0] as { i18n: { add: string[] } }).i18n.add = add;
+      writeJson(root, '.gco.spec.json', spec);
+      runSync(root);
+    };
+    ship(pair);
+    await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: pair });
+    const keys = Object.keys(en).sort();
+    const recorded = (): string[][] => pair.map((tag) => Object.keys(lockOf(root).entries[tag] ?? {}));
+    ship([]);
+    for (const tag of pair) rmSync(path.join(root, `i18n/${tag}.json`));
+    ship(pair);
+    expect([pair.map((tag) => readJson(root, `i18n/${tag}.json`)), recorded()]).toEqual([[{}, {}], [keys, keys]]);
+    const KEY = 'home.greeting';
+    const refused = fakeClient({ keep: KEEP, translate: (item, request) => ({ message: item.key === KEY ? 'без аргумента' : fakeTranslation(item.english, request.language, KEEP) }) });
+    const result = await translate(root, { client: refused, cells: CELLS, only: pair });
+    expect(result.languages['sr']?.failed.map((outcome) => outcome.key)).toEqual([KEY]);
+    expect(lines(runPreflight(root, 'translate'))).toEqual([]);
+    const left = keys.filter((key) => key !== KEY);
+    expect(recorded()).toEqual([left, left]);
+    expect(lines(runCheck(root)).filter((l) => pair.some((tag) => l.startsWith(`i18n/${tag}.json`)))).toEqual(pair.map((tag) => `i18n/${tag}.json ${KEY}: missing. | run gco-i18n translate.`));
   });
 
   it('is derived only from a language the product ships; otherwise a model writes it', () => {

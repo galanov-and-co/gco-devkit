@@ -16,7 +16,7 @@ import type { CompiledSource, SourceCatalog, TranslationCatalog } from '@galanov
 import { textOf } from '../check/validate.js';
 
 import { serializeLock } from '../lock/format.js';
-import type { Entry, Lock } from '../lock/format.js';
+import type { Entry, LanguageRecord, Lock } from '../lock/format.js';
 import { sourceHash, valueHash } from '../lock/hash.js';
 import { takeHold } from '../lock/hold.js';
 import { preflight } from '../preflight/index.js';
@@ -288,7 +288,9 @@ interface Done {
 
 /**
  * Why a key no passage held still fails language-ID. A failure is cleared only by a passage that passes: a batch
- * whose values hold under `PASSAGE` code points makes none, so it says nothing of a key that failed before.
+ * whose values hold under `PASSAGE` code points makes none, so it says nothing of a key whose value failed before.
+ * A failure on record is of the value the catalog held: where it held none for the key when the batch was recorded,
+ * the lock's record keeps none. A failure read in this run stays.
  */
 export const UNREAD = 'language-ID failed its earlier value and read no passage holding this one (60 characters make one): name it with more keys in --keys';
 
@@ -382,15 +384,17 @@ function record(session: Session, tag: string, states: readonly State[], catalog
     if (result === 'disputed') disputed.push({ key, reason: state.reason ?? 'disputed' });
     if (holds(catalog[key], state.valid)) unchanged.push(key);
     else translated += 1;
+    const held = Object.hasOwn(catalog, key);
     catalog[key] = state.valid;
     // Counted where the value is written: a folded answer that is refused or replaced adds nothing.
     if ((state.folded ?? 0) > 0) session.folded.set(tag, (session.folded.get(tag) ?? 0) + (state.folded as number));
     const cell = (c: Cell) => ({ row: c.row, provider: c.provider, model: c.model });
     const { translator, reviewer, singleProvider } = state.cells;
-    // No passage held this version: a failure read on the one it replaces, in this run or an earlier one, stays,
-    // unless language-ID does not label the language or the version has no literal text for it to read.
-    const unread =
-      state.read !== true && labelled(tag) && (state.lid !== undefined || entries[key]?.['lid'] === 'failed') && literalText(session, tag, state).text.trim() !== '';
+    // No passage held this version: a failure read on the one it replaces stays, whether read in this run or recorded
+    // for the value the catalog held, unless language-ID does not label the language or the version has no literal text
+    // for it to read. A failure is of a value: where the catalog held none for the key, the lock's record keeps none.
+    const earlier = state.lid !== undefined || (held && entries[key]?.['lid'] === 'failed');
+    const unread = state.read !== true && labelled(tag) && earlier && literalText(session, tag, state).text.trim() !== '';
     const read = state.lid === undefined ? undefined : `language-ID read ${state.lid}`;
     const mislabel = state.read === true ? read : unread ? UNREAD : undefined;
     const entry: Entry = {
@@ -416,11 +420,16 @@ function record(session: Session, tag: string, states: readonly State[], catalog
   return { translated, unchanged, disputed, failed, lid };
 }
 
-/** Recomputes `tag`'s qualification record from its entries, with `latest` as its verdict when this run gives it one. */
+/**
+ * Recomputes `tag`'s qualification record from its entries, with `latest` as its verdict when this run gives it one.
+ * The record before gives the verdict when the run gives none, and the fields this version does not know. Its `lid`
+ * and `disputed` blocks count entries: one the entries left do not give is not carried.
+ */
 function requalify(session: Session, tag: string, latest: Judged | undefined): void {
   const previous = session.lock.languages[tag];
   const record = languageRecord(tag, session.lock.entries[tag] ?? {}, latest === undefined ? previous?.verdict : recordedVerdict(latest));
-  if (record.keys > 0 || record.verdict !== undefined || previous !== undefined) session.lock.languages[tag] = { ...previous, ...record };
+  const { lid, disputed, ...kept }: Partial<LanguageRecord> = previous ?? {};
+  if (record.keys > 0 || record.verdict !== undefined || previous !== undefined) session.lock.languages[tag] = { ...kept, ...record };
 }
 
 function write(session: Session, tag: string, catalog: TranslationCatalog): void {
@@ -482,17 +491,31 @@ function doubtsOf(session: Session, tag: string): Pick<LanguageResult, 'doubts'>
 async function runLanguage(session: Session, language: LanguagePlan, tally: Tally): Promise<void> {
   const { tag } = language;
   const catalog: Record<string, TranslationCatalog[string]> = { ...(session.catalogs.get(tag) as TranslationCatalog) };
+  /**
+   * Every catalog write of a run. An entry describes a value the catalog holds, so the entry of each key `catalog`
+   * lacks goes with the write and at no other point, but for the `manual` entry of a key English still has. Left in the
+   * lock, the entry of a key English still has, unless it is `manual`, has the Owned row refuse the written catalog as
+   * deleting the key, but for a pseudo-locale's. The `manual` entry stays, so the value put back is `stale` where its
+   * English has changed. The mark is the catalog's and the kind is the entry's: an entry that is not `manual` goes like
+   * any other, whatever mark its value carries. A model language's qualification record is recomputed from the entries
+   * left.
+   */
   const save = (): void => {
+    const entries = session.lock.entries[tag] ?? {};
+    for (const [key, entry] of Object.entries(entries)) {
+      const kept = entry.kind === 'manual' && Object.hasOwn(session.en, key);
+      if (!Object.hasOwn(catalog, key) && !kept) delete entries[key];
+    }
     if (language.mode === 'model') requalify(session, tag, tally.latest);
     write(session, tag, catalog);
   };
-  dropOrphans(session.lock, language, catalog);
+  dropOrphans(language, catalog);
   if (language.mode !== 'model' && language.needed.length > 0) {
     const transformed = transform({ en: session.en, lock: session.lock, keep: session.keep }, language, catalog);
     tally.transformed = true;
     tally.translated += transformed.written;
     tally.unchanged.push(...transformed.unchanged);
-    write(session, tag, catalog);
+    save();
   }
   const units = language.mode === 'model' ? language.needed : [];
   const batching = { ratio: outputRatio(tag), budget: session.options.budget ?? OUTPUT_BUDGET };

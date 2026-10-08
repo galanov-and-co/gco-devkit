@@ -239,16 +239,17 @@ export function sync(product: Product, ready: Ready, options: { readonly compone
         if (!committed.has(file) && owns(file)) delete lock.files[file];
         continue;
       }
-      // A catalog no component ships leaves the lock with its file. One that ships keeps its hash while missing, so a
-      // copy restored from git and edited by hand is still judged against what translate wrote.
+      // A catalog no component ships leaves the lock with its file. One that ships keeps its hash while missing, so
+      // the empty catalog sync creates in its place is refused as deleting its keys, not left to translate to fill.
       const tag = /^i18n\/([^/]+)\.json$/.exec(file)?.[1];
       if (tag === undefined || !shipped.has(tag)) delete lock.files[file];
     }
     for (const [file, hash] of committed) lock.files[file] = hash;
     // A language the registry excludes can ship in no spec: its entries and signals go with its hash. One the spec
-    // omits or `maxTier` leaves out keeps them, so shipping it again costs no translation; so does a tag this registry
-    // does not know, which may be a language a newer tool admitted and a teammate paid for. The ledger is the spend's
-    // record and stays.
+    // omits or `maxTier` leaves out keeps them, so shipping it again costs no translation while its catalog is kept,
+    // or restored before a translate writes it, which one can do without writing a value into it; so does a tag this
+    // registry does not know, which may be a language a newer tool admitted and a teammate paid for. The ledger is the
+    // spend's record and stays.
     for (const tag of new Set([...Object.keys(lock.entries), ...Object.keys(lock.languages)])) {
       if (!isExcluded(tag)) continue;
       delete lock.entries[tag];

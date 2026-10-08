@@ -15,7 +15,7 @@ import { BRIEF_FILE, EN_FILE, LOCK_FILE } from '../product.js';
 import type { Product } from '../product.js';
 import { generate, scoped } from '../sync/index.js';
 import { CONFLICT_MARKER, lockedPaths, RESOLVE_ENGLISH, TAKE_ONE_SIDE, tracked, unmergedPaths, withRecovery } from './merge.js';
-import { ownedProblems, shapeless } from './owned.js';
+import { ownedFiles, ownedProblems, shapeless } from './owned.js';
 import { productLanguages, resolveSpec } from './spec.js';
 import { versionProblems } from './versions.js';
 
@@ -174,7 +174,7 @@ export function preflight(product: Product, command: Command, options: { readonl
               .filter((output) => output.kind === 'committed')
               .map((output) => [output.file, output.content]),
           );
-    problems.push(...ownedProblems(product, product.lock, { regenerate }));
+    problems.push(...ownedProblems(product, product.lock, { languages, regenerate }));
   }
   problems.push(...catalogs.problems);
   // sync writes the missing files (decisions.md PD-14).
@@ -187,7 +187,7 @@ export function preflight(product: Product, command: Command, options: { readonl
   }
   // Printed once, last, however many refusals point at it: each would otherwise repeat every recorded path.
   if (problems.length > 0) {
-    const files = tracked(product.root, recordedFiles(product));
+    const files = tracked(product.root, ownedFiles(product, recordedFiles(product), languages));
     return { problems: withRecovery(problems, files, unmergedPaths(product.root, files)) };
   }
   if (spec.sets === undefined || catalogs.source === undefined) return { problems };
