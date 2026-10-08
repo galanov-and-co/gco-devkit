@@ -174,7 +174,7 @@ function toolProblems(i18nDir: string, lock: Lock, out: ReadonlySet<string>): re
   const scratch = mkdtempSync(path.join(tmpdir(), 'cga-template-i18n-check-'));
   try {
     const held = translatedTags(i18nDir, lock).filter((tag) => !out.has(tag));
-    // The lock goes as it stands: the tool reads no lock record of a language that is neither shipped nor on disk.
+    // The lock goes as it stands: no record of a language that is neither shipped nor on disk changes what the tool refuses.
     cpSync(i18nDir, path.join(scratch, 'i18n'), { recursive: true, filter: (file) => file === i18nDir || !out.has(path.basename(file, '.json')) });
     const omit = [...REGISTRY].filter((tag) => tag !== SPEC.i18n.defaultLocale && !held.includes(tag));
     writeFileSync(path.join(scratch, '.gco.spec.json'), `${JSON.stringify({ ...SPEC, i18n: { ...SPEC.i18n, maxTier: 3, omit } }, null, 2)}\n`);
