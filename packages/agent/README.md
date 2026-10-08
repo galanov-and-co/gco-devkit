@@ -37,9 +37,11 @@ a Cloudflare Worker gets the edge build, `dist/edge.js` ([At the edge](#at-the-e
   order `run()` tries. Every category is a key in every build: one with no cell in this build, as every text
   category at the edge, has `cells: []`. A name that is no category throws, naming it and the ones that exist; an
   empty list gives an empty record. The result is made anew at each call and frozen throughout, and typed
-  read-only: with no argument, or a list of category names, it is keyed by the exported `Category` type, so a
-  misspelt category does not compile; with any other list of strings each key reads as possibly missing. The cells
-  are the build's, not an agent's: one may name a harness the agent did not declare, which `run()` refuses.
+  read-only: with no argument it is keyed by the exported `Category` type, so `models().hihg` does not compile, and
+  with a list of category names by those names. With any other list of strings, a misspelt name among them, the
+  call compiles and each key reads as possibly missing, which `noUncheckedIndexedAccess` makes an error to use
+  unguarded. The cells are the build's, not an agent's: one may name a harness the agent did not declare, which
+  `run()` refuses.
 
   ```typescript
   import { models } from '@galanov-and-co/agent';
@@ -470,7 +472,7 @@ export default {
   server build's.
 - **Size.** A Worker that only calls the package is under half a mebibyte gzipped as Wrangler builds it,
   unminified. `tests/workers/bundle.integration.test.ts` holds the measured figure (`MEASURED_BYTES`) and keeps the
-  bundle under a budget a tenth above it.
+  bundle under a budget a tenth above it, and never over half a mebibyte.
 - **The key** comes from the Worker's binding and is passed in code, as on the server. A `FAL_KEY` or
   `OPENROUTER_API_KEY` binding, which a Worker also sees as `process.env`, is never read.
 
