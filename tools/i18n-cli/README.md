@@ -170,13 +170,12 @@ whatever its languages. A component that gets none of a package's data is not ch
 
 A committed file `sync` writes is refused by the preflight when edited by hand: change `.gco.spec.json` and run
 `sync`. One equal to what `sync` writes now passes whatever hash the lock records, as a merge leaves it, and the next
-`sync` records its hash. A catalog value that differs from its lock entry is refused, naming the key, unless it
-carries `"manual": true`. In a catalog the lock's `files` lists, or one holding a key `entries` has, so is a value
-with no entry, and a key deleted outside a pseudo-locale while English still has it, which restoring the file brings
-back; in any other catalog `check` reports such a key `stale: not recorded` or `missing`, and `translate` writes it.
-A pseudo-locale's catalog
-(`en-XA`, `ar-XB`) takes no `"manual"` value and no hand edit: delete the keys the preflight names, and `translate`
-writes them again from English. A value with no lock entry takes the same fix in any language.
+`sync` records its hash. In a catalog the lock's `files` lists, or a shipped language's holding a key `entries` has, a
+value that differs from its lock entry or has none is refused, naming the key, unless it carries `"manual": true`; so
+is a key with an entry that is not `manual`, deleted outside a pseudo-locale while English still has it, which
+restoring the file brings back. A pseudo-locale's catalog (`en-XA`, `ar-XB`) takes no `"manual"` value and no hand
+edit: delete the keys the preflight names, and `translate` writes them again from English. A value with no lock entry
+takes the same fix in any language.
 
 A formatter's rewrite counts as a hand edit, so each component's `.prettierignore` lists the committed files `sync`
 writes there. Prettier also reads the `.gitignore`, which covers the built paths. The frontend's list:
