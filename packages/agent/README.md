@@ -660,6 +660,8 @@ the probes' captures. Both are scrubbed when written (`tests/contract/scrub.ts`)
 - home paths, which hold the user's name, the temporary directory, and any path under `/tmp` or `/private/tmp`,
   its slashes plain or JSON-escaped, that does not follow a letter or digit (so `/var/tmp` stays);
 - the OS version in Codex's user agent, and the process id in a socket's name;
+- the package's own version, which Codex's `initialize` request sends as `clientInfo.version`, as `<version>`, so a
+  release changes no recording;
 - the node that runs the tests and the package's root, as `<node>` and `<package>`, so a replay compares the echo
   MCP server's command on any checkout;
 - at capture only, the Claude Code session id.

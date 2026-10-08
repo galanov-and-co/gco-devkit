@@ -55,6 +55,7 @@ import { filterTable } from '../../src/routing.js';
 import { builtin, defineTool, sessionTools, taskTools } from '../../src/tools/presets.js';
 import { processSections, writeRecording } from '../contract/record.js';
 import { live } from '../contract/suite.js';
+import { PACKAGE_VERSION } from '../package-version.js';
 
 const MODEL = { harness: 'codex', id: 'gpt-5.6-luna', effort: 'low' } as const;
 const CATEGORY = 'live';
@@ -467,7 +468,7 @@ it.skipIf(!live)('codex L9 account/rateLimits/read', async () => {
   if (transport.pid !== undefined) appendCaptured(transport.pid);
   const exited = new Promise((resolve) => transport.onExit(resolve));
   await transport.request('initialize', {
-    clientInfo: { name: '@galanov-and-co/agent', title: null, version: '0.1.0' },
+    clientInfo: { name: '@galanov-and-co/agent', title: null, version: PACKAGE_VERSION },
     capabilities: { experimentalApi: true, requestAttestation: false },
   });
   transport.notify('initialized');
