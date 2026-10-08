@@ -104,6 +104,22 @@ describe('qualification in a run: the lockfile record, the result and check shar
     expect(result.languages['fr']?.over).toBe('a "cannot" verdict from high-intelligence (claude opus): no written standard');
   });
 
+  it('a first batch refused whole records its verdict: a language never translated is over the threshold on "cannot"', async () => {
+    const root = synced('web-only');
+    const client = fakeClient({
+      keep: KEEP,
+      translate: () => ({ message: 'Bonjour, {nom} !' }),
+      verdict: (r) => (r.kind === 'translate' ? { value: 'cannot', reason: 'no written standard' } : { value: 'native' }),
+    });
+    const spend = { goAhead: 'g1', maxCalls: 3, maxOutputTokens: 1_000_000 };
+    const result = await translate(root, { client, cells: CELLS, only: ['fr'], budget: 30, spend });
+    const over = 'a "cannot" verdict from high-intelligence (claude opus): no written standard';
+    expect(result.aborted).toMatch(/3 of 3 calls/);
+    expect(result.languages['fr']).toMatchObject({ translated: 0, verdict: { value: 'cannot' }, over });
+    expect(lockOf(root).languages['fr']).toEqual({ keys: 0, failing: 0, verdict: { ...cell(OPUS), value: 'cannot', reason: 'no written standard' } });
+    expect(lines(runCheck(root))).toContain(`i18n/fr.json: over the qualification threshold: ${over}. | omit fr in .gco.spec.json.`);
+  });
+
   it('the latest batch verdict is kept: a later run judging native replaces an earlier "cannot"', async () => {
     const root = synced('web-only');
     await translate(root, { client: fakeClient({ keep: KEEP, verdict: () => ({ value: 'cannot' }) }), cells: CELLS, only: ['fr'] });

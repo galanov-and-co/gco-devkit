@@ -471,19 +471,17 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
       });
     });
 
-    describe('left with every entry by a translate that writes no catalog for it', () => {
+    describe('left with every entry by a translate that stops before it writes the catalog', () => {
       const spend = (maxCalls: number) => ({ goAhead: 'g1', maxCalls, maxOutputTokens: 1_000_000 });
 
       /**
-       * What such a run leaves of `tag`: the entries and the qualification record of `before`, and the catalog empty
-       * and unlisted. Under a go-ahead it wrote the lock for its ledger; with none it wrote nothing. Restored from
-       * git, the catalog passes with no call.
+       * What such a run leaves of `tag`, though it wrote the lock for its ledger: the entries and the qualification
+       * record of `before`, and the catalog empty and unlisted. Restored from git, the catalog passes with no call.
        */
-      async function expectUntouched(root: string, before: ReturnType<typeof lockOf>, { tag = 'fr', goAhead = true } = {}): Promise<void> {
+      async function expectUntouched(root: string, before: ReturnType<typeof lockOf>, tag = 'fr'): Promise<void> {
         const at = `i18n/${tag}.json`;
         const after = lockOf(root);
-        if (goAhead) expect(after.ledger).not.toEqual(before.ledger);
-        else expect(after).toEqual(before);
+        expect(after.ledger).not.toEqual(before.ledger);
         expect(read(root, at)).toBe('{}\n');
         expect(listed(root)).not.toContain(at);
         expect(after.entries[tag]).toEqual(before.entries[tag]);
@@ -531,46 +529,51 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
         const run = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, spend: spend(2) });
         expect([run.aborted, run.calls, run.written]).toEqual([expect.stringMatching(/2 of 2 calls/), 2, [file, LOCK_FILE]]);
         expect(Object.keys(readJson(root, file))).toEqual(Object.keys(readJson(root, 'i18n/en.json')));
-        await expectUntouched(root, before, { tag: 'ru' });
+        await expectUntouched(root, before, 'ru');
       });
+    });
 
-      describe('after a first batch the validators refuse whole, so the catalog still holds no key', () => {
+    describe('written without a value by a translate whose batches so far are refused whole', () => {
+      const refused = 'Bonjour, {nom} !';
+
+      /**
+       * What the save of a batch refused whole leaves of a language shipped again: the `{}` listed, no entry, and
+       * `check` naming each key missing. The committed catalog put back is then refused as edited by hand, naming its
+       * keys; the printed advice, deleting them and running `translate`, ends clean.
+       */
+      async function expectEmptied(root: string): Promise<void> {
+        const missing = Object.keys(readJson(root, 'i18n/en.json')).map((key) => `${file} ${key}: missing. | run gco-i18n translate.`);
+        const ofFile = (found: string[]): string[] => found.filter((line) => line.startsWith(file));
+        expect(read(root, file)).toBe('{}\n');
+        expect(listed(root)).toContain(file);
+        expect(lockOf(root).entries['fr'] ?? {}).toEqual({});
+        expect(lockOf(root).languages['fr']).toMatchObject({ keys: 0, failing: 0 });
+        expect(lines(runPreflight(root, 'translate'))).toEqual([]);
+        expect(ofFile(lines(runCheck(root)))).toEqual(missing);
+        git(root, 'checkout', '--', file);
+        const held = Object.keys(readJson(root, file));
+        expect(lines(runPreflight(root, 'translate'))[0]).toBe(`${file}: edited by hand (${held.join(', ')}); translate owns this file. | ${unrecordedAdvice(held, file)}`);
+        del(root, file, held);
+        const next = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'] });
+        expect(next.problems).toEqual([]);
+        expect(ofFile(lines(runCheck(root)))).toEqual([]);
+      }
+
+      it('by a go-ahead spent after the first batch', async () => {
+        const root = shippedAgain();
         const first = ['home.title', 'home.greeting'];
-        /** Refuses the first batch; with `throws`, the first call of the second batch fails. */
-        const client = (throws: boolean) =>
-          fakeClient({
-            keep: KEEP,
-            translate: (item, request) => ({ message: first.includes(item.key) ? 'Bonjour, {nom} !' : fakeTranslation(item.english, request.language, KEEP) }),
-            fail: (request) => throws && request.items.some((item) => !first.includes(item.key)),
-          });
-
-        it('by a go-ahead spent before the second batch', async () => {
-          const root = shippedAgain();
-          const before = lockOf(root);
-          const run = await translate(root, { client: client(false), cells: CELLS, only: ['fr'], budget: 30, spend: spend(3) });
-          expect([run.aborted, run.calls, run.written]).toEqual([expect.stringMatching(/3 of 3 calls/), 3, [LOCK_FILE]]);
-          expect(run.languages['fr']?.failed.map((f) => f.key)).toEqual(first);
-          await expectUntouched(root, before);
+        const client = fakeClient({
+          keep: KEEP,
+          translate: (item, request) => ({ message: first.includes(item.key) ? refused : fakeTranslation(item.english, request.language, KEEP) }),
         });
-
-        it("by the second batch's first call throwing, with no go-ahead", async () => {
-          const root = shippedAgain();
-          const before = lockOf(root);
-          await expect(translate(root, { client: client(true), cells: CELLS, only: ['fr'], budget: 30 })).rejects.toThrow('fake: call 4 failed');
-          await expectUntouched(root, before, { goAhead: false });
-        });
-
-        it("by the second batch's first call throwing, under a go-ahead with room", async () => {
-          const root = shippedAgain();
-          const before = lockOf(root);
-          const options = { client: client(true), cells: CELLS, only: ['fr'], budget: 30, spend: spend(50) };
-          await expect(translate(root, options)).rejects.toThrow('fake: call 4 failed');
-          await expectUntouched(root, before);
-        });
+        const spend = { goAhead: 'g1', maxCalls: 3, maxOutputTokens: 1_000_000 };
+        const run = await translate(root, { client, cells: CELLS, only: ['fr'], budget: 30, spend });
+        expect([run.aborted, run.calls, run.written]).toEqual([expect.stringMatching(/3 of 3 calls/), 3, [LOCK_FILE]]);
+        expect(run.languages['fr']?.failed.map((f) => f.key)).toEqual(first);
+        await expectEmptied(root);
       });
 
-      it('by a run that finishes with every key refused, where English has no key to copy', async () => {
-        // English without its `translate: false` key: a run that has every key refused has no value to write.
+      it('by a run that finishes, where English has no value to copy', async () => {
         const translated = translatedFixture('web-only');
         const en = readJson(translated, 'i18n/en.json');
         delete en['brand.name'];
@@ -578,11 +581,9 @@ describe('Owned files: the hand-edit refusal and the manual exception', () => {
         runSync(translated);
         expect((await translate(translated, { client: fakeClient({ keep: KEEP }), cells: CELLS })).problems).toEqual([]);
         const root = shippedAgain(['fr'], translated);
-        const before = lockOf(root);
-        const client = fakeClient({ keep: KEEP, translate: () => ({ message: 'Bonjour, {nom} !' }) });
-        const run = await translate(root, { client, cells: CELLS, only: ['fr'] });
-        expect([run.aborted, run.written, run.languages['fr']?.failed.map((f) => f.key)]).toEqual([undefined, [], Object.keys(en)]);
-        await expectUntouched(root, before, { goAhead: false });
+        const run = await translate(root, { client: fakeClient({ keep: KEEP, translate: () => ({ message: refused }) }), cells: CELLS, only: ['fr'] });
+        expect([run.aborted, run.written, run.languages['fr']?.failed.map((f) => f.key)]).toEqual([undefined, [LOCK_FILE], Object.keys(en)]);
+        await expectEmptied(root);
       });
     });
 
