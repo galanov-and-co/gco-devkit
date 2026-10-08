@@ -8,7 +8,10 @@ import { readLock, writeLock } from '../src/lock/format.js';
 import type { Entry } from '../src/lock/format.js';
 import { textHash } from '../src/lock/hash.js';
 import { readProduct } from '../src/product.js';
-import { FIXTURE_NAMES, lines, read, readJson, runCheck, translatedFixture, translateWrite, write, writeJson } from './helpers.js';
+import { fakeClient } from '../src/translate/client.js';
+import { translate } from '../src/translate/run.js';
+import { FIXTURE_NAMES, lines, read, readJson, runCheck, runSync, translatedFixture, translateWrite, write, writeJson } from './helpers.js';
+import { CELLS, KEEP } from './translate/prompts.js';
 
 const RETRANSLATE = 'run gco-i18n translate.';
 const CORRECT = `correct it, marking it "manual": true, or ${RETRANSLATE}`;
@@ -63,6 +66,38 @@ describe('check', () => {
     const root = translatedFixture('web-only');
     translateWrite(root, 'fr', 'home.title', '  ');
     expect(lines(runCheck(root))).toEqual([`i18n/fr.json home.title: empty. | ${RETRANSLATE}`]);
+  });
+
+  it("empty: a person's blank value no run writes is theirs to write; where a run writes it, the fix is translate", async () => {
+    const WRITE = 'write its message.';
+    const root = translatedFixture('web-only');
+    const put = (key: string, message: string): void =>
+      writeJson(root, 'i18n/fr.json', { ...readJson<Record<string, unknown>>(root, 'i18n/fr.json'), [key]: { message, manual: true } });
+    const ofFrench = (): string[] => lines(runCheck(root)).filter((line) => line.startsWith('i18n/fr.json'));
+    const run = async (): Promise<string[]> => {
+      const client = fakeClient({ keep: KEEP });
+      await translate(root, { client, cells: CELLS, only: ['fr'] });
+      return client.requests.map((r) => `${r.kind} ${r.language} ${r.items.map((item) => item.key).join()}`);
+    };
+    const values = (): unknown[] => ['home.title', 'brand.name'].map((key) => readJson(root, 'i18n/fr.json')[key]);
+    put('home.title', '');
+    put('brand.name', '');
+    expect(ofFrench()).toEqual([`i18n/fr.json home.title: empty. | ${WRITE}`, `i18n/fr.json brand.name: empty. | ${RETRANSLATE}`]);
+    // A run copies the English of a translate: false key over the blank value; the other it records and leaves.
+    expect(await run()).toEqual([]);
+    expect(values()).toEqual([{ message: '', manual: true }, 'Nightale']);
+    expect(ofFrench()).toEqual([`i18n/fr.json home.title: empty. | ${WRITE}`]);
+    put('home.title', 'Bienvenue sur Nightale');
+    expect(ofFrench()).toEqual([]);
+    // Blank again, and its English changes: a model writes it.
+    put('home.title', '');
+    const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
+    (en['home.title'] as { message: string }).message = 'Welcome back to Nightale';
+    writeJson(root, 'i18n/en.json', en);
+    runSync(root);
+    expect(ofFrench()).toEqual([`i18n/fr.json home.title: empty. | ${RETRANSLATE}`]);
+    expect(await run()).toEqual(['translate fr home.title', 'review fr home.title']);
+    expect([typeof values()[0], ofFrench()]).toEqual(['string', []]);
   });
 
   it('context-less: an English key with an empty context (the Catalogs row)', () => {

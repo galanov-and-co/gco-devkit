@@ -210,7 +210,7 @@ describe('translate: transliterated locales (PD-22)', () => {
       expect([readJson(root, 'i18n/sr.json')[KEY], readJson(root, 'i18n/sr-Latn.json')[KEY]]).toEqual([{ message: '', manual: true }, derived]);
       expect(ofKey()).toEqual([
         `i18n/sr.json ${KEY}: invalid: argument {name} of English is missing. | correct it, marking it "manual": true, or run gco-i18n translate.`,
-        `i18n/sr.json ${KEY}: empty. | run gco-i18n translate.`,
+        `i18n/sr.json ${KEY}: empty. | write its message.`,
       ]);
     }
     give('Поздрав ручно, {name}!');

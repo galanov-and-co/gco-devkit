@@ -89,12 +89,14 @@ function languageProblems(tag: string, catalog: TranslationCatalog, { ready, kee
     if (english === undefined) continue;
     const value = catalog[key] as TranslationCatalog[string];
     const message = messageOf(value);
-    if (message.trim() === '') {
-      add(key, 'empty.', RETRANSLATE, 'empty');
-      continue;
-    }
     const manual = isManual(value);
     const entry = entries[key];
+    if (message.trim() === '') {
+      // No run writes over a person's value for the current English (plan.ts); a translate: false key is copied whatever it holds.
+      const theirs = manual && english['translate'] !== false && (entry === undefined || entry.source === sourceHashOf(english));
+      add(key, 'empty.', theirs ? 'write its message.' : RETRANSLATE, 'empty');
+      continue;
+    }
     if (entry !== undefined) {
       if (entry.source !== sourceHashOf(english)) add(key, 'stale: the English, its context or its limits changed.', RETRANSLATE, 'stale');
       else if (!manual && entry.kind === 'model' && entry.review === undefined) {

@@ -223,7 +223,8 @@ compiler's placeholder, plural and tag checks; `maxLength` in code points; the l
 English unless `manual`; a dropped `keep` term; `translate: false` not equal to the English), unreviewed (a `model`
 value with no review record), out-of-date `sync` output, and a shipped language over the qualification threshold.
 The pseudo-locales skip the script, identical and `keep` checks, and an invalid pseudo value's fix is `translate`
-alone.
+alone. An empty `manual` value's fix is to write its message, as `translate` keeps it; once its English has changed,
+or under `translate: false`, the fix is `translate`.
 
 At 216 languages x 1,000 keys `check` takes 0.74 s on an Apple M4 (`pnpm -C tools/i18n-cli bench`; the budget is 3 s).
 
