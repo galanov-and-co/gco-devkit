@@ -37,13 +37,38 @@ function inside(version: string, range: string): boolean {
   });
 }
 
+/**
+ * The packages a product's install brings in with the tool, by manifest field: `dependencies` and
+ * `optionalDependencies` by key, and the bundled list by name under either spelling (`true` there bundles the
+ * `dependencies`, which are read already). A field the manifest does not hold is read as empty.
+ */
+function installedWith(manifest: Readonly<Record<string, unknown>>): string[] {
+  const keys = (field: string): string[] => Object.keys((manifest[field] ?? {}) as object);
+  const list = (field: string): string[] => (Array.isArray(manifest[field]) ? (manifest[field] as string[]) : []);
+  return [...keys('dependencies'), ...keys('optionalDependencies'), ...list('bundleDependencies'), ...list('bundledDependencies')];
+}
+/** A model layer by name: the agent, the retired `llm`, and a model vendor's SDK by its scope or name. */
+const layer = (name: string): boolean => /^@galanov-and-co\/(agent|llm)$/.test(name) || /^@(anthropic-ai|openai|earendil-works|google)\//.test(name) || name === 'openai';
+
 describe('the manifest', () => {
   const manifest = json<Record<'dependencies' | 'devDependencies' | 'peerDependencies', Record<string, string>> & { peerDependenciesMeta: unknown }>('package.json');
 
-  it('names no model layer among the dependencies a product installs with the tool', () => {
-    const layer = (name: string) => /^@galanov-and-co\/(agent|llm)$/.test(name) || /^@(anthropic-ai|openai|earendil-works)\//.test(name);
+  it('names no model layer among what a product installs with the tool: its dependencies, optional and bundled ones', () => {
     expect(Object.keys(manifest.dependencies).length).toBeGreaterThan(0);
-    expect(Object.keys(manifest.dependencies).filter(layer)).toEqual([]);
+    expect(installedWith(manifest)).toEqual(expect.arrayContaining(Object.keys(manifest.dependencies)));
+    expect(installedWith(manifest).filter(layer)).toEqual([]);
+  });
+
+  it('reads every field a product installs from, an absent one as empty, and a model layer in each', () => {
+    expect(installedWith({})).toEqual([]);
+    expect(installedWith({ dependencies: { a: '1' }, optionalDependencies: { b: '1' }, bundleDependencies: ['c'], bundledDependencies: ['d'], devDependencies: { e: '1' }, peerDependencies: { f: '1' } })).toEqual(['a', 'b', 'c', 'd']);
+    expect(installedWith({ dependencies: { a: '1' }, bundleDependencies: true })).toEqual(['a']);
+    for (const name of [AGENT, '@galanov-and-co/llm', '@anthropic-ai/claude-agent-sdk', '@openai/codex', '@earendil-works/pi-ai', '@google/genai', 'openai']) {
+      for (const held of [{ dependencies: { [name]: '1' } }, { optionalDependencies: { [name]: '1' } }, { bundleDependencies: [name] }, { bundledDependencies: [name] }]) {
+        expect(installedWith(held).filter(layer), JSON.stringify(held)).toEqual([name]);
+      }
+    }
+    expect(['@galanov-and-co/i18n', '@galanov-and-co/agent-extras', '@formatjs/intl-pluralrules', 'openai-fetch'].filter(layer)).toEqual([]);
   });
 
   it('declares the agent as an optional peer on a workspace caret range, and installs it for the tests', () => {
