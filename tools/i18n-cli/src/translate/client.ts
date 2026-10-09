@@ -286,7 +286,8 @@ const SUBSCRIPTION = { auth: 'subscription' } as const;
  * The client on `@galanov-and-co/agent`: one agent for the process, created at the first call with the harnesses
  * `logins` found (the CLIs' own status commands unless a test passes its own), and every call a run on the request's
  * cell with no tools and none of the user's settings. A call that ends in an error rejects, and so does one that runs
- * past `callTimeoutMs`, after its vendor process is killed; `run` stops there.
+ * past `callTimeoutMs`: it rejects at the deadline, and its run is then killed without the call waiting for the kill;
+ * `run` stops there.
  */
 export async function agentClient(options: { readonly callTimeoutMs?: number; readonly logins?: () => Promise<readonly Provider[]> } = {}): Promise<AgentClient> {
   const { createAgent } = await loadAgent();
@@ -307,7 +308,11 @@ export async function agentClient(options: { readonly callTimeoutMs?: number; re
       timer = setTimeout(() => {
         // Rejected before the kill, so the call fails on the timeout and not on the `aborted` error a killed run ends with.
         reject(new Error(`${name}: no result after ${timeoutMs / 1000} s; the call timed out`));
-        void run.kill();
+        // Not awaited: a kill that never settles must not hold the call. A kill that rejects or throws is dropped: the
+        // call has failed on the timeout, and a second error from here would reach no caller.
+        void Promise.resolve()
+          .then(() => run.kill())
+          .catch(() => undefined);
       }, timeoutMs);
     });
     try {

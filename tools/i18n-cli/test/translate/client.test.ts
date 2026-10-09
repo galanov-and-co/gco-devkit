@@ -13,6 +13,11 @@ const runs: unknown[] = [];
 let kills = 0;
 /** How the next run ends: its `done`, an `error` of this kind, no final event at all, or never (a vendor process that stopped). */
 let next: 'done' | 'hang' | 'cut' | { kind: string; message: string } = 'done';
+/**
+ * What the next run's `kill()` does: resolves at once, never settles, rejects, throws, or (`abort`) resolves and ends a
+ * hanging stream with the `aborted` error a killed run ends with.
+ */
+let killing: 'resolve' | 'never' | 'reject' | 'throw' | 'abort' = 'resolve';
 const ANSWER = '{"verdict":{"value":"native"},"items":[]}';
 vi.mock('@galanov-and-co/agent', () => ({
   createAgent: (config: unknown) => {
@@ -22,16 +27,30 @@ vi.mock('@galanov-and-co/agent', () => ({
         runs.push(options);
         const end = next;
         next = 'done';
+        const how = killing;
+        killing = 'resolve';
+        let aborted: () => void = () => undefined;
+        const untilAborted = new Promise<void>((resolve) => {
+          aborted = resolve;
+        });
         return {
           runId: 'r',
           kill: () => {
             kills += 1;
+            if (how === 'throw') throw new Error('kill threw');
+            if (how === 'reject') return Promise.reject(new Error('kill failed'));
+            if (how === 'never') return new Promise(() => undefined);
+            if (how === 'abort') aborted();
             return Promise.resolve();
           },
           async *[Symbol.asyncIterator]() {
             // A log event's own `kind` and `error` fields are not the stream's: the client reads `type`.
             yield { type: 'run.started', kind: 'agent', continued: false };
-            if (end === 'hang') await new Promise(() => undefined);
+            if (end === 'hang') {
+              await untilAborted;
+              yield { type: 'error', kind: 'aborted', message: 'the run was killed', attempts: [] };
+              return;
+            }
             yield { type: 'text', sessionId: 's', delta: ANSWER };
             yield { type: 'turn.finished', outcome: 'done', usage: { input: 1, cached: 1, output: 1 } };
             if (end === 'cut') return;
@@ -131,6 +150,41 @@ describe("agentClient's deadline", () => {
     expect((await agent.translate(translate([]))).outputTokens).toBe(7);
     expect(kills).toBe(1);
   }, 5_000);
+
+  it.each([
+    ['never settles', 'never'],
+    ['resolves, and the killed run then ends with its aborted error', 'abort'],
+    ['rejects', 'reject'],
+    ['throws', 'throw'],
+  ] as [string, typeof killing][])('fails the call on the timeout at the deadline, without waiting for a kill() that %s', async (_what, how) => {
+    // Node raises these once the microtasks have drained; a kill() that fails must raise none.
+    const unhandled: unknown[] = [];
+    const record = (reason: unknown): void => void unhandled.push(reason);
+    process.on('unhandledRejection', record);
+    vi.useFakeTimers();
+    try {
+      kills = 0;
+      next = 'hang';
+      killing = how;
+      const agent = await clientFor(['claude'], 60_000);
+      // The outcome is read from a variable, so a call that never settles fails the assertion instead of the test's own timeout.
+      let outcome: string | undefined;
+      void agent.review({ ...translate([]), kind: 'review', items: [] }).then(
+        () => (outcome = 'resolved'),
+        (error: Error) => (outcome = error.message),
+      );
+      await vi.advanceTimersByTimeAsync(59_999);
+      expect({ outcome, kills, timers: vi.getTimerCount() }).toEqual({ outcome: undefined, kills: 0, timers: 1 });
+      await vi.advanceTimersByTimeAsync(1);
+      expect({ outcome, kills, timers: vi.getTimerCount() }).toEqual({ outcome: 'claude opus: no result after 60 s; the call timed out', kills: 1, timers: 0 });
+      vi.useRealTimers();
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(unhandled).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      process.off('unhandledRejection', record);
+    }
+  });
 
   it('leaves no timer behind once a call returns', async () => {
     vi.useFakeTimers();
