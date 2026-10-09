@@ -60,7 +60,7 @@ export interface CatalogForOptions {
  * data. The buckets bound the languages held; this bounds their bytes.
  */
 export const DEFAULT_MAX_BYTES = 46_137_344;
-/** How many languages the second bucket holds before a load drops one. */
+/** How many languages the second bucket holds before a call drops one. */
 export const SECOND_BUCKET_LANGUAGES = 16;
 /** How long after `catalogFor` returned a language it is in use, and never dropped. */
 export const IN_USE_MS = 30_000;
