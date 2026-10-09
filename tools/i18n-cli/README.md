@@ -475,30 +475,29 @@ elsewhere; `GCO_I18N_GLOTLID_MODEL` names another file.
 
 ### Qualification
 
-After every batch the lock's `languages` record is recomputed from the language's model entries: the keys
-failing language-ID, the keys disputed, and the verdict (`native`, `usable`, `cannot`). A batch's verdict is the lower
-of translator's and reviewer's, and a run's the lowest of its batches'. An answer with no readable verdict counts as
+After every batch the lock's `languages` record is recomputed from the language's model entries: the keys failing
+language-ID, the keys disputed, and the verdict (`native`, `usable`, `cannot`). A batch's verdict is the lower of
+translator's and reviewer's, and a run's the lowest of its batches'. An answer with no readable verdict counts as
 `usable`, "no verdict in the answer", kept over a readable `usable`: a batch's verdict is unread when one of its
-answers is and none says `cannot`. A batch retried whole for its `cannot` takes the retry's verdict when that is read,
-else keeps the `cannot`. A batch holding only keys that are translated
-again because `--keys` names them, their values current and reviewed, is left out, and the run prints its verdict
-when it is not the one on record ([A translation someone faulted](#a-translation-someone-faulted)).
+answers is and none says `cannot`. A batch retried whole for its `cannot` takes the retry's verdict when that is
+read, else keeps the `cannot`. A batch holding only keys that are translated again because `--keys` names them, their
+values current and reviewed, is left out, and the run prints its verdict when it is not the one on record
+([A translation someone faulted](#a-translation-someone-faulted)).
 
-A run that translates every key a model writes in the language as its own work, writes every one of them and has
-no batch verdict unread records its verdict in place of the one on record: a language's first run, and
+A run that translates every key a model writes in the language as its own work, writes every one of them and has no
+batch verdict unread records its verdict in place of the one on record: a language's first run, and
 `gco-i18n translate --redo <tag,…>`. Any other run judged part of the language and records the lower of its verdict
 and the one on record (with none on record, its own): it can lower the verdict and never raises it. Such a run
 translates part of the language (a changed key, or `--retry-disputed`'s keys), is stopped by a cap before its last
-batch, leaves a key unwritten, or has a batch verdict unread. A
-language is over the threshold with at least 5 failing keys and either 5% failing
-language-ID or 10% disputed, or with a `cannot` verdict. `check` reads the same threshold, so it fails the product
-until the language is back under it or omitted. For a `cannot` verdict its fix is to omit the language, or to reword
-the English it could not translate and run `gco-i18n translate --redo <tag>`. A routine run leaves disputed keys as they are:
-`gco-i18n translate --only <tag> --retry-disputed` plans them as new work, on the default row with its retry, and a
-key that then passes is disputed no more. It skips a language whose verdict is `cannot` and prints
-`not retried, verdict "cannot": <tags>` with the fix. Keys failing language-ID are not translated again for that
-failure: a run translates one when it names it with `--keys`, or when the key is work for another reason, such as an
-edit to its English. A failure is cleared by a passage that passes, with three exceptions
+batch, leaves a key unwritten, or has a batch verdict unread. A language is over the threshold with at least 5
+failing keys and either 5% failing language-ID or 10% disputed, or with a `cannot` verdict. `check` reads the same
+threshold, so it fails the product until the language is back under it or omitted. For a `cannot` verdict its fix is
+to omit the language, or to reword the English it could not translate and run `gco-i18n translate --redo <tag>`. A
+routine run leaves disputed keys as they are: `gco-i18n translate --only <tag> --retry-disputed` plans them as new
+work, on the default row with its retry, and a key that then passes is disputed no more. It skips a language whose
+verdict is `cannot` and prints `not retried, verdict "cannot": <tags>` with the fix. Keys failing language-ID are not
+translated again for that failure: a run translates one when it names it with `--keys`, or when the key is work for
+another reason, such as an edit to its English. A failure is cleared by a passage that passes, with three exceptions
 ([Language-ID](#language-id)); `check`'s fix for that share is to omit the language. With both shares over, the fix
 names the retry and says the keys failing language-ID can keep the language over.
 

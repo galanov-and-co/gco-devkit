@@ -54,8 +54,8 @@ export type Recorded = NonNullable<LanguageRecord['verdict']>;
 /**
  * The verdict on record after a run: the run's (`run`) when the run translated every key a model writes in the
  * language as its own work (`whole`, plan.ts); otherwise the lower of the one on record before it (`before`) and the
- * run's, the one before on a tie unless the run's is unread. A run of part of the language can lower the verdict, never raise it. A run that
- * gives no verdict leaves the one before.
+ * run's, the one before on a tie unless the run's is unread. A run of part of the language can lower the verdict,
+ * never raise it. A run that gives no verdict leaves the one before.
  */
 export function verdictAfter(before: Recorded | undefined, run: Recorded | undefined, whole: boolean): Recorded | undefined {
   if (run === undefined) return before;
