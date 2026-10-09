@@ -7,7 +7,7 @@ import { LOCK_FILE } from '../../src/product.js';
 
 import { preflight } from '../../src/preflight/index.js';
 import { readProduct } from '../../src/product.js';
-import { plan } from '../../src/translate/plan.js';
+import { plan, redoProblems } from '../../src/translate/plan.js';
 import type { LanguagePlan, PlanOptions } from '../../src/translate/plan.js';
 import { copyFixture, readJson, runSync, translatedFixture, writeJson } from '../helpers.js';
 
@@ -72,6 +72,24 @@ describe('plan', () => {
     expect(needed).toEqual({ fr: ['home.greeting'], ru: [], 'en-XA': [], 'ar-XB': [] });
   });
 
+  it('redo plans every key a model writes in the covered languages, a "cannot" one included; manual values, copies and derived languages as a routine run', () => {
+    const root = translatedFixture('manual-entry');
+    const file = path.join(root, LOCK_FILE);
+    const lock = readLock(file);
+    const cell = { model: 'fake-1', provider: 'fake', row: 'max-intelligence' };
+    lock.languages['fr'] = { keys: 4, failing: 0, verdict: { ...cell, value: 'cannot', reason: 'no reliable grammar' } };
+    writeLock(file, lock);
+    const routine = planOf(root, { only: ['fr'] });
+    expect(routine.map((p) => [p.tag, p.needed.length, p.whole])).toEqual([['fr', 0, undefined]]);
+    const all = planOf(root, { only: ['fr', 'en-XA'], redo: true });
+    expect(summary(all)).toEqual({
+      fr: { mode: 'model', needed: ['home.title', 'library.count', 'legal.terms', 'seo.home.title'], copies: [], manual: [], orphans: [] },
+      'en-XA': { mode: 'pseudo', needed: [], copies: [], manual: [], orphans: [] },
+    });
+    expect(all.map((p) => [p.tag, p.whole])).toEqual([['fr', true], ['en-XA', undefined]]);
+    expect(all.flatMap((p) => p.needed).some((u) => u.forced === true || u.earlier !== undefined)).toBe(false);
+  });
+
   it('whole: set only where every key a model writes in the language is the run\'s own work', () => {
     const fresh = copyFixture('web-only');
     runSync(fresh);
@@ -84,6 +102,20 @@ describe('plan', () => {
     expect(planOf(root, { only: ['fr'] }).map((p) => p.whole)).toEqual([undefined]);
     const rest = ['home.greeting', 'library.count', 'legal.terms', 'seo.home.title'];
     expect(planOf(root, { only: ['fr'], keys: rest }).map((p) => [p.needed.length, p.whole])).toEqual([[5, undefined]]);
+    expect(planOf(root, { only: ['fr'], redo: true }).map((p) => [p.needed.length, p.whole])).toEqual([[5, true]]);
+  });
+
+  it('redo names languages a model writes: one the product does not ship, English, a pseudo-locale and a transliterated one are refused', () => {
+    const languages = ['en', 'fr', 'sr', 'sr-Latn', 'en-XA'];
+    expect(redoProblems(languages, ['fr', 'sr', 'fr'])).toEqual([]);
+    expect(redoProblems(languages, ['de', 'en', 'en-XA', 'sr-Latn']).map((p) => `${p.file} ${p.language}: ${p.problem}`)).toEqual([
+      'i18n/de.json de: --redo names it, and the product ships no such language.',
+      'i18n/en.json en: --redo names it, and English is the source no model writes.',
+      'i18n/en-XA.json en-XA: --redo names it, and it is a pseudo-locale, written from English by a transform.',
+      'i18n/sr-Latn.json sr-Latn: --redo names it, and it is transliterated from sr.',
+    ]);
+    // Without its source in the product, a model writes the language like any other.
+    expect(redoProblems(['en', 'sr-Latn'], ['sr-Latn'])).toEqual([]);
   });
 
   it('a translated product needs nothing', () => {

@@ -32,7 +32,7 @@ import type { Spend } from './budget.js';
 import type { Cell, Item, ModelClient, Reply, Request, ReviewItem, Verdict } from './client.js';
 import { correctiveNote, labelled, mislabelled, passages } from './lid/index.js';
 import type { LanguageId, Mislabelled, Passage } from './lid/index.js';
-import { keyProblems, languagePlan, plan } from './plan.js';
+import { keyProblems, languagePlan, plan, redoProblems } from './plan.js';
 import type { LanguagePlan, Mode, PlanOptions, Unit } from './plan.js';
 import { languageRecord, lower, overThreshold, recordedVerdict, verdictAfter } from './qualify.js';
 import type { Judged, Recorded } from './qualify.js';
@@ -60,6 +60,11 @@ export interface RunOptions {
   readonly keys?: readonly string[];
   /** What was wrong with the `keys`' values, in one line: sent with each value it replaces, stored nowhere. */
   readonly note?: string;
+  /**
+   * Translate every key a model writes in these languages again, and only these and the languages transliterated from
+   * them (plan.ts `redo`), so the run judges each whole; `only`, `keys` and `retryDisputed` are not read with it.
+   */
+  readonly redo?: readonly string[];
   /** Output tokens per call (decisions.md PD-17). */
   readonly budget?: number;
   /** The language identifier for Tiers 2–3; a run that would label a language refuses without one. */
@@ -570,12 +575,15 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
 }
 
 /** The plan options a run's options name. */
-export const planOptions = (options: Pick<RunOptions, 'only' | 'retryDisputed' | 'keys' | 'note'>): PlanOptions => ({
-  ...(options.only === undefined ? {} : { only: options.only }),
-  ...(options.retryDisputed === true ? { retryDisputed: true } : {}),
-  ...(options.keys === undefined ? {} : { keys: options.keys }),
-  ...(options.note === undefined ? {} : { note: options.note }),
-});
+export const planOptions = (options: Pick<RunOptions, 'only' | 'retryDisputed' | 'keys' | 'note' | 'redo'>): PlanOptions =>
+  options.redo !== undefined
+    ? { only: options.redo, redo: true }
+    : {
+        ...(options.only === undefined ? {} : { only: options.only }),
+        ...(options.retryDisputed === true ? { retryDisputed: true } : {}),
+        ...(options.keys === undefined ? {} : { keys: options.keys }),
+        ...(options.note === undefined ? {} : { note: options.note }),
+      };
 
 /**
  * The languages a run on `root` would label (Tiers 2–3 with model work to do), so the CLI starts GlotLID only when
@@ -614,7 +622,7 @@ async function translateAlone(root: string, options: RunOptions): Promise<RunRes
   const { problems, ready } = preflight(product, 'translate');
   const empty = { calls: 0, outputTokens: 0, written: [], recovered, languages: {} };
   if (ready === undefined) return { problems, ...empty };
-  const unnameable = keyProblems(ready.en, options.keys);
+  const unnameable = options.redo === undefined ? keyProblems(ready.en, options.keys) : redoProblems(ready.languages, options.redo);
   if (unnameable.length > 0) return { problems: unnameable, ...empty };
   const spec = product.spec as { i18n: { keep?: string[] } };
   const session: Session = {
@@ -665,7 +673,7 @@ async function translateAlone(root: string, options: RunOptions): Promise<RunRes
   for (const [tag, tally] of tallies) languages[tag] = resultOf(session, tag, tally);
   const unretried = plans.filter((p) => p.unretried !== undefined).map((p) => p.tag);
   const kept = Object.fromEntries(plans.flatMap((p) => (p.kept === undefined ? [] : [[p.tag, p.kept] as const])));
-  const named = (options.keys ?? []).length > 0;
+  const named = options.redo === undefined && (options.keys ?? []).length > 0;
   const result = {
     problems: [],
     calls: session.calls,

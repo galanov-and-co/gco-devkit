@@ -1,6 +1,7 @@
 /**
  * gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--retry-disputed]
  *   [--keys <key,…> [--note <text>]] [--category <row>] [--providers <claude,codex>]
+ * gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --redo <tag,…> [--category <row>] …
  *   [--issues-dry-run] [--root <dir>] (in full: `TRANSLATE_USAGE`)
  *
  * The local runner (design §4.4): the model client on `@galanov-and-co/llm`, routed by the D14 ruling (route.ts:
@@ -10,9 +11,13 @@
  * `--providers` limits the run to the providers named, as if only they were logged in (PD-129); with one, each row
  * is reviewed on that provider's cell of the partner row (route.ts), so it is a usage error on a row with none.
  * `--retry-disputed` plans the disputed keys of the languages the run covers as new work (plan.ts), and `--keys` the
- * keys it names, in every language of the run a model writes; without them no run spends on a key already reviewed.
+ * keys it names, in every language of the run a model writes; without them or `--redo` no run spends on a key already
+ * reviewed.
  * `--note` says in one line what was wrong with the named keys' values: the translator and the reviewer get it with
- * each value being replaced (brief.ts), and nothing stores it. Either flag given twice is a usage error.
+ * each value being replaced (brief.ts), and nothing stores it. Either flag given twice is a usage error. `--redo`
+ * plans every key a model writes in the languages it names, and only those (with the languages transliterated from
+ * them), so the run judges each whole and its verdict replaces the one on record (qualify.ts `verdictAfter`). It
+ * stands alone: with `--only`, `--keys` or `--retry-disputed` it is a usage error, and so is a tag no model writes.
  *
  * Exit 0 when every language is written and qualifies, 1 when the run stopped at a cap, refused, failed a key or left
  * a language over the threshold, 2 on a usage error.
@@ -20,7 +25,9 @@
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { wholeRun } from '../check/qualify.js';
 import { readLock } from '../lock/format.js';
+import { productLanguages, resolveSpec } from '../preflight/spec.js';
 import { formatReport } from '../problem.js';
 import type { Problem } from '../problem.js';
 import { EN_FILE, LOCK_FILE, readProduct } from '../product.js';
@@ -30,7 +37,7 @@ import type { ModelClient, Provider } from '../translate/client.js';
 import { fileExclusion, ghTransport } from '../translate/issue.js';
 import type { GitHub } from '../translate/issue.js';
 import type { LanguageId } from '../translate/lid/index.js';
-import { keyProblems } from '../translate/plan.js';
+import { keyProblems, redoProblems } from '../translate/plan.js';
 import { DEFAULT_ROW, partnerRow, RETRY_ROW, route } from '../translate/route.js';
 import type { Cells, Partner, RowCell } from '../translate/route.js';
 import { labelledNeeds, planOptions, translate } from '../translate/run.js';
@@ -38,8 +45,9 @@ import type { LanguageResult, RunResult } from '../translate/run.js';
 import { flags, HELP } from './args.js';
 
 export const TRANSLATE_USAGE =
-  'usage: gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--retry-disputed] [--keys <key,…> [--note <text>]] [--category <row>] [--providers <claude,codex>] [--issues-dry-run]' +
-  ' [--root <dir>]\n';
+  'usage: gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> [--only <tag,…>] [--retry-disputed] [--keys <key,…> [--note <text>]] [--redo <tag,…>] [--category <row>] [--providers <claude,codex>] [--issues-dry-run]' +
+  ' [--root <dir>]\n' +
+  '  --redo translates every key of the languages it names again and records the run\'s verdict; it takes no --only, --keys or --retry-disputed, which narrow a run to part of a language\n';
 
 /** What the command reaches outside the product: injected, so tests make no model call and send no request. */
 export interface TranslateDeps {
@@ -64,6 +72,8 @@ interface Parsed {
   /** `--keys`, as given: an empty list is refused with its own message. */
   readonly keys?: string[];
   readonly note?: string;
+  /** `--redo`, as given: an empty list is refused with its own message. */
+  readonly redo?: string[];
   /** Which of `--keys` and `--note` came more than once: each is one list or one line. */
   readonly repeated: string[];
   readonly category?: string;
@@ -92,6 +102,7 @@ function parse(argv: readonly string[]): Parsed | 'help' | undefined {
         'max-output-tokens': { type: 'string' },
         only: { type: 'string' },
         'retry-disputed': { type: 'boolean', default: false },
+        redo: { type: 'string' },
         keys: { type: 'string', multiple: true },
         note: { type: 'string', multiple: true },
         category: { type: 'string' },
@@ -116,6 +127,7 @@ function parse(argv: readonly string[]): Parsed | 'help' | undefined {
     ...(values.only === undefined ? {} : { only: values.only.split(',').filter((t) => t !== '') }),
     ...(values.keys === undefined ? {} : { keys: entriesOf(values.keys.join(',')) }),
     ...(values.note === undefined ? {} : { note: (values.note[0] as string).trim() }),
+    ...(values.redo === undefined ? {} : { redo: entriesOf(values.redo) }),
     repeated: (['keys', 'note'] as const).filter((name) => (values[name]?.length ?? 0) > 1).map((name) => `--${name}`),
     ...(values.category === undefined ? {} : { category: values.category }),
     ...(providers === undefined ? {} : { providers: providers as Provider[] }),
@@ -143,6 +155,19 @@ function keysRefusal(parsed: Parsed): string | undefined {
   return length > NOTE_LIMIT ? `--note is ${length} characters, and it holds ${NOTE_LIMIT} at most: say what was wrong in one short line` : undefined;
 }
 
+/**
+ * Why `--redo` cannot run as given; undefined when it can. It names its own languages, so `--only` would name them
+ * twice; `--keys` and `--retry-disputed` narrow a run to part of a language, which is what it undoes.
+ */
+function redoRefusal(parsed: Parsed): string | undefined {
+  const { redo } = parsed;
+  if (redo === undefined) return undefined;
+  if (redo.length === 0) return '--redo names no language: give it the languages to translate again, separated by commas';
+  if (parsed.only !== undefined) return '--redo names the languages it translates again: give them to --redo alone, without --only';
+  if (parsed.keys !== undefined) return '--redo translates every key of its languages again, and --keys names some: give one of them';
+  return parsed.retryDisputed ? '--redo translates every key of its languages again, the disputed ones too: give one of them' : undefined;
+}
+
 const cellText = (cells: Cells): string =>
   `${cells.translator.row}: ${cells.translator.provider} ${cells.translator.model} translates, ${cells.reviewer.provider} ${cells.reviewer.model} reviews`;
 
@@ -150,7 +175,10 @@ const cellText = (cells: Cells): string =>
 function summary(result: RunResult): string {
   const lines = [`i18n translate: ${result.calls} calls, ${result.outputTokens} output tokens, ${result.written.length} files written`];
   const unretried = result.unretried ?? [];
-  if (unretried.length > 0) lines.push(`not retried, verdict "cannot": ${unretried.join(', ')}. Omit ${unretried.length === 1 ? 'it' : 'each'} in .gco.spec.json.`);
+  if (unretried.length > 0) {
+    const pronoun = unretried.length === 1 ? 'it' : 'each';
+    lines.push(`not retried, verdict "cannot": ${unretried.join(', ')}. Omit ${pronoun} in .gco.spec.json, or ${wholeRun(unretried.join(','), pronoun)}.`);
+  }
   const kept = Object.entries(result.kept ?? {}).map(([tag, keys]) => `${tag} ${keys.join(', ')}`);
   if (kept.length > 0) lines.push(`not translated again, "manual": ${kept.join('; ')}. A manual value is a person's: edit it in its catalog.`);
   if (result.unforced !== undefined) {
@@ -180,7 +208,7 @@ function summary(result: RunResult): string {
     if (language.recorded !== undefined && language.verdict !== undefined) {
       const { value, reason } = language.verdict;
       const judged = `verdict ${value}${reason === undefined ? '' : ` (${reason})`}`;
-      lines.push(`  ${judged} on part of the language: not recorded, the language keeps ${language.recorded.value}`);
+      lines.push(`  ${judged} on part of the language: not recorded, the language keeps ${language.recorded.value} (gco-i18n translate --redo ${tag} judges every key)`);
     }
     if (language.singleProvider === true) lines.push(`  single-provider: reviewed on the translator's provider, the only one logged in or named by --providers (PD-18, PD-129)`);
     lines.push(...listed('disputed', language.disputed), ...listed('not written', language.failed), ...listed('language-ID', language.lid));
@@ -231,14 +259,19 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
     deps.err(TRANSLATE_USAGE);
     return 2;
   }
-  const refusal = keysRefusal(parsed);
+  const refusal = redoRefusal(parsed) ?? keysRefusal(parsed);
   if (refusal !== undefined) {
     deps.err(`gco-i18n: ${refusal}\n${TRANSLATE_USAGE}`);
     return 2;
   }
-  // An English that cannot be read names no key: the preflight reports it when the run starts.
-  const en = parsed.keys === undefined ? undefined : readProduct(parsed.root).en;
-  const unnameable = typeof en === 'object' ? keyProblems(en, parsed.keys) : [];
+  // An English or a spec that cannot be read names no key or language: the preflight reports it when the run starts.
+  const product = parsed.keys === undefined && parsed.redo === undefined ? undefined : readProduct(parsed.root);
+  const en = parsed.keys === undefined ? undefined : product?.en;
+  const sets = parsed.redo === undefined || product === undefined ? undefined : resolveSpec(product, 'development').sets;
+  const unnameable = [
+    ...(typeof en === 'object' ? keyProblems(en, parsed.keys) : []),
+    ...(sets === undefined ? [] : redoProblems(productLanguages(sets), parsed.redo ?? [])),
+  ];
   if (unnameable.length > 0) {
     deps.err(`${formatReport(unnameable, 'nothing was changed')}${TRANSLATE_USAGE}`);
     return 2;
@@ -269,8 +302,10 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
     return 1;
   }
   const retry = parsed.category === undefined ? route(RETRY_ROW, await deps.models(RETRY_ROW), loggedIn, await partner(RETRY_ROW)) : undefined;
-  const planned = planOptions(parsed);
-  const needs = labelledNeeds(parsed.root, planned);
+  const { only, retryDisputed, keys, note, redo } = parsed;
+  // `--redo` is read alone (planOptions): the refusals above leave none of the others beside it.
+  const work = redo === undefined ? { ...(only === undefined ? {} : { only }), retryDisputed, ...(keys === undefined ? {} : { keys }), ...(note === undefined ? {} : { note }) } : { redo };
+  const needs = labelledNeeds(parsed.root, planOptions(work));
   const lid = needs.length === 0 ? undefined : await deps.lid(needs);
   if (Array.isArray(lid)) {
     deps.err(formatReport(lid, 'nothing was changed'));
@@ -284,7 +319,7 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
       cells,
       ...(retry === undefined ? {} : { retry }),
       spend: { goAhead: parsed.goAhead, maxCalls: parsed.maxCalls, maxOutputTokens: parsed.maxOutputTokens },
-      ...planned,
+      ...work,
       ...(lid === undefined ? {} : { lid }),
     });
   } finally {

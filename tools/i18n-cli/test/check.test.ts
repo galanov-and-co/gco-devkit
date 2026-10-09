@@ -274,7 +274,7 @@ describe('check', () => {
       languages: { fr: { keys: 6, failing: 0, verdict: { ...cell, row: 'max-intelligence', value: 'cannot', reason: 'no data' } } },
     });
     expect(lines(runCheck(root))).toEqual([
-      'i18n/fr.json: over the qualification threshold: a "cannot" verdict from max-intelligence (fake fake-1): no data. | omit fr in .gco.spec.json.',
+      'i18n/fr.json: over the qualification threshold: a "cannot" verdict from max-intelligence (fake fake-1): no data. | omit fr in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --redo fr.',
     ]);
   });
 
@@ -282,7 +282,7 @@ describe('check', () => {
     const root = translatedFixture('web-only', {
       languages: { fr: { keys: 6, failing: 0, verdict: { ...cell, row: 'max-intelligence', value: 'cannot', reason: 'No data. ' } } },
     });
-    expect(lines(runCheck(root))).toEqual(['i18n/fr.json: over the qualification threshold: a "cannot" verdict from max-intelligence (fake fake-1): No data. | omit fr in .gco.spec.json.']);
+    expect(lines(runCheck(root))).toEqual(['i18n/fr.json: over the qualification threshold: a "cannot" verdict from max-intelligence (fake fake-1): No data. | omit fr in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --redo fr.']);
   });
 
   it('invalid: identical to the English is refused on a model value, allowed on a "manual" one', () => {

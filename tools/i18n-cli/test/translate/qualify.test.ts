@@ -142,7 +142,7 @@ describe('qualification in a run: the lockfile record, the result and check shar
     expect(result.languages['fr']).toMatchObject({ translated: 0, verdict: { value: 'cannot' }, over });
     expect(lockOf(root).languages['fr']).toEqual({ keys: 0, failing: 0, verdict: { ...cell(OPUS), value: 'cannot', reason: 'no written standard' } });
     expect(lines(runCheck(root))).toContain(
-      `i18n/fr.json: over the qualification threshold: ${over}. | omit fr in .gco.spec.json.`,
+      `i18n/fr.json: over the qualification threshold: ${over}. | omit fr in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --redo fr.`,
     );
   });
 
@@ -160,7 +160,7 @@ describe('qualification in a run: the lockfile record, the result and check shar
     expect(result.languages['fr']).toMatchObject({ verdict: { value: 'native' }, recorded: { value: 'cannot', reason: 'no written standard' }, over });
     expect(lockOf(root).languages['fr']?.verdict).toEqual({ ...cell(OPUS), value: 'cannot', reason: 'no written standard' });
     expect(lines(runCheck(root)).filter((l) => l.startsWith('i18n/fr.json'))).toEqual([
-      `i18n/fr.json: over the qualification threshold: ${over}. | omit fr in .gco.spec.json.`,
+      `i18n/fr.json: over the qualification threshold: ${over}. | omit fr in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --redo fr.`,
     ]);
     // A part of the language may lower the verdict: a later changed key judged "usable" takes "native" down.
     const whole = copyFixture('web-only');
@@ -187,6 +187,24 @@ describe('qualification in a run: the lockfile record, the result and check shar
     ]);
     expect(result.languages['fr']).toMatchObject({ verdict: { value: 'cannot', reason: 'no written standard' }, over: expect.stringContaining('"cannot"') });
     expect(lockOf(root).languages['fr']?.verdict).toEqual({ ...cell(OPUS), value: 'cannot', reason: 'no written standard' });
+  });
+
+  it('--redo translates every model key of the language: its verdict replaces "cannot", and check passes', async () => {
+    const root = synced('web-only');
+    const refused = (r: Request) => (r.language === 'fr' ? { value: 'cannot' as const, reason: 'no written standard' } : { value: 'native' as const });
+    await translate(root, { client: fakeClient({ keep: KEEP, verdict: refused }), cells: CELLS });
+    const over = 'a "cannot" verdict from high-intelligence (claude opus): no written standard';
+    const fix = 'omit fr in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --redo fr.';
+    expect(lines(runCheck(root))).toEqual([`i18n/fr.json: over the qualification threshold: ${over}. | ${fix}`]);
+    const client = fakeClient({ keep: KEEP });
+    const result = await translate(root, { client, cells: CELLS, redo: ['fr'] });
+    const keys = 'home.title,home.greeting,library.count,legal.terms,seo.home.title';
+    expect(client.requests.map((r) => `${r.kind} ${r.language} ${r.items.map((i) => i.key).join()}`)).toEqual([`translate fr ${keys}`, `review fr ${keys}`]);
+    expect(result.languages['fr']).toMatchObject({ verdict: { value: 'native' } });
+    expect(result.languages['fr']?.recorded).toBeUndefined();
+    expect(result.languages['fr']?.over).toBeUndefined();
+    expect(lockOf(root).languages['fr']?.verdict).toEqual({ ...cell(OPUS), value: 'native' });
+    expect(lines(runCheck(root))).toEqual([]);
   });
 
   it('a run that makes no call for a language keeps its verdict and recounts its keys when English drops one', async () => {
