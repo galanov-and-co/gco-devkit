@@ -207,6 +207,23 @@ describe('qualification in a run: the lockfile record, the result and check shar
     expect(lines(runCheck(root))).toEqual([]);
   });
 
+  it('a --redo run a cap stops before its last batch judged part of the language: "cannot" stays on record', async () => {
+    const root = synced('web-only');
+    const refused = (r: Request) => (r.language === 'fr' ? { value: 'cannot' as const, reason: 'no written standard' } : { value: 'native' as const });
+    await translate(root, { client: fakeClient({ keep: KEEP, verdict: refused }), cells: CELLS });
+    const client = fakeClient({ keep: KEEP });
+    // Two batches at a budget of 60; a cap of 2 calls translates and reviews the first and stops before the second.
+    const spend = { goAhead: 'g1', maxCalls: 2, maxOutputTokens: 1_000_000 };
+    const result = await translate(root, { client, cells: CELLS, redo: ['fr'], budget: 60, spend });
+    expect(result.aborted).toMatch(/2 of 2 calls/);
+    expect(client.requests.map((r) => `${r.kind} ${r.items.map((i) => i.key).join()}`)).toEqual([
+      'translate home.title,home.greeting,library.count',
+      'review home.title,home.greeting,library.count',
+    ]);
+    expect(result.languages['fr']).toMatchObject({ verdict: { value: 'native' }, recorded: { value: 'cannot', reason: 'no written standard' } });
+    expect(lockOf(root).languages['fr']?.verdict).toEqual({ ...cell(OPUS), value: 'cannot', reason: 'no written standard' });
+  });
+
   it('a run that makes no call for a language keeps its verdict and recounts its keys when English drops one', async () => {
     const root = synced('web-only');
     await translate(root, { client: fakeClient({ keep: KEEP, verdict: () => ({ value: 'usable' }) }), cells: CELLS, only: ['fr'] });
