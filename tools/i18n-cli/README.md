@@ -291,8 +291,9 @@ pnpm exec gco-i18n translate --go-ahead owner-2026-10-01.a --max-calls 40 --max-
 
 It writes every value `check` would report `missing`, `stale` or `unreviewed`. It needs:
 
-- `claude` or `codex` logged in (`claude auth status`, `codex login status`); both, for review on the other
-  provider;
+- `@galanov-and-co/agent` installed in the project ([The model layer](#the-model-layer));
+- `claude` or `codex` logged in on a subscription (`claude auth status`, `codex login status`); both, for review on
+  the other provider;
 - for a Tier 2–3 language with work to do, the GlotLID model and `uv` (see [Language-ID](#language-id)).
 
 | Flag | Meaning |
@@ -303,17 +304,18 @@ It writes every value `check` would report `missing`, `stale` or `unreviewed`. I
 | `--retry-disputed` | translate again the keys whose review ended `disputed`, in the languages the run covers; without it a run spends on a disputed key only when `--keys` names it |
 | `--keys <key,…>` | translate these keys again in every language of the run a model writes, whatever the lock records of them: see [A translation someone faulted](#a-translation-someone-faulted). One list, given once; spaces around a key are ignored |
 | `--note <text>` | with `--keys`: one line of at most 500 characters saying what was wrong, given to the translator and the reviewer with each value being replaced; stored nowhere |
-| `--category <row>` | every call on this `@galanov-and-co/llm` row, with no retry |
+| `--category <row>` | every call on this row of `@galanov-and-co/agent`'s routing table (`high`, `max`, `medium`, …), with no retry |
 | `--issues-dry-run` | print the exclusion issue request instead of sending it |
 | `--root <dir>` | the product root (default: the current directory) |
 
 Exit 0: every language written and within the qualification threshold. Exit 1: the run stopped at a cap, refused
-(nothing changed), left a key unwritten or a language over the threshold. Exit 2: a usage error or an unknown
-`--category` row.
+(nothing changed: no provider is logged in, or the project does not install `@galanov-and-co/agent`), left a key
+unwritten or a language over the threshold. Exit 2: a usage error, a `--category` row the agent does not have, or
+one with no `claude` or `codex` model.
 
-A call with no result after 20 minutes fails and stops the run, which saves what it finished. The vendor process
-is not stopped with it, and the command exits only once that process ends; kill it by its PID, and the next run
-redoes the batch. `@galanov-and-co/llm`'s `prompt` takes no abort yet (gco-devkit#747).
+A call with no result after 20 minutes fails and stops the run, which saves what it finished. The call's run is
+killed at that moment, its vendor process with it, and the next run redoes the batch. A call the agent ends with an
+error stops the run the same way, with `<provider> <model>: <kind> error: <message>`.
 
 ### What a run does
 
@@ -339,7 +341,7 @@ redoes the batch. `@galanov-and-co/llm`'s `prompt` takes no abort yet (gco-devki
    was made to is valid.
 6. Checks Tier 2–3 text with language-ID; a mislabelled passage's keys are translated and reviewed once more with
    a note naming the language the identifier read.
-7. Retries once on `max-intelligence` a key still disputed, a passage still mislabelled, or a whole batch with a
+7. Retries once on the `max` row a key still disputed, a passage still mislabelled, or a whole batch with a
    `cannot` verdict, unless `--category` is given.
 8. Writes each batch's lock entries, then its catalog, by rename, so a kill leaves `check`-valid files, and the next
    run picks up where it stopped.
@@ -353,16 +355,79 @@ translator's note that the key's English is ambiguous: clarify the English or it
 
 ### Who translates and who reviews
 
-The row's two cells come from `@galanov-and-co/llm`'s `models(row)`: `high-intelligence` by default, one retry on
-`max-intelligence`. The first logged-in cell translates; the other provider's cell of the same row reviews, on both
-rows. With one provider logged in, review runs on the translator's cell in a new session: the lock marks each such
-review `"single-provider": true`, and the summary says so.
+A row's cells come from the routing table of `@galanov-and-co/agent` (`models()`): the row `high` by default, one
+retry on `max`. Of a row's cells the tool keeps those of the `claude` and `codex` harnesses, in the table's order,
+which is its priority order. The first cell of a logged-in provider translates; the first cell of the other provider
+in the same row reviews, on both rows. With one provider logged in, review runs on the translator's cell in a new
+session: the lock marks each such review `"single-provider": true`, and the summary says so.
 
 `--providers <claude,codex>` runs on the providers named, as if only they were logged in (PD-129). With one named, each
 row is reviewed by that provider's cell on the other row, so no model reviews its own first-pass translation (round 2
 re-reviews the reviewer's own correction on the same cell): `--providers claude` has Opus translate and Fable review
-on `high-intelligence`, the reverse on `max-intelligence`. Those reviews are marked `"single-provider": true` too. Only
-those two rows partner each other, so one provider with any other `--category` is a usage error.
+on `high`, the reverse on `max`. Those reviews are marked `"single-provider": true` too. Only those two rows partner
+each other, so one provider with any other `--category` is a usage error.
+
+### The model layer
+
+`translate` makes its calls through `@galanov-and-co/agent`, an optional peer of this package. `sync`, `check` and
+the preflight never load it, and a project that does not translate does not install it. Where it is absent, a
+`translate` run whose flags are in order prints the install command on one line, changes nothing and exits 1;
+`--help` and a usage error found before the row is read keep their exit codes.
+
+A project that translates installs it in two steps, in this order.
+
+1. In `pnpm-workspace.yaml`, one line under `allowBuilds`, beside the rulings the project holds:
+
+   ```yaml
+   allowBuilds:
+     '@google/genai': false
+   ```
+
+2. At the workspace root:
+
+   ```sh
+   pnpm add -D -w '@galanov-and-co/agent@^0.3.0'
+   ```
+
+   The range is this package's peer range, and the refusal prints the command with the range of the installed
+   tool. Without the range pnpm installs the newest agent of all, a version outside the range included, and only
+   warns.
+
+In the other order the command exits 1 with `ERR_PNPM_IGNORED_BUILDS`, having written the dependency and a
+placeholder ruling for `@google/genai`, and every `pnpm exec` then exits 1 until that ruling is set to `false`.
+
+- **`esbuild` and `protobufjs`.** The agent's tree brings both and needs neither build script: leave the rulings
+  the project holds.
+- **No override, no gate exemption.** Add no `overrides` entry for the agent or its packages. When pnpm refuses the
+  agent or one of the versions it pins as too new for the project's `minimumReleaseAge`
+  (`ERR_PNPM_NO_MATURE_MATCHING_VERSION`), wait until the version is old enough; do not add the
+  `minimumReleaseAgeExclude` row pnpm's message suggests.
+- **Licences.** The project's licence scan (`scan:osv`) then reports ten packages it holds no ruling for:
+  `@galanov-and-co/agent`, `@anthropic-ai/claude-agent-sdk` and that SDK's eight platform packages. Each takes an
+  entry in the project's `osv-scanner.toml`, a decision its owner records.
+- **Node.** The agent needs Node 22.19.0 or later.
+- **Subscription logins only.** `translate` declares the agent's `claude` and `codex` harnesses, each on its CLI's
+  subscription login, and no other access: no API key, and no harness billed by key. A key or token in the
+  environment (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and the like) or in the CLI's login is not used; where it is the
+  only credential, the call ends with an `auth` error and the run stops. Usage a vendor bills past a subscription's
+  allowance (extra usage, purchased credits) is a setting of the account, which the tool neither reads nor stops.
+  With Codex, check that no `model_provider` is set in the `config.toml` of the Codex home (`CODEX_HOME`, else
+  `~/.codex`) or a profile of it, or in a `.codex` folder in the directory `translate` is run from or any directory
+  above it, up to the project or repository root; a system or managed layer is its administrator's to check. The
+  agent forces the ChatGPT login and checks the account's type, and does not pin the provider.
+- **On disk.** `translate` asks the agent for no event log, and none is written. A vendor CLI keeps a session's
+  transcript while its call runs, Claude under `<CLAUDE_CONFIG_DIR or ~/.claude>/projects/` and Codex under
+  `<CODEX_HOME>/sessions/`, and the agent removes it when the call ends. A `translate` process killed during a call
+  leaves that call's transcript behind.
+- **Row labels in a lock.** A lock's `row`, `provider` and `model` are labels, and `check` decides nothing by them.
+  A record that carries `high-intelligence` or `max-intelligence`, the labels of this package before 5.0.0, is not
+  stale and costs no call; `translate` writes `high` and `max`.
+
+For maintainers: the peer range is `peerDependencies` in this package's `package.json`, `workspace:^0.3.0`, which
+`pnpm pack` publishes as `^0.3.0`, and the refusal reads it from there when it is printed. A test fails when the
+workspace agent's version is outside the range. An agent release outside it merges last: first widen the range to
+hold both (`workspace:^0.3.0 || ^0.4.0`, packed as `^0.3.0 || ^0.4.0`) and release this package, then merge the
+agent's release.
 
 ### Spend
 
@@ -398,7 +463,7 @@ A reader, a review or a user faults a value the lock records as reviewed. Where 
 `--keys` plans the named keys as new work in every language of the run that a model writes, whatever the lock records
 of them. `--only` narrows the languages; everything else in the run is planned as without the flag. A named key takes
 the course of any key ([What a run does](#what-a-run-does)): translated, validated, reviewed on the other cell,
-read by language-ID on Tiers 2–3 when its batch makes a passage, retried on `max-intelligence` when its review ends
+read by language-ID on Tiers 2–3 when its batch makes a passage, retried on the `max` row when its review ends
 disputed, its passage is still mislabelled or its batch's verdict is `cannot`, and counted in the go-ahead's ledger
 and caps.
 
