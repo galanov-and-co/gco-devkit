@@ -48,9 +48,10 @@ export interface CatalogForOptions {
   /** Required, checked with `assertMode`. Under `'production'` a pseudo tag (`en-XA`, `ar-XB`) throws. */
   mode: Mode;
   /**
-   * Whether a language that formats dates through FormatJS throws `I18nError` on date options outside
-   * `KEPT_DATE_OPTIONS`, instead of printing `keptFallback`'s kept set. Default: outside `'production'`. Each call
-   * sets it for its language, a hit as well as a load, so a test run in `'production'` mode can still refuse.
+   * Whether date options outside `KEPT_DATE_OPTIONS` throw `I18nError` for this language, whichever engine formats
+   * its dates: a language that formats them through FormatJS prints `keptFallback`'s kept set in their place when it
+   * does not refuse, and the engine's own formats them. Default: outside `'production'`. Each call sets it for its
+   * language, a hit as well as a load, so a test run in `'production'` mode can still refuse.
    */
   refuseUnkeptDates?: boolean;
   /**

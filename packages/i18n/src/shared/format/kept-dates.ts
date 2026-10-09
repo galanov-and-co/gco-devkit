@@ -20,9 +20,12 @@ const CLOCKS: readonly Intl.DateTimeFormatOptions[] = [
 const MONTHS = ['numeric', '2-digit', 'long', 'short', 'narrow'] as const;
 const ZONE_NAMES = ['short', 'long', 'shortOffset', 'longOffset', 'shortGeneric', 'longGeneric'] as const;
 const CLOCK = { hour: 'numeric', minute: '2-digit' } as const;
+/** A numeric date with a two-digit time: a timestamp. */
+const TIMESTAMP = { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' } as const;
+const H24 = { hour12: false } as const;
 
-/** Every field, in the language's own clock. */
-const EVERY_FIELD = {
+/** Every field but the zone name and the day period, in the language's own clock. */
+const DATE_AND_TIME = {
   era: 'short',
   weekday: 'long',
   year: 'numeric',
@@ -32,18 +35,22 @@ const EVERY_FIELD = {
   minute: '2-digit',
   second: '2-digit',
   fractionalSecondDigits: 3,
-  timeZoneName: 'short',
 } as const;
+/** Every field but the day period, which FormatJS drops beside a zone name. */
+const EVERY_FIELD = { ...DATE_AND_TIME, timeZoneName: 'short' } as const;
+/** Every field but the zone name. */
+const EVERY_FIELD_DAY_PERIOD = { ...DATE_AND_TIME, dayPeriod: 'long' } as const;
 
 /**
  * The kept option sets: the default (`{}`), the root-pattern probe, every date and time style alone and paired, each
  * time-bearing one with every clock; then weekday alone, and the groups of fields the 3.1.0 option sweep calls usual
  * (`test/format-data/option-sweep.ts`): year and month, month and day, a full date with and without weekday or era in
  * every month width, and the hour-and-minute clock with seconds, fractions, a day period, each zone name and each clock.
- * Then the shapes products write by hand (gco-devkit#854's review): a date with the time and month and day with the
- * time in every month width, a numeric date with and without a two-digit time, single fields and pairs; and the
- * widest sets {@link keptFallback} chooses from: every field, in the language's clock and in a 12-hour one (whose
- * day period every language prints), and every date field with a day period.
+ * Then the shapes products write by hand (gco-devkit#854's reviews): a date with the time and month and day with the
+ * time in every month width, each in the language's clock and in a 24-hour one, a timestamp with and without seconds in
+ * both clocks, a date with a 12-hour time, single fields and pairs; and the widest sets {@link keptFallback} chooses
+ * from: every field in the language's clock, a 12-hour one and a 24-hour one, every field but the zone name with a day
+ * period in the language's clock and a 24-hour one, and every date field with a day period.
  */
 export const KEPT_DATE_OPTIONS: readonly Intl.DateTimeFormatOptions[] = [
   {},
@@ -72,9 +79,12 @@ export const KEPT_DATE_OPTIONS: readonly Intl.DateTimeFormatOptions[] = [
   ...MONTHS.flatMap((month) => [
     { year: 'numeric', month, day: 'numeric', ...CLOCK },
     { month, day: 'numeric', ...CLOCK },
-  ]),
+  ]).flatMap((dated) => [dated, { ...dated, ...H24 }]),
   { year: 'numeric', month: '2-digit', day: '2-digit' },
-  { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' },
+  ...[{}, { second: '2-digit' }].flatMap((extra) => [{}, H24].map((clock) => ({ ...TIMESTAMP, ...extra, ...clock }))),
+  { year: 'numeric', month: 'short', day: 'numeric', ...CLOCK, hour12: true },
+  { year: 'numeric', month: 'numeric', day: 'numeric', ...CLOCK, hour12: true },
+  { year: 'numeric', month: 'short', day: 'numeric', ...CLOCK, second: '2-digit' },
   { year: '2-digit', month: 'short' },
   { year: 'numeric' },
   { month: 'long' },
@@ -87,6 +97,9 @@ export const KEPT_DATE_OPTIONS: readonly Intl.DateTimeFormatOptions[] = [
   { hour: '2-digit', minute: '2-digit' },
   EVERY_FIELD,
   { ...EVERY_FIELD, hour12: true },
+  { ...EVERY_FIELD, ...H24 },
+  EVERY_FIELD_DAY_PERIOD,
+  { ...EVERY_FIELD_DAY_PERIOD, ...H24 },
   { era: 'short', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', dayPeriod: 'long' },
 ] as readonly Intl.DateTimeFormatOptions[];
 
@@ -130,27 +143,45 @@ const STYLE_FIELDS: Readonly<Record<string, Readonly<Record<string, readonly str
 };
 /** The fields that keep `Intl` from adding year, month and day to an option set (ECMA-402 `ToDateTimeOptions`). */
 const DEFAULTS_OFF = new Set(['weekday', 'year', 'month', 'day', 'dayPeriod', 'hour', 'minute', 'second', 'fractionalSecond']);
+/** Whether `Intl` adds year, month and day to `options`: it asks for none of them, no time and no style. */
+const takesDefaults = (options: Intl.DateTimeFormatOptions): boolean =>
+  options.dateStyle === undefined &&
+  options.timeStyle === undefined &&
+  !Object.entries(options).some(([key, value]) => value !== undefined && DEFAULTS_OFF.has(FIELDS[key] ?? ''));
+
+/**
+ * The clock `options` prints an hour on: the language's own (`own`), `hour12` (the language's 12-hour cycle), `h11`,
+ * `h12`, or `h23` for any 24-hour one (`hour12: false`, `h23`, `h24`). `hour12` wins over `hourCycle`, as in `Intl`.
+ */
+export function clockOf(options: Intl.DateTimeFormatOptions | undefined): string {
+  if (options?.hour12 !== undefined) return options.hour12 ? 'hour12' : 'h23';
+  if (options?.hourCycle === 'h24') return 'h23';
+  return options?.hourCycle ?? 'own';
+}
+const TWELVE = new Set(['hour12', 'h11', 'h12']);
 
 /**
  * The fields `options` asks for, by `formatToParts` part type: each field option, each style's fields, year, month
- * and day where `Intl` adds them, and a day period for an hour on a 12-hour clock (`hour12`, `h11`, `h12`).
+ * and day where `Intl` adds them, and a day period for an hour on a 12-hour clock (`hour12`, `h11`, `h12`). A day
+ * period asked beside a zone name and another field prints only where the clock prints one: FormatJS drops it there.
  * `test/format-data/kept-dates.integration.test.ts` checks each kept set prints these in every add-on language.
  */
 export function dateFields(options: Intl.DateTimeFormatOptions | undefined): Set<string> {
+  const given = options ?? {};
   const asked = new Set<string>();
-  for (const [key, value] of Object.entries(options ?? {})) {
+  for (const [key, value] of Object.entries(given)) {
     if (value === undefined) continue;
     const field = FIELDS[key];
     if (field !== undefined) asked.add(field);
     for (const styled of STYLE_FIELDS[key]?.[String(value)] ?? []) asked.add(styled);
   }
-  if (![...asked].some((field) => DEFAULTS_OFF.has(field))) for (const field of DATE) asked.add(field);
-  const twelve = options?.hour12 === true || options?.hourCycle === 'h11' || options?.hourCycle === 'h12';
-  if (twelve && asked.has('hour')) asked.add('dayPeriod');
+  if (takesDefaults(given)) for (const field of DATE) asked.add(field);
+  if (asked.has('timeZoneName') && asked.size > 2) asked.delete('dayPeriod');
+  if (TWELVE.has(clockOf(given)) && asked.has('hour')) asked.add('dayPeriod');
   return asked;
 }
 
-const CLAIMED = KEPT_DATE_OPTIONS.map((options) => ({ options, fields: dateFields(options) }));
+const CLAIMED = KEPT_DATE_OPTIONS.map((options) => ({ options, fields: dateFields(options), clock: clockOf(options) }));
 const fallbacks = new Map<string, Intl.DateTimeFormatOptions>();
 
 /** The option values each style prints a field in: a style shares the option's value (`medium` a short month). */
@@ -159,34 +190,68 @@ const STYLE_VALUES: Readonly<Record<string, readonly [string, Readonly<Record<st
   timeStyle: ['timeZoneName', { full: ['long', 'longGeneric', 'longOffset'], long: ['short', 'shortGeneric', 'shortOffset'] }],
 };
 
+/** Whether `options` prints a four-digit year in every language: `year: 'numeric'`, `Intl`'s default, or a date style but `short`. */
+const numericYear = (options: Intl.DateTimeFormatOptions): boolean =>
+  options.year === 'numeric' || takesDefaults(options) || ['full', 'long', 'medium'].includes(options.dateStyle ?? '');
+/** Whether `options` prints the month in words in every language: `long`, `short`, or the `full` and `long` date styles. */
+const textMonth = (options: Intl.DateTimeFormatOptions): boolean => ['long', 'short'].includes(options.month ?? '') || ['full', 'long'].includes(options.dateStyle ?? '');
+
 /**
- * Of the kept sets holding every one of `asked`, the one with the fewest fields, then the most option values shared
- * with `options` (a style sharing the month width or zone name it prints), then the first.
+ * Whether `kept` prints the year and month as `options` asks: a numeric year never as two digits, a month asked in
+ * words (`long`, `short`, `narrow`) never as a number. A `medium` date style prints a numeric month in some languages,
+ * and `short` a two-digit year.
+ */
+function keepsForm(kept: Intl.DateTimeFormatOptions, options: Intl.DateTimeFormatOptions): boolean {
+  const year = !numericYear(options) || numericYear(kept);
+  const words = options.month === 'narrow' || textMonth(options);
+  const month = !words || textMonth(kept) || kept.month === options.month;
+  return year && month;
+}
+
+/**
+ * Of the kept sets holding every one of `asked`, the one keeping the clock asked for (its hour's, the language's own
+ * when it asks for no hour): the same `hour12` or `hourCycle`, any 24-hour one for a 24-hour clock, then any 12-hour one
+ * for a 12-hour clock. Then the one keeping the year's and month's form ({@link keepsForm}), then the one with the fewest
+ * fields, then the most option values shared with `options` (a style sharing the month width or zone name it prints),
+ * then the first.
  */
 function narrowest(asked: ReadonlySet<string>, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormatOptions | undefined {
   const given = options as Record<string, unknown>;
+  const clock = asked.has('hour') ? clockOf(options) : 'own';
   const shared = (kept: Intl.DateTimeFormatOptions): number =>
     Object.entries(kept).filter(([key, value]) => {
       if (given[key] === value) return true;
       const [option, values] = STYLE_VALUES[key] ?? ['', {}];
       return values[String(value)]?.includes(given[option]) === true;
     }).length;
-  let best: { options: Intl.DateTimeFormatOptions; fields: Set<string>; shared: number } | undefined;
+  const rank = (claimed: (typeof CLAIMED)[number]): number[] => [
+    claimed.clock === clock ? 2 : TWELVE.has(claimed.clock) && TWELVE.has(clock) ? 1 : 0,
+    keepsForm(claimed.options, options) ? 1 : 0,
+    -claimed.fields.size,
+    shared(claimed.options),
+  ];
+  let best: { options: Intl.DateTimeFormatOptions; rank: number[] } | undefined;
   for (const claimed of CLAIMED) {
     if (![...asked].every((field) => claimed.fields.has(field))) continue;
-    const candidate = { ...claimed, shared: shared(claimed.options) };
-    const fewer = best === undefined || candidate.fields.size < best.fields.size;
-    if (fewer || (candidate.fields.size === best?.fields.size && candidate.shared > best.shared)) best = candidate;
+    const candidate = { options: claimed.options, rank: rank(claimed) };
+    if (best === undefined || before(candidate.rank, best.rank)) best = candidate;
   }
   return best?.options;
 }
 
+/** Whether rank `a` comes before rank `b`: the first criterion they differ on is higher in `a`. */
+function before(a: readonly number[], b: readonly number[]): boolean {
+  const index = a.findIndex((value, at) => value !== b[at]);
+  return index !== -1 && (a[index] ?? 0) > (b[index] ?? 0);
+}
+
 /**
- * What a Worker's add-on language prints for `options` outside `KEPT_DATE_OPTIONS` in production: the kept set with
- * the fewest fields among those holding every field `options` asks for ({@link dateFields}), ties going to the one
- * sharing most option values, then to the first; with `options`' zone, calendar and numbering system. It may add
- * fields, never drop one: every field set has one, since every field is kept together on a 12-hour clock. A set
- * mixing a style with a field is returned as it is, for FormatJS to refuse as `Intl` does.
+ * What a Worker's add-on language prints for `options` outside `KEPT_DATE_OPTIONS` in production: of the kept sets
+ * holding every field `options` asks for ({@link dateFields}), the one keeping the clock, then the year's and month's
+ * form, then with the fewest fields, then sharing most option values, then the first ({@link narrowest}); with
+ * `options`' zone, calendar and numbering system. It may add fields, never drop one, and keeps the clock: the widest
+ * kept sets hold every field in the language's clock, a 12-hour one and a 24-hour one. A set mixing a style with a
+ * field is returned as it is, for FormatJS to refuse as `Intl` does.
  */
 export function keptFallback(options: Intl.DateTimeFormatOptions | undefined): Intl.DateTimeFormatOptions {
   const given = options ?? {};

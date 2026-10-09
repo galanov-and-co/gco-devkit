@@ -3,8 +3,9 @@
  * date data, kept to `KEPT_DATE_OPTIONS`, with no time-zone data, against each language's whole data with FormatJS's
  * golden time-zone data (`kept-dates-reference-child.ts`), in the narrow cases of `kept-dates-cases.ts`. Outside UTC
  * the one difference is the zone's name, which is the engine's offset label in the Worker. In production a set outside
- * them prints `keptFallback`'s kept set, which must print every field 3.1.0 printed for it. One test per group of
- * languages, each in its own reference process, as each takes seconds.
+ * them prints `keptFallback`'s kept set, which must print every field 3.1.0 printed for it, on the clock 3.1.0 printed,
+ * with the year's and month's form. One test per group of languages, each in its own reference process, as each takes
+ * seconds.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -24,7 +25,7 @@ import { getDateTimeFormat } from '../../src/shared/format/date.js';
 import { KEPT_DATE_OPTIONS, dateFields, isKeptDateShape } from '../../src/shared/format/kept-dates.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
-import { OUTSIDE_SHAPES, REVIEW_SHAPES, fieldsPrinted, keptCases, printed, shapeCases } from './kept-dates-cases.ts';
+import { REVIEW_SHAPES, fieldsPrinted, keptCases, partsPrinted, printed, shapeCases } from './kept-dates-cases.ts';
 import type { KeptCase } from './kept-dates-cases.ts';
 
 const CHILD = fileURLToPath(new URL('./kept-dates-reference-child.ts', import.meta.url));
@@ -74,17 +75,44 @@ function registerKept(code: string): void {
   registerFormatData(code, { date: data.date ?? [] }, { date: DateTimeFormat as unknown as FormatJsClass }, { keptDates: true });
 }
 
-/** The fields each of `shapes` prints in `codes` in production, in UTC, and the fields it prints in the reference process. */
-function fieldsOf(codes: readonly string[], shapes: readonly Intl.DateTimeFormatOptions[]): { cases: KeptCase[]; worker: string[][]; reference: string[][] } {
+/** What each of `shapes` prints in `codes` in production, in UTC, part by part, and what it prints in the reference process. */
+function partsOf(codes: readonly string[], shapes: readonly Intl.DateTimeFormatOptions[]): { cases: KeptCase[]; worker: Parts[]; reference: Parts[] } {
   const worker = codes.flatMap((code) => {
     registerKept(code);
-    const fields = shapeCases([code], shapes).map((c) => fieldsPrinted(getDateTimeFormat(toLocaleTag(c.code), { ...c.options, timeZone: c.zone }), c));
+    const parts = shapeCases([code], shapes).map((c) => partsPrinted(getDateTimeFormat(toLocaleTag(c.code), { ...c.options, timeZone: c.zone }), c));
     dropFormatData(code);
-    return fields;
+    return parts;
   });
   const input = JSON.stringify({ codes, deep: [], wide: false, shapes });
-  const reference = JSON.parse(execFileSync(process.execPath, [CHILD], { input, encoding: 'utf8', maxBuffer: 2 ** 30 })) as string[][];
+  const reference = JSON.parse(execFileSync(process.execPath, [CHILD], { input, encoding: 'utf8', maxBuffer: 2 ** 30 })) as Parts[];
   return { cases: shapeCases(codes, shapes), worker, reference };
+}
+type Parts = [string, string][];
+
+/** The value of `parts`' part of `type`. */
+const valueOf = (parts: Parts | undefined, type: string): string | undefined => parts?.find(([t]) => t === type)?.[1];
+/** How many digits `value` holds, in any script. */
+const digitsIn = (value: string): number => [...value].filter((char) => /\p{Nd}/u.test(char)).length;
+/** Whether `value` holds a letter: a month in words. */
+const inWords = (value: string): boolean => /\p{L}/u.test(value);
+
+/**
+ * What a shape printed in production differs from 3.1.0 in, of what it must not: a field it asks for that 3.1.0 printed
+ * (the day period beside an hour it asks for included, the hour's own), a day period beside an hour it asks for where
+ * 3.1.0 printed none or the reverse (the clock), a year 3.1.0 printed in four digits in fewer, and a month 3.1.0 printed
+ * in words as a number.
+ */
+function changed(options: Intl.DateTimeFormatOptions, worker: Parts, reference: Parts): string[] {
+  const asked = new Set([...dateFields(options), ...(options.hour === undefined ? [] : ['dayPeriod'])]);
+  const printed = new Set(worker.map(([type]) => type));
+  const found = reference.filter(([type]) => asked.has(type) && !printed.has(type)).map(([type]) => `lacks ${type}`);
+  const period = (parts: Parts): boolean => valueOf(parts, 'dayPeriod') !== undefined;
+  if (options.hour !== undefined && period(worker) !== period(reference)) found.push(period(worker) ? 'adds a day period' : 'drops the day period');
+  const [year, was] = [valueOf(worker, 'year'), valueOf(reference, 'year')];
+  if (year !== undefined && was !== undefined && digitsIn(year) < digitsIn(was)) found.push(`year ${was} as ${year}`);
+  const [month, wasMonth] = [valueOf(worker, 'month'), valueOf(reference, 'month')];
+  if (month !== undefined && wasMonth !== undefined && inWords(wasMonth) && !inWords(month)) found.push(`month ${wasMonth} as ${month}`);
+  return found;
 }
 
 /** The cases whose printing differs from the reference's, at most ten, each with both printings. */
@@ -138,25 +166,26 @@ describe('every kept option set, in Armenian, Nepali and Pashto', () => {
   });
 });
 
-describe('a date option set in production, in every add-on language, prints every field it asks for that 3.1.0 printed', () => {
-  it('sweeps the review’s 16 shapes, every one kept now, and shapes no kept set has', () => {
-    expect(REVIEW_SHAPES.filter((options) => !isKeptDateShape(options))).toEqual([]);
-    expect(OUTSIDE_SHAPES.filter((options) => isKeptDateShape(options))).toEqual([]);
+describe('a date option set in production, in every add-on language, prints every field it asks for that 3.1.0 printed, on its clock', () => {
+  it('sweeps the review’s 52 shapes, 25 of them kept now', () => {
+    expect(REVIEW_SHAPES).toHaveLength(52);
+    expect(REVIEW_SHAPES.map((options, index) => (isKeptDateShape(options) ? index : -1)).filter((index) => index >= 0)).toEqual([
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 23, 24, 25, 26, 31, 49, 50,
+    ]);
   });
 
   it.each(GROUPS.map((codes) => [codes.join(' '), codes] as const))(
-    'the review’s shapes and those outside the kept sets: %s',
+    'the review’s shapes: every field asked for, the clock’s day period, a four-digit year and a month in words: %s',
     (_, codes) => {
-      const { cases, worker, reference } = fieldsOf(codes, [...REVIEW_SHAPES, ...OUTSIDE_SHAPES]);
+      const { cases, worker, reference } = partsOf(codes, REVIEW_SHAPES);
       expect(reference).toHaveLength(cases.length);
-      const missing: string[] = [];
+      expect(worker).toHaveLength(cases.length);
+      const wrong: string[] = [];
       cases.forEach((c, index) => {
-        // What the set asks for, and the day period 3.1.0 printed beside an hour it asks for: the hour's own.
-        const asked = new Set([...dateFields(c.options), ...(c.options.hour === undefined ? [] : ['dayPeriod'])]);
-        const lacks = (reference[index] ?? []).filter((field) => asked.has(field) && !(worker[index] ?? []).includes(field));
-        if (lacks.length > 0 && missing.length < 10) missing.push(`${c.code} ${JSON.stringify(c.options)} ${String(c.at)}: lacks ${lacks.join(', ')}`);
+        const found = changed(c.options, worker[index] ?? [], reference[index] ?? []);
+        if (found.length > 0 && wrong.length < 10) wrong.push(`${c.code} ${JSON.stringify(c.options)} ${String(c.at)}: ${found.join(', ')}`);
       });
-      expect(missing).toEqual([]);
+      expect(wrong).toEqual([]);
     },
     WALK_TIMEOUT_MS,
   );

@@ -129,19 +129,20 @@ const cachedEngineDefault = memoizeFormatter(() => new Intl.DateTimeFormat());
  *
  * On the FormatJS path a call without `timeZone` is given the engine's own zone: FormatJS's default is UTC whatever
  * the engine's is. A zone neither FormatJS nor the engine knows throws `I18nError` naming the language and the zone.
- * Where the language's data is kept to `KEPT_DATE_OPTIONS` and its last `catalogFor` call refused other option sets
- * (outside production), another option set throws `I18nError` naming the language and the options.
+ * Where the language's last `catalogFor` call refused option sets outside `KEPT_DATE_OPTIONS` (outside production),
+ * such a set throws `I18nError` naming the language and the options, in every language: the engine's own as well as
+ * an add-on one, whose production Worker prints `keptFallback`'s kept set in its place.
  */
 export function getDateTimeFormat(locale: LocaleTag, options?: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-  const resolved = resolveFormatLocale(locale, 'date');
-  const onFormatJs = formatJsFor('date', resolved) !== undefined;
   // Before the cache: a formatter cached for a call that did not refuse must not answer one that does.
-  if (onFormatJs && keepsDates(resolved) && refusesUnkeptDates(locale) && !isKeptDateShape(options)) {
+  if (refusesUnkeptDates(locale) && !isKeptDateShape(options)) {
     throw new I18nError(
-      `${locale}: the date options ${JSON.stringify(options)} are not among the option sets a Worker keeps for this ` +
-        'language (KEPT_DATE_OPTIONS); in production they print keptFallback’s kept set, which may add fields',
+      `${locale}: the date options ${JSON.stringify(options)} are outside KEPT_DATE_OPTIONS, the option sets a Worker ` +
+        'keeps for a language whose dates format through FormatJS, and catalogFor refuses them in every language ' +
+        '(refuseUnkeptDates); in production such a language prints keptFallback’s kept set in their place, which may add fields',
     );
   }
+  const onFormatJs = formatJsFor('date', resolveFormatLocale(locale, 'date')) !== undefined;
   if (onFormatJs && options?.timeZone === undefined) {
     return cachedDateTimeFormat(locale, { ...options, timeZone: cachedEngineDefault('').resolvedOptions().timeZone });
   }

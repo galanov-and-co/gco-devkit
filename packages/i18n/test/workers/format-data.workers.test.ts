@@ -224,12 +224,12 @@ describe('PD-88: time zones in workerd (hy, whose date formats through FormatJS)
   });
 });
 
-describe('date options outside KEPT_DATE_OPTIONS, for a language whose date formats through FormatJS (hy)', () => {
-  const OUTSIDE = { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone: 'UTC' } as const;
-  const FALLBACK = { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' } as const;
+describe('date options outside KEPT_DATE_OPTIONS: refused in every language where catalogFor refuses them, printed by hy as keptFallback’s kept set in production', () => {
+  const OUTSIDE = { weekday: 'long', hour: 'numeric', minute: '2-digit', hour12: false, timeZone: 'UTC' } as const;
+  const FALLBACK = { dateStyle: 'full', timeStyle: 'short', hour12: false, timeZone: 'UTC' } as const;
   const KEPT = { month: 'long', timeZone: 'UTC' } as const;
   const refused = (code: string) => () => formatDate(LATE, tag(code), OUTSIDE);
-  const REFUSAL = 'the date options {"year":"numeric","month":"short","day":"numeric","hour":"numeric","minute":"2-digit","second":"2-digit","timeZone":"UTC"} are not among the option sets a Worker keeps for this language';
+  const REFUSAL = 'the date options {"weekday":"long","hour":"numeric","minute":"2-digit","hour12":false,"timeZone":"UTC"} are outside KEPT_DATE_OPTIONS';
 
   it('throws outside production, naming the language and the option set; a kept set does not', async () => {
     for (const mode of ['development', 'staging'] as const) {
@@ -241,11 +241,13 @@ describe('date options outside KEPT_DATE_OPTIONS, for a language whose date form
     }
   });
 
-  it('prints keptFallback’s kept set in production, holding every field asked for', async () => {
+  it('prints keptFallback’s kept set in production, holding every field asked for on the clock asked for', async () => {
     await load('hy', { mode: 'production' });
     expect(formatDate(LATE, tag('hy'), OUTSIDE)).toBe(formatDate(LATE, tag('hy'), FALLBACK));
     const fields = formatDateToParts(LATE, tag('hy'), OUTSIDE).map(({ type }) => type);
-    for (const field of ['year', 'month', 'day', 'hour', 'minute', 'second']) expect(fields, field).toContain(field);
+    for (const field of ['weekday', 'hour', 'minute']) expect(fields, field).toContain(field);
+    expect(fields).not.toContain('dayPeriod');
+    expect(getDateTimeFormat(tag('hy'), OUTSIDE).resolvedOptions().hourCycle).toBe('h23');
   });
 
   it('refuses as refuseUnkeptDates says, whatever the mode: a test run in production mode, a production run in development', async () => {
@@ -277,8 +279,17 @@ describe('date options outside KEPT_DATE_OPTIONS, for a language whose date form
     expect(refused('new')).toThrow(`new: ${REFUSAL}`);
   });
 
-  it('throws for no language whose date is the engine’s own, in development: de', async () => {
-    await load('de', { mode: 'development' });
-    expect(formatDate(LATE, tag('de'), OUTSIDE)).toBe(new Intl.DateTimeFormat('de', OUTSIDE).format(LATE));
+  it('throws in a language whose date is the engine’s own as well, in development and in a test run; not in production: en, de', async () => {
+    for (const code of ['en', 'de']) {
+      await load(code, { mode: 'development' });
+      expect(refused(code), code).toThrow(I18nError);
+      expect(refused(code), code).toThrow(`${code}: ${REFUSAL}`);
+      expect(() => formatDate(LATE, tag(code), KEPT), code).not.toThrow();
+      // The template's test environment: production mode, refusing (makeTestEnv's I18N_REFUSE_UNKEPT_DATES).
+      await load(code, { mode: 'production', refuseUnkeptDates: true });
+      expect(refused(code), code).toThrow(`${code}: ${REFUSAL}`);
+      await load(code, { mode: 'production' });
+      expect(formatDate(LATE, tag(code), OUTSIDE), code).toBe(new Intl.DateTimeFormat(code, OUTSIDE).format(LATE));
+    }
   });
 });

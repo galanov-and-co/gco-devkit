@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { dateFields, isKeptDateShape, keptFallback } from './kept-dates.js';
+import { clockOf, dateFields, isKeptDateShape, keptFallback } from './kept-dates.js';
 
 /** Each field option, with a value `Intl` accepts. */
 const FIELD_OPTIONS: Intl.DateTimeFormatOptions = {
@@ -22,11 +22,23 @@ const FIELD_OPTIONS: Intl.DateTimeFormatOptions = {
   fractionalSecondDigits: 2,
   timeZoneName: 'longGeneric',
 };
-const CLOCKS: Intl.DateTimeFormatOptions[] = [{}, { hour12: true }, { hour12: false }, { hourCycle: 'h11' }, { hourCycle: 'h23' }];
+/** The same fields with a four-digit year and a month in words. */
+const WORDED: Intl.DateTimeFormatOptions = { ...FIELD_OPTIONS, year: 'numeric', month: 'short' };
+const CLOCKS: Intl.DateTimeFormatOptions[] = [
+  {},
+  { hour12: true },
+  { hour12: false },
+  { hourCycle: 'h11' },
+  { hourCycle: 'h12' },
+  { hourCycle: 'h23' },
+  { hourCycle: 'h24' },
+  { hour12: false, hourCycle: 'h12' },
+];
+const TWELVE = ['hour12', 'h11', 'h12'];
 
-/** Every set of `FIELD_OPTIONS`' fields, the empty one included, on each clock. */
-function everyCombination(): Intl.DateTimeFormatOptions[] {
-  const entries = Object.entries(FIELD_OPTIONS);
+/** Every set of `fields`' fields, the empty one included, on each clock. */
+function everyCombination(fields: Intl.DateTimeFormatOptions = FIELD_OPTIONS): Intl.DateTimeFormatOptions[] {
+  const entries = Object.entries(fields);
   const sets: Intl.DateTimeFormatOptions[] = [];
   for (let mask = 0; mask < 2 ** entries.length; mask += 1) {
     const fields = Object.fromEntries(entries.filter((_, bit) => (mask & (2 ** bit)) !== 0)) as Intl.DateTimeFormatOptions;
@@ -47,9 +59,44 @@ describe('keptFallback', () => {
     expect(wrong.slice(0, 10)).toEqual([]);
   });
 
-  it('chooses the kept set with the fewest fields, then the one sharing the month width or zone name', () => {
+  it('keeps the clock asked for: the same hour12 or hourCycle, any 24-hour one, else the 12-hour one; the language’s own without an hour', () => {
+    const wrong = [...everyCombination(), ...everyCombination(WORDED)].flatMap((options) => {
+      const kept = keptFallback(options);
+      const asked = dateFields(options).has('hour') ? clockOf(options) : 'own';
+      const exact = clockOf(kept) === asked;
+      // No kept set holds an era or fractional seconds on an h11 or h12 clock: the language's 12-hour one does.
+      const twelve = ['h11', 'h12'].includes(asked) && TWELVE.includes(clockOf(kept)) && (options.era !== undefined || options.fractionalSecondDigits !== undefined);
+      // A day period and a zone name alone print together only on a 12-hour clock: FormatJS drops the period otherwise.
+      const periodAndZone = [...dateFields(options)].sort().join() === 'dayPeriod,timeZoneName' && TWELVE.includes(clockOf(kept));
+      return exact || twelve || periodAndZone ? [] : [`${JSON.stringify(options)} → ${JSON.stringify(kept)}`];
+    });
+    expect(wrong.slice(0, 10)).toEqual([]);
+  });
+
+  it('never prints an asked four-digit year as two digits, nor a month asked in words as a number', () => {
+    const wrong = everyCombination(WORDED).flatMap((options) => {
+      const kept = keptFallback(options);
+      const year = options.year === undefined || kept.year === 'numeric' || ['full', 'long', 'medium'].includes(kept.dateStyle ?? '');
+      const month = options.month === undefined || ['long', 'short'].includes(kept.month ?? '') || ['full', 'long'].includes(kept.dateStyle ?? '');
+      return year && month ? [] : [`${JSON.stringify(options)} → ${JSON.stringify(kept)}`];
+    });
+    expect(wrong.slice(0, 10)).toEqual([]);
+  });
+
+  it('chooses by the clock, then the year’s and month’s form, then the fewest fields, then the month width or zone name shared', () => {
     const time = { hour: 'numeric', minute: '2-digit', second: '2-digit' } as const;
-    expect(keptFallback({ year: 'numeric', month: 'short', day: 'numeric', ...time })).toEqual({ dateStyle: 'medium', timeStyle: 'medium' });
+    // The medium date style shares the short month, but prints a numeric one in some languages.
+    expect(keptFallback({ year: 'numeric', month: 'short', day: 'numeric', ...time, hourCycle: 'h11' })).toEqual({ dateStyle: 'long', timeStyle: 'medium', hourCycle: 'h11' });
+    expect(keptFallback({ year: 'numeric', month: 'short', day: 'numeric', ...time, hour12: false })).toEqual({ dateStyle: 'long', timeStyle: 'medium', hour12: false });
+    expect(keptFallback({ year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })).toEqual({
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    expect(keptFallback({ weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })).toEqual({ dateStyle: 'full', timeStyle: 'short', hour12: false });
     expect(keptFallback({ year: 'numeric', month: 'long', day: 'numeric', ...time, timeZoneName: 'short' })).toEqual({ dateStyle: 'long', timeStyle: 'long' });
     expect(keptFallback({ ...time, hour12: true })).toEqual({ timeStyle: 'medium', hour12: true });
     expect(keptFallback({ minute: '2-digit' })).toEqual({ hour: 'numeric', minute: '2-digit' });
@@ -68,6 +115,13 @@ describe('keptFallback', () => {
   });
 });
 
+describe('clockOf', () => {
+  it('gives hour12 over hourCycle, as Intl does, and one clock for every 24-hour cycle', () => {
+    expect(CLOCKS.map((clock) => clockOf(clock))).toEqual(['own', 'hour12', 'h23', 'h11', 'h12', 'h23', 'h23', 'h23']);
+    expect(clockOf({ hour12: true, hourCycle: 'h23' })).toBe('hour12');
+  });
+});
+
 describe('dateFields', () => {
   it('gives a style its fields, Intl’s default its year, month and day, and a 12-hour hour its day period', () => {
     expect([...dateFields({ dateStyle: 'full', timeStyle: 'long' })].sort()).toEqual(['day', 'hour', 'minute', 'month', 'second', 'timeZoneName', 'weekday', 'year']);
@@ -75,5 +129,12 @@ describe('dateFields', () => {
     expect([...dateFields({ era: 'short', timeZoneName: 'short' })].sort()).toEqual(['day', 'era', 'month', 'timeZoneName', 'year']);
     expect([...dateFields({ hour: 'numeric', hourCycle: 'h12' })].sort()).toEqual(['dayPeriod', 'hour']);
     expect([...dateFields({ hour: 'numeric', hourCycle: 'h23' })]).toEqual(['hour']);
+    expect([...dateFields({ hour: 'numeric', hour12: false, hourCycle: 'h12' })]).toEqual(['hour']);
+  });
+
+  it('gives a day period asked beside a zone name and another field only where the clock prints one, as FormatJS does', () => {
+    expect([...dateFields({ hour: 'numeric', dayPeriod: 'long', timeZoneName: 'short' })].sort()).toEqual(['hour', 'timeZoneName']);
+    expect([...dateFields({ hour: 'numeric', dayPeriod: 'long', timeZoneName: 'short', hour12: true })].sort()).toEqual(['dayPeriod', 'hour', 'timeZoneName']);
+    expect([...dateFields({ dayPeriod: 'long', timeZoneName: 'short' })].sort()).toEqual(['dayPeriod', 'timeZoneName']);
   });
 });

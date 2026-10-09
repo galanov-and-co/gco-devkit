@@ -77,7 +77,11 @@ export function printed(format: Intl.DateTimeFormat, c: KeptCase): { text: strin
   return { text, labels };
 }
 
-/** The 16 hand-written shapes gco-devkit#854's review printed in every add-on language, every one kept now. */
+/**
+ * The 52 shapes gco-devkit#854's second review printed in every add-on language: its first review's 16 hand-written
+ * shapes, then 24-hour and 12-hour clocks on dates with a time, timestamps, and shapes asking for each field, a day
+ * period and a style with a clock. `kept-dates.integration.test.ts` compares each with 3.1.0's printing.
+ */
 export const REVIEW_SHAPES: readonly Intl.DateTimeFormatOptions[] = [
   { month: 'long' },
   { month: 'short' },
@@ -95,10 +99,20 @@ export const REVIEW_SHAPES: readonly Intl.DateTimeFormatOptions[] = [
   { year: '2-digit', month: 'short' },
   { hour: 'numeric', minute: '2-digit', second: '2-digit' },
   { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' },
-];
-
-/** Shapes no kept set has, each field and clock among them: what `keptFallback` prints in production. */
-export const OUTSIDE_SHAPES: readonly Intl.DateTimeFormatOptions[] = [
+  { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false },
+  { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' },
+  { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: false },
+  { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' },
+  { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false },
+  { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false },
+  { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false },
+  { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true },
+  { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true },
+  { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false },
+  { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' },
+  { hour: 'numeric', minute: '2-digit', second: '2-digit', dayPeriod: 'short' },
+  { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' },
+  { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' },
   { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true },
   { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' },
   { year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' },
@@ -117,12 +131,22 @@ export const OUTSIDE_SHAPES: readonly Intl.DateTimeFormatOptions[] = [
   { weekday: 'long', dayPeriod: 'long' },
   { era: 'short', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3, dayPeriod: 'long', timeZoneName: 'long' },
   { year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', dayPeriod: 'long' },
+  { month: '2-digit', day: '2-digit' },
+  { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' },
+  { month: 'short', year: 'numeric' },
+  { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' },
 ];
 
 /** Each language in `codes` with each option set in `shapes`, in UTC at the narrow slice's two instants. */
 export const shapeCases = (codes: readonly string[], shapes: readonly Intl.DateTimeFormatOptions[]): KeptCase[] =>
   codes.flatMap((code) => shapes.flatMap((options) => NARROW_UTC.map((at) => ({ code, options, zone: 'UTC', at }))));
 
+/** What `format` prints for `c`, part by part: each part's type and value, literals left out. */
+export const partsPrinted = (format: Intl.DateTimeFormat, c: KeptCase): [string, string][] =>
+  format
+    .formatToParts(c.at)
+    .filter((part) => part.type !== 'literal')
+    .map((part) => [part.type, part.value]);
+
 /** The fields `format` prints for `c`: its parts' types, literals left out, each once, sorted. */
-export const fieldsPrinted = (format: Intl.DateTimeFormat, c: KeptCase): string[] =>
-  [...new Set(format.formatToParts(c.at).map((part) => part.type as string))].filter((type) => type !== 'literal').sort();
+export const fieldsPrinted = (format: Intl.DateTimeFormat, c: KeptCase): string[] => [...new Set(partsPrinted(format, c).map(([type]) => type))].sort();
