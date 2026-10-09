@@ -336,6 +336,8 @@ jobs:
 
       # Pseudo-locale catalog drift — layer 1 of the two no-op layers.
       #
+      # In a `locales`-shape product that declares `en-XA` (the shape whose scripts
+      # include `i18n:pseudo:check`; a scaffold now writes `i18n/en-XA.json`),
       # `messages/en-XA.json` is COMMITTED and mechanically generated, so
       # `portfolio/rules/i18n.md` §3's "never hand-edit it" needs a mechanical owner on
       # a pull request. `quality:local` is invoked by no CI job, so a script added
