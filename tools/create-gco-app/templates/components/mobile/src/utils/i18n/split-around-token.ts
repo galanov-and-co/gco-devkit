@@ -10,9 +10,9 @@
  * including where the placeholder sits, and this function slices the string
  * the message runtime already resolved. Nothing translated is ever concatenated, so word
  * order cannot drift — which is the property §2's no-concatenation rule exists
- * to protect. Keeping markup out of the catalog is also what keeps it readable
- * by the web runtime, which speaks a different markup syntax
- * (`portfolio/overview/i18n.md`, "Why the message runtimes differ by platform").
+ * to protect. Inline markup would also put the token in the catalog, where a
+ * translator can edit it and must never translate it
+ * (`portfolio/overview/i18n.md`, "One message runtime").
  *
  * The token is the INTERPOLATED value, never a translated fragment — a file
  * path is developer-facing and stays untranslated (§2).
