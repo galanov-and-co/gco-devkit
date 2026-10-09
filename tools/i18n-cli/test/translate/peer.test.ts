@@ -41,7 +41,7 @@ describe('the manifest', () => {
   const manifest = json<Record<'dependencies' | 'devDependencies' | 'peerDependencies', Record<string, string>> & { peerDependenciesMeta: unknown }>('package.json');
 
   it('names no model layer among the dependencies a product installs with the tool', () => {
-    const layer = (name: string) => name === AGENT || name === '@galanov-and-co/llm' || /^@(anthropic-ai|openai|earendil-works)\//.test(name);
+    const layer = (name: string) => /^@galanov-and-co\/(agent|llm)$/.test(name) || /^@(anthropic-ai|openai|earendil-works)\//.test(name);
     expect(Object.keys(manifest.dependencies).length).toBeGreaterThan(0);
     expect(Object.keys(manifest.dependencies).filter(layer)).toEqual([]);
   });
