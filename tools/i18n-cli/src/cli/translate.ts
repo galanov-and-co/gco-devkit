@@ -299,7 +299,7 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
 /** The dependencies of a real run: `@galanov-and-co/llm`, GlotLID, `gh`, the clock and the terminal. */
 export function realDeps(): TranslateDeps {
   return {
-    client: async () => (await import('../translate/client.js')).llmClient(),
+    client: async () => (await import('../translate/client.js')).agentClient(),
     models: async (row) => (await import('@galanov-and-co/llm')).models(row as Parameters<typeof import('@galanov-and-co/llm').models>[0]),
     lid: async (languages) => {
       const { lidEnvironment, lidProblems } = await import('../translate/lid/model.js');

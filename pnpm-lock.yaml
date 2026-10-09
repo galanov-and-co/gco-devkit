@@ -683,6 +683,9 @@ importers:
         specifier: workspace:^
         version: link:../../packages/llm
     devDependencies:
+      '@galanov-and-co/agent':
+        specifier: workspace:^
+        version: link:../../packages/agent
       '@galanov-and-co/config-typescript':
         specifier: workspace:*
         version: link:../../configs/typescript
@@ -1423,6 +1426,7 @@ packages:
 
   '@cloudflare/vitest-pool-workers@0.22.0':
     resolution: {integrity: sha512-OJv/qikkOgxnKxJ5xrLS7zuOLZhc/6iziU+llqZm4tiQf2CJUYwlMuXN68VaWIQebORd1AUx4w6A0oy8XRbuaQ==}
+    deprecated: '@cloudflare/vitest-pool-workers has been renamed to @cloudflare/vitest-plugin. This package will not receive future updates.'
     peerDependencies:
       '@vitest/runner': ^4.1.0
       '@vitest/snapshot': ^4.1.0

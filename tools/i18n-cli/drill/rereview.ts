@@ -464,10 +464,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     return path.join(resolved, 'i18n/translate.lock');
   });
   const tags = need('languages').split(',').filter((t) => t !== '');
-  const { llmClient } = await import('../src/translate/client.js');
+  const { agentClient } = await import('../src/translate/client.js');
   const { models } = await import('@galanov-and-co/llm');
   const { route, DEFAULT_ROW } = await import('../src/translate/route.js');
-  const client = await llmClient();
+  const client = await agentClient();
   const loggedIn = (await client.loggedIn()).filter((p) => p === 'claude');
   const first = route(DEFAULT_ROW, await models(DEFAULT_ROW), loggedIn, { row: RETRY_ROW, cells: await models(RETRY_ROW) });
   const retry = route(RETRY_ROW, await models(RETRY_ROW), loggedIn, { row: DEFAULT_ROW, cells: await models(DEFAULT_ROW) });

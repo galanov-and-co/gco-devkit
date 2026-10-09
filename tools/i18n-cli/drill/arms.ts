@@ -495,13 +495,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const root = path.resolve(need('root'));
   const spend: Spend = { goAhead: need('go-ahead'), maxCalls: Number(need('max-calls')), maxOutputTokens: Number(need('max-output-tokens')) };
   const tags = need('languages').split(',').filter((t) => t !== '');
-  const { llmClient } = await import('../src/translate/client.js');
+  const { agentClient } = await import('../src/translate/client.js');
   const { models } = await import('@galanov-and-co/llm');
   const { route, DEFAULT_ROW, RETRY_ROW } = await import('../src/translate/route.js');
   const { readLock } = await import('../src/lock/format.js');
   const { loadPool } = await import('./plant-pool.js');
   const { PLANTS } = await import('./sizes.js');
-  const client = await llmClient();
+  const client = await agentClient();
   const loggedIn = await client.loggedIn();
   const cells = route(DEFAULT_ROW, await models(DEFAULT_ROW), loggedIn);
   const retry = route(RETRY_ROW, await models(RETRY_ROW), loggedIn);
