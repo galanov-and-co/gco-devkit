@@ -4,8 +4,12 @@
 import { expect, test } from '@playwright/test';
 import type { Page, TestInfo } from '@playwright/test';
 
-/** The ~35% the `en-XA` pseudo-locale lengthens copy by (`portfolio/overview/i18n.md`, "The pseudo-locale"). */
-const PSEUDO_PADDING_RATIO = 0.35;
+/**
+ * The ratio the `en-XA` pseudo-locale pads a message by (`portfolio/overview/i18n.md`, "The pseudo-locales"):
+ * `pseudoLocalize` in `@galanov-and-co/i18n` (`src/build/pseudo.ts`) pads by 0.3 of the letters it accents, a
+ * ratio the package does not export.
+ */
+const PSEUDO_PADDING_RATIO = 0.3;
 
 /** The unbroken run the second pass appends: 40 characters, no break opportunity (guardrails-audit item 6). */
 const UNBROKEN_TOKEN = 'Donaudampfschifffahrtsgesellschaftskapit';
