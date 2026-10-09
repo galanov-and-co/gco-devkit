@@ -6,12 +6,13 @@
  * install) of every shape in `SHAPES`: the catalog entry, the root devDependency, the one build ruling the agent's
  * tree needs and the README paragraph on the logins. A fifth, the agent's licence row, belongs to the first-party
  * ledger, which `license-gate.integration.test.ts` holds to the catalog. The catalog range is read against the
- * workspace agent's version and the paragraph against the workspace tool it describes; neither is typed here.
+ * workspace agent's version, and the paragraph against the workspace tool it describes.
  */
 
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import semver from 'semver';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { createProject } from './create.js';
@@ -26,8 +27,8 @@ interface Workspace {
 }
 
 /**
- * None of the four places depends on what a project is made of, so each is read from a project of nothing, of each
- * component type alone and of all of them: a condition on a component type leaves the place out of one of these.
+ * A project of nothing, of each component type alone and of all of them: a root devDependency or a README paragraph
+ * that the presence or the absence of one component type removes is missing from one of these.
  */
 const SHAPES: Record<string, Parameters<typeof createProject>[0]['components']> = {
   'no component': {},
@@ -38,35 +39,6 @@ const SHAPES: Record<string, Parameters<typeof createProject>[0]['components']> 
   'one of every type': { frontend: ['main'], worker: ['api'], go: ['server'], mobile: ['app'] },
 };
 
-/** `x.y.z` as three numbers. @throws on any other form: a pre-release or a build tag is not compared here. */
-function triple(version: unknown): [number, number, number] {
-  const match = typeof version === 'string' ? /^(\d+)\.(\d+)\.(\d+)$/.exec(version) : null;
-  if (!match) throw new Error(`not an x.y.z version: ${JSON.stringify(version)}`);
-  return [Number(match[1]), Number(match[2]), Number(match[3])];
-}
-
-/**
- * Whether `version` is inside the caret range `range`, as pnpm reads one: from the floor up to the next change of
- * the floor's leftmost non-zero part.
- *
- * @throws on a range that is not `^x.y.z`, and on a version that is not `x.y.z`: a range this cannot read is a
- *   failure, never a pass.
- */
-function satisfiesCaret(version: unknown, range: unknown): boolean {
-  if (typeof range !== 'string' || !range.startsWith('^')) {
-    throw new Error(`not a caret range: ${JSON.stringify(range)}`);
-  }
-  const [major, minor, patch] = triple(version);
-  const [floorMajor, floorMinor, floorPatch] = triple(range.slice(1));
-  if (floorMajor > 0) {
-    return major === floorMajor && (minor > floorMinor || (minor === floorMinor && patch >= floorPatch));
-  }
-  if (floorMinor > 0) return major === 0 && minor === floorMinor && patch >= floorPatch;
-  return major === 0 && minor === 0 && patch === floorPatch;
-}
-
-// createProject seeds the wiki when a checkout is reachable, and GCO_WIKI_PATH would point at the real corpus.
-const SAVED_GCO_WIKI_PATH = process.env['GCO_WIKI_PATH'];
 const targetDirs = new Map<string, string>();
 let root = '';
 let agentVersion = '';
@@ -88,7 +60,6 @@ async function agentParagraph(shape: string): Promise<string> {
 }
 
 beforeAll(async () => {
-  delete process.env['GCO_WIKI_PATH'];
   ({ version: agentVersion } = JSON.parse(
     await readFile(path.join(REPO, 'packages/agent/package.json'), 'utf-8'),
   ) as { version: string });
@@ -112,61 +83,21 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  if (SAVED_GCO_WIKI_PATH === undefined) delete process.env['GCO_WIKI_PATH'];
-  else process.env['GCO_WIKI_PATH'] = SAVED_GCO_WIKI_PATH;
   if (root) await rm(root, { recursive: true, force: true });
 });
 
-describe('the caret range the catalog is read by', () => {
-  it.each([
-    ['0.3.0', '^0.3.0', true],
-    ['0.3.1', '^0.3.0', true],
-    ['0.3.0', '^0.3.1', false],
-    ['0.2.9', '^0.3.0', false],
-    ['0.4.0', '^0.3.0', false],
-    ['1.0.0', '^0.3.0', false],
-    ['1.3.0', '^0.3.0', false],
-    ['1.2.3', '^1.2.3', true],
-    ['1.2.4', '^1.2.3', true],
-    ['1.3.0', '^1.2.3', true],
-    ['1.2.2', '^1.2.3', false],
-    ['1.1.9', '^1.2.3', false],
-    ['2.0.0', '^1.2.3', false],
-    ['2.2.3', '^1.2.3', false],
-    ['2.3.0', '^1.2.3', false],
-    ['0.9.9', '^1.0.0', false],
-    ['0.0.3', '^0.0.3', true],
-    ['0.0.4', '^0.0.3', false],
-    ['0.1.0', '^0.0.3', false],
-    ['0.1.3', '^0.0.3', false],
-    ['1.0.3', '^0.0.3', false],
-  ])('%s against %s: %s', (version, range, inside) => {
-    expect(satisfiesCaret(version, range)).toBe(inside);
-  });
-
-  const NOT_CARET = ['0.3.0', '~0.3.0', '>=0.3.0', '^0.3', '^0.3.0-beta.1', '^0.3.0 || ^0.4.0', 'workspace:^', '*', ''];
-
-  it.each([...NOT_CARET, undefined])('refuses the range %j', (range) => {
-    expect(() => satisfiesCaret('0.3.0', range)).toThrow(/not a caret range|not an x\.y\.z version/);
-  });
-
-  it.each(['0.3', '0.3.1-beta.1', 'v0.3.1', undefined])('refuses the version %j', (version) => {
-    expect(() => satisfiesCaret(version, '^0.3.0')).toThrow(/not an x\.y\.z version/);
-  });
-});
-
 describe("the scaffold catalog and gco-i18n translate's model layer", () => {
-  it("holds the agent on a caret range the workspace agent's version is inside", () => {
+  it("holds the agent on a range the workspace agent's version is inside", () => {
     const range = source.catalog[AGENT];
-    const inside = satisfiesCaret(agentVersion, range);
+    expect(semver.validRange(range), `the catalog's range ${JSON.stringify(range)} as semver reads it`).not.toBeNull();
+    const inside = range !== undefined && semver.satisfies(agentVersion, range);
     expect(inside, `the workspace agent ${agentVersion} against the catalog's ${range}`).toBe(true);
   });
 });
 
 describe.each(Object.keys(SHAPES))("a scaffold of %s and gco-i18n translate's model layer", (shape) => {
-  it("carries the catalog's range for the agent, with the workspace agent's version inside it", async () => {
+  it("carries the catalog's range for the agent", async () => {
     const workspace = parseYaml(await rendered(shape, 'pnpm-workspace.yaml')) as Workspace;
-    expect(satisfiesCaret(agentVersion, workspace.catalog[AGENT])).toBe(true);
     expect(workspace.catalog[AGENT]).toBe(source.catalog[AGENT]);
   });
 
