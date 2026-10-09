@@ -112,18 +112,32 @@ describe('agentClient', () => {
     expect(Object.keys(created[0] as object)).toEqual(['harnesses']);
   });
 
-  it.each([
-    [['claude', 'codex'], { claude: { auth: 'subscription' }, codex: { auth: 'subscription' } }],
-    [['claude'], { claude: { auth: 'subscription' } }],
-    [['codex'], { codex: { auth: 'subscription' } }],
-  ] as [Provider[], object][])('declares only the logged-in harnesses %j, each on its subscription login, in one agent for every call', async (logins, harnesses) => {
-    created.length = 0;
-    const agent = await clientFor(logins);
-    expect(created).toEqual([]);
-    expect(await agent.loggedIn()).toEqual(logins);
-    await agent.translate({ ...translate([]), cell: { ...CELL, provider: logins[0] as Provider } });
-    await agent.translate({ ...translate([]), cell: { ...CELL, provider: logins[0] as Provider } });
-    expect(created).toStrictEqual([{ harnesses }]);
+  describe.each([
+    ['unset', undefined],
+    ['set', 'decoy'],
+  ])('with every key and token variable %s', (_state, value) => {
+    it.each([
+      [['claude', 'codex'], { claude: { auth: 'subscription' }, codex: { auth: 'subscription' } }],
+      [['claude'], { claude: { auth: 'subscription' } }],
+      [['codex'], { codex: { auth: 'subscription' } }],
+    ] as [Provider[], object][])('declares only the logged-in harnesses %j, each on its subscription login, in one agent for every call', async (logins, harnesses) => {
+      for (const name of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'OPENAI_API_KEY', 'CODEX_ACCESS_TOKEN']) vi.stubEnv(name, value);
+      vi.resetModules();
+      try {
+        // Loaded after the variables are set, so a declaration read from one when the module loads is seen as well.
+        const fresh = await import('../../src/translate/client.js');
+        created.length = 0;
+        const agent = await fresh.agentClient({ logins: () => Promise.resolve(logins) });
+        expect(created).toEqual([]);
+        expect(await agent.loggedIn()).toEqual(logins);
+        await agent.translate({ ...translate([]), cell: { ...CELL, provider: logins[0] as Provider } });
+        await agent.translate({ ...translate([]), cell: { ...CELL, provider: logins[0] as Provider } });
+        expect(created).toStrictEqual([{ harnesses }]);
+      } finally {
+        vi.unstubAllEnvs();
+        vi.resetModules();
+      }
+    });
   });
 
   it('an error throws with its kind and the message the agent gave', async () => {
@@ -199,10 +213,13 @@ describe("agentClient's deadline", () => {
 });
 
 describe('gco-i18n translate on agentClient', () => {
-  it('stops the run at the call the agent ends with an auth error, naming the model and the kind', async () => {
+  it.each([
+    ['the agent ends with an auth error, naming the model and the kind', undefined, { kind: 'auth', message: 'claude is not logged in on a subscription' }, 'claude opus: auth error: claude is not logged in on a subscription'],
+    ['passes its deadline, naming the model and the time', 50, 'hang', 'claude opus: no result after 0.05 s; the call timed out'],
+  ] as [string, number | undefined, typeof next, string][])('stops the run at the call that %s', async (_what, callTimeoutMs, end, message) => {
     const root = copyFixture('web-only');
     runSync(root);
-    const client = await clientFor(['claude']);
+    const client = await clientFor(['claude'], callTimeoutMs);
     const unused = (what: string) => (): never => {
       throw new Error(`the run reached ${what}`);
     };
@@ -216,9 +233,9 @@ describe('gco-i18n translate on agentClient', () => {
       out: () => undefined,
       err: () => undefined,
     };
-    next = { kind: 'auth', message: 'claude is not logged in on a subscription' };
+    next = end;
     const run = translateCommand(['--go-ahead', 'owner-2026-10-09.a', '--max-calls', '8', '--max-output-tokens', '4000', '--only', 'fr', '--root', root], deps);
-    await expect(run).rejects.toThrow(new Error('claude opus: auth error: claude is not logged in on a subscription'));
+    await expect(run).rejects.toThrow(new Error(message));
     expect(client.calls()).toBe(1);
   });
 });

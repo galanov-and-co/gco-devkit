@@ -1,7 +1,8 @@
 /**
  * The guards on the tool's one optional peer, `@galanov-and-co/agent`: what the manifest declares, that the workspace
- * agent is inside the declared range, that the built tool names the package in its loader alone, and that no call
- * can be billed to an API key. They read the manifest, the built `dist` and the installed package; none starts a run.
+ * agent is inside the declared range, that the tool names the package in its loader alone, in its source and as
+ * built, and that no call can be billed to an API key. They read the manifest, `src`, the built `dist` and the
+ * installed package; none starts a run.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -89,6 +90,16 @@ describe('the manifest', () => {
     expect(['0.3.1', '0.4.0', '0.5.0'].map((v) => inside(v, '^0.3.0 || ^0.4.0'))).toEqual([true, true, false]);
     expect(['1.2.3', '1.9.0', '1.2.2', '2.0.0'].map((v) => inside(v, '^1.2.3'))).toEqual([true, true, false, false]);
     expect(() => inside('0.3.0', '>=0.3.0')).toThrow('>=0.3.0 is not read here');
+  });
+});
+
+describe("the tool's source", () => {
+  it('holds the agent as a module specifier in its loader alone: no other file imports it, by type or when run', () => {
+    // The package or a subpath of it as a quoted string, or in a template literal given to import() or require().
+    // A comment names the package in backticks, which neither form reads.
+    const specifier = /['"]@galanov-and-co\/agent(?:\/[^'"]*)?['"]|\b(?:import|require)\s*\(\s*`@galanov-and-co\/agent(?:\/[^`]*)?`/;
+    const holding = filesUnder('src').filter((f) => specifier.test(readFileSync(path.join(TOOL, f), 'utf8')));
+    expect(holding).toEqual(['src/translate/agent.ts']);
   });
 });
 
