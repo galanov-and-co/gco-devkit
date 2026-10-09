@@ -418,7 +418,7 @@ placeholder ruling for `@google/genai`, and every `pnpm exec` then exits 1 until
 - **On disk.** `translate` asks the agent for no event log, and none is written. A vendor CLI keeps a session's
   transcript while its call runs, Claude under `<CLAUDE_CONFIG_DIR or ~/.claude>/projects/` and Codex under
   `<CODEX_HOME>/sessions/`, and the agent removes it when the call ends. A `translate` process killed during a call
-  leaves that call's transcript behind, and so does a Claude call with no result after 20 minutes.
+  leaves that call's transcript behind, and a Claude call with no result after 20 minutes can leave one too.
 - **Row labels in a lock.** A lock's `row`, `provider` and `model` are labels, and `check` decides nothing by them.
   A record that carries `high-intelligence` or `max-intelligence`, the labels of this package before 5.0.0, is not
   stale and costs no call; `translate` writes `high` and `max`.
