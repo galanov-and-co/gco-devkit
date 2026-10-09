@@ -64,6 +64,12 @@ describe('qualification signals (PD-15)', () => {
     expect(lower(cannot, usable)).toBe(cannot);
     expect(lower(usable, { value: 'usable' })).toBe(usable);
     expect(lower(undefined, native)).toBe(native);
+    // An unread answer never yields to a readable one of the same value: the fail-closed "usable" is kept on a tie.
+    const unread: Verdict = { value: 'usable', reason: 'no verdict in the answer' };
+    expect(lower(usable, unread)).toBe(unread);
+    expect(lower(unread, usable)).toBe(unread);
+    expect(lower(cannot, unread)).toBe(cannot);
+    expect(lower(unread, { ...unread })).toBe(unread);
   });
 
   it('the verdict on record after a run: the run\'s when it judged the whole language, else the lower of the one before and the run\'s', () => {
@@ -88,6 +94,11 @@ describe('qualification signals (PD-15)', () => {
     const run = { ...cell(SOL), value: 'cannot' as const, reason: 'no register' };
     expect(verdictAfter(before, run, false)).toBe(before);
     expect(verdictAfter(before, run, true)).toBe(run);
+    // A partial run's unread "usable" takes the place of a readable "usable" on record: the value stays.
+    const stiff = { ...cell(OPUS), value: 'usable' as const, reason: 'stiff' };
+    const silent = { ...cell(SOL), value: 'usable' as const, reason: 'no verdict in the answer' };
+    expect(verdictAfter(stiff, silent, false)).toBe(silent);
+    expect(verdictAfter(silent, stiff, false)).toBe(silent);
   });
 });
 
@@ -230,6 +241,11 @@ describe('qualification in a run: the lockfile record, the result and check shar
     ['every value invalid', { keep: KEEP, translate: () => ({ message: '' }), review: (item) => ({ key: item.key, result: 'pass' }) }],
     ['no translation and no readable verdict', { keep: KEEP, translate: () => undefined, review: () => undefined, verdict: unreadable }],
     ['every value written, no readable verdict', { keep: KEEP, verdict: unreadable }],
+    // An unread answer never yields to a readable one of the same value, whichever came first.
+    ['the translator\'s readable "usable" ties with the reviewer\'s unread one', { keep: KEEP, verdict: (r) => (r.kind === 'translate' ? { value: 'usable', reason: 'stiff' } : unreadable()) }],
+    ['the reviewer\'s readable "usable" ties with the translator\'s unread one', { keep: KEEP, verdict: (r) => (r.kind === 'translate' ? unreadable() : { value: 'usable', reason: 'stiff' }) }],
+    ['the translator\'s readable "native" is above the reviewer\'s unread one', { keep: KEEP, verdict: (r) => (r.kind === 'translate' ? { value: 'native' } : unreadable()) }],
+    ['the reviewer\'s readable "native" is above the translator\'s unread one', { keep: KEEP, verdict: (r) => (r.kind === 'translate' ? unreadable() : { value: 'native' }) }],
   ];
   for (const [name, script] of unjudged) {
     it(`a --redo run judged part of the language when ${name}: "cannot" stays and check stays red`, async () => {
@@ -244,6 +260,22 @@ describe('qualification in a run: the lockfile record, the result and check shar
       expect(lines(runCheck(root)).filter((l) => l.startsWith('i18n/fr.json'))).toEqual([`i18n/fr.json: over the qualification threshold: ${over}. | ${fix}`]);
     });
   }
+
+  it('a --redo run whose readable "cannot" sits beside an unread answer judged the whole language: its "cannot" is recorded', async () => {
+    const root = synced('web-only');
+    const refused = (r: Request) => (r.language === 'fr' ? { value: 'cannot' as const, reason: 'no written standard' } : { value: 'native' as const });
+    await translate(root, { client: fakeClient({ keep: KEEP, verdict: refused }), cells: CELLS });
+    await translate(root, { client: fakeClient({ keep: KEEP, verdict: (r) => (r.kind === 'translate' ? { value: 'cannot', reason: 'no register' } : unreadable()) }), cells: CELLS, redo: ['fr'] });
+    expect(lockOf(root).languages['fr']?.verdict).toEqual({ ...cell(OPUS), value: 'cannot', reason: 'no register' });
+    const fix = 'omit fr in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --redo fr.';
+    expect(lines(runCheck(root)).filter((l) => l.startsWith('i18n/fr.json'))).toEqual([`i18n/fr.json: over the qualification threshold: a "cannot" verdict from high-intelligence (claude opus): no register. | ${fix}`]);
+  });
+
+  it('a readable "usable" tied with an unread one records the unread one on a language with no verdict on record', async () => {
+    const root = synced('web-only');
+    await translate(root, { client: fakeClient({ keep: KEEP, verdict: (r) => (r.kind === 'translate' ? { value: 'usable', reason: 'stiff' } : unreadable()) }), cells: CELLS, only: ['fr'] });
+    expect(lockOf(root).languages['fr']?.verdict).toEqual({ ...cell(SOL), value: 'usable', reason: 'no verdict in the answer' });
+  });
 
   it('the fail-closed verdict of an unreadable answer is recorded on a language with no verdict on record', async () => {
     const root = synced('web-only');

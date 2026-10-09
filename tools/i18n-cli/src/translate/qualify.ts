@@ -11,6 +11,7 @@ import { overThreshold } from '../check/qualify.js';
 import type { Entry, LanguageRecord, ModelCell } from '../lock/format.js';
 import type { Verdict } from './client.js';
 import { labelled } from './lid/index.js';
+import { unread } from './review.js';
 
 export { overThreshold };
 
@@ -21,8 +22,12 @@ export interface Judged extends Verdict {
 
 const RANK: Readonly<Record<Verdict['value'], number>> = { cannot: 0, usable: 1, native: 2 };
 
-/** The lower verdict wins (decisions.md PD-15); on a tie, the earlier. */
-export const lower = <T extends Verdict>(a: T | undefined, b: T): T => (a === undefined || RANK[b.value] < RANK[a.value] ? b : a);
+/**
+ * The lower verdict wins (decisions.md PD-15); on a tie, the earlier, but an unread answer (`unread`) never yields to a
+ * readable one of the same value, so a verdict no model gave stays seen.
+ */
+export const lower = <T extends Verdict>(a: T | undefined, b: T): T =>
+  a === undefined || RANK[b.value] < RANK[a.value] || (RANK[b.value] === RANK[a.value] && unread(b) && !unread(a)) ? b : a;
 
 const cellOf = (cell: ModelCell): ModelCell => ({ row: cell.row, provider: cell.provider, model: cell.model });
 
@@ -49,7 +54,7 @@ export type Recorded = NonNullable<LanguageRecord['verdict']>;
 /**
  * The verdict on record after a run: the run's (`run`) when the run translated every key a model writes in the
  * language as its own work (`whole`, plan.ts); otherwise the lower of the one on record before it (`before`) and the
- * run's, the one before on a tie. A run of part of the language can lower the verdict, never raise it. A run that
+ * run's, the one before on a tie unless the run's is unread. A run of part of the language can lower the verdict, never raise it. A run that
  * gives no verdict leaves the one before.
  */
 export function verdictAfter(before: Recorded | undefined, run: Recorded | undefined, whole: boolean): Recorded | undefined {

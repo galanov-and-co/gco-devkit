@@ -303,7 +303,7 @@ It writes every value `check` would report `missing`, `stale` or `unreviewed`. I
 | `--retry-disputed` | translate again the keys whose review ended `disputed`, in the languages the run covers; without it a run spends on a disputed key only when `--keys` or `--redo` names it |
 | `--keys <key,…>` | translate these keys again in every language of the run a model writes, whatever the lock records of them: see [A translation someone faulted](#a-translation-someone-faulted). One list, given once; spaces around a key are ignored |
 | `--note <text>` | with `--keys`: one line of at most 500 characters saying what was wrong, given to the translator and the reviewer with each value being replaced; stored nowhere |
-| `--redo <tag,…>` | translate again every key a model writes in these languages, and only these (with the languages transliterated from them), so the run's verdict replaces the one on record when it writes every key and reads every verdict ([Qualification](#qualification)). `manual` values and `translate: false` copies stay. It takes no `--only`, `--keys` or `--retry-disputed`: each narrows a run to part of a language. A tag the product does not ship, English, a pseudo-locale or a transliterated language is a usage error |
+| `--redo <tag,…>` | translate again every key a model writes in these languages, and only these (with the languages transliterated from them), so the run's verdict replaces the one on record when it writes every key and has no batch verdict unread ([Qualification](#qualification)). `manual` values and `translate: false` copies stay. It takes no `--only`, `--keys` or `--retry-disputed`: each narrows a run to part of a language. A tag the product does not ship, English, a pseudo-locale or a transliterated language is a usage error |
 | `--category <row>` | every call on this `@galanov-and-co/llm` row, with no retry |
 | `--issues-dry-run` | print the exclusion issue request instead of sending it |
 | `--root <dir>` | the product root (default: the current directory) |
@@ -477,17 +477,19 @@ elsewhere; `GCO_I18N_GLOTLID_MODEL` names another file.
 
 After every batch the lock's `languages` record is recomputed from the language's model entries: the keys
 failing language-ID, the keys disputed, and the verdict (`native`, `usable`, `cannot`). A batch's verdict is the lower
-of translator's and reviewer's, and a run's the lowest of its batches'. A batch holding only keys that are translated
+of translator's and reviewer's, and a run's the lowest of its batches'. An answer with no readable verdict counts as
+`usable`, "no verdict in the answer", kept over a readable `usable`: a batch's verdict is unread when one of its
+answers is and none says `cannot`. A batch retried whole for its `cannot` takes the retry's verdict when that is read,
+else keeps the `cannot`. A batch holding only keys that are translated
 again because `--keys` names them, their values current and reviewed, is left out, and the run prints its verdict
 when it is not the one on record ([A translation someone faulted](#a-translation-someone-faulted)).
 
-A run that translates every key a model writes in the language as its own work, writes every one of them and reads
-every batch's verdict records its verdict in place of the one on record: a language's first run, and
+A run that translates every key a model writes in the language as its own work, writes every one of them and has
+no batch verdict unread records its verdict in place of the one on record: a language's first run, and
 `gco-i18n translate --redo <tag,…>`. Any other run judged part of the language and records the lower of its verdict
 and the one on record (with none on record, its own): it can lower the verdict and never raises it. Such a run
 translates part of the language (a changed key, or `--retry-disputed`'s keys), is stopped by a cap before its last
-batch, leaves a key unwritten, or gets a batch verdict it cannot read (the `usable`, "no verdict in the answer", that
-stands in for a reply with none). A
+batch, leaves a key unwritten, or has a batch verdict unread. A
 language is over the threshold with at least 5 failing keys and either 5% failing
 language-ID or 10% disputed, or with a `cannot` verdict. `check` reads the same threshold, so it fails the product
 until the language is back under it or omitted. For a `cannot` verdict its fix is to omit the language, or to reword
