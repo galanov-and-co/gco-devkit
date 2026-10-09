@@ -7,12 +7,12 @@ import { readLock, writeLock } from '../../src/lock/format.js';
 import type { Entry } from '../../src/lock/format.js';
 import { LOCK_FILE, SPEC_FILE } from '../../src/product.js';
 import { fakeClient, fakeTranslation } from '../../src/translate/client.js';
-import type { Item, TranslateRequest } from '../../src/translate/client.js';
+import type { Item, Request, TranslateRequest, Verdict } from '../../src/translate/client.js';
 import { acceptedLabels, acceptedOf, correctiveNote, labelled, PASSAGE, passages } from '../../src/translate/lid/index.js';
 import { downloadCommand, lidProblems, MODEL, MODEL_ENV, modelPath } from '../../src/translate/lid/model.js';
 import { translate } from '../../src/translate/run.js';
 import { copyFixture, lines, read, readJson, runCheck, runSync, write, writeJson } from '../helpers.js';
-import { CELLS, fakeLid, KEEP, RETRY } from './prompts.js';
+import { CELLS, fakeLid, KEEP, OPUS, RETRY } from './prompts.js';
 
 const lockOf = (root: string) => readLock(path.join(root, LOCK_FILE));
 const summary = (requests: readonly { kind: string; language: string; items: readonly { key: string }[] }[]) =>
@@ -88,6 +88,26 @@ describe('language-ID: the run', () => {
     for (const outcome of result.languages['gn']?.lid ?? []) expect(outcome.reason).toBe('language-ID read grn_Latn');
     const entries = lockOf(root).entries['gn'] ?? {};
     for (const key of retried) expect(entries[key]).toMatchObject({ kind: 'model', lid: 'failed' });
+  });
+
+  it('a --redo whose language-ID retry has no readable verdict beside a readable "usable" judged part of the language: "cannot" stays and check stays red', async () => {
+    const root = synced('tier3');
+    await translate(root, { client: fakeClient({ keep: KEEP, verdict: (r) => (r.kind === 'translate' ? { value: 'cannot', reason: 'no standard' } : { value: 'native' }) }), cells: CELLS, only: ['gn'], lid: fakeLid('gn') });
+    const lid = fakeLid('gn', (_text, call) => (call === 1 ? 'grn_Latn' : undefined));
+    let translates = 0;
+    // The first pass answers a readable "usable"; the language-ID retry's translator answers no readable verdict.
+    const verdict = (r: Request): Verdict => {
+      if (r.kind === 'translate') translates += 1;
+      if (translates <= 1) return { value: 'usable', reason: r.kind === 'translate' ? 'stiff' : 'flat' };
+      return r.kind === 'translate' ? ({ value: 'unreadable' } as unknown as Verdict) : { value: 'usable', reason: 'flat' };
+    };
+    const client = fakeClient({ keep: KEEP, verdict });
+    const result = await translate(root, { client, cells: CELLS, redo: ['gn'], lid });
+    expect(client.requests.map((r) => r.kind)).toEqual(['translate', 'review', 'translate', 'review']);
+    expect(result.languages['gn']?.recorded).toEqual({ value: 'cannot', reason: 'no standard' });
+    expect(lockOf(root).languages['gn']?.verdict).toEqual({ row: OPUS.row, provider: OPUS.provider, model: OPUS.model, value: 'cannot', reason: 'no standard' });
+    const fix = 'omit gn in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --redo gn.';
+    expect(lines(runCheck(root)).filter((l) => l.startsWith('i18n/gn.json'))).toEqual([`i18n/gn.json: over the qualification threshold: a "cannot" verdict from high-intelligence (claude opus): no standard. | ${fix}`]);
   });
 
   it('refuses before any call when a Tier 2–3 language needs translating and no identifier is given', async () => {

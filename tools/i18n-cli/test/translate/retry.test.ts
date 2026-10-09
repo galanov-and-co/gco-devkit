@@ -101,6 +101,16 @@ describe('the option-C retry on max-intelligence (PD-27)', () => {
     expect(result.languages['fr']?.over).toBeUndefined();
   });
 
+  it('a readable "cannot" stays the batch\'s verdict when the retry row\'s answers have none readable', async () => {
+    const root = synced();
+    const unreadable = () => ({ value: 'unreadable' }) as unknown as { value: 'usable' };
+    const client = fakeClient({ keep: KEEP, verdict: (r) => (r.cell.row !== 'high-intelligence' ? unreadable() : r.kind === 'translate' ? { value: 'cannot', reason: 'no standard' } : { value: 'native' }) });
+    const result = await translate(root, { client, cells: CELLS, retry: RETRY, only: ['fr'] });
+    expect(client.requests.filter((r) => r.cell.row === 'max-intelligence').map((r) => r.kind)).toEqual(['translate', 'review']);
+    expect(lockOf(root).languages['fr']?.verdict).toEqual({ ...cell(OPUS), value: 'cannot', reason: 'no standard' });
+    expect(result.languages['fr']?.over).toBe('a "cannot" verdict from high-intelligence (claude opus): no standard');
+  });
+
   it('a "cannot" on both rows is over the threshold, naming max-intelligence', async () => {
     const root = synced();
     const client = fakeClient({ keep: KEEP, verdict: (r) => (r.kind === 'translate' ? { value: 'cannot', reason: 'no standard' } : { value: 'native' }) });

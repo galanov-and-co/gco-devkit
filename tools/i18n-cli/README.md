@@ -12,7 +12,7 @@ gco-i18n check [--json] [--base <ref> [--message-file <f>]] [--class <name>]
                                  every check class (scope shrink only with --base), or one;
                                  never calls a model
 gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>
-                   [--only <tag,…>] [--retry-disputed] [--keys <key,…> [--note <text>]]
+                   [--only <tag,…>] [--retry-disputed] [--keys <key,…> [--note <text>]] | [--redo <tag,…>]
                    [--category <row>] [--issues-dry-run]
                                  fill every catalog with model translations, reviewed
 gco-i18n preflight [--json]      the shared preflight alone (gco-doctor runs it)
@@ -300,9 +300,10 @@ It writes every value `check` would report `missing`, `stale` or `unreviewed`. I
 | `--go-ahead <id>` | the owner's go-ahead for this spend: letters, digits, `.`, `_`, `-` |
 | `--max-calls <n>`, `--max-output-tokens <n>` | the go-ahead's caps, counted over every run under that id |
 | `--only <tag,…>` | only these languages, and the languages transliterated from them ([Derived languages](#derived-languages)) |
-| `--retry-disputed` | translate again the keys whose review ended `disputed`, in the languages the run covers; without it a run spends on a disputed key only when `--keys` names it |
+| `--retry-disputed` | translate again the keys whose review ended `disputed`, in the languages the run covers; without it a run spends on a disputed key only when `--keys` or `--redo` names it |
 | `--keys <key,…>` | translate these keys again in every language of the run a model writes, whatever the lock records of them: see [A translation someone faulted](#a-translation-someone-faulted). One list, given once; spaces around a key are ignored |
 | `--note <text>` | with `--keys`: one line of at most 500 characters saying what was wrong, given to the translator and the reviewer with each value being replaced; stored nowhere |
+| `--redo <tag,…>` | translate again every key a model writes in these languages, and only these (with the languages transliterated from them), so the run's verdict replaces the one on record when it writes every key and has no batch verdict unread ([Qualification](#qualification)). `manual` values and `translate: false` copies stay. It takes no `--only`, `--keys` or `--retry-disputed`: each narrows a run to part of a language. A tag the product does not ship, English, a pseudo-locale or a transliterated language is a usage error |
 | `--category <row>` | every call on this `@galanov-and-co/llm` row, with no retry |
 | `--issues-dry-run` | print the exclusion issue request instead of sending it |
 | `--root <dir>` | the product root (default: the current directory) |
@@ -347,7 +348,9 @@ redoes the batch. `@galanov-and-co/llm`'s `prompt` takes no abort yet (gco-devki
 The summary prints the cells, then per language what was written (values that differ from the one the catalog held,
 or where it held none), unchanged (a model's answer, a transliteration or a pseudo transform that is the value the
 catalog held; a model's keys are named, a transliterated language's and a pseudo-locale's are counted), disputed, not
-written, failing language-ID and retried, and the verdict the run recorded.
+written, failing language-ID and retried, and the run's verdict. When a run that judged part of the language
+([Qualification](#qualification)) leaves another verdict on record, it prints
+`verdict <value> (<reason>) on part of the language: not recorded, the language keeps <value> (gco-i18n translate --redo <tag> judges every key)`.
 Paste the `disputed` lines into the PR as review comments. A `doubt` line is the
 translator's note that the key's English is ambiguous: clarify the English or its `context`.
 
@@ -411,9 +414,8 @@ record, higher or lower: a few named keys are no basis for a verdict on a langua
 counted against the threshold as any key's are, and when the verdict on the latest such batch is not the language's
 the summary prints `verdict <value> (<reason>) on the named keys alone: not recorded, the language keeps <value>`.
 A named key that a run without the flag would translate too is ordinary work: one with no value yet, one that is
-stale or unreviewed, and a disputed one under `--retry-disputed`. A batch holding any ordinary work gives the
-language's verdict, and the verdict on record after a run is that of its latest such batch
-([Qualification](#qualification)).
+stale or unreviewed, and a disputed one under `--retry-disputed`. A batch holding any ordinary work counts toward the
+run's verdict ([Qualification](#qualification)).
 
 `--note` is one line saying what was wrong. For each named key the translator and the reviewer get it beside the value
 being replaced, labelled as a remark on that earlier translation. Nothing stores it. Without it the prompts are those
@@ -429,9 +431,10 @@ it. To have named keys checked, name enough of them together that their values h
 | a named key `i18n/en.json` does not have | usage error, exit 2, before any call | there is nothing to translate |
 | a named key marked `translate: false` | usage error, exit 2, before any call | every language holds a copy of the English, so no model writes it in any language |
 | `--keys` naming no key, or given more than once | usage error, exit 2, before any call | a list with no key names nothing to translate, and of two lists the run would take one and say nothing of the other |
+| `--redo` given more than once | usage error, exit 2, before any call | of two lists the run would take one and say nothing of the other |
 | `--note` without `--keys`, empty, over 500 characters, holding a line break (U+0085, U+2028 and U+2029 included), or given more than once | usage error, exit 2, before any call | the note is one short line of remark on the named keys' values, sent with each of them in both prompts |
 | a named key whose value is `manual` in a covered language | leaves that value and prints `not translated again, "manual": <tag> <keys>`; the key is translated in the other languages | the value is a person's, and theirs to change: edit it in the catalog |
-| a covered language whose verdict is `cannot` | leaves its named keys whose values are current and prints `not retried, verdict "cannot": <tags>`, as `--retry-disputed` does | a batch of them leaves the verdict, so the language stays over the threshold whatever their new values are |
+| a covered language whose verdict is `cannot` | leaves its named keys whose values are current and prints `not retried, verdict "cannot": <tags>`, as `--retry-disputed` does | a run of part of a language never raises its verdict, so the language stays over the threshold whatever their new values are; `--redo` translates it whole |
 | a named key with no value yet in a covered language | translates it as new work, without the note | there is no earlier translation for the remark to be about |
 | a pseudo-locale, or a language transliterated from another of the product | not translated again; `sr-Latn` and `uz-Cyrl` are written again from the new `sr` and `uz` values in the same run | no model writes them ([Derived languages](#derived-languages)), so the fault is in the English or in the source language's value |
 | a run that covers no language a model writes | calls nothing and prints `not translated again, no language of this run is written by a model: <tags>` | the same: name a language a model writes in `--only` |
@@ -472,22 +475,29 @@ elsewhere; `GCO_I18N_GLOTLID_MODEL` names another file.
 
 ### Qualification
 
-After every batch the lock's `languages` record is recomputed from the language's model entries: the keys
-failing language-ID, the keys disputed, and the latest verdict (`native`, `usable`, `cannot`; the lower of
-translator's and reviewer's). The verdict is the latest batch's, whatever the batch held: a later run that translates
-two changed keys, or `--retry-disputed`'s keys alone, replaces the verdict a run of the whole catalog gave. The
-exception is a batch holding only keys that are translated again because `--keys` names them, their values current
-and reviewed: it leaves the verdict on record, before or after another batch of the run, and the run prints the
-verdict of the latest such batch when it is not the one on record
-([A translation someone faulted](#a-translation-someone-faulted)). A
-language is over the threshold with at least 5 failing keys and either 5% failing
-language-ID or 10% disputed, or with a `cannot` verdict. `check` reads the same threshold, so it fails the product
-until the language is back under it or omitted. A routine run leaves disputed keys as they are:
-`gco-i18n translate --only <tag> --retry-disputed` plans them as new work, on the default row with its retry, and a
-key that then passes is disputed no more. It skips a language whose verdict is `cannot` and prints
-`not retried, verdict "cannot": <tags>` with the fix. Keys failing language-ID are not translated again for that
-failure: a run translates one when it names it with `--keys`, or when the key is work for another reason, such as an
-edit to its English. A failure is cleared by a passage that passes, with three exceptions
+After every batch the lock's `languages` record is recomputed from the language's model entries: the keys failing
+language-ID, the keys disputed, and the verdict (`native`, `usable`, `cannot`). A batch's verdict is the lower of
+translator's and reviewer's, and a run's the lowest of its batches'. An answer with no readable verdict counts as
+`usable`, "no verdict in the answer", kept over a readable `usable`: a batch's verdict is unread when one of its
+answers is and none says `cannot`. A batch retried whole for its `cannot` takes the retry's verdict when that is
+read, else keeps the `cannot`. A batch holding only keys that are translated again because `--keys` names them, their
+values current and reviewed, is left out, and the run prints its verdict when it is not the one on record
+([A translation someone faulted](#a-translation-someone-faulted)).
+
+A run that translates every key a model writes in the language as its own work, writes every one of them and has no
+batch verdict unread records its verdict in place of the one on record: a language's first run, and
+`gco-i18n translate --redo <tag,…>`. Any other run judged part of the language and records the lower of its verdict
+and the one on record (with none on record, its own): it can lower the verdict and never raises it. Such a run
+translates part of the language (a changed key, or `--retry-disputed`'s keys), is stopped by a cap before its last
+batch, leaves a key unwritten, or has a batch verdict unread. A language is over the threshold with at least 5
+failing keys and either 5% failing language-ID or 10% disputed, or with a `cannot` verdict. `check` reads the same
+threshold, so it fails the product until the language is back under it or omitted. For a `cannot` verdict its fix is
+to omit the language, or to reword the English it could not translate and run `gco-i18n translate --redo <tag>`. A
+routine run leaves disputed keys as they are: `gco-i18n translate --only <tag> --retry-disputed` plans them as new
+work, on the default row with its retry, and a key that then passes is disputed no more. It skips a language whose
+verdict is `cannot` and prints `not retried, verdict "cannot": <tags>` with the fix. Keys failing language-ID are not
+translated again for that failure: a run translates one when it names it with `--keys`, or when the key is work for
+another reason, such as an edit to its English. A failure is cleared by a passage that passes, with three exceptions
 ([Language-ID](#language-id)); `check`'s fix for that share is to omit the language. With both shares over, the fix
 names the retry and says the keys failing language-ID can keep the language over.
 
@@ -575,7 +585,7 @@ says to delete it. The lock:
   against `entries`, never by this hash. A shipped language's catalog with no hash here is checked the same once it
   holds a key `entries` has, and the merge recovery names it: `sync` drops the hash while no component ships the
   language and keeps the entries, and a `translate` that writes the catalog records the hash again.
-- `languages`: each language's qualification signals and latest verdict, each naming the row that produced it.
+- `languages`: each language's qualification signals and verdict, each naming the row that produced it.
 - `ledger`: calls and output tokens spent under each owner go-ahead id, with each call's record.
 
 Records are open: a reader keeps a field it does not know. Later versions add fields that way and never change a
