@@ -7,9 +7,9 @@ import type { RuleResult } from '../types.js';
  * The new-shape `i18n` block (`maxTier`, no `locales`) is `@galanov-and-co/i18n-cli`'s: its preflight checks the
  * spec, every file `gco-i18n sync` owns and the catalogs, so the doctor runs it rather than repeating it.
  *
- * The doctor runs the PRODUCT's installed `gco-i18n` bin and does not depend on the tool: the tool's `translate`
- * brings `@galanov-and-co/llm` and with it the agent SDK, which every product installing the doctor would then carry
- * (measured, AI-first localization Phase 8 step 10).
+ * The doctor runs the PRODUCT's installed `gco-i18n` bin and does not depend on the tool, whose dependencies every
+ * product installing the doctor would then carry. No model layer is among them: the tool's `translate` reaches its
+ * models through `@galanov-and-co/agent`, an optional peer the tool does not install.
  *
  * The shape test is the tool's own `isNewShape`, repeated here for the same reason.
  */
