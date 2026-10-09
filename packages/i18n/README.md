@@ -40,10 +40,10 @@ the same code renders one way in a Worker, another on a phone, and a third on th
 test. Every function here takes a **required, validated** locale, and the branded `LocaleTag` type makes
 the omission a compile error rather than a support ticket.
 
-A message runtime that pluralizes through `Intl.PluralRules` cannot know that 65 registry languages have
-no CLDR plural rules, which the engine then answers with some other language's (Node's: en-US).
-`getPluralRules(locale)` is the rule to hand it: `other` for every count in those 65, `Intl.PluralRules`
-otherwise. This package's own runtime takes it through `formattersFor`.
+A message runtime that pluralizes through `Intl.PluralRules` cannot know which registry languages have
+no CLDR plural rules, which the engine then answers with some other language's (Node's: en-US). The
+registry records each of them as `plurals: other`. `getPluralRules(locale)` is the rule to hand it:
+`other` for every count in those languages, `Intl.PluralRules` otherwise. This package's own runtime takes it through `formattersFor`.
 
 ## Install
 
