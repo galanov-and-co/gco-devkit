@@ -277,6 +277,21 @@ describe('qualification in a run: the lockfile record, the result and check shar
     expect(lockOf(root).languages['fr']?.verdict).toEqual({ ...cell(SOL), value: 'usable', reason: 'no verdict in the answer' });
   });
 
+  it('a run\'s verdict over a readable "usable" batch and an unread one is the unread one: a first run records it', async () => {
+    const root = synced('web-only');
+    let first: Set<string> | undefined;
+    // Batch 1 answers readable "usable" verdicts; batch 2's translator a readable "usable" and its reviewer none readable.
+    const verdict = (r: Request): Verdict => {
+      if (first === undefined && r.kind === 'translate') first = new Set(r.items.map((i) => i.key));
+      if (first?.has(r.items[0]?.key ?? '') === true) return { value: 'usable', reason: r.kind === 'translate' ? 'stiff' : 'flat' };
+      return r.kind === 'translate' ? { value: 'usable', reason: 'stiff' } : unreadable();
+    };
+    const client = fakeClient({ keep: KEEP, verdict });
+    await translate(root, { client, cells: CELLS, only: ['fr'], budget: 60 });
+    expect(client.requests.filter((r) => r.kind === 'translate')).toHaveLength(2);
+    expect(lockOf(root).languages['fr']?.verdict).toEqual({ ...cell(SOL), value: 'usable', reason: 'no verdict in the answer' });
+  });
+
   it('the fail-closed verdict of an unreadable answer is recorded on a language with no verdict on record', async () => {
     const root = synced('web-only');
     await translate(root, { client: fakeClient({ keep: KEEP, verdict: unreadable }), cells: CELLS, only: ['fr'] });
