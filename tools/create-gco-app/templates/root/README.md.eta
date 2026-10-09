@@ -112,7 +112,7 @@ pnpm exec gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens
 pnpm exec gco-i18n check       # the pre-commit hook i18n-check runs it
 ```
 
-Two pseudo-locales are generated from English, never translated: `en-XA` (accented, bracketed, about a third longer)
+Two pseudo-locales are generated from English, never translated: `en-XA` (accented, bracketed, about 30% longer)
 finds text that is not in the catalog and layouts that break under longer text; `ar-XB` does the same right to
 left. They are served outside production only, never listed, indexed or offered, and the production deploy refuses
 an upload that carries one. `devkit/how-to/sync-and-check-locales.md` in the gco-wiki corpus is the procedure.
