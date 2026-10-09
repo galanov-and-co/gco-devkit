@@ -118,6 +118,15 @@ describe('subscription logins only', () => {
     expect(naming(files, 'apiKey')).toEqual([]);
   });
 
+  it('no file under src/translate outside lid/ reads the environment', () => {
+    // `lid/` reads two variables, `GCO_I18N_GLOTLID_MODEL` and `XDG_CACHE_HOME`, for the path of its own model file.
+    const files = filesUnder('src/translate').filter((f) => !f.startsWith('src/translate/lid/'));
+    expect(files).toEqual(expect.arrayContaining(['src/translate/agent.ts', 'src/translate/client.ts']));
+    // `process.env` and `process[…]`, `env` destructured from `process`, and the `process` module imported.
+    const reads = /\bprocess\s*\??\.\s*env\b|\bprocess\s*\[|\benv\b[^;{}]*\}\s*=\s*process\b|['"](?:node:)?process['"]/;
+    expect(files.filter((f) => reads.test(readFileSync(path.join(TOOL, f), 'utf8')))).toEqual([]);
+  });
+
   it('the installed agent refuses an API key on claude and on codex when the agent is made, before any call', async () => {
     const { createAgent } = (await loadAgent()) as unknown as { createAgent: (config: unknown) => unknown };
     for (const id of ['claude', 'codex']) {

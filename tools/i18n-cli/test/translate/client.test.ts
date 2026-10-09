@@ -14,10 +14,12 @@ let kills = 0;
 /** How the next run ends: its `done`, an `error` of this kind, no final event at all, or never (a vendor process that stopped). */
 let next: 'done' | 'hang' | 'cut' | { kind: string; message: string } = 'done';
 /**
- * What the next run's `kill()` does: resolves at once, never settles, rejects, throws, or (`abort`) resolves and ends a
- * hanging stream with the `aborted` error a killed run ends with.
+ * What the next run's `kill()` does: resolves at once, never settles, rejects, throws, or (`abort`) ends a hanging
+ * stream with the `aborted` error a killed run ends with and resolves a turn of the event loop later.
  */
 let killing: 'resolve' | 'never' | 'reject' | 'throw' | 'abort' = 'resolve';
+/** The real `setImmediate`, held before a test fakes the timers. */
+const nextTurn = setImmediate;
 const ANSWER = '{"verdict":{"value":"native"},"items":[]}';
 vi.mock('@galanov-and-co/agent', () => ({
   createAgent: (config: unknown) => {
@@ -40,7 +42,11 @@ vi.mock('@galanov-and-co/agent', () => ({
             if (how === 'throw') throw new Error('kill threw');
             if (how === 'reject') return Promise.reject(new Error('kill failed'));
             if (how === 'never') return new Promise(() => undefined);
-            if (how === 'abort') aborted();
+            if (how === 'abort') {
+              aborted();
+              // By then the stream has given its error, so a call that waits for the kill fails on `aborted`.
+              return new Promise<void>((resolve) => nextTurn(resolve));
+            }
             return Promise.resolve();
           },
           async *[Symbol.asyncIterator]() {
@@ -167,7 +173,7 @@ describe("agentClient's deadline", () => {
 
   it.each([
     ['never settles', 'never'],
-    ['resolves, and the killed run then ends with its aborted error', 'abort'],
+    ['ends the run with its aborted error and resolves a turn later', 'abort'],
     ['rejects', 'reject'],
     ['throws', 'throw'],
   ] as [string, typeof killing][])('fails the call on the timeout at the deadline, without waiting for a kill() that %s', async (_what, how) => {
