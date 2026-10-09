@@ -310,12 +310,13 @@ It writes every value `check` would report `missing`, `stale` or `unreviewed`. I
 
 Exit 0: every language written and within the qualification threshold. Exit 1: the run stopped at a cap, refused
 (nothing changed: no provider is logged in, or the project does not install `@galanov-and-co/agent`), left a key
-unwritten or a language over the threshold. Exit 2: a usage error, a `--category` row the agent does not have, or
-one with no `claude` or `codex` model.
+unwritten or a language over the threshold. Exit 2: a usage error, a `--category` row the agent does not have or
+one with no `claude` or `codex` model, a call that failed, or an agent that is installed and does not load.
 
 A call with no result after 20 minutes fails and stops the run, which saves what it finished. The call's run is
 killed at that moment, its vendor process with it, and the next run redoes the batch. A call the agent ends with an
-error stops the run the same way, with `<provider> <model>: <kind> error: <message>`.
+error stops the run the same way, with `<provider> <model>: <kind> error: <message>`. Either exits 2 with its
+message after `gco-i18n: `.
 
 ### What a run does
 
