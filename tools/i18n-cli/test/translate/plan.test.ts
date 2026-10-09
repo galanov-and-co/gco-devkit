@@ -10,6 +10,7 @@ import { readProduct } from '../../src/product.js';
 import { plan } from '../../src/translate/plan.js';
 import type { LanguagePlan, PlanOptions } from '../../src/translate/plan.js';
 import { copyFixture, readJson, runSync, translatedFixture, writeJson } from '../helpers.js';
+import { RETRY_ROW } from '../../src/translate/route.js';
 
 function planOf(root: string, options: PlanOptions = {}): LanguagePlan[] {
   const product = readProduct(root);
@@ -63,7 +64,7 @@ describe('plan', () => {
       mark(tag, 'home.title', 'corrected');
       mark(tag, 'seo.home.title', 'pass');
     }
-    const cell = { model: 'fake-1', provider: 'fake', row: 'max-intelligence' };
+    const cell = { model: 'fake-1', provider: 'fake', row: RETRY_ROW };
     lock.languages['ru'] = { keys: 5, failing: 1, disputed: { ...cell, count: 1 }, verdict: { ...cell, value: 'cannot', reason: 'no reliable grammar' } };
     lock.languages['fr'] = { keys: 5, failing: 1, disputed: { ...cell, count: 1 }, verdict: { ...cell, value: 'usable' } };
     writeLock(file, lock);

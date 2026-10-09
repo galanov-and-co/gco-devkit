@@ -13,6 +13,7 @@ import { downloadCommand, lidProblems, MODEL, MODEL_ENV, modelPath } from '../..
 import { translate } from '../../src/translate/run.js';
 import { copyFixture, lines, read, readJson, runCheck, runSync, write, writeJson } from '../helpers.js';
 import { CELLS, fakeLid, KEEP, RETRY } from './prompts.js';
+import { RETRY_ROW } from '../../src/translate/route.js';
 
 const lockOf = (root: string) => readLock(path.join(root, LOCK_FILE));
 const summary = (requests: readonly { kind: string; language: string; items: readonly { key: string }[] }[]) =>
@@ -167,7 +168,7 @@ describe('language-ID: a failure is cleared only by a passage that passes', () =
     const root = synced('tier3');
     // The retry row answers one key only, so the values it replaces hold under 60 code points and make no passage.
     const translateOne = (item: Item, request: TranslateRequest) =>
-      request.cell.row === 'max-intelligence' && item.key !== 'home.title' ? undefined : { message: fakeTranslation(item.english, request.language, KEEP) };
+      request.cell.row === RETRY_ROW && item.key !== 'home.title' ? undefined : { message: fakeTranslation(item.english, request.language, KEEP) };
     const lid = fakeLid('gn', () => 'grn_Latn');
     const result = await translate(root, { client: fakeClient({ keep: KEEP, translate: translateOne }), cells: CELLS, retry: RETRY, only: ['gn'], lid });
     expect(lid.texts).toHaveLength(2);

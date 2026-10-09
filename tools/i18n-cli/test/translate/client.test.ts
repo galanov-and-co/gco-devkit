@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { agentClient, fakeClient, fakeTranslation } from '../../src/translate/client.js';
 import type { Cell, Provider, ReviewRequest, TranslateRequest } from '../../src/translate/client.js';
+import { DEFAULT_ROW } from '../../src/translate/route.js';
 
 /** No test reaches a harness: the agent module is replaced, and records every agent created, run started and kill. */
 const created: unknown[] = [];
@@ -44,7 +45,7 @@ vi.mock('@galanov-and-co/agent', () => ({
 const clientFor = (logins: Provider[] = ['claude', 'codex'], callTimeoutMs?: number) =>
   agentClient({ logins: () => Promise.resolve(logins), ...(callTimeoutMs === undefined ? {} : { callTimeoutMs }) });
 
-const CELL: Cell = { row: 'high-intelligence', provider: 'claude', model: 'opus', effort: 'high' };
+const CELL: Cell = { row: DEFAULT_ROW, provider: 'claude', model: 'opus', effort: 'high' };
 const translate = (items: TranslateRequest['items']): TranslateRequest => ({ kind: 'translate', language: 'ru', cell: CELL, prompt: 'p', items });
 
 describe('fakeClient', () => {

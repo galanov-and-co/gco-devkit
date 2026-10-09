@@ -4,6 +4,13 @@ A one-off run of `gco-i18n translate` over every registry language, kept out of 
 only). It set the registry's GlotLID labels and `lid`, proposed exclusions, and measured two experimental quality
 checks, error reports and planted errors, and two arms that look for what the reviewer missed.
 
+The drill is finished and its recorded results stand. Its locks carry the row labels `translate` wrote when it ran,
+`high-intelligence` and `max-intelligence`; `translate` writes `high` and `max`. Three modules read a row label:
+`evidence.ts` (a batch counts as `cannot`, and a retry is found, by the retry row's label), `arms.ts` (`retriedOn`,
+which `arm3.ts`, `rereview.ts` and its own entry point use) and `rereview.ts` (a verdict's row label). On a drill
+directory made with the older labels they find no key retried, count no batch `cannot` by that rule and re-review
+nothing.
+
 | Path | What |
 |---|---|
 | `sample/i18n/en.json` | the sample: 60 labels and buttons, 20 errors, 20 plural or select messages, 20 marketing sentences, and an article in 8 paragraphs, each with context |
@@ -20,14 +27,14 @@ checks, error reports and planted errors, and two arms that look for what the re
 | `run.ts` | the runner: `translate` under one go-ahead whose caps are cumulative over every lock it spends in; it stops a run whose routing is not cross-provider, or under `--cross-model` (a run on one provider) one where a model reviews its own first-pass translation (round 2 re-reviews the reviewer's own correction on the same cell); after the run it reads the same rule back from the lock |
 | `arms.ts` | back-translation, arm 2 (an independent review of planted translations) and its control, and arm 2's qualification effect |
 | `metricx.ts` | arm 3's scorer, MetricX-24 Hybrid in QE mode, in a `uv` child process under the user cache directory; its probe skips a variant whose weights exceed physical memory |
-| `arm3.ts` | arm 3: scores the sentence-length units and plants, flags those above the real units' 90th percentile, and runs its qualification effect through the retry on the `max-intelligence` row that `arms.ts` shares |
+| `arm3.ts` | arm 3: scores the sentence-length units and plants, flags those above the real units' 90th percentile, and runs its qualification effect through the retry on the retry row that `arms.ts` shares |
 | `arms-sample.ts` | the arms' sample: 36 Tier 2–3 languages drawn by stratum (tier and script group) under the seed, and its extension by 18 |
 | `bars.ts` | the quality checks' bars: error reports, plants, M and each arm's limbs (a)–(d), each limb with its figures, and the verdicts |
 | `evidence.ts` | the bars' input from the drill's quality reports, locks, the arms' records and arm 3's scores |
 | `step5.ts` | the bar run: judges and writes the verdicts before any qualification-effect call, and names the arms the effect may run for |
 | `lid-rates.ts` | the language-ID failure rate per language in passages, from the final catalogs, the native baseline's unit; `--all` labels Tiers 0–1 for drift |
 | `report.ts` | the drill's report: signals with the row behind each, the proposal (the language-ID limb against the native baseline), drift, the threshold distribution and the both-row comparison |
-| `rereview.ts` | the re-review: the drill's final translations reviewed again on Claude alone, each key by the cell that translated it, with the corrective language-ID pass and the retry on the `max-intelligence` row; its lock and catalogs are a product root `lid-rates.ts` and `report.ts`'s `judge()` read; a language saves only after its lock reads back free of self-review, so a resume redoes one that stopped there |
+| `rereview.ts` | the re-review: the drill's final translations reviewed again on Claude alone, each key by the cell that translated it, with the corrective language-ID pass and the retry on the retry row; its lock and catalogs are a product root `lid-rates.ts` and `report.ts`'s `judge()` read; a language saves only after its lock reads back free of self-review, so a resume redoes one that stopped there |
 | `translit.ts` | `uz-Cyrl` and `sr-Latn` transliteration against the UDHR's parallel editions, per 1,000 words |
 
 ## Accepted labels and `lid`

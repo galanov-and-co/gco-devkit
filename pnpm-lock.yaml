@@ -679,9 +679,6 @@ importers:
       '@galanov-and-co/issues':
         specifier: workspace:^
         version: link:../../packages/issues
-      '@galanov-and-co/llm':
-        specifier: workspace:^
-        version: link:../../packages/llm
     devDependencies:
       '@galanov-and-co/agent':
         specifier: workspace:^

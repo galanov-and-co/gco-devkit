@@ -3,10 +3,10 @@
  *   [--keys <key,…> [--note <text>]] [--category <row>] [--providers <claude,codex>]
  *   [--issues-dry-run] [--root <dir>] (in full: `TRANSLATE_USAGE`)
  *
- * The local runner (design §4.4): the model client on `@galanov-and-co/llm`, routed by the D14 ruling (route.ts:
- * `high-intelligence`, one retry on `max-intelligence`; `--category` runs every batch on that one row, with no
- * retry), GlotLID for Tiers 2–3, the go-ahead's caps (budget.ts), and the exclusion issue for each language the run
- * leaves over the qualification threshold (issue.ts; `--issues-dry-run` prints the request instead of sending it).
+ * The local runner (design §4.4): the model client on `@galanov-and-co/agent`, routed by the D14 ruling (route.ts:
+ * `high`, one retry on `max`; `--category` runs every batch on that one row, with no retry), GlotLID for Tiers 2–3,
+ * the go-ahead's caps (budget.ts), and the exclusion issue for each language the run leaves over the qualification
+ * threshold (issue.ts; `--issues-dry-run` prints the request instead of sending it).
  * `--providers` limits the run to the providers named, as if only they were logged in (PD-129); with one, each row
  * is reviewed on that provider's cell of the partner row (route.ts), so it is a usage error on a row with none.
  * `--retry-disputed` plans the disputed keys of the languages the run covers as new work (plan.ts), and `--keys` the
@@ -31,7 +31,7 @@ import { fileExclusion, ghTransport } from '../translate/issue.js';
 import type { GitHub } from '../translate/issue.js';
 import type { LanguageId } from '../translate/lid/index.js';
 import { keyProblems } from '../translate/plan.js';
-import { DEFAULT_ROW, partnerRow, RETRY_ROW, route } from '../translate/route.js';
+import { DEFAULT_ROW, partnerRow, RETRY_ROW, route, rowCells } from '../translate/route.js';
 import type { Cells, Partner, RowCell } from '../translate/route.js';
 import { labelledNeeds, planOptions, translate } from '../translate/run.js';
 import type { LanguageResult, RunResult } from '../translate/run.js';
@@ -44,7 +44,7 @@ export const TRANSLATE_USAGE =
 /** What the command reaches outside the product: injected, so tests make no model call and send no request. */
 export interface TranslateDeps {
   readonly client: () => Promise<ModelClient>;
-  /** `models(row)` of `@galanov-and-co/llm`. @throws on a row the table does not have. */
+  /** The row's `claude` and `codex` cells in the agent's order (route.ts `rowCells`). @throws on a row the agent does not have, or one with no such cell. */
   readonly models: (row: string) => Promise<readonly RowCell[]>;
   /** The language identifier for `languages`, or why it cannot run. */
   readonly lid: (languages: readonly string[]) => Promise<LanguageId | Problem[]>;
@@ -244,9 +244,9 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
     deps.err(`gco-i18n: --providers with one provider runs on ${DEFAULT_ROW} or ${RETRY_ROW} only, not --category ${row}\n${TRANSLATE_USAGE}`);
     return 2;
   }
-  let rowCells: readonly RowCell[];
+  let ownCells: readonly RowCell[];
   try {
-    rowCells = await deps.models(row);
+    ownCells = await deps.models(row);
   } catch (error) {
     deps.err(`gco-i18n: --category ${row}: ${(error as Error).message}\n${TRANSLATE_USAGE}`);
     return 2;
@@ -257,7 +257,7 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
     const name = partnerRow(of);
     return parsed.providers === undefined || name === undefined ? undefined : { row: name, cells: await deps.models(name) };
   };
-  const cells = route(row, rowCells, loggedIn, await partner(row));
+  const cells = route(row, ownCells, loggedIn, await partner(row));
   if (cells === undefined) {
     const which = parsed.providers === undefined ? 'no provider CLI' : `no provider in --providers ${parsed.providers.join(',')}`;
     deps.err(`gco-i18n: ${which} is logged in (claude auth status, codex login status); nothing was changed\n`);
@@ -296,11 +296,11 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
   return result.aborted !== undefined || failing ? 1 : 0;
 }
 
-/** The dependencies of a real run: `@galanov-and-co/llm`, GlotLID, `gh`, the clock and the terminal. */
+/** The dependencies of a real run: `@galanov-and-co/agent`, GlotLID, `gh`, the clock and the terminal. */
 export function realDeps(): TranslateDeps {
   return {
     client: async () => (await import('../translate/client.js')).agentClient(),
-    models: async (row) => (await import('@galanov-and-co/llm')).models(row as Parameters<typeof import('@galanov-and-co/llm').models>[0]),
+    models: (row) => rowCells(row),
     lid: async (languages) => {
       const { lidEnvironment, lidProblems } = await import('../translate/lid/model.js');
       const environment = lidEnvironment();
