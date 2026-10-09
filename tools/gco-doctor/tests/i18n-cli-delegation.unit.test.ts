@@ -70,7 +70,7 @@ function newShapeProduct(installed: boolean): string {
 describe('i18n rule — the locales shape', () => {
   it('reports what gco-doctor 3.0.0 reports, with the pseudo-locale action reworded', async () => {
     // Recorded from the rule at gco-doctor-v3.0.0 (tools/gco-doctor/src/rules/i18n.ts blob 021809e1); the two
-    // pseudo-locale `action` strings were reworded since (fix/i18n-doc-citations).
+    // pseudo-locale `action` strings were reworded since, when the rule stopped citing `portfolio/rules/i18n.md` §1.
     const expected = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'i18n-old-shape.expected.json'), 'utf-8')) as unknown;
     expect(await run(path.join(FIXTURES, 'i18n-old-shape'))).toEqual(expected);
   });
