@@ -304,8 +304,7 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
   }
   const retry = parsed.category === undefined ? route(RETRY_ROW, await deps.models(RETRY_ROW), loggedIn, await partner(RETRY_ROW)) : undefined;
   const { only, retryDisputed, keys, note, redo } = parsed;
-  // `--redo` is read alone (planOptions): the refusals above leave none of the others beside it.
-  const work = redo === undefined ? { ...(only === undefined ? {} : { only }), retryDisputed, ...(keys === undefined ? {} : { keys }), ...(note === undefined ? {} : { note }) } : { redo };
+  const work = { ...(only === undefined ? {} : { only }), retryDisputed, ...(keys === undefined ? {} : { keys }), ...(note === undefined ? {} : { note }), ...(redo === undefined ? {} : { redo }) };
   const needs = labelledNeeds(parsed.root, planOptions(work));
   const lid = needs.length === 0 ? undefined : await deps.lid(needs);
   if (Array.isArray(lid)) {
