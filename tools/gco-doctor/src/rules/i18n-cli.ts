@@ -8,8 +8,7 @@ import type { RuleResult } from '../types.js';
  * spec, every file `gco-i18n sync` owns and the catalogs, so the doctor runs it rather than repeating it.
  *
  * The doctor runs the PRODUCT's installed `gco-i18n` bin and does not depend on the tool, whose dependencies every
- * product installing the doctor would then carry. No model layer is among them: the tool's `translate` reaches its
- * models through `@galanov-and-co/agent`, an optional peer the tool does not install.
+ * product installing the doctor would then carry.
  *
  * The shape test is the tool's own `isNewShape`, repeated here for the same reason.
  */
