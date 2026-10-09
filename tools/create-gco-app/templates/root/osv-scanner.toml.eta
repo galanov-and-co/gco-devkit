@@ -185,12 +185,12 @@ reason = "GPL-3.0-or-later prebuilt ffmpeg binaries, correctly reported. Develop
 # beside @galanov-and-co/i18n-cli: `gco-i18n translate` calls the model through
 # the agent. The SDK's package.json says `SEE LICENSE IN README.md` (each
 # platform binary's, `SEE LICENSE IN LICENSE.md`), and the LICENSE.md they ship
-# is Anthropic's "all rights reserved, use subject to our Legal Agreements"
-# text, which has no SPDX identifier, so the scan reports `non-standard`. That
-# is the vendor's deliberate choice, not a metadata gap, so `license.ignore`:
-# there is no identifier to override to. The tool runs on a developer machine
-# or a CI runner; no frontend build, worker bundle or deployed artifact
-# contains it. One decision, expressed nine times.
+# is Anthropic's "© Anthropic PBC. All rights reserved. Use is subject to the
+# Legal Agreements" text, which has no SPDX identifier, so the scan reports
+# `non-standard`. That is the vendor's deliberate choice, not a metadata gap, so
+# `license.ignore`: there is no identifier to override to. The tool runs on a
+# developer machine or a CI runner; no frontend build, worker bundle or deployed
+# artifact contains it. One decision, expressed nine times.
 
 [[PackageOverrides]]
 name = "@anthropic-ai/claude-agent-sdk"
