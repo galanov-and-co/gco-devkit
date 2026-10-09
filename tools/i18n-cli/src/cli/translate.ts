@@ -74,7 +74,7 @@ interface Parsed {
   readonly note?: string;
   /** `--redo`, as given: an empty list is refused with its own message. */
   readonly redo?: string[];
-  /** Which of `--keys` and `--note` came more than once: each is one list or one line. */
+  /** Which of `--keys`, `--note` and `--redo` came more than once: each is one list or one line. */
   readonly repeated: string[];
   readonly category?: string;
   readonly providers?: Provider[];
@@ -102,7 +102,7 @@ function parse(argv: readonly string[]): Parsed | 'help' | undefined {
         'max-output-tokens': { type: 'string' },
         only: { type: 'string' },
         'retry-disputed': { type: 'boolean', default: false },
-        redo: { type: 'string' },
+        redo: { type: 'string', multiple: true },
         keys: { type: 'string', multiple: true },
         note: { type: 'string', multiple: true },
         category: { type: 'string' },
@@ -127,8 +127,8 @@ function parse(argv: readonly string[]): Parsed | 'help' | undefined {
     ...(values.only === undefined ? {} : { only: values.only.split(',').filter((t) => t !== '') }),
     ...(values.keys === undefined ? {} : { keys: entriesOf(values.keys.join(',')) }),
     ...(values.note === undefined ? {} : { note: (values.note[0] as string).trim() }),
-    ...(values.redo === undefined ? {} : { redo: entriesOf(values.redo) }),
-    repeated: (['keys', 'note'] as const).filter((name) => (values[name]?.length ?? 0) > 1).map((name) => `--${name}`),
+    ...(values.redo === undefined ? {} : { redo: entriesOf(values.redo.join(',')) }),
+    repeated: (['keys', 'note', 'redo'] as const).filter((name) => (values[name]?.length ?? 0) > 1).map((name) => `--${name}`),
     ...(values.category === undefined ? {} : { category: values.category }),
     ...(providers === undefined ? {} : { providers: providers as Provider[] }),
     retryDisputed: values['retry-disputed'],
@@ -162,6 +162,7 @@ function keysRefusal(parsed: Parsed): string | undefined {
 function redoRefusal(parsed: Parsed): string | undefined {
   const { redo } = parsed;
   if (redo === undefined) return undefined;
+  if (parsed.repeated.includes('--redo')) return '--redo is given more than once: name every language in one --redo, separated by commas';
   if (redo.length === 0) return '--redo names no language: give it the languages to translate again, separated by commas';
   if (parsed.only !== undefined) return '--redo names the languages it translates again: give them to --redo alone, without --only';
   if (parsed.keys !== undefined) return '--redo translates every key of its languages again, and --keys names some: give one of them';

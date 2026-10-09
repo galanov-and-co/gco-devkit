@@ -322,6 +322,7 @@ describe('gco-i18n translate', () => {
     const before = read(root, LOCK_FILE);
     const refusals: [string[], string][] = [
       [['--redo', ','], '--redo names no language: give it the languages to translate again, separated by commas'],
+      [['--redo', 'de', '--redo', 'fr'], '--redo is given more than once: name every language in one --redo, separated by commas'],
       [['--redo', 'fr', '--only', 'fr'], '--redo names the languages it translates again: give them to --redo alone, without --only'],
       [['--redo', 'fr', '--keys', 'home.title'], '--redo translates every key of its languages again, and --keys names some: give one of them'],
       [['--redo', 'fr', '--retry-disputed'], '--redo translates every key of its languages again, the disputed ones too: give one of them'],
