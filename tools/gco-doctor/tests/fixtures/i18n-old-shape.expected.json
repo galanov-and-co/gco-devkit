@@ -33,12 +33,12 @@
     "resource": "mobile/app",
     "file": "app.config.ts",
     "message": "expo-localization supportedLocales carries pseudo-locale(s) it must not: en-XA",
-    "action": "Remove en-XA from expo-localization supportedLocales — it is declared in .gco.spec.json i18n.locales but portfolio/rules/i18n.md §1 keeps it off this surface"
+    "action": "Remove en-XA from expo-localization supportedLocales — it is declared in .gco.spec.json i18n.locales, but a locales-shape mobile app ships no pseudo-locale"
   },
   {
     "resource": "mobile/app",
     "file": "messages/",
     "message": "the messages/ catalog directory carries pseudo-locale(s) it must not: en-XA",
-    "action": "Remove en-XA from the messages/ catalog directory — it is declared in .gco.spec.json i18n.locales but portfolio/rules/i18n.md §1 keeps it off this surface"
+    "action": "Remove en-XA from the messages/ catalog directory — it is declared in .gco.spec.json i18n.locales, but a locales-shape mobile app ships no pseudo-locale"
   }
 ]

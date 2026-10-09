@@ -26,7 +26,7 @@ import {
  * offer in that language, and the failure is silent on every device that does
  * not speak it.
  *
- * One divergence is SANCTIONED, and `portfolio/rules/i18n.md` §1 says so: a surface a
+ * One divergence is BY DESIGN in the `locales` shape: a surface a
  * user, crawler or operating system sees derives from the block's USER-FACING
  * view — the declared list minus the pseudo-locale. Mobile ships no
  * pseudo-locale at all, so `supportedLocales` and the MOBILE catalog directory
@@ -74,7 +74,7 @@ import {
  * A surface that IS wired is always reconciled, whatever the declaration.
  */
 
-/** Catalog directory name, relative to a component root (see `add-a-locale`). */
+/** The `locales` shape's catalog directory name, relative to a component root. */
 const CATALOG_DIR = 'messages';
 
 /** Component types that carry user-facing strings, and so carry catalogs. */
@@ -215,8 +215,8 @@ interface SurfaceCheck {
   /** The remedy when the surface carries no locale configuration at all. */
   unwiredAction: string;
   /**
-   * The locale list THIS surface must equal — `portfolio/rules/i18n.md` §1's
-   * per-surface view, resolved by the caller.
+   * The locale list THIS surface must equal — the per-surface view (full or
+   * user-facing, as the header above sets out), resolved by the caller.
    *
    * **This field exists because the exemption cannot be attached to a call
    * site.** There are three `compareSurface` callers and only one of them is
@@ -255,7 +255,7 @@ function compareSurface(declared: I18nConfig, check: SurfaceCheck): RuleResult[]
       results.push({
         resource,
         file,
-        // `expected`, not `declared.locales`: on a surface §1 narrows, naming
+        // `expected`, not `declared.locales`: on a surface the user-facing view narrows, naming
         // the whole declaration here would tell the reader to wire in the very
         // pseudo-locale the comparison below would then report.
         message: `${label} declares no locales, but this surface must carry ${expected.join(', ')}`,
@@ -284,10 +284,10 @@ function compareSurface(declared: I18nConfig, check: SurfaceCheck): RuleResult[]
 
   // Two different defects wear the same shape here, and they need different
   // words. A tag the MANIFEST never declared is an undeclared locale. A tag the
-  // manifest DID declare, on a surface §1 narrows, is a pseudo-locale that
-  // reached a surface it must never reach — and calling that "undeclared" would
-  // send the reader to `.gco.spec.json` to add a declaration that is already
-  // there. This branch is also the answer to a question the rule could not
+  // manifest DID declare, on a surface the user-facing view narrows, is a
+  // pseudo-locale that reached a surface it must never reach — and calling that
+  // "undeclared" would send the reader to `.gco.spec.json` to add a declaration
+  // that is already there. This branch is also the answer to a question the rule could not
   // previously ask: before the narrowing, an `en-XA` sitting INSIDE
   // `supportedLocales` was genuinely declared, so nothing reported it, and
   // mobile's exclusion was unenforced in the one direction that ships the tag to
@@ -302,7 +302,7 @@ function compareSurface(declared: I18nConfig, check: SurfaceCheck): RuleResult[]
       resource,
       file,
       message: `${label} carries pseudo-locale(s) it must not: ${excluded.join(', ')}`,
-      action: `Remove ${excluded.join(', ')} from ${label} — it is declared in .gco.spec.json i18n.locales but portfolio/rules/i18n.md §1 keeps it off this surface`,
+      action: `Remove ${excluded.join(', ')} from ${label} — it is declared in .gco.spec.json i18n.locales, but a locales-shape mobile app ships no pseudo-locale`,
     });
   }
 
@@ -331,7 +331,7 @@ function compareSurface(declared: I18nConfig, check: SurfaceCheck): RuleResult[]
  *  2. `['en', 'en-XA']` — what a `locales`-shape scaffold starts with.
  *
  * The order sensitivity is the same bound `checkPseudoLocaleBounds` enforces:
- * `['en-XA', 'en']` is a declaration §1 rejects, so recognizing it here would
+ * `['en-XA', 'en']` is a declaration those bounds reject, so recognizing it here would
  * suppress reports on a manifest the doctor reports on two lines later.
  */
 const TEMPLATE_DEFAULT_LOCALES: readonly (readonly string[])[] = [
@@ -390,9 +390,8 @@ async function readIfPresent(filePath: string): Promise<string | null> {
 /**
  * Report a tag that is not a well-formed, canonically-spelled BCP 47 locale.
  *
- * A `locales` declaration is edited by hand, which `add-a-locale` instructs the
- * user to do, so this is where a malformed tag is caught. The definition is
- * `locale-tag.ts`.
+ * A `locales` declaration is edited by hand, so this is where a malformed tag is
+ * caught. The definition is `locale-tag.ts`.
  *
  * A non-canonical spelling is reported too, and is not pedantry: every surface
  * is reconciled against the declared tag by exact string equality, so `pt-br`
@@ -477,7 +476,7 @@ function checkDeclaration(declared: I18nConfig): RuleResult[] {
     seen.add(locale);
   }
 
-  // `portfolio/rules/i18n.md` §1 PERMITS a pseudo-locale here, bounded. This is the
+  // The `locales` shape PERMITS a pseudo-locale here, bounded. This is the
   // only validator that reads a hand-edited `.gco.spec.json`, so it is the only
   // place those bounds are seen on a manifest the CLI never wrote — and a
   // declaration that escapes them is not cosmetic: a pseudo-locale listed before
@@ -539,7 +538,7 @@ export const i18nRule: Rule = {
               derived: readAstroLocales(source, localeModuleSource),
               // FULL declared list. Astro routing carries every locale — a
               // pseudo-locale must route like any other or `BaseLayout` throws
-              // on its route. §1's narrowing is for surfaces a reader, crawler
+              // on its route. The user-facing narrowing is for surfaces a reader, crawler
               // or OS sees; this is not one.
               expected: declared.locales,
               unwiredAction:
@@ -559,7 +558,7 @@ export const i18nRule: Rule = {
               label: 'expo-localization supportedLocales',
               derived: readExpoLocales(source),
               // USER-FACING. This surface reaches `CFBundleLocalizations`,
-              // `locales_config.xml` and the store listing, so §1's sanctioned
+              // `locales_config.xml` and the store listing, so the user-facing
               // divergence applies in both directions here: a declared
               // pseudo-locale ABSENT from this list is the wiring working, and
               // one PRESENT in it is a defect the rule now names.

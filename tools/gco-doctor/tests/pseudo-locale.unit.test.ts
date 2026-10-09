@@ -1,5 +1,5 @@
 /**
- * The pseudo-locale predicate and the bounds `portfolio/rules/i18n.md` §1 puts on a declared pseudo-locale, as the
+ * The pseudo-locale predicate and the bounds the `locales` shape puts on a declared pseudo-locale, as the
  * `i18n` rule applies them to a `.gco.spec.json` that declares `locales`.
  */
 
