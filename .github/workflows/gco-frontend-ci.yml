@@ -398,7 +398,7 @@ jobs:
       - name: Pseudo-locale gate status
         run: |
           if [ "$(node -p "!!(require('./package.json').scripts || {})['i18n:pseudo:status']")" != "true" ]; then
-            echo "i18n:pseudo:status — SKIPPED: this project declares no \`i18n:pseudo:status\` script — typically one scaffolded before the pseudo-locale gate status report existed, or one that removed the script deliberately."
+            echo "i18n:pseudo:status — SKIPPED: this project declares no \`i18n:pseudo:status\` script. A \`maxTier\` project has none: \`gco-doctor\`'s \`i18n\` rule reports a pseudo-locale sweep or scan the product has not wired. A \`locales\`-shape project without it was scaffolded before the pseudo-locale gate status report existed, or removed the script deliberately."
             exit 0
           fi
           pnpm run i18n:pseudo:status
@@ -450,7 +450,7 @@ jobs:
       - name: Pseudo-locale leak sweep
         run: |
           if [ "$(node -p "!!(require('./package.json').scripts || {})['i18n:leak-sweep']")" != "true" ]; then
-            echo "i18n:leak-sweep — SKIPPED: this project declares no \`i18n:leak-sweep\` script — typically one scaffolded before the pseudo-locale leak sweep existed, or one that removed the script deliberately."
+            echo "i18n:leak-sweep — SKIPPED: this project declares no \`i18n:leak-sweep\` script. A \`maxTier\` project has none: the \`enable-pseudo-scan\` input runs \`gco-i18n pseudo-scan\` over a production-env dry run of the built \`dist/\`. A \`locales\`-shape project without it was scaffolded before the pseudo-locale leak sweep existed, or removed the script deliberately."
             exit 0
           fi
           pnpm run i18n:leak-sweep
@@ -476,7 +476,7 @@ jobs:
       - name: Pseudo-locale string coverage
         run: |
           if [ "$(node -p "!!(require('./package.json').scripts || {})['i18n:string-coverage']")" != "true" ]; then
-            echo "i18n:string-coverage — SKIPPED: this project declares no \`i18n:string-coverage\` script — typically one scaffolded before the pseudo-locale string-coverage sweep existed, or one that removed the script deliberately."
+            echo "i18n:string-coverage — SKIPPED: this project declares no \`i18n:string-coverage\` script. A \`maxTier\` project has none: the root \`e2e/i18n-sweep.e2e.test.ts\` checks that every string a page shows is pseudo-localized in \`en-XA\` and \`ar-XB\`. A \`locales\`-shape project without it was scaffolded before the pseudo-locale string-coverage sweep existed, or removed the script deliberately."
             exit 0
           fi
           pnpm run i18n:string-coverage
