@@ -414,22 +414,23 @@ describe('translate: the named keys (--keys)', () => {
     }
   });
 
-  it('the verdict on record is that of the latest batch holding ordinary work, whichever way round two such batches are judged', async () => {
+  it("the run's verdict is the lowest of its batches holding ordinary work, whichever way round two such batches are judged", async () => {
     const CANNOT: Verdict = { value: 'cannot', reason: 'no written standard' };
-    const OVER = 'i18n/fr.json: over the qualification threshold: a "cannot" verdict from high-intelligence (claude opus): no written standard. | omit fr in .gco.spec.json.';
+    const OVER =
+      'i18n/fr.json: over the qualification threshold: a "cannot" verdict from high-intelligence (claude opus): no written standard. | omit fr in .gco.spec.json.';
     // A budget of 1 puts each feature in a batch of its own: `home` first, `seo` last.
-    for (const [first, last, check] of [
-      [CANNOT, { value: 'native' }, []],
-      [{ value: 'native' }, CANNOT, [OVER]],
+    for (const [first, last] of [
+      [CANNOT, { value: 'native' }],
+      [{ value: 'native' }, CANNOT],
     ] as const) {
       const root = await translated('web-only', { only: ['fr'] });
       for (const key of ['home.title', 'seo.home.title']) translateWrite(root, 'fr', key, undefined);
       const client = fakeClient({ keep: KEEP, verdict: (request) => (request.items.some((item) => item.key === 'home.title') ? first : last) });
       const result = await translate(root, { client, cells: CELLS, only: ['fr'], budget: 1 });
       expect(asked(client.requests)).toEqual(['home.title', 'seo.home.title'].flatMap((key) => [`translate fr ${key}`, `review fr ${key}`]));
-      expect(lockOf(root).languages['fr']?.verdict).toEqual({ ...cell(CELLS.translator), ...last });
-      expect(result.languages['fr']?.verdict).toEqual(last);
-      expect(lines(runCheck(root)).filter((line) => line.startsWith('i18n/fr.json'))).toEqual(check);
+      expect(lockOf(root).languages['fr']?.verdict).toEqual({ ...cell(CELLS.translator), ...CANNOT });
+      expect(result.languages['fr']?.verdict).toEqual(CANNOT);
+      expect(lines(runCheck(root)).filter((line) => line.startsWith('i18n/fr.json'))).toEqual([OVER]);
     }
   });
 

@@ -317,6 +317,26 @@ describe('gco-i18n translate', () => {
     expect(readLock(path.join(root, LOCK_FILE)).languages['fr']?.verdict).toMatchObject({ value: 'cannot', reason: 'no written standard' });
   });
 
+  it('a run of part of a "cannot" language prints the verdict it did not record and exits 1', async () => {
+    const root = synced();
+    const refused = deps({ verdict: (r) => (r.language === 'fr' ? { value: 'cannot', reason: 'no written standard' } : { value: 'native' }) });
+    expect(await translateCommand([...FLAGS, '--issues-dry-run', '--root', root], refused.injected)).toBe(1);
+    const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
+    (en['home.title'] as { message: string }).message = 'Welcome back to Nightale';
+    writeJson(root, 'i18n/en.json', en);
+    runSync(root);
+    const partial = deps();
+    expect(await translateCommand([...FLAGS, '--only', 'fr', '--issues-dry-run', '--root', root], partial.injected)).toBe(1);
+    expect(partial.client.requests.map((r) => `${r.kind} ${r.items.map((i) => i.key).join()}`)).toEqual(['translate home.title', 'review home.title']);
+    expect(partial.out[1]?.replace(/ \d+ output tokens/, ' N output tokens')).toBe(
+      'i18n translate: 2 calls, N output tokens, 2 files written\n' +
+        'fr: 1 written, verdict native\n' +
+        '  verdict native on part of the language: not recorded, the language keeps cannot\n' +
+        '  over the qualification threshold: a "cannot" verdict from max-intelligence (claude fable): no written standard\n',
+    );
+    expect(readLock(path.join(root, LOCK_FILE)).languages['fr']?.verdict).toMatchObject({ value: 'cannot', reason: 'no written standard' });
+  });
+
   it('refuses a row the routing table does not have', async () => {
     const { injected, err } = deps();
     expect(await translateCommand([...FLAGS, '--category', 'nope', '--root', synced()], injected)).toBe(2);

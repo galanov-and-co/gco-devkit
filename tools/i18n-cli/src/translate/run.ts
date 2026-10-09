@@ -34,8 +34,8 @@ import { correctiveNote, labelled, mislabelled, passages } from './lid/index.js'
 import type { LanguageId, Mislabelled, Passage } from './lid/index.js';
 import { keyProblems, languagePlan, plan } from './plan.js';
 import type { LanguagePlan, Mode, PlanOptions, Unit } from './plan.js';
-import { languageRecord, lower, overThreshold, recordedVerdict } from './qualify.js';
-import type { Judged } from './qualify.js';
+import { languageRecord, lower, overThreshold, recordedVerdict, verdictAfter } from './qualify.js';
+import type { Judged, Recorded } from './qualify.js';
 import { parseReview, parseTranslate, reviewPrompt } from './review.js';
 import { judge, reader, received } from './rounds.js';
 import type { Read, Reviewed } from './rounds.js';
@@ -97,10 +97,15 @@ export interface LanguageResult {
    */
   readonly lid: readonly Outcome[];
   /**
-   * The verdict the run recorded, the lower of translator's and reviewer's (decisions.md PD-15): that of its latest
-   * batch holding a unit other than those only `--keys` plans (`Unit.forced`).
+   * The run's verdict (decisions.md PD-15): the lowest of its batches' verdicts, each the lower of translator's and
+   * reviewer's, over the batches holding a unit other than those only `--keys` plans (`Unit.forced`).
    */
   readonly verdict?: Verdict;
+  /**
+   * The verdict on record after the run when it is not the run's (`verdict`): the run translated part of the language,
+   * which lowers the verdict on record and never raises it (qualify.ts `verdictAfter`). Absent when the run's is recorded.
+   */
+  readonly recorded?: Verdict;
   /**
    * The verdict of the run's latest batch of units only `--keys` plans, when it is not the one on record after the run
    * (`kept`; absent when the language has none): a few named keys are no basis for a language's verdict, so it is not recorded.
@@ -420,14 +425,24 @@ function record(session: Session, tag: string, states: readonly State[], catalog
   return { translated, unchanged, disputed, failed, lid };
 }
 
+/** What the verdict on record after a write rests on: the one before the run, the run's so far, and whether it is whole. */
+interface Judgement {
+  readonly before: Recorded | undefined;
+  readonly run: Judged | undefined;
+  /** The run planned every key a model writes in the language as its own work, and every batch of it is done. */
+  readonly whole: boolean;
+}
+
 /**
- * Recomputes `tag`'s qualification record from its entries, with `latest` as its verdict when this run gives it one.
- * The record before gives the verdict when the run gives none, and the fields this version does not know. Its `lid`
- * and `disputed` blocks count entries: one the entries left do not give is not carried.
+ * Recomputes `tag`'s qualification record from its entries, with the verdict `verdictAfter` gives `judgement`. The
+ * record before gives the fields this version does not know. Its `lid` and `disputed` blocks count entries: one the
+ * entries left do not give is not carried.
  */
-function requalify(session: Session, tag: string, latest: Judged | undefined): void {
+function requalify(session: Session, tag: string, judgement: Judgement): void {
   const previous = session.lock.languages[tag];
-  const record = languageRecord(tag, session.lock.entries[tag] ?? {}, latest === undefined ? previous?.verdict : recordedVerdict(latest));
+  const { before, run, whole } = judgement;
+  const verdict = verdictAfter(before, run === undefined ? undefined : recordedVerdict(run), whole);
+  const record = languageRecord(tag, session.lock.entries[tag] ?? {}, verdict);
   const { lid, disputed, ...kept }: Partial<LanguageRecord> = previous ?? {};
   if (record.keys > 0 || record.verdict !== undefined || previous !== undefined) session.lock.languages[tag] = { ...kept, ...record };
 }
@@ -453,7 +468,7 @@ interface Tally {
   readonly retried: string[];
   /** Set when a transform, not a model, wrote the language. */
   transformed?: true;
-  /** The language's verdict from this run: that of the latest batch holding a unit other than those only `--keys` plans. */
+  /** The language's verdict from this run: the lowest of its batches holding a unit other than those only `--keys` plans. */
   latest?: Judged;
   /** The verdict of the latest batch of units only `--keys` plans: not the language's. */
   aside?: Judged;
@@ -469,12 +484,14 @@ function resultOf(session: Session, tag: string, tally: Tally): LanguageResult {
   const { latest, aside, unchanged: same, ...rest } = tally;
   const qualification = session.lock.languages[tag];
   const over = qualification === undefined ? undefined : overThreshold(qualification);
-  const shown = (judged: Judged): Verdict => ({ value: judged.value, ...(judged.reason === undefined ? {} : { reason: judged.reason }) });
-  const kept = qualification?.verdict?.value;
+  const shown = (judged: Verdict): Verdict => ({ value: judged.value, ...(judged.reason === undefined ? {} : { reason: judged.reason }) });
+  const held = qualification?.verdict;
+  const kept = held?.value;
   return {
     ...rest,
     ...(same.length > 0 ? { unchanged: same } : {}),
     ...(latest === undefined ? {} : { verdict: shown(latest) }),
+    ...(latest === undefined || held === undefined || kept === latest.value ? {} : { recorded: shown(held) }),
     ...(aside === undefined || aside.value === kept ? {} : { unrecorded: { ...shown(aside), ...(kept === undefined ? {} : { kept }) } }),
     ...(over === undefined ? {} : { over }),
     ...((latest ?? aside) !== undefined && singleProvider(session) ? { singleProvider: true as const } : {}),
@@ -491,6 +508,12 @@ function doubtsOf(session: Session, tag: string): Pick<LanguageResult, 'doubts'>
 async function runLanguage(session: Session, language: LanguagePlan, tally: Tally): Promise<void> {
   const { tag } = language;
   const catalog: Record<string, TranslationCatalog[string]> = { ...(session.catalogs.get(tag) as TranslationCatalog) };
+  const before = session.lock.languages[tag]?.verdict;
+  const units = language.mode === 'model' ? language.needed : [];
+  const batching = { ratio: outputRatio(tag), budget: session.options.budget ?? OUTPUT_BUDGET };
+  const planned = batches(units, batching);
+  /** Batches finished: a run stopped before its last one judged part of the language. */
+  let judged = 0;
   /**
    * Every catalog write of a run. An entry describes a value the catalog holds, so the entry of each key `catalog`
    * lacks goes with the write and at no other point, but for the `manual` entry of a key English still has. Left in the
@@ -506,7 +529,7 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
       const kept = entry.kind === 'manual' && Object.hasOwn(session.en, key);
       if (!Object.hasOwn(catalog, key) && !kept) delete entries[key];
     }
-    if (language.mode === 'model') requalify(session, tag, tally.latest);
+    if (language.mode === 'model') requalify(session, tag, { before, run: tally.latest, whole: language.whole === true && judged === planned.length });
     write(session, tag, catalog);
   };
   dropOrphans(language, catalog);
@@ -517,9 +540,6 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
     tally.unchanged.push(...transformed.unchanged);
     save();
   }
-  const units = language.mode === 'model' ? language.needed : [];
-  const batching = { ratio: outputRatio(tag), budget: session.options.budget ?? OUTPUT_BUDGET };
-  const planned = batches(units, batching);
   for (const batch of planned) {
     const run: BatchRun = {
       ...batch,
@@ -527,12 +547,13 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
       cells: session.options.cells,
     };
     const labelledDone = await languageId(session, tag, run, await runBatch(session, tag, run));
-    const done = await retryRow(session, tag, { batch: run, done: labelledDone });
+    const finished = await retryRow(session, tag, { batch: run, done: labelledDone });
     // A batch whose every unit only `--keys` plans judges a few named keys, not the language: its verdict is set aside.
-    if (batch.units.every((unit) => unit.forced === true)) tally.aside = done.verdict;
-    else tally.latest = done.verdict;
-    tally.retried.push(...done.retried);
-    const recorded = record(session, tag, done.states, catalog);
+    if (batch.units.every((unit) => unit.forced === true)) tally.aside = finished.verdict;
+    else tally.latest = lower(tally.latest, finished.verdict);
+    tally.retried.push(...finished.retried);
+    const recorded = record(session, tag, finished.states, catalog);
+    judged += 1;
     tally.translated += recorded.translated;
     tally.unchanged.push(...recorded.unchanged);
     tally.disputed.push(...recorded.disputed);

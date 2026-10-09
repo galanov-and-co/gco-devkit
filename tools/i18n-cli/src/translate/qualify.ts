@@ -3,8 +3,9 @@
  * entries after every write, so the lockfile's signals always describe the translations it records. Keys assessed
  * are the model-written ones; a key fails when language-ID still mislabels its passage (`lid: failed`) or its review
  * is disputed; each signal names the cell behind it, the translator's for language-ID (it wrote the text) and the
- * reviewer's for disputes (it judged it), the cell behind most of that signal's keys. The verdict is the latest
- * batch's, the lower of translator's and reviewer's (`lower`). The threshold is `check`'s, `overThreshold`.
+ * reviewer's for disputes (it judged it), the cell behind most of that signal's keys. A batch's verdict is the lower
+ * of translator's and reviewer's (`lower`), a run's the lowest of its batches', and the one on record after a run
+ * `verdictAfter`'s. The threshold is `check`'s, `overThreshold`.
  */
 import { overThreshold } from '../check/qualify.js';
 import type { Entry, LanguageRecord, ModelCell } from '../lock/format.js';
@@ -42,8 +43,22 @@ function mostCommon(cells: readonly ModelCell[]): ModelCell | undefined {
 /** The cell behind a signal: that of most of its failing keys, else of most keys assessed. */
 const signalCell = (failing: readonly ModelCell[], all: readonly ModelCell[]): ModelCell | undefined => mostCommon(failing.length > 0 ? failing : all);
 
+/** A verdict as the lockfile records it, with the cell that gave it. */
+export type Recorded = NonNullable<LanguageRecord['verdict']>;
+
 /**
- * `tag`'s record from its lockfile entries and its latest batch verdict (`verdict`, else the previous record's).
+ * The verdict on record after a run: the run's (`run`) when the run translated every key a model writes in the
+ * language as its own work (`whole`, plan.ts); otherwise the lower of the one on record before it (`before`) and the
+ * run's, the one before on a tie. A run of part of the language can lower the verdict, never raise it. A run that
+ * gives no verdict leaves the one before.
+ */
+export function verdictAfter(before: Recorded | undefined, run: Recorded | undefined, whole: boolean): Recorded | undefined {
+  if (run === undefined) return before;
+  return whole ? run : lower(before, run);
+}
+
+/**
+ * `tag`'s record from its lockfile entries and the verdict on record (`verdict`).
  * Language-ID is a signal only on languages it labels (Tiers 2–3, `lid: on`).
  */
 export function languageRecord(tag: string, entries: Readonly<Record<string, Entry>>, verdict: LanguageRecord['verdict']): LanguageRecord {
@@ -65,7 +80,7 @@ export function languageRecord(tag: string, entries: Readonly<Record<string, Ent
 }
 
 /** A judged verdict as the lockfile records it. */
-export const recordedVerdict = (judged: Judged): NonNullable<LanguageRecord['verdict']> => ({
+export const recordedVerdict = (judged: Judged): Recorded => ({
   ...cellOf(judged.cell),
   value: judged.value,
   ...(judged.reason === undefined ? {} : { reason: judged.reason }),

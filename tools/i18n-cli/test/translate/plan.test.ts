@@ -68,8 +68,22 @@ describe('plan', () => {
     lock.languages['fr'] = { keys: 5, failing: 1, disputed: { ...cell, count: 1 }, verdict: { ...cell, value: 'usable' } };
     writeLock(file, lock);
     const needed = Object.fromEntries(planOf(root, { retryDisputed: true }).map((p) => [p.tag, p.needed.map((u) => u.key)]));
-    // A one-key batch's verdict would replace the "cannot" and check would pass, so nothing translates it again.
+    // A run of part of the language leaves its "cannot" whatever it judges, so the retry would spend for nothing.
     expect(needed).toEqual({ fr: ['home.greeting'], ru: [], 'en-XA': [], 'ar-XB': [] });
+  });
+
+  it('whole: set only where every key a model writes in the language is the run\'s own work', () => {
+    const fresh = copyFixture('web-only');
+    runSync(fresh);
+    expect(planOf(fresh).map((p) => [p.tag, p.whole])).toEqual([['fr', true], ['ru', true], ['en-XA', undefined], ['ar-XB', undefined]]);
+    const root = translatedFixture('web-only');
+    const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
+    (en['home.title'] as { message: string }).message = 'Welcome back to Nightale';
+    writeJson(root, 'i18n/en.json', en);
+    // One key of five: part of the language; with --keys naming the rest, still part (a named key is not the run's own work).
+    expect(planOf(root, { only: ['fr'] }).map((p) => p.whole)).toEqual([undefined]);
+    const rest = ['home.greeting', 'library.count', 'legal.terms', 'seo.home.title'];
+    expect(planOf(root, { only: ['fr'], keys: rest }).map((p) => [p.needed.length, p.whole])).toEqual([[5, undefined]]);
   });
 
   it('a translated product needs nothing', () => {

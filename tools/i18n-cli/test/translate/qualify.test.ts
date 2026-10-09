@@ -6,8 +6,8 @@ import type { Entry, LanguageRecord } from '../../src/lock/format.js';
 import { readLock, writeLock } from '../../src/lock/format.js';
 import { LOCK_FILE } from '../../src/product.js';
 import { fakeClient } from '../../src/translate/client.js';
-import type { ReviewItem, Verdict } from '../../src/translate/client.js';
-import { languageRecord, lower } from '../../src/translate/qualify.js';
+import type { Request, ReviewItem, Verdict } from '../../src/translate/client.js';
+import { languageRecord, lower, verdictAfter } from '../../src/translate/qualify.js';
 import { translate } from '../../src/translate/run.js';
 import { copyFixture, lines, readJson, runCheck, runSync, writeJson } from '../helpers.js';
 import { CELLS, fakeLid, KEEP, OPUS, SOL } from './prompts.js';
@@ -65,6 +65,30 @@ describe('qualification signals (PD-15)', () => {
     expect(lower(usable, { value: 'usable' })).toBe(usable);
     expect(lower(undefined, native)).toBe(native);
   });
+
+  it('the verdict on record after a run: the run\'s when it judged the whole language, else the lower of the one before and the run\'s', () => {
+    const NONE = '-';
+    const values = [NONE, 'native', 'usable', 'cannot'] as const;
+    const recorded = (value: (typeof values)[number]) => (value === NONE ? undefined : { ...cell(SOL), value });
+    // Rows: the verdict on record before the run; columns: the run's verdict (none: no batch of the run gave one, as
+    // a run of `--keys`-only batches or one that made no call).
+    const partial = ['- native usable cannot', 'native native usable cannot', 'usable usable usable cannot', 'cannot cannot cannot cannot'];
+    const whole = ['- native usable cannot', 'native native usable cannot', 'usable native usable cannot', 'cannot native usable cannot'];
+    for (const [table, isWhole] of [[partial, false], [whole, true]] as const) {
+      values.forEach((before, row) => {
+        const expected = (table[row] as string).split(' ');
+        values.forEach((run, column) => {
+          const after = verdictAfter(recorded(before), recorded(run), isWhole);
+          expect(after?.value ?? NONE, `${isWhole ? 'whole' : 'partial'}: ${before} then ${run}`).toBe(expected[column]);
+        });
+      });
+    }
+    // On a tie a partial run keeps the verdict on record, with its cell and reason; a whole run's replaces it.
+    const before = { ...cell(OPUS), value: 'cannot' as const, reason: 'no written standard' };
+    const run = { ...cell(SOL), value: 'cannot' as const, reason: 'no register' };
+    expect(verdictAfter(before, run, false)).toBe(before);
+    expect(verdictAfter(before, run, true)).toBe(run);
+  });
 });
 
 describe('qualification in a run: the lockfile record, the result and check share the threshold', () => {
@@ -117,18 +141,52 @@ describe('qualification in a run: the lockfile record, the result and check shar
     expect(result.aborted).toMatch(/3 of 3 calls/);
     expect(result.languages['fr']).toMatchObject({ translated: 0, verdict: { value: 'cannot' }, over });
     expect(lockOf(root).languages['fr']).toEqual({ keys: 0, failing: 0, verdict: { ...cell(OPUS), value: 'cannot', reason: 'no written standard' } });
-    expect(lines(runCheck(root))).toContain(`i18n/fr.json: over the qualification threshold: ${over}. | omit fr in .gco.spec.json.`);
+    expect(lines(runCheck(root))).toContain(
+      `i18n/fr.json: over the qualification threshold: ${over}. | omit fr in .gco.spec.json.`,
+    );
   });
 
-  it('the latest batch verdict is kept: a later run judging native replaces an earlier "cannot"', async () => {
+  it('a run that translates part of the language may lower its verdict, never raise it: one changed key leaves "cannot" (gco-devkit#784)', async () => {
     const root = synced('web-only');
-    await translate(root, { client: fakeClient({ keep: KEEP, verdict: () => ({ value: 'cannot' }) }), cells: CELLS, only: ['fr'] });
+    await translate(root, { client: fakeClient({ keep: KEEP, verdict: () => ({ value: 'cannot', reason: 'no written standard' }) }), cells: CELLS, only: ['fr'] });
     const en = readJson<Record<string, { message: string }>>(root, 'i18n/en.json');
     (en['home.title'] as { message: string }).message = 'Welcome back to Nightale';
     writeJson(root, 'i18n/en.json', en);
-    const result = await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'] });
-    expect(lockOf(root).languages['fr']?.verdict).toEqual({ ...cell(OPUS), value: 'native' });
-    expect(result.languages['fr']?.over).toBeUndefined();
+    runSync(root);
+    const client = fakeClient({ keep: KEEP });
+    const result = await translate(root, { client, cells: CELLS, only: ['fr'] });
+    expect(client.requests.map((r) => `${r.kind} ${r.items.map((i) => i.key).join()}`)).toEqual(['translate home.title', 'review home.title']);
+    const over = 'a "cannot" verdict from high-intelligence (claude opus): no written standard';
+    expect(result.languages['fr']).toMatchObject({ verdict: { value: 'native' }, recorded: { value: 'cannot', reason: 'no written standard' }, over });
+    expect(lockOf(root).languages['fr']?.verdict).toEqual({ ...cell(OPUS), value: 'cannot', reason: 'no written standard' });
+    expect(lines(runCheck(root)).filter((l) => l.startsWith('i18n/fr.json'))).toEqual([
+      `i18n/fr.json: over the qualification threshold: ${over}. | omit fr in .gco.spec.json.`,
+    ]);
+    // A part of the language may lower the verdict: a later changed key judged "usable" takes "native" down.
+    const whole = copyFixture('web-only');
+    runSync(whole);
+    await translate(whole, { client: fakeClient({ keep: KEEP }), cells: CELLS, only: ['fr'] });
+    const changed = readJson<Record<string, { message: string }>>(whole, 'i18n/en.json');
+    (changed['home.title'] as { message: string }).message = 'Welcome back to Nightale';
+    writeJson(whole, 'i18n/en.json', changed);
+    runSync(whole);
+    const lowered = await translate(whole, { client: fakeClient({ keep: KEEP, verdict: () => ({ value: 'usable', reason: 'stiff' }) }), cells: CELLS, only: ['fr'] });
+    expect(lockOf(whole).languages['fr']?.verdict).toEqual({ ...cell(OPUS), value: 'usable', reason: 'stiff' });
+    expect(lowered.languages['fr']?.recorded).toBeUndefined();
+  });
+
+  it("a run's verdict is the lowest of its batches': \"cannot\" in the first of two batches is recorded", async () => {
+    const root = synced('web-only');
+    const first = (r: Request): boolean => r.items.some((i) => i.key === 'home.title');
+    const client = fakeClient({ keep: KEEP, verdict: (r) => (first(r) ? { value: 'cannot', reason: 'no written standard' } : { value: 'native' }) });
+    // A budget of 60 output tokens makes two batches of fr's five keys: home and library, then legal and seo.
+    const result = await translate(root, { client, cells: CELLS, only: ['fr'], budget: 60 });
+    expect(client.requests.filter((r) => r.kind === 'translate').map((r) => r.items.map((i) => i.key).join())).toEqual([
+      'home.title,home.greeting,library.count',
+      'legal.terms,seo.home.title',
+    ]);
+    expect(result.languages['fr']).toMatchObject({ verdict: { value: 'cannot', reason: 'no written standard' }, over: expect.stringContaining('"cannot"') });
+    expect(lockOf(root).languages['fr']?.verdict).toEqual({ ...cell(OPUS), value: 'cannot', reason: 'no written standard' });
   });
 
   it('a run that makes no call for a language keeps its verdict and recounts its keys when English drops one', async () => {
