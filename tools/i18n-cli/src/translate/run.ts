@@ -342,8 +342,8 @@ async function languageId(session: Session, tag: string, batch: BatchRun, done: 
 /**
  * The option-C retry (decisions.md PD-27): the keys still disputed or mislabelled, or every key after a `cannot`
  * verdict, translated and reviewed once on the retry row. A retried key with a valid version takes it, with the
- * retry's cells, and its passage is labelled again; the batch's verdict is the retry's after a `cannot`, else the
- * lower of the two. Returns the final states, the verdict and the keys retried.
+ * retry's cells, and its passage is labelled again; the batch's verdict is the retry's after a `cannot` the retry
+ * answered readably, else the lower of the two. Returns the final states, the verdict and the keys retried.
  */
 async function retryRow(session: Session, tag: string, input: { batch: BatchRun; done: Done }): Promise<Done & { retried: string[] }> {
   const { batch, done } = input;
@@ -366,7 +366,7 @@ async function retryRow(session: Session, tag: string, input: { batch: BatchRun;
   }
   return {
     states: done.states.map((s) => byKey.get(s.unit.key) as State),
-    verdict: cannot ? again.verdict : lower(done.verdict, again.verdict),
+    verdict: cannot && !unread(again.verdict) ? again.verdict : lower(done.verdict, again.verdict),
     retried: failing.map((s) => s.unit.key),
   };
 }
