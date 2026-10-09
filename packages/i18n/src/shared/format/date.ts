@@ -9,10 +9,10 @@
 
 import { resolveFormatLocale } from '../../registry/format-locale.js';
 import { I18nError } from '../errors.js';
-import { formatJsFor, refusesUnkeptDates } from '../format-data.js';
+import { formatJsFor, keepsDates, refusesUnkeptDates } from '../format-data.js';
 import type { LocaleTag } from '../locale.js';
 import { memoizeFormatter } from './cache.js';
-import { isKeptDateShape } from './kept-dates.js';
+import { isKeptDateShape, keptFallback } from './kept-dates.js';
 
 /** FormatJS's `DateTimeFormat`: its zone data is a static map, empty until time-zone data is added. */
 type FormatJsDateTimeFormat = typeof Intl.DateTimeFormat & { tzData?: Record<string, unknown> };
@@ -88,19 +88,14 @@ class ZoneSplit implements Intl.DateTimeFormat {
 
 /**
  * On the FormatJS path, a zone FormatJS formats itself is UTC or a name of it, an offset, or one its loaded time-zone
- * data holds; any other is split (`ZoneSplit`). Where the language's data is kept to `KEPT_DATE_OPTIONS` and
- * `catalogFor` asked for it, another option set throws.
+ * data holds; any other is split (`ZoneSplit`). Where the language's data is kept to `KEPT_DATE_OPTIONS`, another
+ * option set formats as `keptFallback`'s kept set.
  */
-const cachedDateTimeFormat = memoizeFormatter((tag, options: Intl.DateTimeFormatOptions | undefined) => {
+const cachedDateTimeFormat = memoizeFormatter((tag, given: Intl.DateTimeFormatOptions | undefined) => {
   const locale = resolveFormatLocale(tag as LocaleTag, 'date');
   const FormatJs = formatJsFor('date', locale) as FormatJsDateTimeFormat | undefined;
-  if (FormatJs === undefined) return new Intl.DateTimeFormat(locale, options);
-  if (refusesUnkeptDates(locale) && !isKeptDateShape(options)) {
-    throw new I18nError(
-      `${tag}: the date options ${JSON.stringify(options)} are not among the option sets a Worker keeps for this ` +
-        'language (KEPT_DATE_OPTIONS); in production they print the nearest kept pattern',
-    );
-  }
+  if (FormatJs === undefined) return new Intl.DateTimeFormat(locale, given);
+  const options = keepsDates(locale) && !isKeptDateShape(given) ? keptFallback(given) : given;
   const zone = options?.timeZone ?? '';
   if (UTC_ALIAS.test(zone)) return new FormatJs(locale, { ...options, timeZone: 'UTC' });
   if (zone === '' || OFFSET.test(zone)) return new FormatJs(locale, options);
@@ -134,9 +129,19 @@ const cachedEngineDefault = memoizeFormatter(() => new Intl.DateTimeFormat());
  *
  * On the FormatJS path a call without `timeZone` is given the engine's own zone: FormatJS's default is UTC whatever
  * the engine's is. A zone neither FormatJS nor the engine knows throws `I18nError` naming the language and the zone.
+ * Where the language's data is kept to `KEPT_DATE_OPTIONS` and its last `catalogFor` call refused other option sets
+ * (outside production), another option set throws `I18nError` naming the language and the options.
  */
 export function getDateTimeFormat(locale: LocaleTag, options?: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-  const onFormatJs = formatJsFor('date', resolveFormatLocale(locale, 'date')) !== undefined;
+  const resolved = resolveFormatLocale(locale, 'date');
+  const onFormatJs = formatJsFor('date', resolved) !== undefined;
+  // Before the cache: a formatter cached for a call that did not refuse must not answer one that does.
+  if (onFormatJs && keepsDates(resolved) && refusesUnkeptDates(locale) && !isKeptDateShape(options)) {
+    throw new I18nError(
+      `${locale}: the date options ${JSON.stringify(options)} are not among the option sets a Worker keeps for this ` +
+        'language (KEPT_DATE_OPTIONS); in production they print keptFallback’s kept set, which may add fields',
+    );
+  }
   if (onFormatJs && options?.timeZone === undefined) {
     return cachedDateTimeFormat(locale, { ...options, timeZone: cachedEngineDefault('').resolvedOptions().timeZone });
   }

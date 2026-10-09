@@ -76,3 +76,53 @@ export function printed(format: Intl.DateTimeFormat, c: KeptCase): { text: strin
   const text = parts.map((part) => (part.type === 'timeZoneName' && c.zone !== 'UTC' ? LABEL : part.value)).join('');
   return { text, labels };
 }
+
+/** The 16 hand-written shapes gco-devkit#854's review printed in every add-on language, every one kept now. */
+export const REVIEW_SHAPES: readonly Intl.DateTimeFormatOptions[] = [
+  { month: 'long' },
+  { month: 'short' },
+  { year: 'numeric' },
+  { day: 'numeric' },
+  { hour: '2-digit', minute: '2-digit' },
+  { hour: 'numeric', minute: 'numeric' },
+  { hour: 'numeric' },
+  { weekday: 'short', day: 'numeric' },
+  { weekday: 'long', month: 'long', day: 'numeric' },
+  { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' },
+  { year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' },
+  { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' },
+  { year: 'numeric', month: '2-digit', day: '2-digit' },
+  { year: '2-digit', month: 'short' },
+  { hour: 'numeric', minute: '2-digit', second: '2-digit' },
+  { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' },
+];
+
+/** Shapes no kept set has, each field and clock among them: what `keptFallback` prints in production. */
+export const OUTSIDE_SHAPES: readonly Intl.DateTimeFormatOptions[] = [
+  { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true },
+  { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' },
+  { year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' },
+  { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' },
+  { weekday: 'long', hour: 'numeric', minute: '2-digit' },
+  { weekday: 'narrow', year: '2-digit', month: 'narrow', day: '2-digit' },
+  { era: 'long', year: 'numeric' },
+  { month: 'narrow' },
+  { minute: '2-digit' },
+  { second: '2-digit' },
+  { fractionalSecondDigits: 2 },
+  { timeZoneName: 'long' },
+  { dateStyle: 'medium', hourCycle: 'h23' },
+  { dayPeriod: 'narrow' },
+  { hour: 'numeric', dayPeriod: 'short' },
+  { weekday: 'long', dayPeriod: 'long' },
+  { era: 'short', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3, dayPeriod: 'long', timeZoneName: 'long' },
+  { year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', dayPeriod: 'long' },
+];
+
+/** Each language in `codes` with each option set in `shapes`, in UTC at the narrow slice's two instants. */
+export const shapeCases = (codes: readonly string[], shapes: readonly Intl.DateTimeFormatOptions[]): KeptCase[] =>
+  codes.flatMap((code) => shapes.flatMap((options) => NARROW_UTC.map((at) => ({ code, options, zone: 'UTC', at }))));
+
+/** The fields `format` prints for `c`: its parts' types, literals left out, each once, sorted. */
+export const fieldsPrinted = (format: Intl.DateTimeFormat, c: KeptCase): string[] =>
+  [...new Set(format.formatToParts(c.at).map((part) => part.type as string))].filter((type) => type !== 'literal').sort();

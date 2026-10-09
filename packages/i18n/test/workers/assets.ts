@@ -37,11 +37,15 @@ export function writeWorkerAssets(): WorkerAssets {
   mkdirSync(catalogs, { recursive: true });
   cpSync(path.join(HERE, 'assets', '_i18n'), catalogs, { recursive: true });
   const committed = new Set(readdirSync(catalogs));
-  const source = compileSource({ title: { message: 'Welcome to the library', context: 'Home page heading' } });
+  // `due` formats a date through the `t`'s own formatters.
+  const source = compileSource({
+    title: { message: 'Welcome to the library', context: 'Home page heading' },
+    due: { message: 'Due {day, date, long}', context: 'A loan’s due date' },
+  });
   // Every registry language, and ar-XB beside the committed en-XA.
   for (const code of [...LANGUAGES.map((l) => l.code), 'ar-XB']) {
     if (committed.has(`${code}.json`)) continue;
-    const { catalog } = compileTranslation({ title: 'Welcome to the library' }, { locale: code, source });
+    const { catalog } = compileTranslation({ title: 'Welcome to the library', due: 'Due {day, date, long}' }, { locale: code, source });
     writeFileSync(path.join(catalogs, `${code}.json`), `${JSON.stringify(catalog)}\n`);
   }
   const written = writeFormatData(

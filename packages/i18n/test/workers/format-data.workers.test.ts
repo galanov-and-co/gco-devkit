@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, inject, it } from 'vitest';
 
 import { LANGUAGES } from '../../src/registry/languages.js';
 import { CatalogNotFoundError, I18nError } from '../../src/shared/errors.js';
-import { formatDate, getDateTimeFormat } from '../../src/shared/format/date.js';
+import { formatDate, formatDateToParts, getDateTimeFormat } from '../../src/shared/format/date.js';
 import { getPluralRules } from '../../src/shared/format/plural.js';
 import { formatRelativeTime } from '../../src/shared/format/relative-time.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
@@ -225,28 +225,60 @@ describe('PD-88: time zones in workerd (hy, whose date formats through FormatJS)
 });
 
 describe('date options outside KEPT_DATE_OPTIONS, for a language whose date formats through FormatJS (hy)', () => {
-  const OUTSIDE = { month: 'long', timeZone: 'UTC' } as const;
-  const NEAREST = { month: 'long', day: 'numeric', timeZone: 'UTC' } as const;
+  const OUTSIDE = { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone: 'UTC' } as const;
+  const FALLBACK = { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' } as const;
+  const KEPT = { month: 'long', timeZone: 'UTC' } as const;
+  const refused = (code: string) => () => formatDate(LATE, tag(code), OUTSIDE);
+  const REFUSAL = 'the date options {"year":"numeric","month":"short","day":"numeric","hour":"numeric","minute":"2-digit","second":"2-digit","timeZone":"UTC"} are not among the option sets a Worker keeps for this language';
 
   it('throws outside production, naming the language and the option set; a kept set does not', async () => {
     for (const mode of ['development', 'staging'] as const) {
       resetCatalogCache();
       await load('hy', { mode });
-      expect(() => formatDate(LATE, tag('hy'), OUTSIDE), mode).toThrow(I18nError);
-      expect(() => formatDate(LATE, tag('hy'), OUTSIDE), mode).toThrow(
-        'hy: the date options {"month":"long","timeZone":"UTC"} are not among the option sets a Worker keeps for this language',
-      );
-      expect(() => formatDate(LATE, tag('hy'), NEAREST), mode).not.toThrow();
+      expect(refused('hy'), mode).toThrow(I18nError);
+      expect(refused('hy'), mode).toThrow(`hy: ${REFUSAL}`);
+      expect(() => formatDate(LATE, tag('hy'), KEPT), mode).not.toThrow();
     }
   });
 
-  it('prints the nearest kept pattern in production: month alone as month and day', async () => {
+  it('prints keptFallback’s kept set in production, holding every field asked for', async () => {
     await load('hy', { mode: 'production' });
-    expect(formatDate(LATE, tag('hy'), OUTSIDE)).toBe(formatDate(LATE, tag('hy'), NEAREST));
+    expect(formatDate(LATE, tag('hy'), OUTSIDE)).toBe(formatDate(LATE, tag('hy'), FALLBACK));
+    const fields = formatDateToParts(LATE, tag('hy'), OUTSIDE).map(({ type }) => type);
+    for (const field of ['year', 'month', 'day', 'hour', 'minute', 'second']) expect(fields, field).toContain(field);
+  });
+
+  it('refuses as refuseUnkeptDates says, whatever the mode: a test run in production mode, a production run in development', async () => {
+    await load('hy', { mode: 'production', refuseUnkeptDates: true });
+    expect(refused('hy')).toThrow(`hy: ${REFUSAL}`);
+    await load('hy', { mode: 'development', refuseUnkeptDates: false });
+    expect(refused('hy')).not.toThrow();
+  });
+
+  it('follows each call, a hit as well as a load, whichever formatter is cached', async () => {
+    await load('hy', { mode: 'production' });
+    expect(refused('hy')).not.toThrow();
+    reads = [];
+    await load('hy', { mode: 'development' });
+    expect(reads).toEqual([]);
+    expect(refused('hy')).toThrow(`hy: ${REFUSAL}`);
+    await load('hy', { mode: 'production' });
+    expect(refused('hy')).not.toThrow();
+  });
+
+  it('follows each language’s own calls where two share data: ne and new', async () => {
+    await load('ne', { mode: 'development' });
+    await load('new', { mode: 'production' });
+    expect(refused('ne')).toThrow(`ne: ${REFUSAL}`);
+    expect(refused('new')).not.toThrow();
+    await load('ne', { mode: 'production' });
+    await load('new', { mode: 'development' });
+    expect(refused('ne')).not.toThrow();
+    expect(refused('new')).toThrow(`new: ${REFUSAL}`);
   });
 
   it('throws for no language whose date is the engine’s own, in development: de', async () => {
     await load('de', { mode: 'development' });
-    expect(formatDate(LATE, tag('de'), OUTSIDE)).toBe('Januar');
+    expect(formatDate(LATE, tag('de'), OUTSIDE)).toBe(new Intl.DateTimeFormat('de', OUTSIDE).format(LATE));
   });
 });

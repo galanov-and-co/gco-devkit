@@ -2,14 +2,15 @@
  * `catalogFor`'s two buckets (gco-devkit#853): a Tier 0 language stays once loaded; every other language is in the
  * second bucket, which a call leaves at `SECOND_BUCKET_LANGUAGES` by dropping the least recently used, but never one
  * `catalogFor` returned in the last `IN_USE_MS`; a drop frees the language's catalog, cached formatters and FormatJS
- * data together. Time is Vitest's fake `Date`: workerd stops its own clock between I/O.
+ * data together, and a `t` of a dropped language with format data refuses to format. Time is Vitest's fake `Date`:
+ * workerd stops its own clock between I/O.
  */
 import { env } from 'cloudflare:workers';
 import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resolveFormatLocale } from '../../src/registry/format-locale.js';
-import { CatalogTooLargeError } from '../../src/shared/errors.js';
+import { CatalogTooLargeError, I18nError } from '../../src/shared/errors.js';
 import { formatJsFor } from '../../src/shared/format-data.js';
 import { formatDate, getDateTimeFormat } from '../../src/shared/format/date.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
@@ -71,6 +72,35 @@ describe('the Tier 0 bucket', () => {
     reads = [];
     await loadAll(['de', 'ja']);
     expect(reads).toEqual([]);
+  });
+});
+
+describe('a t whose language was dropped', () => {
+  // The review's probe B (gco-devkit#854): before, the t printed English, the engine's own, for Armenian.
+  it('throws I18nError naming its language, once the language is dropped, rather than print the engine’s fallback', async () => {
+    const t = await load('hy');
+    const printed = t('due', { day: DAY });
+    // `t` wraps each interpolated value in FSI…PDI.
+    expect(printed).toBe(`Due \u2068${formatDate(DAY, toLocaleTag('hy'), { dateStyle: 'long' })}\u2069`);
+    later(IN_USE_MS);
+    await loadAll(NATIVE.slice(0, SECOND_BUCKET_LANGUAGES));
+    expect(heldLanguages().second).not.toContain('hy');
+    expect(() => t('due', { day: DAY })).toThrow(I18nError);
+    expect(() => t('due', { day: DAY })).toThrow(/^hy: this t's language is no longer held/);
+    expect(t('title')).toBe('Welcome to the library');
+    // Loaded again, the language formats through its new t and its old one alike.
+    const again = await load('hy');
+    expect(again('due', { day: DAY })).toBe(printed);
+    expect(t('due', { day: DAY })).toBe(printed);
+  });
+
+  it('formats on in a language without format data, which the engine formats alone: af', async () => {
+    const t = await load('af');
+    const printed = t('due', { day: DAY });
+    later(IN_USE_MS);
+    await loadAll(NATIVE.slice(1, SECOND_BUCKET_LANGUAGES + 1));
+    expect(heldLanguages().second).not.toContain('af');
+    expect(t('due', { day: DAY })).toBe(printed);
   });
 });
 

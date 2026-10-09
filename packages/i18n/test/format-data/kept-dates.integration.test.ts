@@ -2,7 +2,8 @@
  * A Worker's add-on languages print every kept option set as 3.1.0 did (gco-devkit#853): `writeFormatData`'s workerd
  * date data, kept to `KEPT_DATE_OPTIONS`, with no time-zone data, against each language's whole data with FormatJS's
  * golden time-zone data (`kept-dates-reference-child.ts`), in the narrow cases of `kept-dates-cases.ts`. Outside UTC
- * the one difference is the zone's name, which is the engine's offset label in the Worker. One test per group of
+ * the one difference is the zone's name, which is the engine's offset label in the Worker. In production a set outside
+ * them prints `keptFallback`'s kept set, which must print every field 3.1.0 printed for it. One test per group of
  * languages, each in its own reference process, as each takes seconds.
  */
 import { execFileSync } from 'node:child_process';
@@ -20,10 +21,10 @@ import { LANGUAGES } from '../../src/registry/languages.js';
 import { dropFormatData, registerFormatData } from '../../src/shared/format-data.js';
 import type { FormatData, FormatJsClass } from '../../src/shared/format-data.js';
 import { getDateTimeFormat } from '../../src/shared/format/date.js';
-import { KEPT_DATE_OPTIONS } from '../../src/shared/format/kept-dates.js';
+import { KEPT_DATE_OPTIONS, dateFields, isKeptDateShape } from '../../src/shared/format/kept-dates.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
-import { keptCases, printed } from './kept-dates-cases.ts';
+import { OUTSIDE_SHAPES, REVIEW_SHAPES, fieldsPrinted, keptCases, printed, shapeCases } from './kept-dates-cases.ts';
 import type { KeptCase } from './kept-dates-cases.ts';
 
 const CHILD = fileURLToPath(new URL('./kept-dates-reference-child.ts', import.meta.url));
@@ -65,6 +66,25 @@ function compare(codes: readonly string[], deep: readonly string[]): Compared {
   const input = JSON.stringify({ codes, deep, wide: false });
   const reference = JSON.parse(execFileSync(process.execPath, [CHILD], { input, encoding: 'utf8', maxBuffer: 2 ** 30 })) as string[];
   return { cases: keptCases(codes, KEPT_DATE_OPTIONS, deep), worker, reference };
+}
+
+/** `codes`' data as `catalogFor` registers it: kept to `KEPT_DATE_OPTIONS`, other option sets printing `keptFallback`'s. */
+function registerKept(code: string): void {
+  const data = JSON.parse(readFileSync(path.join(dir, `${code}.json`), 'utf8')) as FormatData;
+  registerFormatData(code, { date: data.date ?? [] }, { date: DateTimeFormat as unknown as FormatJsClass }, { keptDates: true });
+}
+
+/** The fields each of `shapes` prints in `codes` in production, in UTC, and the fields it prints in the reference process. */
+function fieldsOf(codes: readonly string[], shapes: readonly Intl.DateTimeFormatOptions[]): { cases: KeptCase[]; worker: string[][]; reference: string[][] } {
+  const worker = codes.flatMap((code) => {
+    registerKept(code);
+    const fields = shapeCases([code], shapes).map((c) => fieldsPrinted(getDateTimeFormat(toLocaleTag(c.code), { ...c.options, timeZone: c.zone }), c));
+    dropFormatData(code);
+    return fields;
+  });
+  const input = JSON.stringify({ codes, deep: [], wide: false, shapes });
+  const reference = JSON.parse(execFileSync(process.execPath, [CHILD], { input, encoding: 'utf8', maxBuffer: 2 ** 30 })) as string[][];
+  return { cases: shapeCases(codes, shapes), worker, reference };
 }
 
 /** The cases whose printing differs from the reference's, at most ten, each with both printings. */
@@ -116,4 +136,46 @@ describe('every kept option set, in Armenian, Nepali and Pashto', () => {
     expect(wrong).toEqual([]);
     expect(compared.worker.filter((w, index) => compared.cases[index]?.zone !== 'UTC' && w.labels.length > 0).length).toBeGreaterThan(0);
   });
+});
+
+describe('a date option set in production, in every add-on language, prints every field it asks for that 3.1.0 printed', () => {
+  it('sweeps the review’s 16 shapes, every one kept now, and shapes no kept set has', () => {
+    expect(REVIEW_SHAPES.filter((options) => !isKeptDateShape(options))).toEqual([]);
+    expect(OUTSIDE_SHAPES.filter((options) => isKeptDateShape(options))).toEqual([]);
+  });
+
+  it.each(GROUPS.map((codes) => [codes.join(' '), codes] as const))(
+    'the review’s shapes and those outside the kept sets: %s',
+    (_, codes) => {
+      const { cases, worker, reference } = fieldsOf(codes, [...REVIEW_SHAPES, ...OUTSIDE_SHAPES]);
+      expect(reference).toHaveLength(cases.length);
+      const missing: string[] = [];
+      cases.forEach((c, index) => {
+        // What the set asks for, and the day period 3.1.0 printed beside an hour it asks for: the hour's own.
+        const asked = new Set([...dateFields(c.options), ...(c.options.hour === undefined ? [] : ['dayPeriod'])]);
+        const lacks = (reference[index] ?? []).filter((field) => asked.has(field) && !(worker[index] ?? []).includes(field));
+        if (lacks.length > 0 && missing.length < 10) missing.push(`${c.code} ${JSON.stringify(c.options)} ${String(c.at)}: lacks ${lacks.join(', ')}`);
+      });
+      expect(missing).toEqual([]);
+    },
+    WALK_TIMEOUT_MS,
+  );
+
+  it.each(GROUPS.map((codes) => [codes.join(' '), codes] as const))(
+    'each kept set prints the fields keptFallback chooses it by (dateFields): %s',
+    (_, codes) => {
+      const missing: string[] = [];
+      for (const code of codes) {
+        registerKept(code);
+        for (const c of shapeCases([code], KEPT_DATE_OPTIONS)) {
+          const printed = fieldsPrinted(getDateTimeFormat(toLocaleTag(code), { ...c.options, timeZone: c.zone }), c);
+          const lacks = [...dateFields(c.options)].filter((field) => !printed.includes(field));
+          if (lacks.length > 0 && missing.length < 10) missing.push(`${code} ${JSON.stringify(c.options)} ${String(c.at)}: lacks ${lacks.join(', ')}`);
+        }
+        dropFormatData(code);
+      }
+      expect(missing).toEqual([]);
+    },
+    WALK_TIMEOUT_MS,
+  );
 });

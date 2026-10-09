@@ -8,7 +8,8 @@
  *   {@link IN_USE_MS}: the bucket may exceed its size while those are in use, and the next call after, a hit or a
  *   load, brings it back down.
  * - Dropping a language frees its catalog, its cached formatters and its FormatJS data together, inline: no product
- *   code calls anything.
+ *   code calls anything. A `t` is valid while its language is held: once a language with FormatJS data is dropped,
+ *   the formatters of every `t` returned for it throw `I18nError` naming it, rather than print the engine's fallback.
  *
  * The cache holds parsed catalogs, never a pending read: a promise settled by one request's `ASSETS` I/O and awaited
  * by another made workerd cancel requests as hung (S6, 15 of 5,000). Concurrent misses therefore each read once, and
@@ -30,6 +31,8 @@ import type { Mode } from '../registry/mode.js';
 import { CatalogNotFoundError, CatalogTooLargeError, FormatClassesMissingError, I18nError } from '../shared/errors.js';
 import { clearFormatterCaches } from '../shared/format/cache.js';
 import { formattersFor } from '../shared/formatters.js';
+import type { Formatters } from '../shared/formatters.js';
+import { refuseUnkeptDates } from '../shared/format-data.js';
 import type { FormatData, RegisterFormatDataOptions } from '../shared/format-data.js';
 import { toLocaleTag } from '../shared/locale.js';
 import type { LocaleTag } from '../shared/locale.js';
@@ -42,11 +45,14 @@ export interface AssetsEnv {
 }
 
 export interface CatalogForOptions {
-  /**
-   * Required, checked with `assertMode`. Under `'production'` a pseudo tag (`en-XA`, `ar-XB`) throws; outside it, a
-   * language that formats dates through FormatJS throws on date options outside `KEPT_DATE_OPTIONS`.
-   */
+  /** Required, checked with `assertMode`. Under `'production'` a pseudo tag (`en-XA`, `ar-XB`) throws. */
   mode: Mode;
+  /**
+   * Whether a language that formats dates through FormatJS throws `I18nError` on date options outside
+   * `KEPT_DATE_OPTIONS`, instead of printing `keptFallback`'s kept set. Default: outside `'production'`. Each call
+   * sets it for its language, a hit as well as a load, so a test run in `'production'` mode can still refuse.
+   */
+  refuseUnkeptDates?: boolean;
   /**
    * Bound on the UTF-8 bytes this isolate's cache holds: catalogs and format data. Default 46_137_344 (44 MiB);
    * anything but a positive finite number throws `I18nError`.
@@ -101,6 +107,37 @@ function drop(tag: LocaleTag, held: Held): void {
   heldBytes -= held.bytes;
   clearFormatterCaches((cached) => cached === tag);
   held.dropFormatData?.();
+  refuseUnkeptDates(tag, false);
+}
+
+/**
+ * `tag`'s formatters for a `t`. Where its FormatJS data can be dropped they throw once `tag` is no longer held: the
+ * engine would print another language's conventions. A language without format data formats on the engine alone.
+ */
+function heldFormatters(tag: LocaleTag, held: Held): Formatters {
+  const formatters = formattersFor(tag);
+  if (held.dropFormatData === undefined) return formatters;
+  const check = (): void => {
+    if (tier0.has(tag) || second.has(tag)) return;
+    throw new I18nError(
+      `${tag}: this t's language is no longer held, so its format data is gone; a t formats only within IN_USE_MS ` +
+        `(${String(IN_USE_MS)} ms) of its language's last catalogFor call: call catalogFor again`,
+    );
+  };
+  return {
+    getPluralRules: (locale, options) => {
+      check();
+      return formatters.getPluralRules(locale, options);
+    },
+    getNumberFormat: (locale, options) => {
+      check();
+      return formatters.getNumberFormat(locale, options);
+    },
+    getDateTimeFormat: (locale, options) => {
+      check();
+      return formatters.getDateTimeFormat(locale, options);
+    },
+  };
 }
 
 /** Drops the second bucket's least recently used languages not in use until it fits its size and `maxBytes`. */
@@ -191,7 +228,7 @@ export function catalogForWith(formatJs: FormatJsBinding | undefined): CatalogFo
         }
         if (data !== undefined && formatJs !== undefined) {
           try {
-            formatJs.registerFormatData(tag, data.value, { refuseUnkeptDates: options.mode !== 'production' });
+            formatJs.registerFormatData(tag, data.value, { keptDates: true });
           } catch (error) {
             formatJs.dropFormatData(tag);
             throw error;
@@ -204,7 +241,8 @@ export function catalogForWith(formatJs: FormatJsBinding | undefined): CatalogFo
       }
     }
     shrink(maxBytes, held.usedAt);
+    refuseUnkeptDates(tag, options.refuseUnkeptDates ?? options.mode !== 'production');
     assertNoRootPattern(tag);
-    return createT(held.catalog, { locale: tag, formatters: formattersFor(tag), timeZone: options.timeZone });
+    return createT(held.catalog, { locale: tag, formatters: heldFormatters(tag, held), timeZone: options.timeZone });
   };
 }

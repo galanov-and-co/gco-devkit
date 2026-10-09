@@ -173,7 +173,7 @@ errors at the call site. `params` may be left out only for a message without arg
 | `CatalogTooLargeError` | `catalogFor`: the file does not fit `maxBytes` beside what the cache cannot drop (`path`, `bytes`, `pinnedBytes`, `maxBytes`) |
 | `FormatClassesMissingError` | `catalogFor` of `./workers/lean`: the language loads format data in workerd (`locale`, `sets`) |
 
-**In a Worker.** `catalogFor(env, locale, { mode, maxBytes?, timeZone? })` (`./workers`) reads
+**In a Worker.** `catalogFor(env, locale, { mode, refuseUnkeptDates?, maxBytes?, timeZone? })` (`./workers`) reads
 `/_i18n/<locale>.json` through the `ASSETS` binding and returns a new `t`:
 
 ```ts
@@ -193,6 +193,12 @@ const t = await catalogFor(env, toLocaleTag('fr'), { mode: 'production' });
     down, a hit as well as a load.
   - A hit reads nothing and makes the language the most recently used. Dropping a language frees its catalog, its
     cached formatters and its FormatJS data together, inside `catalogFor`: a product calls nothing.
+  - A `t` is valid only while its language is held: within `IN_USE_MS` of the language's last `catalogFor`. Once a
+    language with FormatJS data is dropped, its `t`s' formatters throw `I18nError` naming it; a plain message still
+    resolves. A request, Durable Object or memoised `t` that outlives `IN_USE_MS` calls `catalogFor` again.
+- `refuseUnkeptDates`, default `true` outside `production`, makes an add-on language's date options outside
+  `KEPT_DATE_OPTIONS` throw (see "Dates in a Worker's add-on languages"). Each call sets it for its language, a hit as
+  well as a load. A test run in `production` mode passes `true`; the scaffold's `makeTestEnv` and SSR `serverT` do.
 - `maxBytes`, default 44 MiB, bounds the **UTF-8 bytes** of the files held; a call that finds the cache over it drops
   more of the second bucket's languages not in use. A file that does not fit beside the bytes the cache cannot drop,
   the Tier 0 languages' and, for a catalog, its own format data's (`CatalogTooLargeError`'s `pinnedBytes`), throws
@@ -344,12 +350,26 @@ options; every date and time style, alone and paired, each with every hour cycle
 every month width, year and month, month and day, a full date alone and with a weekday or an era, and a weekday, month
 and day with the time; and hour and minute alone, with seconds, with fractions of a second, with a day period, with
 each zone name and with each hour cycle. `writeFormatData(tags, 'workerd', …)`, which `gco-i18n sync` runs, writes
-only those patterns, 22 to 26 per language, by asking FormatJS which it chooses (`src/build/kept-date-keys.ts`).
+only those patterns, 37 to 45 per language, by asking FormatJS which it chooses (`src/build/kept-date-keys.ts`).
 
-Another option set, such as `{ month: 'long' }` alone, throws `I18nError` naming the language and the options under
-`catalogFor`'s `mode` `development` or `staging`, so a product finds it before it ships. In `production` it prints
-the nearest kept pattern: `{ month: 'long' }` prints the month and the day. Node, browsers and React Native keep
-each language's whole data.
+Since 3.2.0 the list also holds the shapes products write by hand: a date with the time and month and day with the
+time in every month width, a numeric date with and without a two-digit time, month alone (long, short), year alone,
+day alone, a two-digit year with a short month, weekday with day, weekday with month and day, hour alone and hour with
+minute, and the widest sets the fallback below chooses from (every field, with and without a 12-hour clock, and
+every date field with a day period): 25 sets, 218 distinct shapes with the rest. FormatJS parses every kept pattern
+of a language when its first date formatter is built, so a held language that formats a date holds about 72 KiB more
+for them (in Node, over the 102 languages: 101 to 173 KiB per language for that first formatter).
+
+Another option set throws `I18nError` naming the language and the options where `catalogFor`'s last call for the
+language asked (`refuseUnkeptDates`, by default outside `production`), so a product finds it in development and tests.
+In production it prints a kept set in their place (`keptFallback` in `src/shared/format/kept-dates.ts`): of the kept
+sets holding every field the options ask for (`dateFields`: each field option, each style's fields, `Intl`'s default
+year, month and day, and a 12-hour clock's day period), the one with the fewest fields, then the one sharing most option values (a style sharing its month width or
+zone name), then the first. It may add fields, never drop one: every field together is kept, on a 12-hour clock too.
+`{ year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }` prints
+`{ dateStyle: 'medium', timeStyle: 'medium' }`; `{ minute: '2-digit' }` prints the hour and minute. A set mixing a
+style with a field throws `TypeError`, as `Intl` does. Node, browsers and React Native keep each language's whole
+data.
 
 ### Time zones on the FormatJS date path
 

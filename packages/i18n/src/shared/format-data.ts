@@ -39,8 +39,8 @@ interface Registered {
   readonly locales: readonly string[];
   /** The languages whose data routes the set here (`ne` and `new` share `ne`'s); dropped with the last of them. */
   readonly tags: Set<string>;
-  /** Whether date options outside `KEPT_DATE_OPTIONS` throw, as `catalogFor` asks outside production. */
-  readonly refuseUnkeptDates: boolean;
+  /** Whether its date data is kept to `KEPT_DATE_OPTIONS`, so other date options print `keptFallback`'s. */
+  readonly keptDates: boolean;
 }
 
 /** By `<set> <resolved locale>`: the sets that format through FormatJS. Public language data only. */
@@ -51,8 +51,20 @@ export function formatJsFor(set: FormatDataSet, locale: string): FormatJsClass |
   return registered.get(`${set} ${locale}`)?.Class;
 }
 
-/** Whether date options outside `KEPT_DATE_OPTIONS` throw for the date set registered at `locale`. */
-export const refusesUnkeptDates = (locale: string): boolean => registered.get(`date ${locale}`)?.refuseUnkeptDates === true;
+/** Whether the date set registered at `locale` (a resolved format locale) holds only `KEPT_DATE_OPTIONS`' patterns. */
+export const keepsDates = (locale: string): boolean => registered.get(`date ${locale}`)?.keptDates === true;
+
+/** The languages whose last `catalogFor` call asked for date options outside `KEPT_DATE_OPTIONS` to throw. */
+const refusing = new Set<string>();
+
+/** Whether date options outside `KEPT_DATE_OPTIONS` throw for `tag`, as its last `catalogFor` call asked. */
+export const refusesUnkeptDates = (tag: string): boolean => refusing.has(tag);
+
+/** Sets whether date options outside `KEPT_DATE_OPTIONS` throw for `tag`: `catalogFor` on every call, a hit or a load. */
+export function refuseUnkeptDates(tag: string, refuse: boolean): void {
+  if (refuse) refusing.add(tag);
+  else refusing.delete(tag);
+}
 
 /**
  * `locale`, its truncations, then its canonical alias and the alias's (`kmr` → `ku`): what a formatter may resolve
@@ -118,8 +130,11 @@ function clearRouted(routed: readonly (readonly [FormatDataSet, string])[]): voi
 }
 
 export interface RegisterFormatDataOptions {
-  /** Date options outside `KEPT_DATE_OPTIONS` throw instead of printing the nearest kept pattern. Default `false`. */
-  readonly refuseUnkeptDates?: boolean;
+  /**
+   * The date data is kept to `KEPT_DATE_OPTIONS` (`writeFormatData`'s workerd files): other date options print
+   * `keptFallback`'s kept set, or throw where `refuseUnkeptDates` asked. Default `false`: the whole data.
+   */
+  readonly keptDates?: boolean;
 }
 
 /**
@@ -157,7 +172,7 @@ export function registerFormatData(tag: string, data: FormatData, classes: Forma
     const key = `${set} ${locale}`;
     const tags = registered.get(key)?.tags ?? new Set<string>();
     const locales = [...new Set([...entries.flatMap((entry) => entry.locale ?? []), locale])];
-    registered.set(key, { set, Class, locales, tags: tags.add(tag), refuseUnkeptDates: options.refuseUnkeptDates === true });
+    registered.set(key, { set, Class, locales, tags: tags.add(tag), keptDates: options.keptDates === true });
     routed.push([set, locale]);
   }
   clearRouted(routed);

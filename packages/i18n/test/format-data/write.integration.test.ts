@@ -50,7 +50,7 @@ describe('writeFormatData for workerd', () => {
     // In FormatJS's order, each with its own pattern: FormatJS takes the first of two equally near skeletons.
     expect(keptSkeletons).toEqual(fullSkeletons.filter((skeleton) => keptSkeletons.includes(skeleton)));
     expect(keptSkeletons).toEqual(expect.arrayContaining(['yMMMd', 'MMMd', 'yMMMM', 'hm', 'Hm']));
-    expect(keptSkeletons.length).toBeLessThan(30);
+    expect(keptSkeletons.length).toBeLessThan(50);
     for (const skeleton of keptSkeletons) expect(kept?.data.formats.gregory[skeleton]).toBe(full?.data.formats.gregory[skeleton]);
     expect(Object.keys(kept?.data.intervalFormats ?? {})).toContain('intervalFormatFallback');
     expect(Object.keys(kept?.data.timeZoneName ?? {})).toEqual(Object.keys(full?.data.timeZoneName ?? {}).filter((zone) => UTC_ALIAS.test(zone)));
