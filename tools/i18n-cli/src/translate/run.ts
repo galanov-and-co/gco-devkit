@@ -36,7 +36,7 @@ import { keyProblems, languagePlan, plan, redoProblems } from './plan.js';
 import type { LanguagePlan, Mode, PlanOptions, Unit } from './plan.js';
 import { languageRecord, lower, overThreshold, recordedVerdict, verdictAfter } from './qualify.js';
 import type { Judged, Recorded } from './qualify.js';
-import { parseReview, parseTranslate, reviewPrompt } from './review.js';
+import { parseReview, parseTranslate, reviewPrompt, unread } from './review.js';
 import { judge, reader, received } from './rounds.js';
 import type { Read, Reviewed } from './rounds.js';
 import type { Cells } from './route.js';
@@ -434,7 +434,7 @@ function record(session: Session, tag: string, states: readonly State[], catalog
 interface Judgement {
   readonly before: Recorded | undefined;
   readonly run: Judged | undefined;
-  /** The run planned every key a model writes in the language as its own work, and every batch of it is done. */
+  /** The run planned every key a model writes in the language as its own work, and judged every batch of it in full. */
   readonly whole: boolean;
 }
 
@@ -517,7 +517,10 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
   const units = language.mode === 'model' ? language.needed : [];
   const batching = { ratio: outputRatio(tag), budget: session.options.budget ?? OUTPUT_BUDGET };
   const planned = batches(units, batching);
-  /** Batches finished: a run stopped before its last one judged part of the language. */
+  /**
+   * Batches judged in full: finished, every unit written and the verdict read. A run stopped before its last batch, a
+   * key left unwritten or a verdict not read (`unread`) judged part of the language, so it cannot replace the verdict.
+   */
   let judged = 0;
   /**
    * Every catalog write of a run. An entry describes a value the catalog holds, so the entry of each key `catalog`
@@ -558,7 +561,7 @@ async function runLanguage(session: Session, language: LanguagePlan, tally: Tall
     else tally.latest = lower(tally.latest, finished.verdict);
     tally.retried.push(...finished.retried);
     const recorded = record(session, tag, finished.states, catalog);
-    judged += 1;
+    if (recorded.failed.length === 0 && !unread(finished.verdict)) judged += 1;
     tally.translated += recorded.translated;
     tally.unchanged.push(...recorded.unchanged);
     tally.disputed.push(...recorded.disputed);

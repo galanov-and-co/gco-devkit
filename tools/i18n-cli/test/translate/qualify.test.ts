@@ -224,6 +224,33 @@ describe('qualification in a run: the lockfile record, the result and check shar
     expect(lockOf(root).languages['fr']?.verdict).toEqual({ ...cell(OPUS), value: 'cannot', reason: 'no written standard' });
   });
 
+  const unreadable = (): Verdict => ({ value: 'unreadable' }) as unknown as Verdict;
+  const unjudged: [string, Parameters<typeof fakeClient>[0]][] = [
+    ['no translation returned', { keep: KEEP, translate: () => undefined }],
+    ['every value invalid', { keep: KEEP, translate: () => ({ message: '' }), review: (item) => ({ key: item.key, result: 'pass' }) }],
+    ['no translation and no readable verdict', { keep: KEEP, translate: () => undefined, review: () => undefined, verdict: unreadable }],
+    ['every value written, no readable verdict', { keep: KEEP, verdict: unreadable }],
+  ];
+  for (const [name, script] of unjudged) {
+    it(`a --redo run judged part of the language when ${name}: "cannot" stays and check stays red`, async () => {
+      const root = synced('web-only');
+      const refused = (r: Request) => (r.language === 'fr' ? { value: 'cannot' as const, reason: 'no written standard' } : { value: 'native' as const });
+      await translate(root, { client: fakeClient({ keep: KEEP, verdict: refused }), cells: CELLS });
+      const result = await translate(root, { client: fakeClient(script), cells: CELLS, redo: ['fr'] });
+      const over = 'a "cannot" verdict from high-intelligence (claude opus): no written standard';
+      const fix = 'omit fr in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --redo fr.';
+      expect(result.languages['fr']?.recorded).toEqual({ value: 'cannot', reason: 'no written standard' });
+      expect(lockOf(root).languages['fr']?.verdict).toEqual({ ...cell(OPUS), value: 'cannot', reason: 'no written standard' });
+      expect(lines(runCheck(root)).filter((l) => l.startsWith('i18n/fr.json'))).toEqual([`i18n/fr.json: over the qualification threshold: ${over}. | ${fix}`]);
+    });
+  }
+
+  it('the fail-closed verdict of an unreadable answer is recorded on a language with no verdict on record', async () => {
+    const root = synced('web-only');
+    await translate(root, { client: fakeClient({ keep: KEEP, verdict: unreadable }), cells: CELLS, only: ['fr'] });
+    expect(lockOf(root).languages['fr']?.verdict).toEqual({ ...cell(OPUS), value: 'usable', reason: 'no verdict in the answer' });
+  });
+
   it('a run that makes no call for a language keeps its verdict and recounts its keys when English drops one', async () => {
     const root = synced('web-only');
     await translate(root, { client: fakeClient({ keep: KEEP, verdict: () => ({ value: 'usable' }) }), cells: CELLS, only: ['fr'] });
