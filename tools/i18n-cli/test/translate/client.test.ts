@@ -200,6 +200,8 @@ describe("agentClient's deadline", () => {
       vi.useRealTimers();
       await new Promise((resolve) => setImmediate(resolve));
       expect(unhandled).toEqual([]);
+      // A second kill made once the first has resolved would have landed by now.
+      expect(kills).toBe(1);
     } finally {
       vi.useRealTimers();
       process.off('unhandledRejection', record);
