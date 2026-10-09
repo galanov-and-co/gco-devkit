@@ -1,0 +1,88 @@
+/**
+ * The FormatJS fields `shared/format-data.ts` reads and writes that FormatJS does not document, as FormatJS 7.8.0 has
+ * them: the alarm for a FormatJS upgrade. `dropFormatData` frees a language by deleting its keys from each class's
+ * static `localeData` and `availableLocales`, and frees `DateTimeFormat`'s module-private `rawLocaleData` and
+ * `processedLocales` entries by adding a small entry under the locale, which replaces them and every `localeData` key
+ * that held the old one. A Worker formats a zone FormatJS has no data for split, which it reads off the static
+ * `tzData` being empty.
+ */
+import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
+import ListFormat from '@formatjs/intl-listformat';
+import { NumberFormat } from '@formatjs/intl-numberformat';
+import RelativeTimeFormat from '@formatjs/intl-relativetimeformat';
+import { describe, expect, it } from 'vitest';
+
+import { readFormatData, readPayload } from '../../src/build/format-data.js';
+import type { FormatDataSet } from '../../src/registry/sets.js';
+import { dropFormatData, formatJsFor, registerFormatData } from '../../src/shared/format-data.js';
+import type { FormatJsClass } from '../../src/shared/format-data.js';
+
+interface Internals {
+  localeData: Record<string, unknown>;
+  availableLocales: Set<string>;
+  __addLocaleData(...data: unknown[]): void;
+  supportedLocalesOf(locales: string[]): string[];
+}
+const CLASSES: [FormatDataSet, Internals][] = [
+  ['number', NumberFormat as unknown as Internals],
+  ['date', DateTimeFormat as unknown as Internals],
+  ['relativeTime', RelativeTimeFormat as unknown as Internals],
+  ['list', ListFormat as unknown as Internals],
+];
+/** The keys of `Class.localeData` holding `held`. */
+const keysOf = (Class: Internals, held: unknown): string[] => Object.keys(Class.localeData).filter((key) => Class.localeData[key] === held);
+
+describe('FormatJS’s locale fields, on each of the four classes', () => {
+  it.each(CLASSES)('%s: __addLocaleData fills localeData and availableLocales for the locale and its default region', (set, Class) => {
+    Class.__addLocaleData(...readPayload(set, 'hy'));
+    const held = Class.localeData['hy'];
+    expect(held).toBeTypeOf('object');
+    expect(keysOf(Class, held)).toEqual(expect.arrayContaining(['hy', 'hy-AM']));
+    expect([Class.availableLocales.has('hy'), Class.availableLocales.has('hy-AM')]).toEqual([true, true]);
+    expect(Class.supportedLocalesOf(['hy'])).toEqual(['hy']);
+  });
+
+  it.each(CLASSES)('%s: dropFormatData deletes every key holding the language’s data, and FormatJS no longer claims it', (set, Class) => {
+    registerFormatData('ka', { [set]: readPayload(set, 'ka') }, { [set]: Class as unknown as FormatJsClass });
+    const held = Class.localeData['ka'];
+    expect(keysOf(Class, held).length).toBeGreaterThan(0);
+    expect(formatJsFor(set, 'ka')).toBe(Class);
+    dropFormatData('ka');
+    expect(keysOf(Class, held)).toEqual([]);
+    expect(Class.localeData['ka']).toBeUndefined();
+    expect([Class.availableLocales.has('ka'), Class.availableLocales.has('ka-GE')]).toEqual([false, false]);
+    expect(Class.supportedLocalesOf(['ka'])).toEqual([]);
+    expect(formatJsFor(set, 'ka')).toBeUndefined();
+  });
+});
+
+describe('DateTimeFormat’s module-private maps', () => {
+  it('adding a locale again replaces the parsed data at every localeData key that held it', () => {
+    const Class = DateTimeFormat as unknown as Internals;
+    Class.__addLocaleData(...readPayload('date', 'is'));
+    const first = Class.localeData['is'];
+    const keys = keysOf(Class, first);
+    expect(keys).toEqual(expect.arrayContaining(['is', 'is-IS']));
+    Class.__addLocaleData(...readPayload('date', 'is'));
+    expect(keysOf(Class, first)).toEqual([]);
+    expect(keysOf(Class, Class.localeData['is'])).toEqual(keys);
+  });
+
+  it('formats a dropped language again, as before, once its data is registered again', () => {
+    const format = () => new DateTimeFormat('mk', { dateStyle: 'full', timeStyle: 'short', timeZone: 'UTC' }).format(Date.UTC(2026, 0, 15, 22));
+    registerFormatData('mk', readFormatData('mk', ['date']), { date: DateTimeFormat as unknown as FormatJsClass });
+    const printed = format();
+    dropFormatData('mk');
+    expect(DateTimeFormat.supportedLocalesOf(['mk'])).toEqual([]);
+    registerFormatData('mk', readFormatData('mk', ['date']), { date: DateTimeFormat as unknown as FormatJsClass });
+    expect(format()).toBe(printed);
+  });
+});
+
+describe('DateTimeFormat’s time-zone data', () => {
+  it('is a static object, empty until __addTZData: what the split reads', () => {
+    const { tzData } = DateTimeFormat as unknown as { tzData: unknown };
+    expect(tzData).toBeTypeOf('object');
+    expect(Object.keys(tzData as object)).toEqual([]);
+  });
+});

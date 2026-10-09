@@ -170,7 +170,7 @@ errors at the call site. `params` may be left out only for a message without arg
 | `MissingParamError` | A message argument is missing, `null` or `undefined`, in any branch (`key`, `locale`, `param`) |
 | `UnmappedTagError` | `t.html` or `t.jsx` got no mapping for one of the message's tags (`key`, `locale`, `tag`) |
 | `CatalogNotFoundError` | `catalogFor`: a pseudo-locale in `production`, or `ASSETS` did not serve the file (`failure`) |
-| `CatalogTooLargeError` | `catalogFor`: the file alone exceeds `maxBytes` (`path`, `bytes`, `pinnedBytes`, `maxBytes`) |
+| `CatalogTooLargeError` | `catalogFor`: the file does not fit `maxBytes` beside what the cache cannot drop (`path`, `bytes`, `pinnedBytes`, `maxBytes`) |
 | `FormatClassesMissingError` | `catalogFor` of `./workers/lean`: the language loads format data in workerd (`locale`, `sets`) |
 
 **In a Worker.** `catalogFor(env, locale, { mode, maxBytes?, timeZone? })` (`./workers`) reads
@@ -184,16 +184,23 @@ const t = await catalogFor(env, toLocaleTag('fr'), { mode: 'production' });
 
 - `mode` is required: `production`, `staging` or `development`; anything else throws before any read.
   In `production` a pseudo-locale (`en-XA`, `ar-XB`) throws `CatalogNotFoundError` before any read.
-- The isolate holds catalogs in a least-recently-used cache bounded by their **UTF-8 bytes**, `maxBytes`,
-  default 44 MiB; there is no entry-count bound. A hit reads nothing and refreshes recency. A file over
-  `maxBytes` throws `CatalogTooLargeError` after the read and leaves the cache as it was: a call's files are all
-  checked before any is registered or evicts anything.
+- The isolate holds each language it loaded, its catalog with its format data (see "Format data a runtime lacks"),
+  in one of two buckets:
+  - A Tier 0 language (registry `tier: 0`) stays once loaded.
+  - Every other language is in the second bucket. A load that leaves it over 16 languages
+    (`SECOND_BUCKET_LANGUAGES`) drops the least recently used, but never a language `catalogFor` returned in the last
+    30 seconds (`IN_USE_MS`): while those are in use the bucket holds more, and a later load brings it back down.
+  - A hit reads nothing and makes the language the most recently used. Dropping a language frees its catalog, its
+    cached formatters and its FormatJS data together, inside `catalogFor`: a product calls nothing.
+- `maxBytes`, default 44 MiB, bounds the **UTF-8 bytes** of the files held; a load over it drops more of the second
+  bucket's languages not in use. A file that does not fit beside the bytes the cache cannot drop, the Tier 0
+  languages' and, for a catalog, its own format data's (`CatalogTooLargeError`'s `pinnedBytes`), throws
+  `CatalogTooLargeError` after the read and leaves the cache as it was: a call's files are all checked before any is
+  registered or drops anything.
 - Two concurrent misses on one language each read the file; its bytes are counted once.
-- A language's format data (see "Format data a runtime lacks") is pinned. It counts under `maxBytes` from its first
-  read and is never evicted, since FormatJS keeps registered data for the isolate's life. So is FormatJS's time-zone
-  data (812,843 B), read once, the first time `timeZone` is a zone other than UTC, a name of it or an offset for a
-  language whose dates format through FormatJS (see "Time zones on the FormatJS date path").
-  `CatalogTooLargeError`'s `pinnedBytes` is what the pinned files hold.
+- Cloudflare serves many requests from one isolate. Its module-level state holds public language data only: the two
+  buckets and the bytes they hold, the FormatJS sets registered, the formatters cached by language and options (the
+  zone among them), and the languages the root-pattern assert checked.
 - **Two entries, one `catalogFor`.** `./workers` carries the four FormatJS classes that format the data workerd
   lacks, with what they import: about 317 kB of script, 68 kB gzip, measured on this package's fixture Worker.
   `./workers/lean` is the same function and the same cache without them, for a Worker whose every shipped language
@@ -288,7 +295,7 @@ with, in every engine; every other set keeps the engine's own `Intl`. Each runti
 
 | Runtime | How the data arrives |
 |---|---|
-| Worker | `writeFormatData(tags, 'workerd', 'public/_i18n/intl')` (`./build`) writes `<tag>.json` exactly for the languages whose `formatDataSets(tag, 'workerd')` is non-empty. `catalogFor` reads it through `ASSETS` with the catalog and registers it. |
+| Worker | `writeFormatData(tags, 'workerd', 'public/_i18n/intl')` (`./build`) writes `<tag>.json` exactly for the languages whose `formatDataSets(tag, 'workerd')` is non-empty, its date data kept to the patterns a Worker keeps (see "Dates in a Worker's add-on languages"). `catalogFor` reads it through `ASSETS` with the catalog and registers it. |
 | Node, at build | `await loadFormatData(tag)` (`./build`) before the build formats in `tag`. |
 | Browser | `writeFormatData(tags, 'browser', outDir, { sets })` writes `<tag>.js`, a module the page's island imports. It registers the page's sets that are off the browser allowlist, `browserFormatDataSets(tag)` (`./build`), and is empty when none is. The allowlist holds, per Tier 0 language, the sets every browser engine the registry probed printed CLDR's data for. |
 | React Native | The `./react-native` entry and the locale data it is given (see "React Native"). |
@@ -328,27 +335,46 @@ with, in every engine; every other set keeps the engine's own `Intl`. Each runti
 - **SSR.** In a server-rendered Astro build on Cloudflare, pages render in workerd, where nothing yet loads
   format data for props or islands.
 
+### Dates in a Worker's add-on languages
+
+In a Worker, 102 languages format dates through FormatJS: those whose `formatDataSets(tag, 'workerd')` lists `date`.
+Each keeps the patterns of a fixed list of option sets, `KEPT_DATE_OPTIONS` (`src/shared/format/kept-dates.ts`): no
+options; every date and time style, alone and paired, each with every hour cycle; weekday alone (long, short); in
+every month width, year and month, month and day, a full date alone and with a weekday or an era, and a weekday, month
+and day with the time; and hour and minute alone, with seconds, with fractions of a second, with a day period, with
+each zone name and with each hour cycle. `writeFormatData(tags, 'workerd', …)`, which `gco-i18n sync` runs, writes
+only those patterns, 22 to 26 per language, by asking FormatJS which it chooses (`src/build/kept-date-keys.ts`).
+
+Another option set, such as `{ month: 'long' }` alone, throws `I18nError` naming the language and the options under
+`catalogFor`'s `mode` `development` or `staging`, so a product finds it before it ships. In `production` it prints
+the nearest kept pattern: `{ month: 'long' }` prints the month and the day. Node, browsers and React Native keep
+each language's whole data.
+
 ### Time zones on the FormatJS date path
 
-FormatJS formats a zone only with its time-zone data, and its default zone is UTC whatever the engine's is. So a
-date set that formats through FormatJS never guesses (decisions.md PD-88):
+FormatJS's default zone is UTC whatever the engine's is, and it formats a named zone only with its time-zone data.
+So a date set that formats through FormatJS never guesses (decisions.md PD-88):
 
 - A date given no `timeZone` is formatted in the engine's own zone, passed explicitly.
-- A zone it cannot format throws `I18nError` naming the language, the `date` set and the zone, never FormatJS's bare
-  `RangeError` and never UTC's wall time under another zone's name.
 - UTC, its IANA names in any case (`Etc/UTC`, `Etc/GMT`, `GMT`, `Etc/UCT`, `UCT`, `Etc/Zulu`, `Zulu`,
-  `Etc/Universal`, `Universal`) and offsets (`+04:00`) always format, with no time-zone data.
-- Workers and browsers get FormatJS's golden set (`add-golden-tz`: 812,843 B of JSON, 125,912 B gzip), 247 zones.
-  Node gets its full set (`add-all-tz`: 1,359,688 B of JSON), 453 zones. A zone the set lacks, such as golden's
-  `Europe/Kiev` (resolved as `Europe/Kyiv`), is refused like a zone with no data. Of the 418 zones Node 26.5.0's
-  `Intl` lists, golden refuses 92 and the full set none; a name no zone database holds is refused under both.
+  `Etc/Universal`, `Universal`) and offsets (`+04:00`) format through FormatJS alone, with no time-zone data.
+- Any other zone FormatJS's time-zone data does not hold, every zone where none is loaded, formats **split**: the
+  engine's own `Intl` gives the wall-clock time in the zone and FormatJS writes it out as UTC. Where FormatJS would
+  print the zone's name (`timeZoneName`, `timeStyle` `full` or `long`), the engine's offset label stands in its place
+  (`GMT+7`, `GMT-3:30`, `GMT+0`). The wall time follows the engine's zone rules.
+- A zone neither FormatJS nor the engine knows throws `I18nError` naming the language, the `date` set and the zone,
+  never FormatJS's bare `RangeError` and never UTC's wall time under another zone's name.
+- Browsers that opt in get FormatJS's golden set (`add-golden-tz`: 812,843 B of JSON, 125,912 B gzip), 247 zones,
+  and Node its full set (`add-all-tz`: 1,359,688 B of JSON), 453 zones; FormatJS formats a zone in its set itself, with
+  its own names. A zone the set lacks, such as golden's `Europe/Kiev` (resolved as `Europe/Kyiv`), formats split.
 - FormatJS resolves `Africa/Accra`, `Atlantic/Reykjavik`, `Africa/Dakar` and ten more to `Africa/Abidjan`, which
   neither set holds, so `readTimeZoneData` adds it with `Africa/Accra`'s rules. They match ICU's from 1890 to 2037,
   labelled `GMT`, for all of them.
 - FormatJS 7.8.0's zone data follows IANA 2026d, which can be newer than an engine's own. Node 26.5.0 (tz 2026b)
   formats `Africa/Casablanca` and `Africa/El_Aaiun` from 2026-09-20, and `America/Edmonton` (with the full set,
-  `America/Inuvik` too) from 2026-11-01, an hour apart from FormatJS. There, a language on the FormatJS path and one
-  on the engine's own print different wall times for one instant; the engine is the stale side.
+  `America/Inuvik` too) from 2026-11-01, an hour apart from FormatJS. There, where FormatJS formats the zone itself,
+  a language on the FormatJS path and one on the engine's own print different wall times for one instant; the engine
+  is the stale side.
 - The same holds for two past days that 2026d corrected: FormatJS moves `America/Bogota` to −04:00 at
   1992-05-02T05:00Z and `Asia/Tehran` to +04:30 at 1979-05-25T20:30Z, a day before engines on older data do. An
   instant inside either day formats an hour apart on the two paths, with no error.
@@ -357,9 +383,9 @@ Each runtime gets the data one way:
 
 | Runtime | Time-zone data |
 |---|---|
-| Worker | `writeFormatData(tags, 'workerd', …)` also writes `_tz.json` when a language's date set is written. `catalogFor` reads it once per isolate, the first time `timeZone` needs it, and pins it inside `maxBytes`. Pass the zone to `catalogFor`; a Worker's own zone is UTC. |
+| Worker | None: every zone but UTC and offsets formats split. FormatJS's time-zone data would hold about 5 MiB of an isolate's heap. Pass the zone to `catalogFor`; a Worker's own zone is UTC. |
 | Node, at build | `loadFormatData` adds the full set with the first date set it loads. |
-| Browser | `writeFormatData(tags, 'browser', outDir, { sets, timeZones: true })` also writes `_tz.js`, which each module with a date set imports; count it in the page's budget entry. Without `timeZones`, such an island formats UTC and offsets, and refuses a named zone and a visitor's own non-UTC zone. Formatted props need neither. |
+| Browser | `writeFormatData(tags, 'browser', outDir, { sets, timeZones: true })` also writes `_tz.js`, which each module with a date set imports; count it in the page's budget entry. Without `timeZones`, such an island formats every named zone split. Formatted props need neither. |
 | React Native | Import `add-golden-tz.js`, as "React Native" shows. |
 
 ## Build gates

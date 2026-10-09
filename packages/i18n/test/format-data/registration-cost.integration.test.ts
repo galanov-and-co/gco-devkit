@@ -19,7 +19,7 @@ import { readFormatData, readPayload, writeFormatData } from '../../src/build/fo
 import { formatDataSets } from '../../src/registry/format-data-sets.js';
 import { resolveFormatLocale } from '../../src/registry/format-locale.js';
 import { I18nError } from '../../src/shared/errors.js';
-import { localeChain, registerFormatData } from '../../src/shared/format-data.js';
+import { dropFormatData, localeChain, registerFormatData } from '../../src/shared/format-data.js';
 import type { FormatJsClass } from '../../src/shared/format-data.js';
 import { formatDate, getDateTimeFormat } from '../../src/shared/format/date.js';
 import { getNumberFormat } from '../../src/shared/format/number.js';
@@ -85,8 +85,8 @@ describe('registering date data', () => {
       list: ListFormat as unknown as FormatJsClass,
     };
     const catalogFor = catalogForWith({
-      registerFormatData: (code, data) => registerFormatData(code, data, classes),
-      registerTimeZoneData: () => {},
+      registerFormatData: (code, data, options) => registerFormatData(code, data, classes, options),
+      dropFormatData,
     });
     expect(formatDataSets('ka', 'workerd')).toContain('date');
     const [file] = writeFormatData(['ka'], 'workerd', mkdtempSync(path.join(tmpdir(), 'i18n-registration-cost-')));

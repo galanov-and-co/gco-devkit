@@ -10,15 +10,20 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import * as build from '../../src/build/index.js';
-import { browserFormatDataSets, readTimeZoneData, writeFormatData } from '../../src/build/format-data.js';
+import { browserFormatDataSets, readPayload, readTimeZoneData, writeFormatData } from '../../src/build/format-data.js';
 import { formatDataSets } from '../../src/registry/format-data-sets.js';
 import { BROWSER_ALLOWLIST, LANGUAGES } from '../../src/registry/languages.js';
 import type { FormatData } from '../../src/shared/format-data.js';
+import { UTC_ALIAS } from '../../src/shared/format/date.js';
 
 const root = mkdtempSync(path.join(tmpdir(), 'i18n-format-data-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 const CODES = LANGUAGES.map((l) => l.code);
+interface DateEntry {
+  readonly locale: string;
+  readonly data: { formats: { gregory: Record<string, string> }; intervalFormats: Record<string, unknown>; timeZoneName?: Record<string, unknown> };
+}
 const locales = (data: FormatData, set: keyof FormatData): string[] =>
   (data[set] as { locale: string }[] | undefined)?.map((entry) => entry.locale) ?? [];
 
@@ -30,19 +35,27 @@ describe('writeFormatData for workerd', () => {
   }, 120_000);
   const read = (code: string) => JSON.parse(readFileSync(path.join(dir, `${code}.json`), 'utf8')) as FormatData;
 
-  it('writes a file exactly for each language whose formatDataSets is non-empty: 113, and the time-zone data', () => {
+  it('writes a file exactly for each language whose formatDataSets is non-empty: 113, and no time-zone data', () => {
     const expected = CODES.filter((code) => formatDataSets(code, 'workerd').length > 0).map((code) => `${code}.json`);
-    expect(readdirSync(dir).sort()).toEqual(['_tz.json', ...expected].sort());
-    expect(written).toHaveLength(114);
+    expect(readdirSync(dir).sort()).toEqual(expected.sort());
+    expect(written).toHaveLength(113);
   });
 
-  it('writes FormatJS’s golden time-zone data as _tz.json, beside a date set, and no file without one (PD-88)', () => {
-    expect(readFileSync(path.join(dir, '_tz.json'), 'utf8')).toBe(JSON.stringify(readTimeZoneData()));
-    expect(Object.keys(JSON.parse(readFileSync(path.join(dir, '_tz.json'), 'utf8')) as object)).toEqual(['abbrvs', 'offsets', 'zones']);
-    // ny loads its number, relative time and list in workerd, and no date set: no time-zone data.
-    expect(formatDataSets('ny', 'workerd')).toEqual(['number', 'relativeTime', 'list']);
-    const noDate = path.join(root, 'workerd-ny');
-    expect(writeFormatData(['ny'], 'workerd', noDate).map((file) => path.basename(file))).toEqual(['ny.json']);
+  it('keeps a date set to what KEPT_DATE_OPTIONS print: hy’s skeletons, interval formats and UTC’s zone names', () => {
+    const [full] = readPayload('date', 'hy') as DateEntry[];
+    const [kept] = read('hy').date as DateEntry[];
+    const fullSkeletons = Object.keys(full?.data.formats.gregory ?? {});
+    const keptSkeletons = Object.keys(kept?.data.formats.gregory ?? {});
+    expect(fullSkeletons.length).toBeGreaterThan(100);
+    // In FormatJS's order, each with its own pattern: FormatJS takes the first of two equally near skeletons.
+    expect(keptSkeletons).toEqual(fullSkeletons.filter((skeleton) => keptSkeletons.includes(skeleton)));
+    expect(keptSkeletons).toEqual(expect.arrayContaining(['yMMMd', 'MMMd', 'yMMMM', 'hm', 'Hm']));
+    expect(keptSkeletons.length).toBeLessThan(30);
+    for (const skeleton of keptSkeletons) expect(kept?.data.formats.gregory[skeleton]).toBe(full?.data.formats.gregory[skeleton]);
+    expect(Object.keys(kept?.data.intervalFormats ?? {})).toContain('intervalFormatFallback');
+    expect(Object.keys(kept?.data.timeZoneName ?? {})).toEqual(Object.keys(full?.data.timeZoneName ?? {}).filter((zone) => UTC_ALIAS.test(zone)));
+    // The styles and every other field are FormatJS's own.
+    expect({ ...kept?.data, formats: {}, intervalFormats: {}, timeZoneName: {} }).toEqual({ ...full?.data, formats: {}, intervalFormats: {}, timeZoneName: {} });
   });
 
   it('holds exactly the listed sets, each non-empty', () => {

@@ -3,12 +3,12 @@
  * Each test counts the reads that reach `ASSETS`: a read is a cache miss.
  */
 import { env } from 'cloudflare:workers';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CatalogNotFoundError, CatalogTooLargeError, I18nError } from '../../src/shared/errors.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
 import type { LocaleTag } from '../../src/shared/locale.js';
-import { heldCatalogBytes, resetCatalogCache } from '../../src/workers/catalog-for.js';
+import { IN_USE_MS, heldCatalogBytes, resetCatalogCache } from '../../src/workers/catalog-for.js';
 import { catalogFor } from '../../src/workers/index.js';
 import type { AssetsEnv, CatalogForOptions } from '../../src/workers/catalog-for.js';
 
@@ -36,10 +36,15 @@ async function size(code: string): Promise<{ bytes: number; chars: number }> {
   return { bytes: body.byteLength, chars: new TextDecoder().decode(body).length };
 }
 
+const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.UTC(2026, 9, 9));
   resetCatalogCache();
   reads = [];
 });
+afterEach(() => vi.useRealTimers());
 
 describe('catalogFor', () => {
   it('runs in workerd', () => {
@@ -112,7 +117,7 @@ describe('catalogFor', () => {
   });
 });
 
-describe('the cache, bounded by UTF-8 bytes', () => {
+describe('the cache, bounded by UTF-8 bytes (the buckets: cache-buckets.workers.test.ts)', () => {
   it('holds a catalog at its byte length', async () => {
     const { bytes } = await size('ru');
     await load('ru', { mode: 'production' });
@@ -129,7 +134,8 @@ describe('the cache, bounded by UTF-8 bytes', () => {
       locale: 'fr',
       path: '/_i18n/fr.json',
       bytes: fr.bytes,
-      pinnedBytes: 0,
+      // en is Tier 0: the cache cannot drop it to make room.
+      pinnedBytes: en.bytes,
       maxBytes: fr.bytes - 1,
     });
     expect(heldCatalogBytes()).toBe(en.bytes);
@@ -145,26 +151,27 @@ describe('the cache, bounded by UTF-8 bytes', () => {
     expect(heldCatalogBytes()).toBe(0);
   });
 
-  it('evicts the least recently used catalog: first, second, first reads three times under a bound below both', async () => {
-    const en = await size('en');
-    const fr = await size('fr');
-    const bound = { mode: 'production', maxBytes: en.bytes + fr.bytes - 1 } as const;
-    await load('en', bound);
-    await load('fr', bound);
-    await load('en', bound);
-    expect(reads).toEqual(['/_i18n/en.json', '/_i18n/fr.json', '/_i18n/en.json']);
+  it('drops the least recently used second-bucket catalog not in use: first, second, first reads three times under a bound below both', async () => {
+    const nl = await size('nl');
+    const sv = await size('sv');
+    const bound = { mode: 'production', maxBytes: nl.bytes + sv.bytes - 1 } as const;
+    await load('nl', bound);
+    later(IN_USE_MS);
+    await load('sv', bound);
+    later(IN_USE_MS);
+    await load('nl', bound);
+    expect(reads).toEqual(['/_i18n/nl.json', '/_i18n/sv.json', '/_i18n/nl.json']);
   });
 
   it('refreshes recency on a hit: the catalog read longest ago goes first', async () => {
-    const [en, fr, ru] = await Promise.all([size('en'), size('fr'), size('ru')]);
-    const bound = { mode: 'production', maxBytes: Math.max(en.bytes + ru.bytes, fr.bytes + ru.bytes) } as const;
-    expect(bound.maxBytes).toBeLessThan(en.bytes + fr.bytes + ru.bytes);
-    await load('en', bound);
-    await load('fr', bound);
-    await load('en', bound);
-    await load('ru', bound);
-    await load('en', bound);
-    expect(reads).toEqual(['/_i18n/en.json', '/_i18n/fr.json', '/_i18n/ru.json']);
+    const [nl, sv, uk] = await Promise.all([size('nl'), size('sv'), size('uk')]);
+    const bound = { mode: 'production', maxBytes: Math.max(nl.bytes + uk.bytes, sv.bytes + uk.bytes) } as const;
+    expect(bound.maxBytes).toBeLessThan(nl.bytes + sv.bytes + uk.bytes);
+    for (const code of ['nl', 'sv', 'nl', 'uk', 'nl']) {
+      await load(code, bound);
+      later(IN_USE_MS);
+    }
+    expect(reads).toEqual(['/_i18n/nl.json', '/_i18n/sv.json', '/_i18n/uk.json']);
   });
 
   it('reads once per concurrent miss and counts the language’s bytes once', async () => {

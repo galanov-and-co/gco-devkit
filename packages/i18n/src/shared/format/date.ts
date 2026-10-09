@@ -9,36 +9,116 @@
 
 import { resolveFormatLocale } from '../../registry/format-locale.js';
 import { I18nError } from '../errors.js';
-import { formatJsFor } from '../format-data.js';
+import { formatJsFor, refusesUnkeptDates } from '../format-data.js';
 import type { LocaleTag } from '../locale.js';
 import { memoizeFormatter } from './cache.js';
+import { isKeptDateShape } from './kept-dates.js';
 
 /** FormatJS's `DateTimeFormat`: its zone data is a static map, empty until time-zone data is added. */
 type FormatJsDateTimeFormat = typeof Intl.DateTimeFormat & { tzData?: Record<string, unknown> };
 
 /** The IANA names of UTC, any case, which FormatJS resolves to no zone or throws on: formatted as `UTC`. */
 export const UTC_ALIAS = /^(etc\/)?(utc|gmt|uct|zulu|universal)$/i;
+const OFFSET = /^[+-]\d/;
+
+/** An instant's wall-clock time in a zone, as the epoch of that time in UTC, and the zone's offset label then. */
+interface Wall {
+  readonly at: number;
+  readonly label: string;
+}
 
 /**
- * On the FormatJS path the zone must be one FormatJS formats: UTC or a name of it, an offset, or a zone its loaded
- * data holds. For any other it formats UTC's wall time, labelled as that zone or not at all, or throws a bare
- * `RangeError` (PD-88).
+ * A FormatJS formatter for a zone FormatJS holds no data for: the engine's own `Intl` gives the zone's wall-clock
+ * time, which FormatJS formats as UTC, and the engine's offset label (`GMT+7`, `GMT-3:30`, `GMT+0`) replaces each zone
+ * name FormatJS prints. A Worker never loads FormatJS's time-zone data (5 MiB per isolate), so every zone but UTC and
+ * an offset formats this way there.
+ */
+class ZoneSplit implements Intl.DateTimeFormat {
+  private readonly clock: Intl.DateTimeFormat;
+
+  constructor(
+    private readonly utc: Intl.DateTimeFormat,
+    zone: string,
+  ) {
+    this.clock = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      hourCycle: 'h23',
+      era: 'short',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+      timeZoneName: 'shortOffset',
+    });
+  }
+
+  private wall(date: Date | number | bigint | undefined): Wall {
+    const at = date === undefined ? Date.now() : Number(date);
+    const part = Object.fromEntries(this.clock.formatToParts(at).map(({ type, value }) => [type, value]));
+    const wall = new Date(0);
+    wall.setUTCFullYear(part['era'] === 'BC' ? 1 - Number(part['year']) : Number(part['year']), Number(part['month']) - 1, Number(part['day']));
+    wall.setUTCHours(Number(part['hour']), Number(part['minute']), Number(part['second']), ((at % 1000) + 1000) % 1000);
+    return { at: wall.getTime(), label: part['timeZoneName'] ?? '' };
+  }
+
+  readonly format = (date?: Date | number): string => this.formatToParts(date).map(({ value }) => value).join('');
+
+  formatToParts(date?: Date | number): Intl.DateTimeFormatPart[] {
+    const { at, label } = this.wall(date);
+    return this.utc.formatToParts(at).map((part) => (part.type === 'timeZoneName' ? { ...part, value: label } : part));
+  }
+
+  formatRange(startDate: Date | number | bigint, endDate: Date | number | bigint): string {
+    return this.formatRangeToParts(startDate, endDate).map(({ value }) => value).join('');
+  }
+
+  formatRangeToParts(startDate: Date | number | bigint, endDate: Date | number | bigint): Intl.DateTimeRangeFormatPart[] {
+    const [start, end] = [this.wall(startDate), this.wall(endDate)];
+    return this.utc
+      .formatRangeToParts(start.at, end.at)
+      .map((part) => (part.type === 'timeZoneName' ? { ...part, value: part.source === 'endRange' ? end.label : start.label } : part));
+  }
+
+  resolvedOptions(): Intl.ResolvedDateTimeFormatOptions {
+    return { ...this.utc.resolvedOptions(), timeZone: this.clock.resolvedOptions().timeZone };
+  }
+}
+
+/**
+ * On the FormatJS path, a zone FormatJS formats itself is UTC or a name of it, an offset, or one its loaded time-zone
+ * data holds; any other is split (`ZoneSplit`). Where the language's data is kept to `KEPT_DATE_OPTIONS` and
+ * `catalogFor` asked for it, another option set throws.
  */
 const cachedDateTimeFormat = memoizeFormatter((tag, options: Intl.DateTimeFormatOptions | undefined) => {
   const locale = resolveFormatLocale(tag as LocaleTag, 'date');
   const FormatJs = formatJsFor('date', locale) as FormatJsDateTimeFormat | undefined;
   if (FormatJs === undefined) return new Intl.DateTimeFormat(locale, options);
-  let format: Intl.DateTimeFormat | undefined;
+  if (refusesUnkeptDates(locale) && !isKeptDateShape(options)) {
+    throw new I18nError(
+      `${tag}: the date options ${JSON.stringify(options)} are not among the option sets a Worker keeps for this ` +
+        'language (KEPT_DATE_OPTIONS); in production they print the nearest kept pattern',
+    );
+  }
+  const zone = options?.timeZone ?? '';
+  if (UTC_ALIAS.test(zone)) return new FormatJs(locale, { ...options, timeZone: 'UTC' });
+  if (zone === '' || OFFSET.test(zone)) return new FormatJs(locale, options);
+  const { tzData = {} } = FormatJs;
+  if (Object.keys(tzData).length > 0) {
+    try {
+      const format = new FormatJs(locale, options);
+      if (Object.hasOwn(tzData, format.resolvedOptions().timeZone)) return format;
+    } catch (error) {
+      if (!String(error).includes('timeZone')) throw error;
+    }
+  }
+  const utc = new FormatJs(locale, { ...options, timeZone: 'UTC' });
   try {
-    format = new FormatJs(locale, UTC_ALIAS.test(options?.timeZone ?? '') ? { ...options, timeZone: 'UTC' } : options);
-  } catch (error) {
-    if (!String(error).includes('timeZone')) throw error;
+    return new ZoneSplit(utc, zone);
+  } catch {
+    throw new I18nError(`${tag}: its date set formats through FormatJS, and neither FormatJS nor the engine knows the time zone "${zone}"`);
   }
-  const zone = format?.resolvedOptions().timeZone ?? '';
-  if (format === undefined || !(zone === 'UTC' || /^[+-]\d/.test(zone) || Object.hasOwn(FormatJs.tzData ?? {}, zone))) {
-    throw new I18nError(`${tag}: its date set formats through FormatJS, which has no data for the time zone "${options?.timeZone}"`);
-  }
-  return format;
 });
 
 /**
@@ -53,7 +133,7 @@ const cachedEngineDefault = memoizeFormatter(() => new Intl.DateTimeFormat());
  * registry `format_locale` where CLDR has no dates for it.
  *
  * On the FormatJS path a call without `timeZone` is given the engine's own zone: FormatJS's default is UTC whatever
- * the engine's is. A zone FormatJS cannot format throws `I18nError` naming the language, the set and the zone.
+ * the engine's is. A zone neither FormatJS nor the engine knows throws `I18nError` naming the language and the zone.
  */
 export function getDateTimeFormat(locale: LocaleTag, options?: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
   const onFormatJs = formatJsFor('date', resolveFormatLocale(locale, 'date')) !== undefined;
