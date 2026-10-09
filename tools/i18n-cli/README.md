@@ -314,9 +314,8 @@ unwritten or a language over the threshold. Exit 2: a usage error, a `--category
 one with no `claude` or `codex` model, a call that failed, or an agent that is installed and does not load.
 
 A call with no result after 20 minutes fails and stops the run, which saves what it finished. The call's run is
-killed at that moment, its vendor process with it, and the next run redoes the batch. A call the agent ends with an
-error stops the run the same way, with `<provider> <model>: <kind> error: <message>`. Either exits 2 with its
-message after `gco-i18n: `.
+then killed, and the next run redoes the batch. A call the agent ends with an error stops the run the same way,
+with `<provider> <model>: <kind> error: <message>`. Either exits 2 with its message after `gco-i18n: `.
 
 ### What a run does
 
@@ -419,7 +418,7 @@ placeholder ruling for `@google/genai`, and every `pnpm exec` then exits 1 until
 - **On disk.** `translate` asks the agent for no event log, and none is written. A vendor CLI keeps a session's
   transcript while its call runs, Claude under `<CLAUDE_CONFIG_DIR or ~/.claude>/projects/` and Codex under
   `<CODEX_HOME>/sessions/`, and the agent removes it when the call ends. A `translate` process killed during a call
-  leaves that call's transcript behind.
+  leaves that call's transcript behind, and so does a Claude call with no result after 20 minutes.
 - **Row labels in a lock.** A lock's `row`, `provider` and `model` are labels, and `check` decides nothing by them.
   A record that carries `high-intelligence` or `max-intelligence`, the labels of this package before 5.0.0, is not
   stale and costs no call; `translate` writes `high` and `max`.

@@ -10,7 +10,7 @@ The drill is finished and its recorded results stand. Its locks carry the row la
 which `arm3.ts`, `rereview.ts` and its own entry point use) and `rereview.ts` (a verdict's row label). On a drill
 directory made with the older labels they find no key retried and count no batch `cannot` by that rule. Where that
 drill retried a key this is not its result, and `rereview.ts` would spend calls on such keys as first pass or refuse
-before any call, so the three are not run on such a directory.
+before any call, so the three are not run on a directory made with the older labels.
 
 | Path | What |
 |---|---|
