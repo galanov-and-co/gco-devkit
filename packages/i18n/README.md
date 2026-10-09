@@ -187,14 +187,15 @@ const t = await catalogFor(env, toLocaleTag('fr'), { mode: 'production' });
 - The isolate holds each language it loaded, its catalog with its format data (see "Format data a runtime lacks"),
   in one of two buckets:
   - A Tier 0 language (registry `tier: 0`) stays once loaded.
-  - Every other language is in the second bucket. A load that leaves it over 16 languages
+  - Every other language is in the second bucket. A call that finds it over 16 languages
     (`SECOND_BUCKET_LANGUAGES`) drops the least recently used, but never a language `catalogFor` returned in the last
-    30 seconds (`IN_USE_MS`): while those are in use the bucket holds more, and a later load brings it back down.
+    30 seconds (`IN_USE_MS`): while those are in use the bucket holds more, and the next call after brings it back
+    down, a hit as well as a load.
   - A hit reads nothing and makes the language the most recently used. Dropping a language frees its catalog, its
     cached formatters and its FormatJS data together, inside `catalogFor`: a product calls nothing.
-- `maxBytes`, default 44 MiB, bounds the **UTF-8 bytes** of the files held; a load over it drops more of the second
-  bucket's languages not in use. A file that does not fit beside the bytes the cache cannot drop, the Tier 0
-  languages' and, for a catalog, its own format data's (`CatalogTooLargeError`'s `pinnedBytes`), throws
+- `maxBytes`, default 44 MiB, bounds the **UTF-8 bytes** of the files held; a call that finds the cache over it drops
+  more of the second bucket's languages not in use. A file that does not fit beside the bytes the cache cannot drop,
+  the Tier 0 languages' and, for a catalog, its own format data's (`CatalogTooLargeError`'s `pinnedBytes`), throws
   `CatalogTooLargeError` after the read and leaves the cache as it was: a call's files are all checked before any is
   registered or drops anything.
 - Two concurrent misses on one language each read the file; its bytes are counted once.

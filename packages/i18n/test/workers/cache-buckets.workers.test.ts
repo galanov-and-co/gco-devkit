@@ -108,7 +108,7 @@ describe('the second bucket', () => {
     expect(reads.filter((path) => path === `/_i18n/${sixteen[0] ?? ''}.json`)).toHaveLength(1);
   });
 
-  it('never drops a language used in the last 30 seconds: the bucket grows past 16, and a later load brings it back', async () => {
+  it('never drops a language used in the last 30 seconds: the bucket grows past 16, and the next call brings it back', async () => {
     const seventeen = NATIVE.slice(0, 17);
     await loadAll(seventeen);
     expect(heldLanguages().second).toEqual(seventeen);
@@ -116,7 +116,9 @@ describe('the second bucket', () => {
     await load(NATIVE[17] ?? '');
     expect(heldLanguages().second).toHaveLength(18);
     later(1);
-    // The first seventeen were last used 30 s ago, the 18th 1 ms ago: the three used longest ago drop.
+    // The first seventeen were last used 30 s ago, the 18th 1 ms ago: a hit on the 18th drops the two used longest ago.
+    await load(NATIVE[17] ?? '');
+    expect(heldLanguages().second).toEqual(NATIVE.slice(2, 18));
     await load(NATIVE[18] ?? '');
     expect(heldLanguages().second).toEqual(NATIVE.slice(3, 19));
   });

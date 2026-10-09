@@ -3,9 +3,10 @@
  * `ASSETS`, held in a per-isolate cache of two buckets, and a new `t` per call.
  *
  * - A Tier 0 language (registry `tier: 0`) stays once loaded.
- * - Every other language is in the second bucket, least recently used first. A load that leaves it over
+ * - Every other language is in the second bucket, least recently used first. A call that finds it over
  *   {@link SECOND_BUCKET_LANGUAGES} drops the least recently used, except a language `catalogFor` returned in the last
- *   {@link IN_USE_MS}: the bucket may exceed its size while those are in use, and comes back down on later loads.
+ *   {@link IN_USE_MS}: the bucket may exceed its size while those are in use, and the next call after, a hit or a
+ *   load, brings it back down.
  * - Dropping a language frees its catalog, its cached formatters and its FormatJS data together, inline: no product
  *   code calls anything.
  *
@@ -200,9 +201,9 @@ export function catalogForWith(formatJs: FormatJsBinding | undefined): CatalogFo
         held = { catalog: catalog.value, bytes: catalog.bytes + dataBytes, dropFormatData, usedAt: Date.now() };
         bucket.set(tag, held);
         heldBytes += held.bytes;
-        shrink(maxBytes, held.usedAt);
       }
     }
+    shrink(maxBytes, held.usedAt);
     assertNoRootPattern(tag);
     return createT(held.catalog, { locale: tag, formatters: formattersFor(tag), timeZone: options.timeZone });
   };
