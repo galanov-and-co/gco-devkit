@@ -357,8 +357,9 @@ time in every month width, a numeric date with and without a two-digit time, mon
 day alone, a two-digit year with a short month, weekday with day, weekday with month and day, hour alone and hour with
 minute, and the widest sets the fallback below chooses from (every field, with and without a 12-hour clock, and
 every date field with a day period): 25 sets, 218 distinct shapes with the rest. FormatJS parses every kept pattern
-of a language when its first date formatter is built, so a held language that formats a date holds about 72 KiB more
-for them (in Node, over the 102 languages: 101 to 173 KiB per language for that first formatter).
+of a language when its first date formatter is built, so a held language that formats a date holds about 45 KiB more
+for them in workerd: that first formatter holds about 97 KiB on average over the 102 languages, against 57 KiB with
+the earlier sets (in Node, 101 to 173 KiB per language).
 
 Another option set throws `I18nError` naming the language and the options where `catalogFor`'s last call for the
 language asked (`refuseUnkeptDates`, by default outside `production`), so a product finds it in development and tests.
