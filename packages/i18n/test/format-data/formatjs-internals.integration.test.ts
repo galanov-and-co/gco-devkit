@@ -10,7 +10,7 @@ import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import ListFormat from '@formatjs/intl-listformat';
 import { NumberFormat } from '@formatjs/intl-numberformat';
 import RelativeTimeFormat from '@formatjs/intl-relativetimeformat';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { readFormatData, readPayload } from '../../src/build/format-data.js';
 import type { FormatDataSet } from '../../src/registry/sets.js';
@@ -66,6 +66,29 @@ describe('DateTimeFormat’s module-private maps', () => {
     Class.__addLocaleData(...readPayload('date', 'is'));
     expect(keysOf(Class, first)).toEqual([]);
     expect(keysOf(Class, Class.localeData['is'])).toEqual(keys);
+  });
+
+  it('dropFormatData adds a small entry under a date language before deleting its keys, replacing the parsed data at each', () => {
+    const Class = DateTimeFormat as unknown as Internals;
+    registerFormatData('lv', readFormatData('lv', ['date']), { date: Class as unknown as FormatJsClass });
+    new DateTimeFormat('lv', { dateStyle: 'full', timeZone: 'UTC' }).format(0);
+    const parsed = Class.localeData['lv'];
+    const keys = keysOf(Class, parsed);
+    const added: { locale: string; keys: string[]; skeletons: number }[] = [];
+    const add = Class.__addLocaleData.bind(Class);
+    const spy = vi.spyOn(Class, '__addLocaleData').mockImplementation((...data: unknown[]) => {
+      add(...data);
+      const [{ locale, data: entry }] = data as [{ locale: string; data: { formats: object } }];
+      added.push({ locale, keys: keysOf(Class, Class.localeData[locale]), skeletons: Object.keys(entry.formats).length });
+    });
+    try {
+      dropFormatData('lv');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(keys).toEqual(expect.arrayContaining(['lv', 'lv-LV']));
+    expect(added).toEqual([{ locale: 'lv', keys, skeletons: 0 }]);
+    expect(keysOf(Class, parsed)).toEqual([]);
   });
 
   it('formats a dropped language again, as before, once its data is registered again', () => {
