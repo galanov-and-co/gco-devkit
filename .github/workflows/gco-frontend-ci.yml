@@ -363,7 +363,7 @@ jobs:
       - name: Pseudo-locale catalog drift check
         run: |
           if [ "$(node -p "!!(require('./package.json').scripts || {})['i18n:pseudo:check']")" != "true" ]; then
-            echo "i18n:pseudo:check — SKIPPED: this project declares no \`i18n:pseudo:check\` script — typically one scaffolded before the pseudo-locale generator existed, or one that removed the script deliberately."
+            echo "i18n:pseudo:check — SKIPPED: this project declares no \`i18n:pseudo:check\` script. A \`maxTier\` project has none: \`gco-i18n translate\` writes its pseudo-locale catalogs and \`gco-i18n check\` refuses a stale one. A \`locales\`-shape project without it was scaffolded before the pseudo-locale generator existed, or removed the script deliberately."
             exit 0
           fi
           pnpm run i18n:pseudo:check

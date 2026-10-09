@@ -82,7 +82,7 @@ const GUARDED_STEPS = [
   {
     step: 'Pseudo-locale catalog drift check',
     script: 'i18n:pseudo:check',
-    skipPhrase: 'scaffolded before the pseudo-locale generator',
+    skipPhrase: 'A `maxTier` project has none: `gco-i18n translate` writes its pseudo-locale catalogs',
     readsDist: false,
     template: 'retired',
   },
