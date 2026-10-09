@@ -89,6 +89,7 @@ describe('first-party catalog floors', () => {
     ['^5.0.0 || ~4.3.0', '5.0.0', '"~4.3.0" is not a caret range'],
     ['^5.0.0 || 4.3.0', '5.0.0', '"4.3.0" is not a caret range'],
     ['^5.0.0 || *', '5.0.0', '"*" is not a caret range'],
+    ['^5.0.0-rc.1 || ^4.3.0', '5.0.0', '"^5.0.0-rc.1" is not a caret range'],
     ['^5.0.0 ||', '5.0.0', '"" is not a caret range'],
     ['|| ^4.3.0', '5.0.0', '"" is not a caret range'],
     ['', '5.0.0', '"" is not a caret range'],
