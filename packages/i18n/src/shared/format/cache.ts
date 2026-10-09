@@ -32,9 +32,28 @@ const MAX_CACHED_FORMATTERS = 256;
 
 const caches = new Set<Map<string, unknown>>();
 
-/** Drops every cached formatter: registered FormatJS data changes what a constructor builds. */
-export function clearFormatterCaches(): void {
-  for (const cache of caches) cache.clear();
+/**
+ * Drops cached formatters, since registered FormatJS data changes what a constructor builds: every one, or only those
+ * whose key's locale `affected` holds for. Each locale is asked once per call.
+ */
+export function clearFormatterCaches(affected?: (locale: string) => boolean): void {
+  const verdicts = new Map<string, boolean>();
+  for (const cache of caches) {
+    if (affected === undefined) {
+      cache.clear();
+      continue;
+    }
+    for (const key of cache.keys()) {
+      const space = key.indexOf(' ');
+      const locale = space === -1 ? key : key.slice(0, space);
+      let verdict = verdicts.get(locale);
+      if (verdict === undefined) {
+        verdict = affected(locale);
+        verdicts.set(locale, verdict);
+      }
+      if (verdict) cache.delete(key);
+    }
+  }
 }
 
 /** Wrap an `Intl` constructor so repeated calls reuse one instance. */

@@ -41,7 +41,10 @@ const cachedDateTimeFormat = memoizeFormatter((tag, options: Intl.DateTimeFormat
   return format;
 });
 
-/** The engine's own `Intl.DateTimeFormat` for its default zone; the cache drops it with every formatter. */
+/**
+ * The engine's own `Intl.DateTimeFormat` for its default zone, keyed by no locale: a full cache clear drops it, and a
+ * registration, whose data never reaches it, keeps it.
+ */
 const cachedEngineDefault = memoizeFormatter(() => new Intl.DateTimeFormat());
 
 /**

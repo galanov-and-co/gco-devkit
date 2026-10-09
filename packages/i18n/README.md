@@ -234,7 +234,8 @@ email addresses and `keep` terms stay as they are. `transliterationId(tag)` is a
 ## Formatting
 
 Every call takes the locale as its second argument, and every constructor is cached per
-(locale, options).
+(locale, options). Registering format data drops only the cached formatters of the locales whose sets it routes
+through FormatJS: the registered tag, its resolved format locale, and every tag resolving there.
 
 ```ts
 import {
@@ -310,7 +311,10 @@ with, in every engine; every other set keeps the engine's own `Intl`. Each runti
   runtime imports its page's generated modules and the `.` entry, never `./workers` or `./build`.
 - **The root-pattern assert.** In a Worker and in Node, a date printed as the ICU root pattern (`2026 M01 15`), an
   engine claiming a language without its month names, throws `I18nError` naming the language. The browser
-  formatter never imports it, so a visitor's older browser never throws.
+  formatter never imports it, so a visitor's older browser never throws. On the FormatJS path it reads the
+  registered data's month names and prints the probe only when one is a root placeholder, since constructing a
+  FormatJS date formatter parses the language's whole pattern table; registering date data checks the locale the
+  same way, without constructing one.
 - **The compiled number formatter.** `writeCompiledNumber(tags, types, outDir)` (`./build`) writes `<tag>.js`, a
   page module registering a number formatter generated from the language's CLDR data. It prints what FormatJS
   prints, without the polyfill, for the declared pattern types only: `COMPILED_PATTERN_TYPES`, the integer count
