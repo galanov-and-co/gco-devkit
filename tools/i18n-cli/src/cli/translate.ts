@@ -14,6 +14,9 @@
  * `--note` says in one line what was wrong with the named keys' values: the translator and the reviewer get it with
  * each value being replaced (brief.ts), and nothing stores it. Either flag given twice is a usage error.
  *
+ * The agent is an optional peer of the tool: where the project does not install it, a run whose flags are in order is
+ * refused with the command that installs it (agent.ts `ready`), before the row is read or any file is written.
+ *
  * Exit 0 when every language is written and qualifies, 1 when the run stopped at a cap, refused, failed a key or left
  * a language over the threshold, 2 on a usage error.
  */
@@ -27,6 +30,7 @@ import { EN_FILE, LOCK_FILE, readProduct } from '../product.js';
 import { GO_AHEAD } from '../translate/budget.js';
 import { PROVIDERS } from '../translate/client.js';
 import type { ModelClient, Provider } from '../translate/client.js';
+import { ready } from '../translate/agent.js';
 import { fileExclusion, ghTransport } from '../translate/issue.js';
 import type { GitHub } from '../translate/issue.js';
 import type { LanguageId } from '../translate/lid/index.js';
@@ -43,6 +47,8 @@ export const TRANSLATE_USAGE =
 
 /** What the command reaches outside the product: injected, so tests make no model call and send no request. */
 export interface TranslateDeps {
+  /** The refusal, in one line, when the project does not install `@galanov-and-co/agent`; undefined when it does. */
+  readonly ready: () => Promise<string | undefined>;
   readonly client: () => Promise<ModelClient>;
   /** The row's `claude` and `codex` cells in the agent's order (route.ts `rowCells`). @throws on a row the agent does not have, or one with no such cell. */
   readonly models: (row: string) => Promise<readonly RowCell[]>;
@@ -244,6 +250,12 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
     deps.err(`gco-i18n: --providers with one provider runs on ${DEFAULT_ROW} or ${RETRY_ROW} only, not --category ${row}\n${TRANSLATE_USAGE}`);
     return 2;
   }
+  // After the last usage error that needs no row, and before the row, which is read from the agent.
+  const absent = await deps.ready();
+  if (absent !== undefined) {
+    deps.err(`${absent}\n`);
+    return 1;
+  }
   let ownCells: readonly RowCell[];
   try {
     ownCells = await deps.models(row);
@@ -299,6 +311,7 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
 /** The dependencies of a real run: `@galanov-and-co/agent`, GlotLID, `gh`, the clock and the terminal. */
 export function realDeps(): TranslateDeps {
   return {
+    ready: () => ready(),
     client: async () => (await import('../translate/client.js')).agentClient(),
     models: (row) => rowCells(row),
     lid: async (languages) => {

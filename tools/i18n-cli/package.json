@@ -46,6 +46,14 @@
     "@galanov-and-co/i18n": "workspace:^",
     "@galanov-and-co/issues": "workspace:^"
   },
+  "peerDependencies": {
+    "@galanov-and-co/agent": "workspace:^0.3.0"
+  },
+  "peerDependenciesMeta": {
+    "@galanov-and-co/agent": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@galanov-and-co/agent": "workspace:^",
     "@galanov-and-co/config-typescript": "workspace:*",

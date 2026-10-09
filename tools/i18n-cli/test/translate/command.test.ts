@@ -1,4 +1,4 @@
-import { rmSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -20,7 +20,7 @@ import { DEFAULT_ROW, RETRY_ROW, rowCells } from '../../src/translate/route.js';
 const FLAGS = ['--go-ahead', 'owner-2026-09-30.a', '--max-calls', '20', '--max-output-tokens', '100000'];
 
 /** Fake dependencies: a fake client with `script`, the agent's routing table, a fake language identifier and GitHub. */
-function deps(script: FakeScript & { loggedIn?: Provider[]; label?: boolean } = {}) {
+function deps(script: FakeScript & { loggedIn?: Provider[]; label?: boolean; refusal?: string } = {}) {
   const client = fakeClient({ keep: KEEP, ...script, ...(script.loggedIn === undefined ? {} : { providers: script.loggedIn }) });
   const out: string[] = [];
   const err: string[] = [];
@@ -34,6 +34,7 @@ function deps(script: FakeScript & { loggedIn?: Provider[]; label?: boolean } = 
   };
   const lids: string[][] = [];
   const injected: TranslateDeps = {
+    ready: () => Promise.resolve(script.refusal),
     client: () => Promise.resolve(client),
     models: (row) => rowCells(row),
     lid: (languages) => {
@@ -53,6 +54,15 @@ function synced(fixture = 'web-only'): string {
   runSync(root);
   return root;
 }
+
+/** Every file under `root` with its bytes, to show a run wrote nothing. */
+const tree = (root: string): Record<string, string> =>
+  Object.fromEntries(
+    readdirSync(root, { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile())
+      .map((e) => [path.relative(root, path.join(e.parentPath, e.name)), readFileSync(path.join(e.parentPath, e.name), 'base64')] as const)
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
 
 const disputing = (item: ReviewItem) => ({ key: item.key, result: 'corrected' as const, message: item.translation, reason: 'a calque' });
 
@@ -413,9 +423,13 @@ describe('gco-i18n translate', () => {
   });
 
   it('exits 1 with nothing changed when no provider is logged in', async () => {
-    const { injected, err } = deps({ loggedIn: [] });
-    expect(await translateCommand([...FLAGS, '--root', synced()], injected)).toBe(1);
-    expect(err.join('')).toMatch(/no provider CLI is logged in/);
+    const root = synced();
+    const before = tree(root);
+    const { injected, client, err } = deps({ loggedIn: [] });
+    expect(await translateCommand([...FLAGS, '--root', root], injected)).toBe(1);
+    expect(err.join('')).toBe('gco-i18n: no provider CLI is logged in (claude auth status, codex login status); nothing was changed\n');
+    expect(client.requests).toEqual([]);
+    expect(tree(root)).toEqual(before);
   });
 
   it('names the --providers filter when no provider it names is logged in', async () => {
@@ -536,5 +550,45 @@ describe('gco-i18n translate', () => {
     const { injected, err } = deps();
     expect(await translateCommand(['--go-ahead', 'g1', '--max-calls', '1', '--max-output-tokens', '100000', '--root', root], injected)).toBe(1);
     expect(err.join('')).toMatch(/^gco-i18n: stopped: go-ahead g1 is spent: 1 of 1 calls/);
+  });
+});
+
+describe('gco-i18n translate where the project does not install the agent', () => {
+  const REFUSAL = 'gco-i18n: translate needs @galanov-and-co/agent, which this project does not install; nothing was changed';
+  /** Dependencies whose `ready` refuses; reading a row or making the client, which need the agent, fails the test. */
+  function absent() {
+    const made = deps({ refusal: REFUSAL });
+    const reached = (what: string) => () => Promise.reject(new Error(`${what} was reached with the agent absent`));
+    return { ...made, injected: { ...made.injected, models: reached('the row'), client: reached('the client') } };
+  }
+
+  it('--help still prints the usage and exits 0', async () => {
+    const { injected, out, err } = absent();
+    expect(await translateCommand(['--help'], injected)).toBe(0);
+    expect([out.join(''), err.join('')]).toEqual([TRANSLATE_USAGE, '']);
+  });
+
+  it('a usage error found before the row is read still exits 2: a required flag missing, or an unknown --category with one --providers', async () => {
+    for (const argv of [[], ['--go-ahead', 'a', '--max-calls', '2'], ['--max-calls', '2', '--max-output-tokens', '2']]) {
+      const { injected, err } = absent();
+      expect(await translateCommand(argv, injected), argv.join(' ')).toBe(2);
+      expect(err.join('')).toBe(TRANSLATE_USAGE);
+    }
+    const { injected, err } = absent();
+    expect(await translateCommand([...FLAGS, '--category', 'nope', '--providers', 'claude', '--root', synced()], injected)).toBe(2);
+    expect(err.join('')).toBe(`gco-i18n: --providers with one provider runs on ${DEFAULT_ROW} or ${RETRY_ROW} only, not --category nope\n${TRANSLATE_USAGE}`);
+  });
+
+  it('a run given its three required flags gets the refusal on one line and exit 1, an unknown --category included; no file and no ledger row is written', async () => {
+    for (const argv of [[], ['--category', 'nope'], ['--providers', 'claude'], ['--providers', 'claude', '--category', RETRY_ROW], ['--only', 'fr', '--keys', 'home.title']]) {
+      const root = synced();
+      const before = tree(root);
+      const { injected, out, err } = absent();
+      expect(await translateCommand([...FLAGS, ...argv, '--root', root], injected), argv.join(' ')).toBe(1);
+      expect([out, err], argv.join(' ')).toEqual([[], [`${REFUSAL}\n`]]);
+      expect(tree(root)).toEqual(before);
+      expect(Object.keys(before)).toContain(LOCK_FILE);
+      expect(readLock(path.join(root, LOCK_FILE)).ledger).toEqual({});
+    }
   });
 });

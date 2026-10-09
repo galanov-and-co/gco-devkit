@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { translateCommand } from '../../src/cli/translate.js';
+import type { TranslateDeps } from '../../src/cli/translate.js';
 import { agentClient, fakeClient, fakeTranslation } from '../../src/translate/client.js';
 import type { Cell, Provider, ReviewRequest, TranslateRequest } from '../../src/translate/client.js';
 import { DEFAULT_ROW } from '../../src/translate/route.js';
+import { copyFixture, runSync } from '../helpers.js';
 
 /** No test reaches a harness: the agent module is replaced, and records every agent created, run started and kill. */
 const created: unknown[] = [];
@@ -138,5 +141,30 @@ describe("agentClient's deadline", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('gco-i18n translate on agentClient', () => {
+  it('stops the run at the call the agent ends with an auth error, naming the model and the kind', async () => {
+    const root = copyFixture('web-only');
+    runSync(root);
+    const client = await clientFor(['claude']);
+    const unused = (what: string) => (): never => {
+      throw new Error(`the run reached ${what}`);
+    };
+    const deps: TranslateDeps = {
+      ready: () => Promise.resolve(undefined),
+      client: () => Promise.resolve(client),
+      models: () => Promise.resolve([{ provider: 'claude', model: 'opus', effort: 'high' }]),
+      lid: unused('the language identifier'),
+      github: unused('GitHub'),
+      now: () => new Date('2026-10-09T00:00:00Z'),
+      out: () => undefined,
+      err: () => undefined,
+    };
+    next = { kind: 'auth', message: 'claude is not logged in on a subscription' };
+    const run = translateCommand(['--go-ahead', 'owner-2026-10-09.a', '--max-calls', '8', '--max-output-tokens', '4000', '--only', 'fr', '--root', root], deps);
+    await expect(run).rejects.toThrow(new Error('claude opus: auth error: claude is not logged in on a subscription'));
+    expect(client.calls()).toBe(1);
   });
 });

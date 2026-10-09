@@ -3,6 +3,8 @@
  * when it runs, so `sync`, `check` and the preflight never load a vendor SDK, and a project that does not translate
  * need not install one.
  */
+import { readFileSync } from 'node:fs';
+
 import type { Provider } from './client.js';
 
 /** A cell of a routing row as the package's `models()` lists it. */
@@ -50,4 +52,30 @@ export const loadAgent = (): Promise<AgentModule> => import('@galanov-and-co/age
 export function agentAbsent(error: unknown): boolean {
   const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
   return code === 'ERR_MODULE_NOT_FOUND' && typeof message === 'string' && message.startsWith("Cannot find package '@galanov-and-co/agent' imported from");
+}
+
+/**
+ * The range of the agent the tool declares as its peer, as a project's own manifest writes it: read when asked from
+ * the tool's `package.json`, which the workspace holds with the `workspace:` protocol and the packed tool without.
+ */
+export function peerRange(manifest: URL | string = new URL('../../package.json', import.meta.url)): string {
+  const { peerDependencies } = JSON.parse(readFileSync(manifest, 'utf8')) as { peerDependencies: Record<string, string> };
+  return (peerDependencies['@galanov-and-co/agent'] as string).replace(/^workspace:/, '');
+}
+
+/**
+ * Why `translate` cannot run here, in one line, when the project does not install the agent; undefined when the
+ * agent loads. @throws any other failure of the import, as itself.
+ */
+export async function ready(load: () => Promise<unknown> = loadAgent, manifest?: URL | string): Promise<string | undefined> {
+  try {
+    await load();
+    return undefined;
+  } catch (error) {
+    if (!agentAbsent(error)) throw error;
+    return (
+      `gco-i18n: translate needs @galanov-and-co/agent, which this project does not install. Run \`pnpm add -D -w '@galanov-and-co/agent@${peerRange(manifest)}'\` at the workspace root; ` +
+      'the one pnpm setting it needs first is in "The model layer" of node_modules/@galanov-and-co/i18n-cli/README.md; nothing was changed'
+    );
+  }
 }

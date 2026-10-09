@@ -16,6 +16,7 @@ const never = (what: string) => (): never => {
   throw new Error(`the stand-in has no ${what}`);
 };
 const deps: TranslateDeps = {
+  ready: () => Promise.resolve(undefined),
   client: () => Promise.resolve(client),
   models: (row) => rowCells(row),
   lid: never('language identifier'),
