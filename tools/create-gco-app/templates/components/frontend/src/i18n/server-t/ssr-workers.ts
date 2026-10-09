@@ -20,10 +20,22 @@ export const SERVED_LOCALES: readonly string[] = USER_FACING_LOCALES;
 const assets = servedUnder(env, import.meta.env.BASE_URL);
 
 /**
+ * How `catalogFor` reads: under `astro dev` and in tests (`import.meta.env.DEV`), an add-on language's date
+ * options outside the kept sets throw; a build prints a kept set in their place. The mode stays `production`,
+ * which also refuses pseudo-locales, never served here. Not passed as a literal: `@galanov-and-co/i18n` below
+ * 3.2.0 has no `refuseUnkeptDates`, and ignores it.
+ */
+const OPTIONS = {
+  mode: 'production',
+  refuseUnkeptDates: import.meta.env.DEV,
+  timeZone: TIME_ZONE,
+} as const;
+
+/**
  * A language's `t`, per request in workerd: the compiled catalog and the format data workerd lacks, read
  * through the `ASSETS` binding and cached per isolate. A missing file throws `CatalogNotFoundError`, never
  * English.
  */
 export function serverT(locale: string): Promise<T> {
-  return catalogFor(assets, toLocaleTag(locale), { mode: 'production', timeZone: TIME_ZONE });
+  return catalogFor(assets, toLocaleTag(locale), OPTIONS);
 }
