@@ -262,7 +262,7 @@ describe('PD-88: time zones on the FormatJS date path in Chromium, the page in A
   );
 
   it(
-    'without it: formats UTC, an offset, Asia/Yerevan and the page’s own zone split: the engine’s wall time, not UTC’s',
+    'without it: formats UTC and an offset, and Asia/Yerevan and the page’s own zone split: the engine’s wall time',
     async () => {
       const script = await pageScript(pageModules(['hy'], { sets: ['date'] }), ZONES_PAGE);
       const page = await runPage('chromium', script, HELD_ZONE.zone);
