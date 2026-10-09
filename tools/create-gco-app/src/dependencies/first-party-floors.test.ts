@@ -52,15 +52,49 @@ function compare(a: string, b: string): number {
   return 0;
 }
 
+/**
+ * Why a catalog line fails, or `undefined` when it holds. A line is one caret range or a union of them, which the
+ * release branch of a major needs: this checkout is at the new major there, while the registry a scaffold installs
+ * from still holds only the old one. Each member is held as a lone range is.
+ */
+function refusal(spec: string | undefined, floor: string, version: string): string | undefined {
+  for (const member of (spec ?? '').split('||').map((part) => part.trim())) {
+    const start = /^\^(\d+\.\d+\.\d+)$/.exec(member)?.[1];
+    if (start === undefined) return `${JSON.stringify(member)} is not a caret range`;
+    if (compare(start, floor) < 0) return `${member} admits releases below ${floor}`;
+    // A range that starts above this checkout's version names a release that does not exist yet.
+    if (compare(start, version) > 0) return `${member} starts above the checkout's ${version}`;
+  }
+  return undefined;
+}
+
 describe('first-party catalog floors', () => {
   it.each(REQUIRED)('$name is at or above $floor: $because', ({ name, floor, source }) => {
-    const spec = catalog[name];
-    expect(spec, `${name} in the catalog`).toMatch(/^\^\d+\.\d+\.\d+$/);
-    const declared = spec!.slice(1);
-    expect(compare(declared, floor), `${name} ${spec} admits releases below ${floor}`).toBeGreaterThanOrEqual(0);
-
-    // A floor above this checkout's version names a release that does not exist yet.
     const { version } = JSON.parse(readFileSync(path.join(REPO, source), 'utf8')) as { version: string };
-    expect(compare(declared, version), `${name} ${spec} is above ${source}'s ${version}`).toBeLessThanOrEqual(0);
+    expect(refusal(catalog[name], floor, version), `${name} ${catalog[name]} against ${source}`).toBeUndefined();
+  });
+
+  it.each([
+    ['^4.3.0', '4.3.0'],
+    ['^5.0.0', '5.0.0'],
+    ['^5.0.0 || ^4.3.0', '5.0.0'],
+    ['^4.2.0 || ^4.10.0 || ^5.0.0', '5.0.0'],
+  ])('holds %j over a floor of 4.2.0 at a checkout of %s', (spec, version) => {
+    expect(refusal(spec, '4.2.0', version)).toBeUndefined();
+  });
+
+  it.each<[string | undefined, string, string]>([
+    ['^5.0.0 || ^4.3.0', '4.3.0', "^5.0.0 starts above the checkout's 4.3.0"],
+    ['^5.0.0 || ^4.1.0', '5.0.0', '^4.1.0 admits releases below 4.2.0'],
+    ['^5.0.0 || ~4.3.0', '5.0.0', '"~4.3.0" is not a caret range'],
+    ['^5.0.0 || 4.3.0', '5.0.0', '"4.3.0" is not a caret range'],
+    ['^5.0.0 || *', '5.0.0', '"*" is not a caret range'],
+    ['^5.0.0-rc.1 || ^4.3.0', '5.0.0', '"^5.0.0-rc.1" is not a caret range'],
+    ['^5.0.0 ||', '5.0.0', '"" is not a caret range'],
+    ['|| ^4.3.0', '5.0.0', '"" is not a caret range'],
+    ['', '5.0.0', '"" is not a caret range'],
+    [undefined, '5.0.0', '"" is not a caret range'],
+  ])('refuses %j over a floor of 4.2.0 at a checkout of %s: %s', (spec, version, why) => {
+    expect(refusal(spec, '4.2.0', version)).toBe(why);
   });
 });
