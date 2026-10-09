@@ -8,8 +8,8 @@ import { catalogFor } from './catalog.js';
 import { negotiate } from './negotiate.js';
 
 /**
- * The options `catalogFor` reads with in this environment: its mode, and whether an add-on language's date options
- * outside the kept sets throw (`I18N_REFUSE_UNKEPT_DATES`, which `makeTestEnv` sets; unset, outside `production`).
+ * The options `catalogFor` reads with in this environment: its mode, and whether date options outside the kept sets
+ * throw in every language (`I18N_REFUSE_UNKEPT_DATES`, which `makeTestEnv` sets; unset, outside `production`).
  */
 export function catalogOptions(
   env: Pick<Env, 'I18N_MODE' | 'I18N_REFUSE_UNKEPT_DATES'>,

@@ -20,10 +20,11 @@ export const SERVED_LOCALES: readonly string[] = USER_FACING_LOCALES;
 const assets = servedUnder(env, import.meta.env.BASE_URL);
 
 /**
- * How `catalogFor` reads: under `astro dev` and in tests (`import.meta.env.DEV`), an add-on language's date
- * options outside the kept sets throw; a build prints a kept set in their place. The mode stays `production`,
- * which also refuses pseudo-locales, never served here. Not passed as a literal: `@galanov-and-co/i18n` below
- * 3.2.0 has no `refuseUnkeptDates`, and ignores it.
+ * How `catalogFor` reads: under `astro dev` (`import.meta.env.DEV`), date options outside the kept sets throw
+ * in every language; a build prints a kept set in their place in an add-on language. A production build started
+ * under Vitest reads `DEV` from Vitest's environment (`"1"`), so it compiles with refusal on. The mode stays
+ * `production`, which also refuses pseudo-locales, never served here. Not passed as a literal:
+ * `@galanov-and-co/i18n` below 3.2.0 has no `refuseUnkeptDates`, and ignores it.
  */
 const OPTIONS = {
   mode: 'production',
