@@ -1,6 +1,7 @@
 /**
  * The `i18n` rule on the two shapes of `.gco.spec.json`'s `i18n` block: the locales shape keeps gco-doctor 3.0.0's
- * checks, byte for byte; the maxTier shape is the i18n tool's preflight, run from the product's own install.
+ * checks, its findings byte for byte except the pseudo-locale `action`, reworded when the rule stopped citing
+ * `portfolio/rules/i18n.md` §1; the maxTier shape is the i18n tool's preflight, run from the product's own install.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -67,8 +68,9 @@ function newShapeProduct(installed: boolean): string {
 }
 
 describe('i18n rule — the locales shape', () => {
-  it('reports what gco-doctor 3.0.0 reports', async () => {
-    // Recorded from the rule at gco-doctor-v3.0.0 (tools/gco-doctor/src/rules/i18n.ts blob 021809e1).
+  it('reports what gco-doctor 3.0.0 reports, with the pseudo-locale action reworded', async () => {
+    // Recorded from the rule at gco-doctor-v3.0.0 (tools/gco-doctor/src/rules/i18n.ts blob 021809e1); the two
+    // pseudo-locale `action` strings were reworded since (fix/i18n-doc-citations).
     const expected = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'i18n-old-shape.expected.json'), 'utf-8')) as unknown;
     expect(await run(path.join(FIXTURES, 'i18n-old-shape'))).toEqual(expected);
   });
