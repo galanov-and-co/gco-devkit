@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.5.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v4.4.0...i18n-cli-v4.5.0) (2026-10-10)
+
+
+### Features
+
+* **i18n:** bound Worker memory with two language buckets ([#854](https://github.com/galanov-and-co/gco-devkit/issues/854)) ([c861989](https://github.com/galanov-and-co/gco-devkit/commit/c86198901c1d2e17c2dc654fc0ba094b7e8910df))
+
 ## [4.4.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v4.3.0...i18n-cli-v4.4.0) (2026-10-09)
 
 
