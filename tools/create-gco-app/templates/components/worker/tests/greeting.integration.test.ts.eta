@@ -53,7 +53,7 @@ async function expected(
   locale: string,
   mode: Mode,
 ): Promise<Awaited<ReturnType<typeof catalogFor>>> {
-  return catalogFor(env, toLocaleTag(locale), { mode });
+  return catalogFor(env, toLocaleTag(locale), { mode, refuseUnkeptDates: true });
 }
 
 describe('greeting integration', () => {
