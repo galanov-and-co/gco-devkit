@@ -24,8 +24,8 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
   },
   {
     name: '@galanov-and-co/i18n',
-    floor: '3.1.0',
-    because: 'it exports `@galanov-and-co/i18n/workers/lean` from 3.1.0, which that module names for a Tier 0 Worker',
+    floor: '3.2.0',
+    because: '`catalogFor` reads `refuseUnkeptDates` from 3.2.0, which `makeTestEnv` and the SSR `serverT` set',
     source: 'packages/i18n/package.json',
   },
 ];
