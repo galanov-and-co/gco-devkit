@@ -334,8 +334,8 @@ runtime ("The island rule" below).
 - **The island rule.** Formatted values passed to an island as props are the default: the page formats them at
   build, where `loadFormatData` has registered the data, and the island imports nothing. An island that formats at
   runtime imports its page's generated modules and the `.` entry, never `./workers` or `./build`: each language's
-  module is about 16 to 18 kB gzip for the date set and 24 to 30 kB for every set (`hy`, `ba`, `az`, `ka`, `sw`), with
-  the FormatJS classes it imports on top.
+  module is 10.6 to 20.7 kB gzip for the date set and up to 34.0 kB for every set, with the FormatJS classes it
+  imports on top.
 - **The root-pattern assert.** In a Worker and in Node, a date printed as the ICU root pattern (`2026 M01 15`), an
   engine claiming a language without its month names, throws `I18nError` naming the language. The browser
   formatter never imports it, so a visitor's older browser never throws. On the FormatJS path it reads the
@@ -392,13 +392,14 @@ period, and a long-month date with the time and a long day period. Then a long d
 period, which keeps an ask for a date with a day period from gaining a time; and the widest sets the fallback below
 chooses from, a long date with its weekday and a time with seconds, with each combination of era, fractions of a
 second and zone name, in the language's clock, a 12-hour one and a 24-hour one, those without a zone name on the
-language's clock and the 24-hour one also with a long day period: 73 sets, 267 in all, 266 distinct shapes. FormatJS parses every kept pattern of a
-language when its first date formatter is built, so a held language that formats a date holds them in that formatter: about 161 KiB on average over the 102 languages in workerd,
-about 291 KiB in Node.
+language's clock and the 24-hour one also with a long day period: 73 sets, 267 in all, 266 distinct shapes. FormatJS
+parses every kept pattern of a language when its first date formatter is built, so a held language that formats a date
+holds them in that formatter: about 161 KiB on average over the 102 languages in workerd, about 291 KiB in Node.
 
 In `production` an add-on language prints other options as a kept set (`keptFallback` in
 `src/shared/format/kept-dates.ts`). Of the kept sets holding every field the options ask for (`dateFields`: each field
-option, each style's fields, `Intl`'s default year, month and day, and a 12-hour clock's day period), it takes:
+option, each style's fields, `Intl`'s default year, month and day, and a 12-hour clock's day period, but no other day
+period asked beside a zone name and another field), it takes:
 
 1. the one keeping the clock: the same `hour12` or `hourCycle` (any 24-hour one for `hour12: false`, `h23` or `h24`),
    else a 12-hour one for a 12-hour ask; the language's own clock when the options ask for no hour;
@@ -411,12 +412,14 @@ option, each style's fields, `Intl`'s default year, month and day, and a 12-hour
 5. then the first.
 
 It may add fields, but never an era, fractions of a second or a zone name not asked for, nor a day period beside an
-hour on a 24-hour or the language's own clock; it never drops a field, and keeps the clock: each combination of those
-three is kept with every other field in the language's clock, a 12-hour one and a 24-hour one, those without a zone
-name on the language's clock and the 24-hour one also with a day period, so the fewest fields leaves out the ones not
-asked for. Two kinds of options print another hour cycle: `h11` or `h12` with an era or fractions of a second print
-the language's 12-hour one, still a 12-hour clock as step 1 allows; and a day period with a zone name alone, which asks
-no hour, gains one on a 12-hour clock, the only clock FormatJS prints both on.
+hour on a 24-hour or the language's own clock; it keeps the clock: each combination of those three is kept with every
+other field in the language's clock, a 12-hour one and a 24-hour one, those without a zone name on the language's clock
+and the 24-hour one also with a day period, so the fewest fields leaves out the ones not asked for. It drops no field
+asked for but one: in `{ dayPeriod, timeZoneName, fractionalSecondDigits }`, which 3.1.0 printed as the day period
+alone, the day period is left out, and the date and time print with fractions and the zone name. Two kinds of
+options print another hour cycle: `h11` or `h12` with an era or fractions of a second print the language's 12-hour
+one, still a 12-hour clock as step 1 allows; and a day period with a zone name alone, which asks no hour, gains one on
+a 12-hour clock, the only clock FormatJS prints both on.
 Three print a field in words narrower than asked: a long era prints short, since no kept set keeps one; a day period
 beside a 12-hour clock prints the clock's own (`PM` in `az`), since the clock ranks first; and a long weekday or month
 printed as `dateStyle: 'full'` prints short in `ak` (weekday) and `wo` (month), the two languages whose full style
@@ -444,7 +447,7 @@ So a date set that formats through FormatJS never guesses (decisions.md PD-88):
   (`GMT+7`, `GMT-3:30`, `GMT+0`). The wall time follows the engine's zone rules.
 - A zone neither FormatJS nor the engine knows throws `I18nError` naming the language, the `date` set and the zone,
   never FormatJS's bare `RangeError` and never UTC's wall time under another zone's name.
-- A browser page gets FormatJS's golden set (`add-golden-tz`: 812,843 B of JSON, 125,912 B gzip), 247 zones, only
+- A browser page gets FormatJS's golden set (`add-golden-tz`: 812,843 B of JSON, 126,557 B gzip), 247 zones, only
   through `timeZones: true`, which is off by default: pass it only when a product has an explicit requirement for
   translated zone names in add-on languages. Without it a named zone prints the engine's offset label (`GMT+7`) for
   its name. Node gets its full set (`add-all-tz`: 1,359,688 B of JSON), 453 zones. FormatJS formats a zone in its set
