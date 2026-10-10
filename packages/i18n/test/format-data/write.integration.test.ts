@@ -174,12 +174,19 @@ process.stdout.write(JSON.stringify({ file, input: JSON.parse(readFileSync(file,
   });
 
   it('throws I18nError naming the program when it runs past the timeout, and removes the file’s directory', () => {
-    const seen = path.join(programs, 'stall-input');
-    const stall = program('stall', `import { writeFileSync } from 'node:fs';
-writeFileSync(${JSON.stringify(seen)}, process.argv[2]);
-setInterval(() => {}, 1000);`);
-    expect(() => runWithInputFile(stall, {}, 1000)).toThrow(new I18nError('stall did not finish within 1 s'));
-    expect(existsSync(path.dirname(readFileSync(seen, 'utf8')))).toBe(false);
+    // The directory is found through TMPDIR, which `tmpdir()` reads per call, never through the child: a loaded
+    // runner can kill it before it has done anything.
+    const stall = program('stall', `setInterval(() => {}, 1000);`);
+    const fresh = mkdtempSync(path.join(root, 'tmpdir-'));
+    const before = process.env['TMPDIR'];
+    process.env['TMPDIR'] = fresh;
+    try {
+      expect(() => runWithInputFile(stall, {}, 1000)).toThrow(new I18nError('stall did not finish within 1 s'));
+    } finally {
+      if (before === undefined) delete process.env['TMPDIR'];
+      else process.env['TMPDIR'] = before;
+    }
+    expect(readdirSync(fresh)).toEqual([]);
   });
 
   it('throws I18nError naming the program with the end of what it printed on stderr when it fails', () => {
