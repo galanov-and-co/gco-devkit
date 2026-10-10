@@ -398,8 +398,8 @@ languages in workerd, about 291 KiB in Node.
 
 In `production` an add-on language prints other options as a kept set (`keptFallback` in
 `src/shared/format/kept-dates.ts`). Of the kept sets holding every field `dateFields` counts in the options (each field
-option, each style's fields, `Intl`'s default year, month and day, and a 12-hour clock's day period, but no other day
-period asked beside a zone name and another field), it takes:
+option, each style's fields and `Intl`'s default year, month and day, without a day period asked beside a zone name and
+another field, and then with the clock's day period for an hour on a 12-hour clock), it takes:
 
 1. the one keeping the clock: the same `hour12` or `hourCycle` (any 24-hour one for `hour12: false`, `h23` or `h24`),
    else a 12-hour one for a 12-hour ask; the language's own clock when the options ask for no hour;
