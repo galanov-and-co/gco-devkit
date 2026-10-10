@@ -36,16 +36,16 @@ const ASKED_ONLY_SETS: readonly Intl.DateTimeFormatOptions[] = Object.entries(AS
 
 /**
  * The kept option sets: the default (`{}`), the root-pattern probe, every date and time style alone and paired, each
- * time-bearing one with every clock; then weekday alone, and the groups of fields the 3.1.0 option sweep calls usual
+ * time-bearing one with every clock; then weekday alone, and the groups of fields the option sweep calls usual
  * (`test/format-data/option-sweep.ts`): year and month, month and day, a full date with and without weekday or era in
  * every month width, and the hour-and-minute clock with seconds, fractions, a day period, each zone name and each clock.
  * Then the shapes products write by hand: a date with the time and month and day with the time in every month width,
  * each in the language's clock and in a 24-hour one, a timestamp with and without seconds in both clocks, a date with a
- * 12-hour time, single fields and pairs, a time and a date with a time with a day period, and a long date with its
- * weekday and a day period. Last, the widest sets {@link keptFallback} chooses from: a long date with its weekday and a
- * time with seconds, with each combination of era, fractions of a second and zone name, in the language's clock, a
- * 12-hour one and a 24-hour one; each with a day period but on the 12-hour clock, which prints its own, and beside a
- * zone name, which FormatJS drops it beside.
+ * 12-hour time, single fields and pairs, and a time and a date with a time with a day period. Then a long date with its
+ * weekday and a day period, which keeps an ask for a date with a day period from gaining a time. Last, the widest sets
+ * {@link keptFallback} chooses from: a long date with its weekday and a time with seconds, with each combination of
+ * era, fractions of a second and zone name, in the language's clock, a 12-hour one and a 24-hour one; those without a
+ * zone name on the language's clock and the 24-hour one also with a day period (the 12-hour clock prints its own).
  */
 export const KEPT_DATE_OPTIONS: readonly Intl.DateTimeFormatOptions[] = [
   {},
@@ -94,12 +94,10 @@ export const KEPT_DATE_OPTIONS: readonly Intl.DateTimeFormatOptions[] = [
   { year: 'numeric', month: 'long', day: 'numeric', ...CLOCK, dayPeriod: 'long' },
   { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', dayPeriod: 'long' },
   ...ASKED_ONLY_SETS.flatMap((asked) =>
-    [{}, { hour12: true }, H24].map((clock) => ({
-      ...WIDEST,
-      ...asked,
-      ...(asked.timeZoneName === undefined && clock.hour12 !== true ? { dayPeriod: 'long' } : {}),
-      ...clock,
-    })),
+    [{}, { hour12: true }, H24].flatMap((clock) => {
+      const widest = { ...WIDEST, ...asked, ...clock };
+      return asked.timeZoneName === undefined && clock.hour12 !== true ? [widest, { ...widest, dayPeriod: 'long' }] : [widest];
+    }),
   ),
 ] as readonly Intl.DateTimeFormatOptions[];
 
@@ -163,7 +161,8 @@ const TWELVE = new Set(['hour12', 'h11', 'h12']);
 /**
  * The fields `options` asks for, by `formatToParts` part type: each field option, each style's fields, year, month
  * and day where `Intl` adds them, and a day period for an hour on a 12-hour clock (`hour12`, `h11`, `h12`). A day
- * period asked beside a zone name and another field prints only where the clock prints one: FormatJS drops it there.
+ * period asked beside a zone name and another field is left out: FormatJS prints none there but the clock's own, except
+ * beside fractions of a second alone, where it prints the day period and drops the zone name and the fractions.
  * `test/format-data/kept-dates.integration.test.ts` checks each kept set prints these in every add-on language.
  */
 export function dateFields(options: Intl.DateTimeFormatOptions | undefined): Set<string> {
@@ -261,10 +260,11 @@ function before(a: readonly number[], b: readonly number[]): boolean {
  * holding every field `options` asks for ({@link dateFields}), the one keeping the clock, then the most of the forms
  * asked for (a four-digit year, each field in words in its width), then with the fewest fields, then sharing most
  * option values, then the first ({@link narrowest}); with `options`' zone, calendar and numbering system. It may add
- * fields, but never an era, fractions of a second or a zone name not asked for; it never drops one, and keeps the
- * clock: the widest kept sets hold each combination of those three in the language's clock, a 12-hour one and a
- * 24-hour one, so the fewest fields leaves out the ones not asked for. A set mixing a style with a field is returned as
- * it is, for FormatJS to refuse as `Intl` does.
+ * fields, but never an era, fractions of a second or a zone name not asked for, nor a day period beside an hour on a
+ * clock other than a 12-hour one; it drops no field asked for, and keeps the clock. The widest kept sets hold each
+ * combination of those three on the language's clock, a 12-hour one and a 24-hour one, those without a zone name on
+ * the language's and the 24-hour clock also with a day period, so the fewest fields leaves out the ones not asked for.
+ * A set mixing a style with a field is returned as it is, for FormatJS to refuse as `Intl` does.
  */
 export function keptFallback(options: Intl.DateTimeFormatOptions | undefined): Intl.DateTimeFormatOptions {
   const given = options ?? {};

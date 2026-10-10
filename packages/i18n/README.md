@@ -197,10 +197,10 @@ const t = await catalogFor(env, toLocaleTag('fr'), { mode: 'production' });
     language with FormatJS data is dropped, its `t`s' formatters throw `I18nError` naming it; a plain message still
     resolves. A request, Durable Object or memoised `t` that outlives `IN_USE_MS` calls `catalogFor` again.
   - In workerd (local `wrangler dev`), the isolate with every Tier 0 language and 16 others each formatting a date
-    holds about 18.8 MiB of live heap, summed from measured parts with each of the 16 counted as `ba`, a language
+    holds about 18.9 MiB of live heap, summed from measured parts with each of the 16 counted as `ba`, a language
     larger than average, and what dropped languages leave behind. Every language used in the last 30 seconds stays
     held, so more distinct languages in that window hold more: an add-on language with date data and a date formatter
-    holds about 0.39 MiB on average over the 102, so about 36 of them in one window take the heap past 20 MiB.
+    holds about 0.40 MiB on average over the 102, so about 36 of them in one window take the heap past 20 MiB.
 - `refuseUnkeptDates`, default `true` in every mode but `production`, makes date options outside
   `KEPT_DATE_OPTIONS` throw in the language, whichever engine formats its dates: a behaviour change in 3.2.0 for every
   language (see "Unkept date options throw outside production"). Each call sets it for its language, a hit as well as
@@ -373,7 +373,7 @@ options; every date and time style, alone and paired, each with every hour cycle
 every month width, year and month, month and day, a full date alone and with a weekday or an era, and a weekday, month
 and day with the time; and hour and minute alone, with seconds, with fractions of a second, with a day period, with
 each zone name and with each hour cycle. `writeFormatData(tags, 'workerd', …)`, which `gco-i18n sync` runs, writes
-only those patterns, 49 to 61 per language, by asking FormatJS which it chooses: it runs
+only those patterns, 51 to 63 per language, by asking FormatJS which it chooses: it runs
 `src/build/kept-date-keys.ts` in a child Node process with its input in a file, and throws `I18nError` naming it if
 the child fails or runs over 5 minutes.
 
@@ -382,13 +382,13 @@ time in every month width, each in the language's clock and a 24-hour one; a num
 two-digit time with and without seconds, in both clocks; a date with a 12-hour time (short and numeric month); a
 short-month date with seconds; month alone (long, short), year alone, day alone, a two-digit year with a short month,
 weekday with day, weekday with month and day, hour alone and hour with minute; the time with seconds and a long day
-period, a long-month date with the time and a long day period, and a long date with its weekday and a long day
-period; and the widest sets the fallback below chooses from, a long date with its weekday and a time with seconds,
-with each combination of era, fractions of a second and zone name, in the language's clock, a 12-hour one and a
-24-hour one, each with a long day period except on the 12-hour clock, which prints its own, and beside a zone name,
-which FormatJS drops it beside: 65 sets, 259 in all, 258 distinct shapes. FormatJS parses every kept pattern of a
-language when its first date formatter is built, so a held language that formats a date holds them in that formatter: about 154 KiB on average over the 102 languages in workerd,
-about 277 KiB in Node.
+period, and a long-month date with the time and a long day period. Then a long date with its weekday and a long day
+period, which keeps an ask for a date with a day period from gaining a time; and the widest sets the fallback below
+chooses from, a long date with its weekday and a time with seconds, with each combination of era, fractions of a
+second and zone name, in the language's clock, a 12-hour one and a 24-hour one, those without a zone name on the
+language's clock and the 24-hour one also with a long day period: 73 sets, 267 in all, 266 distinct shapes. FormatJS parses every kept pattern of a
+language when its first date formatter is built, so a held language that formats a date holds them in that formatter: about 161 KiB on average over the 102 languages in workerd,
+about 291 KiB in Node.
 
 In `production` an add-on language prints other options as a kept set (`keptFallback` in
 `src/shared/format/kept-dates.ts`). Of the kept sets holding every field the options ask for (`dateFields`: each field
@@ -404,9 +404,11 @@ option, each style's fields, `Intl`'s default year, month and day, and a 12-hour
 4. then the one sharing most option values (a style sharing its month width or zone name);
 5. then the first.
 
-It may add fields, but never an era, fractions of a second or a zone name not asked for; it never drops a field, and
-keeps the clock: each combination of those three is kept with every other field in the language's clock, a 12-hour one
-and a 24-hour one, so the fewest fields leaves out the ones not asked for. Two kinds of options print another clock: `h11` or `h12` with an era or fractions of a
+It may add fields, but never an era, fractions of a second or a zone name not asked for, nor a day period beside an
+hour on a 24-hour or the language's own clock; it never drops a field, and keeps the clock: each combination of those
+three is kept with every other field in the language's clock, a 12-hour one and a 24-hour one, those without a zone
+name on the language's clock and the 24-hour one also with a day period, so the fewest fields leaves out the ones not
+asked for. Two kinds of options print another clock: `h11` or `h12` with an era or fractions of a
 second take the language's 12-hour clock, and a day period with a zone name alone gains an hour on a 12-hour clock.
 Three print a field in words narrower than asked: a long era prints short, since no kept set keeps one; a day period
 beside a 12-hour clock prints the clock's own (`PM` in `az`), since the clock ranks first; and a long weekday or month

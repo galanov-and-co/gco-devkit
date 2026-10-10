@@ -111,14 +111,15 @@ describe('keptFallback', () => {
     expect(wrong.slice(0, 10)).toEqual([]);
   });
 
-  it('adds no era, fraction of a second or zone name not asked for, and drops no field asked for, over the whole option space', () => {
+  it('adds no era, fraction of a second or zone name not asked for, nor a day period beside an hour on a 24-hour or the language’s own clock, and drops no field asked for, over the whole option space', () => {
     const sets = optionSpace();
     expect(sets).toHaveLength(SPACE);
     const wrong = sets.flatMap((options) => {
       const asked = dateFields(options);
       const kept = keptFallback(options);
       const printed = dateFields(kept);
-      const added = ['era', 'fractionalSecond', 'timeZoneName'].filter((field) => printed.has(field) && !asked.has(field));
+      const period = asked.has('hour') && !TWELVE.includes(clockOf(options)) && options.dayPeriod === undefined ? ['dayPeriod'] : [];
+      const added = ['era', 'fractionalSecond', 'timeZoneName', ...period].filter((field) => printed.has(field) && !asked.has(field));
       const dropped = [...asked].filter((field) => !printed.has(field));
       return added.length + dropped.length === 0 ? [] : [`${JSON.stringify(options)} → ${JSON.stringify(kept)}: +${added.join()} -${dropped.join()}`];
     });
@@ -209,7 +210,7 @@ describe('dateFields', () => {
     expect([...dateFields({ hour: 'numeric', hour12: false, hourCycle: 'h12' })]).toEqual(['hour']);
   });
 
-  it('gives a day period asked beside a zone name and another field only where the clock prints one, as FormatJS does', () => {
+  it('gives a day period asked beside a zone name and another field only where the clock prints one', () => {
     expect([...dateFields({ hour: 'numeric', dayPeriod: 'long', timeZoneName: 'short' })].sort()).toEqual(['hour', 'timeZoneName']);
     expect([...dateFields({ hour: 'numeric', dayPeriod: 'long', timeZoneName: 'short', hour12: true })].sort()).toEqual(['dayPeriod', 'hour', 'timeZoneName']);
     expect([...dateFields({ dayPeriod: 'long', timeZoneName: 'short' })].sort()).toEqual(['dayPeriod', 'timeZoneName']);
