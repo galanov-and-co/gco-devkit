@@ -23,7 +23,7 @@ interface MonthNames {
 /**
  * Whether `locale`'s date set formats through FormatJS with data naming no month with a root placeholder, read from
  * the data rather than printed: a FormatJS `DateTimeFormat` constructed for the probe parses the language's whole
- * pattern table (about 12 ms and 4 MiB per language, S6 diagnosis). The probe prints its month from these names. Data
+ * pattern table (about 12 ms and 4 MiB per language). The probe prints its month from these names. Data
  * carrying calendar data, which no FormatJS `locale-data` file does, names months per calendar too, so it is probed;
  * so is data missing under the locale or its canonical form, and a set on the engine's own `Intl`.
  */

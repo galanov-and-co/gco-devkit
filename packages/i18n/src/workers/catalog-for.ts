@@ -12,7 +12,7 @@
  *   the formatters of every `t` returned for it throw `I18nError` naming it, rather than print the engine's fallback.
  *
  * The cache holds parsed catalogs, never a pending read: a promise settled by one request's `ASSETS` I/O and awaited
- * by another made workerd cancel requests as hung (S6, 15 of 5,000). Concurrent misses therefore each read once, and
+ * by another made workerd cancel requests as hung (15 of 5,000). Concurrent misses therefore each read once, and
  * the first to finish is held. Every language held counts its files' UTF-8 bytes against `maxBytes`; the second
  * bucket drops more while the cache is over it.
  *

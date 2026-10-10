@@ -90,7 +90,7 @@ interface DateData {
 /**
  * Whether `Class` formats `locale` with data it holds under `locale` itself, read without constructing a formatter.
  * Only the date set is read: a FormatJS `DateTimeFormat` construction parses the locale's whole pattern table (about
- * 12 ms and 4 MiB per language, S6 diagnosis), and the other sets' constructions are cheap. Registration adds every
+ * 12 ms and 4 MiB per language), and the other sets' constructions are cheap. Registration adds every
  * entry under `locale`, so a non-empty payload always leaves data there. FormatJS looks `locale` up by the engine's
  * canonical form (`ku` for `kmr` in V8), so data must be held under that form too; and data without Gregorian patterns
  * (whose `iso8601` the constructor refuses) is left to the constructor. Anything else is constructed, as every set

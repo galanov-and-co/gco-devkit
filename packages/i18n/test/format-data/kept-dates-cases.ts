@@ -2,10 +2,10 @@
  * The cases `kept-dates.integration.test.ts` formats twice, once in the test and once in its reference process
  * (`kept-dates-reference-child.ts`), which imports this file as Node runs it: no import, types only.
  *
- * The zones and instants are round 3's (gco-devkit#854): UTC, two zones without daylight saving (one at a 45-minute
- * offset) and four with it (one at a half-hour offset, one moving by half an hour), at five instants across 2026 and,
- * in a zone with daylight saving, around each of its two transitions. The test formats every language in a narrow
- * slice of them (`wide` false); the change's evidence formatted every language in all of them (`wide` true).
+ * The zones and instants: UTC, two zones without daylight saving (one at a 45-minute offset) and four with it (one at
+ * a half-hour offset, one moving by half an hour), at five instants across 2026 and, in a zone with daylight saving,
+ * around each of its two transitions. The test formats every language in a narrow slice of them (`wide` false), and
+ * `wide` true gives every language all of them.
  */
 
 /** Five instants across 2026, from New Year's Eve 17:00 UTC to the last second of the year. */
@@ -78,12 +78,12 @@ export function printed(format: Intl.DateTimeFormat, c: KeptCase): { text: strin
 }
 
 /**
- * The 80 shapes gco-devkit#854's reviews printed in every add-on language: 16 hand-written shapes, then 24-hour and
+ * 80 shapes products write, printed in every add-on language: 16 hand-written shapes, then 24-hour and
  * 12-hour clocks on dates with a time, timestamps, shapes asking for each field, a day period and a style with a clock,
  * then each `hour12` and `hourCycle` on dates with a time, times and timestamps, and a weekday with a time.
  * `kept-dates.integration.test.ts` compares each with 3.1.0's printing.
  */
-export const REVIEW_SHAPES: readonly Intl.DateTimeFormatOptions[] = [
+export const PRODUCT_SHAPES: readonly Intl.DateTimeFormatOptions[] = [
   { month: 'long' },
   { month: 'short' },
   { year: 'numeric' },

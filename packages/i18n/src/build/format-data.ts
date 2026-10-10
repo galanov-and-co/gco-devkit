@@ -29,7 +29,7 @@ import { assertNoRootPattern } from '../shared/root-pattern.js';
  * The file name, without extension, a browser page's FormatJS time-zone data is written under beside its format data
  * (decisions.md PD-88). No language tag starts with `_`.
  */
-export const TIME_ZONE_DATA_FILE = '_tz';
+const TIME_ZONE_DATA_FILE = '_tz';
 
 /**
  * Created on first use, not at import: a consumer whose tests import `./build` under Jest, as the scaffolded mobile

@@ -76,7 +76,6 @@ describe('the Tier 0 bucket', () => {
 });
 
 describe('a t whose language was dropped', () => {
-  // The review's probe B (gco-devkit#854): before, the t printed English, the engine's own, for Armenian.
   it('throws I18nError naming its language, once the language is dropped, rather than print the engine’s fallback', async () => {
     const t = await load('hy');
     const printed = t('due', { day: DAY });

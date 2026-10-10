@@ -1,5 +1,5 @@
 /**
- * The root-pattern guarantee for every language a product ships through FormatJS dates (step 13.14's S6 diagnosis):
+ * The root-pattern guarantee for every language a product ships through FormatJS dates:
  * the assert reads each one's registered month names instead of constructing a `DateTimeFormat`, and a probe of each
  * agrees that none prints the ICU root pattern. Its own file, so no other test has registered or asserted a language.
  */

@@ -24,7 +24,7 @@ import { getDateTimeFormat } from '../../src/shared/format/date.js';
 import { KEPT_DATE_OPTIONS, dateFields, isKeptDateShape, keptFallback } from '../../src/shared/format/kept-dates.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
-import { REVIEW_SHAPES, fieldsPrinted, keptCases, partsPrinted, printed, shapeCases } from './kept-dates-cases.ts';
+import { PRODUCT_SHAPES, fieldsPrinted, keptCases, partsPrinted, printed, shapeCases } from './kept-dates-cases.ts';
 import type { KeptCase } from './kept-dates-cases.ts';
 
 const CHILD = fileURLToPath(new URL('./kept-dates-reference-child.ts', import.meta.url));
@@ -35,8 +35,8 @@ const GROUP = 17;
 const GROUPS = Array.from({ length: Math.ceil(CODES.length / GROUP) }, (_, index) => CODES.slice(index * GROUP, (index + 1) * GROUP));
 /**
  * Formatted at every instant in every zone: Armenian, Nepali digits, and Pashto, right to left. A Worker formats a
- * zone's wall time as UTC whatever the language, so the other languages' patterns are tried in UTC; the change's
- * evidence (gco-devkit#854) formatted every language in every zone (`keptCases`'s wide cases).
+ * zone's wall time as UTC whatever the language, so the other languages' patterns are tried in UTC; `keptCases`'s
+ * wide cases format every language in every zone.
  */
 const DEEP = ['hy', 'ne', 'ps'];
 
@@ -196,17 +196,17 @@ describe('every kept option set, in Armenian, Nepali and Pashto', () => {
 });
 
 describe('a date option set in production, in every add-on language, prints every field it asks for that 3.1.0 printed, on its clock', () => {
-  it('sweeps the reviews’ 80 shapes, 28 of them kept', () => {
-    expect(REVIEW_SHAPES).toHaveLength(80);
-    expect(REVIEW_SHAPES.map((options, index) => (isKeptDateShape(options) ? index : -1)).filter((index) => index >= 0)).toEqual([
+  it('sweeps the 80 shapes products write, 28 of them kept', () => {
+    expect(PRODUCT_SHAPES).toHaveLength(80);
+    expect(PRODUCT_SHAPES.map((options, index) => (isKeptDateShape(options) ? index : -1)).filter((index) => index >= 0)).toEqual([
       0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 23, 24, 25, 26, 31, 47, 49, 50, 62, 74,
     ]);
   });
 
   it.each(GROUPS.map((codes) => [codes.join(' '), codes] as const))(
-    'the reviews’ shapes: every field asked for, the clock’s day period, a four-digit year, each field in words in its width: %s',
+    'the shapes products write: every field asked for, the clock’s day period, a four-digit year, each field in words in its width: %s',
     (_, codes) => {
-      const { cases, worker, reference } = partsOf(codes, REVIEW_SHAPES);
+      const { cases, worker, reference } = partsOf(codes, PRODUCT_SHAPES);
       expect(reference).toHaveLength(cases.length);
       expect(worker).toHaveLength(cases.length);
       const wrong: string[] = [];

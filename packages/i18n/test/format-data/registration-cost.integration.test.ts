@@ -1,5 +1,5 @@
 /**
- * What a format-data registration costs (step 13.14's S6 diagnosis): a FormatJS `DateTimeFormat` construction parses
+ * What a format-data registration costs: a FormatJS `DateTimeFormat` construction parses
  * the language's whole pattern table, about 12 ms and 4 MiB per language, so registering date data and the
  * root-pattern assert read FormatJS's data instead of constructing one; and a registration drops only the cached
  * formatters it can change. Each refusal the constructed check made is still made, by the constructor where the data
