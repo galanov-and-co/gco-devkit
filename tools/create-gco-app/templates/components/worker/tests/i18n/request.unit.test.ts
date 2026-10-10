@@ -24,14 +24,17 @@ async function get(acceptLanguage: string, mode: 'development' | 'production'): 
   return probe().request(
     '/',
     { headers: { 'Accept-Language': acceptLanguage } },
-    { ASSETS: env.ASSETS, I18N_MODE: mode },
+    { ASSETS: env.ASSETS, I18N_MODE: mode, I18N_REFUSE_UNKEPT_DATES: true },
   );
 }
 
 describe('requestT', () => {
   it('resolves a message in the negotiated language and names it in Content-Language', async () => {
     const res = await get(`xx, ${DEFAULT_LOCALE};q=0.5`, 'production');
-    const expected = await catalogFor(env, toLocaleTag(DEFAULT_LOCALE), { mode: 'production' });
+    const expected = await catalogFor(env, toLocaleTag(DEFAULT_LOCALE), {
+      mode: 'production',
+      refuseUnkeptDates: true,
+    });
     expect(res.status).toBe(200);
     expect(res.headers.get('Content-Language')).toBe(DEFAULT_LOCALE);
     expect(res.headers.get('Vary')).toContain('Accept-Language');
