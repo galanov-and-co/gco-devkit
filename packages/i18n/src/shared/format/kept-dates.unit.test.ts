@@ -1,8 +1,8 @@
 /**
  * `keptFallback`: a date option set outside `KEPT_DATE_OPTIONS` prints, in a Worker's add-on language in production, a
- * kept set holding every field it asks for. Here over the whole option space;
- * `test/format-data/kept-dates.integration.test.ts` checks in every add-on language that each kept set prints the
- * fields `dateFields` gives it, and that the shapes products write and others print every field 3.1.0 printed.
+ * kept set holding every field `dateFields` counts. Here over the sets {@link optionSpace} and {@link everyCombination}
+ * build; `test/format-data/kept-dates.integration.test.ts` checks in every add-on language that each kept set prints
+ * the fields `dateFields` gives it, and that the shapes products write print every field they ask for that 3.1.0 printed.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -52,17 +52,13 @@ function everyCombination(fields: Intl.DateTimeFormatOptions = FIELD_OPTIONS): I
 }
 
 /**
- * The option space `keptFallback` takes: every set of field options but the empty one, each field absent or in each
- * value below, on each of {@link CLOCKS}' first seven where the set asks for an hour (the language's own, `hour12` true
- * and false, `hourCycle` h11, h12, h23 and h24). 36,863 sets without an hour and 36,864 with one on each clock: 294,911.
+ * Every set of field options but the empty one, each field absent or in each value below, on each of {@link CLOCKS}'
+ * first seven where the set asks for an hour (the language's own, `hour12` true and false, `hourCycle` h11, h12, h23
+ * and h24), and no style. 36,863 sets without an hour and 36,864 with one on each clock: 294,911.
  * - era, weekday and day period: narrow, short, long;
  * - year: numeric, 2-digit;
  * - month: numeric, 2-digit, narrow, short, long;
  * - day and hour: numeric; minute and second: 2-digit; fractions of a second: 3; zone name: short.
- *
- * The fallback ranks by a field's presence, the width of a field in words and the year's form. Any other value (a
- * two-digit day, hour, minute or second, one or two digits of a second, another zone name) only breaks a tie between
- * kept sets equal on those, by the option values they share.
  */
 function optionSpace(): Intl.DateTimeFormatOptions[] {
   const words = ['narrow', 'short', 'long'];
@@ -86,7 +82,7 @@ function optionSpace(): Intl.DateTimeFormatOptions[] {
 }
 
 describe('keptFallback', () => {
-  it('gives every combination of fields, on every clock, a kept set holding each field it asks for', () => {
+  it('gives every combination of fields, on every clock, a kept set holding each field dateFields counts', () => {
     const sets = everyCombination();
     expect(sets).toHaveLength(2 ** 11 * CLOCKS.length);
     const wrong = sets.flatMap((options) => {
@@ -97,7 +93,7 @@ describe('keptFallback', () => {
     expect(wrong.slice(0, 10)).toEqual([]);
   });
 
-  it('keeps the clock asked for: the same hour12 or hourCycle, any 24-hour one, else the 12-hour one; the language’s own without an hour', () => {
+  it('keeps the clock asked for, over every combination of fields on every clock: the same hour12 or hourCycle, any 24-hour one, else the 12-hour one; the language’s own without an hour; but a 12-hour one for h11 or h12 beside an era or fractions of a second, and for a day period with a zone name alone', () => {
     const wrong = [...everyCombination(), ...everyCombination(WORDED)].flatMap((options) => {
       const kept = keptFallback(options);
       const asked = dateFields(options).has('hour') ? clockOf(options) : 'own';
@@ -111,7 +107,7 @@ describe('keptFallback', () => {
     expect(wrong.slice(0, 10)).toEqual([]);
   });
 
-  it('adds no era, fraction of a second or zone name not asked for, nor a day period beside an hour on a 24-hour or the language’s own clock, and drops no field asked for, over the whole option space', () => {
+  it('adds no era, fraction of a second or zone name not asked for, nor a day period not asked for beside an hour on a 24-hour or the language’s own clock, and drops no field dateFields counts, over the 294,911 sets of optionSpace', () => {
     const sets = optionSpace();
     expect(sets).toHaveLength(SPACE);
     const wrong = sets.flatMap((options) => {
@@ -126,7 +122,7 @@ describe('keptFallback', () => {
     expect({ count: wrong.length, first: wrong.slice(0, 3) }).toEqual({ count: 0, first: [] });
   }, 60_000);
 
-  it('never prints an asked four-digit year as two digits, nor a month asked in words as a number', () => {
+  it('prints no numeric year as two digits nor a short month as a number, over every combination of fields on every clock', () => {
     const wrong = everyCombination(WORDED).flatMap((options) => {
       const kept = keptFallback(options);
       const year = options.year === undefined || kept.year === 'numeric' || ['full', 'long', 'medium'].includes(kept.dateStyle ?? '');
@@ -136,7 +132,7 @@ describe('keptFallback', () => {
     expect(wrong.slice(0, 10)).toEqual([]);
   });
 
-  it('never prints a field asked in words narrower than asked, but a long era and a day period on a 12-hour clock', () => {
+  it('prints no field asked in words narrower than asked, but a long era and a day period on a 12-hour clock, over every combination of fields with each in words long, and short, on every clock', () => {
     const WIDTHS = ['narrow', 'short', 'long'];
     const width = (options: Intl.DateTimeFormatOptions, field: 'weekday' | 'month' | 'era' | 'dayPeriod'): number => {
       // The full date style prints a long weekday and month, and the long style a long month; ak prints the full style's weekday short, wo its month.

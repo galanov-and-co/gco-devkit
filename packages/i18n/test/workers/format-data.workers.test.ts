@@ -241,7 +241,7 @@ describe('date options outside KEPT_DATE_OPTIONS: refused in every language wher
     }
   });
 
-  it('prints keptFallback’s kept set in production, holding every field asked for on the clock asked for', async () => {
+  it('prints keptFallback’s kept set in production for a short weekday with a 24-hour time: each field asked for, on that clock', async () => {
     await load('hy', { mode: 'production' });
     expect(formatDate(LATE, tag('hy'), OUTSIDE)).toBe(formatDate(LATE, tag('hy'), FALLBACK));
     const fields = formatDateToParts(LATE, tag('hy'), OUTSIDE).map(({ type }) => type);

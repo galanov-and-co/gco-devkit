@@ -389,15 +389,15 @@ two-digit time with and without seconds, in both clocks; a date with a 12-hour t
 short-month date with seconds; month alone (long, short), year alone, day alone, a two-digit year with a short month,
 weekday with day, weekday with month and day, hour alone and hour with minute; the time with seconds and a long day
 period, and a long-month date with the time and a long day period. Then a long date with its weekday and a long day
-period, which keeps an ask for a date with a day period from gaining a time; and the widest sets the fallback below
-chooses from, a long date with its weekday and a time with seconds, with each combination of era, fractions of a
-second and zone name, in the language's clock, a 12-hour one and a 24-hour one, those without a zone name on the
-language's clock and the 24-hour one also with a long day period: 73 sets, 267 in all, 266 distinct shapes. FormatJS
-parses every kept pattern of a language when its first date formatter is built, so a held language that formats a date
-holds them in that formatter: about 161 KiB on average over the 102 languages in workerd, about 291 KiB in Node.
+period; and the widest sets the fallback below chooses from, a long date with its weekday and a time with seconds,
+with each combination of era, fractions of a second and zone name, in the language's clock, a 12-hour one and a
+24-hour one, those without a zone name on the language's clock and the 24-hour one also with a long day period: 73
+sets, 267 in all, 266 distinct shapes. FormatJS parses every kept pattern of a language when its first date formatter
+is built, so a held language that formats a date holds them in that formatter: about 161 KiB on average over the 102
+languages in workerd, about 291 KiB in Node.
 
 In `production` an add-on language prints other options as a kept set (`keptFallback` in
-`src/shared/format/kept-dates.ts`). Of the kept sets holding every field the options ask for (`dateFields`: each field
+`src/shared/format/kept-dates.ts`). Of the kept sets holding every field `dateFields` counts in the options (each field
 option, each style's fields, `Intl`'s default year, month and day, and a 12-hour clock's day period, but no other day
 period asked beside a zone name and another field), it takes:
 
@@ -413,13 +413,16 @@ period asked beside a zone name and another field), it takes:
 
 `src/shared/format/kept-dates.unit.test.ts` asserts what the set it takes asks for:
 
-- over the whole option space, no era, fraction of a second or zone name not asked for, nor a day period not asked
-  for beside an hour on a 24-hour or the language's own clock, and every field `dateFields` counts, which
-  `test/format-data/kept-dates.integration.test.ts` checks each kept set prints in every add-on language;
+- over 294,911 sets of field options, each field absent or in each width or form for era, weekday, day period, year
+  and month and in one value for the others (`numeric` day and hour, `2-digit` minute and second, 3 fractional
+  digits, a `short` zone name), on seven clocks where an hour is asked: no era, fraction of a second or zone name not
+  asked for, nor a day period not asked for beside an hour on a 24-hour or the language's own clock, and every field
+  `dateFields` counts, which `test/format-data/kept-dates.integration.test.ts` checks each kept set prints in every
+  add-on language;
 - over every combination of fields on every clock, the clock asked for (step 1), but a 12-hour one for `h11` or `h12`
   beside an era or fractions of a second, and for a day period with a zone name alone;
-- over every combination of fields with a four-digit year and a month in words, on every clock, neither form lost
-  (step 2);
+- over every combination of fields with a `numeric` year and a `short` month, on every clock, neither the four-digit
+  year nor the month in words lost (step 2);
 - over every combination of fields with each field in words long, and again short, on every clock, none narrower than
   asked (step 2), but a long era, which may be short, and a day period on a 12-hour clock.
 
