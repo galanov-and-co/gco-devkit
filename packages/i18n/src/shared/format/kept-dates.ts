@@ -1,9 +1,9 @@
 /**
  * The date option sets a Worker keeps for a language whose date set formats through FormatJS (an add-on language).
  * `writeFormatData` prunes that language's workerd date data to the patterns these sets print, so a FormatJS
- * `DateTimeFormat` never parses the language's whole pattern table in a Worker (about 4 MiB per language, S6
- * diagnosis). An option set of another shape prints {@link keptFallback}'s kept set, which holds every field it asks
- * for; `catalogFor` outside production refuses it instead, so a product finds it before it ships.
+ * `DateTimeFormat` never parses the language's whole pattern table in a Worker (about 4 MiB per language). An option
+ * set of another shape prints {@link keptFallback}'s kept set, which holds every field it asks for; `catalogFor`
+ * outside production refuses it instead, so a product finds it before it ships.
  */
 
 const STYLES = ['full', 'long', 'medium', 'short'] as const;
@@ -24,33 +24,28 @@ const CLOCK = { hour: 'numeric', minute: '2-digit' } as const;
 const TIMESTAMP = { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' } as const;
 const H24 = { hour12: false } as const;
 
-/** Every field but the zone name and the day period, in the language's own clock. */
-const DATE_AND_TIME = {
-  era: 'short',
-  weekday: 'long',
-  year: 'numeric',
-  month: 'long',
-  day: 'numeric',
-  hour: 'numeric',
-  minute: '2-digit',
-  second: '2-digit',
-  fractionalSecondDigits: 3,
-} as const;
-/** Every field but the day period, which FormatJS drops beside a zone name. */
-const EVERY_FIELD = { ...DATE_AND_TIME, timeZoneName: 'short' } as const;
-/** Every field but the zone name. */
-const EVERY_FIELD_DAY_PERIOD = { ...DATE_AND_TIME, dayPeriod: 'long' } as const;
+/** The fields every widest set holds: a long date with its weekday, and a time with seconds. */
+const WIDEST = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' } as const;
+/** The options for the fields a set prints only when it asks for them: an era, fractions of a second, a zone name. */
+const ASKED_ONLY = { era: 'short', fractionalSecondDigits: 3, timeZoneName: 'short' } as const;
+/** Each combination of {@link ASKED_ONLY}'s options, none to all three. */
+const ASKED_ONLY_SETS: readonly Intl.DateTimeFormatOptions[] = Object.entries(ASKED_ONLY).reduce<Intl.DateTimeFormatOptions[]>(
+  (sets, [key, value]) => sets.flatMap((set) => [set, { ...set, [key]: value }]),
+  [{}],
+);
 
 /**
  * The kept option sets: the default (`{}`), the root-pattern probe, every date and time style alone and paired, each
  * time-bearing one with every clock; then weekday alone, and the groups of fields the 3.1.0 option sweep calls usual
  * (`test/format-data/option-sweep.ts`): year and month, month and day, a full date with and without weekday or era in
  * every month width, and the hour-and-minute clock with seconds, fractions, a day period, each zone name and each clock.
- * Then the shapes products write by hand (gco-devkit#854's reviews): a date with the time and month and day with the
- * time in every month width, each in the language's clock and in a 24-hour one, a timestamp with and without seconds in
- * both clocks, a date with a 12-hour time, single fields and pairs, and a time and a date with a time with a day
- * period; and the widest sets {@link keptFallback} chooses from: every field in the language's clock, a 12-hour one and a 24-hour one, every field but the zone name with a day
- * period in the language's clock and a 24-hour one, and every date field with a day period.
+ * Then the shapes products write by hand: a date with the time and month and day with the time in every month width,
+ * each in the language's clock and in a 24-hour one, a timestamp with and without seconds in both clocks, a date with a
+ * 12-hour time, single fields and pairs, a time and a date with a time with a day period, and a long date with its
+ * weekday and a day period. Last, the widest sets {@link keptFallback} chooses from: a long date with its weekday and a
+ * time with seconds, with each combination of era, fractions of a second and zone name, in the language's clock, a
+ * 12-hour one and a 24-hour one; each with a day period but on the 12-hour clock, which prints its own, and beside a
+ * zone name, which FormatJS drops it beside.
  */
 export const KEPT_DATE_OPTIONS: readonly Intl.DateTimeFormatOptions[] = [
   {},
@@ -97,19 +92,22 @@ export const KEPT_DATE_OPTIONS: readonly Intl.DateTimeFormatOptions[] = [
   { hour: '2-digit', minute: '2-digit' },
   { ...CLOCK, second: '2-digit', dayPeriod: 'long' },
   { year: 'numeric', month: 'long', day: 'numeric', ...CLOCK, dayPeriod: 'long' },
-  EVERY_FIELD,
-  { ...EVERY_FIELD, hour12: true },
-  { ...EVERY_FIELD, ...H24 },
-  EVERY_FIELD_DAY_PERIOD,
-  { ...EVERY_FIELD_DAY_PERIOD, ...H24 },
-  { era: 'short', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', dayPeriod: 'long' },
+  { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', dayPeriod: 'long' },
+  ...ASKED_ONLY_SETS.flatMap((asked) =>
+    [{}, { hour12: true }, H24].map((clock) => ({
+      ...WIDEST,
+      ...asked,
+      ...(asked.timeZoneName === undefined && clock.hour12 !== true ? { dayPeriod: 'long' } : {}),
+      ...clock,
+    })),
+  ),
 ] as readonly Intl.DateTimeFormatOptions[];
 
 /** Options that choose no pattern: they apply to whichever pattern the others choose. */
 const NOT_SHAPE = new Set(['timeZone', 'calendar', 'numberingSystem', 'localeMatcher']);
 
 /** The options that choose a pattern, in a fixed order: two option sets of one shape give one string. */
-export function dateShape(options: Intl.DateTimeFormatOptions | undefined): string {
+function dateShape(options: Intl.DateTimeFormatOptions | undefined): string {
   const entries = Object.entries(options ?? {}).filter(([key, value]) => value !== undefined && !NOT_SHAPE.has(key));
   return JSON.stringify(Object.fromEntries(entries.sort(([a], [b]) => (a < b ? -1 : 1))));
 }
@@ -262,9 +260,11 @@ function before(a: readonly number[], b: readonly number[]): boolean {
  * What a Worker's add-on language prints for `options` outside `KEPT_DATE_OPTIONS` in production: of the kept sets
  * holding every field `options` asks for ({@link dateFields}), the one keeping the clock, then the most of the forms
  * asked for (a four-digit year, each field in words in its width), then with the fewest fields, then sharing most
- * option values, then the first ({@link narrowest}); with `options`' zone, calendar and numbering system. It may add fields, never drop one, and keeps the clock: the widest
- * kept sets hold every field in the language's clock, a 12-hour one and a 24-hour one. A set mixing a style with a
- * field is returned as it is, for FormatJS to refuse as `Intl` does.
+ * option values, then the first ({@link narrowest}); with `options`' zone, calendar and numbering system. It may add
+ * fields, but never an era, fractions of a second or a zone name not asked for; it never drops one, and keeps the
+ * clock: the widest kept sets hold each combination of those three in the language's clock, a 12-hour one and a
+ * 24-hour one, so the fewest fields leaves out the ones not asked for. A set mixing a style with a field is returned as
+ * it is, for FormatJS to refuse as `Intl` does.
  */
 export function keptFallback(options: Intl.DateTimeFormatOptions | undefined): Intl.DateTimeFormatOptions {
   const given = options ?? {};
@@ -273,7 +273,8 @@ export function keptFallback(options: Intl.DateTimeFormatOptions | undefined): I
   if (kept === undefined) {
     const styled = given.dateStyle !== undefined || given.timeStyle !== undefined;
     if (styled && Object.keys(given).some((key) => FIELDS[key] !== undefined)) return given;
-    kept = narrowest(dateFields(given), given) ?? { ...EVERY_FIELD, hour12: true };
+    // Never undefined: the widest sets on the 12-hour clock hold every field with each combination of the asked-only ones.
+    kept = narrowest(dateFields(given), given) ?? { ...WIDEST, ...ASKED_ONLY, hour12: true };
     fallbacks.set(shape, kept);
   }
   return { ...Object.fromEntries(Object.entries(given).filter(([key]) => NOT_SHAPE.has(key))), ...kept };

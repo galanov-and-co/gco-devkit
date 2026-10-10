@@ -1,8 +1,8 @@
 /**
- * `keptFallback` (gco-devkit#854 review, Must Fix 1): a date option set outside `KEPT_DATE_OPTIONS` prints, in a
- * Worker's add-on language in production, a kept set holding every field it asks for. Here over every combination of
- * fields; `test/format-data/kept-dates.integration.test.ts` checks in every add-on language that each kept set prints
- * the fields `dateFields` gives it, and that the review's shapes and others print every field 3.1.0 printed.
+ * `keptFallback`: a date option set outside `KEPT_DATE_OPTIONS` prints, in a Worker's add-on language in production, a
+ * kept set holding every field it asks for. Here over the whole option space;
+ * `test/format-data/kept-dates.integration.test.ts` checks in every add-on language that each kept set prints the
+ * fields `dateFields` gives it, and that the shapes products write and others print every field 3.1.0 printed.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -37,6 +37,8 @@ const CLOCKS: Intl.DateTimeFormatOptions[] = [
   { hour12: false, hourCycle: 'h12' },
 ];
 const TWELVE = ['hour12', 'h11', 'h12'];
+/** The number of sets in {@link optionSpace}. */
+const SPACE = 294_911;
 
 /** Every set of `fields`' fields, the empty one included, on each clock. */
 function everyCombination(fields: Intl.DateTimeFormatOptions = FIELD_OPTIONS): Intl.DateTimeFormatOptions[] {
@@ -49,20 +51,37 @@ function everyCombination(fields: Intl.DateTimeFormatOptions = FIELD_OPTIONS): I
   return sets;
 }
 
-/** Every combination of weekday, year, month, day, hour, minute and second values, on four clocks where it has an hour. */
-function eraFree(): Intl.DateTimeFormatOptions[] {
-  const values: [string, string[]][] = [
-    ['weekday', ['long', 'short']],
+/**
+ * The option space `keptFallback` takes: every set of field options but the empty one, each field absent or in each
+ * value below, on each of {@link CLOCKS}' first seven where the set asks for an hour (the language's own, `hour12` true
+ * and false, `hourCycle` h11, h12, h23 and h24). 36,863 sets without an hour and 36,864 with one on each clock: 294,911.
+ * - era, weekday and day period: narrow, short, long;
+ * - year: numeric, 2-digit;
+ * - month: numeric, 2-digit, narrow, short, long;
+ * - day and hour: numeric; minute and second: 2-digit; fractions of a second: 3; zone name: short.
+ *
+ * The fallback ranks by a field's presence, the width of a field in words and the year's form. Any other value (a
+ * two-digit day, hour, minute or second, one or two digits of a second, another zone name) only breaks a tie between
+ * kept sets equal on those, by the option values they share.
+ */
+function optionSpace(): Intl.DateTimeFormatOptions[] {
+  const words = ['narrow', 'short', 'long'];
+  const values: [string, unknown[]][] = [
+    ['era', words],
+    ['weekday', words],
     ['year', ['numeric', '2-digit']],
-    ['month', ['numeric', '2-digit', 'long', 'short']],
-    ['day', ['numeric', '2-digit']],
-    ['hour', ['numeric', '2-digit']],
-    ['minute', ['2-digit', 'numeric']],
+    ['month', ['numeric', '2-digit', ...words]],
+    ['day', ['numeric']],
+    ['dayPeriod', words],
+    ['hour', ['numeric']],
+    ['minute', ['2-digit']],
     ['second', ['2-digit']],
+    ['fractionalSecondDigits', [3]],
+    ['timeZoneName', ['short']],
   ];
   let sets: Record<string, unknown>[] = [{}];
   for (const [key, options] of values) sets = sets.flatMap((set) => [set, ...options.map((value) => ({ ...set, [key]: value }))]);
-  const clocks = [{}, { hour12: true }, { hour12: false }, { hourCycle: 'h23' }];
+  const clocks = CLOCKS.slice(0, 7);
   return sets.filter((set) => Object.keys(set).length > 0).flatMap((set) => (set['hour'] === undefined ? [set] : clocks.map((clock) => ({ ...set, ...clock }))));
 }
 
@@ -92,16 +111,19 @@ describe('keptFallback', () => {
     expect(wrong.slice(0, 10)).toEqual([]);
   });
 
-  it('adds no era, fraction of a second or zone name to a set asking for none', () => {
-    const sets = eraFree();
-    expect(sets).toHaveLength(7289);
+  it('adds no era, fraction of a second or zone name not asked for, and drops no field asked for, over the whole option space', () => {
+    const sets = optionSpace();
+    expect(sets).toHaveLength(SPACE);
     const wrong = sets.flatMap((options) => {
+      const asked = dateFields(options);
       const kept = keptFallback(options);
-      const added = ['era', 'fractionalSecond', 'timeZoneName'].filter((field) => dateFields(kept).has(field));
-      return added.length === 0 ? [] : [`${JSON.stringify(options)} → ${JSON.stringify(kept)}: ${added.join(', ')}`];
+      const printed = dateFields(kept);
+      const added = ['era', 'fractionalSecond', 'timeZoneName'].filter((field) => printed.has(field) && !asked.has(field));
+      const dropped = [...asked].filter((field) => !printed.has(field));
+      return added.length + dropped.length === 0 ? [] : [`${JSON.stringify(options)} → ${JSON.stringify(kept)}: +${added.join()} -${dropped.join()}`];
     });
     expect({ count: wrong.length, first: wrong.slice(0, 3) }).toEqual({ count: 0, first: [] });
-  });
+  }, 60_000);
 
   it('never prints an asked four-digit year as two digits, nor a month asked in words as a number', () => {
     const wrong = everyCombination(WORDED).flatMap((options) => {
