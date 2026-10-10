@@ -510,7 +510,8 @@ React Native's Hermes engine implements `Intl` in part: `Collator` is complete, 
 
 Call the probe on React Native only. A web page or a Worker formats a set its engine lacks through the
 FormatJS classes `registerFormatData` holds (see "Format data a runtime lacks"), which the probe cannot
-see. There it would refuse 40 registry languages that format correctly (counted in Node's own `Intl`).
+see. There it would refuse every language with a set its engine lacks, though each formats correctly; the
+registry's `capabilities` flags record which sets each engine lacks.
 
 ```ts
 import { assertIntlCapabilities, detectIntlCapabilities } from '@galanov-and-co/i18n';
