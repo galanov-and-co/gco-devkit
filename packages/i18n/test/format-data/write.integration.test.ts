@@ -186,4 +186,9 @@ setInterval(() => {}, 1000);`);
     const fail = program('fail', `process.stderr.write('no entries'); process.exit(1);`);
     expect(() => runWithInputFile(fail, {}, 60_000)).toThrow(new I18nError('fail failed: no entries'));
   });
+
+  it('throws I18nError naming the program’s exit status and signal when it fails printing nothing on stderr', () => {
+    const silent = program('silent', `process.exit(3);`);
+    expect(() => runWithInputFile(silent, {}, 60_000)).toThrow(new I18nError('silent failed: exit status 3, signal null, nothing on stderr'));
+  });
 });

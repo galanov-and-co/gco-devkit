@@ -158,7 +158,8 @@ const KEPT_DATE_KEYS_TIMEOUT_MS = 300_000;
  * prints. Its stdin is closed: a synchronous child reading a piped stdin can block forever on macOS. The file's
  * directory is removed whether or not the program succeeds.
  *
- * @throws I18nError naming the program when it fails or runs past `timeoutMs`.
+ * @throws I18nError naming the program when it fails or runs past `timeoutMs`: with the end of its stderr, or its exit
+ * status and signal when it printed nothing there.
  */
 export function runWithInputFile(program: string, input: unknown, timeoutMs: number): string {
   const step = path.basename(program, path.extname(program));
@@ -174,8 +175,10 @@ export function runWithInputFile(program: string, input: unknown, timeoutMs: num
       killSignal: 'SIGKILL',
     });
   } catch (error) {
-    const { code, stderr } = error as NodeJS.ErrnoException & { stderr?: string };
-    const why = code === 'ETIMEDOUT' ? `did not finish within ${String(timeoutMs / 1000)} s` : `failed: ${String(stderr ?? error).trim().slice(-500)}`;
+    const { code, stderr, status, signal } = error as NodeJS.ErrnoException & { stderr?: string; status?: number | null; signal?: string | null };
+    const said = String(stderr ?? error).trim();
+    const how = said === '' ? `exit status ${String(status)}, signal ${String(signal)}, nothing on stderr` : said.slice(-500);
+    const why = code === 'ETIMEDOUT' ? `did not finish within ${String(timeoutMs / 1000)} s` : `failed: ${how}`;
     throw new I18nError(`${step} ${why}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
