@@ -48,9 +48,8 @@ const EVERY_FIELD_DAY_PERIOD = { ...DATE_AND_TIME, dayPeriod: 'long' } as const;
  * every month width, and the hour-and-minute clock with seconds, fractions, a day period, each zone name and each clock.
  * Then the shapes products write by hand (gco-devkit#854's reviews): a date with the time and month and day with the
  * time in every month width, each in the language's clock and in a 24-hour one, a timestamp with and without seconds in
- * both clocks, a date with a 12-hour time, single fields and pairs, a time and a date with a time with a day period, and
- * a long weekday with a time, alone and with a date, in the language's clock, a 24-hour one and a 12-hour one; and the
- * widest sets {@link keptFallback} chooses from: every field in the language's clock, a 12-hour one and a 24-hour one, every field but the zone name with a day
+ * both clocks, a date with a 12-hour time, single fields and pairs, and a time and a date with a time with a day
+ * period; and the widest sets {@link keptFallback} chooses from: every field in the language's clock, a 12-hour one and a 24-hour one, every field but the zone name with a day
  * period in the language's clock and a 24-hour one, and every date field with a day period.
  */
 export const KEPT_DATE_OPTIONS: readonly Intl.DateTimeFormatOptions[] = [
@@ -98,9 +97,6 @@ export const KEPT_DATE_OPTIONS: readonly Intl.DateTimeFormatOptions[] = [
   { hour: '2-digit', minute: '2-digit' },
   { ...CLOCK, second: '2-digit', dayPeriod: 'long' },
   { year: 'numeric', month: 'long', day: 'numeric', ...CLOCK, dayPeriod: 'long' },
-  ...[{ weekday: 'long' }, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }].flatMap((dated) =>
-    [{}, H24, { hour12: true }].map((clock) => ({ ...dated, ...CLOCK, ...clock })),
-  ),
   EVERY_FIELD,
   { ...EVERY_FIELD, hour12: true },
   { ...EVERY_FIELD, ...H24 },
@@ -203,10 +199,10 @@ const numericYear = (options: Intl.DateTimeFormatOptions): boolean =>
 /** The widths a field in words prints in, narrowest first. */
 const WIDTHS = ['narrow', 'short', 'long'];
 /**
- * The fields a date style prints in words in every add-on language, with their width: the `long` style's month. The
- * `full` style prints a short weekday in `ak` and a short month in `wo`.
+ * The fields a date style prints in words, with their width: the `full` style's weekday and month and the `long`
+ * style's month. `ak` prints the `full` style's weekday short, and `wo` its month.
  */
-const STYLE_WIDTHS: Readonly<Record<string, Readonly<Record<string, string>>>> = { month: { long: 'long' } };
+const STYLE_WIDTHS: Readonly<Record<string, Readonly<Record<string, string>>>> = { weekday: { full: 'long' }, month: { full: 'long', long: 'long' } };
 /** The fields that print in words, each in the width its option asks for. */
 const TEXT_FIELDS = ['weekday', 'month', 'era', 'dayPeriod'] as const;
 

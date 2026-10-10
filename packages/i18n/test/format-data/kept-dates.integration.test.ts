@@ -21,7 +21,7 @@ import { LANGUAGES } from '../../src/registry/languages.js';
 import { dropFormatData, registerFormatData } from '../../src/shared/format-data.js';
 import type { FormatData, FormatJsClass } from '../../src/shared/format-data.js';
 import { getDateTimeFormat } from '../../src/shared/format/date.js';
-import { KEPT_DATE_OPTIONS, dateFields, isKeptDateShape } from '../../src/shared/format/kept-dates.js';
+import { KEPT_DATE_OPTIONS, dateFields, isKeptDateShape, keptFallback } from '../../src/shared/format/kept-dates.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 import { REVIEW_SHAPES, fieldsPrinted, keptCases, partsPrinted, printed, shapeCases } from './kept-dates-cases.ts';
@@ -105,6 +105,8 @@ function namesOf(code: string): Names {
 /** Each field printed in words, by its names' key in FormatJS's date data. */
 const NAMED: Readonly<Record<string, string>> = { weekday: 'weekday', month: 'month', era: 'era', dayPeriod: 'dayPeriods' };
 const WIDTHS = ['narrow', 'short', 'long'];
+/** The field `dateStyle: 'full'` prints short, by language: everywhere else it prints the weekday and month long. */
+const FULL_SHORT: Readonly<Record<string, string>> = { ak: 'weekday', wo: 'month' };
 /** Whether `value` holds a letter: a field in words. */
 const inWords = (value: string): boolean => /\p{L}/u.test(value);
 /** The widest width whose names of `field` include `value`, as an index into `WIDTHS`; -1 for none (a number). */
@@ -117,10 +119,11 @@ function widthIn(own: Names, field: string, value: string): number {
  * What a shape printed in production differs from 3.1.0 in, of what it must not: a field it asks for that 3.1.0 printed
  * (the day period beside an hour it asks for included, the hour's own), a day period beside an hour it asks for where
  * 3.1.0 printed none or the reverse (the clock), a year 3.1.0 printed in four digits in fewer, and a field 3.1.0 printed
- * in words (weekday, month, era, day period) in a narrower width or as a number, by `own`'s names. A long era is the
- * exception: no kept set asks for one, so it prints short.
+ * in words (weekday, month, era, day period) in a narrower width or as a number, by `own`'s names. Two exceptions: no
+ * kept set asks for a long era, so it prints short; and where the fallback is `dateStyle: 'full'`, `ak` prints its
+ * weekday short and `wo` its month.
  */
-function changed(options: Intl.DateTimeFormatOptions, worker: Parts, reference: Parts, own: Names): string[] {
+function changed(code: string, options: Intl.DateTimeFormatOptions, worker: Parts, reference: Parts, own: Names): string[] {
   const asked = new Set([...dateFields(options), ...(options.hour === undefined ? [] : ['dayPeriod'])]);
   const printed = new Set(worker.map(([type]) => type));
   const found = reference.filter(([type]) => asked.has(type) && !printed.has(type)).map(([type]) => `lacks ${type}`);
@@ -131,7 +134,8 @@ function changed(options: Intl.DateTimeFormatOptions, worker: Parts, reference: 
   const inWordsAsked = dateFields(options);
   for (const field of Object.keys(NAMED)) {
     const [now, was] = [valueOf(worker, field), valueOf(reference, field)];
-    if (!inWordsAsked.has(field) || (field === 'era' && options.era === 'long') || now === undefined || was === undefined) continue;
+    const fullShort = FULL_SHORT[code] === field && !isKeptDateShape(options) && keptFallback(options).dateStyle === 'full';
+    if (!inWordsAsked.has(field) || (field === 'era' && options.era === 'long') || fullShort || now === undefined || was === undefined) continue;
     // A stand-alone form (a month alone) is not among the names: it counts as the width asked for.
     const asked = WIDTHS.indexOf(String((options as Record<string, unknown>)[field]));
     const [width, wasWidth] = [widthIn(own, field, now), widthIn(own, field, was)];
@@ -192,10 +196,10 @@ describe('every kept option set, in Armenian, Nepali and Pashto', () => {
 });
 
 describe('a date option set in production, in every add-on language, prints every field it asks for that 3.1.0 printed, on its clock', () => {
-  it('sweeps the reviews’ 80 shapes, 31 of them kept', () => {
+  it('sweeps the reviews’ 80 shapes, 28 of them kept', () => {
     expect(REVIEW_SHAPES).toHaveLength(80);
     expect(REVIEW_SHAPES.map((options, index) => (isKeptDateShape(options) ? index : -1)).filter((index) => index >= 0)).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 23, 24, 25, 26, 29, 31, 34, 47, 49, 50, 62, 67, 74,
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 23, 24, 25, 26, 31, 47, 49, 50, 62, 74,
     ]);
   });
 
@@ -207,7 +211,7 @@ describe('a date option set in production, in every add-on language, prints ever
       expect(worker).toHaveLength(cases.length);
       const wrong: string[] = [];
       cases.forEach((c, index) => {
-        const found = changed(c.options, worker[index] ?? [], reference[index] ?? [], namesOf(c.code));
+        const found = changed(c.code, c.options, worker[index] ?? [], reference[index] ?? [], namesOf(c.code));
         if (found.length > 0 && wrong.length < 10) wrong.push(`${c.code} ${JSON.stringify(c.options)} ${String(c.at)}: ${found.join(', ')}`);
       });
       expect(wrong).toEqual([]);

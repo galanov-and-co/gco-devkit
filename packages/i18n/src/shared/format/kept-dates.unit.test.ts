@@ -49,6 +49,23 @@ function everyCombination(fields: Intl.DateTimeFormatOptions = FIELD_OPTIONS): I
   return sets;
 }
 
+/** Every combination of weekday, year, month, day, hour, minute and second values, on four clocks where it has an hour. */
+function eraFree(): Intl.DateTimeFormatOptions[] {
+  const values: [string, string[]][] = [
+    ['weekday', ['long', 'short']],
+    ['year', ['numeric', '2-digit']],
+    ['month', ['numeric', '2-digit', 'long', 'short']],
+    ['day', ['numeric', '2-digit']],
+    ['hour', ['numeric', '2-digit']],
+    ['minute', ['2-digit', 'numeric']],
+    ['second', ['2-digit']],
+  ];
+  let sets: Record<string, unknown>[] = [{}];
+  for (const [key, options] of values) sets = sets.flatMap((set) => [set, ...options.map((value) => ({ ...set, [key]: value }))]);
+  const clocks = [{}, { hour12: true }, { hour12: false }, { hourCycle: 'h23' }];
+  return sets.filter((set) => Object.keys(set).length > 0).flatMap((set) => (set['hour'] === undefined ? [set] : clocks.map((clock) => ({ ...set, ...clock }))));
+}
+
 describe('keptFallback', () => {
   it('gives every combination of fields, on every clock, a kept set holding each field it asks for', () => {
     const sets = everyCombination();
@@ -75,6 +92,17 @@ describe('keptFallback', () => {
     expect(wrong.slice(0, 10)).toEqual([]);
   });
 
+  it('adds no era, fraction of a second or zone name to a set asking for none', () => {
+    const sets = eraFree();
+    expect(sets).toHaveLength(7289);
+    const wrong = sets.flatMap((options) => {
+      const kept = keptFallback(options);
+      const added = ['era', 'fractionalSecond', 'timeZoneName'].filter((field) => dateFields(kept).has(field));
+      return added.length === 0 ? [] : [`${JSON.stringify(options)} → ${JSON.stringify(kept)}: ${added.join(', ')}`];
+    });
+    expect({ count: wrong.length, first: wrong.slice(0, 3) }).toEqual({ count: 0, first: [] });
+  });
+
   it('never prints an asked four-digit year as two digits, nor a month asked in words as a number', () => {
     const wrong = everyCombination(WORDED).flatMap((options) => {
       const kept = keptFallback(options);
@@ -85,11 +113,12 @@ describe('keptFallback', () => {
     expect(wrong.slice(0, 10)).toEqual([]);
   });
 
-  it('never prints a field asked in words narrower than asked, but a long era, a day period on a 12-hour clock, h11 and h12 weekdays', () => {
+  it('never prints a field asked in words narrower than asked, but a long era and a day period on a 12-hour clock', () => {
     const WIDTHS = ['narrow', 'short', 'long'];
     const width = (options: Intl.DateTimeFormatOptions, field: 'weekday' | 'month' | 'era' | 'dayPeriod'): number => {
-      // The long date style prints a long month in every add-on language; the full style a short weekday in ak.
-      return WIDTHS.indexOf(String(options[field] ?? (field === 'month' && options.dateStyle === 'long' ? 'long' : undefined)));
+      // The full date style prints a long weekday and month, and the long style a long month; ak prints the full style's weekday short, wo its month.
+      const style = options.dateStyle === 'full' ? field === 'weekday' || field === 'month' : options.dateStyle === 'long' && field === 'month';
+      return WIDTHS.indexOf(String(options[field] ?? (style ? 'long' : undefined)));
     };
     const sets = [...everyCombination(LONG), ...everyCombination({ ...LONG, weekday: 'short', month: 'short', dayPeriod: 'short', era: 'short' })];
     const wrong = sets.flatMap((options) => {
@@ -97,10 +126,8 @@ describe('keptFallback', () => {
       const asked = dateFields(options);
       // No kept set holds a long era, nor a day period on a 12-hour clock: a kept set on one prints the clock's AM/PM.
       const twelveHour = TWELVE.includes(clockOf(kept));
-      // On h11 and h12 the full style keeps the clock: it prints the weekday and month long but in ak and wo.
-      const fullStyle = kept.dateStyle === 'full' && ['h11', 'h12'].includes(clockOf(options));
       const narrower = (['weekday', 'month', 'era', 'dayPeriod'] as const).filter((field) => {
-        if (!asked.has(field) || (field === 'dayPeriod' && twelveHour) || (field !== 'era' && field !== 'dayPeriod' && fullStyle)) return false;
+        if (!asked.has(field) || (field === 'dayPeriod' && twelveHour)) return false;
         return width(kept, field) < (field === 'era' ? Math.min(width(options, field), 1) : width(options, field));
       });
       return narrower.length === 0 ? [] : [`${JSON.stringify(options)} → ${JSON.stringify(kept)}: ${narrower.join(', ')}`];
@@ -121,7 +148,7 @@ describe('keptFallback', () => {
       minute: '2-digit',
       hour12: false,
     });
-    expect(keptFallback({ weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })).toEqual({ weekday: 'long', hour: 'numeric', minute: '2-digit', hour12: false });
+    expect(keptFallback({ weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })).toEqual({ dateStyle: 'full', timeStyle: 'short', hour12: false });
     expect(keptFallback({ year: 'numeric', month: 'long', day: 'numeric', ...time, timeZoneName: 'short' })).toEqual({ dateStyle: 'long', timeStyle: 'long' });
     expect(keptFallback({ ...time, hour12: true })).toEqual({ timeStyle: 'medium', hour12: true });
     expect(keptFallback({ minute: '2-digit' })).toEqual({ hour: 'numeric', minute: '2-digit' });

@@ -51,7 +51,7 @@ describe('writeFormatData for workerd', () => {
     // In FormatJS's order, each with its own pattern: FormatJS takes the first of two equally near skeletons.
     expect(keptSkeletons).toEqual(fullSkeletons.filter((skeleton) => keptSkeletons.includes(skeleton)));
     expect(keptSkeletons).toEqual(expect.arrayContaining(['yMMMd', 'MMMd', 'yMMMM', 'hm', 'Hm']));
-    // 50 of hy's table at 246 kept sets; a ceiling well under the whole table catches pruning that keeps too much.
+    // 46 of hy's table at 240 kept sets; a ceiling well under the whole table catches pruning that keeps too much.
     expect(keptSkeletons.length).toBeLessThan(60);
     for (const skeleton of keptSkeletons) expect(kept?.data.formats.gregory[skeleton]).toBe(full?.data.formats.gregory[skeleton]);
     expect(Object.keys(kept?.data.intervalFormats ?? {})).toContain('intervalFormatFallback');
