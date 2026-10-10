@@ -3,9 +3,8 @@
  * date data, kept to `KEPT_DATE_OPTIONS`, with no time-zone data, against each language's whole data with FormatJS's
  * golden time-zone data (`kept-dates-reference-child.ts`), in the narrow cases of `kept-dates-cases.ts`. Outside UTC
  * the one difference is the zone's name, which is the engine's offset label in the Worker. In production the shapes
- * products write (`PRODUCT_SHAPES`), kept or through `keptFallback`, must print every field they ask for that 3.1.0
- * printed, on 3.1.0's clock and in its year's and month's form but for the two exceptions `changed` names. One test per
- * group of languages, each in its own reference process, as each takes seconds.
+ * products write (`PRODUCT_SHAPES`), kept or through `keptFallback`, must not differ from 3.1.0 in what `changed`
+ * lists. One test per group of languages, each in its own reference process, as each takes seconds.
  */
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -195,7 +194,7 @@ describe('every kept option set, in Armenian, Nepali and Pashto', () => {
   });
 });
 
-describe('the shapes products write, in production, in every add-on language, print every field they ask for that 3.1.0 printed, on their clock', () => {
+describe('the shapes products write, in production, in every add-on language, print every field they ask for that 3.1.0 printed, with a day period beside an hour where 3.1.0 printed one', () => {
   it('sweeps the 80 shapes products write, 28 of them kept', () => {
     expect(PRODUCT_SHAPES).toHaveLength(80);
     expect(PRODUCT_SHAPES.map((options, index) => (isKeptDateShape(options) ? index : -1)).filter((index) => index >= 0)).toEqual([
