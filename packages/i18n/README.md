@@ -414,16 +414,21 @@ period asked beside a zone name and another field), it takes:
 It may add fields, but never an era, fractions of a second or a zone name not asked for, nor a day period beside an
 hour on a 24-hour or the language's own clock; it keeps the clock: each combination of those three is kept with every
 other field in the language's clock, a 12-hour one and a 24-hour one, those without a zone name on the language's clock
-and the 24-hour one also with a day period, so the fewest fields leaves out the ones not asked for. It drops no field
-asked for but one: in `{ dayPeriod, timeZoneName, fractionalSecondDigits }`, which 3.1.0 printed as the day period
-alone, the day period is left out, and the date and time print with fractions and the zone name. Two kinds of
-options print another hour cycle: `h11` or `h12` with an era or fractions of a second print the language's 12-hour
-one, still a 12-hour clock as step 1 allows; and a day period with a zone name alone, which asks no hour, gains one on
-a 12-hour clock, the only clock FormatJS prints both on.
-Three print a field in words narrower than asked: a long era prints short, since no kept set keeps one; a day period
-beside a 12-hour clock prints the clock's own (`PM` in `az`), since the clock ranks first; and a long weekday or month
-printed as `dateStyle: 'full'` prints short in `ak` (weekday) and `wo` (month), the two languages whose full style
-prints them short. A field may print wider than asked, beside fields not asked for:
+and the 24-hour one also with a day period, so the fewest fields leaves out the ones not asked for. A day period
+asked beside a zone name and another field is left out, at every width, since no kept set asks for both, and the zone
+name, which states the instant, is kept: `{ year: 'numeric', dayPeriod: 'short', timeZoneName: 'short' }` prints
+`15 yanvar 2026 22:05:09 UTC` in `az`. 3.1.0 printed what FormatJS's pattern match gave, by the other fields, the two
+widths and the language: beside fractions of a second alone, the day period alone (`axşam`); beside other fields, the
+day period with an hour and no zone name (`2026 axşam 22`), the zone name and no day period (`2026 22 UTC` for a `long`
+day period), both, or in a few cases neither. It drops no other field asked for. Two kinds of options print another hour
+cycle: `h11` or `h12` with an era or fractions of a second print the language's 12-hour one, still a 12-hour clock as
+step 1 allows; and a day period with a zone name alone, which asks no hour, gains one on a 12-hour clock, the only
+clock FormatJS prints both on.
+Four print a field narrower than asked: a long era prints short, since no kept set keeps one; a day period beside a
+12-hour clock prints the clock's own (`PM` in `az`), since the clock ranks first; a long weekday or month printed as
+`dateStyle: 'full'` prints short in `ak` (weekday) and `wo` (month), the two languages whose full style prints them
+short; and a `long`, `longGeneric` or `longOffset` zone name prints `short` where the kept set is a widest one, since
+the rank does not count a zone name's width. A field may print wider than asked, beside fields not asked for:
 `{ weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }` prints `dateStyle: 'full'` with a short
 24-hour time, `15 yanvar 2026, cümə axşamı 22:05` in `az`, and
 `{ weekday: 'long', hour: 'numeric', minute: '2-digit' }` prints `dateStyle: 'full'` with a short time. A numeric hour

@@ -161,8 +161,8 @@ const TWELVE = new Set(['hour12', 'h11', 'h12']);
 /**
  * The fields `options` asks for, by `formatToParts` part type: each field option, each style's fields, year, month
  * and day where `Intl` adds them, and a day period for an hour on a 12-hour clock (`hour12`, `h11`, `h12`). A day
- * period asked beside a zone name and another field is left out: FormatJS prints none there but the clock's own, except
- * beside fractions of a second alone, where it prints the day period and drops the zone name and the fractions.
+ * period asked beside a zone name and another field is left out, at every width: no kept set asks for both, so one of
+ * the two goes, and the zone name, which states the instant, stays.
  * `test/format-data/kept-dates.integration.test.ts` checks each kept set prints these in every add-on language.
  */
 export function dateFields(options: Intl.DateTimeFormatOptions | undefined): Set<string> {
