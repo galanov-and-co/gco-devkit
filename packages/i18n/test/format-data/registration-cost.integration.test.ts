@@ -5,7 +5,7 @@
  * formatters it can change. Each refusal the constructed check made is still made, by the constructor where the data
  * leaves the answer open.
  */
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -89,10 +89,17 @@ describe('registering date data', () => {
       dropFormatData,
     });
     expect(formatDataSets('ka', 'workerd')).toContain('date');
-    const [file] = writeFormatData(['ka'], 'workerd', mkdtempSync(path.join(tmpdir(), 'i18n-registration-cost-')));
+    const dir = mkdtempSync(path.join(tmpdir(), 'i18n-registration-cost-'));
+    let data: string;
+    try {
+      const [file] = writeFormatData(['ka'], 'workerd', dir);
+      data = readFileSync(file ?? '', 'utf8');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
     const served = new Map([
       ['/_i18n/ka.json', '{}'],
-      [formatDataPath('ka'), readFileSync(file ?? '', 'utf8')],
+      [formatDataPath('ka'), data],
     ]);
     const env: AssetsEnv = {
       ASSETS: {
