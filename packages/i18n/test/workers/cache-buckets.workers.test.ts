@@ -1,5 +1,5 @@
 /**
- * `catalogFor`'s two buckets (gco-devkit#853): a Tier 0 language stays once loaded; every other language is in the
+ * `catalogFor`'s two buckets: a Tier 0 language stays once loaded; every other language is in the
  * second bucket, which a call leaves at `SECOND_BUCKET_LANGUAGES` by dropping the least recently used, but never one
  * `catalogFor` returned in the last `IN_USE_MS`; a drop frees the language's catalog, cached formatters and FormatJS
  * data together, and a `t` of a dropped language with format data refuses to format. Time is Vitest's fake `Date`:

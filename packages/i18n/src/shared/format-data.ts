@@ -93,8 +93,7 @@ interface DateData {
  * 12 ms and 4 MiB per language), and the other sets' constructions are cheap. Registration adds every
  * entry under `locale`, so a non-empty payload always leaves data there. FormatJS looks `locale` up by the engine's
  * canonical form (`ku` for `kmr` in V8), so data must be held under that form too; and data without Gregorian patterns
- * (whose `iso8601` the constructor refuses) is left to the constructor. Anything else is constructed, as every set
- * was before.
+ * (whose `iso8601` the constructor refuses) is left to the constructor. Anything else is constructed.
  */
 function servesWithoutConstructing(set: FormatDataSet, Class: FormatJsClass, locale: string): boolean {
   const { localeData } = Class;

@@ -2,8 +2,8 @@
  * What a format-data registration costs: a FormatJS `DateTimeFormat` construction parses
  * the language's whole pattern table, about 12 ms and 4 MiB per language, so registering date data and the
  * root-pattern assert read FormatJS's data instead of constructing one; and a registration drops only the cached
- * formatters it can change. Each refusal the constructed check made is still made, by the constructor where the data
- * leaves the answer open.
+ * formatters it can change. A registration refuses wherever constructing a formatter refuses, through the constructor
+ * where the data leaves the answer open.
  */
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -53,7 +53,7 @@ function register(code: string, data: readonly unknown[], Class: FormatJsClass):
   }
 }
 
-/** The constructed check's verdict for `code`, as it was before: whether a formatter resolves on the chain. */
+/** What constructing a formatter for `code` decides: whether one resolves on the chain. */
 function constructedVerdict(code: string): 'ok' | 'refused' {
   const locale = resolveFormatLocale(code, 'date');
   let resolved = 'no locale';

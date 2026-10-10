@@ -1,5 +1,5 @@
 /**
- * A dropped language gives its memory back (gco-devkit#853): `catalogFor` loads every language with workerd format
+ * A dropped language gives its memory back: `catalogFor` loads every language with workerd format
  * data, formats in each of its sets, drops them all, and loads them again, in a process of its own
  * (`drop-memory-child.ts`, run with `--expose-gc` over the built package).
  */

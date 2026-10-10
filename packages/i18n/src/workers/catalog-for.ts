@@ -63,8 +63,8 @@ export interface CatalogForOptions {
 }
 
 /**
- * 44 MiB, as in 3.1.0, where it held every catalog of the 216 × 1,000 stress corpus (23,683,389 B) with all format
- * data. The buckets bound the languages held; this bounds their bytes.
+ * 44 MiB, which holds every catalog of the 216 × 1,000 stress corpus (23,683,389 B) with all format data. The
+ * buckets bound the languages held; this bounds their bytes.
  */
 export const DEFAULT_MAX_BYTES = 46_137_344;
 /** How many languages the second bucket holds before a call drops one. */

@@ -1,5 +1,5 @@
 /**
- * A Worker's add-on languages print every kept option set as 3.1.0 did (gco-devkit#853): `writeFormatData`'s workerd
+ * A Worker's add-on languages print every kept option set as 3.1.0 did: `writeFormatData`'s workerd
  * date data, kept to `KEPT_DATE_OPTIONS`, with no time-zone data, against each language's whole data with FormatJS's
  * golden time-zone data (`kept-dates-reference-child.ts`), in the narrow cases of `kept-dates-cases.ts`. Outside UTC
  * the one difference is the zone's name, which is the engine's offset label in the Worker. In production a set outside
