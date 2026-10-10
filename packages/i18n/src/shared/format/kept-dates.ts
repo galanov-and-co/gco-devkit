@@ -48,8 +48,9 @@ const EVERY_FIELD_DAY_PERIOD = { ...DATE_AND_TIME, dayPeriod: 'long' } as const;
  * every month width, and the hour-and-minute clock with seconds, fractions, a day period, each zone name and each clock.
  * Then the shapes products write by hand (gco-devkit#854's reviews): a date with the time and month and day with the
  * time in every month width, each in the language's clock and in a 24-hour one, a timestamp with and without seconds in
- * both clocks, a date with a 12-hour time, single fields and pairs; and the widest sets {@link keptFallback} chooses
- * from: every field in the language's clock, a 12-hour one and a 24-hour one, every field but the zone name with a day
+ * both clocks, a date with a 12-hour time, single fields and pairs, a time and a date with a time with a day period, and
+ * a long weekday with a time, alone and with a date, in the language's clock, a 24-hour one and a 12-hour one; and the
+ * widest sets {@link keptFallback} chooses from: every field in the language's clock, a 12-hour one and a 24-hour one, every field but the zone name with a day
  * period in the language's clock and a 24-hour one, and every date field with a day period.
  */
 export const KEPT_DATE_OPTIONS: readonly Intl.DateTimeFormatOptions[] = [
@@ -95,6 +96,11 @@ export const KEPT_DATE_OPTIONS: readonly Intl.DateTimeFormatOptions[] = [
   { hour: 'numeric' },
   { hour: 'numeric', minute: 'numeric' },
   { hour: '2-digit', minute: '2-digit' },
+  { ...CLOCK, second: '2-digit', dayPeriod: 'long' },
+  { year: 'numeric', month: 'long', day: 'numeric', ...CLOCK, dayPeriod: 'long' },
+  ...[{ weekday: 'long' }, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }].flatMap((dated) =>
+    [{}, H24, { hour12: true }].map((clock) => ({ ...dated, ...CLOCK, ...clock })),
+  ),
   EVERY_FIELD,
   { ...EVERY_FIELD, hour12: true },
   { ...EVERY_FIELD, ...H24 },
@@ -193,27 +199,38 @@ const STYLE_VALUES: Readonly<Record<string, readonly [string, Readonly<Record<st
 /** Whether `options` prints a four-digit year in every language: `year: 'numeric'`, `Intl`'s default, or a date style but `short`. */
 const numericYear = (options: Intl.DateTimeFormatOptions): boolean =>
   options.year === 'numeric' || takesDefaults(options) || ['full', 'long', 'medium'].includes(options.dateStyle ?? '');
-/** Whether `options` prints the month in words in every language: `long`, `short`, or the `full` and `long` date styles. */
-const textMonth = (options: Intl.DateTimeFormatOptions): boolean => ['long', 'short'].includes(options.month ?? '') || ['full', 'long'].includes(options.dateStyle ?? '');
+
+/** The widths a field in words prints in, narrowest first. */
+const WIDTHS = ['narrow', 'short', 'long'];
+/**
+ * The fields a date style prints in words in every add-on language, with their width: the `long` style's month. The
+ * `full` style prints a short weekday in `ak` and a short month in `wo`.
+ */
+const STYLE_WIDTHS: Readonly<Record<string, Readonly<Record<string, string>>>> = { month: { long: 'long' } };
+/** The fields that print in words, each in the width its option asks for. */
+const TEXT_FIELDS = ['weekday', 'month', 'era', 'dayPeriod'] as const;
+
+/** The width `options` prints `field` in words, as an index into {@link WIDTHS}; -1 when it prints it as a number or not. */
+function widthOf(options: Intl.DateTimeFormatOptions, field: (typeof TEXT_FIELDS)[number]): number {
+  return WIDTHS.indexOf(String(options[field] ?? STYLE_WIDTHS[field]?.[options.dateStyle ?? '']));
+}
 
 /**
- * Whether `kept` prints the year and month as `options` asks: a numeric year never as two digits, a month asked in
- * words (`long`, `short`, `narrow`) never as a number. A `medium` date style prints a numeric month in some languages,
- * and `short` a two-digit year.
+ * How many of the forms `options` asks for `kept` loses: a numeric year printed as two digits, and each field asked in
+ * words (weekday, month, era, day period) printed narrower or as a number. A `medium` date style prints a numeric
+ * month in some languages, and `short` a two-digit year.
  */
-function keepsForm(kept: Intl.DateTimeFormatOptions, options: Intl.DateTimeFormatOptions): boolean {
-  const year = !numericYear(options) || numericYear(kept);
-  const words = options.month === 'narrow' || textMonth(options);
-  const month = !words || textMonth(kept) || kept.month === options.month;
-  return year && month;
+function formsLost(kept: Intl.DateTimeFormatOptions, options: Intl.DateTimeFormatOptions, asked: ReadonlySet<string>): number {
+  const year = numericYear(options) && !numericYear(kept) ? 1 : 0;
+  return year + TEXT_FIELDS.filter((field) => asked.has(field) && widthOf(kept, field) < widthOf(options, field)).length;
 }
 
 /**
  * Of the kept sets holding every one of `asked`, the one keeping the clock asked for (its hour's, the language's own
  * when it asks for no hour): the same `hour12` or `hourCycle`, any 24-hour one for a 24-hour clock, then any 12-hour one
- * for a 12-hour clock. Then the one keeping the year's and month's form ({@link keepsForm}), then the one with the fewest
- * fields, then the most option values shared with `options` (a style sharing the month width or zone name it prints),
- * then the first.
+ * for a 12-hour clock. Then the one losing fewest of the forms asked for ({@link formsLost}: a four-digit year, and
+ * each field in words in its width), then the one with the fewest fields, then the most option values shared with
+ * `options` (a style sharing the month width or zone name it prints), then the first.
  */
 function narrowest(asked: ReadonlySet<string>, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormatOptions | undefined {
   const given = options as Record<string, unknown>;
@@ -226,7 +243,7 @@ function narrowest(asked: ReadonlySet<string>, options: Intl.DateTimeFormatOptio
     }).length;
   const rank = (claimed: (typeof CLAIMED)[number]): number[] => [
     claimed.clock === clock ? 2 : TWELVE.has(claimed.clock) && TWELVE.has(clock) ? 1 : 0,
-    keepsForm(claimed.options, options) ? 1 : 0,
+    -formsLost(claimed.options, options, asked),
     -claimed.fields.size,
     shared(claimed.options),
   ];
@@ -247,9 +264,9 @@ function before(a: readonly number[], b: readonly number[]): boolean {
 
 /**
  * What a Worker's add-on language prints for `options` outside `KEPT_DATE_OPTIONS` in production: of the kept sets
- * holding every field `options` asks for ({@link dateFields}), the one keeping the clock, then the year's and month's
- * form, then with the fewest fields, then sharing most option values, then the first ({@link narrowest}); with
- * `options`' zone, calendar and numbering system. It may add fields, never drop one, and keeps the clock: the widest
+ * holding every field `options` asks for ({@link dateFields}), the one keeping the clock, then the most of the forms
+ * asked for (a four-digit year, each field in words in its width), then with the fewest fields, then sharing most
+ * option values, then the first ({@link narrowest}); with `options`' zone, calendar and numbering system. It may add fields, never drop one, and keeps the clock: the widest
  * kept sets hold every field in the language's clock, a 12-hour one and a 24-hour one. A set mixing a style with a
  * field is returned as it is, for FormatJS to refuse as `Intl` does.
  */

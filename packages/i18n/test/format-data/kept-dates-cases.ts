@@ -78,9 +78,10 @@ export function printed(format: Intl.DateTimeFormat, c: KeptCase): { text: strin
 }
 
 /**
- * The 52 shapes gco-devkit#854's second review printed in every add-on language: its first review's 16 hand-written
- * shapes, then 24-hour and 12-hour clocks on dates with a time, timestamps, and shapes asking for each field, a day
- * period and a style with a clock. `kept-dates.integration.test.ts` compares each with 3.1.0's printing.
+ * The 80 shapes gco-devkit#854's reviews printed in every add-on language: 16 hand-written shapes, then 24-hour and
+ * 12-hour clocks on dates with a time, timestamps, shapes asking for each field, a day period and a style with a clock,
+ * then each `hour12` and `hourCycle` on dates with a time, times and timestamps, and a weekday with a time.
+ * `kept-dates.integration.test.ts` compares each with 3.1.0's printing.
  */
 export const REVIEW_SHAPES: readonly Intl.DateTimeFormatOptions[] = [
   { month: 'long' },
@@ -135,6 +136,34 @@ export const REVIEW_SHAPES: readonly Intl.DateTimeFormatOptions[] = [
   { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' },
   { month: 'short', year: 'numeric' },
   { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' },
+  { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hourCycle: 'h12' },
+  { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hourCycle: 'h11' },
+  { hour: 'numeric', minute: '2-digit', second: '2-digit', hourCycle: 'h11' },
+  { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h24' },
+  { hour: 'numeric', hourCycle: 'h11' },
+  { hour: 'numeric', hourCycle: 'h12' },
+  { hour: 'numeric', hour12: true },
+  { hour: '2-digit', minute: '2-digit', second: '2-digit' },
+  { hour: '2-digit', minute: '2-digit', hour12: true },
+  { weekday: 'short', month: 'short', day: 'numeric' },
+  { year: 'numeric', month: '2-digit' },
+  { year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: false },
+  { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' },
+  { era: 'short', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', hourCycle: 'h12' },
+  { hour: 'numeric', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3, hourCycle: 'h11' },
+  { weekday: 'long', hour: 'numeric', minute: '2-digit', hour12: true },
+  { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZoneName: 'short' },
+  { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short', hour12: true },
+  { hour: 'numeric', minute: '2-digit', timeZoneName: 'short', hour12: false },
+  { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' },
+  { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false },
+  { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' },
+  { hour: 'numeric', minute: '2-digit', hourCycle: 'h24' },
+  { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hourCycle: 'h24' },
+  { hour: 'numeric', minute: '2-digit', dayPeriod: 'short', hour12: false },
+  { weekday: 'short', hour: 'numeric', minute: '2-digit' },
+  { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hourCycle: 'h12' },
+  { hour: 'numeric', minute: '2-digit', second: '2-digit', hourCycle: 'h12', timeZoneName: 'short' },
 ];
 
 /** Each language in `codes` with each option set in `shapes`, in UTC at the narrow slice's two instants. */

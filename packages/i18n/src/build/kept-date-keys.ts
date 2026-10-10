@@ -2,7 +2,7 @@
  * A program, not a module: `writeFormatData` runs it as its own Node process (`keptDateKeys` in `format-data.ts`), so
  * the FormatJS `DateTimeFormat` it fills with marker data is never the one the build formats with.
  *
- * It reads `{ entries, kept }` on stdin: FormatJS date entries (`{ locale, data }`, as `locale-data/<tag>.js` adds
+ * It reads `{ entries, kept }` from the JSON file named by its one argument, never stdin: FormatJS date entries (`{ locale, data }`, as `locale-data/<tag>.js` adds
  * them) and option sets. It prints, per entry, the `formats.gregory` skeletons a FormatJS `DateTimeFormat` chooses
  * for those option sets and the `intervalFormats` keys it pairs with them and with the language's styles. It asks
  * FormatJS rather than repeating its matching:
@@ -28,7 +28,7 @@ const Class = DateTimeFormat as unknown as {
   new (locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat;
   __addLocaleData(entry: Entry): void;
 };
-const { entries, kept } = JSON.parse(readFileSync(0, 'utf8')) as { entries: Entry[]; kept: Intl.DateTimeFormatOptions[] };
+const { entries, kept } = JSON.parse(readFileSync(process.argv[2] ?? '', 'utf8')) as { entries: Entry[]; kept: Intl.DateTimeFormatOptions[] };
 const MARKER = /⟦(\d+)⟧/g;
 
 const keys = entries.map(({ locale, data }) => {

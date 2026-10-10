@@ -7,7 +7,6 @@
  * with the year's and month's form. One test per group of languages, each in its own reference process, as each takes
  * seconds.
  */
-import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -16,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { writeFormatData } from '../../src/build/format-data.js';
+import { runWithInputFile, writeFormatData } from '../../src/build/format-data.js';
 import { formatDataSets } from '../../src/registry/format-data-sets.js';
 import { LANGUAGES } from '../../src/registry/languages.js';
 import { dropFormatData, registerFormatData } from '../../src/shared/format-data.js';
@@ -64,8 +63,7 @@ function compare(codes: readonly string[], deep: readonly string[]): Compared {
     dropFormatData(code);
     return printings;
   });
-  const input = JSON.stringify({ codes, deep, wide: false });
-  const reference = JSON.parse(execFileSync(process.execPath, [CHILD], { input, encoding: 'utf8', maxBuffer: 2 ** 30 })) as string[];
+  const reference = JSON.parse(runWithInputFile(CHILD, { codes, deep, wide: false }, WALK_TIMEOUT_MS)) as string[];
   return { cases: keptCases(codes, KEPT_DATE_OPTIONS, deep), worker, reference };
 }
 
@@ -83,8 +81,7 @@ function partsOf(codes: readonly string[], shapes: readonly Intl.DateTimeFormatO
     dropFormatData(code);
     return parts;
   });
-  const input = JSON.stringify({ codes, deep: [], wide: false, shapes });
-  const reference = JSON.parse(execFileSync(process.execPath, [CHILD], { input, encoding: 'utf8', maxBuffer: 2 ** 30 })) as Parts[];
+  const reference = JSON.parse(runWithInputFile(CHILD, { codes, deep: [], wide: false, shapes }, WALK_TIMEOUT_MS)) as Parts[];
   return { cases: shapeCases(codes, shapes), worker, reference };
 }
 type Parts = [string, string][];
@@ -93,16 +90,37 @@ type Parts = [string, string][];
 const valueOf = (parts: Parts | undefined, type: string): string | undefined => parts?.find(([t]) => t === type)?.[1];
 /** How many digits `value` holds, in any script. */
 const digitsIn = (value: string): number => [...value].filter((char) => /\p{Nd}/u.test(char)).length;
-/** Whether `value` holds a letter: a month in words. */
+
+type Names = Record<string, unknown>;
+const names = new Map<string, Names>();
+/** `code`'s date data's names of the fields printed in words, by width: FormatJS prints them from these. */
+function namesOf(code: string): Names {
+  const known = names.get(code);
+  if (known !== undefined) return known;
+  const data = JSON.parse(readFileSync(path.join(dir, `${code}.json`), 'utf8')) as FormatData;
+  const own = ((data.date ?? []) as { data: Names }[])[0]?.data ?? {};
+  names.set(code, own);
+  return own;
+}
+/** Each field printed in words, by its names' key in FormatJS's date data. */
+const NAMED: Readonly<Record<string, string>> = { weekday: 'weekday', month: 'month', era: 'era', dayPeriod: 'dayPeriods' };
+const WIDTHS = ['narrow', 'short', 'long'];
+/** Whether `value` holds a letter: a field in words. */
 const inWords = (value: string): boolean => /\p{L}/u.test(value);
+/** The widest width whose names of `field` include `value`, as an index into `WIDTHS`; -1 for none (a number). */
+function widthIn(own: Names, field: string, value: string): number {
+  const byWidth = own[NAMED[field] ?? ''] as Record<string, Record<string, string> | string[]> | undefined;
+  return Math.max(-1, ...WIDTHS.map((width, index) => (Object.values(byWidth?.[width] ?? {}).includes(value) ? index : -1)));
+}
 
 /**
  * What a shape printed in production differs from 3.1.0 in, of what it must not: a field it asks for that 3.1.0 printed
  * (the day period beside an hour it asks for included, the hour's own), a day period beside an hour it asks for where
- * 3.1.0 printed none or the reverse (the clock), a year 3.1.0 printed in four digits in fewer, and a month 3.1.0 printed
- * in words as a number.
+ * 3.1.0 printed none or the reverse (the clock), a year 3.1.0 printed in four digits in fewer, and a field 3.1.0 printed
+ * in words (weekday, month, era, day period) in a narrower width or as a number, by `own`'s names. A long era is the
+ * exception: no kept set asks for one, so it prints short.
  */
-function changed(options: Intl.DateTimeFormatOptions, worker: Parts, reference: Parts): string[] {
+function changed(options: Intl.DateTimeFormatOptions, worker: Parts, reference: Parts, own: Names): string[] {
   const asked = new Set([...dateFields(options), ...(options.hour === undefined ? [] : ['dayPeriod'])]);
   const printed = new Set(worker.map(([type]) => type));
   const found = reference.filter(([type]) => asked.has(type) && !printed.has(type)).map(([type]) => `lacks ${type}`);
@@ -110,8 +128,15 @@ function changed(options: Intl.DateTimeFormatOptions, worker: Parts, reference: 
   if (options.hour !== undefined && period(worker) !== period(reference)) found.push(period(worker) ? 'adds a day period' : 'drops the day period');
   const [year, was] = [valueOf(worker, 'year'), valueOf(reference, 'year')];
   if (year !== undefined && was !== undefined && digitsIn(year) < digitsIn(was)) found.push(`year ${was} as ${year}`);
-  const [month, wasMonth] = [valueOf(worker, 'month'), valueOf(reference, 'month')];
-  if (month !== undefined && wasMonth !== undefined && inWords(wasMonth) && !inWords(month)) found.push(`month ${wasMonth} as ${month}`);
+  const inWordsAsked = dateFields(options);
+  for (const field of Object.keys(NAMED)) {
+    const [now, was] = [valueOf(worker, field), valueOf(reference, field)];
+    if (!inWordsAsked.has(field) || (field === 'era' && options.era === 'long') || now === undefined || was === undefined) continue;
+    // A stand-alone form (a month alone) is not among the names: it counts as the width asked for.
+    const asked = WIDTHS.indexOf(String((options as Record<string, unknown>)[field]));
+    const [width, wasWidth] = [widthIn(own, field, now), widthIn(own, field, was)];
+    if ((inWords(was) && !inWords(now)) || (width >= 0 && width < (wasWidth >= 0 ? wasWidth : asked))) found.push(`${field} ${was} as ${now}`);
+  }
   return found;
 }
 
@@ -167,22 +192,22 @@ describe('every kept option set, in Armenian, Nepali and Pashto', () => {
 });
 
 describe('a date option set in production, in every add-on language, prints every field it asks for that 3.1.0 printed, on its clock', () => {
-  it('sweeps the review’s 52 shapes, 25 of them kept now', () => {
-    expect(REVIEW_SHAPES).toHaveLength(52);
+  it('sweeps the reviews’ 80 shapes, 31 of them kept', () => {
+    expect(REVIEW_SHAPES).toHaveLength(80);
     expect(REVIEW_SHAPES.map((options, index) => (isKeptDateShape(options) ? index : -1)).filter((index) => index >= 0)).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 23, 24, 25, 26, 31, 49, 50,
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 23, 24, 25, 26, 29, 31, 34, 47, 49, 50, 62, 67, 74,
     ]);
   });
 
   it.each(GROUPS.map((codes) => [codes.join(' '), codes] as const))(
-    'the review’s shapes: every field asked for, the clock’s day period, a four-digit year and a month in words: %s',
+    'the reviews’ shapes: every field asked for, the clock’s day period, a four-digit year, each field in words in its width: %s',
     (_, codes) => {
       const { cases, worker, reference } = partsOf(codes, REVIEW_SHAPES);
       expect(reference).toHaveLength(cases.length);
       expect(worker).toHaveLength(cases.length);
       const wrong: string[] = [];
       cases.forEach((c, index) => {
-        const found = changed(c.options, worker[index] ?? [], reference[index] ?? []);
+        const found = changed(c.options, worker[index] ?? [], reference[index] ?? [], namesOf(c.code));
         if (found.length > 0 && wrong.length < 10) wrong.push(`${c.code} ${JSON.stringify(c.options)} ${String(c.at)}: ${found.join(', ')}`);
       });
       expect(wrong).toEqual([]);

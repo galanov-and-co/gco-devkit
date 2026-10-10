@@ -24,6 +24,8 @@ const FIELD_OPTIONS: Intl.DateTimeFormatOptions = {
 };
 /** The same fields with a four-digit year and a month in words. */
 const WORDED: Intl.DateTimeFormatOptions = { ...FIELD_OPTIONS, year: 'numeric', month: 'short' };
+/** The same fields with every field in words in its long width. */
+const LONG: Intl.DateTimeFormatOptions = { ...FIELD_OPTIONS, era: 'long', weekday: 'long', month: 'long', dayPeriod: 'long' };
 const CLOCKS: Intl.DateTimeFormatOptions[] = [
   {},
   { hour12: true },
@@ -83,7 +85,30 @@ describe('keptFallback', () => {
     expect(wrong.slice(0, 10)).toEqual([]);
   });
 
-  it('chooses by the clock, then the year’s and month’s form, then the fewest fields, then the month width or zone name shared', () => {
+  it('never prints a field asked in words narrower than asked, but a long era, a day period on a 12-hour clock, h11 and h12 weekdays', () => {
+    const WIDTHS = ['narrow', 'short', 'long'];
+    const width = (options: Intl.DateTimeFormatOptions, field: 'weekday' | 'month' | 'era' | 'dayPeriod'): number => {
+      // The long date style prints a long month in every add-on language; the full style a short weekday in ak.
+      return WIDTHS.indexOf(String(options[field] ?? (field === 'month' && options.dateStyle === 'long' ? 'long' : undefined)));
+    };
+    const sets = [...everyCombination(LONG), ...everyCombination({ ...LONG, weekday: 'short', month: 'short', dayPeriod: 'short', era: 'short' })];
+    const wrong = sets.flatMap((options) => {
+      const kept = keptFallback(options);
+      const asked = dateFields(options);
+      // No kept set holds a long era, nor a day period on a 12-hour clock: a kept set on one prints the clock's AM/PM.
+      const twelveHour = TWELVE.includes(clockOf(kept));
+      // On h11 and h12 the full style keeps the clock: it prints the weekday and month long but in ak and wo.
+      const fullStyle = kept.dateStyle === 'full' && ['h11', 'h12'].includes(clockOf(options));
+      const narrower = (['weekday', 'month', 'era', 'dayPeriod'] as const).filter((field) => {
+        if (!asked.has(field) || (field === 'dayPeriod' && twelveHour) || (field !== 'era' && field !== 'dayPeriod' && fullStyle)) return false;
+        return width(kept, field) < (field === 'era' ? Math.min(width(options, field), 1) : width(options, field));
+      });
+      return narrower.length === 0 ? [] : [`${JSON.stringify(options)} → ${JSON.stringify(kept)}: ${narrower.join(', ')}`];
+    });
+    expect(wrong.slice(0, 10)).toEqual([]);
+  });
+
+  it('chooses by the clock, then the year’s form and each width in words, then the fewest fields, then the month width or zone name shared', () => {
     const time = { hour: 'numeric', minute: '2-digit', second: '2-digit' } as const;
     // The medium date style shares the short month, but prints a numeric one in some languages.
     expect(keptFallback({ year: 'numeric', month: 'short', day: 'numeric', ...time, hourCycle: 'h11' })).toEqual({ dateStyle: 'long', timeStyle: 'medium', hourCycle: 'h11' });
@@ -96,11 +121,14 @@ describe('keptFallback', () => {
       minute: '2-digit',
       hour12: false,
     });
-    expect(keptFallback({ weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })).toEqual({ dateStyle: 'full', timeStyle: 'short', hour12: false });
+    expect(keptFallback({ weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })).toEqual({ weekday: 'long', hour: 'numeric', minute: '2-digit', hour12: false });
     expect(keptFallback({ year: 'numeric', month: 'long', day: 'numeric', ...time, timeZoneName: 'short' })).toEqual({ dateStyle: 'long', timeStyle: 'long' });
     expect(keptFallback({ ...time, hour12: true })).toEqual({ timeStyle: 'medium', hour12: true });
     expect(keptFallback({ minute: '2-digit' })).toEqual({ hour: 'numeric', minute: '2-digit' });
     expect(keptFallback({ era: 'long', year: 'numeric' })).toEqual({ era: 'short', year: 'numeric', month: 'numeric', day: 'numeric' });
+    // A long weekday keeps its width before the fewest fields: { weekday: 'short', day } is narrower.
+    expect(keptFallback({ weekday: 'long', day: 'numeric' })).toEqual({ weekday: 'long', month: 'long', day: 'numeric' });
+    expect(keptFallback({ hour: 'numeric', minute: '2-digit', second: '2-digit', dayPeriod: 'short' })).toEqual({ hour: 'numeric', minute: '2-digit', second: '2-digit', dayPeriod: 'long' });
   });
 
   it('keeps the zone, calendar and numbering system asked for', () => {

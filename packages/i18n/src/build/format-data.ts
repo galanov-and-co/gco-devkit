@@ -5,8 +5,9 @@
  * registered in Node, where a build formats through FormatJS for the sets Node lacks.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
@@ -146,14 +147,49 @@ interface KeptKeys {
 /** Each locale's `KeptKeys`, asked once per process: a build that writes again (a watch, a test) reuses them. */
 const keptKeysOf = new Map<string, KeptKeys>();
 
+/**
+ * How long `kept-date-keys` may run before the build fails naming it. Every language's date data takes it about 7 s on
+ * an idle machine; CI fleet slots have run this package's tests up to 10 times as long (`test/timeouts.ts`).
+ */
+const KEPT_DATE_KEYS_TIMEOUT_MS = 300_000;
+
+/**
+ * Runs the Node program `program` with `input`, as JSON in a file whose path is its one argument, and returns what it
+ * prints. Its stdin is closed: a synchronous child reading a piped stdin can block forever on macOS. The file's
+ * directory is removed whether or not the program succeeds.
+ *
+ * @throws I18nError naming the program when it fails or runs past `timeoutMs`.
+ */
+export function runWithInputFile(program: string, input: unknown, timeoutMs: number): string {
+  const step = path.basename(program, path.extname(program));
+  const dir = mkdtempSync(path.join(tmpdir(), `i18n-${step}-`));
+  try {
+    const file = path.join(dir, 'input.json');
+    writeFileSync(file, JSON.stringify(input));
+    return execFileSync(process.execPath, [program, file], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      encoding: 'utf8',
+      maxBuffer: 2 ** 30,
+      timeout: timeoutMs,
+      killSignal: 'SIGKILL',
+    });
+  } catch (error) {
+    const { code, stderr } = error as NodeJS.ErrnoException & { stderr?: string };
+    const why = code === 'ETIMEDOUT' ? `did not finish within ${String(timeoutMs / 1000)} s` : `failed: ${String(stderr ?? error).trim().slice(-500)}`;
+    throw new I18nError(`${step} ${why}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /** Per entry, the skeletons and interval keys FormatJS reads for `KEPT_DATE_OPTIONS`, asked of `kept-date-keys`. */
 function keptDateKeys(entries: readonly DateEntry[]): KeptKeys[] {
   const asked = entries.filter((entry) => !keptKeysOf.has(entry.locale));
   if (asked.length > 0) {
     const self = fileURLToPath(import.meta.url);
     const program = path.join(path.dirname(self), `kept-date-keys${path.extname(self)}`);
-    const input = JSON.stringify({ entries: asked, kept: KEPT_DATE_OPTIONS });
-    const keys = JSON.parse(execFileSync(process.execPath, [program], { input, encoding: 'utf8', maxBuffer: 2 ** 30 })) as KeptKeys[];
+    const printed = runWithInputFile(program, { entries: asked, kept: KEPT_DATE_OPTIONS }, KEPT_DATE_KEYS_TIMEOUT_MS);
+    const keys = JSON.parse(printed) as KeptKeys[];
     asked.forEach((entry, index) => keptKeysOf.set(entry.locale, keys[index] ?? { skeletons: [], intervals: [] }));
   }
   return entries.map((entry) => keptKeysOf.get(entry.locale) ?? { skeletons: [], intervals: [] });

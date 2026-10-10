@@ -225,11 +225,11 @@ describe('PD-88: time zones in workerd (hy, whose date formats through FormatJS)
 });
 
 describe('date options outside KEPT_DATE_OPTIONS: refused in every language where catalogFor refuses them, printed by hy as keptFallback’s kept set in production', () => {
-  const OUTSIDE = { weekday: 'long', hour: 'numeric', minute: '2-digit', hour12: false, timeZone: 'UTC' } as const;
-  const FALLBACK = { dateStyle: 'full', timeStyle: 'short', hour12: false, timeZone: 'UTC' } as const;
+  const OUTSIDE = { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' } as const;
+  const FALLBACK = { weekday: 'long', hour: 'numeric', minute: '2-digit', hour12: false, timeZone: 'UTC' } as const;
   const KEPT = { month: 'long', timeZone: 'UTC' } as const;
   const refused = (code: string) => () => formatDate(LATE, tag(code), OUTSIDE);
-  const REFUSAL = 'the date options {"weekday":"long","hour":"numeric","minute":"2-digit","hour12":false,"timeZone":"UTC"} are outside KEPT_DATE_OPTIONS';
+  const REFUSAL = 'the date options {"weekday":"short","hour":"2-digit","minute":"2-digit","hour12":false,"timeZone":"UTC"} are outside KEPT_DATE_OPTIONS';
 
   it('throws outside production, naming the language and the option set; a kept set does not', async () => {
     for (const mode of ['development', 'staging'] as const) {
