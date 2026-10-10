@@ -7,7 +7,7 @@ import { pseudoLocalize } from '@galanov-and-co/i18n/build';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { BUNDLE_INPUTS_USAGE, PSEUDO_SCAN_USAGE } from '../src/cli/gates.js';
-import { copyFixture, read, readJson, runSync, writeJson } from './helpers.js';
+import { copyFixture, omitAllBut, read, readJson, runSync, writeJson } from './helpers.js';
 
 const CLI = path.join(import.meta.dirname, '..', 'dist', 'cli.js');
 const run = (...args: string[]): { status: number | null; stdout: string; stderr: string } => {
@@ -59,8 +59,10 @@ describe('gco-i18n bundle-inputs', () => {
     expect(line(root)).toBe(
       `bundle-inputs: no src/i18n/catalog.ts under ${root} names a workers entry: the FormatJS classes are not checked, and "@galanov-and-co/i18n/workers/lean" is refused as an input`,
     );
-    const spec = readJson<{ i18n: { maxTier: number } }>(root, '.gco.spec.json');
+    const spec = readJson<{ i18n: { maxTier: number; omit: string[] } }>(root, '.gco.spec.json');
     spec.i18n.maxTier = 1;
+    // az and hy are the tier-1 languages the product set keeps, so sync stays fast.
+    spec.i18n.omit.push(...omitAllBut(1, 'az', 'hy'));
     writeJson(root, '.gco.spec.json', spec);
     runSync(root);
     expect(line(dir)).toBe(
@@ -114,8 +116,10 @@ describe('gco-i18n bundle-inputs', () => {
     expect(server.stderr.match(/ is a FormatJS class, and no language this Worker ships loads format data: /g)).toHaveLength(classes.length);
 
     // Tier 1 ships languages that do: sync names ./workers, and the classes belong in the script.
-    const spec = readJson<{ i18n: { maxTier: number } }>(root, '.gco.spec.json');
+    const spec = readJson<{ i18n: { maxTier: number; omit: string[] } }>(root, '.gco.spec.json');
     spec.i18n.maxTier = 1;
+    // az and hy are the tier-1 languages the product set keeps, so sync stays fast.
+    spec.i18n.omit.push(...omitAllBut(1, 'az', 'hy'));
     writeJson(root, '.gco.spec.json', spec);
     runSync(root);
     expect(read(root, 'workers/api/src/i18n/catalog.ts')).toContain("from '@galanov-and-co/i18n/workers';");
