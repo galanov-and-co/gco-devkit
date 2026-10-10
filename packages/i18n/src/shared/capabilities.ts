@@ -11,9 +11,8 @@
  *
  * Call it on React Native only. A web page or a Worker formats a set its engine
  * lacks through the FormatJS classes `registerFormatData` holds, which the probe
- * cannot see: there it would refuse every language with a set its engine lacks,
- * though each formats correctly. The registry's `capabilities` flags record
- * which sets each engine lacks.
+ * cannot see: there it would refuse any language the engine's
+ * `supportedLocalesOf` does not claim.
  *
  * `Intl.PluralRules` is required even though this package ships no plural
  * helper: the message runtimes on both platforms pluralize through it. Its
