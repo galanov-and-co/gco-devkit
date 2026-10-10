@@ -21,11 +21,11 @@ function probe(): Hono<AppBindings> {
 }
 
 async function get(acceptLanguage: string, mode: 'development' | 'production'): Promise<Response> {
-  return probe().request(
-    '/',
-    { headers: { 'Accept-Language': acceptLanguage } },
-    { ASSETS: env.ASSETS, I18N_MODE: mode, I18N_REFUSE_UNKEPT_DATES: true },
-  );
+  return probe().request('/', { headers: { 'Accept-Language': acceptLanguage } }, {
+    ASSETS: env.ASSETS,
+    I18N_MODE: mode,
+    I18N_REFUSE_UNKEPT_DATES: true,
+  } satisfies AppBindings['Bindings']);
 }
 
 describe('requestT', () => {
