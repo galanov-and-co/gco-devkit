@@ -10,7 +10,7 @@ import { textHash } from '../src/lock/hash.js';
 import { readProduct } from '../src/product.js';
 import { fakeClient } from '../src/translate/client.js';
 import { translate } from '../src/translate/run.js';
-import { FIXTURE_NAMES, lines, read, readJson, runCheck, runSync, translatedFixture, translateWrite, write, writeJson } from './helpers.js';
+import { FIXTURE_NAMES, lines, omitAllBut, read, readJson, runCheck, runSync, translatedFixture, translateWrite, write, writeJson } from './helpers.js';
 import { CELLS, KEEP } from './translate/prompts.js';
 
 const RETRANSLATE = 'run gco-i18n translate.';
@@ -20,7 +20,9 @@ const UNDERIVED = (from: string): string => `stale: its value in i18n/${from}.js
 
 describe('check', () => {
   it.each(FIXTURE_NAMES)('passes the translated %s fixture', (name) => {
-    const root = translatedFixture(name, { kinds: { 'sr-Latn': 'transliterated' } });
+    // az and hy are the tier-1 languages narrowed-mobile keeps here, so sync stays fast.
+    const omit = name === 'narrowed-mobile' ? omitAllBut(1, 'az', 'hy') : [];
+    const root = translatedFixture(name, { kinds: { 'sr-Latn': 'transliterated' } }, omit);
     expect(lines(runCheck(root))).toEqual([]);
   });
 
