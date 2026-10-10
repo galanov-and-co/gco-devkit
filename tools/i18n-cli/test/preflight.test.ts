@@ -255,8 +255,9 @@ describe('preflight', () => {
     const root = copyFixture('web-mobile-worker');
     const spec = readJson<{ i18n: Record<string, unknown>; components: Record<string, unknown>[] }>(root, '.gco.spec.json');
     spec.i18n['maxTier'] = 2;
-    // The product set is tier 0 and kmr. With every tier-1 and tier-2 language in it, sync would keep the dates of each
-    // one the web page and Worker ship: work no assertion here reads, which outran the timeout on a loaded runner.
+    // The product set is en, fr, ru and kmr: every tier-1 and tier-2 language would have sync keep each one's dates for
+    // the web page and Worker, which outran the timeout on a loaded runner. Sync over every language is held elsewhere:
+    // Worker data in i18n's write and kept-dates integration tests, browser modules in this file's every-tag test.
     spec.i18n['omit'] = [...(spec.i18n['omit'] as string[]), ...omitAllBut(2, 'kmr')];
     const app = spec.components.find((c) => c['type'] === 'mobile') as Record<string, unknown>;
     app['i18n'] = { maxTier: 0, add: ['kmr'] };
@@ -312,10 +313,10 @@ describe('preflight', () => {
       name: 'component',
       [field]: Object.fromEntries(pkgs.map((pkg) => [pkg, 'catalog:'])),
     });
-    // Web page: web-only at tier 0 gets date and list data for ar-XB. Worker: web-mobile-worker at tier 3, haw its only
-    // language above tier 0, gets all four. With every tier-1 to tier-3 language in the product set, sync would keep the
-    // dates of each one the web page and Worker ship: work no assertion here reads, which outran the timeout on a loaded
-    // runner.
+    // Web page: web-only at tier 0 gets date and list data for ar-XB. Worker: web-mobile-worker at tier 3 with a product
+    // set of en, fr and ru, which get no Worker data, and haw, which gets all four. Every tier-1 to tier-3 language would
+    // have sync keep each one's dates, which outran the timeout on a loaded runner; sync over every language is held by
+    // i18n's write and kept-dates integration tests and this file's every-tag browser-module test.
     const cases = [
       { label: 'web page', fixture: 'web-only', component: 'frontend', tier: undefined, pkgs: [DATE, '@formatjs/intl-listformat'] },
       { label: 'Worker', fixture: 'web-mobile-worker', component: 'workers/api', tier: 3, pkgs: DATA_PACKAGES.map((d) => d.pkg) },
