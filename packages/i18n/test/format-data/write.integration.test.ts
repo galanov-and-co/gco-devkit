@@ -154,6 +154,19 @@ describe('runWithInputFile, how writeFormatData runs kept-date-keys', () => {
     writeFileSync(file, source);
     return file;
   };
+  /** Runs `run` with TMPDIR, which `tmpdir()` reads per call, at a fresh directory, and returns that directory. */
+  const inFreshTmpdir = (run: () => void): string => {
+    const fresh = mkdtempSync(path.join(root, 'tmpdir-'));
+    const before = process.env['TMPDIR'];
+    process.env['TMPDIR'] = fresh;
+    try {
+      run();
+    } finally {
+      if (before === undefined) delete process.env['TMPDIR'];
+      else process.env['TMPDIR'] = before;
+    }
+    return fresh;
+  };
 
   it('gives kept-date-keys its input in a file with stdin closed: hy’s skeleton for a year, short month and day', () => {
     const [entry] = readPayload('date', 'hy') as DateEntry[];
@@ -167,19 +180,26 @@ describe('runWithInputFile, how writeFormatData runs kept-date-keys', () => {
     const echo = program('echo', `import { readFileSync } from 'node:fs';
 const file = process.argv[2];
 process.stdout.write(JSON.stringify({ file, input: JSON.parse(readFileSync(file, 'utf8')), stdin: readFileSync(0, 'utf8') }));`);
-    const { file, input, stdin } = JSON.parse(runWithInputFile(echo, { entries: [] }, 60_000)) as { file: string; input: unknown; stdin: string };
+    let printed = '';
+    const fresh = inFreshTmpdir(() => {
+      printed = runWithInputFile(echo, { entries: [] }, 60_000);
+    });
+    const { file, input, stdin } = JSON.parse(printed) as { file: string; input: unknown; stdin: string };
     expect(input).toEqual({ entries: [] });
     expect(stdin).toBe('');
+    // Made under TMPDIR as it stands at the call: the timeout test below finds the directory only there.
+    expect(path.dirname(path.dirname(file))).toBe(fresh);
     expect(existsSync(path.dirname(file))).toBe(false);
   });
 
   it('throws I18nError naming the program when it runs past the timeout, and removes the file’s directory', () => {
-    const seen = path.join(programs, 'stall-input');
-    const stall = program('stall', `import { writeFileSync } from 'node:fs';
-writeFileSync(${JSON.stringify(seen)}, process.argv[2]);
-setInterval(() => {}, 1000);`);
-    expect(() => runWithInputFile(stall, {}, 1000)).toThrow(new I18nError('stall did not finish within 1 s'));
-    expect(existsSync(path.dirname(readFileSync(seen, 'utf8')))).toBe(false);
+    // The directory is found through TMPDIR, never through the child: a loaded runner can kill it before it has done
+    // anything.
+    const stall = program('stall', `setInterval(() => {}, 1000);`);
+    const fresh = inFreshTmpdir(() => {
+      expect(() => runWithInputFile(stall, {}, 1000)).toThrow(new I18nError('stall did not finish within 1 s'));
+    });
+    expect(readdirSync(fresh)).toEqual([]);
   });
 
   it('throws I18nError naming the program with the end of what it printed on stderr when it fails', () => {
