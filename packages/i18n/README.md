@@ -305,7 +305,11 @@ describes.
 
 `formatDataSets(tag, engine)` (`./registry`) names the sets an engine lacks for `tag`, by the registry's per-engine
 `capabilities`. A set registered with `registerFormatData` formats through the FormatJS class it was registered
-with, in every engine; every other set keeps the engine's own `Intl`. Each runtime gets its data one way:
+with, in every engine; every other set keeps the engine's own `Intl`. Each runtime gets its data one way.
+
+**Opt-ins that add bytes are off by default.** Use one only when a product has an explicit requirement for it: the
+browser's zone names (`timeZones: true`, see "Time zones on the FormatJS date path") and an island that formats at
+runtime ("The island rule" below).
 
 | Runtime | How the data arrives |
 |---|---|
@@ -329,7 +333,9 @@ with, in every engine; every other set keeps the engine's own `Intl`. Each runti
 
 - **The island rule.** Formatted values passed to an island as props are the default: the page formats them at
   build, where `loadFormatData` has registered the data, and the island imports nothing. An island that formats at
-  runtime imports its page's generated modules and the `.` entry, never `./workers` or `./build`.
+  runtime imports its page's generated modules and the `.` entry, never `./workers` or `./build`: each language's
+  module is about 16 to 18 kB gzip for the date set and 24 to 30 kB for every set (`hy`, `ba`, `az`, `ka`, `sw`), with
+  the FormatJS classes it imports on top.
 - **The root-pattern assert.** In a Worker and in Node, a date printed as the ICU root pattern (`2026 M01 15`), an
   engine claiming a language without its month names, throws `I18nError` naming the language. The browser
   formatter never imports it, so a visitor's older browser never throws. On the FormatJS path it reads the
@@ -437,9 +443,12 @@ So a date set that formats through FormatJS never guesses (decisions.md PD-88):
   (`GMT+7`, `GMT-3:30`, `GMT+0`). The wall time follows the engine's zone rules.
 - A zone neither FormatJS nor the engine knows throws `I18nError` naming the language, the `date` set and the zone,
   never FormatJS's bare `RangeError` and never UTC's wall time under another zone's name.
-- Browsers that opt in get FormatJS's golden set (`add-golden-tz`: 812,843 B of JSON, 125,912 B gzip), 247 zones,
-  and Node its full set (`add-all-tz`: 1,359,688 B of JSON), 453 zones; FormatJS formats a zone in its set itself, with
-  its own names. A zone the set lacks, such as golden's `Europe/Kiev` (resolved as `Europe/Kyiv`), formats split.
+- A browser page gets FormatJS's golden set (`add-golden-tz`: 812,843 B of JSON, 125,912 B gzip), 247 zones, only
+  through `timeZones: true`, which is off by default: pass it only when a product has an explicit requirement for
+  translated zone names in add-on languages. Without it a named zone prints the engine's offset label (`GMT+7`) for
+  its name. Node gets its full set (`add-all-tz`: 1,359,688 B of JSON), 453 zones. FormatJS formats a zone in its set
+  itself, with its own names. A zone the set lacks, such as golden's `Europe/Kiev` (resolved as `Europe/Kyiv`),
+  formats split.
 - FormatJS resolves `Africa/Accra`, `Atlantic/Reykjavik`, `Africa/Dakar` and ten more to `Africa/Abidjan`, which
   neither set holds, so `readTimeZoneData` adds it with `Africa/Accra`'s rules. They match ICU's from 1890 to 2037,
   labelled `GMT`, for all of them.
@@ -458,7 +467,7 @@ Each runtime gets the data one way:
 |---|---|
 | Worker | None: every zone but UTC and offsets formats split. FormatJS's time-zone data would hold about 5 MiB of an isolate's heap. Pass the zone to `catalogFor`; a Worker's own zone is UTC. |
 | Node, at build | `loadFormatData` adds the full set with the first date set it loads. |
-| Browser | `writeFormatData(tags, 'browser', outDir, { sets, timeZones: true })` also writes `_tz.js`, which each module with a date set imports; count it in the page's budget entry. Without `timeZones`, such an island formats every named zone split. Formatted props need neither. |
+| Browser | None by default: an island whose date set formats through FormatJS formats every named zone split, the engine's offset label (`GMT+7`) standing for its name. Only on an explicit requirement for translated zone names in add-on languages, `writeFormatData(tags, 'browser', outDir, { sets, timeZones: true })` also writes `_tz.js` (126,674 B gzip), which each module with a date set imports; count it in the page's budget entry. Formatted props need neither. |
 | React Native | Import `add-golden-tz.js`, as "React Native" shows. |
 
 ## Build gates
