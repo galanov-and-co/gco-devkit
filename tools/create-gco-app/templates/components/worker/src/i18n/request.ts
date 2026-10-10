@@ -14,9 +14,7 @@ import { negotiate } from './negotiate.js';
 export function catalogOptions(
   env: Pick<Env, 'I18N_MODE' | 'I18N_REFUSE_UNKEPT_DATES'>,
 ): CatalogForOptions {
-  // Not returned as a literal: `@galanov-and-co/i18n` below 3.2.0 has no `refuseUnkeptDates`, and ignores it.
-  const options = { mode: env.I18N_MODE, refuseUnkeptDates: env.I18N_REFUSE_UNKEPT_DATES };
-  return options;
+  return { mode: env.I18N_MODE, refuseUnkeptDates: env.I18N_REFUSE_UNKEPT_DATES };
 }
 
 /**
