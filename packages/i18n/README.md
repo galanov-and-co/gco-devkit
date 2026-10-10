@@ -414,8 +414,9 @@ It may add fields, but never an era, fractions of a second or a zone name not as
 hour on a 24-hour or the language's own clock; it never drops a field, and keeps the clock: each combination of those
 three is kept with every other field in the language's clock, a 12-hour one and a 24-hour one, those without a zone
 name on the language's clock and the 24-hour one also with a day period, so the fewest fields leaves out the ones not
-asked for. Two kinds of options print another clock: `h11` or `h12` with an era or fractions of a
-second take the language's 12-hour clock, and a day period with a zone name alone gains an hour on a 12-hour clock.
+asked for. Two kinds of options print another hour cycle: `h11` or `h12` with an era or fractions of a second print
+the language's 12-hour one, still a 12-hour clock as step 1 allows; and a day period with a zone name alone, which asks
+no hour, gains one on a 12-hour clock, the only clock FormatJS prints both on.
 Three print a field in words narrower than asked: a long era prints short, since no kept set keeps one; a day period
 beside a 12-hour clock prints the clock's own (`PM` in `az`), since the clock ranks first; and a long weekday or month
 printed as `dateStyle: 'full'` prints short in `ak` (weekday) and `wo` (month), the two languages whose full style
