@@ -1,5 +1,6 @@
 import { toLocaleTag } from '@galanov-and-co/i18n';
 import type { Mode } from '@galanov-and-co/i18n/registry';
+import { makeTestEnv } from '@tests/helpers/test-env';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
@@ -19,17 +20,29 @@ function createMockDbBinding(): D1Database {
 /** The pseudo-locales `sync` resolves: their catalogs never upload, so the Worker answers them in the default. */
 const PSEUDO = LOCALES.filter((tag) => !(USER_FACING_LOCALES as readonly string[]).includes(tag));
 
+/**
+ * A request in `mode`, with the env `makeTestEnv` makes: date options outside the kept sets throw in every mode, so a
+ * response that formats one fails here before production prints a kept set in its place.
+ */
 function request(path: string, acceptLanguage: string, mode: Mode): Promise<Response> {
   return Promise.resolve(
     app.request(
       `/edge/<%= it.componentName %>${path}`,
       { headers: { 'Accept-Language': acceptLanguage } },
       {
-        ASSETS: env.ASSETS,
-        I18N_MODE: mode,
+<% if (dbs.length === 0) { -%>
+        ...makeTestEnv({ I18N_MODE: mode }),
+<% } else { -%>
+        ...makeTestEnv(
+          {
 <% for (const d of dbs) { -%>
-        DB_<%= d.name.toUpperCase() %>: createMockDbBinding(),
+            DB_<%= d.name.toUpperCase() %>: createMockDbBinding(),
 <% } -%>
+          },
+          { I18N_MODE: mode },
+        ),
+<% } -%>
+        ASSETS: env.ASSETS,
       },
     ),
   );

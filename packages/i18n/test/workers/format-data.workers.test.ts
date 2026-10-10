@@ -1,15 +1,15 @@
 /**
  * `catalogFor`'s format data in workerd (D13, option B; phase-7-cldr-data.md step 3, Q1, Q2): read through the
  * test Worker's real `ASSETS` binding at `/_i18n/intl/<tag>.json` exactly where `formatDataSets(tag, 'workerd')` is
- * non-empty, pinned under `maxBytes`, and registered before the `t` is returned. Each test counts `ASSETS` reads.
+ * non-empty, counted under `maxBytes`, and registered before the `t` is returned. Each test counts `ASSETS` reads.
  */
 import { env } from 'cloudflare:workers';
 import { DateTimeFormat } from '@formatjs/intl-datetimeformat';
 import { beforeEach, describe, expect, inject, it } from 'vitest';
 
 import { LANGUAGES } from '../../src/registry/languages.js';
-import { CatalogNotFoundError, CatalogTooLargeError, I18nError } from '../../src/shared/errors.js';
-import { formatDate, getDateTimeFormat } from '../../src/shared/format/date.js';
+import { CatalogNotFoundError, I18nError } from '../../src/shared/errors.js';
+import { formatDate, formatDateToParts, getDateTimeFormat } from '../../src/shared/format/date.js';
 import { getPluralRules } from '../../src/shared/format/plural.js';
 import { formatRelativeTime } from '../../src/shared/format/relative-time.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
@@ -17,15 +17,15 @@ import { pluralRuleFor } from '../../src/registry/format-locale.js';
 import { heldCatalogBytes, resetCatalogCache } from '../../src/workers/catalog-for.js';
 import { catalogFor } from '../../src/workers/index.js';
 import type { AssetsEnv, CatalogForOptions } from '../../src/workers/catalog-for.js';
-import { TIME_ZONE_DATA_PATH } from '../../src/workers/catalog-for.js';
 import {
   ABIDJAN_LINKS,
   DATE_OPTIONS,
   DAY,
   HELD_ZONE,
   LATE,
-  REJECTED_ZONES,
   RELATIVE_THREE_DAYS,
+  SPLIT_ZONES,
+  UNKNOWN_ZONE,
   UTC_NAMES,
   ZONE_OPTIONS,
   zoneLabel,
@@ -66,24 +66,7 @@ beforeEach(() => {
   reads = [];
 });
 
-describe('catalogFor reads a language’s format data once, and pins it', () => {
-  it('reads A, B, then A again under a bound below the catalogs’ total: A’s catalog twice, its data once', async () => {
-    const [hyCatalog, kmrCatalog, hyData, kmrData] = await Promise.all([
-      bytes('/_i18n/hy.json'),
-      bytes('/_i18n/kmr.json'),
-      bytes('/_i18n/intl/hy.json'),
-      bytes('/_i18n/intl/kmr.json'),
-    ]);
-    const maxBytes = hyData + kmrData + Math.max(hyCatalog, kmrCatalog);
-    expect(maxBytes).toBeLessThan(hyData + kmrData + hyCatalog + kmrCatalog);
-    const bound = { mode: 'production', maxBytes } as const;
-    await load('hy', bound);
-    await load('kmr', bound);
-    await load('hy', bound);
-    expect(reads).toEqual(['/_i18n/hy.json', '/_i18n/intl/hy.json', '/_i18n/kmr.json', '/_i18n/intl/kmr.json', '/_i18n/hy.json']);
-    expect(heldCatalogBytes()).toBe(hyData + kmrData + hyCatalog);
-  });
-
+describe('catalogFor reads a language’s format data with its catalog', () => {
   it('reads exactly the files writeFormatData wrote for workerd, over all 191 registry languages', async () => {
     expect(LANGUAGES).toHaveLength(191);
     const perLanguage: Record<string, string[]> = {};
@@ -160,21 +143,20 @@ describe('the production path in workerd', () => {
   });
 });
 
-describe('PD-88: time zones in workerd (hy, whose date formats through FormatJS)', () => {
+describe('PD-88: time zones in workerd (hy, whose date formats through FormatJS), with no time-zone data', () => {
   const at = (timeZone?: string) => formatDate(LATE, tag('hy'), timeZone === undefined ? ZONE_OPTIONS : { ...ZONE_OPTIONS, timeZone });
+  const label = (options: Intl.DateTimeFormatOptions) => zoneLabel(getDateTimeFormat(tag('hy'), options));
 
-  it('reads the time-zone data once, for the first zone that needs it, pins it, and formats Asia/Yerevan as +04:00', async () => {
-    const [hyCatalog, hyData, zoneData] = await Promise.all([bytes('/_i18n/hy.json'), bytes('/_i18n/intl/hy.json'), bytes(TIME_ZONE_DATA_PATH)]);
-    await load('hy', { mode: 'production' });
-    await load('hy', { mode: 'production', timeZone: 'UTC' });
-    await load('hy', { mode: 'production', timeZone: HELD_ZONE.offset });
+  it('reads no time-zone data for any zone, and formats Asia/Yerevan as +04:00 from the engine’s wall time', async () => {
+    const [hyCatalog, hyData] = await Promise.all([bytes('/_i18n/hy.json'), bytes('/_i18n/intl/hy.json')]);
+    for (const timeZone of [undefined, 'UTC', HELD_ZONE.offset, HELD_ZONE.zone, 'America/St_Johns']) {
+      await load('hy', { mode: 'production', timeZone });
+    }
     expect(intlReads()).toEqual(['/_i18n/intl/hy.json']);
-    await load('hy', { mode: 'production', timeZone: HELD_ZONE.zone });
-    await load('hy', { mode: 'production', timeZone: HELD_ZONE.zone });
-    expect(intlReads()).toEqual(['/_i18n/intl/hy.json', TIME_ZONE_DATA_PATH]);
-    expect(heldCatalogBytes()).toBe(hyCatalog + hyData + zoneData);
+    expect(heldCatalogBytes()).toBe(hyCatalog + hyData);
     expect(at(HELD_ZONE.zone)).toBe(at(HELD_ZONE.offset));
     expect(at(HELD_ZONE.zone)).not.toBe(at('UTC'));
+    expect(Object.keys((DateTimeFormat as unknown as { tzData: object }).tzData)).toEqual([]);
   });
 
   it('reads no time-zone data for a language whose date is the engine’s own: de', async () => {
@@ -182,10 +164,15 @@ describe('PD-88: time zones in workerd (hy, whose date formats through FormatJS)
     expect(intlReads()).toEqual([]);
   });
 
-  it.each(REJECTED_ZONES)('refuses %s, a zone FormatJS cannot format, naming the language, the set and the zone', async (zone) => {
+  it.each(SPLIT_ZONES)('formats %s, which FormatJS cannot, as its offset %s', async (zone, offset) => {
     await load('hy', { mode: 'production', timeZone: zone });
-    expect(() => at(zone)).toThrow(I18nError);
-    expect(() => at(zone)).toThrow(zoneRefusal('hy', zone));
+    expect(at(zone)).toBe(at(offset));
+  });
+
+  it('refuses a zone neither FormatJS nor the engine knows, naming the language and the zone', async () => {
+    await load('hy', { mode: 'production' });
+    expect(() => at(UNKNOWN_ZONE)).toThrow(I18nError);
+    expect(() => at(UNKNOWN_ZONE)).toThrow(zoneRefusal('hy', UNKNOWN_ZONE));
   });
 
   it.each(UTC_NAMES)('formats %s, a name of UTC, as UTC, and reads no time-zone data for it', async (zone) => {
@@ -194,10 +181,10 @@ describe('PD-88: time zones in workerd (hy, whose date formats through FormatJS)
     expect(at(zone)).toBe(at('UTC'));
   });
 
-  it.each(ABIDJAN_LINKS)('formats %s, which FormatJS resolves to Africa/Abidjan, as +00:00, labelled GMT', async (zone) => {
+  it.each(ABIDJAN_LINKS)('formats %s as +00:00, labelled with the engine’s offset GMT+0', async (zone) => {
     await load('hy', { mode: 'production', timeZone: zone });
     expect(at(zone)).toBe(at('+00:00'));
-    expect(zoneLabel(getDateTimeFormat(tag('hy'), { timeZone: zone, timeZoneName: 'short' }))).toBe('GMT');
+    expect(label({ hour: 'numeric', minute: '2-digit', timeZone: zone, timeZoneName: 'short' })).toBe('GMT+0');
   });
 
   it('formats a date given no zone in workerd’s own zone, UTC', async () => {
@@ -207,16 +194,102 @@ describe('PD-88: time zones in workerd (hy, whose date formats through FormatJS)
     expect(at()).not.toBe(at(HELD_ZONE.offset));
   });
 
-  it('pins the time-zone data inside maxBytes: a bound below it throws CatalogTooLargeError naming it, and changes nothing', async () => {
-    const [hyData, zoneData] = await Promise.all([bytes('/_i18n/intl/hy.json'), bytes(TIME_ZONE_DATA_PATH)]);
+  it.each([
+    ['Asia/Bangkok', 'GMT+7'],
+    ['America/St_Johns', 'GMT-3:30'],
+    ['Asia/Kathmandu', 'GMT+5:45'],
+  ])('labels %s with the engine’s offset, %s, wherever FormatJS prints a zone name', async (timeZone, offset) => {
     await load('hy', { mode: 'production' });
-    const held = heldCatalogBytes();
-    // Below the two pinned files: evicting hy's catalog would not make room.
-    const maxBytes = hyData + zoneData - 1;
-    const refused = await load('hy', { mode: 'production', timeZone: HELD_ZONE.zone, maxBytes }).catch((error: unknown) => error);
-    expect(refused).toBeInstanceOf(CatalogTooLargeError);
-    expect(refused).toMatchObject({ path: TIME_ZONE_DATA_PATH, bytes: zoneData, pinnedBytes: hyData, maxBytes });
-    expect(heldCatalogBytes()).toBe(held);
-    console.info(`add-golden-tz as ${TIME_ZONE_DATA_PATH}: ${zoneData} B`);
+    const named: Intl.DateTimeFormatOptions[] = [
+      { timeStyle: 'full' },
+      { timeStyle: 'long' },
+      { dateStyle: 'full', timeStyle: 'full' },
+      ...(['short', 'long', 'shortOffset', 'longOffset', 'shortGeneric', 'longGeneric'] as const).map((timeZoneName) => ({
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZoneName,
+      })),
+    ] as Intl.DateTimeFormatOptions[];
+    for (const options of named) expect(label({ ...options, timeZone }), JSON.stringify(options)).toBe(offset);
+    const range = getDateTimeFormat(tag('hy'), { timeStyle: 'long', timeZone }).formatRangeToParts(LATE, LATE + 3_600_000);
+    const labels = range.filter((part) => part.type === 'timeZoneName').map((part) => part.value);
+    expect(labels.length).toBeGreaterThan(0);
+    expect(new Set(labels)).toEqual(new Set([offset]));
+  });
+
+  it('keeps FormatJS’s own label in UTC: UTC', async () => {
+    await load('hy', { mode: 'production' });
+    expect(label({ timeStyle: 'long', timeZone: 'UTC' })).toBe('UTC');
+    expect(label({ timeStyle: 'full', timeZone: 'Etc/UTC' })).toBe(label({ timeStyle: 'full', timeZone: 'UTC' }));
+  });
+});
+
+describe('date options outside KEPT_DATE_OPTIONS: refused in every language where catalogFor refuses them, printed by hy as keptFallback’s kept set in production', () => {
+  const OUTSIDE = { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' } as const;
+  const FALLBACK = { dateStyle: 'full', timeStyle: 'short', hour12: false, timeZone: 'UTC' } as const;
+  const KEPT = { month: 'long', timeZone: 'UTC' } as const;
+  const refused = (code: string) => () => formatDate(LATE, tag(code), OUTSIDE);
+  const REFUSAL = 'the date options {"weekday":"short","hour":"2-digit","minute":"2-digit","hour12":false,"timeZone":"UTC"} are outside KEPT_DATE_OPTIONS';
+
+  it('throws outside production, naming the language and the option set; a kept set does not', async () => {
+    for (const mode of ['development', 'staging'] as const) {
+      resetCatalogCache();
+      await load('hy', { mode });
+      expect(refused('hy'), mode).toThrow(I18nError);
+      expect(refused('hy'), mode).toThrow(`hy: ${REFUSAL}`);
+      expect(() => formatDate(LATE, tag('hy'), KEPT), mode).not.toThrow();
+    }
+  });
+
+  it('prints keptFallback’s kept set in production for a short weekday with a 24-hour time: each field asked for, on that clock', async () => {
+    await load('hy', { mode: 'production' });
+    expect(formatDate(LATE, tag('hy'), OUTSIDE)).toBe(formatDate(LATE, tag('hy'), FALLBACK));
+    const fields = formatDateToParts(LATE, tag('hy'), OUTSIDE).map(({ type }) => type);
+    for (const field of ['weekday', 'hour', 'minute']) expect(fields, field).toContain(field);
+    expect(fields).not.toContain('dayPeriod');
+    expect(getDateTimeFormat(tag('hy'), OUTSIDE).resolvedOptions().hourCycle).toBe('h23');
+  });
+
+  it('refuses as refuseUnkeptDates says, whatever the mode: a test run in production mode, a production run in development', async () => {
+    await load('hy', { mode: 'production', refuseUnkeptDates: true });
+    expect(refused('hy')).toThrow(`hy: ${REFUSAL}`);
+    await load('hy', { mode: 'development', refuseUnkeptDates: false });
+    expect(refused('hy')).not.toThrow();
+  });
+
+  it('follows each call, a hit as well as a load, whichever formatter is cached', async () => {
+    await load('hy', { mode: 'production' });
+    expect(refused('hy')).not.toThrow();
+    reads = [];
+    await load('hy', { mode: 'development' });
+    expect(reads).toEqual([]);
+    expect(refused('hy')).toThrow(`hy: ${REFUSAL}`);
+    await load('hy', { mode: 'production' });
+    expect(refused('hy')).not.toThrow();
+  });
+
+  it('follows each language’s own calls where two share data: ne and new', async () => {
+    await load('ne', { mode: 'development' });
+    await load('new', { mode: 'production' });
+    expect(refused('ne')).toThrow(`ne: ${REFUSAL}`);
+    expect(refused('new')).not.toThrow();
+    await load('ne', { mode: 'production' });
+    await load('new', { mode: 'development' });
+    expect(refused('ne')).not.toThrow();
+    expect(refused('new')).toThrow(`new: ${REFUSAL}`);
+  });
+
+  it('throws in a language whose date is the engine’s own as well, in development and in a test run; not in production: en, de', async () => {
+    for (const code of ['en', 'de']) {
+      await load(code, { mode: 'development' });
+      expect(refused(code), code).toThrow(I18nError);
+      expect(refused(code), code).toThrow(`${code}: ${REFUSAL}`);
+      expect(() => formatDate(LATE, tag(code), KEPT), code).not.toThrow();
+      // The template's test environment: production mode, refusing (makeTestEnv's I18N_REFUSE_UNKEPT_DATES).
+      await load(code, { mode: 'production', refuseUnkeptDates: true });
+      expect(refused(code), code).toThrow(`${code}: ${REFUSAL}`);
+      await load(code, { mode: 'production' });
+      expect(formatDate(LATE, tag(code), OUTSIDE), code).toBe(new Intl.DateTimeFormat(code, OUTSIDE).format(LATE));
+    }
   });
 });

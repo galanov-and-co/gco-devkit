@@ -3,22 +3,28 @@
  * set as its resolved locale's FormatJS data; a browser module per page language, empty for a language whose sets
  * are all on the browser allowlist (PD-44).
  */
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import * as build from '../../src/build/index.js';
-import { browserFormatDataSets, readTimeZoneData, writeFormatData } from '../../src/build/format-data.js';
+import { browserFormatDataSets, readPayload, readTimeZoneData, runWithInputFile, writeFormatData } from '../../src/build/format-data.js';
 import { formatDataSets } from '../../src/registry/format-data-sets.js';
 import { BROWSER_ALLOWLIST, LANGUAGES } from '../../src/registry/languages.js';
 import type { FormatData } from '../../src/shared/format-data.js';
+import { I18nError } from '../../src/shared/errors.js';
+import { UTC_ALIAS } from '../../src/shared/format/date.js';
 
 const root = mkdtempSync(path.join(tmpdir(), 'i18n-format-data-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 const CODES = LANGUAGES.map((l) => l.code);
+interface DateEntry {
+  readonly locale: string;
+  readonly data: { formats: { gregory: Record<string, string> }; intervalFormats: Record<string, unknown>; timeZoneName?: Record<string, unknown> };
+}
 const locales = (data: FormatData, set: keyof FormatData): string[] =>
   (data[set] as { locale: string }[] | undefined)?.map((entry) => entry.locale) ?? [];
 
@@ -30,19 +36,28 @@ describe('writeFormatData for workerd', () => {
   }, 120_000);
   const read = (code: string) => JSON.parse(readFileSync(path.join(dir, `${code}.json`), 'utf8')) as FormatData;
 
-  it('writes a file exactly for each language whose formatDataSets is non-empty: 113, and the time-zone data', () => {
+  it('writes a file exactly for each language whose formatDataSets is non-empty: 113, and no time-zone data', () => {
     const expected = CODES.filter((code) => formatDataSets(code, 'workerd').length > 0).map((code) => `${code}.json`);
-    expect(readdirSync(dir).sort()).toEqual(['_tz.json', ...expected].sort());
-    expect(written).toHaveLength(114);
+    expect(readdirSync(dir).sort()).toEqual(expected.sort());
+    expect(written).toHaveLength(113);
   });
 
-  it('writes FormatJS’s golden time-zone data as _tz.json, beside a date set, and no file without one (PD-88)', () => {
-    expect(readFileSync(path.join(dir, '_tz.json'), 'utf8')).toBe(JSON.stringify(readTimeZoneData()));
-    expect(Object.keys(JSON.parse(readFileSync(path.join(dir, '_tz.json'), 'utf8')) as object)).toEqual(['abbrvs', 'offsets', 'zones']);
-    // ny loads its number, relative time and list in workerd, and no date set: no time-zone data.
-    expect(formatDataSets('ny', 'workerd')).toEqual(['number', 'relativeTime', 'list']);
-    const noDate = path.join(root, 'workerd-ny');
-    expect(writeFormatData(['ny'], 'workerd', noDate).map((file) => path.basename(file))).toEqual(['ny.json']);
+  it('keeps a date set to what KEPT_DATE_OPTIONS print: hy’s skeletons, interval formats and UTC’s zone names', () => {
+    const [full] = readPayload('date', 'hy') as DateEntry[];
+    const [kept] = read('hy').date as DateEntry[];
+    const fullSkeletons = Object.keys(full?.data.formats.gregory ?? {});
+    const keptSkeletons = Object.keys(kept?.data.formats.gregory ?? {});
+    expect(fullSkeletons.length).toBeGreaterThan(100);
+    // In FormatJS's order, each with its own pattern: FormatJS takes the first of two equally near skeletons.
+    expect(keptSkeletons).toEqual(fullSkeletons.filter((skeleton) => keptSkeletons.includes(skeleton)));
+    expect(keptSkeletons).toEqual(expect.arrayContaining(['yMMMd', 'MMMd', 'yMMMM', 'hm', 'Hm']));
+    // 53 of hy's table at 267 kept sets; a ceiling well under the whole table catches pruning that keeps too much.
+    expect(keptSkeletons.length).toBeLessThan(60);
+    for (const skeleton of keptSkeletons) expect(kept?.data.formats.gregory[skeleton]).toBe(full?.data.formats.gregory[skeleton]);
+    expect(Object.keys(kept?.data.intervalFormats ?? {})).toContain('intervalFormatFallback');
+    expect(Object.keys(kept?.data.timeZoneName ?? {})).toEqual(Object.keys(full?.data.timeZoneName ?? {}).filter((zone) => UTC_ALIAS.test(zone)));
+    // The styles and every other field are FormatJS's own.
+    expect({ ...kept?.data, formats: {}, intervalFormats: {}, timeZoneName: {} }).toEqual({ ...full?.data, formats: {}, intervalFormats: {}, timeZoneName: {} });
   });
 
   it('holds exactly the listed sets, each non-empty', () => {
@@ -128,5 +143,52 @@ describe('writeFormatData for a browser page', () => {
     // A page bundling no date set gets no time-zone data, whatever it asks.
     const numberOnly = path.join(root, 'browser-tz-number');
     expect(writeFormatData(['hy'], 'browser', numberOnly, { sets: ['number'], timeZones: true }).map((f) => path.basename(f))).toEqual(['hy.js']);
+  });
+});
+
+describe('runWithInputFile, how writeFormatData runs kept-date-keys', () => {
+  const programs = path.join(root, 'programs');
+  const program = (name: string, source: string): string => {
+    mkdirSync(programs, { recursive: true });
+    const file = path.join(programs, `${name}.mjs`);
+    writeFileSync(file, source);
+    return file;
+  };
+
+  it('gives kept-date-keys its input in a file with stdin closed: hy’s skeleton for a year, short month and day', () => {
+    const [entry] = readPayload('date', 'hy') as DateEntry[];
+    const keptDateKeys = path.join(import.meta.dirname, '../../src/build/kept-date-keys.ts');
+    const kept = [{ year: 'numeric', month: 'short', day: 'numeric' }];
+    const printed = runWithInputFile(keptDateKeys, { entries: [entry], kept }, 60_000);
+    expect((JSON.parse(printed) as { skeletons: string[] }[])[0]?.skeletons).toEqual(['yMMMd']);
+  });
+
+  it('passes the input as the one argument, closes stdin, and removes the file’s directory once the program exits', () => {
+    const echo = program('echo', `import { readFileSync } from 'node:fs';
+const file = process.argv[2];
+process.stdout.write(JSON.stringify({ file, input: JSON.parse(readFileSync(file, 'utf8')), stdin: readFileSync(0, 'utf8') }));`);
+    const { file, input, stdin } = JSON.parse(runWithInputFile(echo, { entries: [] }, 60_000)) as { file: string; input: unknown; stdin: string };
+    expect(input).toEqual({ entries: [] });
+    expect(stdin).toBe('');
+    expect(existsSync(path.dirname(file))).toBe(false);
+  });
+
+  it('throws I18nError naming the program when it runs past the timeout, and removes the file’s directory', () => {
+    const seen = path.join(programs, 'stall-input');
+    const stall = program('stall', `import { writeFileSync } from 'node:fs';
+writeFileSync(${JSON.stringify(seen)}, process.argv[2]);
+setInterval(() => {}, 1000);`);
+    expect(() => runWithInputFile(stall, {}, 1000)).toThrow(new I18nError('stall did not finish within 1 s'));
+    expect(existsSync(path.dirname(readFileSync(seen, 'utf8')))).toBe(false);
+  });
+
+  it('throws I18nError naming the program with the end of what it printed on stderr when it fails', () => {
+    const fail = program('fail', `process.stderr.write('no entries'); process.exit(1);`);
+    expect(() => runWithInputFile(fail, {}, 60_000)).toThrow(new I18nError('fail failed: no entries'));
+  });
+
+  it('throws I18nError naming the program’s exit status and signal when it fails printing nothing on stderr', () => {
+    const silent = program('silent', `process.exit(3);`);
+    expect(() => runWithInputFile(silent, {}, 60_000)).toThrow(new I18nError('silent failed: exit status 3, signal null, nothing on stderr'));
   });
 });

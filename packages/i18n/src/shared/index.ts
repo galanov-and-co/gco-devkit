@@ -21,7 +21,7 @@ export { formattersFor } from './formatters.js';
 export type { Formatters } from './formatters.js';
 export { toAsciiDigits } from './digits.js';
 export { registerFormatData } from './format-data.js';
-export type { FormatData, FormatJsClass, FormatJsClasses } from './format-data.js';
+export type { FormatData, FormatJsClass, FormatJsClasses, RegisterFormatDataOptions } from './format-data.js';
 
 export { canonicalizeLocaleTag, isLocaleTag, toLocaleTag } from './locale.js';
 export type { LocaleTag } from './locale.js';
