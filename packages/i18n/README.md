@@ -40,9 +40,9 @@ the same code renders one way in a Worker, another on a phone, and a third on th
 test. Every function here takes a **required, validated** locale, and the branded `LocaleTag` type makes
 the omission a compile error rather than a support ticket.
 
-A message runtime that pluralizes through `Intl.PluralRules` cannot know that 65 registry languages have
+A message runtime that pluralizes through `Intl.PluralRules` cannot know that 46 registry languages have
 no CLDR plural rules, which the engine then answers with some other language's (Node's: en-US).
-`getPluralRules(locale)` is the rule to hand it: `other` for every count in those 65, `Intl.PluralRules`
+`getPluralRules(locale)` is the rule to hand it: `other` for every count in those 46, `Intl.PluralRules`
 otherwise. This package's own runtime takes it through `formattersFor`.
 
 ## Install
@@ -510,7 +510,7 @@ React Native's Hermes engine implements `Intl` in part: `Collator` is complete, 
 
 Call the probe on React Native only. A web page or a Worker formats a set its engine lacks through the
 FormatJS classes `registerFormatData` holds (see "Format data a runtime lacks"), which the probe cannot
-see. There it would refuse 45 registry languages that format correctly.
+see.
 
 ```ts
 import { assertIntlCapabilities, detectIntlCapabilities } from '@galanov-and-co/i18n';
@@ -602,7 +602,7 @@ its trailing zeros, and rounded in standard notation whatever the instance's, so
 Every locale's rule, imported before or after the entry, now gets the count as FormatJS's `NumberFormat` rounds it in
 that tag's language, under the instance's digit options and notation, with the compact or scientific exponent
 beside it. Until that language's number data is loaded, the rule gets FormatJS's string as before. One upstream
-defect remains: FormatJS tests a CLDR integer range as an interval, so 17 languages still differ from ICU on some
+defect remains: FormatJS tests a CLDR integer range as an interval, so 16 languages still differ from ICU on some
 fractions (`ar`'s 11.5 selects `many`). The list is in
 `test/format-data/react-native-plural-fractions.integration.test.ts`.
 

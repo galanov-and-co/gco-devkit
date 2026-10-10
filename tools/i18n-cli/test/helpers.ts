@@ -2,6 +2,7 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { LANGUAGES } from '@galanov-and-co/i18n/registry';
 import { afterEach } from 'vitest';
 
 import { check } from '../src/check/index.js';
@@ -53,6 +54,16 @@ export function copyFixture(name: string, options: { formatJs?: boolean } = {}):
   return root;
 }
 
+/** Every language of tiers 1 to `maxTier` but `keep`. */
+export const omitAllBut = (maxTier: number, ...keep: string[]): string[] =>
+  LANGUAGES.filter((l) => l.tier > 0 && l.tier <= maxTier && !keep.includes(l.code)).map((l) => l.code);
+
+/** Appends `tags` to the `omit` of `root`'s spec. */
+export function omitFrom(root: string, tags: readonly string[]): void {
+  const spec = readJson<{ i18n: { omit?: string[] } }>(root, '.gco.spec.json');
+  writeJson(root, '.gco.spec.json', { ...spec, i18n: { ...spec.i18n, omit: [...(spec.i18n.omit ?? []), ...tags] } });
+}
+
 export function runSync(root: string): SyncResult {
   const product = readProduct(root);
   const { problems, ready } = preflight(product, 'sync');
@@ -66,8 +77,9 @@ export const runPreflight = (root: string, command: Command = 'check'): readonly
 export const runCheck = (root: string): Problem[] => check(readProduct(root));
 
 /** A fixture synced, filled as translate would fill it, and synced again: `check` passes on it. */
-export function translatedFixture(name: string, options?: FillOptions): string {
+export function translatedFixture(name: string, options?: FillOptions, omit: readonly string[] = []): string {
   const root = copyFixture(name);
+  if (omit.length > 0) omitFrom(root, omit);
   runSync(root);
   fill(root, options);
   runSync(root);
