@@ -261,9 +261,11 @@ function before(a: readonly number[], b: readonly number[]): boolean {
  * asked for (a four-digit year, each field in words in its width), then with the fewest fields, then sharing most
  * option values, then the first ({@link narrowest}); with `options`' zone, calendar and numbering system. It may add
  * fields, but never an era, fractions of a second or a zone name not asked for, nor a day period beside an hour on a
- * clock other than a 12-hour one; it drops no field asked for, and keeps the clock. The widest kept sets hold each
- * combination of those three on the language's clock, a 12-hour one and a 24-hour one, those without a zone name on
- * the language's and the 24-hour clock also with a day period, so the fewest fields leaves out the ones not asked for.
+ * clock other than a 12-hour one; it drops no field `dateFields` counts, and keeps the clock, but a 12-hour one for
+ * `h11` or `h12` beside an era or fractions of a second and for a day period with a zone name alone. The widest kept
+ * sets hold each combination of those three on the language's clock, a 12-hour one and a 24-hour one, those without
+ * a zone name on the language's and the 24-hour clock also with a day period, so the fewest fields leaves out the
+ * ones not asked for.
  * A set mixing a style with a field is returned as it is, for FormatJS to refuse as `Intl` does.
  */
 export function keptFallback(options: Intl.DateTimeFormatOptions | undefined): Intl.DateTimeFormatOptions {

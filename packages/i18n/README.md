@@ -411,32 +411,23 @@ period asked beside a zone name and another field), it takes:
 4. then the one sharing most option values (a style sharing its month width or zone name);
 5. then the first.
 
-It may add fields, but never an era, fractions of a second or a zone name not asked for, nor a day period beside an
-hour on a 24-hour or the language's own clock; it keeps the clock: each combination of those three is kept with every
-other field in the language's clock, a 12-hour one and a 24-hour one, those without a zone name on the language's clock
-and the 24-hour one also with a day period, so the fewest fields leaves out the ones not asked for. A day period
-asked beside a zone name and another field is left out, at every width, since no kept set asks for both, and the zone
-name, which states the instant, is kept: `{ year: 'numeric', dayPeriod: 'short', timeZoneName: 'short' }` prints
-`15 yanvar 2026 22:05:09 UTC` in `az`. 3.1.0 printed what FormatJS's pattern match gave, by the other fields, the two
-widths and the language: beside fractions of a second alone, the day period alone (`axşam`); beside other fields, the
-day period with an hour and no zone name (`2026 axşam 22`), the zone name and no day period (`2026 22 UTC` for a `long`
-day period), both, or in a few cases neither. It drops no other field asked for. Two kinds of options print another hour
-cycle: `h11` or `h12` with an era or fractions of a second print the language's 12-hour one, still a 12-hour clock as
-step 1 allows; and a day period with a zone name alone, which asks no hour, gains one on a 12-hour clock, the only
-clock FormatJS prints both on.
-Four print a field narrower than asked: a long era prints short, since no kept set keeps one; a day period beside a
-12-hour clock prints the clock's own (`PM` in `az`), since the clock ranks first; a long weekday or month printed as
-`dateStyle: 'full'` prints short in `ak` (weekday) and `wo` (month), the two languages whose full style prints them
-short; and a `long`, `longGeneric` or `longOffset` zone name prints `short` where the kept set is a widest one, since
-the rank does not count a zone name's width. A field may print wider than asked, beside fields not asked for:
-`{ weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }` prints `dateStyle: 'full'` with a short
-24-hour time, `15 yanvar 2026, cümə axşamı 22:05` in `az`, and
-`{ weekday: 'long', hour: 'numeric', minute: '2-digit' }` prints `dateStyle: 'full'` with a short time. A numeric hour
-or day may print with two digits: a long date with its weekday and the time prints `dateStyle: 'full'` with
-`timeStyle: 'short'`, whose pattern pads a morning hour (`09:30`) in about 70 languages and the day in `ka` and `tg`.
-`{ weekday: 'long', day: 'numeric' }` prints `{ weekday: 'long', month: 'long', day: 'numeric' }`;
-`{ minute: '2-digit' }` prints the hour and minute. A set mixing a style with a field throws `TypeError`, as `Intl`
-does. Node, browsers and React Native keep each language's whole data.
+`src/shared/format/kept-dates.unit.test.ts` asserts what the set it takes asks for:
+
+- over the whole option space, no era, fraction of a second or zone name not asked for, nor a day period not asked
+  for beside an hour on a 24-hour or the language's own clock, and every field `dateFields` counts, which
+  `test/format-data/kept-dates.integration.test.ts` checks each kept set prints in every add-on language;
+- over every combination of fields on every clock, the clock asked for (step 1), but a 12-hour one for `h11` or `h12`
+  beside an era or fractions of a second, and for a day period with a zone name alone;
+- over every combination of fields with a four-digit year and a month in words, on every clock, neither form lost
+  (step 2);
+- over every combination of fields with each field in words long, and again short, on every clock, none narrower than
+  asked (step 2), but a long era, which may be short, and a day period on a 12-hour clock.
+
+Anything else is best effort: a fallback may add fields, may print a field in another width or number of digits than
+asked, and may leave out a day period asked beside a zone name and another field. Development, staging and tests
+refuse an unkept shape (see "Unkept date options throw outside production"; `refuseUnkeptDates: false` opts out), so
+production meets the fallback only for a shape no refusing run exercised. A set mixing a style with a field throws
+`TypeError`, as `Intl` does. Node, browsers and React Native keep each language's whole data.
 
 ### Time zones on the FormatJS date path
 
