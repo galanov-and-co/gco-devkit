@@ -17,6 +17,12 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     source: 'tools/i18n-cli/package.json',
   },
   {
+    name: '@galanov-and-co/i18n-cli',
+    floor: '4.5.0',
+    because: "it carries `@galanov-and-co/i18n` ^3.2.0 from 4.5.0, so sync keeps a Worker's date data to the kept sets",
+    source: 'tools/i18n-cli/package.json',
+  },
+  {
     name: '@galanov-and-co/gco-doctor',
     floor: '3.4.0',
     because: 'its i18n rule recognises `@galanov-and-co/i18n-cli`, the only name the templates declare (PD-121)',
