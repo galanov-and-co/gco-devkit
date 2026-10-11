@@ -340,8 +340,9 @@ jobs:
       # MOBILE-ONLY, and the shape is load-bearing. The canary needs exactly one
       # mobile importer — the script refuses any other count rather than guessing —
       # and a frontend or worker component would add minutes of install for a tree
-      # the doctor never looks at. `create` installs by default, which is the install
-      # the canary then grades; there is deliberately no second `pnpm install`.
+      # the doctor never looks at. The project is installed once, and the canary grades
+      # that install: before 2026-10-12T08:33:03Z the step's own `pnpm install` below,
+      # from then on `create`'s.
       #
       # THE CLI IS INVOKED BY ABSOLUTE PATH, from the temp directory, because `create`
       # scaffolds into its CWD and there is no `--target`. `tsx` is a devDependency of
@@ -359,6 +360,8 @@ jobs:
           # PD-224 of the AI-first localization plan). Removed at that plan's step 18.5
           # (galanov-and-co/gco-devkit#816).
           WAIVE=$(node -p 'Date.now() < Date.parse("2026-10-12T08:33:03Z")')
+          INSTALL_FLAG=()
+          if [ "$WAIVE" = true ]; then INSTALL_FLAG=(--no-install); fi
           "${GITHUB_WORKSPACE}/tools/create-gco-app/node_modules/.bin/tsx" \
             "${GITHUB_WORKSPACE}/tools/create-gco-app/src/index.ts" \
             create canary-app \
@@ -366,7 +369,7 @@ jobs:
             --domain canary.invalid \
             --mobile app \
             --no-git \
-            $([ "$WAIVE" = true ] && echo --no-install)
+            "${INSTALL_FLAG[@]}"
           if [ "$WAIVE" = true ]; then
             node -e '
               const fs = require("node:fs");
@@ -376,7 +379,7 @@ jobs:
               const f = "canary-app/pnpm-workspace.yaml";
               const d = parseDocument(fs.readFileSync(f, "utf-8"));
               for (const p of ["pi-ai", "pi-durable", "chord", "pi-telemetry"])
-                d.addIn(["minimumReleaseAgeExclude"], `@earendil-works/${p}@1.0.3`);
+                d.addIn(["minimumReleaseAgeExclude"], "@earendil-works/" + p + "@1.0.3");
               fs.writeFileSync(f, d.toString());
             '
             (cd canary-app && pnpm install)

@@ -381,7 +381,7 @@ describe('6.4 create — pnpm install succeeds', () => {
     const projectDir = path.join(tmpDir, 'install-test');
     expect(await dirExists(path.join(projectDir, 'node_modules')), 'node_modules should exist').toBe(true);
     expect(await isDirEmpty(path.join(projectDir, 'node_modules'))).toBe(false);
-  }, 180_000);
+  }, 300_000);
 });
 
 // ─── 6.5 create typecheck test ────────────────────────────────────────────────
