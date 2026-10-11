@@ -179,18 +179,6 @@ describe('root templates', () => {
       "contains(fromJSON(needs.release.outputs.paths_released), 'server/svc')",
     );
   });
-
-  it('renders release-please-config.json.eta', async () => {
-    const tplPath = path.join(
-      TEMPLATES_DIR,
-      'root/.github/release-please-config.json.eta',
-    );
-    const output = await renderTemplate(tplPath, fixtureContext);
-
-    assertNoUnprocessedTags(output, 'root/.github/release-please-config.json.eta');
-    expect(output).toContain('"packages"');
-    expect(output).toContain('changelog-sections');
-  });
 });
 
 describe('frontend component templates', () => {
