@@ -8,9 +8,12 @@
 module.exports = {
   preset: 'jest-expo',
   clearMocks: true,
-  // Runs after the preset's own setup files: gives the test `window` the
-  // `screen` react-aria reads at import (see the file).
-  setupFiles: ['<rootDir>/tests/setup/window-screen.ts'],
+  // react-aria >=3.53.0 runs a test-only `Reflect.has(window.screen, …)` at
+  // import, which throws under the react-native jest env (no `window.screen`).
+  // Tests see `window.screen` as `{}`; on a device it is undefined, so app
+  // code must not read it. Retire once upstream guards `window.screen` in
+  // packages/react-aria/src/utils/keyboard.tsx.
+  globals: { screen: {} },
   // `@/*` path alias — mirrors tsconfig `paths` so tests import the same way
   // source does.
   moduleNameMapper: {
