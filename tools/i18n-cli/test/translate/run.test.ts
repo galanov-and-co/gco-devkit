@@ -10,6 +10,7 @@ import type { ReviewRequest, TranslateRequest } from '../../src/translate/client
 import { translate } from '../../src/translate/run.js';
 import { copyFixture, lines, readJson, runCheck, runSync, writeJson } from '../helpers.js';
 import { CELLS, KEEP } from './prompts.js';
+import { DEFAULT_ROW } from '../../src/translate/route.js';
 
 
 function synced(fixture = 'web-only'): string {
@@ -33,8 +34,8 @@ describe('translate: translate, validate, review', () => {
     const entry = lockOf(root).entries['fr']?.['home.greeting'];
     expect(entry).toMatchObject({
       kind: 'model',
-      translator: { row: 'high-intelligence', provider: 'claude', model: 'opus' },
-      review: { row: 'high-intelligence', provider: 'codex', model: 'gpt-5.6-sol', result: 'pass' },
+      translator: { row: DEFAULT_ROW, provider: 'claude', model: 'opus' },
+      review: { row: DEFAULT_ROW, provider: 'codex', model: 'gpt-5.6-sol', result: 'pass' },
     });
     expect(result.written).toEqual(['i18n/ar-XB.json', 'i18n/en-XA.json', 'i18n/fr.json', 'i18n/ru.json', LOCK_FILE]);
   });
@@ -110,7 +111,7 @@ describe('translate: translate, validate, review', () => {
     expect(result.problems).toEqual([]);
     expect(asked.requests.map((r) => `${r.kind} ${r.items.map((i) => i.key).join()}`)).toEqual(['translate home.greeting', 'review home.greeting']);
     expect(readJson<Record<string, string>>(root, 'i18n/fr.json')['home.greeting']).toBe(fakeTranslation('Hello, {name}!', 'fr'));
-    expect(lockOf(root).entries['fr']?.['home.greeting']?.review).toEqual({ row: 'high-intelligence', provider: 'codex', model: 'gpt-5.6-sol', result: 'pass' });
+    expect(lockOf(root).entries['fr']?.['home.greeting']?.review).toEqual({ row: DEFAULT_ROW, provider: 'codex', model: 'gpt-5.6-sol', result: 'pass' });
     expect(lockOf(root).languages['fr']?.disputed?.count).toBe(0);
     expect(result.languages['fr']).toMatchObject({ translated: 1, disputed: [] });
   });

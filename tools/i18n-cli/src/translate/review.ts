@@ -47,13 +47,18 @@ export function jsonOf(text: string): Record<string, unknown> | undefined {
   }
 }
 
+/** The verdict of a reply with none readable: the fail-closed reading of silence is not "native". */
+const UNREAD: Verdict = { value: 'usable', reason: 'no verdict in the answer' };
+
+/** Whether `verdict` is the fail-closed reading of a reply with no readable verdict. */
+export const unread = (verdict: Verdict): boolean => verdict.value === UNREAD.value && verdict.reason === UNREAD.reason;
+
 function verdictOf(raw: unknown): Verdict {
   if (isRecord(raw) && typeof raw['value'] === 'string' && VERDICTS.has(raw['value'])) {
     const value = raw['value'] as Verdict['value'];
     return typeof raw['reason'] === 'string' && raw['reason'] !== '' ? { value, reason: raw['reason'] } : { value };
   }
-  // No readable verdict: the fail-closed reading of silence is not "native".
-  return { value: 'usable', reason: 'no verdict in the answer' };
+  return { ...UNREAD };
 }
 
 const itemsOf = (raw: Record<string, unknown> | undefined): Record<string, unknown>[] =>

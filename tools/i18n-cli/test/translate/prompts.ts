@@ -8,12 +8,13 @@ import type { Label, LanguageId } from '../../src/translate/lid/index.js';
 import type { Cell, FakeClient } from '../../src/translate/client.js';
 import { translate } from '../../src/translate/run.js';
 import { copyFixture, readJson, runSync, writeJson } from '../helpers.js';
+import { DEFAULT_ROW, RETRY_ROW } from '../../src/translate/route.js';
 
-export const OPUS: Cell = { row: 'high-intelligence', provider: 'claude', model: 'opus', effort: 'high' };
-export const SOL: Cell = { row: 'high-intelligence', provider: 'codex', model: 'gpt-5.6-sol', effort: 'high' };
+export const OPUS: Cell = { row: DEFAULT_ROW, provider: 'claude', model: 'opus', effort: 'high' };
+export const SOL: Cell = { row: DEFAULT_ROW, provider: 'codex', model: 'gpt-5.6-sol', effort: 'high' };
 export const CELLS = { translator: OPUS, reviewer: SOL };
-export const FABLE: Cell = { row: 'max-intelligence', provider: 'claude', model: 'fable', effort: 'high' };
-export const ASTRA: Cell = { row: 'max-intelligence', provider: 'codex', model: 'astra', effort: 'high' };
+export const FABLE: Cell = { row: RETRY_ROW, provider: 'claude', model: 'fable', effort: 'high' };
+export const ASTRA: Cell = { row: RETRY_ROW, provider: 'codex', model: 'astra', effort: 'high' };
 /** The option-C retry row's cells. */
 export const RETRY = { translator: FABLE, reviewer: ASTRA };
 export const KEEP = ['Nightale'];

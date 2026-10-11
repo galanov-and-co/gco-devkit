@@ -119,12 +119,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const scoredFile = JSON.parse(readFileSync(need('scores'), 'utf8')) as { variant: Variant; cutoff: number; items: ScoredItem[] };
     const { cutoff, variant } = scoredFile;
     const spend: Spend = { goAhead: need('go-ahead'), maxCalls: Number(need('max-calls')), maxOutputTokens: Number(need('max-output-tokens')) };
-    const { llmClient } = await import('../src/translate/client.js');
-    const { models } = await import('@galanov-and-co/llm');
-    const { route, RETRY_ROW } = await import('../src/translate/route.js');
+    const { agentClient } = await import('../src/translate/client.js');
+    const { route, rowCells, RETRY_ROW } = await import('../src/translate/route.js');
     const { readLock } = await import('../src/lock/format.js');
-    const client = await llmClient();
-    const retry = route(RETRY_ROW, await models(RETRY_ROW), await client.loggedIn());
+    const client = await agentClient();
+    const retry = route(RETRY_ROW, await rowCells(RETRY_ROW), await client.loggedIn());
     if (retry === undefined) throw new Error('no provider CLI is logged in');
     process.stdout.write(`arm 3 effect: ${variant}, cutoff ${cutoff}; retry ${retry.translator.provider} ${retry.translator.model} translates, ${retry.reviewer.provider} ${retry.reviewer.model} reviews\n`);
     const product = readFileSync(path.join(root, 'i18n/brief.md'), 'utf8');

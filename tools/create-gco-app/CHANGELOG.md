@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.3.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.2.1...create-gco-app-v5.3.0) (2026-10-10)
+
+
+### Features
+
+* **i18n:** bound Worker memory with two language buckets ([#854](https://github.com/galanov-and-co/gco-devkit/issues/854)) ([c861989](https://github.com/galanov-and-co/gco-devkit/commit/c86198901c1d2e17c2dc654fc0ba094b7e8910df))
+
+
+### Bug Fixes
+
+* **create-gco-app:** scaffold i18n 3.2.0 and i18n-cli 4.5.0 as floors ([#862](https://github.com/galanov-and-co/gco-devkit/issues/862)) ([8619562](https://github.com/galanov-and-co/gco-devkit/commit/861956208c86f4d629efa96194d60fbc9c26d3f8))
+
 ## [5.2.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.2.0...create-gco-app-v5.2.1) (2026-10-08)
 
 

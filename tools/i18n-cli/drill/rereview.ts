@@ -464,13 +464,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     return path.join(resolved, 'i18n/translate.lock');
   });
   const tags = need('languages').split(',').filter((t) => t !== '');
-  const { llmClient } = await import('../src/translate/client.js');
-  const { models } = await import('@galanov-and-co/llm');
-  const { route, DEFAULT_ROW } = await import('../src/translate/route.js');
-  const client = await llmClient();
+  const { agentClient } = await import('../src/translate/client.js');
+  const { route, rowCells, DEFAULT_ROW } = await import('../src/translate/route.js');
+  const client = await agentClient();
   const loggedIn = (await client.loggedIn()).filter((p) => p === 'claude');
-  const first = route(DEFAULT_ROW, await models(DEFAULT_ROW), loggedIn, { row: RETRY_ROW, cells: await models(RETRY_ROW) });
-  const retry = route(RETRY_ROW, await models(RETRY_ROW), loggedIn, { row: DEFAULT_ROW, cells: await models(DEFAULT_ROW) });
+  const first = route(DEFAULT_ROW, await rowCells(DEFAULT_ROW), loggedIn, { row: RETRY_ROW, cells: await rowCells(RETRY_ROW) });
+  const retry = route(RETRY_ROW, await rowCells(RETRY_ROW), loggedIn, { row: DEFAULT_ROW, cells: await rowCells(DEFAULT_ROW) });
   if (first === undefined || retry === undefined) throw new Error('claude is not logged in');
   const line = `${DEFAULT_ROW}: ${first.translator.provider} ${first.translator.model} translates, ${first.reviewer.provider} ${first.reviewer.model} reviews; retry ${RETRY_ROW}: ${retry.translator.provider} ${retry.translator.model} translates, ${retry.reviewer.provider} ${retry.reviewer.model} reviews`;
   process.stdout.write(`${line}\n`);

@@ -11,6 +11,7 @@ import { translate } from '../../src/translate/run.js';
 import { copyFixture, runCheck, runPreflight, runSync } from '../helpers.js';
 import { killDuring } from './killer.js';
 import { CELLS, KEEP } from './prompts.js';
+import { DEFAULT_ROW } from '../../src/translate/route.js';
 
 const ledgerIn = (root: string, id: string) => readLock(path.join(root, LOCK_FILE)).ledger[id] as Ledger | undefined;
 const beyondMissing = (root: string) => runCheck(root).filter((p) => p.problem !== 'missing.');
@@ -26,13 +27,13 @@ describe('the ledger', () => {
   it('records a call before it is made, its estimate standing in, and settles it with the reply\'s tokens', () => {
     const lock = emptyLock();
     const caps = spend(5, 100);
-    const record = reserve(lock, caps, { kind: 'translate', language: 'fr', row: 'high-intelligence', provider: 'claude', model: 'opus', outputTokens: 40 });
+    const record = reserve(lock, caps, { kind: 'translate', language: 'fr', row: DEFAULT_ROW, provider: 'claude', model: 'opus', outputTokens: 40 });
     expect(ledgerOf(lock, caps)).toEqual({ calls: 1, outputTokens: 40, log: [{ ...record, estimated: true }] });
     settleCall(lock, caps, { record, inputTokens: 900, outputTokens: 55 });
     expect(ledgerOf(lock, caps)).toEqual({
       calls: 1,
       outputTokens: 55,
-      log: [{ kind: 'translate', language: 'fr', row: 'high-intelligence', provider: 'claude', model: 'opus', inputTokens: 900, outputTokens: 55 }],
+      log: [{ kind: 'translate', language: 'fr', row: DEFAULT_ROW, provider: 'claude', model: 'opus', inputTokens: 900, outputTokens: 55 }],
     });
   });
 
@@ -61,9 +62,9 @@ describe('translate under a go-ahead\'s caps', () => {
     expect(result.aborted).toMatch(/^go-ahead owner-2026-09-30\.a is spent: 3 of 3 calls and \d+ of 1000000 output tokens\. .*--go-ahead <new id>/);
     expect(ledger.aborted).toBe(result.aborted);
     expect(ledger.log.map((c) => `${c.kind} ${c.language} ${c.row} ${c.provider} ${c.model}`)).toEqual([
-      'translate fr high-intelligence claude opus',
-      'review fr high-intelligence codex gpt-5.6-sol',
-      'translate ru high-intelligence claude opus',
+      `translate fr ${DEFAULT_ROW} claude opus`,
+      `review fr ${DEFAULT_ROW} codex gpt-5.6-sol`,
+      `translate ru ${DEFAULT_ROW} claude opus`,
     ]);
     expect(ledger.outputTokens).toBe(ledger.log.reduce((n, c) => n + c.outputTokens, 0));
     expect(ledger.log.every((c) => c.estimated === undefined && typeof c.inputTokens === 'number')).toBe(true);

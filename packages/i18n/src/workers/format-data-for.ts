@@ -8,8 +8,7 @@ import ListFormat from '@formatjs/intl-listformat';
 import { NumberFormat } from '@formatjs/intl-numberformat';
 import RelativeTimeFormat from '@formatjs/intl-relativetimeformat';
 
-import { clearFormatterCaches } from '../shared/format/cache.js';
-import { registerFormatData } from '../shared/format-data.js';
+import { dropFormatData, registerFormatData } from '../shared/format-data.js';
 import type { FormatJsClass } from '../shared/format-data.js';
 import type { FormatJsBinding } from './catalog-for.js';
 
@@ -22,9 +21,6 @@ const CLASSES = {
 
 /** `./workers`' binding: format data registers with the four FormatJS classes this module imports. */
 export const FORMAT_JS: FormatJsBinding = {
-  registerFormatData: (tag, data) => registerFormatData(tag, data, CLASSES),
-  registerTimeZoneData: (data) => {
-    (DateTimeFormat as unknown as { __addTZData(value: unknown): void }).__addTZData(data);
-    clearFormatterCaches();
-  },
+  registerFormatData: (tag, data, options) => registerFormatData(tag, data, CLASSES, options),
+  dropFormatData,
 };

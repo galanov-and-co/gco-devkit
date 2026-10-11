@@ -12,7 +12,7 @@ import { DATA_PACKAGES, readsCatalogsOf, RUNTIME, TOOL, versionProblems, WRITTEN
 import { LOCK_FILE, readProduct, SPEC_FILE } from '../src/product.js';
 import { dateData, missingData } from '../src/sync/mobile.js';
 import { formatReport } from '../src/problem.js';
-import { copyFixture, install, lines, read, readJson, runPreflight, recoveryLine, runSync, syncEditAdvice, translatedFixture, write, writeJson } from './helpers.js';
+import { copyFixture, install, lines, omitAllBut, read, readJson, runPreflight, recoveryLine, runSync, syncEditAdvice, translatedFixture, write, writeJson } from './helpers.js';
 
 describe('preflight', () => {
   it('passes a synced, translated product', () => {
@@ -251,6 +251,8 @@ describe('preflight', () => {
     const root = copyFixture('web-mobile-worker');
     const spec = readJson<{ i18n: Record<string, unknown>; components: Record<string, unknown>[] }>(root, '.gco.spec.json');
     spec.i18n['maxTier'] = 2;
+    // kmr is the one tier-1 or tier-2 language the product set keeps, so sync stays fast.
+    spec.i18n['omit'] = [...(spec.i18n['omit'] as string[]), ...omitAllBut(2, 'kmr')];
     const app = spec.components.find((c) => c['type'] === 'mobile') as Record<string, unknown>;
     app['i18n'] = { maxTier: 0, add: ['kmr'] };
     writeJson(root, '.gco.spec.json', spec);
@@ -305,7 +307,8 @@ describe('preflight', () => {
       name: 'component',
       [field]: Object.fromEntries(pkgs.map((pkg) => [pkg, 'catalog:'])),
     });
-    // Web page: web-only at tier 0 gets date and list data for ar-XB. Worker: web-mobile-worker at tier 3 gets all four.
+    // Web page: web-only at tier 0 gets date and list data for ar-XB. Worker: web-mobile-worker at tier 3 gets all four
+    // for haw, the one tier-1 to tier-3 language its product set keeps, so sync stays fast.
     const cases = [
       { label: 'web page', fixture: 'web-only', component: 'frontend', tier: undefined, pkgs: [DATE, '@formatjs/intl-listformat'] },
       { label: 'Worker', fixture: 'web-mobile-worker', component: 'workers/api', tier: 3, pkgs: DATA_PACKAGES.map((d) => d.pkg) },
@@ -316,6 +319,7 @@ describe('preflight', () => {
         if (tier !== undefined) {
           const spec = readJson<{ i18n: Record<string, unknown> }>(root, '.gco.spec.json');
           spec.i18n['maxTier'] = tier;
+          spec.i18n['omit'] = [...(spec.i18n['omit'] as string[]), ...omitAllBut(tier, 'haw')];
           writeJson(root, '.gco.spec.json', spec);
         }
         if (json !== undefined) writeJson(root, `${component}/package.json`, json);

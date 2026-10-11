@@ -22,6 +22,7 @@ import { Spender } from '../../drill/arms.js';
 import { acrossShards, rereview, runRereview, translatorVerdict } from '../../drill/rereview.js';
 import type { RereviewCells, RereviewRecord, Step5Language } from '../../drill/rereview.js';
 import { readSample } from '../../drill/sizes.js';
+import { DEFAULT_ROW, RETRY_ROW } from '../../src/translate/route.js';
 
 const scratch = (): string => mkdtempSync(path.join(tmpdir(), 'gco-i18n-rereview-'));
 const sample = readSample();
@@ -30,10 +31,10 @@ const en = Object.fromEntries(KEYS.map((k) => [k, sample[k]])) as SourceCatalog;
 const FIRST = KEYS.slice(0, 5);
 const RETRIED = KEYS.slice(5);
 const cell = (row: string, model: string): Cell => ({ row, provider: 'claude', model, effort: 'high' });
-const OPUS_HIGH = cell('high-intelligence', 'opus');
-const FABLE_MAX = cell('max-intelligence', 'fable');
+const OPUS_HIGH = cell(DEFAULT_ROW, 'opus');
+const FABLE_MAX = cell(RETRY_ROW, 'fable');
 const cells: RereviewCells = { first: { translator: OPUS_HIGH, reviewer: FABLE_MAX, singleProvider: true }, retry: { translator: FABLE_MAX, reviewer: OPUS_HIGH, singleProvider: true } };
-const codex = { row: 'high-intelligence', provider: 'codex', model: 'gpt' };
+const codex = { row: DEFAULT_ROW, provider: 'codex', model: 'gpt' };
 const tag = 'gn';
 const fromCodexRecord: LanguageRecord = { keys: KEYS.length, failing: 0, verdict: { ...codex, value: 'usable' } };
 
@@ -49,12 +50,12 @@ function step5(overrides: { catalog?: Record<string, string>; recorded?: Languag
         source: sourceHash(source[k] as SourceCatalog[string]),
         value: valueHash(catalog[k] as string),
         kind: 'model',
-        translator: (overrides.first ?? FIRST).includes(k) ? { row: 'high-intelligence', provider: 'claude', model: 'opus' } : { row: 'max-intelligence', provider: 'claude', model: 'fable' },
+        translator: (overrides.first ?? FIRST).includes(k) ? { row: DEFAULT_ROW, provider: 'claude', model: 'opus' } : { row: RETRY_ROW, provider: 'claude', model: 'fable' },
         review: { ...codex, result: 'pass' },
       } satisfies Entry,
     ]),
   );
-  const recorded: LanguageRecord = overrides.recorded ?? { keys: keys.length, failing: 0, verdict: { row: 'high-intelligence', provider: 'claude', model: 'opus', value: 'native' } };
+  const recorded: LanguageRecord = overrides.recorded ?? { keys: keys.length, failing: 0, verdict: { row: DEFAULT_ROW, provider: 'claude', model: 'opus', value: 'native' } };
   return { tag: at, en: source, product: 'brief', keep: [], catalog, entries, recorded };
 }
 
@@ -94,7 +95,7 @@ describe('the re-review', () => {
     expect(roles(spender)).toEqual(['review-1:fable', 'review-2:fable', 'retry-translate:fable', 'retry-review-1:opus', 'retried-review-1:opus']);
     expect(done.groups).toEqual({ firstPass: FIRST, retried: RETRIED });
     // a: the retry's translation, which the retry's reviewer disputed; b: kept, disputed, with no second retry.
-    expect(done.entries[a]).toMatchObject({ translator: { model: 'fable', row: 'max-intelligence' }, review: { model: 'opus', result: 'disputed' } });
+    expect(done.entries[a]).toMatchObject({ translator: { model: 'fable', row: RETRY_ROW }, review: { model: 'opus', result: 'disputed' } });
     expect(done.entries[b]).toMatchObject({ translator: { model: 'fable' }, review: { model: 'opus', result: 'disputed', reason: `wrong ${b}` }, value: valueHash(step5().catalog[b] as string) });
     expect(done.batches.map((x) => [x.group, x.retried])).toEqual([
       ['first-pass', [a]],
@@ -155,7 +156,7 @@ describe('the re-review', () => {
   it('refuses before any call a language whose re-reviewer would be step 5\'s translator', async () => {
     // Step 5 with Fable on the default row: its keys are first-pass, and the default row's reviewer is Fable.
     const language = step5();
-    const fableDefault = { ...language, entries: Object.fromEntries(Object.entries(language.entries).map(([k, e]) => [k, { ...e, translator: { row: 'high-intelligence', provider: 'claude', model: 'fable' } }])) };
+    const fableDefault = { ...language, entries: Object.fromEntries(Object.entries(language.entries).map(([k, e]) => [k, { ...e, translator: { row: DEFAULT_ROW, provider: 'claude', model: 'fable' } }])) };
     const spender = spenderFor({});
     await expect(rereview(spender, fableDefault, cells, undefined)).rejects.toThrow(/refused before any call: 10 keys/);
     expect(spender.calls).toEqual([]);
@@ -183,15 +184,15 @@ describe('the verdict rule', () => {
     const of = (row: string, provider: string, model: string) => translatorVerdict({ keys: 1, failing: 0, verdict: { row, provider, model, value: 'usable' } }, cells);
     expect(of(codex.row, codex.provider, codex.model)).toEqual({ why: expect.stringContaining("not its row's translator") });
     expect(translatorVerdict(undefined, cells).verdict).toBeUndefined();
-    expect(of('high-intelligence', 'claude', 'opus').verdict).toMatchObject({ value: 'usable', model: 'opus' });
-    expect(of('max-intelligence', 'claude', 'fable').verdict).toMatchObject({ value: 'usable', model: 'fable' });
+    expect(of(DEFAULT_ROW, 'claude', 'opus').verdict).toMatchObject({ value: 'usable', model: 'opus' });
+    expect(of(RETRY_ROW, 'claude', 'fable').verdict).toMatchObject({ value: 'usable', model: 'fable' });
     // Claude, but not the row's translator: the default row's reviewer, or the retry row's.
-    expect(of('high-intelligence', 'claude', 'fable').verdict).toBeUndefined();
-    expect(of('max-intelligence', 'claude', 'opus').verdict).toBeUndefined();
+    expect(of(DEFAULT_ROW, 'claude', 'fable').verdict).toBeUndefined();
+    expect(of(RETRY_ROW, 'claude', 'opus').verdict).toBeUndefined();
   });
 
   it('is the lower of the translator\'s verdict and the latest batch\'s, with the strictest beside it', async () => {
-    const opusUsable: LanguageRecord = { keys: KEYS.length, failing: 0, verdict: { row: 'high-intelligence', provider: 'claude', model: 'opus', value: 'usable' } };
+    const opusUsable: LanguageRecord = { keys: KEYS.length, failing: 0, verdict: { row: DEFAULT_ROW, provider: 'claude', model: 'opus', value: 'usable' } };
     const native = await rereview(spenderFor({}), step5({ recorded: opusUsable }), cells, undefined);
     expect([native.lastBatch.value, native.verdict.value, native.verdict.model, native.record.verdict?.value, native.strictest.value]).toEqual(['native', 'usable', 'opus', 'usable', 'usable']);
     // A Codex verdict gives no translator verdict: the latest batch's stands, both groups' batches standing for step 5's
