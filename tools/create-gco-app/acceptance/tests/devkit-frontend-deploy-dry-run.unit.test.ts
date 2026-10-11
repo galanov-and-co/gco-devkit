@@ -4,25 +4,48 @@
  *
  * The job proves a Worker deploys from a checkout with no install, so each of its three
  * conditions is held here: no step installs, `GH_PACKAGES_TOKEN` is blanked, and
- * `deploy-workers` gets `dry-run: 'true'` (anything else would deploy). The config step's
- * script is then run with `bash -e`, as GitHub runs it, against three frontends: none chose
- * a mode, static, and SSR (skipped until gco-devkit#739).
+ * `deploy-workers` gets `dry-run: 'true'` (anything else would deploy). Every later step waits
+ * on the config step. That step's script is then run with `bash -e`, as GitHub runs it, against
+ * three frontends: none chose a mode, static, and SSR (skipped until gco-devkit#739). The mode
+ * fixtures go through the template's own `parseFrontendMode` too, so renaming a mode file in
+ * the template reddens them before it silently stops the SSR skip.
  */
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 const WORKFLOW = path.join(DEVKIT_ROOT, '.github/workflows/gco-frontend-ci.yml');
+const MODE_RULE = path.join(
+  DEVKIT_ROOT,
+  'tools/create-gco-app/templates/components/frontend/scripts/frontend-mode.ts',
+);
+
+/**
+ * The template's own `parseFrontendMode`, run by node as the template ships it. Vitest cannot import it: the
+ * frontend template's tsconfig extends `astro/tsconfigs/strict`, which devkit does not install.
+ */
+function parseFrontendMode(source: string): string {
+  const code =
+    'const { parseFrontendMode } = await import(process.argv[1]);' +
+    'process.stdout.write(parseFrontendMode(process.argv[2]));';
+  return execFileSync(
+    process.execPath,
+    ['--input-type=module', '-e', code, pathToFileURL(MODE_RULE).href, source],
+    { encoding: 'utf-8' },
+  );
+}
 
 interface Step {
   id?: string;
   name?: string;
   uses?: string;
+  if?: string;
   run?: string;
   with?: Record<string, unknown>;
 }
@@ -39,8 +62,8 @@ function job(): Job {
   return found;
 }
 
-/** The other jobs install with `setup-node-pnpm` and `pnpm install`; any package manager counts. */
-const INSTALLS = /\b(pnpm|npm|yarn)\s+(install|i|ci|add)\b/;
+/** The other jobs install with `setup-node-pnpm` and `pnpm install`; any package manager counts, flags before the verb too. */
+const INSTALLS = /\b(pnpm|npm|yarn)\b[^\n]*\s(install|i|ci|add)\b/;
 
 describe('deploy_dry_run', () => {
   it('has no step that installs packages', () => {
@@ -52,6 +75,15 @@ describe('deploy_dry_run', () => {
 
   it('blanks the package token the workflow sets for every job', () => {
     expect(job().env?.['GH_PACKAGES_TOKEN']).toBe('');
+  });
+
+  it('runs every step after the config step only when it found something to dry-run', () => {
+    const steps = job().steps;
+    const after = steps.slice(steps.findIndex((step) => step.id === 'config') + 1);
+    expect(after.length).toBeGreaterThan(0);
+    for (const step of after) {
+      expect(step.if, step.name).toBe("steps.config.outputs.dry-run == 'true'");
+    }
   });
 
   it("passes dry-run 'true' to deploy-workers", () => {
@@ -75,6 +107,12 @@ describe('deploy_dry_run config step', () => {
     static: "export { modeConfig } from './modes/static.ts';\n",
     ssr: "export { modeConfig } from './modes/ssr-workers.ts';\n",
   };
+
+  it("reads each fixture as the template's own mode rule does", () => {
+    for (const mode of ['static', 'ssr'] as const) {
+      expect(parseFrontendMode(MODE_LINE[mode])).toBe(mode);
+    }
+  });
 
   function run(mode: 'none' | 'static' | 'ssr'): { output: string; stdout: string } {
     const dir = path.join(work, mode);
