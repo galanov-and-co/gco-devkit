@@ -2,17 +2,19 @@
  * Which jobs the scaffolded `release.yml` runs, and over which paths, for EVERY set of
  * components a release can contain.
  *
- * A mobile app ships no release archive or image, so both matrices exclude its path. A
- * matrix whose excludes remove every entry does not skip: GitHub runs it as one job with an
- * empty `matrix.path`, and the reusable fails with "Cannot determine service type for :".
- * Gated on `releases_created` alone, every mobile-only release went red that way
- * (nightale runs 37200196952 and 38129043837, fixed there by galanov-and-co/nightale#295).
+ * A mobile app ships no release archive or image, so both matrices exclude its path. Gated on
+ * `releases_created` alone, a mobile-only release ran the upload as one job with an empty
+ * `matrix.path`, and the reusable failed with "Cannot determine service type for :" (nightale
+ * runs 37200196952 and 38129043837, fixed there by galanov-and-co/nightale#295).
  *
- * Each case renders the template, evaluates the jobs' real `if:` and matrix expressions with
- * GitHub's own expression evaluator (`@actions/expressions`), then expands the matrix the way
- * the runner does, empty-after-exclude included. The evaluator leaves the status functions to
- * its host, so they are supplied here from the job's `needs` results — and, as on GitHub, an
- * `if:` that names none of them is evaluated as `success() && (<if>)`.
+ * Each case renders the template and evaluates the jobs' `if:` and matrix expressions with
+ * `@actions/expressions`. What this file models, and nothing more:
+ * - the status functions the rendered workflows use: `always()`, and `success()`, true when
+ *   every job in the job's `needs` succeeded. Any other status function is unknown to the
+ *   parser, so an `if:` that uses one fails to evaluate;
+ * - an `if:` that names no status function as `success() && (<if>)`;
+ * - a matrix left empty by its excludes as ONE job with an empty `matrix.path`;
+ * - every job that starts as succeeding.
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,7 +48,7 @@ type Jobs = Record<string, Job | undefined>;
 
 const STATUS_FUNCTION = /\b(always|success|failure|cancelled)\s*\(/i;
 
-/** The four status functions, as GitHub answers them for a job whose needs ended in `results`. */
+/** The modelled status functions, for a job whose `needs` ended in `results`. */
 function statusFunctions(results: Result[]) {
   const status = (name: string, value: boolean) => ({
     name,
@@ -57,8 +59,6 @@ function statusFunctions(results: Result[]) {
   return [
     status('always', true),
     status('success', results.every((r) => r === 'success')),
-    status('failure', results.some((r) => r === 'failure')),
-    status('cancelled', false),
   ];
 }
 
@@ -77,7 +77,7 @@ function evaluate(source: string, needs: Record<string, JobState>): data.Express
   return new Evaluator(parsed, context, new Map(functions.map((f) => [f.name, f]))).evaluate();
 }
 
-/** The Actions truthiness rule: false, 0, NaN, '' and null are falsy, everything else truthy. */
+/** Truthiness as modelled: false, 0, NaN, '' and null are falsy, everything else truthy. */
 function truthy(value: data.ExpressionData): boolean {
   switch (value.kind) {
     case data.Kind.Null:
@@ -93,7 +93,7 @@ function truthy(value: data.ExpressionData): boolean {
   }
 }
 
-/** The job's `needs` context: its declared needs only, as on GitHub. */
+/** The job's `needs` context: its declared needs only. */
 function needsOf(job: Job, state: Record<string, JobState>): Record<string, JobState> {
   const names = job.needs === undefined ? [] : [job.needs].flat();
   return Object.fromEntries(
@@ -107,7 +107,7 @@ function needsOf(job: Job, state: Record<string, JobState>): Record<string, JobS
 
 /**
  * Whether the job starts. A job the template did not emit never does. An `if:` naming no
- * status function carries GitHub's implicit `success()`.
+ * status function is modelled as `success() && (<if>)`.
  */
 function starts(job: Job | undefined, state: Record<string, JobState>): job is Job {
   if (job === undefined) return false;
@@ -121,8 +121,8 @@ function starts(job: Job | undefined, state: Record<string, JobState>): job is J
 }
 
 /**
- * The `matrix.path` values the runner starts. A matrix left empty by its excludes still
- * starts ONE job, with an empty `matrix.path` — the defect this file exists for.
+ * The `matrix.path` values started. A matrix left empty by its excludes is modelled as ONE
+ * job with an empty `matrix.path` — the defect this file exists for.
  */
 function matrixPaths(job: Job, state: Record<string, JobState>): string[] {
   const source = job.strategy?.matrix?.path;
@@ -280,25 +280,36 @@ describe.each(SETS)('release.yml for $name', (set) => {
   it.each(['failure', 'cancelled'] as const)(
     'skips every downstream job, without an expression error, when `release` ends in %s',
     async (result) => {
-      // release-please-action@v5 sets paths_released to '[]' on a push that releases nothing;
-      // a failed or cancelled `release` leaves both outputs ''. fromJSON('') throws, so any
-      // gate that reached it would fail here rather than skip.
       const jobs = await renderJobs(set);
-      const run = simulate(jobs, { result, outputs: { releases_created: '', paths_released: '' } });
-      const skipped = ['upload', 'migrate', 'deploy'].map((label) => {
-        const name = { upload: 'upload-release-artifacts', migrate: 'migrate-d1-staging', deploy: 'deploy-staging' }[label];
-        return `${label}=${jobs[name ?? ''] === undefined ? 'absent' : 'skipped'}`;
-      });
-      expect(run).toBe(skipped.join(' '));
+      const none = ['upload', 'migrate', 'deploy']
+        .map((label) => {
+          const name = { upload: 'upload-release-artifacts', migrate: 'migrate-d1-staging', deploy: 'deploy-staging' }[label];
+          return `${label}=${jobs[name ?? ''] === undefined ? 'absent' : 'skipped'}`;
+        })
+        .join(' ');
+      const outcomes: string[] = [];
+      const expected: string[] = [];
+      for (const released of subsets(set.components)) {
+        const paths = released.map((c) => c.path);
+        for (const [written, outputs] of [
+          ['empty outputs', { releases_created: '', paths_released: '' }],
+          ['outputs written', releaseOf(paths).outputs],
+        ] as const) {
+          const label = `[${paths.join(', ')}] ${written}`;
+          outcomes.push(`${label} ${simulate(jobs, { result, outputs: { ...outputs } })}`);
+          expected.push(`${label} ${none}`);
+        }
+      }
+      expect(outcomes).toEqual(expected);
     },
   );
 });
 
 describe('the status-function model', () => {
   it('sees the implicit success(): deploy-staging with always() replaced by true goes red', async () => {
-    // Mutant: without always(), deploy-staging inherits the implicit success() and skips
-    // whenever migrate-d1-staging skipped — every release that names no worker. A model that
-    // evaluated the `if:` bare would not notice.
+    // Mutant: without always(), deploy-staging is modelled with the implicit success() and
+    // skips whenever migrate-d1-staging skipped — every release that names no worker. A model
+    // that evaluated the `if:` bare would not notice.
     const set = SETS.find((s) => s.name.startsWith('several mobile'));
     if (set === undefined) throw new Error('fixture set missing');
     const mutant = await renderJobs(set, (yaml) => yaml.replace('always() &&', 'true &&'));
@@ -311,6 +322,12 @@ describe('the status-function model', () => {
     );
     expect(expected).toContain(
       '[frontend/web] upload=["frontend/web"] migrate=skipped deploy=["frontend/web"]',
+    );
+  });
+
+  it.each(['failure()', 'cancelled()'])('refuses an `if:` that uses the unmodelled %s', (fn) => {
+    expect(() => starts({ needs: 'release', if: `${fn} && true` }, { release: releaseOf([]) })).toThrow(
+      /Unrecognized function/,
     );
   });
 });

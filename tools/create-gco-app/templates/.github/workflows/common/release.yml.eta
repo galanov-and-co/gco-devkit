@@ -1,7 +1,12 @@
+<% const mobileComponents = (it.components || []).filter((c) => c.type === 'mobile'); -%>
+<% const shippedPaths = (it.components || []).filter((c) => c.type !== 'mobile').map((c) => c.path); -%>
+<% const shippedGate = shippedPaths.map((p) => "contains(fromJSON(needs.release.outputs.paths_released), '" + p + "')").join(' ||\n      '); -%>
+<% /* A mobile app ships no archive or image, so a project of mobile apps alone has no artifact jobs. */ -%>
+<% const shipsArtifacts = shippedPaths.length > 0 || mobileComponents.length === 0; -%>
 name: Common - Release
 
 # Trigger on every push to main. Release-please only creates/updates PRs and GitHub releases —
-# it does not deploy. Staging deploy jobs gate on releases_created. Using push (instead of
+# it does not deploy.<%= shipsArtifacts ? ' Staging deploy jobs gate on releases_created.' : '' %> Using push (instead of
 # workflow_run) means new services don't require changes to this file's trigger list.
 on:
   push:
@@ -11,14 +16,11 @@ on:
 permissions:
   contents: write  # Required to create releases and tags
   pull-requests: write  # Required to create/update Release PRs
+<% if (shipsArtifacts) { -%>
   packages: write  # Required to push Docker images to GHCR
+<% } -%>
 
 jobs:
-<% const mobileComponents = (it.components || []).filter((c) => c.type === 'mobile'); -%>
-<% const shippedPaths = (it.components || []).filter((c) => c.type !== 'mobile').map((c) => c.path); -%>
-<% const shippedGate = shippedPaths.map((p) => "contains(fromJSON(needs.release.outputs.paths_released), '" + p + "')").join(' ||\n      '); -%>
-<% /* A mobile app ships no archive or image, so a project of mobile apps alone has no artifact jobs. */ -%>
-<% const shipsArtifacts = shippedPaths.length > 0 || mobileComponents.length === 0; -%>
 <% const goComponents = (it.components || []).filter((c) => c.type === 'go'); -%>
 <% const frontendComponents = (it.components || []).filter((c) => c.type === 'frontend'); -%>
   release:
@@ -37,9 +39,6 @@ jobs:
     # here, so they must be excluded from the artifact + staging matrices.
     # A matrix whose excludes remove every entry still runs ONE job with an empty
     # `matrix.path`, so this job runs only when the release names a non-mobile path.
-    # release-please-action@v5 sets paths_released to '[]' on a push that releases nothing;
-    # it is '' only when `release` fails or is cancelled, and then the implicit success()
-    # of an `if:` naming no status function skips this job before fromJSON reads it.
     if: >-
       needs.release.outputs.releases_created == 'true' &&
       (<%= shippedGate %>)
@@ -81,9 +80,7 @@ jobs:
     # Gated on this project's REAL D1 + worker paths — never on a path prefix the scaffolder
     # happens to use. A repo that keeps its edge code somewhere other than `edge/` still gates
     # correctly. Each path is matched as a whole element of the released array, so a released
-    # path that merely starts with it (`…/api-v2` beside `…/api`) does not migrate. A failed
-    # or cancelled `release` leaves paths_released '' — the implicit success() skips this job
-    # before fromJSON reads it.
+    # path that merely starts with it (`…/api-v2` beside `…/api`) does not migrate.
     if: >-
       needs.release.outputs.releases_created == 'true' &&
       (<%= migrationGate %>)
@@ -119,10 +116,6 @@ jobs:
   deploy-staging:
     name: Deploy to Staging (${{ matrix.path }})
     needs: [release, upload-release-artifacts<%= d1Databases.length > 0 ? ', migrate-d1-staging' : '' %>]
-    # `always()` lets a skipped migration through, and in doing so drops the implicit
-    # success() that skips the other jobs when `release` fails or is cancelled. Then
-    # releases_created is '' (release-please-action@v5 sets 'false' and paths_released '[]'
-    # on a push that releases nothing), so the releases_created test below skips this job.
     if: >-
       always() &&
       needs.release.outputs.releases_created == 'true' &&
