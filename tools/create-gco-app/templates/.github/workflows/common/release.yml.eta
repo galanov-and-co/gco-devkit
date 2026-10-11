@@ -37,6 +37,9 @@ jobs:
     # here, so they must be excluded from the artifact + staging matrices.
     # A matrix whose excludes remove every entry still runs ONE job with an empty
     # `matrix.path`, so this job runs only when the release names a non-mobile path.
+    # release-please-action@v5 sets paths_released to '[]' on a push that releases nothing;
+    # it is '' only when `release` fails or is cancelled, and then the implicit success()
+    # of an `if:` naming no status function skips this job before fromJSON reads it.
     if: >-
       needs.release.outputs.releases_created == 'true' &&
       (<%= shippedGate %>)
@@ -78,7 +81,9 @@ jobs:
     # Gated on this project's REAL D1 + worker paths — never on a path prefix the scaffolder
     # happens to use. A repo that keeps its edge code somewhere other than `edge/` still gates
     # correctly. Each path is matched as a whole element of the released array, so a released
-    # path that merely starts with it (`…/api-v2` beside `…/api`) does not migrate.
+    # path that merely starts with it (`…/api-v2` beside `…/api`) does not migrate. A failed
+    # or cancelled `release` leaves paths_released '' — the implicit success() skips this job
+    # before fromJSON reads it.
     if: >-
       needs.release.outputs.releases_created == 'true' &&
       (<%= migrationGate %>)
@@ -114,6 +119,10 @@ jobs:
   deploy-staging:
     name: Deploy to Staging (${{ matrix.path }})
     needs: [release, upload-release-artifacts<%= d1Databases.length > 0 ? ', migrate-d1-staging' : '' %>]
+    # `always()` lets a skipped migration through, and in doing so drops the implicit
+    # success() that skips the other jobs when `release` fails or is cancelled. Then
+    # releases_created is '' (release-please-action@v5 sets 'false' and paths_released '[]'
+    # on a push that releases nothing), so the releases_created test below skips this job.
     if: >-
       always() &&
       needs.release.outputs.releases_created == 'true' &&
