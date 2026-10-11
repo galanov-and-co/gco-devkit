@@ -1,5 +1,16 @@
 # Changelog
 
+## [5.0.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v4.5.0...i18n-cli-v5.0.0) (2026-10-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* **i18n-cli:** translate needs @galanov-and-co/agent installed in the product (an optional peer); without it, translate prints its refusal on one line and exits 1, while sync and check still exit 0. --category now names a row of the agent's routing table (high, max, medium, ...). See tools/i18n-cli/README.md, "The model layer" and "translate".
+
+### Features
+
+* **i18n-cli:** run translate on @galanov-and-co/agent ([#850](https://github.com/galanov-and-co/gco-devkit/issues/850)) ([bbd1df4](https://github.com/galanov-and-co/gco-devkit/commit/bbd1df404af0aa95a88d995617c099c090693278))
+
 ## [4.5.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v4.4.0...i18n-cli-v4.5.0) (2026-10-10)
 
 
