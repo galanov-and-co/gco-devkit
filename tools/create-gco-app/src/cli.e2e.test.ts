@@ -9,7 +9,7 @@ import { mkdir, rm, readFile, stat, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFile } from 'node:child_process';
-import { parse as parseYaml } from 'yaml';
+import { parse as parseYaml, parseDocument } from 'yaml';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -31,9 +31,9 @@ interface RunCliOptions {
   /** Timeout in milliseconds */
   timeout?: number;
   /**
-   * Environment entries to set on the child ON TOP of the sanitized copy:
-   * `GCO_WIKI_PATH`, pointed at a temp corpus the test owns — never at anything
-   * outside the test's own temp dir — and 6.4/6.5's `AGENT_PIN_WAIVER`.
+   * Environment entries to set on the child ON TOP of the sanitized copy.
+   * The only current use is `GCO_WIKI_PATH`, pointed at a temp corpus the test
+   * owns — never at anything outside the test's own temp dir.
    */
   env?: Record<string, string>;
 }
@@ -314,24 +314,53 @@ describe('create — wiki seeding resolution and opt-out', () => {
 });
 
 // ─── 6.4 create install test ──────────────────────────────────────────────────
-// The owner's waiver, decisions.md PD-224 of the localization plan
-// (portfolio/planning/2026/09/20260927-ai-first-localization): the scaffold declares
-// @galanov-and-co/agent 0.3.0, which pins pi-ai, pi-durable and chord at 1.0.3
-// (published 2026-10-05; pi-telemetry 1.0.3 is pi-ai's own `^1.0.3`), so its install
-// fails ERR_PNPM_NO_MATURE_MATCHING_VERSION until 2026-10-12T08:33:03Z. A template
-// never carries an exemption, so the test hands the scaffold's `pnpm install` one
-// through the environment. pnpm reads the variable in place of the workspace's
-// list, not beside it, so it repeats the template's own first-party glob. Removed
-// at the plan's step 18.5, after that instant (galanov-and-co/gco-devkit#816).
-const AGENT_PIN_WAIVER = {
-  pnpm_config_minimum_release_age_exclude: JSON.stringify([
-    '@galanov-and-co/*',
-    '@earendil-works/pi-ai@1.0.3',
-    '@earendil-works/pi-durable@1.0.3',
-    '@earendil-works/chord@1.0.3',
-    '@earendil-works/pi-telemetry@1.0.3',
-  ]),
-};
+// The scaffold's @galanov-and-co/agent 0.3.0 installs Pi 1.0.3, which the scaffold's
+// 7-day gate refuses (ERR_PNPM_NO_MATURE_MATCHING_VERSION) until it matures. Until then
+// the test exempts those four exact versions in the generated project, never in the
+// template (owner's waiver: decisions.md PD-224 of the AI-first localization plan).
+// Removed at that plan's step 18.5 (galanov-and-co/gco-devkit#816).
+const PI_PINS_MATURE_AT = Date.parse('2026-10-12T08:33:03Z');
+const PI_PINS = [
+  '@earendil-works/pi-ai@1.0.3',
+  '@earendil-works/pi-durable@1.0.3',
+  '@earendil-works/chord@1.0.3',
+  '@earendil-works/pi-telemetry@1.0.3',
+];
+
+/** `create` the frontend-only project `name` in tmpDir, then install it. */
+async function createAndInstall(name: string): Promise<{ create: CliResult; install?: CliResult }> {
+  const waive = Date.now() < PI_PINS_MATURE_AT;
+  const create = await runCLI(
+    [
+      'create', name,
+      '--org', 'test-org',
+      '--domain', 'test.dev',
+      '--frontend', 'main',
+      '--no-git',
+      ...(waive ? ['--no-install'] : []),
+    ],
+    { cwd: tmpDir, timeout: 180_000 },
+  );
+  if (!waive || create.exitCode !== 0) return { create };
+
+  const workspaceFile = path.join(tmpDir, name, 'pnpm-workspace.yaml');
+  const workspace = parseDocument(await readFile(workspaceFile, 'utf-8'));
+  for (const pin of PI_PINS) workspace.addIn(['minimumReleaseAgeExclude'], pin);
+  await writeFile(workspaceFile, workspace.toString());
+  return { create, install: await runPnpm(path.join(tmpDir, name), ['install']) };
+}
+
+/** Run `pnpm <args>` in `cwd`; never throws, callers assert on exitCode. */
+function runPnpm(cwd: string, args: string[]): Promise<CliResult> {
+  return new Promise((resolve) => {
+    execFile('pnpm', args, { cwd, timeout: 180_000 }, (error, stdout, stderr) => {
+      const exitCode = error
+        ? ((error as NodeJS.ErrnoException & { code?: number }).code ?? 1)
+        : 0;
+      resolve({ exitCode, stdout, stderr });
+    });
+  });
+}
 
 // Installs @galanov-and-co/* from the GitHub Packages registry. Auth resolves
 // from the `//npm.pkg.github.com/:_authToken` line in ~/.npmrc — written from
@@ -342,18 +371,12 @@ const AGENT_PIN_WAIVER = {
 describe('6.4 create — pnpm install succeeds', () => {
   it('runs pnpm install and produces node_modules/', async () => {
     // Frontend-only for speed — avoids Go dependency resolution
-    const result = await runCLI(
-      [
-        'create', 'install-test',
-        '--org', 'test-org',
-        '--domain', 'test.dev',
-        '--frontend', 'main',
-        '--no-git',
-      ],
-      { cwd: tmpDir, timeout: 180_000, env: AGENT_PIN_WAIVER },
-    );
+    const { create, install } = await createAndInstall('install-test');
 
-    expect(result.exitCode, `stderr: ${result.stderr}\nstdout: ${result.stdout}`).toBe(0);
+    expect(create.exitCode, `stderr: ${create.stderr}\nstdout: ${create.stdout}`).toBe(0);
+    if (install) {
+      expect(install.exitCode, `stderr: ${install.stderr}\nstdout: ${install.stdout}`).toBe(0);
+    }
 
     const projectDir = path.join(tmpDir, 'install-test');
     expect(await dirExists(path.join(projectDir, 'node_modules')), 'node_modules should exist').toBe(true);
@@ -367,18 +390,12 @@ describe('6.4 create — pnpm install succeeds', () => {
 describe('6.5 create — pnpm typecheck passes in generated project', () => {
   it('tsc --noEmit passes across all workspaces', async () => {
     // Create and install first
-    const createResult = await runCLI(
-      [
-        'create', 'typecheck-test',
-        '--org', 'test-org',
-        '--domain', 'test.dev',
-        '--frontend', 'main',
-        '--no-git',
-      ],
-      { cwd: tmpDir, timeout: 180_000, env: AGENT_PIN_WAIVER },
-    );
+    const { create, install } = await createAndInstall('typecheck-test');
 
-    expect(createResult.exitCode, `create failed: ${createResult.stderr}`).toBe(0);
+    expect(create.exitCode, `create failed: ${create.stderr}`).toBe(0);
+    if (install) {
+      expect(install.exitCode, `install failed: ${install.stderr}\n${install.stdout}`).toBe(0);
+    }
 
     const projectDir = path.join(tmpDir, 'typecheck-test');
 
