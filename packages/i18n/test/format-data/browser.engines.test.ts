@@ -32,9 +32,10 @@ import {
   KMR,
   LATE,
   NUMBER,
-  REJECTED_ZONES,
   RELATIVE_ONE_DAY,
   RELATIVE_THREE_DAYS,
+  SPLIT_ZONES,
+  UNKNOWN_ZONE,
   ZONE_OPTIONS,
   zoneRefusal,
 } from './cases.ts';
@@ -240,12 +241,12 @@ const at = (timeZone) => { try { return formatDate(${LATE}, toLocaleTag('hy'),
 } catch (error) { return 'threw: ' + error.name + ': ' + error.message; } };
 globalThis.out = { engineZone: new Intl.DateTimeFormat().resolvedOptions().timeZone, none: at(), utc: at('UTC'),
   offset: at(${JSON.stringify(HELD_ZONE.offset)}), held: at(${JSON.stringify(HELD_ZONE.zone)}),
-  rejected: ${JSON.stringify(REJECTED_ZONES)}.map((zone) => at(zone)) };
+  split: ${JSON.stringify(SPLIT_ZONES)}.map(([zone, offset]) => [at(zone), at(offset)]), unknown: at(${JSON.stringify(UNKNOWN_ZONE)}) };
 `;
 
 describe('PD-88: time zones on the FormatJS date path in Chromium, the page in Asia/Yerevan', () => {
   it(
-    'with timeZones: formats Asia/Yerevan and the page’s own zone as +04:00, and refuses the zones FormatJS cannot format',
+    'with timeZones: formats Asia/Yerevan and the page’s own zone as +04:00, splits the zones FormatJS cannot format',
     async () => {
       const script = await pageScript(pageModules(['hy'], { sets: ['date'], timeZones: true }), ZONES_PAGE);
       const page = await runPage('chromium', script, HELD_ZONE.zone);
@@ -254,20 +255,22 @@ describe('PD-88: time zones on the FormatJS date path in Chromium, the page in A
       expect(page['offset']).not.toBe(page['utc']);
       expect(page['held']).toBe(page['offset']);
       expect(page['none']).toBe(page['offset']);
-      expect(page['rejected']).toEqual(REJECTED_ZONES.map((zone) => `threw: I18nError: ${zoneRefusal('hy', zone)}`));
+      for (const [zone, offset] of page['split'] as [string, string][]) expect(zone).toBe(offset);
+      expect(page['unknown']).toBe(`threw: I18nError: ${zoneRefusal('hy', UNKNOWN_ZONE)}`);
     },
     ENGINE_TIMEOUT_MS,
   );
 
   it(
-    'without it: formats UTC and an offset, and refuses Asia/Yerevan and the page’s own zone rather than print UTC',
+    'without it: formats UTC and an offset, and Asia/Yerevan and the page’s own zone split: the engine’s wall time',
     async () => {
       const script = await pageScript(pageModules(['hy'], { sets: ['date'] }), ZONES_PAGE);
       const page = await runPage('chromium', script, HELD_ZONE.zone);
       expect(page['utc']).not.toMatch(/^threw/);
       expect(page['offset']).not.toMatch(/^threw/);
-      expect(page['held']).toBe(`threw: I18nError: ${zoneRefusal('hy', HELD_ZONE.zone)}`);
-      expect(page['none']).toBe(`threw: I18nError: ${zoneRefusal('hy', HELD_ZONE.zone)}`);
+      expect(page['offset']).not.toBe(page['utc']);
+      expect(page['held']).toBe(page['offset']);
+      expect(page['none']).toBe(page['offset']);
     },
     ENGINE_TIMEOUT_MS,
   );

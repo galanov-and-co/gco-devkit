@@ -55,6 +55,11 @@ export interface LanguagePlan {
   readonly unretried?: number;
   /** Named keys (`--keys`) left alone because their value is a person's (`manual`). */
   readonly kept?: readonly string[];
+  /**
+   * A model language whose every key a model writes is planned as the run's own work, none only because `--keys`
+   * names it: the run judges the whole language, so its verdict replaces the one on record (qualify.ts `verdictAfter`).
+   */
+  readonly whole?: true;
 }
 
 export interface PlanOptions {
@@ -66,6 +71,12 @@ export interface PlanOptions {
   readonly keys?: readonly string[];
   /** What was wrong with the named keys' values, in one line (`--note`): each unit carries it with the value it replaces. */
   readonly note?: string;
+  /**
+   * Plan every key a model writes in the covered languages again, whatever the lock records of them and whatever the
+   * language's verdict (`--redo`, whose languages are `only`): `manual` values and `translate: false` copies stay as a
+   * routine run leaves them.
+   */
+  readonly redo?: boolean;
 }
 
 /**
@@ -78,6 +89,22 @@ export function keyProblems(en: SourceCatalog, keys: readonly string[] = []): Pr
     if (en[key]?.['translate'] !== false) return [];
     const problem = '--keys names it, and it is `translate: false`: every language holds a copy of the English.';
     return [{ file: EN_FILE, key, problem, fix: 'leave it out of --keys.' }];
+  });
+}
+
+/**
+ * Why a run cannot translate the languages `tags` again whole (`--redo`): a tag the product does not ship, English, and
+ * a language no model writes, a pseudo-locale or one transliterated from another (it follows its source).
+ */
+export function redoProblems(languages: readonly string[], tags: readonly string[]): Problem[] {
+  const fix = 'name languages of the product a model writes; a derived language is written again with its source.';
+  return [...new Set(tags)].flatMap((tag): Problem[] => {
+    const at = { file: `i18n/${tag}.json`, language: tag, fix };
+    if (tag === 'en') return [{ ...at, file: EN_FILE, problem: '--redo names it, and English is the source no model writes.' }];
+    if (!languages.includes(tag)) return [{ ...at, problem: '--redo names it, and the product ships no such language.' }];
+    const { mode, from } = modeOf(tag, languages);
+    if (mode === 'pseudo') return [{ ...at, problem: '--redo names it, and it is a pseudo-locale, written from English by a transform.' }];
+    return mode === 'transliterated' ? [{ ...at, problem: `--redo names it, and it is transliterated from ${from as string}.` }] : [];
   });
 }
 
@@ -125,10 +152,13 @@ export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready, opti
   const catalog = catalogs.get(tag) as TranslationCatalog;
   const sources = from === undefined ? undefined : (catalogs.get(from) as TranslationCatalog | undefined);
   const entries = ready.lock.entries[tag] ?? {};
-  // A "cannot" language's current keys are not planned again. A batch of its disputed keys alone would give the
-  // verdict that replaces it (run.ts keeps the latest batch's), and check would pass; a batch of keys only `--keys`
-  // plans leaves the verdict (run.ts), so the language stays excluded whatever it writes.
+  // A "cannot" language's current keys are not planned again for `--retry-disputed` or `--keys`: a run of part of a
+  // language never raises its verdict (qualify.ts `verdictAfter`), so it stays excluded whatever they are written as.
+  // `--redo` plans them, and a run of every key's verdict replaces the one on record.
   const cannot = ready.lock.languages[tag]?.verdict?.value === 'cannot';
+  const redo = options.redo === true;
+  /** A current key a model writes that the run does not plan as its own work: the run judges part of the language. */
+  let partial = mode !== 'model';
   const named = new Set(options.keys ?? []);
   /**
    * A unit a model or the pseudo transform writes. A model's carries the value it replaces and the run's remark when
@@ -170,9 +200,12 @@ export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready, opti
       if (stale(value, entry, { hash, mode })) needed.push(unit(key, english));
       else if (mode === 'model') {
         const disputed = options.retryDisputed === true && entry?.review?.result === 'disputed';
-        if (cannot && (disputed || named.has(key))) unretried += 1;
-        else if (disputed) needed.push(unit(key, english));
-        else if (named.has(key)) needed.push({ ...unit(key, english), forced: true });
+        if (redo || (disputed && !cannot)) needed.push(unit(key, english));
+        else {
+          partial = true;
+          if (cannot && (disputed || named.has(key))) unretried += 1;
+          else if (named.has(key)) needed.push({ ...unit(key, english), forced: true });
+        }
       }
       continue;
     }
@@ -186,7 +219,7 @@ export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready, opti
   }
   // A key English dropped goes from the catalog and the lock, including an entry whose value the catalog no longer has.
   const orphans = [...new Set([...Object.keys(catalog), ...Object.keys(entries)])].filter((key) => !Object.hasOwn(ready.en, key));
-  const left = { ...(unretried > 0 ? { unretried } : {}), ...(kept.length > 0 ? { kept } : {}) };
+  const left = { ...(unretried > 0 ? { unretried } : {}), ...(kept.length > 0 ? { kept } : {}), ...(partial ? {} : { whole: true as const }) };
   return { tag, mode, ...(from === undefined ? {} : { from }), needed, copies, manual, orphans, ...left };
 }
 
