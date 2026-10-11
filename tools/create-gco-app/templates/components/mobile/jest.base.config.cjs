@@ -8,6 +8,9 @@
 module.exports = {
   preset: 'jest-expo',
   clearMocks: true,
+  // Runs after the preset's own setup files: gives the test `window` the
+  // `screen` react-aria reads at import (see the file).
+  setupFiles: ['<rootDir>/tests/setup/window-screen.ts'],
   // `@/*` path alias — mirrors tsconfig `paths` so tests import the same way
   // source does.
   moduleNameMapper: {
