@@ -15,19 +15,32 @@ permissions:
 
 jobs:
 <% const mobileComponents = (it.components || []).filter((c) => c.type === 'mobile'); -%>
+<% const shippedPaths = (it.components || []).filter((c) => c.type !== 'mobile').map((c) => c.path); -%>
+<% const shippedGate = shippedPaths.map((p) => "contains(fromJSON(needs.release.outputs.paths_released), '" + p + "')").join(' ||\n      '); -%>
+<% /* A mobile app ships no archive or image, so a project of mobile apps alone has no artifact jobs. */ -%>
+<% const shipsArtifacts = shippedPaths.length > 0 || mobileComponents.length === 0; -%>
 <% const goComponents = (it.components || []).filter((c) => c.type === 'go'); -%>
 <% const frontendComponents = (it.components || []).filter((c) => c.type === 'frontend'); -%>
   release:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-release.yml@v1
     secrets: inherit
+<% if (shipsArtifacts) { -%>
 
   upload-release-artifacts:
     name: Upload Release Artifacts (${{ matrix.path }})
     needs: release
+<% if (mobileComponents.length === 0) { -%>
+    if: needs.release.outputs.releases_created == 'true'
+<% } else { -%>
     # Mobile apps have no release archive/image — the store binary is built by
     # EAS on a manual deploy (design §5.12), and they auto-detect as `node`
     # here, so they must be excluded from the artifact + staging matrices.
-    if: needs.release.outputs.releases_created == 'true'
+    # A matrix whose excludes remove every entry still runs ONE job with an empty
+    # `matrix.path`, so this job runs only when the release names a non-mobile path.
+    if: >-
+      needs.release.outputs.releases_created == 'true' &&
+      (<%= shippedGate %>)
+<% } -%>
     strategy:
       matrix:
         path: ${{ fromJSON(needs.release.outputs.paths_released) }}
@@ -52,12 +65,13 @@ jobs:
     # This reusable installs before it packages, so it needs PACKAGES_READ_TOKEN for the
     # registry read — separate from the `packages: write` above, which pushes the image.
     secrets: inherit
-
+<% } -%>
 <% const d1Databases = (it.databases || []).filter(db => db.type === 'd1'); -%>
 <% const workerComponents = (it.components || []).filter(c => c.type === 'worker'); -%>
 <% const migrationPaths = [...d1Databases.map(db => db.path), ...workerComponents.map(c => c.path)]; -%>
 <% const migrationGate = migrationPaths.map(p => "contains(needs.release.outputs.paths_released, '" + p + "')").join(' ||\n      '); -%>
 <% if (d1Databases.length > 0) { -%>
+
   migrate-d1-staging:
     name: Apply D1 Migrations (staging)
     needs: [release]
@@ -93,8 +107,9 @@ jobs:
           migrations-path: <%= d1.path %>
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 <% } -%>
-
 <% } -%>
+<% if (shipsArtifacts) { -%>
+
   deploy-staging:
     name: Deploy to Staging (${{ matrix.path }})
     needs: [release, upload-release-artifacts<%= d1Databases.length > 0 ? ', migrate-d1-staging' : '' %>]
@@ -108,6 +123,7 @@ jobs:
         path: ${{ fromJSON(needs.release.outputs.paths_released) }}
 <% if (mobileComponents.length > 0) { -%>
         # Mobile is excluded via the matrix, not a job-level `if:` (where `matrix` is unavailable).
+        # A release of mobile paths alone skips upload-release-artifacts, and so this job.
         exclude:
 <% for (const m of mobileComponents) { -%>
           - path: <%= m.path %>
@@ -127,3 +143,4 @@ jobs:
       verify-url: ${{ <%= frontendComponents.map((c) => `matrix.path == '${c.path}' && 'https://staging.${it.domain}/${c.name}/'`).join(' || ') %> || '' }}
 <% } -%>
     secrets: inherit
+<% } -%>
