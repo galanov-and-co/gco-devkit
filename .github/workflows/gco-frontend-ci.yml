@@ -988,36 +988,42 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      # A frontend with no `wrangler.toml` has not chosen a mode (`pnpm mode:static` writes it),
-      # so nothing deploys it yet and there is nothing to dry-run.
+      # Two frontends have nothing this job can dry-run. One with no `wrangler.toml` has not chosen
+      # a mode (`pnpm mode:static` writes it), so nothing deploys it. One in SSR mode cannot deploy
+      # through CI until gco-devkit#739. The mode is read the way the template's own scripts read it
+      # (`scripts/frontend-mode.ts`): `src/config/frontend-mode.ts` re-exports the active mode's
+      # fragment. Nothing is installed here, so it is a grep, not an import.
       - name: Find the Worker config
         id: config
         env:
           FRONTEND_PATH: ${{ inputs.frontend-path }}
         run: |
-          if [ -f "$FRONTEND_PATH/wrangler.toml" ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
+          if [ ! -f "$FRONTEND_PATH/wrangler.toml" ]; then
+            echo "dry-run=false" >> "$GITHUB_OUTPUT"
             echo "::notice::$FRONTEND_PATH has no wrangler.toml: the frontend has not chosen a mode, so nothing deploys"
+          elif grep -qF "./modes/ssr-workers.ts" "$FRONTEND_PATH/src/config/frontend-mode.ts" 2>/dev/null; then
+            echo "dry-run=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$FRONTEND_PATH is in SSR mode, which cannot deploy through CI until gco-devkit#739: no dry run"
+          else
+            echo "dry-run=true" >> "$GITHUB_OUTPUT"
           fi
 
       # Node for `npx` only; the deploy job's hosted runner has it preinstalled.
       - name: Setup Node
-        if: steps.config.outputs.present == 'true'
+        if: steps.config.outputs.dry-run == 'true'
         uses: actions/setup-node@v6
         with:
           node-version: ${{ inputs.node-version }}
 
       - name: Download dist artifact
-        if: steps.config.outputs.present == 'true'
+        if: steps.config.outputs.dry-run == 'true'
         uses: actions/download-artifact@v8
         with:
           name: frontend-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/dist
 
       - name: Dry-run the deploy
-        if: steps.config.outputs.present == 'true'
+        if: steps.config.outputs.dry-run == 'true'
         uses: galanov-and-co/gco-devkit/.github/actions/deploy-workers@v1
         with:
           service-path: ${{ inputs.frontend-path }}
