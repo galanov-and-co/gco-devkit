@@ -19,7 +19,9 @@
  *   - The publish credential: the publish step names the built-in token, no step writes
  *     an `_authToken` line of its own (which would outrank the `${NODE_AUTH_TOKEN}` line
  *     setup-node writes, and publish with a `read:packages` PAT), and no step but the
- *     install reads the read token.
+ *     install names the read token, so it is the registry credential in the install
+ *     step only. The workflow-level mapping still places `GH_PACKAGES_TOKEN` in every
+ *     step's environment; nothing here claims otherwise.
  *   - The calibration block mutates in-memory copies of the real file and shows each row
  *     goes red on the mutation it exists to catch.
  *
@@ -184,7 +186,7 @@ describe('publish — the read and write credentials are never conflated', () =>
     expect(writesNoCredentialLine(doc)).toBe(true);
   });
 
-  it('only the install step reads the read token', () => {
+  it('only the install step names the read token, so only the install presents it to the registry', () => {
     expect(readTokenOnlyInInstall(doc)).toBe(true);
   });
 });

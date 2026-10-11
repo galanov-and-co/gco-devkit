@@ -4,7 +4,7 @@ name: Publish npm package
 # Called by devkit-release.yml after release-please cuts a release whose
 # `paths_released` includes an npm-package path, by devkit-publish-manual.yml to
 # recover a release whose publish never landed, and cross-repo at `@v1` (gco-iam's
-# release.yml, which passes no `ref` yet).
+# release.yml, which passes no `ref` yet, and its publish-npm-manual.yml, which does).
 #
 # Convention: callers pass a workspace-relative path (e.g. "packages/openapi-
 # toolkit"). The path MUST contain a `package.json`. Build + publish run from
