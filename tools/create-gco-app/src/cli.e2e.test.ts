@@ -31,9 +31,9 @@ interface RunCliOptions {
   /** Timeout in milliseconds */
   timeout?: number;
   /**
-   * Environment entries to set on the child ON TOP of the sanitized copy.
-   * The only current use is `GCO_WIKI_PATH`, pointed at a temp corpus the test
-   * owns — never at anything outside the test's own temp dir.
+   * Environment entries to set on the child ON TOP of the sanitized copy:
+   * `GCO_WIKI_PATH`, pointed at a temp corpus the test owns — never at anything
+   * outside the test's own temp dir — and 6.4/6.5's `AGENT_PIN_WAIVER`.
    */
   env?: Record<string, string>;
 }
@@ -314,6 +314,25 @@ describe('create — wiki seeding resolution and opt-out', () => {
 });
 
 // ─── 6.4 create install test ──────────────────────────────────────────────────
+// The owner's waiver, decisions.md PD-224 of the localization plan
+// (portfolio/planning/2026/09/20260927-ai-first-localization): the scaffold declares
+// @galanov-and-co/agent 0.3.0, which pins pi-ai, pi-durable and chord at 1.0.3
+// (published 2026-10-05; pi-telemetry 1.0.3 is pi-ai's own `^1.0.3`), so its install
+// fails ERR_PNPM_NO_MATURE_MATCHING_VERSION until 2026-10-12T08:33:03Z. A template
+// never carries an exemption, so the test hands the scaffold's `pnpm install` one
+// through the environment. pnpm reads the variable in place of the workspace's
+// list, not beside it, so it repeats the template's own first-party glob. Removed
+// at the plan's step 18.5, after that instant (galanov-and-co/gco-devkit#816).
+const AGENT_PIN_WAIVER = {
+  pnpm_config_minimum_release_age_exclude: JSON.stringify([
+    '@galanov-and-co/*',
+    '@earendil-works/pi-ai@1.0.3',
+    '@earendil-works/pi-durable@1.0.3',
+    '@earendil-works/chord@1.0.3',
+    '@earendil-works/pi-telemetry@1.0.3',
+  ]),
+};
+
 // Installs @galanov-and-co/* from the GitHub Packages registry. Auth resolves
 // from the `//npm.pkg.github.com/:_authToken` line in ~/.npmrc — written from
 // GITHUB_TOKEN in CI (see .github/workflows/ci.yml "Authenticate to GitHub
@@ -331,7 +350,7 @@ describe('6.4 create — pnpm install succeeds', () => {
         '--frontend', 'main',
         '--no-git',
       ],
-      { cwd: tmpDir, timeout: 180_000 },
+      { cwd: tmpDir, timeout: 180_000, env: AGENT_PIN_WAIVER },
     );
 
     expect(result.exitCode, `stderr: ${result.stderr}\nstdout: ${result.stdout}`).toBe(0);
@@ -356,7 +375,7 @@ describe('6.5 create — pnpm typecheck passes in generated project', () => {
         '--frontend', 'main',
         '--no-git',
       ],
-      { cwd: tmpDir, timeout: 180_000 },
+      { cwd: tmpDir, timeout: 180_000, env: AGENT_PIN_WAIVER },
     );
 
     expect(createResult.exitCode, `create failed: ${createResult.stderr}`).toBe(0);
