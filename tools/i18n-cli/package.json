@@ -44,10 +44,18 @@
     "@formatjs/intl-pluralrules": "^6.3.15",
     "@formatjs/intl-relativetimeformat": "^12.3.15",
     "@galanov-and-co/i18n": "workspace:^",
-    "@galanov-and-co/issues": "workspace:^",
-    "@galanov-and-co/llm": "workspace:^"
+    "@galanov-and-co/issues": "workspace:^"
+  },
+  "peerDependencies": {
+    "@galanov-and-co/agent": "workspace:^0.3.0"
+  },
+  "peerDependenciesMeta": {
+    "@galanov-and-co/agent": {
+      "optional": true
+    }
   },
   "devDependencies": {
+    "@galanov-and-co/agent": "workspace:^",
     "@galanov-and-co/config-typescript": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/node": "^24.0.0",

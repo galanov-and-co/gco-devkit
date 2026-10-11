@@ -13,6 +13,7 @@ import { downloadCommand, lidProblems, MODEL, MODEL_ENV, modelPath } from '../..
 import { translate } from '../../src/translate/run.js';
 import { copyFixture, lines, read, readJson, runCheck, runSync, write, writeJson } from '../helpers.js';
 import { CELLS, fakeLid, KEEP, OPUS, RETRY } from './prompts.js';
+import { DEFAULT_ROW, RETRY_ROW } from '../../src/translate/route.js';
 
 const lockOf = (root: string) => readLock(path.join(root, LOCK_FILE));
 const summary = (requests: readonly { kind: string; language: string; items: readonly { key: string }[] }[]) =>
@@ -107,7 +108,7 @@ describe('language-ID: the run', () => {
     expect(result.languages['gn']?.recorded).toEqual({ value: 'cannot', reason: 'no standard' });
     expect(lockOf(root).languages['gn']?.verdict).toEqual({ row: OPUS.row, provider: OPUS.provider, model: OPUS.model, value: 'cannot', reason: 'no standard' });
     const fix = 'omit gn in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --redo gn.';
-    expect(lines(runCheck(root)).filter((l) => l.startsWith('i18n/gn.json'))).toEqual([`i18n/gn.json: over the qualification threshold: a "cannot" verdict from high-intelligence (claude opus): no standard. | ${fix}`]);
+    expect(lines(runCheck(root)).filter((l) => l.startsWith('i18n/gn.json'))).toEqual([`i18n/gn.json: over the qualification threshold: a "cannot" verdict from ${DEFAULT_ROW} (claude opus): no standard. | ${fix}`]);
   });
 
   it('refuses before any call when a Tier 2–3 language needs translating and no identifier is given', async () => {
@@ -187,7 +188,7 @@ describe('language-ID: a failure is cleared only by a passage that passes', () =
     const root = synced('tier3');
     // The retry row answers one key only, so the values it replaces hold under 60 code points and make no passage.
     const translateOne = (item: Item, request: TranslateRequest) =>
-      request.cell.row === 'max-intelligence' && item.key !== 'home.title' ? undefined : { message: fakeTranslation(item.english, request.language, KEEP) };
+      request.cell.row === RETRY_ROW && item.key !== 'home.title' ? undefined : { message: fakeTranslation(item.english, request.language, KEEP) };
     const lid = fakeLid('gn', () => 'grn_Latn');
     const result = await translate(root, { client: fakeClient({ keep: KEEP, translate: translateOne }), cells: CELLS, retry: RETRY, only: ['gn'], lid });
     expect(lid.texts).toHaveLength(2);
