@@ -69,7 +69,7 @@ jobs:
 <% const d1Databases = (it.databases || []).filter(db => db.type === 'd1'); -%>
 <% const workerComponents = (it.components || []).filter(c => c.type === 'worker'); -%>
 <% const migrationPaths = [...d1Databases.map(db => db.path), ...workerComponents.map(c => c.path)]; -%>
-<% const migrationGate = migrationPaths.map(p => "contains(needs.release.outputs.paths_released, '" + p + "')").join(' ||\n      '); -%>
+<% const migrationGate = migrationPaths.map(p => "contains(fromJSON(needs.release.outputs.paths_released), '" + p + "')").join(' ||\n      '); -%>
 <% if (d1Databases.length > 0) { -%>
 
   migrate-d1-staging:
@@ -77,7 +77,8 @@ jobs:
     needs: [release]
     # Gated on this project's REAL D1 + worker paths — never on a path prefix the scaffolder
     # happens to use. A repo that keeps its edge code somewhere other than `edge/` still gates
-    # correctly.
+    # correctly. Each path is matched as a whole element of the released array, so a released
+    # path that merely starts with it (`…/api-v2` beside `…/api`) does not migrate.
     if: >-
       needs.release.outputs.releases_created == 'true' &&
       (<%= migrationGate %>)

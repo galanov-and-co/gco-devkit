@@ -144,6 +144,15 @@ const SETS: ComponentSet[] = [
     databases: [{ type: 'd1', name: 'main', path: 'edge/d1/main', schemas: [] }],
   },
   {
+    // A released path that merely STARTS WITH a migration path must not start migrations.
+    name: 'a component whose path extends a worker path, with a D1 database',
+    components: [
+      { name: 'api', type: 'worker', path: 'edge/workers/api' },
+      { name: 'api-v2', type: 'frontend', path: 'edge/workers/api-v2' },
+    ],
+    databases: [{ type: 'd1', name: 'main', path: 'edge/d1/main', schemas: [] }],
+  },
+  {
     name: 'no components yet',
     components: [],
     databases: [],
@@ -151,7 +160,7 @@ const SETS: ComponentSet[] = [
 ];
 
 describe.each(SETS)('release.yml for $name', ({ components, databases }) => {
-  it('uploads and deploys exactly the non-mobile paths of every release, and nothing on a release without one', async () => {
+  it('uploads and deploys exactly the non-mobile paths of every release, and migrates only on a worker or D1 path', async () => {
     const rendered = await renderTemplate(TEMPLATE, { ...fixtureContext, components, databases });
     const jobs = (parseYaml(rendered) as { jobs: Record<string, Job> }).jobs;
     const upload = jobs['upload-release-artifacts'];
@@ -186,9 +195,18 @@ describe.each(SETS)('release.yml for $name', ({ components, databases }) => {
         : 'skipped';
       const deployCell = runs(deploy, needs) ? JSON.stringify(matrixPaths(deploy, needs)) : 'skipped';
       const label = `[${paths.join(', ')}]`;
-      outcomes.push(`${label} upload=${uploadCell} deploy=${deployCell}`);
+      const migrateCell = migrate === undefined ? 'absent' : migrateRuns ? 'runs' : 'skipped';
+      outcomes.push(`${label} upload=${uploadCell} deploy=${deployCell} migrate=${migrateCell}`);
       const want = shipped.length > 0 ? JSON.stringify(shipped) : 'skipped';
-      expected.push(`${label} upload=${want} deploy=${want}`);
+      // Migrations run when the release names a worker or a D1 path, by exact path. D1
+      // paths are not release packages, so among these subsets only a worker starts them.
+      const wantMigrate =
+        databases.every((db) => db.type !== 'd1')
+          ? 'absent'
+          : released.some((c) => c.type === 'worker')
+            ? 'runs'
+            : 'skipped';
+      expected.push(`${label} upload=${want} deploy=${want} migrate=${wantMigrate}`);
     }
 
     expect(outcomes).toEqual(expected);

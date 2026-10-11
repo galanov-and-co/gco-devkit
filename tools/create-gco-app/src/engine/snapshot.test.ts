@@ -165,18 +165,18 @@ describe('root templates', () => {
     assertNoUnprocessedTags(output, '.github/workflows/common/release.yml.eta');
     expect(output).toContain('migrate-d1-staging');
     expect(output).toContain(
-      "contains(needs.release.outputs.paths_released, 'cloudflare/d1/main')",
+      "contains(fromJSON(needs.release.outputs.paths_released), 'cloudflare/d1/main')",
     );
     expect(output).toContain(
-      "contains(needs.release.outputs.paths_released, 'cloudflare/workers/api')",
+      "contains(fromJSON(needs.release.outputs.paths_released), 'cloudflare/workers/api')",
     );
     // Tombstone: no scaffolder-convention prefix, and no non-d1/non-worker path.
-    expect(output).not.toContain("paths_released, 'edge/'");
+    expect(output).not.toMatch(/paths_released\)?, 'edge\/'/);
     expect(output).not.toContain(
-      "contains(needs.release.outputs.paths_released, 'server/db/core')",
+      "contains(fromJSON(needs.release.outputs.paths_released), 'server/db/core')",
     );
     expect(output).not.toContain(
-      "contains(needs.release.outputs.paths_released, 'server/svc')",
+      "contains(fromJSON(needs.release.outputs.paths_released), 'server/svc')",
     );
   });
 
