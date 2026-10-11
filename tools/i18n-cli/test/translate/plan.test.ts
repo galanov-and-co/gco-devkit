@@ -77,7 +77,7 @@ describe('plan', () => {
     const root = translatedFixture('manual-entry');
     const file = path.join(root, LOCK_FILE);
     const lock = readLock(file);
-    const cell = { model: 'fake-1', provider: 'fake', row: 'max-intelligence' };
+    const cell = { model: 'fake-1', provider: 'fake', row: RETRY_ROW };
     lock.languages['fr'] = { keys: 4, failing: 0, verdict: { ...cell, value: 'cannot', reason: 'no reliable grammar' } };
     writeLock(file, lock);
     const routine = planOf(root, { only: ['fr'] });

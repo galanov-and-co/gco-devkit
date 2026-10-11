@@ -374,7 +374,7 @@ describe('gco-i18n translate', () => {
       'i18n translate: 2 calls, N output tokens, 2 files written\n' +
         'fr: 1 written, verdict native\n' +
         '  verdict native on part of the language: not recorded, the language keeps cannot (gco-i18n translate --redo fr judges every key)\n' +
-        '  over the qualification threshold: a "cannot" verdict from max-intelligence (claude fable): no written standard\n',
+        `  over the qualification threshold: a "cannot" verdict from ${RETRY_ROW} (claude fable): no written standard\n`,
     );
     expect(readLock(path.join(root, LOCK_FILE)).languages['fr']?.verdict).toMatchObject({ value: 'cannot', reason: 'no written standard' });
     const all = deps();
