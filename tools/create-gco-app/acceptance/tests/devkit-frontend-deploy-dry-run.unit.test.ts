@@ -27,8 +27,8 @@ const MODE_RULE = path.join(
 );
 
 /**
- * The template's own `parseFrontendMode`, run by node as the template ships it. Vitest cannot import it: the
- * frontend template's tsconfig extends `astro/tsconfigs/strict`, which devkit does not install.
+ * The template's own `parseFrontendMode`, run by node as the template ships it. This vitest project (scaffolder)
+ * cannot import it: the frontend template's tsconfig extends `astro/tsconfigs/strict`, which devkit does not install.
  */
 function parseFrontendMode(source: string): string {
   const code =
