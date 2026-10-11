@@ -260,18 +260,18 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   it("routes every local fleet job through the single expression, spelled exactly", async () => {
     const { routings } = await observedLocalRoutings();
     const fleet = routings.filter((routing) => routing.runsOn.includes("vars."));
-    expect(fleet).toHaveLength(32);
+    expect(fleet).toHaveLength(33);
     expect([...new Set(fleet.map((routing) => routing.runsOn))]).toEqual([
       FLEET_EXPRESSION,
     ]);
   });
 
-  it("pins the complete 34-job fleet map and re-derives all 32 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(34);
+  it("pins the complete 35-job fleet map and re-derives all 33 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(35);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(32);
+    expect(expectedLocal.size).toBe(33);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();
