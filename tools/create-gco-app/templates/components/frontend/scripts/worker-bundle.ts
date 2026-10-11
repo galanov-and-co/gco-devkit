@@ -12,10 +12,15 @@
  * beside `main` (at `dist/_worker.js` that was every page), and `_worker/` is in `dist/.assetsignore`, without which
  * wrangler uploads the script as a public asset too.
  *
- * The build scripts run it in static mode only; an SSR build makes its own Worker (`bundle-input-gate.ts`), and
- * `scripts/switch-frontend-mode.ts` adds or takes out the step. The pure parts live here and the side effects in
- * `bundle-worker.ts`, for the reason `mode-artifacts.ts` gives.
+ * Every build script runs the step in both modes, and the step decides ({@link skipReason}): an SSR build makes its own
+ * Worker (`bundle-input-gate.ts`). The parts tested here live in this file and the side effects in `bundle-worker.ts`,
+ * for the reason `mode-artifacts.ts` gives.
  */
+
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+
+import { detectFrontendMode } from './frontend-mode.ts';
 
 /** Where the bundle lands, relative to the frontend root; the staging and production `main`. */
 export const WORKER_BUNDLE = 'dist/_worker/index.js';
@@ -23,42 +28,20 @@ export const WORKER_BUNDLE = 'dist/_worker/index.js';
 /** The `.assetsignore` line that keeps the bundle out of the asset upload. */
 export const WORKER_BUNDLE_IGNORE = '_worker/';
 
-/** The script that bundles the Worker. */
-export const WORKER_BUNDLE_SCRIPT = 'worker:bundle';
-
-/** Its body. */
-export const WORKER_BUNDLE_COMMAND = 'tsx scripts/bundle-worker.ts';
-
-/** The scripts that build what a deploy uploads. */
-const BUILD_SCRIPTS = ['build', 'build:staging', 'build:production'] as const;
-
-const BUNDLE_CALL = ` && pnpm ${WORKER_BUNDLE_SCRIPT}`;
-
-type Scripts = Record<string, string | undefined>;
-
 /**
- * `scripts` with the Worker bundled after every build (static) or not at all (SSR).
+ * Why this frontend has no Worker to bundle, or `undefined` when it has one.
  *
- * Both directions first take out what a previous switch added, wherever it sits in the chain (an SSR switch appends
- * its gate after it), so a second switch to the same mode changes nothing.
+ * No `wrangler.toml`: the frontend has not chosen a mode (`pnpm mode:static` writes it), so nothing deploys it. SSR:
+ * the Worker is Astro's server build, which the step must not replace.
  */
-export function withWorkerBundle(mode: 'static' | 'ssr', scripts: Readonly<Scripts>): Scripts {
-  const next: Scripts = {};
-  for (const [name, body] of Object.entries(scripts)) {
-    if (name === WORKER_BUNDLE_SCRIPT) continue;
-    const isBuild = (BUILD_SCRIPTS as readonly string[]).includes(name);
-    next[name] = isBuild && body !== undefined ? body.replaceAll(BUNDLE_CALL, '') : body;
+export async function skipReason(componentDir: string): Promise<string | undefined> {
+  if (!existsSync(path.join(componentDir, 'wrangler.toml'))) {
+    return 'no wrangler.toml, the frontend has not chosen a mode yet';
   }
-  if (mode === 'ssr') return next;
-
-  if (next['build'] === undefined) {
-    throw new Error(`package.json has no "build" script to run "${WORKER_BUNDLE_SCRIPT}" from.`);
+  if ((await detectFrontendMode(componentDir)) === 'ssr') {
+    return 'SSR mode, the Worker is the Astro server build';
   }
-  for (const name of BUILD_SCRIPTS) {
-    if (next[name] !== undefined) next[name] = `${next[name]}${BUNDLE_CALL}`;
-  }
-  next[WORKER_BUNDLE_SCRIPT] = WORKER_BUNDLE_COMMAND;
-  return next;
+  return undefined;
 }
 
 /** `.assetsignore` text with the bundle's directory listed once, the existing lines kept as they are. */

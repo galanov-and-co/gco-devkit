@@ -1,14 +1,10 @@
 /**
  * `pnpm worker:bundle`: bundles the static-mode Worker into `dist/_worker/index.js` after the site build, and lists
- * `_worker/` in `dist/.assetsignore`. Why, and the pure parts: `./worker-bundle.ts`.
+ * `_worker/` in `dist/.assetsignore`. Why, when it does nothing, and the tested parts: `./worker-bundle.ts`.
  *
  * The bundler is wrangler's own, the one a deploy from source would have run: a dry run of the top-level environment
- * (whose `main` is `src/locale-router.ts`) into a scratch `--outdir` under the gitignored `.wrangler/`, from which the
- * one script is copied. `CLOUDFLARE_ENV` is dropped for that run: `deploy:staging` sets it for the build, and it would
- * select the environment that deploys this bundle.
- *
- * A frontend with no `wrangler.toml` has not chosen a mode (`pnpm mode:static` writes it), so nothing deploys it and
- * there is no Worker to bundle: the step says so and succeeds.
+ * (`--env=`, whose `main` is `src/locale-router.ts`) into a scratch `--outdir` under the gitignored `.wrangler/`, from
+ * which the one script is copied.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -23,16 +19,15 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 
-import { bundledScript, WORKER_BUNDLE, withBundleIgnored } from './worker-bundle.ts';
+import { bundledScript, skipReason, WORKER_BUNDLE, withBundleIgnored } from './worker-bundle.ts';
 
 const OUTDIR = '.wrangler/worker-bundle';
 const ASSETS_IGNORE = 'dist/.assetsignore';
 
-function main(): void {
-  if (!existsSync('wrangler.toml')) {
-    console.log(
-      'worker:bundle: no wrangler.toml, the frontend has not chosen a mode yet; nothing to bundle.',
-    );
+async function main(): Promise<void> {
+  const skip = await skipReason('.');
+  if (skip !== undefined) {
+    console.log(`worker:bundle: ${skip}; nothing to bundle.`);
     return;
   }
   if (!existsSync('dist')) throw new Error('dist/ is missing: run the site build first.');
@@ -40,11 +35,9 @@ function main(): void {
   rmSync(path.dirname(WORKER_BUNDLE), { recursive: true, force: true });
   rmSync(OUTDIR, { recursive: true, force: true });
 
-  const env = { ...process.env };
-  delete env['CLOUDFLARE_ENV'];
   execFileSync('pnpm', ['exec', 'wrangler', 'deploy', '--dry-run', '--env=', '--outdir', OUTDIR], {
     stdio: 'inherit',
-    env,
+    env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
   });
 
   const script = bundledScript(readdirSync(OUTDIR));
@@ -58,9 +51,7 @@ function main(): void {
   );
 }
 
-try {
-  main();
-} catch (error) {
+main().catch((error: unknown) => {
   console.error(`worker:bundle failed: ${error instanceof Error ? error.message : String(error)}`);
   process.exitCode = 1;
-}
+});

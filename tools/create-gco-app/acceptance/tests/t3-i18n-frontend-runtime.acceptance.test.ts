@@ -368,6 +368,9 @@ describe("T3 — two-frontend i18n build artifacts [Phase 8 / T3]", () => {
         expect(doctor.output, `${frontend}: gco-doctor --rule i18n in SSR mode`).not.toContain("bundle-input gate");
         expect(doctor.exitCode, `${frontend}: gco-doctor --rule i18n in SSR mode:\n${doctor.output}`).toBe(0);
         const ssrBuild = await build(scaffold.projectDir, frontend);
+        // The Worker is Astro's: the build's Worker bundle step leaves it alone (`scripts/worker-bundle.ts`).
+        expect(ssrBuild, `${frontend}: the SSR build ran the Worker bundle step`).toContain("worker:bundle: SSR mode");
+        expect(existsSync(path.join(cwd, "dist/_worker")), `${frontend}: the SSR build wrote dist/_worker/`).toBe(false);
         // No Tier 0 language loads format data in workerd: sync names the lean
         // `catalogFor`, the gate read the server script's inputs and refused
         // none, and the server script carries no FormatJS class.
@@ -423,6 +426,8 @@ describe("T3 — two-frontend i18n build artifacts [Phase 8 / T3]", () => {
         expect(Object.keys(staticScripts)).not.toContain("i18n:bundle-inputs");
         for (const name of BUILD_SCRIPTS) expect(staticScripts[name]).not.toContain(GATE_CALL);
         expect(await build(scaffold.projectDir, frontend)).not.toMatch(GATE_READ);
+        // Back in static mode, the build bundles the locale router again.
+        expect(existsSync(path.join(cwd, "dist/_worker/index.js")), `${frontend}: the static build wrote no Worker bundle`).toBe(true);
       }
 
       const changed = await runOrThrow(
