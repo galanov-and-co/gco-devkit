@@ -715,10 +715,11 @@ export function devkitReusableRef(basename: string): string {
  * (`reusableReadsPackages`, which walks into composite actions).
  *
  * Reachability, not the `packages: write` publisher rule, is what excludes
- * `gco-publish-npm.yml`: it runs `pnpm install --frozen-lockfile` and declares
- * no `PACKAGES_READ_TOKEN`, but no scaffolded workflow calls it — only devkit's
- * own `devkit-release.yml`, inside the repo where `@galanov-and-co/*` resolve as
- * workspace links. A publisher rule would also drop
+ * `gco-publish-npm.yml`: it runs `pnpm install --frozen-lockfile`, but no
+ * scaffolded workflow calls it — only devkit's own `devkit-release.yml` and
+ * `devkit-publish-manual.yml`, and gco-iam's hand-written `release.yml`. It
+ * declares `PACKAGES_READ_TOKEN` for that gco-iam caller, and scopes it to its
+ * install step (`devkit-publish-npm-read-token.unit.test.ts`). A publisher rule would also drop
  * `gco-release-upload-artifacts.yml`, which IS scaffold-reachable and DOES need
  * the token.
  */

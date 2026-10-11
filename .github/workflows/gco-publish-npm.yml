@@ -8,7 +8,17 @@ name: Publish npm package
 #
 # Convention: callers pass a workspace-relative path (e.g. "packages/openapi-
 # toolkit"). The path MUST contain a `package.json`. Build + publish run from
-# that path using pnpm + the auto-issued GITHUB_TOKEN as the registry auth.
+# that path using pnpm; the publish authenticates with the auto-issued GITHUB_TOKEN.
+#
+# TWO CREDENTIALS, NEVER CONFLATED (portfolio/rules/secrets.md §4). The INSTALL reads
+# with `PACKAGES_READ_TOKEN` when the caller delivers it: a repository that depends on
+# another repository's private `@galanov-and-co/*` package cannot install without it.
+# gco-iam's release run 38105828783 (job 114371112256) failed exactly there, with
+# `ERR_PNPM_FETCH_401` on `@galanov-and-co/config-eslint`: the install step ran with
+# setup-node's placeholder `NODE_AUTH_TOKEN`, because nothing here supplied a read
+# credential. The PUBLISH stays on the built-in token with `packages: write`. Callers that
+# deliver no secret (devkit-release.yml, devkit-publish-manual.yml: their
+# `@galanov-and-co/*` dependencies resolve as workspace links) install exactly as before.
 #
 # `ref` is the commit to build: the release's own commit, not the caller's run.
 # A release-please run can release a PR merged AFTER the commit it runs on
@@ -29,6 +39,17 @@ on:
         type: string
         required: false
         default: ''
+    secrets:
+      # Optional, so a caller that delivers nothing keeps the pre-existing install
+      # (devkit/how-to/read-github-packages-in-ci.md, "The Transport Chain" step 2).
+      PACKAGES_READ_TOKEN:
+        description: Classic PAT with read:packages, for installing other repositories' private @galanov-and-co/* packages.
+        required: false
+
+# Mapped once at workflow level, the form every installing gco-* reusable uses (step 3).
+# Only the install step below reads it; the publish step names its own credential.
+env:
+  GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
 permissions:
   contents: read
@@ -99,8 +120,26 @@ jobs:
           registry-url: https://npm.pkg.github.com
           cache: pnpm
 
+      # The read credential is scoped to THIS STEP, and that is why this is not
+      # `setup-node-pnpm`'s auth step. That composite APPENDS a concrete
+      # `//npm.pkg.github.com/:_authToken=<read token>` line to the npmrc setup-node wrote, and
+      # npm takes the LAST occurrence of a key — so it would also outrank the
+      # `${NODE_AUTH_TOKEN}` line the publish step below relies on, and `pnpm publish` would
+      # present a `read:packages` PAT and 403. Here setup-node's npmrc keeps its single
+      # `_authToken=${NODE_AUTH_TOKEN}` line, and each step sets that variable for itself.
+      #
+      # Branch on EMPTY (`-n`): an undelivered secret interpolates to the empty string. With
+      # nothing delivered the step leaves setup-node's NODE_AUTH_TOKEN untouched — the
+      # install every existing caller ran before the secret existed — and says so in the log.
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: |
+          if [ -n "${GH_PACKAGES_TOKEN:-}" ]; then
+            echo "Authenticating the install to npm.pkg.github.com with PACKAGES_READ_TOKEN."
+            export NODE_AUTH_TOKEN="$GH_PACKAGES_TOKEN"
+          else
+            echo "No PACKAGES_READ_TOKEN delivered: installing with setup-node's NODE_AUTH_TOKEN, which reads no other repository's private @galanov-and-co/* package."
+          fi
+          pnpm install --frozen-lockfile
 
       - name: Build package (if build script exists)
         # `inputs.path` reaches the script through `env:`, never through `${{ }}`
