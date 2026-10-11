@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { FRONTEND_MODE_FILE } from './frontend-mode.ts';
 import { bundledScript, skipReason, withBundleIgnored } from './worker-bundle.ts';
@@ -15,9 +15,17 @@ const MODE_LINE = {
   ssr: "export { modeConfig } from './modes/ssr-workers.ts';\n",
 };
 
+let work = '';
+beforeAll(() => {
+  work = mkdtempSync(path.join(os.tmpdir(), 'worker-bundle-'));
+});
+afterAll(() => {
+  if (work) rmSync(work, { recursive: true, force: true });
+});
+
 /** A frontend root holding a `wrangler.toml` (or not) and the mode re-export the switch writes. */
 function frontend(mode: 'static' | 'ssr', withWranglerToml = true): string {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'worker-bundle-'));
+  const dir = mkdtempSync(path.join(work, 'frontend-'));
   mkdirSync(path.join(dir, path.dirname(FRONTEND_MODE_FILE)), { recursive: true });
   writeFileSync(path.join(dir, FRONTEND_MODE_FILE), MODE_LINE[mode]);
   if (withWranglerToml) writeFileSync(path.join(dir, 'wrangler.toml'), 'name = "frontend"\n');
