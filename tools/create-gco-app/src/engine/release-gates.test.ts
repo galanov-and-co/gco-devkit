@@ -9,12 +9,13 @@
  *
  * Each case renders the template and evaluates the jobs' `if:` and matrix expressions with
  * `@actions/expressions`. What this file models, and nothing more:
- * - the status functions the rendered workflows use: `always()`, and `success()`, true when
+ * - the status functions the rendered workflow uses: `always()`, and `success()`, true when
  *   every job in the job's `needs` succeeded. Any other status function is unknown to the
  *   parser, so an `if:` that uses one fails to evaluate;
  * - an `if:` that names no status function as `success() && (<if>)`;
  * - a matrix left empty by its excludes as ONE job with an empty `matrix.path`;
- * - every job that starts as succeeding.
+ * - every job that starts as succeeding, except where a case sets the result of
+ *   `migrate-d1-staging` to `failure` or `cancelled`.
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -138,11 +139,12 @@ function matrixPaths(job: Job, state: Record<string, JobState>): string[] {
 }
 
 /**
- * One release run, job by job in `needs` order: `absent`, `skipped`, `runs`, or the matrix
- * paths a matrix job starts. A job that starts is assumed to succeed, so a gate that wrongly
- * admits one shows up as a wrong matrix rather than hiding behind a dependent's skip.
+ * One release run, job by job in `needs` order: `absent`, `skipped`, `runs`, the matrix paths
+ * a matrix job starts, or the result `ended` sets for a job that starts. A job that starts
+ * and is not in `ended` succeeds, so a gate that wrongly admits one shows up as a wrong
+ * matrix rather than hiding behind a dependent's skip.
  */
-function simulate(jobs: Jobs, release: JobState): string {
+function simulate(jobs: Jobs, release: JobState, ended: Partial<Record<string, Result>> = {}): string {
   const state: Record<string, JobState> = { release };
   const cells: string[] = [];
   for (const [name, label] of [
@@ -152,13 +154,16 @@ function simulate(jobs: Jobs, release: JobState): string {
   ] as const) {
     const job = jobs[name];
     const started = starts(job, state);
-    state[name] = { result: started ? 'success' : 'skipped' };
+    const result: Result = started ? (ended[name] ?? 'success') : 'skipped';
+    state[name] = { result };
     const cell =
       job === undefined
         ? 'absent'
         : !started
           ? 'skipped'
-          : job.strategy?.matrix?.path === undefined
+          : result !== 'success'
+            ? result
+            : job.strategy?.matrix?.path === undefined
             ? 'runs'
             : JSON.stringify(matrixPaths(job, state));
     cells.push(`${label}=${cell}`);
@@ -181,32 +186,58 @@ function releaseOf(paths: string[]): JobState {
   };
 }
 
-async function renderJobs(set: ComponentSet, mutate: (yaml: string) => string = (y) => y): Promise<Jobs> {
+interface Workflow {
+  permissions?: Record<string, string>;
+  jobs: Jobs;
+}
+
+async function renderWorkflow(
+  set: ComponentSet,
+  mutate: (yaml: string) => string = (y) => y,
+): Promise<Workflow> {
   const rendered = await renderTemplate(TEMPLATE, {
     ...fixtureContext,
     components: set.components,
     databases: set.databases,
   });
-  return (parseYaml(mutate(rendered)) as { jobs: Jobs }).jobs;
+  return parseYaml(mutate(rendered)) as Workflow;
 }
 
-/** What every release subset should do, against what the rendered jobs do. */
-function table(set: ComponentSet, jobs: Jobs): { outcomes: string[]; expected: string[] } {
+async function renderJobs(set: ComponentSet, mutate: (yaml: string) => string = (y) => y): Promise<Jobs> {
+  return (await renderWorkflow(set, mutate)).jobs;
+}
+
+/** Whether the product has a component that is not a mobile app, or no mobile app at all. */
+function shipsArtifacts(set: ComponentSet): boolean {
+  return set.components.some((c) => c.type !== 'mobile') || !set.components.some((c) => c.type === 'mobile');
+}
+
+/**
+ * What every release subset should do, against what the rendered jobs do. With
+ * `migrateResult`, a `migrate-d1-staging` that starts ends in that result.
+ */
+function table(
+  set: ComponentSet,
+  jobs: Jobs,
+  migrateResult: 'failure' | 'cancelled' | undefined = undefined,
+): { outcomes: string[]; expected: string[] } {
   const hasD1 = set.databases.some((db) => db.type === 'd1');
-  const shipsArtifacts =
-    set.components.some((c) => c.type !== 'mobile') || !set.components.some((c) => c.type === 'mobile');
+  const ended = migrateResult === undefined ? {} : { 'migrate-d1-staging': migrateResult };
   const outcomes: string[] = [];
   const expected: string[] = [];
   for (const released of subsets(set.components)) {
     const label = `[${released.map((c) => c.path).join(', ')}]`;
-    outcomes.push(`${label} ${simulate(jobs, releaseOf(released.map((c) => c.path)))}`);
+    outcomes.push(`${label} ${simulate(jobs, releaseOf(released.map((c) => c.path)), ended)}`);
     const shipped = released.filter((c) => c.type !== 'mobile').map((c) => c.path);
-    // A product of mobile apps alone (or none) renders no artifact jobs at all.
-    const artifacts = !shipsArtifacts ? 'absent' : shipped.length > 0 ? JSON.stringify(shipped) : 'skipped';
+    // A product of mobile apps alone renders no artifact jobs at all.
+    const artifacts = !shipsArtifacts(set) ? 'absent' : shipped.length > 0 ? JSON.stringify(shipped) : 'skipped';
     // Migrations run when the release names a worker or a D1 path, by exact path. D1 paths
     // are not release packages, so among these subsets only a worker starts them.
-    const migrate = !hasD1 ? 'absent' : released.some((c) => c.type === 'worker') ? 'runs' : 'skipped';
-    expected.push(`${label} upload=${artifacts} migrate=${migrate} deploy=${artifacts}`);
+    const migrates = hasD1 && released.some((c) => c.type === 'worker');
+    const migrate = !hasD1 ? 'absent' : migrates ? (migrateResult ?? 'runs') : 'skipped';
+    // A migration that started and did not succeed holds the staging deploy back.
+    const deploy = migrates && migrateResult !== undefined && artifacts !== 'absent' ? 'skipped' : artifacts;
+    expected.push(`${label} upload=${artifacts} migrate=${migrate} deploy=${deploy}`);
   }
   return { outcomes, expected };
 }
@@ -275,6 +306,19 @@ describe.each(SETS)('release.yml for $name', (set) => {
   it('uploads and deploys exactly the non-mobile paths of every release, and migrates only on a worker or D1 path', async () => {
     const { outcomes, expected } = table(set, await renderJobs(set));
     expect(outcomes).toEqual(expected);
+  });
+
+  it.each(['failure', 'cancelled'] as const)(
+    'holds the staging deploy back for every release whose migration ends in %s',
+    async (result) => {
+      const { outcomes, expected } = table(set, await renderJobs(set), result);
+      expect(outcomes).toEqual(expected);
+    },
+  );
+
+  it('grants `packages: write` exactly when the product ships artifacts', async () => {
+    const { permissions } = await renderWorkflow(set);
+    expect(permissions?.['packages']).toBe(shipsArtifacts(set) ? 'write' : undefined);
   });
 
   it.each(['failure', 'cancelled'] as const)(
