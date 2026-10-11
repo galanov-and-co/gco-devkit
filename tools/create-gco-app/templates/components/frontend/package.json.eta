@@ -11,9 +11,10 @@
   "scripts": {
     "i18n:sync": "gco-i18n sync --root <%= _productRoot %> --component <%= it.componentName %>",
     "dev": "pnpm i18n:sync && dotenv -- astro dev",
-    "build": "pnpm i18n:sync && dotenv -- astro build && tsx scripts/i18n/assert-build.ts",
-    "build:staging": "pnpm i18n:sync && dotenv -- astro build --mode staging && tsx scripts/i18n/assert-build.ts",
-    "build:production": "pnpm i18n:sync && dotenv -- astro build --mode production && tsx scripts/i18n/assert-build.ts",
+    "build": "pnpm i18n:sync && dotenv -- astro build && tsx scripts/i18n/assert-build.ts && pnpm worker:bundle",
+    "build:staging": "pnpm i18n:sync && dotenv -- astro build --mode staging && tsx scripts/i18n/assert-build.ts && pnpm worker:bundle",
+    "build:production": "pnpm i18n:sync && dotenv -- astro build --mode production && tsx scripts/i18n/assert-build.ts && pnpm worker:bundle",
+    "worker:bundle": "tsx scripts/bundle-worker.ts",
     "deploy:staging": "CLOUDFLARE_ENV=staging pnpm build:staging && wrangler deploy --env staging",
     "deploy:production": "CLOUDFLARE_ENV=production pnpm build:production && wrangler deploy --env production",
     "preview": "astro preview",
