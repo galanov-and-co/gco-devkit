@@ -120,7 +120,7 @@ jobs:
           registry-url: https://npm.pkg.github.com
           cache: pnpm
 
-      # The read credential is scoped to THIS STEP, and that is why this is not
+      # The read token is the registry credential in THIS STEP only, which is why this is not
       # `setup-node-pnpm`'s auth step. That composite APPENDS a concrete
       # `//npm.pkg.github.com/:_authToken=<read token>` line to the npmrc setup-node wrote, and
       # npm takes the LAST occurrence of a key — so it would also outrank the
