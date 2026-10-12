@@ -13,6 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { readPayload, writeFormatData } from '../../src/build/format-data.js';
+import * as build from '../../src/build/index.js';
 
 const require = createRequire(import.meta.url);
 const root = mkdtempSync(path.join(tmpdir(), 'i18n-format-data-from-'));
@@ -70,6 +71,10 @@ describe('writeFormatData from a component’s own install', () => {
 
     expect(readFileSync(path.join(dir, 'hy.js'), 'utf8')).toContain(JSON.stringify(MARKED));
     expect(readFileSync(path.join(dir, '_tz.js'), 'utf8')).toContain('"Africa/Accra|FIXTURE","Africa/Abidjan|FIXTURE"');
+  });
+
+  it('states, on the ./build entry, that writeFormatData takes `from`, for a tool to check before passing it', () => {
+    expect((build as Record<string, unknown>)['WRITE_FORMAT_DATA_TAKES_FROM']).toBe(true);
   });
 
   it('writes from this package’s own install without `from`', () => {
