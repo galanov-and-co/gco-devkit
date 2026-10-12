@@ -21,7 +21,7 @@ import type {
 import {
   defaults,
   RETRIES,
-  RETRY_AFTER_MAX_MS,
+  honouredRetryAfter,
   RETRY_JITTER,
   RETRY_NOTE,
 } from './declarations/defaults.js';
@@ -575,7 +575,7 @@ class RunEngine implements Stoppable, Orchestration {
     const schedule = this.setup.retryDelaysMs;
     const base = schedule[Math.min(n, schedule.length) - 1] ?? 0;
     const scheduled = Math.round(base * (1 + RETRY_JITTER * (2 * Math.random() - 1)));
-    return Math.max(scheduled, Math.min(error.retryAfterMs ?? 0, RETRY_AFTER_MAX_MS));
+    return Math.max(scheduled, honouredRetryAfter(error.retryAfterMs) ?? 0);
   }
 
   /** `run.stopped` is logged, or being logged: the run logs nothing more for a session (D27). */

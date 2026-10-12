@@ -6,9 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { agentSetup, createAgentFrom, type AgentConfig } from '../../src/agent.js';
 import type { MediaKind, RoutingTable } from '../../src/contracts.js';
-import { defaults } from '../../src/declarations/defaults.js';
+import { RETRY_AFTER_MAX_MS, defaults } from '../../src/declarations/defaults.js';
 import { AgentError, PollFailure, SubmitUnanswered } from '../../src/errors.js';
 import { mediaJobs } from '../../src/jobs.js';
+import { createFalMedia } from '../../src/providers/fal/media.js';
 import { fakeDeclaration } from '../../src/testing/harness.js';
 import {
   createFakeMedia,
@@ -19,6 +20,7 @@ import {
   type FakeMediaScript,
 } from '../../src/testing/media.js';
 import { hostInternals } from '../fake/agent.js';
+import { JOB, falDouble } from '../fake/fal-queue.js';
 import { testProvider } from '../fake/provider.js';
 import { fakeRegistry, fakeTable } from '../fake/registry.js';
 
@@ -350,6 +352,28 @@ describe.each(KINDS)('a %s job: wait() and the poll schedule', (kind) => {
     await vi.advanceTimersByTimeAsync(20_000);
     await expect(waited).resolves.toMatchObject({ status: 'finished' });
     expect(offsets(media, start)).toEqual([0, 5000, 7000]);
+  });
+
+  it('a fal 429 whose Retry-After is a far date puts the next poll RETRY_AFTER_MAX_MS later at most, as text retries', async () => {
+    fakeClock();
+    // fal's own adapter reads the header: an hour away.
+    const far = new Date(Date.now() + 3_600_000).toUTCString();
+    const double = falDouble({
+      status: [{ status: 429, headers: { 'retry-after': far }, body: { detail: 'slow down' } }],
+    });
+    const limited = await createFalMedia({ fetch: double.fetch })
+      .poll({ apiKey: KEY }, JOB)
+      .then(
+        () => undefined,
+        (error: unknown) => error as PollFailure,
+      );
+    expect(limited?.retryAfterMs).toBe(3_600_000);
+    const { job, media, start } = await waiting({ poll: [limited!, finished()] });
+    const waited = job.wait();
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER_MAX_MS);
+    expect(offsets(media, start)).toEqual([0, RETRY_AFTER_MAX_MS]);
+    await vi.advanceTimersByTimeAsync(defaults.mediaWaitMs);
+    await expect(waited).resolves.toMatchObject({ status: 'finished' });
   });
 
   it('a failed poll does not end the wait; at mediaWaitMs, its default, it answers in progress with the last error', async () => {
