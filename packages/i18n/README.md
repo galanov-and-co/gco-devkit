@@ -15,7 +15,7 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 | `./workers` | `catalogFor`: a language's `t` read through the `ASSETS` binding, with a per-isolate cache bounded by bytes (`src/workers/`) | Cloudflare Worker |
 | `./workers/lean` | The same `catalogFor` without the FormatJS classes, for a Worker, or a frontend's server on Workers, none of whose languages loads format data (`src/workers/lean.ts`; see [Messages](#messages), "In a Worker") | Cloudflare Worker |
 | `./routing` | A frontend's root negotiation, `createLocaleRouter`, `localeRedirect`, `isComponentRoot`, `acceptLanguageTags` and `cookieValue`; the cookie it reads the stored preference from, `LOCALE_COOKIE_NAME`; and that cookie's writer for a language switcher, `localeCookie` with `LOCALE_COOKIE_MAX_AGE_SECONDS` (see [Routing](#routing)) (`src/routing/`) | Cloudflare Worker, SSR middleware, browser (the cookie writer) |
-| `./react` | `withJsx`: `t.jsx` for React and React Native; React is an optional peer (`src/react/`) | React, React Native |
+| `./react` | `withJsx`: `t.jsx` for React and React Native; React is a peer declared optional (see [Install](#install)) (`src/react/`) | React, React Native |
 | `./build` | The catalog compiler and the type generator `gco-i18n sync` runs, the pseudo-locale and transliteration transforms `gco-i18n translate` runs, and the [build gates](#build-gates) (`src/build/`) | Build step (Node) |
 | `./registry` | The language registry, the matcher, format resolution and the `.gco.spec.json` language sets (`src/registry/`) | Everywhere |
 | `./react-native` | The `Intl` polyfill wiring (`src/react-native/`) | React Native |
@@ -51,14 +51,22 @@ otherwise. This package's own runtime takes it through `formattersFor`.
 pnpm add @galanov-and-co/i18n
 ```
 
-The `@formatjs/*` packages are **optional peer dependencies**. Install the ones your entry points use:
+The seven `@formatjs/*` packages, `react` and `@types/react` are peer dependencies the package declares optional.
+GitHub Packages serves the package without that flag (gco-devkit#651), so pnpm, which installs peers by default
+(`autoInstallPeers: true`), installs all nine with it. Under `autoInstallPeers: false` it warns of each one the
+project does not install there, and `strictPeerDependencies: true` refuses the install.
+
+The entry points that use them:
 
 - `./workers`, and `./build`'s `loadFormatData` and `writeFormatData`: `@formatjs/intl-datetimeformat`,
   `intl-listformat`, `intl-numberformat` and `intl-relativetimeformat`, which format the data a runtime lacks
   (see "Format data a runtime lacks"). `./workers/lean` imports none of them.
 - `./react-native`: all seven (see "React Native").
+- `./react`: `react`, and `@types/react` for its types.
 
-A web page that formats only what its browser already has, with no generated module, installs nothing extra.
+Where the flag holds (another registry, or the package installed from its workspace or a `file:` tarball), only the
+ones a project's entry points use need installing, and a web page that formats only what its browser already has, with
+no generated module, needs none.
 
 **FormatJS versions tested:** intl-datetimeformat 7.8.0, intl-numberformat 9.4.3, intl-relativetimeformat 12.3.15,
 intl-listformat 8.3.15, intl-pluralrules 6.3.15, intl-locale 5.3.11 and intl-getcanonicallocales 3.2.12, the

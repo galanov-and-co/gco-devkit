@@ -291,7 +291,8 @@ pnpm exec gco-i18n translate --go-ahead owner-2026-10-01.a --max-calls 40 --max-
 
 It writes every value `check` would report `missing`, `stale` or `unreviewed`. It needs:
 
-- `@galanov-and-co/agent` installed in the project ([The model layer](#the-model-layer));
+- `@galanov-and-co/agent` installed in the project, which an install of this tool from GitHub Packages brings
+  ([The model layer](#the-model-layer));
 - `claude` or `codex` logged in on a subscription (`claude auth status`, `codex login status`); both, for review on
   the other provider;
 - for a Tier 2–3 language with work to do, the GlotLID model and `uv` (see [Language-ID](#language-id)).
@@ -310,8 +311,8 @@ It writes every value `check` would report `missing`, `stale` or `unreviewed`. I
 | `--root <dir>` | the product root (default: the current directory) |
 
 Exit 0: every language written and within the qualification threshold. Exit 1: the run stopped at a cap, refused
-(nothing changed: no provider is logged in, or the project does not install `@galanov-and-co/agent`), left a key
-unwritten or a language over the threshold. Exit 2: a usage error, a `--category` row the agent does not have or
+(nothing changed: no provider is logged in, or the agent is absent, in the setups
+[The model layer](#the-model-layer) names), left a key unwritten or a language over the threshold. Exit 2: a usage error, a `--category` row the agent does not have or
 one with no `claude` or `codex` model, a call that failed, or an agent that is installed and does not load.
 
 A call with no result after 20 minutes fails and stops the run, which saves what it finished. The call's run is
@@ -372,12 +373,19 @@ each other, so one provider with any other `--category` is a usage error.
 
 ### The model layer
 
-`translate` makes its calls through `@galanov-and-co/agent`, an optional peer of this package. `sync`, `check` and
-the preflight never load it, and a project that does not translate does not install it. Where it is absent, a
+`translate` makes its calls through `@galanov-and-co/agent`, a peer of this package declared optional. `sync`,
+`check` and the preflight never load it.
+
+GitHub Packages serves this package without the peer's `optional` flag (gco-devkit#651), so pnpm, which installs
+peers by default (`autoInstallPeers: true`), installs the agent and its tree with any 5.x version of this tool, in a
+project that translates or not, and with them `react`, `@types/react` and the `@formatjs/*` peers of
+`@galanov-and-co/i18n`, which that package's README lists. The agent is absent only where the flag holds (another
+registry, or the tool installed from its workspace or a `file:` tarball), or under `autoInstallPeers: false`, where
+pnpm warns of the missing peer and `strictPeerDependencies: true` refuses the install. Where it is absent, a
 `translate` run whose flags are in order prints the install command on one line, changes nothing and exits 1;
 `--help` and a usage error found before the row is read keep their exit codes.
 
-A project that translates installs it in two steps, in this order.
+A project installs this tool, or bumps it to 5.x, in three steps, in this order.
 
 1. In `pnpm-workspace.yaml`, one line under `allowBuilds`, beside the rulings the project holds:
 
@@ -386,7 +394,9 @@ A project that translates installs it in two steps, in this order.
      '@google/genai': false
    ```
 
-2. At the workspace root:
+2. The install or bump of `@galanov-and-co/i18n-cli`, which brings the agent.
+
+3. At the workspace root, declare the agent, which keeps it installed where the flag holds:
 
    ```sh
    pnpm add -D -w '@galanov-and-co/agent@^0.3.0'
@@ -396,8 +406,9 @@ A project that translates installs it in two steps, in this order.
    tool. Without the range pnpm installs the newest agent of all, a version outside the range included, and only
    warns.
 
-In the other order the command exits 1 with `ERR_PNPM_IGNORED_BUILDS`, having written the dependency and a
-placeholder ruling for `@google/genai`, and every `pnpm exec` then exits 1 until that ruling is set to `false`.
+Without the `allowBuilds` line, the step that first brings the agent (the tool's install or bump, or the `pnpm add`
+where the flag holds) exits 1 with `ERR_PNPM_IGNORED_BUILDS`, having written a placeholder ruling for `@google/genai`,
+and every `pnpm exec` then exits 1 until that ruling is set to `false`.
 
 - **`esbuild` and `protobufjs`.** The agent's tree brings both and needs neither build script: leave the rulings
   the project holds.
@@ -405,7 +416,8 @@ placeholder ruling for `@google/genai`, and every `pnpm exec` then exits 1 until
   agent or one of the versions it pins as too new for the project's `minimumReleaseAge`
   (`ERR_PNPM_NO_MATURE_MATCHING_VERSION`), wait until the version is old enough; do not add the
   `minimumReleaseAgeExclude` row pnpm's message suggests.
-- **Licences.** The project's licence scan (`scan:osv`) then reports ten packages it holds no ruling for:
+- **Licences.** With any 5.x install of this tool from GitHub Packages (where the flag holds, with the agent's
+  declaration), the project's licence scan (`scan:osv`) reports ten packages it holds no ruling for:
   `@galanov-and-co/agent`, `@anthropic-ai/claude-agent-sdk` and that SDK's eight platform packages. Each takes an
   entry in the project's `osv-scanner.toml`, a decision its owner records.
 - **Node.** The agent needs Node 22.19.0 or later.
