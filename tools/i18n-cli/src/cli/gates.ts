@@ -39,7 +39,8 @@ export interface GateIo {
 export const BUNDLE_INPUTS_USAGE =
   'usage: gco-i18n bundle-inputs (--metafile <esbuild metafile> | --record <bundleInputsPlugin record>) [--base-dir <dir>] [--outdir <dry-run outdir> [--max-gzip <bytes>]] [--root <product>]\n';
 export const PSEUDO_SCAN_USAGE =
-  'usage: gco-i18n pseudo-scan [--wrangler-log <WRANGLER_LOG=debug dry-run log> [--no-assets]] [--upload-form <dry-run --outfile>] [--dir <dir>]…\n';
+  'usage: gco-i18n pseudo-scan [--wrangler-log <WRANGLER_LOG=debug dry-run log> [--no-assets]] [--upload-form <dry-run --outfile>] [--dir <dir>]…\n' +
+  '       --no-assets requires --wrangler-log and --upload-form\n';
 
 /** The line wrangler writes at debug level alone, first: a log without it was not written with WRANGLER_LOG=debug. */
 const DEBUG_LINE = /^\u{1FAB5} {2}Writing logs to "/mu;

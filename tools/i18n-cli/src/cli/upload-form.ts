@@ -44,10 +44,12 @@ export function uploadFormParts(file: string): UploadFormPart[] {
     const end = body.indexOf(delimiter, at);
     const blank = body.indexOf('\r\n\r\n', at);
     if (end === -1 || blank === -1 || blank + 2 * CRLF.length > end) return refuse(`part ${parts.length + 1} has no headers or no end`);
-    const headers = body.toString('latin1', at, blank).split('\r\n');
+    // FormData writes a name in UTF-8, `"`, CR and LF escaped as %22, %0D and %0A: the name is read back as written.
+    const headers = body.toString('utf8', at, blank).split('\r\n');
     const header = (name: string): string => headers.find((line) => line.toLowerCase().startsWith(`${name}:`))?.slice(name.length + 1) ?? '';
-    const name = /;\s*name="([^"]*)"/i.exec(header('content-disposition'))?.[1];
-    if (name === undefined) return refuse(`part ${parts.length + 1} has no name`);
+    const escaped = /;\s*name="([^"]*)"/i.exec(header('content-disposition'))?.[1];
+    if (escaped === undefined) return refuse(`part ${parts.length + 1} has no name`);
+    const name = escaped.replace(/%(22|0D|0A)/gi, (_, code: string) => String.fromCharCode(Number.parseInt(code, 16)));
     const type = (header('content-type').split(';')[0] as string).trim().toLowerCase();
     parts.push({ name, type, content: body.subarray(blank + 2 * CRLF.length, end) });
     const after = end + delimiter.length;

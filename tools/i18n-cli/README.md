@@ -21,6 +21,7 @@ gco-i18n lock import --from <lock> [--into <lock>]
 gco-i18n bundle-inputs (--metafile <f> | --record <f>) [--base-dir <dir>] [--outdir <dir> [--max-gzip <bytes>]]
                                  what a Worker script was built from, and its gzip size
 gco-i18n pseudo-scan [--wrangler-log <f> [--no-assets]] [--upload-form <f>] [--dir <dir>]…
+                                 (--no-assets requires --wrangler-log and --upload-form)
                                  a pseudo-locale path or text in an upload or an export
         --root <dir>             the product root (default: the current directory)
 gco-i18n [<command>] --help      the usage, the command's own where it has one (also -h); runs nothing
@@ -846,10 +847,11 @@ reusables (the PR scan) and on `gco-frontend-deploy-production` and `gco-workers
 fails the deploy; the Worker's only for `environment: production`). They run the `pseudo-scan` composite action, which
 needs this package among the product's devDependencies. On a dist/ without wrangler's `.wrangler/deploy/config.json`
 pointer, the action dry-runs the Worker config the Astro SSR build wrote, `dist/server/wrangler.json` or, under a
-`base`, `dist/<name>/server/wrangler.json`; it refuses a dist/ holding more than one. It passes `--no-assets` when
-the product's wrangler, through its unstable `unstable_readConfig` and following the `.wrangler/deploy` redirect as
-the dry run does, reads the config as declaring neither assets nor a Workers Sites bucket; when that read fails, the
-flag is not passed and a log without an upload list exits 2. It exports an Expo app with
+`base`, `dist/<name>/server/wrangler.json`; it refuses a dist/ holding more than one. It passes `--no-assets` only
+when all three hold: the product's wrangler, through its unstable `unstable_readConfig` and following the
+`.wrangler/deploy` redirect as the dry run does, reads the config as declaring neither assets nor a Workers Sites
+bucket; the dry run wrote an upload form; and the installed gco-i18n has `--no-assets`. Otherwise the flag is not
+passed, and a log without an upload list exits 2. It exports an Expo app with
 `--no-bytecode`: hermes-compiler has no linux arm64 `hermesc`, and the JavaScript bundle holds every string.
 
 The action runs the two commands above. Where it cannot read the form it reads the whole outdir with `--dir`, source

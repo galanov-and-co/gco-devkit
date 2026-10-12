@@ -408,6 +408,14 @@ describe('pseudo-scan action: a Worker that declares no assets (gco-devkit#896)'
     expect(env).toBe('WRANGLER_LOG=debug WRANGLER_WRITE_LOGS=true\n');
   });
 
+  it('a dry run that wrote no upload form is not told --no-assets: the outdir is no stand-in for the form, so it exits 2', async () => {
+    const result = await runScan({ outdir: { 'index.js': CLEAN }, log: NO_ASSETS_LOG }, { FAKE_ASSETS: 'none' });
+    expect(result.code).toBe(2);
+    expect(result.stdout).toContain('The dry run wrote no upload form');
+    expect(result.calls[1]).toBe(`exec gco-i18n pseudo-scan --wrangler-log ${result.out}/wrangler.log --dir ${result.out}/outdir`);
+    expect(result.stderr).toMatch(/no "Read N files from the assets directory" line/);
+  });
+
   it('a Worker that declares assets is not told otherwise: a log without the line exits 2', async () => {
     const result = await runScan(dryRun(CLEAN), { FAKE_ASSETS: 'declared' });
     expect(result.code).toBe(2);

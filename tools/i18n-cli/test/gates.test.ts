@@ -415,6 +415,21 @@ describe('gco-i18n pseudo-scan', () => {
     expect(run('pseudo-scan', '--wrangler-log', log, '--no-assets', '--dir', dir)).toEqual({ status: 2, stdout: '', stderr: PSEUDO_SCAN_USAGE });
   });
 
+  it('--no-assets finds a main module named with non-ASCII or a quote, as FormData writes the name', async () => {
+    // FormData writes a part's name in UTF-8 and escapes `"`, CR and LF as %22, %0D and %0A; metadata holds it as JSON.
+    const log = path.join(scratch, 'no-assets-names.log');
+    writeFileSync(log, DEBUG_LOG);
+    for (const main of ['índex.js', 'a"b.js', 'src/日本/main.mjs']) {
+      const metadata: FormPart = { name: 'metadata', content: JSON.stringify({ main_module: main }) };
+      const clean = await uploadForm(`main-${main.length}-clean`, [metadata, { name: main, type: MODULE, content: 'export default {};\n' }]);
+      expect(run('pseudo-scan', '--wrangler-log', log, '--no-assets', '--upload-form', clean), main).toMatchObject({ status: 0, stderr: '' });
+      const live = await uploadForm(`main-${main.length}-live`, [metadata, { name: main, type: MODULE, content: `export const m = "${pseudoLocalize('Welcome', 'en-XA')}";\n` }]);
+      const red = run('pseudo-scan', '--wrangler-log', log, '--no-assets', '--upload-form', live);
+      expect(red.status, main).toBe(1);
+      expect(red.stderr, main).toContain(`: ${main}: sentinel "UTF-8"\n`);
+    }
+  });
+
   it('exits 2 when it cannot check: no source, an empty directory, a log without the upload list', () => {
     expect(run('pseudo-scan')).toEqual({ status: 2, stdout: '', stderr: PSEUDO_SCAN_USAGE });
     const empty = path.join(scratch, 'empty');

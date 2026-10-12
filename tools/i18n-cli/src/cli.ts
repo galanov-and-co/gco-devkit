@@ -15,6 +15,7 @@
  *   bundle-inputs (--metafile <f> | --record <f>) [--base-dir <dir>] [--outdir <dir> [--max-gzip <bytes>]]
  *                            what a Worker script was built from, and its gzip size (cli/gates.ts)
  *   pseudo-scan [--wrangler-log <f> [--no-assets]] [--upload-form <f>] [--dir <dir>]…
+ *                            (--no-assets requires --wrangler-log and --upload-form)
  *                            a pseudo-locale path or text in an upload or an export (cli/gates.ts)
  *
  * gco-i18n [<command>] --help | -h   the usage (the command's own where it has one) on stdout, exit 0; runs nothing
