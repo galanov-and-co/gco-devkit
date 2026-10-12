@@ -257,7 +257,7 @@ export interface MediaOutput {
 
 /**
  * One poll's answer: the job in progress, or final, finished with its outputs or failed with its error, each with
- * what the provider's reply says it cost. `retryAfterMs` replaces the schedule's next wait, up to
+ * what the provider's reply says it cost. `retryAfterMs` replaces the schedule's next wait when longer, up to
  * `RETRY_AFTER_MAX_MS`.
  */
 export type MediaPoll =

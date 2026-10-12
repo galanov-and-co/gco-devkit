@@ -583,8 +583,8 @@ if (state.status === 'finished') {
   `detail[].type`: `content_policy_violation` and `no_media_generated` are `refusal`, the rest `invalid`; another 4xx
   is `invalid`, and a 5xx `transient`. A reply without fal's error body fails the read. A status read answered 404
   `{"status":"NOT_FOUND"}` is followed by a result read, whose 404 fails the job `invalid`. A 429 or 503 that fails
-  a request carries fal's `Retry-After`, seconds or an HTTP date, as `retryAfterMs`; the next poll of a job then
-  waits that long, up to `RETRY_AFTER_MAX_MS` (120 s), as a text retry does.
+  a request carries fal's `Retry-After`, seconds or an HTTP date, as `retryAfterMs`; a job's next poll then waits
+  the longer of that and its schedule's wait, the `Retry-After` at most `RETRY_AFTER_MAX_MS` (120 s).
 - **Every request ends.** The upload's `PUT` is given up at `mediaUploadMs`. A download is given up `transient` when
   it goes `mediaFailMs` (60 s) without a byte, and is `invalid` when answered 404 or 410, since the provider no
   longer holds the file. Any other request with no reply in `mediaFailMs`, its body included, is given up, as one

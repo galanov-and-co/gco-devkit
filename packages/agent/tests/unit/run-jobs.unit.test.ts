@@ -636,6 +636,23 @@ describe('the job_* tools', () => {
   });
 });
 
+describe('the run’s background polling', () => {
+  it('a poll answering retryAfterMs 0 does not spin: the next polls keep the schedule', async () => {
+    fakeClock();
+    const made = setup({ poll: [inProgress(0), inProgress(0), inProgress(0), inProgress()] });
+    const started = made.run();
+    const { done } = reading(started);
+    await waitFor(() => made.media.of('poll').length > 0, 'a poll');
+    const first = made.media.of('poll')[0]!.at;
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(made.media.of('poll').map((call) => call.at - first)).toEqual([
+      0, 1000, 3000, 7000, 15_000,
+    ]);
+    await started.kill();
+    await done;
+  });
+});
+
 describe('the run’s end', () => {
   it('a done run waits for its open jobs, at most mediaWaitMs, then names them; its cost is unknown', async () => {
     fakeClock();

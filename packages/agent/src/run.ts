@@ -18,13 +18,7 @@ import type {
   ToolResult,
   Usage,
 } from './contracts.js';
-import {
-  defaults,
-  RETRIES,
-  honouredRetryAfter,
-  RETRY_JITTER,
-  RETRY_NOTE,
-} from './declarations/defaults.js';
+import { defaults, RETRIES, retryWait, RETRY_JITTER, RETRY_NOTE } from './declarations/defaults.js';
 import {
   AgentError,
   errorSentence,
@@ -575,7 +569,7 @@ class RunEngine implements Stoppable, Orchestration {
     const schedule = this.setup.retryDelaysMs;
     const base = schedule[Math.min(n, schedule.length) - 1] ?? 0;
     const scheduled = Math.round(base * (1 + RETRY_JITTER * (2 * Math.random() - 1)));
-    return Math.max(scheduled, honouredRetryAfter(error.retryAfterMs) ?? 0);
+    return retryWait(scheduled, error.retryAfterMs);
   }
 
   /** `run.stopped` is logged, or being logged: the run logs nothing more for a session (D27). */

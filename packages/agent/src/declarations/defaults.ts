@@ -46,9 +46,9 @@ export const RETRY_DELAYS_MS: readonly number[] = [5_000, 20_000, 60_000];
 export const RETRY_JITTER = 0.2;
 /** A vendor's `Retry-After` is honoured up to this (D29 S5). */
 export const RETRY_AFTER_MAX_MS = 120_000;
-/** A vendor's `Retry-After` as honoured: at most `RETRY_AFTER_MAX_MS`; undefined when it gave none. */
-export const honouredRetryAfter = (retryAfterMs: number | undefined): number | undefined =>
-  retryAfterMs === undefined ? undefined : Math.min(retryAfterMs, RETRY_AFTER_MAX_MS);
+/** The wait before a retry or a poll: the scheduled one, or a vendor's `Retry-After` when longer, up to its cap. */
+export const retryWait = (scheduledMs: number, retryAfterMs: number | undefined): number =>
+  Math.max(scheduledMs, Math.min(retryAfterMs ?? 0, RETRY_AFTER_MAX_MS));
 /** The input of a retry's `start`, ahead of any message queued meanwhile (D29 S5). */
 export const RETRY_NOTE = 'Your previous turn was cut off by a vendor error. Continue it.';
 /** How long the breaker skips a subscription whose `limit` gave no reset time (D29 S9). */

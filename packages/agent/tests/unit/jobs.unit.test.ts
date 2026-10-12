@@ -8,7 +8,7 @@ import { agentSetup, createAgentFrom, type AgentConfig } from '../../src/agent.j
 import type { MediaKind, RoutingTable } from '../../src/contracts.js';
 import { RETRY_AFTER_MAX_MS, defaults } from '../../src/declarations/defaults.js';
 import { AgentError, PollFailure, SubmitUnanswered } from '../../src/errors.js';
-import { mediaJobs } from '../../src/jobs.js';
+import { PollSchedule, mediaJobs } from '../../src/jobs.js';
 import { createFalMedia } from '../../src/providers/fal/media.js';
 import { fakeDeclaration } from '../../src/testing/harness.js';
 import {
@@ -321,6 +321,20 @@ describe.each(KINDS)('a %s job: the age rule (mediaJobMaxAgeS) on a fake clock',
     const { jobs } = { jobs: made({ poll: [inProgress()] }).jobs };
     await expect(jobs.get(kind, job.id).status()).resolves.toEqual(closed);
     expect(media.of('poll')).toHaveLength(0);
+  });
+});
+
+describe('the poll schedule’s honoured Retry-After', () => {
+  it('a Retry-After of 0 keeps the doubling schedule: the larger wait wins, as on text retries', () => {
+    const schedule = new PollSchedule();
+    expect([0, 0, 0, 0].map((ms) => schedule.after(ms))).toEqual([1000, 2000, 4000, 8000]);
+  });
+
+  it('a Retry-After longer than the schedule replaces it, up to RETRY_AFTER_MAX_MS', () => {
+    const schedule = new PollSchedule();
+    expect(schedule.after(5000)).toBe(5000);
+    expect(schedule.after(3_600_000)).toBe(RETRY_AFTER_MAX_MS);
+    expect(schedule.after()).toBe(4000);
   });
 });
 

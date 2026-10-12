@@ -13,7 +13,7 @@ import type {
   MediaOutput,
   MediaPoll,
 } from './contracts.js';
-import { defaults, honouredRetryAfter } from './declarations/defaults.js';
+import { defaults, retryWait } from './declarations/defaults.js';
 import { AgentError, PollFailure, SubmitUnanswered, type ErrorInfo } from './errors.js';
 import type { ModelChoice } from './events.js';
 import { categoryKind, movesOn, resolve, type Attempt } from './routing.js';
@@ -288,9 +288,9 @@ export async function pollJob(job: HeldJob, signal?: AbortSignal): Promise<Polle
 export class PollSchedule {
   private next: number = defaults.mediaPollMs;
 
-  /** The wait after a poll, `retryAfterMs` replacing it when the adapter states one, capped as a text retry's. */
+  /** The wait after a poll: the schedule's, or the adapter's `retryAfterMs` when longer, up to `RETRY_AFTER_MAX_MS`. */
   after(retryAfterMs?: number): number {
-    const wait = honouredRetryAfter(retryAfterMs) ?? this.next;
+    const wait = retryWait(this.next, retryAfterMs);
     this.next = Math.min(this.next * 2, defaults.mediaPollMaxMs);
     return wait;
   }
