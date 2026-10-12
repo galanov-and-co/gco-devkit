@@ -18,6 +18,9 @@
  * is in the script's own part. The outdir is read, whole and source maps included, only where the form cannot be:
  * the dry run wrote none, or the product's `gco-i18n` predates `--upload-form`.
  *
+ * For an Expo app the body exports one platform's JavaScript bundle with `--no-bytecode`: hermes-compiler ships no linux
+ * arm64 `hermesc`, and gco-mobile-ci runs on arm64 (gco-devkit#895).
+ *
  * HOW. The `build` and scan steps' `run:` bodies are taken from `action.yml` and executed verbatim under GitHub's
  * composite `bash` form, with a `pnpm` stand-in on PATH that records its arguments. For `pnpm exec wrangler` it
  * exits with a chosen code and, where asked, leaves what a dry run leaves: the outdir, the form (serialized as
@@ -76,7 +79,8 @@ let body: string;
 let scan: string;
 
 // Records its arguments. `pnpm exec gco-i18n …` runs this checkout's gco-i18n; with $GCO_I18N_PREDATES_FORM it
-// refuses `--help` as 4.0.0 does, the last release without `--upload-form`. Any other call is the body's
+// refuses `--help` as 4.0.0 does, the last release without `--upload-form`. `pnpm exec expo …` records the export's
+// EXPO_* variables, one line per call, in $PNPM_CALLS.env, and exits 0. Any other call is the body's
 // `pnpm exec wrangler …`: with $DRY_RUN it leaves that directory's outdir in `--outdir`, its upload.form (if it has
 // one) at `--outfile` and its log on stdout, then exits with $PNPM_EXIT.
 const PNPM_STAND_IN = String.raw`#!/bin/bash
@@ -88,6 +92,10 @@ if [[ "\${2:-}" == gco-i18n ]]; then
   fi
   shift 2
   exec node "$GCO_I18N" "$@"
+fi
+if [[ "\${2:-}" == expo ]]; then
+  printf "EXPO_PUBLIC_APP_ENV=%s EXPO_OFFLINE=%s EXPO_NO_TELEMETRY=%s\n" "\${EXPO_PUBLIC_APP_ENV-unset}" "\${EXPO_OFFLINE-unset}" "\${EXPO_NO_TELEMETRY-unset}" >> "$PNPM_CALLS.env"
+  exit 0
 fi
 if [[ -n "\${DRY_RUN:-}" ]]; then
   while (( $# )); do
@@ -120,7 +128,7 @@ afterAll(async () => {
   await rm(scratch, { recursive: true, force: true });
 });
 
-/** Runs one step's body in `cwd` as the action runs it for `target: wrangler`, the stand-in first on PATH. */
+/** Runs one step's body in `cwd` as the action runs it, the stand-in first on PATH; `TARGET` is `wrangler` unless `env` sets it. */
 async function runBody(text: string, cwd: string, env: Readonly<Record<string, string>>): Promise<Pick<RunResult, 'code' | 'stdout' | 'stderr'>> {
   const script = path.join(await mkdtemp(path.join(scratch, 'body-')), 'run.sh');
   await writeFile(script, text, 'utf8');
@@ -306,5 +314,25 @@ describe('pseudo-scan action: the script is scanned from the upload form, source
     expect(result.stderr).toBe(`  ${result.out}/outdir: index.js.map: path-in-text "/en-XA/"\n`);
     // Control: the same dry run with this checkout's gco-i18n reads the form and passes.
     expect((await runScan(dryRun)).code).toBe(0);
+  });
+});
+
+describe('pseudo-scan action: an Expo export is JavaScript, not Hermes bytecode', () => {
+  // hermes-compiler ships no linux arm64 `hermesc`, and gco-mobile-ci runs on arm64, so a bytecode export dies there
+  // ("hermesc: 1: ELF: not found", gco-devkit#895). The scan reads text: Metro writes the sentinel as `\u2063`.
+  it.each(['ios', 'android'])('%s: a production export with --no-bytecode, into the scanned directory', async (platform) => {
+    const result = await runBuild(['app.config.ts'], 0, { TARGET: 'expo', EXPO_PLATFORM: platform });
+    expect(result.code, result.stdout).toBe(0);
+    expect(result.calls).toEqual([`exec expo export --clear --no-bytecode --platform ${platform} --output-dir ${result.out}/export`]);
+    // A production export: only under EXPO_PUBLIC_APP_ENV=production do the pseudo catalogs resolve to nothing.
+    const recorded = await readFile(path.join(path.dirname(result.out), 'pnpm-calls.env'), 'utf8');
+    expect(recorded).toBe('EXPO_PUBLIC_APP_ENV=production EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1\n');
+  });
+
+  it('a platform other than ios or android is refused before expo runs', async () => {
+    const result = await runBuild(['app.config.ts'], 0, { TARGET: 'expo', EXPO_PLATFORM: 'web' });
+    expect(result.code).toBe(1);
+    expect(result.stdout).toContain("::error::expo-platform must be ios or android, got 'web'");
+    expect(result.calls).toEqual([]);
   });
 });
