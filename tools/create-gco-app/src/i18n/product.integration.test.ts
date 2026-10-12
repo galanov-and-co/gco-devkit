@@ -101,7 +101,8 @@ describe('createProject — the template catalogs follow the product set', () =>
     const hashed = Object.keys(lock.files).filter((file) => /^i18n\/[^/]+\.json$/.test(file) && file !== 'i18n/resolved-sets.json');
     expect(hashed.filter((file) => !shipped.has(file.slice('i18n/'.length, -'.json'.length)))).toEqual([]);
     expect(lock.ledger).toEqual({});
-    expect(syncProduct(root)).toEqual({ written: [], removed: [], dropped: [] });
+    // A scaffold before its first install resolves no FormatJS of its own, so both components take the tool's.
+    expect(syncProduct(root)).toEqual({ written: [], removed: [], dropped: [], fromTool: ['web', 'api'] });
   }, 120_000);
 
   it('a component added later ships no language the scaffold dropped: check stays clean', async () => {

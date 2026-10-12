@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import { BUNDLE_INPUTS_USAGE, PSEUDO_SCAN_USAGE } from '../src/cli/gates.js';
 import { TRANSLATE_USAGE } from '../src/cli/translate.js';
-import { copyFixture, leaveLanguage, read, translatedFixture, write } from './helpers.js';
+import { FROM_TOOL, copyFixture, leaveLanguage, read, translatedFixture, write } from './helpers.js';
 
 const CLI = path.join(import.meta.dirname, '..', 'dist', 'cli.js');
 const run = (...args: string[]): { status: number | null; stdout: string; stderr: string } => {
@@ -23,8 +23,8 @@ const CHECK_USAGE = /^usage: gco-i18n check \[--json\] .*\n$/;
 describe('gco-i18n', () => {
   it('sync writes, then writes nothing; check exits 0 on a translated product', () => {
     const root = copyFixture('web-only');
-    expect(run('sync', '--root', root)).toMatchObject({ status: 0, stdout: expect.stringMatching(/^i18n sync: [1-9]\d* written, 0 removed\n$/) });
-    expect(run('sync', '--root', root)).toMatchObject({ status: 0, stdout: 'i18n sync: 0 written, 0 removed\n' });
+    expect(run('sync', '--root', root)).toMatchObject({ status: 0, stdout: expect.stringMatching(/^i18n sync: [1-9]\d* written, 0 removed\n/) });
+    expect(run('sync', '--root', root)).toMatchObject({ status: 0, stdout: `i18n sync: 0 written, 0 removed\n${FROM_TOOL('web')}` });
     expect(run('check', '--root', translatedFixture('web-only'))).toEqual({ status: 0, stdout: '', stderr: '' });
   });
 
@@ -71,10 +71,11 @@ describe('gco-i18n', () => {
       status: 0,
       stdout:
         'i18n sync: 1 written, 0 removed\n' +
+        FROM_TOOL('web') +
         'i18n sync: the registry excludes kbp; dropped its entries from i18n/translate.lock. Delete i18n/kbp.json if it is still there.\n',
       stderr: '',
     });
-    expect(run('sync', '--root', root)).toEqual({ status: 0, stdout: 'i18n sync: 0 written, 0 removed\n', stderr: '' });
+    expect(run('sync', '--root', root)).toEqual({ status: 0, stdout: `i18n sync: 0 written, 0 removed\n${FROM_TOOL('web')}`, stderr: '' });
   });
 
   it('lock import prints the changed pairs, nothing on a re-import, and refuses a missing file with exit 2', () => {
@@ -155,7 +156,7 @@ describe('gco-i18n', () => {
   it('--help runs nothing: sync --help writes no file, and wins over a flag the command would refuse', () => {
     const root = copyFixture('web-only');
     expect(run('sync', '--help', '--root', root)).toMatchObject({ status: 0, stdout: expect.stringMatching(TOP_USAGE) });
-    expect(run('sync', '--root', root).stdout).toMatch(/^i18n sync: [1-9]\d* written, 0 removed\n$/);
+    expect(run('sync', '--root', root).stdout).toMatch(/^i18n sync: [1-9]\d* written, 0 removed\n/);
     expect(run('check', '--component', 'web', '--help')).toMatchObject({ status: 0, stdout: expect.stringMatching(CHECK_USAGE) });
     expect(run('bundle-inputs', '--metafile', 'a', '--record', 'b', '--help')).toEqual({ status: 0, stdout: BUNDLE_INPUTS_USAGE, stderr: '' });
   });

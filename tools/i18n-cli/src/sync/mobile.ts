@@ -61,7 +61,7 @@ export const NATIVE = /^native\.(ios|android)\.(.+)$/;
 export function mobileOutputs(
   dir: string,
   sets: ComponentSets,
-  options: { readonly types: string; readonly native: boolean },
+  options: { readonly types: string; readonly native: boolean; readonly resolve?: Resolve },
 ): Output[] {
   const at = (file: string): string => path.posix.join(dir, file);
   const production = "process.env.EXPO_PUBLIC_APP_ENV === 'production'";
@@ -70,7 +70,7 @@ export function mobileOutputs(
     return `    case '${tag}':\n      return ${isPseudo(tag) ? `${production} ? undefined : ${load}` : load};`;
   });
   const data = sets.shipped.map((tag) => {
-    const lines = localeData(tag).map((id) => `      require('${id}');`);
+    const lines = (options.resolve === undefined ? localeData(tag) : mobileLocaleData(tag, options.resolve)).map((id) => `      require('${id}');`);
     return `    case '${tag}':\n${lines.join('\n')}\n      return;`;
   });
   const userFacing = sets.shipped.filter((tag) => !isPseudo(tag));
