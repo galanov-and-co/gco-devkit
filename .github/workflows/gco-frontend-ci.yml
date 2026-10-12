@@ -414,9 +414,9 @@ jobs:
       # before them would put built output in front of gates that have never had
       # to ignore it.
       #
-      # It runs HERE rather than in a job of its own because the fleet's runner
-      # routing is a fixed 32-job contract; an eleventh frontend job would be a
-      # topology change this plan does not own. `lint_checks` is also the one
+      # It runs HERE rather than in a job of its own because every fleet job is
+      # pinned in the runner-routing contract (`fleet-route-contract.ts`), and a
+      # job needs a reason of its own to be added there. `lint_checks` is also the one
       # dist-consuming placement with no `enable-*` input in front of it — the
       # sweep is an i18n correctness gate and must not switch off with SEO or
       # performance — and it already hosts the drift check, so both pseudo-locale
@@ -935,3 +935,97 @@ jobs:
           if-no-files-found: ignore
           include-hidden-files: true
           retention-days: 30
+
+  # The release deploy's own path, as a dry run: `deploy-workers` in a fresh checkout with NOTHING
+  # installed, on the dist/ `build_frontend` uploaded, for each environment. A release deploy runs
+  # under exactly these conditions (the tag's checkout plus the archive), so a Worker entry that
+  # needs a package wrangler cannot resolve there fails here, on the pull request, instead of at
+  # the deploy (gco-iam frontend 2.1.0, run 38146201795). The convention that passes it: the build
+  # bundles the Worker into dist/ and the environments deploy it with `no_bundle`.
+  #
+  # It holds no secret. A dry run calls no Cloudflare API, so no token is passed, and the
+  # workflow-level package token is blanked so nothing here can install a private package, as
+  # the deploy job holds none. What it does fetch is public: wrangler at the lockfile's version
+  # (`npx --yes`) and the lockfile reader. No install step, by design: do not add one. It needs a
+  # job of its own for that: every other job here installs, and a checkout beside an install
+  # resolves packages from it.
+  deploy_dry_run:
+    name: Deploy Dry Run (${{ matrix.environment }})
+    needs: [build_frontend, setup]
+    runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
+    # The deploy step of a release deploy, without the route guard, read-back and site checks:
+    # resolve, npx fetch and a dry-run bundle are each under a minute.
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [staging, production]
+    env:
+      GH_PACKAGES_TOKEN: ''
+    steps:
+      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
+      # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
+      # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
+      # So the raw log is the evidence source and the summary append is a convenience that
+      # is allowed to fail loudly without failing the job.
+      #
+      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
+      # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
+      # declared block and no `github` context property can show. Verified against run
+      # 30688590091, where `gco-secret-scan` logged `Contents: read / Metadata: read /
+      # PullRequests: write`.
+      - name: Record runner identity
+        # Runs BEFORE checkout, so it must not inherit the job\'s default
+        # working-directory — that path does not exist yet.
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
+          printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Two frontends have nothing this job can dry-run. One with no `wrangler.toml` has not chosen
+      # a mode (`pnpm mode:static` writes it), so nothing deploys it. One in SSR mode cannot deploy
+      # through CI until gco-devkit#739. The mode is read the way the template's own scripts read it
+      # (`scripts/frontend-mode.ts`): `src/config/frontend-mode.ts` re-exports the active mode's
+      # fragment. Nothing is installed here, so it is a grep, not an import.
+      - name: Find the Worker config
+        id: config
+        env:
+          FRONTEND_PATH: ${{ inputs.frontend-path }}
+        run: |
+          if [ ! -f "$FRONTEND_PATH/wrangler.toml" ]; then
+            echo "dry-run=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$FRONTEND_PATH has no wrangler.toml: the frontend has not chosen a mode, so nothing deploys"
+          elif grep -qF "./modes/ssr-workers.ts" "$FRONTEND_PATH/src/config/frontend-mode.ts" 2>/dev/null; then
+            echo "dry-run=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$FRONTEND_PATH is in SSR mode, which cannot deploy through CI until gco-devkit#739: no dry run"
+          else
+            echo "dry-run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Node for `npx` only; the deploy job's hosted runner has it preinstalled.
+      - name: Setup Node
+        if: steps.config.outputs.dry-run == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Download dist artifact
+        if: steps.config.outputs.dry-run == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist-${{ needs.setup.outputs.artifact-suffix }}
+          path: ${{ inputs.frontend-path }}/dist
+
+      - name: Dry-run the deploy
+        if: steps.config.outputs.dry-run == 'true'
+        uses: galanov-and-co/gco-devkit/.github/actions/deploy-workers@v1
+        with:
+          service-path: ${{ inputs.frontend-path }}
+          environment: ${{ matrix.environment }}
+          dry-run: 'true'
