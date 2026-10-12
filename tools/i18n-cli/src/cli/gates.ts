@@ -29,6 +29,7 @@ import type { PseudoFinding, ScanResult } from '@galanov-and-co/i18n/build';
 
 import { flags, HELP } from './args.js';
 import { SOURCE_MAP_TYPE, uploadFormParts } from './upload-form.js';
+import type { UploadFormPart } from './upload-form.js';
 
 export interface GateIo {
   readonly out: (text: string) => void;
@@ -123,9 +124,32 @@ export function bundleInputsCommand(argv: readonly string[], io: GateIo): number
 }
 
 /**
+ * Under `--no-assets` the form is the whole of what is scanned, so it must hold the script: the part `metadata` names
+ * as its `main_module` (or `body_part`), or, where it names none, a part that is neither `metadata` nor a source map.
+ * Throws otherwise: a form of metadata alone would pass having read no script.
+ */
+function assertScriptPart(file: string, parts: readonly UploadFormPart[]): void {
+  const metadata = parts.find((part) => part.name === 'metadata');
+  let main: unknown;
+  try {
+    const parsed = metadata === undefined ? undefined : (JSON.parse(Buffer.from(metadata.content).toString('utf8')) as Record<string, unknown>);
+    main = parsed?.['main_module'] ?? parsed?.['body_part'];
+  } catch {
+    main = undefined;
+  }
+  const scripts = parts.filter((part) => part.name !== 'metadata' && part.type !== SOURCE_MAP_TYPE);
+  if (typeof main === 'string') {
+    if (!scripts.some((part) => part.name === main)) throw new Error(`pseudo scan: the upload form ${file} holds no part for the main module "${main}".`);
+  } else if (scripts.length === 0) {
+    throw new Error(`pseudo scan: the upload form ${file} holds no script part, only metadata and source maps.`);
+  }
+}
+
+/**
  * `pseudo-scan`: refuse an upload or an exported app that carries a pseudo-locale, by path or by the transform's
  * sentinel. `--wrangler-log` scans the assets wrangler uploads, or with `--no-assets` (the Worker's config declares
- * none, so the log lists none) checks only that the log is debug-level and read no assets directory; `--upload-form` scans the script it uploads, the parts
+ * none, so the log lists none) checks only that the log is debug-level and read no assets directory, and requires the
+ * form to hold the script; `--upload-form` scans the script it uploads, the parts
  * of the dry run's `--outfile`; each `--dir` scans every file under it (an `expo export` directory, a Worker's dry-run
  * outdir). A path written in a file whose whole quoted string names a file the same dry run ignored is not a finding
  * (decisions.md PD-115): with `--wrangler-log`, in the upload, in the form and in each `--dir`.
@@ -155,7 +179,7 @@ export function pseudoScanCommand(argv: readonly string[], io: GateIo): number {
   const form = values['upload-form'];
   const log = values['wrangler-log'];
   const noAssets = values['no-assets'];
-  if ((log === undefined && form === undefined && dirs.length === 0) || (noAssets && log === undefined)) {
+  if ((log === undefined && form === undefined && dirs.length === 0) || (noAssets && (log === undefined || form === undefined))) {
     io.err(PSEUDO_SCAN_USAGE);
     return 2;
   }
@@ -164,6 +188,8 @@ export function pseudoScanCommand(argv: readonly string[], io: GateIo): number {
   let bytes = 0;
   const logText = log === undefined ? undefined : readFileSync(log, 'utf8');
   if (log !== undefined && noAssets) assertNoAssetsLog(log, logText as string);
+  const parts = form === undefined ? undefined : uploadFormParts(form);
+  if (noAssets) assertScriptPart(form as string, parts as readonly UploadFormPart[]);
   const upload = logText === undefined || noAssets ? undefined : uploadListFromWranglerLog(logText);
   const ignored = new Set(upload?.ignored ?? []);
   const record = (source: string, result: ScanResult, unit = 'files'): void => {
@@ -176,8 +202,7 @@ export function pseudoScanCommand(argv: readonly string[], io: GateIo): number {
   if (upload !== undefined) {
     record(`upload from ${upload.assetsDir} (${upload.ignored.length} ignored)`, scanFiles(upload.assetsDir, upload.files, ignored));
   }
-  if (form !== undefined) {
-    const parts = uploadFormParts(form);
+  if (form !== undefined && parts !== undefined) {
     const read = parts.filter((part) => part.type !== SOURCE_MAP_TYPE);
     const found = read.flatMap((part): PseudoFinding[] => {
       const segment = pseudoPathSegment(part.name);

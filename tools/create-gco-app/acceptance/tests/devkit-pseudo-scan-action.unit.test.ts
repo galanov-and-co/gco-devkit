@@ -101,6 +101,7 @@ if [[ "\${2:-}" == node ]]; then
   shift 2
   NODE_PATH="$FAKE_MODULES" exec node "$@"
 fi
+printf "WRANGLER_LOG=%s WRANGLER_WRITE_LOGS=%s\n" "\${WRANGLER_LOG:-}" "\${WRANGLER_WRITE_LOGS:-}" >> "$PNPM_CALLS.env"
 if [[ -n "\${DRY_RUN:-}" ]]; then
   while (( $# )); do
     case "$1" in --outdir) outdir="$2" ;; --outfile) outfile="$2" ;; esac
@@ -114,18 +115,19 @@ exit "\${PNPM_EXIT:-0}"
 `.replaceAll('\\${', '${');
 
 /**
- * The `wrangler` the body's config read reaches: `unstable_readConfig` answers as $FAKE_ASSETS says (`none`, an
- * object without `assets`, or by default a declared directory), throws for `throw`, and is missing for `gone`.
- * It records the arguments it was called with in $PNPM_CALLS.
+ * The `wrangler` the body's config read reaches: `unstable_readConfig` answers as $FAKE_ASSETS says (`none`; `site`, a
+ * Workers Sites bucket and no assets; `shape`, an object without `assets` and `site`; by default a declared assets
+ * directory), throws for `throw`, and is missing for `gone`. It records its arguments and options in $PNPM_CALLS.
  */
 const FAKE_WRANGLER = `const fs = require('node:fs');
 const mode = process.env.FAKE_ASSETS ?? 'declared';
 if (mode !== 'gone') {
-  exports.unstable_readConfig = (args) => {
-    fs.appendFileSync(process.env.PNPM_CALLS, 'readConfig ' + JSON.stringify(args) + '\\n');
+  exports.unstable_readConfig = (args, options) => {
+    fs.appendFileSync(process.env.PNPM_CALLS, 'readConfig ' + JSON.stringify(args) + ' ' + JSON.stringify(options) + '\\n');
     if (mode === 'throw') throw new Error('Could not read file: /nowhere/wrangler.toml');
     if (mode === 'shape') return { name: 'w' };
-    return { assets: mode === 'none' ? undefined : { directory: './public' } };
+    if (mode === 'site') return { assets: undefined, site: { bucket: './site', include: [], exclude: [] } };
+    return { assets: mode === 'none' ? undefined : { directory: './public' }, site: undefined };
   };
 }
 `;
@@ -368,7 +370,8 @@ describe('pseudo-scan action: a Worker that declares no assets (gco-devkit#896)'
     ]);
     expect(result.stdout).toContain('pseudo-scan: upload: the Worker declares no assets: 0 files');
     const read = (await readFile(path.join(path.dirname(result.out), 'pnpm-calls'), 'utf8')).split('\n');
-    expect(read).toContain('readConfig {"env":"production"}');
+    // The redirect an Astro build writes to .wrangler/deploy is followed, as the dry run follows it.
+    expect(read).toContain('readConfig {"env":"production"} {"hideWarnings":true,"useRedirectIfAvailable":true}');
   });
 
   it('fails a script that carries the sentinel', async () => {
@@ -390,6 +393,19 @@ describe('pseudo-scan action: a Worker that declares no assets (gco-devkit#896)'
     const result = await runScan(dryRun(CLEAN, NO_ASSETS_LOG.slice(DEBUG.length)), { FAKE_ASSETS: 'none' });
     expect(result.code).toBe(2);
     expect(result.stderr).toMatch(/is not a WRANGLER_LOG=debug log/);
+  });
+
+  it('a Workers Sites bucket is not "no assets": the bucket is uploaded, so a log without an assets line exits 2', async () => {
+    const result = await runScan(dryRun(CLEAN), { FAKE_ASSETS: 'site' });
+    expect(result.code).toBe(2);
+    expect(result.calls[1]).not.toContain('--no-assets');
+  });
+
+  it('the dry run writes its debug log file, so the debug-level line the scan keys on is there', async () => {
+    const result = await runScan(dryRun(CLEAN), { FAKE_ASSETS: 'none', WRANGLER_WRITE_LOGS: 'false' });
+    expect(result.code, result.stderr).toBe(0);
+    const env = await readFile(path.join(path.dirname(result.out), 'pnpm-calls.env'), 'utf8');
+    expect(env).toBe('WRANGLER_LOG=debug WRANGLER_WRITE_LOGS=true\n');
   });
 
   it('a Worker that declares assets is not told otherwise: a log without the line exits 2', async () => {

@@ -813,7 +813,8 @@ segment named for one in any case, such a path written in a file (`/en-XA/`, `en
 sentinel in any file. `--wrangler-log` reads the asset upload list from a `WRANGLER_LOG=debug` dry run's log and scans
 the files wrangler would upload, not those `.assetsignore` keeps back. A Worker whose config declares no assets
 leaves no upload list, so its log is read with `--no-assets`: the log must be at debug level and show no assets
-directory read, and the upload counts 0 files. `--upload-form` reads the script wrangler would
+directory read, the script is read from `--upload-form` alone (which must hold the part `metadata` names as its main
+module), and the upload counts 0 files. `--upload-form` reads the script wrangler would
 upload from the form the dry run writes to `--outfile`, the body a deploy sends: each part is scanned under its name,
 the `metadata` part included. Each `--dir` scans every file under it.
 
@@ -846,8 +847,9 @@ fails the deploy; the Worker's only for `environment: production`). They run the
 needs this package among the product's devDependencies. On a dist/ without wrangler's `.wrangler/deploy/config.json`
 pointer, the action dry-runs the Worker config the Astro SSR build wrote, `dist/server/wrangler.json` or, under a
 `base`, `dist/<name>/server/wrangler.json`; it refuses a dist/ holding more than one. It passes `--no-assets` when
-the product's wrangler, through its unstable `unstable_readConfig`, reads the config as declaring no assets; when that
-read fails, the flag is not passed and a log without an upload list exits 2. It exports an Expo app with
+the product's wrangler, through its unstable `unstable_readConfig` and following the `.wrangler/deploy` redirect as
+the dry run does, reads the config as declaring neither assets nor a Workers Sites bucket; when that read fails, the
+flag is not passed and a log without an upload list exits 2. It exports an Expo app with
 `--no-bytecode`: hermes-compiler has no linux arm64 `hermesc`, and the JavaScript bundle holds every string.
 
 The action runs the two commands above. Where it cannot read the form it reads the whole outdir with `--dir`, source
