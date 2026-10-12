@@ -1,0 +1,35 @@
+{
+  "vendor": "fal queue API",
+  "version": "https://queue.fal.run",
+  "recordedAt": "2026-10-12T19:27:09.518Z",
+  "source": "live",
+  "case": "media-error-auth",
+  "frames": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://rest.fal.ai/storage/upload/initiate",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-app-fal-disable-fallback": "1",
+          "x-fal-object-lifecycle-preference": "{\"expiration_duration_seconds\":86400,\"initial_acl\":{\"default\":\"forbid\"}}"
+        },
+        "keyed": true,
+        "body": {
+          "content_type": "image/png",
+          "file_name": "reference.png"
+        }
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "detail": "Invalid Key Authorization header format. Expected '<key_id>:<key_secret>'."
+        }
+      }
+    }
+  ]
+}

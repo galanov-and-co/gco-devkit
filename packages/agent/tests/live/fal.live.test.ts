@@ -38,6 +38,8 @@ const PROMPT = 'Redraw this scene as a flat paper cut-out, keeping the moon and 
 
 /** fal's request path for a job, in the owner/alias form the submit returns (`probes/fal-live-report.md` A1). */
 const REQUEST_URL = /^https:\/\/queue\.fal\.run\/openai\/gpt-image-2\.5\/requests\/[0-9a-f-]{36}$/;
+const INITIATE_URL = 'https://rest.fal.ai/storage/upload/initiate';
+const SIGN_URL = 'https://api.fal.ai/v1/storage/files/sign';
 const STATUS_URL =
   /^https:\/\/queue\.fal\.run\/openai\/gpt-image-2\.5\/requests\/[0-9a-f-]{36}\/status$/;
 
@@ -121,6 +123,19 @@ it.skipIf(!live)('fal L1 image() on image-high', async () => {
     'content-type',
     'x-app-fal-disable-fallback',
   ]);
+  // D16: the reference went up once, private and with its lifetime, and the submit carried a link signed for it,
+  // with no num_images.
+  const initiates = sent.filter((entry) => entry.url === INITIATE_URL);
+  expect(initiates).toHaveLength(1);
+  expect(initiates[0]!.sent).toContain('x-fal-object-lifecycle-preference');
+  expect(sent.filter((entry) => entry.method === 'PUT' && entry.scheme === undefined)).toHaveLength(
+    1,
+  );
+  expect(sent.filter((entry) => entry.url.startsWith(`${SIGN_URL}?url=`))).toHaveLength(1);
+  const body = submit[0]!.body as { image_urls?: string[] };
+  expect(Object.keys(body)).not.toContain('num_images');
+  expect(body.image_urls).toHaveLength(1);
+  expect(new URL(body.image_urls![0]!).search).not.toBe('');
 
   console.log(
     `fal L1 reading ${JSON.stringify({

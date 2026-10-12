@@ -548,7 +548,7 @@ describe('the poll', () => {
     });
   });
 
-  it('a 499 client_cancelled is failed, aborted (the frame is built from fal’s documentation, never seen live)', async () => {
+  it('a 499 client_cancelled is failed, aborted (the frame is built from fal’s documentation; seen live once with that body)', async () => {
     expect(docs.clientCancelled499).toMatchObject({
       status: 499,
       body: { error_type: 'client_cancelled' },

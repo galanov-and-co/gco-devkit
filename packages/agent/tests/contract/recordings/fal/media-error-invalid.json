@@ -1,0 +1,335 @@
+{
+  "vendor": "fal queue API",
+  "version": "https://queue.fal.run",
+  "recordedAt": "2026-10-12T19:27:18.445Z",
+  "source": "live",
+  "case": "media-error-invalid",
+  "frames": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://rest.fal.ai/storage/upload/initiate",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-app-fal-disable-fallback": "1",
+          "x-fal-object-lifecycle-preference": "{\"expiration_duration_seconds\":86400,\"initial_acl\":{\"default\":\"forbid\"}}"
+        },
+        "keyed": true,
+        "body": {
+          "content_type": "image/png",
+          "file_name": "reference.png"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "file_url": "https://v3.fal.media/files/recorded/link-0",
+          "upload_url": "https://v3.fal.media/files/recorded/link-1"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "PUT",
+        "url": "https://v3.fal.media/files/recorded/link-1",
+        "headers": {
+          "content-type": "image/png",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": false,
+        "bytes": 1633,
+        "sha256": "f0f879cf33410a0950491bcd159979e3ebb2dc4254c1f071652cc692c0667061"
+      },
+      "response": {
+        "status": 200,
+        "headers": {},
+        "bytes": 0
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.fal.ai/v1/storage/files/sign?url=https%3A%2F%2Fv3.fal.media%2Ffiles%2Frecorded%2Flink-0",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true,
+        "body": {
+          "expiration_seconds": 3600
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "signed_url": "https://v3.fal.media/files/recorded/link-2"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://queue.fal.run/openai/gpt-image-2.5/sunburst/edit",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true,
+        "body": {
+          "prompt": "Redraw this scene as a flat paper cut-out, keeping the moon and the hill.",
+          "image_urls": ["https://v3.fal.media/files/recorded/link-2"],
+          "image_size": {
+            "width": -1,
+            "height": 0
+          },
+          "quality": "low"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "x-fal-request-id": "01a13195-5065-7840-bc8f-4cf66b291a92"
+        },
+        "body": {
+          "status": "IN_QUEUE",
+          "request_id": "01a13195-5065-7840-bc8f-4cf66b291a92",
+          "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92",
+          "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92/status",
+          "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92/cancel",
+          "logs": null,
+          "metrics": {},
+          "queue_position": 0,
+          "user_queue_position": 0,
+          "user_queued_count": 1
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92/status",
+        "headers": {
+          "accept": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": "IN_QUEUE",
+          "request_id": "01a13195-5065-7840-bc8f-4cf66b291a92",
+          "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92",
+          "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92/status",
+          "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92/cancel",
+          "logs": null,
+          "metrics": {},
+          "queue_position": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92/status",
+        "headers": {
+          "accept": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": "IN_QUEUE",
+          "request_id": "01a13195-5065-7840-bc8f-4cf66b291a92",
+          "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92",
+          "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92/status",
+          "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92/cancel",
+          "logs": null,
+          "metrics": {},
+          "queue_position": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92/status",
+        "headers": {
+          "accept": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": "IN_PROGRESS",
+          "request_id": "01a13195-5065-7840-bc8f-4cf66b291a92",
+          "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92",
+          "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92/status",
+          "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92/cancel",
+          "logs": null,
+          "metrics": {}
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92/status",
+        "headers": {
+          "accept": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": "IN_PROGRESS",
+          "request_id": "01a13195-5065-7840-bc8f-4cf66b291a92",
+          "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92",
+          "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92/status",
+          "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92/cancel",
+          "logs": null,
+          "metrics": {}
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92/status",
+        "headers": {
+          "accept": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": "IN_PROGRESS",
+          "request_id": "01a13195-5065-7840-bc8f-4cf66b291a92",
+          "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92",
+          "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92/status",
+          "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92/cancel",
+          "logs": null,
+          "metrics": {}
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92/status",
+        "headers": {
+          "accept": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": "COMPLETED",
+          "request_id": "01a13195-5065-7840-bc8f-4cf66b291a92",
+          "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92",
+          "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92/status",
+          "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92/cancel",
+          "logs": null,
+          "metrics": {
+            "inference_time": 3.182999849319458
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-5065-7840-bc8f-4cf66b291a92",
+        "headers": {
+          "accept": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "content-type": "application/json",
+          "x-fal-billable-units": "0",
+          "x-fal-request-id": "01a13195-5065-7840-bc8f-4cf66b291a92"
+        },
+        "body": {
+          "detail": [
+            {
+              "type": "greater_than",
+              "loc": ["body", "image_size", "ImageSize", "width"],
+              "msg": "Input should be greater than 0",
+              "input": -1,
+              "ctx": {
+                "gt": 0
+              }
+            },
+            {
+              "type": "greater_than",
+              "loc": ["body", "image_size", "ImageSize", "height"],
+              "msg": "Input should be greater than 0",
+              "input": 0,
+              "ctx": {
+                "gt": 0
+              }
+            },
+            {
+              "type": "literal_error",
+              "loc": [
+                "body",
+                "image_size",
+                "literal['square_hd','square','portrait_4_3','portrait_16_9','landscape_4_3','landscape_16_9','auto']"
+              ],
+              "msg": "Input should be 'square_hd', 'square', 'portrait_4_3', 'portrait_16_9', 'landscape_4_3', 'landscape_16_9' or 'auto'",
+              "input": {
+                "width": -1,
+                "height": 0
+              },
+              "ctx": {
+                "expected": "'square_hd', 'square', 'portrait_4_3', 'portrait_16_9', 'landscape_4_3', 'landscape_16_9' or 'auto'"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

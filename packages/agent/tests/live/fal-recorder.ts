@@ -1,10 +1,19 @@
-// The recording `fetch` for fal's queue (D3): it keeps each request the fal adapter sent with the reply it got, or
-// the connection failure it met, as the frames the replay double plays (tests/contract/replay/fal.ts). No
-// `Authorization` value is kept, only whether the request carried one; an output's bytes are not kept, only their
-// number; an output's URL, public on fal's CDN, is replaced by a placeholder in the reply that named it and in the
-// download that followed.
+// The recording `fetch` for fal (D3): it keeps each request the fal adapter sent with the reply it got, or the
+// connection failure it met, as the frames the replay double plays (tests/contract/replay/fal.ts). No
+// `Authorization` value is kept, only whether the request carried one. Bytes are not kept, only their number: an
+// output's, and the upload's, whose SHA-256 is kept too. Every link fal hands out (the upload's slot and file, the
+// signed link, an output's URL) is replaced by a placeholder, the same one wherever the same link appears: in the
+// reply that named it, in a request's URL, its body, and, encoded, its query. A signed link's token and an upload's
+// address so never reach a recording, and the replay still sees each link go where it went.
+import { createHash } from 'node:crypto';
+
 import { thrownEnd } from '../contract/record.js';
-import { KEYED_HOSTS, type FalFrame, type FalRequest } from '../contract/replay/fal.js';
+import {
+  KEYED_HOSTS,
+  PLACEHOLDER_PREFIX,
+  type FalFrame,
+  type FalRequest,
+} from '../contract/replay/fal.js';
 import { signalOf, withSignal } from '../fake/request-signal.js';
 
 /** The response headers a recording keeps: the reply's type, and what a cost and a request are read from. */
@@ -22,23 +31,32 @@ const isJson = (headers: Headers): boolean =>
 
 export function falRecorderOn(inner: typeof fetch): FalRecorder {
   let frames: FalFrame[] = [];
-  /** Each output URL a reply named, by the placeholder that stands for it. */
-  let outputs = new Map<string, string>();
+  /** Each link outside fal's API a reply or a request named, by the placeholder that stands for it. */
+  let links = new Map<string, string>();
   const placeholder = (url: string): string => {
-    let known = outputs.get(url);
+    let known = links.get(url);
     if (known === undefined) {
-      known = `https://v3.fal.media/files/recorded/output-${String(outputs.size)}.png`;
-      outputs.set(url, known);
+      known = `${PLACEHOLDER_PREFIX}link-${String(links.size)}`;
+      links.set(url, known);
     }
     return known;
   };
-  /** A reply's body with every URL outside fal's API replaced by its placeholder. */
+  /** A URL on fal's API, with each known link in its query, encoded, replaced by its placeholder. */
+  const keyedUrl = (url: string): string => {
+    let out = url;
+    for (const [link, known] of links)
+      out = out.split(encodeURIComponent(link)).join(encodeURIComponent(known));
+    return out;
+  };
+  /** A URL as a recording keeps it: fal's API with its query's links replaced, any other a placeholder. */
+  const urlOf = (url: string): string => {
+    const host = URL.canParse(url) ? new URL(url).hostname : '';
+    if (KEYED_HOSTS.includes(host) || host === 'docs.fal.ai') return keyedUrl(url);
+    return placeholder(url);
+  };
+  /** A JSON value with every https URL as `urlOf` keeps it. */
   const redacted = (value: unknown): unknown => {
-    if (typeof value === 'string') {
-      if (!value.startsWith('https://')) return value;
-      const host = new URL(value).hostname;
-      return KEYED_HOSTS.includes(host) || host === 'docs.fal.ai' ? value : placeholder(value);
-    }
+    if (typeof value === 'string') return value.startsWith('https://') ? urlOf(value) : value;
     if (Array.isArray(value)) return value.map(redacted);
     if (typeof value !== 'object' || value === null) return value;
     return Object.fromEntries(
@@ -47,16 +65,23 @@ export function falRecorderOn(inner: typeof fetch): FalRecorder {
   };
   const recording: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
-    const text = await request.clone().text();
+    const raw = new Uint8Array(await request.clone().arrayBuffer());
     const headers = Object.fromEntries(
       [...request.headers].filter(([name]) => name !== 'authorization').sort(),
     );
+    const json = (request.headers.get('content-type') ?? '').includes('application/json');
+    const body =
+      raw.length === 0
+        ? {}
+        : json
+          ? { body: redacted(JSON.parse(new TextDecoder().decode(raw))) }
+          : { bytes: raw.length, sha256: createHash('sha256').update(raw).digest('hex') };
     const kept: FalRequest = {
       method: request.method,
-      url: outputs.get(request.url) ?? request.url,
+      url: urlOf(request.url),
       headers,
       keyed: request.headers.has('authorization'),
-      ...(text === '' ? {} : { body: JSON.parse(text) as unknown }),
+      ...body,
     };
     // The frame takes its place when the request is sent, so frames keep the order of the requests.
     const at = frames.length;
@@ -102,7 +127,7 @@ export function falRecorderOn(inner: typeof fetch): FalRecorder {
     frames: () => structuredClone(frames),
     reset: () => {
       frames = [];
-      outputs = new Map();
+      links = new Map();
     },
   };
 }

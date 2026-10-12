@@ -117,7 +117,7 @@ describe('the status decides everything else', () => {
   });
 });
 
-describe('a cancel that took effect (D16 (e), from fal’s docs: never seen live)', () => {
+describe('a cancel that took effect (D16 (e), from fal’s docs; seen live once with that body)', () => {
   it('a 499 carrying a `detail` string is aborted', () => {
     expect(falError(499, docs.clientCancelled499.body)?.kind).toBe('aborted');
   });

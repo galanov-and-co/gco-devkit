@@ -1,0 +1,454 @@
+{
+  "vendor": "fal queue API",
+  "version": "https://queue.fal.run",
+  "recordedAt": "2026-10-12T19:27:06.114Z",
+  "source": "live",
+  "case": "media-result",
+  "frames": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://rest.fal.ai/storage/upload/initiate",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-app-fal-disable-fallback": "1",
+          "x-fal-object-lifecycle-preference": "{\"expiration_duration_seconds\":86400,\"initial_acl\":{\"default\":\"forbid\"}}"
+        },
+        "keyed": true,
+        "body": {
+          "content_type": "image/png",
+          "file_name": "reference.png"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "file_url": "https://v3.fal.media/files/recorded/link-0",
+          "upload_url": "https://v3.fal.media/files/recorded/link-1"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "PUT",
+        "url": "https://v3.fal.media/files/recorded/link-1",
+        "headers": {
+          "content-type": "image/png",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": false,
+        "bytes": 1633,
+        "sha256": "f0f879cf33410a0950491bcd159979e3ebb2dc4254c1f071652cc692c0667061"
+      },
+      "response": {
+        "status": 200,
+        "headers": {},
+        "bytes": 0
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.fal.ai/v1/storage/files/sign?url=https%3A%2F%2Fv3.fal.media%2Ffiles%2Frecorded%2Flink-0",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true,
+        "body": {
+          "expiration_seconds": 3600
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "signed_url": "https://v3.fal.media/files/recorded/link-2"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://queue.fal.run/openai/gpt-image-2.5/sunburst/edit",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true,
+        "body": {
+          "prompt": "Redraw this scene as a flat paper cut-out, keeping the moon and the hill.",
+          "image_urls": ["https://v3.fal.media/files/recorded/link-2"],
+          "image_size": "square",
+          "quality": "low"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "x-fal-request-id": "01a13195-030d-7801-a311-26ae8b9ef72a"
+        },
+        "body": {
+          "status": "IN_QUEUE",
+          "request_id": "01a13195-030d-7801-a311-26ae8b9ef72a",
+          "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a",
+          "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/status",
+          "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/cancel",
+          "logs": null,
+          "metrics": {},
+          "queue_position": 0,
+          "user_queue_position": 0,
+          "user_queued_count": 1
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/status",
+        "headers": {
+          "accept": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": "IN_PROGRESS",
+          "request_id": "01a13195-030d-7801-a311-26ae8b9ef72a",
+          "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a",
+          "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/status",
+          "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/cancel",
+          "logs": null,
+          "metrics": {}
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/status",
+        "headers": {
+          "accept": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": "IN_PROGRESS",
+          "request_id": "01a13195-030d-7801-a311-26ae8b9ef72a",
+          "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a",
+          "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/status",
+          "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/cancel",
+          "logs": null,
+          "metrics": {}
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/status",
+        "headers": {
+          "accept": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": "IN_PROGRESS",
+          "request_id": "01a13195-030d-7801-a311-26ae8b9ef72a",
+          "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a",
+          "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/status",
+          "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/cancel",
+          "logs": null,
+          "metrics": {}
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/status",
+        "headers": {
+          "accept": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": "IN_PROGRESS",
+          "request_id": "01a13195-030d-7801-a311-26ae8b9ef72a",
+          "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a",
+          "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/status",
+          "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/cancel",
+          "logs": null,
+          "metrics": {}
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/status",
+        "headers": {
+          "accept": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": "IN_PROGRESS",
+          "request_id": "01a13195-030d-7801-a311-26ae8b9ef72a",
+          "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a",
+          "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/status",
+          "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/cancel",
+          "logs": null,
+          "metrics": {}
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/status",
+        "headers": {
+          "accept": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": "IN_PROGRESS",
+          "request_id": "01a13195-030d-7801-a311-26ae8b9ef72a",
+          "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a",
+          "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/status",
+          "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/cancel",
+          "logs": null,
+          "metrics": {}
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/status",
+        "headers": {
+          "accept": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": "IN_PROGRESS",
+          "request_id": "01a13195-030d-7801-a311-26ae8b9ef72a",
+          "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a",
+          "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/status",
+          "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/cancel",
+          "logs": null,
+          "metrics": {}
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/status",
+        "headers": {
+          "accept": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": "IN_PROGRESS",
+          "request_id": "01a13195-030d-7801-a311-26ae8b9ef72a",
+          "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a",
+          "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/status",
+          "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/cancel",
+          "logs": null,
+          "metrics": {}
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/status",
+        "headers": {
+          "accept": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": "IN_PROGRESS",
+          "request_id": "01a13195-030d-7801-a311-26ae8b9ef72a",
+          "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a",
+          "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/status",
+          "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/cancel",
+          "logs": null,
+          "metrics": {}
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/status",
+        "headers": {
+          "accept": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": "COMPLETED",
+          "request_id": "01a13195-030d-7801-a311-26ae8b9ef72a",
+          "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a",
+          "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/status",
+          "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a/cancel",
+          "logs": null,
+          "metrics": {
+            "inference_time": 11.256999969482422
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13195-030d-7801-a311-26ae8b9ef72a",
+        "headers": {
+          "accept": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "x-fal-billable-units": "0.0074",
+          "x-fal-request-id": "01a13195-030d-7801-a311-26ae8b9ef72a"
+        },
+        "body": {
+          "images": [
+            {
+              "url": "https://v3.fal.media/files/recorded/link-3",
+              "content_type": "image/png",
+              "file_name": "hwqx4Es0Hjnexh_cUyiIR_vHfJomVP.png",
+              "file_size": null,
+              "width": null,
+              "height": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.fal.ai/v1/models/pricing?endpoint_id=openai%2Fgpt-image-2.5%2Fsunburst%2Fedit",
+        "headers": {
+          "accept": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "prices": [
+            {
+              "endpoint_id": "openai/gpt-image-2.5/sunburst/edit",
+              "unit_price": 1,
+              "unit": "units",
+              "currency": "USD"
+            }
+          ],
+          "next_cursor": null,
+          "has_more": false
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://v3.fal.media/files/recorded/link-3",
+        "headers": {
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": false
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "image/png"
+        },
+        "bytes": 1188692
+      }
+    }
+  ]
+}

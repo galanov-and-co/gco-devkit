@@ -1,0 +1,115 @@
+{
+  "vendor": "fal queue API",
+  "version": "https://queue.fal.run",
+  "recordedAt": "2026-10-12T19:26:32.400Z",
+  "source": "live",
+  "case": "media-submit",
+  "frames": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://rest.fal.ai/storage/upload/initiate",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-app-fal-disable-fallback": "1",
+          "x-fal-object-lifecycle-preference": "{\"expiration_duration_seconds\":86400,\"initial_acl\":{\"default\":\"forbid\"}}"
+        },
+        "keyed": true,
+        "body": {
+          "content_type": "image/png",
+          "file_name": "reference.png"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "file_url": "https://v3.fal.media/files/recorded/link-0",
+          "upload_url": "https://v3.fal.media/files/recorded/link-1"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "PUT",
+        "url": "https://v3.fal.media/files/recorded/link-1",
+        "headers": {
+          "content-type": "image/png",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": false,
+        "bytes": 1633,
+        "sha256": "f0f879cf33410a0950491bcd159979e3ebb2dc4254c1f071652cc692c0667061"
+      },
+      "response": {
+        "status": 200,
+        "headers": {},
+        "bytes": 0
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.fal.ai/v1/storage/files/sign?url=https%3A%2F%2Fv3.fal.media%2Ffiles%2Frecorded%2Flink-0",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true,
+        "body": {
+          "expiration_seconds": 3600
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "signed_url": "https://v3.fal.media/files/recorded/link-2"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://queue.fal.run/openai/gpt-image-2.5/sunburst/edit",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-app-fal-disable-fallback": "1"
+        },
+        "keyed": true,
+        "body": {
+          "prompt": "Redraw this scene as a flat paper cut-out, keeping the moon and the hill.",
+          "image_urls": ["https://v3.fal.media/files/recorded/link-2"],
+          "image_size": "square",
+          "quality": "low"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "x-fal-request-id": "01a13194-b77d-75e2-b4e3-612a55f33dea"
+        },
+        "body": {
+          "status": "IN_QUEUE",
+          "request_id": "01a13194-b77d-75e2-b4e3-612a55f33dea",
+          "response_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13194-b77d-75e2-b4e3-612a55f33dea",
+          "status_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13194-b77d-75e2-b4e3-612a55f33dea/status",
+          "cancel_url": "https://queue.fal.run/openai/gpt-image-2.5/requests/01a13194-b77d-75e2-b4e3-612a55f33dea/cancel",
+          "logs": null,
+          "metrics": {},
+          "queue_position": 0,
+          "user_queue_position": 0,
+          "user_queued_count": 1
+        }
+      }
+    }
+  ]
+}

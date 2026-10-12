@@ -1,7 +1,8 @@
 // The contract suite on fal's media provider (D3), with the owner's fal key and the decoys set: every media case runs
 // on the provider's own calls, or is refused by design from tests/contract/by-design/fal.ts. Each job is one image at
-// the endpoint's lowest quality and smallest named size. `AGENT_RECORD=1` (`pnpm test:record`) writes each case's
-// queue exchanges, with no `Authorization` value, no output bytes and no output URL.
+// the endpoint's lowest quality and smallest named size, its reference uploaded and signed (D16 (b)). `AGENT_RECORD=1`
+// (`pnpm test:record`) writes each case's exchanges, with no `Authorization` value, no bytes and no link fal handed
+// out (tests/live/fal-recorder.ts).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
