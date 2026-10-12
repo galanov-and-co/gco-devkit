@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.3.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.2.0...i18n-v3.3.0) (2026-10-12)
+
+
+### Features
+
+* **i18n:** write FormatJS data from a given install ([#904](https://github.com/galanov-and-co/gco-devkit/issues/904)) ([6c109f9](https://github.com/galanov-and-co/gco-devkit/commit/6c109f977d931b7b54d8aef719f29b9664819929))
+
 ## [3.2.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.1.0...i18n-v3.2.0) (2026-10-10)
 
 
