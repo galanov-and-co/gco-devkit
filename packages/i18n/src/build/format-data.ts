@@ -171,13 +171,30 @@ const keptKeysOf = new Map<string, KeptKeys>();
  */
 const KEPT_DATE_KEYS_TIMEOUT_MS = 300_000;
 
+/** How much of the end of a failed program's stderr its error carries. */
+const STDERR_TAIL = 500;
+
+/** The line Node prints for an uncaught error, its type and message (`RangeError: …`), after the source excerpt. */
+const ERROR_LINE = /^(?:\w*Error|\w*Exception)(?: \[[\w-]+\])?: .*$/m;
+
+/**
+ * What a failed program printed on stderr: all of it when it is short, else its error line in full, which the end of
+ * a long stack leaves out, and the end.
+ */
+function stderrSaid(said: string): string {
+  if (said.length <= STDERR_TAIL) return said;
+  const tail = said.slice(-STDERR_TAIL);
+  const error = ERROR_LINE.exec(said)?.[0];
+  return error === undefined ? tail : `${error}; stderr ends: ${tail}`;
+}
+
 /**
  * Runs the Node program `program` with `input`, as JSON in a file whose path is its one argument, and returns what it
  * prints. Its stdin is closed: a synchronous child reading a piped stdin can block forever on macOS. The file's
  * directory is removed whether or not the program succeeds.
  *
- * @throws I18nError naming the program when it fails or runs past `timeoutMs`: with the end of its stderr, or its exit
- * status and signal when it printed nothing there.
+ * @throws I18nError naming the program when it fails or runs past `timeoutMs`: with its stderr (`stderrSaid`), or its
+ * exit status and signal when it printed nothing there.
  */
 export function runWithInputFile(program: string, input: unknown, timeoutMs: number): string {
   const step = path.basename(program, path.extname(program));
@@ -195,7 +212,7 @@ export function runWithInputFile(program: string, input: unknown, timeoutMs: num
   } catch (error) {
     const { code, stderr, status, signal } = error as NodeJS.ErrnoException & { stderr?: string; status?: number | null; signal?: string | null };
     const said = String(stderr ?? error).trim();
-    const how = said === '' ? `exit status ${String(status)}, signal ${String(signal)}, nothing on stderr` : said.slice(-500);
+    const how = said === '' ? `exit status ${String(status)}, signal ${String(signal)}, nothing on stderr` : stderrSaid(said);
     const why = code === 'ETIMEDOUT' ? `did not finish within ${String(timeoutMs / 1000)} s` : `failed: ${how}`;
     throw new I18nError(`${step} ${why}`);
   } finally {
