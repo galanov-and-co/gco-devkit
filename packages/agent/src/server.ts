@@ -48,12 +48,24 @@ export type {
   Agent,
   AgentConfig,
   HarnessesConfig,
-  ImageOptions,
   InputPart,
+  MediaDoor,
   Run,
   RunInput,
   RunOptions,
 } from './agent.js';
+export type {
+  ImageFile,
+  ImageJob,
+  ImageOptions,
+  Job,
+  JobMeta,
+  JobState,
+  MediaJobOptions,
+  VideoFile,
+  VideoJob,
+  VideoOptions,
+} from './jobs.js';
 export type { Category } from './declarations/routing.js';
 export type { CategoryModel, CategoryModels } from './routing.js';
 export type {
@@ -63,6 +75,7 @@ export type {
   JsonSchema,
   McpServer,
   MediaInput,
+  MediaKind,
   ToolingLevel,
   Usage,
 } from './contracts.js';

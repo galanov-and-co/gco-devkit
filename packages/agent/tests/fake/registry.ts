@@ -4,7 +4,7 @@ import type {
   Build,
   HarnessDeclaration,
   HarnessFactory,
-  MediaProvider,
+  MediaAdapter,
   ProviderDeclaration,
   Registry,
   RoutingTable,
@@ -15,8 +15,8 @@ export interface FakeRegistryOptions<H extends readonly HarnessDeclaration[]> {
   harnesses: H;
   adapters?: Record<string, HarnessFactory>;
   providers?: readonly ProviderDeclaration[];
-  /** The media providers the registry carries, by provider id. */
-  media?: Record<string, () => MediaProvider>;
+  /** The media adapters the registry carries, by provider id. */
+  media?: Record<string, () => MediaAdapter>;
   table?: RoutingTable;
   build?: Build;
 }

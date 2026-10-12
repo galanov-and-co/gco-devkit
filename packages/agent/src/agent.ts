@@ -8,8 +8,7 @@ import type {
   HarnessDeclaration,
   JsonSchema,
   McpServer,
-  MediaInput,
-  MediaProvider,
+  MediaAdapter,
   Medium,
   ProviderDeclaration,
   Registry,
@@ -18,8 +17,17 @@ import type {
 import { defaults, RETRY_DELAYS_MS } from './declarations/defaults.js';
 import { AgentError } from './errors.js';
 import type { LogEvent, ModelChoice, RunStreamEvent } from './events.js';
+import {
+  heldFromId,
+  jobFor,
+  mediaJobs,
+  metaOf,
+  type ImageJob,
+  type ImageOptions,
+  type VideoJob,
+  type VideoOptions,
+} from './jobs.js';
 import type { EventSink, LogFile, LogReplay } from './log.js';
-import { startImage } from './media.js';
 import type { FolderFiles } from './run-folder.js';
 import { startRun } from './run.js';
 import type { ToolDefinition, ToolEntry } from './tools/presets.js';
@@ -69,48 +77,39 @@ export interface RunOptions {
   readonly tooling?: ToolingLevel;
 }
 
-/**
- * What `image()` takes (RFC §17): an input and a model to submit a job, or the `runId` of a media run with a log,
- * whose submitted jobs it collects and never submits again.
- */
-export type ImageOptions =
-  | {
-      /** Generic: the provider maps it to the endpoint's own fields. */
-      readonly input: MediaInput;
-      /** A media category, or an exact `{ harness, id, effort }`, sent as it is. */
-      readonly model: ModelChoice;
-      /** Start a run under this id; absent, one is generated. */
-      readonly runId?: string;
-    }
-  | { readonly runId: string; readonly input?: undefined; readonly model?: undefined };
-
 /** A run: its stream of log events, text deltas and the final `done` or `error` (D8). */
 export interface Run extends AsyncIterable<RunStreamEvent> {
   readonly runId: string;
   /**
    * Interrupts every active session and aborts our handlers' signal, waits up to `timeoutMs` (default 30 s) for the
-   * harnesses to confirm, then kills what is left (RFC §14). It sends each image job still waiting one cancel
-   * request, and waits for the replies within the same `timeoutMs`. Resolves, never rejects, with the run's final
-   * event.
+   * harnesses to confirm, then kills what is left (RFC §14). It cancels no job: the run ends with its open jobs
+   * open, for a continue or `get(id)` to collect (P1). Resolves, never rejects, with the run's final event.
    */
   stop(options?: { readonly timeoutMs?: number }): Promise<void>;
   /**
    * Kills every active session at once (RFC §14). Resolves, never rejects, with the run's final event. A stop and a
-   * kill both wait for an image job's submit in flight, a stop past its `timeoutMs`, for as long as one request is
-   * given at most: a job the provider's submit returns is logged before the run ends.
+   * kill both wait for a job's submit in flight, a stop past its `timeoutMs`, for `mediaFailMs` at most: a job the
+   * provider's submit returns is logged before the run ends. Neither cancels a job (P1).
    */
   kill(): Promise<void>;
+}
+
+/** A media kind's doors (P1): start a job, resolving on the provider's acceptance, or find one by its id. */
+export interface MediaDoor<O, J> {
+  (options: O): Promise<J>;
+  /** The job its id names, in any process. Synchronous, with no request; throws `invalid`. */
+  get(id: string): J;
 }
 
 export interface Agent {
   run(options: RunOptions): Run;
   /**
-   * Generates images: one job on the provider of a declared harness that serves images, with no session, tools
-   * or agent loop (RFC §17). The run's `stop()` sends one cancel request, takes no timeout and waits for the reply
-   * as long as one request is given, which a `kill()` cuts short; its `kill()` sends none; both wait for a submit
-   * in flight, so a job the provider's submit returns is logged before the run ends.
+   * Starts an image job on the provider of a declared harness that serves images, with no session, tools or agent
+   * loop, and resolves the moment the provider accepted it (P1). The package keeps no table of it and logs nothing.
    */
-  image(options: ImageOptions): Run;
+  image: MediaDoor<ImageOptions, ImageJob>;
+  /** Video is designed and not built (decision 15): both doors throw `invalid`, "video is not built". */
+  video: MediaDoor<VideoOptions, VideoJob>;
 }
 
 /**
@@ -161,8 +160,8 @@ export interface AgentSetup {
   readonly files: FolderFiles;
   /** The folder a run's sessions work in; undefined where it is the run's own folder. */
   readonly workDir: (() => string) | undefined;
-  /** This agent's media providers by provider id, each made once: its price cache is the agent's (D17). */
-  readonly media: ReadonlyMap<string, MediaProvider>;
+  /** This agent's media adapters by provider id, each made once: its caches are the agent's (D17). */
+  readonly media: ReadonlyMap<string, MediaAdapter>;
 }
 
 const METHOD_LABEL: Record<AuthMethod, string> = {
@@ -281,12 +280,14 @@ function checkTools(
       tools.push(...entry.tools);
     }
   }
-  const names = new Set<string>();
+  // One definition listed by two sets is one tool; two definitions under one name are refused (decision 14).
+  const byName = new Map<string, ToolDefinition>();
   for (const tool of tools) {
-    if (names.has(tool.name)) throw invalid(`tool '${tool.name}' is listed twice`);
-    names.add(tool.name);
+    const known = byName.get(tool.name);
+    if (known !== undefined && known !== tool) throw invalid(`tool '${tool.name}' is listed twice`);
+    byName.set(tool.name, tool);
   }
-  return { tools, builtin: builtins[0]?.level ?? null };
+  return { tools: [...byName.values()], builtin: builtins[0]?.level ?? null };
 }
 
 function checkSinks(sinks: readonly EventSink[]): {
@@ -309,12 +310,12 @@ function checkSinks(sinks: readonly EventSink[]): {
   };
 }
 
-/** One media provider per provider a declared harness's key is for, where the build carries one. */
-function mediaProviders(
+/** One media adapter per provider a declared harness's key is for, where the build carries one. */
+function mediaAdapters(
   registry: Registry,
   harnesses: ReadonlyMap<string, HarnessEntry>,
-): Map<string, MediaProvider> {
-  const made = new Map<string, MediaProvider>();
+): Map<string, MediaAdapter> {
+  const made = new Map<string, MediaAdapter>();
   for (const { access } of harnesses.values()) {
     if (access.kind !== 'apiKey' || made.has(access.provider)) continue;
     const make =
@@ -332,14 +333,14 @@ function checkMaxSteps(maxSteps: number | undefined): number {
   throw invalid('maxSteps must be a positive integer or Infinity');
 }
 
-/** Creates an agent on `registry`, failing loudly on a configuration it cannot serve (RFC §7.1). */
-export function createAgentFrom<R extends Registry>(
+/** An agent's settings checked: what a run and the job core read. Throws `invalid` on a configuration it cannot serve. */
+export function agentSetup<R extends Registry>(
   registry: R,
   config: AgentConfig<R['harnesses']>,
   internals: AgentInternals,
-): Agent {
+): AgentSetup {
   const harnesses = checkHarnesses(registry, config);
-  const setup: AgentSetup = {
+  return {
     registry,
     harnesses,
     ...checkTools(registry, harnesses, config.tools ?? []),
@@ -352,10 +353,36 @@ export function createAgentFrom<R extends Registry>(
     tmpRoot: internals.tmpRoot,
     files: internals.files,
     workDir: internals.workDir,
-    media: mediaProviders(registry, harnesses),
+    media: mediaAdapters(registry, harnesses),
   };
-  return {
-    run: (options) => startRun(setup, options),
-    image: (options) => startImage(setup, options),
-  };
+}
+
+const notBuilt = (): never => {
+  throw invalid(
+    'video is not built: the steps a new media kind takes are in devkit/how-to/add-a-media-kind.md',
+  );
+};
+
+/** Creates an agent on `registry`, failing loudly on a configuration it cannot serve (RFC §7.1). */
+export function createAgentFrom<R extends Registry>(
+  registry: R,
+  config: AgentConfig<R['harnesses']>,
+  internals: AgentInternals,
+): Agent {
+  const setup = agentSetup(registry, config, internals);
+  const jobs = mediaJobs(setup);
+  const image = Object.assign((options: ImageOptions) => jobs.create('image', options), {
+    get: (id: string): ImageJob => {
+      const held = heldFromId(setup, 'image', id);
+      return jobFor(held, metaOf(held));
+    },
+  });
+  // The door's options and id are read by no code until a video adapter is built: `notBuilt` throws first.
+  const video: MediaDoor<VideoOptions, VideoJob> = Object.assign(
+    (): Promise<VideoJob> => notBuilt(),
+    {
+      get: (): VideoJob => notBuilt(),
+    },
+  );
+  return { run: (options) => startRun(setup, options), image, video };
 }

@@ -34,23 +34,14 @@ import {
 } from './errors.js';
 import type { EventDraft, Retry, RunStreamEvent } from './events.js';
 import { RunLog, type LogReplay } from './log.js';
-import {
-  cancelJobs,
-  finishJob,
-  IMAGE_CATEGORY,
-  jobsCost,
-  mediaCells,
-  submitJob,
-  type JobHost,
-  type LiveJob,
-} from './media.js';
 import { composeInput, Mailbox, messageText } from './messages.js';
 import { ORCHESTRATION, refused, type CoreContext, type Orchestration } from './orchestration.js';
 import { checkOutput } from './output.js';
 import { EventQueue } from './queue.js';
 import { categoryKind, movesOn, resolve, type Attempt } from './routing.js';
-import { readInside, RunFolder } from './run-folder.js';
+import { RunFolder } from './run-folder.js';
 import { inProgress, runIdFor } from './run-ids.js';
+import { heldFromLog, RunJobs } from './run-jobs.js';
 import {
   cellRefusal,
   newId,
@@ -110,6 +101,16 @@ function checkRun(setup: AgentSetup, options: RunOptions): Checked {
       tooling,
     });
     if (refusal !== undefined) throw invalid(refusal);
+    // Each open job is polled again on this agent's key for its provider: one it cannot reach is refused (P1).
+    for (const [jobId, job] of replay.replayed.state.jobs) {
+      if (job.finished !== undefined) continue;
+      try {
+        heldFromLog(setup, jobId);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw invalid(`run ${runId} cannot continue its job ${jobId}: ${reason}`);
+      }
+    }
   }
   // A recorded top session continues on its own cell; the run's model is for one never acknowledged (D4, D29 S1).
   const resumed = replay?.replayed.state.top !== undefined;
@@ -200,7 +201,7 @@ function perHarness(skips: readonly SkippedHarness[]): SkippedHarness[] {
   return [...latest].map(([harness, until]) => ({ harness, until }));
 }
 
-class RunEngine implements Stoppable, Orchestration, JobHost {
+class RunEngine implements Stoppable, Orchestration {
   readonly stream = new EventQueue<RunStreamEvent>();
   readonly log: RunLog;
   end: RunEnd | null = null;
@@ -221,13 +222,13 @@ class RunEngine implements Stoppable, Orchestration, JobHost {
   /** The session whose own error a final error is: its attempts and skips are the error's (RFC §10). */
   private readonly errorOf = new Map<AgentError, SessionRun>();
   readonly folder: RunFolder;
-  /** The image jobs our tools submitted and that have not finished: what a stop cancels (RFC §17). */
-  readonly live = new Map<string, LiveJob>();
-  /**
-   * The image tool's submits in flight: the run's end waits for each, so a job the provider's submit returns is
-   * logged.
-   */
-  private readonly submitting = new Set<Promise<unknown>>();
+  /** The run's jobs: its table, polled in the background (P1). */
+  private readonly jobs: RunJobs;
+  /** The jobs the run's end left open, and those whose files are pending (P1). */
+  private leftOpen: { openJobs: string[]; pendingFiles: string[] } = {
+    openJobs: [],
+    pendingFiles: [],
+  };
   private readonly handlers = new AbortController();
   private idleWaiters: (() => void)[] = [];
   /** Steps of calls made and not yet answered (D27). */
@@ -256,6 +257,14 @@ class RunEngine implements Stoppable, Orchestration, JobHost {
       this.resolveFinished = resolve;
     });
     this.tasks = { state: this.log.state, emit: (draft) => this.emit(draft), newId };
+    this.jobs = new RunJobs({
+      setup,
+      folder: this.folder,
+      state: this.log.state,
+      emit: (draft) => this.emit(draft),
+      signal: this.handlers.signal,
+      running: () => this.running(),
+    });
   }
 
   begin(): void {
@@ -277,6 +286,8 @@ class RunEngine implements Stoppable, Orchestration, JobHost {
     });
     const recovered = replay?.replayed.recovered;
     if (recovered) this.emit({ type: 'run.recovered', ...recovered });
+    // A continue rebuilds the job table from the log and polls its open jobs; it never submits (P1).
+    if (replay !== undefined) this.jobs.restore();
     const input = this.prepareInput(this.options.input);
     this.begun = true;
     if (replay === undefined || this.log.state.top === undefined) {
@@ -1374,13 +1385,11 @@ class RunEngine implements Stoppable, Orchestration, JobHost {
 
   async finish(wait: StopWait): Promise<void> {
     const end = this.end!;
-    // A submit in flight is waited for, by a stop past its timeout and by a kill: a job the provider's submit
-    // returns is logged before the run ends, with its URLs and ahead of `run.stopped`. The wait is one request's at
-    // most; none starts once the run ends.
-    if (this.submitting.size > 0) await Promise.allSettled([...this.submitting]);
-    // A stop asks the provider to cancel each job still waiting, and waits for the replies no longer than its
-    // timeout; a run a kill ended sends nothing, and a kill after the stop ends that wait (RFC §14, §17).
-    if (end.outcome === 'stopped') await wait.until(cancelJobs(this.live.values()));
+    // A submit in flight is waited for, by a stop past its timeout and by a kill, `mediaFailMs` at most: a job the
+    // provider accepted is logged ahead of `run.stopped`. A done run then waits for its jobs, `mediaWaitMs` at most,
+    // which a kill cuts short. No job is cancelled (P1).
+    // A run with no job ends without a turn of the event loop here, so its end keeps the order it had before jobs.
+    if (this.jobs.held) this.leftOpen = await this.jobs.end(end, wait);
     this.stoppedLogged = true;
     this.emit({
       type: 'run.stopped',
@@ -1423,6 +1432,10 @@ class RunEngine implements Stoppable, Orchestration, JobHost {
         ...(result.output === undefined ? {} : { output: result.output }),
         usage,
         cost,
+        ...(this.leftOpen.openJobs.length > 0 ? { openJobs: this.leftOpen.openJobs } : {}),
+        ...(this.leftOpen.pendingFiles.length > 0
+          ? { pendingFiles: this.leftOpen.pendingFiles }
+          : {}),
       });
     } else {
       const error = end.error ?? new AgentError('aborted', `run ${this.runId} ${end.outcome}`);
@@ -1456,9 +1469,8 @@ class RunEngine implements Stoppable, Orchestration, JobHost {
       zeroUsage,
     );
     const known = turns.length > 0 && turns.every((turn) => turn.cost?.usd !== undefined);
-    // An image job a tool ran to its end is part of the run's cost; one never finished has none to count.
-    const jobs = [...this.log.state.jobs.values()].filter((job) => job.finished !== undefined);
-    const jobsUsd = jobs.length === 0 ? 0 : jobsCost(jobs).usd;
+    // A job's known cost counts; an open job, or one whose cost is unknown, makes the run's cost unknown (P1).
+    const jobsUsd = this.jobs.usd();
     const cost: Cost =
       known && jobsUsd !== undefined
         ? {
@@ -1528,63 +1540,29 @@ class RunEngine implements Stoppable, Orchestration, JobHost {
     }
   }
 
-  // ---- imageTools (RFC §17) ----
+  // ---- imageTools and the job_* tools (P1) ----
 
-  get signal(): AbortSignal {
-    return this.handlers.signal;
-  }
-
-  ended(): boolean {
-    return this.end !== null;
-  }
-
-  /** One image job for the calling session: submitted, waited for, its files' paths returned. */
-  async generateImage(from: string, args: unknown): Promise<unknown> {
+  imageCreate(from: string, args: unknown, callId: string): Promise<unknown> {
     this.running();
     const session = this.known(from);
-    const { prompt, images, size } = args as {
-      prompt: string;
-      images?: string[];
-      size?: string | { width: number; height: number };
-    };
-    const cells = mediaCells(this.setup, IMAGE_CATEGORY);
-    // A reference is read only from where the session works, or from the run's folder, where its own files are.
-    const folders = [this.setup.workDir?.() ?? this.folder.path, this.folder.path] as const;
-    const read: Uint8Array[] = [];
-    for (const path of images ?? []) {
-      let data: Uint8Array | undefined;
-      try {
-        data = await readInside(this.setup.files, path, {
-          folders,
-          maxBytes: defaults.mediaReferenceBytes,
-          signal: this.handlers.signal,
-        });
-      } catch {
-        // The run began to end while the file was read: no submit starts then.
-        throw new Error('run is stopping');
-      }
-      // One sentence for every path that cannot be used, so the answer says nothing of what is there.
-      if (data === undefined) throw refused(`${path} cannot be used as a reference`);
-      read.push(data);
-    }
-    // The read's end and this line are turns apart, and the run may have begun to end in one of them. Nothing is
-    // awaited from here until the submit is in `submitting`.
+    return this.jobs.imageCreate(session.sessionId, args, callId);
+  }
+
+  jobList(): unknown {
+    return this.jobs.jobList();
+  }
+
+  jobRead(_from: string, args: unknown): unknown {
+    return this.jobs.jobRead(args);
+  }
+
+  jobWait(_from: string, args: unknown): Promise<unknown> {
+    return this.jobs.jobWait(args);
+  }
+
+  jobCancel(_from: string, args: unknown): Promise<unknown> {
     this.running();
-    const submit = submitJob(this, cells, {
-      input: {
-        prompt,
-        ...(images === undefined ? {} : { images: read }),
-        ...(size === undefined ? {} : { size }),
-      },
-      sessionId: session.sessionId,
-    });
-    this.submitting.add(submit);
-    const submitted = await submit.finally(() => this.submitting.delete(submit));
-    if (submitted instanceof AgentError) throw submitted;
-    const end = await finishJob(this, submitted);
-    if (end === undefined) throw new Error('run is stopping');
-    if ('error' in end) throw end.error;
-    return { files: end.files };
+    return this.jobs.jobCancel(args);
   }
 
   // ---- sessionTools and taskTools (RFC §11) ----

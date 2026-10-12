@@ -23,7 +23,9 @@ export function continueRefusal(
   const recorded = state.recorded;
   // A log with no top session is a run whose top session was never acknowledged: it starts afresh (D29 S1).
   if (recorded === undefined) return `run ${runId} has a log with no run.started to continue`;
-  if (recorded.kind === 'media') return `run ${runId} is a media run; continue it with image()`;
+  // 0.3.0's `image()` was a run with a log; a job now has no run, so such a log is not read (P1).
+  if (recorded.kind === 'media')
+    return `run ${runId} is a media run 0.3.0 logged, which cannot be continued: collect its job afresh`;
   const harness = recorded.harnesses.find((id) => !agent.harnesses.includes(id));
   if (harness !== undefined)
     return `run ${runId} cannot continue: it ran on harness ${harness}, which this agent lacks`;
@@ -66,19 +68,4 @@ export function wakePlan(state: RunState): WakeItem[] {
     if (!message.delivered) item(message.to).messages.push(messageId);
   }
   return [...items.values()];
-}
-
-/** Why this agent cannot continue the media run its log recorded, or undefined (RFC §17). */
-export function mediaContinueRefusal(
-  runId: string,
-  state: RunState,
-  harnesses: readonly string[],
-): string | undefined {
-  const recorded = state.recorded;
-  if (recorded === undefined) return `run ${runId} has a log with no run.started to continue`;
-  if (recorded.kind !== 'media') return `run ${runId} is an agent run; continue it with run()`;
-  const harness = recorded.harnesses.find((id) => !harnesses.includes(id));
-  if (harness !== undefined)
-    return `run ${runId} cannot continue: it ran on harness ${harness}, which this agent lacks`;
-  return undefined;
 }

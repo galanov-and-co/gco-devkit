@@ -155,7 +155,7 @@ describe('createAgent checks (RFC §7.1)', () => {
     }
   });
 
-  it('refuses an unknown harness, no harness, two builtin entries and a tool listed twice', () => {
+  it('refuses an unknown harness, no harness, two builtin entries and two tools under one name', () => {
     expect(() => create({ harnesses: { nope: { auth: 'subscription' } } } as never)).toThrow(
       "unknown harness 'nope': known harnesses are fake-a, fake-k, fake-s",
     );
@@ -166,9 +166,19 @@ describe('createAgent checks (RFC §7.1)', () => {
         tools: [builtin('read'), builtin('all')],
       }),
     ).toThrow('tools take at most one builtin entry');
+    const other = defineTool({
+      name: 'echo',
+      description: 'another echo',
+      input: { type: 'object' },
+      handler: () => 'other',
+    });
+    expect(() =>
+      create({ harnesses: { 'fake-a': { auth: 'subscription' } }, tools: [echo, other] }),
+    ).toThrow("tool 'echo' is listed twice");
+    // One definition listed twice, as two sets list the job_* tools, is one tool.
     expect(() =>
       create({ harnesses: { 'fake-a': { auth: 'subscription' } }, tools: [echo, echo] }),
-    ).toThrow("tool 'echo' is listed twice");
+    ).not.toThrow();
     expect(() => create({ harnesses: { 'fake-a': undefined } })).toThrow(
       'createAgent needs at least one harness',
     );

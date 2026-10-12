@@ -1,6 +1,7 @@
 // The D7 event table as types, and the D8 stream.
 import type { AuthMethod, Cost, Effort, ToolingLevel, Usage } from './contracts.js';
 import type { AttemptError, ErrorInfo, ErrorKind, SkippedHarness } from './errors.js';
+import type { JobMeta } from './jobs.js';
 
 /** The model a session was created on: a category, or the top session's exact model. */
 export type ModelChoice = string | ExactModel;
@@ -24,6 +25,7 @@ export type TurnOutcome = 'done' | 'error' | 'aborted' | 'unknown';
 export interface EventFields {
   'run.started': {
     continued: boolean;
+    /** Always `agent`: `media` is read only from a log 0.3.0 wrote for a media run, which is refused (P1). */
     kind: 'agent' | 'media';
     harnesses: readonly { harness: string; access: AuthMethod; provider?: string }[];
     tools: readonly string[];
@@ -102,20 +104,22 @@ export interface EventFields {
   'task.logged': { taskId: string; note: string; by: string };
   'tool.calling': { sessionId: string; callId: string; tool: string };
   'tool.called': { callId: string; ok: boolean; ms: number };
+  /** A job a tool submitted, logged before its id is answered (P1). */
   'job.submitted': {
     jobId: string;
-    endpoint: string;
-    statusUrl: string;
-    responseUrl: string;
-    cancelUrl: string;
+    meta: JobMeta;
     sessionId?: string;
   };
+  /** A job's final answer, logged once its files are kept in the run folder or known gone (P1). */
   'job.finished': {
     jobId: string;
-    outcome: string;
-    files: readonly string[];
+    status: 'finished' | 'failed';
+    /** A finished job's files, as paths in the run folder. */
+    files?: readonly string[];
     cost: Cost;
     error?: ErrorInfo;
+    /** A finished job whose files the provider no longer holds: kind `invalid`, never tried again. */
+    filesError?: ErrorInfo;
   };
 }
 
@@ -150,10 +154,12 @@ export interface DoneEvent {
   type: 'done';
   text: string;
   output?: unknown;
-  /** A media run's outputs: each a file in the run folder (RFC §17). */
-  files?: readonly string[];
   usage: Usage;
   cost: Cost;
+  /** The jobs still open after the done run's wait, by id: collect them with `get(id)` or a continue (P1). */
+  openJobs?: readonly string[];
+  /** The finished jobs whose files were not kept in the run folder by the end of the wait, by id (P1). */
+  pendingFiles?: readonly string[];
 }
 
 /** The run's final event on failure (D8). */
