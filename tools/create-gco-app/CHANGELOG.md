@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.4.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.3.1...create-gco-app-v5.4.0) (2026-10-12)
+
+
+### Features
+
+* **create-gco-app:** scaffold on i18n-cli 5 with the agent ([#871](https://github.com/galanov-and-co/gco-devkit/issues/871)) ([26df4b2](https://github.com/galanov-and-co/gco-devkit/commit/26df4b26d89c92cc64b58e3df06cc7b5b1714a31))
+
 ## [5.3.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.3.0...create-gco-app-v5.3.1) (2026-10-12)
 
 
