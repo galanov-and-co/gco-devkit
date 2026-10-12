@@ -48,8 +48,7 @@ export const resolveFrom =
   (id: string): string => {
     const pkg = id.split('/').slice(0, id.startsWith('@') ? 2 : 1).join('/');
     const install = nearestInstall(dir, pkg);
-    // Real, as `install` is: under NODE_PRESERVE_SYMLINKS Node returns a pnpm install's linked path.
-    const file = realpathSync(createRequire(path.join(dir, 'noop.js')).resolve(id));
+    const file = createRequire(path.join(dir, 'noop.js')).resolve(id);
     if (install === undefined || !file.startsWith(install + path.sep)) {
       throw Object.assign(new Error(`Cannot find module '${id}' in an install from ${dir}`), { code: 'MODULE_NOT_FOUND' });
     }
