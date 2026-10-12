@@ -136,13 +136,26 @@ describe('sync reads FormatJS from each component’s own install', () => {
     ]);
   });
 
+  it('a Worker’s own date install below 7.8.0 is refused the same way', () => {
+    const root = copyFixture('web-mobile-worker', { formatJs: false });
+    // Tier 1 brings in languages whose date data workerd lacks (az, hy, ps and more), so sync writes it for the Worker.
+    const specFile = path.join(root, '.gco.spec.json');
+    const spec = JSON.parse(readFileSync(specFile, 'utf8')) as { i18n: { maxTier: number } };
+    spec.i18n.maxTier = 1;
+    writeFileSync(specFile, JSON.stringify(spec));
+    ownInstall(root, 'workers/api', SET_PACKAGES.map(([, pkg]) => pkg), WEB_LANGUAGES, { [DATE]: '7.5.2' });
+    expect(lines(runPreflight(root, 'sync')).filter((line) => line.startsWith('workers/api/'))).toEqual([
+      `workers/api/package.json ${DATE}: installed 7.5.2; sync writes api's date data from this install, which needs ${DATE_FLOOR} or later. | use intl-datetimeformat ${DATE_FLOOR} or later: install ${DATE} ^${DATE_FLOOR} there.`,
+    ]);
+  });
+
   it('an i18n whose writeFormatData does not take `from` is refused by name, before sync passes it', () => {
     const product = readProduct(copyFixture('web-only'));
     const sets = resolveSpec(product, 'development').sets;
     const refusal = (entry: Readonly<Record<string, unknown>>): string[] =>
       lines(versionProblems(product, sets, undefined, entry)).filter((line) => line.includes('or later; installed'));
     expect(refusal({ ...i18nBuild, WRITE_FORMAT_DATA_TAKES_FROM: undefined })).toEqual([
-      `package.json @galanov-and-co/i18n: gco-i18n needs @galanov-and-co/i18n 3.3.0 or later; installed ${RUNTIME.version}. | install @galanov-and-co/i18n ^3.3.0 there.`,
+      `package.json @galanov-and-co/i18n: gco-i18n needs @galanov-and-co/i18n 3.3.0 or later; installed ${RUNTIME.version}. | install @galanov-and-co/i18n ^3.3.0 there: pnpm update -r @galanov-and-co/i18n, then pnpm dedupe.`,
     ]);
     expect(refusal(i18nBuild)).toEqual([]);
   });

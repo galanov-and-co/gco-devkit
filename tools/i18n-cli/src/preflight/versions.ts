@@ -192,7 +192,8 @@ export function versionProblems(
       file: path.posix.join(tool?.dir ?? '.', 'package.json'),
       key: RUNTIME.name,
       problem: `gco-i18n needs ${RUNTIME.name} ${TAKES_FROM} or later; installed ${RUNTIME.version}.`,
-      fix: `install ${RUNTIME.name} ^${TAKES_FROM} there.`,
+      // `pnpm update -r` moves the components' i18n but not the copy the tool's own lockfile entry holds; dedupe moves it.
+      fix: `install ${RUNTIME.name} ^${TAKES_FROM} there: pnpm update -r ${RUNTIME.name}, then pnpm dedupe.`,
     });
   }
   // The Spec row refuses a component path that leaves the product; walking up from it would read another tree's.
