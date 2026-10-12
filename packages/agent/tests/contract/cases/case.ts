@@ -10,7 +10,7 @@ import type {
   HarnessSession,
   MediaAccess,
   MediaInput,
-  MediaProvider,
+  MediaAdapter,
   MediaRequest,
   ProviderDeclaration,
   SessionSpec,
@@ -111,10 +111,10 @@ export interface MediaSent {
   readonly url: string;
 }
 
-/** What the frame hands a media case: the provider's four calls, on the adapter's endpoint and key. */
+/** What the frame hands a media case: the adapter's calls, on its endpoint and key. */
 export interface MediaContext {
   readonly mode: Mode;
-  readonly provider: MediaProvider;
+  readonly provider: MediaAdapter;
   readonly access: MediaAccess;
   /** A key the provider's vendor does not know. */
   readonly wrongAccess: MediaAccess;
@@ -219,7 +219,7 @@ export interface MediaContractAdapter {
     mode: Mode,
   ):
     | {
-        readonly provider: MediaProvider;
+        readonly provider: MediaAdapter;
         sent(): readonly MediaSent[];
         problems?(): readonly string[];
       }
