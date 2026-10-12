@@ -9,7 +9,12 @@ import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'v
 import type { MediaAdapter, MediaInput, MediaRequest } from '../../src/contracts.js';
 import { defaults } from '../../src/declarations/defaults.js';
 import { AgentError, PollFailure, SubmitUnanswered } from '../../src/errors.js';
-import { createFalMedia, type FalJobRef } from '../../src/providers/fal/media.js';
+import {
+  UploadTable,
+  createFalMedia,
+  type FalJobRef,
+  type Upload,
+} from '../../src/providers/fal/media.js';
 import {
   ENDPOINT,
   HAPPY,
@@ -321,6 +326,225 @@ describe('the submit with bytes (P3, D16 (b))', () => {
       },
     });
     await expect(adapter.submit(ACCESS, { ...LINKED, signal: ender.signal })).resolves.toEqual(JOB);
+  });
+});
+
+describe('the uploads and links of several references', () => {
+  const OTHER = new Uint8Array([...PIXEL, 0]);
+  const initiated = (n: number): Frame => ({
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+    body: {
+      file_url: `https://v3b.fal.media/files/b/test/upload-${String(n)}.png`,
+      upload_url: `${UPLOAD.uploadUrl}-${String(n)}`,
+    },
+  });
+  const signedFor = (n: number): Frame => ({
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+    body: { signed_url: `https://v3b.fal.media/files/b/test/upload-${String(n)}.png?signature=s` },
+  });
+
+  it('uploads every reference first, then signs them all, keeping the links in order', async () => {
+    const { double, adapter } = on({
+      initiate: [initiated(1), initiated(2)],
+      sign: [signedFor(1), signedFor(2)],
+    });
+    await adapter.submit(ACCESS, request({ prompt: 'p', images: [PIXEL, new URL(LINK), OTHER] }));
+    expect(double.sent.map((sent) => sent.kind)).toEqual([
+      'initiate',
+      'upload',
+      'initiate',
+      'upload',
+      'sign',
+      'sign',
+      'submit',
+    ]);
+    expect(double.of('sign').map((sent) => new URL(sent.url).searchParams.get('url'))).toEqual([
+      'https://v3b.fal.media/files/b/test/upload-1.png',
+      'https://v3b.fal.media/files/b/test/upload-2.png',
+    ]);
+    expect(double.of('submit')[0]!.body).toMatchObject({
+      image_urls: [
+        'https://v3b.fal.media/files/b/test/upload-1.png?signature=s',
+        LINK,
+        'https://v3b.fal.media/files/b/test/upload-2.png?signature=s',
+      ],
+    });
+  });
+
+  it('a reused upload whose reuse ran out while later references uploaded is uploaded again before its sign', async () => {
+    fakeClock();
+    const reusable = (defaults.mediaUploadLifetimeS - defaults.mediaUploadReuseS) * 1000;
+    const double = falDouble({ initiate: [initiated(1), initiated(2), initiated(3)] });
+    const adapter = createFalMedia({
+      fetch: (input, init) => {
+        // The second reference's upload takes the first one's past its reuse.
+        if (init?.method === 'PUT' && double.of('upload').length === 1)
+          vi.setSystemTime(reusable + 1);
+        return double.fetch(input, init);
+      },
+    });
+    await adapter.submit(ACCESS, BYTES);
+    vi.setSystemTime(reusable);
+    await adapter.submit(ACCESS, request({ prompt: 'p', images: [PIXEL, OTHER] }));
+    expect(double.of('upload')).toHaveLength(3);
+    expect(
+      double
+        .of('sign')
+        .slice(1)
+        .map((sent) => new URL(sent.url).searchParams.get('url')),
+    ).toEqual([
+      'https://v3b.fal.media/files/b/test/upload-3.png',
+      'https://v3b.fal.media/files/b/test/upload-2.png',
+    ]);
+  });
+
+  it('a later upload that fails signs nothing and sends no submit: sent: false', async () => {
+    const { double, adapter } = on({
+      initiate: [initiated(1), bare(503)],
+    });
+    const error = await rejection(
+      adapter.submit(ACCESS, request({ prompt: 'p', images: [PIXEL, OTHER] })),
+    );
+    expect(error).toMatchObject({ kind: 'transient', sent: false });
+    expect(double.of('sign')).toEqual([]);
+    expect(double.of('submit')).toEqual([]);
+  });
+
+  it('a sign that fails after every upload sends no submit: sent: false', async () => {
+    const { double, adapter } = on({
+      initiate: [initiated(1), initiated(2)],
+      sign: [signedFor(1), bare(502)],
+    });
+    const error = await rejection(
+      adapter.submit(ACCESS, request({ prompt: 'p', images: [PIXEL, OTHER] })),
+    );
+    expect(error).toMatchObject({ kind: 'transient', sent: false });
+    expect(double.of('upload')).toHaveLength(2);
+    expect(double.of('submit')).toEqual([]);
+  });
+});
+
+describe('the upload table (P3)', () => {
+  const upload = (reuseUntil: number, aborted = false): Upload => {
+    const ender = new AbortController();
+    if (aborted) ender.abort();
+    return { ender, waiting: 0, done: reuseUntil !== Infinity, reuseUntil };
+  };
+
+  it('prunes every upload past its reuse when one is added; one in flight or still reusable stays', () => {
+    const table = new UploadTable();
+    table.add('old-1', upload(100), 0);
+    table.add('old-2', upload(150), 0);
+    table.add('fresh', upload(10_000), 0);
+    table.add('in-flight', upload(Infinity), 0);
+    expect(table.size).toBe(4);
+    table.add('new', upload(Infinity), 200);
+    expect(table.size).toBe(3);
+    expect(table.live('fresh', 200)).toBeDefined();
+    expect(table.live('in-flight', 200)).toBeDefined();
+    expect(table.live('new', 200)).toBeDefined();
+  });
+
+  it('never hands out an upload whose callers all ended', () => {
+    const table = new UploadTable();
+    table.add('ended', upload(Infinity, true), 0);
+    expect(table.live('ended', 0)).toBeUndefined();
+  });
+
+  it('a call that comes as the last caller of an upload leaves it uploads again, and is not ended with it', async () => {
+    const real = await crypto.subtle.digest('SHA-256', new Uint8Array(PIXEL));
+    const double = falDouble({ upload: ['never', { status: 200, headers: {} }] });
+    let release: () => void = () => undefined;
+    const gate = new Promise<ArrayBuffer>((resolve) => (release = () => resolve(real)));
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    let calls = 0;
+    const spy = vi.spyOn(crypto.subtle, 'digest').mockImplementation((algorithm, data) => {
+      calls += 1;
+      return calls === 1 ? digest(algorithm, data) : gate;
+    });
+    try {
+      const adapter = createFalMedia({
+        fetch: (input, init) => {
+          // The upload held is given up only as its last caller leaves: the second call's lookup comes then.
+          if (init?.method === 'PUT') init.signal?.addEventListener('abort', () => release());
+          return double.fetch(input, init);
+        },
+      });
+      const ender = new AbortController();
+      const first = rejection(adapter.submit(ACCESS, { ...BYTES, signal: ender.signal }));
+      await reached(double, 'upload');
+      const second = adapter.submit(ACCESS, BYTES);
+      while (calls < 2) await new Promise((resolve) => setImmediate(resolve));
+      ender.abort(new Error('caller left'));
+      expect(await first).toMatchObject({ kind: 'aborted', sent: false });
+      await expect(second).resolves.toEqual(JOB);
+      expect(double.of('upload')).toHaveLength(2);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe('Retry-After on a 429 or 503 (D29 S5)', () => {
+  const answered = (status: number, retryAfter: string, body?: unknown): Frame => ({
+    status,
+    headers: { 'retry-after': retryAfter },
+    body,
+  });
+
+  it.each([
+    ['submit', 429, '7', 7000],
+    ['submit', 503, '0', 0],
+    ['initiate', 429, '3', 3000],
+    ['sign', 503, '12', 12_000],
+  ] as const)('a %s answered %i with Retry-After %s carries retryAfterMs %i', async (...row) => {
+    const [kind, status, header, ms] = row;
+    const { adapter } = on({ [kind]: [answered(status, header, { detail: 'slow down' })] });
+    const error = await rejection(adapter.submit(ACCESS, kind === 'submit' ? LINKED : BYTES));
+    expect(error.retryAfterMs).toBe(ms);
+  });
+
+  it('an HTTP date is read as the time left until it, and a date passed as 0', async () => {
+    fakeClock();
+    vi.setSystemTime(Date.parse('2026-10-13T00:00:00Z'));
+    const later = answered(429, 'Tue, 13 Oct 2026 00:00:30 GMT');
+    const passed = answered(503, 'Mon, 12 Oct 2026 23:59:00 GMT');
+    for (const [frame, ms] of [
+      [later, 30_000],
+      [passed, 0],
+    ] as const) {
+      const { adapter } = on({ submit: [frame] });
+      expect((await rejection(adapter.submit(ACCESS, LINKED))).retryAfterMs).toBe(ms);
+    }
+  });
+
+  it.each([
+    ['status', 429, { detail: 'slow down' }],
+    ['status', 503, undefined],
+    ['result', 429, { detail: 'slow down' }],
+    ['result', 503, undefined],
+  ] as const)(
+    'a %s read answered %i with Retry-After fails that poll with retryAfterMs',
+    async (kind, status, body) => {
+      const { adapter } = on({ [kind]: [answered(status, '5', body)] });
+      const error = await rejection(adapter.poll(ACCESS, JOB));
+      expect(error).toBeInstanceOf(PollFailure);
+      expect(error).toMatchObject({ retryAfterMs: 5000, replied: true });
+    },
+  );
+
+  it.each([
+    ['a 500', answered(500, '5')],
+    ['a 429 with no header', bare(429)],
+    ['a header that is neither seconds nor a date', answered(429, 'soon')],
+    ['negative seconds', answered(503, '-4')],
+  ] as [string, Frame][])('%s carries no retryAfterMs', async (_, frame) => {
+    const { adapter } = on({ submit: [frame] });
+    const error = await rejection(adapter.submit(ACCESS, LINKED));
+    expect(error.kind).toMatch(/^(limit|transient)$/);
+    expect(error.retryAfterMs).toBeUndefined();
   });
 });
 

@@ -304,9 +304,12 @@ export default {
   request read it (`tests/workers/durable/wait.workers.test.ts`). Nothing is claimed for Cloudflare's deployed
   runtime, or for a Worker outside a Durable Object. The live edge case (`tests/live/edge-media.live.test.ts`) runs
   a plain Worker in local `workerd`, and `image()` makes no run folder, so it measures nothing here.
-- **Durable Objects.** Several Durable Objects in one isolate can run at the same time, each with its own agent. Two
-  Pi runs in two objects of one isolate, started back to back, overlapped, and each ended `done` with its own note
-  read back (`tests/workers/durable/concurrent.workers.test.ts`). In local `workerd`, a Durable Object answered its
+- **Durable Objects.** Each Durable Object, and each request context, must use its own agent, made by its own
+  `createAgent`. An agent shares its promises in flight: an upload that a later call on the same bytes joins, and a
+  price read that a later job waits on. An agent shared across objects has one object await what another object's
+  I/O context started, the hazard `b8d72afa` fixed for Pi's lazy module load. Several Durable Objects in one isolate
+  can run at the same time, each with its own agent. Two Pi runs in two objects of one isolate, started back to
+  back, overlapped, and each ended `done` with its own note read back (`tests/workers/durable/concurrent.workers.test.ts`). In local `workerd`, a Durable Object answered its
   request at once, then waited more than three minutes on an image job with a Pi run beside it, and was constructed
   once throughout (`tests/workers/durable/wait.workers.test.ts`). The object kept a heartbeat alarm armed, since
   Cloudflare's Durable Object lifecycle documentation says a pending timer alone does not keep an object in memory
@@ -545,7 +548,8 @@ if (state.status === 'finished') {
     header asks for `initial_acl: { default: "forbid" }` and a lifetime of `mediaUploadLifetimeS` (24 h);
   - one `PUT` of the bytes to the address the initiate answers, with no key, within `mediaUploadMs` (5 minutes);
   - for each submit, a sign request (`POST https://api.fal.ai/v1/storage/files/sign`) for a link that lasts
-    `mediaUploadReuseS` (1 h). The submit carries that signed link, never the file's bare link.
+    `mediaUploadReuseS` (1 h). The submit carries that signed link, never the file's bare link. A call with several
+    references makes every upload before its first sign, so no link ages while a later upload runs.
 
   **The host's fal key needs the scope `assets:read`** for the sign request. With a key that lacks it, fal refuses
   the sign (403) and no submit is sent. The agent keeps its uploads: calls on the same bytes share one upload,
@@ -578,7 +582,8 @@ if (state.status === 'finished') {
   403 and 429, which fail that read only: 401 and 403 are `auth`, 429 is `limit`. A 422 maps by its first
   `detail[].type`: `content_policy_violation` and `no_media_generated` are `refusal`, the rest `invalid`; another 4xx
   is `invalid`, and a 5xx `transient`. A reply without fal's error body fails the read. A status read answered 404
-  `{"status":"NOT_FOUND"}` is followed by a result read, whose 404 fails the job `invalid`.
+  `{"status":"NOT_FOUND"}` is followed by a result read, whose 404 fails the job `invalid`. A 429 or 503 that fails
+  a request carries fal's `Retry-After`, seconds or an HTTP date, as `retryAfterMs`.
 - **Every request ends.** The upload's `PUT` is given up at `mediaUploadMs`. A download is given up `transient` when
   it goes `mediaFailMs` (60 s) without a byte, and is `invalid` when answered 404 or 410, since the provider no
   longer holds the file. Any other request with no reply in `mediaFailMs`, its body included, is given up, as one

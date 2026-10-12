@@ -172,9 +172,33 @@ function failedAt(
   );
 }
 
-/** A reply that is not ok, as the error fal's body states, or its status alone. */
+/**
+ * fal's `Retry-After` on a 429 or 503, in milliseconds: delay-seconds, or an HTTP date (each of its forms opens with a
+ * day name), one already passed being 0. Undefined on any other status, or for a header that is neither.
+ */
+function retryAfterOf(reply: { readonly status: number; readonly headers: Headers }) {
+  if (reply.status !== 429 && reply.status !== 503) return undefined;
+  const header = reply.headers.get('retry-after')?.trim() ?? '';
+  if (/^\d+$/.test(header)) return Number(header) * 1000;
+  if (!/^[A-Za-z]{3}/.test(header)) return undefined;
+  const at = Date.parse(header);
+  return Number.isNaN(at) ? undefined : Math.max(0, at - Date.now());
+}
+
+/** `error` carrying the reply's `Retry-After`, when it has one. */
+function withRetryAfter(
+  error: AgentError,
+  reply: { readonly status: number; readonly headers: Headers },
+): AgentError {
+  const retryAfterMs = retryAfterOf(reply);
+  return retryAfterMs === undefined
+    ? error
+    : new AgentError(error.kind, error.message, { retryAfterMs });
+}
+
+/** A reply that is not ok, as the error fal's body states, or its status alone, with its `Retry-After`. */
 const statedBy = (reply: Reply): AgentError =>
-  falError(reply.status, reply.body) ?? falStatusError(reply.status);
+  withRetryAfter(falError(reply.status, reply.body) ?? falStatusError(reply.status), reply);
 
 /** Some bytes to upload, with their media type. */
 interface Bytes {
@@ -183,7 +207,7 @@ interface Bytes {
 }
 
 /** An upload of some bytes: its file's URL once it is made, and until when it is reused. */
-interface Upload {
+export interface Upload {
   made?: Promise<string>;
   /** Aborted once every call waiting on it has ended before it was made. */
   readonly ender: AbortController;
@@ -191,6 +215,38 @@ interface Upload {
   done: boolean;
   /** Infinity until it is made. */
   reuseUntil: number;
+}
+
+/**
+ * An adapter's uploads, by key and the bytes' SHA-256. One past its reuse, or ended because every call waiting on it
+ * ended, is never joined; every one past its reuse is dropped at each insert, so the table holds no dead upload.
+ */
+export class UploadTable {
+  private readonly entries = new Map<string, Upload>();
+
+  get size(): number {
+    return this.entries.size;
+  }
+
+  /** The upload a call on `cacheKey` joins, or undefined; one past its reuse or ended is dropped. */
+  live(cacheKey: string, now: number): Upload | undefined {
+    const entry = this.entries.get(cacheKey);
+    if (entry !== undefined && (now > entry.reuseUntil || entry.ender.signal.aborted)) {
+      this.entries.delete(cacheKey);
+      return undefined;
+    }
+    return entry;
+  }
+
+  add(cacheKey: string, upload: Upload, now: number): void {
+    for (const [key, entry] of this.entries) if (now > entry.reuseUntil) this.entries.delete(key);
+    this.entries.set(cacheKey, upload);
+  }
+
+  /** Drops `upload`, unless another has taken its place. */
+  drop(cacheKey: string, upload: Upload): void {
+    if (this.entries.get(cacheKey) === upload) this.entries.delete(cacheKey);
+  }
 }
 
 async function sha256(data: Uint8Array): Promise<string> {
@@ -202,8 +258,7 @@ export function createFalMedia(options: FalMediaOptions = {}): MediaAdapter {
   // The runtime's `fetch` is looked up at each call, so nothing is bound at load.
   const send: typeof fetch = options.fetch ?? ((input, init) => fetch(input, init));
   const pricing = createPricing();
-  /** This adapter's uploads, by key and the bytes' SHA-256. */
-  const uploads = new Map<string, Upload>();
+  const uploads = new UploadTable();
 
   /**
    * One keyed request, bounded. Rejects as `fetch` does, and likewise when the reply's body cannot be read to its
@@ -291,7 +346,7 @@ export function createFalMedia(options: FalMediaOptions = {}): MediaAdapter {
     } catch (thrown) {
       throw failedAt({ step: 'upload', ms: defaults.mediaUploadMs, signal }, thrown);
     }
-    if (!put.ok) throw falStatusError(put.status);
+    if (!put.ok) throw withRetryAfter(falStatusError(put.status), put);
     return { fileUrl: fileUrl.href, reuseUntil };
   }
 
@@ -304,13 +359,9 @@ export function createFalMedia(options: FalMediaOptions = {}): MediaAdapter {
     key: string,
     bytes: Bytes,
     signal: AbortSignal | undefined,
-  ): Promise<string> {
+  ): Promise<{ readonly fileUrl: string; readonly reuseUntil: number }> {
     const cacheKey = `${key}\n${await sha256(bytes.data)}`;
-    let entry = uploads.get(cacheKey);
-    if (entry !== undefined && Date.now() > entry.reuseUntil) {
-      uploads.delete(cacheKey);
-      entry = undefined;
-    }
+    let entry = uploads.live(cacheKey, Date.now());
     if (entry === undefined) {
       const created: Upload = {
         ender: new AbortController(),
@@ -325,17 +376,18 @@ export function createFalMedia(options: FalMediaOptions = {}): MediaAdapter {
           created.reuseUntil = made.reuseUntil;
           return made.fileUrl;
         } catch (thrown) {
-          if (uploads.get(cacheKey) === created) uploads.delete(cacheKey);
+          uploads.drop(cacheKey, created);
           throw thrown;
         }
       })();
-      uploads.set(cacheKey, created);
+      uploads.add(cacheKey, created, Date.now());
       entry = created;
     }
     const waited = entry;
     waited.waiting += 1;
     try {
-      return await raced(waited.made!, signal);
+      const fileUrl = await raced(waited.made!, signal);
+      return { fileUrl, reuseUntil: waited.reuseUntil };
     } catch (thrown) {
       if (signal?.aborted) throw abortedBy(signal);
       throw thrown;
@@ -365,21 +417,36 @@ export function createFalMedia(options: FalMediaOptions = {}): MediaAdapter {
     return link.href;
   }
 
-  /** Each reference as the URL the submit carries: a link as it is, bytes uploaded and signed. */
+  /**
+   * Each reference as the URL the submit carries, in order: a link as it is, bytes uploaded and signed. Every upload
+   * is made before the first sign, so no signed link ages while a later upload runs; an upload whose reuse ran out
+   * meanwhile is made again before its sign, so no link outlives its file.
+   */
   async function referenceUrls(
     key: string,
     images: readonly (Uint8Array | URL)[],
     signal: AbortSignal | undefined,
   ): Promise<string[]> {
-    const urls: string[] = [];
+    const files: (
+      URL | { readonly bytes: Bytes; made: { fileUrl: string; reuseUntil: number } }
+    )[] = [];
     for (const image of images) {
       if (image instanceof URL) {
-        urls.push(image.href);
+        files.push(image);
         continue;
       }
       // `checkFalInput` refused bytes of no type it reads.
-      const fileUrl = await uploaded(key, { data: image, type: imageType(image)! }, signal);
-      urls.push(await signed(key, fileUrl, signal));
+      const bytes = { data: image, type: imageType(image)! };
+      files.push({ bytes, made: await uploaded(key, bytes, signal) });
+    }
+    const urls: string[] = [];
+    for (const file of files) {
+      if (file instanceof URL) {
+        urls.push(file.href);
+        continue;
+      }
+      if (Date.now() > file.made.reuseUntil) file.made = await uploaded(key, file.bytes, signal);
+      urls.push(await signed(key, file.made.fileUrl, signal));
     }
     return urls;
   }
@@ -426,7 +493,10 @@ export function createFalMedia(options: FalMediaOptions = {}): MediaAdapter {
   /** A reply that fails the read and says nothing final of the job. */
   const unanswered = (reply: Reply): PollFailure => {
     const stated = statedBy(reply);
-    return new PollFailure(stated.kind, stated.message, { replied: true });
+    return new PollFailure(stated.kind, stated.message, {
+      replied: true,
+      ...(stated.retryAfterMs === undefined ? {} : { retryAfterMs: stated.retryAfterMs }),
+    });
   };
 
   /** The result read: the job's final answer, or in progress for the reply D16 (e) rules. */
