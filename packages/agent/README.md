@@ -578,11 +578,11 @@ if (state.status === 'finished') {
   - A read is a status read and, once fal says `COMPLETED`, a result read, at the URLs the submit returned, which
     must be on `queue.fal.run`.
 
-  A read answered with fal's error body ends the job `failed`, at the status read or the result read, except at 401,
-  403 and 429, which fail that read only: 401 and 403 are `auth`, 429 is `limit`. A 422 maps by its first
-  `detail[].type`: `content_policy_violation` and `no_media_generated` are `refusal`, the rest `invalid`; another 4xx
-  is `invalid`, and a 5xx `transient`. A reply without fal's error body fails the read. A status read answered 404
-  `{"status":"NOT_FOUND"}` is followed by a result read, whose 404 fails the job `invalid`. A 429 or 503 that fails
+  A status read answered with fal's error body, or 404 `{"status":"NOT_FOUND"}`, is followed by a result read,
+  whose answer is the outcome. A result read answered with fal's error body ends the job `failed`. At either read,
+  401, 403 and 429 fail that read only: 401 and 403 are `auth`, 429 is `limit`. A 422 maps by its first
+  `detail[].type`: `content_policy_violation` and `no_media_generated` are `refusal`, the rest `invalid`; another
+  4xx is `invalid`, and a 5xx `transient`. A reply without fal's error body fails the read. A 429 or 503 that fails
   a request carries fal's `Retry-After`, seconds or an HTTP date, as `retryAfterMs`; a job's next poll then waits
   the longer of that and its schedule's wait, the `Retry-After` at most `RETRY_AFTER_MAX_MS` (120 s).
 - **Every request ends.** The upload's `PUT` is given up at `mediaUploadMs`. A download is given up `transient` when
@@ -600,12 +600,12 @@ if (state.status === 'finished') {
   fetch the file, with no key, until fal deletes it.
 - **Cost** is `estimated`: the units the job's result bills (`x-fal-billable-units`) times the endpoint's unit
   price. Each agent reads the price once per endpoint from fal's pricing API (`api.fal.ai/v1/models/pricing`). A
-  reply that carries fal's error body and the header is priced the same way, so a job fal failed has a cost too; 0
-  units cost 0 USD, with no price read. A reply the adapter cannot use, whatever its header, fails that read
-  `unknown` and leaves the job in progress: a result with no `images`, an image URL that is not `https`, or a status
-  fal does not document. `status()` rejects with that failure and `wait()` polls on, showing it as `lastError`,
-  until a final answer or the age rule, which closes the job with an `unknown` cost. Without the header, or without
-  a price in USD, the cost is `unknown`, never 0.
+  4xx that carries fal's error body and the header is priced the same way, so a job a 4xx ended has a cost too; a
+  job a 5xx ended has an `unknown` cost. 0 units cost 0 USD, with no price read. A reply the adapter cannot use,
+  whatever its header, fails that read `unknown` and leaves the job in progress: a result with no `images`, an image
+  URL that is not `https`, or a status fal does not document. `status()` rejects with that failure and `wait()`
+  polls on, showing it as `lastError`, until a final answer or the age rule, which closes the job with an `unknown`
+  cost. Without the header, or without a price in USD, the cost is `unknown`, never 0.
 - **What is logged.** `image()` from code logs nothing and keeps no table, so the host keeps the id. In a run,
   `job.submitted` and `job.finished` carry the job's id and `meta`, and file paths in the run folder. No event
   holds a reference link, an upload's or a signed link, or an output's URL.

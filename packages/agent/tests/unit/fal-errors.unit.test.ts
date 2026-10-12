@@ -13,6 +13,7 @@ import {
   bare,
   docs,
   falDouble,
+  phase3,
   probe,
   type Frame,
   type Script,
@@ -194,8 +195,11 @@ describe('a job’s kind, from the read that ended it', () => {
     expect(error).toMatchObject({ kind: 'transient', replied: true });
   });
 
-  it('the staged 404 status read with a `detail` string is fal’s error body: final, invalid (decision 2)', async () => {
-    const error = await endOf({ status: [docs.requestError404] });
+  it('the staged 404 status read with a `detail` string sends the result read, whose 404 is final, invalid', async () => {
+    const error = await endOf({
+      status: [docs.requestError404],
+      result: [phase3.frames.resultNotFound404],
+    });
     expect(error).not.toBeInstanceOf(PollFailure);
     expect(error).toMatchObject({ kind: 'invalid' });
   });

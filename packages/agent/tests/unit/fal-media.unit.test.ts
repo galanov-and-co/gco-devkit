@@ -811,40 +811,57 @@ describe('the poll', () => {
     });
   });
 
+  // The ruling on 49695d58: a status read never carries the job's outcome (proposal A4); fal's error body there sends
+  // the result read, as D16 (d)'s NOT_FOUND does, and the result's answer is the outcome under decision 2.
+  const inProgressId = (phase3.frames.inProgressResult400.body as { request_id: string })
+    .request_id;
+  const falBody503: Frame = {
+    status: 503,
+    headers: { 'content-type': 'application/json' },
+    body: { detail: 'Service temporarily unavailable' },
+  };
   it.each([
-    ['a 422 the job failed with', 'invalid', probe.failedMissing, { usd: 0, source: 'estimated' }],
-    ['a content refusal', 'refusal', docs.contentPolicy422, { source: 'unknown' }],
-    [
-      'a 500 with fal’s error body',
-      'transient',
-      docs.internalServerError500,
-      { source: 'unknown' },
-    ],
-    [
-      'a 404 "Request not found"',
-      'invalid',
-      phase3.frames.resultNotFound404,
-      { source: 'unknown' },
-    ],
-  ])('decision 2: %s at the status read is final: failed %s, no result read', async (...row) => {
-    const [, kind, frame, cost] = row;
-    const { double, adapter } = on({ status: [frame] });
-    await expect(adapter.poll(ACCESS, JOB)).resolves.toEqual({
-      status: 'failed',
-      error: expect.objectContaining({ kind }) as unknown,
-      cost,
-    });
-    expect(double.sent.map((sent) => sent.kind).filter((kind) => kind !== 'pricing')).toEqual([
-      'status',
-    ]);
-  });
+    ['a 422', probe.failedMissing],
+    ['a 500', docs.internalServerError500],
+    ['a 503', falBody503],
+    ['a 404 "Request not found"', phase3.frames.resultNotFound404],
+  ] as [string, Frame][])(
+    '%s with fal’s error body at the status read sends the result read: still running, it stays in progress',
+    async (...row) => {
+      const [, frame] = row;
+      const { double, adapter } = on({
+        status: [frame],
+        result: [phase3.frames.inProgressResult400],
+      });
+      await expect(adapter.poll(ACCESS, job(inProgressId))).resolves.toEqual({
+        status: 'in_progress',
+      });
+      expect(double.sent.map((sent) => sent.kind)).toEqual(['status', 'result']);
+    },
+  );
 
-  it('D16 (e): a status read answering the job’s own request_id and queue URLs is in progress', async () => {
-    const frame = phase3.frames.inProgressResult400;
-    const body = frame.body as { request_id: string };
-    const { adapter } = on({ status: [frame] });
-    await expect(adapter.poll(ACCESS, job(body.request_id))).resolves.toEqual({
-      status: 'in_progress',
+  it.each([
+    ['a 422', probe.failedMissing],
+    ['a 500', docs.internalServerError500],
+    ['a 503', falBody503],
+  ] as [string, Frame][])(
+    '%s with fal’s error body at the status read sends the result read, whose error body is final',
+    async (...row) => {
+      const [, frame] = row;
+      const { double, adapter } = on({ status: [frame], result: [docs.contentPolicy422] });
+      await expect(adapter.poll(ACCESS, JOB)).resolves.toMatchObject({
+        status: 'failed',
+        error: { kind: 'refusal' },
+      });
+      expect(double.sent.map((sent) => sent.kind)).toEqual(['status', 'result']);
+    },
+  );
+
+  it('a 5xx with fal’s error body at the status read, then a finished result, is finished and billed', async () => {
+    const { adapter } = on({ status: [docs.internalServerError500] });
+    await expect(adapter.poll(ACCESS, JOB)).resolves.toMatchObject({
+      status: 'finished',
+      cost: { usd: 0.0053, source: 'estimated' },
     });
   });
 

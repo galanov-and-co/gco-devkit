@@ -1,4 +1,4 @@
-// fal's failures as the package's error kinds (D6, D23). A reply carrying fal's error body is a job's outcome
+// fal's failures as the package's error kinds (D6, D23). A result read carrying fal's error body is a job's outcome
 // whatever its HTTP status: `detail` is an array of `{ loc, msg, type }` for a model error and a string for a request
 // error (https://fal.ai/docs/model-apis/errors). A failed job's body is seen only at its result read, as a 422
 // (probes/fal-live-report.md A4). A request whose cancel took effect is answered 499 with `error_type`
