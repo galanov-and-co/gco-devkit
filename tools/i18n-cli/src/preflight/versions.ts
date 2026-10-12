@@ -4,15 +4,17 @@
  * on 0.x). The installed version (the pnpm lockfile's resolution) stands for the product's pin; a product with nothing
  * installed yet has nothing to compare.
  *
- * A web page or a Worker loads FormatJS data sync writes, with the classes of its own install. Each needs that
- * install at least as new as the release sync wrote the data with (`WRITTEN`), for every package whose data it gets:
- * today `@formatjs/intl-datetimeformat` and `@formatjs/intl-numberformat`. It must also declare or install every
- * FormatJS package whose data it gets, whatever the set (decisions.md PD-110): a package named in the component's own
- * `dependencies` or `devDependencies` passes while it is not installed (before the first install, as `create-gco-app`
- * syncs a product before installing it, or under a filtered install such as the template Dockerfile's), and one neither
- * declared nor installed is refused. A declaration counts only in the component's own package.json. When a package it
- * gets data for is not installed, a package.json that cannot be read as a JSON object is refused with its file; a
- * dangling symlink counts as no package.json. A component that gets none is not checked.
+ * A web page or a Worker loads FormatJS data sync writes, with the classes of its own install. sync writes that data
+ * from the component's own install when it resolves every package the component gets data for (formatjs.ts), so data
+ * and classes are one release and there is nothing to compare. A component that does not resolve them all gets the
+ * tool's own install's data, and then needs its installs at least as new as that release (`WRITTEN`), for every package
+ * whose data it gets: today `@formatjs/intl-datetimeformat` and `@formatjs/intl-numberformat`. It must also declare or
+ * install every FormatJS package whose data it gets, whatever the set (decisions.md PD-110): a package named in the
+ * component's own `dependencies` or `devDependencies` passes while it is not installed (before the first install, as
+ * `create-gco-app` syncs a product before installing it, or under a filtered install such as the template
+ * Dockerfile's), and one neither declared nor installed is refused. A declaration counts only in the component's own
+ * package.json. When a package it gets data for is not installed, a package.json that cannot be read as a JSON object
+ * is refused with its file; a dangling symlink counts as no package.json. A component that gets none is not checked.
  *
  * A mobile app registers its own install's locale-data, so data and runtime match. Only haw and ps fail there, below
  * `@formatjs/intl-datetimeformat` 7.8.0 (packages/i18n README, "Use intl-datetimeformat 7.8.0 or later"): haw's
@@ -21,17 +23,17 @@
  * The version read is the nearest install from the component's directory up to the filesystem root, as Node resolves
  * it, and components on the same install share one refusal per package.
  *
- * A mobile app is refused a language for which the tool's FormatJS has no `locale-data` file in a package the app
- * needs it from (`missingData`): `intl-data.ts` would leave the file out, and the app would fail at runtime.
+ * A mobile app is refused a language for which its FormatJS has no `locale-data` file in a package the app needs it
+ * from (`missingData`): `intl-data.ts` would leave the file out, and the app would fail at runtime. Its FormatJS is its
+ * own install when it resolves every package, and the tool's otherwise, as sync chooses the files.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-import { browserFormatDataSets } from '@galanov-and-co/i18n/build';
-import { formatDataSets } from '@galanov-and-co/i18n/registry';
 import type { FormatDataSet, ResolvedSets } from '@galanov-and-co/i18n/registry';
 
+import { SET_PACKAGES, formatJsFrom, resolveFrom, writes } from '../formatjs.js';
 import type { Problem } from '../problem.js';
 import { SPEC_FILE } from '../product.js';
 import type { Product } from '../product.js';
@@ -90,19 +92,16 @@ export function olderThan(a: string, b: string): boolean {
 }
 
 /**
- * The FormatJS package each data set sync writes for a web page or a Worker comes through, and the release it writes
- * it with: the one i18n's `writeFormatData` resolves. A component that gets a set's data must declare or install its
- * package.
+ * The FormatJS package each data set sync writes for a web page or a Worker comes through, and the release the tool's
+ * own install has, which writes the data of a component that resolves no install of its own: the one i18n's
+ * `writeFormatData` resolves by default. A component that gets a set's data must declare or install its package.
  */
 const i18nRequire = createRequire(require.resolve('@galanov-and-co/i18n/build'));
-export const DATA_PACKAGES: readonly { set: FormatDataSet; pkg: string; version: string }[] = (
-  [
-    ['date', DATE_PACKAGE],
-    ['number', '@formatjs/intl-numberformat'],
-    ['relativeTime', '@formatjs/intl-relativetimeformat'],
-    ['list', '@formatjs/intl-listformat'],
-  ] as const
-).map(([set, pkg]) => ({ set, pkg, version: packageVersion(i18nRequire.resolve(pkg), pkg) }));
+export const DATA_PACKAGES: readonly { set: FormatDataSet; pkg: string; version: string }[] = SET_PACKAGES.map(([set, pkg]) => ({
+  set,
+  pkg,
+  version: packageVersion(i18nRequire.resolve(pkg), pkg),
+}));
 
 /**
  * The packages whose install must be at least the writer's release. A runtime older than that release may reject the
@@ -111,12 +110,6 @@ export const DATA_PACKAGES: readonly { set: FormatDataSet; pkg: string; version:
  * `list` data read on i18n's peer floors.
  */
 export const WRITTEN = DATA_PACKAGES.filter(({ set }) => set === 'date' || set === 'number');
-
-/** Whether sync writes `set`'s FormatJS data for `tag` into a component of `type`. */
-function writes(type: string, tag: string, set: FormatDataSet): boolean {
-  if (type !== 'frontend' && type !== 'worker') return false;
-  return formatDataSets(tag, 'workerd').includes(set) || (type === 'frontend' && browserFormatDataSets(tag).includes(set));
-}
 
 /**
  * The packages the package.json in `dir` names in `dependencies` or `devDependencies`, the two an install provides:
@@ -148,7 +141,8 @@ const and = (items: readonly string[]): string =>
 
 /**
  * The Versions row. `sets` are the resolved spec's, when it resolves: the date-data check needs what each component
- * ships. `resolve` finds the tool's FormatJS `locale-data` files; tests pass a fixture install's.
+ * ships. `resolve` finds the tool's FormatJS `locale-data` files, for an app with no install of its own; tests pass a
+ * fixture install's.
  */
 export function versionProblems(product: Product, sets?: ResolvedSets, resolve?: Resolve): Problem[] {
   const problems: Problem[] = [];
@@ -214,16 +208,22 @@ export function versionProblems(product: Product, sets?: ResolvedSets, resolve?:
   };
   for (const component of inside) {
     const shipped = sets?.components[component.name]?.shipped ?? [];
+    // sync reads the component's FormatJS from its own install when that resolves every package it needs (formatjs.ts).
+    const from = formatJsFrom(product.root, component, shipped);
     if (component.type === 'mobile') {
       for (const tag of shipped) {
-        const missing = missingData(tag, resolve);
+        const missing = from === undefined ? missingData(tag, resolve) : missingData(tag, resolveFrom(from));
         if (missing.length === 0) continue;
+        const whose = from === undefined ? "gco-i18n's FormatJS" : `the FormatJS ${component.name} installs`;
         problems.push({
           file: SPEC_FILE,
           key: `components.${component.name}.i18n`,
           language: tag,
-          problem: `${component.name} (mobile) ships ${tag}, but gco-i18n's FormatJS has no locale-data file for it in ${and(missing)}.`,
-          fix: `install a gco-i18n whose FormatJS has ${tag}'s data, or stop ${component.name} shipping ${tag}.`,
+          problem: `${component.name} (mobile) ships ${tag}, but ${whose} has no locale-data file for it in ${and(missing)}.`,
+          fix:
+            from === undefined
+              ? `install a gco-i18n whose FormatJS has ${tag}'s data, or stop ${component.name} shipping ${tag}.`
+              : `install a FormatJS release that has ${tag}'s data in ${component.path}, or stop ${component.name} shipping ${tag}.`,
         });
       }
       // The app registers its own install's locale-data, so data and runtime match; haw and ps still fail below 7.8.0.
@@ -235,8 +235,10 @@ export function versionProblems(product: Product, sets?: ResolvedSets, resolve?:
       }
       continue;
     }
-    // A web page or a Worker loads the data sync wrote, with its own install's classes: it must declare or install each
-    // package it gets data for (decisions.md PD-110), and date and number at least at the writer's release.
+    // A web page or a Worker loads the data sync wrote, with its own install's classes. Written from that install, they
+    // match. Written from the tool's, it must declare or install each package it gets data for (decisions.md PD-110),
+    // and date and number at least at the tool's release.
+    if (from !== undefined) continue;
     let own: ReturnType<typeof declared> | undefined;
     let unreadableTold = false;
     for (const { set, pkg, version: writer } of DATA_PACKAGES) {

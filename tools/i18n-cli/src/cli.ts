@@ -123,6 +123,9 @@ function run(argv: readonly string[]): number {
     if (ready === undefined) return report(problems, 'nothing was changed', false);
     const result = sync(product, ready, { components: scope });
     process.stdout.write(`i18n sync: ${result.written.length} written, ${result.removed.length} removed\n`);
+    if (result.fromTool.length > 0) {
+      process.stdout.write(`i18n sync: ${result.fromTool.join(', ')} resolve${result.fromTool.length === 1 ? 's' : ''} no FormatJS install of ${result.fromTool.length === 1 ? 'its' : 'their'} own; the data came from gco-i18n's.\n`);
+    }
     for (const tag of result.dropped) {
       process.stdout.write(`i18n sync: the registry excludes ${tag}; dropped its entries from ${LOCK_FILE}. Delete i18n/${tag}.json if it is still there.\n`);
     }

@@ -120,19 +120,22 @@ hashes, so once every component has run, the lock is what one unscoped `sync` wr
 `check` and `preflight` take no `--component` (exit 2): they judge the whole checkout, and a check that skipped a
 component could pass a stale one.
 
-The mobile `intl-data.ts` is built from the tool's own FormatJS install. It names, for each language, the first
-`locale-data` file along the language's chain that the tool's FormatJS has. The app then `require`s those files
-from its own install. Beside the language's own plural file it names the plural file of the locale the language's
+The mobile `intl-data.ts` is built from the app's own FormatJS install, the one Metro bundles: the nearest install of
+each package from the app's directory up, as a bundler resolves it (an install Node reaches only through `NODE_PATH`,
+which pnpm sets for the bins it runs, is not the app's). It names, for each language, the first `locale-data` file
+along the language's chain that this install has. The app then `require`s those files from it. An app that resolves
+no install of some FormatJS package (before its first install, or under a filtered one) is built from the tool's own
+install instead, and `sync` prints one line naming it. Beside the language's own plural file it names the plural file of the locale the language's
 numbers and relative times format as (`ru.js` for `kbd`): FormatJS selects the plural form inside either by that
 locale's rules.
 
 The tool's FormatJS ranges have the same majors as `@galanov-and-co/i18n`'s peer ranges, so both installs are
 releases of the same major. Keep them there.
 
-- If the app's install lacks a file the tool named, the Metro build fails on that `require`. It does not fail
-  silently at runtime.
-- If the app's install has a closer file than the tool's, the app still gets the file the tool named. That is a
-  parent locale's data, which is correct, just less specific.
+- The preflight refuses a language for which that install has no file in a package the app needs it from.
+- Built from the tool's install, a file the app's later install lacks fails the Metro build on its `require`, not
+  silently at runtime; and a closer file in the app's install is not used until the next `sync`. That is a parent
+  locale's data, which is correct, just less specific.
 - Below `@formatjs/intl-datetimeformat` 7.8.0 two languages fail at runtime even though every `require` resolves
   (832 of 832 at 7.5.2). `haw`'s date data throws `TypeError: skeleton.replace is not a function` when
   `loadIntlData('haw')` requires it. `ps`'s registers, but every `new Intl.DateTimeFormat('ps', …)` throws
@@ -148,17 +151,28 @@ releases of the same major. Keep them there.
   a time. `pt-Latn-PT` reads `pt-PT`'s, as create-gco-app's import does. An alias's own file is never on that path:
   `sh` reads `sr`'s, `mo` `ro`'s and `tl` `fil`'s, because FormatJS canonicalizes every request for them.
 
-A web page and a Worker load the FormatJS data `sync` writes, not their own install's. The tool writes that data
-with the FormatJS release `@galanov-and-co/i18n` resolves, and an older runtime may reject it. Measured on the data
-the tool writes today, for all 218 tags:
+A web page and a Worker load the FormatJS data `sync` writes, with their own install's classes. `sync` writes that data
+from the component's own install: the nearest install of each package it gets data for, from its directory up, as a
+bundler resolves it. Data and classes are then one release, whatever the component pins. A component that resolves no
+install of some package it gets data for (before its first install, or under a filtered install such as the template
+Dockerfile's) gets the data of the FormatJS release `@galanov-and-co/i18n` resolves beside the tool, and `sync` prints
+one line naming it:
+
+```text
+i18n sync: web resolves no FormatJS install of its own; the data came from gco-i18n's.
+```
+
+That release's data may be newer than the component's install, and an older runtime may reject it. Measured on the
+data the tool writes today, for all 218 tags:
 
 - `@formatjs/intl-datetimeformat` 7.5.2, 7.6.0 and 7.6.1 reject every date file 7.8.0 writes; 7.6.2 reads them;
 - `@formatjs/intl-numberformat` 9.3.14 and 9.4.0 reject 9.4.3's number data for languages with their own digits
   (`as`, `bho`, `mni-Mtei`, `mr`, `nqo`, `sat`); 9.4.1 reads it;
 - `relativeTime` and `list` data read on i18n's lowest admitted releases, 12.3.13 and 8.3.13.
 
-So the Versions row refuses a web page or a Worker whose `intl-datetimeformat` or `intl-numberformat` is older than the
-release that wrote the data it gets. It also refuses one that gets a package's data and neither declares that package in
+So for a component that gets the tool's data, the Versions row refuses an installed `intl-datetimeformat` or
+`intl-numberformat` older than the release that wrote it. A component that gets its own install's data is not
+compared. It also refuses one that gets a package's data and neither declares that package in
 its own `dependencies` or `devDependencies` nor installs it, naming it. A declared package passes while it is not
 installed: before the first install, as `create-gco-app` syncs a product before installing it, or under a filtered
 install such as the template Dockerfile's. Once installed, `intl-datetimeformat` and `intl-numberformat` are held to the
@@ -196,11 +210,12 @@ Every command runs it first and acts only when it finds nothing. It reports ever
 file, key or language, the problem and the fix. The rows run in this order:
 
 1. Installed versions. The product must run the gco-i18n it installed. Each installed `@galanov-and-co/i18n` must have
-   the same major as the one the tool compiles with, and no older a minor. A web page or a Worker must resolve an
-   `intl-datetimeformat` and an `intl-numberformat` no older than the release that wrote the data `sync` gives it, and
-   declare or install every FormatJS package whose data it gets. A mobile app that ships `haw` or `ps` must resolve
-   `intl-datetimeformat` 7.8.0 or later, and the tool's FormatJS must have a `locale-data` file for each language it
-   ships, in every package but `intl-pluralrules` for a `plurals: other` language. Every version, the tool's and each
+   the same major as the one the tool compiles with, and no older a minor. A web page or a Worker that resolves no
+   FormatJS install of its own gets the tool's data, and must then resolve an `intl-datetimeformat` and an
+   `intl-numberformat` no older than the release that wrote it, and declare or install every FormatJS package whose
+   data it gets. A mobile app that ships `haw` or `ps` must resolve `intl-datetimeformat` 7.8.0 or later, and its own
+   FormatJS (the tool's, while it has none) must have a `locale-data` file for each language it ships, in every
+   package but `intl-pluralrules` for a `plurals: other` language. Every version, the tool's and each
    component's i18n included, is read from the nearest install up to the filesystem root, as Node and Metro resolve it,
    so a product nested in a workspace takes the workspace's hoisted install. An i18n at the product root is read there
    only; one above it is read only through a component that loads it.

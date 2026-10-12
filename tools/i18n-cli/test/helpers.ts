@@ -64,6 +64,12 @@ export function omitFrom(root: string, tags: readonly string[]): void {
   writeJson(root, '.gco.spec.json', { ...spec, i18n: { ...spec.i18n, omit: [...(spec.i18n.omit ?? []), ...tags] } });
 }
 
+/**
+ * The line sync prints for a component that resolves no FormatJS install of its own. A fixture's installs are
+ * package.json files alone, so each component that gets FormatJS data takes the tool's.
+ */
+export const FROM_TOOL = (one: string): string => `i18n sync: ${one} resolves no FormatJS install of its own; the data came from gco-i18n's.\n`;
+
 export function runSync(root: string): SyncResult {
   const product = readProduct(root);
   const { problems, ready } = preflight(product, 'sync');

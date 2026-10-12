@@ -24,7 +24,9 @@ describe('sync is idempotent', () => {
     fill(root);
     runSync(root);
     const before = snapshot(root);
-    expect(runSync(root)).toEqual({ written: [], removed: [], dropped: [] });
+    // Which components take the tool's FormatJS is the fixture's (FROM_TOOL), not what this test is about.
+    const { fromTool: _fromTool, ...result } = runSync(root);
+    expect(result).toEqual({ written: [], removed: [], dropped: [] });
     expect(snapshot(root)).toEqual(before);
   });
 });

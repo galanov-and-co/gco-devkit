@@ -11,6 +11,7 @@ import type { CompiledMessage } from '@galanov-and-co/i18n/build';
 import { PSEUDO_LOCALES, isExcluded, resolveSets } from '@galanov-and-co/i18n/registry';
 
 import { replaceFile, writerOf } from '../atomic.js';
+import { formatJsFrom, resolveFrom } from '../formatjs.js';
 import type { Lock } from '../lock/format.js';
 import { catalogPath, textHash } from '../lock/hash.js';
 import { HoldTimeout, isAlive } from '../lock/hold.js';
@@ -56,12 +57,15 @@ function compiler(product: Product, ready: Pick<Ready, 'source'>): (tag: string)
   };
 }
 
-/** `writeFormatData`'s files for `tags`, read back from a scratch directory so sync writes only what changed. */
-function formatData(tags: readonly string[], runtime: 'workerd' | 'browser', dir: string): Output[] {
+/**
+ * `writeFormatData`'s files for `tags`, from the FormatJS install `from` resolves (the tool's own when undefined), read
+ * back from a scratch directory so sync writes only what changed.
+ */
+function formatData(tags: readonly string[], runtime: 'workerd' | 'browser', at: { readonly dir: string; readonly from: string | undefined }): Output[] {
   const scratch = mkdtempSync(path.join(tmpdir(), 'gco-i18n-'));
   try {
-    return writeFormatData(tags, runtime, scratch).map((file) => ({
-      file: path.posix.join(dir, path.basename(file)),
+    return writeFormatData(tags, runtime, scratch, { from: at.from }).map((file) => ({
+      file: path.posix.join(at.dir, path.basename(file)),
       content: readFileSync(file, 'utf8'),
       kind: 'built' as const,
     }));
@@ -113,6 +117,8 @@ export function generate(
     if (componentSets === undefined) continue;
     const at = (file: string): string => path.posix.join(component.path, file);
     const { shipped } = componentSets;
+    // Each component's FormatJS data comes from its own install, the one its classes load (formatjs.ts).
+    const from = formatJsFrom(product.root, component, shipped);
     if (component.type === 'frontend' || component.type === 'worker') {
       outputs.push(
         { file: at('src/i18n/locales.ts'), content: localesModule(componentSets), kind: 'committed' },
@@ -121,7 +127,7 @@ export function generate(
         { file: at('public/.assetsignore'), content: ASSETS_IGNORE, kind: 'committed' },
         ...catalogs(at('public/_i18n'), shipped),
       );
-      if (options.built) outputs.push(...formatData(shipped, 'workerd', at('public/_i18n/intl')));
+      if (options.built) outputs.push(...formatData(shipped, 'workerd', { dir: at('public/_i18n/intl'), from }));
     }
     if (component.type === 'frontend') {
       outputs.push({
@@ -140,10 +146,11 @@ export function generate(
         ].join('\n'),
         kind: 'committed',
       });
-      if (options.built) outputs.push(...formatData(shipped, 'browser', at('src/i18n/intl')));
+      if (options.built) outputs.push(...formatData(shipped, 'browser', { dir: at('src/i18n/intl'), from }));
     }
     if (component.type === 'mobile') {
-      outputs.push(...mobileOutputs(component.path, componentSets, { types, native: nativeKeys.length > 0 }));
+      const resolve = from === undefined ? undefined : resolveFrom(from);
+      outputs.push(...mobileOutputs(component.path, componentSets, { types, native: nativeKeys.length > 0, resolve }));
       outputs.push(...catalogs(at('src/utils/i18n/catalogs'), shipped));
       if (options.built && nativeKeys.length > 0) {
         for (const tag of shipped) {
@@ -191,6 +198,8 @@ export interface SyncResult {
   readonly removed: readonly string[];
   /** The languages whose lock records this run dropped: those the registry excludes, sorted. */
   readonly dropped: readonly string[];
+  /** The components that resolve no FormatJS install of their own, whose data came from the tool's (formatjs.ts). */
+  readonly fromTool: readonly string[];
 }
 
 /**
@@ -268,7 +277,13 @@ export function sync(product: Product, ready: Ready, options: { readonly compone
     );
   }
   if (updated) written.push(LOCK_FILE);
-  return { written, removed, dropped: [...dropped].sort() };
+  const fromTool = scope.components
+    .filter((component) => {
+      const sets = ready.sets.components[component.name];
+      return sets !== undefined && formatJsFrom(product.root, component, sets.shipped) === undefined;
+    })
+    .map((component) => component.name);
+  return { written, removed, dropped: [...dropped].sort(), fromTool };
 }
 
 /** Product-relative paths of every file under `dir`. */
