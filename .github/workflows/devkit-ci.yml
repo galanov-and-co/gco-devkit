@@ -359,6 +359,8 @@ jobs:
           # PD-224 of the AI-first localization plan). Removed at that plan's step 18.5
           # (galanov-and-co/gco-devkit#816).
           WAIVE=$(node -p 'Date.now() < Date.parse("2026-10-12T08:33:03Z")')
+          NO_INSTALL=()
+          if [ "$WAIVE" = true ]; then NO_INSTALL=(--no-install); fi
           "${GITHUB_WORKSPACE}/tools/create-gco-app/node_modules/.bin/tsx" \
             "${GITHUB_WORKSPACE}/tools/create-gco-app/src/index.ts" \
             create canary-app \
@@ -366,8 +368,9 @@ jobs:
             --domain canary.invalid \
             --mobile app \
             --no-git \
-            $([ "$WAIVE" = true ] && echo --no-install)
+            "${NO_INSTALL[@]}"
           if [ "$WAIVE" = true ]; then
+            # shellcheck disable=SC2016 # `${p}` is the script's own template literal.
             node -e '
               const fs = require("node:fs");
               const { parseDocument } = require(require.resolve("yaml", {
