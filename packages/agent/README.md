@@ -593,7 +593,9 @@ if (state.status === 'finished') {
   longer holds the file. Any other request with no reply in `mediaFailMs`, its body included, is given up, as one
   that failed at its connection. A request given up, or ended by its caller's signal, before its reply comes is
   held for that reply, whose body is then cancelled, for 10 s at most before it is reset: Node 26.9's `fetch` loses
-  the reset of an HTTP/2 request still being sent, and the server's answer to it later ends the process.
+  the reset of an HTTP/2 request still being sent, and the server's answer to it later ends the process. A held
+  request keeps the host process alive until it ends, so a host that stops while a request has no reply stays up
+  for up to those 10 s.
 - **The age rule.** A job older than `mediaJobMaxAgeS` (24 h) closes `failed` when a read is answered, unless the
   answer is final or a 401, 403 or 429. A read answered 400 "Request is still in progress", with the job's own
   `request_id`, is not final: fal gives it after a cancel and then completes the job.

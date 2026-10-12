@@ -26,7 +26,7 @@ export function heldFetch(inner: typeof fetch, holdMs: number): typeof fetch {
       abortedBeforeReply = () => {
         reject(signal.reason as Error);
         hold = setTimeout(end, holdMs);
-        // A held request alone keeps no process alive.
+        // The timer adds nothing to the process's life; the held request's socket keeps it up until `holdMs`.
         (hold as { unref?: () => void }).unref?.();
       };
     });
