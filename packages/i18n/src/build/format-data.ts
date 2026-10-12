@@ -37,6 +37,15 @@ const TIME_ZONE_DATA_FILE = '_tz';
  */
 let require: NodeJS.Require | undefined;
 
+/**
+ * Resolves FormatJS from `from`, a directory, as Node does from a module there; by default from this package's own
+ * install. A component's data read from its own install is what its own FormatJS classes load.
+ */
+function resolverFor(from: string | undefined): NodeJS.Require {
+  if (from === undefined) return (require ??= createRequire(import.meta.url));
+  return createRequire(path.join(path.resolve(from), 'noop.js'));
+}
+
 /** Per set: the FormatJS package, its class's name, and how its `.` export exposes the class. */
 const PACKAGES: Readonly<Record<FormatDataSet, { pkg: string; name: string; named: boolean }>> = {
   number: { pkg: '@formatjs/intl-numberformat', name: 'NumberFormat', named: true },
@@ -48,10 +57,11 @@ const PACKAGES: Readonly<Record<FormatDataSet, { pkg: string; name: string; name
 /**
  * The payload of the first FormatJS `locale-data/<tag>.js` along `locale`'s chain (`kmr` reads `ku.js`), as the
  * arguments that file passes to `__addLocaleData`; empty when there is none, which the chain check then refuses. No entry exports it; tests read a locale's own data with it.
+ * FormatJS is resolved from `from` (`resolverFor`).
  */
-export function readPayload(set: FormatDataSet, locale: string): unknown[] {
+export function readPayload(set: FormatDataSet, locale: string, from?: string): unknown[] {
   const { pkg, name } = PACKAGES[set];
-  const resolver = (require ??= createRequire(import.meta.url));
+  const resolver = resolverFor(from);
   for (const candidate of localeChain(locale)) {
     let file: string;
     try {
@@ -76,8 +86,8 @@ export function readPayload(set: FormatDataSet, locale: string): unknown[] {
  * set has an entry for it, so every one of them would be refused. It gets `Africa/Accra`'s rules, which match ICU's
  * for Abidjan from 1890 to 2037.
  */
-export function readTimeZoneData(set: 'golden' | 'all' = 'golden'): unknown {
-  const file = (require ??= createRequire(import.meta.url)).resolve(`@formatjs/intl-datetimeformat/add-${set}-tz.js`);
+export function readTimeZoneData(set: 'golden' | 'all' = 'golden', from?: string): unknown {
+  const file = resolverFor(from).resolve(`@formatjs/intl-datetimeformat/add-${set}-tz.js`);
   let data: { zones: string[] } | undefined;
   const DateTimeFormat = { __addTZData: (value: { zones: string[] }) => (data = value) };
   vm.runInNewContext(readFileSync(file, 'utf8'), { Intl: { DateTimeFormat } });
@@ -89,9 +99,9 @@ export function readTimeZoneData(set: 'golden' | 'all' = 'golden'): unknown {
   return data;
 }
 
-/** Each of `sets` for `tag`, read as its resolved format locale's FormatJS data. */
-export function readFormatData(tag: string, sets: readonly FormatDataSet[]): FormatData {
-  return Object.fromEntries(sets.map((set) => [set, readPayload(set, resolveFormatLocale(tag, set))]));
+/** Each of `sets` for `tag`, read as its resolved format locale's FormatJS data, from the FormatJS `from` resolves. */
+export function readFormatData(tag: string, sets: readonly FormatDataSet[], from?: string): FormatData {
+  return Object.fromEntries(sets.map((set) => [set, readPayload(set, resolveFormatLocale(tag, set), from)]));
 }
 
 /**
@@ -128,6 +138,11 @@ export interface WriteFormatDataOptions {
    * but UTC and offsets (decisions.md PD-88). Default `false`.
    */
   readonly timeZones?: boolean;
+  /**
+   * The directory to resolve FormatJS from, as Node does from a module there: a component's own, so the data it gets
+   * is its own install's release, which its own FormatJS classes load. Default: this package's own install.
+   */
+  readonly from?: string;
 }
 
 /** A FormatJS date entry, as `locale-data/<tag>.js` adds it. */
@@ -144,7 +159,10 @@ interface KeptKeys {
   readonly skeletons: string[];
   readonly intervals: string[];
 }
-/** Each locale's `KeptKeys`, asked once per process: a build that writes again (a watch, a test) reuses them. */
+/**
+ * Each locale's `KeptKeys` per FormatJS install, asked once per process: a build that writes again (a watch, a test)
+ * reuses them. Keyed by the install's directory and the locale.
+ */
 const keptKeysOf = new Map<string, KeptKeys>();
 
 /**
@@ -185,17 +203,22 @@ export function runWithInputFile(program: string, input: unknown, timeoutMs: num
   }
 }
 
-/** Per entry, the skeletons and interval keys FormatJS reads for `KEPT_DATE_OPTIONS`, asked of `kept-date-keys`. */
-function keptDateKeys(entries: readonly DateEntry[]): KeptKeys[] {
-  const asked = entries.filter((entry) => !keptKeysOf.has(entry.locale));
+/**
+ * Per entry, the skeletons and interval keys FormatJS reads for `KEPT_DATE_OPTIONS`, asked of `kept-date-keys` with
+ * the `DateTimeFormat` `from` resolves, the release the entries were read from.
+ */
+function keptDateKeys(entries: readonly DateEntry[], from?: string): KeptKeys[] {
+  const root = from === undefined ? undefined : path.resolve(from);
+  const key = (entry: DateEntry): string => `${root ?? ''}\0${entry.locale}`;
+  const asked = entries.filter((entry) => !keptKeysOf.has(key(entry)));
   if (asked.length > 0) {
     const self = fileURLToPath(import.meta.url);
     const program = path.join(path.dirname(self), `kept-date-keys${path.extname(self)}`);
-    const printed = runWithInputFile(program, { entries: asked, kept: KEPT_DATE_OPTIONS }, KEPT_DATE_KEYS_TIMEOUT_MS);
+    const printed = runWithInputFile(program, { entries: asked, kept: KEPT_DATE_OPTIONS, from: root }, KEPT_DATE_KEYS_TIMEOUT_MS);
     const keys = JSON.parse(printed) as KeptKeys[];
-    asked.forEach((entry, index) => keptKeysOf.set(entry.locale, keys[index] ?? { skeletons: [], intervals: [] }));
+    asked.forEach((entry, index) => keptKeysOf.set(key(entry), keys[index] ?? { skeletons: [], intervals: [] }));
   }
-  return entries.map((entry) => keptKeysOf.get(entry.locale) ?? { skeletons: [], intervals: [] });
+  return entries.map((entry) => keptKeysOf.get(key(entry)) ?? { skeletons: [], intervals: [] });
 }
 
 const pick = (record: Record<string, unknown> | undefined, keep: (key: string) => boolean): Record<string, unknown> =>
@@ -206,9 +229,9 @@ const pick = (record: Record<string, unknown> | undefined, keep: (key: string) =
  * skeletons FormatJS chooses for them, the interval formats it pairs with those and with the styles, and the zone
  * names of UTC, the only zone FormatJS formats in a Worker beside offsets. Everything else is kept.
  */
-function keepDates(files: readonly FormatData[]): FormatData[] {
+function keepDates(files: readonly FormatData[], from?: string): FormatData[] {
   const entries = files.flatMap((data) => (data.date ?? []) as DateEntry[]);
-  const keys = keptDateKeys(entries);
+  const keys = keptDateKeys(entries, from);
   const kept = new Map(
     entries.map((entry, index) => {
       const { skeletons, intervals } = keys[index] ?? { skeletons: [], intervals: [] };
@@ -249,7 +272,7 @@ export function writeFormatData(
         ? formatDataSets(tag, 'workerd')
         : browserFormatDataSets(tag).filter((set) => options.sets?.includes(set) ?? true);
     if (runtime === 'workerd' && sets.length === 0) continue;
-    const data = readFormatData(tag, sets);
+    const data = readFormatData(tag, sets, options.from);
     for (const set of sets) {
       if (data[set]?.length === 0) {
         throw new I18nError(`${tag}: FormatJS has no ${set} data for "${resolveFormatLocale(tag, set)}"`);
@@ -258,7 +281,7 @@ export function writeFormatData(
     read.push({ tag, data });
   }
   if (runtime === 'workerd') {
-    const kept = keepDates(read.map(({ data }) => data));
+    const kept = keepDates(read.map(({ data }) => data), options.from);
     return read.map(({ tag }, index) => {
       const file = path.join(outDir, `${tag}.json`);
       writeFileSync(file, JSON.stringify(kept[index]));
@@ -272,7 +295,7 @@ export function writeFormatData(
   });
   if (options.timeZones === true && read.some(({ data }) => data.date !== undefined)) {
     const file = path.join(outDir, `${TIME_ZONE_DATA_FILE}.js`);
-    const json = JSON.stringify(readTimeZoneData());
+    const json = JSON.stringify(readTimeZoneData('golden', options.from));
     writeFileSync(
       file,
       `// Generated by writeFormatData: FormatJS's time-zone data. Do not edit.\nimport { DateTimeFormat } from '@formatjs/intl-datetimeformat';\nDateTimeFormat.__addTZData(${json});\n`,
