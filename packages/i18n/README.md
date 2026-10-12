@@ -330,8 +330,8 @@ runtime ("The island rule" below).
   source: `formatDataLanguage(tag)` (`./registry`) reads `ar-XB` as `ar` and `en-XA` as `en`, on every runtime. An
   `ar-XB` page bundles `ar`'s date and list data.
 - **Whose FormatJS the data comes from.** `writeFormatData` reads FormatJS from this package's own install by
-  default. With `{ from: dir }` it resolves FormatJS from `dir` as Node does from a module there, so a component's
-  data comes from its own install, the release its own classes load. A FormatJS package a set needs that does
+  default. With `{ from: dir }` it takes each FormatJS package from its nearest install from `dir` up, never
+  through `NODE_PATH`, so a component's data comes from its own install, the release its own classes load. A FormatJS package a set needs that does
   not resolve from `dir` is refused, naming the package and `dir`. `WRITE_FORMAT_DATA_TAKES_FROM` (`./build`) is `true` on every release that takes `from` (3.3.0 on).
 - **A Worker's FormatJS versions.** `formatDataSets(tag, 'workerd')` lists `number` for 112 languages, every
   one with CLDR number data that workerd does not claim for `Intl.NumberFormat` among them. `gco-i18n`'s

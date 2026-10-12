@@ -78,24 +78,28 @@ describe('writeFormatData from a component’s own install', () => {
     expect((build as Record<string, unknown>)['WRITE_FORMAT_DATA_TAKES_FROM']).toBe(true);
   });
 
-  it('refuses an install missing a package a set needs, naming the package and the directory, before reading any data', () => {
-    // Only DateTimeFormat is installed there; `hy` in a Worker needs all four. pnpm's NODE_PATH, which reaches every
-    // FormatJS package from anywhere, is cleared for the call, as it is for a component's build.
+  it('refuses an install missing a package a set needs, naming the package and the directory, even when NODE_PATH reaches it', () => {
+    // Only DateTimeFormat is installed there; `hy` in a Worker needs all four. NODE_PATH is set to a directory holding
+    // the missing packages, as pnpm sets it for every bin it runs, so that Node alone would resolve them.
     const partial = path.join(root, 'partial');
     const dir = path.join(partial, 'node_modules', '@formatjs', 'intl-datetimeformat');
     mkdirSync(dir, { recursive: true });
     writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: '@formatjs/intl-datetimeformat', version: '0.0.0-fixture', exports: { '.': './index.js' } }));
     writeFileSync(path.join(dir, 'index.js'), '');
+    let pkgRoot = path.dirname(require.resolve('@formatjs/intl-numberformat'));
+    while (path.basename(pkgRoot) !== 'intl-numberformat') pkgRoot = path.dirname(pkgRoot);
     const nodePath = process.env['NODE_PATH'];
     const initPaths = (): void => (Module as unknown as { _initPaths(): void })._initPaths();
-    delete process.env['NODE_PATH'];
+    process.env['NODE_PATH'] = path.dirname(path.dirname(pkgRoot));
     initPaths();
     try {
+      expect(createRequire(path.join(partial, 'noop.js')).resolve('@formatjs/intl-numberformat')).toContain(pkgRoot);
       expect(() => writeFormatData(['hy'], 'workerd', path.join(root, 'partial-out'), { from: partial })).toThrow(
         new I18nError(`@formatjs/intl-numberformat does not resolve from ${partial}; install it there to write its number data`),
       );
     } finally {
-      if (nodePath !== undefined) process.env['NODE_PATH'] = nodePath;
+      if (nodePath === undefined) delete process.env['NODE_PATH'];
+      else process.env['NODE_PATH'] = nodePath;
       initPaths();
     }
   });
