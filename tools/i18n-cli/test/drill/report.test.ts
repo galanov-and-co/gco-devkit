@@ -8,8 +8,9 @@ import type { LidRow } from '../../drill/lid-rates.js';
 import { distribution, judge, side, signals, spendBy, wallSeconds } from '../../drill/report.js';
 import { wilson } from '../../drill/bars.js';
 import { NOT_OWN_VARIETY } from '../../drill/native-text.js';
+import { DEFAULT_ROW, RETRY_ROW } from '../../src/translate/route.js';
 
-const C = { row: 'max-intelligence', provider: 'codex', model: 'm' };
+const C = { row: RETRY_ROW, provider: 'codex', model: 'm' };
 const record = (over: Partial<LanguageRecord> = {}): LanguageRecord => ({ keys: 128, failing: 13, ...over });
 const lid = (failed: number, passages: number, counted = true): LidRow => {
   const w = wilson(failed, passages);
@@ -28,7 +29,7 @@ describe('the threshold with the language-ID limb in passages', () => {
 
   it('proposes at 10% disputed, naming the row', () => {
     const j = judge(record({ disputed: { ...C, count: 13 } }), 3, undefined, undefined);
-    expect(j.reasons).toEqual(['13 of 128 keys disputed on max-intelligence (codex m)']);
+    expect(j.reasons).toEqual([`13 of 128 keys disputed on ${RETRY_ROW} (codex m)`]);
     expect(judge(record({ disputed: { ...C, count: 12 } }), 3, undefined, undefined).proposed).toBe(false);
   });
 
@@ -113,12 +114,12 @@ describe('wall time and spend per language', () => {
       calls: 3,
       outputTokens: 60,
       log: [
-        { language: 'gn', row: 'high-intelligence', outputTokens: 10, inputTokens: 100 },
-        { language: 'gn', row: 'max-intelligence', outputTokens: 20 },
-        { language: 'gn', row: 'high-intelligence', outputTokens: 30, inputTokens: 1 },
+        { language: 'gn', row: DEFAULT_ROW, outputTokens: 10, inputTokens: 100 },
+        { language: 'gn', row: RETRY_ROW, outputTokens: 20 },
+        { language: 'gn', row: DEFAULT_ROW, outputTokens: 30, inputTokens: 1 },
       ],
     };
-    expect(spendBy(lock, 'g')).toEqual({ gn: { 'high-intelligence': { calls: 2, outputTokens: 40, inputTokens: 101 }, 'max-intelligence': { calls: 1, outputTokens: 20, inputTokens: 0 } } });
+    expect(spendBy(lock, 'g')).toEqual({ gn: { [DEFAULT_ROW]: { calls: 2, outputTokens: 40, inputTokens: 101 }, [RETRY_ROW]: { calls: 1, outputTokens: 20, inputTokens: 0 } } });
   });
 
   it('reads one side of the both-row comparison over the sample’s units only', () => {

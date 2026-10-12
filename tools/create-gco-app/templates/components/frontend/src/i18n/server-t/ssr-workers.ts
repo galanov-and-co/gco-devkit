@@ -23,7 +23,16 @@ const assets = servedUnder(env, import.meta.env.BASE_URL);
  * A language's `t`, per request in workerd: the compiled catalog and the format data workerd lacks, read
  * through the `ASSETS` binding and cached per isolate. A missing file throws `CatalogNotFoundError`, never
  * English.
+ *
+ * How `catalogFor` reads: under `astro dev` (`import.meta.env.DEV`), date options outside the kept sets throw
+ * in every language; a build prints a kept set in their place in an add-on language. A production build started
+ * under Vitest reads `DEV` from Vitest's environment (`"1"`), so it compiles with refusal on. The mode stays
+ * `production`, which also refuses pseudo-locales, never served here.
  */
 export function serverT(locale: string): Promise<T> {
-  return catalogFor(assets, toLocaleTag(locale), { mode: 'production', timeZone: TIME_ZONE });
+  return catalogFor(assets, toLocaleTag(locale), {
+    mode: 'production',
+    refuseUnkeptDates: import.meta.env.DEV,
+    timeZone: TIME_ZONE,
+  });
 }

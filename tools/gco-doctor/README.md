@@ -54,7 +54,7 @@ under `seo`.
 of the `maxTier` shape belongs to `@galanov-and-co/i18n-cli`: the rule runs the
 project's installed `gco-i18n preflight --json` and reports its problems, or asks
 for the tool to be installed. The doctor does not depend on the tool, whose
-translation dependencies it would otherwise carry into every project.
+dependencies it would otherwise carry into every project.
 
 On the `maxTier` shape the rule also asks for the bundle-input gate in every
 component whose build makes a Worker script: a `worker`, and a `frontend` that

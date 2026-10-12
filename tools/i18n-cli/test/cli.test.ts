@@ -1,6 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
@@ -178,5 +180,74 @@ describe('gco-i18n', () => {
     expect(refused).toMatch(/^gco-i18n: (Unknown option '--bogus'|Option '--base <value>' argument missing|Unexpected argument 'stray')/);
     if (typeof usage === 'string') expect(rest.join('\n')).toBe(usage);
     else expect(rest.join('\n')).toMatch(usage);
+  });
+});
+
+describe('gco-i18n translate, where a call or the agent itself fails', () => {
+  /** The preload: the agent resolves to the module the test names, and a vendor SDK to nothing at all. */
+  const REGISTER = `import { registerHooks } from 'node:module';
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === '@galanov-and-co/agent') return { url: process.env.GCO_I18N_TEST_AGENT, shortCircuit: true };
+    if (/^@(anthropic-ai|openai|earendil-works)\\//.test(specifier)) throw new Error('the test reached a vendor SDK: ' + specifier);
+    return next(specifier, context);
+  },
+});
+`;
+  /** An agent with one `claude` and one `codex` model on every row, whose every run ends with an `auth` error. */
+  const FAILING_CALL = `export const models = (rows) => Object.fromEntries(rows.map((row) => [row, { cells: [{ harness: 'claude', id: 'opus', effort: 'high' }, { harness: 'codex', id: 'gpt', effort: 'high' }] }]));
+export const createAgent = () => ({
+  run: () => ({
+    kill: () => Promise.resolve(),
+    async *[Symbol.asyncIterator]() {
+      yield { type: 'error', kind: 'auth', message: 'claude is not logged in on a subscription' };
+    },
+  }),
+});
+`;
+  /** An agent installed without one of its own dependencies: Node fails its import as it fails the real one's. */
+  const MISSING_DEPENDENCY = `import '@galanov-and-co/agent-dependency-nobody-installs';
+export const models = () => ({});
+export const createAgent = () => ({});
+`;
+
+  /**
+   * A `translate` run in a real process whose agent is the module `agent`: the preload puts it in the package's
+   * place, and the only `claude` and `codex` on PATH are scripts that print a logged-in status. No harness is loaded
+   * and no model is called.
+   */
+  function translateOn(agent: string): { status: number | null; stderr: string; module: string } {
+    const dir = mkdtempSync(path.join(tmpdir(), 'gco-i18n-agent-double-'));
+    try {
+      const file = (name: string, text: string, mode = 0o644): string => {
+        writeFileSync(path.join(dir, name), text, { mode });
+        return path.join(dir, name);
+      };
+      mkdirSync(path.join(dir, 'bin'));
+      file('bin/claude', '#!/bin/sh\necho \'{"loggedIn":true}\'\n', 0o755);
+      file('bin/codex', "#!/bin/sh\necho 'Logged in using ChatGPT' >&2\n", 0o755);
+      const module = file('agent.mjs', agent);
+      const root = copyFixture('web-only');
+      expect(run('sync', '--root', root).status).toBe(0);
+      const flags = ['--go-ahead', 'owner-2026-10-09.a', '--max-calls', '8', '--max-output-tokens', '4000', '--only', 'fr', '--root', root];
+      const result = spawnSync(process.execPath, ['--import', pathToFileURL(file('register.mjs', REGISTER)).href, CLI, 'translate', ...flags], {
+        encoding: 'utf8',
+        env: { PATH: path.join(dir, 'bin'), GCO_I18N_TEST_AGENT: pathToFileURL(module).href },
+      });
+      return { status: result.status, stderr: result.stderr, module };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it('a call the agent ends with an error exits 2 with the model, the kind and the message', () => {
+    const result = translateOn(FAILING_CALL);
+    expect({ status: result.status, stderr: result.stderr }).toEqual({ status: 2, stderr: 'gco-i18n: claude opus: auth error: claude is not logged in on a subscription\n' });
+  });
+
+  it('an agent installed without one of its own dependencies exits 2 with what Node said, not with the install message', () => {
+    const result = translateOn(MISSING_DEPENDENCY);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toMatch(/^gco-i18n: Cannot find package '@galanov-and-co\/agent-dependency-nobody-installs' imported from .*agent\.mjs\n$/);
   });
 });

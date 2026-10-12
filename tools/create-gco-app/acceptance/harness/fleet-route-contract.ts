@@ -1,6 +1,7 @@
 /**
  * DA-12's fleet-route map: the 33 fleet-routable jobs from target-runner-topology.md plus
- * `gco-issue-reference.yml#issue-reference` (gco-devkit#631), keyed `<workflow>#<job>`, or
+ * `gco-issue-reference.yml#issue-reference` (gco-devkit#631) and `gco-frontend-ci.yml#deploy_dry_run`
+ * (the no-install deploy check), keyed `<workflow>#<job>`, or
  * `<repo>/.github/workflows/<workflow>#<job>` for another repository's.
  *
  * A leaf module, shared by the runner-class contract (which checks every local route against it) and the
@@ -34,6 +35,7 @@ export const FLEET_ROUTE_CONTRACT: ReadonlyMap<string, RunnerRoute> = new Map<st
   ["gco-frontend-ci.yml#accessibility_tests", "FLEET"],
   ["gco-frontend-ci.yml#seo_validation", "FLEET"],
   ["gco-frontend-ci.yml#page_weight_budgets", "FLEET"],
+  ["gco-frontend-ci.yml#deploy_dry_run", "FLEET"],
   ["gco-e2e-ci.yml#lint", "FLEET"],
   ["gco-e2e-ci.yml#e2e_tests", "FLEET"],
   ["gco-go-ci.yml#quality", "FLEET"],

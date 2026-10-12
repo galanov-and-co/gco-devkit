@@ -769,9 +769,9 @@ describe('createProject — frontend ported parity files', () => {
         `${distConsumer} reads dist/ and must run after the build`,
       ).toBeGreaterThan(build);
     }
-    // Two dist readers the rule cannot see, because no script names their module: the build's own asserts run
+    // Dist readers the quality:local chain does not name: the build's own asserts and the Worker bundle run
     // inside `build`, after `astro build`, and `test:build` runs a vitest config whose tests read the output.
-    expect(pkg.scripts['build']).toMatch(/astro build && tsx scripts\/i18n\/assert-build\.ts$/);
+    expect(pkg.scripts['build']).toMatch(/astro build && tsx scripts\/i18n\/assert-build\.ts && pnpm worker:bundle$/);
     expect(steps.indexOf('pnpm test:build'), 'test:build reads dist/ and must run after the build').toBeGreaterThan(
       build,
     );

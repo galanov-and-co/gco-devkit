@@ -30,7 +30,10 @@ describe('error codes', () => {
 
 describe('errorEnvelope', () => {
   it("carries the code, the developer-facing error and the code's message", async () => {
-    const t = await catalogFor(env, toLocaleTag('en'), { mode: 'production' });
+    const t = await catalogFor(env, toLocaleTag('en'), {
+      mode: 'production',
+      refuseUnkeptDates: true,
+    });
     expect(errorEnvelope(t, 'not_found', 'No route')).toEqual({
       code: 'not_found',
       error: 'No route',

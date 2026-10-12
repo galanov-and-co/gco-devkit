@@ -9,6 +9,7 @@ import type { ModelClient } from '../../../src/translate/client.js';
 import { translate } from '../../../src/translate/run.js';
 
 import type { Spend } from '../../../src/translate/budget.js';
+import { DEFAULT_ROW } from '../../../src/translate/route.js';
 
 const [root, hangAt, spend] = process.argv.slice(2) as [string, string, string | undefined];
 const fake = fakeClient({ keep: ['Nightale'] });
@@ -25,7 +26,7 @@ const client: ModelClient = {
   translate: (request) => hold(request.items, () => fake.translate(request)),
   review: (request) => hold(request.items, () => fake.review(request)),
 };
-const cell = { row: 'high-intelligence', model: 'opus', effort: 'high' } as const;
+const cell = { row: DEFAULT_ROW, model: 'opus', effort: 'high' } as const;
 await translate(root, {
   client,
   cells: { translator: { ...cell, provider: 'claude' }, reviewer: { ...cell, provider: 'codex', model: 'gpt-5.6-sol' } },

@@ -13,6 +13,7 @@ import type { Evidence, GitHub } from '../../src/translate/issue.js';
 import { translate } from '../../src/translate/run.js';
 import { copyFixture, FIXTURES, runSync } from '../helpers.js';
 import { CELLS, KEEP } from './prompts.js';
+import { DEFAULT_ROW, RETRY_ROW } from '../../src/translate/route.js';
 
 /** Recorded 2026-09-30 from the REST API: the label search (empty) and an open-issues page, trimmed to the fields read. */
 const recorded = (name: string): unknown[] => JSON.parse(readFileSync(path.join(FIXTURES, '..', 'github', name), 'utf8')) as unknown[];
@@ -56,13 +57,13 @@ const LABELS = ['LABEL repos/galanov-and-co/gco-devkit language-qualification', 
 const EVIDENCE: Evidence = {
   product: 'nightale',
   tag: 'gn',
-  over: '6 failing keys: 6 of 40 keys fail language-ID on high-intelligence (claude opus)',
+  over: `6 failing keys: 6 of 40 keys fail language-ID on ${DEFAULT_ROW} (claude opus)`,
   record: {
     keys: 40,
     failing: 6,
-    lid: { row: 'high-intelligence', provider: 'claude', model: 'opus', failed: 6 },
-    disputed: { row: 'high-intelligence', provider: 'codex', model: 'gpt-5.6-sol', count: 1 },
-    verdict: { row: 'high-intelligence', provider: 'codex', model: 'gpt-5.6-sol', value: 'usable', reason: 'stiff' },
+    lid: { row: DEFAULT_ROW, provider: 'claude', model: 'opus', failed: 6 },
+    disputed: { row: DEFAULT_ROW, provider: 'codex', model: 'gpt-5.6-sol', count: 1 },
+    verdict: { row: DEFAULT_ROW, provider: 'codex', model: 'gpt-5.6-sol', value: 'usable', reason: 'stiff' },
   },
   failing: [{ key: 'home.title', reason: 'language-ID read grn_Latn' }],
   date: '2026-09-30',
@@ -175,10 +176,10 @@ describe('exclusion issue', () => {
   it('the body carries the product, the reason, each signal with its cell and the failing keys', () => {
     const body = issueBody(EVIDENCE);
     expect(body).toContain('`gn` is over the qualification threshold in nightale (gco-i18n translate, 2026-09-30): 6 failing keys');
-    expect(body).toContain('| Keys failing language-ID | 6 | high-intelligence (claude opus) |');
+    expect(body).toContain(`| Keys failing language-ID | 6 | ${DEFAULT_ROW} (claude opus) |`);
     // True of a key reviewed in two rounds on the default row and of one reviewed in one on the retry row.
-    expect(body).toContain('| Keys disputed after their last review round | 1 | high-intelligence (codex gpt-5.6-sol) |');
-    expect(body).toContain('| Verdict | usable: stiff | high-intelligence (codex gpt-5.6-sol) |');
+    expect(body).toContain(`| Keys disputed after their last review round | 1 | ${DEFAULT_ROW} (codex gpt-5.6-sol) |`);
+    expect(body).toContain(`| Verdict | usable: stiff | ${DEFAULT_ROW} (codex gpt-5.6-sol) |`);
     expect(body).toContain('- `home.title`: language-ID read grn_Latn');
   });
 
@@ -208,16 +209,16 @@ describe('exclusion issue', () => {
   ];
   for (const [reason, end] of reasons) {
     it(`closes its first line once for a "cannot" reason of ${JSON.stringify(reason)}`, () => {
-      const record = { keys: 19, failing: 0, verdict: { row: 'max-intelligence', provider: 'claude', model: 'fable', value: 'cannot' as const, reason } };
+      const record = { keys: 19, failing: 0, verdict: { row: RETRY_ROW, provider: 'claude', model: 'fable', value: 'cannot' as const, reason } };
       const first = issueBody({ ...EVIDENCE, record, over: overThreshold(record) as string, failing: [] }).split('\n')[0];
-      const from = 'a "cannot" verdict from max-intelligence (claude fable)';
+      const from = `a "cannot" verdict from ${RETRY_ROW} (claude fable)`;
       expect(first?.slice(first.indexOf(from))).toBe(end === '' ? `${from}.` : `${from}: ${end}`);
     });
   }
 
   it('keeps a verdict reason holding a pipe or a line break in its one table cell', () => {
     const reason = 'thin data | no standard\nreview it\r\n\nwith a speaker';
-    const record = { keys: 19, failing: 0, verdict: { row: 'max-intelligence', provider: 'claude', model: 'fable', value: 'cannot' as const, reason } };
+    const record = { keys: 19, failing: 0, verdict: { row: RETRY_ROW, provider: 'claude', model: 'fable', value: 'cannot' as const, reason } };
     const body = issueBody({ ...EVIDENCE, record, over: overThreshold(record) as string, failing: [] });
     const table = body.split('\n').filter((line) => line.startsWith('|'));
     expect(table).toEqual([
@@ -225,7 +226,7 @@ describe('exclusion issue', () => {
       '|---|---|---|',
       '| Keys assessed | 19 | |',
       '| Failing keys | 0 | |',
-      '| Verdict | cannot: thin data \\| no standard review it with a speaker | max-intelligence (claude fable) |',
+      `| Verdict | cannot: thin data \\| no standard review it with a speaker | ${RETRY_ROW} (claude fable) |`,
     ]);
   });
 
@@ -249,11 +250,11 @@ describe('exclusion issue', () => {
 
   it('ends its first line with one full stop when a "cannot" verdict\'s own reason already ends a sentence, and lists no keys when none fails', () => {
     // The shape translate files for a language every key of which passed review: the reason is the model's sentence.
-    const verdict = { row: 'max-intelligence', provider: 'claude', model: 'fable', value: 'cannot', reason: 'My grammar is unreliable. A speaker should review before shipping.' } as const;
-    const record = { keys: 19, failing: 0, disputed: { row: 'high-intelligence', provider: 'claude', model: 'opus', count: 0 }, verdict };
+    const verdict = { row: RETRY_ROW, provider: 'claude', model: 'fable', value: 'cannot', reason: 'My grammar is unreliable. A speaker should review before shipping.' } as const;
+    const record = { keys: 19, failing: 0, disputed: { row: DEFAULT_ROW, provider: 'claude', model: 'opus', count: 0 }, verdict };
     const body = issueBody({ ...EVIDENCE, tag: 'kbp', over: overThreshold(record) as string, record, failing: [] });
     expect(body.split('\n')[0]).toBe(
-      '`kbp` is over the qualification threshold in nightale (gco-i18n translate, 2026-09-30): a "cannot" verdict from max-intelligence (claude fable): ' +
+      `\`kbp\` is over the qualification threshold in nightale (gco-i18n translate, 2026-09-30): a "cannot" verdict from ${RETRY_ROW} (claude fable): ` +
         'My grammar is unreliable. A speaker should review before shipping.',
     );
     expect(body).toContain('| Failing keys | 0 | |');

@@ -54,7 +54,7 @@ afterAll(() => {
   if (work) rmSync(work, { recursive: true, force: true });
 });
 
-function run(stdout: string, exitCode: number, ndjson = '') {
+function run(stdout: string, exitCode: number, ndjson = '', dryRun = 'false') {
   const dir = path.join(work, Math.random().toString(36).slice(2));
   const bin = path.join(dir, 'bin');
   const temp = path.join(dir, 'temp');
@@ -85,6 +85,7 @@ function run(stdout: string, exitCode: number, ndjson = '') {
     CLOUDFLARE_API_TOKEN: 'test-token',
     ENVIRONMENT: 'production',
     WRANGLER_SPEC: 'wrangler@0.0.0-test',
+    DRY_RUN: dryRun,
   };
   let code = 0;
   let out = '';
@@ -143,5 +144,54 @@ describe('deploy step: success', () => {
     expect(r.args).toEqual(['--yes', 'wrangler@0.0.0-test', 'deploy', '--env', 'production']);
     // The read-back step reads `${{ runner.temp }}/gco-wrangler-output.ndjson`.
     expect(readFileSync(path.join(r.temp, 'gco-wrangler-output.ndjson'), 'utf-8')).toContain('"version_id":"v1"');
+  });
+});
+
+describe('deploy step: dry run', () => {
+  it('runs the same command with --dry-run into the summary directory', () => {
+    const r = run('--dry-run: exiting now.\n', 0, '', 'true');
+    expect(r.code, r.out).toBe(0);
+    expect(r.args).toEqual([
+      '--yes',
+      'wrangler@0.0.0-test',
+      'deploy',
+      '--env',
+      'production',
+      '--dry-run',
+      '--outdir',
+      path.join(r.temp, 'gco-wrangler-dry-run'),
+    ]);
+  });
+
+  it('fails with wrangler when the dry run fails', () => {
+    const r = run('✘ [ERROR] Could not resolve "@galanov-and-co/i18n/routing"\n', 1, '', 'true');
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('Could not resolve');
+  });
+});
+
+describe('action: a dry run reads no token and calls no Cloudflare API', () => {
+  const action = parseYaml(readFileSync(ACTION, 'utf-8')) as {
+    inputs: Record<string, { required?: boolean; default?: string }>;
+    runs: { steps: (Step & { if?: string; env?: Record<string, string> })[] };
+  };
+
+  it('defaults to a real deploy', () => {
+    expect(action.inputs['dry-run']).toMatchObject({ required: false, default: 'false' });
+  });
+
+  it('skips every step that reads the token except the deploy itself', () => {
+    const reading = action.runs.steps.filter((step) =>
+      Object.values(step.env ?? {}).some((value) => value.includes('inputs.cloudflare-api-token')),
+    );
+    expect(reading.map((step) => step.name)).toEqual([
+      'Check routes before the deploy',
+      'Deploy to ${{ inputs.environment }}',
+      'Read back the deployed version',
+      'Check routes after the deploy',
+    ]);
+    for (const step of reading.filter((s) => !s.name?.startsWith('Deploy to'))) {
+      expect(step.if, step.name).toBe("inputs.dry-run != 'true'");
+    }
   });
 });
