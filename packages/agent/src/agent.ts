@@ -83,8 +83,9 @@ export interface Run extends AsyncIterable<RunStreamEvent> {
   /**
    * Interrupts every active session and aborts our handlers' signal, waits up to `timeoutMs` (default 30 s) for the
    * harnesses to confirm, then kills what is left (RFC §14). It cancels no job: the run ends with its open jobs
-   * open, for a continue or `get(id)` to collect (P1). Resolves, never rejects, once the run has ended; its final
-   * event is the last event of the run's stream.
+   * open, for a continue or `get(id)` to collect (P1). A stop while a done run waits for its jobs ends that wait
+   * once `timeoutMs` passes, and the run still ends `done`. Resolves, never rejects, once the run has ended; its
+   * final event is the last event of the run's stream.
    */
   stop(options?: { readonly timeoutMs?: number }): Promise<void>;
   /**

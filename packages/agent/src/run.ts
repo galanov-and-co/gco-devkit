@@ -1387,7 +1387,7 @@ class RunEngine implements Stoppable, Orchestration {
     const end = this.end!;
     // A submit in flight is waited for, by a stop past its timeout and by a kill, `mediaFailMs` at most: a job the
     // provider accepted is logged ahead of `run.stopped`. A done run then waits for its jobs, `mediaWaitMs` at most,
-    // which a kill cuts short. No job is cancelled (P1).
+    // which a kill, or a later stop once its `timeoutMs` passes, cuts short. No job is cancelled (P1).
     // A run with no job ends without a turn of the event loop here, so its end keeps the order it had before jobs.
     if (this.jobs.held) this.leftOpen = await this.jobs.end(end, wait);
     this.stoppedLogged = true;

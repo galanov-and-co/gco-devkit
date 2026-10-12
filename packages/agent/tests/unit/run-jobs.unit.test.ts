@@ -689,6 +689,55 @@ describe('the run’s end', () => {
     expect(made.media.of('cancel')).toEqual([]);
   });
 
+  it('a stop({ timeoutMs: 0 }) during the done run’s wait ends it at once, done, with the job left open', async () => {
+    fakeClock();
+    const made = setup({ poll: [inProgress()] });
+    const started = made.run();
+    const { events, done } = reading(started);
+    await waitFor(() => made.logged.some((event) => event.type === 'turn.finished'), 'the turn');
+    await vi.advanceTimersByTimeAsync(5000);
+    const stopped = started.stop({ timeoutMs: 0 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await settledNow(stopped)).toBe(true);
+    await done;
+    expect(final(events)).toMatchObject({ type: 'done', openJobs: [made.jobId()] });
+    expect(made.media.of('cancel')).toEqual([]);
+  });
+
+  it('a stop with a positive timeoutMs during the done run’s wait ends it once that timeout passes', async () => {
+    fakeClock();
+    const made = setup({ poll: [inProgress()] });
+    const started = made.run();
+    const { events, done } = reading(started);
+    await waitFor(() => made.logged.some((event) => event.type === 'turn.finished'), 'the turn');
+    await vi.advanceTimersByTimeAsync(5000);
+    const stopped = started.stop({ timeoutMs: 2000 });
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(await settledNow(stopped)).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await settledNow(stopped)).toBe(true);
+    await done;
+    expect(final(events)).toMatchObject({ type: 'done', openJobs: [made.jobId()] });
+    expect(made.media.of('cancel')).toEqual([]);
+  });
+
+  it('a job that finishes within a late stop’s timeoutMs is logged before the done run ends', async () => {
+    fakeClock();
+    const made = setup({ poll: [inProgress(), finished()] });
+    const started = made.run();
+    const { events, done } = reading(started);
+    await waitFor(() => made.logged.some((event) => event.type === 'turn.finished'), 'the turn');
+    const stopped = started.stop({ timeoutMs: 5000 });
+    await vi.advanceTimersByTimeAsync(5000);
+    await stopped;
+    await done;
+    const order = made.logged.map((event) => event.type);
+    expect(order.indexOf('job.finished')).toBeGreaterThan(-1);
+    expect(order.indexOf('job.finished')).toBeLessThan(order.indexOf('run.stopped'));
+    expect(final(events)).toMatchObject({ type: 'done' });
+    expect(final(events)).not.toHaveProperty('openJobs');
+  });
+
   it.each(['stop', 'kill'] as const)(
     '%s leaves an open job open: no cancel, no job.finished',
     async (how) => {

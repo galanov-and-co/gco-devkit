@@ -476,9 +476,9 @@ export class RunJobs {
 
   /**
    * The run's end (P1): waits for each submit in flight, `mediaFailMs` at most, so a job the provider accepted is
-   * logged; for a done run, waits for every job to be final and its files kept, `mediaWaitMs` at most, a kill
-   * cutting it short; then stops polling. Cancels nothing. Resolves with the jobs still open and those whose files
-   * are pending.
+   * logged; for a done run, waits for every job to be final and its files kept, `mediaWaitMs` at most, a kill or
+   * a later stop's `timeoutMs` cutting it short; then stops polling. Cancels nothing. Resolves with the jobs still
+   * open and those whose files are pending.
    */
   async end(
     fixed: RunEnd,
@@ -491,7 +491,7 @@ export class RunJobs {
     if (fixed.outcome === 'done')
       await this.until(() => [...this.table.values()].every(this.settled), {
         ms: defaults.mediaWaitMs,
-        signal: wait.killed,
+        signal: wait.cut,
       });
     this.polling.abort(new AgentError('aborted', 'the run ended'));
     const openJobs: string[] = [];

@@ -2,7 +2,8 @@
 // `kill()`. It fixes the run's end on entry, aborts our handlers' signal, interrupts every active session (its turn,
 // or its attempt in flight), waits up to `timeoutMs` for them, kills what is left, then lets the run log
 // `run.stopped` and finish. Later entries change nothing, except that one with `timeoutMs: 0` cuts an active wait,
-// and a kill ends whatever the finish still waits on for a stop.
+// a kill ends whatever the finish still waits on for a stop, and any later entry ends the done run's wait for its
+// jobs once its own `timeoutMs` passes.
 import type { HarnessSession } from './contracts.js';
 import type { AgentError } from './errors.js';
 import type { RunOutcome } from './events.js';
@@ -47,8 +48,11 @@ export interface StopOptions {
 
 /** What a run's `finish` may wait on of the stop that ends it. */
 export interface StopWait {
-  /** Aborted by a kill that comes while the routine runs: whatever a stop still waits on ends then. */
-  readonly killed: AbortSignal;
+  /**
+   * Aborted by a kill that comes while the routine runs, or by a later stop once its `timeoutMs`, counted from its
+   * call, passes: the done run's wait for its jobs ends then (P1).
+   */
+  readonly cut: AbortSignal;
   /**
    * Waits for `work` until the stop's timeout, counted from the routine's entry, or a kill: what is unfinished
    * then is left behind. Never rejects.
@@ -60,13 +64,38 @@ export interface StopWait {
 const cuts = new WeakMap<Stoppable, () => void>();
 /** The kill that ends what a run's finish waits on. */
 const kills = new WeakMap<Stoppable, () => void>();
+/** A later entry's timeout, after which the done run's wait for its jobs ends; `end` clears what is pending. */
+const lates = new WeakMap<
+  Stoppable,
+  { readonly enter: (timeoutMs: number) => void; readonly end: () => void }
+>();
 
-/** The wait a finish is given: `timeoutMs` from `entered`, cut by a kill. */
+/** The wait a finish is given: `timeoutMs` from `entered`, cut by a kill; the done wait also by a later stop. */
 function stopWait(run: Stoppable, timeoutMs: number, entered: number): StopWait {
   const killer = new AbortController();
-  kills.set(run, () => killer.abort());
+  const cutter = new AbortController();
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  const cut = (): void => {
+    for (const timer of timers.splice(0)) clearTimeout(timer);
+    cutter.abort();
+  };
+  kills.set(run, () => {
+    killer.abort();
+    cut();
+  });
+  lates.set(run, {
+    enter(later) {
+      if (cutter.signal.aborted) return;
+      if (later <= 0) cut();
+      else timers.push(setTimeout(cut, later));
+    },
+    // The timers end with the run: none outlives its final event.
+    end() {
+      for (const timer of timers.splice(0)) clearTimeout(timer);
+    },
+  });
   return {
-    killed: killer.signal,
+    cut: cutter.signal,
     until(work) {
       const settled = work.then(
         () => undefined,
@@ -114,6 +143,7 @@ export async function stopRun(run: Stoppable, options: StopOptions): Promise<voi
     // The end stands; a kill only cuts the wait, at the call (D27).
     if (options.timeoutMs === 0) cuts.get(run)?.();
     if (options.outcome === 'killed') kills.get(run)?.();
+    lates.get(run)?.enter(options.timeoutMs);
     return run.finished;
   }
   const wait = stopWait(run, options.timeoutMs, Date.now());
@@ -141,5 +171,7 @@ export async function stopRun(run: Stoppable, options: StopOptions): Promise<voi
     await run.finish(wait);
   } finally {
     kills.delete(run);
+    lates.get(run)?.end();
+    lates.delete(run);
   }
 }

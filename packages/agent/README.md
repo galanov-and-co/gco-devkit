@@ -623,8 +623,10 @@ if (state.status === 'finished') {
   `job.finished` names it in `filesError`.
 - **The run's end.** Every end first waits up to `mediaFailMs` for a submit in flight, so a job fal accepted is in
   the log. A done run then waits until every job is final and its files are kept, for `mediaWaitMs` at most; a
-  `kill()` cuts that wait short. Its `done` names the jobs still open in `openJobs`, and those whose files are not
-  kept in `pendingFiles`. Neither `stop()` nor `kill()` cancels a job: the run ends `aborted` with its jobs open.
+  `kill()` cuts that wait short, and a `stop({ timeoutMs })` cuts it once its `timeoutMs` passes. The run still ends
+  `done`: its `done` names the jobs still open in `openJobs`, and those whose files are not kept in `pendingFiles`.
+  Neither `stop()` nor `kill()` cancels a job: a run stopped before its work is done ends `aborted` with its jobs
+  open.
 - **Continuing.** A continue (`run({ runId, input, model })`) rebuilds the table from the log: a finished job as it
   ended, and an open one polled again, so `job_wait` collects it. A continue is refused when the agent reaches no
   provider for a logged job.
