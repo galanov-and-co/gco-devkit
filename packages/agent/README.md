@@ -307,13 +307,15 @@ export default {
 - **Durable Objects.** Each Durable Object, and each request context, must use its own agent, made by its own
   `createAgent`. An agent shares its promises in flight: an upload that a later call on the same bytes joins, and a
   price read that a later job waits on. An agent shared across objects has one object await what another object's
-  I/O context started, the hazard `b8d72afa` fixed for Pi's lazy module load. Several Durable Objects in one isolate
-  can run at the same time, each with its own agent. Two Pi runs in two objects of one isolate, started back to
-  back, overlapped, and each ended `done` with its own note read back (`tests/workers/durable/concurrent.workers.test.ts`). In local `workerd`, a Durable Object answered its
-  request at once, then waited more than three minutes on an image job with a Pi run beside it, and was constructed
-  once throughout (`tests/workers/durable/wait.workers.test.ts`). The object kept a heartbeat alarm armed, since
-  Cloudflare's Durable Object lifecycle documentation says a pending timer alone does not keep an object in memory
-  in production before 2026-10-01. Locally a pending timer alone did, so this `workerd` cannot show that case.
+  I/O context started, which workerd refuses; for that reason the Pi provider imports its chat module with the
+  package, not at its first request. Several Durable Objects in one isolate can run at the same time, each with its
+  own agent: two Pi runs in two objects of one isolate, started back to back, overlap, and each ends `done` with its
+  own note read back (`tests/workers/durable/concurrent.workers.test.ts`). In local `workerd`, a Durable Object
+  answered its request at once, then waited more than three minutes on an image job with a Pi run beside it, and was
+  constructed once throughout (`tests/workers/durable/wait.workers.test.ts`). The object kept a heartbeat alarm
+  armed, since Cloudflare's Durable Object lifecycle documentation says a pending timer alone does not keep an object
+  in memory in production before 2026-10-01. Locally a pending timer alone did, so this `workerd` cannot show that
+  case.
 - **The file tools answer as on the server, over what was measured.** Each file method of the edge environment
   gives the answer `pi-durable`'s Node environment gives, the same value or error and the same files afterwards,
   for the states of a path the rows below name: missing, a file, a directory, a link to each, a path under a file.
@@ -644,8 +646,8 @@ The entry and its doc comment are in `src/tools/presets.ts`.
 
 ### Measured live
 
-Step 4.7 of the story-tool plan ran each scenario against real fal on 2026-10-12 (UTC), from the packed package installed
-in a scratch host outside every repository, on Node 26.5.0.
+Each scenario ran against real fal on 2026-10-12 (UTC), from the packed package installed in a scratch host outside
+every repository, on Node 26.5.0.
 
 | Scenario | Result |
 | -------- | ------ |
