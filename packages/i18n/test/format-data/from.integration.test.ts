@@ -5,7 +5,7 @@
  * records each process that imports it.
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import Module, { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -14,6 +14,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import { readPayload, writeFormatData } from '../../src/build/format-data.js';
 import * as build from '../../src/build/index.js';
+import { I18nError } from '../../src/shared/errors.js';
 
 const require = createRequire(import.meta.url);
 const root = mkdtempSync(path.join(tmpdir(), 'i18n-format-data-from-'));
@@ -75,6 +76,28 @@ describe('writeFormatData from a component’s own install', () => {
 
   it('states, on the ./build entry, that writeFormatData takes `from`, for a tool to check before passing it', () => {
     expect((build as Record<string, unknown>)['WRITE_FORMAT_DATA_TAKES_FROM']).toBe(true);
+  });
+
+  it('refuses an install missing a package a set needs, naming the package and the directory, before reading any data', () => {
+    // Only DateTimeFormat is installed there; `hy` in a Worker needs all four. pnpm's NODE_PATH, which reaches every
+    // FormatJS package from anywhere, is cleared for the call, as it is for a component's build.
+    const partial = path.join(root, 'partial');
+    const dir = path.join(partial, 'node_modules', '@formatjs', 'intl-datetimeformat');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: '@formatjs/intl-datetimeformat', version: '0.0.0-fixture', exports: { '.': './index.js' } }));
+    writeFileSync(path.join(dir, 'index.js'), '');
+    const nodePath = process.env['NODE_PATH'];
+    const initPaths = (): void => (Module as unknown as { _initPaths(): void })._initPaths();
+    delete process.env['NODE_PATH'];
+    initPaths();
+    try {
+      expect(() => writeFormatData(['hy'], 'workerd', path.join(root, 'partial-out'), { from: partial })).toThrow(
+        new I18nError(`@formatjs/intl-numberformat does not resolve from ${partial}; install it there to write its number data`),
+      );
+    } finally {
+      if (nodePath !== undefined) process.env['NODE_PATH'] = nodePath;
+      initPaths();
+    }
   });
 
   it('writes from this package’s own install without `from`', () => {

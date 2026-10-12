@@ -215,6 +215,14 @@ deep(60);`);
     expect(() => runWithInputFile(deep, {}, 60_000)).toThrow(/^deep failed: RangeError: Calendar "persian" is not supported; stderr ends: [\s\S]*Node\.js v[\d.]+$/);
   });
 
+  it('names the uncaught error, not an error-like line the program printed before it, and bounds that line', () => {
+    const decoy = program('decoy', `Error.stackTraceLimit = 100;
+process.stderr.write('Error: a warning the program printed\\n');
+const deep = (n) => { if (n === 0) throw new RangeError('x'.repeat(2000)); deep(n - 1); };
+deep(60);`);
+    expect(() => runWithInputFile(decoy, {}, 60_000)).toThrow(new RegExp(`^decoy failed: RangeError: x{488}…; stderr ends: `));
+  });
+
   it('throws I18nError naming the program’s exit status and signal when it fails printing nothing on stderr', () => {
     const silent = program('silent', `process.exit(3);`);
     expect(() => runWithInputFile(silent, {}, 60_000)).toThrow(new I18nError('silent failed: exit status 3, signal null, nothing on stderr'));

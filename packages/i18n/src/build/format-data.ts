@@ -46,6 +46,20 @@ function resolverFor(from: string | undefined): NodeJS.Require {
   return createRequire(path.join(path.resolve(from), 'noop.js'));
 }
 
+/**
+ * @throws I18nError when `set`'s FormatJS package does not resolve from `from` (`resolverFor`), naming the package and
+ * the directory: `readPayload` would otherwise read no data and the set be refused as missing from FormatJS.
+ */
+function assertResolves(set: FormatDataSet, from: string | undefined): void {
+  const { pkg } = PACKAGES[set];
+  try {
+    resolverFor(from).resolve(pkg);
+  } catch {
+    const where = from === undefined ? `@galanov-and-co/i18n's own install` : path.resolve(from);
+    throw new I18nError(`${pkg} does not resolve from ${where}; install it there to write its ${set} data`);
+  }
+}
+
 /** Per set: the FormatJS package, its class's name, and how its `.` export exposes the class. */
 const PACKAGES: Readonly<Record<FormatDataSet, { pkg: string; name: string; named: boolean }>> = {
   number: { pkg: '@formatjs/intl-numberformat', name: 'NumberFormat', named: true },
@@ -174,18 +188,26 @@ const KEPT_DATE_KEYS_TIMEOUT_MS = 300_000;
 /** How much of the end of a failed program's stderr its error carries. */
 const STDERR_TAIL = 500;
 
-/** The line Node prints for an uncaught error, its type and message (`RangeError: …`), after the source excerpt. */
-const ERROR_LINE = /^(?:\w*Error|\w*Exception)(?: \[[\w-]+\])?: .*$/m;
+/** The longest error line a failed program's error carries; past it the line is cut, ending in `…`. */
+const ERROR_LINE_MAX = 500;
 
 /**
- * What a failed program printed on stderr: all of it when it is short, else its error line in full, which the end of
- * a long stack leaves out, and the end.
+ * A line of the kind Node prints for an uncaught error, its type and message (`RangeError: …`). Node prints it after
+ * the source excerpt and before the stack, so of several the last is the uncaught error's.
+ */
+const ERROR_LINE = /^(?:\w*Error|\w*Exception)(?: \[[\w-]+\])?: .*$/gm;
+
+/**
+ * What a failed program printed on stderr: all of it when it is short, else its uncaught error's line, which the end
+ * of a long stack leaves out, and the end.
  */
 function stderrSaid(said: string): string {
   if (said.length <= STDERR_TAIL) return said;
   const tail = said.slice(-STDERR_TAIL);
-  const error = ERROR_LINE.exec(said)?.[0];
-  return error === undefined ? tail : `${error}; stderr ends: ${tail}`;
+  const error = said.match(ERROR_LINE)?.at(-1);
+  if (error === undefined) return tail;
+  const line = error.length <= ERROR_LINE_MAX ? error : `${error.slice(0, ERROR_LINE_MAX)}…`;
+  return `${line}; stderr ends: ${tail}`;
 }
 
 /**
@@ -279,7 +301,8 @@ export const WRITE_FORMAT_DATA_TAKES_FROM = true;
  *   the browser allowlist, and is empty when none is. With `timeZones`, `_tz.js` too when a tag's date set is
  *   written: FormatJS's time-zone data, which each date module imports.
  *
- * @throws I18nError when FormatJS has no data file for a set, naming the language and set.
+ * @throws I18nError when a set's FormatJS package does not resolve from `from`, naming the package and the directory;
+ * when FormatJS has no data file for a set, naming the language and set.
  */
 export function writeFormatData(
   tags: readonly string[],
@@ -289,12 +312,17 @@ export function writeFormatData(
 ): string[] {
   mkdirSync(outDir, { recursive: true });
   const read: { tag: string; data: FormatData }[] = [];
+  const resolved = new Set<FormatDataSet>();
   for (const tag of tags) {
     const sets =
       runtime === 'workerd'
         ? formatDataSets(tag, 'workerd')
         : browserFormatDataSets(tag).filter((set) => options.sets?.includes(set) ?? true);
     if (runtime === 'workerd' && sets.length === 0) continue;
+    for (const set of sets.filter((needed) => !resolved.has(needed))) {
+      assertResolves(set, options.from);
+      resolved.add(set);
+    }
     const data = readFormatData(tag, sets, options.from);
     for (const set of sets) {
       if (data[set]?.length === 0) {
