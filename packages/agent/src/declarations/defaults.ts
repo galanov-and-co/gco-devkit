@@ -37,6 +37,11 @@ export const defaults = {
    * (a 3,106,468-byte PNG), no vendor limit being known.
    */
   mediaReferenceBytes: 16 * 1024 * 1024,
+  /**
+   * How long a request its caller ended before the reply is held for that reply before it is reset
+   * (src/held-fetch.ts). A reply that comes in time has its body cancelled.
+   */
+  abortHoldMs: 10_000,
 } as const;
 
 /** The retries a `transient` failure gets (D29 S5). */

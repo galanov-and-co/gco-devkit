@@ -27,7 +27,9 @@
 // Every request has an end (`bounded`): one whose reply, body included, has not been read in its bound is given up
 // and is a request without a reply, as one that failed at the connection is. A download's bound is the stall rule:
 // no byte for `mediaFailMs`. Every request but the submit and the cancel also ends with its caller's signal;
-// once a submit is sent fal may have taken the job, so it is waited for.
+// once a submit is sent fal may have taken the job, so it is waited for. A request ended before its reply is held to
+// that reply, whose body is then cancelled, or to `abortHoldMs`, so no HTTP/2 stream is reset while it is being sent
+// (src/held-fetch.ts).
 import { falError, falStatusError } from './errors.js';
 import { checkFalInput, falInput, imageType } from './input.js';
 import { createPricing } from './pricing.js';
@@ -42,6 +44,7 @@ import type {
 } from '../../contracts.js';
 import { defaults } from '../../declarations/defaults.js';
 import { AgentError, PollFailure, SubmitUnanswered } from '../../errors.js';
+import { heldFetch } from '../../held-fetch.js';
 import { neverSent, unsent } from '../../media-sent.js';
 
 const QUEUE_ORIGIN = 'https://queue.fal.run';
@@ -59,7 +62,10 @@ export interface FalJobRef extends MediaJobRef {
 }
 
 export interface FalMediaOptions {
-  /** The `fetch` every request goes through; the runtime's own by default. */
+  /**
+   * The `fetch` every request goes through; the runtime's own by default. A request ended before its reply sees its
+   * signal end at that reply or `abortHoldMs` later (src/held-fetch.ts).
+   */
   readonly fetch?: typeof fetch;
 }
 
@@ -255,8 +261,12 @@ async function sha256(data: Uint8Array): Promise<string> {
 }
 
 export function createFalMedia(options: FalMediaOptions = {}): MediaAdapter {
-  // The runtime's `fetch` is looked up at each call, so nothing is bound at load.
-  const send: typeof fetch = options.fetch ?? ((input, init) => fetch(input, init));
+  // The runtime's `fetch` is looked up at each call, so nothing is bound at load. A request ended before its reply
+  // is held to that reply (src/held-fetch.ts).
+  const send: typeof fetch = heldFetch(
+    options.fetch ?? ((input, init) => fetch(input, init)),
+    defaults.abortHoldMs,
+  );
   const pricing = createPricing();
   const uploads = new UploadTable();
 

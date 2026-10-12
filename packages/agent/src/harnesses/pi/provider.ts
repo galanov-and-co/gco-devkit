@@ -13,7 +13,9 @@ import { OPENROUTER_MODELS } from '@earendil-works/pi-ai/providers/openrouter.mo
 
 import { sha256Hex } from './sha256.js';
 import type { Access, JsonSchema } from '../../contracts.js';
+import { defaults } from '../../declarations/defaults.js';
 import { AgentError } from '../../errors.js';
+import { heldFetch } from '../../held-fetch.js';
 
 /** The provider id Pi keys its OpenRouter handling on (D22). */
 export const PROVIDER_ID = 'openrouter';
@@ -112,8 +114,12 @@ export function vouched(inner: typeof fetch, own: Vouched): typeof fetch {
 }
 
 export function createPiModels(fetchImpl?: typeof fetch): PiModels {
-  // The platform's `fetch` is looked up at each request, as the SDK would have.
-  const platform: typeof fetch = fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+  // The platform's `fetch` is looked up at each request, as the SDK would have. A request ended before its reply is
+  // held to that reply (src/held-fetch.ts).
+  const platform: typeof fetch = heldFetch(
+    fetchImpl ?? ((input, init) => globalThis.fetch(input, init)),
+    defaults.abortHoldMs,
+  );
   /** The options Pi hands a request, with the `fetch` that lets out that request's own header values alone. */
   const through = <Options extends SentOptions>(options: Options | undefined) => ({
     ...options,

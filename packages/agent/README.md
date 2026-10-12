@@ -591,7 +591,9 @@ if (state.status === 'finished') {
 - **Every request ends.** The upload's `PUT` is given up at `mediaUploadMs`. A download is given up `transient` when
   it goes `mediaFailMs` (60 s) without a byte, and is `invalid` when answered 404 or 410, since the provider no
   longer holds the file. Any other request with no reply in `mediaFailMs`, its body included, is given up, as one
-  that failed at its connection.
+  that failed at its connection. A request given up, or ended by its caller's signal, before its reply comes is
+  held for that reply, whose body is then cancelled, for 10 s at most before it is reset: Node 26.9's `fetch` loses
+  the reset of an HTTP/2 request still being sent, and the server's answer to it later ends the process.
 - **The age rule.** A job older than `mediaJobMaxAgeS` (24 h) closes `failed` when a read is answered, unless the
   answer is final or a 401, 403 or 429. A read answered 400 "Request is still in progress", with the job's own
   `request_id`, is not final: fal gives it after a cancel and then completes the job.

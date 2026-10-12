@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Cost } from '../../src/contracts.js';
+import { defaults } from '../../src/declarations/defaults.js';
 import { createFalMedia, type FalJobRef } from '../../src/providers/fal/media.js';
 import { createAgent } from '../../src/server.js';
 import { waitFor } from '../fake/agent.js';
@@ -53,6 +54,7 @@ const withUnits = (units: string | undefined): Frame => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe('two agents with different keys', () => {
@@ -158,8 +160,12 @@ describe('an image job’s cost', () => {
     first.abort(new Error('first stops'));
     expect(await reads[0]).toMatchObject({ message: 'first stops' });
     expect(aborted).toEqual([]);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     second.abort(new Error('second stops'));
     expect(await reads[1]).toMatchObject({ message: 'second stops' });
+    // The read, given no reply, is held for one (src/held-fetch.ts), then ended.
+    expect(aborted).toEqual([]);
+    await vi.advanceTimersByTimeAsync(defaults.abortHoldMs);
     expect(aborted).toEqual([true]);
     expect(double.of('pricing')).toHaveLength(1);
   });

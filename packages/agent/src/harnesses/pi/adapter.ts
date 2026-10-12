@@ -62,7 +62,10 @@ export interface PiHost {
 
 export interface PiDeps {
   readonly open: OpenHarness;
-  /** The `fetch` every request goes through; the platform's when absent. */
+  /**
+   * The `fetch` every request goes through; the platform's when absent. A request ended before its reply sees its
+   * signal end at that reply or `abortHoldMs` later (src/held-fetch.ts).
+   */
   readonly fetch?: typeof fetch;
   /** Test seam: attaches a conversation's events; `pi-durable`'s `watchEvents` when absent. */
   readonly watch?: typeof watchEvents;

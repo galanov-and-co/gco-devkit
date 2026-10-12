@@ -284,6 +284,9 @@ describe('the submit with bytes (P3, D16 (b))', () => {
       await vi.advanceTimersByTimeAsync(1);
       expect(await submitted).toMatchObject({ kind: 'transient', sent: false });
       expect(double.of('submit')).toEqual([]);
+      // The request is held for its reply (src/held-fetch.ts), then reset: no timer is left.
+      expect(vi.getTimerCount()).toBe(1);
+      await vi.advanceTimersByTimeAsync(defaults.abortHoldMs);
       expect(vi.getTimerCount()).toBe(0);
     },
   );
@@ -465,13 +468,7 @@ describe('the upload table (P3)', () => {
       return calls === 1 ? digest(algorithm, data) : gate;
     });
     try {
-      const adapter = createFalMedia({
-        fetch: (input, init) => {
-          // The upload held is given up only as its last caller leaves: the second call's lookup comes then.
-          if (init?.method === 'PUT') init.signal?.addEventListener('abort', () => release());
-          return double.fetch(input, init);
-        },
-      });
+      const adapter = createFalMedia({ fetch: double.fetch });
       const ender = new AbortController();
       const first = rejection(adapter.submit(ACCESS, { ...BYTES, signal: ender.signal }));
       await reached(double, 'upload');
@@ -479,6 +476,10 @@ describe('the upload table (P3)', () => {
       while (calls < 2) await new Promise((resolve) => setImmediate(resolve));
       ender.abort(new Error('caller left'));
       expect(await first).toMatchObject({ kind: 'aborted', sent: false });
+      // The upload is given up as its last caller leaves (its request is held for a reply, src/held-fetch.ts):
+      // the second call's lookup comes after that.
+      await new Promise((resolve) => setImmediate(resolve));
+      release();
       await expect(second).resolves.toEqual(JOB);
       expect(double.of('upload')).toHaveLength(2);
     } finally {
@@ -930,6 +931,9 @@ describe('the poll', () => {
     const polled = rejection(adapter.poll(ACCESS, JOB));
     await vi.advanceTimersByTimeAsync(defaults.mediaFailMs);
     expect(await polled).toMatchObject({ kind: 'transient', replied: false });
+    // The request is held for its reply (src/held-fetch.ts), then reset: no timer is left.
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(defaults.abortHoldMs);
     expect(vi.getTimerCount()).toBe(0);
   });
 

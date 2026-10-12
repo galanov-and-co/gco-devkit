@@ -200,6 +200,29 @@ describe('the model a session is registered with (D12, D17, D22)', () => {
     ]);
   });
 
+  it('a request its signal ends before the reply is held to that reply, then ended (src/held-fetch.ts)', async () => {
+    const signals: AbortSignal[] = [];
+    let reply: (response: Response) => void = () => undefined;
+    const made = createPiModels((_input, init) => {
+      signals.push(init!.signal!);
+      return new Promise<Response>((resolve) => (reply = resolve));
+    });
+    const ref = made.register(access, 'openai/gpt-5-nano');
+    const model = made.models.getModel(ref.provider, ref.modelId)!;
+    const ender = new AbortController();
+    const answered = made.models.complete(
+      model,
+      { messages: [{ role: 'user' as const, content: 'hi', timestamp: 0 }] },
+      { signal: ender.signal },
+    );
+    await vi.waitFor(() => expect(signals).toHaveLength(1));
+    ender.abort(new Error('the run ended'));
+    expect((await answered).stopReason).toBe('aborted');
+    expect(signals[0]!.aborted).toBe(false);
+    reply(new Response('{}', { status: 200 }));
+    await vi.waitFor(() => expect(signals[0]!.aborted).toBe(true));
+  });
+
   /** What the host's environment would add to a request through the OpenAI SDK Pi sends with. */
   const HOST = {
     OPENAI_ORG_ID: 'decoy-OPENAI_ORG_ID',
