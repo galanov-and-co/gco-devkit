@@ -156,7 +156,7 @@ async function assertMobileInstance(
   const releaseConfig = (await readJsonFile(
     projectDir,
     '.github/release-please-config.json',
-  )) as { packages?: Record<string, { 'release-type'?: string }> };
+  )) as { packages?: Record<string, { 'release-type'?: string; component?: string }> };
   const entry = releaseConfig.packages?.[`mobile/${name}`];
   expect(
     entry,
@@ -198,7 +198,8 @@ async function assertMobileInstance(
   // matrices via `strategy.matrix.exclude` — NOT a job-level `if:`, where the
   // `matrix` context is unavailable and `!startsWith(matrix.path, 'mobile/')`
   // silently never fires (a native Expo app has no build artifact; it ships via
-  // EAS/store from mobile-deploy.yml).
+  // EAS/store from mobile-deploy.yml). A project whose every release package is
+  // mobile emits neither job: nothing it releases ships an archive or image.
   const releaseRaw = await readFile(
     path.join(projectDir, '.github', 'workflows', 'release.yml'),
     'utf-8',
@@ -217,7 +218,17 @@ async function assertMobileInstance(
       { strategy?: { matrix?: { exclude?: { path?: string }[] } } }
     >;
   };
+  const shipsArtifacts = Object.values(releaseConfig.packages ?? {}).some(
+    (p) => p.component?.startsWith('mobile-') !== true,
+  );
   for (const job of ['upload-release-artifacts', 'deploy-staging']) {
+    if (!shipsArtifacts) {
+      expect(
+        releaseDoc.jobs?.[job],
+        `${scaffold.mode}: release.yml emits "${job}" for a project of mobile apps alone`,
+      ).toBeUndefined();
+      continue;
+    }
     const excluded = (
       releaseDoc.jobs?.[job]?.strategy?.matrix?.exclude ?? []
     ).map((e) => e.path);

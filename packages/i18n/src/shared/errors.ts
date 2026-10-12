@@ -174,11 +174,12 @@ export class CatalogNotFoundError extends I18nError {
 export interface CatalogTooLargeDetail {
   readonly path: string;
   readonly bytes: number;
+  /** Bytes the cache cannot drop to make room: its Tier 0 languages', and, for a catalog, its language's format data. */
   readonly pinnedBytes: number;
   readonly maxBytes: number;
 }
 
-/** A file does not fit the isolate's cache bound even with every catalog evicted. */
+/** A file does not fit the isolate's cache bound even with every language it may drop dropped. */
 export class CatalogTooLargeError extends I18nError {
   readonly locale: LocaleTag;
   readonly path: string;
@@ -189,7 +190,7 @@ export class CatalogTooLargeError extends I18nError {
   constructor(locale: LocaleTag, detail: CatalogTooLargeDetail) {
     super(
       `${detail.path} for ${locale} is ${String(detail.bytes)} bytes; with ${String(detail.pinnedBytes)} bytes ` +
-        `of pinned format data it exceeds maxBytes ${String(detail.maxBytes)}. Raise catalogFor's maxBytes ` +
+        `the cache cannot drop it exceeds maxBytes ${String(detail.maxBytes)}. Raise catalogFor's maxBytes ` +
         'or split the catalog.',
     );
     this.name = 'CatalogTooLargeError';

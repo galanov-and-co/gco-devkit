@@ -153,7 +153,6 @@ async function collectFiles(dir: string): Promise<string[]> {
  * `e2e/package.json.eta` is rendered normally.
  */
 const ROOT_SKIP_ALWAYS = new Set([
-  '.github/release-please-config.json.eta',
   // manifest lives at project root (dot-prefixed) — written in writeInitialConfigs
   '.github/release-please-manifest.json.eta',
   'pnpm-workspace.yaml.eta',

@@ -17,6 +17,12 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     source: 'tools/i18n-cli/package.json',
   },
   {
+    name: '@galanov-and-co/i18n-cli',
+    floor: '4.5.0',
+    because: "it carries `@galanov-and-co/i18n` ^3.2.0 from 4.5.0, so sync keeps a Worker's date data to the kept sets",
+    source: 'tools/i18n-cli/package.json',
+  },
+  {
     name: '@galanov-and-co/gco-doctor',
     floor: '3.4.0',
     because: 'its i18n rule recognises `@galanov-and-co/i18n-cli`, the only name the templates declare (PD-121)',
@@ -24,8 +30,8 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
   },
   {
     name: '@galanov-and-co/i18n',
-    floor: '3.1.0',
-    because: 'it exports `@galanov-and-co/i18n/workers/lean` from 3.1.0, which that module names for a Tier 0 Worker',
+    floor: '3.2.0',
+    because: '`catalogFor` reads `refuseUnkeptDates` from 3.2.0, which `makeTestEnv` and the SSR `serverT` set',
     source: 'packages/i18n/package.json',
   },
 ];

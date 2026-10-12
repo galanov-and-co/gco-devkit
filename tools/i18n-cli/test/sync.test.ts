@@ -120,7 +120,7 @@ describe('sync surfaces', () => {
     const expected = TIER1.filter((tag) => formatDataSets(tag, 'workerd').length > 0).map((tag) => `${tag}.json`);
     expect(expected.length).toBeGreaterThan(0);
     const written = listFiles(root, 'frontend/public/_i18n/intl').map((f) => path.basename(f));
-    expect(written.filter((f) => f !== '_tz.json').sort()).toEqual(expected.sort());
+    expect(written.sort()).toEqual(expected.sort());
     const browser = listFiles(root, 'frontend/src/i18n/intl').map((f) => path.basename(f));
     expect(browser).toEqual(expect.arrayContaining([...TIER1, 'en-XA', 'ar-XB'].map((tag) => `${tag}.js`)));
   });

@@ -208,6 +208,7 @@ describe('the frontend template, read rather than described', () => {
     // Every script that runs a module is examined, including the `--` one; a
     // chain such as `build` runs no module and is not.
     expect(scan.examined).toEqual([
+      'worker:bundle',
       'a11y',
       'performance:page-weight',
       'performance:psi',
@@ -215,7 +216,7 @@ describe('the frontend template, read rather than described', () => {
       'mode:static',
       'mode:ssr',
     ]);
-    expect(scan.consumers).toEqual(['performance:page-weight']);
+    expect(scan.consumers).toEqual(['worker:bundle', 'performance:page-weight']);
   });
 
   // LIMITATION, asserted as what it is (the rule reads the module a script names,

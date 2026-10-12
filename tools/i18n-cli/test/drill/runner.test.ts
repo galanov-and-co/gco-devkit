@@ -32,6 +32,7 @@ import { PLANTS, readSample, SENTENCE_WORDS } from '../../drill/sizes.js';
 import { wordsOf } from '../../drill/spans.js';
 import { copyFixture, readJson, runSync, writeJson } from '../helpers.js';
 import { CELLS, FABLE, KEEP, OPUS } from '../translate/prompts.js';
+import { DEFAULT_ROW, RETRY_ROW } from '../../src/translate/route.js';
 
 const scratch = (): string => mkdtempSync(path.join(tmpdir(), 'gco-i18n-drill-'));
 const en = readSample();
@@ -204,9 +205,9 @@ const catalog = (): TranslationCatalog => Object.fromEntries(Object.keys(en).map
 const plantsReport = pool.map((p, i) => JSON.stringify({ type: 'plant', language: 'gn', key: `x.${i}`, id: p.id, translation: `plant ${p.id}` })).join('\n');
 
 describe('the runner\'s routing check', () => {
-  const both = 'high-intelligence: claude opus translates, codex gpt-5.6-sol reviews; retry max-intelligence: claude fable translates, codex gpt-6-astra reviews';
-  const claude = 'high-intelligence: claude opus translates, claude fable reviews; retry max-intelligence: claude fable translates, claude opus reviews';
-  const self = 'high-intelligence: claude opus translates, claude opus reviews; retry max-intelligence: claude fable translates, claude opus reviews';
+  const both = `${DEFAULT_ROW}: claude opus translates, codex gpt-5.6-sol reviews; retry ${RETRY_ROW}: claude fable translates, codex gpt-6-astra reviews`;
+  const claude = `${DEFAULT_ROW}: claude opus translates, claude fable reviews; retry ${RETRY_ROW}: claude fable translates, claude opus reviews`;
+  const self = `${DEFAULT_ROW}: claude opus translates, claude opus reviews; retry ${RETRY_ROW}: claude fable translates, claude opus reviews`;
   it('needs another provider on every row by default (PD-95, PD-96)', () => {
     expect(routingCheck(both, false)).toMatchObject({ pairs: [['claude', 'codex'], ['claude', 'codex']], crossProvider: true, ok: true });
     expect(routingCheck(claude, false)).toMatchObject({ crossProvider: false, crossModel: true, ok: false });
@@ -249,7 +250,7 @@ describe('the runner\'s routing check', () => {
   }
 
   it('exits 1 on a self-review the lock shows, and with the run\'s own code when that is not 0', async () => {
-    const claude = 'high-intelligence: claude opus translates, claude fable reviews';
+    const claude = `${DEFAULT_ROW}: claude opus translates, claude fable reviews`;
     const clean = copyFixture('web-only');
     writeLock(path.join(clean, LOCK_FILE), await lockAfter({ translator: OPUS, reviewer: FABLE, singleProvider: true }));
     expect(runner(clean, claude, 0).status).toBe(0);
@@ -291,7 +292,7 @@ describe('arm 2 and the control', () => {
     const flagged = items[0]?.key as string;
     const client = scripted((prompt, key) => key === flagged && prompt.includes(BACK_TRANSLATION_NOTE));
     const spender = new Spender(path.join(dir, 'arms.lock'), { goAhead: 'g', maxCalls: 10, maxOutputTokens: 100_000 }, client);
-    const outcomes = await runArms(spender, 'gn', cell('high-intelligence', 'codex'), 'brief', items);
+    const outcomes = await runArms(spender, 'gn', cell(DEFAULT_ROW, 'codex'), 'brief', items);
     expect(client.prompts[0]).toContain('into English');
     expect(client.prompts[1]).toContain(`"backTranslation": "back ${items[1]?.key as string}"`);
     expect(client.prompts[2]).not.toContain('backTranslation');
@@ -309,7 +310,7 @@ describe('arm 2 and the control', () => {
     const dir = scratch();
     const items = armItems({ en, catalog: catalog(), pool, plants: reportedPlants(plantsReport, 'gn'), random: seeded(3) });
     const spender = new Spender(path.join(dir, 'arms.lock'), { goAhead: 'g', maxCalls: 2, maxOutputTokens: 100_000 }, scripted(() => false));
-    await expect(runArms(spender, 'gn', cell('high-intelligence', 'codex'), 'brief', items)).rejects.toThrow(SpendStop);
+    await expect(runArms(spender, 'gn', cell(DEFAULT_ROW, 'codex'), 'brief', items)).rejects.toThrow(SpendStop);
     expect(spender.calls).toHaveLength(2);
   });
 });
@@ -345,29 +346,29 @@ describe('arm 2’s qualification effect', () => {
     // Judged first: a, b and c flagged; after the retry only b still is.
     const client = scripted((prompt, key) => (prompt.includes('retried ') ? key === b : [a, b, c].includes(key) && prompt.includes(BACK_TRANSLATION_NOTE)));
     const spender = new Spender(path.join(dir, 'arms.lock'), { goAhead: 'g', maxCalls: 10, maxOutputTokens: 100_000 }, client);
-    const units = await runEffect(spender, 'gn', { judge: cell('high-intelligence', 'codex'), translator: cell('max-intelligence', 'claude'), reviewer: cell('max-intelligence', 'codex') }, { en, product: 'brief', catalog: catalog(), retriedKeys: new Set([c]) });
+    const units = await runEffect(spender, 'gn', { judge: cell(DEFAULT_ROW, 'codex'), translator: cell(RETRY_ROW, 'claude'), reviewer: cell(RETRY_ROW, 'codex') }, { en, product: 'brief', catalog: catalog(), retriedKeys: new Set([c]) });
     expect(units).toHaveLength(keys.length);
     expect(units.find((u) => u.key === a)).toMatchObject({ flagged: true, stillFlagged: false, retried: { translation: `retried ${a}` } });
     expect(units.find((u) => u.key === b)).toMatchObject({ flagged: true, stillFlagged: true });
     expect(units.find((u) => u.key === c)).toMatchObject({ flagged: true, alreadyRetried: true, stillFlagged: true });
     expect(units.filter((u) => u.flagged)).toHaveLength(3);
     expect(spender.calls.map((call) => `${call.role}:${call.row}`)).toEqual([
-      'effect-back-translation:high-intelligence',
-      'effect-review:high-intelligence',
-      'effect-retry-translate:max-intelligence',
-      'effect-retry-review:max-intelligence',
-      'effect-rejudge-back-translation:high-intelligence',
-      'effect-rejudge-review:high-intelligence',
+      `effect-back-translation:${DEFAULT_ROW}`,
+      `effect-review:${DEFAULT_ROW}`,
+      `effect-retry-translate:${RETRY_ROW}`,
+      `effect-retry-review:${RETRY_ROW}`,
+      `effect-rejudge-back-translation:${DEFAULT_ROW}`,
+      `effect-rejudge-review:${DEFAULT_ROW}`,
     ]);
   });
 
   it('reads the units the drill retried from the lock', () => {
     const lock = emptyLock();
     lock.entries['gn'] = {
-      'a.x': { source: 's', value: 'v', kind: 'model', translator: { row: 'max-intelligence', provider: 'claude', model: 'm' } },
-      'a.y': { source: 's', value: 'v', kind: 'model', translator: { row: 'high-intelligence', provider: 'claude', model: 'm' } },
+      'a.x': { source: 's', value: 'v', kind: 'model', translator: { row: RETRY_ROW, provider: 'claude', model: 'm' } },
+      'a.y': { source: 's', value: 'v', kind: 'model', translator: { row: DEFAULT_ROW, provider: 'claude', model: 'm' } },
     };
-    expect([...retriedOn(lock, 'gn', 'max-intelligence')]).toEqual(['a.x']);
+    expect([...retriedOn(lock, 'gn', RETRY_ROW)]).toEqual(['a.x']);
   });
 
   it('bounds a still-flagged share by Wilson: 7 of 33 reaches 0.10, 6 does not', () => {
@@ -406,7 +407,7 @@ describe('sentence-length units', () => {
   it('are the only units arm 2 judges, retries and flags, and the only ones arm 3 scores', async () => {
     const client = scripted(() => true);
     const spender = new Spender(path.join(scratch(), 'arms.lock'), { goAhead: 'g', maxCalls: 10, maxOutputTokens: 100_000 }, client);
-    const cells = { judge: cell('high-intelligence', 'codex'), translator: cell('max-intelligence', 'claude'), reviewer: cell('max-intelligence', 'codex') };
+    const cells = { judge: cell(DEFAULT_ROW, 'codex'), translator: cell(RETRY_ROW, 'claude'), reviewer: cell(RETRY_ROW, 'codex') };
     const units = await runEffect(spender, 'gn', cells, { en: boundary, product: 'brief', catalog: translations, retriedKeys: new Set() });
     expect(units.map((u) => [u.key, u.flagged])).toEqual(SENTENCES.map((key) => [key, true]));
     expect(spender.calls.map((call) => call.items)).toEqual([3, 3, 3, 3, 3, 3]);
@@ -420,7 +421,7 @@ describe('sentence-length units', () => {
 
   it('are the only units the retry takes, whatever the flags name', async () => {
     const spender = new Spender(path.join(scratch(), 'arms.lock'), { goAhead: 'g', maxCalls: 10, maxOutputTokens: 100_000 }, scripted(() => false));
-    const cells = { translator: cell('max-intelligence', 'claude'), reviewer: cell('max-intelligence', 'codex') };
+    const cells = { translator: cell(RETRY_ROW, 'claude'), reviewer: cell(RETRY_ROW, 'codex') };
     const flagged = new Map([['marketing.nine', 'too literal'], ['marketing.ten', 'too literal']]);
     const retried = await retryFlagged(spender, 'gn', cells, { en: boundary, product: 'brief', catalog: translations, retriedKeys: new Set() }, flagged, 'flagged');
     expect([...retried.keys()]).toEqual(['marketing.ten']);
@@ -429,7 +430,7 @@ describe('sentence-length units', () => {
 });
 
 describe('the arms’ runs', () => {
-  const cells = { judge: cell('high-intelligence', 'codex'), translator: cell('max-intelligence', 'claude'), reviewer: cell('max-intelligence', 'codex') };
+  const cells = { judge: cell(DEFAULT_ROW, 'codex'), translator: cell(RETRY_ROW, 'claude'), reviewer: cell(RETRY_ROW, 'codex') };
   const report = ['gn', 'gd'].flatMap((tag) => pool.map((p, i) => JSON.stringify({ type: 'plant', language: tag, key: `x.${i}`, id: p.id, translation: `plant ${p.id}` }))).join('\n');
   const run = (dir: string, client: ModelClient, maxCalls: number) =>
     runLanguages(new Spender(path.join(dir, 'arms.lock'), { goAhead: 'g', maxCalls, maxOutputTokens: 100_000 }, client), {

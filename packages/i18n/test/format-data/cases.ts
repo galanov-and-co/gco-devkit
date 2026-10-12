@@ -63,11 +63,16 @@ export const LATE = Date.UTC(2026, 0, 15, 22);
 export const ZONE_OPTIONS = { dateStyle: 'long', timeStyle: 'short' } as const;
 export const HELD_ZONE = { zone: 'Asia/Yerevan', offset: '+04:00' } as const;
 /**
- * Zones FormatJS cannot format with its golden time-zone data, which Workers and browsers load: `Etc/GMT-4` fails its
- * constructor's name check, and `Europe/Kiev` resolves to `Europe/Kyiv`, which golden lacks, so FormatJS would print
- * UTC's wall time labelled GMT. Node loads all-tz, which formats both.
+ * Zones FormatJS cannot format with its golden time-zone data, with their offset at `LATE`: `Etc/GMT-4` fails its
+ * constructor's name check, and `Europe/Kiev` resolves to `Europe/Kyiv`, which golden lacks. The engine knows both, so
+ * they format split (`ZoneSplit`): the engine's wall time, written by FormatJS.
  */
-export const REJECTED_ZONES = ['Etc/GMT-4', 'Europe/Kiev'] as const;
+export const SPLIT_ZONES = [
+  ['Etc/GMT-4', '+04:00'],
+  ['Europe/Kiev', '+02:00'],
+] as const;
+/** A name no zone database holds: neither FormatJS nor the engine formats it. */
+export const UNKNOWN_ZONE = 'Mars/Olympus';
 /** The IANA names of UTC, in any case, which FormatJS resolves to no zone or throws on: each formats as UTC. */
 export const UTC_NAMES = ['Etc/UTC', 'Etc/GMT', 'GMT', 'Etc/UCT', 'Etc/Zulu', 'Etc/Universal', 'UCT', 'Zulu', 'Universal', 'etc/utc', 'ZULU'] as const;
 /** Two of the zones FormatJS resolves to `Africa/Abidjan`, which formats only with the entry `readTimeZoneData` adds. */
@@ -77,7 +82,7 @@ export const zoneLabel = (format: Intl.DateTimeFormat): string | undefined =>
   format.formatToParts(LATE).find((part) => part.type === 'timeZoneName')?.value;
 /** The refusal for `zone` on `code`'s date set, which formats through FormatJS. */
 export const zoneRefusal = (code: string, zone: string): string =>
-  `${code}: its date set formats through FormatJS, which has no data for the time zone "${zone}"`;
+  `${code}: its date set formats through FormatJS, and neither FormatJS nor the engine knows the time zone "${zone}"`;
 
 /**
  * Fraction operands on the `./react-native` path, one per state the entry's operand repair meets (FormatJS 6.3.15

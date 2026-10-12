@@ -8,20 +8,25 @@
  * A change to a transliteration table moves only its language's `derived` hashes, and is re-recorded the same way
  * (uz-Cyrl after the ts-before-i fix). A change to the registry's languages moves only the resolved sets' hash, and is
  * re-recorded the same way (decisions.md PD-133's 20 exclusions). A new committed sync output adds only its own line
- * to `files`, and is re-recorded the same way (a frontend's `src/i18n/catalog.ts`).
+ * to `files`, and is re-recorded the same way (a frontend's `src/i18n/catalog.ts`). The fixture stands for a lock
+ * written under the row labels `high-intelligence` and `max-intelligence`, which a lock keeps, so the run is recorded
+ * on cells labelled with them.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { LOCK_FILE } from '../../src/product.js';
 import { fakeClient } from '../../src/translate/client.js';
-import type { ReviewItem, ReviewRequest } from '../../src/translate/client.js';
+import type { Cell, ReviewItem, ReviewRequest } from '../../src/translate/client.js';
 import { translate } from '../../src/translate/run.js';
 import type { RunOptions } from '../../src/translate/run.js';
 import { copyFixture, FIXTURES, runSync } from '../helpers.js';
 import { CELLS, fakeLid, KEEP, RETRY } from './prompts.js';
 
 export const NO_QUALITY_CHECKS_LOCK = path.join(FIXTURES, '..', 'locks', 'tier3-no-quality-checks.translate.lock');
+
+/** `cells` under the row label the fixture was recorded with. */
+const labelled = (cells: { readonly translator: Cell; readonly reviewer: Cell }, row: string) => ({ translator: { ...cells.translator, row }, reviewer: { ...cells.reviewer, row } });
 
 /** The recorded run: gn's home.greeting disputed on the default row, passed on the retry row. */
 export async function recordedRun(extra: Partial<RunOptions> = {}): Promise<string> {
@@ -33,8 +38,8 @@ export async function recordedRun(extra: Partial<RunOptions> = {}): Promise<stri
       : { key: item.key, result: 'pass' as const };
   await translate(root, {
     client: fakeClient({ keep: KEEP, review }),
-    cells: CELLS,
-    retry: RETRY,
+    cells: labelled(CELLS, 'high-intelligence'),
+    retry: labelled(RETRY, 'max-intelligence'),
     lid: fakeLid(),
     spend: { goAhead: 'fixture-go-ahead', maxCalls: 100, maxOutputTokens: 1_000_000 },
     ...extra,

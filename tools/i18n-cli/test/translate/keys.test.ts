@@ -22,6 +22,7 @@ import { translate } from '../../src/translate/run.js';
 import type { RunOptions } from '../../src/translate/run.js';
 import { copyFixture, lines, read, readJson, runCheck, runSync, translatedFixture, translateWrite, writeJson } from '../helpers.js';
 import { ASTRA, CELLS, FABLE, KEEP, RETRY } from './prompts.js';
+import { DEFAULT_ROW, RETRY_ROW } from '../../src/translate/route.js';
 
 const lockOf = (root: string) => readLock(path.join(root, LOCK_FILE));
 const cell = (c: Cell) => ({ row: c.row, provider: c.provider, model: c.model });
@@ -40,7 +41,7 @@ const needed = (root: string, options: PlanOptions): Record<string, string[]> =>
 function cannot(root: string, tag: string): void {
   const file = path.join(root, LOCK_FILE);
   const lock = readLock(file);
-  lock.languages[tag] = { keys: 5, failing: 0, verdict: { model: 'fake-1', provider: 'fake', row: 'max-intelligence', value: 'cannot', reason: 'no reliable grammar' } };
+  lock.languages[tag] = { keys: 5, failing: 0, verdict: { model: 'fake-1', provider: 'fake', row: RETRY_ROW, value: 'cannot', reason: 'no reliable grammar' } };
   writeLock(file, lock);
 }
 
@@ -213,7 +214,7 @@ describe('translate: the named keys (--keys)', () => {
     // The go-ahead's ledger counts the four calls, each on the row it ran on.
     const ledger = after.ledger['g'] as Ledger;
     expect(ledger.calls).toBe(8);
-    expect(ledger.log.slice(4).map((c) => `${c.kind} ${c.language} ${c.row}`)).toEqual(['translate fr max-intelligence', 'review fr max-intelligence', 'translate ru max-intelligence', 'review ru max-intelligence']);
+    expect(ledger.log.slice(4).map((c) => `${c.kind} ${c.language} ${c.row}`)).toEqual([`translate fr ${RETRY_ROW}`, `review fr ${RETRY_ROW}`, `translate ru ${RETRY_ROW}`, `review ru ${RETRY_ROW}`]);
     expect(runCheck(root)).toEqual([]);
     const plain = fakeClient({ keep: KEEP });
     expect((await translate(root, { client: plain, cells: CELLS, spend })).written).toEqual([]);
@@ -351,8 +352,8 @@ describe('translate: the named keys (--keys)', () => {
     };
     const plain = await run({});
     expect(plain.verdict).toEqual({ ...cell(FABLE), value: 'cannot', reason: 'no written standard' });
-    expect(plain.result).toMatchObject({ translated: 5, verdict: { value: 'cannot', reason: 'no written standard' }, over: 'a "cannot" verdict from max-intelligence (claude fable): no written standard' });
-    expect(plain.check).toEqual(['i18n/fr.json: over the qualification threshold: a "cannot" verdict from max-intelligence (claude fable): no written standard. | omit fr in .gco.spec.json.']);
+    expect(plain.result).toMatchObject({ translated: 5, verdict: { value: 'cannot', reason: 'no written standard' }, over: `a "cannot" verdict from ${RETRY_ROW} (claude fable): no written standard` });
+    expect(plain.check).toEqual([`i18n/fr.json: over the qualification threshold: a "cannot" verdict from ${RETRY_ROW} (claude fable): no written standard. | omit fr in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --redo fr.`]);
     expect(plain.callsOfAPlainRunAfter).toBe(0);
     expect(await run({ keys })).toEqual(plain);
   });
@@ -370,7 +371,7 @@ describe('translate: the named keys (--keys)', () => {
     const plain = await run({});
     expect(plain.asked).toEqual(['translate fr home.title', 'review fr home.title']);
     expect(plain.verdict).toEqual({ ...cell(CELLS.translator), value: 'cannot', reason: 'no register' });
-    expect(plain.result).toMatchObject({ verdict: { value: 'cannot', reason: 'no register' }, over: 'a "cannot" verdict from high-intelligence (claude opus): no register' });
+    expect(plain.result).toMatchObject({ verdict: { value: 'cannot', reason: 'no register' }, over: `a "cannot" verdict from ${DEFAULT_ROW} (claude opus): no register` });
     expect(await run({ keys: ['home.title'] })).toEqual(plain);
   });
 
@@ -414,22 +415,23 @@ describe('translate: the named keys (--keys)', () => {
     }
   });
 
-  it('the verdict on record is that of the latest batch holding ordinary work, whichever way round two such batches are judged', async () => {
+  it("the run's verdict is the lowest of its batches holding ordinary work, whichever way round two such batches are judged", async () => {
     const CANNOT: Verdict = { value: 'cannot', reason: 'no written standard' };
-    const OVER = 'i18n/fr.json: over the qualification threshold: a "cannot" verdict from high-intelligence (claude opus): no written standard. | omit fr in .gco.spec.json.';
+    const OVER =
+      `i18n/fr.json: over the qualification threshold: a "cannot" verdict from ${DEFAULT_ROW} (claude opus): no written standard. | omit fr in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --redo fr.`;
     // A budget of 1 puts each feature in a batch of its own: `home` first, `seo` last.
-    for (const [first, last, check] of [
-      [CANNOT, { value: 'native' }, []],
-      [{ value: 'native' }, CANNOT, [OVER]],
+    for (const [first, last] of [
+      [CANNOT, { value: 'native' }],
+      [{ value: 'native' }, CANNOT],
     ] as const) {
       const root = await translated('web-only', { only: ['fr'] });
       for (const key of ['home.title', 'seo.home.title']) translateWrite(root, 'fr', key, undefined);
       const client = fakeClient({ keep: KEEP, verdict: (request) => (request.items.some((item) => item.key === 'home.title') ? first : last) });
       const result = await translate(root, { client, cells: CELLS, only: ['fr'], budget: 1 });
       expect(asked(client.requests)).toEqual(['home.title', 'seo.home.title'].flatMap((key) => [`translate fr ${key}`, `review fr ${key}`]));
-      expect(lockOf(root).languages['fr']?.verdict).toEqual({ ...cell(CELLS.translator), ...last });
-      expect(result.languages['fr']?.verdict).toEqual(last);
-      expect(lines(runCheck(root)).filter((line) => line.startsWith('i18n/fr.json'))).toEqual(check);
+      expect(lockOf(root).languages['fr']?.verdict).toEqual({ ...cell(CELLS.translator), ...CANNOT });
+      expect(result.languages['fr']?.verdict).toEqual(CANNOT);
+      expect(lines(runCheck(root)).filter((line) => line.startsWith('i18n/fr.json'))).toEqual([OVER]);
     }
   });
 
@@ -476,7 +478,7 @@ describe('translate: the named keys (--keys)', () => {
     const client = fakeClient({ keep: KEEP, review: (item) => ({ key: item.key, result: 'corrected' as const, message: item.translation, reason: 'a calque' }) });
     const result = await translate(root, { client, cells: CELLS, only: ['fr'], keys });
     expect(lockOf(root).languages['fr']).toMatchObject({ keys: 5, failing: 5, disputed: { count: 5 }, verdict: { value: 'native' } });
-    expect(result.languages['fr']?.over).toBe('5 failing keys: 5 of 5 keys disputed on high-intelligence (codex gpt-5.6-sol)');
+    expect(result.languages['fr']?.over).toBe(`5 failing keys: 5 of 5 keys disputed on ${DEFAULT_ROW} (codex gpt-5.6-sol)`);
     expect(result.languages['fr']?.unrecorded).toBeUndefined();
   });
 

@@ -12,7 +12,7 @@ gco-i18n check [--json] [--base <ref> [--message-file <f>]] [--class <name>]
                                  every check class (scope shrink only with --base), or one;
                                  never calls a model
 gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>
-                   [--only <tag,…>] [--retry-disputed] [--keys <key,…> [--note <text>]]
+                   [--only <tag,…>] [--retry-disputed] [--keys <key,…> [--note <text>]] | [--redo <tag,…>]
                    [--category <row>] [--issues-dry-run]
                                  fill every catalog with model translations, reviewed
 gco-i18n preflight [--json]      the shared preflight alone (gco-doctor runs it)
@@ -291,8 +291,9 @@ pnpm exec gco-i18n translate --go-ahead owner-2026-10-01.a --max-calls 40 --max-
 
 It writes every value `check` would report `missing`, `stale` or `unreviewed`. It needs:
 
-- `claude` or `codex` logged in (`claude auth status`, `codex login status`); both, for review on the other
-  provider;
+- `@galanov-and-co/agent` installed in the project ([The model layer](#the-model-layer));
+- `claude` or `codex` logged in on a subscription (`claude auth status`, `codex login status`); both, for review on
+  the other provider;
 - for a Tier 2–3 language with work to do, the GlotLID model and `uv` (see [Language-ID](#language-id)).
 
 | Flag | Meaning |
@@ -300,20 +301,22 @@ It writes every value `check` would report `missing`, `stale` or `unreviewed`. I
 | `--go-ahead <id>` | the owner's go-ahead for this spend: letters, digits, `.`, `_`, `-` |
 | `--max-calls <n>`, `--max-output-tokens <n>` | the go-ahead's caps, counted over every run under that id |
 | `--only <tag,…>` | only these languages, and the languages transliterated from them ([Derived languages](#derived-languages)) |
-| `--retry-disputed` | translate again the keys whose review ended `disputed`, in the languages the run covers; without it a run spends on a disputed key only when `--keys` names it |
+| `--retry-disputed` | translate again the keys whose review ended `disputed`, in the languages the run covers; without it a run spends on a disputed key only when `--keys` or `--redo` names it |
 | `--keys <key,…>` | translate these keys again in every language of the run a model writes, whatever the lock records of them: see [A translation someone faulted](#a-translation-someone-faulted). One list, given once; spaces around a key are ignored |
 | `--note <text>` | with `--keys`: one line of at most 500 characters saying what was wrong, given to the translator and the reviewer with each value being replaced; stored nowhere |
-| `--category <row>` | every call on this `@galanov-and-co/llm` row, with no retry |
+| `--redo <tag,…>` | translate again every key a model writes in these languages, and only these (with the languages transliterated from them), so the run's verdict replaces the one on record when it writes every key and has no batch verdict unread ([Qualification](#qualification)). `manual` values and `translate: false` copies stay. It takes no `--only`, `--keys` or `--retry-disputed`: each narrows a run to part of a language. A tag the product does not ship, English, a pseudo-locale or a transliterated language is a usage error |
+| `--category <row>` | every call on this row of `@galanov-and-co/agent`'s routing table (`high`, `max`, `medium`, …), with no retry |
 | `--issues-dry-run` | print the exclusion issue request instead of sending it |
 | `--root <dir>` | the product root (default: the current directory) |
 
 Exit 0: every language written and within the qualification threshold. Exit 1: the run stopped at a cap, refused
-(nothing changed), left a key unwritten or a language over the threshold. Exit 2: a usage error or an unknown
-`--category` row.
+(nothing changed: no provider is logged in, or the project does not install `@galanov-and-co/agent`), left a key
+unwritten or a language over the threshold. Exit 2: a usage error, a `--category` row the agent does not have or
+one with no `claude` or `codex` model, a call that failed, or an agent that is installed and does not load.
 
-A call with no result after 20 minutes fails and stops the run, which saves what it finished. The vendor process
-is not stopped with it, and the command exits only once that process ends; kill it by its PID, and the next run
-redoes the batch. `@galanov-and-co/llm`'s `prompt` takes no abort yet (gco-devkit#747).
+A call with no result after 20 minutes fails and stops the run, which saves what it finished. The call's run is
+then killed, and the next run redoes the batch. A call the agent ends with an error stops the run the same way,
+with `<provider> <model>: <kind> error: <message>`. Either exits 2 with its message after `gco-i18n: `.
 
 ### What a run does
 
@@ -339,7 +342,7 @@ redoes the batch. `@galanov-and-co/llm`'s `prompt` takes no abort yet (gco-devki
    was made to is valid.
 6. Checks Tier 2–3 text with language-ID; a mislabelled passage's keys are translated and reviewed once more with
    a note naming the language the identifier read.
-7. Retries once on `max-intelligence` a key still disputed, a passage still mislabelled, or a whole batch with a
+7. Retries once on the `max` row a key still disputed, a passage still mislabelled, or a whole batch with a
    `cannot` verdict, unless `--category` is given.
 8. Writes each batch's lock entries, then its catalog, by rename, so a kill leaves `check`-valid files, and the next
    run picks up where it stopped.
@@ -347,22 +350,87 @@ redoes the batch. `@galanov-and-co/llm`'s `prompt` takes no abort yet (gco-devki
 The summary prints the cells, then per language what was written (values that differ from the one the catalog held,
 or where it held none), unchanged (a model's answer, a transliteration or a pseudo transform that is the value the
 catalog held; a model's keys are named, a transliterated language's and a pseudo-locale's are counted), disputed, not
-written, failing language-ID and retried, and the verdict the run recorded.
+written, failing language-ID and retried, and the run's verdict. When a run that judged part of the language
+([Qualification](#qualification)) leaves another verdict on record, it prints
+`verdict <value> (<reason>) on part of the language: not recorded, the language keeps <value> (gco-i18n translate --redo <tag> judges every key)`.
 Paste the `disputed` lines into the PR as review comments. A `doubt` line is the
 translator's note that the key's English is ambiguous: clarify the English or its `context`.
 
 ### Who translates and who reviews
 
-The row's two cells come from `@galanov-and-co/llm`'s `models(row)`: `high-intelligence` by default, one retry on
-`max-intelligence`. The first logged-in cell translates; the other provider's cell of the same row reviews, on both
-rows. With one provider logged in, review runs on the translator's cell in a new session: the lock marks each such
-review `"single-provider": true`, and the summary says so.
+A row's cells come from the routing table of `@galanov-and-co/agent` (`models()`): the row `high` by default, one
+retry on `max`. Of a row's cells the tool keeps those of the `claude` and `codex` harnesses, in the table's order,
+which is its priority order. The first cell of a logged-in provider translates; the first cell of the other provider
+in the same row reviews, on both rows. With one provider logged in, review runs on the translator's cell in a new
+session: the lock marks each such review `"single-provider": true`, and the summary says so.
 
 `--providers <claude,codex>` runs on the providers named, as if only they were logged in (PD-129). With one named, each
 row is reviewed by that provider's cell on the other row, so no model reviews its own first-pass translation (round 2
 re-reviews the reviewer's own correction on the same cell): `--providers claude` has Opus translate and Fable review
-on `high-intelligence`, the reverse on `max-intelligence`. Those reviews are marked `"single-provider": true` too. Only
-those two rows partner each other, so one provider with any other `--category` is a usage error.
+on `high`, the reverse on `max`. Those reviews are marked `"single-provider": true` too. Only those two rows partner
+each other, so one provider with any other `--category` is a usage error.
+
+### The model layer
+
+`translate` makes its calls through `@galanov-and-co/agent`, an optional peer of this package. `sync`, `check` and
+the preflight never load it, and a project that does not translate does not install it. Where it is absent, a
+`translate` run whose flags are in order prints the install command on one line, changes nothing and exits 1;
+`--help` and a usage error found before the row is read keep their exit codes.
+
+A project that translates installs it in two steps, in this order.
+
+1. In `pnpm-workspace.yaml`, one line under `allowBuilds`, beside the rulings the project holds:
+
+   ```yaml
+   allowBuilds:
+     '@google/genai': false
+   ```
+
+2. At the workspace root:
+
+   ```sh
+   pnpm add -D -w '@galanov-and-co/agent@^0.3.0'
+   ```
+
+   The range is this package's peer range, and the refusal prints the command with the range of the installed
+   tool. Without the range pnpm installs the newest agent of all, a version outside the range included, and only
+   warns.
+
+In the other order the command exits 1 with `ERR_PNPM_IGNORED_BUILDS`, having written the dependency and a
+placeholder ruling for `@google/genai`, and every `pnpm exec` then exits 1 until that ruling is set to `false`.
+
+- **`esbuild` and `protobufjs`.** The agent's tree brings both and needs neither build script: leave the rulings
+  the project holds.
+- **No override, no gate exemption.** Add no `overrides` entry for the agent or its packages. When pnpm refuses the
+  agent or one of the versions it pins as too new for the project's `minimumReleaseAge`
+  (`ERR_PNPM_NO_MATURE_MATCHING_VERSION`), wait until the version is old enough; do not add the
+  `minimumReleaseAgeExclude` row pnpm's message suggests.
+- **Licences.** The project's licence scan (`scan:osv`) then reports ten packages it holds no ruling for:
+  `@galanov-and-co/agent`, `@anthropic-ai/claude-agent-sdk` and that SDK's eight platform packages. Each takes an
+  entry in the project's `osv-scanner.toml`, a decision its owner records.
+- **Node.** The agent needs Node 22.19.0 or later.
+- **Subscription logins only.** `translate` declares the agent's `claude` and `codex` harnesses, each on its CLI's
+  subscription login, and no other access: no API key, and no harness billed by key. A key or token in the
+  environment (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and the like) or in the CLI's login is not used; where it is the
+  only credential, the call ends with an `auth` error and the run stops. Usage a vendor bills past a subscription's
+  allowance (extra usage, purchased credits) is a setting of the account, which the tool neither reads nor stops.
+  With Codex, check that no `model_provider` is set in the `config.toml` of the Codex home (`CODEX_HOME`, else
+  `~/.codex`) or a profile of it, or in a `.codex` folder in the directory `translate` is run from or any directory
+  above it, up to the project or repository root; a system or managed layer is its administrator's to check. The
+  agent forces the ChatGPT login and checks the account's type, and does not pin the provider.
+- **On disk.** `translate` asks the agent for no event log, and none is written. A vendor CLI keeps a session's
+  transcript while its call runs, Claude under `<CLAUDE_CONFIG_DIR or ~/.claude>/projects/` and Codex under
+  `<CODEX_HOME>/sessions/`, and the agent removes it when the call ends. A `translate` process killed during a call
+  leaves that call's transcript behind, and a Claude call with no result after 20 minutes can leave one too.
+- **Row labels in a lock.** A lock's `row`, `provider` and `model` are labels, and `check` decides nothing by them.
+  A record that carries `high-intelligence` or `max-intelligence`, the labels of this package before 5.0.0, is not
+  stale and costs no call; `translate` writes `high` and `max`.
+
+For maintainers: the peer range is `peerDependencies` in this package's `package.json`, `workspace:^0.3.0`, which
+`pnpm pack` publishes as `^0.3.0`, and the refusal reads it from there when it is printed. A test fails when the
+workspace agent's version is outside the range. An agent release outside it merges last: first widen the range to
+hold both (`workspace:^0.3.0 || ^0.4.0`, packed as `^0.3.0 || ^0.4.0`) and release this package, then merge the
+agent's release.
 
 ### Spend
 
@@ -398,7 +466,7 @@ A reader, a review or a user faults a value the lock records as reviewed. Where 
 `--keys` plans the named keys as new work in every language of the run that a model writes, whatever the lock records
 of them. `--only` narrows the languages; everything else in the run is planned as without the flag. A named key takes
 the course of any key ([What a run does](#what-a-run-does)): translated, validated, reviewed on the other cell,
-read by language-ID on Tiers 2–3 when its batch makes a passage, retried on `max-intelligence` when its review ends
+read by language-ID on Tiers 2–3 when its batch makes a passage, retried on the `max` row when its review ends
 disputed, its passage is still mislabelled or its batch's verdict is `cannot`, and counted in the go-ahead's ledger
 and caps.
 
@@ -411,9 +479,8 @@ record, higher or lower: a few named keys are no basis for a verdict on a langua
 counted against the threshold as any key's are, and when the verdict on the latest such batch is not the language's
 the summary prints `verdict <value> (<reason>) on the named keys alone: not recorded, the language keeps <value>`.
 A named key that a run without the flag would translate too is ordinary work: one with no value yet, one that is
-stale or unreviewed, and a disputed one under `--retry-disputed`. A batch holding any ordinary work gives the
-language's verdict, and the verdict on record after a run is that of its latest such batch
-([Qualification](#qualification)).
+stale or unreviewed, and a disputed one under `--retry-disputed`. A batch holding any ordinary work counts toward the
+run's verdict ([Qualification](#qualification)).
 
 `--note` is one line saying what was wrong. For each named key the translator and the reviewer get it beside the value
 being replaced, labelled as a remark on that earlier translation. Nothing stores it. Without it the prompts are those
@@ -429,9 +496,10 @@ it. To have named keys checked, name enough of them together that their values h
 | a named key `i18n/en.json` does not have | usage error, exit 2, before any call | there is nothing to translate |
 | a named key marked `translate: false` | usage error, exit 2, before any call | every language holds a copy of the English, so no model writes it in any language |
 | `--keys` naming no key, or given more than once | usage error, exit 2, before any call | a list with no key names nothing to translate, and of two lists the run would take one and say nothing of the other |
+| `--redo` given more than once | usage error, exit 2, before any call | of two lists the run would take one and say nothing of the other |
 | `--note` without `--keys`, empty, over 500 characters, holding a line break (U+0085, U+2028 and U+2029 included), or given more than once | usage error, exit 2, before any call | the note is one short line of remark on the named keys' values, sent with each of them in both prompts |
 | a named key whose value is `manual` in a covered language | leaves that value and prints `not translated again, "manual": <tag> <keys>`; the key is translated in the other languages | the value is a person's, and theirs to change: edit it in the catalog |
-| a covered language whose verdict is `cannot` | leaves its named keys whose values are current and prints `not retried, verdict "cannot": <tags>`, as `--retry-disputed` does | a batch of them leaves the verdict, so the language stays over the threshold whatever their new values are |
+| a covered language whose verdict is `cannot` | leaves its named keys whose values are current and prints `not retried, verdict "cannot": <tags>`, as `--retry-disputed` does | a run of part of a language never raises its verdict, so the language stays over the threshold whatever their new values are; `--redo` translates it whole |
 | a named key with no value yet in a covered language | translates it as new work, without the note | there is no earlier translation for the remark to be about |
 | a pseudo-locale, or a language transliterated from another of the product | not translated again; `sr-Latn` and `uz-Cyrl` are written again from the new `sr` and `uz` values in the same run | no model writes them ([Derived languages](#derived-languages)), so the fault is in the English or in the source language's value |
 | a run that covers no language a model writes | calls nothing and prints `not translated again, no language of this run is written by a model: <tags>` | the same: name a language a model writes in `--only` |
@@ -472,22 +540,29 @@ elsewhere; `GCO_I18N_GLOTLID_MODEL` names another file.
 
 ### Qualification
 
-After every batch the lock's `languages` record is recomputed from the language's model entries: the keys
-failing language-ID, the keys disputed, and the latest verdict (`native`, `usable`, `cannot`; the lower of
-translator's and reviewer's). The verdict is the latest batch's, whatever the batch held: a later run that translates
-two changed keys, or `--retry-disputed`'s keys alone, replaces the verdict a run of the whole catalog gave. The
-exception is a batch holding only keys that are translated again because `--keys` names them, their values current
-and reviewed: it leaves the verdict on record, before or after another batch of the run, and the run prints the
-verdict of the latest such batch when it is not the one on record
-([A translation someone faulted](#a-translation-someone-faulted)). A
-language is over the threshold with at least 5 failing keys and either 5% failing
-language-ID or 10% disputed, or with a `cannot` verdict. `check` reads the same threshold, so it fails the product
-until the language is back under it or omitted. A routine run leaves disputed keys as they are:
-`gco-i18n translate --only <tag> --retry-disputed` plans them as new work, on the default row with its retry, and a
-key that then passes is disputed no more. It skips a language whose verdict is `cannot` and prints
-`not retried, verdict "cannot": <tags>` with the fix. Keys failing language-ID are not translated again for that
-failure: a run translates one when it names it with `--keys`, or when the key is work for another reason, such as an
-edit to its English. A failure is cleared by a passage that passes, with three exceptions
+After every batch the lock's `languages` record is recomputed from the language's model entries: the keys failing
+language-ID, the keys disputed, and the verdict (`native`, `usable`, `cannot`). A batch's verdict is the lower of
+translator's and reviewer's, and a run's the lowest of its batches'. An answer with no readable verdict counts as
+`usable`, "no verdict in the answer", kept over a readable `usable`: a batch's verdict is unread when one of its
+answers is and none says `cannot`. A batch retried whole for its `cannot` takes the retry's verdict when that is
+read, else keeps the `cannot`. A batch holding only keys that are translated again because `--keys` names them, their
+values current and reviewed, is left out, and the run prints its verdict when it is not the one on record
+([A translation someone faulted](#a-translation-someone-faulted)).
+
+A run that translates every key a model writes in the language as its own work, writes every one of them and has no
+batch verdict unread records its verdict in place of the one on record: a language's first run, and
+`gco-i18n translate --redo <tag,…>`. Any other run judged part of the language and records the lower of its verdict
+and the one on record (with none on record, its own): it can lower the verdict and never raises it. Such a run
+translates part of the language (a changed key, or `--retry-disputed`'s keys), is stopped by a cap before its last
+batch, leaves a key unwritten, or has a batch verdict unread. A language is over the threshold with at least 5
+failing keys and either 5% failing language-ID or 10% disputed, or with a `cannot` verdict. `check` reads the same
+threshold, so it fails the product until the language is back under it or omitted. For a `cannot` verdict its fix is
+to omit the language, or to reword the English it could not translate and run `gco-i18n translate --redo <tag>`. A
+routine run leaves disputed keys as they are: `gco-i18n translate --only <tag> --retry-disputed` plans them as new
+work, on the default row with its retry, and a key that then passes is disputed no more. It skips a language whose
+verdict is `cannot` and prints `not retried, verdict "cannot": <tags>` with the fix. Keys failing language-ID are not
+translated again for that failure: a run translates one when it names it with `--keys`, or when the key is work for
+another reason, such as an edit to its English. A failure is cleared by a passage that passes, with three exceptions
 ([Language-ID](#language-id)); `check`'s fix for that share is to omit the language. With both shares over, the fix
 names the retry and says the keys failing language-ID can keep the language over.
 
@@ -575,7 +650,7 @@ says to delete it. The lock:
   against `entries`, never by this hash. A shipped language's catalog with no hash here is checked the same once it
   holds a key `entries` has, and the merge recovery names it: `sync` drops the hash while no component ships the
   language and keeps the entries, and a `translate` that writes the catalog records the hash again.
-- `languages`: each language's qualification signals and latest verdict, each naming the row that produced it.
+- `languages`: each language's qualification signals and verdict, each naming the row that produced it.
 - `ledger`: calls and output tokens spent under each owner go-ahead id, with each call's record.
 
 Records are open: a reader keeps a field it does not know. Later versions add fields that way and never change a

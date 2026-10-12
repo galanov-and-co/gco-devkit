@@ -25,13 +25,16 @@ export async function applyMigrations(db: D1Database): Promise<void> {
 /**
  * Creates a test env object for use in unit and integration tests.
  * Merges any overrides into a baseline env. `I18N_MODE` defaults to `production`, the mode that
- * ships: a test that needs pseudo-locales or staging passes its own.
+ * ships: a test that needs pseudo-locales or staging passes its own. `I18N_REFUSE_UNKEPT_DATES`
+ * makes date options outside the kept sets throw in every language, as in development, so a test
+ * finds them before production prints a kept set in their place in an add-on language.
  *
  * Add project-specific secrets to `overrides` as needed.
  */
 export function makeTestEnv(testEnv: Partial<Env> = {}, overrides: Partial<Env> = {}): Env {
   return {
     I18N_MODE: 'production',
+    I18N_REFUSE_UNKEPT_DATES: true,
     ...testEnv,
     ...overrides,
   };
@@ -41,6 +44,9 @@ export function makeTestEnv(testEnv: Partial<Env> = {}, overrides: Partial<Env> 
  * Creates a test env object for use in unit and integration tests.
  * Accepts D1 bindings from `cloudflare:workers` and merges any overrides. `I18N_MODE` defaults to
  * `production`, the mode that ships: a test that needs pseudo-locales or staging passes its own.
+ * `I18N_REFUSE_UNKEPT_DATES` makes date options outside the kept sets throw in every language, as
+ * in development, so a test finds them before production prints a kept set in their place in an
+ * add-on language.
  *
  * Add project-specific secrets to `overrides` as needed.
  */
@@ -50,6 +56,7 @@ export function makeTestEnv(
 ): Env {
   return {
     I18N_MODE: 'production',
+    I18N_REFUSE_UNKEPT_DATES: true,
     ...testEnv,
     ...overrides,
   };

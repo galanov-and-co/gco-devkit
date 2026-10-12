@@ -21,6 +21,10 @@ export function closed(reading: string): string {
   return `${text.replace(/[\s:;,\-–—]+$/u, '')}.`;
 }
 
+/** The other way out of a "cannot" verdict, for the language(s) `tags` and their pronoun (`it`, `each`). */
+export const wholeRun = (tags: string, pronoun: string): string =>
+  `reword the English ${pronoun} could not translate and run gco-i18n translate --redo ${tags}`;
+
 /**
  * What takes `tag` back under the threshold. A routine run leaves disputed keys: `translate --retry-disputed` plans
  * them again, and skips a language whose verdict is "cannot". Keys failing language-ID are not translated again for
@@ -28,11 +32,13 @@ export function closed(reading: string): string {
  * such as an edit to its English. A failure goes only when a passage holding the new value is labelled as the
  * language, the new value has no literal text to read, or language-ID does not label the language; for that share the
  * product omits the language. With both shares over, a retry that passes every disputed key can leave the language-ID
- * share over, and the fix says so.
+ * share over, and the fix says so. A "cannot" verdict goes only with a run that translates every key of the language
+ * (`translate --redo <tag>`): a run of part of it never raises the verdict.
  */
 export function remedy(tag: string, record: LanguageRecord): string {
   const omit = `omit ${tag} in .gco.spec.json.`;
-  if (record.verdict?.value === 'cannot' || record.failing < 5 || !disputedOver(record)) return omit;
+  if (record.verdict?.value === 'cannot') return `omit ${tag} in .gco.spec.json, or ${wholeRun(tag, 'it')}.`;
+  if (record.failing < 5 || !disputedOver(record)) return omit;
   const retry = `translate its disputed keys again (gco-i18n translate --only ${tag} --retry-disputed)`;
   return lidOver(record) ? `${retry}; the keys that fail language-ID only are not translated again by it and can keep it over, and then ${omit}` : `${retry}, or ${omit}`;
 }

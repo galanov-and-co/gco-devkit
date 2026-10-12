@@ -16,6 +16,7 @@ import { PLANTS } from '../../drill/sizes.js';
 import { barRun, effectAfterBars, mSteps } from '../../drill/step5.js';
 import type { BarRun } from '../../drill/step5.js';
 import { ARM_BASE, arms, L23, l23Tag, whole } from './bar-fixtures.js';
+import { DEFAULT_ROW, RETRY_ROW } from '../../src/translate/route.js';
 
 const scratch = (): string => mkdtempSync(path.join(tmpdir(), 'gco-i18n-step5-'));
 const pool = loadPool(PLANTS);
@@ -95,7 +96,7 @@ describe('the evidence builder', () => {
     const lock = emptyLock();
     lock.languages['gn'] = { keys: 2, failing: 1, disputed: { row: 'r', provider: 'p', model: 'm', count: 1 } };
     const entry = (row: string) => ({ source: 's', value: 'v', kind: 'model' as const, translator: { row, provider: 'claude', model: 'm' } });
-    lock.entries['gn'] = { 'a.one': entry('high-intelligence'), 'a.two': entry('max-intelligence'), 'b.three': entry('max-intelligence') };
+    lock.entries['gn'] = { 'a.one': entry(DEFAULT_ROW), 'a.two': entry(RETRY_ROW), 'b.three': entry(RETRY_ROW) };
     writeLock(path.join(root, 'i18n/translate.lock'), lock);
     const [p1, p2, p3, p4] = pool as [(typeof pool)[number], (typeof pool)[number], (typeof pool)[number], (typeof pool)[number]];
     const rows = [
@@ -156,8 +157,8 @@ describe('the evidence builder', () => {
       call('translate'), call('review'), plant(p3.id), plant(p4.id), item('a.two'), item('a.three'),
     ];
     const entry = (row: string) => ({ source: 's', value: 'v', kind: 'model' as const, translator: { row, provider: 'claude', model: 'm' } });
-    const verdict = { row: 'max-intelligence', provider: 'claude', model: 'm', value: 'cannot' as const };
-    const lock = { entries: { gn: { 'a.one': entry('high-intelligence'), 'a.two': entry('max-intelligence'), 'a.three': entry('high-intelligence') } }, languages: { gn: { keys: 3, failing: 1, verdict } } };
+    const verdict = { row: RETRY_ROW, provider: 'claude', model: 'm', value: 'cannot' as const };
+    const lock = { entries: { gn: { 'a.one': entry(DEFAULT_ROW), 'a.two': entry(RETRY_ROW), 'a.three': entry(DEFAULT_ROW) } }, languages: { gn: { keys: 3, failing: 1, verdict } } };
     expect(plantsOf(report, 'gn', pool, lock).map((p) => [p.position, p.judged, p.caught])).toEqual([
       [1, true, true],
       [2, false, false],
@@ -166,7 +167,7 @@ describe('the evidence builder', () => {
       [5, true, false],
     ]);
     // Every key of the last batch retried: a `cannot` batch, its plants unjudged.
-    const allRetried = { ...lock, entries: { gn: { ...lock.entries.gn, 'a.three': entry('max-intelligence') } } };
+    const allRetried = { ...lock, entries: { gn: { ...lock.entries.gn, 'a.three': entry(RETRY_ROW) } } };
     expect(plantsOf(report, 'gn', pool, allRetried).map((p) => p.judged)).toEqual([true, false, false, false, true]);
   });
 
@@ -179,25 +180,25 @@ describe('the evidence builder', () => {
       ...[call('translate', 6), call('review', 6), item('a.three'), item('a.four')],
     ];
     const entry = (row: string) => ({ source: 's', value: 'v', kind: 'model' as const, translator: { row, provider: 'claude', model: 'm' } });
-    const retried = entry('max-intelligence');
+    const retried = entry(RETRY_ROW);
     const entries = { gn: { 'a.one': retried, 'a.two': retried, 'a.three': retried, 'a.four': retried } };
     const log = (kind: string, row: string, plants = 0) => ({ kind, language: 'gn', row, provider: 'claude', model: 'm', outputTokens: 1, plants });
-    const retry = [log('translate', 'max-intelligence'), log('review', 'max-intelligence')];
+    const retry = [log('translate', RETRY_ROW), log('review', RETRY_ROW)];
     const ledger = {
       g: {
         calls: 0,
         outputTokens: 0,
         log: [
           // One round, then the whole batch retried: only `cannot` retries it.
-          ...[log('translate', 'high-intelligence', 7), log('review', 'high-intelligence', 7), ...retry],
+          ...[log('translate', DEFAULT_ROW, 7), log('review', DEFAULT_ROW, 7), ...retry],
           // A second review round: every key may have failed review.
-          ...[log('translate', 'high-intelligence', 7), log('review', 'high-intelligence', 7), log('review', 'high-intelligence'), ...retry],
+          ...[log('translate', DEFAULT_ROW, 7), log('review', DEFAULT_ROW, 7), log('review', DEFAULT_ROW), ...retry],
           // A language-ID retranslation: every key may have been mislabelled.
-          ...[log('translate', 'high-intelligence', 6), log('review', 'high-intelligence', 6), log('translate', 'high-intelligence'), log('review', 'high-intelligence'), ...retry],
+          ...[log('translate', DEFAULT_ROW, 6), log('review', DEFAULT_ROW, 6), log('translate', DEFAULT_ROW), log('review', DEFAULT_ROW), ...retry],
         ],
       },
     };
-    const verdict = (value: 'native' | 'usable') => ({ gn: { keys: 4, failing: 0, verdict: { row: 'max-intelligence', provider: 'claude', model: 'm', value } } });
+    const verdict = (value: 'native' | 'usable') => ({ gn: { keys: 4, failing: 0, verdict: { row: RETRY_ROW, provider: 'claude', model: 'm', value } } });
     const proven = (lock: Parameters<typeof cannotBatches>[2]) => cannotBatches(report, 'gn', lock).map((b) => b.proven);
     expect(proven({ entries, languages: verdict('usable'), ledger })).toEqual([true, false, false]);
     expect(proven({ entries, languages: verdict('native'), ledger })).toEqual([true, false, true]);
@@ -205,12 +206,12 @@ describe('the evidence builder', () => {
     const short = { g: { ...ledger.g, log: [...ledger.g.log.slice(0, 4), ...ledger.g.log.slice(9)] } };
     expect(proven({ entries, languages: verdict('usable'), ledger: short })).toEqual([false, false, false]);
     // A partly retried batch is not `cannot`.
-    expect(cannotBatches(report, 'gn', { entries: { gn: { ...entries.gn, 'a.four': entry('high-intelligence') } }, languages: verdict('usable'), ledger })).toHaveLength(2);
+    expect(cannotBatches(report, 'gn', { entries: { gn: { ...entries.gn, 'a.four': entry(DEFAULT_ROW) } }, languages: verdict('usable'), ledger })).toHaveLength(2);
   });
 
   it('reads a first pass by call kind and order, not review rows, over the language’s planted batches alone', () => {
-    const H = 'high-intelligence';
-    const X = 'max-intelligence';
+    const H = DEFAULT_ROW;
+    const X = RETRY_ROW;
     const log = (kind: string, row: string, plants = 0, language = 'gn') => ({ kind, language, row, provider: 'claude', model: 'm', outputTokens: 1, plants });
     const T = (row: string, plants = 0) => log('translate', row, plants);
     const R = (row: string, plants = 0) => log('review', row, plants);
@@ -277,7 +278,7 @@ describe('the evidence builder', () => {
 
   it('counts a unit an arm still flags as disputed, a flag the retry cleared not at all, and a key the drill disputed once', () => {
     // gn sits under the threshold: 40 keys, 3 failing, 3 disputed (7.5%). Two more disputed keys take it over (5 failing, 12.5%).
-    const cellOf = { row: 'high-intelligence', provider: 'claude', model: 'm' };
+    const cellOf = { row: DEFAULT_ROW, provider: 'claude', model: 'm' };
     const entry = (result: 'pass' | 'disputed') => ({ source: 's', value: 'v', kind: 'model' as const, translator: cellOf, review: { ...cellOf, provider: 'codex', result } });
     const lock = emptyLock();
     lock.languages['gn'] = { keys: 40, failing: 3, disputed: { ...cellOf, count: 3 } };
@@ -296,7 +297,7 @@ describe('the evidence builder', () => {
 
   it('does not count a language the drill already put over the threshold as newly failed', () => {
     // gn is over before the arm: 40 keys, 5 failing, 5 disputed (12.5%). The arm's flags are recorded and fail it no further.
-    const cellOf = { row: 'high-intelligence', provider: 'claude', model: 'm' };
+    const cellOf = { row: DEFAULT_ROW, provider: 'claude', model: 'm' };
     const lock = emptyLock();
     lock.languages['gn'] = { keys: 40, failing: 5, disputed: { ...cellOf, count: 5 } };
     lock.entries['gn'] = { 'm.a': { source: 's', value: 'v', kind: 'model', translator: cellOf, review: { ...cellOf, provider: 'codex', result: 'pass' } } };
