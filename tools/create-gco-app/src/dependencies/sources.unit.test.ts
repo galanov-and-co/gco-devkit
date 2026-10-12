@@ -53,10 +53,10 @@ describe('dependency sources', () => {
     ]);
   });
 
-  // gco-devkit#892. `gco-i18n sync` refuses a frontend or Worker whose FormatJS is older than the one it writes the
-  // data with, which is the tool's own install of its declared range. Each pin therefore has to satisfy, and sit at
-  // or above the floor of, every range the shipped i18n-cli and i18n declare. This cannot see the registry: the
-  // tool's caret resolves to the newest release, so the floor still drifts above an exact pin (gco-devkit#893).
+  // gco-devkit#892. Each FormatJS pin must satisfy every range the shipped i18n-cli and i18n declare: a pin outside
+  // them (7.7.0 against ^7.8.0) is red. This does not catch #892's own failure, a pin inside the range but below the
+  // release the tool's caret resolves to (7.8.0 against a resolved 7.8.1): that needs the registry, and
+  // gco-devkit#893 removes the comparison instead.
   it('pins every FormatJS package within the ranges the shipped i18n-cli and i18n declare', async () => {
     const sources = await getDependencySources();
     const declared = async (manifest: string, field: 'dependencies' | 'peerDependencies') =>
@@ -76,8 +76,7 @@ describe('dependency sources', () => {
       for (const [owner, deps] of ranges) {
         const range = deps[name];
         if (range === undefined) continue;
-        const floor = semver.minVersion(range)?.version ?? range;
-        if (!semver.satisfies(lowest, range) || semver.lt(lowest, floor)) {
+        if (!semver.satisfies(lowest, range)) {
           misses.push(`${name} ${pin}: ${owner} declares ${range}`);
         }
       }

@@ -144,20 +144,21 @@ function frontendRouterLabel(routerKey: string, rule: string): string {
 /**
  * On the 1 → 2 transition, move the frontend that was rendered as the sole one off the root, as
  * `rebaseSiblingFrontends` in `add.ts` moves its `base`. Only a label still holding the generated root rule is
- * rewritten; an edited one is left alone.
+ * rewritten; an edited one is left alone, and its service key is returned so `add` can say so.
  */
-function rebaseSoleFrontendRouters(services: yaml.YAMLMap): void {
+function rebaseSoleFrontendRouters(services: yaml.YAMLMap): string[] {
+  const kept: string[] = [];
   for (const key of findServicesByPrefix(services, 'frontend-')) {
     const labels = services.getIn([key, 'labels']);
-    if (!yaml.isSeq(labels)) continue;
     const name = key.slice('frontend-'.length);
     const rootLabel = frontendRouterLabel(key, frontendRouterRule(name, true));
-    labels.items.forEach((item, index) => {
-      if (yaml.isScalar(item) && item.value === rootLabel) {
-        labels.set(index, frontendRouterLabel(key, frontendRouterRule(name, false)));
-      }
-    });
+    const prefixLabel = frontendRouterLabel(key, frontendRouterRule(name, false));
+    const items = yaml.isSeq(labels) ? labels.items : [];
+    const at = items.findIndex((item) => yaml.isScalar(item) && item.value === rootLabel);
+    if (at >= 0 && yaml.isSeq(labels)) labels.set(at, prefixLabel);
+    else if (!items.some((item) => yaml.isScalar(item) && item.value === prefixLabel)) kept.push(key);
   }
+  return kept;
 }
 
 function buildFrontendService(component: Component, sole: boolean): Record<string, unknown> {
@@ -554,12 +555,15 @@ function ensurePostgresServiceFor(
  * `allDatabases` is the project's full DB list (post-add). Component-side
  * binding (theme C/E) reads `component.databases` and resolves each name
  * against this list to drive go-side `DB_PRIMARY_URL` env injection.
+ *
+ * Returns the frontend services whose edited router rule a 1 → 2 transition left at the root.
  */
 export async function updateCompose(
   projectRoot: string,
   component: Component,
   allDatabases: DatabaseResource[] = [],
-): Promise<void> {
+): Promise<{ keptRouterRules: string[] }> {
+  let keptRouterRules: string[] = [];
   const filePath = path.join(projectRoot, 'compose.yaml');
   const doc = await readComposeDoc(filePath);
   const services = ensureServicesMap(doc);
@@ -572,7 +576,7 @@ export async function updateCompose(
     case 'frontend': {
       if (!serviceKeyExists(services, serviceKey)) {
         const sole = findServicesByPrefix(services, 'frontend-').length === 0;
-        if (!sole) rebaseSoleFrontendRouters(services);
+        if (!sole) keptRouterRules = rebaseSoleFrontendRouters(services);
         services.add(
           new yaml.Pair(new yaml.Scalar(serviceKey), toNode(buildFrontendService(component, sole))),
         );
@@ -648,6 +652,7 @@ export async function updateCompose(
   }
 
   await writeFile(filePath, serializeComposeDoc(doc), 'utf-8');
+  return { keptRouterRules };
 }
 
 /**

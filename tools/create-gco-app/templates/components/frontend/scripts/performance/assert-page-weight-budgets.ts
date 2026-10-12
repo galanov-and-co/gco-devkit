@@ -65,9 +65,12 @@
  *    a different question a per-page weight budget does not model.
  *  - The page's text is the built HTML's: its text nodes outside `<script>`,
  *    `<style>` and `<template>`, plus `input` `value` and `placeholder`.  Text a
- *    script writes after load and CSS `content:` strings are not seen, and a face
- *    is matched on code points alone, not on the `font-family` that uses it, so
- *    a subset is charged when ANY face's range meets the page's text.
+ *    script writes after load, CSS `content:` strings and `text-transform`
+ *    output are not seen, so a subset only they need goes uncharged.  The rest
+ *    errs towards charging: text no browser renders with a page font still
+ *    counts (`<title>`, `<noscript>`, a hidden input's `value`, SVG `<style>`),
+ *    and a face is matched on code points alone, not on the `font-family` that
+ *    uses it, so a subset is charged when ANY face's range meets the page's text.
  *  - Source maps are excluded — browsers fetch them only with devtools open.
  *  - Only files inside `dist/` are walked.  A cross-origin `<script src>` is still
  *    sized over HTTP (see below), but its own imports are not followed.

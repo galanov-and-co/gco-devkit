@@ -1460,11 +1460,13 @@ describe('createProject — single compose.yaml', () => {
       'utf-8',
     );
 
-    await addComponent('frontend', 'admin', { projectRoot: targetDir, skipInstall: true });
+    const result = await addComponent('frontend', 'admin', { projectRoot: targetDir, skipInstall: true });
 
     const content = await readText(composePath);
     expect(content).toContain(edited);
     expect(content).toContain('PathPrefix(`/admin`)');
+    // The kept rule is named, as the rebase names the files it leaves to the owner.
+    expect(result.staleAfterRebase).toContain('compose.yaml');
   }, 180_000);
 
   it('multi-worker: each worker has a distinct PathPrefix router', async () => {
