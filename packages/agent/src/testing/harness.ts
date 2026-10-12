@@ -1,4 +1,4 @@
-// The scripted fake harness (D2). Test-only: it lives in the test tree, never in a registry.
+// The scripted fake harness (D2), published as `@galanov-and-co/agent/testing` (G2): it is in no build's registry.
 import type { FakeAttempt, FakeEnd, FakeInterrupt, FakeStep } from './script.js';
 import type {
   Cost,
@@ -12,9 +12,9 @@ import type {
   SessionSpec,
   ToolResult,
   Usage,
-} from '../../src/contracts.js';
-import { AgentError } from '../../src/errors.js';
-import { EventQueue } from '../../src/queue.js';
+} from '../contracts.js';
+import { AgentError } from '../errors.js';
+import { EventQueue } from '../queue.js';
 
 const baseDeclaration = {
   id: 'fake-a',

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import type { SessionSpec, ToolingLevel } from '../../src/contracts.js';
+import { oneShot } from '../../src/testing/script.js';
 import { builtin, defineTool, type ToolEntry } from '../../src/tools/presets.js';
 import { collect, exact, fakeSetup } from '../fake/agent.js';
-import { oneShot } from '../fake/script.js';
 
 const echo = defineTool({
   name: 'echo',

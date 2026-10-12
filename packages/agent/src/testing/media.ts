@@ -2,7 +2,7 @@
 // the job core's every rule runs on both kinds with no network. Each method has a list of answers, played in order
 // with the last one repeating, and every call is kept. It imports nothing but the package's own modules, so the
 // package's `./testing` export can carry it.
-import { fromBase64Url, toBase64Url } from '../../src/base64url.js';
+import { fromBase64Url, toBase64Url } from '../base64url.js';
 import type {
   MediaAccess,
   MediaAdapter,
@@ -12,8 +12,8 @@ import type {
   MediaPoll,
   MediaRequest,
   ProviderDeclaration,
-} from '../../src/contracts.js';
-import { AgentError } from '../../src/errors.js';
+} from '../contracts.js';
+import { AgentError } from '../errors.js';
 
 /** The fake provider's declaration: it serves text, so a keyed harness may name it, and both media kinds. */
 export const fakeMediaProvider = {

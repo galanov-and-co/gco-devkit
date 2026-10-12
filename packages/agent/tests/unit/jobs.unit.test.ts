@@ -1,6 +1,6 @@
 // The job core called from code (P1, decision 15): the id, `get(id)`, `status()`, `wait()`, `cancel()`, the final and
 // age rules, the poll schedule and the submit before acceptance, each on both kinds through the test-only fake media
-// provider (tests/fake/media.ts). `agent.image()` is the image kind's door; video's is not built, so the core's own
+// provider (src/testing/media.ts). `agent.image()` is the image kind's door; video's is not built, so the core's own
 // `mediaJobs` drives video here.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,8 +9,7 @@ import type { MediaKind, RoutingTable } from '../../src/contracts.js';
 import { defaults } from '../../src/declarations/defaults.js';
 import { AgentError, PollFailure, SubmitUnanswered } from '../../src/errors.js';
 import { mediaJobs } from '../../src/jobs.js';
-import { hostInternals } from '../fake/agent.js';
-import { fakeDeclaration } from '../fake/harness.js';
+import { fakeDeclaration } from '../../src/testing/harness.js';
 import {
   createFakeMedia,
   fakeMediaProvider,
@@ -18,7 +17,8 @@ import {
   inProgress,
   type FakeMedia,
   type FakeMediaScript,
-} from '../fake/media.js';
+} from '../../src/testing/media.js';
+import { hostInternals } from '../fake/agent.js';
 import { testProvider } from '../fake/provider.js';
 import { fakeRegistry, fakeTable } from '../fake/registry.js';
 

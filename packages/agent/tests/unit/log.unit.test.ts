@@ -9,10 +9,10 @@ import type { RoutingTable } from '../../src/contracts.js';
 import type { EventDraft, LogEvent } from '../../src/events.js';
 import { apply, emptyState, LOG_FILE, RunLog, UnknownReference } from '../../src/log.js';
 import { eventLogDir, replay } from '../../src/log.server.js';
+import { fakeDeclaration } from '../../src/testing/harness.js';
+import { answer } from '../../src/testing/script.js';
 import { defineTool } from '../../src/tools/presets.js';
 import { collect, exact, fakeSetup, final } from '../fake/agent.js';
-import { fakeDeclaration } from '../fake/harness.js';
-import { answer } from '../fake/script.js';
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof fs>();

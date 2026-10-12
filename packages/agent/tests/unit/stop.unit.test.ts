@@ -12,10 +12,16 @@ import { RETRY_DELAYS_MS, RETRY_NOTE } from '../../src/declarations/defaults.js'
 import type { LogEvent } from '../../src/events.js';
 import { eventLogDir } from '../../src/log.server.js';
 import { messageText } from '../../src/messages.js';
+import { fakeDeclaration } from '../../src/testing/harness.js';
+import {
+  answer,
+  oneShot,
+  usage,
+  type FakeAttempt,
+  type FakeStep,
+} from '../../src/testing/script.js';
 import { defineTool, sessionTools, taskTools } from '../../src/tools/presets.js';
 import { collect, exact, fakeSetup, final, ofType, reading, waitFor } from '../fake/agent.js';
-import { fakeDeclaration } from '../fake/harness.js';
-import { answer, oneShot, usage, type FakeAttempt, type FakeStep } from '../fake/script.js';
 
 const scratch = mkdtempSync(join(tmpdir(), 'agent-stop-test-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));

@@ -3,8 +3,8 @@
 import { byDesign as limitedByDesign } from './by-design/fake-limited.js';
 import { byDesign as fakeByDesign } from './by-design/fake.js';
 import { contractSuite } from './suite.js';
+import { fakeDeclaration } from '../../src/testing/harness.js';
 import { fakeAdapter } from '../fake/contract.js';
-import { fakeDeclaration } from '../fake/harness.js';
 import { testProvider } from '../fake/provider.js';
 
 contractSuite(fakeAdapter(fakeDeclaration({ id: 'fake' })), 'replay', { byDesign: fakeByDesign });

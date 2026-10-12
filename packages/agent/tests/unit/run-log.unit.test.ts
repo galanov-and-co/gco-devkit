@@ -10,16 +10,16 @@ import { resetBreaker } from '../../src/breaker.js';
 import type { JsonSchema } from '../../src/contracts.js';
 import type { LogEvent, RunOutcome, RunStreamEvent } from '../../src/events.js';
 import { eventLogDir } from '../../src/log.server.js';
-import { defineTool, sessionTools, taskTools } from '../../src/tools/presets.js';
-import { collect, exact, fakeSetup, final } from '../fake/agent.js';
-import { fakeDeclaration } from '../fake/harness.js';
+import { fakeDeclaration } from '../../src/testing/harness.js';
 import {
   answer,
   failsBeforeAck,
   oneShot,
   type FakeAttempt,
   type FakeStep,
-} from '../fake/script.js';
+} from '../../src/testing/script.js';
+import { defineTool, sessionTools, taskTools } from '../../src/tools/presets.js';
+import { collect, exact, fakeSetup, final } from '../fake/agent.js';
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof fs>();

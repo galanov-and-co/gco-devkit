@@ -40,6 +40,8 @@ describe('the edge entry’s exports', () => {
         default: './dist/server.js',
       },
       './edge': { types: './dist/edge.d.ts', default: './dist/edge.js' },
+      // G2: the fakes and an agent on them, on the server build.
+      './testing': { types: './dist/testing.server.d.ts', default: './dist/testing.server.js' },
     });
     // The first condition that matches wins, so `workerd` comes before the server's `types`: TypeScript under that
     // condition is given the edge build's types (tests/workers/types.integration.test.ts).

@@ -1,7 +1,5 @@
 // Agents on fake registries, for tests: one or more fakes, an `onEvent` record and a shared timeline. Test-only.
-import { FakeHarness, fakeDeclaration, type FakeOptions } from './harness.js';
 import { fakeRegistry } from './registry.js';
-import type { FakeAttempt } from './script.js';
 import {
   createAgentFrom,
   type Agent,
@@ -18,6 +16,8 @@ import type {
 import type { LogEvent, RunStreamEvent } from '../../src/events.js';
 import { serverInternals } from '../../src/host.server.js';
 import { onEvent } from '../../src/log.js';
+import { FakeHarness, fakeDeclaration, type FakeOptions } from '../../src/testing/harness.js';
+import type { FakeAttempt } from '../../src/testing/script.js';
 
 export interface FakeSetup {
   agent: Agent;

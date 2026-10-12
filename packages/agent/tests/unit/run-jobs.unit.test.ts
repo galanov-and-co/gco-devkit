@@ -1,7 +1,7 @@
 // A run's jobs (P1, decisions 14 and 15): `imageTools` (`image_create` and the shared `job_*` tools), the run's job
 // table polled in the background, `job.submitted` and `job.finished`, the files kept in the run folder, the done
 // run's wait, `stop()` and `kill()` leaving jobs open, and a continue that collects them and never submits. The
-// provider is the test-only fake media provider (tests/fake/media.ts); video runs through a log whose job ids name
+// provider is the test-only fake media provider (src/testing/media.ts); video runs through a log whose job ids name
 // video, since no tool creates one.
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,9 +17,7 @@ import type { LogEvent, RunStreamEvent } from '../../src/events.js';
 import { onEvent } from '../../src/log.js';
 import { eventLogDir } from '../../src/log.server.js';
 import * as server from '../../src/server.js';
-import { defineTool, imageTools, type ToolSet } from '../../src/tools/presets.js';
-import { fakeSetup, final, hostInternals, parsed, reading, waitFor } from '../fake/agent.js';
-import { fakeDeclaration } from '../fake/harness.js';
+import { fakeDeclaration } from '../../src/testing/harness.js';
 import {
   FAKE_BYTES,
   createFakeMedia,
@@ -27,10 +25,12 @@ import {
   finished,
   inProgress,
   type FakeMediaScript,
-} from '../fake/media.js';
+} from '../../src/testing/media.js';
+import { usage, type FakeAttempt, type FakeStep } from '../../src/testing/script.js';
+import { defineTool, imageTools, type ToolSet } from '../../src/tools/presets.js';
+import { fakeSetup, final, hostInternals, parsed, reading, waitFor } from '../fake/agent.js';
 import { testProvider } from '../fake/provider.js';
 import { fakeRegistry, fakeTable } from '../fake/registry.js';
-import { usage, type FakeAttempt, type FakeStep } from '../fake/script.js';
 
 const KEY = 'key-of-the-agent';
 const talker = fakeDeclaration({ id: 'fake-a' });

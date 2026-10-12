@@ -6,6 +6,14 @@ import { resetBreaker } from '../../src/breaker.js';
 import { errorSentence } from '../../src/errors.js';
 import type { LogEvent } from '../../src/events.js';
 import { messageText } from '../../src/messages.js';
+import { fakeDeclaration, type FakeCall } from '../../src/testing/harness.js';
+import {
+  answer,
+  failsBeforeAck,
+  oneShot,
+  type FakeAttempt,
+  type FakeStep,
+} from '../../src/testing/script.js';
 import { sessionTools } from '../../src/tools/presets.js';
 import {
   collect,
@@ -18,14 +26,6 @@ import {
   parsed,
   type FakeSetup,
 } from '../fake/agent.js';
-import { fakeDeclaration, type FakeCall } from '../fake/harness.js';
-import {
-  answer,
-  failsBeforeAck,
-  oneShot,
-  type FakeAttempt,
-  type FakeStep,
-} from '../fake/script.js';
 
 afterEach(() => {
   resetBreaker();

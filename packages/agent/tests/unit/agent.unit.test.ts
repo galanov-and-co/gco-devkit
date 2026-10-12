@@ -4,11 +4,11 @@ import { createAgentFrom, type AgentConfig } from '../../src/agent.js';
 import { eventLogDir } from '../../src/log.server.js';
 import { serverRegistry } from '../../src/registry.server.js';
 import { createAgent } from '../../src/server.js';
+import { fakeDeclaration } from '../../src/testing/harness.js';
+import { oneShot } from '../../src/testing/script.js';
 import { builtin, defineTool, type ToolSet } from '../../src/tools/presets.js';
 import { collect, exact, fakeSetup, final, hostInternals, types } from '../fake/agent.js';
-import { fakeDeclaration } from '../fake/harness.js';
 import { fakeRegistry } from '../fake/registry.js';
-import { oneShot } from '../fake/script.js';
 
 const subscription = fakeDeclaration({ id: 'fake-a' });
 const keyed = fakeDeclaration({ id: 'fake-k', auth: ['apiKey'], textProtocols: ['openai-chat'] });

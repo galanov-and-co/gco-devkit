@@ -9,10 +9,10 @@ import { errorSentence } from '../../src/errors.js';
 import type { LogEvent } from '../../src/events.js';
 import { apply, emptyState, onEvent } from '../../src/log.js';
 import { messageText } from '../../src/messages.js';
+import { fakeDeclaration } from '../../src/testing/harness.js';
+import { answer, oneShot, type FakeAttempt, type FakeStep } from '../../src/testing/script.js';
 import { sessionTools } from '../../src/tools/presets.js';
 import { exact, fakeSetup, final, ofType, parsed, reading } from '../fake/agent.js';
-import { fakeDeclaration } from '../fake/harness.js';
-import { answer, oneShot, type FakeAttempt, type FakeStep } from '../fake/script.js';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });

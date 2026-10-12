@@ -1,6 +1,6 @@
-// The fake harness's script: what each attempt plays (D2). Test-only.
-import type { Cost, Usage } from '../../src/contracts.js';
-import type { ErrorKind } from '../../src/errors.js';
+// The fake harness's script: what each attempt plays (D2). Published with the fake by `./testing` (G2).
+import type { Cost, Usage } from '../contracts.js';
+import type { ErrorKind } from '../errors.js';
 
 export type FakeStep =
   /** Emitted on its own before the first text, tool call or turn end; explicit only to place it (D29 S1). */

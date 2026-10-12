@@ -5,10 +5,15 @@ import type { RoutingTable } from '../../src/contracts.js';
 import { LIMIT_COOLDOWN_MS } from '../../src/declarations/defaults.js';
 import type { RunStreamEvent } from '../../src/events.js';
 import { onEvent } from '../../src/log.js';
+import { fakeDeclaration } from '../../src/testing/harness.js';
+import {
+  failsBeforeAck,
+  oneShot,
+  type FakeAttempt,
+  type FakeStep,
+} from '../../src/testing/script.js';
 import { sessionTools } from '../../src/tools/presets.js';
 import { collect, fakeSetup, final, reading, waitFor } from '../fake/agent.js';
-import { fakeDeclaration } from '../fake/harness.js';
-import { failsBeforeAck, oneShot, type FakeAttempt, type FakeStep } from '../fake/script.js';
 
 const NOW = new Date('2026-10-03T10:00:00.000Z');
 const RESET = '2026-10-03T12:00:00.000Z';
