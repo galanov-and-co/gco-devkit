@@ -341,6 +341,53 @@ describe('gco-i18n pseudo-scan', () => {
     }
   });
 
+  /**
+   * A Worker that declares no assets (gco-devkit#896): wrangler prints no "Read N files from the assets directory" line,
+   * so the log has no upload list. `--no-assets`, which the action sets from wrangler's own reading of the config,
+   * accepts a debug-level log without one; the script is read from the form.
+   */
+  const DEBUG_LOG = '🪵  Writing logs to "/home/runner/.config/.wrangler/logs/wrangler.log"\nTotal Upload: 0.16 KiB / gzip: 0.14 KiB\nNo bindings found.\n--dry-run: exiting now.\n';
+  const INFO_LOG = 'Total Upload: 0.16 KiB / gzip: 0.14 KiB\nNo bindings found.\n--dry-run: exiting now.\n';
+
+  it('--no-assets: a debug-level log without an assets line scans the script from the form', async () => {
+    const log = path.join(scratch, 'no-assets-debug.log');
+    writeFileSync(log, DEBUG_LOG);
+    const clean = await uploadForm('no-assets-clean', [METADATA, { name: 'index.js', type: MODULE, content: 'export default {};\n' }]);
+    expect(run('pseudo-scan', '--wrangler-log', log, '--no-assets', '--upload-form', clean)).toEqual({
+      status: 0,
+      stdout:
+        'pseudo-scan: upload: the Worker declares no assets: 0 files\n' +
+        `pseudo-scan: upload form ${clean} (0 source maps not read): 2 parts, 45 bytes, 0 findings\n` +
+        'pseudo-scan: 2 files, 45 bytes, 0 findings\n',
+      stderr: '',
+    });
+    const live = await uploadForm('no-assets-live', [METADATA, { name: 'index.js', type: MODULE, content: `export const m = "${pseudoLocalize('Welcome', 'en-XA')}";\n` }]);
+    const red = run('pseudo-scan', '--wrangler-log', log, '--no-assets', '--upload-form', live);
+    expect(red.status).toBe(1);
+    expect(red.stderr).toMatch(/: index\.js: sentinel "UTF-8"\n$/);
+    // Control: the same log without --no-assets is refused, as it was before.
+    expect(run('pseudo-scan', '--wrangler-log', log, '--upload-form', clean).status).toBe(2);
+  });
+
+  it('--no-assets exits 2 on a log that is not debug-level, on a log that read assets, and with nothing to scan', async () => {
+    const info = path.join(scratch, 'no-assets-info.log');
+    writeFileSync(info, INFO_LOG);
+    const form = await uploadForm('no-assets-form', [METADATA, { name: 'index.js', type: MODULE, content: 'export default {};\n' }]);
+    const notDebug = run('pseudo-scan', '--wrangler-log', info, '--no-assets', '--upload-form', form);
+    expect({ status: notDebug.status, stdout: notDebug.stdout }).toEqual({ status: 2, stdout: '' });
+    expect(notDebug.stderr).toMatch(/is not a WRANGLER_LOG=debug log/);
+    const assets = path.join(scratch, 'no-assets-read.log');
+    writeFileSync(assets, `${DEBUG_LOG}✨ Read 1 file from the assets directory /w/public\n/a.txt\n`);
+    const contradicted = run('pseudo-scan', '--wrangler-log', assets, '--no-assets', '--upload-form', form);
+    expect({ status: contradicted.status, stdout: contradicted.stdout }).toEqual({ status: 2, stdout: '' });
+    expect(contradicted.stderr).toMatch(/read an assets directory, but --no-assets says the Worker declares none/);
+    const debug = path.join(scratch, 'no-assets-alone.log');
+    writeFileSync(debug, DEBUG_LOG);
+    expect(run('pseudo-scan', '--wrangler-log', debug, '--no-assets')).toMatchObject({ status: 2, stderr: 'pseudo-scan: nothing to scan, so nothing was checked\n' });
+    // --no-assets describes a dry run's log; alone it is a usage error.
+    expect(run('pseudo-scan', '--no-assets', '--upload-form', form)).toEqual({ status: 2, stdout: '', stderr: PSEUDO_SCAN_USAGE });
+  });
+
   it('exits 2 when it cannot check: no source, an empty directory, a log without the upload list', () => {
     expect(run('pseudo-scan')).toEqual({ status: 2, stdout: '', stderr: PSEUDO_SCAN_USAGE });
     const empty = path.join(scratch, 'empty');

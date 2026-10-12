@@ -76,6 +76,24 @@ runs:
               echo "::error::wrangler deploy --dry-run --env $WRANGLER_ENV failed"
               exit 1
             fi
+            # A Worker that declares no assets leaves no upload list in the log (gco-devkit#896), so the scan is told
+            # so, as the product's own wrangler reads the config the dry run read: env inheritance and the
+            # .wrangler/deploy redirect included. unstable_readConfig is an UNSTABLE wrangler API: if it throws, is
+            # gone, or answers in another shape, no answer is written, the scan gets no --no-assets, and a log
+            # without an assets line still exits 2. A failure here is loud, never a silent pass.
+            if WRANGLER_CONFIG="${config[1]:-}" ANSWER="$out/assets" pnpm exec node -e '
+              const c = require("wrangler").unstable_readConfig(
+                { config: process.env.WRANGLER_CONFIG || undefined, env: process.env.WRANGLER_ENV },
+                { hideWarnings: true },
+              );
+              if (c === null || typeof c !== "object" || !Object.prototype.hasOwnProperty.call(c, "assets")) process.exit(3);
+              require("node:fs").writeFileSync(process.env.ANSWER, c.assets === undefined ? "none" : "declared");
+            ' > "$out/assets.log" 2>&1; then
+              echo "The Worker's config, as wrangler reads it: assets $(cat "$out/assets")"
+            else
+              why="$(grep -m 1 -E '^[A-Za-z]*Error: ' "$out/assets.log" || tail -n 1 "$out/assets.log")"
+              echo "::warning::wrangler's config could not be read for its assets ($why): the scan is not told the Worker declares none"
+            fi
             ;;
           expo)
             if [[ "$EXPO_PLATFORM" != ios && "$EXPO_PLATFORM" != android ]]; then
@@ -121,5 +139,15 @@ runs:
           else
             script=(--upload-form "$OUT/upload.form")
           fi
-          pnpm exec gco-i18n pseudo-scan --wrangler-log "$OUT/wrangler.log" "${script[@]}"
+          # A Worker that declares no assets: the build step wrote "none" only when wrangler's reading of the config
+          # answered so. A gco-i18n without --no-assets refuses the log as before.
+          assets=()
+          if [[ "$(cat "$OUT/assets" 2>/dev/null || true)" == none ]]; then
+            if [[ "$usage" == *--no-assets* ]]; then
+              assets=(--no-assets)
+            else
+              echo "::notice::The Worker declares no assets, and the installed gco-i18n has no pseudo-scan --no-assets. Update @galanov-and-co/i18n-cli."
+            fi
+          fi
+          pnpm exec gco-i18n pseudo-scan --wrangler-log "$OUT/wrangler.log" ${assets[@]+"${assets[@]}"} "${script[@]}"
         fi
