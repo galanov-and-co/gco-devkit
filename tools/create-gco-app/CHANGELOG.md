@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.4.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.4.0...create-gco-app-v5.4.1) (2026-10-12)
+
+
+### Bug Fixes
+
+* **create-gco-app:** carry the Claude Agent SDK licence rows in the template ledger ([#881](https://github.com/galanov-and-co/gco-devkit/issues/881)) ([d7b8e68](https://github.com/galanov-and-co/gco-devkit/commit/d7b8e682ff7457becd58775a8fc14e58b353f0ca))
+
 ## [5.4.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.3.1...create-gco-app-v5.4.0) (2026-10-12)
 
 
