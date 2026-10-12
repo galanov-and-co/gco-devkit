@@ -1379,6 +1379,39 @@ describe('createProject — single compose.yaml', () => {
     expect(env['DB_PRIMARY_URL']).toContain('postgres-core:5432/core_dev');
   });
 
+  it('single frontend: its Traefik router owns the root, below the /api and /edge routers', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'single-fe',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { frontend: ['main'], worker: ['api'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const parsed = parseYaml(await readText(path.join(targetDir, 'compose.yaml'))) as {
+      services: Record<string, { labels: string[] }>;
+    };
+    expect(parsed.services['frontend-main']?.labels).toEqual(
+      expect.arrayContaining([
+        'traefik.http.routers.frontend-main.rule=Host(`localhost`) && PathPrefix(`/`)',
+        'traefik.http.routers.frontend-main.priority=1',
+      ]),
+    );
+    // The rule matches the frontend's Astro base.
+    expect(await readText(path.join(targetDir, 'frontend/main/astro.config.ts'))).toContain(
+      "base: '/'",
+    );
+    expect(parsed.services['worker-api']?.labels).toContain(
+      'traefik.http.routers.worker-api.rule=PathPrefix(`/edge/api`)',
+    );
+  });
+
   it('multi-frontend: each frontend has a path-prefixed Traefik router', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
@@ -1399,7 +1432,40 @@ describe('createProject — single compose.yaml', () => {
     expect(content).toContain('routers.frontend-admin.rule');
     expect(content).toContain('PathPrefix(`/main`)');
     expect(content).toContain('PathPrefix(`/admin`)');
+    // The first frontend was added as the sole one, at the root; the second moved it under its name.
+    expect(content).not.toContain('PathPrefix(`/`)');
   });
+
+  it('adding a second frontend leaves an edited router rule of the first alone', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'edited-fe',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { frontend: ['main'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+    const composePath = path.join(targetDir, 'compose.yaml');
+    const edited = 'traefik.http.routers.frontend-main.rule=Host(`app.localhost`)';
+    await writeFile(
+      composePath,
+      (await readText(composePath)).replace(
+        'traefik.http.routers.frontend-main.rule=Host(`localhost`) && PathPrefix(`/`)',
+        edited,
+      ),
+      'utf-8',
+    );
+
+    await addComponent('frontend', 'admin', { projectRoot: targetDir, skipInstall: true });
+
+    const content = await readText(composePath);
+    expect(content).toContain(edited);
+    expect(content).toContain('PathPrefix(`/admin`)');
+  }, 180_000);
 
   it('multi-worker: each worker has a distinct PathPrefix router', async () => {
     const targetDir = makeTargetDir();
