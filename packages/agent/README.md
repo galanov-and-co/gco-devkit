@@ -212,7 +212,8 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
 - **Stop and kill.** Both abort the conversation. `stop()` waits for it to settle; `kill()` ends the session at
   once. Pi is closed when the last open session of a run closes. If that close fails, the log carries one
   `session.closeFailed` for that session; a session started after it, a retry's included, and the run's end go on
-  unaffected.
+  unaffected. On Node, a Pi model request still waiting for its reply when the run stops is held, and keeps the host
+  process up for up to 10 s ([Every request ends](#every-request-ends)).
 - **Transcripts.** With `eventLogDir`, a run's conversations are kept as JSONL under `<dir>/<runId>/pi/`, which is
   what continuing the run reads; they stay with the run's log. Without it they live in memory and go with the run.
   A continued run first aborts whatever each stored conversation still had in flight, so a request placed before
@@ -588,7 +589,7 @@ if (state.status === 'finished') {
   a request carries fal's `Retry-After`, seconds or an HTTP date, as `retryAfterMs`; a job's next poll then waits
   the longer of that and its schedule's wait, the `Retry-After` at most `RETRY_AFTER_MAX_MS` (120 s). A status
   read's 503 with fal's error body goes on to the result read, so its `Retry-After` is not honoured.
-- **Every request ends.** The upload's `PUT` is given up at `mediaUploadMs`. A download is given up `transient` when
+- <a id="every-request-ends"></a>**Every request ends.** The upload's `PUT` is given up at `mediaUploadMs`. A download is given up `transient` when
   it goes `mediaFailMs` (60 s) without a byte, and is `invalid` when answered 404 or 410, since the provider no
   longer holds the file. Any other request with no reply in `mediaFailMs`, its body included, is given up, as one
   that failed at its connection. A request given up, or ended by its caller's signal, before its reply comes is
