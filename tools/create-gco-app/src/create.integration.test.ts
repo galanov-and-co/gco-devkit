@@ -1469,6 +1469,39 @@ describe('createProject — single compose.yaml', () => {
     expect(result.staleAfterRebase).toContain('compose.yaml');
   }, 180_000);
 
+  it('adding a third frontend names no router rule, edited or not: only 1 → 2 moves one', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'third-fe',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { frontend: ['main', 'admin'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+    const composePath = path.join(targetDir, 'compose.yaml');
+    const edited = 'traefik.http.routers.frontend-admin.rule=Host(`admin.localhost`)';
+    await writeFile(
+      composePath,
+      (await readText(composePath)).replace(
+        'traefik.http.routers.frontend-admin.rule=Host(`localhost`) && PathPrefix(`/admin`)',
+        edited,
+      ),
+      'utf-8',
+    );
+
+    const result = await addComponent('frontend', 'ops', { projectRoot: targetDir, skipInstall: true });
+
+    const content = await readText(composePath);
+    expect(content).toContain(edited);
+    expect(content).toContain('PathPrefix(`/ops`)');
+    expect(result.rebasedFiles).toEqual([]);
+    expect(result.staleAfterRebase).toEqual([]);
+  }, 180_000);
+
   it('multi-worker: each worker has a distinct PathPrefix router', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);

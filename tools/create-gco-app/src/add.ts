@@ -325,8 +325,8 @@ export interface AddComponentResult {
   /**
    * Files the same transition invalidated that the scaffolder deliberately did
    * NOT rewrite, because they are user-owned rather than generated. Empty
-   * whenever `rebasedFiles` is. See `staleAfterRebase`. `compose.yaml` is named when the first frontend's
-   * Traefik router rule was edited and so left at the root.
+   * whenever `rebasedFiles` is. See `staleAfterRebase`. On the same 1 → 2 transition, `compose.yaml` is named
+   * when the first frontend's Traefik router rule was edited and so left as it was.
    */
   staleAfterRebase: string[];
   /**

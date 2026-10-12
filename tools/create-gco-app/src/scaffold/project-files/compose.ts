@@ -142,7 +142,7 @@ function frontendRouterLabel(routerKey: string, rule: string): string {
 }
 
 /**
- * On the 1 → 2 transition, move the frontend that was rendered as the sole one off the root, as
+ * Called on the 1 → 2 transition only: move the frontend that was rendered as the sole one off the root, as
  * `rebaseSiblingFrontends` in `add.ts` moves its `base`. Only a label still holding the generated root rule is
  * rewritten; an edited one is left alone, and its service key is returned so `add` can say so.
  */
@@ -556,7 +556,7 @@ function ensurePostgresServiceFor(
  * binding (theme C/E) reads `component.databases` and resolves each name
  * against this list to drive go-side `DB_PRIMARY_URL` env injection.
  *
- * Returns the frontend services whose edited router rule a 1 → 2 transition left at the root.
+ * Returns the frontend service whose edited router rule a 1 → 2 transition left alone: empty on every other add.
  */
 export async function updateCompose(
   projectRoot: string,
@@ -575,8 +575,10 @@ export async function updateCompose(
   switch (component.type) {
     case 'frontend': {
       if (!serviceKeyExists(services, serviceKey)) {
-        const sole = findServicesByPrefix(services, 'frontend-').length === 0;
-        if (!sole) keptRouterRules = rebaseSoleFrontendRouters(services);
+        const prior = findServicesByPrefix(services, 'frontend-').length;
+        const sole = prior === 0;
+        // Only 1 → 2 moves a frontend off the root, as `rebaseSiblingFrontends` re-renders only then.
+        if (prior === 1) keptRouterRules = rebaseSoleFrontendRouters(services);
         services.add(
           new yaml.Pair(new yaml.Scalar(serviceKey), toNode(buildFrontendService(component, sole))),
         );
