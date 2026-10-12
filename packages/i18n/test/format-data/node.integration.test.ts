@@ -20,7 +20,7 @@ import { formatNumber, getNumberFormat } from '../../src/shared/format/number.js
 import { getPluralRules } from '../../src/shared/format/plural.js';
 import { formatRelativeTime, getRelativeTimeFormat } from '../../src/shared/format/relative-time.js';
 import { toLocaleTag } from '../../src/shared/locale.js';
-import { ABIDJAN_LINKS, DATE_OPTIONS, DAY, HELD_ZONE, LATE, NUMBER, UTC_NAMES, ZONE_OPTIONS, zoneLabel, zoneRefusal } from './cases.ts';
+import { ABIDJAN_LINKS, DATE_OPTIONS, DAY, HELD_ZONE, LATE, NUMBER, UNKNOWN_ZONE, UTC_NAMES, ZONE_OPTIONS, zoneLabel, zoneRefusal } from './cases.ts';
 import { WALK_TIMEOUT_MS } from '../timeouts.ts';
 
 const tag = toLocaleTag;
@@ -116,9 +116,9 @@ describe('PD-88: time zones on the FormatJS date path, in Node (ts, whose date N
   });
 
   // With all-tz Node formats every zone its Intl lists: only a name no zone database holds is left to refuse.
-  it('refuses Mars/Olympus, a zone FormatJS cannot format, naming the language, the set and the zone', () => {
-    expect(() => at('Mars/Olympus')).toThrow(I18nError);
-    expect(() => at('Mars/Olympus')).toThrow(zoneRefusal('ts', 'Mars/Olympus'));
+  it('refuses Mars/Olympus, a zone neither FormatJS nor the engine knows, naming the language, the set and the zone', () => {
+    expect(() => at(UNKNOWN_ZONE)).toThrow(I18nError);
+    expect(() => at(UNKNOWN_ZONE)).toThrow(zoneRefusal('ts', UNKNOWN_ZONE));
   });
 
   it.each(ABIDJAN_LINKS)('formats %s, which FormatJS resolves to Africa/Abidjan, as +00:00, labelled GMT', (zone) => {

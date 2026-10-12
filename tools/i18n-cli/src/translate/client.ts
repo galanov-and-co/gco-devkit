@@ -1,14 +1,16 @@
 /**
  * The model client `translate` is given (design §4.4: "the LLM client is passed in"): one translate call and one
- * review call, each a prompt on one routing cell. Tests pass `fakeClient`; the CLI passes `llmClient`, which runs
- * `@galanov-and-co/llm`'s `prompt` in bare mode and imports the package only when it is created, so `sync` and
- * `check` never load a vendor SDK.
+ * review call, each a prompt on one routing cell. Tests pass `fakeClient`; the CLI passes `agentClient`, which runs
+ * each call on `@galanov-and-co/agent` and loads the package only when it is created (agent.ts), so `sync` and `check`
+ * never load a vendor SDK.
  */
 import { execFile } from 'node:child_process';
 
 import { getLanguage, getPseudoLocale } from '@galanov-and-co/i18n/registry';
 
 import type { ModelCell } from '../lock/format.js';
+import { loadAgent } from './agent.js';
+import type { AgentCall, AgentModule } from './agent.js';
 
 export type Provider = 'claude' | 'codex';
 export const PROVIDERS: readonly Provider[] = ['claude', 'codex'];
@@ -266,24 +268,8 @@ export async function cliLogins(): Promise<Provider[]> {
   return readLogins(claude, codex);
 }
 
-/**
- * A vendor error's cause as text: its own message when it has one (an Error's included), else compact JSON, which
- * keeps a nested `error.message` (a codex HTTP 400 names the refused model there).
- */
-export function causeText(cause: unknown): string {
-  if (typeof cause === 'string') return cause;
-  if (typeof cause === 'object' && cause !== null && typeof (cause as { message?: unknown }).message === 'string') {
-    return (cause as { message: string }).message;
-  }
-  try {
-    return JSON.stringify(cause) ?? String(cause);
-  } catch {
-    return String(cause);
-  }
-}
-
-/** The real client, with a count of the calls it started (each a paid call). */
-export interface LlmClient extends ModelClient {
+/** The real client, with a count of the calls it started (each a call on a vendor subscription). */
+export interface AgentClient extends ModelClient {
   readonly calls: () => number;
 }
 
@@ -293,51 +279,54 @@ export interface LlmClient extends ModelClient {
  */
 export const CALL_TIMEOUT_MS = 20 * 60_000;
 
+/** The one access the client declares for a harness (decisions.md PD-178): the vendor CLI's subscription login, never a key. */
+const SUBSCRIPTION = { auth: 'subscription' } as const;
+
 /**
- * The client on `@galanov-and-co/llm`: every call a fresh bare-mode session (no tools, no project settings) on the
- * request's cell. A call that ends in an error, or runs past `callTimeoutMs`, rejects; `run` stops there.
+ * The client on `@galanov-and-co/agent`: one agent for the process, created at the first call with the harnesses
+ * `logins` found (the CLIs' own status commands unless a test passes its own), and every call a run on the request's
+ * cell with no tools and none of the user's settings. A call that ends in an error rejects, and so does one that runs
+ * past `callTimeoutMs`: it rejects at the deadline, and its run is then killed without the call waiting for the kill;
+ * `run` stops there.
  */
-export async function llmClient(options: { readonly callTimeoutMs?: number } = {}): Promise<LlmClient> {
-  const llm = await import('@galanov-and-co/llm');
+export async function agentClient(options: { readonly callTimeoutMs?: number; readonly logins?: () => Promise<readonly Provider[]> } = {}): Promise<AgentClient> {
+  const { createAgent } = await loadAgent();
   const timeoutMs = options.callTimeoutMs ?? CALL_TIMEOUT_MS;
+  let logins: Promise<readonly Provider[]> | undefined;
+  const loggedIn = (): Promise<readonly Provider[]> => (logins ??= (options.logins ?? cliLogins)());
+  let agent: Promise<ReturnType<AgentModule['createAgent']>> | undefined;
   let calls = 0;
   const call = async (request: Request): Promise<Reply> => {
     calls += 1;
-    const name = `${request.cell.provider} ${request.cell.model}`;
-    const stream = llm
-      .prompt({
-        provider: request.cell.provider,
-        model: request.cell.model,
-        effort: request.cell.effort as Parameters<typeof llm.prompt>[0]['effort'],
-        input: request.prompt,
-        tooling: { builtin: false },
-      })
-      [Symbol.asyncIterator]();
+    const { provider, model, effort } = request.cell;
+    const name = `${provider} ${model}`;
+    agent ??= loggedIn().then((found) => createAgent({ harnesses: Object.fromEntries(found.map((p) => [p, SUBSCRIPTION])) }));
+    const run = (await agent).run({ input: request.prompt, model: { harness: provider, id: model, effort: effort as AgentCall['model']['effort'] }, tooling: 'none' });
+    const stream = run[Symbol.asyncIterator]();
     let timer: NodeJS.Timeout | undefined;
     const deadline = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`${name}: no result after ${timeoutMs / 1000} s; the call timed out`)), timeoutMs);
+      timer = setTimeout(() => {
+        // Rejected before the kill, so the call fails on the timeout and not on the `aborted` error a killed run ends with.
+        reject(new Error(`${name}: no result after ${timeoutMs / 1000} s; the call timed out`));
+        // Not awaited: a kill that never settles must not hold the call. A kill that rejects or throws is dropped: the
+        // call has failed on the timeout, and a second error from here would reach no caller.
+        void Promise.resolve()
+          .then(() => run.kill())
+          .catch(() => undefined);
+      }, timeoutMs);
     });
-    let text = '';
     try {
       for (;;) {
         const step = await Promise.race([stream.next(), deadline]);
         if (step.done === true) break;
         const event = step.value;
-        if (event.kind === 'text') text += event.text;
-        else if (event.kind === 'done') return { text, inputTokens: event.usage.input + event.usage.cached, outputTokens: event.usage.output };
-        else if (event.kind === 'error') throw new Error(`${name}: ${event.classified.kind} error: ${causeText(event.classified.cause)}`);
+        if (event.type === 'done') return { text: event.text, inputTokens: event.usage.input + event.usage.cached, outputTokens: event.usage.output };
+        if (event.type === 'error') throw new Error(`${name}: ${event.kind} error: ${event.message}`);
       }
-    } catch (error) {
-      // Not awaited: a generator's return waits behind the `next` that never settled. `prompt` takes no abort
-      // (gco-devkit#747), so a timed-out call's vendor process runs on. The translate CLI sets an exit code, so that
-      // process holds it open until it ends or is killed by its PID; drill/rereview.ts throws to the top level, and
-      // Node exits without waiting for it.
-      void stream.return?.(undefined).catch(() => undefined);
-      throw error;
     } finally {
       clearTimeout(timer);
     }
     throw new Error(`${name}: the stream ended without a result`);
   };
-  return { calls: () => calls, loggedIn: cliLogins, translate: call, review: call };
+  return { calls: () => calls, loggedIn, translate: call, review: call };
 }

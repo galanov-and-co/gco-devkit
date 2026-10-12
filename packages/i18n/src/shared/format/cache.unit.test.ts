@@ -83,4 +83,21 @@ describe('memoizeFormatter', () => {
     expect(get('hy')).not.toBe(first);
     expect(constructed()).toBe(2);
   });
+
+  it('drops only the formatters whose locale the registration names, with or without options', () => {
+    const { get } = countingMemo();
+    const [hy, hyWithOptions, de] = [get('hy'), get('hy', { n: 1 }), get('de', { n: 1 })];
+    const asked: string[] = [];
+
+    clearFormatterCaches((locale) => {
+      asked.push(locale);
+      return locale === 'hy';
+    });
+
+    expect(get('de', { n: 1 })).toBe(de);
+    expect(get('hy')).not.toBe(hy);
+    expect(get('hy', { n: 1 })).not.toBe(hyWithOptions);
+    // Each locale is asked once, whatever its number of keys.
+    expect(asked.filter((locale) => locale === 'hy')).toHaveLength(1);
+  });
 });

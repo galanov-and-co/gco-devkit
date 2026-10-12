@@ -145,9 +145,9 @@ jobs:
       #   archive name  = <package.json `.name`>-<version>.tar.gz   — from the frontend manifest
       #
       # They coincide only by accident. `create-gco-app` emits a frontend named
-      # `@frontend/<component>` against a release-please component of `<component>`
-      # (`templates/components/frontend/package.json.eta:2`,
-      # `templates/root/.github/release-please-config.json.eta`), so on a scaffolded repo they
+      # `@frontend/<component>` against a release-please component of `frontend-<component>`
+      # (`templates/components/frontend/package.json.eta`, `componentId` in
+      # `src/scaffold/project-files/release-please.ts`), so on a scaffolded repo they
       # NEVER match — and gco-iam's frontend is `frontend-template` against the component
       # `frontend`. This step used to compare the tag's component against the manifest name and
       # refuse when they differed, which no scaffolded repository could ever satisfy: every

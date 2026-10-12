@@ -10,8 +10,9 @@ import { textHash } from '../src/lock/hash.js';
 import { readProduct } from '../src/product.js';
 import { fakeClient } from '../src/translate/client.js';
 import { translate } from '../src/translate/run.js';
-import { FIXTURE_NAMES, lines, read, readJson, runCheck, runSync, translatedFixture, translateWrite, write, writeJson } from './helpers.js';
+import { FIXTURE_NAMES, lines, omitAllBut, read, readJson, runCheck, runSync, translatedFixture, translateWrite, write, writeJson } from './helpers.js';
 import { CELLS, KEEP } from './translate/prompts.js';
+import { RETRY_ROW } from '../src/translate/route.js';
 
 const RETRANSLATE = 'run gco-i18n translate.';
 const CORRECT = `correct it, marking it "manual": true, or ${RETRANSLATE}`;
@@ -20,7 +21,9 @@ const UNDERIVED = (from: string): string => `stale: its value in i18n/${from}.js
 
 describe('check', () => {
   it.each(FIXTURE_NAMES)('passes the translated %s fixture', (name) => {
-    const root = translatedFixture(name, { kinds: { 'sr-Latn': 'transliterated' } });
+    // az and hy are the tier-1 languages narrowed-mobile keeps here, so sync stays fast.
+    const omit = name === 'narrowed-mobile' ? omitAllBut(1, 'az', 'hy') : [];
+    const root = translatedFixture(name, { kinds: { 'sr-Latn': 'transliterated' } }, omit);
     expect(lines(runCheck(root))).toEqual([]);
   });
 
@@ -271,18 +274,20 @@ describe('check', () => {
 
   it('a "cannot" verdict is over the threshold whatever the counts', () => {
     const root = translatedFixture('web-only', {
-      languages: { fr: { keys: 6, failing: 0, verdict: { ...cell, row: 'max-intelligence', value: 'cannot', reason: 'no data' } } },
+      languages: { fr: { keys: 6, failing: 0, verdict: { ...cell, row: RETRY_ROW, value: 'cannot', reason: 'no data' } } },
     });
     expect(lines(runCheck(root))).toEqual([
-      'i18n/fr.json: over the qualification threshold: a "cannot" verdict from max-intelligence (fake fake-1): no data. | omit fr in .gco.spec.json.',
+      `i18n/fr.json: over the qualification threshold: a "cannot" verdict from ${RETRY_ROW} (fake fake-1): no data. | omit fr in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --redo fr.`,
     ]);
   });
 
   it('ends the reading with one full stop when the verdict\'s own reason already ends a sentence', () => {
     const root = translatedFixture('web-only', {
-      languages: { fr: { keys: 6, failing: 0, verdict: { ...cell, row: 'max-intelligence', value: 'cannot', reason: 'No data. ' } } },
+      languages: { fr: { keys: 6, failing: 0, verdict: { ...cell, row: RETRY_ROW, value: 'cannot', reason: 'No data. ' } } },
     });
-    expect(lines(runCheck(root))).toEqual(['i18n/fr.json: over the qualification threshold: a "cannot" verdict from max-intelligence (fake fake-1): No data. | omit fr in .gco.spec.json.']);
+    expect(lines(runCheck(root))).toEqual([
+      `i18n/fr.json: over the qualification threshold: a "cannot" verdict from ${RETRY_ROW} (fake fake-1): No data. | omit fr in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --redo fr.`,
+    ]);
   });
 
   it('invalid: identical to the English is refused on a model value, allowed on a "manual" one', () => {

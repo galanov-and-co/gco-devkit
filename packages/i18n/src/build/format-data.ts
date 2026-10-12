@@ -4,9 +4,12 @@
  * Worker (`/_i18n/intl/<tag>.json`, read by `catalogFor`) and a browser page (a module its island imports), and
  * registered in Node, where a build formats through FormatJS for the sets Node lacks.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 import { formatDataLanguage, formatDataSets } from '../registry/format-data-sets.js';
@@ -15,10 +18,18 @@ import { BROWSER_ALLOWLIST, getPseudoLocale } from '../registry/languages.js';
 import { FORMAT_DATA_SETS } from '../registry/sets.js';
 import type { FormatDataSet } from '../registry/sets.js';
 import { I18nError } from '../shared/errors.js';
-import { TIME_ZONE_DATA_FILE, localeChain, registerFormatData } from '../shared/format-data.js';
+import { localeChain, registerFormatData } from '../shared/format-data.js';
 import type { FormatData, FormatJsClasses } from '../shared/format-data.js';
+import { UTC_ALIAS } from '../shared/format/date.js';
+import { KEPT_DATE_OPTIONS } from '../shared/format/kept-dates.js';
 import { toLocaleTag } from '../shared/locale.js';
 import { assertNoRootPattern } from '../shared/root-pattern.js';
+
+/**
+ * The file name, without extension, a browser page's FormatJS time-zone data is written under beside its format data
+ * (decisions.md PD-88). No language tag starts with `_`.
+ */
+const TIME_ZONE_DATA_FILE = '_tz';
 
 /**
  * Created on first use, not at import: a consumer whose tests import `./build` under Jest, as the scaffolded mobile
@@ -58,7 +69,7 @@ export function readPayload(set: FormatDataSet, locale: string): unknown[] {
 
 /**
  * FormatJS's time-zone data: the argument `@formatjs/intl-datetimeformat/add-<set>-tz.js` passes to
- * `DateTimeFormat.__addTZData` (decisions.md PD-88). No entry exports it. `golden` ships to Workers and browsers;
+ * `DateTimeFormat.__addTZData` (decisions.md PD-88). No entry exports it. `golden` ships to browsers;
  * Node, which pays no bundle or isolate memory for it, adds `all`.
  *
  * FormatJS resolves `Africa/Abidjan`'s links (`Africa/Accra`, `Atlantic/Reykjavik` and the rest) to it, and neither
@@ -119,14 +130,108 @@ export interface WriteFormatDataOptions {
   readonly timeZones?: boolean;
 }
 
+/** A FormatJS date entry, as `locale-data/<tag>.js` adds it. */
+interface DateEntry {
+  readonly locale: string;
+  readonly data: {
+    readonly formats: { readonly gregory: Record<string, string> };
+    readonly intervalFormats: Record<string, unknown>;
+    readonly timeZoneName?: Record<string, unknown>;
+  };
+}
+
+interface KeptKeys {
+  readonly skeletons: string[];
+  readonly intervals: string[];
+}
+/** Each locale's `KeptKeys`, asked once per process: a build that writes again (a watch, a test) reuses them. */
+const keptKeysOf = new Map<string, KeptKeys>();
+
+/**
+ * How long `kept-date-keys` may run before the build fails naming it. Every language's date data takes it about 7 s on
+ * an idle machine; CI fleet slots have run this package's tests up to 10 times as long (`test/timeouts.ts`).
+ */
+const KEPT_DATE_KEYS_TIMEOUT_MS = 300_000;
+
+/**
+ * Runs the Node program `program` with `input`, as JSON in a file whose path is its one argument, and returns what it
+ * prints. Its stdin is closed: a synchronous child reading a piped stdin can block forever on macOS. The file's
+ * directory is removed whether or not the program succeeds.
+ *
+ * @throws I18nError naming the program when it fails or runs past `timeoutMs`: with the end of its stderr, or its exit
+ * status and signal when it printed nothing there.
+ */
+export function runWithInputFile(program: string, input: unknown, timeoutMs: number): string {
+  const step = path.basename(program, path.extname(program));
+  const dir = mkdtempSync(path.join(tmpdir(), `i18n-${step}-`));
+  try {
+    const file = path.join(dir, 'input.json');
+    writeFileSync(file, JSON.stringify(input));
+    return execFileSync(process.execPath, [program, file], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      encoding: 'utf8',
+      maxBuffer: 2 ** 30,
+      timeout: timeoutMs,
+      killSignal: 'SIGKILL',
+    });
+  } catch (error) {
+    const { code, stderr, status, signal } = error as NodeJS.ErrnoException & { stderr?: string; status?: number | null; signal?: string | null };
+    const said = String(stderr ?? error).trim();
+    const how = said === '' ? `exit status ${String(status)}, signal ${String(signal)}, nothing on stderr` : said.slice(-500);
+    const why = code === 'ETIMEDOUT' ? `did not finish within ${String(timeoutMs / 1000)} s` : `failed: ${how}`;
+    throw new I18nError(`${step} ${why}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Per entry, the skeletons and interval keys FormatJS reads for `KEPT_DATE_OPTIONS`, asked of `kept-date-keys`. */
+function keptDateKeys(entries: readonly DateEntry[]): KeptKeys[] {
+  const asked = entries.filter((entry) => !keptKeysOf.has(entry.locale));
+  if (asked.length > 0) {
+    const self = fileURLToPath(import.meta.url);
+    const program = path.join(path.dirname(self), `kept-date-keys${path.extname(self)}`);
+    const printed = runWithInputFile(program, { entries: asked, kept: KEPT_DATE_OPTIONS }, KEPT_DATE_KEYS_TIMEOUT_MS);
+    const keys = JSON.parse(printed) as KeptKeys[];
+    asked.forEach((entry, index) => keptKeysOf.set(entry.locale, keys[index] ?? { skeletons: [], intervals: [] }));
+  }
+  return entries.map((entry) => keptKeysOf.get(entry.locale) ?? { skeletons: [], intervals: [] });
+}
+
+const pick = (record: Record<string, unknown> | undefined, keep: (key: string) => boolean): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(record ?? {}).filter(([key]) => keep(key)));
+
+/**
+ * Each of `files` with its date entries kept to what `KEPT_DATE_OPTIONS` print (a Worker's add-on languages): the
+ * skeletons FormatJS chooses for them, the interval formats it pairs with those and with the styles, and the zone
+ * names of UTC, the only zone FormatJS formats in a Worker beside offsets. Everything else is kept.
+ */
+function keepDates(files: readonly FormatData[]): FormatData[] {
+  const entries = files.flatMap((data) => (data.date ?? []) as DateEntry[]);
+  const keys = keptDateKeys(entries);
+  const kept = new Map(
+    entries.map((entry, index) => {
+      const { skeletons, intervals } = keys[index] ?? { skeletons: [], intervals: [] };
+      const { formats, intervalFormats, timeZoneName } = entry.data;
+      const data = {
+        ...entry.data,
+        formats: { ...formats, gregory: pick(formats.gregory, (skeleton) => skeletons.includes(skeleton)) },
+        intervalFormats: pick(intervalFormats, (key) => intervals.includes(key)),
+        timeZoneName: pick(timeZoneName, (zone) => UTC_ALIAS.test(zone)),
+      };
+      return [entry, { ...entry, data }];
+    }),
+  );
+  return files.map((data) => (data.date === undefined ? data : { ...data, date: data.date.map((entry) => kept.get(entry as DateEntry)) }));
+}
+
 /**
  * Writes the format data `tags` need in `runtime` into `outDir`, returning the paths written.
  * - `workerd`: `<tag>.json`, exactly for the tags whose `formatDataSets(tag, 'workerd')` is non-empty, which is what
- *   `catalogFor` reads (serve `outDir` at `/_i18n/intl/`).
+ *   `catalogFor` reads (serve `outDir` at `/_i18n/intl/`). Its date data is kept to `KEPT_DATE_OPTIONS`.
  * - `browser`: `<tag>.js` for every tag, a module a page's island imports: it registers the page's sets that are off
- *   the browser allowlist, and is empty when none is.
- * - `_tz.json` (`workerd`), or `_tz.js` (`browser`, with `timeZones`), when a tag's date set is written: FormatJS's
- *   time-zone data, which `catalogFor` reads for a zone other than UTC, and a browser date module imports.
+ *   the browser allowlist, and is empty when none is. With `timeZones`, `_tz.js` too when a tag's date set is
+ *   written: FormatJS's time-zone data, which each date module imports.
  *
  * @throws I18nError when FormatJS has no data file for a set, naming the language and set.
  */
@@ -137,8 +242,7 @@ export function writeFormatData(
   options: WriteFormatDataOptions = {},
 ): string[] {
   mkdirSync(outDir, { recursive: true });
-  const written: string[] = [];
-  let datesThroughFormatJs = false;
+  const read: { tag: string; data: FormatData }[] = [];
   for (const tag of tags) {
     const sets =
       runtime === 'workerd'
@@ -151,28 +255,31 @@ export function writeFormatData(
         throw new I18nError(`${tag}: FormatJS has no ${set} data for "${resolveFormatLocale(tag, set)}"`);
       }
     }
-    const file = path.join(outDir, `${tag}.${runtime === 'workerd' ? 'json' : 'js'}`);
-    writeFileSync(file, runtime === 'workerd' ? JSON.stringify(data) : browserModule(tag, data, options.timeZones === true));
-    written.push(file);
-    if (sets.includes('date')) datesThroughFormatJs = true;
+    read.push({ tag, data });
   }
-  if (datesThroughFormatJs && (runtime === 'workerd' || options.timeZones === true)) {
-    written.push(writeTimeZoneData(runtime, outDir));
+  if (runtime === 'workerd') {
+    const kept = keepDates(read.map(({ data }) => data));
+    return read.map(({ tag }, index) => {
+      const file = path.join(outDir, `${tag}.json`);
+      writeFileSync(file, JSON.stringify(kept[index]));
+      return file;
+    });
+  }
+  const written = read.map(({ tag, data }) => {
+    const file = path.join(outDir, `${tag}.js`);
+    writeFileSync(file, browserModule(tag, data, options.timeZones === true));
+    return file;
+  });
+  if (options.timeZones === true && read.some(({ data }) => data.date !== undefined)) {
+    const file = path.join(outDir, `${TIME_ZONE_DATA_FILE}.js`);
+    const json = JSON.stringify(readTimeZoneData());
+    writeFileSync(
+      file,
+      `// Generated by writeFormatData: FormatJS's time-zone data. Do not edit.\nimport { DateTimeFormat } from '@formatjs/intl-datetimeformat';\nDateTimeFormat.__addTZData(${json});\n`,
+    );
+    written.push(file);
   }
   return written;
-}
-
-/** Writes FormatJS's time-zone data for `runtime`: JSON `catalogFor` reads, or a module a date module imports. */
-function writeTimeZoneData(runtime: 'workerd' | 'browser', outDir: string): string {
-  const json = JSON.stringify(readTimeZoneData());
-  const file = path.join(outDir, `${TIME_ZONE_DATA_FILE}.${runtime === 'workerd' ? 'json' : 'js'}`);
-  writeFileSync(
-    file,
-    runtime === 'workerd'
-      ? json
-      : `// Generated by writeFormatData: FormatJS's time-zone data. Do not edit.\nimport { DateTimeFormat } from '@formatjs/intl-datetimeformat';\nDateTimeFormat.__addTZData(${json});\n`,
-  );
-  return file;
 }
 
 let nodeClasses: Promise<FormatJsClasses> | undefined;

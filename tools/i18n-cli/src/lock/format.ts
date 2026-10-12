@@ -41,7 +41,7 @@ export interface Entry {
   readonly [field: string]: unknown;
 }
 
-/** One language's qualification signals and latest verdict (decisions.md PD-15), each with the cell behind it. */
+/** One language's qualification signals and verdict (decisions.md PD-15), each with the cell behind it. */
 export interface LanguageRecord {
   /** Keys assessed. */
   readonly keys: number;

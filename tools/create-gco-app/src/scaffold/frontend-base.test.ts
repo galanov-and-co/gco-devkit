@@ -116,7 +116,6 @@ function topLevelExportNames(source: string): string[] {
  * Check which surface is live before naming one here.
  */
 const ROOT_ETA_GRAPH_ENUMERATORS: readonly string[] = [
-  '.github/release-please-config.json.eta',
   '.github/release-please-manifest.json.eta',
   'compose.yaml.eta',
   'packages/openapi/config.yaml.eta',

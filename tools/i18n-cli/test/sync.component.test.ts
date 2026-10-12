@@ -14,7 +14,7 @@ import { readLock } from '../src/lock/format.js';
 import { textHash } from '../src/lock/hash.js';
 import { DATA_PACKAGES } from '../src/preflight/versions.js';
 import { LOCK_FILE, SETS_FILE } from '../src/product.js';
-import { copyFixture, read, readJson, runSync, write, writeJson } from './helpers.js';
+import { copyFixture, omitAllBut, read, readJson, runSync, write, writeJson } from './helpers.js';
 
 const CLI = path.join(import.meta.dirname, '..', 'dist', 'cli.js');
 const run = (...args: string[]): { status: number | null; stdout: string; stderr: string } => {
@@ -47,14 +47,14 @@ function addKey(root: string): void {
 
 /**
  * The fixture at tier 1, as the Phase 11 product was: the Worker then ships languages workerd has no data for (az, hy
- * and more), so it needs FormatJS packages. The mobile app stays at tier 0, as in the narrowed-mobile fixture.
+ * and more), so it needs FormatJS packages. az and hy are the tier-1 languages it keeps, so sync stays fast. The mobile
+ * app stays at tier 0, as in the narrowed-mobile fixture.
  */
 function tierOne(root: string): void {
   const spec = readJson<{ i18n: Record<string, unknown>; components: Record<string, unknown>[] }>(root, '.gco.spec.json');
-  const { omit: _omit, ...i18n } = spec.i18n;
   writeJson(root, '.gco.spec.json', {
     ...spec,
-    i18n: { ...i18n, maxTier: 1 },
+    i18n: { ...spec.i18n, maxTier: 1, omit: omitAllBut(1, 'az', 'hy') },
     components: spec.components.map((c) => (c['type'] === 'mobile' ? { ...c, i18n: { maxTier: 0 } } : c)),
   });
 }
