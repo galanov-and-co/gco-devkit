@@ -587,6 +587,58 @@ describe('the poll', () => {
     });
   });
 
+  it.each([
+    ['a 422 the job failed with', 'invalid', probe.failedMissing, { usd: 0, source: 'estimated' }],
+    ['a content refusal', 'refusal', docs.contentPolicy422, { source: 'unknown' }],
+    [
+      'a 500 with fal’s error body',
+      'transient',
+      docs.internalServerError500,
+      { source: 'unknown' },
+    ],
+    [
+      'a 404 "Request not found"',
+      'invalid',
+      phase3.frames.resultNotFound404,
+      { source: 'unknown' },
+    ],
+  ])('decision 2: %s at the status read is final: failed %s, no result read', async (...row) => {
+    const [, kind, frame, cost] = row;
+    const { double, adapter } = on({ status: [frame] });
+    await expect(adapter.poll(ACCESS, JOB)).resolves.toEqual({
+      status: 'failed',
+      error: expect.objectContaining({ kind }) as unknown,
+      cost,
+    });
+    expect(double.sent.map((sent) => sent.kind).filter((kind) => kind !== 'pricing')).toEqual([
+      'status',
+    ]);
+  });
+
+  it('D16 (e): a status read answering the job’s own request_id and queue URLs is in progress', async () => {
+    const frame = phase3.frames.inProgressResult400;
+    const body = frame.body as { request_id: string };
+    const { adapter } = on({ status: [frame] });
+    await expect(adapter.poll(ACCESS, job(body.request_id))).resolves.toEqual({
+      status: 'in_progress',
+    });
+  });
+
+  it.each([
+    ['a bare 500', bare(500)],
+    ['a 502 a proxy wrote', { status: 502, headers: {}, body: { error: 'Bad gateway' } }],
+    ['a 422 with an empty detail', { status: 422, headers: {}, body: { detail: '' } }],
+  ] as [string, Frame][])(
+    '%s at the status read is not final: the poll fails, replied',
+    async (...row) => {
+      const [, frame] = row;
+      const { adapter } = on({ status: [frame] });
+      const error = await rejection(adapter.poll(ACCESS, JOB));
+      expect(error).toBeInstanceOf(PollFailure);
+      expect((error as PollFailure).replied).toBe(true);
+    },
+  );
+
   it('a 5xx billing units still has an unknown cost', async () => {
     const frame = { ...docs.internalServerError500, headers: { 'x-fal-billable-units': '1' } };
     const { adapter } = on({ result: [frame] });

@@ -467,6 +467,21 @@ export function createFalMedia(options: FalMediaOptions = {}): MediaAdapter {
         cost: await costOf(key, reply, { endpoint: job.endpoint, signal }),
       };
     }
+    return notOk(key, job, { reply, signal });
+  }
+
+  /**
+   * A status or result read answered with a status that is not ok (decision 2): fal's error body is the job's final
+   * answer, but at 401, 403 and 429, which are the caller's key, account or rate; any other reply fails the read.
+   * The shape decides, never the wording: D16 (e)'s reply, which carries the job's own `request_id` and queue URLs,
+   * is a queue status and leaves the job in progress.
+   */
+  async function notOk(
+    key: string,
+    job: MediaJobRef,
+    read: { readonly reply: Reply; readonly signal: AbortSignal | undefined },
+  ): Promise<MediaPoll> {
+    const { reply, signal } = read;
     const body = isRecord(reply.body) ? reply.body : undefined;
     // D16 (e): a read of a job still running answers with the job's own queue status, not fal's error body.
     if (
@@ -637,7 +652,7 @@ export function createFalMedia(options: FalMediaOptions = {}): MediaAdapter {
       // D16 (d): a request fal does not hold has a status of NOT_FOUND, not fal's error body; its result is final.
       if (reply.status === 404 && status === 'NOT_FOUND')
         return result(key, job, { responseUrl, signal });
-      throw unanswered(reply);
+      return notOk(key, job, { reply, signal });
     },
 
     async fetchFile(_access, _job, { file, signal }) {

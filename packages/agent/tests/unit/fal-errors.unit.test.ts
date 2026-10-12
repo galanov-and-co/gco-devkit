@@ -194,10 +194,10 @@ describe('a job’s kind, from the read that ended it', () => {
     expect(error).toMatchObject({ kind: 'transient', replied: true });
   });
 
-  it('the staged 404 status read with a `detail` string is a failed read with a reply, invalid', async () => {
+  it('the staged 404 status read with a `detail` string is fal’s error body: final, invalid (decision 2)', async () => {
     const error = await endOf({ status: [docs.requestError404] });
-    expect(error).toBeInstanceOf(PollFailure);
-    expect(error).toMatchObject({ kind: 'invalid', replied: true });
+    expect(error).not.toBeInstanceOf(PollFailure);
+    expect(error).toMatchObject({ kind: 'invalid' });
   });
 
   it('a refusal at the result is a refusal, though the status read a plain COMPLETED', async () => {

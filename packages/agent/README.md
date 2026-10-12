@@ -574,17 +574,18 @@ if (state.status === 'finished') {
   - A read is a status read and, once fal says `COMPLETED`, a result read, at the URLs the submit returned, which
     must be on `queue.fal.run`.
 
-  A job's failure is read from its result. A 422 maps by its first `detail[].type`: `content_policy_violation` and
-  `no_media_generated` are `refusal`, the rest `invalid`. Other statuses map as elsewhere: 401 and 403 are `auth`,
-  429 is `limit`, and 5xx is `transient`. A status read answered 404 is followed by a result read, whose 404 fails
-  the job `invalid`.
+  A read answered with fal's error body ends the job `failed`, at the status read or the result read, except at 401,
+  403 and 429, which fail that read only: 401 and 403 are `auth`, 429 is `limit`. A 422 maps by its first
+  `detail[].type`: `content_policy_violation` and `no_media_generated` are `refusal`, the rest `invalid`; another 4xx
+  is `invalid`, and a 5xx `transient`. A reply without fal's error body fails the read. A status read answered 404
+  `{"status":"NOT_FOUND"}` is followed by a result read, whose 404 fails the job `invalid`.
 - **Every request ends.** The upload's `PUT` is given up at `mediaUploadMs`. A download is given up `transient` when
   it goes `mediaFailMs` (60 s) without a byte, and is `invalid` when answered 404 or 410, since the provider no
   longer holds the file. Any other request with no reply in `mediaFailMs`, its body included, is given up, as one
   that failed at its connection.
 - **The age rule.** A job older than `mediaJobMaxAgeS` (24 h) closes `failed` when a read is answered, unless the
-  answer is final or a 401, 403 or 429. A result read answered 400 "Request is still in progress", with the job's
-  own `request_id`, is not final: fal gives it after a cancel and then completes the job.
+  answer is final or a 401, 403 or 429. A read answered 400 "Request is still in progress", with the job's own
+  `request_id`, is not final: fal gives it after a cancel and then completes the job.
 - <a id="cancel"></a>**Cancel.** `cancel()` sends one `PUT` to the job's cancel URL and resolves on fal's answer.
   The job stays in progress until fal's next final answer. fal answers 202, and a job already running may still
   complete and be billed. A cancel that took effect is answered 499 `client_cancelled` at the next read, which closes
