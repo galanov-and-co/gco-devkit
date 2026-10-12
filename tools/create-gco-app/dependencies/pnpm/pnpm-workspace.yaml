@@ -16,7 +16,7 @@ catalog:
   '@fontsource/noto-sans-nko': ^5.3.0
   '@fontsource/noto-sans-ol-chiki': ^5.3.0
   '@fontsource/noto-sans-tifinagh': ^5.3.0
-  '@formatjs/intl-datetimeformat': 7.8.0
+  '@formatjs/intl-datetimeformat': 7.8.1
   '@formatjs/intl-getcanonicallocales': ^3.0.0
   '@formatjs/intl-listformat': 8.3.15
   '@formatjs/intl-locale': ^5.0.0

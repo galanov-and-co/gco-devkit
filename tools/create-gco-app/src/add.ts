@@ -325,7 +325,8 @@ export interface AddComponentResult {
   /**
    * Files the same transition invalidated that the scaffolder deliberately did
    * NOT rewrite, because they are user-owned rather than generated. Empty
-   * whenever `rebasedFiles` is. See `staleAfterRebase`.
+   * whenever `rebasedFiles` is. See `staleAfterRebase`. On the same 1 → 2 transition, `compose.yaml` is named
+   * when the first frontend's Traefik router rule was edited and so left as it was.
    */
   staleAfterRebase: string[];
   /**
@@ -497,7 +498,7 @@ export async function addComponent(
   // The first component of a root-only project brings the dependency floors
   // `create` would have rendered for it (gco-devkit#593); a no-op once present.
   await ensureDependencyOverrides(projectRoot, allComponentsAfterAdd);
-  await updateCompose(projectRoot, component, manifest.spec.databases);
+  const { keptRouterRules } = await updateCompose(projectRoot, component, manifest.spec.databases);
 
   // 7. Cross-cutting hooks (release-please / lefthook / workflows)
   const hadWorkerOrGoBefore = manifest.spec.components.some(
@@ -531,13 +532,17 @@ export async function addComponent(
     rebasedFiles,
     removedBuildOutput,
     removedFiles,
-    staleAfterRebase: staleAfterRebase(
-      projectRoot,
-      rebasedFiles,
-      component.type === 'frontend'
-        ? manifest.spec.components.find((candidate) => candidate.type === 'frontend')
-        : undefined,
-    ),
+    staleAfterRebase: [
+      ...staleAfterRebase(
+        projectRoot,
+        rebasedFiles,
+        component.type === 'frontend'
+          ? manifest.spec.components.find((candidate) => candidate.type === 'frontend')
+          : undefined,
+      ),
+      // An edited router rule of the first frontend still matches the root its base has left.
+      ...(keptRouterRules.length > 0 ? ['compose.yaml'] : []),
+    ],
     ambiguouslyUnbound,
     releaseLabelWarning,
   };

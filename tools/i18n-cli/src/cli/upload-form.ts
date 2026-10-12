@@ -6,7 +6,11 @@
 import { readFileSync } from 'node:fs';
 
 export interface UploadFormPart {
-  /** The part's `name`: `metadata`, or the module's path as the Worker imports it (`index.js`, `chunks/page.mjs`). */
+  /**
+   * The part's `name` as the form writes it: `metadata`, or the module's path as the Worker imports it (`index.js`,
+   * `chunks/page.mjs`), encoded as {@link formName} encodes it. In a form that wrangler's undici or Node's FormData wrote,
+   * it holds no raw CR or LF; a hand-written body can carry one.
+   */
   readonly name: string;
   /** The media type of its `Content-Type`, lower-cased and without parameters; empty when it has none. */
   readonly type: string;
@@ -15,6 +19,15 @@ export interface UploadFormPart {
 
 /** The content type wrangler gives a source map it uploads (`upload_source_maps`). */
 export const SOURCE_MAP_TYPE = 'application/source-map';
+
+/**
+ * `value` as FormData (undici, the serializer wrangler bundles) writes it as a part's name: each lone CR or LF made
+ * CRLF, then `\n`, `\r` and `"` escaped as %0A, %0D and %22. `%` is never escaped, so the encoding cannot be reversed
+ * (`a"b.js` and `a%22b.js` write one name): compare a name from elsewhere in this encoded form, never a decoded one.
+ */
+export function formName(value: string): string {
+  return value.replace(/\r\n|\r|\n/g, '\r\n').replace(/\n/g, '%0A').replace(/\r/g, '%0D').replace(/"/g, '%22');
+}
 
 const CRLF = Buffer.from('\r\n');
 const DASHES = Buffer.from('--');
@@ -44,7 +57,8 @@ export function uploadFormParts(file: string): UploadFormPart[] {
     const end = body.indexOf(delimiter, at);
     const blank = body.indexOf('\r\n\r\n', at);
     if (end === -1 || blank === -1 || blank + 2 * CRLF.length > end) return refuse(`part ${parts.length + 1} has no headers or no end`);
-    const headers = body.toString('latin1', at, blank).split('\r\n');
+    // FormData writes the headers in UTF-8 and a name encoded as formName encodes it; the name is kept as written.
+    const headers = body.toString('utf8', at, blank).split('\r\n');
     const header = (name: string): string => headers.find((line) => line.toLowerCase().startsWith(`${name}:`))?.slice(name.length + 1) ?? '';
     const name = /;\s*name="([^"]*)"/i.exec(header('content-disposition'))?.[1];
     if (name === undefined) return refuse(`part ${parts.length + 1} has no name`);

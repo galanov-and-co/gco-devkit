@@ -20,7 +20,8 @@ gco-i18n lock import --from <lock> [--into <lock>]
                                  merge one lock's translations into another
 gco-i18n bundle-inputs (--metafile <f> | --record <f>) [--base-dir <dir>] [--outdir <dir> [--max-gzip <bytes>]]
                                  what a Worker script was built from, and its gzip size
-gco-i18n pseudo-scan [--wrangler-log <f>] [--upload-form <f>] [--dir <dir>]…
+gco-i18n pseudo-scan [--wrangler-log <f> [--no-assets]] [--upload-form <f>] [--dir <dir>]…
+                                 (--no-assets requires --wrangler-log and --upload-form)
                                  a pseudo-locale path or text in an upload or an export
         --root <dir>             the product root (default: the current directory)
 gco-i18n [<command>] --help      the usage, the command's own where it has one (also -h); runs nothing
@@ -830,7 +831,10 @@ pnpm exec gco-i18n bundle-inputs --metafile /tmp/meta.json --outdir /tmp/out
 **`pseudo-scan`** refuses an upload or an exported app that carries a pseudo-locale (`en-XA`, `ar-XB`): a path
 segment named for one in any case, such a path written in a file (`/en-XA/`, `en-XA.json`), or the pseudo transform's
 sentinel in any file. `--wrangler-log` reads the asset upload list from a `WRANGLER_LOG=debug` dry run's log and scans
-the files wrangler would upload, not those `.assetsignore` keeps back. `--upload-form` reads the script wrangler would
+the files wrangler would upload, not those `.assetsignore` keeps back. A Worker whose config declares no assets
+leaves no upload list, so its log is read with `--no-assets`: the log must be at debug level and show no assets
+directory read, the script is read from `--upload-form` alone (which must hold the part `metadata` names as its main
+module), and the upload counts 0 files. `--upload-form` reads the script wrangler would
 upload from the form the dry run writes to `--outfile`, the body a deploy sends: each part is scanned under its name,
 the `metadata` part included. Each `--dir` scans every file under it.
 
@@ -853,7 +857,7 @@ written in a file is a finding.
 ```sh
 WRANGLER_LOG=debug pnpm exec wrangler deploy --dry-run --env production --outdir /tmp/out --outfile /tmp/upload.form > /tmp/wrangler.log 2>&1
 pnpm exec gco-i18n pseudo-scan --wrangler-log /tmp/wrangler.log --upload-form /tmp/upload.form
-EXPO_PUBLIC_APP_ENV=production pnpm exec expo export --clear --platform ios --output-dir /tmp/ios
+EXPO_PUBLIC_APP_ENV=production EXPO_OFFLINE=1 pnpm exec expo export --clear --no-bytecode --platform ios --output-dir /tmp/ios
 pnpm exec gco-i18n pseudo-scan --dir /tmp/ios
 ```
 
@@ -862,7 +866,11 @@ reusables (the PR scan) and on `gco-frontend-deploy-production` and `gco-workers
 fails the deploy; the Worker's only for `environment: production`). They run the `pseudo-scan` composite action, which
 needs this package among the product's devDependencies. On a dist/ without wrangler's `.wrangler/deploy/config.json`
 pointer, the action dry-runs the Worker config the Astro SSR build wrote, `dist/server/wrangler.json` or, under a
-`base`, `dist/<name>/server/wrangler.json`; it refuses a dist/ holding more than one.
+`base`, `dist/<name>/server/wrangler.json`; it refuses a dist/ holding more than one. It passes `--no-assets` only
+when all three hold: the product's wrangler, through its unstable `unstable_readConfig` and following the
+`.wrangler/deploy` redirect as the dry run does, reads the config as declaring neither assets nor a Workers Sites
+bucket; the dry run wrote an upload form; and the installed gco-i18n has `--no-assets`. Otherwise the flag is not
+passed, and a log without an upload list exits 2.
 
 The action runs the two commands above. Where it cannot read the form it reads the whole outdir with `--dir`, source
 maps included: when the dry run wrote no form, and when the product's `gco-i18n` predates `--upload-form` (the action

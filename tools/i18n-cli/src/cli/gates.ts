@@ -28,7 +28,8 @@ import {
 import type { PseudoFinding, ScanResult } from '@galanov-and-co/i18n/build';
 
 import { flags, HELP } from './args.js';
-import { SOURCE_MAP_TYPE, uploadFormParts } from './upload-form.js';
+import { formName, SOURCE_MAP_TYPE, uploadFormParts } from './upload-form.js';
+import type { UploadFormPart } from './upload-form.js';
 
 export interface GateIo {
   readonly out: (text: string) => void;
@@ -38,7 +39,27 @@ export interface GateIo {
 export const BUNDLE_INPUTS_USAGE =
   'usage: gco-i18n bundle-inputs (--metafile <esbuild metafile> | --record <bundleInputsPlugin record>) [--base-dir <dir>] [--outdir <dry-run outdir> [--max-gzip <bytes>]] [--root <product>]\n';
 export const PSEUDO_SCAN_USAGE =
-  'usage: gco-i18n pseudo-scan [--wrangler-log <WRANGLER_LOG=debug dry-run log>] [--upload-form <dry-run --outfile>] [--dir <dir>]…\n';
+  'usage: gco-i18n pseudo-scan [--wrangler-log <WRANGLER_LOG=debug dry-run log> [--no-assets]] [--upload-form <dry-run --outfile>] [--dir <dir>]…\n' +
+  '       --no-assets requires --wrangler-log and --upload-form\n';
+
+/** The line wrangler writes at debug level alone, first: a log without it was not written with WRANGLER_LOG=debug. */
+const DEBUG_LINE = /^\u{1FAB5} {2}Writing logs to "/mu;
+/** What wrangler writes, at info level, when it reads an assets directory. */
+const ASSETS_LINE = /^.*Read \d+ files? from the assets directory /m;
+
+/**
+ * A dry run's log for a Worker that declares no assets (`--no-assets`): wrangler reads no assets directory, so the
+ * log lists no upload and holds no "Read N files" line. Throws on a log that is not debug-level, since a log at info
+ * level holds no listing either, and on one that read an assets directory, which contradicts the flag.
+ */
+function assertNoAssetsLog(file: string, log: string): void {
+  if (ASSETS_LINE.test(log)) {
+    throw new Error(`pseudo scan: ${file} shows wrangler read an assets directory, but --no-assets says the Worker declares none.`);
+  }
+  if (!DEBUG_LINE.test(log)) {
+    throw new Error(`pseudo scan: ${file} is not a WRANGLER_LOG=debug log; run \`wrangler deploy --dry-run\` with WRANGLER_LOG=debug.`);
+  }
+}
 
 /**
  * Which half of the rule over the FormatJS classes ran, by the entry the module `gco-i18n sync` wrote under `baseDir`
@@ -104,8 +125,34 @@ export function bundleInputsCommand(argv: readonly string[], io: GateIo): number
 }
 
 /**
+ * Under `--no-assets` the form is the whole of what is scanned, so it must hold the script: the part `metadata` names
+ * as its `main_module` (or `body_part`), or, where it names none, a part that is neither `metadata` nor a source map.
+ * Throws otherwise: a form of metadata alone would pass having read no script.
+ */
+function assertScriptPart(file: string, parts: readonly UploadFormPart[]): void {
+  const metadata = parts.find((part) => part.name === 'metadata');
+  let main: unknown;
+  try {
+    const parsed = metadata === undefined ? undefined : (JSON.parse(Buffer.from(metadata.content).toString('utf8')) as Record<string, unknown>);
+    main = parsed?.['main_module'] ?? parsed?.['body_part'];
+  } catch {
+    main = undefined;
+  }
+  const scripts = parts.filter((part) => part.name !== 'metadata' && part.type !== SOURCE_MAP_TYPE);
+  if (typeof main === 'string') {
+    // A part's name is compared as the form writes it: the encoding cannot be reversed.
+    const written = formName(main);
+    if (!scripts.some((part) => part.name === written)) throw new Error(`pseudo scan: the upload form ${file} holds no part for the main module "${written}".`);
+  } else if (scripts.length === 0) {
+    throw new Error(`pseudo scan: the upload form ${file} holds no script part, only metadata and source maps.`);
+  }
+}
+
+/**
  * `pseudo-scan`: refuse an upload or an exported app that carries a pseudo-locale, by path or by the transform's
- * sentinel. `--wrangler-log` scans the assets wrangler uploads; `--upload-form` scans the script it uploads, the parts
+ * sentinel. `--wrangler-log` scans the assets wrangler uploads, or with `--no-assets` (the Worker's config declares
+ * none, so the log lists none) checks only that the log is debug-level and read no assets directory, and requires the
+ * form to hold the script; `--upload-form` scans the script it uploads, the parts
  * of the dry run's `--outfile`; each `--dir` scans every file under it (an `expo export` directory, a Worker's dry-run
  * outdir). A path written in a file whose whole quoted string names a file the same dry run ignored is not a finding
  * (decisions.md PD-115): with `--wrangler-log`, in the upload, in the form and in each `--dir`.
@@ -118,7 +165,13 @@ export function pseudoScanCommand(argv: readonly string[], io: GateIo): number {
   const { values } = flags(PSEUDO_SCAN_USAGE, () =>
     parseArgs({
       args: [...argv],
-      options: { 'wrangler-log': { type: 'string' }, 'upload-form': { type: 'string' }, dir: { type: 'string', multiple: true }, help: HELP },
+      options: {
+        'wrangler-log': { type: 'string' },
+        'no-assets': { type: 'boolean', default: false },
+        'upload-form': { type: 'string' },
+        dir: { type: 'string', multiple: true },
+        help: HELP,
+      },
     }),
   );
   if (values.help) {
@@ -127,14 +180,20 @@ export function pseudoScanCommand(argv: readonly string[], io: GateIo): number {
   }
   const dirs = values.dir ?? [];
   const form = values['upload-form'];
-  if (values['wrangler-log'] === undefined && form === undefined && dirs.length === 0) {
+  const log = values['wrangler-log'];
+  const noAssets = values['no-assets'];
+  if ((log === undefined && form === undefined && dirs.length === 0) || (noAssets && (log === undefined || form === undefined))) {
     io.err(PSEUDO_SCAN_USAGE);
     return 2;
   }
   const findings: { source: string; finding: PseudoFinding }[] = [];
   let files = 0;
   let bytes = 0;
-  const upload = values['wrangler-log'] === undefined ? undefined : uploadListFromWranglerLog(readFileSync(values['wrangler-log'], 'utf8'));
+  const logText = log === undefined ? undefined : readFileSync(log, 'utf8');
+  if (log !== undefined && noAssets) assertNoAssetsLog(log, logText as string);
+  const parts = form === undefined ? undefined : uploadFormParts(form);
+  if (noAssets) assertScriptPart(form as string, parts as readonly UploadFormPart[]);
+  const upload = logText === undefined || noAssets ? undefined : uploadListFromWranglerLog(logText);
   const ignored = new Set(upload?.ignored ?? []);
   const record = (source: string, result: ScanResult, unit = 'files'): void => {
     files += result.files;
@@ -142,11 +201,11 @@ export function pseudoScanCommand(argv: readonly string[], io: GateIo): number {
     for (const finding of result.findings) findings.push({ source, finding });
     io.out(`pseudo-scan: ${source}: ${result.files} ${unit}, ${result.bytes} bytes, ${result.findings.length} findings\n`);
   };
+  if (noAssets) io.out('pseudo-scan: upload: the Worker declares no assets: 0 files\n');
   if (upload !== undefined) {
     record(`upload from ${upload.assetsDir} (${upload.ignored.length} ignored)`, scanFiles(upload.assetsDir, upload.files, ignored));
   }
-  if (form !== undefined) {
-    const parts = uploadFormParts(form);
+  if (form !== undefined && parts !== undefined) {
     const read = parts.filter((part) => part.type !== SOURCE_MAP_TYPE);
     const found = read.flatMap((part): PseudoFinding[] => {
       const segment = pseudoPathSegment(part.name);

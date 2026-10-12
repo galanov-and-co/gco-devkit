@@ -1,11 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import semver from 'semver';
 import { describe, expect, it } from 'vitest';
 import { DEPENDENCY_OVERRIDES, getDependencySources } from './sources.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATES_DIR = path.resolve(__dirname, '../../templates');
+const REPO_ROOT = path.resolve(__dirname, '../../../..');
 
 describe('dependency sources', () => {
   it('loads pnpm catalog versions', async () => {
@@ -45,10 +47,41 @@ describe('dependency sources', () => {
       '^5.0.0',
       '6.3.15',
       '9.4.3',
-      '7.8.0',
+      '7.8.1',
       '12.3.15',
       '8.3.15',
     ]);
+  });
+
+  // gco-devkit#892. Each FormatJS pin must satisfy every range the shipped i18n-cli and i18n declare: a pin outside
+  // them (7.7.0 against ^7.8.0) is red. This does not catch #892's own failure, a pin inside the range but below the
+  // release the tool's caret resolves to (7.8.0 against a resolved 7.8.1): that needs the registry, and
+  // gco-devkit#893 removes the comparison instead.
+  it('pins every FormatJS package within the ranges the shipped i18n-cli and i18n declare', async () => {
+    const sources = await getDependencySources();
+    const declared = async (manifest: string, field: 'dependencies' | 'peerDependencies') =>
+      (JSON.parse(await readFile(path.join(REPO_ROOT, manifest), 'utf-8')) as Record<
+        string,
+        Record<string, string>
+      >)[field] ?? {};
+    const ranges = [
+      ['i18n-cli', await declared('tools/i18n-cli/package.json', 'dependencies')],
+      ['i18n', await declared('packages/i18n/package.json', 'peerDependencies')],
+    ] as const;
+
+    const misses: string[] = [];
+    for (const [name, pin] of Object.entries(sources.catalog)) {
+      if (!name.startsWith('@formatjs/intl-')) continue;
+      const lowest = semver.minVersion(pin)?.version ?? pin;
+      for (const [owner, deps] of ranges) {
+        const range = deps[name];
+        if (range === undefined) continue;
+        if (!semver.satisfies(lowest, range)) {
+          misses.push(`${name} ${pin}: ${owner} declares ${range}`);
+        }
+      }
+    }
+    expect(misses).toEqual([]);
   });
 
   // gco-devkit#593. The RETIRE line is what a human acts on, so its two facts

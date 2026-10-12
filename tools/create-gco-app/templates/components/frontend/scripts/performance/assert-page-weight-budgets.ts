@@ -21,7 +21,12 @@
  *                  attributes.
  *   2. CSS         `url()` and `@import` targets, recursively through imported
  *                  stylesheets — this is how a font or a background image that
- *                  appears nowhere in the HTML gets counted.
+ *                  appears nowhere in the HTML gets counted.  An `@font-face`
+ *                  with a `unicode-range` is followed only when that range meets
+ *                  a code point of the page's text, because that is the only
+ *                  time a browser fetches it; a face without one (or with one a
+ *                  browser would drop as invalid) covers every code point and is
+ *                  always followed.
  *   3. Islands     `<astro-island>` carries `component-url`, and `renderer-url`
  *                  when the renderer declares a client entrypoint.  Astro also
  *                  emits `before-hydration-url` when an integration injects a
@@ -58,6 +63,14 @@
  *  - A chunk shared by several pages is counted once PER PAGE, deliberately: a
  *    visitor landing cold on that page downloads it.  Cross-navigation caching is
  *    a different question a per-page weight budget does not model.
+ *  - The page's text is the built HTML's: its text nodes outside `<script>`,
+ *    `<style>` and `<template>`, plus `input` `value` and `placeholder`.  Text a
+ *    script writes after load, CSS `content:` strings and `text-transform`
+ *    output are not seen, so a subset only they need goes uncharged.  The rest
+ *    errs towards charging: text no browser renders with a page font still
+ *    counts (`<title>`, `<noscript>`, a hidden input's `value`, SVG `<style>`),
+ *    and a face is matched on code points alone, not on the `font-family` that
+ *    uses it, so a subset is charged when ANY face's range meets the page's text.
  *  - Source maps are excluded — browsers fetch them only with devtools open.
  *  - Only files inside `dist/` are walked.  A cross-origin `<script src>` is still
  *    sized over HTTP (see below), but its own imports are not followed.
@@ -990,20 +1003,143 @@ function extractSrcsetUrls(srcsetValue: string): string[] {
   return urls;
 }
 
+// =============================================================================
+// FONT SUBSETS — `unicode-range`
+// =============================================================================
+
+/** An inclusive code-point interval */
+type CodePointRange = readonly [number, number];
+
+const MAX_CODE_POINT = 0x10ffff;
+
+/** Elements whose text is never rendered as page text */
+const NON_TEXT_ELEMENTS = new Set(['SCRIPT', 'STYLE', 'TEMPLATE']);
+
+/** One `unicode-range` token: `U+26`, `U+0-7F`, `U+4??` */
+const UNICODE_RANGE_TOKEN = /^u\+([0-9a-f?]{1,6})(?:-([0-9a-f]{1,6}))?$/i;
+
+/** An `@font-face` rule; its descriptors never nest braces */
+const FONT_FACE_BLOCK = /@font-face\s*\{[^}]*\}/gi;
+
+/** The `unicode-range` descriptor inside one `@font-face` block */
+const UNICODE_RANGE_DESCRIPTOR = /(?:^|[{;\s])unicode-range\s*:\s*([^;}]+)/gi;
+
+/**
+ * Collect the code points of the text a page renders from its built HTML
+ *
+ * @param document - The page's parsed document
+ * @returns Every code point of the page's text
+ */
+function collectTextCodePoints(document: Document): Set<number> {
+  const codePoints = new Set<number>();
+  const add = (text: string | null | undefined): void => {
+    for (const char of text ?? '') codePoints.add(char.codePointAt(0)!);
+  };
+  const visit = (node: Node): void => {
+    if (node.nodeType === node.TEXT_NODE) {
+      add(node.nodeValue);
+      return;
+    }
+    if (NON_TEXT_ELEMENTS.has(node.nodeName)) return;
+    node.childNodes.forEach(visit);
+  };
+
+  visit(document.documentElement);
+  document.querySelectorAll('input').forEach((input) => {
+    add(input.getAttribute('value'));
+    add(input.getAttribute('placeholder'));
+  });
+  document.querySelectorAll('textarea').forEach((el) => add(el.getAttribute('placeholder')));
+
+  return codePoints;
+}
+
+/**
+ * Parse a `unicode-range` descriptor value
+ *
+ * Accepts single points (`U+26`), ranges (`U+0-7F`) and trailing `?` wildcards
+ * (`U+4??` is `U+400-4FF`). A value with any malformed token returns null: a
+ * browser drops the whole declaration, and the face then covers every code point.
+ *
+ * @param value - The descriptor value, e.g. `U+0000-00FF, U+0131`
+ * @returns The ranges, or null when the descriptor is invalid
+ */
+function parseUnicodeRange(value: string): CodePointRange[] | null {
+  const ranges: CodePointRange[] = [];
+  for (const token of value.split(',').map((t) => t.trim())) {
+    const match = UNICODE_RANGE_TOKEN.exec(token);
+    if (!match) return null;
+    const [, start, end] = match;
+    let low: number;
+    let high: number;
+    if (start!.includes('?')) {
+      if (end !== undefined || !/^[0-9a-f]*\?+$/i.test(start!)) return null;
+      low = parseInt(start!.replace(/\?/g, '0'), 16);
+      high = parseInt(start!.replace(/\?/g, 'f'), 16);
+    } else {
+      low = parseInt(start!, 16);
+      high = end === undefined ? low : parseInt(end, 16);
+    }
+    if (low > high || low > MAX_CODE_POINT) return null;
+    ranges.push([low, Math.min(high, MAX_CODE_POINT)]);
+  }
+  return ranges;
+}
+
+/**
+ * Whether a browser would fetch this `@font-face` block's files for the page
+ *
+ * @param block - One `@font-face { … }` rule
+ * @param textCodePoints - Code points of the page's text
+ * @returns False only when the face has a valid `unicode-range` that misses every code point
+ */
+function fontFaceIsFetched(block: string, textCodePoints: ReadonlySet<number>): boolean {
+  const descriptors = block.replace(/\/\*[\s\S]*?\*\//g, '');
+  // The last declaration of a descriptor wins, as in any CSS block.
+  const value = [...descriptors.matchAll(UNICODE_RANGE_DESCRIPTOR)].at(-1)?.[1];
+  if (value === undefined) return true;
+
+  const ranges = parseUnicodeRange(value);
+  if (ranges === null) return true;
+
+  for (const codePoint of textCodePoints) {
+    if (ranges.some(([low, high]) => codePoint >= low && codePoint <= high)) return true;
+  }
+  return false;
+}
+
+/**
+ * Remove the `@font-face` blocks the page never fetches
+ *
+ * @param css - Raw CSS content
+ * @param textCodePoints - Code points of the page's text
+ * @returns The CSS without those blocks
+ */
+function dropUnfetchedFontFaces(css: string, textCodePoints: ReadonlySet<number>): string {
+  return css.replace(FONT_FACE_BLOCK, (block) =>
+    fontFaceIsFetched(block, textCodePoints) ? block : '',
+  );
+}
+
 /**
  * Extract URLs from CSS content (for @import statements and url() functions)
  *
  * Parses CSS content to find asset references in @import rules and url() functions.
  * Handles both quoted and unquoted URLs, with and without url() wrapper for imports.
  *
- * @param cssContent - Raw CSS content as a string
+ * An `@font-face` block whose `unicode-range` misses every code point of the
+ * page's text is skipped, so its `src` files are not returned.
+ *
+ * @param css - Raw CSS content as a string
+ * @param textCodePoints - Code points of the page's text
  * @returns Array of extracted URLs from the CSS
  *
  * @example
- * extractCssUrls("@import 'styles.css'; background: url('bg.png')") → ["styles.css", "bg.png"]
+ * extractCssUrls("@import 'styles.css'; background: url('bg.png')", cps) → ["styles.css", "bg.png"]
  */
-function extractCssUrls(cssContent: string): string[] {
+function extractCssUrls(css: string, textCodePoints: ReadonlySet<number>): string[] {
   const urls = new Set<string>();
+  const cssContent = dropUnfetchedFontFaces(css, textCodePoints);
 
   // @import statements
   const importMatches = cssContent.match(
@@ -1204,12 +1340,13 @@ function extractEmbeddedContentAssets(
 function extractInlineCssAssets(
   document: Document,
   addUrl: (url: string | null | undefined) => void,
+  textCodePoints: ReadonlySet<number>,
 ): void {
   // Inline CSS in <style> tags
   document.querySelectorAll('style').forEach((el) => {
     const css = el.textContent || '';
     if (css?.includes('url(') || css.includes('@import')) {
-      extractCssUrls(css).forEach(addUrl);
+      extractCssUrls(css, textCodePoints).forEach(addUrl);
     }
   });
 
@@ -1217,7 +1354,7 @@ function extractInlineCssAssets(
   document.querySelectorAll('[style]').forEach((el) => {
     const css = el.getAttribute('style') ?? '';
     if (css) {
-      extractCssUrls(css).forEach(addUrl);
+      extractCssUrls(css, textCodePoints).forEach(addUrl);
     }
   });
 }
@@ -1280,9 +1417,10 @@ function extractDataAttributeAssets(
  * to the island that needs it so the report can attribute payload per island.
  *
  * @param document - The page's parsed document
+ * @param textCodePoints - Code points of the page's text, for `unicode-range`
  * @returns Array of extracted asset URLs
  */
-function extractAssetUrls(document: Document): string[] {
+function extractAssetUrls(document: Document, textCodePoints: ReadonlySet<number>): string[] {
   const urls = new Set<string>();
   const addUrl = createUrlValidator(urls);
 
@@ -1290,7 +1428,7 @@ function extractAssetUrls(document: Document): string[] {
   extractScriptAndLinkAssets(document, addUrl);
   extractImageAndMediaAssets(document, addUrl);
   extractEmbeddedContentAssets(document, addUrl);
-  extractInlineCssAssets(document, addUrl);
+  extractInlineCssAssets(document, addUrl, textCodePoints);
   extractDataAttributeAssets(document, addUrl);
 
   return Array.from(urls);
@@ -1486,6 +1624,8 @@ interface DiscoveryState {
   assets: AssetInfo[];
   /** Build output directory every resolved path must stay inside */
   distRoot: string;
+  /** Code points of the page's text, which decide the `@font-face` files fetched */
+  textCodePoints: ReadonlySet<number>;
 }
 
 /** One reference to follow: the URL, the file it was read from, and how it was found */
@@ -1582,7 +1722,7 @@ async function extractCssAssets(cssPath: string, state: DiscoveryState): Promise
     return;
   }
 
-  for (const url of extractCssUrls(cssContent)) {
+  for (const url of extractCssUrls(cssContent, state.textCodePoints)) {
     const fetchable = toFetchableUrl(url);
     if (fetchable === null) continue;
     await recordAsset(state, { url: fetchable, referrer: cssPath, source: 'css-url' });
@@ -1750,24 +1890,22 @@ export async function extractExternalAssets(
   htmlFile: string,
   distRoot: string = DIST_PATH,
 ): Promise<PageDiscovery> {
+  const document = new JSDOM(htmlContent).window.document;
   const state: DiscoveryState = {
     processed: new Set(),
     visitedCss: new Set(),
     assets: [],
     distRoot,
+    textCodePoints: collectTextCodePoints(document),
   };
-  const context: PageContext = {
-    document: new JSDOM(htmlContent).window.document,
-    htmlFile,
-    state,
-  };
+  const context: PageContext = { document, htmlFile, state };
 
   // JS entries first: they are sized as ordinary markup/island references here,
   // and are also the roots the import walk starts from below.
   const scriptEntries = await recordScriptEntries(context);
   const islandEntries = await recordIslandEntries(context);
 
-  for (const url of extractAssetUrls(context.document)) {
+  for (const url of extractAssetUrls(document, state.textCodePoints)) {
     await recordAsset(state, { url, referrer: htmlFile, source: 'html' });
   }
 

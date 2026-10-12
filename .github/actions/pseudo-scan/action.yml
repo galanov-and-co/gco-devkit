@@ -2,8 +2,9 @@ name: Pseudo-locale Scan
 description: >-
   Fail when a production upload or an exported app carries a pseudo-locale (en-XA, ar-XB), by path or by the pseudo
   transform's sentinel: `gco-i18n pseudo-scan` over a WRANGLER_LOG=debug `wrangler deploy --dry-run` (its asset
-  upload list and the parts of its upload form; a source-map part is not read) or over an `expo export` of one
-  platform. The product installs @galanov-and-co/i18n-cli; the job has installed the product's dependencies.
+  upload list and the parts of its upload form; a source-map part is not read) or over an `expo export --no-bytecode`
+  of one platform (its JavaScript bundle, not Hermes bytecode). The product installs @galanov-and-co/i18n-cli; the
+  job has installed the product's dependencies.
 
 inputs:
   working-directory:
@@ -70,11 +71,35 @@ runs:
               fi
             fi
             # The upload list is printed only at debug level; the dry run holds no Cloudflare token. --outfile is the
-            # upload form, the body a deploy sends: the scan reads the script from it.
-            if ! WRANGLER_LOG=debug WRANGLER_SEND_METRICS=false pnpm exec wrangler deploy --dry-run ${config[@]+"${config[@]}"} --env "$WRANGLER_ENV" --outdir "$out/outdir" --outfile "$out/upload.form" > "$out/wrangler.log" 2>&1; then
+            # upload form, the body a deploy sends: the scan reads the script from it. WRANGLER_WRITE_LOGS=true: the
+            # debug log file's "Writing logs to" line is how the scan knows a log without an upload list is
+            # debug-level, and an ambient WRANGLER_WRITE_LOGS=false would drop it.
+            if ! WRANGLER_LOG=debug WRANGLER_WRITE_LOGS=true WRANGLER_SEND_METRICS=false pnpm exec wrangler deploy --dry-run ${config[@]+"${config[@]}"} --env "$WRANGLER_ENV" --outdir "$out/outdir" --outfile "$out/upload.form" > "$out/wrangler.log" 2>&1; then
               tail -n 60 "$out/wrangler.log"
               echo "::error::wrangler deploy --dry-run --env $WRANGLER_ENV failed"
               exit 1
+            fi
+            # A Worker that declares no assets leaves no upload list in the log (gco-devkit#896), so the scan is told
+            # so, as the product's own wrangler reads the config the dry run read: env inheritance included, and the
+            # .wrangler/deploy redirect followed (useRedirectIfAvailable, as deploy does). "none" needs both assets
+            # and a Workers Sites bucket absent: a [site] bucket is uploaded too, and its log lists none of it.
+            # unstable_readConfig is an UNSTABLE wrangler API: if it throws, is gone, or answers in another shape, no
+            # answer is written, the scan gets no --no-assets, and a log without an assets line still exits 2. A
+            # failure here is loud, never a silent pass.
+            if WRANGLER_CONFIG="${config[1]:-}" ANSWER="$out/assets" pnpm exec node -e '
+              const c = require("wrangler").unstable_readConfig(
+                { config: process.env.WRANGLER_CONFIG || undefined, env: process.env.WRANGLER_ENV },
+                { hideWarnings: true, useRedirectIfAvailable: true },
+              );
+              const has = (key) => Object.prototype.hasOwnProperty.call(c, key);
+              if (c === null || typeof c !== "object" || !has("assets") || !has("site")) process.exit(3);
+              const none = c.assets === undefined && c.site === undefined;
+              require("node:fs").writeFileSync(process.env.ANSWER, none ? "none" : "declared");
+            ' > "$out/assets.log" 2>&1; then
+              echo "The Worker's config, as wrangler reads it: assets or a Workers Sites bucket $(cat "$out/assets")"
+            else
+              why="$(grep -m 1 -E '^[A-Za-z]*Error: ' "$out/assets.log" || tail -n 1 "$out/assets.log")"
+              echo "::warning::wrangler's config could not be read for its assets ($why): the scan is not told the Worker declares none"
             fi
             ;;
           expo)
@@ -83,9 +108,12 @@ runs:
               exit 1
             fi
             # --clear: Metro caches transforms across EXPO_PUBLIC_APP_ENV values, so a warm cache can bundle the
-            # pseudo catalogs a production export resolves to nothing.
+            # pseudo catalogs a production export resolves to nothing. --no-bytecode: hermes-compiler ships no linux
+            # arm64 hermesc, so a bytecode export dies on an arm64 runner ("hermesc: 1: ELF: not found"). The scan
+            # reads text, and the bytecode compiler adds no string: the JavaScript bundle holds every one, the
+            # sentinel as Metro escapes it (\u2063).
             EXPO_PUBLIC_APP_ENV=production EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 \
-              pnpm exec expo export --clear --platform "$EXPO_PLATFORM" --output-dir "$out/export"
+              pnpm exec expo export --clear --no-bytecode --platform "$EXPO_PLATFORM" --output-dir "$out/export"
             ;;
           *)
             echo "::error::target must be wrangler or expo, got '$TARGET'"
@@ -121,5 +149,16 @@ runs:
           else
             script=(--upload-form "$OUT/upload.form")
           fi
-          pnpm exec gco-i18n pseudo-scan --wrangler-log "$OUT/wrangler.log" "${script[@]}"
+          # A Worker that declares no assets: the build step wrote "none" only when wrangler's reading of the config
+          # answered so. The script is then read from the form alone. A gco-i18n without --no-assets refuses the
+          # log as before.
+          assets=()
+          if [[ "$(cat "$OUT/assets" 2>/dev/null || true)" == none && "${script[0]}" == --upload-form ]]; then
+            if [[ "$usage" == *--no-assets* ]]; then
+              assets=(--no-assets)
+            else
+              echo "::notice::The Worker declares no assets, and the installed gco-i18n has no pseudo-scan --no-assets. Update @galanov-and-co/i18n-cli."
+            fi
+          fi
+          pnpm exec gco-i18n pseudo-scan --wrangler-log "$OUT/wrangler.log" ${assets[@]+"${assets[@]}"} "${script[@]}"
         fi

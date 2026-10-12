@@ -146,6 +146,13 @@ describe('gco-i18n', () => {
     }
   });
 
+  it('pseudo-scan --help says --no-assets needs --wrangler-log and --upload-form, and names both flags the action looks for', () => {
+    const { stdout } = run('pseudo-scan', '--help');
+    expect(stdout).toContain('--no-assets');
+    expect(stdout).toContain('--upload-form');
+    expect(stdout).toMatch(/--no-assets requires --wrangler-log and --upload-form/);
+  });
+
   it('--help runs nothing: sync --help writes no file, and wins over a flag the command would refuse', () => {
     const root = copyFixture('web-only');
     expect(run('sync', '--help', '--root', root)).toMatchObject({ status: 0, stdout: expect.stringMatching(TOP_USAGE) });

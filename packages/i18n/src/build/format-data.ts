@@ -5,7 +5,7 @@
  * registered in Node, where a build formats through FormatJS for the sets Node lacks.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -37,13 +37,54 @@ const TIME_ZONE_DATA_FILE = '_tz';
  */
 let require: NodeJS.Require | undefined;
 
+/** The nearest `node_modules/<pkg>` from `dir` up that holds a package.json, as its real path; undefined for none. */
+function nearestInstall(dir: string, pkg: string): string | undefined {
+  for (let at = dir; ; at = path.dirname(at)) {
+    const install = path.join(at, 'node_modules', pkg);
+    if (existsSync(path.join(install, 'package.json'))) return realpathSync(install);
+    if (path.dirname(at) === at) return undefined;
+  }
+}
+
 /**
- * Resolves FormatJS from `from`, a directory, as Node does from a module there; by default from this package's own
- * install. A component's data read from its own install is what its own FormatJS classes load.
+ * Resolves FormatJS ids by default as Node does from this package's own install. From `from`, a directory, it takes a
+ * file only inside the nearest install of the id's package from there up, as a bundler resolves it: never through
+ * `NODE_PATH`, which pnpm sets for every bin it runs, or a global path. A component's data read from its own install
+ * is what its own FormatJS classes load.
+ *
+ * @throws Error with code `MODULE_NOT_FOUND` when the id does not resolve so; Node's own error, such as
+ * `ERR_PACKAGE_PATH_NOT_EXPORTED`, when the nearest install exists but does not export the id's subpath.
  */
-function resolverFor(from: string | undefined): NodeJS.Require {
-  if (from === undefined) return (require ??= createRequire(import.meta.url));
-  return createRequire(path.join(path.resolve(from), 'noop.js'));
+function resolverFor(from: string | undefined): (id: string) => string {
+  if (from === undefined) {
+    const own = (require ??= createRequire(import.meta.url));
+    return (id) => own.resolve(id);
+  }
+  const dir = path.resolve(from);
+  const node = createRequire(path.join(dir, 'noop.js'));
+  return (id) => {
+    const pkg = id.split('/').slice(0, id.startsWith('@') ? 2 : 1).join('/');
+    const install = nearestInstall(dir, pkg);
+    const file = install === undefined ? undefined : realpathSync(node.resolve(id));
+    if (install === undefined || file === undefined || !file.startsWith(install + path.sep)) {
+      throw Object.assign(new Error(`Cannot find module '${id}' in an install from ${dir}`), { code: 'MODULE_NOT_FOUND' });
+    }
+    return file;
+  };
+}
+
+/**
+ * @throws I18nError when `set`'s FormatJS package does not resolve from `from` (`resolverFor`), naming the package and
+ * the directory: `readPayload` would otherwise read no data and the set be refused as missing from FormatJS.
+ */
+function assertResolves(set: FormatDataSet, from: string | undefined): void {
+  const { pkg } = PACKAGES[set];
+  try {
+    resolverFor(from)(pkg);
+  } catch {
+    const where = from === undefined ? `@galanov-and-co/i18n's own install` : path.resolve(from);
+    throw new I18nError(`${pkg} does not resolve from ${where}; install it there to write its ${set} data`);
+  }
 }
 
 /** Per set: the FormatJS package, its class's name, and how its `.` export exposes the class. */
@@ -61,11 +102,11 @@ const PACKAGES: Readonly<Record<FormatDataSet, { pkg: string; name: string; name
  */
 export function readPayload(set: FormatDataSet, locale: string, from?: string): unknown[] {
   const { pkg, name } = PACKAGES[set];
-  const resolver = resolverFor(from);
+  const resolve = resolverFor(from);
   for (const candidate of localeChain(locale)) {
     let file: string;
     try {
-      file = resolver.resolve(`${pkg}/locale-data/${candidate}.js`);
+      file = resolve(`${pkg}/locale-data/${candidate}.js`);
     } catch {
       continue;
     }
@@ -87,7 +128,7 @@ export function readPayload(set: FormatDataSet, locale: string, from?: string): 
  * for Abidjan from 1890 to 2037.
  */
 export function readTimeZoneData(set: 'golden' | 'all' = 'golden', from?: string): unknown {
-  const file = resolverFor(from).resolve(`@formatjs/intl-datetimeformat/add-${set}-tz.js`);
+  const file = resolverFor(from)(`@formatjs/intl-datetimeformat/add-${set}-tz.js`);
   let data: { zones: string[] } | undefined;
   const DateTimeFormat = { __addTZData: (value: { zones: string[] }) => (data = value) };
   vm.runInNewContext(readFileSync(file, 'utf8'), { Intl: { DateTimeFormat } });
@@ -139,8 +180,10 @@ export interface WriteFormatDataOptions {
    */
   readonly timeZones?: boolean;
   /**
-   * The directory to resolve FormatJS from, as Node does from a module there: a component's own, so the data it gets
-   * is its own install's release, which its own FormatJS classes load. Default: this package's own install.
+   * The directory to resolve FormatJS from: a component's own, so the data it gets is its own install's release, which
+   * its own FormatJS classes load. Each package is taken only from its nearest install from there up, never through
+   * `NODE_PATH` or a global path; one that is not installed so is refused, naming it. Default: this package's own
+   * install, as Node resolves it.
    */
   readonly from?: string;
 }
@@ -174,18 +217,27 @@ const KEPT_DATE_KEYS_TIMEOUT_MS = 300_000;
 /** How much of the end of a failed program's stderr its error carries. */
 const STDERR_TAIL = 500;
 
-/** The line Node prints for an uncaught error, its type and message (`RangeError: …`), after the source excerpt. */
-const ERROR_LINE = /^(?:\w*Error|\w*Exception)(?: \[[\w-]+\])?: .*$/m;
+/** The longest error line a failed program's error carries; past it the line is cut, ending in `…`. */
+const ERROR_LINE_MAX = 500;
 
 /**
- * What a failed program printed on stderr: all of it when it is short, else its error line in full, which the end of
- * a long stack leaves out, and the end.
+ * A line of the kind Node prints for an uncaught error, its type and message (`RangeError: …`). Node prints it after
+ * the source excerpt and before the stack, so of several the last is the uncaught error's.
+ */
+const ERROR_LINE = /^(?:\w*Error|\w*Exception)(?: \[[\w-]+\])?: .*$/gm;
+
+/**
+ * What a failed program printed on stderr: all of it when it is short, else its uncaught error's line, which the end
+ * of a long stack leaves out, and the end.
  */
 function stderrSaid(said: string): string {
   if (said.length <= STDERR_TAIL) return said;
   const tail = said.slice(-STDERR_TAIL);
-  const error = ERROR_LINE.exec(said)?.[0];
-  return error === undefined ? tail : `${error}; stderr ends: ${tail}`;
+  const error = said.match(ERROR_LINE)?.at(-1);
+  if (error === undefined) return tail;
+  const points = Array.from(error);
+  const line = points.length <= ERROR_LINE_MAX ? error : `${points.slice(0, ERROR_LINE_MAX).join('')}…`;
+  return `${line}; stderr ends: ${tail}`;
 }
 
 /**
@@ -279,7 +331,8 @@ export const WRITE_FORMAT_DATA_TAKES_FROM = true;
  *   the browser allowlist, and is empty when none is. With `timeZones`, `_tz.js` too when a tag's date set is
  *   written: FormatJS's time-zone data, which each date module imports.
  *
- * @throws I18nError when FormatJS has no data file for a set, naming the language and set.
+ * @throws I18nError when a set's FormatJS package does not resolve from `from`, naming the package and the directory;
+ * when FormatJS has no data file for a set, naming the language and set.
  */
 export function writeFormatData(
   tags: readonly string[],
@@ -289,12 +342,17 @@ export function writeFormatData(
 ): string[] {
   mkdirSync(outDir, { recursive: true });
   const read: { tag: string; data: FormatData }[] = [];
+  const resolved = new Set<FormatDataSet>();
   for (const tag of tags) {
     const sets =
       runtime === 'workerd'
         ? formatDataSets(tag, 'workerd')
         : browserFormatDataSets(tag).filter((set) => options.sets?.includes(set) ?? true);
     if (runtime === 'workerd' && sets.length === 0) continue;
+    for (const set of sets.filter((needed) => !resolved.has(needed))) {
+      assertResolves(set, options.from);
+      resolved.add(set);
+    }
     const data = readFormatData(tag, sets, options.from);
     for (const set of sets) {
       if (data[set]?.length === 0) {
