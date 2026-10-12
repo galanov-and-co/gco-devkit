@@ -43,6 +43,7 @@
   "devDependencies": {
     "@commitlint/cli": "catalog:",
     "@commitlint/config-conventional": "catalog:",
+    "@galanov-and-co/agent": "catalog:",
     "@galanov-and-co/capture-animation": "catalog:",
     "@galanov-and-co/check-stale-overrides": "catalog:",
     "@galanov-and-co/config-typescript": "catalog:",

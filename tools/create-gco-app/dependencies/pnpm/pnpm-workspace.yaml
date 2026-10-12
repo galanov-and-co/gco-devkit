@@ -23,6 +23,7 @@ catalog:
   '@formatjs/intl-numberformat': 9.4.3
   '@formatjs/intl-pluralrules': 6.3.15
   '@formatjs/intl-relativetimeformat': 12.3.15
+  '@galanov-and-co/agent': ^0.3.0
   '@galanov-and-co/capture-animation': ^2.0.1
   '@galanov-and-co/check-stale-overrides': ^3.0.1
   '@galanov-and-co/config-eslint': ^4.0.0
@@ -33,7 +34,7 @@ catalog:
   '@galanov-and-co/d1-migrate': ^2.0.1
   '@galanov-and-co/eslint-rules': ^3.0.0
   '@galanov-and-co/i18n': ^3.2.0
-  '@galanov-and-co/i18n-cli': ^5.0.0 || ^4.5.0
+  '@galanov-and-co/i18n-cli': ^5.0.0
   '@galanov-and-co/issues': ^3.2.0
   '@galanov-and-co/gco-doctor': ^3.5.1
   '@galanov-and-co/openapi-toolkit': ^2.1.2
