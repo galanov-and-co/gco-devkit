@@ -3,6 +3,8 @@ import { NoUnexpectedSkips } from '@galanov-and-co/vitest-no-skips';
 import { defineConfig } from 'vitest/config';
 
 import { HOST_DECOYS } from './tests/workers/decoys.js';
+import { falScript } from './tests/workers/durable/fal-script.js';
+import { STALL_CASE } from './tests/workers/durable/script.js';
 import { replayOutbound } from './tests/workers/outbound.js';
 
 // The tests that run inside `workerd` (vitest-pool-workers): the edge build as a Worker loads it. Every request a
@@ -21,13 +23,28 @@ const miniflare = {
 // timed out it keeps sending, and its request lands in the next case's log.
 const testTimeout = 60_000;
 const NO_NAVIGATOR = 'tests/workers/no-navigator/**/*.workers.test.ts';
+const DURABLE = 'tests/workers/durable/**/*.workers.test.ts';
 
-// Two Workers: the tests' own, and one with `no_global_navigator`, under which the edge environment must still tell
-// how the runtime reads a path (tests/workers/no-navigator).
+// Three Workers: the tests' own; one with `no_global_navigator`, under which the edge environment must still tell
+// how the runtime reads a path (tests/workers/no-navigator); and one with a Durable Object at nightale's date, whose
+// requests go to a scripted fal (tests/workers/durable). That one's wait lasts past three minutes on purpose, and
+// `pnpm test` runs it with the rest: the projects run at once, so it sets the run's length to about 3.5 minutes.
 export default defineConfig({
   test: {
     passWithNoTests: false,
     reporters: ['default', new NoUnexpectedSkips()],
+    // At nightale's date, 2026-02-24, `workerd` rejects a promise of its own, unhandled, with the reason a fetch
+    // whose body is being read is aborted by. The stall case of tests/workers/durable/fal.workers.test.ts aborts one
+    // on purpose, with the adapter's `NoReply`, an error with no message: that rejection, from that case alone, is
+    // let pass. Every other unhandled error still fails the run.
+    onUnhandledError: (error) => {
+      const from = error as Error & { VITEST_TEST_NAME?: string; VITEST_TEST_PATH?: string };
+      return !(
+        from.VITEST_TEST_NAME === STALL_CASE &&
+        from.VITEST_TEST_PATH?.endsWith('/tests/workers/durable/fal.workers.test.ts') === true &&
+        from.message === ''
+      );
+    },
     projects: [
       {
         plugins: [
@@ -36,7 +53,7 @@ export default defineConfig({
         test: {
           name: 'workerd',
           include: ['tests/workers/**/*.workers.test.ts'],
-          exclude: [NO_NAVIGATOR],
+          exclude: [NO_NAVIGATOR, DURABLE],
           testTimeout,
         },
       },
@@ -48,6 +65,16 @@ export default defineConfig({
           }),
         ],
         test: { name: 'workerd without navigator', include: [NO_NAVIGATOR], testTimeout },
+      },
+      {
+        plugins: [
+          cloudflareTest({
+            wrangler: { configPath: './tests/workers/durable/wrangler.jsonc' },
+            miniflare: { outboundService: falScript() },
+          }),
+        ],
+        // The wait takes about 185 s; ten minutes bounds it on a loaded machine.
+        test: { name: 'workerd durable object', include: [DURABLE], testTimeout: 600_000 },
       },
     ],
   },
