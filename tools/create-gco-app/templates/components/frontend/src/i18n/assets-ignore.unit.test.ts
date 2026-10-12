@@ -23,6 +23,14 @@ describe('assets ignore at the assets root', () => {
     );
   });
 
+  it('leaves a build outside dist/, such as an integration setup into .integration-builds/x/, alone', () => {
+    expect(assetsIgnoreTarget(ROOT, new URL('.integration-builds/x/', ROOT))).toBeUndefined();
+  });
+
+  it('leaves a sibling whose name starts with dist alone', () => {
+    expect(assetsIgnoreTarget(ROOT, new URL('dist-other/', ROOT))).toBeUndefined();
+  });
+
   async function build(output: string, outDir: string): Promise<string> {
     const root = await mkdtemp(path.join(os.tmpdir(), 'assets-ignore-'));
     const out = path.join(root, outDir);
@@ -42,6 +50,14 @@ describe('assets ignore at the assets root', () => {
     const root = await build('static', 'dist/main');
     expect(existsSync(path.join(root, 'dist/main/.assetsignore'))).toBe(false);
     expect(await readFile(path.join(root, 'dist/.assetsignore'), 'utf8')).toBe('**/en-XA/\n');
+  });
+
+  it('keeps the file of a static build outside dist/ in its own outDir, with no dist/ present', async () => {
+    const root = await build('static', '.integration-builds/x');
+    expect(await readFile(path.join(root, '.integration-builds/x/.assetsignore'), 'utf8')).toBe(
+      '**/en-XA/\n',
+    );
+    expect(existsSync(path.join(root, 'dist'))).toBe(false);
   });
 
   it('leaves an SSR build alone', async () => {

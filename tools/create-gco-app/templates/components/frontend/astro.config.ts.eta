@@ -100,7 +100,7 @@ export default defineConfig({
 <% } -%>
     // The resolved config declares no `i18n.fallback` (`src/i18n/no-fallback.ts`).
     noI18nFallback(),
-    // A static build's `.assetsignore` goes to the root of `dist/`, where wrangler reads it.
+    // A static build under `dist/<name>/` moves its `.assetsignore` to the root of `dist/`, where wrangler reads it.
     assetsIgnoreAtAssetsRoot(),
     svelte(),
     react(),
