@@ -1,5 +1,14 @@
 # Changelog
 
+## [5.0.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v5.0.0...i18n-cli-v5.0.1) (2026-10-12)
+
+
+### Bug Fixes
+
+* **i18n-cli:** scan a Worker that declares no assets ([#900](https://github.com/galanov-and-co/gco-devkit/issues/900)) ([b9808d2](https://github.com/galanov-and-co/gco-devkit/commit/b9808d26163e86b867e20c369557cc27d09853ae))
+* **i18n-cli:** write each component's FormatJS data from its own install ([#897](https://github.com/galanov-and-co/gco-devkit/issues/897)) ([1311f7c](https://github.com/galanov-and-co/gco-devkit/commit/1311f7c608907e214891b4e40ec2944b670c9da2))
+* **pseudo-scan:** export the Expo app without Hermes bytecode ([#898](https://github.com/galanov-and-co/gco-devkit/issues/898)) ([214fa68](https://github.com/galanov-and-co/gco-devkit/commit/214fa68f505bd67d013662d244ede4b50518b91a))
+
 ## [5.0.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v4.5.0...i18n-cli-v5.0.0) (2026-10-11)
 
 
