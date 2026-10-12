@@ -6,7 +6,8 @@
 // `vouched`: the SDK Pi sends with reads the host's environment, which can name any header, so a request leaves with
 // four headers alone, each with a value the package set or checked against the request's own.
 import type { Api, Model, ProviderStreams } from '@earendil-works/pi-ai';
-import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
+import { lazyApi } from '@earendil-works/pi-ai/api/lazy';
+import * as completions from '@earendil-works/pi-ai/api/openai-completions';
 import { createModels, createProvider, type MutableModels } from '@earendil-works/pi-ai/models';
 import { OPENROUTER_MODELS } from '@earendil-works/pi-ai/providers/openrouter.models';
 
@@ -140,7 +141,11 @@ export function createPiModels(fetchImpl?: typeof fetch): PiModels {
   models.completeSimple = (model, context, options) =>
     completeSimple(unformatted.get(model.id) ?? model, context, options);
 
-  const inner = openAICompletionsApi();
+  // `openAICompletionsApi()` loads this module with a dynamic `import()` at the first request. In `workerd`, a request
+  // started in a second Durable Object while that load is pending resumes in the first object's I/O context, and its
+  // first touch of its own abort signal throws (tests/workers/durable/concurrent.workers.test.ts). So the module is
+  // imported with the package, and `lazyApi` keeps only its wrapper: a failure before the stream is an error event.
+  const inner = lazyApi(() => Promise.resolve(completions));
   const sent = (model: ChatModel): ChatModel => {
     const real = extra.get(model.id)?.real;
     return real === undefined ? model : { ...model, id: real };
