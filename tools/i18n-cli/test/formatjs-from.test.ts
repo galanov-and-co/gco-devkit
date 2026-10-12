@@ -160,6 +160,28 @@ describe('sync reads FormatJS from each component’s own install', () => {
     expect(refusal(i18nBuild)).toEqual([]);
   });
 
+  it('a pnpm install, whose packages are links into its store, is the component’s own under NODE_PRESERVE_SYMLINKS', () => {
+    // This package's own install is such a layout: node_modules/@formatjs/* link into node_modules/.pnpm. The child
+    // runs the built resolveFrom under the flag; i18n's entries are stubbed, since their own imports do not resolve
+    // through links there.
+    const tool = path.join(import.meta.dirname, '..');
+    const stub = 'export const MOBILE_DATA_PACKAGES = []; export const browserFormatDataSets = () => []; export const formatDataSets = () => [];';
+    const hooks = `import { registerHooks } from 'node:module';
+registerHooks({ resolve: (specifier, context, next) => specifier.startsWith('@galanov-and-co/i18n/')
+  ? { url: 'data:text/javascript,' + encodeURIComponent(${JSON.stringify(stub)}), shortCircuit: true }
+  : next(specifier, context) });`;
+    const formatjs = pathToFileURL(path.join(tool, 'dist', 'formatjs.js')).href;
+    const script = `const { resolveFrom } = await import(${JSON.stringify(formatjs)});
+process.stdout.write(resolveFrom(${JSON.stringify(tool)})('@formatjs/intl-numberformat'));`;
+    const result = spawnSync(
+      process.execPath,
+      ['--import', `data:text/javascript,${encodeURIComponent(hooks)}`, '--input-type=module', '-e', script],
+      { encoding: 'utf8', env: { ...process.env, NODE_PRESERVE_SYMLINKS: '1' } },
+    );
+    expect(result).toMatchObject({ status: 0, stderr: '' });
+    expect(result.stdout).toBe(cliRequire.resolve('@formatjs/intl-numberformat'));
+  });
+
   it('a mobile app’s locale-data are checked in its own install, not the tool’s', () => {
     const root = copyFixture('web-mobile-worker');
     const pkgs = [...new Set(MOBILE_DATA_PACKAGES.map(([pkg]) => pkg))];
