@@ -249,6 +249,12 @@ function keepDates(files: readonly FormatData[], from?: string): FormatData[] {
 }
 
 /**
+ * True on every release whose `writeFormatData` takes `from` (`WriteFormatDataOptions`), 3.3.0 on: a tool that passes
+ * it reads this first, since a release without it would ignore `from` and write its own install's data.
+ */
+export const WRITE_FORMAT_DATA_TAKES_FROM = true;
+
+/**
  * Writes the format data `tags` need in `runtime` into `outDir`, returning the paths written.
  * - `workerd`: `<tag>.json`, exactly for the tags whose `formatDataSets(tag, 'workerd')` is non-empty, which is what
  *   `catalogFor` reads (serve `outDir` at `/_i18n/intl/`). Its date data is kept to `KEPT_DATE_OPTIONS`.
