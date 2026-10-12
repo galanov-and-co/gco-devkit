@@ -52,7 +52,8 @@ function nearestInstall(dir: string, pkg: string): string | undefined {
  * `NODE_PATH`, which pnpm sets for every bin it runs, or a global path. A component's data read from its own install
  * is what its own FormatJS classes load.
  *
- * @throws Error with code `MODULE_NOT_FOUND` when the id does not resolve so.
+ * @throws Error with code `MODULE_NOT_FOUND` when the id does not resolve so; Node's own error, such as
+ * `ERR_PACKAGE_PATH_NOT_EXPORTED`, when the nearest install exists but does not export the id's subpath.
  */
 function resolverFor(from: string | undefined): (id: string) => string {
   if (from === undefined) {
