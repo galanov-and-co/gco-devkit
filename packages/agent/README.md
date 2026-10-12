@@ -304,14 +304,13 @@ export default {
   request read it (`tests/workers/durable/wait.workers.test.ts`). Nothing is claimed for Cloudflare's deployed
   runtime, or for a Worker outside a Durable Object. The live edge case (`tests/live/edge-media.live.test.ts`) runs
   a plain Worker in local `workerd`, and `image()` makes no run folder, so it measures nothing here.
-- **Durable Objects.** Every Durable Object of a namespace shares one isolate, and several can run at once, each
-  with its own agent. Two Pi runs in two objects of one isolate, started back to back, overlapped, and each ended
-  `done` with its own note read back (`tests/workers/durable/concurrent.workers.test.ts`). In local `workerd`, a
-  Durable Object answered its request at once, then waited more than three minutes on an image job with a Pi run
-  beside it, and was constructed once throughout (`tests/workers/durable/wait.workers.test.ts`). The object kept a
-  heartbeat alarm armed, since Cloudflare's Durable Object lifecycle documentation says a pending timer alone does
-  not keep an object in memory in production before 2026-10-01. Locally a pending timer alone did, so this
-  `workerd` cannot show that case.
+- **Durable Objects.** Several Durable Objects in one isolate can run at the same time, each with its own agent. Two
+  Pi runs in two objects of one isolate, started back to back, overlapped, and each ended `done` with its own note
+  read back (`tests/workers/durable/concurrent.workers.test.ts`). In local `workerd`, a Durable Object answered its
+  request at once, then waited more than three minutes on an image job with a Pi run beside it, and was constructed
+  once throughout (`tests/workers/durable/wait.workers.test.ts`). The object kept a heartbeat alarm armed, since
+  Cloudflare's Durable Object lifecycle documentation says a pending timer alone does not keep an object in memory
+  in production before 2026-10-01. Locally a pending timer alone did, so this `workerd` cannot show that case.
 - **The file tools answer as on the server, over what was measured.** Each file method of the edge environment
   gives the answer `pi-durable`'s Node environment gives, the same value or error and the same files afterwards,
   for the states of a path the rows below name: missing, a file, a directory, a link to each, a path under a file.
@@ -595,9 +594,11 @@ if (state.status === 'finished') {
 - **Cost** is `estimated`: the units the job's result bills (`x-fal-billable-units`) times the endpoint's unit
   price. Each agent reads the price once per endpoint from fal's pricing API (`api.fal.ai/v1/models/pricing`). A
   reply that carries fal's error body and the header is priced the same way, so a job fal failed has a cost too; 0
-  units cost 0 USD, with no price read. A reply the adapter cannot use ends the job `unknown`, with an `unknown`
-  cost, whatever its header: a result with no `images`, an image URL that is not `https`, or a status fal does not
-  document. Without the header, or without a price in USD, the cost is `unknown`, never 0.
+  units cost 0 USD, with no price read. A reply the adapter cannot use, whatever its header, fails that read
+  `unknown` and leaves the job in progress: a result with no `images`, an image URL that is not `https`, or a status
+  fal does not document. `status()` rejects with that failure and `wait()` polls on, showing it as `lastError`,
+  until a final answer or the age rule, which closes the job with an `unknown` cost. Without the header, or without
+  a price in USD, the cost is `unknown`, never 0.
 - **What is logged.** `image()` from code logs nothing and keeps no table, so the host keeps the id. In a run,
   `job.submitted` and `job.finished` carry the job's id and `meta`, and file paths in the run folder. No event
   holds a reference link, an upload's or a signed link, or an output's URL.
@@ -728,15 +729,15 @@ Every tool entry, with its doc comment, is in `src/tools/presets.ts`.
   `model`. The host passes the whole task again.
 - **Stopping:** `run.stop({ timeoutMs })` interrupts every active session and aborts our handlers' signal, waits up
   to `timeoutMs` (default 30 s) for the harnesses to confirm, then kills what is left. `run.kill()` kills at once.
-  Both resolve, never reject, with the final event: each open turn is logged `aborted`, then `run.stopped` with
-  `stopped` or `killed`, and the run ends `error{kind:'aborted'}`. A stopped turn logs what its harness had
-  counted when it stopped: on Claude the tokens and the cost of the result its CLI answers the interrupt with, on
-  Codex the tokens of the model calls completed before the interrupt and no cost, on Pi the tokens and the
-  estimated cost of the requests answered before the abort. A killed turn logs zero usage and an unknown cost on
-  every harness: what it spent before the kill is not in the log. A stopped session shows `idle`, not `error`. A
-  stop or kill called while the run is already ending, at the step cap or an error, cuts or joins that wait and
-  keeps that end. A tool result that settles after its turn ended is dropped. A stopped run continues like any
-  other.
+  Both resolve, never reject, once the run has ended; its final event is the last event of the run's stream. Each
+  open turn is logged `aborted`, then `run.stopped` with `stopped` or `killed`, and the run ends
+  `error{kind:'aborted'}`. A stopped turn logs what its harness had counted when it stopped: on Claude the tokens
+  and the cost of the result its CLI answers the interrupt with, on Codex the tokens of the model calls completed
+  before the interrupt and no cost, on Pi the tokens and the estimated cost of the requests answered before the
+  abort. A killed turn logs zero usage and an unknown cost on every harness: what it spent before the kill is not in
+  the log. A stopped session shows `idle`, not `error`. A stop or kill called while the run is already ending, at
+  the step cap or an error, cuts or joins that wait and keeps that end. A tool result that settles after its turn
+  ended is dropped. A stopped run continues like any other.
 
 ## Status
 

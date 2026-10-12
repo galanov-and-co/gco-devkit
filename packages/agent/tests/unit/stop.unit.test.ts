@@ -442,6 +442,30 @@ describe('stop() (RFC §14)', () => {
   });
 });
 
+describe('what stop() and kill() resolve', () => {
+  it.each([
+    ['stop', (run: Run) => run.stop({ timeoutMs: 50 })],
+    ['kill', (run: Run) => run.kill()],
+  ] as const)(
+    '%s() resolves undefined once the run has ended; the final event is the stream’s last, run.stopped the log’s',
+    async (how, call) => {
+      const { agent, logged } = fakeSetup({ attempts: [holding()] });
+      const run = agent.run({ input: 'x', model: exact(), runId: `resolve-${how}` });
+      const reader = reading(run);
+      await waitFor(() => ofType(logged, 'turn.started').length === 1, 'the turn');
+      await expect(call(run)).resolves.toBeUndefined();
+      await reader.done;
+      expect(final(reader.events)).toMatchObject({
+        type: 'error',
+        kind: 'aborted',
+        message: `run resolve-${how} ${how === 'stop' ? 'stopped' : 'killed'}`,
+      });
+      // The final event is streamed, never logged: the log ends at run.stopped.
+      expect(logged.at(-1)).toMatchObject({ type: 'run.stopped' });
+    },
+  );
+});
+
 describe('what a stopped and a killed turn log (D17)', () => {
   const spend = {
     usage: { input: 700, cached: 40, output: 9 },
@@ -770,7 +794,7 @@ describe('the stopping routine is one (D27)', () => {
     expect(final(r.events)).toMatchObject({ type: 'error', kind: 'max_steps' });
   });
 
-  it('a stop() and a kill() after run.stopped done, with a late close() pending, change nothing and settle with the final event', async () => {
+  it('a stop() and a kill() after run.stopped done, with a late close() pending, change nothing and settle once the final event is produced', async () => {
     let releaseClose!: () => void;
     const closeGate = new Promise<void>((resolve) => (releaseClose = resolve));
     const { agent, fake, logged } = fakeSetup({
@@ -797,7 +821,7 @@ describe('the stopping routine is one (D27)', () => {
     expect([stopSettled, killSettled]).toEqual([false, false]);
     expect(fake.calls.slice(before)).toEqual([]);
     releaseClose();
-    // Both settle with the final event: one turn of the loop after it, not later.
+    // Both settle once the final event is produced: one turn of the loop after it, not later.
     await r.done;
     await flush();
     expect([stopSettled, killSettled, rejected]).toEqual([true, true, false]);

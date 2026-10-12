@@ -35,7 +35,7 @@ export interface Stoppable {
   hasActive(): boolean;
   /** Logs `run.stopped`, closes the sessions and produces the final event. */
   finish(wait: StopWait): Promise<void>;
-  /** Resolves with the run's final event. */
+  /** Resolves once the run's final event is produced. */
   readonly finished: Promise<void>;
 }
 
@@ -105,8 +105,9 @@ function killAll(run: Stoppable): void {
 }
 
 /**
- * Stops the run, keeping the outcome and error of the end that entered first; resolves with the final event, never
- * rejects. Synchronous up to its wait: with `timeoutMs: 0` every active session is killed at the call.
+ * Stops the run, keeping the outcome and error of the end that entered first; resolves once the final event is
+ * produced, never rejects. Synchronous up to its wait: with `timeoutMs: 0` every active session is killed at the
+ * call.
  */
 export async function stopRun(run: Stoppable, options: StopOptions): Promise<void> {
   if (run.end !== null) {

@@ -1,5 +1,5 @@
-// Two Pi runs in two Durable Objects at once. Every Durable Object a Worker's namespace holds shares one isolate, as
-// nightale's `Household` objects do, one agent each: nothing one object's run makes may be touched by the other's.
+// Two Pi runs in two Durable Objects of one isolate at once, one agent each, as nightale's `Household` objects hold
+// theirs: nothing one object's run makes may be touched by the other's.
 // Both runs write their note, wait on a held model reply, read the note back and end `done`.
 import { env } from 'cloudflare:workers';
 import type { DurableObjectNamespace } from 'cloudflare:workers';
