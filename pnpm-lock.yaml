@@ -519,6 +519,9 @@ importers:
         specifier: ^2.8.4
         version: 2.9.1
     devDependencies:
+      '@actions/expressions':
+        specifier: ^0.3.61
+        version: 0.3.61
       '@eslint/js':
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.3.0(jiti@2.7.0))
@@ -783,6 +786,10 @@ importers:
         version: 4.1.11(@types/node@24.12.3)(@vitest/coverage-istanbul@4.1.11)(jsdom@30.0.1)(vite@7.3.6(@types/node@24.12.3)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.49.0)(tsx@4.23.12)(yaml@2.9.1))
 
 packages:
+
+  '@actions/expressions@0.3.61':
+    resolution: {integrity: sha512-Ig+tXELvTjlqxQAWBQnLNn2dPpNraLMdSnT+vDzDPmJtbNUhIAH/Z9kVT8pZ8UtJi9vUGs8hwHE8JFJmbOnLEA==}
+    engines: {node: '>= 20'}
 
   '@anthropic-ai/claude-agent-sdk-darwin-arm64@0.3.272':
     resolution: {integrity: sha512-yIt4rUSY1xX5SspwInEnCSZv/Pik0y2z1jcrPZYeQMu6kfI+oNbVTMnHdY0mndYpK2sDgpJhjHH9Bf04YfNSQA==}
@@ -6133,6 +6140,8 @@ packages:
     resolution: {integrity: sha512-ytENFjIJFl2UwYglde2jchW2Hwm4GJFLDiSXWdTrJQBIN9Fcyp7n4DhxJEiWNAJMV1/BqWfW/kkg71UDcHJyTQ==}
 
 snapshots:
+
+  '@actions/expressions@0.3.61': {}
 
   '@anthropic-ai/claude-agent-sdk-darwin-arm64@0.3.272':
     optional: true
