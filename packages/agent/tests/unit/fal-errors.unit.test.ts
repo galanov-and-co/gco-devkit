@@ -2,17 +2,14 @@
 // `detail` as an array or a string, is the job's outcome whatever its status. The 422 bodies are the four the live
 // probe captured at `response_url`; the 429, the 5xx and the refusals, which no call provokes on purpose, are
 // docs-shaped frames (tests/fixtures/fal/docs.json, each with its `ref`).
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { defaults } from '../../src/declarations/defaults.js';
-import { AgentError, type ErrorKind } from '../../src/errors.js';
-import { collectJob } from '../../src/media.js';
+import { AgentError, PollFailure, type ErrorKind } from '../../src/errors.js';
 import { falError, falStatusError } from '../../src/providers/fal/errors.js';
 import { createFalMedia } from '../../src/providers/fal/media.js';
 import {
   ENDPOINT,
   JOB,
-  PIXEL,
   bare,
   docs,
   falDouble,
@@ -22,7 +19,11 @@ import {
 } from '../fake/fal-queue.js';
 
 const ACCESS = { apiKey: 'a-key' };
-const REQUEST = { endpoint: ENDPOINT, input: { prompt: 'p', images: [PIXEL] } };
+const REQUEST = {
+  kind: 'image',
+  endpoint: ENDPOINT,
+  input: { prompt: 'p', images: [new URL('https://files.example/ref.png')] },
+} as const;
 const detail = (...types: string[]): unknown => ({
   detail: types.map((type) => ({ loc: ['body'], msg: `a ${type}`, type })),
 });
@@ -32,25 +33,16 @@ const text = (status: number): Frame => ({
   body: { detail: 'a request error', error_type: 'bad_request' },
 });
 
-afterEach(() => vi.useRealTimers());
-
-/** Collects the job on fake timers, and answers the error it ended on. */
+/** One poll of the job: the error a final answer carries, or the failed read's. */
 async function endOf(script: Script): Promise<AgentError> {
-  vi.useFakeTimers();
-  vi.setSystemTime(0);
-  let ended: unknown;
-  void collectJob(createFalMedia({ fetch: falDouble(script).fetch }), JOB, {
-    access: ACCESS,
-    pollMs: defaults.mediaPollMs,
-    failMs: defaults.mediaFailMs,
-  }).then(
-    () => (ended = 'done'),
-    (error: unknown) => (ended = error),
-  );
-  for (let step = 0; step < 200 && ended === undefined; step++)
-    await vi.advanceTimersByTimeAsync(defaults.mediaPollMs);
-  if (!(ended instanceof AgentError)) throw new Error(`the job ended ${String(ended)}`);
-  return ended;
+  try {
+    const polled = await createFalMedia({ fetch: falDouble(script).fetch }).poll(ACCESS, JOB);
+    if (polled.status === 'failed') return polled.error;
+    throw new Error(`the poll answered ${polled.status}`);
+  } catch (thrown) {
+    if (thrown instanceof AgentError) return thrown;
+    throw thrown;
+  }
 }
 
 describe('one fixture per kind', () => {
@@ -114,7 +106,6 @@ describe('the status decides everything else', () => {
     [405, 'invalid'],
     [422, 'invalid'],
     [429, 'limit'],
-    [499, 'invalid'],
     [500, 'transient'],
     [502, 'transient'],
     [503, 'transient'],
@@ -123,6 +114,22 @@ describe('the status decides everything else', () => {
   ] as [number, ErrorKind][])('a %i with a `detail` string is %s', (status, kind) => {
     expect(falError(status, text(status).body)?.kind).toBe(kind);
     expect(falStatusError(status).kind).toBe(kind);
+  });
+});
+
+describe('a cancel that took effect (D16 (e), from fal’s docs: never seen live)', () => {
+  it('a 499 carrying a `detail` string is aborted', () => {
+    expect(falError(499, docs.clientCancelled499.body)?.kind).toBe('aborted');
+  });
+
+  it('`error_type` client_cancelled is aborted under any status', () => {
+    expect(falError(400, { detail: 'cancelled', error_type: 'client_cancelled' })?.kind).toBe(
+      'aborted',
+    );
+  });
+
+  it('a bare 499 is a 4xx with no body of fal’s: invalid', () => {
+    expect(falStatusError(499).kind).toBe('invalid');
   });
 });
 
@@ -169,21 +176,28 @@ describe('a job’s kind, from the read that ended it', () => {
     },
   );
 
-  it('a 2xx result with no `images` array is unknown', async () => {
-    for (const body of [{}, { images: 'none' }, { images: [] }, { images: [{}] }, 'ok', null])
-      expect((await endOf({ result: [{ ...probe.result, body }] })).kind).toBe('unknown');
+  it('a 2xx result with no `images` array is a failed read with a reply, unknown', async () => {
+    for (const body of [{}, { images: 'none' }, { images: [] }, { images: [{}] }, 'ok', null]) {
+      const error = await endOf({ result: [{ ...probe.result, body }] });
+      expect(error).toBeInstanceOf(PollFailure);
+      expect(error).toMatchObject({ kind: 'unknown', replied: true });
+    }
   });
 
   it('the documented 504 generation_timeout at the result is transient', async () => {
     expect((await endOf({ result: [docs.generationTimeout504] })).kind).toBe('transient');
   });
 
-  it('60 s of bare 503 reads are transient', async () => {
-    expect((await endOf({ status: [bare(503)] })).kind).toBe('transient');
+  it('a bare 503 status read is a failed read with a reply, transient: it ends no job', async () => {
+    const error = await endOf({ status: [bare(503)] });
+    expect(error).toBeInstanceOf(PollFailure);
+    expect(error).toMatchObject({ kind: 'transient', replied: true });
   });
 
-  it('the staged 404 status read with a `detail` string is invalid', async () => {
-    expect((await endOf({ status: [docs.requestError404] })).kind).toBe('invalid');
+  it('the staged 404 status read with a `detail` string is a failed read with a reply, invalid', async () => {
+    const error = await endOf({ status: [docs.requestError404] });
+    expect(error).toBeInstanceOf(PollFailure);
+    expect(error).toMatchObject({ kind: 'invalid', replied: true });
   });
 
   it('a refusal at the result is a refusal, though the status read a plain COMPLETED', async () => {

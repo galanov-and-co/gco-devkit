@@ -99,6 +99,12 @@
       "status": 429,
       "headers": { "content-type": "application/json" },
       "body": { "detail": "Too many requests" }
+    },
+    "clientCancelled499": {
+      "ref": "https://fal.ai/docs/model-apis/errors, \"Request Error Response Structure\" `{ detail: <string>, error_type }`, with the `client_cancelled` error type and status 499 fal documents for a request whose cancel took effect (decisions.md D16 (e)). Built from the docs, never seen live: Phase 3's cancels were each accepted and the jobs ran. The `detail` wording is a placeholder; the adapter reads the status and `error_type`, never the wording",
+      "status": 499,
+      "headers": { "content-type": "application/json" },
+      "body": { "detail": "Request was cancelled", "error_type": "client_cancelled" }
     }
   }
 }
