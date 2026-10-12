@@ -2,8 +2,9 @@ name: Pseudo-locale Scan
 description: >-
   Fail when a production upload or an exported app carries a pseudo-locale (en-XA, ar-XB), by path or by the pseudo
   transform's sentinel: `gco-i18n pseudo-scan` over a WRANGLER_LOG=debug `wrangler deploy --dry-run` (its asset
-  upload list and the parts of its upload form; a source-map part is not read) or over an `expo export` of one
-  platform. The product installs @galanov-and-co/i18n-cli; the job has installed the product's dependencies.
+  upload list and the parts of its upload form; a source-map part is not read) or over an `expo export --no-bytecode`
+  of one platform (its JavaScript bundle, not Hermes bytecode). The product installs @galanov-and-co/i18n-cli; the
+  job has installed the product's dependencies.
 
 inputs:
   working-directory:
@@ -83,9 +84,12 @@ runs:
               exit 1
             fi
             # --clear: Metro caches transforms across EXPO_PUBLIC_APP_ENV values, so a warm cache can bundle the
-            # pseudo catalogs a production export resolves to nothing.
+            # pseudo catalogs a production export resolves to nothing. --no-bytecode: hermes-compiler ships no linux
+            # arm64 hermesc, so a bytecode export dies on an arm64 runner ("hermesc: 1: ELF: not found"). The scan
+            # reads text, and the bytecode compiler adds no string: the JavaScript bundle holds every one, the
+            # sentinel as Metro escapes it (⁣).
             EXPO_PUBLIC_APP_ENV=production EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 \
-              pnpm exec expo export --clear --platform "$EXPO_PLATFORM" --output-dir "$out/export"
+              pnpm exec expo export --clear --no-bytecode --platform "$EXPO_PLATFORM" --output-dir "$out/export"
             ;;
           *)
             echo "::error::target must be wrangler or expo, got '$TARGET'"

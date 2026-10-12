@@ -18,6 +18,9 @@
  * is in the script's own part. The outdir is read, whole and source maps included, only where the form cannot be:
  * the dry run wrote none, or the product's `gco-i18n` predates `--upload-form`.
  *
+ * For an Expo app the body exports one platform's JavaScript bundle with `--no-bytecode`: hermes-compiler ships no linux
+ * arm64 `hermesc`, and gco-mobile-ci runs on arm64 (gco-devkit#895).
+ *
  * HOW. The `build` and scan steps' `run:` bodies are taken from `action.yml` and executed verbatim under GitHub's
  * composite `bash` form, with a `pnpm` stand-in on PATH that records its arguments. For `pnpm exec wrangler` it
  * exits with a chosen code and, where asked, leaves what a dry run leaves: the outdir, the form (serialized as
@@ -306,5 +309,22 @@ describe('pseudo-scan action: the script is scanned from the upload form, source
     expect(result.stderr).toBe(`  ${result.out}/outdir: index.js.map: path-in-text "/en-XA/"\n`);
     // Control: the same dry run with this checkout's gco-i18n reads the form and passes.
     expect((await runScan(dryRun)).code).toBe(0);
+  });
+});
+
+describe('pseudo-scan action: an Expo export is JavaScript, not Hermes bytecode', () => {
+  // hermes-compiler ships no linux arm64 `hermesc`, and gco-mobile-ci runs on arm64, so a bytecode export dies there
+  // ("hermesc: 1: ELF: not found", gco-devkit#895). The scan reads text: Metro writes the sentinel as `⁣`.
+  it.each(['ios', 'android'])('%s: a production export with --no-bytecode, into the scanned directory', async (platform) => {
+    const result = await runBuild(['app.config.ts'], 0, { TARGET: 'expo', EXPO_PLATFORM: platform });
+    expect(result.code, result.stdout).toBe(0);
+    expect(result.calls).toEqual([`exec expo export --clear --no-bytecode --platform ${platform} --output-dir ${result.out}/export`]);
+  });
+
+  it('a platform other than ios or android is refused before expo runs', async () => {
+    const result = await runBuild(['app.config.ts'], 0, { TARGET: 'expo', EXPO_PLATFORM: 'web' });
+    expect(result.code).toBe(1);
+    expect(result.stdout).toContain("::error::expo-platform must be ios or android, got 'web'");
+    expect(result.calls).toEqual([]);
   });
 });
