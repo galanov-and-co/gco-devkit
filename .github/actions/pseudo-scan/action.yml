@@ -71,11 +71,35 @@ runs:
               fi
             fi
             # The upload list is printed only at debug level; the dry run holds no Cloudflare token. --outfile is the
-            # upload form, the body a deploy sends: the scan reads the script from it.
-            if ! WRANGLER_LOG=debug WRANGLER_SEND_METRICS=false pnpm exec wrangler deploy --dry-run ${config[@]+"${config[@]}"} --env "$WRANGLER_ENV" --outdir "$out/outdir" --outfile "$out/upload.form" > "$out/wrangler.log" 2>&1; then
+            # upload form, the body a deploy sends: the scan reads the script from it. WRANGLER_WRITE_LOGS=true: the
+            # debug log file's "Writing logs to" line is how the scan knows a log without an upload list is
+            # debug-level, and an ambient WRANGLER_WRITE_LOGS=false would drop it.
+            if ! WRANGLER_LOG=debug WRANGLER_WRITE_LOGS=true WRANGLER_SEND_METRICS=false pnpm exec wrangler deploy --dry-run ${config[@]+"${config[@]}"} --env "$WRANGLER_ENV" --outdir "$out/outdir" --outfile "$out/upload.form" > "$out/wrangler.log" 2>&1; then
               tail -n 60 "$out/wrangler.log"
               echo "::error::wrangler deploy --dry-run --env $WRANGLER_ENV failed"
               exit 1
+            fi
+            # A Worker that declares no assets leaves no upload list in the log (gco-devkit#896), so the scan is told
+            # so, as the product's own wrangler reads the config the dry run read: env inheritance included, and the
+            # .wrangler/deploy redirect followed (useRedirectIfAvailable, as deploy does). "none" needs both assets
+            # and a Workers Sites bucket absent: a [site] bucket is uploaded too, and its log lists none of it.
+            # unstable_readConfig is an UNSTABLE wrangler API: if it throws, is gone, or answers in another shape, no
+            # answer is written, the scan gets no --no-assets, and a log without an assets line still exits 2. A
+            # failure here is loud, never a silent pass.
+            if WRANGLER_CONFIG="${config[1]:-}" ANSWER="$out/assets" pnpm exec node -e '
+              const c = require("wrangler").unstable_readConfig(
+                { config: process.env.WRANGLER_CONFIG || undefined, env: process.env.WRANGLER_ENV },
+                { hideWarnings: true, useRedirectIfAvailable: true },
+              );
+              const has = (key) => Object.prototype.hasOwnProperty.call(c, key);
+              if (c === null || typeof c !== "object" || !has("assets") || !has("site")) process.exit(3);
+              const none = c.assets === undefined && c.site === undefined;
+              require("node:fs").writeFileSync(process.env.ANSWER, none ? "none" : "declared");
+            ' > "$out/assets.log" 2>&1; then
+              echo "The Worker's config, as wrangler reads it: assets or a Workers Sites bucket $(cat "$out/assets")"
+            else
+              why="$(grep -m 1 -E '^[A-Za-z]*Error: ' "$out/assets.log" || tail -n 1 "$out/assets.log")"
+              echo "::warning::wrangler's config could not be read for its assets ($why): the scan is not told the Worker declares none"
             fi
             ;;
           expo)
@@ -125,5 +149,16 @@ runs:
           else
             script=(--upload-form "$OUT/upload.form")
           fi
-          pnpm exec gco-i18n pseudo-scan --wrangler-log "$OUT/wrangler.log" "${script[@]}"
+          # A Worker that declares no assets: the build step wrote "none" only when wrangler's reading of the config
+          # answered so. The script is then read from the form alone. A gco-i18n without --no-assets refuses the
+          # log as before.
+          assets=()
+          if [[ "$(cat "$OUT/assets" 2>/dev/null || true)" == none && "${script[0]}" == --upload-form ]]; then
+            if [[ "$usage" == *--no-assets* ]]; then
+              assets=(--no-assets)
+            else
+              echo "::notice::The Worker declares no assets, and the installed gco-i18n has no pseudo-scan --no-assets. Update @galanov-and-co/i18n-cli."
+            fi
+          fi
+          pnpm exec gco-i18n pseudo-scan --wrangler-log "$OUT/wrangler.log" ${assets[@]+"${assets[@]}"} "${script[@]}"
         fi

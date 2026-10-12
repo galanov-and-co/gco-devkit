@@ -61,6 +61,8 @@ interface FormPart {
 interface DryRun {
   readonly outdir: Readonly<Record<string, string>>;
   readonly form?: readonly FormPart[];
+  /** The dry run's log; by default a debug-level log listing one asset. */
+  readonly log?: string;
 }
 
 interface RunResult {
@@ -79,7 +81,9 @@ let body: string;
 let scan: string;
 
 // Records its arguments. `pnpm exec gco-i18n …` runs this checkout's gco-i18n; with $GCO_I18N_PREDATES_FORM it
-// refuses `--help` as 4.0.0 does, the last release without `--upload-form`. `pnpm exec expo …` records the export's
+// refuses `--help` as 4.0.0 does, the last release without `--upload-form`; with $GCO_I18N_PREDATES_NO_ASSETS its
+// `--help` is 5.0.0's, without `--no-assets`. `pnpm exec node …` runs node with $FAKE_MODULES on NODE_PATH, so the
+// body's config read reaches a `wrangler` that answers as $FAKE_ASSETS says. `pnpm exec expo …` records the export's
 // EXPO_* variables, one line per call, in $PNPM_CALLS.env, and exits 0. Any other call is the body's
 // `pnpm exec wrangler …`: with $DRY_RUN it leaves that directory's outdir in `--outdir`, its upload.form (if it has
 // one) at `--outfile` and its log on stdout, then exits with $PNPM_EXIT.
@@ -90,13 +94,22 @@ if [[ "\${2:-}" == gco-i18n ]]; then
     echo "gco-i18n: Unknown option '--help'" >&2
     exit 2
   fi
+  if [[ -n "\${GCO_I18N_PREDATES_NO_ASSETS:-}" && " $* " == *" --help "* ]]; then
+    echo "usage: gco-i18n pseudo-scan [--wrangler-log <WRANGLER_LOG=debug dry-run log>] [--upload-form <dry-run --outfile>] [--dir <dir>]…"
+    exit 0
+  fi
   shift 2
   exec node "$GCO_I18N" "$@"
+fi
+if [[ "\${2:-}" == node ]]; then
+  shift 2
+  NODE_PATH="$FAKE_MODULES" exec node "$@"
 fi
 if [[ "\${2:-}" == expo ]]; then
   printf "EXPO_PUBLIC_APP_ENV=%s EXPO_OFFLINE=%s EXPO_NO_TELEMETRY=%s\n" "\${EXPO_PUBLIC_APP_ENV-unset}" "\${EXPO_OFFLINE-unset}" "\${EXPO_NO_TELEMETRY-unset}" >> "$PNPM_CALLS.env"
   exit 0
 fi
+printf "WRANGLER_LOG=%s WRANGLER_WRITE_LOGS=%s\n" "\${WRANGLER_LOG:-}" "\${WRANGLER_WRITE_LOGS:-}" >> "$PNPM_CALLS.env"
 if [[ -n "\${DRY_RUN:-}" ]]; then
   while (( $# )); do
     case "$1" in --outdir) outdir="$2" ;; --outfile) outfile="$2" ;; esac
@@ -109,11 +122,31 @@ fi
 exit "\${PNPM_EXIT:-0}"
 `.replaceAll('\\${', '${');
 
+/**
+ * The `wrangler` the body's config read reaches: `unstable_readConfig` answers as $FAKE_ASSETS says (`none`; `site`, a
+ * Workers Sites bucket and no assets; `shape`, an object without `assets` and `site`; by default a declared assets
+ * directory), throws for `throw`, and is missing for `gone`. It records its arguments and options in $PNPM_CALLS.
+ */
+const FAKE_WRANGLER = `const fs = require('node:fs');
+const mode = process.env.FAKE_ASSETS ?? 'declared';
+if (mode !== 'gone') {
+  exports.unstable_readConfig = (args, options) => {
+    fs.appendFileSync(process.env.PNPM_CALLS, 'readConfig ' + JSON.stringify(args) + ' ' + JSON.stringify(options) + '\\n');
+    if (mode === 'throw') throw new Error('Could not read file: /nowhere/wrangler.toml');
+    if (mode === 'shape') return { name: 'w' };
+    if (mode === 'site') return { assets: undefined, site: { bucket: './site', include: [], exclude: [] } };
+    return { assets: mode === 'none' ? undefined : { directory: './public' }, site: undefined };
+  };
+}
+`;
+
 beforeAll(async () => {
   scratch = await mkdtemp(path.join(tmpdir(), 'gco-pseudo-scan-'));
   bin = path.join(scratch, 'bin');
   await mkdir(bin);
   await writeFile(path.join(bin, 'pnpm'), PNPM_STAND_IN, 'utf8');
+  await mkdir(path.join(scratch, 'modules/wrangler'), { recursive: true });
+  await writeFile(path.join(scratch, 'modules/wrangler/index.js'), FAKE_WRANGLER, 'utf8');
   await chmod(path.join(bin, 'pnpm'), 0o755);
   const steps = ((parseYaml(await readFile(ACTION, 'utf8')) as { runs?: { steps?: Step[] } }).runs?.steps ?? []);
   const build = steps.find((step) => step.id === 'build');
@@ -132,7 +165,7 @@ afterAll(async () => {
 async function runBody(text: string, cwd: string, env: Readonly<Record<string, string>>): Promise<Pick<RunResult, 'code' | 'stdout' | 'stderr'>> {
   const script = path.join(await mkdtemp(path.join(scratch, 'body-')), 'run.sh');
   await writeFile(script, text, 'utf8');
-  const options = { cwd, env: { PATH: `${bin}:${process.env['PATH'] ?? ''}`, HOME: scratch, TARGET: 'wrangler', GCO_I18N, ...env } };
+  const options = { cwd, env: { PATH: `${bin}:${process.env['PATH'] ?? ''}`, HOME: scratch, TARGET: 'wrangler', GCO_I18N, FAKE_MODULES: path.join(scratch, 'modules'), ...env } };
   try {
     const { stdout, stderr } = await execFileAsync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', script], options);
     return { code: 0, stdout, stderr };
@@ -188,18 +221,24 @@ async function runScan(dryRun: DryRun, extra: Readonly<Record<string, string>> =
     await writeFile(path.join(left, 'upload.form'), Buffer.from(await new Response(form).arrayBuffer()));
   }
   // The lines `gco-i18n pseudo-scan --wrangler-log` reads from a WRANGLER_LOG=debug dry run: the asset upload list.
-  await writeFile(path.join(left, 'wrangler.log'), `✨ Read 1 files from the assets directory ${path.join(left, 'assets')}\n/index.html\n`, 'utf8');
+  const log = dryRun.log ?? `${DEBUG}✨ Read 1 files from the assets directory ${path.join(left, 'assets')}\n/index.html\n`;
+  await writeFile(path.join(left, 'wrangler.log'), log, 'utf8');
   const built = await runBuild(['wrangler.toml'], 0, { DRY_RUN: left, ...extra });
   expect(built.code, built.stdout).toBe(0);
-  expect(built.calls).toEqual([`exec wrangler deploy --dry-run --env production --outdir ${built.out}/outdir --outfile ${built.out}/upload.form`]);
+  expect(built.calls[0]).toBe(`exec wrangler deploy --dry-run --env production --outdir ${built.out}/outdir --outfile ${built.out}/upload.form`);
+  expect(built.calls[1]).toMatch(/^exec node -e /);
   const calls = path.join(built.out, 'scan-pnpm-calls');
   await writeFile(calls, '', 'utf8');
   const result = await runBody(scan, path.dirname(built.out), { OUT: built.out, PNPM_CALLS: calls, ...extra });
   return { ...result, calls: (await readFile(calls, 'utf8')).split('\n').filter((line) => line !== ''), out: built.out };
 }
 
-/** The `--config` the body passed wrangler, or undefined when it passed none. */
-const configOf = (calls: readonly string[]): string | undefined => {
+/** The line wrangler writes first at debug level. */
+const DEBUG = '\u{1FAB5}  Writing logs to "/home/runner/.config/.wrangler/logs/wrangler.log"\n';
+
+/** The `--config` the body passed wrangler, or undefined when it passed none; the config read after it is not counted. */
+const configOf = (allCalls: readonly string[]): string | undefined => {
+  const calls = allCalls.filter((call) => call.startsWith('exec wrangler '));
   expect(calls).toHaveLength(1);
   const args = calls[0]!.split(' ');
   expect(args.slice(0, 4)).toEqual(['exec', 'wrangler', 'deploy', '--dry-run']);
@@ -314,6 +353,87 @@ describe('pseudo-scan action: the script is scanned from the upload form, source
     expect(result.stderr).toBe(`  ${result.out}/outdir: index.js.map: path-in-text "/en-XA/"\n`);
     // Control: the same dry run with this checkout's gco-i18n reads the form and passes.
     expect((await runScan(dryRun)).code).toBe(0);
+  });
+});
+
+describe('pseudo-scan action: a Worker that declares no assets (gco-devkit#896)', () => {
+  /** A dry run of a Worker with no `[assets]`: wrangler reads no assets directory, so its debug log lists none. */
+  const NO_ASSETS_LOG = `${DEBUG}Total Upload: 0.16 KiB / gzip: 0.14 KiB\nNo bindings found.\n--dry-run: exiting now.\n`;
+  const METADATA: FormPart = { name: 'metadata', content: '{"main_module":"index.js","bindings":[]}' };
+  const dryRun = (script: string, log = NO_ASSETS_LOG): DryRun => ({
+    outdir: { 'index.js': script },
+    form: [METADATA, { name: 'index.js', type: 'application/javascript+module', content: script }],
+    log,
+  });
+  const CLEAN = 'export default {};\n';
+  /** The en-XA sentinel, two U+2063, as a bundler leaves it in UTF-8. */
+  const LIVE = 'export const m = "\u2063\u2063[Ŵéļçöɱé]";\n';
+
+  it("passes a clean script, the config read through the product's wrangler for the dry run's env", async () => {
+    const result = await runScan(dryRun(CLEAN), { FAKE_ASSETS: 'none' });
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.calls).toEqual([
+      'exec gco-i18n pseudo-scan --help',
+      `exec gco-i18n pseudo-scan --wrangler-log ${result.out}/wrangler.log --no-assets --upload-form ${result.out}/upload.form`,
+    ]);
+    expect(result.stdout).toContain('pseudo-scan: upload: the Worker declares no assets: 0 files');
+    const read = (await readFile(path.join(path.dirname(result.out), 'pnpm-calls'), 'utf8')).split('\n');
+    // The redirect an Astro build writes to .wrangler/deploy is followed, as the dry run follows it.
+    expect(read).toContain('readConfig {"env":"production"} {"hideWarnings":true,"useRedirectIfAvailable":true}');
+  });
+
+  it('fails a script that carries the sentinel', async () => {
+    const result = await runScan(dryRun(LIVE), { FAKE_ASSETS: 'none' });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toMatch(/: index\.js: sentinel "UTF-8"\n$/);
+  });
+
+  it('exits 2, never passes, when the config read throws, is gone, or answers in another shape', async () => {
+    for (const mode of ['throw', 'gone', 'shape']) {
+      const result = await runScan(dryRun(CLEAN), { FAKE_ASSETS: mode });
+      expect(result.code, mode).toBe(2);
+      expect(result.calls[1], mode).not.toContain('--no-assets');
+      expect(result.stderr, mode).toMatch(/no "Read N files from the assets directory" line/);
+    }
+  });
+
+  it('exits 2 on a log that is not debug-level', async () => {
+    const result = await runScan(dryRun(CLEAN, NO_ASSETS_LOG.slice(DEBUG.length)), { FAKE_ASSETS: 'none' });
+    expect(result.code).toBe(2);
+    expect(result.stderr).toMatch(/is not a WRANGLER_LOG=debug log/);
+  });
+
+  it('a Workers Sites bucket is not "no assets": the bucket is uploaded, so a log without an assets line exits 2', async () => {
+    const result = await runScan(dryRun(CLEAN), { FAKE_ASSETS: 'site' });
+    expect(result.code).toBe(2);
+    expect(result.calls[1]).not.toContain('--no-assets');
+  });
+
+  it('the dry run writes its debug log file, so the debug-level line the scan keys on is there', async () => {
+    const result = await runScan(dryRun(CLEAN), { FAKE_ASSETS: 'none', WRANGLER_WRITE_LOGS: 'false' });
+    expect(result.code, result.stderr).toBe(0);
+    const env = await readFile(path.join(path.dirname(result.out), 'pnpm-calls.env'), 'utf8');
+    expect(env).toBe('WRANGLER_LOG=debug WRANGLER_WRITE_LOGS=true\n');
+  });
+
+  it('a dry run that wrote no upload form is not told --no-assets: the outdir is no stand-in for the form, so it exits 2', async () => {
+    const result = await runScan({ outdir: { 'index.js': CLEAN }, log: NO_ASSETS_LOG }, { FAKE_ASSETS: 'none' });
+    expect(result.code).toBe(2);
+    expect(result.stdout).toContain('The dry run wrote no upload form');
+    expect(result.calls[1]).toBe(`exec gco-i18n pseudo-scan --wrangler-log ${result.out}/wrangler.log --dir ${result.out}/outdir`);
+    expect(result.stderr).toMatch(/no "Read N files from the assets directory" line/);
+  });
+
+  it('a Worker that declares assets is not told otherwise: a log without the line exits 2', async () => {
+    const result = await runScan(dryRun(CLEAN), { FAKE_ASSETS: 'declared' });
+    expect(result.code).toBe(2);
+    expect(result.calls[1]).not.toContain('--no-assets');
+  });
+
+  it('a gco-i18n without --no-assets: the scan exits 2 as before, with a notice to update it', async () => {
+    const result = await runScan(dryRun(CLEAN), { FAKE_ASSETS: 'none', GCO_I18N_PREDATES_NO_ASSETS: '1' });
+    expect(result.code).toBe(2);
+    expect(result.stdout).toContain('::notice::The Worker declares no assets, and the installed gco-i18n has no pseudo-scan --no-assets');
   });
 });
 
