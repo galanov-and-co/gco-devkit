@@ -415,19 +415,35 @@ describe('gco-i18n pseudo-scan', () => {
     expect(run('pseudo-scan', '--wrangler-log', log, '--no-assets', '--dir', dir)).toEqual({ status: 2, stdout: '', stderr: PSEUDO_SCAN_USAGE });
   });
 
-  it('--no-assets finds a main module named with non-ASCII or a quote, as FormData writes the name', async () => {
-    // FormData writes a part's name in UTF-8 and escapes `"`, CR and LF as %22, %0D and %0A; metadata holds it as JSON.
+  it('--no-assets finds a main module by its name as FormData writes it: non-ASCII, a quote, a percent sign, a line break', async () => {
+    // FormData writes a part's name in UTF-8, each lone CR or LF made CRLF and then `"`, CR and LF escaped as %22, %0D
+    // and %0A; `%` itself is never escaped, so `a"b.js` and `a%22b.js` share one written name. Metadata holds the name
+    // as JSON. A finding names the part as written, never with a raw line break.
     const log = path.join(scratch, 'no-assets-names.log');
     writeFileSync(log, DEBUG_LOG);
-    for (const main of ['índex.js', 'a"b.js', 'src/日本/main.mjs']) {
+    const cases: readonly (readonly [string, string])[] = [
+      ['índex.js', 'índex.js'],
+      ['src/日本/main.mjs', 'src/日本/main.mjs'],
+      ['a"b.js', 'a%22b.js'],
+      ['a%22b.js', 'a%22b.js'],
+      ['a%0ab.js', 'a%0ab.js'],
+      ['a%0Db.js', 'a%0Db.js'],
+      ['line\nbreak.js', 'line%0D%0Abreak.js'],
+      ['line\rbreak.js', 'line%0D%0Abreak.js'],
+    ];
+    for (const [index, [main, written]] of cases.entries()) {
       const metadata: FormPart = { name: 'metadata', content: JSON.stringify({ main_module: main }) };
-      const clean = await uploadForm(`main-${main.length}-clean`, [metadata, { name: main, type: MODULE, content: 'export default {};\n' }]);
-      expect(run('pseudo-scan', '--wrangler-log', log, '--no-assets', '--upload-form', clean), main).toMatchObject({ status: 0, stderr: '' });
-      const live = await uploadForm(`main-${main.length}-live`, [metadata, { name: main, type: MODULE, content: `export const m = "${pseudoLocalize('Welcome', 'en-XA')}";\n` }]);
+      const clean = await uploadForm(`main-${index}-clean`, [metadata, { name: main, type: MODULE, content: 'export default {};\n' }]);
+      expect(run('pseudo-scan', '--wrangler-log', log, '--no-assets', '--upload-form', clean), written).toMatchObject({ status: 0, stderr: '' });
+      const live = await uploadForm(`main-${index}-live`, [metadata, { name: main, type: MODULE, content: `export const m = "${pseudoLocalize('Welcome', 'en-XA')}";\n` }]);
       const red = run('pseudo-scan', '--wrangler-log', log, '--no-assets', '--upload-form', live);
-      expect(red.status, main).toBe(1);
-      expect(red.stderr, main).toContain(`: ${main}: sentinel "UTF-8"\n`);
+      expect(red.status, written).toBe(1);
+      expect(red.stderr, written).toMatch(new RegExp(`^ {2}upload form [^\\n]*: ${written.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: sentinel "UTF-8"\\n`, 'm'));
     }
+    // A main module that is not in the form is still missing, however it is spelled.
+    const metadata: FormPart = { name: 'metadata', content: JSON.stringify({ main_module: 'a%22b.js' }) };
+    const other = await uploadForm('main-other', [metadata, { name: 'a"c.js', type: MODULE, content: 'export default {};\n' }]);
+    expect(run('pseudo-scan', '--wrangler-log', log, '--no-assets', '--upload-form', other).stderr).toMatch(/holds no part for the main module "a%22b\.js"/);
   });
 
   it('exits 2 when it cannot check: no source, an empty directory, a log without the upload list', () => {

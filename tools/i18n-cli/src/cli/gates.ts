@@ -28,7 +28,7 @@ import {
 import type { PseudoFinding, ScanResult } from '@galanov-and-co/i18n/build';
 
 import { flags, HELP } from './args.js';
-import { SOURCE_MAP_TYPE, uploadFormParts } from './upload-form.js';
+import { formName, SOURCE_MAP_TYPE, uploadFormParts } from './upload-form.js';
 import type { UploadFormPart } from './upload-form.js';
 
 export interface GateIo {
@@ -140,7 +140,9 @@ function assertScriptPart(file: string, parts: readonly UploadFormPart[]): void 
   }
   const scripts = parts.filter((part) => part.name !== 'metadata' && part.type !== SOURCE_MAP_TYPE);
   if (typeof main === 'string') {
-    if (!scripts.some((part) => part.name === main)) throw new Error(`pseudo scan: the upload form ${file} holds no part for the main module "${main}".`);
+    // A part's name is compared as the form writes it: the encoding cannot be reversed.
+    const written = formName(main);
+    if (!scripts.some((part) => part.name === written)) throw new Error(`pseudo scan: the upload form ${file} holds no part for the main module "${written}".`);
   } else if (scripts.length === 0) {
     throw new Error(`pseudo scan: the upload form ${file} holds no script part, only metadata and source maps.`);
   }
