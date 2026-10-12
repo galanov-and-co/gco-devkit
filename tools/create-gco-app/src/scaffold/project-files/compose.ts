@@ -128,7 +128,40 @@ const I18N_REBUILD_WATCH = [
   { action: 'rebuild', path: './.gco.spec.json' },
 ] as const;
 
-function buildFrontendService(component: Component): Record<string, unknown> {
+/**
+ * A frontend's Traefik rule matches its Astro `base`: a product's sole frontend serves at the root, and from two
+ * on each serves under `/<name>` (`templates/components/frontend/astro.config.ts.eta`). `priority=1` keeps the
+ * root rule below every `/api` and `/edge` router.
+ */
+function frontendRouterRule(name: string, sole: boolean): string {
+  return `Host(\`localhost\`) && PathPrefix(\`/${sole ? '' : name}\`)`;
+}
+
+function frontendRouterLabel(routerKey: string, rule: string): string {
+  return `traefik.http.routers.${routerKey}.rule=${rule}`;
+}
+
+/**
+ * Called on the 1 → 2 transition only: move the frontend that was rendered as the sole one off the root, as
+ * `rebaseSiblingFrontends` in `add.ts` moves its `base`. Only a label still holding the generated root rule is
+ * rewritten; an edited one is left alone, and its service key is returned so `add` can say so.
+ */
+function rebaseSoleFrontendRouters(services: yaml.YAMLMap): string[] {
+  const kept: string[] = [];
+  for (const key of findServicesByPrefix(services, 'frontend-')) {
+    const labels = services.getIn([key, 'labels']);
+    const name = key.slice('frontend-'.length);
+    const rootLabel = frontendRouterLabel(key, frontendRouterRule(name, true));
+    const prefixLabel = frontendRouterLabel(key, frontendRouterRule(name, false));
+    const items = yaml.isSeq(labels) ? labels.items : [];
+    const at = items.findIndex((item) => yaml.isScalar(item) && item.value === rootLabel);
+    if (at >= 0 && yaml.isSeq(labels)) labels.set(at, prefixLabel);
+    else if (!items.some((item) => yaml.isScalar(item) && item.value === prefixLabel)) kept.push(key);
+  }
+  return kept;
+}
+
+function buildFrontendService(component: Component, sole: boolean): Record<string, unknown> {
   const routerKey = serviceKeyFor(component);
   return {
     build: buildWithNpmrcSecret({
@@ -138,7 +171,7 @@ function buildFrontendService(component: Component): Record<string, unknown> {
     }),
     labels: [
       'traefik.enable=true',
-      `traefik.http.routers.${routerKey}.rule=Host(\`localhost\`) && PathPrefix(\`/${component.name}\`)`,
+      frontendRouterLabel(routerKey, frontendRouterRule(component.name, sole)),
       `traefik.http.routers.${routerKey}.priority=1`,
       `traefik.http.services.${routerKey}.loadbalancer.server.port=4321`,
     ],
@@ -522,12 +555,15 @@ function ensurePostgresServiceFor(
  * `allDatabases` is the project's full DB list (post-add). Component-side
  * binding (theme C/E) reads `component.databases` and resolves each name
  * against this list to drive go-side `DB_PRIMARY_URL` env injection.
+ *
+ * Returns the frontend service whose edited router rule a 1 → 2 transition left alone: empty on every other add.
  */
 export async function updateCompose(
   projectRoot: string,
   component: Component,
   allDatabases: DatabaseResource[] = [],
-): Promise<void> {
+): Promise<{ keptRouterRules: string[] }> {
+  let keptRouterRules: string[] = [];
   const filePath = path.join(projectRoot, 'compose.yaml');
   const doc = await readComposeDoc(filePath);
   const services = ensureServicesMap(doc);
@@ -539,7 +575,13 @@ export async function updateCompose(
   switch (component.type) {
     case 'frontend': {
       if (!serviceKeyExists(services, serviceKey)) {
-        services.add(new yaml.Pair(new yaml.Scalar(serviceKey), toNode(buildFrontendService(component))));
+        const prior = findServicesByPrefix(services, 'frontend-').length;
+        const sole = prior === 0;
+        // Only 1 → 2 moves a frontend off the root, as `rebaseSiblingFrontends` re-renders only then.
+        if (prior === 1) keptRouterRules = rebaseSoleFrontendRouters(services);
+        services.add(
+          new yaml.Pair(new yaml.Scalar(serviceKey), toNode(buildFrontendService(component, sole))),
+        );
       }
       break;
     }
@@ -612,6 +654,7 @@ export async function updateCompose(
   }
 
   await writeFile(filePath, serializeComposeDoc(doc), 'utf-8');
+  return { keptRouterRules };
 }
 
 /**

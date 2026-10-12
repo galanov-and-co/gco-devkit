@@ -5,7 +5,11 @@ import type { Page } from '@playwright/test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-import { uncovered } from './helpers/i18n-sweep-coverage.js';
+import {
+  englishOutsidePseudo,
+  uncovered,
+  withoutPseudoRuns,
+} from './helpers/i18n-sweep-coverage.js';
 import type { Locus } from './helpers/i18n-sweep-coverage.js';
 
 /**
@@ -31,7 +35,9 @@ import type { Locus } from './helpers/i18n-sweep-coverage.js';
  * `ar-XB`: the same routes in `ar-XB`. `<html>` carries `lang="ar-XB"` and `dir="rtl"`; every
  * rendered element resolves to `direction: rtl` unless it, or an ancestor below `<html>`, sets
  * its own `dir` (a language name in its own script and direction); the page does not scroll
- * horizontally; English appears only inside the pseudo-locale's right-to-left override.
+ * horizontally; English appears only inside a pseudo-localized message: its sentinel and the
+ * right-to-left marks around it, which bound every literal run the transform overrode on its own
+ * (`helpers/i18n-sweep-coverage.ts`).
  *
  * The site name is configuration, not a message, so it is not pseudo-localized; nor are the
  * language names on the languages page, each written in its own language.
@@ -129,14 +135,6 @@ async function englishWords(page: Page, frontend: Frontend): Promise<string[]> {
         .flatMap((text) => text.match(/\p{L}{4,}/gu) ?? []),
     ),
   ];
-}
-
-/** A pseudo-localized run: `en-XA`'s bracketed accents or `ar-XB`'s right-to-left override. */
-const PSEUDO_RUN = /⁣⁣(?:\[[^\]]*\]|‏‮[^‬]*‬‏?)/gu;
-
-function englishOutsidePseudo(text: string, words: readonly string[]): string[] {
-  const rest = text.replace(PSEUDO_RUN, ' ');
-  return words.filter((word) => new RegExp(`(?<!\\p{L})${word}(?!\\p{L})`, 'u').test(rest));
 }
 
 /** The user-facing attributes (portfolio/rules/i18n.md §2), as `local/no-hardcoded-user-string` reads them. */
@@ -288,7 +286,7 @@ async function exercise(page: Page): Promise<Visit & { texts: string[] }> {
     texts.push(await page.locator('body').innerText());
     surfaces.push(await page.evaluate(readSurfaces, SURFACE_LISTS));
   }
-  const pseudoRuns = texts.join('\n').match(PSEUDO_RUN)?.length ?? 0;
+  const { runs: pseudoRuns } = withoutPseudoRuns(texts.join('\n'));
   return {
     islands: count,
     hydrated: count - (await page.locator('astro-island[ssr]').count()),
