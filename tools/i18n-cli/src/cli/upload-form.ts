@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs';
 export interface UploadFormPart {
   /**
    * The part's `name` as the form writes it: `metadata`, or the module's path as the Worker imports it (`index.js`,
-   * `chunks/page.mjs`), encoded as {@link formName} encodes it. It holds no raw CR or LF.
+   * `chunks/page.mjs`), encoded as {@link formName} encodes it. In a form that wrangler's undici or Node's FormData wrote,
+   * it holds no raw CR or LF; a hand-written body can carry one.
    */
   readonly name: string;
   /** The media type of its `Content-Type`, lower-cased and without parameters; empty when it has none. */
