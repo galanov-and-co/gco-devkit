@@ -838,7 +838,7 @@ written in a file is a finding.
 ```sh
 WRANGLER_LOG=debug pnpm exec wrangler deploy --dry-run --env production --outdir /tmp/out --outfile /tmp/upload.form > /tmp/wrangler.log 2>&1
 pnpm exec gco-i18n pseudo-scan --wrangler-log /tmp/wrangler.log --upload-form /tmp/upload.form
-EXPO_PUBLIC_APP_ENV=production pnpm exec expo export --clear --no-bytecode --platform ios --output-dir /tmp/ios
+EXPO_PUBLIC_APP_ENV=production EXPO_OFFLINE=1 pnpm exec expo export --clear --no-bytecode --platform ios --output-dir /tmp/ios
 pnpm exec gco-i18n pseudo-scan --dir /tmp/ios
 ```
 
@@ -851,8 +851,7 @@ pointer, the action dry-runs the Worker config the Astro SSR build wrote, `dist/
 when all three hold: the product's wrangler, through its unstable `unstable_readConfig` and following the
 `.wrangler/deploy` redirect as the dry run does, reads the config as declaring neither assets nor a Workers Sites
 bucket; the dry run wrote an upload form; and the installed gco-i18n has `--no-assets`. Otherwise the flag is not
-passed, and a log without an upload list exits 2. It exports an Expo app with
-`--no-bytecode`: hermes-compiler has no linux arm64 `hermesc`, and the JavaScript bundle holds every string.
+passed, and a log without an upload list exits 2.
 
 The action runs the two commands above. Where it cannot read the form it reads the whole outdir with `--dir`, source
 maps included: when the dry run wrote no form, and when the product's `gco-i18n` predates `--upload-form` (the action
