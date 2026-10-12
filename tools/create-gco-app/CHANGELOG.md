@@ -1,5 +1,14 @@
 # Changelog
 
+## [5.3.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.3.0...create-gco-app-v5.3.1) (2026-10-12)
+
+
+### Bug Fixes
+
+* **create-gco-app:** deploy a prebundled static Worker with no_bundle ([#872](https://github.com/galanov-and-co/gco-devkit/issues/872)) ([18ccc8e](https://github.com/galanov-and-co/gco-devkit/commit/18ccc8ee013bb8a013774028c2283e05cdffd938))
+* **create-gco-app:** give the mobile jest window a screen for react-aria 3.53 ([#875](https://github.com/galanov-and-co/gco-devkit/issues/875)) ([603b571](https://github.com/galanov-and-co/gco-devkit/commit/603b57140a866114c4c36292612c4fb916e12777)), closes [#874](https://github.com/galanov-and-co/gco-devkit/issues/874)
+* **create-gco-app:** skip release artifact jobs on a mobile-only release ([#870](https://github.com/galanov-and-co/gco-devkit/issues/870)) ([5783c05](https://github.com/galanov-and-co/gco-devkit/commit/5783c05e7d1a9220c130da66da699e4f2fe38e31)), closes [#869](https://github.com/galanov-and-co/gco-devkit/issues/869)
+
 ## [5.3.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.2.1...create-gco-app-v5.3.0) (2026-10-10)
 
 
