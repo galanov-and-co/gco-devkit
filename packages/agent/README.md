@@ -3,8 +3,8 @@
 Agents over Claude, Codex and Pi behind one generic core. A host creates an agent once, with its harnesses,
 credentials, tools and event-log settings, then calls `run()`. The core routes the call to a model, falls back
 until a harness acknowledges the start, retries a vendor's passing failure, logs every change as an event, and
-streams the events, the text and a final `done` or `error`. `image()` is its counterpart for images: one queued
-job on fal, with no session ([Media](#media)).
+streams the events, the text and a final `done` or `error`. `image()` is its counterpart for images: it starts one
+job on fal's queue, with no session, and returns the job to read, wait for or cancel ([Media](#media)).
 
 Design: `devkit/overview/agent.md` in the [gco-wiki](https://github.com/galanov-and-co/gco-wiki) corpus, and the
 RFC and decisions it links.
@@ -55,7 +55,9 @@ a Cloudflare Worker gets the edge build, `dist/edge.js` ([At the edge](#at-the-e
   `run.stop()` / `run.kill()`, each below.
 - The Claude harness, `claude`, and the Codex harness, `codex`, each on a subscription login ([Claude](#claude),
   [Codex](#codex)), and the Pi harness, `pi`, on a fal key passed in code ([Pi](#pi)).
-- `agent.image({ input, model, runId })` and `imageTools`, on the same fal key ([Media](#media)).
+- `agent.image({ input, model, signal })`, which returns a job, `agent.image.get(id)`, and `imageTools`, on the same
+  fal key ([Media](#media)).
+- `@galanov-and-co/agent/testing`, for a host's own tests ([Testing](#testing)).
 
 A run whose `run.started` reached the disk keeps its id in that directory, even when `run()` then threw a write
 error.
@@ -294,10 +296,22 @@ export default {
     transcripts live in memory and go with the run.
   - The retry constants: the entry does not export `LIMIT_COOLDOWN_MS`, `RETRIES`, `RETRY_AFTER_MAX_MS`,
     `RETRY_DELAYS_MS`, `RETRY_JITTER` or `RETRY_NOTE`. A run retries as on the server.
-  - Lasting files. The file tools' working directory is the run's folder, `/tmp/agent/<runId>/`, where an `input`
-    file part is written too. It is where a relative path starts, not a boundary: an absolute path, or one with
-    `..`, names any file of the Worker's file system. `/tmp` is the Worker's own temporary file system: each
-    request gets its own, empty, and loses it when the request ends.
+- **The run folder.** The file tools' working directory is the run's folder, `/tmp/agent/<runId>/`, where an
+  `input` file part is written too. It is where a relative path starts, not a boundary: an absolute path, or one
+  with `..`, names any file of the Worker's file system. How long `/tmp` keeps the folder was measured in local
+  `workerd` only. There, in a Durable Object at compatibility date `2026-02-24`, the run folder outlived the request
+  that made it: the object's alarm read it, the run read it after a wait of more than three minutes, and a later
+  request read it (`tests/workers/durable/wait.workers.test.ts`). Nothing is claimed for Cloudflare's deployed
+  runtime, or for a Worker outside a Durable Object. The live edge case (`tests/live/edge-media.live.test.ts`) runs
+  a plain Worker in local `workerd`, and `image()` makes no run folder, so it measures nothing here.
+- **Durable Objects.** Every Durable Object of a namespace shares one isolate, and several can run at once, each
+  with its own agent. Two Pi runs in two objects of one isolate, started back to back, overlapped, and each ended
+  `done` with its own note read back (`tests/workers/durable/concurrent.workers.test.ts`). In local `workerd`, a
+  Durable Object answered its request at once, then waited more than three minutes on an image job with a Pi run
+  beside it, and was constructed once throughout (`tests/workers/durable/wait.workers.test.ts`). The object kept a
+  heartbeat alarm armed, since Cloudflare's Durable Object lifecycle documentation says a pending timer alone does
+  not keep an object in memory in production before 2026-10-01. Locally a pending timer alone did, so this
+  `workerd` cannot show that case.
 - **The file tools answer as on the server, over what was measured.** Each file method of the edge environment
   gives the answer `pi-durable`'s Node environment gives, the same value or error and the same files afterwards,
   for the states of a path the rows below name: missing, a file, a directory, a link to each, a path under a file.
@@ -478,124 +492,186 @@ export default {
 
 ## Media
 
-`agent.image()` generates images with no session, tools or agent loop: one job on fal's queue, as a pipeline's
-"draw this page" step makes it. It needs a declared harness whose provider serves images, which is `pi` on a fal
-key, and uses that key.
+`agent.image()` starts one image job on fal's queue, with no session, tools or agent loop, as a pipeline's "draw
+this page" step makes it. It resolves the moment fal accepted the job, with the job: read it, wait for it, cancel
+it, or find it again by its id, in this process or another. It needs a declared harness whose provider serves
+images, which is `pi` on a fal key, and uses that key.
 
 ```typescript
 import { readFileSync } from 'node:fs';
-import { createAgent, eventLogDir } from '@galanov-and-co/agent';
+import { createAgent } from '@galanov-and-co/agent';
 
-const agent = createAgent({
-  harnesses: { pi: { auth: { provider: 'fal', apiKey } } },
-  eventLog: [eventLogDir('/var/lib/my-host/runs')],
-});
+const agent = createAgent({ harnesses: { pi: { auth: { provider: 'fal', apiKey } } } });
 
-const run = agent.image({
+const job = await agent.image({
   input: { prompt: 'The same hill at dusk', images: [readFileSync('hill.png')], size: 'square' },
   model: 'image-high',
 });
-for await (const event of run) {
-  if (event.type === 'done') console.log(event.files, event.cost);
-  if (event.type === 'error') console.error(event.kind, event.message);
-}
+// Keep job.id: agent.image.get(job.id) finds the job again, in any process.
+const state = await job.wait();
+if (state.status === 'finished') {
+  const [file] = state.files;
+  if (file) console.log(file.type, (await file.bytes()).length, state.cost);
+} else if (state.status === 'failed') {
+  console.error(state.error.kind, state.error.message);
+} // in_progress: still running after the wait's timeout; wait again later
 ```
 
-- **Input** is generic: `prompt`, reference `images` as bytes, and `size`, a name the endpoint knows or
-  `{ width, height }`. The fal adapter maps them to the endpoint's fields (`prompt`, `image_urls` as data URIs,
-  `image_size`) and the cell's effort to `quality`. A reference image is checked by its first bytes (PNG, JPEG,
-  WebP or GIF), and a request missing a field the endpoint requires, or carrying more than 16 images, is refused
-  `invalid` before anything is sent. A 3.1 MB PNG was accepted as a data URI in a live call; the adapter has no
-  upload route.
-- **Model** is required: a media category, of which the routing table holds one, `image-high`
-  (`openai/gpt-image-2.5/sunburst/edit` at quality `high`), or an exact `{ harness: 'pi', id, effort }`, sent as
-  it is. A text category is refused (`use run()`), and `run()` refuses a media one. A job moves to the next cell
-  only before fal accepted it.
-- **The run** is a run like any other: a `runId`, the event log, `stop()` and `kill()`. Its events are
-  `run.started{kind:'media'}`, `model.attempted`, `job.submitted{jobId, endpoint, statusUrl, responseUrl,
-  cancelUrl}`, logged as soon as the submit returns the job and before any status read, `job.finished{jobId,
-  outcome, files, cost}`, `run.stopped`, and the final `done{files, cost}` or `error`.
-- **Requests.** The adapter calls fal's queue with `fetch` and imports no client: one `POST` to
-  `https://queue.fal.run/<endpoint>`, never retried, since a second submit could be a second bill; then a status
-  read every second and one result read, at the URLs the submit returned, which must be on `queue.fal.run`; then
-  one `GET` per output file. Each request to fal's API carries `Authorization: Key <key>` and
-  `Accept: application/json`, a submit `Content-Type: application/json` too, and nothing else of the adapter's;
-  a redirect is not followed with the key. A job's failure is read from its result, or from a status read that
-  carries fal's error body; a failed job's status is otherwise a plain `COMPLETED`. A 422 maps by its first
-  `detail[].type` (`content_policy_violation` and `no_media_generated` are `refusal`, the rest `invalid`), other
-  statuses as elsewhere (401 and 403 `auth`, 429 `limit`, 5xx `transient`).
-- **Every request ends.** A request with no reply for 60 s is given up, and a reply whose body cannot be read to
-  its end is no reply. What that means differs by request:
+- **The job** (`ImageJob`, a `Job<ImageFile>`) has an `id`, its `kind`, and `meta`: `provider`, `endpoint`,
+  `providerJobId`, `category` when one was asked for, and `submittedAt`. It has three calls:
+  - `status()` reads the job once. It resolves `in_progress`; `finished`, with `files` and `cost`; or `failed`, with
+    `error` and `cost`. A read that fails, gets no reply or is ended by its signal rejects, and the job stays in
+    progress.
+  - `wait({ timeoutMs, signal })` reads until the job is final: at once, then after `mediaPollMs` (1 s), doubling
+    to `mediaPollMaxMs` (10 s). A failed read does not end it. At `timeoutMs` (default `mediaWaitMs`, 15 minutes)
+    it resolves `in_progress`, with `lastError` when a read failed; it rejects only on its signal.
+  - `cancel()` sends one cancel request ([below](#cancel)).
 
-  | Request | Given up at 60 s | Its body unreadable |
-  | ------- | ---------------- | ------------------- |
-  | Submit | The run ends `transient` after its one `POST`, on no further cell: fal may have accepted the job | The same |
-  | Status or result read | The job ends `transient`: the read has filled the 60 s below by itself | A read without a reply, as a bare 5xx or a 3xx is: read again a second later |
-  | Output download | The job ends `transient`, as for a read | The result is read again a second later, as after a download that fails |
-  | Pricing read | The job's cost is `unknown`, and no price is kept | The same |
-  | Cancel | Dropped: the run ends `aborted` all the same | The same |
+  A finished job's `files` are `ImageFile`s: `url`; `type`, as fal returned it, since the package converts
+  nothing; `width` and `height` where fal names them; and `bytes()`, which downloads the file.
+- **The id** is `<kind>.<provider>.<submitted, base36 seconds>.<version>.<payload>`, at most `mediaJobIdChars` (512)
+  characters. The payload holds what the provider needs to read the job: for fal, the endpoint and the job's URL on
+  the queue, never a key or a reference. `agent.image.get(id)` is synchronous and sends nothing. It returns the job
+  for an id, read on the key of the agent's declared harness for that provider, and throws `invalid` for a string
+  that is no job id, for an id of another kind, and for a provider the agent has no harness for. Its
+  `meta.submittedAt` has the id's whole seconds.
+- **Input** is generic: a `prompt`; reference `images`, each bytes or an `https:` `URL`; and a `size`, either a name
+  the endpoint knows or `{ width, height }`. The fal adapter maps them to the endpoint's fields (`prompt`,
+  `image_urls`, `image_size`) and the cell's effort to `quality`. It sends no `num_images`, since fal's default is
+  one file. A reference given as bytes is checked by its first bytes (PNG, JPEG, WebP or GIF). A request missing a
+  field the endpoint requires, or carrying more than 16 images, is refused `invalid` before anything is sent. The
+  `signal` option ends an upload, or the call before its submit is sent, never a submit in flight.
+- **A reference given as bytes** reaches fal as a signed link to a private upload:
+  - an `initiate` (`POST https://rest.fal.ai/storage/upload/initiate`). Its `X-Fal-Object-Lifecycle-Preference`
+    header asks for `initial_acl: { default: "forbid" }` and a lifetime of `mediaUploadLifetimeS` (24 h);
+  - one `PUT` of the bytes to the address the initiate answers, with no key, within `mediaUploadMs` (5 minutes);
+  - for each submit, a sign request (`POST https://api.fal.ai/v1/storage/files/sign`) for a link that lasts
+    `mediaUploadReuseS` (1 h). The submit carries that signed link, never the file's bare link.
 
-  Reads without a reply that fill 60 s end the job `transient`, counted from the sending of the first of them; a
-  status read fal answers starts the count again, and the result's reads have a count of their own. Such a job is logged finished in
-  error, gets no cancel, and a continue does not collect it. fal may still complete and bill it: the URLs of its
-  `job.submitted` event stay in the log for a host that reads the result itself.
-- **Outputs.** fal answers with a URL per file. That URL is public: anyone holding it can fetch the file, with no
-  key, until fal deletes it. The adapter downloads each file, sending no header of its own, and the core writes it
-  into the run folder, `<tmpdir>/agent/<runId>/<n>-<jobId>-<name>`; `done.files` and `job.finished.files` are those
-  paths. The URLs are not logged.
+  **The host's fal key needs the scope `assets:read`** for the sign request. With a key that lacks it, fal refuses
+  the sign (403) and no submit is sent. The agent keeps its uploads: calls on the same bytes share one upload,
+  whether it is in flight or made, while it has `mediaUploadReuseS` of its lifetime left. A signed link outlives the
+  time it asks for: one asked for 120 s was still read at 182 s and refused at 301 s. A reference given as a link
+  passes as it is, and no error, id or `meta` quotes it. A link fal cannot read fails the job `invalid`.
+- **Model** is required: a media category, or an exact `{ harness: 'pi', id, effort }`, sent as it is. The routing
+  table holds one media category, `image-high` (`openai/gpt-image-2.5/sunburst/edit` at quality `high`). A text
+  category is refused (`use run()`), and `run()` refuses a media one. A job moves to the next cell only before fal
+  accepted it, and only where fal answered the submit and a text attempt would move on.
+- **`sent: false`.** A failed `image()` carries `sent: false` only when the package knows that no submit left:
+  - the call was refused before any request;
+  - an upload or a sign failed;
+  - the submit's connection failed with `ENOTFOUND`, `EAI_AGAIN` or `ECONNREFUSED`, at any depth of its cause.
+
+  Any other failed submit may have been accepted, and billed, and carries no `sent`. In `workerd` a failed
+  connection names no cause, so a failed submit there carries no `sent`.
+- **Requests.** The adapter calls fal with `fetch`, looked up at each call, and imports no client.
+  - Every request carries `x-app-fal-disable-fallback: 1`, so fal serves the job on no other model than the one
+    asked.
+  - Each request to fal's API (`queue.fal.run`, `rest.fal.ai` and `api.fal.ai`) carries `Authorization: Key <key>`
+    and `Accept: application/json`, and a `POST` also carries `Content-Type: application/json`. The upload's `PUT`
+    and a download carry no key, and a redirect is not followed with the key.
+  - The submit is one `POST` to `https://queue.fal.run/<endpoint>`, never retried, since a second submit could be a
+    second bill.
+  - A read is a status read and, once fal says `COMPLETED`, a result read, at the URLs the submit returned, which
+    must be on `queue.fal.run`.
+
+  A job's failure is read from its result. A 422 maps by its first `detail[].type`: `content_policy_violation` and
+  `no_media_generated` are `refusal`, the rest `invalid`. Other statuses map as elsewhere: 401 and 403 are `auth`,
+  429 is `limit`, and 5xx is `transient`. A status read answered 404 is followed by a result read, whose 404 fails
+  the job `invalid`.
+- **Every request ends.** The upload's `PUT` is given up at `mediaUploadMs`. A download is given up `transient` when
+  it goes `mediaFailMs` (60 s) without a byte, and is `invalid` when answered 404 or 410, since the provider no
+  longer holds the file. Any other request with no reply in `mediaFailMs`, its body included, is given up, as one
+  that failed at its connection.
+- **The age rule.** A job older than `mediaJobMaxAgeS` (24 h) closes `failed` when a read is answered, unless the
+  answer is final or a 401, 403 or 429. A result read answered 400 "Request is still in progress", with the job's
+  own `request_id`, is not final: fal gives it after a cancel and then completes the job.
+- <a id="cancel"></a>**Cancel.** `cancel()` sends one `PUT` to the job's cancel URL and resolves on fal's answer.
+  The job stays in progress until fal's next final answer. fal answers 202, and a job already running may still
+  complete and be billed. A cancel that took effect is answered 499 `client_cancelled` at the next read, which closes
+  the job `failed`, `aborted`, with an `unknown` cost.
+- **Outputs.** fal answers with a URL per file, which is `ImageFile.url`. That URL is public: anyone holding it can
+  fetch the file, with no key, until fal deletes it.
 - **Cost** is `estimated`: the units the job's result bills (`x-fal-billable-units`) times the endpoint's unit
-  price, read once per endpoint and provider from fal's pricing API (`api.fal.ai/v1/models/pricing`). A reply that
-  carries fal's error body and the header is priced the same way, so a job fal failed has a cost too; 0 units cost
-  0 USD, with no price read. A reply the adapter cannot use (a result with no `images`, an image URL that is not
-  `https`, a status fal does not document) ends the job `unknown` with cost `unknown`, whatever its header.
-  Without the header, or without a price in USD, the cost is `unknown`, never 0.
-- **Continuing.** `image({ runId })` on an agent with `eventLogDir` collects the jobs that run's log holds and
-  never submits: a job whose `job.submitted` was logged is paid once, whatever happened to the process. It reads
-  them on the first declared harness that reaches an image provider. A run whose jobs all finished ends the same
-  way again, with no request. A log with no job needs `input` and `model`, and submits. `run({ runId })` refuses a
-  media run's log, and `image({ runId })` an agent run's.
-- **Stopping.** `stop()` sends each unfinished job one cancel request and ends the run `aborted`; it takes no
-  timeout, there being no harness to wait for, and waits for the cancel's reply, 60 s at most, or until a `kill()`.
-  `kill()` sends none. Both wait for a submit in flight, 60 s at most, so a job fal's reply names, with its URLs on
-  the queue, is in the log; a submit with no reply, or with a reply the package cannot read or use (one that names
-  no job, or a URL off the queue), may still have been accepted, and that job is in no log. Every read ends with the
-  run. A `kill()` after a `stop()` ends the wait for the cancel's reply and not the cancel, which stays in flight
-  until fal answers or its 60 s are up, and a host process stays alive that long. A cancel is a request: fal answers
-  202 and a job already running may still complete, as the live case's did, and is billed. A stopped or killed run
-  logs no `job.finished`; a continue collects the job and logs its one `job.finished`.
+  price. Each agent reads the price once per endpoint from fal's pricing API (`api.fal.ai/v1/models/pricing`). A
+  reply that carries fal's error body and the header is priced the same way, so a job fal failed has a cost too; 0
+  units cost 0 USD, with no price read. A reply the adapter cannot use ends the job `unknown`, with an `unknown`
+  cost, whatever its header: a result with no `images`, an image URL that is not `https`, or a status fal does not
+  document. Without the header, or without a price in USD, the cost is `unknown`, never 0.
+- **What is logged.** `image()` from code logs nothing and keeps no table, so the host keeps the id. In a run,
+  `job.submitted` and `job.finished` carry the job's id and `meta`, and file paths in the run folder. No event
+  holds a reference link, an upload's or a signed link, or an output's URL.
+- **Video** is designed and not built: `agent.video()` and `agent.video.get()` throw `invalid`, "video is not built".
+  `devkit/how-to/add-a-media-kind.md` in the gco-wiki corpus has the steps a new media kind takes.
 
-`imageTools` gives a session that decides itself the same job. Its tool blocks until the job finishes and answers
-with the files' paths in the run folder; it runs on `image-high` and logs the job's events with the calling
-session's id.
+`imageTools` gives a session that decides itself the same jobs, as tools.
 
-- **Reference images** are read from the paths the session names, and only where its sessions work. A relative
-  path names a file in the sessions' working folder: the process's working directory on a server, the run folder
-  at the edge. With every link resolved, the file must lie in that folder or in the run folder, be a regular file
-  and hold 16 MiB at most, each checked before it is read. Any other path gets one answer,
-  `invalid: <path> cannot be used as a reference`, whatever is or is not there, and no request is sent. The read
-  ends with the run.
-- **Stopping.** The run's `stop()` and `kill()` wait for a submit in flight, a `stop()` past its timeout and 60 s at
-  most, so a job fal's reply names, with its URLs on the queue, is in the log, as for `image()` above. A `stop()`
-  then sends the job one cancel request and waits for its reply within its timeout; a `kill()` sends none. After
-  `stop({ timeoutMs })` resolves with a cancel still unanswered, the cancel request stays in flight until fal
-  answers or its 60 s are up, and a host process stays alive that long.
-- **Cost.** A finished job's cost is in the run's totals, a failed job's too; a job whose cost is `unknown` makes
-  the run's `unknown`.
-- **Continuing** an agent run does not collect a job a tool submitted and left unfinished: its call is reported to
-  the session as an unknown outcome. The session can ask again, and that job is then paid again; the first job's
-  URLs are in its `job.submitted` event.
+- **`image_create`** submits one job on `image-high` and answers its `job_id` at once. Each entry of its `images` is
+  a reference: either the path of a file in the folder the session works in or in the run folder, or an `https:`
+  link, passed to fal as it is. A path is read only when, with every link resolved, it is a regular file inside one
+  of those folders and holds `mediaReferenceBytes` (16 MiB) at most. Any other path gets one answer,
+  `<path> cannot be used as a reference`, whatever is or is not there, and no request is sent. A link given to a
+  session reaches its model vendor and its transcript.
+- **`job_list`, `job_read`, `job_wait` and `job_cancel`** work on the run's jobs. `job_list` lists them. `job_read`
+  gives each job's status, the paths of a finished job's files in the run folder, its cost, and the error of a
+  failed job or of the last failed read. `job_wait` waits until every job named is final, `timeoutMs` passes (default
+  and cap `mediaWaitMs`) or the run stops, then answers as `job_read`. `job_cancel` sends each job named one cancel
+  request. Each tool refuses an id outside the run's table, and each answer names the job's kind.
+- **The run polls its jobs** in the background, on the schedule above, writes each finished job's files into the
+  run folder, then logs `job.finished`. A file the provider no longer holds is never tried again, and its job's
+  `job.finished` names it in `filesError`.
+- **The run's end.** Every end first waits up to `mediaFailMs` for a submit in flight, so a job fal accepted is in
+  the log. A done run then waits until every job is final and its files are kept, for `mediaWaitMs` at most; a
+  `kill()` cuts that wait short. Its `done` names the jobs still open in `openJobs`, and those whose files are not
+  kept in `pendingFiles`. Neither `stop()` nor `kill()` cancels a job: the run ends `aborted` with its jobs open.
+- **Continuing.** A continue (`run({ runId, input, model })`) rebuilds the table from the log: a finished job as it
+  ended, and an open one polled again, so `job_wait` collects it. A continue is refused when the agent reaches no
+  provider for a logged job.
+- **Cost.** A job's cost is in the run's totals, a failed job's too. An open job, or one whose cost is `unknown`,
+  makes the run's cost `unknown`.
 
 The entry and its doc comment are in `src/tools/presets.ts`.
 
-The agent the edge build's `createAgent` returns has `image()` too, and the build exports `imageTools`. A Worker
-keeps no log ([At the edge](#at-the-edge)), so
-nothing there records a submitted job and `image({ runId })` has nothing to continue: a job lost with its request
-is paid again when it is sent again. A host that must not pay twice keeps the `job.submitted` event `onEvent`
-gives it and reads the job's URLs itself, in any later request. The live edge case does that: one request runs
-`image()` in `workerd` through the submit and answers with the events its `onEvent` sink received, and a second
-is given the `job.submitted` event's URLs and reads them with a plain `fetch`. In local
-`workerd` the runtime's `fetch` added `cf-worker`, `host` and, on the submit, `content-length` to the adapter's
-headers; what a deployed Worker adds is as for Pi's requests ([Pi](#pi)).
+### Measured live
+
+Step 4.7 of the story-tool plan ran each scenario against real fal on 2026-10-12 (UTC), from the packed package installed
+in a scratch host outside every repository, on Node 26.5.0.
+
+| Scenario | Result |
+| -------- | ------ |
+| Two `image()` calls at once on the same bytes | One initiate, one `PUT`, two signs, two submits |
+| The upload's bare link, read with no key | 403 |
+| `status()` of a running job; `wait({ timeoutMs: 1500 })` | `in_progress`; `in_progress` at 1.5 s |
+| `wait()` and `bytes()` | `finished`, one `image/png` of 1,207,859 bytes, 0.0074 USD |
+| `get(id)` in a second process, then `wait()` and `bytes()` | No request at `get`; `finished`, the same bytes |
+| `get(id).wait({ timeoutMs: 8000 })` with a wrong key | `in_progress`, `lastError` `auth` ("fal answered 401: Authentication is required") |
+| A link given as a reference (the job above's output) | One submit and no upload; `finished` |
+| A link fal cannot read | `failed`, `invalid`, 422 `file_download_error`, 0 USD |
+| A submit to a host name that does not resolve | `transient`, "the submit to fal could not connect", `sent: false` |
+| A download whose stream holds after its first chunk | `transient` after 60.8 s, "the file's host sent no byte in 60 s" |
+| Five cancel requests: `cancel()` four times, `job_cancel` once | 202 each time. Four jobs finished and were billed. One cancel, sent at once by `cancel()`, took effect: fal answers its reads 499 `client_cancelled`, and the package reads that job as `failed`, `aborted`, with an `unknown` cost; fal billed nothing |
+| `imageTools` in a Claude run: `image_create`, `job_list`, `job_read`, `job_wait` (2 s), `job_cancel` | The session answered at 21 s; the done run's wait logged `job.finished` at 57 s, then `done` |
+| `stop()`, and `kill()`, at `job.submitted`, each run then continued | Each ended `aborted` with no cancel sent; each continue's `job_wait` collected the job and logged its one `job.finished` |
+| `createTestAgent()` from `./testing` | A job on `fake-media`, `in_progress`, no network |
+| `video()` and `video.get()` | `invalid`, "video is not built" |
+| In `workerd`: two jobs on the same bytes and one on a link, each read later by its id | The steps as on Node, the upload reused through Web Crypto's SHA-256; each job read with `status()` and `wait()` in a later request, and its PNG downloaded (`tests/live/edge-media.live.test.ts`) |
+
+Not reproduced live, each with the test that covers it:
+
+| Scenario | Covered by |
+| -------- | ---------- |
+| A move to the next cell | `tests/unit/jobs.unit.test.ts` |
+| A fal 5xx | `tests/unit/fal-errors.unit.test.ts`, `tests/unit/fal-media.unit.test.ts` |
+| The age rule | `tests/unit/jobs.unit.test.ts` |
+| A file fal no longer holds, 404 or 410 | `tests/unit/fal-media.unit.test.ts` |
+| The upload's bound | `tests/unit/fal-media.unit.test.ts` |
+| A cancel that takes effect, on demand | `tests/unit/fal-media.unit.test.ts`, `tests/unit/fal-errors.unit.test.ts` |
+
+The agent the edge build's `createAgent` returns has `image()` and `image.get()`, and the build exports
+`imageTools`. A Worker keeps no log ([At the edge](#at-the-edge)), so a continue has nothing to collect. The host
+keeps a job's id, and `get(id)` reads the job in any later request. In local `workerd` the runtime's `fetch` added
+`cf-worker`, `host` and `content-length` to the adapter's headers. What a deployed Worker adds is as for Pi's
+requests ([Pi](#pi)).
 
 ## Sessions and tasks
 
@@ -665,9 +741,9 @@ Every tool entry, with its doc comment, is in `src/tools/presets.ts`.
 ## Status
 
 The published package holds the core, the Claude harness and the Codex harness, each on a subscription login, the
-Pi harness on a fal key, the edge build, and media, which is `image()` and `imageTools` on fal.
-Not built: `video()`, a media provider other than fal, an upload route for reference images, and collecting a
-job from a log at the edge. Each harness's and provider's contract cases run on recordings in CI and live, on the
+Pi harness on a fal key, the edge build, media jobs (`image()`, `image.get()` and `imageTools`) on fal, and the
+`./testing` export. Not built: video (`video()` and `video.get()` throw `invalid`), a media provider other than fal,
+and continuing a run at the edge, which keeps no log. Each harness's and provider's contract cases run on recordings in CI and live, on the
 machine's logins and the owner's fal key, before each release; a case the vendor cannot be made to produce is
 replayed from a docs frame ([below](#recordings)).
 
@@ -707,12 +783,17 @@ keeps no `Authorization` header at all; the replay passes a key of its own and c
 `tests/fixtures/pi-events/<case>.json` holds the events Pi reported in each live case, which the unit tests replay
 through the adapter.
 
-For fal's media provider, a recording holds each request of a case in order with fal's reply: the submit, the
-status and result reads, the cancel, the pricing read and the output's download. It keeps no `Authorization`
-header, only whether the request carried one; an output's bytes are not kept, only their number, and the replay
-answers with a one-pixel PNG; an output's URL is replaced by a placeholder. The replay double
-(`tests/contract/replay/fal.ts`) is a `fetch` that fails the case on any request that is not the recording's next
-one by method, URL, body and every header.
+For fal's media provider, a recording holds each request of a case in order with fal's reply: the upload's
+initiate and `PUT`, its sign request, the submit, the status and result reads, the cancel, the pricing read and the
+output's download. It keeps no `Authorization` header, only whether the request carried one. Bytes are not kept:
+the upload's `PUT` keeps its length and SHA-256, and an output keeps its length, the replay answering with a
+one-pixel PNG. Every link fal handed out (the upload's address, the file, the signed link, an output) is replaced
+by a placeholder under `https://v3.fal.media/files/recorded/`, the same link by the same placeholder throughout the
+recording, so no signed link's token is kept. The replay double (`tests/contract/replay/fal.ts`) is a `fetch` that
+fails the case on any request that is not the recording's next one by method, URL, body and every header; its keyed
+hosts are `queue.fal.run`, `rest.fal.ai` and `api.fal.ai`. `tests/contract/fal.contract.test.ts` also holds every
+recording to D16: the upload private and kept for its lifetime, one upload of the reference's bytes, the sign
+request naming the uploaded file, and the submit carrying the signed link and no `num_images`.
 
 For Codex, a `config/read` answer keeps only its MCP server names, each replaced by a placeholder (`server-1`…) that
 stays the same throughout the recording. `pnpm test` replays them.
@@ -770,10 +851,57 @@ tested set with `overrides` naming the four packages at the pinned version.
 - **A turn an error cut off** logs in its `turn.finished` the usage its harness reported, and the cost where it
   reported one, a retried turn included; 0.1.0 logged zero usage and an unknown cost. A host that sums a run's
   spend from the log counts them.
-- **The event types are the ones 0.1.0 declared**, with one optional field more, `done.files`. `job.submitted` and
-  `job.finished`, each job's cost in the second, are logged where `image()` or an `imageTools` call submits a job;
-  `run.started` with `kind: 'media'` and `done.files` come from `image()` alone.
+- **The event types are the ones 0.1.0 declared**, with two optional fields more, `done.openJobs` and
+  `done.pendingFiles`, and the job events' fields as [Moving from 0.3.0](#moving-from-030) gives them.
+  `job.submitted` and `job.finished`, each job's cost in the second, are logged where an `imageTools` call submits a
+  job.
 - **`resets`** on the final `error` names a harness once; 0.1.0 named it once per skipped cell.
+
+## Moving from 0.3.0
+
+- **`image()` returns a job.** It resolves with an `ImageJob` once fal accepted the job, where 0.3.0 returned a run to
+  iterate. Read the job with `status()`, `wait()` and each file's `bytes()`, and keep its `id` to find it again with
+  `image.get(id)` ([Media](#media)). A reference is bytes, uploaded and signed, or an `https:` `URL`; 0.3.0 sent
+  bytes as data URIs.
+- **`image({ runId })` and the media run go.** `image()` logs nothing, so the host keeps the job's id. A run is never
+  `run.started{kind:'media'}`, and `done.files` is gone. `run({ runId })` refuses a log 0.3.0 wrote for a media run.
+- **`generate_image` becomes `image_create`.** It answers the job's id at once instead of blocking until the job
+  finished, and `imageTools` holds `job_list`, `job_read`, `job_wait` and `job_cancel` beside it. A prompt that names
+  `generate_image` names a tool that no longer exists.
+- **`stop()` no longer cancels.** Neither `stop()` nor `kill()` sends a cancel request: the run ends with its jobs
+  open, for a continue or `get(id)` to collect. A continue now collects a job an `imageTools` call submitted.
+- **The job events.** `job.submitted` is `{ jobId, meta, sessionId }`, without the queue URLs. `job.finished` is
+  `{ jobId, status, files, cost, error, filesError }`, with `status` (`finished` or `failed`) in place of `outcome`.
+- **`Agent` has `video` and `image.get`.** A hand-written implementation of the exported `Agent` interface, such as a
+  test double, adds both to compile; `./testing` gives one built on the package's own core.
+- **The fal key needs `assets:read`**, for the sign request of a reference given as bytes.
+- **The Node build loads more when the package is imported.** Importing the package now loads pi-ai's completions
+  module (`@earendil-works/pi-ai/api/openai-completions`) and the OpenAI SDK it uses, which 0.3.0 loaded at the first
+  Pi request. In `workerd`, the deferred load let a request of a second Durable Object resume in the first one's I/O
+  context, and that run never ended. The edge bundle's module set is unchanged.
+
+## Testing
+
+`@galanov-and-co/agent/testing` lets a host test its own code against the package's real core, with runs, routing,
+jobs and the run's job table, on scripted answers, with no vendor and no network. It is the server build's.
+
+```typescript
+import { createTestAgent, oneShot } from '@galanov-and-co/agent/testing';
+
+const { agent, media } = createTestAgent({ attempts: [oneShot('noted')] });
+const job = await agent.image({ input: { prompt: 'a moon' }, model: 'image-high' });
+// media.calls: the submit; job.status() resolves in_progress until the script says otherwise
+```
+
+- `createTestAgent({ attempts, media, config })` returns `{ agent, harness, media }`. The agent's one harness is the
+  fake, `fake`, and its one media provider the fake, `fake-media`. Every category of the package's table names the
+  same kind of row there, so `run({ model: 'review' })` and `image({ model: 'image-high' })` work as written; an
+  exact model names the harness `fake`. `attempts` scripts each session the harness starts. `media` scripts each
+  submit, poll, file fetch and cancel; by default every submit is accepted and every poll is in progress. `config`
+  is what `createAgent` takes besides `harnesses`.
+- The export also holds `TEST_KEY`, `testHarness`, `testTable`, `FakeHarness`, `fakeDeclaration`, the script helpers
+  `answer`, `failsBeforeAck`, `oneShot` and `usage`, `FAKE_BYTES`, `createFakeMedia`, `fakeMediaProvider`,
+  `finished`, `inProgress` and `AgentError`, with their types.
 
 ## Usage
 
@@ -807,7 +935,9 @@ for await (const event of agent.run({ input: 'Summarise README.md', model: 'revi
 | File                                                      | What it holds                                                                                                |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `src/tools/presets.ts`                                    | Every ready-made tool entry: `builtin`, `defineTool`, `sessionTools`, `taskTools`, `imageTools`, each with its doc comment |
-| `src/media.ts`, `src/providers/fal/media.ts`              | A media job in a run and `image()`; fal's queue calls                                                         |
+| `src/jobs.ts`, `src/run-jobs.ts`                          | A job, its id and `get(id)`; the run's job table and the `job_*` tools                                        |
+| `src/providers/fal/media.ts`                              | fal's upload, sign, queue and download calls                                                                 |
+| `src/testing.server.ts`                                   | The `./testing` export                                                                                       |
 | `src/declarations/index.ts`                               | Every harness and provider declaration, the routing table and the fixed numbers                              |
 | `tests/unit/__snapshots__/declarations.unit.test.ts.snap` | The readable overview of what each harness supports and how each category routes                             |
 | `src/server.ts`                                           | The package entry: exactly what a host can import                                                            |
