@@ -834,7 +834,7 @@ written in a file is a finding.
 ```sh
 WRANGLER_LOG=debug pnpm exec wrangler deploy --dry-run --env production --outdir /tmp/out --outfile /tmp/upload.form > /tmp/wrangler.log 2>&1
 pnpm exec gco-i18n pseudo-scan --wrangler-log /tmp/wrangler.log --upload-form /tmp/upload.form
-EXPO_PUBLIC_APP_ENV=production pnpm exec expo export --clear --platform ios --output-dir /tmp/ios
+EXPO_PUBLIC_APP_ENV=production EXPO_OFFLINE=1 pnpm exec expo export --clear --no-bytecode --platform ios --output-dir /tmp/ios
 pnpm exec gco-i18n pseudo-scan --dir /tmp/ios
 ```
 

@@ -87,7 +87,7 @@ runs:
             # pseudo catalogs a production export resolves to nothing. --no-bytecode: hermes-compiler ships no linux
             # arm64 hermesc, so a bytecode export dies on an arm64 runner ("hermesc: 1: ELF: not found"). The scan
             # reads text, and the bytecode compiler adds no string: the JavaScript bundle holds every one, the
-            # sentinel as Metro escapes it (⁣).
+            # sentinel as Metro escapes it (\u2063).
             EXPO_PUBLIC_APP_ENV=production EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 \
               pnpm exec expo export --clear --no-bytecode --platform "$EXPO_PLATFORM" --output-dir "$out/export"
             ;;
