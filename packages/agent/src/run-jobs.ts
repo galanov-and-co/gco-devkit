@@ -1,4 +1,4 @@
-// A run's jobs (P1, decision 14): the job table, polled in the background on the schedule, `job.submitted` and
+// A run's jobs: the job table, polled in the background on the schedule, `job.submitted` and
 // `job.finished`, the files kept in the run folder, `image_create` and the `job_*` tools, the table rebuilt on a
 // continue, and the run's end: a submit in flight waited for, the done run's wait, and no cancel. Generic over kind:
 // the provider is the job core's (src/jobs.ts).
@@ -120,7 +120,7 @@ export class RunJobs {
 
   constructor(private readonly host: JobsHost) {}
 
-  /** The table rebuilt from the log: its finished jobs as they ended, its open ones polled again (P1). */
+  /** The table rebuilt from the log: its finished jobs as they ended, its open ones polled again. */
   restore(): void {
     for (const [jobId, logged] of this.host.state.jobs) {
       // A continue whose job no harness of this agent reaches was refused before the run began.
@@ -221,7 +221,7 @@ export class RunJobs {
       } catch (thrown) {
         if (signal.aborted) return;
         const error = agentError(thrown);
-        // A file the provider no longer holds is never tried again (P1).
+        // A file the provider no longer holds is never tried again.
         if (error.kind !== 'invalid') return;
         entry.files = [];
         entry.filesError = error.info();
@@ -275,7 +275,7 @@ export class RunJobs {
       size?: string | { width: number; height: number };
     };
     const references: (Uint8Array | URL)[] = [];
-    // Links are checked before any file is read: only `https:` passes, as it is (P3).
+    // Links are checked before any file is read: only `https:` passes, as it is.
     for (const [index, reference] of (images ?? []).entries()) {
       if (!/^[a-z][a-z0-9+.-]*:/i.test(reference)) continue;
       let link: URL | undefined;
@@ -410,7 +410,7 @@ export class RunJobs {
     const entries = this.entries(args);
     const asked = (args as { timeoutMs?: number }).timeoutMs;
     const timeoutMs = Math.min(asked ?? defaults.mediaWaitMs, defaults.mediaWaitMs);
-    // Each wait starts the schedule again: the next poll of each job named is `mediaPollMs` away (P1).
+    // Each wait starts the schedule again: the next poll of each job named is `mediaPollMs` away.
     for (const entry of entries) {
       entry.schedule.restart();
       entry.restart?.();
@@ -475,7 +475,7 @@ export class RunJobs {
   }
 
   /**
-   * The run's end (P1): waits for each submit in flight, `mediaFailMs` at most, so a job the provider accepted is
+   * The run's end: waits for each submit in flight, `mediaFailMs` at most, so a job the provider accepted is
    * logged; for a done run, waits for every job to be final and its files kept, `mediaWaitMs` at most, a kill or
    * a later stop's `timeoutMs` cutting it short; then stops polling. Cancels nothing. Resolves with the jobs still
    * open and those whose files are pending.

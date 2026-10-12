@@ -25,7 +25,7 @@ export interface ErrorInfo {
   retries?: number;
   /** A vendor's `Retry-After`, in milliseconds, when the adapter has one (D29 S5). */
   retryAfterMs?: number;
-  /** A media submit's failure where the package knows no submit request left (P4). */
+  /** A media submit's failure where the package knows no submit request left. */
   sent?: false;
 }
 
@@ -49,7 +49,7 @@ interface AgentErrorDetails {
   retryAfterMs?: number;
   attempts?: readonly AttemptError[];
   skipped?: readonly SkippedHarness[];
-  /** No media submit request left (P4). */
+  /** No media submit request left. */
   sent?: false;
   /** What a refusal rests on, when it is another error. */
   cause?: unknown;
@@ -61,7 +61,7 @@ export class AgentError extends Error {
   readonly resetsAt?: string;
   readonly retries?: number;
   readonly retryAfterMs?: number;
-  /** No media submit request left (P4): set only where the package knows it. */
+  /** No media submit request left: set only where the package knows it. */
   readonly sent?: false;
   readonly attempts: readonly AttemptError[];
   readonly skipped: readonly SkippedHarness[];
@@ -172,7 +172,7 @@ export class SubmitUnanswered extends AgentError {
 /**
  * A media job's poll that did not answer for the job: the provider's reply stated a failure of the read (a 401, 403
  * or 429, or a reply that is not the provider's), or no reply came. `replied` says whether a reply came, which the
- * age rule reads (decision 2): a read with no reply leaves any job in progress.
+ * age rule reads: a read with no reply leaves any job in progress.
  */
 export class PollFailure extends AgentError {
   readonly replied: boolean;

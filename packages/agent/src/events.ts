@@ -25,7 +25,7 @@ export type TurnOutcome = 'done' | 'error' | 'aborted' | 'unknown';
 export interface EventFields {
   'run.started': {
     continued: boolean;
-    /** Always `agent`: `media` is read only from a log 0.3.0 wrote for a media run, which is refused (P1). */
+    /** Always `agent`: `media` is read only from a log 0.3.0 wrote for a media run, which is refused. */
     kind: 'agent' | 'media';
     harnesses: readonly { harness: string; access: AuthMethod; provider?: string }[];
     tools: readonly string[];
@@ -104,13 +104,13 @@ export interface EventFields {
   'task.logged': { taskId: string; note: string; by: string };
   'tool.calling': { sessionId: string; callId: string; tool: string };
   'tool.called': { callId: string; ok: boolean; ms: number };
-  /** A job a tool submitted, logged before its id is answered (P1). */
+  /** A job a tool submitted, logged before its id is answered. */
   'job.submitted': {
     jobId: string;
     meta: JobMeta;
     sessionId?: string;
   };
-  /** A job's final answer, logged once its files are kept in the run folder or known gone (P1). */
+  /** A job's final answer, logged once its files are kept in the run folder or known gone. */
   'job.finished': {
     jobId: string;
     status: 'finished' | 'failed';
@@ -156,9 +156,9 @@ export interface DoneEvent {
   output?: unknown;
   usage: Usage;
   cost: Cost;
-  /** The jobs still open after the done run's wait, by id: collect them with `get(id)` or a continue (P1). */
+  /** The jobs still open after the done run's wait, by id: collect them with `get(id)` or a continue. */
   openJobs?: readonly string[];
-  /** The finished jobs whose files were not kept in the run folder by the end of the wait, by id (P1). */
+  /** The finished jobs whose files were not kept in the run folder by the end of the wait, by id. */
   pendingFiles?: readonly string[];
 }
 

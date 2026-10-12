@@ -1,4 +1,4 @@
-// P4: `sent: false`, shared by every media adapter. A failed submit carries it only where the package knows no
+// `sent: false`, shared by every media adapter. A failed submit carries it only where the package knows no
 // submit request left: a request refused before it was made, an upload or a sign that failed, or a connection that
 // failed with a cause on the closed list below, at any depth.
 import { AgentError } from './errors.js';

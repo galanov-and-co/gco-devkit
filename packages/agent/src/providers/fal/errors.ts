@@ -2,7 +2,7 @@
 // whatever its HTTP status: `detail` is an array of `{ loc, msg, type }` for a model error and a string for a request
 // error (https://fal.ai/docs/model-apis/errors). A failed job's body is seen only at its result read, as a 422
 // (probes/fal-live-report.md A4). A request whose cancel took effect is answered 499 with `error_type`
-// `client_cancelled` (fal's docs, D16 (e); seen live once, on 2026-10-12, with that body): the job ended `aborted`.
+// `client_cancelled` (fal's docs; seen live once, on 2026-10-12, with that body): the job ended `aborted`.
 import { AgentError, type ErrorKind } from '../../errors.js';
 
 /** The 422 types that are the model's or the provider's refusal of the content, not a fault of the request. */

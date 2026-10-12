@@ -50,7 +50,7 @@ export interface StopOptions {
 export interface StopWait {
   /**
    * Aborted by a kill that comes while the routine runs, or by a later stop once its `timeoutMs`, counted from its
-   * call, passes: the done run's wait for its jobs ends then (P1).
+   * call, passes: the done run's wait for its jobs ends then.
    */
   readonly cut: AbortSignal;
   /**

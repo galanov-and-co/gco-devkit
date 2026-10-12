@@ -1,4 +1,4 @@
-// `@galanov-and-co/agent/testing` (G2, decision 9): the fake harness and the fake media provider, and an agent built on
+// `@galanov-and-co/agent/testing`: the fake harness and the fake media provider, and an agent built on
 // them, so a host tests its own code against the real core (runs, routing, jobs, the run's job table) on scripted
 // answers, with no vendor and no network. The agent routes every category of the package's table, under the same
 // names, to the one fake harness, `fake`, on the fake provider `fake-media`. It is the server build's: the run folder

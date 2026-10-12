@@ -1,4 +1,4 @@
-// The media job core (P1, decisions 14 and 15): a job's id, `get(id)`, `status()`, `wait()` with its poll schedule,
+// The media job core: a job's id, `get(id)`, `status()`, `wait()` with its poll schedule,
 // `cancel()`, the age rule, and the submit before acceptance with its move to the next cell. Generic over kind and
 // provider: the provider is whatever adapter the registry carries for the harness's provider, and the core never reads
 // a URL, a header or a provider's status names.
@@ -46,7 +46,7 @@ export interface JobMeta {
   readonly submittedAt: string;
 }
 
-/** One output of a finished image job. `bytes()` fetches it under P2's stall rule. */
+/** One output of a finished image job. `bytes()` fetches it, given up at no byte for `mediaFailMs`. */
 export interface ImageFile {
   readonly url: string;
   readonly type: string;
@@ -252,7 +252,7 @@ const old = (job: HeldJob): boolean =>
 
 /**
  * One poll of `job`, bounded by `mediaFailMs`. Resolves the answer, the age rule applied: a job older than
- * `mediaJobMaxAgeS` whose read was answered, not finally and not with a 401, 403 or 429, closes `failed` (decision 2).
+ * `mediaJobMaxAgeS` whose read was answered, not finally and not with a 401, 403 or 429, closes `failed`.
  * Rejects with the poll's failure, or `aborted` on the signal; a read with no reply or ended by its signal leaves
  * any job in progress.
  */
@@ -469,10 +469,10 @@ export function checkStart(
 }
 
 /**
- * Submits a job of `kind` on the first cell that accepts it (decision 14, before acceptance). A failure moves to the
+ * Submits a job of `kind` on the first cell that accepts it. A failure moves to the
  * routing row's next cell only where a text attempt's would on a key and the submit was answered: one with no reply
  * to read may have been accepted. The signal is checked before each cell and handed to the adapter. The error that
- * ends the call lists every attempt, and carries `sent: false` only when no attempt sent a submit (P4).
+ * ends the call lists every attempt, and carries `sent: false` only when no attempt sent a submit.
  */
 export async function submitOnCells(
   start: { readonly kind: MediaKind; readonly cells: readonly MediaCell[] },

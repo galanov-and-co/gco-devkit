@@ -213,7 +213,7 @@ export interface MediaAccess {
   readonly apiKey: string;
 }
 
-/** The media kinds a job may be (decision 14). */
+/** The media kinds a job may be. */
 export type MediaKind = 'image' | 'video';
 
 /** What a media call takes, in the package's own terms; a provider maps it to its endpoint's fields (RFC §17). */
@@ -221,7 +221,7 @@ export interface MediaInput {
   readonly prompt?: string;
   /**
    * Reference images: bytes, which the adapter uploads by its provider's flow, or `https:` links, passed through to
-   * the provider as they are (P3).
+   * the provider as they are.
    */
   readonly images?: readonly (Uint8Array | URL)[];
   /** A size the endpoint names, or a width and a height in pixels. */
@@ -234,7 +234,7 @@ export interface MediaRequest {
   readonly endpoint: string;
   readonly effort?: Effort;
   readonly input: MediaInput;
-  /** Ends an upload, or the call before its submit is sent; never a submit in flight (decision 19). */
+  /** Ends an upload, or the call before its submit is sent; never a submit in flight. */
   readonly signal?: AbortSignal;
 }
 
@@ -270,7 +270,7 @@ export type MediaPoll =
     }
   | { readonly status: 'failed'; readonly error: AgentError; readonly cost: Cost };
 
-/** The part of a job's id its adapter writes and reads: its format version and payload (decision 14). */
+/** The part of a job's id its adapter writes and reads: its format version and payload. */
 export interface MediaIdPart {
   /** Lower-case letters and digits. */
   readonly v: string;
@@ -279,7 +279,7 @@ export interface MediaIdPart {
 }
 
 /**
- * A media provider's job calls (decision 14). Each takes the key in code, and each request has an end of its own: one
+ * A media provider's job calls. Each takes the key in code, and each request has an end of its own: one
  * with no reply for `mediaFailMs` is a request without a reply.
  */
 export interface MediaAdapter {
@@ -287,7 +287,7 @@ export interface MediaAdapter {
   readonly kinds: readonly MediaKind[];
   /**
    * One submit request, never retried and ended by no signal: a submit sent is waited for. Rejects with the error,
-   * `sent: false` where no submit request left (P4), or `SubmitUnanswered` for one that got no reply to read.
+   * `sent: false` where no submit request left, or `SubmitUnanswered` for one that got no reply to read.
    */
   submit(access: MediaAccess, request: MediaRequest): Promise<MediaJobRef>;
   /** One poll. A read that did not answer for the job rejects with `PollFailure`; the signal, with `aborted`. */
@@ -297,8 +297,8 @@ export interface MediaAdapter {
     options?: { readonly signal?: AbortSignal },
   ): Promise<MediaPoll>;
   /**
-   * One output's bytes, under P2's stall rule. A file the host no longer holds rejects `invalid`, which is final; a
-   * stall or a missing reply, `transient`.
+   * One output's bytes, a stall being no byte for `mediaFailMs`. A file the host no longer holds rejects
+   * `invalid`, which is final; a stall or a missing reply, `transient`.
    */
   fetchFile(
     access: MediaAccess,

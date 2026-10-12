@@ -1,9 +1,9 @@
 // A media request as fal's endpoint takes it (D23): `prompt`; the references' URLs in `image_urls`; `size` as
-// `image_size`; `effort` as `quality`; no `num_images`, which fal answers with one file when it is absent (D16 (a),
-// decision 12). fal accepts a submit whatever its body and fails the job later, billing nothing
-// (probes/fal-live-report.md A4), so what is known to be wrong is refused here, before any request. A reference is
-// bytes, which the adapter uploads by fal's storage flow and signs for the submit, or an `https:` link, passed as it
-// is (P3): the URLs `image_urls` carries are those, in the request's order.
+// `image_size`; `effort` as `quality`; no `num_images`, which fal answers with one file when it is absent. fal
+// accepts a submit whatever its body and fails the job later, billing nothing (probes/fal-live-report.md A4), so what
+// is known to be wrong is refused here, before any request. A reference is bytes, which the adapter uploads by fal's
+// storage flow and signs for the submit, or an `https:` link, passed as it is: the URLs `image_urls` carries are
+// those, in the request's order.
 import type { MediaRequest } from '../../contracts.js';
 import { AgentError } from '../../errors.js';
 

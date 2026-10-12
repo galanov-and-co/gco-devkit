@@ -1,4 +1,4 @@
-// The fake harness's script: what each attempt plays (D2). Published with the fake by `./testing` (G2).
+// The fake harness's script: what each attempt plays (D2). Published with the fake by `./testing`.
 import type { Cost, Usage } from '../contracts.js';
 import type { ErrorKind } from '../errors.js';
 

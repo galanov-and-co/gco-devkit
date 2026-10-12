@@ -586,7 +586,8 @@ if (state.status === 'finished') {
   `detail[].type`: `content_policy_violation` and `no_media_generated` are `refusal`, the rest `invalid`; another
   4xx is `invalid`, and a 5xx `transient`. A reply without fal's error body fails the read. A 429 or 503 that fails
   a request carries fal's `Retry-After`, seconds or an HTTP date, as `retryAfterMs`; a job's next poll then waits
-  the longer of that and its schedule's wait, the `Retry-After` at most `RETRY_AFTER_MAX_MS` (120 s).
+  the longer of that and its schedule's wait, the `Retry-After` at most `RETRY_AFTER_MAX_MS` (120 s). A status
+  read's 503 with fal's error body goes on to the result read, so its `Retry-After` is not honoured.
 - **Every request ends.** The upload's `PUT` is given up at `mediaUploadMs`. A download is given up `transient` when
   it goes `mediaFailMs` (60 s) without a byte, and is `invalid` when answered 404 or 410, since the provider no
   longer holds the file. Any other request with no reply in `mediaFailMs`, its body included, is given up, as one
@@ -609,8 +610,8 @@ if (state.status === 'finished') {
   polls on, showing it as `lastError`, until a final answer or the age rule, which closes the job with an `unknown`
   cost. Without the header, or without a price in USD, the cost is `unknown`, never 0.
 - **What is logged.** `image()` from code logs nothing and keeps no table, so the host keeps the id. In a run,
-  `job.submitted` and `job.finished` carry the job's id and `meta`, and file paths in the run folder. No event
-  holds a reference link, an upload's or a signed link, or an output's URL.
+  `job.submitted` and `job.finished` carry the job's id and `meta`, and file paths in the run folder. No `job.*`
+  event holds a reference link, an upload's or a signed link, or an output's URL.
 - **Video** is designed and not built: `agent.video()` and `agent.video.get()` throw `invalid`, "video is not built".
   `devkit/how-to/add-a-media-kind.md` in the gco-wiki corpus has the steps a new media kind takes.
 
@@ -621,7 +622,9 @@ if (state.status === 'finished') {
   link, passed to fal as it is. A path is read only when, with every link resolved, it is a regular file inside one
   of those folders and holds `mediaReferenceBytes` (16 MiB) at most. Any other path gets one answer,
   `<path> cannot be used as a reference`, whatever is or is not there, and no request is sent. A link given to a
-  session reaches its model vendor and its transcript.
+  session reaches its model vendor and its transcript, and the run's log when a child's prompt carries it, in
+  `session.created`, a message does, in `message.sent`, or a task's title or note does, in `task.*`. A host that
+  must keep a link out of the log passes it to `image()` from code.
 - **`job_list`, `job_read`, `job_wait` and `job_cancel`** work on the run's jobs. `job_list` lists them. `job_read`
   gives each job's status, the paths of a finished job's files in the run folder, its cost, and the error of a
   failed job or of the last failed read. `job_wait` waits until every job named is final, `timeoutMs` passes (default
@@ -661,7 +664,7 @@ every repository, on Node 26.5.0.
 | A link fal cannot read | `failed`, `invalid`, 422 `file_download_error`, 0 USD |
 | A submit to a host name that does not resolve | `transient`, "the submit to fal could not connect", `sent: false` |
 | A download whose stream holds after its first chunk | `transient` after 60.8 s, "the file's host sent no byte in 60 s" |
-| Five cancel requests: `cancel()` four times, `job_cancel` once | 202 each time. Four jobs finished and were billed. One cancel, sent at once by `cancel()`, took effect: fal answers its reads 499 `client_cancelled`, and the package reads that job as `failed`, `aborted`, with an `unknown` cost; fal billed nothing |
+| Five cancel requests: `Job.cancel()` twice, the adapter's `cancel` twice (the `media-cancel` contract case, recorded and live), `job_cancel` once | 202 each time. Four jobs finished and were billed. The cancel that took effect was the recording run's `media-cancel`, sent at once through the adapter's `cancel`: fal answers that job's reads 499 `client_cancelled`, and `Job.status()` and `wait()` read it as `failed`, `aborted`, with an `unknown` cost; fal billed nothing |
 | `imageTools` in a Claude run: `image_create`, `job_list`, `job_read`, `job_wait` (2 s), `job_cancel` | The session answered at 21 s; the done run's wait logged `job.finished` at 57 s, then `done` |
 | `stop()`, and `kill()`, at `job.submitted`, each run then continued | Each ended `aborted` with no cancel sent; each continue's `job_wait` collected the job and logged its one `job.finished` |
 | `createTestAgent()` from `./testing` | A job on `fake-media`, `in_progress`, no network |
@@ -803,9 +806,9 @@ one-pixel PNG. Every link fal handed out (the upload's address, the file, the si
 by a placeholder under `https://v3.fal.media/files/recorded/`, the same link by the same placeholder throughout the
 recording, so no signed link's token is kept. The replay double (`tests/contract/replay/fal.ts`) is a `fetch` that
 fails the case on any request that is not the recording's next one by method, URL, body and every header; its keyed
-hosts are `queue.fal.run`, `rest.fal.ai` and `api.fal.ai`. `tests/contract/fal.contract.test.ts` also holds every
-recording to D16: the upload private and kept for its lifetime, one upload of the reference's bytes, the sign
-request naming the uploaded file, and the submit carrying the signed link and no `num_images`.
+hosts are `queue.fal.run`, `rest.fal.ai` and `api.fal.ai`. `tests/contract/fal.contract.test.ts` also holds, in
+every recording, the upload private and kept for its lifetime, one upload of the reference's bytes, the sign request
+naming the uploaded file, and the submit carrying the signed link and no `num_images`.
 
 For Codex, a `config/read` answer keeps only its MCP server names, each replaced by a placeholder (`server-1`…) that
 stays the same throughout the recording. `pnpm test` replays them.

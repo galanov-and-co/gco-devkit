@@ -1,5 +1,5 @@
 // base64url (RFC 4648 §5, unpadded) of UTF-8 text, on Web APIs alone: a Worker has `Buffer` only under a
-// compatibility flag. A media job's id carries its adapter's payload so (decision 14).
+// compatibility flag. A media job's id carries its adapter's payload in it.
 
 const CHUNK = 0x6000;
 

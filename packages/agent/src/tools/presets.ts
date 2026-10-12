@@ -213,7 +213,7 @@ export const taskTools: ToolSet = {
 };
 
 /**
- * The run's jobs, shared by every media kind's set (decision 14): `job_list`, `job_read`, `job_wait` and `job_cancel`,
+ * The run's jobs, shared by every media kind's set: `job_list`, `job_read`, `job_wait` and `job_cancel`,
  * each from the run's table and refusing an id outside it. Each answer names the job's kind.
  */
 const jobTools: readonly ToolDefinition[] = [
@@ -247,7 +247,7 @@ const jobTools: readonly ToolDefinition[] = [
 ];
 
 /**
- * Image jobs for a session that decides itself (P1): `image_create` submits one job on the `image-high` category and
+ * Image jobs for a session that decides itself: `image_create` submits one job on the `image-high` category and
  * answers its id at once; the `job_*` tools follow it. `images` are references: each a path of a file in the folder
  * the session works in or in the run folder, read as `mediaReferenceBytes` at most and otherwise refused in one
  * sentence that says nothing of what is at the path, or an `https:` link, passed to the provider as it is. A link

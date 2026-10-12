@@ -1,6 +1,6 @@
-// fal's image adapter on its queue, over the package's own `fetch` (D23, decision 14): no client library, so nothing
+// fal's image adapter on its queue, over the package's own `fetch` (D23): no client library, so nothing
 // retries a submit behind the package and nothing reads the host's environment. Every request it can send, each with
-// `x-app-fal-disable-fallback: 1`, so fal never serves a job on another model than the one asked (decision 8):
+// `x-app-fal-disable-fallback: 1`, so fal never serves a job on another model than the one asked:
 //
 //   initiate  POST  https://rest.fal.ai/storage/upload/initiate      key, lifetime and ACL header   mediaFailMs
 //   upload    PUT   the initiate reply's `upload_url`                no key                         mediaUploadMs
@@ -18,15 +18,15 @@
 // sent to it, so no id can send the key elsewhere.
 //
 // A reference given as bytes is uploaded by fal's storage flow, private (`initial_acl` forbid) and kept for
-// `mediaUploadLifetimeS`, then signed for each submit for `mediaUploadReuseS` (P3, D16 (b)): one upload serves every
+// `mediaUploadLifetimeS`, then signed for each submit for `mediaUploadReuseS`: one upload serves every
 // call waiting on the same bytes, and is reused while it has `mediaUploadReuseS` of its life left. A link passes as
 // it is, `https:` only, and is never quoted in an error, an id or `meta`. A submit refused before it was sent, after
 // an upload or a sign that failed, or after a connection that failed with a cause on the never-sent list, carries
-// `sent: false` (P4).
+// `sent: false`.
 //
 // Every request has an end (`bounded`): one whose reply, body included, has not been read in its bound is given up
 // and is a request without a reply, as one that failed at the connection is. A download's bound is the stall rule:
-// no byte for `mediaFailMs` (P2). Every request but the submit and the cancel also ends with its caller's signal;
+// no byte for `mediaFailMs`. Every request but the submit and the cancel also ends with its caller's signal;
 // once a submit is sent fal may have taken the job, so it is waited for.
 import { falError, falStatusError } from './errors.js';
 import { checkFalInput, falInput, imageType } from './input.js';
@@ -301,7 +301,7 @@ export function createFalMedia(options: FalMediaOptions = {}): MediaAdapter {
     });
   }
 
-  // ---- references (P3) ----
+  // ---- references ----
 
   /** Uploads `data` by fal's storage flow: initiate, then the PUT; its file's URL. */
   async function upload(key: string, bytes: Bytes, signal: AbortSignal) {
@@ -398,7 +398,7 @@ export function createFalMedia(options: FalMediaOptions = {}): MediaAdapter {
     }
   }
 
-  /** A link to the private file `fileUrl` that lasts `mediaUploadReuseS`, signed for one submit (D16 (b)). */
+  /** A link to the private file `fileUrl` that lasts `mediaUploadReuseS`, signed for one submit. */
   async function signed(key: string, fileUrl: string, signal: AbortSignal | undefined) {
     let reply: Reply;
     try {
@@ -499,7 +499,7 @@ export function createFalMedia(options: FalMediaOptions = {}): MediaAdapter {
     });
   };
 
-  /** The result read: the job's final answer, or in progress for the reply D16 (e) rules. */
+  /** The result read: the job's final answer, or in progress for a reply that is the job's queue status. */
   async function result(
     key: string,
     job: MediaJobRef,
@@ -541,10 +541,10 @@ export function createFalMedia(options: FalMediaOptions = {}): MediaAdapter {
   }
 
   /**
-   * A result read answered with a status that is not ok (decision 2): fal's error body is the job's final
-   * answer, but at 401, 403 and 429, which are the caller's key, account or rate; any other reply fails the read.
-   * The shape decides, never the wording: D16 (e)'s reply, which carries the job's own `request_id` and queue URLs,
-   * is a queue status and leaves the job in progress.
+   * A result read answered with a status that is not ok: fal's error body is the job's final answer, but at 401,
+   * 403 and 429, which are the caller's key, account or rate; any other reply fails the read. The shape decides,
+   * never the wording: a reply that carries the job's own `request_id` and queue URLs is a queue status and leaves
+   * the job in progress.
    */
   async function notOk(
     key: string,
@@ -553,7 +553,7 @@ export function createFalMedia(options: FalMediaOptions = {}): MediaAdapter {
   ): Promise<MediaPoll> {
     const { reply, signal } = read;
     const body = isRecord(reply.body) ? reply.body : undefined;
-    // D16 (e): a read of a job still running answers with the job's own queue status, not fal's error body.
+    // A read of a job still running answers with the job's own queue status, not fal's error body.
     if (
       reply.status === 400 &&
       body?.['request_id'] === job.providerJobId &&
@@ -572,7 +572,7 @@ export function createFalMedia(options: FalMediaOptions = {}): MediaAdapter {
     return { status: 'failed', error: stated, cost };
   }
 
-  // ---- a download (P2) ----
+  // ---- a download ----
 
   /** The file's bytes; no byte for `mediaFailMs` is a stall, `transient`. */
   async function download(url: string, signal: AbortSignal | undefined): Promise<Uint8Array> {
@@ -719,9 +719,9 @@ export function createFalMedia(options: FalMediaOptions = {}): MediaAdapter {
           replied: true,
         });
       }
-      // A status read never holds the outcome. D16 (d): a request fal does not hold has a status of NOT_FOUND; it
-      // and fal's error body send the result read, whose answer is the outcome (decision 2). 401, 403 and 429 are
-      // the caller's key, account or rate and fail the read.
+      // A status read never holds the outcome. A request fal does not hold has a status of NOT_FOUND; it and fal's
+      // error body send the result read, whose answer is the outcome. 401, 403 and 429 are the caller's key,
+      // account or rate and fail the read.
       const keyFault = reply.status === 401 || reply.status === 403 || reply.status === 429;
       const notHeld = reply.status === 404 && status === 'NOT_FOUND';
       if (notHeld || (!keyFault && falError(reply.status, reply.body) !== undefined))

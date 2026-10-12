@@ -26,7 +26,7 @@ export interface Orchestration {
   taskRead(from: string, args: unknown): unknown;
   taskList(from: string, args: unknown): unknown;
   taskLog(from: string, args: unknown): unknown;
-  /** Submits an image job for the calling session and answers its id at once (P1). */
+  /** Submits an image job for the calling session and answers its id at once. */
   imageCreate(from: string, args: unknown, callId: string): unknown;
   /** The run's jobs, each with its kind and status, from the table. */
   jobList(from: string, args: unknown): unknown;

@@ -83,7 +83,7 @@ export interface Run extends AsyncIterable<RunStreamEvent> {
   /**
    * Interrupts every active session and aborts our handlers' signal, waits up to `timeoutMs` (default 30 s) for the
    * harnesses to confirm, then kills what is left (RFC §14). It cancels no job: the run ends with its open jobs
-   * open, for a continue or `get(id)` to collect (P1). A stop while a done run waits for its jobs ends that wait
+   * open, for a continue or `get(id)` to collect. A stop while a done run waits for its jobs ends that wait
    * once `timeoutMs` passes, and the run still ends `done`. Resolves, never rejects, once the run has ended; its
    * final event is the last event of the run's stream.
    */
@@ -92,12 +92,12 @@ export interface Run extends AsyncIterable<RunStreamEvent> {
    * Kills every active session at once (RFC §14). Resolves, never rejects, once the run has ended; its final event
    * is the last event of the run's stream. A stop and a kill both wait for a job's submit in flight, a stop past its
    * `timeoutMs`, for `mediaFailMs` at most: a job the provider's submit returns is logged before the run ends.
-   * Neither cancels a job (P1).
+   * Neither cancels a job.
    */
   kill(): Promise<void>;
 }
 
-/** A media kind's doors (P1): start a job, resolving on the provider's acceptance, or find one by its id. */
+/** A media kind's doors: start a job, resolving on the provider's acceptance, or find one by its id. */
 export interface MediaDoor<O, J> {
   (options: O): Promise<J>;
   /** The job its id names, in any process. Synchronous, with no request; throws `invalid`. */
@@ -108,10 +108,10 @@ export interface Agent {
   run(options: RunOptions): Run;
   /**
    * Starts an image job on the provider of a declared harness that serves images, with no session, tools or agent
-   * loop, and resolves the moment the provider accepted it (P1). The package keeps no table of it and logs nothing.
+   * loop, and resolves the moment the provider accepted it. The package keeps no table of it and logs nothing.
    */
   image: MediaDoor<ImageOptions, ImageJob>;
-  /** Video is designed and not built (decision 15): both doors throw `invalid`, "video is not built". */
+  /** Video is designed and not built: both doors throw `invalid`, "video is not built". */
   video: MediaDoor<VideoOptions, VideoJob>;
 }
 
@@ -283,7 +283,7 @@ function checkTools(
       tools.push(...entry.tools);
     }
   }
-  // One definition listed by two sets is one tool; two definitions under one name are refused (decision 14).
+  // One definition listed by two sets is one tool; two definitions under one name are refused.
   const byName = new Map<string, ToolDefinition>();
   for (const tool of tools) {
     const known = byName.get(tool.name);

@@ -85,7 +85,7 @@ export interface TaskState {
   notes: TaskNote[];
 }
 
-/** A job as its `job.submitted` recorded it, and its `job.finished` once logged: what a continue polls again (P1). */
+/** A job as its `job.submitted` recorded it, and its `job.finished` once logged: what a continue polls again. */
 export interface JobState {
   meta: JobMeta;
   sessionId?: string;

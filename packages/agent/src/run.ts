@@ -95,7 +95,7 @@ function checkRun(setup: AgentSetup, options: RunOptions): Checked {
       tooling,
     });
     if (refusal !== undefined) throw invalid(refusal);
-    // Each open job is polled again on this agent's key for its provider: one it cannot reach is refused (P1).
+    // Each open job is polled again on this agent's key for its provider: one it cannot reach is refused.
     for (const [jobId, job] of replay.replayed.state.jobs) {
       if (job.finished !== undefined) continue;
       try {
@@ -216,9 +216,9 @@ class RunEngine implements Stoppable, Orchestration {
   /** The session whose own error a final error is: its attempts and skips are the error's (RFC §10). */
   private readonly errorOf = new Map<AgentError, SessionRun>();
   readonly folder: RunFolder;
-  /** The run's jobs: its table, polled in the background (P1). */
+  /** The run's jobs: its table, polled in the background. */
   private readonly jobs: RunJobs;
-  /** The jobs the run's end left open, and those whose files are pending (P1). */
+  /** The jobs the run's end left open, and those whose files are pending. */
   private leftOpen: { openJobs: string[]; pendingFiles: string[] } = {
     openJobs: [],
     pendingFiles: [],
@@ -280,7 +280,7 @@ class RunEngine implements Stoppable, Orchestration {
     });
     const recovered = replay?.replayed.recovered;
     if (recovered) this.emit({ type: 'run.recovered', ...recovered });
-    // A continue rebuilds the job table from the log and polls its open jobs; it never submits (P1).
+    // A continue rebuilds the job table from the log and polls its open jobs; it never submits.
     if (replay !== undefined) this.jobs.restore();
     const input = this.prepareInput(this.options.input);
     this.begun = true;
@@ -1381,7 +1381,7 @@ class RunEngine implements Stoppable, Orchestration {
     const end = this.end!;
     // A submit in flight is waited for, by a stop past its timeout and by a kill, `mediaFailMs` at most: a job the
     // provider accepted is logged ahead of `run.stopped`. A done run then waits for its jobs, `mediaWaitMs` at most,
-    // which a kill, or a later stop once its `timeoutMs` passes, cuts short. No job is cancelled (P1).
+    // which a kill, or a later stop once its `timeoutMs` passes, cuts short. No job is cancelled.
     // A run with no job ends without a turn of the event loop here, so its end keeps the order it had before jobs.
     if (this.jobs.held) this.leftOpen = await this.jobs.end(end, wait);
     this.stoppedLogged = true;
@@ -1463,7 +1463,7 @@ class RunEngine implements Stoppable, Orchestration {
       zeroUsage,
     );
     const known = turns.length > 0 && turns.every((turn) => turn.cost?.usd !== undefined);
-    // A job's known cost counts; an open job, or one whose cost is unknown, makes the run's cost unknown (P1).
+    // A job's known cost counts; an open job, or one whose cost is unknown, makes the run's cost unknown.
     const jobsUsd = this.jobs.usd();
     const cost: Cost =
       known && jobsUsd !== undefined
@@ -1534,7 +1534,7 @@ class RunEngine implements Stoppable, Orchestration {
     }
   }
 
-  // ---- imageTools and the job_* tools (P1) ----
+  // ---- imageTools and the job_* tools ----
 
   imageCreate(from: string, args: unknown, callId: string): Promise<unknown> {
     this.running();

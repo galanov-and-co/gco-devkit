@@ -1,4 +1,4 @@
-// The fake media provider (decision 15): a test-only adapter that serves `image` and `video` on scripted answers, so
+// The fake media provider: a test-only adapter that serves `image` and `video` on scripted answers, so
 // the job core's every rule runs on both kinds with no network. Each method has a list of answers, played in order
 // with the last one repeating, and every call is kept. It imports nothing but the package's own modules, so the
 // package's `./testing` export can carry it.

@@ -1,4 +1,4 @@
-// The scripted fake harness (D2), published as `@galanov-and-co/agent/testing` (G2): it is in no build's registry.
+// The scripted fake harness (D2), published as `@galanov-and-co/agent/testing`: it is in no build's registry.
 import type { FakeAttempt, FakeEnd, FakeInterrupt, FakeStep } from './script.js';
 import type {
   Cost,

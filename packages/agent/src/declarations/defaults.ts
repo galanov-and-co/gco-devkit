@@ -8,28 +8,28 @@ export const defaults = {
   charsPerToken: 4,
   /** The cap on one tool result in characters, whatever `maxResultTokens` asks for (D13). */
   maxResultChars: 500_000,
-  /** The longest a media job's id may be, in characters (decision 14). */
+  /** The longest a media job's id may be, in characters. */
   mediaJobIdChars: 512,
-  /** How long a job's `wait()`, `job_wait` and a done run's wait for its jobs last when no shorter one is asked (P1). */
+  /** How long a job's `wait()`, `job_wait` and a done run's wait for its jobs last when no shorter one is asked. */
   mediaWaitMs: 900_000,
-  /** The first wait between two polls of a job, doubled after each to `mediaPollMaxMs` (P1). */
+  /** The first wait between two polls of a job, doubled after each to `mediaPollMaxMs`. */
   mediaPollMs: 1000,
-  /** The longest wait between two polls of a job (P1). */
+  /** The longest wait between two polls of a job. */
   mediaPollMaxMs: 10_000,
   /**
    * How long any one request of a media adapter is waited on before it counts as a request without a reply, and
-   * how long a download may go without a byte (P2).
+   * how long a download may go without a byte.
    */
   mediaFailMs: 60_000,
-  /** A job older than this, in seconds, whose read is answered but not finally, closes `failed` (decision 2). */
+  /** A job older than this, in seconds, whose read is answered but not finally, closes `failed`. */
   mediaJobMaxAgeS: 86_400,
-  /** How long one reference's upload may take in all (P2). */
+  /** How long one reference's upload may take in all. */
   mediaUploadMs: 300_000,
-  /** The lifetime an uploaded reference is given, in seconds (P3). */
+  /** The lifetime an uploaded reference is given, in seconds. */
   mediaUploadLifetimeS: 86_400,
   /**
    * An upload is reused only while it has this much of its lifetime left, in seconds, and the link signed for a
-   * submit lasts as long (P3, D16 (b)).
+   * submit lasts as long.
    */
   mediaUploadReuseS: 3600,
   /**
