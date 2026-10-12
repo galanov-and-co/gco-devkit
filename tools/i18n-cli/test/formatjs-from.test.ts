@@ -12,11 +12,12 @@ import vm from 'node:vm';
 
 import { describe, expect, it } from 'vitest';
 
+import * as i18nBuild from '@galanov-and-co/i18n/build';
 import { MOBILE_DATA_PACKAGES } from '@galanov-and-co/i18n/build';
 
 import { SET_PACKAGES } from '../src/formatjs.js';
 import { resolveSpec } from '../src/preflight/spec.js';
-import { DATA_PACKAGES, versionProblems } from '../src/preflight/versions.js';
+import { DATA_PACKAGES, RUNTIME, versionProblems } from '../src/preflight/versions.js';
 import { readProduct } from '../src/product.js';
 import { FROM_TOOL, copyFixture, lines, runPreflight, runSync } from './helpers.js';
 
@@ -39,18 +40,27 @@ const older = (pkg: string): string => {
   return `${major}.0.0-own`;
 };
 
+/** The release below which sync refuses to write a web page's or a Worker's date data from its own install. */
+const DATE_FLOOR = '7.8.0';
+
 /**
- * An install of `pkgs` in `dir` of `root`, each at an older release than the tool's: the tool's classes, re-exported,
- * and the `locale-data` files of `languages` copied from the tool's install. Arabic date data is marked, so the bytes
- * sync writes show whose install they came from.
+ * An install of `pkgs` in `dir` of `root`, each at an older release than the tool's unless `versions` names one: the
+ * tool's classes, re-exported, and the `locale-data` files of `languages` copied from the tool's install. Arabic date
+ * data is marked, so the bytes sync writes show whose install they came from.
  */
-function ownInstall(root: string, dir: string, pkgs: readonly string[], languages: readonly string[]): void {
+function ownInstall(
+  root: string,
+  dir: string,
+  pkgs: readonly string[],
+  languages: readonly string[],
+  versions: Readonly<Record<string, string>> = {},
+): void {
   for (const pkg of pkgs) {
     const real = path.dirname(toolRequire(pkg).resolve(pkg));
     const at = path.join(root, dir, 'node_modules', pkg);
     mkdirSync(path.join(at, 'locale-data'), { recursive: true });
     const exportsMap = { '.': './index.js', './add-golden-tz.js': './add-golden-tz.js', './locale-data/*': './locale-data/*' };
-    writeFileSync(path.join(at, 'package.json'), JSON.stringify({ name: pkg, version: older(pkg), type: 'module', exports: exportsMap }));
+    writeFileSync(path.join(at, 'package.json'), JSON.stringify({ name: pkg, version: versions[pkg] ?? older(pkg), type: 'module', exports: exportsMap }));
     const entry = JSON.stringify(pathToFileURL(path.join(real, 'index.js')).href);
     const named = pkg === DATE || pkg === '@formatjs/intl-numberformat' || pkg === '@formatjs/intl-pluralrules';
     writeFileSync(path.join(at, 'index.js'), named ? `export * from ${entry};\n` : `export { default } from ${entry};\nexport * from ${entry};\n`);
@@ -87,7 +97,8 @@ const marked = (root: string): string[] => [...formatDataFiles(root)].filter(([,
 describe('sync reads FormatJS from each component’s own install', () => {
   it('a web page older than the tool’s FormatJS syncs, with its own install’s data', () => {
     const root = copyFixture('web-only', { formatJs: false });
-    ownInstall(root, 'frontend', SET_PACKAGES.map(([, pkg]) => pkg), WEB_LANGUAGES);
+    // Number, relative-time and list data older than the tool's; date at the floor own date data is held to.
+    ownInstall(root, 'frontend', SET_PACKAGES.map(([, pkg]) => pkg), WEB_LANGUAGES, { [DATE]: DATE_FLOOR });
 
     expect(runPreflight(root, 'sync')).toEqual([]);
     const result = runSync(root);
@@ -100,7 +111,7 @@ describe('sync reads FormatJS from each component’s own install', () => {
   it('a web page with no install of its own takes the tool’s, says so, and is held to the tool’s release', () => {
     const root = copyFixture('web-only', { formatJs: false });
     // Installed above the component, at the product root: the component resolves it, so it is its own.
-    ownInstall(root, '.', SET_PACKAGES.map(([, pkg]) => pkg), WEB_LANGUAGES);
+    ownInstall(root, '.', SET_PACKAGES.map(([, pkg]) => pkg), WEB_LANGUAGES, { [DATE]: DATE_FLOOR });
     expect(runSync(root).fromTool).toEqual([]);
 
     // A package.json alone resolves nothing: the tool's install writes the data, unmarked, and sync says so.
@@ -115,6 +126,25 @@ describe('sync reads FormatJS from each component’s own install', () => {
     const partial = copyFixture('web-only', { formatJs: false });
     ownInstall(partial, 'frontend', [DATE], WEB_LANGUAGES);
     expect(lines(runPreflight(partial, 'sync'))).toContainEqual(expect.stringMatching(new RegExp(`^frontend/package.json ${DATE}: installed ${older(DATE)}; web loads the date data sync writes with `)));
+  });
+
+  it('a web page’s own date install below 7.8.0 is refused, naming the page, the release and the floor', () => {
+    const root = copyFixture('web-only', { formatJs: false });
+    ownInstall(root, 'frontend', SET_PACKAGES.map(([, pkg]) => pkg), WEB_LANGUAGES, { [DATE]: '7.5.2' });
+    expect(lines(runPreflight(root, 'sync'))).toEqual([
+      `frontend/package.json ${DATE}: installed 7.5.2; sync writes web's date data from this install, which needs ${DATE_FLOOR} or later. | use intl-datetimeformat ${DATE_FLOOR} or later: install ${DATE} ^${DATE_FLOOR} there.`,
+    ]);
+  });
+
+  it('an i18n whose writeFormatData does not take `from` is refused by name, before sync passes it', () => {
+    const product = readProduct(copyFixture('web-only'));
+    const sets = resolveSpec(product, 'development').sets;
+    const refusal = (entry: Readonly<Record<string, unknown>>): string[] =>
+      lines(versionProblems(product, sets, undefined, entry)).filter((line) => line.includes('or later; installed'));
+    expect(refusal({ ...i18nBuild, WRITE_FORMAT_DATA_TAKES_FROM: undefined })).toEqual([
+      `package.json @galanov-and-co/i18n: gco-i18n needs @galanov-and-co/i18n 3.3.0 or later; installed ${RUNTIME.version}. | install @galanov-and-co/i18n ^3.3.0 there.`,
+    ]);
+    expect(refusal(i18nBuild)).toEqual([]);
   });
 
   it('a mobile app’s locale-data are checked in its own install, not the tool’s', () => {

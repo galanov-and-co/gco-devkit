@@ -153,7 +153,9 @@ releases of the same major. Keep them there.
 
 A web page and a Worker load the FormatJS data `sync` writes, with their own install's classes. `sync` writes that data
 from the component's own install: the nearest install of each package it gets data for, from its directory up, as a
-bundler resolves it. Data and classes are then one release, whatever the component pins. A component that resolves no
+bundler resolves it. Data and classes are then one release. That install's `intl-datetimeformat` must be 7.8.0 or
+later when the component gets date data: below it, sync cannot write every language's date data (`ps`'s defaults to
+the Persian calendar, which those releases cannot format), so the Versions row refuses it. A component that resolves no
 install of some package it gets data for (before its first install, or under a filtered install such as the template
 Dockerfile's) gets the data of the FormatJS release `@galanov-and-co/i18n` resolves beside the tool, and `sync` prints
 one line naming it:
@@ -171,8 +173,8 @@ data the tool writes today, for all 218 tags:
 - `relativeTime` and `list` data read on i18n's lowest admitted releases, 12.3.13 and 8.3.13.
 
 So for a component that gets the tool's data, the Versions row refuses an installed `intl-datetimeformat` or
-`intl-numberformat` older than the release that wrote it. A component that gets its own install's data is not
-compared. It also refuses one that gets a package's data and neither declares that package in
+`intl-numberformat` older than the release that wrote it. A component that gets its own install's data is held
+to `intl-datetimeformat` 7.8.0 when it gets date data, and to nothing else. It also refuses one that gets a package's data and neither declares that package in
 its own `dependencies` or `devDependencies` nor installs it, naming it. A declared package passes while it is not
 installed: before the first install, as `create-gco-app` syncs a product before installing it, or under a filtered
 install such as the template Dockerfile's. Once installed, `intl-datetimeformat` and `intl-numberformat` are held to the
@@ -213,7 +215,9 @@ file, key or language, the problem and the fix. The rows run in this order:
    the same major as the one the tool compiles with, and no older a minor. A web page or a Worker that resolves no
    FormatJS install of its own gets the tool's data, and must then resolve an `intl-datetimeformat` and an
    `intl-numberformat` no older than the release that wrote it, and declare or install every FormatJS package whose
-   data it gets. A mobile app that ships `haw` or `ps` must resolve `intl-datetimeformat` 7.8.0 or later, and its own
+   data it gets; one on its own install must resolve `intl-datetimeformat` 7.8.0 or later when it gets date data. The
+   tool's own `@galanov-and-co/i18n` must be 3.3.0 or later, whose `writeFormatData` takes the component's install.
+   A mobile app that ships `haw` or `ps` must resolve `intl-datetimeformat` 7.8.0 or later, and its own
    FormatJS (the tool's, while it has none) must have a `locale-data` file for each language it ships, in every
    package but `intl-pluralrules` for a `plurals: other` language. Every version, the tool's and each
    component's i18n included, is read from the nearest install up to the filesystem root, as Node and Metro resolve it,

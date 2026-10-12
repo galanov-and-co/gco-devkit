@@ -6,7 +6,9 @@
  *
  * A web page or a Worker loads FormatJS data sync writes, with the classes of its own install. sync writes that data
  * from the component's own install when it resolves every package the component gets data for (formatjs.ts), so data
- * and classes are one release and there is nothing to compare. A component that does not resolve them all gets the
+ * and classes are one release. That install's `@formatjs/intl-datetimeformat` must still be 7.8.0 or later when the
+ * component gets date data (`DATE_FLOOR`): below it, sync cannot write every language's date data (ps's Persian
+ * calendar throws), or writes far larger data. A component that does not resolve them all gets the
  * tool's own install's data, and then needs its installs at least as new as that release (`WRITTEN`), for every package
  * whose data it gets: today `@formatjs/intl-datetimeformat` and `@formatjs/intl-numberformat`. It must also declare or
  * install every FormatJS package whose data it gets, whatever the set (decisions.md PD-110): a package named in the
@@ -31,6 +33,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
+// A namespace, not named imports: an i18n without the marker below must load, so preflight can refuse it by name.
+import * as build from '@galanov-and-co/i18n/build';
 import type { FormatDataSet, ResolvedSets } from '@galanov-and-co/i18n/registry';
 
 import { SET_PACKAGES, formatJsFrom, resolveFrom, writes } from '../formatjs.js';
@@ -63,6 +67,15 @@ export const RUNTIME = {
   version: packageVersion(require.resolve('@galanov-and-co/i18n/build'), '@galanov-and-co/i18n'),
 };
 
+/** The first i18n whose `writeFormatData` takes `from`, which sync passes for a component's own install. */
+const TAKES_FROM = '3.3.0';
+
+/**
+ * Whether the i18n `entry` (its `./build` namespace) takes `from`. One that does not would ignore it and write the
+ * tool's own install's data for every component, with the version check skipped for those on their own install.
+ */
+export const takesFrom = (entry: Readonly<Record<string, unknown>>): boolean => entry['WRITE_FORMAT_DATA_TAKES_FROM'] === true;
+
 /** Whether a runtime at `installed` reads what one at `compiled` wrote: semver-compatible, and not older. */
 export function readsCatalogsOf(installed: string, compiled: string): boolean {
   const [major, minor] = installed.split('.').map(Number);
@@ -72,12 +85,15 @@ export function readsCatalogsOf(installed: string, compiled: string): boolean {
   return major === 0 ? minor === cMinor : minor >= cMinor;
 }
 
-/** The date data that fails below 7.8.0, measured at 7.5.2, and why; each runtime then throws its own error. */
+/**
+ * The date data that fails below 7.8.0, measured at 7.5.2, and why; each runtime then throws its own error. 7.8.0 is
+ * also the floor of a web page's or a Worker's own date install, the release sync writes its date data from.
+ */
 const NEEDS_7_8 = new Map([
   [`${DATE_PACKAGE}/locale-data/haw.js`, "haw's date data throws when it is registered"],
   [`${DATE_PACKAGE}/locale-data/ps.js`, "ps's date data defaults to the Persian calendar, which those releases cannot format"],
 ]);
-const APP_DATE_FLOOR = '7.8.0';
+const DATE_FLOOR = '7.8.0';
 
 /** `a` older than `b`, comparing major, minor and patch as numbers. */
 export function olderThan(a: string, b: string): boolean {
@@ -142,9 +158,14 @@ const and = (items: readonly string[]): string =>
 /**
  * The Versions row. `sets` are the resolved spec's, when it resolves: the date-data check needs what each component
  * ships. `resolve` finds the tool's FormatJS `locale-data` files, for an app with no install of its own; tests pass a
- * fixture install's.
+ * fixture install's. `entry` is the i18n `./build` the tool loads; tests pass another.
  */
-export function versionProblems(product: Product, sets?: ResolvedSets, resolve?: Resolve): Problem[] {
+export function versionProblems(
+  product: Product,
+  sets?: ResolvedSets,
+  resolve?: Resolve,
+  entry: Readonly<Record<string, unknown>> = build,
+): Problem[] {
   const problems: Problem[] = [];
   /**
    * The install `from` resolves: the first from that directory up to the filesystem root, as Node and Metro look, so
@@ -164,6 +185,14 @@ export function versionProblems(product: Product, sets?: ResolvedSets, resolve?:
       key: TOOL.name,
       problem: `this is gco-i18n ${TOOL.version}; the product resolves ${tool.version}.`,
       fix: 'run the product\'s own tool: pnpm install, then pnpm exec gco-i18n.',
+    });
+  }
+  if (!takesFrom(entry)) {
+    problems.push({
+      file: path.posix.join(tool?.dir ?? '.', 'package.json'),
+      key: RUNTIME.name,
+      problem: `gco-i18n needs ${RUNTIME.name} ${TAKES_FROM} or later; installed ${RUNTIME.version}.`,
+      fix: `install ${RUNTIME.name} ^${TAKES_FROM} there.`,
     });
   }
   // The Spec row refuses a component path that leaves the product; walking up from it would read another tree's.
@@ -197,11 +226,13 @@ export function versionProblems(product: Product, sets?: ResolvedSets, resolve?:
     readonly writer?: string;
     readonly components: Set<string>;
     readonly languages: Set<string>;
+    /** Web pages and Workers whose date data sync writes from this install. */
+    readonly own: Set<string>;
   }
   const refused = new Map<string, Refusal>();
   const refuse = (found: { dir: string; version: string }, pkg: string, extra: Partial<Refusal>): Refusal => {
     const key = `${found.dir}\0${pkg}`;
-    const entry = refused.get(key) ?? { ...found, pkg, components: new Set<string>(), languages: new Set<string>() };
+    const entry = refused.get(key) ?? { ...found, pkg, components: new Set<string>(), languages: new Set<string>(), own: new Set<string>() };
     const merged = { ...entry, ...extra };
     refused.set(key, merged);
     return merged;
@@ -229,16 +260,20 @@ export function versionProblems(product: Product, sets?: ResolvedSets, resolve?:
       // The app registers its own install's locale-data, so data and runtime match; haw and ps still fail below 7.8.0.
       const failing = shipped.filter((tag) => NEEDS_7_8.has(dateData(tag) ?? ''));
       const found = failing.length === 0 ? undefined : nearest(component.path, DATE_PACKAGE);
-      if (found !== undefined && olderThan(found.version, APP_DATE_FLOOR)) {
+      if (found !== undefined && olderThan(found.version, DATE_FLOOR)) {
         const entry = refuse(found, DATE_PACKAGE, {});
         for (const tag of failing) entry.languages.add(tag);
       }
       continue;
     }
     // A web page or a Worker loads the data sync wrote, with its own install's classes. Written from that install, they
-    // match. Written from the tool's, it must declare or install each package it gets data for (decisions.md PD-110),
-    // and date and number at least at the tool's release.
-    if (from !== undefined) continue;
+    // match, and its date install is held to DATE_FLOOR. Written from the tool's, it must declare or install each
+    // package it gets data for (decisions.md PD-110), and date and number at least at the tool's release.
+    if (from !== undefined) {
+      const found = shipped.some((tag) => writes(component.type, tag, 'date')) ? nearest(component.path, DATE_PACKAGE) : undefined;
+      if (found !== undefined && olderThan(found.version, DATE_FLOOR)) refuse(found, DATE_PACKAGE, {}).own.add(component.name);
+      continue;
+    }
     let own: ReturnType<typeof declared> | undefined;
     let unreadableTold = false;
     for (const { set, pkg, version: writer } of DATA_PACKAGES) {
@@ -275,9 +310,13 @@ export function versionProblems(product: Product, sets?: ResolvedSets, resolve?:
       refuse(found, pkg, { set, writer }).components.add(component.name);
     }
   }
-  for (const { dir, pkg, version, set, writer, components, languages } of refused.values()) {
+  for (const { dir, pkg, version, set, writer, components, languages, own } of refused.values()) {
     const clauses: string[] = [];
     const floors: string[] = [];
+    if (own.size > 0) {
+      clauses.push(`sync writes ${and([...own].map((name) => `${name}'s`))} date data from this install, which needs ${DATE_FLOOR} or later`);
+      floors.push(DATE_FLOOR);
+    }
     if (components.size > 0 && writer !== undefined && set !== undefined) {
       clauses.push(`${and([...components])} load${components.size === 1 ? 's' : ''} the ${set} data sync writes with ${writer}, which an older release may reject`);
       floors.push(writer);
@@ -285,8 +324,8 @@ export function versionProblems(product: Product, sets?: ResolvedSets, resolve?:
     if (languages.size > 0) {
       const failing = [...languages].sort();
       const reasons = [...new Set(failing.map((tag) => NEEDS_7_8.get(dateData(tag) as string) as string))];
-      clauses.push(`${and(failing)} cannot format dates below ${APP_DATE_FLOOR}: ${reasons.join('; ')}`);
-      floors.push(APP_DATE_FLOOR);
+      clauses.push(`${and(failing)} cannot format dates below ${DATE_FLOOR}: ${reasons.join('; ')}`);
+      floors.push(DATE_FLOOR);
     }
     const floor = floors.reduce((a, b) => (olderThan(a, b) ? b : a));
     problems.push({

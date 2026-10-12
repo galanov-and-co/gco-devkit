@@ -86,12 +86,13 @@ export function builtDirectories(product: Product): string[] {
 
 /**
  * Every file sync owns. `built` adds the generated, uncommitted files (compiled catalogs, format data, OS strings),
- * which check leaves out: a fresh checkout has none, and the build runs sync.
+ * which check leaves out: a fresh checkout has none, and the build runs sync. `fromTool`, when given, receives the
+ * name of each component whose FormatJS is the tool's own install's (formatjs.ts).
  */
 export function generate(
   product: Product,
   ready: Pick<Ready, 'sets' | 'languages' | 'en' | 'source'>,
-  options: { readonly built: boolean },
+  options: { readonly built: boolean; readonly fromTool?: string[] },
 ): Output[] {
   const outputs: Output[] = [];
   const { en, sets } = ready;
@@ -119,6 +120,7 @@ export function generate(
     const { shipped } = componentSets;
     // Each component's FormatJS data comes from its own install, the one its classes load (formatjs.ts).
     const from = formatJsFrom(product.root, component, shipped);
+    if (from === undefined) options.fromTool?.push(component.name);
     if (component.type === 'frontend' || component.type === 'worker') {
       outputs.push(
         { file: at('src/i18n/locales.ts'), content: localesModule(componentSets), kind: 'committed' },
@@ -215,7 +217,8 @@ export interface SyncResult {
  */
 export function sync(product: Product, ready: Ready, options: { readonly components?: readonly string[] } = {}): SyncResult {
   const scope = scoped(product, options.components);
-  const outputs = generate(scope, ready, { built: true });
+  const fromTool: string[] = [];
+  const outputs = generate(scope, ready, { built: true, fromTool });
   const written: string[] = [];
   const removed: string[] = [];
   for (const output of outputs) {
@@ -277,12 +280,6 @@ export function sync(product: Product, ready: Ready, options: { readonly compone
     );
   }
   if (updated) written.push(LOCK_FILE);
-  const fromTool = scope.components
-    .filter((component) => {
-      const sets = ready.sets.components[component.name];
-      return sets !== undefined && formatJsFrom(product.root, component, sets.shipped) === undefined;
-    })
-    .map((component) => component.name);
   return { written, removed, dropped: [...dropped].sort(), fromTool };
 }
 
