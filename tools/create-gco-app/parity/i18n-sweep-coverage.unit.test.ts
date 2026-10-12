@@ -9,9 +9,10 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+import { PSEUDO_SENTINEL, pseudoLocalize } from '@galanov-and-co/i18n/build';
 import { describe, expect, it } from 'vitest';
 
-import { uncovered } from '../templates/root/e2e/helpers/i18n-sweep-coverage.js';
+import { englishOutsidePseudo, uncovered } from '../templates/root/e2e/helpers/i18n-sweep-coverage.js';
 import type { Locus } from '../templates/root/e2e/helpers/i18n-sweep-coverage.js';
 
 const TOKEN = '__PLACEHOLDER_SITE_DESCRIPTION__';
@@ -59,5 +60,46 @@ describe('uncovered', () => {
   it('refuses a written description the pseudo-locales hold in English: the token replaced, "translate": false kept', () => {
     const value = 'Recipes for a small kitchen.';
     expect(reported(meta(value))).toEqual([`meta description: ${JSON.stringify(value)}`]);
+  });
+});
+
+describe('englishOutsidePseudo', () => {
+  // The sweep's text check (galanov-and-co/gco-devkit#890). It once held its own pattern, which needed `ar-XB`'s
+  // mark directly followed by an override, so a message opening with an argument read as English.
+  const RLM = '\u200f';
+  const RLO = '\u202e';
+  const PDF = '\u202c';
+  const PLURAL = '{count, plural, one {# minute} other {# minutes}}';
+  const WORDS = ['minute', 'minutes', 'Read', 'more'];
+
+  it('accepts an ar-XB plural that starts with an argument, as the transform writes it', () => {
+    // The transform forces each literal run on its own, inside each branch, so no override follows the first mark.
+    expect(pseudoLocalize(PLURAL, 'ar-XB')).toBe(
+      `${PSEUDO_SENTINEL}${RLM}{count, plural, one {#${RLO} minute${PDF}} other {#${RLO} minutes${PDF}}}${RLM}`,
+    );
+    // Rendered for 8: the number isolated by the formatter, then the `other` branch's run.
+    const rendered = `${PSEUDO_SENTINEL}${RLM}\u20688\u2069${RLO} minutes${PDF}${RLM}`;
+    expect(englishOutsidePseudo(`Shelf ${rendered} long`, WORDS)).toEqual([]);
+  });
+
+  it('accepts an ar-XB message with several literal runs around an argument', () => {
+    const rendered = `${PSEUDO_SENTINEL}${RLM}${RLO}Read ${PDF}Demo${RLO} more${PDF}${RLM}`;
+    expect(englishOutsidePseudo(rendered, WORDS)).toEqual([]);
+  });
+
+  it('accepts en-XA brackets, a message nested through an argument included', () => {
+    const inner = pseudoLocalize('Read more', 'en-XA');
+    expect(englishOutsidePseudo(`${PSEUDO_SENTINEL}[ţĥé ${inner} one]`, WORDS)).toEqual([]);
+  });
+
+  it('still reports an English word outside every run, beside an ar-XB and an en-XA run', () => {
+    const arXB = `${PSEUDO_SENTINEL}${RLM}\u20688\u2069${RLO} minutes${PDF}${RLM}`;
+    const enXA = pseudoLocalize('Read', 'en-XA');
+    expect(englishOutsidePseudo(`${arXB} ${enXA} Read more`, WORDS)).toEqual(['Read', 'more']);
+    expect(englishOutsidePseudo(`${arXB} minutes`, WORDS)).toEqual(['minutes']);
+  });
+
+  it('reports English after an unclosed ar-XB run', () => {
+    expect(englishOutsidePseudo(`${PSEUDO_SENTINEL}${RLM}${RLO} minutes${PDF}`, WORDS)).toEqual(['minutes']);
   });
 });
