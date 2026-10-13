@@ -1096,7 +1096,8 @@ class RunEngine implements Stoppable, Orchestration {
     current: Current,
     reported: AgentError,
   ): AttemptOutcome {
-    // What the harness reported for the cut-off turn; zero and unknown when it reported none (D17).
+    // What the harness reported for the cut-off turn; zero and unknown when it reported none (D17). An unknown
+    // cost beside an error that says no request left is left out of the run's total (`totals`).
     const usage = current.spend.usage ?? zeroUsage;
     const cost = current.spend.cost ?? { source: 'unknown' };
     this.recordFailure(session, current.attempt, reported);
@@ -1476,10 +1477,14 @@ class RunEngine implements Stoppable, Orchestration {
     this.resolveFinished();
   }
 
-  /** The run's usage and cost: a USD sum only when every turn has one, else unknown (D17). */
+  /**
+   * The run's usage and cost: a USD sum only when every turn has one, else unknown (D17). A turn whose error said
+   * no model request left, and named no cost, is not a paid attempt and is no part of the sum (decision 22).
+   */
   private totals(): { usage: Usage; cost: Cost } {
-    const turns = [...this.log.state.turns.values()];
-    const usage = turns.reduce<Usage>(
+    const all = [...this.log.state.turns.values()];
+    const turns = all.filter((turn) => turn.sent !== false || turn.cost?.usd !== undefined);
+    const usage = all.reduce<Usage>(
       (sum, turn) => ({
         input: sum.input + (turn.usage?.input ?? 0),
         cached: sum.cached + (turn.usage?.cached ?? 0),

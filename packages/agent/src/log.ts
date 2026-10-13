@@ -47,6 +47,8 @@ export interface TurnState {
   outcome?: TurnOutcome;
   usage?: Usage;
   cost?: Cost;
+  /** The turn's error said no model request left: with no cost, the turn is no part of the run's total. */
+  sent?: false;
   vendor: boolean;
 }
 
@@ -247,6 +249,7 @@ function change(state: RunState, event: LogEvent): void {
         outcome: event.outcome,
         usage: event.usage,
         cost: event.cost,
+        ...(event.error?.sent === false ? { sent: false as const } : {}),
       });
       // A turn ended in error makes its session `error`, unless the failure is retried (D4, D29 S5).
       if (event.outcome === 'error') {

@@ -12,4 +12,4 @@ export { Channel } from './channel.js';
 export { childEnv, COMMON_ENV, pick } from './child-env.js';
 export { detailRefusal, refusedSession } from './refused.js';
 export { heldFetch } from '../held-fetch.js';
-export { neverSent } from '../media-sent.js';
+export { neverSent, unsent } from '../media-sent.js';

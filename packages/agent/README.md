@@ -370,8 +370,12 @@ Every turn and every job carries a `Cost`: `{ usd, source }`, or `{ source: 'unk
 | `unknown` | Nobody's | A Codex turn; a Pi model the price file lacks, when fal states no figure; a killed turn; a job whose reply states no units, or whose endpoint has no price in USD |
 
 - **A run's total** is `done.cost`, the sum of its turns and jobs, a failed or retried turn included: `reported`
-  when every part is, `unknown` when one part is, else `estimated`. The final `error` event of a failed run carries
-  no total: a host sums the `cost` of the log's `turn.finished` and `job.finished` events.
+  when every turn is and no job adds to it, `unknown` when one part is, else `estimated`. The final `error` event
+  of a failed run carries no total: a host sums the `cost` of the log's `turn.finished` and `job.finished` events.
+- **A turn that sent nothing.** A harness that knows no model request of a failed turn left marks the turn's error
+  `sent: false` and names no cost. Its `turn.finished` logs an `unknown` cost beside that error, and the turn is no
+  part of the total: a host that sums the log leaves it out the same way. Any other turn with an `unknown` cost
+  makes the total `unknown`. A turn the host stopped is logged `aborted` with no error, so it carries no mark.
 - **The price file** is `src/providers/fal/prices.ts`: USD per million tokens for each model it holds, with the
   endpoint whose replies stated the figures, the day they were read and where the calls are kept. fal publishes no
   price per model behind its text endpoint, so each rate is solved from the `usage.cost` and token counts of fal's

@@ -35,6 +35,7 @@ import {
   type HarnessInput,
   type HarnessSession,
   type SessionSpec,
+  unsent,
   type Usage,
 } from '@galanov-and-co/agent/harness';
 
@@ -279,6 +280,8 @@ class PiSession implements HarnessSession {
   private recorded: AgentError | undefined;
   /** What each model request of the open turn cost, by the package's record on its message (decision 22). */
   private costs: AttemptCost[] = [];
+  /** How many model requests of the open turn the package recorded as never having left. */
+  private unsent = 0;
   /** Why Pi settled this session's input unanswered: `'undetailed'` when its record says no more than that. */
   private unanswered: AgentError | 'undetailed' | undefined;
   private submitted = false;
@@ -387,14 +390,20 @@ class PiSession implements HarnessSession {
     this.leave();
   }
 
-  /** The session's one error, with what the ledger counted for the turn it cut off (D17, D29 S5). */
+  /**
+   * The session's one error, with what the ledger counted for the turn it cut off (D17, D29 S5). A turn of which
+   * no request left has no cost, and its error says so, `sent: false`: every request the wrapper recorded for it
+   * never left, and the ledger counted nothing. A turn with no cost for any other reason says nothing.
+   */
   private fail(error: AgentError): void {
     const usage = this.usage();
     const counted = usage.input + usage.cached + usage.output > 0;
     const cost = this.cost();
+    const nothingLeft =
+      this.unsent > 0 && this.costs.length === 0 && !counted && cost.usd === undefined;
     this.emit({
       type: 'error',
-      error,
+      error: nothingLeft ? unsent(error) : error,
       ...(counted ? { usage } : {}),
       ...(cost.usd === undefined ? {} : { cost }),
     });
@@ -600,6 +609,8 @@ class PiSession implements HarnessSession {
     this.recorded = failureOf(record);
     const cost = costOf(record);
     if (cost !== undefined) this.costs.push(cost);
+    // The wrapper's record with no cost is a request that never left (provider.ts).
+    else if (record !== undefined && record.cost === undefined) this.unsent += 1;
     if (message.stopReason === 'error')
       this.stopped = this.recorded ?? classifyError(message.errorMessage ?? '');
     else if (message.stopReason === 'aborted')
@@ -663,6 +674,7 @@ class PiSession implements HarnessSession {
     });
     this.baseline = this.ledger;
     this.costs = [];
+    this.unsent = 0;
     this.text = '';
   }
 }

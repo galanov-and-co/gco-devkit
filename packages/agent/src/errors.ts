@@ -25,7 +25,10 @@ export interface ErrorInfo {
   retries?: number;
   /** A vendor's `Retry-After`, in milliseconds, when the adapter has one (D29 S5). */
   retryAfterMs?: number;
-  /** A media submit's failure where the package knows no submit request left. */
+  /**
+   * Where the package knows no request left: a media submit's failure with no submit request sent, or a turn's
+   * with no model request sent, which has no cost and is left out of the run's total (decision 22).
+   */
   sent?: false;
 }
 
@@ -49,7 +52,7 @@ interface AgentErrorDetails {
   retryAfterMs?: number;
   attempts?: readonly AttemptError[];
   skipped?: readonly SkippedHarness[];
-  /** No media submit request left. */
+  /** No media submit request left, or no model request of the turn. */
   sent?: false;
   /** What a refusal rests on, when it is another error. */
   cause?: unknown;
@@ -61,7 +64,7 @@ export class AgentError extends Error {
   readonly resetsAt?: string;
   readonly retries?: number;
   readonly retryAfterMs?: number;
-  /** No media submit request left: set only where the package knows it. */
+  /** No media submit request left, or no model request of the turn: set only where the package knows it. */
   readonly sent?: false;
   readonly attempts: readonly AttemptError[];
   readonly skipped: readonly SkippedHarness[];
@@ -95,6 +98,7 @@ export class AgentError extends Error {
     return new AgentError(this.kind, this.message, {
       ...(this.resetsAt === undefined ? {} : { resetsAt: this.resetsAt }),
       ...(this.retryAfterMs === undefined ? {} : { retryAfterMs: this.retryAfterMs }),
+      ...(this.sent === false ? { sent: false as const } : {}),
       retries,
       attempts: this.attempts,
       skipped: this.skipped,

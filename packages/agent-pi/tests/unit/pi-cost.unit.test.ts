@@ -4,17 +4,24 @@
 // run's total is the sum of every attempt. And the provider's fixed header on every chat request (D17 R3 (1)).
 import { describe, expect, it } from 'vitest';
 
-import type { RunInput } from '../../../agent/src/agent.js';
+import { createAgentFrom, type RunInput } from '../../../agent/src/agent.js';
 import type {
   Cost,
   HarnessEvent,
   HarnessInput,
+  MediaAdapter,
+  Registry,
   SessionSpec,
 } from '../../../agent/src/contracts.js';
 import { defaults } from '../../../agent/src/declarations/defaults.js';
+import { pi } from '../../../agent/src/declarations/pi.js';
+import { AgentError } from '../../../agent/src/errors.js';
 import type { LogEvent } from '../../../agent/src/events.js';
+import { serverInternals } from '../../../agent/src/host.server.js';
+import { onEvent } from '../../../agent/src/log.js';
 import { PRICES } from '../../../agent/src/providers/fal/prices.js';
 import { fal } from '../../../agent/src/providers/fal/provider.js';
+import { filterTable } from '../../../agent/src/routing.js';
 import { PIXEL } from '../../../agent/tests/fake/fal-queue.js';
 import { createPiHarness } from '../../src/adapter.server.js';
 import { pictureSize } from '../../src/picture-size.js';
@@ -28,7 +35,7 @@ import {
   type ChatAnswer,
   type ChatFetch,
 } from '../fake/chat-fetch.js';
-import { KEY, mockAgent, MODEL, openPi, PI, reading, specOf } from '../fake/pi-mock.js';
+import { KEY, mockAgent, MODEL, openPi, PI, reading, specOf, table } from '../fake/pi-mock.js';
 
 const USAGE = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 };
 /** fal's final usage chunk, as package-measurements.md §2 records it: the figure beside the counts. */
@@ -189,8 +196,35 @@ describe('an attempt that failed after its request was sent (decision 22)', () =
       cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }),
     });
     const event = await ended(chatFetch({ kind: 'throw', error: refused }));
-    expect(event).toMatchObject({ type: 'error', error: { kind: 'transient' } });
+    expect(event).toMatchObject({ type: 'error', error: { kind: 'transient', sent: false } });
     expect(costOf(event)).toBeUndefined();
+  });
+
+  it.each([
+    ['cut before any figure', cutAfter('one')],
+    ['answered with an error status', { kind: 'status', status: 500 } as const],
+    [
+      'a connection failure that may have left',
+      { kind: 'throw', error: new TypeError('fetch failed') } as const,
+    ],
+  ])('%s: the error does not say the request never left', async (_name, reply) => {
+    const event = await ended(chatFetch(reply));
+    expect(event.type).toBe('error');
+    expect((event as { error: { sent?: false } }).error.sent).toBeUndefined();
+  });
+
+  it('with no figure (a linked picture, a model with no price): the error does not say it never left', async () => {
+    const linked = await ended(chatFetch(cutAfter('a')), [
+      { type: 'text', text: 'look' },
+      { type: 'image', data: new URL(LINK) },
+    ]);
+    const unpriced = await ended(
+      chatFetch(cutAfter('a')),
+      'hello',
+      specOf({ model: 'vendor/unlisted' }),
+    );
+    for (const event of [linked, unpriced])
+      expect((event as { error: { sent?: false } }).error.sent).toBeUndefined();
   });
 });
 
@@ -226,6 +260,89 @@ describe('a run’s total (decision 22)', () => {
     // One estimated attempt makes the sum an estimate.
     expect(last.cost?.source).toBe('estimated');
     expect(last.cost?.usd).toBeCloseTo(first + 0.000152, 15);
+  });
+
+  const REFUSED = Object.assign(new TypeError('fetch failed'), {
+    cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }),
+  });
+
+  it('a refused connection, then an answer: the attempt that sent nothing is left out, and the total is the provider’s', async () => {
+    const chat = chatFetch({ kind: 'throw', error: REFUSED }, answer('hi', STATED));
+    const { last, turns } = await run(chat);
+    expect(chat.calls).toHaveLength(2);
+    expect(turns).toHaveLength(2);
+    expect(turns[0]).toMatchObject({
+      outcome: 'error',
+      retry: { n: 1 },
+      cost: { source: 'unknown' },
+      error: { kind: 'transient', sent: false },
+    });
+    expect(turns[1]!.cost).toEqual({ usd: 0.000152, source: 'reported' });
+    expect(last).toEqual(
+      expect.objectContaining({ type: 'done', cost: { usd: 0.000152, source: 'reported' } }),
+    );
+  });
+
+  it('a refused connection, a paid failure, then an answer: the total is the sum of the two that were sent', async () => {
+    const chat = chatFetch(
+      { kind: 'throw', error: REFUSED },
+      { kind: 'status', status: 500 },
+      answer('hi', STATED),
+    );
+    const { last, turns } = await run(chat);
+    const failed = inputTokens(chat.calls[1]!.body, { bytes: [], linked: false })!;
+    expect(turns.map((turn) => turn.cost.source)).toEqual(['unknown', 'estimated', 'reported']);
+    expect(turns.map((turn) => turn.error?.sent)).toEqual([false, undefined, undefined]);
+    expect(last.cost?.source).toBe('estimated');
+    expect(last.cost?.usd).toBeCloseTo(failed * perToken(price(MODEL).input) + 0.000152, 15);
+  });
+
+  it('an upload that failed, then an answer: no model request left on the first attempt, and the total is the provider’s', async () => {
+    const chat = chatFetch(answer('hi', STATED));
+    let uploads = 0;
+    const link = (): Promise<URL> => {
+      uploads += 1;
+      return uploads === 1
+        ? Promise.reject(new AgentError('transient', 'fal gave no reply in 60 s', { sent: false }))
+        : Promise.resolve(new URL('https://v3.fal.media/files/private/p.png?signature=s'));
+    };
+    const logged: LogEvent[] = [];
+    const registry: Registry = {
+      build: 'server',
+      harnesses: [pi],
+      providers: [fal],
+      adapters: { pi: createPiHarness({ open: openPi, fetch: chat.fetch }) },
+      media: { fal: () => ({ kinds: ['image'], link }) as unknown as MediaAdapter },
+      table,
+      routes: filterTable(table, [pi], 'server'),
+    };
+    const agent = createAgentFrom(
+      registry,
+      {
+        harnesses: { pi: { auth: { provider: 'fal', apiKey: KEY } } },
+        eventLog: [onEvent((event) => logged.push(event))],
+      },
+      { ...serverInternals(), retryDelaysMs: [0, 0, 0] },
+    );
+    let last: unknown;
+    for await (const event of agent.run({
+      input: [{ type: 'image', mediaType: 'image/png', data: PIXEL }],
+      model: PI,
+      tooling: 'none',
+    }))
+      last = event;
+    const turns = finished(logged);
+    expect(uploads).toBe(2);
+    expect(chat.calls).toHaveLength(1);
+    expect(turns[0]).toMatchObject({
+      outcome: 'error',
+      retry: { n: 1 },
+      cost: { source: 'unknown' },
+      error: { kind: 'transient', message: 'fal gave no reply in 60 s', sent: false },
+    });
+    expect(last).toEqual(
+      expect.objectContaining({ type: 'done', cost: { usd: 0.000152, source: 'reported' } }),
+    );
   });
 
   it('an attempt with no figure makes the total unknown', async () => {

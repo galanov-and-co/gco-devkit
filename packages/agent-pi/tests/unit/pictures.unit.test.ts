@@ -116,7 +116,7 @@ describe('a picture on Pi (P6, D16)', () => {
     expect(chat.calls).toEqual([]);
     expect(session.events.at(-1)).toMatchObject({
       type: 'error',
-      error: { kind: 'transient', message: 'fal gave no reply in 60 s' },
+      error: { kind: 'transient', message: 'fal gave no reply in 60 s', sent: false },
     });
     expect(session.events.at(-1)).not.toHaveProperty('cost');
   });

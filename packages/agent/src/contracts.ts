@@ -220,7 +220,11 @@ export type HarnessEvent =
   | {
       readonly type: 'error';
       readonly error: AgentError;
-      /** What the vendor reported for the turn the error cut off, when it reported any (D17, D29 S5). */
+      /**
+       * What the vendor reported for the turn the error cut off, when it reported any (D17, D29 S5). An adapter
+       * that knows no model request of the turn left names no cost and marks `error` `sent: false`: the turn is
+       * then no part of the run's total (decision 22). Any other error with no cost makes the total `unknown`.
+       */
       readonly usage?: Usage;
       readonly cost?: Cost;
     };

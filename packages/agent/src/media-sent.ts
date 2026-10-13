@@ -1,6 +1,7 @@
 // `sent: false`, shared by every media adapter. A failed submit carries it only where the package knows no
 // submit request left: a request refused before it was made, an upload or a sign that failed, or a connection that
-// failed with a cause on the closed list below, at any depth.
+// failed with a cause on the closed list below, at any depth. A harness marks a turn's error the same way where it
+// knows no model request of the turn left.
 import { AgentError } from './errors.js';
 
 /** Connection failures after which no request can have reached the provider: no address, or no connection. */
@@ -20,7 +21,7 @@ export function neverSent(thrown: unknown): boolean {
   return visit(thrown);
 }
 
-/** The same error, marked as one after which no submit request left. */
+/** The same error, marked as one after which no request left. */
 export function unsent(error: AgentError): AgentError {
   if (error.sent === false) return error;
   return new AgentError(error.kind, error.message, {

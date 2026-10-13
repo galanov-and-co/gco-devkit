@@ -164,11 +164,15 @@ by `createAgent`. The same fal key serves the core's media calls ([Media](../age
     hold, cache tokens it has no rate for, or a failed request carrying a picture given as a link, whose size the
     package cannot read. A turn with one such request is `unknown`.
 
-  A request that never left (a refused connection, an upload that failed) has no cost. A turn an error cut off
+  A request that never left (an upload that failed, or a connection that failed with `ENOTFOUND`, `EAI_AGAIN` or
+  `ECONNREFUSED`) has no cost. A turn that failed with no request sent says so: its error carries `sent: false`,
+  its `turn.finished` an `unknown` cost, and it is no part of the run's total. In a Worker a failed connection
+  names no cause, so such a request counts as sent and is estimated from its input. A turn an error cut off
   logs the tokens and cost counted up to the cut, and so does a stopped turn; a killed turn logs none
-  ([Stopping](../agent/README.md#sessions-and-tasks)). A run's `done.cost` is the sum of its turns, retried ones included:
-  `reported` when every turn is and no job adds to it, `unknown` when one turn or job is, else `estimated`. The
-  final `error` event of a failed run carries no total: its turns' costs are in the log's `turn.finished` events.
+  ([Stopping](../agent/README.md#sessions-and-tasks)). A run's `done.cost` is the sum of its turns, retried ones
+  included, but for a turn whose error carries `sent: false`: `reported` when every turn summed is and no job adds
+  to it, `unknown` when one of them or a job is, else `estimated`. The final `error` event of a failed run carries
+  no total: its turns' costs are in the log's `turn.finished` events.
   - **The price file** holds USD per million tokens for `openai/gpt-5-nano` and `openai/gpt-5.6-sol`, each with
     its source and the date it was read. fal publishes no per-token price for a model behind this endpoint, so
     each rate is worked out from the figures fal's own responses stated, and is not Pi's catalog price: for
