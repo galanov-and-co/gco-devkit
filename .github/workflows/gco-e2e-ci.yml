@@ -177,9 +177,13 @@ jobs:
           # this expression is empty and compose is back on the home fallback.
           # Never write the token to /root/.npmrc instead: that leaves a live PAT in the
           # container's writable layer.
-          # devkit-ci-secrets.unit.test.ts checks this mapping, the composite's
-          # `registry-url`, and that no gco-*.yml or composite action.yml line is a direct
-          # shell write to the home npmrc. It does not follow a path through a variable.
+          # "Tear down stack" carries no mapping: `docker compose down` builds nothing and
+          # does not stat build secrets (it ran clean with no /root/.npmrc and no
+          # NPMRC_PATH in nightale job 115134018395).
+          # devkit-ci-secrets.unit.test.ts checks this mapping on every stack-up step of
+          # every gco-*.yml, the composite's `registry-url`, and that no line in a workflow
+          # or under .github/actions names the home npmrc as a direct write target. It
+          # does not follow a path through a variable.
           NPMRC_PATH: ${{ env.NPM_CONFIG_USERCONFIG }}
         run: pnpm stack:up -- -d
 

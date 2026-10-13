@@ -392,11 +392,17 @@ interface Workflow {
   jobs?: Record<string, { steps?: Step[] }>;
 }
 
-/** Every step, across every job, whose `run` invokes `pnpm stack:up`. */
+/**
+ * A `run` that builds or starts the compose stack: the `stack:up` script under any pnpm
+ * spelling (`pnpm stack:up`, `pnpm run stack:up`), or `docker compose … up|build` itself.
+ */
+const STACK_UP = /\bpnpm\b[^\n]*\bstack:up\b|\bdocker\s+compose\b[^\n]*\s(?:up|build)\b/;
+
+/** Every step, across every job, whose `run` builds or starts the compose stack. */
 function stackUpSteps(text: string): Step[] {
   const wf = parseYaml(text) as Workflow;
   return Object.values(wf.jobs ?? {}).flatMap((job) =>
-    (job.steps ?? []).filter((s) => /\bpnpm\s+stack:up\b/.test(s.run ?? '')),
+    (job.steps ?? []).filter((s) => STACK_UP.test(s.run ?? '')),
   );
 }
 
@@ -412,9 +418,18 @@ function setupNodeSteps(text: string): Step[] {
   );
 }
 
-/** A shell write (redirect, tee, cp/mv/install target) whose destination is the home npmrc. */
-const HOME_NPMRC_WRITE =
-  /(?:>>?|\btee\b(?:\s+-a)?|\b(?:cp|mv|install)\b[^\n]*?)\s*["']?(?:~|\$HOME|\$\{HOME\}|\/root)\/\.npmrc\b/;
+/** The home directory as a shell line spells it: `~`, `$HOME`, `"$HOME"`, `${HOME}`, `${HOME:-…}`, or a literal. */
+const HOME_DIR = String.raw`(?:~|"?\$HOME"?|"?\$\{HOME(?::?[-=][^}]*)?\}"?|\/root|\/github\/home)`;
+
+/**
+ * A line that names the home npmrc as the direct target of a redirect, `tee`,
+ * `cp`/`mv`/`install`/`ln`, `--userconfig`, or a shell variable assignment.
+ */
+const HOME_NPMRC_WRITE = new RegExp(
+  String.raw`(?:>>?|\btee\b(?:\s+-a)?|\b(?:cp|mv|install|ln)\b[^\n]*?|--userconfig(?:=|\s)|(?:^|\s)[A-Za-z_]\w*=)\s*["']?` +
+    HOME_DIR +
+    String.raw`\/\.npmrc\b`,
+);
 
 function writesHomeNpmrc(text: string): boolean {
   return text
@@ -424,24 +439,26 @@ function writesHomeNpmrc(text: string): boolean {
 }
 
 describe('gco-e2e-ci — the stack build reads the credential CI wrote (gco-devkit#212)', () => {
-  it('the step running `pnpm stack:up` maps NPMRC_PATH from env.NPM_CONFIG_USERCONFIG', async () => {
-    const text = await readFile(
-      path.join(DEVKIT_ROOT, '.github/workflows/gco-e2e-ci.yml'),
-      'utf-8',
-    );
-    const steps = stackUpSteps(text);
-    expect(
-      steps.length,
-      'gco-e2e-ci.yml has no `pnpm stack:up` step — this guard would be vacuous',
-    ).toBeGreaterThan(0);
-    for (const step of steps) {
-      expect(
-        step.env?.['NPMRC_PATH'],
-        `step "${step.name ?? '<unnamed>'}" runs pnpm stack:up without NPMRC_PATH. compose.yaml's ` +
-          'npmrc build secret then falls back to $HOME/.npmrc, which CI never writes and the fleet ' +
-          'scrubs, and buildx fails with `failed to stat /root/.npmrc`.',
-      ).toBe(NPMRC_PATH_FROM_USERCONFIG);
+  it('every stack-up step in a gco-*.yml reusable maps NPMRC_PATH from env.NPM_CONFIG_USERCONFIG', async () => {
+    const wfDir = path.join(DEVKIT_ROOT, '.github/workflows');
+    const reusables = (await readdir(wfDir)).filter((f) => /^gco-.*\.yml$/.test(f)).sort();
+    const found: string[] = [];
+    for (const f of reusables) {
+      const steps = stackUpSteps(await readFile(path.join(wfDir, f), 'utf-8'));
+      for (const step of steps) {
+        found.push(f);
+        expect(
+          step.env?.['NPMRC_PATH'],
+          `${f}: step "${step.name ?? '<unnamed>'}" brings the stack up without NPMRC_PATH. ` +
+            "compose.yaml's npmrc build secret then falls back to $HOME/.npmrc, which CI never " +
+            'writes and the fleet scrubs, and buildx fails with `failed to stat /root/.npmrc`.',
+        ).toBe(NPMRC_PATH_FROM_USERCONFIG);
+      }
     }
+    expect(
+      found,
+      'no stack-up step found in gco-e2e-ci.yml — this guard would be vacuous',
+    ).toContain('gco-e2e-ci.yml');
   });
 
   it('setup-node-pnpm passes registry-url to actions/setup-node, the input that exports NPM_CONFIG_USERCONFIG', async () => {
@@ -465,24 +482,33 @@ describe('gco-e2e-ci — the stack build reads the credential CI wrote (gco-devk
     }
   });
 
-  it('no gco-*.yml reusable and no composite action.yml line is a direct shell write to the home npmrc', async () => {
-    const wfDir = path.join(DEVKIT_ROOT, '.github/workflows');
-    const actionsDir = path.join(DEVKIT_ROOT, '.github/actions');
-    const files = [
-      ...(await readdir(wfDir))
-        .filter((f) => /^gco-.*\.yml$/.test(f))
-        .map((f) => path.join(wfDir, f)),
-      ...(await readdir(actionsDir)).map((d) => path.join(actionsDir, d, 'action.yml')),
-    ];
-    expect(files.length).toBeGreaterThan(20);
+  it('no line in a workflow or in a file under .github/actions names the home npmrc as a direct write target', async () => {
+    // Every workflow (gco-* and devkit-* alike) and every file a composite action ships,
+    // its sibling scripts included. Read failures throw: an unreadable file is not a pass.
+    const files: string[] = [];
+    for (const dir of ['.github/workflows', '.github/actions']) {
+      const entries = await readdir(path.join(DEVKIT_ROOT, dir), {
+        recursive: true,
+        withFileTypes: true,
+      });
+      for (const e of entries) {
+        if (e.isFile()) files.push(path.join(e.parentPath, e.name));
+      }
+    }
+    const rel = files.map((f) => path.relative(DEVKIT_ROOT, f));
+    expect(rel).toContain('.github/workflows/gco-e2e-ci.yml');
+    expect(rel).toContain('.github/workflows/devkit-ci.yml');
+    expect(rel).toContain('.github/actions/setup-node-pnpm/action.yml');
+    expect(rel).toContain('.github/actions/setup-browser-cache/assert-baked-browsers.sh');
     const offenders: string[] = [];
     for (const f of files) {
-      const text = await readFile(f, 'utf-8').catch(() => '');
-      if (writesHomeNpmrc(text)) offenders.push(path.relative(DEVKIT_ROOT, f));
+      if (writesHomeNpmrc(await readFile(f, 'utf-8'))) {
+        offenders.push(path.relative(DEVKIT_ROOT, f));
+      }
     }
     expect(
       offenders,
-      'a workflow writes the GitHub Packages credential to the home npmrc. On the fleet that is ' +
+      'a line targets the home npmrc. On the fleet that is ' +
         '/root/.npmrc: a live PAT in the container writable layer, scrubbed at the next job start. ' +
         'Point consumers at NPM_CONFIG_USERCONFIG instead (NPMRC_PATH for compose).',
     ).toEqual([]);
@@ -506,6 +532,18 @@ describe('gco-e2e-ci — the stack build reads the credential CI wrote (gco-devk
         ?.env?.['NPMRC_PATH'],
     ).toBe(NPMRC_PATH_FROM_USERCONFIG);
     expect(stackUpSteps('jobs:\n  a:\n    steps:\n      - run: pnpm stack:down\n')).toEqual([]);
+    const oneStep = (run: string) => `jobs:\n  a:\n    steps:\n      - run: ${run}\n`;
+    const ups = [
+      'pnpm stack:up',
+      'pnpm run stack:up -- -d',
+      'pnpm -w run stack:up',
+      'docker compose up -d --build',
+      'docker compose -f compose.yaml build',
+    ];
+    // Whole lists, so a red names every spelling the predicate misses, not the first.
+    expect(ups.filter((run) => stackUpSteps(oneStep(run)).length !== 1)).toEqual([]);
+    const notUps = ['docker compose down', 'docker compose config', 'docker compose ps'];
+    expect(notUps.filter((run) => stackUpSteps(oneStep(run)).length !== 0)).toEqual([]);
 
     const action = (withBlock: string) =>
       ['runs:', '  steps:', '    - uses: actions/setup-node@v6', withBlock, '    - run: node -v']
@@ -527,22 +565,31 @@ describe('gco-e2e-ci — the stack build reads the credential CI wrote (gco-devk
     ).toBe(PACKAGES_REGISTRY_URL);
     expect(setupNodeSteps('runs:\n  steps:\n    - uses: pnpm/action-setup@v4\n')).toEqual([]);
 
-    for (const bad of [
+    const bad = [
       'printf \'%s\' "$T" >> ~/.npmrc',
       'echo "x" > $HOME/.npmrc',
       'echo "x" >> "${HOME}/.npmrc"',
       'echo x | tee -a /root/.npmrc',
       'cp "$NPM_CONFIG_USERCONFIG" /root/.npmrc',
-    ]) {
-      expect(writesHomeNpmrc(`        ${bad}`), bad).toBe(true);
-    }
-    for (const ok of [
+      'echo "x" >> "$HOME"/.npmrc',
+      'echo "x" >> "${HOME:-/root}/.npmrc"',
+      'echo "x" >> /github/home/.npmrc',
+      'ln -f "$NPM_CONFIG_USERCONFIG" /root/.npmrc',
+      'npm config set //npm.pkg.github.com/:_authToken "$T" --userconfig ~/.npmrc',
+      'npm config set //npm.pkg.github.com/:_authToken "$T" --userconfig=$HOME/.npmrc',
+      'NPMRC_PATH="$HOME/.npmrc"',
+      'NPMRC_PATH=~/.npmrc',
+    ];
+    expect(bad.filter((line) => !writesHomeNpmrc(`        ${line}`))).toEqual([]);
+    const ok = [
       'printf \'\\n//npm.pkg.github.com/:_authToken=%s\\n\' "$TOKEN" >> "$NPMRC_PATH"',
       'NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"',
       '# never write >> ~/.npmrc here',
       'RUN --mount=type=secret,id=npmrc,target=/root/.npmrc pnpm install',
-    ]) {
-      expect(writesHomeNpmrc(`        ${ok}`), ok).toBe(false);
-    }
+      'NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"',
+      "printf '@galanov-and-co:registry=https://npm.pkg.github.com\\n' > .npmrc",
+      'echo "x" >> "$RUNNER_TEMP/.npmrc"',
+    ];
+    expect(ok.filter((line) => writesHomeNpmrc(`        ${line}`))).toEqual([]);
   });
 });
