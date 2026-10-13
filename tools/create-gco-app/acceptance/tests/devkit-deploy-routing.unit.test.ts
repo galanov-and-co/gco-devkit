@@ -56,10 +56,12 @@
  * `live-stack` into a run that declares no `GCO_ACCEPTANCE_CAPS`.
  */
 
-import { readFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -663,5 +665,194 @@ jobs:
       "Deploy Workers service: if=steps.type.outputs.type == 'node'",
     ]);
     expect(staleRoutingPredicates(halfFixed).length).toBeGreaterThan(0);
+  });
+});
+
+// ─── The OTA lane: i18n catalogs and the build mode (gco-portfolio#158) ────────
+//
+// WHAT IS GUARDED. `eas update` exports the JS bundle ON THE RUNNER. An app with the i18n
+// machinery keeps its compiled catalogs out of git (`gco-i18n sync`, the app's `i18n:sync`
+// script, writes them), so an export with no sync before it has no catalog to bundle. And
+// `eas.json`'s per-profile `env` reaches `eas build` only: with `EXPO_PUBLIC_APP_ENV` unset
+// the export is a development-mode bundle, pseudo-locales included, whatever channel it is
+// published to. The mode therefore follows the `environment` input the way the store lane's
+// profiles do, and a value that names no mode stops the job before the publish.
+//
+// The mapping is shell, so it is EXECUTED: the step's own `run:` body, taken from the YAML,
+// under `bash --noprofile --norc -eo pipefail`, as
+// `devkit-mobile-e2e-bundle-contract.unit.test.ts` runs the Android lane's steps.
+
+interface JobStep {
+  name?: string;
+  uses?: string;
+  run?: string;
+  env?: Record<string, string>;
+  'working-directory'?: string;
+}
+
+interface DeployJob {
+  env?: Record<string, string>;
+  defaults?: { run?: { 'working-directory'?: string } };
+  steps?: JobStep[];
+}
+
+const MOBILE_DEPLOY = path.join(DEVKIT_ROOT, '.github/workflows/gco-mobile-deploy.yml');
+const EAS_JSON = path.join(
+  DEVKIT_ROOT,
+  'tools/create-gco-app/templates/components/mobile/eas.json',
+);
+const OTA_SYNC_STEP = 'Sync i18n catalogs';
+const OTA_MODE_STEP = 'Resolve the build mode';
+const OTA_REFUSAL =
+  '::error::environment must be staging or production to publish an OTA update. No build ' +
+  'mode was set and nothing was published.';
+
+describe('gco-mobile-deploy — the OTA lane syncs the catalogs and sets the build mode', () => {
+  let ota: DeployJob;
+  let store: DeployJob;
+  let profiles: Record<string, { env?: Record<string, string> }>;
+  let scratch: string;
+  let runCount = 0;
+
+  beforeAll(async () => {
+    const parsed = parseYaml(await readFile(MOBILE_DEPLOY, 'utf8')) as {
+      jobs?: Record<string, DeployJob>;
+    };
+    const otaJob = parsed.jobs?.['ota-update'];
+    const storeJob = parsed.jobs?.['store-release'];
+    if (otaJob?.steps === undefined || storeJob?.steps === undefined) {
+      throw new Error('gco-mobile-deploy.yml: no ota-update or store-release job with steps');
+    }
+    ota = otaJob;
+    store = storeJob;
+    profiles = (
+      JSON.parse(await readFile(EAS_JSON, 'utf8')) as {
+        build: Record<string, { env?: Record<string, string> }>;
+      }
+    ).build;
+    scratch = await mkdtemp(path.join(tmpdir(), 'devkit-mobile-deploy-mode-'));
+  });
+
+  afterAll(async () => {
+    await rm(scratch, { recursive: true, force: true });
+  });
+
+  const otaSteps = (): JobStep[] => ota.steps ?? [];
+  const at = (predicate: (step: JobStep) => boolean): number => otaSteps().findIndex(predicate);
+  const publishAt = (): number => at((step) => /\beas update\b/.test(step.run ?? ''));
+  const errorLines = (stdout: string): string[] =>
+    stdout.split('\n').filter((line) => line.startsWith('::error::'));
+
+  function otaStep(name: string): JobStep {
+    const step = otaSteps().find((candidate) => candidate.name === name);
+    if (step?.run === undefined) {
+      throw new Error(`no step named "${name}" with a run: body in the ota-update job`);
+    }
+    return step;
+  }
+
+  /** Run the mode step's own script as GitHub would, with `environment` set to `value`. */
+  async function resolveMode(
+    value: string,
+  ): Promise<{ status: number | null; stdout: string; githubEnv: string }> {
+    runCount += 1;
+    const script = path.join(scratch, `run-${runCount}.sh`);
+    const githubEnv = path.join(scratch, `run-${runCount}.env`);
+    await writeFile(script, otaStep(OTA_MODE_STEP).run ?? '');
+    await writeFile(githubEnv, '');
+    const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', script], {
+      encoding: 'utf8',
+      cwd: scratch,
+      env: { PATH: process.env['PATH'] ?? '', GITHUB_ENV: githubEnv, ENVIRONMENT: value },
+    });
+    return {
+      status: result.status,
+      stdout: result.stdout,
+      githubEnv: await readFile(githubEnv, 'utf8'),
+    };
+  }
+
+  it("runs the app's own i18n:sync script, when it has one, after the install and before the publish", () => {
+    const syncAt = at((step) => step.name === OTA_SYNC_STEP);
+    const installAt = at((step) => (step.run ?? '').includes('pnpm install'));
+
+    expect(syncAt, `no "${OTA_SYNC_STEP}" step in the ota-update job`).toBeGreaterThanOrEqual(0);
+    expect((otaStep(OTA_SYNC_STEP).run ?? '').trim()).toBe('pnpm run --if-present i18n:sync');
+    // The job's default working directory is the app; the step must not leave it.
+    expect(ota.defaults?.run?.['working-directory']).toBe('${{ inputs.service-path }}');
+    expect(otaStep(OTA_SYNC_STEP)['working-directory']).toBeUndefined();
+
+    expect(installAt, 'no install step found').toBeGreaterThanOrEqual(0);
+    expect(publishAt(), 'no `eas update` step found').toBeGreaterThanOrEqual(0);
+    expect(syncAt).toBeGreaterThan(installAt);
+    expect(syncAt, '`eas update` exports the bundle: the catalogs must exist first').toBeLessThan(
+      publishAt(),
+    );
+  });
+
+  it('resolves the mode before the publish, from the input through env alone', () => {
+    const modeAt = at((step) => step.name === OTA_MODE_STEP);
+    expect(modeAt, `no "${OTA_MODE_STEP}" step in the ota-update job`).toBeGreaterThanOrEqual(0);
+    expect(modeAt).toBeLessThan(publishAt());
+    expect(otaStep(OTA_MODE_STEP).env?.['ENVIRONMENT']).toBe('${{ inputs.environment }}');
+    expect(otaStep(OTA_MODE_STEP).run).not.toContain('${{');
+  });
+
+  it('leaves the mode step as the only source of EXPO_PUBLIC_APP_ENV in the job', () => {
+    // A literal on the job or on the publish step would win over, or hide, the mapping.
+    expect(Object.keys(ota.env ?? {})).not.toContain('EXPO_PUBLIC_APP_ENV');
+    const setting = otaSteps().filter(
+      (step) =>
+        step.name !== OTA_MODE_STEP &&
+        (Object.keys(step.env ?? {}).includes('EXPO_PUBLIC_APP_ENV') ||
+          (step.run ?? '').includes('EXPO_PUBLIC_APP_ENV')),
+    );
+    expect(setting.map((step) => step.name)).toEqual([]);
+  });
+
+  it.each([
+    ['staging', 'preview'],
+    ['production', 'production'],
+  ])(
+    "environment %s — exports the mode the store lane's %s profile builds with",
+    async (environment, profile) => {
+      const expected = profiles[profile]?.env?.['EXPO_PUBLIC_APP_ENV'];
+      expect(
+        expected,
+        `eas.json: the ${profile} profile sets no EXPO_PUBLIC_APP_ENV`,
+      ).toBeDefined();
+
+      const run = await resolveMode(environment);
+      expect(run.status).toBe(0);
+      expect(run.githubEnv).toBe(`EXPO_PUBLIC_APP_ENV=${expected}\n`);
+      expect(errorLines(run.stdout)).toEqual([]);
+    },
+  );
+
+  it('the store lane still picks its profile the way the mapping assumes', () => {
+    // The mapping mirrors this script: production builds the `production` profile, anything
+    // else the `preview` one. If the store lane changes, the mapping is re-read with it.
+    const build = (store.steps ?? []).find((step) => /\beas build\b/.test(step.run ?? ''))?.run;
+    expect(build, 'no `eas build` step in the store-release job').toBeDefined();
+    expect(build).toMatch(
+      /if \[ "\$ENVIRONMENT" = "production" \]; then\s+eas build [^\n]*--profile production[^\n]*\s+else\s+eas build [^\n]*--profile preview/,
+    );
+  });
+
+  it.each([
+    ['empty', ''],
+    ['the profile name, not the environment', 'preview'],
+    ['development', 'development'],
+    ['another case', 'Production'],
+    ['an abbreviation', 'prod'],
+    ['trailing space', 'production '],
+    ['trailing newline', 'production\n'],
+    ['a second line', 'staging\nEXPO_PUBLIC_APP_ENV=development'],
+    ['a glob', '*'],
+  ])('environment %s — refused, and nothing reaches GITHUB_ENV', async (_row, value) => {
+    const run = await resolveMode(value);
+    expect(run.status).toBe(1);
+    expect(run.githubEnv).toBe('');
+    expect(errorLines(run.stdout)).toEqual([OTA_REFUSAL]);
   });
 });

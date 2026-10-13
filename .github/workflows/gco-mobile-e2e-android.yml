@@ -159,6 +159,13 @@ jobs:
       # in Sentry, whatever credentials the job did or did not carry.
       SENTRY_DISABLE_AUTO_UPLOAD: 'true'
       SENTRY_DISABLE_NATIVE_DEBUG_UPLOAD: 'true'
+      # The build's mode, for an app with the i18n machinery (gco-portfolio#158): the
+      # `catalogs.ts` that `gco-i18n sync` writes leaves the pseudo-locales (`en-XA`,
+      # `ar-XB`) out of the bundle only when this is `production`, and the app reads it
+      # unset as `development`. Metro inlines it like every `EXPO_PUBLIC_*`, so it is set
+      # on the JOB: `expo prebuild` and the Gradle bundling task read the same value, and
+      # the flows run against what ships. An app that never reads it is unaffected.
+      EXPO_PUBLIC_APP_ENV: production
       # Where Maestro's own failure evidence is staged for upload — see the collect step.
       MAESTRO_DEBUG_DIR: ${{ github.workspace }}/maestro-debug
     steps:
@@ -227,6 +234,17 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      # An app with the i18n machinery keeps its compiled catalogs and native strings out
+      # of git: its `i18n:sync` script (`gco-i18n sync`) writes them, and the package
+      # scripts that need them run it first. This job builds with `expo prebuild` and
+      # Gradle directly, through no package script, so it runs the sync itself: before
+      # prebuild, which reads the native strings, and before the Gradle bundling task,
+      # which reads the catalogs. `--if-present`: an app with no such script has nothing
+      # to sync, and the step does nothing (gco-portfolio#158).
+      - name: Sync i18n catalogs
+        working-directory: ${{ inputs.component-path }}
+        run: pnpm run --if-present i18n:sync
 
       # JDK 17 is the version the pinned stack is developed and tested against:
       # React Native's setup docs prescribe 17 and warn you "may encounter problems

@@ -205,12 +205,44 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # `eas update` exports the JS bundle ON THIS RUNNER. An app with the i18n machinery
+      # keeps its compiled catalogs out of git: its `i18n:sync` script (`gco-i18n sync`)
+      # writes them, and on EAS Build the `eas-build-post-install` hook runs it. No hook
+      # runs here, so the job runs the sync itself. `--if-present`: an app with no such
+      # script has nothing to sync, and the step does nothing (gco-portfolio#158).
+      - name: Sync i18n catalogs
+        run: pnpm run --if-present i18n:sync
+
       - name: Setup EAS
         uses: expo/expo-github-action@v9
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
           packager: pnpm
+
+      # `eas.json`'s per-profile `env` reaches `eas build` only, so the export `eas update`
+      # makes here would read `EXPO_PUBLIC_APP_ENV` unset: a development-mode bundle with
+      # the pseudo-locales in it, whatever channel it goes to. The mode follows the
+      # environment the way the store lane's profiles do (`preview` builds `staging`,
+      # `production` builds `production`). Any other value stops the job here, before the
+      # publish: it is never left unset. The input reaches the script only through `env:`,
+      # and the refusal prints it through `%q`, apart from the `::error::` line.
+      - name: Resolve the build mode
+        working-directory: ${{ github.workspace }}
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          case "$ENVIRONMENT" in
+            staging) mode=staging ;;
+            production) mode=production ;;
+            *)
+              printf 'environment received: %q\n' "$ENVIRONMENT"
+              echo "::error::environment must be staging or production to publish an OTA update. No build mode was set and nothing was published."
+              exit 1
+              ;;
+          esac
+          echo "EXPO_PUBLIC_APP_ENV=$mode" >> "$GITHUB_ENV"
+          echo "EXPO_PUBLIC_APP_ENV=$mode exported for the update's bundle."
 
       # OTA only patches JS/assets and must not materially change app behavior
       # (store-policy constraint, §5.14). The channel maps to the environment.

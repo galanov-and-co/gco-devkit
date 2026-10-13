@@ -54,6 +54,7 @@ interface Step {
   env?: Record<string, string>;
   /** `with:` inputs. Only the emulator runner's `script` and the upload's `path` matter here. */
   with?: { script?: string; path?: string };
+  'working-directory'?: string;
 }
 
 interface Job {
@@ -294,6 +295,7 @@ async function runStep(
   step: Step,
   env: Record<string, string>,
   body: string = step.run ?? '',
+  cwd: string = scratch,
 ): Promise<StepRun> {
   runCount += 1;
   const dir = path.join(scratch, `run-${runCount}`);
@@ -304,7 +306,7 @@ async function runStep(
   await writeFile(githubEnv, '');
   const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', script], {
     encoding: 'utf8',
-    cwd: scratch,
+    cwd,
     env: {
       PATH: process.env['PATH'] ?? '',
       GITHUB_ENV: githubEnv,
@@ -566,5 +568,96 @@ describe('the API base URL check, executed as GitHub runs it', () => {
       piped,
     );
     expect(run.status).not.toBe(0);
+  });
+});
+
+// ─── i18n catalogs and the build mode (gco-portfolio#158) ─────────────────────
+//
+// WHAT IS GUARDED. An app with the i18n machinery keeps its compiled catalogs out of git:
+// `gco-i18n sync` (the app's `i18n:sync` script) writes them, and the generated `catalogs.ts`
+// requires them. This job builds with `expo prebuild` and Gradle directly, through no package
+// script, so nothing ran the sync and the build had no catalog to bundle. The same generated
+// file leaves the pseudo-locales (`en-XA`, `ar-XB`) out only when `EXPO_PUBLIC_APP_ENV` is
+// `production` at bundling time, and the variable was never set here, so an APK that did
+// build was a development-mode one. Both are build inputs like the API base URL above.
+
+const SYNC_STEP = 'Sync i18n catalogs';
+const SYNC_COMMAND = 'pnpm run --if-present i18n:sync';
+/** A command that reads the app's source or config: the Expo CLI or the Gradle build. */
+const READS_THE_APP = /\bexpo\b|\bgradlew\b/;
+
+describe('gco-mobile-e2e-android — the APK is built from synced catalogs, in production mode', () => {
+  it("runs the app's own i18n:sync script, when it has one, in the component directory", () => {
+    const sync = stepNamed(SYNC_STEP);
+    expect((sync.run ?? '').trim()).toBe(SYNC_COMMAND);
+    expect(sync['working-directory']).toBe('${{ inputs.component-path }}');
+  });
+
+  it('syncs after the install and before the first command that reads the app', () => {
+    const steps = job.steps ?? [];
+    const syncAt = steps.findIndex((step) => step.name === SYNC_STEP);
+    const installAt = steps.findIndex((step) => (step.run ?? '').includes('pnpm install'));
+    const firstReaderAt = steps.findIndex(
+      (step) => step.name !== SYNC_STEP && READS_THE_APP.test(step.run ?? ''),
+    );
+
+    expect(syncAt, `no "${SYNC_STEP}" step`).toBeGreaterThanOrEqual(0);
+    expect(installAt, 'no install step found').toBeGreaterThanOrEqual(0);
+    expect(firstReaderAt, 'no expo or gradlew command found').toBeGreaterThanOrEqual(0);
+    expect(steps[firstReaderAt]?.run, 'the first reader is expected to be the prebuild').toContain(
+      'expo prebuild',
+    );
+    expect(syncAt, 'gco-i18n is installed by the install step').toBeGreaterThan(installAt);
+    expect(
+      syncAt,
+      'prebuild evaluates app.config.ts and Gradle bundles catalogs.ts: both need the sync first',
+    ).toBeLessThan(firstReaderAt);
+  });
+
+  it('builds in production mode, set once for the whole job', () => {
+    // Job-level, so `expo prebuild` and the Gradle bundling task read the same value. A
+    // step-level value on one of them alone would leave the other in development mode.
+    expect(job.env?.['EXPO_PUBLIC_APP_ENV']).toBe('production');
+
+    const overriding = (job.steps ?? []).filter(
+      (step) =>
+        Object.keys(step.env ?? {}).includes('EXPO_PUBLIC_APP_ENV') ||
+        (step.run ?? '').includes('EXPO_PUBLIC_APP_ENV') ||
+        (step.with?.script ?? '').includes('EXPO_PUBLIC_APP_ENV'),
+    );
+    expect(overriding.map((step) => step.name)).toEqual([]);
+  });
+});
+
+describe('the Sync step, executed as GitHub runs it', () => {
+  async function component(scripts: Record<string, string>): Promise<string> {
+    runCount += 1;
+    const dir = path.join(scratch, `component-${runCount}`);
+    await mkdir(dir);
+    await writeFile(
+      path.join(dir, 'package.json'),
+      JSON.stringify({ name: `component-${runCount}`, private: true, scripts }),
+    );
+    return dir;
+  }
+
+  it('runs the script of an app that has one', async () => {
+    const dir = await component({ 'i18n:sync': 'node -e "console.log(\'gco-sync-ran\')"' });
+    const run = await runStep(stepNamed(SYNC_STEP), {}, undefined, dir);
+    expect(run.stdout).toContain('gco-sync-ran');
+    expect(run.status).toBe(0);
+  });
+
+  it('fails the job when that script fails', async () => {
+    const dir = await component({ 'i18n:sync': 'node -e "process.exit(3)"' });
+    const run = await runStep(stepNamed(SYNC_STEP), {}, undefined, dir);
+    expect(run.status).not.toBe(0);
+  });
+
+  it('does nothing, and passes, for an app with no such script', async () => {
+    const dir = await component({ build: 'node -e "console.log(\'gco-build-ran\')"' });
+    const run = await runStep(stepNamed(SYNC_STEP), {}, undefined, dir);
+    expect(run.stdout).not.toContain('gco-build-ran');
+    expect(run.status).toBe(0);
   });
 });
