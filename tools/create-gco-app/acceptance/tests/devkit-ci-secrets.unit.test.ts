@@ -1004,3 +1004,93 @@ describe('gco-e2e-ci — the teardown removes the stack’s named volumes', () =
     expect(notDowns.filter((run) => stackDownCommands(run).length !== 0)).toEqual([]);
   });
 });
+
+// ── "Start full stack" is bounded below its job ──
+//
+// WHAT IT DETECTS: every step named "Start full stack" in a gco-*.yml declares
+// `timeout-minutes` as a positive integer literal strictly below its job's. A stack start
+// under another step name is not seen.
+
+const START_STACK_STEP = 'Start full stack';
+
+/** The "Start full stack" steps of a workflow whose bound is missing, not an integer, or not below the job's. */
+function unboundedStartSteps(file: string, text: string): string[] {
+  const wf = parseYaml(text) as {
+    jobs?: Record<string, { 'timeout-minutes'?: unknown; steps?: Record<string, unknown>[] }>;
+  };
+  return Object.entries(wf.jobs ?? {}).flatMap(([id, job]) =>
+    (job.steps ?? [])
+      .filter((s) => s['name'] === START_STACK_STEP)
+      .filter((s) => {
+        const step = s['timeout-minutes'];
+        const budget = job['timeout-minutes'];
+        return !(
+          Number.isInteger(step) &&
+          Number.isInteger(budget) &&
+          (step as number) > 0 &&
+          (step as number) < (budget as number)
+        );
+      })
+      .map(
+        (s) =>
+          `${file}#${id}: step timeout-minutes ${JSON.stringify(s['timeout-minutes'])}, job ${JSON.stringify(job['timeout-minutes'])}`,
+      ),
+  );
+}
+
+describe('gco-e2e-ci — "Start full stack" has a step timeout below the job budget', () => {
+  it('every "Start full stack" step in a gco-*.yml reusable declares one', async () => {
+    const wfDir = path.join(DEVKIT_ROOT, '.github/workflows');
+    const reusables = (await readdir(wfDir)).filter((f) => /^gco-.*\.yml$/.test(f)).sort();
+    const found: string[] = [];
+    const offenders: string[] = [];
+    for (const f of reusables) {
+      const text = await readFile(path.join(wfDir, f), 'utf-8');
+      if (stackUpSteps(text).some((s) => s.name === START_STACK_STEP)) found.push(f);
+      offenders.push(...unboundedStartSteps(f, text));
+    }
+    expect(found, 'no "Start full stack" step found — this guard would be vacuous').toContain(
+      'gco-e2e-ci.yml',
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it('negative — the predicate rejects a missing, equal, larger or non-integer bound', () => {
+    const wf = (step: string, job = '    timeout-minutes: 65') =>
+      [
+        'jobs:',
+        '  e2e:',
+        job,
+        '    steps:',
+        `      - name: ${START_STACK_STEP}`,
+        step,
+        '        run: pnpm stack:up',
+      ]
+        .filter(Boolean)
+        .join('\n');
+    const bad = [
+      wf(''),
+      wf('        timeout-minutes: 65'),
+      wf('        timeout-minutes: 70'),
+      wf('        timeout-minutes: 0'),
+      wf("        timeout-minutes: '55'"),
+      wf('        timeout-minutes: 54.5'),
+      wf('        timeout-minutes: ${{ inputs.t }}'),
+      wf('        # timeout-minutes: 55'),
+      wf('        timeout-minutes: 55', ''),
+    ];
+    expect(bad.filter((text) => unboundedStartSteps('x.yml', text).length !== 1)).toEqual([]);
+    expect(unboundedStartSteps('x.yml', wf('        timeout-minutes: 55'))).toEqual([]);
+    expect(unboundedStartSteps('x.yml', wf('        timeout-minutes: 64'))).toEqual([]);
+    // Another step's bound is not this step's.
+    expect(
+      unboundedStartSteps(
+        'x.yml',
+        wf('') + '\n      - name: Other\n        timeout-minutes: 5\n        run: true\n',
+      ),
+    ).toHaveLength(1);
+    expect(
+      unboundedStartSteps('x.yml', 'jobs:\n  a:\n    steps:\n      - run: pnpm lint\n'),
+    ).toEqual([]);
+  });
+});
