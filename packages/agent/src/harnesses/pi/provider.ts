@@ -203,7 +203,18 @@ function settle(message: AssistantMessage, attempt: Attempt, price: TokenPrice |
   });
 }
 
-export function createPiModels(fetchImpl?: typeof fetch): PiModels {
+/** The sentence of a request ended at the first-byte bound. */
+const noFirstByte = (boundMs: number): string =>
+  `the model request got no first byte in ${String(boundMs / 1000)} s`;
+
+/**
+ * Pi's models over `fetchImpl`, or the platform's `fetch`. A request with no response status within `firstByteMs`
+ * is ended, and recorded `transient` (D17 R3 (3)).
+ */
+export function createPiModels(
+  fetchImpl?: typeof fetch,
+  firstByteMs: number = defaults.firstByteMs,
+): PiModels {
   // The platform's `fetch` is looked up at each request, as the SDK would have. A request ended before its reply is
   // held to that reply (src/held-fetch.ts).
   const platform: typeof fetch = heldFetch(
@@ -260,16 +271,33 @@ export function createPiModels(fetchImpl?: typeof fetch): PiModels {
       sessionId: options?.cacheRetention === 'none' ? undefined : options?.sessionId,
     }),
   });
-  /** The request's `fetch`, noting on `attempt` that it left, but for a connection that was never made. */
+  /**
+   * The request's `fetch`, noting on `attempt` that it left, but for a connection that was never made, and ending
+   * it when no response has come within `firstByteMs`: the bound is on the response's status, and a response that
+   * came is read for as long as it takes.
+   */
   const leaving =
     (attempt: Attempt, own: Vouched): typeof fetch =>
     async (input, init) => {
       attempt.sent = true;
+      const bound = new AbortController();
+      const timer = setTimeout(() => {
+        const failure = new AgentError('transient', noFirstByte(firstByteMs));
+        attempt.failure = { kind: failure.kind, message: failure.message };
+        bound.abort(failure);
+      }, firstByteMs);
+      const callers = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+      const signal =
+        callers === undefined || callers === null
+          ? bound.signal
+          : AbortSignal.any([callers, bound.signal]);
       try {
-        return await vouched(platform, own)(input, init);
+        return await vouched(platform, own)(input, { ...init, signal });
       } catch (thrown) {
         if (neverSent(thrown)) attempt.sent = false;
         throw thrown;
+      } finally {
+        clearTimeout(timer);
       }
     };
   const models = createModels();

@@ -68,6 +68,8 @@ export interface PiDeps {
    * signal end at that reply or `abortHoldMs` later (src/held-fetch.ts).
    */
   readonly fetch?: typeof fetch;
+  /** Test seam: the first-byte bound of a model request in ms; `defaults.firstByteMs` when absent. */
+  readonly firstByteMs?: number;
   /** Test seam: attaches a conversation's events; `pi-durable`'s `watchEvents` when absent. */
   readonly watch?: typeof watchEvents;
 }
@@ -173,7 +175,7 @@ class PiRun {
 
   private async openNow(): Promise<Opened> {
     const registry = createRegistry();
-    const models = createPiModels(this.deps.fetch);
+    const models = createPiModels(this.deps.fetch, this.deps.firstByteMs);
     const harness = await this.deps.open(
       await this.storage(),
       {

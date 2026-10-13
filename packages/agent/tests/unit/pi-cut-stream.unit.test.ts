@@ -1,9 +1,10 @@
-// G1. A response stream cut mid-answer is `transient`, by either error it gives against fal over TLS
-// (package-measurements.md §4): `terminated` through an HTTP/1.1 tunnel, `Stream ended without finish_reason` on a
-// direct HTTP/2 connection. The core sends the turn again, up to `RETRIES` times.
+// G1 and the first-byte bound (D17 R3 (3)). A response stream cut mid-answer is `transient`, by either error it
+// gives against fal over TLS (package-measurements.md §4): `terminated` through an HTTP/1.1 tunnel, `Stream ended
+// without finish_reason` on a direct HTTP/2 connection. A model request with no first byte within `firstByteMs` is
+// ended as `transient` too. The core sends either turn again, up to `RETRIES` times.
 import { describe, expect, it } from 'vitest';
 
-import { RETRIES } from '../../src/declarations/defaults.js';
+import { defaults, RETRIES } from '../../src/declarations/defaults.js';
 import type { LogEvent } from '../../src/events.js';
 import { classifyError } from '../../src/harnesses/pi/errors.js';
 import {
@@ -17,6 +18,8 @@ import {
 import { mockAgent, openPi, PI } from '../fake/pi-mock.js';
 
 const USAGE = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15, cost: 0.000152 };
+const HANG: ChatAnswer = { kind: 'hang' };
+const BOUND_MS = 30;
 
 interface Final {
   readonly type: string;
@@ -87,5 +90,77 @@ describe('a cut response stream (G1)', () => {
     expect(calls).toBe(1 + RETRIES);
     expect(last).toMatchObject({ type: 'error', kind: 'transient', message: 'terminated' });
     expect(turns.map((turn) => turn.outcome)).toEqual(['error', 'error', 'error', 'error']);
+  });
+});
+
+describe('a model request with no first byte (D17 R3 (3))', () => {
+  it('the default bound is five minutes, above the 148,449 ms M1 (a) took to its response status', () => {
+    expect(defaults.firstByteMs).toBe(300_000);
+    expect(defaults.firstByteMs).toBeGreaterThan(148_449);
+  });
+
+  it('is ended as transient at the bound, and the turn is sent again', async () => {
+    const { last, turns, calls } = await scripted(chatFetch(HANG, answer('here', USAGE)), BOUND_MS);
+    expect(last).toMatchObject({ type: 'done', text: 'here' });
+    expect(calls).toBe(2);
+    expect(turns[0]).toMatchObject({
+      outcome: 'error',
+      error: { kind: 'transient', message: 'the model request got no first byte in 0.03 s' },
+    });
+  });
+
+  it('counts as sent: the ended request carries an estimate from its input', async () => {
+    const { turns } = await scripted(chatFetch(HANG, answer('here', USAGE)), BOUND_MS);
+    expect(turns[0]!.cost).toMatchObject({ source: 'estimated' });
+    expect(turns[0]!.cost?.usd).toBeGreaterThan(0);
+  });
+
+  it('is sent RETRIES times more and no further', async () => {
+    const { last, calls } = await scripted(chatFetch(HANG, HANG, HANG, HANG, HANG), BOUND_MS);
+    expect(calls).toBe(1 + RETRIES);
+    expect(last).toMatchObject({
+      type: 'error',
+      kind: 'transient',
+      message: 'the model request got no first byte in 0.03 s',
+    });
+  });
+
+  it('bounds the wait for the response, not the answer: a stream slower than the bound runs to its end', async () => {
+    const encoder = new TextEncoder();
+    const frame = (each: object): Uint8Array => encoder.encode(`data: ${JSON.stringify(each)}\n\n`);
+    let calls = 0;
+    const slow: typeof fetch = () => {
+      calls += 1;
+      const body = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          controller.enqueue(frame(chunk({ role: 'assistant', content: 'slow' }, null)));
+          await new Promise((resolve) => setTimeout(resolve, BOUND_MS * 4));
+          controller.enqueue(frame(chunk({}, 'stop', USAGE)));
+          controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+          controller.close();
+        },
+      });
+      return Promise.resolve(
+        new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }),
+      );
+    };
+    const { last } = await run(slow, BOUND_MS);
+    expect(last).toMatchObject({ type: 'done', text: 'slow' });
+    expect(calls).toBe(1);
+  });
+
+  it('a run its caller stops while a request waits ends aborted, not transient', async () => {
+    const chat = chatFetch(HANG);
+    const { agent } = mockAgent({ open: openPi, fetch: chat.fetch, firstByteMs: 5_000 });
+    const running = agent.run({ input: 'count to three', model: PI, tooling: 'none' });
+    let last: unknown;
+    const read = (async () => {
+      for await (const event of running) last = event;
+    })();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await running.stop();
+    await read;
+    expect(last).toMatchObject({ type: 'error', kind: 'aborted' });
+    expect(chat.calls).toHaveLength(1);
   });
 });
