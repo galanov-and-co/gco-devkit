@@ -288,18 +288,24 @@ async function built(providers: readonly Provider[]): Promise<Parameters<AgentMo
 }
 
 /**
- * The client on `@galanov-and-co/agent`: one agent for the process, created at the first call with the harnesses
- * `logins` found (the CLIs' own status commands unless a test passes its own), each built by its own harness package
- * (`claude()` of `@galanov-and-co/agent-claude`, `codex()` of `@galanov-and-co/agent-codex`), and every call a run on the request's
- * cell with no tools and none of the user's settings. A call that ends in an error rejects, and so does one that runs
- * past `callTimeoutMs`: it rejects at the deadline, and its run is then killed without the call waiting for the kill;
- * `run` stops there.
+ * The client on `@galanov-and-co/agent`: one agent for the process, created at the first call with the harnesses of
+ * the providers the run is on, each built by its own harness package (`claude()` of `@galanov-and-co/agent-claude`,
+ * `codex()` of `@galanov-and-co/agent-codex`), and every call a run on the request's cell with no tools and none of
+ * the user's settings. The run is on the providers `logins` found (the CLIs' own status commands unless a test
+ * passes its own) that `providers` names, every one found when it names none (`--providers`, PD-129): `loggedIn`
+ * answers those, and the harness package of no other provider is imported. A call that ends in an error rejects, and
+ * so does one that runs past `callTimeoutMs`: it rejects at the deadline, and its run is then killed without the call
+ * waiting for the kill; `run` stops there.
  */
-export async function agentClient(options: { readonly callTimeoutMs?: number; readonly logins?: () => Promise<readonly Provider[]> } = {}): Promise<AgentClient> {
+export async function agentClient(
+  options: { readonly callTimeoutMs?: number; readonly logins?: () => Promise<readonly Provider[]>; readonly providers?: readonly Provider[] } = {},
+): Promise<AgentClient> {
   const { createAgent } = await loadAgent();
   const timeoutMs = options.callTimeoutMs ?? CALL_TIMEOUT_MS;
+  const { providers } = options;
   let logins: Promise<readonly Provider[]> | undefined;
-  const loggedIn = (): Promise<readonly Provider[]> => (logins ??= (options.logins ?? cliLogins)());
+  const loggedIn = (): Promise<readonly Provider[]> =>
+    (logins ??= (options.logins ?? cliLogins)().then((found) => (providers === undefined ? found : found.filter((p) => providers.includes(p)))));
   let agent: Promise<ReturnType<AgentModule['createAgent']>> | undefined;
   let calls = 0;
   const call = async (request: Request): Promise<Reply> => {

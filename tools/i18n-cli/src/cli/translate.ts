@@ -63,7 +63,8 @@ export interface TranslateDeps {
    * providers, the same for the harness package of each: `@galanov-and-co/agent-claude`, `@galanov-and-co/agent-codex`.
    */
   readonly ready: (providers?: readonly Provider[]) => Promise<string | undefined>;
-  readonly client: () => Promise<ModelClient>;
+  /** The model client of a run on `providers`, on every logged-in provider when none is named: it builds no other's harness. */
+  readonly client: (providers?: readonly Provider[]) => Promise<ModelClient>;
   /** The row's `claude` and `codex` cells in the agent's order (route.ts `rowCells`). @throws on a row the agent does not have, or one with no such cell. */
   readonly models: (row: string) => Promise<readonly RowCell[]>;
   /** The language identifier for `languages`, or why it cannot run. */
@@ -308,7 +309,7 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
     deps.err(`gco-i18n: --category ${row}: ${(error as Error).message}\n${TRANSLATE_USAGE}`);
     return 2;
   }
-  const client = await deps.client();
+  const client = await deps.client(parsed.providers);
   const loggedIn = (await client.loggedIn()).filter((p) => parsed.providers?.includes(p) ?? true);
   const unbuilt = loggedIn.length === 0 ? undefined : await deps.ready(loggedIn);
   if (unbuilt !== undefined) {
@@ -363,7 +364,7 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
 export function realDeps(): TranslateDeps {
   return {
     ready: (providers) => (providers === undefined ? ready() : harnessesReady(providers)),
-    client: async () => (await import('../translate/client.js')).agentClient(),
+    client: async (providers) => (await import('../translate/client.js')).agentClient(providers === undefined ? {} : { providers }),
     models: (row) => rowCells(row),
     lid: async (languages) => {
       const { lidEnvironment, lidProblems } = await import('../translate/lid/model.js');
