@@ -881,17 +881,24 @@ describe('createProject — frontend ported parity files', () => {
     });
 
     const feRoot = path.join(targetDir, 'frontend', 'main');
-    // `build` ends with `worker:bundle`, whose wrangler dry run writes into OUTDIR inside the frontend. Git ignores
-    // it through the root .gitignore, but `prettier --check .` run here reads only this directory's two ignore
-    // files, so a local build followed by format:check fails unless one of them names the directory.
+    // Each mode's build writes under `.wrangler/` inside the frontend: a static build's `worker:bundle` runs a
+    // wrangler dry run into OUTDIR, and an SSR build's Cloudflare adapter writes the MODE_BUILD_ARTIFACTS. Git
+    // ignores them through the root .gitignore, but `prettier --check .` run here reads only this directory's two
+    // ignore files, so a local build followed by format:check fails unless one of them names each path.
     const bundler = await readText(path.join(feRoot, 'scripts', 'bundle-worker.ts'));
     const outdir = /const OUTDIR = '([^']+)';/.exec(bundler)?.[1];
     expect(outdir, 'bundle-worker.ts no longer declares OUTDIR').toBeDefined();
+    const modeArtifacts = await readText(path.join(feRoot, 'scripts', 'mode-artifacts.ts'));
+    const artifactList = /export const MODE_BUILD_ARTIFACTS = \[([^\]]*)\]/.exec(modeArtifacts)?.[1];
+    expect(artifactList, 'mode-artifacts.ts no longer declares MODE_BUILD_ARTIFACTS').toBeDefined();
+    const artifacts = [...artifactList!.matchAll(/'([^']+)'/g)].map((match) => match[1]!);
+    expect(artifacts, 'MODE_BUILD_ARTIFACTS read as empty').not.toHaveLength(0);
     const ignorePath = [path.join(feRoot, '.gitignore'), path.join(feRoot, '.prettierignore')];
-    // The two files wrangler's dry run writes there (gco-devkit#907).
-    for (const file of ['locale-router.js', 'README.md']) {
-      const info = await getFileInfo(path.join(feRoot, outdir!, file), { ignorePath });
-      expect(info.ignored, `prettier checks ${outdir}/${file}`).toBe(true);
+    // The two files wrangler's dry run writes into OUTDIR (gco-devkit#907), and every SSR build artifact.
+    const built = [...['locale-router.js', 'README.md'].map((file) => `${outdir!}/${file}`), ...artifacts];
+    for (const file of built) {
+      const info = await getFileInfo(path.join(feRoot, file), { ignorePath });
+      expect(info.ignored, `prettier checks ${file}`).toBe(true);
     }
     // Control: the bundled source itself is still checked, so the entry is no blanket ignore.
     const source = path.join(feRoot, 'src', 'locale-router.ts');
