@@ -31,6 +31,13 @@ on:
         required: false
         type: string
         default: '/'
+      # Off by default: every caller that passes nothing runs the job as before.
+      # devkit-e2e-production-server.unit.test.ts checks the three steps this input turns on.
+      production-port:
+        description: 'Port on which the job serves the production build in `frontend-path` (its `dist/`) with `pnpm exec wrangler dev --local`, and exports `PRODUCTION_URL=http://localhost:<port>` to the tests. Empty: no server, no variable.'
+        required: false
+        type: string
+        default: ''
     secrets:
       PACKAGES_READ_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
@@ -273,6 +280,57 @@ jobs:
           curl -sf "$HEALTH_URL" > /dev/null 2>&1 \
             || { echo "Stack failed to become healthy at ${HEALTH_URL}"; exit 1; }
 
+      # The Worker is the top-level environment of the frontend's wrangler config, with the wrangler
+      # the lockfile pins. `dist/` is the one "Build frontend" wrote.
+      # PRODUCTION_URL goes through $GITHUB_ENV, written only once the server answers. An `env:`
+      # mapping on "Run E2E Tests" would exist with the input unset too, as an empty string.
+      - name: Serve production build
+        if: inputs.production-port != ''
+        working-directory: ${{ inputs.frontend-path }}
+        env:
+          PRODUCTION_PORT: ${{ inputs.production-port }}
+        run: |
+          set -euo pipefail
+
+          case "$PRODUCTION_PORT" in
+            '' | *[!0-9]*) echo "production-port must be a port number: got '$PRODUCTION_PORT'"; exit 1 ;;
+          esac
+          [ -d dist ] \
+            || { echo "production-port is set and $PWD has no dist/: set frontend-path to the frontend whose build writes it"; exit 1; }
+
+          # Any HTTP answer counts, a redirect or a 404 included.
+          answers() {
+            node -e 'fetch(process.argv[1], { redirect: "manual", signal: AbortSignal.timeout(5000) }).then(() => process.exit(0), () => process.exit(1))' "$1"
+          }
+
+          LOG="$RUNNER_TEMP/production-server.log"
+          URL="http://localhost:${PRODUCTION_PORT}"
+
+          # Job control (`set -m`) starts the server in a process group of its own, whose id is
+          # this PID: pnpm, wrangler and workerd are then stopped together, by that one number.
+          set -m
+          nohup pnpm exec wrangler dev --local --port "$PRODUCTION_PORT" > "$LOG" 2>&1 < /dev/null &
+          SERVER_PID=$!
+          set +m
+          echo "$SERVER_PID" > "$RUNNER_TEMP/production-server.pid"
+
+          for i in $(seq 1 60); do
+            if answers "$URL/"; then
+              echo "Production build answers at ${URL} (process group ${SERVER_PID})"
+              echo "PRODUCTION_URL=${URL}" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            if ! kill -0 "$SERVER_PID" 2> /dev/null; then
+              echo "The server exited before it answered at ${URL}"
+              break
+            fi
+            echo "Waiting for the production build at ${URL}... ($i/60)"
+            sleep 2
+          done
+          echo "No answer at ${URL}. Server log:"
+          cat "$LOG"
+          exit 1
+
       - name: Setup Browser Cache
         uses: galanov-and-co/gco-devkit/.github/actions/setup-browser-cache@v1
         with:
@@ -300,6 +358,45 @@ jobs:
           path: ${{ inputs.e2e-path }}/.e2e/test-artifacts/
           if-no-files-found: warn
           include-hidden-files: true
+          retention-days: 7
+
+      - name: Stop production build server
+        if: always() && inputs.production-port != ''
+        env:
+          PRODUCTION_PORT: ${{ inputs.production-port }}
+        run: |
+          answers() {
+            node -e 'fetch(process.argv[1], { redirect: "manual", signal: AbortSignal.timeout(5000) }).then(() => process.exit(0), () => process.exit(1))' "$1"
+          }
+
+          PID_FILE="$RUNNER_TEMP/production-server.pid"
+          if [ ! -f "$PID_FILE" ]; then
+            echo "No production server was started"
+            exit 0
+          fi
+          SERVER_PID="$(cat "$PID_FILE")"
+
+          # The PID is the id of the server's process group (see the serve step).
+          kill -TERM -- "-$SERVER_PID" 2> /dev/null || echo "Process group $SERVER_PID is already gone"
+          for _ in $(seq 1 10); do
+            kill -0 -- "-$SERVER_PID" 2> /dev/null || break
+            sleep 1
+          done
+          kill -KILL -- "-$SERVER_PID" 2> /dev/null || true
+
+          if answers "http://localhost:${PRODUCTION_PORT}/"; then
+            echo "Something still answers on port ${PRODUCTION_PORT} after process group $SERVER_PID was killed"
+            exit 1
+          fi
+          echo "Stopped the production server (process group $SERVER_PID); port ${PRODUCTION_PORT} no longer answers"
+
+      - name: Upload production server log
+        uses: actions/upload-artifact@v7
+        if: failure() && inputs.production-port != ''
+        with:
+          name: e2e-production-server-log
+          path: ${{ runner.temp }}/production-server.log
+          if-no-files-found: warn
           retention-days: 7
 
       - name: Tear down stack
