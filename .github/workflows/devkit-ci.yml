@@ -341,8 +341,8 @@ jobs:
       # mobile importer — the script refuses any other count rather than guessing —
       # and a frontend or worker component would add minutes of install for a tree
       # the doctor never looks at. The project is installed once, and the canary grades
-      # that install: before 2026-10-12T08:33:03Z the step's own `pnpm install` below,
-      # from then on `create`'s.
+      # that install: the step's own `pnpm install` below, never `create`'s, because the
+      # waivers are written into the generated workspace between the two.
       #
       # THE CLI IS INVOKED BY ABSOLUTE PATH, from the temp directory, because `create`
       # scaffolds into its CWD and there is no `--target`. `tsx` is a devDependency of
@@ -360,8 +360,15 @@ jobs:
           # PD-224 of the AI-first localization plan). Removed at that plan's step 18.5
           # (galanov-and-co/gco-devkit#816).
           WAIVE=$(node -p 'Date.now() < Date.parse("2026-10-12T08:33:03Z")')
-          INSTALL_FLAG=()
-          if [ "$WAIVE" = true ]; then INSTALL_FLAG=(--no-install); fi
+          # From @galanov-and-co/agent 1.0.0's publish to i18n-cli 6.0.0's, a fresh scaffold
+          # resolves the core 1.0.0 beside i18n-cli 5.x, whose peer on it is ^0.3.0, and
+          # the template's `strictPeerDependencies: true` fails that install
+          # (ERR_PNPM_PEER_DEP_ISSUES). That one version is admitted for that one peer in
+          # the generated project, never in the template (owner's ruling: D17 and open
+          # question 8 of nightale's plan 20261008-story-tool-on-agent-package). It carries
+          # no time condition: the entry admits nothing while the core resolves to 0.3.0,
+          # and nothing again once i18n-cli 6.0.0 peers ^1.0.0. Removed at that plan's
+          # step 6.5 (galanov-and-co/gco-devkit#845).
           "${GITHUB_WORKSPACE}/tools/create-gco-app/node_modules/.bin/tsx" \
             "${GITHUB_WORKSPACE}/tools/create-gco-app/src/index.ts" \
             create canary-app \
@@ -369,21 +376,25 @@ jobs:
             --domain canary.invalid \
             --mobile app \
             --no-git \
-            "${INSTALL_FLAG[@]}"
-          if [ "$WAIVE" = true ]; then
-            node -e '
-              const fs = require("node:fs");
-              const { parseDocument } = require(require.resolve("yaml", {
-                paths: [process.env.GITHUB_WORKSPACE + "/tools/create-gco-app"],
-              }));
-              const f = "canary-app/pnpm-workspace.yaml";
-              const d = parseDocument(fs.readFileSync(f, "utf-8"));
+            --no-install
+          WAIVE="$WAIVE" node -e '
+            const fs = require("node:fs");
+            const { parseDocument } = require(require.resolve("yaml", {
+              paths: [process.env.GITHUB_WORKSPACE + "/tools/create-gco-app"],
+            }));
+            const f = "canary-app/pnpm-workspace.yaml";
+            const d = parseDocument(fs.readFileSync(f, "utf-8"));
+            if (process.env.WAIVE === "true") {
               for (const p of ["pi-ai", "pi-durable", "chord", "pi-telemetry"])
                 d.addIn(["minimumReleaseAgeExclude"], "@earendil-works/" + p + "@1.0.3");
-              fs.writeFileSync(f, d.toString());
-            '
-            (cd canary-app && pnpm install)
-          fi
+            }
+            d.setIn(
+              ["peerDependencyRules", "allowedVersions", "@galanov-and-co/i18n-cli>@galanov-and-co/agent"],
+              "1.0.0",
+            );
+            fs.writeFileSync(f, d.toString());
+          '
+          (cd canary-app && pnpm install)
 
       # Exit 0 = the semantics hold. Exit 1 = they CHANGED — read the log, do not
       # silence it. Exit 2 = the canary did not run, which is never a pass.

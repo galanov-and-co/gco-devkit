@@ -327,9 +327,26 @@ const PI_PINS = [
   '@earendil-works/pi-telemetry@1.0.3',
 ];
 
-/** `create` the frontend-only project `name` in tmpDir, then install it. */
+// From @galanov-and-co/agent 1.0.0's publish to i18n-cli 6.0.0's, a fresh scaffold
+// resolves the core 1.0.0 beside i18n-cli 5.x, whose peer on it is ^0.3.0, and the
+// template's `strictPeerDependencies: true` fails that install
+// (ERR_PNPM_PEER_DEP_ISSUES). The test admits that one version for that one peer in
+// the generated project, never in the template (owner's ruling: D17 and open question
+// 8 of nightale's plan 20261008-story-tool-on-agent-package). It carries no time
+// condition: the entry admits nothing while the core resolves to 0.3.0, and nothing
+// again once i18n-cli 6.0.0 peers ^1.0.0. Removed at that plan's step 6.5
+// (galanov-and-co/gco-devkit#845).
+const AGENT_PEER_WAIVER = {
+  selector: '@galanov-and-co/i18n-cli>@galanov-and-co/agent',
+  allowed: '1.0.0',
+};
+
+/**
+ * `create` the frontend-only project `name` in tmpDir, then install it. The install
+ * is the test's own, never `create`'s, because the waivers above are written into the
+ * generated workspace between the two.
+ */
 async function createAndInstall(name: string): Promise<{ create: CliResult; install?: CliResult }> {
-  const waive = Date.now() < PI_PINS_MATURE_AT;
   const create = await runCLI(
     [
       'create', name,
@@ -337,15 +354,21 @@ async function createAndInstall(name: string): Promise<{ create: CliResult; inst
       '--domain', 'test.dev',
       '--frontend', 'main',
       '--no-git',
-      ...(waive ? ['--no-install'] : []),
+      '--no-install',
     ],
     { cwd: tmpDir, timeout: 180_000 },
   );
-  if (!waive || create.exitCode !== 0) return { create };
+  if (create.exitCode !== 0) return { create };
 
   const workspaceFile = path.join(tmpDir, name, 'pnpm-workspace.yaml');
   const workspace = parseDocument(await readFile(workspaceFile, 'utf-8'));
-  for (const pin of PI_PINS) workspace.addIn(['minimumReleaseAgeExclude'], pin);
+  if (Date.now() < PI_PINS_MATURE_AT) {
+    for (const pin of PI_PINS) workspace.addIn(['minimumReleaseAgeExclude'], pin);
+  }
+  workspace.setIn(
+    ['peerDependencyRules', 'allowedVersions', AGENT_PEER_WAIVER.selector],
+    AGENT_PEER_WAIVER.allowed,
+  );
   await writeFile(workspaceFile, workspace.toString());
   return { create, install: await runPnpm(path.join(tmpDir, name), ['install']) };
 }
