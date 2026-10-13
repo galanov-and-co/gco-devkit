@@ -131,8 +131,7 @@ jobs:
     # Maximum: 30m36s, job 114371117643. It ran every step to success and still carries the old budget's
     # annotation ("The job has exceeded the maximum execution time of 30m0s").
     # Three more jobs were killed at that 30-minute budget before they finished (114235339083,
-    # 114235419752, 114471139257); §13 counts each as a run of at least 30 minutes, which is under the
-    # maximum.
+    # 114235419752, 114471139257); §13 counts each as a run of at least 30 minutes.
     # Every job in the sample predates `--build` on "Start full stack"; with it no job skips the build.
     # Re-derive from the first sample taken with the flag, every attempt included.
     timeout-minutes: 65
