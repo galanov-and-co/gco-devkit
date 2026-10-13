@@ -6,9 +6,13 @@ import { AgentError, type ErrorKind } from '../../errors.js';
 /** A body that says the content was refused, under any status: fal's checker, OpenRouter's moderation, a filter stop. */
 const REFUSED = /content_policy_violation|"flagged_input"|finish_reason: content_filter/;
 
-/** A request that got no answer, or whose stream was cut. */
+/**
+ * A request that got no answer, or whose stream was cut. A cut mid-answer gives one of two strings (G1, measured
+ * against fal over TLS): `terminated`, the platform `fetch`'s error for a body whose connection closed, through an
+ * HTTP/1.1 tunnel, and `Stream ended without finish_reason`, Pi's own, on a direct HTTP/2 connection.
+ */
 const NETWORK =
-  /^Connection error\.|fetch failed|\bE(?:CONNREFUSED|CONNRESET|TIMEDOUT|PIPE|AI_AGAIN|NOTFOUND)\b|^Request timed out\.|finish_reason: network_error|^Stream ended without finish_reason/;
+  /^Connection error\.|fetch failed|\bE(?:CONNREFUSED|CONNRESET|TIMEDOUT|PIPE|AI_AGAIN|NOTFOUND)\b|^Request timed out\.|finish_reason: network_error|^Stream ended without finish_reason|^terminated(?:$|:)/;
 
 function kindOfStatus(status: number): ErrorKind {
   if (status === 401 || status === 403) return 'auth';

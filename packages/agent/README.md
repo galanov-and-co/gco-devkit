@@ -234,7 +234,9 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
   waits for the answer: a message stored as the turn ends keeps it open (`continues`), and its run is the session's
   next turn.
 - **Errors and retries.** Pi's own retries are off: a `transient` failure (a refused connection, a cut stream, a
-  5xx) ends the turn, and the core retries it on the same conversation ([below](#sessions-and-tasks)). A 401 or 403
+  5xx) ends the turn, and the core retries it on the same conversation ([below](#sessions-and-tasks)). A cut stream
+  is a response whose connection closed mid-answer: the request was sent and may be billed, and the retry sends
+  the turn again, so the answer's first part may be paid for twice. A 401 or 403
   is `auth`, a 400 `invalid`, a 429 `limit`, a content-policy body `refusal`. Pi reports a failed request as one
   string, so no Pi error carries a reset time or a retry delay. A turn fails on what its run ended with: a context
   overflow Pi recovers from by compacting the conversation and asking again ends the turn with the answer, the
@@ -962,6 +964,9 @@ tested set with `overrides` naming the four packages at the pinned version.
   case. A Pi model outside the package's price file is `unknown` unless fal states its cost, where 0.3.0 priced
   every catalog model ([Cost](#pi)).
 - **Every Pi request carries `x-app-fal-disable-fallback: 1`.**
+- **A cut Pi stream is retried.** A response stream cut mid-answer ends its turn `transient`, where 0.3.0 ended the
+  run `unknown` on the message `terminated`. The turn is then sent again, up to three times, each one possibly
+  paid: a host that sent a cut call again itself now gets up to four requests for one call.
 - **The Node build loads more when the package is imported.** Importing the package now loads pi-ai's completions
   module (`@earendil-works/pi-ai/api/openai-completions`) and the OpenAI SDK it uses, which 0.3.0 loaded at the first
   Pi request. In `workerd`, the deferred load let a request of a second Durable Object resume in the first one's I/O
