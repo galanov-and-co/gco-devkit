@@ -891,7 +891,8 @@ describe('gco-e2e-ci — the stack is built from the commit under test', () => {
 // compose` or `docker-compose` with a `down` argument. pnpm passes a `--` on to the script
 // with the words after it, so a `--` in a pnpm teardown is an offender, and so is a flag in
 // front of the script name, which is pnpm's own. What `docker compose down -- -v` then does
-// was not run. npm is the other way round: it hands over only what follows `--`. Not detected: a
+// was not run. npm is the other way round: it hands over only what follows `--`. For compose
+// the flag counts only after `down`. Not detected: a
 // teardown through another script, an alias or a variable, or a `uses:` step; and whether
 // the caller's `stack:down` script is `docker compose down` at all.
 
@@ -911,7 +912,7 @@ function removesVolumes(words: string[]): boolean {
   const separator = args.indexOf('--');
   if (cmd === 'pnpm') return separator === -1 && args.indexOf('stack:down') < flag;
   if (cmd === 'npm') return separator !== -1 && separator < flag;
-  return true;
+  return args.indexOf('down') < flag;
 }
 
 /** The teardown commands of a `run`. */
@@ -972,6 +973,9 @@ describe('gco-e2e-ci — the teardown removes the stack’s named volumes', () =
       // A flag in front of the script name is pnpm's own, not the script's.
       'pnpm --volumes stack:down',
       'pnpm -v run stack:down',
+      // So is one in front of compose's subcommand: `docker compose -v` is not `down -v`.
+      'docker compose -v down',
+      'docker-compose --volumes down',
       'npm run stack:down -v',
       // The flag must be a word of the teardown command itself.
       'pnpm stack:down # --volumes',

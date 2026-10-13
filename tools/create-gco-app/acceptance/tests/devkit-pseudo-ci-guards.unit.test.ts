@@ -325,9 +325,10 @@ describe.each(GUARDED_STEPS)(
     it('reads 0 when the script is piped through `tee` (control on the shell)', async () => {
       // A control on the harness, not the workflow: the runner's shell sets no
       // `pipefail`, so a body that piped the failing script would pass in CI,
-      // which is why the workflow's steps do not pipe. Were the body run here
-      // under `pipefail`, this would read 3 and the case above would accept a
-      // step that swallows the script's failure in CI.
+      // which is why no step of the workflow pipes a script whose status is the
+      // step's. Were the body run here under `pipefail`, this would read 3 and
+      // the case above would accept a step that swallows the script's failure
+      // in CI.
       const result = await runGuard(
         step,
         await makeProject({ [script]: 'tsx some-cli.ts' }),
