@@ -124,7 +124,15 @@ jobs:
     if: >-
       github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]')
-    timeout-minutes: 30
+    # Budget: 2 x 30, the budget a timeout kill re-derives (reusable-workflows §13). Sample: n=34 gco-iam
+    # jobs, 2026-10-08..10-12, on fleet hosts gco-runner-10, -11, -12, -17 and -20. Job 114371117643 was
+    # killed at the old 30-minute budget ("The job has exceeded the maximum execution time of 30m0s") and
+    # counts as a run of at least 30 minutes. The longest job that ran to its end took 29m01s (114922164985,
+    # red at "Wait for stack health"); the longest success 28m49s (113126219244); 2 x either also rounds up
+    # to 60. The 27 jobs that built their images took 13m58s to 30m36s, the 7 that found images on their
+    # runner 2m16s to 6m18s. Every one of them predates `--build` on "Start full stack"; with it no job
+    # skips the build, so re-derive from the first sample taken with the flag.
+    timeout-minutes: 60
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
@@ -187,12 +195,13 @@ jobs:
           NPMRC_PATH: ${{ env.NPM_CONFIG_USERCONFIG }}
         # `--build`, ALWAYS. `docker compose up` builds an image only when its tag is
         # missing, and a fleet runner pair keeps its images between jobs under a tag that
-        # does not change with the commit. Without the flag, every E2E job after the first
-        # on a pair tests the image an earlier job built from another commit. Measured on
-        # gco-iam, all on gco-runner-10-2: job 114549166359 logs `Image … Building`; jobs
+        # does not change with the commit. Without the flag, a job that finds the image on
+        # its runner builds nothing and tests the commit that image was built from. Measured
+        # on gco-iam, all on gco-runner-10-2: job 114549166359 logs `Image … Building`; jobs
         # 114553992287 and 114554075310, at other heads, log containers created and no
-        # build. start-stack hands the flag to `docker compose up` unchanged. Enforced by
-        # devkit-ci-secrets.unit.test.ts.
+        # build. devkit-ci-secrets.unit.test.ts checks that every stack-up command in a
+        # gco-*.yml carries the flag. That start-stack hands it to `docker compose up` was
+        # read in its source; only `buildComposeArgs` has a test.
         run: pnpm stack:up -- -d --build
 
       - name: Wait for stack health
