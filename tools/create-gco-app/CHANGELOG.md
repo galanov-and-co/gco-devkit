@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.5.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.4.4...create-gco-app-v5.5.0) (2026-10-13)
+
+
+### Features
+
+* **ci:** serve the production build in e2e and drop the old pseudo steps ([#925](https://github.com/galanov-and-co/gco-devkit/issues/925)) ([8dfa5d7](https://github.com/galanov-and-co/gco-devkit/commit/8dfa5d79d632816be950424f5d615c83937188a5))
+
 ## [5.4.4](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.4.3...create-gco-app-v5.4.4) (2026-10-13)
 
 
