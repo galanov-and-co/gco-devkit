@@ -388,13 +388,14 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
 //   what `shellCommands` yields: comment lines and trailing ` # …` comments dropped,
 //   backslash continuations joined, lines split at `&&`, `||`, `;` and `|`, leading
 //   `NAME=value` assignments set aside. The split knows nothing of quoting, so a `#` or a
-//   `;` inside a quoted string also ends a command. Not detected: a stack started through
-//   another script, an alias or a variable, a wrapper word such as `sudo` or `time` in
-//   front of the command, or a `uses:` step.
+//   `;` inside a quoted string also ends a command. A single `&` is not a split point, so
+//   in `pnpm stack:up -- -d & echo --build` the flag counts as the stack-up's own. Not
+//   detected: a stack started through another script, an alias or a variable, a wrapper
+//   word such as `sudo` or `time` in front of the command, or a `uses:` step.
 // - The mapping: the step's own `NPMRC_PATH` must equal the expression exactly as
 //   written; a job-level or workflow-level value does not count, nor does another spacing.
 //   An inline `NPMRC_PATH=…` in front of a stack-up command is an offender. The job must
-//   run the setup-node-pnpm composite in a step before its first stack-up step.
+//   have a setup-node-pnpm step with no `if:` before its first stack-up step.
 // - `registry-url`: every `actions/setup-node@…` step of the composite must carry the
 //   literal URL and no `if:`. Not detected: a later step that clears or repoints
 //   `NPM_CONFIG_USERCONFIG` through `$GITHUB_ENV` with a value held in a variable.
@@ -404,7 +405,10 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
 //   or a `NAME=` assignment (bare or inside a quoted string); or anywhere after `cp`, `mv`,
 //   `install` or `ln` on the line. That last form is deliberately loose: it also reddens a
 //   `cp` that reads the home file and prose that says "install … ~/.npmrc". Not detected: a
-//   relative `.npmrc` after `cd ~`, or any path that reaches the file through a variable.
+//   relative `.npmrc` after `cd ~`; any path that reaches the file through a variable; an
+//   in-place edit (`sed -i … ~/.npmrc`); the no-clobber redirect `>|`; another user's home
+//   spelt `~root`; and `npm config set` run with `NPM_CONFIG_USERCONFIG` emptied inline,
+//   which writes the home file without naming it.
 
 interface Step {
   name?: string;
@@ -491,8 +495,9 @@ function inlineNpmrcPathOverrides(run: string): string[] {
 const SETUP_NODE_PNPM = '/.github/actions/setup-node-pnpm@';
 
 /**
- * The jobs that bring the stack up in a step no `setup-node-pnpm` step precedes. The
- * composite is what exports `NPM_CONFIG_USERCONFIG`; without it the mapping is empty.
+ * The jobs that bring the stack up in a step no unconditional `setup-node-pnpm` step
+ * precedes. The composite is what exports `NPM_CONFIG_USERCONFIG`; without it, or with it
+ * skipped by an `if:`, the mapping is empty.
  */
 function stackUpJobsWithoutComposite(text: string): string[] {
   const wf = parseYaml(text) as Workflow;
@@ -500,7 +505,10 @@ function stackUpJobsWithoutComposite(text: string): string[] {
     .filter(([, job]) => {
       const steps = job.steps ?? [];
       const up = steps.findIndex((s) => stackUpCommands(s.run ?? '').length > 0);
-      return up !== -1 && !steps.slice(0, up).some((s) => (s.uses ?? '').includes(SETUP_NODE_PNPM));
+      const composite = steps
+        .slice(0, up)
+        .some((s) => (s.uses ?? '').includes(SETUP_NODE_PNPM) && s.if === undefined);
+      return up !== -1 && !composite;
     })
     .map(([name]) => name);
 }
@@ -568,7 +576,7 @@ describe('gco-e2e-ci — the stack build reads the credential CI wrote (gco-devk
     ).toEqual([]);
     expect(
       jobsWithoutComposite,
-      'a job brings the stack up with no setup-node-pnpm step before it. Nothing then exports ' +
+      'a job brings the stack up with no unconditional setup-node-pnpm step before it. Nothing then exports ' +
         'NPM_CONFIG_USERCONFIG, the mapping is empty and compose is back on $HOME/.npmrc.',
     ).toEqual([]);
   });
@@ -704,6 +712,10 @@ describe('gco-e2e-ci — the stack build reads the credential CI wrote (gco-devk
     expect(stackUpJobsWithoutComposite(job('      - uses: actions/setup-node@v6'))).toEqual([
       'e2e',
     ]);
+    // A conditional composite step may not run at all.
+    expect(
+      stackUpJobsWithoutComposite(job(`      - if: \${{ false }}\n        uses: ${composite}`)),
+    ).toEqual(['e2e']);
     // After the stack-up step is too late: the export does not exist yet when it runs.
     expect(
       stackUpJobsWithoutComposite(
@@ -792,7 +804,8 @@ describe('gco-e2e-ci — the stack build reads the credential CI wrote (gco-devk
 //
 // WHAT IT DETECTS: every stack-up command (the spellings in the header of the block above)
 // must carry `--build` as a word of its own, in that command: not in a comment, not in a
-// neighbouring command on the line, not as `--build=…` or `--build-arg`. A command that is a
+// neighbouring command on the line (as `shellCommands` splits it; a single `&` does not
+// split), not as `--build=…` or `--build-arg`. A command that is a
 // build by itself (`docker compose … build`, `docker buildx bake`) needs no flag, and it
 // does not excuse an `up` that runs beside it. Whether start-stack hands the flag to
 // `docker compose up` is not checked here.
