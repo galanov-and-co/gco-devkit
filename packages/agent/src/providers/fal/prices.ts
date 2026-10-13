@@ -7,8 +7,9 @@
 // https://fal.ai/models/openrouter/router), https://fal.ai/pricing lists no text model, and the pricing API answers
 // one unit price for the whole endpoint (0.01 USD a unit); all four read 2026-10-13. So each rate here is solved from
 // fal's own figures: the `usage.cost` beside the token counts in fal's replies to calls of that model. `source` is
-// the endpoint whose replies stated them, `read` the day of those calls, and `evidence` where the calls are kept. A
-// rate no call isolated is left out, and an attempt that needs it is `unknown`.
+// the endpoint whose replies stated them, `read` the day of those calls, and `evidence` the calls: the repository
+// path that keeps them, or else what they were, with their counts and figures in the comment on the entry. A rate no
+// call isolated is left out, and an attempt that needs it is `unknown`.
 //
 // Upkeep: a price fal changes shows as a `reported` cost that the rates here no longer reproduce. Add a model, or
 // correct one, from fal's figures for it, with the day they were read. Image jobs are not priced here: `pricing.ts`.
@@ -20,7 +21,7 @@ export interface SourcedPrice extends TokenPrice {
   readonly source: string;
   /** The day those figures were read, ISO 8601. */
   readonly read: string;
-  /** The calls that hold them. */
+  /** The calls that hold them: a path from the repository root, or a description of calls kept nowhere in it. */
   readonly evidence: string;
 }
 
@@ -34,11 +35,11 @@ export const PRICES: Readonly<Record<string, SourcedPrice>> = {
     output: 0.4,
     source: CHAT,
     read: '2026-10-05',
-    evidence: 'the usage chunks of tests/contract/recordings/pi/*.json',
+    evidence: 'the usage chunks of packages/agent-pi/tests/contract/recordings/pi/*.json',
   },
-  // Six replies of 2026-10-12 (T, R0 to R4): 532 input and 33 output tokens at 0.002788 USD and 3 input, 3,865
-  // cache-write and 33 output tokens at 0.019997 USD give 4, 20 and 5; R2's 3,865 cache-read tokens at 0.022938 USD
-  // give 0.4. Twice Pi's catalog, which holds 2, 10, 2.5 and 0.2.
+  // Six replies of 2026-10-12 to one question about one picture: 532 input and 33 output tokens at 0.002788 USD and
+  // 3 input, 3,865 cache-write and 33 output tokens at 0.019997 USD give 4, 20 and 5; 3 input, 3,865 cache-read and
+  // 1,069 output tokens at 0.022938 USD give 0.4. Twice Pi's catalog, which holds 2, 10, 2.5 and 0.2.
   'openai/gpt-5.6-sol': {
     input: 4,
     output: 20,
@@ -47,6 +48,6 @@ export const PRICES: Readonly<Record<string, SourcedPrice>> = {
     source: CHAT,
     read: '2026-10-12',
     evidence:
-      'gco-wiki nightale/planning/2026/10/20261008-story-tool-on-agent-package/package-measurements.md §2',
+      'six calls of one question about one picture, their counts and figures above; kept nowhere in this repository',
   },
 };

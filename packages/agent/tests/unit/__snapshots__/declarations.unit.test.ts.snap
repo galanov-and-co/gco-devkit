@@ -184,7 +184,7 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
         },
         "prices": {
           "openai/gpt-5-nano": {
-            "evidence": "the usage chunks of tests/contract/recordings/pi/*.json",
+            "evidence": "the usage chunks of packages/agent-pi/tests/contract/recordings/pi/*.json",
             "input": 0.05,
             "output": 0.4,
             "read": "2026-10-05",
@@ -193,7 +193,7 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
           "openai/gpt-5.6-sol": {
             "cacheRead": 0.4,
             "cacheWrite": 5,
-            "evidence": "gco-wiki nightale/planning/2026/10/20261008-story-tool-on-agent-package/package-measurements.md §2",
+            "evidence": "six calls of one question about one picture, their counts and figures above; kept nowhere in this repository",
             "input": 4,
             "output": 20,
             "read": "2026-10-12",

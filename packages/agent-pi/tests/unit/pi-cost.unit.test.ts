@@ -2,6 +2,9 @@
 // (`reported`), else an estimate at the provider's prices (`estimated`); a failed attempt that was sent and cut
 // before any figure, from the input tokens of the request the adapter built; `unknown` where neither can be had. A
 // run's total is the sum of every attempt. And the provider's fixed header on every chat request (D17 R3 (1)).
+import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, it } from 'vitest';
 
 import { createAgentFrom, type RunInput } from '../../../agent/src/agent.js';
@@ -535,6 +538,29 @@ describe('the price file', () => {
       expect(entry.source).toMatch(/^https:\/\//);
       expect(entry.read).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     }
+  });
+
+  it('keeps its evidence where the entry says: a repository path holds calls whose figures give the rates', () => {
+    const root = fileURLToPath(new URL('../../../../', import.meta.url));
+    const figure =
+      /prompt_tokens\\":(\d+),\\"completion_tokens\\":(\d+),\\"total_tokens\\":\d+,\\"cost\\":([\d.]+)/g;
+    let checked = 0;
+    for (const entry of Object.values(PRICES)) {
+      // Evidence is the calls themselves or a description of them, never a pointer into a dated plan folder.
+      expect(entry.evidence).not.toMatch(/planning\//);
+      const kept = /(\S+)\/\*\.json/.exec(entry.evidence)?.[1];
+      if (kept === undefined) continue;
+      const figures = readdirSync(`${root}${kept}`)
+        .filter((name) => name.endsWith('.json'))
+        .flatMap((name) => [...readFileSync(`${root}${kept}/${name}`, 'utf8').matchAll(figure)]);
+      expect(figures.length).toBeGreaterThan(0);
+      for (const [, input, output, cost] of figures) {
+        const usd = (Number(input) * entry.input + Number(output) * entry.output) / 1e6;
+        expect(Number(cost)).toBeCloseTo(usd, 12);
+      }
+      checked += 1;
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 
   it('is the text endpoint’s price table in the provider’s declaration', () => {
