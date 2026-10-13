@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.4.3](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.4.2...create-gco-app-v5.4.3) (2026-10-13)
+
+
+### Bug Fixes
+
+* **create-gco-app:** keep the frontend Worker bundle out of format:check ([#908](https://github.com/galanov-and-co/gco-devkit/issues/908)) ([08b5af2](https://github.com/galanov-and-co/gco-devkit/commit/08b5af25550b820ba2cc071bfe67cbf022320c60))
+
 ## [5.4.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.4.1...create-gco-app-v5.4.2) (2026-10-13)
 
 
