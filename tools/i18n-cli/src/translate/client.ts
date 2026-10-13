@@ -9,7 +9,7 @@ import { execFile } from 'node:child_process';
 import { getLanguage, getPseudoLocale } from '@galanov-and-co/i18n/registry';
 
 import type { ModelCell } from '../lock/format.js';
-import { loadAgent } from './agent.js';
+import { loadAgent, loadHarness } from './agent.js';
 import type { AgentCall, AgentModule } from './agent.js';
 
 export type Provider = 'claude' | 'codex';
@@ -282,9 +282,15 @@ export const CALL_TIMEOUT_MS = 20 * 60_000;
 /** The one access the client declares for a harness (decisions.md PD-178): the vendor CLI's subscription login, never a key. */
 const SUBSCRIPTION = { auth: 'subscription' } as const;
 
+/** Each of `providers` as its own harness package builds it on the subscription login: what the agent takes under the provider's name. */
+async function built(providers: readonly Provider[]): Promise<Parameters<AgentModule['createAgent']>[0]['harnesses']> {
+  return Object.fromEntries(await Promise.all(providers.map(async (p) => [p, (await loadHarness(p))(SUBSCRIPTION)] as const)));
+}
+
 /**
  * The client on `@galanov-and-co/agent`: one agent for the process, created at the first call with the harnesses
- * `logins` found (the CLIs' own status commands unless a test passes its own), and every call a run on the request's
+ * `logins` found (the CLIs' own status commands unless a test passes its own), each built by its own harness package
+ * (`claude()` of `@galanov-and-co/agent-claude`, `codex()` of `@galanov-and-co/agent-codex`), and every call a run on the request's
  * cell with no tools and none of the user's settings. A call that ends in an error rejects, and so does one that runs
  * past `callTimeoutMs`: it rejects at the deadline, and its run is then killed without the call waiting for the kill;
  * `run` stops there.
@@ -300,7 +306,7 @@ export async function agentClient(options: { readonly callTimeoutMs?: number; re
     calls += 1;
     const { provider, model, effort } = request.cell;
     const name = `${provider} ${model}`;
-    agent ??= loggedIn().then((found) => createAgent({ harnesses: Object.fromEntries(found.map((p) => [p, SUBSCRIPTION])) }));
+    agent ??= loggedIn().then(async (found) => createAgent({ harnesses: await built(found) }));
     const run = (await agent).run({ input: request.prompt, model: { harness: provider, id: model, effort: effort as AgentCall['model']['effort'] }, tooling: 'none' });
     const stream = run[Symbol.asyncIterator]();
     let timer: NodeJS.Timeout | undefined;

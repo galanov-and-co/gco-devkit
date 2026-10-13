@@ -192,11 +192,13 @@ describe('gco-i18n', () => {
 });
 
 describe('gco-i18n translate, where a call or the agent itself fails', () => {
-  /** The preload: the agent resolves to the module the test names, and a vendor SDK to nothing at all. */
+  /** The preload: the agent resolves to the module the test names, a harness package to a marker, and a vendor SDK to nothing at all. */
   const REGISTER = `import { registerHooks } from 'node:module';
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier === '@galanov-and-co/agent') return { url: process.env.GCO_I18N_TEST_AGENT, shortCircuit: true };
+    const harness = /^@galanov-and-co\\/agent-(claude|codex)$/.exec(specifier);
+    if (harness !== null) return { url: 'data:text/javascript,export const ' + harness[1] + ' = (options) => ({ id: "' + harness[1] + '", ...options });', shortCircuit: true };
     if (/^@(anthropic-ai|openai|earendil-works)\\//.test(specifier)) throw new Error('the test reached a vendor SDK: ' + specifier);
     return next(specifier, context);
   },

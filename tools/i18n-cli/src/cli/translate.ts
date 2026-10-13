@@ -20,7 +20,10 @@
  * stands alone: with `--only`, `--keys` or `--retry-disputed` it is a usage error, and so is a tag no model writes.
  *
  * The agent is an optional peer of the tool: where the project does not install it, a run whose flags are in order is
- * refused with the command that installs it (agent.ts `ready`), before the row is read or any file is written.
+ * refused with the command that installs it (agent.ts `ready`), before the row is read or any file is written. Each
+ * harness it runs on comes in a package of its own, an optional peer too: where the project does not install the one
+ * of a logged-in provider the run is on, the run is refused with its command (agent.ts `harnessesReady`), before a
+ * cell is routed or any file is written.
  *
  * Exit 0 when every language is written and qualifies, 1 when the run stopped at a cap, refused, failed a key or left
  * a language over the threshold, 2 on a usage error.
@@ -37,7 +40,7 @@ import { EN_FILE, LOCK_FILE, readProduct } from '../product.js';
 import { GO_AHEAD } from '../translate/budget.js';
 import { PROVIDERS } from '../translate/client.js';
 import type { ModelClient, Provider } from '../translate/client.js';
-import { ready } from '../translate/agent.js';
+import { harnessesReady, ready } from '../translate/agent.js';
 import { fileExclusion, ghTransport } from '../translate/issue.js';
 import type { GitHub } from '../translate/issue.js';
 import type { LanguageId } from '../translate/lid/index.js';
@@ -55,8 +58,11 @@ export const TRANSLATE_USAGE =
 
 /** What the command reaches outside the product: injected, so tests make no model call and send no request. */
 export interface TranslateDeps {
-  /** The refusal, in one line, when the project does not install `@galanov-and-co/agent`; undefined when it does. */
-  readonly ready: () => Promise<string | undefined>;
+  /**
+   * The refusal, in one line, when the project does not install `@galanov-and-co/agent`; undefined when it does. Given
+   * providers, the same for the harness package of each: `@galanov-and-co/agent-claude`, `@galanov-and-co/agent-codex`.
+   */
+  readonly ready: (providers?: readonly Provider[]) => Promise<string | undefined>;
   readonly client: () => Promise<ModelClient>;
   /** The row's `claude` and `codex` cells in the agent's order (route.ts `rowCells`). @throws on a row the agent does not have, or one with no such cell. */
   readonly models: (row: string) => Promise<readonly RowCell[]>;
@@ -304,6 +310,11 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
   }
   const client = await deps.client();
   const loggedIn = (await client.loggedIn()).filter((p) => parsed.providers?.includes(p) ?? true);
+  const unbuilt = loggedIn.length === 0 ? undefined : await deps.ready(loggedIn);
+  if (unbuilt !== undefined) {
+    deps.err(`${unbuilt}\n`);
+    return 1;
+  }
   const partner = async (of: string): Promise<Partner | undefined> => {
     const name = partnerRow(of);
     return parsed.providers === undefined || name === undefined ? undefined : { row: name, cells: await deps.models(name) };
@@ -351,7 +362,7 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
 /** The dependencies of a real run: `@galanov-and-co/agent`, GlotLID, `gh`, the clock and the terminal. */
 export function realDeps(): TranslateDeps {
   return {
-    ready: () => ready(),
+    ready: (providers) => (providers === undefined ? ready() : harnessesReady(providers)),
     client: async () => (await import('../translate/client.js')).agentClient(),
     models: (row) => rowCells(row),
     lid: async (languages) => {

@@ -20,7 +20,7 @@ import { DEFAULT_ROW, RETRY_ROW, rowCells } from '../../src/translate/route.js';
 const FLAGS = ['--go-ahead', 'owner-2026-09-30.a', '--max-calls', '20', '--max-output-tokens', '100000'];
 
 /** Fake dependencies: a fake client with `script`, the agent's routing table, a fake language identifier and GitHub. */
-function deps(script: FakeScript & { loggedIn?: Provider[]; label?: boolean; refusal?: string } = {}) {
+function deps(script: FakeScript & { loggedIn?: Provider[]; label?: boolean; refusal?: string; harnessRefusal?: (providers: readonly Provider[]) => string | undefined } = {}) {
   const client = fakeClient({ keep: KEEP, ...script, ...(script.loggedIn === undefined ? {} : { providers: script.loggedIn }) });
   const out: string[] = [];
   const err: string[] = [];
@@ -34,7 +34,7 @@ function deps(script: FakeScript & { loggedIn?: Provider[]; label?: boolean; ref
   };
   const lids: string[][] = [];
   const injected: TranslateDeps = {
-    ready: () => Promise.resolve(script.refusal),
+    ready: (providers) => Promise.resolve(providers === undefined ? script.refusal : script.harnessRefusal?.(providers)),
     client: () => Promise.resolve(client),
     models: (row) => rowCells(row),
     lid: (languages) => {
@@ -648,5 +648,38 @@ describe('gco-i18n translate where the project does not install the agent', () =
       expect(Object.keys(before)).toContain(LOCK_FILE);
       expect(readLock(path.join(root, LOCK_FILE)).ledger).toEqual({});
     }
+  });
+});
+
+describe('gco-i18n translate where the project does not install the harness package of a provider it runs on', () => {
+  const REFUSAL = 'gco-i18n: translate runs on codex through @galanov-and-co/agent-codex, which this project does not install; nothing was changed';
+
+  it('asks for the packages of the logged-in providers the run is on, after the row is read, and refuses on one line with exit 1; no file and no ledger row is written', async () => {
+    for (const [argv, loggedIn, asked] of [
+      [[], ['claude', 'codex'], ['claude', 'codex']],
+      [['--providers', 'codex'], ['claude', 'codex'], ['codex']],
+      [[], ['codex'], ['codex']],
+    ] as [string[], Provider[], Provider[]][]) {
+      const root = synced();
+      const before = tree(root);
+      const seen: (readonly Provider[])[] = [];
+      const { injected, client, out, err } = deps({ loggedIn, harnessRefusal: (providers) => (seen.push(providers), REFUSAL) });
+      expect(await translateCommand([...FLAGS, ...argv, '--root', root], injected), argv.join(' ')).toBe(1);
+      expect(seen).toEqual([asked]);
+      expect([out, err], argv.join(' ')).toEqual([[], [`${REFUSAL}\n`]]);
+      expect(client.requests).toEqual([]);
+      expect(tree(root)).toEqual(before);
+      expect(readLock(path.join(root, LOCK_FILE)).ledger).toEqual({});
+    }
+  });
+
+  it('runs where every package asked for is installed, and asks for none where no provider is logged in', async () => {
+    const seen: (readonly Provider[])[] = [];
+    const made = deps({ loggedIn: ['claude'], harnessRefusal: (providers) => (seen.push(providers), undefined) });
+    expect(await translateCommand([...FLAGS, '--only', 'fr', '--root', synced()], made.injected)).toBe(0);
+    expect(seen).toEqual([['claude']]);
+    const none = deps({ loggedIn: [], harnessRefusal: () => REFUSAL });
+    expect(await translateCommand([...FLAGS, '--root', synced()], none.injected)).toBe(1);
+    expect(none.err.join('')).toBe('gco-i18n: no provider CLI is logged in (claude auth status, codex login status); nothing was changed\n');
   });
 });

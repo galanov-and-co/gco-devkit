@@ -311,7 +311,8 @@ pnpm exec gco-i18n translate --go-ahead owner-2026-10-01.a --max-calls 40 --max-
 
 It writes every value `check` would report `missing`, `stale` or `unreviewed`. It needs:
 
-- `@galanov-and-co/agent` installed in the project, which an install of this tool from GitHub Packages brings
+- `@galanov-and-co/agent` installed in the project, with the harness package of each provider the run is on:
+  `@galanov-and-co/agent-claude` for `claude`, `@galanov-and-co/agent-codex` for `codex`
   ([The model layer](#the-model-layer));
 - `claude` or `codex` logged in on a subscription (`claude auth status`, `codex login status`); both, for review on
   the other provider;
@@ -393,17 +394,36 @@ each other, so one provider with any other `--category` is a usage error.
 
 ### The model layer
 
-`translate` makes its calls through `@galanov-and-co/agent`, a peer of this package declared optional. `sync`,
-`check` and the preflight never load it.
+`translate` makes its calls through `@galanov-and-co/agent`, and reaches each provider through that provider's
+harness package, which brings the vendor's SDK: `@galanov-and-co/agent-claude` for `claude` and
+`@galanov-and-co/agent-codex` for `codex`. The three are peers of this package, each declared optional. `sync`,
+`check` and the preflight never load one.
 
-GitHub Packages serves this package without the peer's `optional` flag (gco-devkit#651), so pnpm, which installs
-peers by default (`autoInstallPeers: true`), installs the agent and its tree with any 5.x version of this tool, in a
-project that translates or not, and with them `react`, `@types/react` and the `@formatjs/*` peers of
-`@galanov-and-co/i18n`, which that package's README lists. The agent is absent only where the flag holds (another
+| Provider | Harness package | What it brings |
+| -------- | --------------- | -------------- |
+| `claude` | `@galanov-and-co/agent-claude` | `@anthropic-ai/claude-agent-sdk` |
+| `codex` | `@galanov-and-co/agent-codex` | `@openai/codex` |
+
+A project installs the harness package of each provider it runs `translate` on, and may leave the other out.
+`translate` hands the agent `claude({ auth: 'subscription' })` and `codex({ auth: 'subscription' })` for the
+providers that are logged in and that the run is on (`--providers` narrows them).
+
+GitHub Packages serves this package without a peer's `optional` flag (gco-devkit#651), so pnpm, which installs
+peers by default (`autoInstallPeers: true`), installs the agent, both harness packages and their trees with this
+tool, in a project that translates or not, and with them `react`, `@types/react` and the `@formatjs/*` peers of
+`@galanov-and-co/i18n`, which that package's README lists. A peer is absent only where the flag holds (another
 registry, or the tool installed from its workspace or a `file:` tarball), or under `autoInstallPeers: false`, where
-pnpm warns of the missing peer and `strictPeerDependencies: true` refuses the install. Where it is absent, a
-`translate` run whose flags are in order prints the install command on one line, changes nothing and exits 1;
-`--help` and a usage error found before the row is read keep their exit codes.
+pnpm warns of the missing peer and `strictPeerDependencies: true` refuses the install.
+
+Where the agent is absent, a `translate` run whose flags are in order prints the install command on one line,
+changes nothing and exits 1; `--help` and a usage error found before the row is read keep their exit codes. The
+command names the agent and both harness packages, each on this package's peer range. Where the agent is installed
+and the harness package of a logged-in provider the run is on is not, the run prints that package's install command
+on one line, changes nothing and exits 1:
+
+```text
+gco-i18n: translate runs on codex through @galanov-and-co/agent-codex, which this project does not install. Run `pnpm add -D -w '@galanov-and-co/agent-codex@^1.0.0'` at the workspace root; nothing was changed
+```
 
 A project installs this tool, or bumps it to 5.x, in three steps, in this order.
 
@@ -414,21 +434,23 @@ A project installs this tool, or bumps it to 5.x, in three steps, in this order.
      '@google/genai': false
    ```
 
-2. The install or bump of `@galanov-and-co/i18n-cli`, which brings the agent.
+2. The install or bump of `@galanov-and-co/i18n-cli`, which brings the agent and the harness packages.
 
-3. At the workspace root, declare the agent, which keeps it installed where the flag holds:
+3. At the workspace root, declare the agent and the harness package of each provider the project runs on, which
+   keeps them installed where the flag holds:
 
    ```sh
-   pnpm add -D -w '@galanov-and-co/agent@^0.3.0'
+   pnpm add -D -w '@galanov-and-co/agent@^0.3.0' '@galanov-and-co/agent-claude@^1.0.0' '@galanov-and-co/agent-codex@^1.0.0'
    ```
 
-   The range is this package's peer range, and the refusal prints the command with the range of the installed
-   tool. Without the range pnpm installs the newest agent of all, a version outside the range included, and only
-   warns.
+   A project that runs on one provider leaves the other's harness package out of the command. The ranges are this
+   package's peer ranges, and each refusal prints its command with the ranges of the installed tool. Without a
+   range pnpm installs the newest version of all, one outside the range included, and only warns.
 
-Without the `allowBuilds` line, the step that first brings the agent (the tool's install or bump, or the `pnpm add`
-where the flag holds) exits 1 with `ERR_PNPM_IGNORED_BUILDS`, having written a placeholder ruling for `@google/genai`,
-and every `pnpm exec` then exits 1 until that ruling is set to `false`.
+The `allowBuilds` line is for the agent 0.3.x, which this package's peer range still takes and which carries every
+harness and its vendor packages itself. Without the line, the step that first brings that agent (the tool's install
+or bump, or the `pnpm add` where the flag holds) exits 1 with `ERR_PNPM_IGNORED_BUILDS`, having written a
+placeholder ruling for `@google/genai`, and every `pnpm exec` then exits 1 until that ruling is set to `false`.
 
 - **`esbuild` and `protobufjs`.** The agent's tree brings both and needs neither build script: leave the rulings
   the project holds.
@@ -437,11 +459,11 @@ and every `pnpm exec` then exits 1 until that ruling is set to `false`.
   (`ERR_PNPM_NO_MATURE_MATCHING_VERSION`), wait until the version is old enough; do not add the
   `minimumReleaseAgeExclude` row pnpm's message suggests.
 - **Licences.** With any 5.x install of this tool from GitHub Packages (where the flag holds, with the agent's
-  declaration), the project's licence scan (`scan:osv`) reports ten packages it holds no ruling for:
-  `@galanov-and-co/agent`, `@anthropic-ai/claude-agent-sdk` and that SDK's eight platform packages. Each takes an
-  entry in the project's `osv-scanner.toml`, a decision its owner records.
+  declaration), the project's licence scan (`scan:osv`) reports the packages it holds no ruling for:
+  `@galanov-and-co/agent`, each harness package installed, `@anthropic-ai/claude-agent-sdk` and that SDK's eight
+  platform packages. Each takes an entry in the project's `osv-scanner.toml`, a decision its owner records.
 - **Node.** The agent needs Node 22.19.0 or later.
-- **Subscription logins only.** `translate` declares the agent's `claude` and `codex` harnesses, each on its CLI's
+- **Subscription logins only.** `translate` builds the `claude` and `codex` harnesses, each on its CLI's
   subscription login, and no other access: no API key, and no harness billed by key. A key or token in the
   environment (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and the like) or in the CLI's login is not used; where it is the
   only credential, the call ends with an `auth` error and the run stops. Usage a vendor bills past a subscription's
