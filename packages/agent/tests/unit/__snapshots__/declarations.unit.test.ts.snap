@@ -17,6 +17,7 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
     "mediaUploadMs": 300000,
     "mediaUploadReuseS": 3600,
     "mediaWaitMs": 900000,
+    "picturePixelsPerToken": 750,
     "stopTimeoutMs": 30000,
   },
   "harnesses": [
@@ -177,6 +178,27 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
         "authScheme": "Key",
         "baseUrl": "https://fal.run/openrouter/router/openai/v1",
         "flavour": "openrouter",
+        "headers": {
+          "x-app-fal-disable-fallback": "1",
+        },
+        "prices": {
+          "openai/gpt-5-nano": {
+            "evidence": "the usage chunks of tests/contract/recordings/pi/*.json",
+            "input": 0.05,
+            "output": 0.4,
+            "read": "2026-10-05",
+            "source": "https://fal.run/openrouter/router/openai/v1/chat/completions",
+          },
+          "openai/gpt-5.6-sol": {
+            "cacheRead": 0.4,
+            "cacheWrite": 5,
+            "evidence": "gco-wiki nightale/planning/2026/10/20261008-story-tool-on-agent-package/package-measurements.md §2",
+            "input": 4,
+            "output": 20,
+            "read": "2026-10-12",
+            "source": "https://fal.run/openrouter/router/openai/v1/chat/completions",
+          },
+        },
         "protocol": "openai-chat",
       },
     },

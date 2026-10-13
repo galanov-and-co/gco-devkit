@@ -236,7 +236,14 @@ describe('the model a session is registered with (D12, D17, D22)', () => {
       'x-host-custom: decoy-OPENAI_CUSTOM_HEADERS',
     ].join('\n'),
   };
-  const ALLOWED = ['accept', 'authorization', 'content-type', 'x-session-id'];
+  // The four the package vouches for, and the one fal's declaration fixes for its endpoint.
+  const ALLOWED = [
+    'accept',
+    'authorization',
+    'content-type',
+    'x-session-id',
+    'x-app-fal-disable-fallback',
+  ];
 
   /** A `fetch` that keeps each request's headers as the package handed them over, and refuses the request. */
   function headersSeen(): { fetch: typeof fetch; seen: Record<string, string>[] } {
@@ -405,12 +412,11 @@ describe('the model a session is registered with (D12, D17, D22)', () => {
     }
   });
 
-  it('a catalog model is priced, on openai-completions at the endpoint, under provider openrouter', () => {
+  it('a catalog model is registered on openai-completions at the endpoint, under provider openrouter', () => {
     const made = createPiModels();
     expect(made.register(access, 'anthropic/claude-haiku-4.5')).toEqual({
       provider: PROVIDER_ID,
       modelId: 'anthropic/claude-haiku-4.5',
-      priced: true,
     });
     const model = made.models.getModel(PROVIDER_ID, 'anthropic/claude-haiku-4.5');
     expect(model).toMatchObject({
@@ -418,15 +424,13 @@ describe('the model a session is registered with (D12, D17, D22)', () => {
       provider: 'openrouter',
       baseUrl: fal.text.baseUrl,
     });
-    expect(model!.cost.input).toBeGreaterThan(0);
   });
 
-  it('a model the catalog lacks is registered unpriced, so the endpoint answers for it', () => {
+  it('a model the catalog lacks is registered all the same, so the endpoint answers for it', () => {
     const made = createPiModels();
     expect(made.register(access, 'openai/does-not-exist-zz9')).toEqual({
       provider: PROVIDER_ID,
       modelId: 'openai/does-not-exist-zz9',
-      priced: false,
     });
     expect(made.models.getModel(PROVIDER_ID, 'openai/does-not-exist-zz9')).toMatchObject({
       cost: { input: 0, output: 0 },

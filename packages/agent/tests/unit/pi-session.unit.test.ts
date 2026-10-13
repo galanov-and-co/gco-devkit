@@ -905,17 +905,74 @@ describe('a Pi turn’s cost (D17)', () => {
     });
   });
 
-  it('is unknown, never 0, when the ledger counted nothing or the model has no price', async () => {
+  it('is unknown, never 0, when the ledger counted nothing or a request’s record names no figure', async () => {
     const free = start();
     await flush();
     await free.fake.conversation(1).batch([...answer('x'), runEnd(100)]);
     expect(turnEnds(free.events)[0]!.cost).toEqual({ source: 'unknown' });
-    const unlisted = start({ model: 'openai/does-not-exist-zz9' });
+    // Two requests in one turn, the second with no figure (provider.ts settles a model with no price so).
+    const recorded = (cost: object) => ({
+      diagnostics: [{ type: 'agent.attempt', timestamp: 0, details: { cost } }],
+    });
+    const unpriced = start();
     await flush();
-    await unlisted.fake
+    await unpriced.fake
       .conversation(1)
-      .batch([...answer('x'), runEnd(100), usageChanged(ledger(1))]);
-    expect(turnEnds(unlisted.events)[0]!.cost).toEqual({ source: 'unknown' });
+      .batch([
+        ...answer('x', recorded({ source: 'estimated', usd: UNIT.cost.total })),
+        ...answer('y', recorded({ source: 'unknown' })),
+        runEnd(100),
+        usageChanged(ledger(1)),
+      ]);
+    expect(turnEnds(unpriced.events)[0]!.cost).toEqual({ source: 'unknown' });
+  });
+
+  it('is reported when every request’s record is and their figures are the whole change, else estimated', async () => {
+    const recorded = (cost: object) => ({
+      diagnostics: [{ type: 'agent.attempt', timestamp: 0, details: { cost } }],
+    });
+    const all = start();
+    await flush();
+    await all.fake
+      .conversation(1)
+      .batch([
+        ...answer('x', recorded({ source: 'reported', usd: UNIT.cost.total })),
+        ...answer('y', recorded({ source: 'reported', usd: UNIT.cost.total })),
+        runEnd(100),
+        usageChanged(ledger(2)),
+      ]);
+    expect(turnEnds(all.events)[0]!.cost).toEqual({
+      usd: UNIT.cost.total * 2,
+      source: 'reported',
+    });
+    // The ledger holds more than the records name: a request with no record, a compaction's summary call for one.
+    const more = start();
+    await flush();
+    await more.fake
+      .conversation(1)
+      .batch([
+        ...answer('x', recorded({ source: 'reported', usd: UNIT.cost.total })),
+        runEnd(100),
+        usageChanged(ledger(2)),
+      ]);
+    expect(turnEnds(more.events)[0]!.cost).toEqual({
+      usd: UNIT.cost.total * 2,
+      source: 'estimated',
+    });
+    const mixed = start();
+    await flush();
+    await mixed.fake
+      .conversation(1)
+      .batch([
+        ...answer('x', recorded({ source: 'reported', usd: UNIT.cost.total })),
+        ...answer('y', recorded({ source: 'estimated', usd: UNIT.cost.total })),
+        runEnd(100),
+        usageChanged(ledger(2)),
+      ]);
+    expect(turnEnds(mixed.events)[0]!.cost).toEqual({
+      usd: UNIT.cost.total * 2,
+      source: 'estimated',
+    });
   });
 });
 

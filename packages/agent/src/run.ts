@@ -1494,7 +1494,11 @@ class RunEngine implements Stoppable, Orchestration {
       known && jobsUsd !== undefined
         ? {
             usd: turns.reduce((sum, turn) => sum + (turn.cost?.usd ?? 0), jobsUsd),
-            source: 'estimated',
+            // The provider's own figure only when every turn's is and no job, whose cost is priced, adds to it.
+            source:
+              jobsUsd === 0 && turns.every((turn) => turn.cost?.source === 'reported')
+                ? 'reported'
+                : 'estimated',
           }
         : { source: 'unknown' };
     return { usage, cost };

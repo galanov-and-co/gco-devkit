@@ -87,6 +87,7 @@ describe('the bundled Worker, replayed', () => {
         'content-length',
         'content-type',
         'host',
+        'x-app-fal-disable-fallback',
         'x-session-id',
       ]);
       expect(request.headers).toMatchObject({

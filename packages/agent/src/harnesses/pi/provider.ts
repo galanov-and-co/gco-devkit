@@ -4,7 +4,12 @@
 // OpenRouter model data; no provider factory from `pi-ai/providers/*` is imported, since each pulls in Pi's OAuth
 // loader (W5). Requests go out through the `fetch` the adapter was built with, or the platform's, and always through
 // `vouched`: the SDK Pi sends with reads the host's environment, which can name any header, so a request leaves with
-// four headers alone, each with a value the package set or checked against the request's own.
+// four headers alone, each with a value the package set or checked against the request's own, and the headers the
+// provider's declaration fixes for its endpoint.
+//
+// What a request cost is settled here too (decision 22, D17): the provider's own figure when a raw chunk of its
+// stream states one, else an estimate at the provider's prices, put on the final message's `usage.cost` before Pi
+// records it, with the package's record saying which (attempt.ts).
 import type {
   Api,
   AssistantMessage,
@@ -18,12 +23,14 @@ import { createModels, createProvider, type MutableModels } from '@earendil-work
 import { OPENROUTER_MODELS } from '@earendil-works/pi-ai/providers/openrouter.models';
 import { createAssistantMessageEventStream } from '@earendil-works/pi-ai/utils/event-stream';
 
-import { sendPictures, writeRecord, type AttemptRecord } from './attempt.js';
+import { sendPictures, writeRecord, type AttemptCost, type AttemptRecord } from './attempt.js';
 import { sha256Hex } from './sha256.js';
-import type { Access, JsonSchema } from '../../contracts.js';
+import { inputTokens } from './tokens.js';
+import type { Access, JsonSchema, TokenPrice } from '../../contracts.js';
 import { defaults } from '../../declarations/defaults.js';
 import { AgentError } from '../../errors.js';
 import { heldFetch } from '../../held-fetch.js';
+import { neverSent } from '../../media-sent.js';
 
 /** The provider id Pi keys its OpenRouter handling on (D22). */
 export const PROVIDER_ID = 'openrouter';
@@ -37,6 +44,7 @@ interface SentOptions {
   readonly cacheRetention?: 'none' | 'short' | 'long' | undefined;
   readonly signal?: AbortSignal | undefined;
   readonly onPayload?: ((payload: unknown, model: ChatModel) => unknown) | undefined;
+  readonly onProviderStreamEvent?: ((event: unknown, model: ChatModel) => unknown) | undefined;
 }
 
 type ApiKeyAccess = Extract<Access, { kind: 'apiKey' }>;
@@ -44,13 +52,17 @@ type ApiKeyAccess = Extract<Access, { kind: 'apiKey' }>;
 /** What one request leaves for its final message. */
 interface Attempt {
   failure?: AttemptRecord['failure'];
+  /** Whether the request left: false until `fetch` is called, and again after a connection that was never made. */
+  sent: boolean;
+  /** The provider's own figure for the request, in USD: the last `usage.cost` a raw chunk of its stream carried. */
+  stated?: number;
+  /** The input tokens of the request as built (tokens.ts); undefined when they cannot be counted. */
+  tokens?: number | undefined;
 }
 
 export interface PiModelRef {
   readonly provider: string;
   readonly modelId: string;
-  /** False for a model Pi's catalog does not price: its cost is unknown (D17). */
-  readonly priced: boolean;
 }
 
 export interface PiModels {
@@ -105,6 +117,8 @@ export interface Vouched {
   readonly authorization?: string | undefined;
   /** The conversation's provider session id, Pi's prompt-cache affinity on an OpenRouter endpoint. */
   readonly sessionId?: string | undefined;
+  /** The headers the provider's declaration fixes for its endpoint, sent as declared whatever the request held. */
+  readonly fixed?: Readonly<Record<string, string>> | undefined;
 }
 
 /**
@@ -112,7 +126,8 @@ export interface Vouched {
  * the list is not enough, since the host's environment can name it. `accept` is set here. The other three go out
  * only as the request's own values: `content-type` as JSON, `authorization` as resolved, and `x-session-id` as the
  * provider session id Pi made for the conversation, which is not the session's id. Pi sends it with a generation
- * request and not with a compaction's summary call.
+ * request and not with a compaction's summary call. Beside them go the `fixed` headers, by the provider's
+ * declaration and at its values: the request's own value under such a name is dropped.
  */
 export function vouched(inner: typeof fetch, own: Vouched): typeof fetch {
   return (input, init) => {
@@ -126,13 +141,66 @@ export function vouched(inner: typeof fetch, own: Vouched): typeof fetch {
     carried('content-type', JSON_TYPE);
     carried('authorization', own.authorization);
     carried('x-session-id', own.sessionId);
+    for (const [name, value] of Object.entries(own.fixed ?? {})) headers.set(name, value);
     return inner(input, { ...init, headers });
   };
 }
 
-/** The package's record of a request on its final message (attempt.ts). */
-function settle(message: AssistantMessage, attempt: Attempt): void {
-  writeRecord(message, attempt.failure === undefined ? {} : { failure: attempt.failure });
+const perToken = (usdPerMillion: number): number => usdPerMillion / 1_000_000;
+
+/** What `usage`'s tokens cost at `price`, part by part; undefined when it holds cache tokens the price has no rate for. */
+function priced(
+  usage: AssistantMessage['usage'],
+  price: TokenPrice,
+): Omit<AssistantMessage['usage']['cost'], 'total'> | undefined {
+  if (usage.cacheRead > 0 && price.cacheRead === undefined) return undefined;
+  if (usage.cacheWrite > 0 && price.cacheWrite === undefined) return undefined;
+  return {
+    input: usage.input * perToken(price.input),
+    output: usage.output * perToken(price.output),
+    cacheRead: usage.cacheRead * perToken(price.cacheRead ?? 0),
+    cacheWrite: usage.cacheWrite * perToken(price.cacheWrite ?? 0),
+  };
+}
+
+/**
+ * What the request cost, written to the final message's `usage.cost` in place of Pi's catalog figure, and the
+ * package's record of the request (attempt.ts). A request that never left costs nothing and records no cost. One
+ * the provider stated a figure for is `reported` at it. Any other is `estimated` at `price`: from the tokens the
+ * provider counted, or, for one that failed before it counted any, from the input tokens of the request as built,
+ * its output taken as zero. With no price, or no count, it is `unknown` and its total 0.
+ */
+function settle(message: AssistantMessage, attempt: Attempt, price: TokenPrice | undefined): void {
+  const { usage } = message;
+  const counted = usage.input + usage.output + usage.cacheRead + usage.cacheWrite > 0;
+  let parts = price === undefined ? undefined : priced(usage, price);
+  if (!counted && message.stopReason !== 'stop' && message.stopReason !== 'toolUse')
+    parts =
+      price === undefined || attempt.tokens === undefined
+        ? undefined
+        : {
+            input: attempt.tokens * perToken(price.input),
+            output: 0,
+            cacheRead: 0,
+            cacheWrite: 0,
+          };
+  const estimate =
+    parts === undefined
+      ? undefined
+      : parts.input + parts.output + parts.cacheRead + parts.cacheWrite;
+  let cost: AttemptCost | undefined;
+  if (!attempt.sent) cost = undefined;
+  else if (attempt.stated !== undefined) cost = { source: 'reported', usd: attempt.stated };
+  else if (estimate !== undefined) cost = { source: 'estimated', usd: estimate };
+  else cost = { source: 'unknown' };
+  usage.cost = {
+    ...(parts ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }),
+    total: cost === undefined || cost.source === 'unknown' ? 0 : cost.usd,
+  };
+  writeRecord(message, {
+    ...(attempt.failure === undefined ? {} : { failure: attempt.failure }),
+    ...(cost === undefined ? {} : { cost }),
+  });
 }
 
 export function createPiModels(fetchImpl?: typeof fetch): PiModels {
@@ -142,11 +210,12 @@ export function createPiModels(fetchImpl?: typeof fetch): PiModels {
     fetchImpl ?? ((input, init) => globalThis.fetch(input, init)),
     defaults.abortHoldMs,
   );
-  /** The access the provider was last registered with: its pictures' flow. */
+  /** The access the provider was last registered with: its pictures' flow, its endpoint's headers and prices. */
   let access: ApiKeyAccess | undefined;
   /**
    * The options Pi hands a request, with the `fetch` that lets out that request's own header values alone, and its
-   * pictures sent as the request carries them (attempt.ts), after any `onPayload` of the caller's.
+   * pictures sent as the request carries them (attempt.ts), after any `onPayload` of the caller's. What the request
+   * was is kept on `attempt` for its cost: its input tokens as built, whether it left, and the provider's figure.
    */
   const through = <Options extends SentOptions>(
     options: Options | undefined,
@@ -156,7 +225,11 @@ export function createPiModels(fetchImpl?: typeof fetch): PiModels {
     onPayload: async (payload: unknown, model: ChatModel): Promise<unknown> => {
       const params = (await options?.onPayload?.(payload, model)) ?? payload;
       try {
-        await sendPictures(params, { link: access?.link, signal: options?.signal });
+        const pictures = await sendPictures(params, {
+          link: access?.link,
+          signal: options?.signal,
+        });
+        attempt.tokens = inputTokens(params, pictures);
       } catch (thrown) {
         attempt.failure =
           thrown instanceof AgentError
@@ -169,7 +242,14 @@ export function createPiModels(fetchImpl?: typeof fetch): PiModels {
       }
       return params;
     },
-    fetch: vouched(platform, {
+    onProviderStreamEvent: async (event: unknown, model: ChatModel): Promise<void> => {
+      await options?.onProviderStreamEvent?.(event, model);
+      const stated = (event as { usage?: { cost?: unknown } | null } | null)?.usage?.cost;
+      if (typeof stated === 'number' && Number.isFinite(stated) && stated >= 0)
+        attempt.stated = stated;
+    },
+    fetch: leaving(attempt, {
+      fixed: access?.endpoint.headers,
       authorization:
         Object.entries(options?.headers ?? {}).find(
           ([name]) => name.toLowerCase() === 'authorization',
@@ -180,6 +260,18 @@ export function createPiModels(fetchImpl?: typeof fetch): PiModels {
       sessionId: options?.cacheRetention === 'none' ? undefined : options?.sessionId,
     }),
   });
+  /** The request's `fetch`, noting on `attempt` that it left, but for a connection that was never made. */
+  const leaving =
+    (attempt: Attempt, own: Vouched): typeof fetch =>
+    async (input, init) => {
+      attempt.sent = true;
+      try {
+        return await vouched(platform, own)(input, init);
+      } catch (thrown) {
+        if (neverSent(thrown)) attempt.sent = false;
+        throw thrown;
+      }
+    };
   const models = createModels();
   /** Every model registered beyond the catalog, by its registered id, with the id the endpoint knows it by. */
   const extra = new Map<string, { readonly model: ChatModel; readonly real: string }>();
@@ -206,14 +298,15 @@ export function createPiModels(fetchImpl?: typeof fetch): PiModels {
    * One request: Pi's stream for it, re-emitted (D17 R1) with the package's record put on the final message at
    * `done` or `error`, before anyone reads it.
    */
-  const attempted = (send: (attempt: Attempt) => AssistantMessageEventStream) => {
-    const attempt: Attempt = {};
+  const attempted = (model: ChatModel, send: (attempt: Attempt) => AssistantMessageEventStream) => {
+    const attempt: Attempt = { sent: false };
+    const price = access?.endpoint.prices?.[sent(model).id];
     const source = send(attempt);
     const out = createAssistantMessageEventStream();
     void (async () => {
       for await (const event of source) {
-        if (event.type === 'done') settle(event.message, attempt);
-        else if (event.type === 'error') settle(event.error, attempt);
+        if (event.type === 'done') settle(event.message, attempt, price);
+        else if (event.type === 'error') settle(event.error, attempt, price);
         out.push(event);
       }
       out.end();
@@ -222,9 +315,11 @@ export function createPiModels(fetchImpl?: typeof fetch): PiModels {
   };
   const api: ProviderStreams = {
     stream: (model, context, options) =>
-      attempted((attempt) => inner.stream(sent(model), context, through(options, attempt))),
+      attempted(model, (attempt) => inner.stream(sent(model), context, through(options, attempt))),
     streamSimple: (model, context, options) =>
-      attempted((attempt) => inner.streamSimple(sent(model), context, through(options, attempt))),
+      attempted(model, (attempt) =>
+        inner.streamSimple(sent(model), context, through(options, attempt)),
+      ),
   };
 
   return {
@@ -289,7 +384,7 @@ export function createPiModels(fetchImpl?: typeof fetch): PiModels {
           api,
         }),
       );
-      return { provider: PROVIDER_ID, modelId, priced: listed !== undefined };
+      return { provider: PROVIDER_ID, modelId };
     },
   };
 }

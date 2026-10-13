@@ -24,7 +24,7 @@ import {
 } from '@earendil-works/pi-durable';
 import type { ExecutionEnv } from '@earendil-works/pi-durable/env';
 
-import { failureOf, imageContent, readRecord } from './attempt.js';
+import { costOf, failureOf, imageContent, readRecord, type AttemptCost } from './attempt.js';
 import { classifyError } from './errors.js';
 import { createPiModels, type PiModelRef, type PiModels } from './provider.js';
 import { sessionExtension, sessionTools } from './tools.js';
@@ -275,6 +275,8 @@ class PiSession implements HarnessSession {
   private stopped: AgentError | undefined;
   /** The failure the package recorded on the run's last model message, which outranks Pi's string for it. */
   private recorded: AgentError | undefined;
+  /** What each model request of the open turn cost, by the package's record on its message (decision 22). */
+  private costs: AttemptCost[] = [];
   /** Why Pi settled this session's input unanswered: `'undetailed'` when its record says no more than that. */
   private unanswered: AgentError | 'undetailed' | undefined;
   private submitted = false;
@@ -405,12 +407,23 @@ class PiSession implements HarnessSession {
     };
   }
 
-  /** Pi's catalog figure, never 0 (D17): unknown when the model has no price or nothing was counted. */
+  /**
+   * What the turn cost so far (decision 22): the change in the ledger, which holds each request's figure as the
+   * provider wrapper settled it (provider.ts), labelled by the requests' records. `reported` when every request
+   * was and their figures make up the whole change, so the figure is the provider's own to the digit; `unknown`,
+   * never 0, when a request has no figure or nothing was counted; else `estimated`.
+   */
   private cost(): Cost {
     const usd = this.ledger.usd - this.baseline.usd;
-    return this.model?.priced === true && usd > 0
-      ? { usd, source: 'estimated' }
-      : { source: 'unknown' };
+    if (this.costs.some((cost) => cost.source === 'unknown') || !(usd > 0))
+      return { source: 'unknown' };
+    const reported = this.costs.reduce(
+      (sum, cost) => (cost.source === 'reported' ? sum + cost.usd : sum),
+      0,
+    );
+    return this.costs.every((cost) => cost.source === 'reported') && Math.abs(reported - usd) < 1e-9
+      ? { usd: reported, source: 'reported' }
+      : { usd, source: 'estimated' };
   }
 
   /**
@@ -581,7 +594,10 @@ class PiSession implements HarnessSession {
     // Text that reached the message whole, with no change of its own, is streamed here.
     this.say(text);
     // A failure the package recorded on the message (attempt.ts) keeps its kind; Pi's own is a string to classify.
-    this.recorded = failureOf(readRecord(message));
+    const record = readRecord(message);
+    this.recorded = failureOf(record);
+    const cost = costOf(record);
+    if (cost !== undefined) this.costs.push(cost);
     if (message.stopReason === 'error')
       this.stopped = this.recorded ?? classifyError(message.errorMessage ?? '');
     else if (message.stopReason === 'aborted')
@@ -644,6 +660,7 @@ class PiSession implements HarnessSession {
       ...(coverage === undefined ? {} : { coverage }),
     });
     this.baseline = this.ledger;
+    this.costs = [];
     this.text = '';
   }
 }

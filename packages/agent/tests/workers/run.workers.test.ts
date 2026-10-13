@@ -111,7 +111,7 @@ describe('a Pi run in workerd, replayed', () => {
     expect(results).toHaveLength(2);
     expect(JSON.stringify(results[1]!.content)).toContain(NONCE);
 
-    // What left the Worker: the adapter's four headers with its own values, and what `workerd`'s `fetch` adds.
+    // What left the Worker: the adapter's four headers with its own values, the one fal's declaration fixes, and what `workerd`'s `fetch` adds.
     // `cf-worker`, `content-length` and `host` are the runtime's; none is a credential or a setting of the host's.
     for (const request of requests) {
       expect(Object.keys(request.headers).sort()).toEqual([
@@ -121,6 +121,7 @@ describe('a Pi run in workerd, replayed', () => {
         'content-length',
         'content-type',
         'host',
+        'x-app-fal-disable-fallback',
         'x-session-id',
       ]);
       expect(request.headers).toMatchObject({

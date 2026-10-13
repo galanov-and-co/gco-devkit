@@ -46,7 +46,10 @@ const listeners = (): number =>
   process.getActiveResourcesInfo().filter((resource) => resource === 'TCPServerWrap').length;
 const LISTENING_BEFORE = listeners();
 
-/** Every header name a replayed request arrived with: the four the adapter forwards, and what Node's `fetch` adds. */
+/**
+ * Every header name a replayed request arrived with: the four the adapter forwards, the one fal's declaration fixes
+ * for its endpoint, and what Node's `fetch` adds.
+ */
 const WIRE_HEADERS = [
   'accept',
   'accept-encoding',
@@ -58,6 +61,7 @@ const WIRE_HEADERS = [
   'host',
   'sec-fetch-mode',
   'user-agent',
+  'x-app-fal-disable-fallback',
   'x-session-id',
 ];
 

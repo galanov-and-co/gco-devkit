@@ -62,6 +62,7 @@ describe('the headers of every request Pi sends', () => {
       accept: 'application/json',
       authorization: `Key ${KEY}`,
       'content-type': 'application/json',
+      'x-app-fal-disable-fallback': '1',
     };
     const generation = { ...summary, 'x-session-id': '<own>' };
     expect(plain.requests.map((request) => request.headers)).toEqual([

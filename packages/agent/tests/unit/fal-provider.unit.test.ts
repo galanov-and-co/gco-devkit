@@ -1,6 +1,7 @@
 // fal's provider declaration and the checks createAgent makes with it (RFC §7.1, D15, D28).
 import { describe, expect, it } from 'vitest';
 
+import { PRICES } from '../../src/providers/fal/prices.js';
 import { fal } from '../../src/providers/fal/provider.js';
 import { serverRegistry } from '../../src/registry.server.js';
 import { createAgent } from '../../src/server.js';
@@ -15,6 +16,8 @@ describe('the fal provider', () => {
         flavour: 'openrouter',
         baseUrl: 'https://fal.run/openrouter/router/openai/v1',
         authScheme: 'Key',
+        headers: { 'x-app-fal-disable-fallback': '1' },
+        prices: PRICES,
       },
     });
   });

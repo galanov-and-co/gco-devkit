@@ -9,7 +9,8 @@
 // into `image_url.detail`. Nothing of this reaches a request in its encoded form.
 //
 // The record is a Pi diagnostic on the final message (`diagnostics`, Pi's own slot), so Pi's transcript keeps it and
-// the session reads it at `message_end`: what failed the request before it was sent, by the package's error kind.
+// the session reads it at `message_end`: what failed the request before it was sent, by the package's error kind,
+// and what the request cost and by whose figure (decision 22).
 import type { ImageContent } from '@earendil-works/pi-ai';
 
 import type { ImagePart, PictureLink } from '../../contracts.js';
@@ -122,8 +123,15 @@ export async function sendPictures(
   return seen;
 }
 
+/** What one request cost: the provider's own figure, the package's estimate, or neither. */
+export type AttemptCost =
+  | { readonly source: 'reported' | 'estimated'; readonly usd: number }
+  | { readonly source: 'unknown' };
+
 /** The package's record of one request, as its diagnostic's details hold it. */
 export interface AttemptRecord {
+  /** What the request cost; absent for a request that never left. */
+  readonly cost?: AttemptCost;
   /** What failed the request before Pi sent it, by the package's kind. */
   readonly failure?: { readonly kind: ErrorKind; readonly message: string };
 }
@@ -147,6 +155,19 @@ export function readRecord(message: unknown): AttemptRecord | undefined {
     ? diagnostics.find((each) => each.type === ATTEMPT_DIAGNOSTIC)?.details
     : undefined;
   return details;
+}
+
+/** The cost a record names, or undefined for none or one that is not the package's. */
+export function costOf(record: AttemptRecord | undefined): AttemptCost | undefined {
+  const cost = record?.cost as { source?: unknown; usd?: unknown } | undefined;
+  if (cost?.source === 'unknown') return { source: 'unknown' };
+  if (
+    (cost?.source === 'reported' || cost?.source === 'estimated') &&
+    typeof cost.usd === 'number' &&
+    Number.isFinite(cost.usd)
+  )
+    return { source: cost.source, usd: cost.usd };
+  return undefined;
 }
 
 /** The error a record's failure names, or undefined. */

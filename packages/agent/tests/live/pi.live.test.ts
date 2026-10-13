@@ -417,7 +417,12 @@ it.skipIf(!live)('pi L9 decoys', async () => {
     expect(process.env[name]).toBe(value);
   const headers = [...new Set(chatsSince(from).flatMap((entry) => entry.sent))].sort();
   console.log(`pi L9 request headers to fal ${JSON.stringify(headers)}`);
-  expect(headers.filter((name) => !SENT_HEADERS.includes(name))).toEqual([]);
+  // The four the package vouches for, and the one fal's declaration fixes for its endpoint.
+  const fixed = Object.keys(fal.text.headers ?? {});
+  expect(headers.filter((name) => !SENT_HEADERS.includes(name) && !fixed.includes(name))).toEqual(
+    [],
+  );
+  expect(headers).toEqual(expect.arrayContaining(fixed));
   expect(headers).toEqual(
     expect.arrayContaining(['accept', 'authorization', 'content-type', 'x-session-id']),
   );

@@ -49,6 +49,18 @@ export interface TextEndpoint {
   readonly flavour: string;
   readonly baseUrl: string;
   readonly authScheme: string;
+  /** Headers every request to the endpoint carries, with these values and no other. */
+  readonly headers?: Readonly<Record<string, string>>;
+  /** The provider's price per model, by the id the endpoint knows it by: what an estimate is priced at. */
+  readonly prices?: Readonly<Record<string, TokenPrice>>;
+}
+
+/** A model's price in USD per million tokens. A cache rate left out is not known. */
+export interface TokenPrice {
+  readonly input: number;
+  readonly output: number;
+  readonly cacheRead?: number;
+  readonly cacheWrite?: number;
 }
 
 /** What a provider serves, as plain data (D28). */
@@ -177,10 +189,13 @@ export interface Usage {
   readonly output: number;
 }
 
-/** A cost, never 0 when unknown (D17). */
+/**
+ * A cost, never 0 when unknown (D17). `reported` is the provider's own figure for what it billed; `estimated` is
+ * the package's, from token counts and prices, and so is a sum that holds one estimate (decision 22).
+ */
 export interface Cost {
   readonly usd?: number;
-  readonly source: 'estimated' | 'unknown';
+  readonly source: 'reported' | 'estimated' | 'unknown';
 }
 
 /** The generic events a session emits (RFC §3.1). */

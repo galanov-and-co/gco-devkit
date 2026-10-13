@@ -163,7 +163,14 @@ it.skipIf(!live)('edge L1 run', async () => {
     expect(reading.onThePassedKey).toBe(reading.requests);
     expect(reading.onADecoy).toBe(0);
     expect(reading.headers).toEqual(
-      ['accept', 'authorization', 'content-type', 'x-session-id', ...RUNTIME_HEADERS].sort(),
+      [
+        'accept',
+        'authorization',
+        'content-type',
+        'x-app-fal-disable-fallback',
+        'x-session-id',
+        ...RUNTIME_HEADERS,
+      ].sort(),
     );
     // The decoys were the Worker's to read: `process.env` held each.
     expect(reading.decoysInTheWorker).toEqual(EDGE_DECOYS.map((name) => `${name}: its decoy`));

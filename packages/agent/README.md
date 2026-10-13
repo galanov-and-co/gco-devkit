@@ -239,10 +239,32 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
   string, so no Pi error carries a reset time or a retry delay. A turn fails on what its run ended with: a context
   overflow Pi recovers from by compacting the conversation and asking again ends the turn with the answer, the
   summary call's tokens and cost in it.
-- **Cost** is estimated (`source: 'estimated'`) from the token counts and the prices in Pi's model catalog, a
-  compaction's summary call included, in the turn that made it; it is unknown for a model the catalog does not hold, and never 0. A turn an
-  error cut off after a paid request logs the tokens and cost counted up to the cut, and so does a stopped turn. A
-  killed turn logs none ([Stopping](#sessions-and-tasks)).
+- **Cost.** Every request that left for fal carries a figure, a failed one and a retried one included, each in the
+  turn that made it, a compaction's summary call too:
+  - `source: 'reported'` is fal's own figure: the `usage.cost` its stream states beside the token counts, in USD,
+    taken as stated. A turn is `reported` when every request in it was.
+  - `source: 'estimated'` is the package's figure, where fal's stream stated none: the tokens fal counted, at the
+    prices of `src/providers/fal/prices.ts`, cache reads and cache writes at their own rates. A request that failed
+    before fal counted any token (a cut stream, an error status) is estimated from the input tokens of the request
+    as the package built it, its output taken as zero: the characters of its messages, tools and response format
+    at four a token, and each picture given as bytes at one token per 750 pixels. That count is the package's own
+    and no tokenizer's.
+  - `source: 'unknown'`, with no `usd` and never 0, where neither can be had: a model the price file does not
+    hold, cache tokens it has no rate for, or a failed request carrying a picture given as a link, whose size the
+    package cannot read. A turn with one such request is `unknown`.
+
+  A request that never left (a refused connection, an upload that failed) has no cost. A turn an error cut off
+  logs the tokens and cost counted up to the cut, and so does a stopped turn; a killed turn logs none
+  ([Stopping](#sessions-and-tasks)). A run's `done.cost` is the sum of its turns, retried ones included:
+  `reported` when every turn is and no job adds to it, `unknown` when one turn or job is, else `estimated`. The
+  final `error` event of a failed run carries no total: its turns' costs are in the log's `turn.finished` events.
+  - **The price file** holds USD per million tokens for `openai/gpt-5-nano` and `openai/gpt-5.6-sol`, each with
+    its source and the date it was read. fal publishes no per-token price for a model behind this endpoint, so
+    each rate is worked out from the figures fal's own responses stated, and is not Pi's catalog price: for
+    `openai/gpt-5.6-sol` fal charges twice it. A model a host uses and the file lacks is `unknown` until its
+    rates are added there.
+  - **What to reserve.** One call sends up to four requests, each possibly paid: the first and three retries
+    ([The retry](#sessions-and-tasks)). A host that guards spend reserves for all four.
 - **Stop and kill.** Both abort the conversation. `stop()` waits for it to settle; `kill()` ends the session at
   once. Pi is closed when the last open session of a run closes. If that close fails, the log carries one
   `session.closeFailed` for that session; a session started after it, a retry's included, and the run's end go on
@@ -253,7 +275,10 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
   A continued run first aborts whatever each stored conversation still had in flight, so a request placed before
   the process died is not sent a second time.
 - **What fal receives.** The request's URL and JSON body, and the headers below. A host passes no `fetch`: every
-  request goes through the platform's, behind the package's wrapper. The package sends four, each with a value it vouches for: `accept: application/json`, which the wrapper sets
+  request goes through the platform's, behind the package's wrapper. The package sends five. One is fal's own,
+  `x-app-fal-disable-fallback: 1`, on every request: by fal's documentation it keeps fal from sending a failing
+  request on to a fallback model. fal accepts it on this endpoint; no reroute could be made to happen, so its
+  effect was not seen live. Four each have a value the package vouches for: `accept: application/json`, which the wrapper sets
   itself; `content-type`, only as `application/json`; `authorization`, only as the scheme and key this request
   was given in code; and, on an answering request, `x-session-id`, only as the random id (UUIDv7) Pi made for that
   conversation so the endpoint can keep it on one cache. That id holds nothing of the key, the host or the caller,
@@ -786,8 +811,7 @@ Every tool entry, with its doc comment, is in `src/tools/presets.ts`.
   open turn is logged `aborted`, then `run.stopped` with `stopped` or `killed`, and the run ends
   `error{kind:'aborted'}`. A stopped turn logs what its harness had counted when it stopped: on Claude the tokens
   and the cost of the result its CLI answers the interrupt with, on Codex the tokens of the model calls completed
-  before the interrupt and no cost, on Pi the tokens and the estimated cost of the requests answered before the
-  abort. A killed turn logs zero usage and an unknown cost on every harness: what it spent before the kill is not in
+  before the interrupt and no cost, on Pi the tokens and the cost of the requests sent before the abort. A killed turn logs zero usage and an unknown cost on every harness: what it spent before the kill is not in
   the log. A stopped session shows `idle`, not `error`. A stop or kill called while the run is already ending, at
   the step cap or an error, cuts or joins that wait and keeps that end. A tool result that settles after its turn
   ended is dropped. A stopped run continues like any other.
@@ -933,6 +957,11 @@ tested set with `overrides` naming the four packages at the pinned version.
   beside bytes, and an optional `detail`. On Pi, bytes are uploaded and sent as a signed link, where 0.3.0 put them
   inline in every request, so a Pi run with a picture as bytes needs `assets:read` and makes storage requests
   ([Pictures](#pictures)). A hand-written harness for the exported contracts reads `data` as bytes or a `URL`.
+- **A cost may be `reported`.** `Cost.source` is `'reported' | 'estimated' | 'unknown'`: a Pi turn is `reported`
+  at fal's own figure where 0.3.0 estimated it from Pi's catalog, and a host that switches on `source` adds the
+  case. A Pi model outside the package's price file is `unknown` unless fal states its cost, where 0.3.0 priced
+  every catalog model ([Cost](#pi)).
+- **Every Pi request carries `x-app-fal-disable-fallback: 1`.**
 - **The Node build loads more when the package is imported.** Importing the package now loads pi-ai's completions
   module (`@earendil-works/pi-ai/api/openai-completions`) and the OpenAI SDK it uses, which 0.3.0 loaded at the first
   Pi request. In `workerd`, the deferred load let a request of a second Durable Object resume in the first one's I/O
