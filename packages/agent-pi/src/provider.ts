@@ -207,6 +207,26 @@ function settle(message: AssistantMessage, attempt: Attempt, price: TokenPrice |
   });
 }
 
+/** The final message of a request whose stream the wrapper could not carry to its end: an error, with no tokens. */
+const broken = (model: ChatModel, thrown: unknown): AssistantMessage => ({
+  role: 'assistant',
+  content: [],
+  api: model.api,
+  provider: model.provider,
+  model: model.id,
+  usage: {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    totalTokens: 0,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+  },
+  stopReason: 'error',
+  errorMessage: thrown instanceof Error ? thrown.message : String(thrown),
+  timestamp: Date.now(),
+});
+
 /** The sentence of a request ended at the first-byte bound. */
 const noFirstByte = (boundMs: number): string =>
   `the model request got no first byte in ${String(boundMs / 1000)} s`;
@@ -328,20 +348,27 @@ export function createPiModels(
   };
   /**
    * One request: Pi's stream for it, re-emitted (D17 R1) with the package's record put on the final message at
-   * `done` or `error`, before anyone reads it.
+   * `done` or `error`, before anyone reads it. The stream always ends: a throw while Pi's is read, or while its
+   * final message is settled, is the request's `error` event, of a cost that cannot be told when the request left.
    */
   const attempted = (model: ChatModel, send: (attempt: Attempt) => AssistantMessageEventStream) => {
     const attempt: Attempt = { sent: false };
     const price = access?.endpoint.prices?.[sent(model).id];
-    const source = send(attempt);
     const out = createAssistantMessageEventStream();
     void (async () => {
-      for await (const event of source) {
-        if (event.type === 'done') settle(event.message, attempt, price);
-        else if (event.type === 'error') settle(event.error, attempt, price);
-        out.push(event);
+      try {
+        for await (const event of send(attempt)) {
+          if (event.type === 'done') settle(event.message, attempt, price);
+          else if (event.type === 'error') settle(event.error, attempt, price);
+          out.push(event);
+        }
+      } catch (thrown) {
+        const error = broken(model, thrown);
+        writeRecord(error, attempt.sent ? { cost: { source: 'unknown' } } : {});
+        out.push({ type: 'error', reason: 'error', error });
+      } finally {
+        out.end();
       }
-      out.end();
     })();
     return out;
   };
