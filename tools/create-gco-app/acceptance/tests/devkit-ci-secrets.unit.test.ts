@@ -413,9 +413,7 @@ const PACKAGES_REGISTRY_URL = 'https://npm.pkg.github.com';
 /** Every `actions/setup-node` step of a composite action. */
 function setupNodeSteps(text: string): Step[] {
   const action = parseYaml(text) as { runs?: { steps?: Step[] } };
-  return (action.runs?.steps ?? []).filter((s) =>
-    (s.uses ?? '').startsWith('actions/setup-node@'),
-  );
+  return (action.runs?.steps ?? []).filter((s) => (s.uses ?? '').startsWith('actions/setup-node@'));
 }
 
 /** The home directory as a shell line spells it: `~`, `$HOME`, `"$HOME"`, `${HOME}`, `${HOME:-…}`, or a literal. */
@@ -556,7 +554,9 @@ describe('gco-e2e-ci — the stack build reads the credential CI wrote (gco-devk
     ).toBeUndefined();
     expect(
       setupNodeSteps(
-        action('      with:\n        # registry-url: https://npm.pkg.github.com\n        node-version: 24'),
+        action(
+          '      with:\n        # registry-url: https://npm.pkg.github.com\n        node-version: 24',
+        ),
       )[0]?.with?.['registry-url'],
     ).toBeUndefined();
     expect(
