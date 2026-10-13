@@ -1,0 +1,31 @@
+{
+  "vendor": "@anthropic-ai/claude-agent-sdk",
+  "version": "0.3.283",
+  "recordedAt": "2026-10-05T06:54:59.618Z",
+  "source": "probe",
+  "case": "subscription-guard",
+  "variant": "anthropic-api-key",
+  "variable": "ANTHROPIC_API_KEY",
+  "frames": [
+    {
+      "q": 0,
+      "start": {}
+    },
+    {
+      "q": 0,
+      "accountInfo": {
+        "tokenSource": "claude.ai",
+        "apiKeySource": "ANTHROPIC_API_KEY",
+        "apiProvider": "firstParty"
+      }
+    },
+    {
+      "q": 0,
+      "call": "close"
+    },
+    {
+      "q": 0,
+      "end": "done"
+    }
+  ]
+}

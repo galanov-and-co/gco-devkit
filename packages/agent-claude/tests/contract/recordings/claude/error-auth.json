@@ -1,0 +1,26 @@
+{
+  "vendor": "@anthropic-ai/claude-agent-sdk",
+  "version": "0.3.283",
+  "recordedAt": "2026-10-05T02:40:13.080Z",
+  "source": "live",
+  "case": "error-auth",
+  "frames": [
+    {
+      "q": 0,
+      "start": {
+        "model": "haiku"
+      }
+    },
+    {
+      "q": 0,
+      "accountInfo": {
+        "tokenSource": "none",
+        "apiProvider": "firstParty"
+      }
+    },
+    {
+      "q": 0,
+      "call": "close"
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "name": "@galanov-and-co/agent-claude",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "The Claude harness of @galanov-and-co/agent, on Node: claude({ auth }), passed to createAgent",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "packages/agent-claude"
+  },
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.json && cp src/prompt.md dist/prompt.md",
+    "prebuild": "rm -rf dist",
+    "prepare": "pnpm build",
+    "lint": "eslint . --max-warnings 0",
+    "lint:tsc": "tsc --noEmit --project tsconfig.json && tsc --noEmit --project tsconfig.test.json",
+    "format:check": "prettier --check .",
+    "format:write": "prettier --write .",
+    "test": "vitest run --config vitest.config.ts",
+    "test:live": "AGENT_LIVE=1 vitest run --config vitest.live.config.ts",
+    "test:record": "AGENT_LIVE=1 AGENT_RECORD=1 vitest run --config vitest.live.config.ts",
+    "quality:local": "pnpm lint:tsc && pnpm lint && pnpm format:check && pnpm build && pnpm test"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.283",
+    "@modelcontextprotocol/sdk": "1.31.0"
+  },
+  "peerDependencies": {
+    "@galanov-and-co/agent": "workspace:^"
+  },
+  "devDependencies": {
+    "@galanov-and-co/agent": "workspace:^",
+    "@galanov-and-co/config-eslint": "workspace:*",
+    "@galanov-and-co/config-prettier": "workspace:*",
+    "@galanov-and-co/config-typescript": "workspace:*",
+    "@galanov-and-co/eslint-rules": "workspace:*",
+    "@galanov-and-co/vitest-no-skips": "workspace:*",
+    "@types/node": "catalog:",
+    "@vitest/coverage-istanbul": "^4.0.0",
+    "eslint": "^10.0.0",
+    "globals": "^17.0.0",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
