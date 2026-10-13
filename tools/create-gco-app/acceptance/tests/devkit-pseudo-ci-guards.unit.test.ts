@@ -160,11 +160,11 @@ async function makeProject(scripts: Record<string, string>): Promise<string> {
 }
 
 /**
- * GitHub's default `run:` shell on Linux, minus the `{0}` script path. The
- * workflow sets no `shell:`, so this is what CI runs each body under; `sh -e`
- * would differ on `pipefail` and read a piped script (`| tee`) as swallowed.
+ * The runner's shell for a `run:` with no `shell:` key, as this workflow's are,
+ * minus the `{0}` script path: `bash -e {0}`. It sets no `pipefail`, which is what
+ * `shell: bash` adds (`bash --noprofile --norc -eo pipefail {0}`).
  */
-const STEP_SHELL = ['bash', '--noprofile', '--norc', '-eo', 'pipefail', '-c'] as const;
+const STEP_SHELL = ['bash', '-e', '-c'] as const;
 
 /**
  * Run a guard with `pnpm` stubbed by a recorder, so the assertion is on what the
@@ -322,11 +322,12 @@ describe.each(GUARDED_STEPS)(
       expect(result.status).toBe(3);
     });
 
-    it('still fails when the script is piped through `tee` (control on the shell)', async () => {
-      // A control on the harness, not the workflow: piping the script's output
-      // is a legitimate edit, and under GitHub's `pipefail` it still fails the
-      // step. Were the body run under a shell without it, this would read 0 and
-      // the case above would reject a step that is correct in CI.
+    it('reads 0 when the script is piped through `tee` (control on the shell)', async () => {
+      // A control on the harness, not the workflow: the runner's shell sets no
+      // `pipefail`, so a body that piped the failing script would pass in CI,
+      // which is why the workflow's steps do not pipe. Were the body run here
+      // under `pipefail`, this would read 3 and the case above would accept a
+      // step that swallows the script's failure in CI.
       const result = await runGuard(
         step,
         await makeProject({ [script]: 'tsx some-cli.ts' }),
@@ -339,7 +340,7 @@ describe.each(GUARDED_STEPS)(
       );
 
       expect(result.ranPnpm).toBe(true);
-      expect(result.status).toBe(3);
+      expect(result.status).toBe(0);
     });
 
     it('is neither conditional nor allowed to fail', async () => {
