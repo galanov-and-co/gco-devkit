@@ -25,7 +25,10 @@ The repository-structure reference and all shared knowledge now live in the cent
 | `@galanov-and-co/i18n`                   | `packages/i18n/`                 | Locale-aware Intl wrappers, BCP 47 tags, capability probe  |
 | `@galanov-and-co/issues`                 | `packages/issues/`               | GCO work-tracking verbs (capture, groom, start) as a library with a CLI |
 | `@galanov-and-co/llm`                    | `packages/llm/`                  | Vendor-neutral `prompt()` over the Claude Agent SDK and the Codex app-server |
-| `@galanov-and-co/agent`                  | `packages/agent/`                | Agents over Claude, Codex and Pi behind one generic core: `createAgent`, `run()`, routing, the event log |
+| `@galanov-and-co/agent`                  | `packages/agent/`                | Agents behind one generic core, each harness its own package: `createAgent`, `run()`, routing, the event log |
+| `@galanov-and-co/agent-pi`               | `packages/agent-pi/`             | The Pi harness of `@galanov-and-co/agent`, on Node and in a Worker: `pi()` |
+| `@galanov-and-co/agent-claude`           | `packages/agent-claude/`         | The Claude harness of `@galanov-and-co/agent`: `claude()` |
+| `@galanov-and-co/agent-codex`            | `packages/agent-codex/`          | The Codex harness of `@galanov-and-co/agent`: `codex()` |
 | `@galanov-and-co/openapi-toolkit`        | `packages/openapi-toolkit/`      | OpenAPI codegen and client helpers                         |
 | `@galanov-and-co/workers-logging`        | `packages/workers-logging/`      | Structured logging helper for Cloudflare Workers           |
 | `@galanov-and-co/create-gco-app`         | `tools/create-gco-app/`          | Scaffold generator CLI                                     |

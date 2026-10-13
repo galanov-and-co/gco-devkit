@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "..",
+    "paths": {
+      "@galanov-and-co/agent-pi": ["./src/edge.ts"],
+      "@galanov-and-co/agent/harness/edge": ["../agent/src/harnesses/kit.edge.ts"],
+      "@galanov-and-co/agent/harness": ["../agent/src/harnesses/kit.ts"],
+      "@galanov-and-co/agent/edge": ["../agent/src/edge.ts"],
+      "@galanov-and-co/agent": ["../agent/src/server.ts"]
+    }
+  },
+  "include": [
+    "src/**/*",
+    "tests/**/*",
+    "vitest.config.ts",
+    "vitest.live.config.ts",
+    "vitest.core.ts",
+    "vitest.workers.config.ts"
+  ],
+  "exclude": ["node_modules", "dist"]
+}

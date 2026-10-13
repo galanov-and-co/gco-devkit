@@ -5,7 +5,7 @@
 // This module loads no file system. The build that makes a run folder hands it one, and there is no default: the
 // server build hands Node's own `node:fs`, which reads a path as it is (src/host.server.ts), and the edge build
 // hands src/runtime-fs.ts, which asks how the runtime reads a path and gives it each name so that one spelled name
-// is one entry (src/harnesses/pi/env-edge.ts). So a file is found again under the path returned here, whatever
+// is one entry (`@galanov-and-co/agent-pi` brings it for a Worker). So a file is found again under the path returned here, whatever
 // its name, and the server build asks the file system nothing before it writes.
 
 /**

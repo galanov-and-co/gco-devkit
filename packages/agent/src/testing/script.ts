@@ -28,6 +28,8 @@ export type FakeStep =
       message?: string;
       resetsAt?: string;
       retryAfterMs?: number;
+      /** The error says no model request of the turn left. */
+      sent?: false;
       /** What the vendor reported for the cut-off turn, carried on the harness `error` event. */
       usage?: Usage;
       cost?: Cost;

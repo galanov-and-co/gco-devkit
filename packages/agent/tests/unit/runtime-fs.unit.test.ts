@@ -472,7 +472,8 @@ describe('the one place a path becomes the runtime’s', () => {
   });
 
   // What comes back from the runtime is not this check's: a name or a link's target that is not read back is a
-  // wrong name in `workerd`, which tests/workers/env-edge.cases.ts and the no-navigator project hold.
+  // wrong name in `workerd`, which `@galanov-and-co/agent-pi`'s tests/workers/env-edge.cases.ts and its no-navigator
+  // project hold.
   it.each([
     ['names', 'return pathsAreUrls() ? names.map(spelledName) : names;', 'return names;'],
     ['a link’s target', 'return pathsAreUrls() ? spelledPath(target) : target;', 'return target;'],
@@ -489,11 +490,6 @@ describe('the one place a path becomes the runtime’s', () => {
     importedBy(file).filter((specifier) => specifier.startsWith('node:'));
   const throughIt = (file: string): boolean =>
     importedBy(file).some((specifier) => specifier.endsWith('/runtime-fs.js'));
-
-  it('harnesses/pi/env-edge.ts reaches node:fs through it alone', () => {
-    expect(builtins('harnesses/pi/env-edge.ts')).toEqual([]);
-    expect(throughIt('harnesses/pi/env-edge.ts')).toBe(true);
-  });
 
   // Which file system a build writes a run folder on is said where the builds differ, and nowhere else.
   it('run-folder.ts loads no file system: the build that makes a run folder hands it one', () => {
@@ -666,13 +662,5 @@ describe('how the runtime reads a path', () => {
       /cannot tell how this runtime's node:fs reads a path/,
     );
     expect(calls.filter((call) => !/^(lstatSync \/%2[eE]|readdirSync \/)$/.test(call))).toEqual([]);
-  });
-
-  it('the edge environment is not made on a runtime that cannot be told', async () => {
-    const { loaded } = await loadedOver({ lower: 'EACCES', upper: 'ENOENT' });
-    const { EdgeExecutionEnv } = await import('../../src/harnesses/pi/env-edge.js');
-    expect(() => new EdgeExecutionEnv({ cwd: '/tmp', tmp: '/tmp' })).toThrow(
-      loaded.RuntimeUnknownError,
-    );
   });
 });

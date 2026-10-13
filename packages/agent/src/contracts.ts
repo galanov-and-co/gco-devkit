@@ -49,6 +49,18 @@ export interface TextEndpoint {
   readonly flavour: string;
   readonly baseUrl: string;
   readonly authScheme: string;
+  /** Headers every request to the endpoint carries, with these values and no other. */
+  readonly headers?: Readonly<Record<string, string>>;
+  /** The provider's price per model, by the id the endpoint knows it by: what an estimate is priced at. */
+  readonly prices?: Readonly<Record<string, TokenPrice>>;
+}
+
+/** A model's price in USD per million tokens. A cache rate left out is not known. */
+export interface TokenPrice {
+  readonly input: number;
+  readonly output: number;
+  readonly cacheRead?: number;
+  readonly cacheWrite?: number;
 }
 
 /** What a provider serves, as plain data (D28). */
@@ -58,6 +70,18 @@ export interface ProviderDeclaration {
   readonly text: TextEndpoint | null;
 }
 
+/** A picture given as bytes, with its media type. */
+export interface PictureBytes {
+  readonly data: Uint8Array;
+  readonly mediaType: string;
+}
+
+/**
+ * Makes a picture given as bytes a link the model reads: the provider's storage flow, on the access's key (P6, D16).
+ * Rejects with the flow's error, `sent: false`.
+ */
+export type PictureLink = (picture: PictureBytes, signal?: AbortSignal) => Promise<URL>;
+
 /** How a session is authenticated: a subscription login, or a provider key the host passed in code (D15). */
 export type Access =
   | { readonly kind: 'subscription' }
@@ -66,12 +90,35 @@ export type Access =
       readonly provider: string;
       readonly apiKey: string;
       readonly endpoint: TextEndpoint;
+      /** The provider's flow for a picture given as bytes, where the build carries its media adapter. */
+      readonly link?: PictureLink;
+    };
+
+/** How much of a picture the model reads; omitted, the model's default, and nothing is sent (P6, D16). */
+export type ImageDetail = 'low' | 'high';
+
+/**
+ * A picture part: bytes with their media type, an `image/*` type with no parameter, or an `https:` link passed
+ * through as it is (P6).
+ */
+export type ImagePart =
+  | {
+      readonly type: 'image';
+      readonly mediaType: string;
+      readonly data: Uint8Array;
+      readonly detail?: ImageDetail;
+    }
+  | {
+      readonly type: 'image';
+      readonly data: URL;
+      readonly mediaType?: undefined;
+      readonly detail?: ImageDetail;
     };
 
 /** One part of a harness's input. File parts arrive as paths in the run folder (D16). */
 export type HarnessInputPart =
   | { readonly type: 'text'; readonly text: string }
-  | { readonly type: 'image'; readonly mediaType: string; readonly data: Uint8Array }
+  | ImagePart
   | { readonly type: 'file'; readonly name: string; readonly path: string };
 
 export type HarnessInput = string | readonly HarnessInputPart[];
@@ -145,10 +192,13 @@ export interface Usage {
   readonly output: number;
 }
 
-/** A cost, never 0 when unknown (D17). */
+/**
+ * A cost, never 0 when unknown (D17). `reported` is the provider's own figure for what it billed; `estimated` is
+ * the package's, from token counts and prices, and so is a sum that holds one estimate (decision 22).
+ */
 export interface Cost {
   readonly usd?: number;
-  readonly source: 'estimated' | 'unknown';
+  readonly source: 'reported' | 'estimated' | 'unknown';
 }
 
 /** The generic events a session emits (RFC §3.1). */
@@ -173,7 +223,11 @@ export type HarnessEvent =
   | {
       readonly type: 'error';
       readonly error: AgentError;
-      /** What the vendor reported for the turn the error cut off, when it reported any (D17, D29 S5). */
+      /**
+       * What the vendor reported for the turn the error cut off, when it reported any (D17, D29 S5). An adapter
+       * that knows no model request of the turn left names no cost and marks `error` `sent: false`: the turn is
+       * then no part of the run's total (decision 22). Any other error with no cost makes the total `unknown`.
+       */
       readonly usage?: Usage;
       readonly cost?: Cost;
     };
@@ -307,6 +361,11 @@ export interface MediaAdapter {
   ): Promise<Uint8Array>;
   /** One cancel request; resolves whatever the provider answers, since a running job may outlive it. */
   cancel(access: MediaAccess, job: MediaJobRef): Promise<void>;
+  /**
+   * A picture of `run()`'s input given as bytes, made a link the provider's text endpoint reads: uploaded and
+   * signed by the same flow as a job's references (P6, D16). Rejects as a failed upload does, `sent: false`.
+   */
+  link?(access: MediaAccess, picture: PictureBytes, signal?: AbortSignal): Promise<URL>;
   /** The job as its id carries it. */
   encodeId(job: MediaJobRef): MediaIdPart;
   /** The job its id carries. Throws `invalid` for a part this adapter does not read, or a URL it does not trust. */

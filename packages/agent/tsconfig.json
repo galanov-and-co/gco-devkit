@@ -12,5 +12,5 @@
     "inlineSources": true
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "src/harnesses/codex/protocol/index.ts"]
+  "exclude": ["node_modules", "dist"]
 }

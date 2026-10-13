@@ -31,6 +31,7 @@ import { RunLog, type LogReplay } from './log.js';
 import { composeInput, Mailbox, messageText } from './messages.js';
 import { ORCHESTRATION, refused, type CoreContext, type Orchestration } from './orchestration.js';
 import { checkOutput } from './output.js';
+import { isImageType } from './picture-type.js';
 import { EventQueue } from './queue.js';
 import { categoryKind, movesOn, resolve, type Attempt } from './routing.js';
 import { RunFolder } from './run-folder.js';
@@ -69,8 +70,35 @@ interface Checked {
   readonly replay?: LogReplay;
 }
 
+const DETAILS: readonly unknown[] = ['low', 'high'];
+
+/**
+ * Each picture part of `input`: bytes with an `image/*` media type that carries no parameter, or an `https:` link,
+ * with no `detail` but `low` or `high` (P6). A link is never quoted: it may carry a signature.
+ */
+function checkInput(input: RunInput): void {
+  if (typeof input === 'string') return;
+  for (const [at, part] of input.entries()) {
+    if (part.type !== 'image') continue;
+    const name = `input: image part ${String(at)}`;
+    const data: unknown = part.data;
+    if (data instanceof URL) {
+      if (data.protocol !== 'https:') throw invalid(`${name} is a link that is not https`);
+    } else if (!(data instanceof Uint8Array)) {
+      throw invalid(`${name} is neither bytes nor a URL`);
+    } else if (typeof part.mediaType !== 'string' || part.mediaType === '') {
+      throw invalid(`${name} is bytes with no mediaType`);
+    } else if (!isImageType(part.mediaType)) {
+      throw invalid(`${name} is bytes whose mediaType is not an image type with no parameter`);
+    }
+    if (part.detail !== undefined && !DETAILS.includes(part.detail))
+      throw invalid(`${name} has detail '${String(part.detail)}'; it takes low or high`);
+  }
+}
+
 /** The checks a run makes before anything is logged; each throws `invalid`. */
 function checkRun(setup: AgentSetup, options: RunOptions): Checked {
+  checkInput(options.input);
   const tooling = options.tooling ?? 'full';
   if (!TOOLING.includes(tooling))
     throw invalid(`tooling must be one of ${TOOLING.join(', ')}, not '${String(tooling)}'`);
@@ -1071,7 +1099,8 @@ class RunEngine implements Stoppable, Orchestration {
     current: Current,
     reported: AgentError,
   ): AttemptOutcome {
-    // What the harness reported for the cut-off turn; zero and unknown when it reported none (D17).
+    // What the harness reported for the cut-off turn; zero and unknown when it reported none (D17). An unknown
+    // cost beside an error that says no request left is left out of the run's total (`totals`).
     const usage = current.spend.usage ?? zeroUsage;
     const cost = current.spend.cost ?? { source: 'unknown' };
     this.recordFailure(session, current.attempt, reported);
@@ -1451,10 +1480,14 @@ class RunEngine implements Stoppable, Orchestration {
     this.resolveFinished();
   }
 
-  /** The run's usage and cost: a USD sum only when every turn has one, else unknown (D17). */
+  /**
+   * The run's usage and cost: a USD sum only when every turn has one, else unknown (D17). A turn whose error said
+   * no model request left, and named no cost, is not a paid attempt and is no part of the sum (decision 22).
+   */
   private totals(): { usage: Usage; cost: Cost } {
-    const turns = [...this.log.state.turns.values()];
-    const usage = turns.reduce<Usage>(
+    const all = [...this.log.state.turns.values()];
+    const turns = all.filter((turn) => turn.sent !== false || turn.cost?.usd !== undefined);
+    const usage = all.reduce<Usage>(
       (sum, turn) => ({
         input: sum.input + (turn.usage?.input ?? 0),
         cached: sum.cached + (turn.usage?.cached ?? 0),
@@ -1469,7 +1502,11 @@ class RunEngine implements Stoppable, Orchestration {
       known && jobsUsd !== undefined
         ? {
             usd: turns.reduce((sum, turn) => sum + (turn.cost?.usd ?? 0), jobsUsd),
-            source: 'estimated',
+            // The provider's own figure only when every turn's is and no job, whose cost is priced, adds to it.
+            source:
+              jobsUsd === 0 && turns.every((turn) => turn.cost?.source === 'reported')
+                ? 'reported'
+                : 'estimated',
           }
         : { source: 'unknown' };
     return { usage, cost };

@@ -649,6 +649,22 @@ export function createFalMedia(options: FalMediaOptions = {}): MediaAdapter {
   return {
     kinds: ['image'],
 
+    async link(access, picture, signal) {
+      const key = keyOf(access);
+      if (key === undefined) throw new AgentError('auth', NO_KEY, { sent: false });
+      try {
+        const bytes = { data: picture.data, type: picture.mediaType };
+        const made = await uploaded(key, bytes, signal);
+        return new URL(await signed(key, made.fileUrl, signal));
+      } catch (thrown) {
+        throw unsent(
+          thrown instanceof AgentError
+            ? thrown
+            : new AgentError('unknown', thrown instanceof Error ? thrown.message : String(thrown)),
+        );
+      }
+    },
+
     async submit(access, request) {
       const key = keyOf(access);
       if (key === undefined) throw new AgentError('auth', NO_KEY, { sent: false });

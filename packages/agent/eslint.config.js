@@ -6,14 +6,7 @@ import globals from 'globals';
 export default defineConfig([
   {
     // The boundary fixtures break the core's import rules on purpose and sit outside every tsconfig.
-    ignores: [
-      'node_modules',
-      'dist',
-      'coverage',
-      'tests/boundary/fixtures',
-      // Generated from the pinned Codex binary (D14), committed as it comes.
-      'src/harnesses/codex/protocol',
-    ],
+    ignores: ['node_modules', 'dist', 'coverage', 'tests/boundary/fixtures'],
   },
 
   // ============================================================================
@@ -43,8 +36,7 @@ export default defineConfig([
     },
   },
 
-  // The contract suite's tiers (D3): `*.contract.test.ts` replays recordings, `*.live.test.ts` calls the vendor;
-  // `*.workers.test.ts` runs inside `workerd`.
+  // The contract suite's tiers (D3): `*.contract.test.ts` replays recordings, `*.live.test.ts` calls the vendor.
   // The shared pattern knows unit, integration, e2e and vrt only, and `createTestConfig` sets it after its own
   // `additionalRules`, so the package's pattern is a later block.
   {
@@ -52,7 +44,7 @@ export default defineConfig([
     rules: {
       'local/test-filename-pattern': [
         'error',
-        { pattern: '^.+\\.(unit|integration|contract|live|workers)\\.test\\.ts$' },
+        { pattern: '^.+\\.(unit|integration|contract|live)\\.test\\.ts$' },
       ],
     },
   },

@@ -57,7 +57,25 @@
     "packages/agent": {
       "release-type": "node",
       "component": "agent",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "packages/agent-pi": {
+      "release-type": "node",
+      "component": "agent-pi",
       "changelog-path": "CHANGELOG.md",
+      "release-as": "1.0.0"
+    },
+    "packages/agent-claude": {
+      "release-type": "node",
+      "component": "agent-claude",
+      "changelog-path": "CHANGELOG.md",
+      "release-as": "1.0.0"
+    },
+    "packages/agent-codex": {
+      "release-type": "node",
+      "component": "agent-codex",
+      "changelog-path": "CHANGELOG.md",
+      "release-as": "1.0.0",
       "extra-files": ["src/version.ts"]
     },
     "tools/start-stack": {

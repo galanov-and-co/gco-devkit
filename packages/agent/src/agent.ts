@@ -1,11 +1,12 @@
 // createAgentFrom(registry, config): the agent and its checks (RFC §7, §7.1). Internal: the package entry binds it to
-// a build's registry. Every name in a message comes from the registry's declarations.
+// a build's registry with the adapters a host passed in (src/built.ts). Every name in a message comes from the registry's declarations.
 
 import type {
   Access,
   AuthMethod,
   BuiltinLevel,
   HarnessDeclaration,
+  ImagePart,
   JsonSchema,
   McpServer,
   MediaAdapter,
@@ -32,7 +33,8 @@ import type { FolderFiles } from './run-folder.js';
 import { startRun } from './run.js';
 import type { ToolDefinition, ToolEntry } from './tools/presets.js';
 
-type AuthFor<M> = M extends 'subscription'
+/** The auth a harness takes for an auth method it declares. */
+export type AuthFor<M> = M extends 'subscription'
   ? 'subscription'
   : M extends 'apiKey'
     ? { readonly provider: string; readonly apiKey: string }
@@ -57,10 +59,13 @@ export interface AgentConfig<
   readonly maxSteps?: number;
 }
 
-/** One part of a run's input: text, an image, or a file the core writes to the run folder (D16). */
+/**
+ * One part of a run's input: text, a picture as bytes or an `https:` link with an optional `detail` (P6), or a file
+ * the core writes to the run folder (D16).
+ */
 export type InputPart =
   | { readonly type: 'text'; readonly text: string }
-  | { readonly type: 'image'; readonly mediaType: string; readonly data: Uint8Array }
+  | ImagePart
   | { readonly type: 'file'; readonly name: string; readonly data: Uint8Array };
 
 export type RunInput = string | readonly InputPart[];
@@ -223,7 +228,8 @@ function checkAccess(
   return { access: { kind: 'apiKey', provider: found.id, apiKey, endpoint: found.text }, method };
 }
 
-function checkHarnesses(registry: Registry, config: AgentConfig): Map<string, HarnessEntry> {
+/** The declared harnesses with their access, each checked against the registry (RFC §7.1). */
+export function checkHarnesses(registry: Registry, config: AgentConfig): Map<string, HarnessEntry> {
   const entries = new Map<string, HarnessEntry>();
   const given = Object.entries(config.harnesses as Record<string, { auth?: unknown } | undefined>);
   for (const [id, value] of given) {
@@ -330,6 +336,32 @@ function mediaAdapters(
   return made;
 }
 
+/**
+ * Each API-key harness whose provider has a media adapter here, given that adapter's flow for a picture of `run()`'s
+ * input given as bytes, on the harness's key (P6, D16). Without one, the harness sends the bytes inline.
+ */
+function withPictureLinks(
+  harnesses: ReadonlyMap<string, HarnessEntry>,
+  media: ReadonlyMap<string, MediaAdapter>,
+): Map<string, HarnessEntry> {
+  const linked = new Map<string, HarnessEntry>();
+  for (const [id, entry] of harnesses) {
+    const { access } = entry;
+    const adapter = access.kind === 'apiKey' ? media.get(access.provider) : undefined;
+    if (access.kind !== 'apiKey' || adapter?.link === undefined) {
+      linked.set(id, entry);
+      continue;
+    }
+    const keyed = { apiKey: access.apiKey };
+    const link = adapter.link.bind(adapter);
+    linked.set(id, {
+      ...entry,
+      access: { ...access, link: (picture, signal) => link(keyed, picture, signal) },
+    });
+  }
+  return linked;
+}
+
 function checkMaxSteps(maxSteps: number | undefined): number {
   if (maxSteps === undefined) return defaults.maxSteps;
   if (maxSteps === Infinity || (Number.isInteger(maxSteps) && maxSteps > 0)) return maxSteps;
@@ -342,7 +374,9 @@ export function agentSetup<R extends Registry>(
   config: AgentConfig<R['harnesses']>,
   internals: AgentInternals,
 ): AgentSetup {
-  const harnesses = checkHarnesses(registry, config);
+  const checked = checkHarnesses(registry, config);
+  const media = mediaAdapters(registry, checked);
+  const harnesses = withPictureLinks(checked, media);
   return {
     registry,
     harnesses,
@@ -356,7 +390,7 @@ export function agentSetup<R extends Registry>(
     tmpRoot: internals.tmpRoot,
     files: internals.files,
     workDir: internals.workDir,
-    media: mediaAdapters(registry, harnesses),
+    media,
   };
 }
 

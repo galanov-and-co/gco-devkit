@@ -120,7 +120,7 @@ describe('qualification in a run: the lockfile record, the result and check shar
   it('5 of 5 keys disputed is over the threshold: the result says so and check fails naming the reviewer cell', async () => {
     const root = synced('web-only');
     const result = await translate(root, { client: fakeClient({ keep: KEEP, review: disputing(() => true) }), cells: CELLS, only: ['fr'] });
-    const over = `5 failing keys: 5 of 5 keys disputed on ${DEFAULT_ROW} (codex gpt-5.6-sol)`;
+    const over = `5 failing keys: 5 of 5 keys disputed on ${DEFAULT_ROW} (codex gpt-6-sol)`;
     expect(result.languages['fr']?.over).toBe(over);
     expect(lines(runCheck(root))).toContain(`i18n/fr.json: over the qualification threshold: ${over}. | translate its disputed keys again (gco-i18n translate --only fr --retry-disputed), or omit fr in .gco.spec.json.`);
   });

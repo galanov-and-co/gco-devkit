@@ -29,7 +29,7 @@ const client: ModelClient = {
 const cell = { row: DEFAULT_ROW, model: 'opus', effort: 'high' } as const;
 await translate(root, {
   client,
-  cells: { translator: { ...cell, provider: 'claude' }, reviewer: { ...cell, provider: 'codex', model: 'gpt-5.6-sol' } },
+  cells: { translator: { ...cell, provider: 'claude' }, reviewer: { ...cell, provider: 'codex', model: 'gpt-6-sol' } },
   ...(spend === undefined ? {} : { spend: JSON.parse(spend) as Spend }),
 });
 process.stdout.write('done\n');

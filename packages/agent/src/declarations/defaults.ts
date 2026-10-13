@@ -6,6 +6,18 @@ export const defaults = {
   stopTimeoutMs: 30_000,
   /** Characters per token when `maxResultTokens` becomes a character cap (D13). */
   charsPerToken: 4,
+  /**
+   * How long a model request in `run()` may wait for its response's status before it is ended as `transient`
+   * (D17 R3 (3)). Twice, rounded up, the longest wait measured: 148,449 ms for a vision call on a 5.4 MB picture,
+   * its upload included (vision-path-measurements.md §5 (a)).
+   */
+  firstByteMs: 300_000,
+  /**
+   * Pixels per token when a picture given as bytes is counted for a failed attempt's estimate (decision 22). At 750
+   * the one picture measured, 1344 × 2240, counts 4,015 tokens, above the 3,868 input tokens its request took with
+   * a 1,298-character question at the model's default detail, and the 3,335 it took at `high`.
+   */
+  picturePixelsPerToken: 750,
   /** The cap on one tool result in characters, whatever `maxResultTokens` asks for (D13). */
   maxResultChars: 500_000,
   /** The longest a media job's id may be, in characters. */

@@ -205,7 +205,7 @@ const catalog = (): TranslationCatalog => Object.fromEntries(Object.keys(en).map
 const plantsReport = pool.map((p, i) => JSON.stringify({ type: 'plant', language: 'gn', key: `x.${i}`, id: p.id, translation: `plant ${p.id}` })).join('\n');
 
 describe('the runner\'s routing check', () => {
-  const both = `${DEFAULT_ROW}: claude opus translates, codex gpt-5.6-sol reviews; retry ${RETRY_ROW}: claude fable translates, codex gpt-6-astra reviews`;
+  const both = `${DEFAULT_ROW}: claude opus translates, codex gpt-6-sol reviews; retry ${RETRY_ROW}: claude fable translates, codex gpt-6-astra reviews`;
   const claude = `${DEFAULT_ROW}: claude opus translates, claude fable reviews; retry ${RETRY_ROW}: claude fable translates, claude opus reviews`;
   const self = `${DEFAULT_ROW}: claude opus translates, claude opus reviews; retry ${RETRY_ROW}: claude fable translates, claude opus reviews`;
   it('needs another provider on every row by default (PD-95, PD-96)', () => {

@@ -1,0 +1,77 @@
+{
+  "name": "@galanov-and-co/agent-pi",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "The Pi harness of @galanov-and-co/agent, on Node and at the edge: pi({ auth }), passed to createAgent",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
+    "directory": "packages/agent-pi"
+  },
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "workerd": {
+        "types": "./dist/edge.d.ts",
+        "default": "./dist/edge.js"
+      },
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./edge": {
+      "types": "./dist/edge.d.ts",
+      "default": "./dist/edge.js"
+    }
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "prebuild": "rm -rf dist",
+    "prepare": "pnpm build",
+    "lint": "eslint . --max-warnings 0",
+    "lint:tsc": "tsc --noEmit --project tsconfig.json && tsc --noEmit --project tsconfig.test.json",
+    "format:check": "prettier --check .",
+    "format:write": "prettier --write .",
+    "test": "vitest run --config vitest.config.ts && vitest run --config vitest.workers.config.ts",
+    "test:live": "AGENT_LIVE=1 vitest run --config vitest.live.config.ts",
+    "test:record": "AGENT_LIVE=1 AGENT_RECORD=1 vitest run --config vitest.live.config.ts",
+    "quality:local": "pnpm lint:tsc && pnpm lint && pnpm format:check && pnpm build && pnpm test"
+  },
+  "dependencies": {
+    "@earendil-works/chord": "1.0.3",
+    "@earendil-works/pi-ai": "1.0.3",
+    "@earendil-works/pi-durable": "1.0.3"
+  },
+  "peerDependencies": {
+    "@galanov-and-co/agent": "workspace:^"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.22.0",
+    "@galanov-and-co/agent": "workspace:^",
+    "@galanov-and-co/config-eslint": "workspace:*",
+    "@galanov-and-co/config-prettier": "workspace:*",
+    "@galanov-and-co/config-typescript": "workspace:*",
+    "@galanov-and-co/eslint-rules": "workspace:*",
+    "@galanov-and-co/vitest-no-skips": "workspace:*",
+    "@types/node": "catalog:",
+    "@vitest/coverage-istanbul": "^4.0.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.0.0",
+    "globals": "^17.0.0",
+    "miniflare": "5.20260815.0-alpha",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "wrangler": "4.124.0"
+  }
+}

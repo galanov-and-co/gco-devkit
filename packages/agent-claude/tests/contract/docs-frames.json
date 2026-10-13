@@ -1,0 +1,18 @@
+[
+  {
+    "file": "claude/error-limit.json",
+    "ref": "node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts at 0.3.283 l.3602-3683 (SDKAssistantMessage.error, SDKAssistantMessageError rate_limit)"
+  },
+  {
+    "file": "claude/error-limit-reset.json",
+    "ref": "node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts at 0.3.283 l.5573-5608 (SDKRateLimitEvent, SDKRateLimitInfo.resetsAt), l.3683 (SDKAssistantMessageError rate_limit)"
+  },
+  {
+    "file": "claude/error-refusal.json",
+    "ref": "node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts at 0.3.283 l.5391-5402 (SDKModelRefusalNoFallbackMessage)"
+  },
+  {
+    "file": "claude/output-invalid.json",
+    "ref": "node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts at 0.3.283 l.5671-5723 (SDKResultSuccess.structured_output); the frames are the live output-valid capture, whose {sum: 5} the CLI does not return under multipleOf 7: it checks the schema itself and retries to {sum: 7}"
+  }
+]

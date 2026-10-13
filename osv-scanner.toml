@@ -293,10 +293,10 @@ effectiveUntil = 2027-02-28T00:00:00Z
 # binaries, @anthropic-ai/claude-agent-sdk-<platform>), reached from
 # packages/llm/package.json — a direct, required dependency added in Phase 2
 # of devkit/planning/20260828-wiki-context-retrieval (@galanov-and-co/llm's
-# Claude backend calls its `query()`) — and from packages/agent/package.json,
+# Claude backend calls its `query()`) — and from packages/agent-claude/package.json,
 # an exact pin added in Phase 3 of
 # portfolio/planning/2026/09/20260930-universal-llm-layer
-# (@galanov-and-co/agent's Claude adapter calls the same `query()`).
+# (the Claude adapter, now @galanov-and-co/agent-claude, calls the same `query()`).
 #
 # `license.ignore = true`, not `license.override`: the package's own
 # package.json declares `"license": "SEE LICENSE IN README.md"`, but that
@@ -318,47 +318,47 @@ effectiveUntil = 2027-02-28T00:00:00Z
 [[PackageOverrides]]
 name = "@anthropic-ai/claude-agent-sdk"
 license.ignore = true
-reason = "Anthropic's own \"all rights reserved, subject to our Legal Agreements\" license (LICENSE.md, not SPDX-listed) — a deliberate vendor-ToS-bound license, not a metadata gap. Required to call the Claude Agent SDK's query() from packages/llm's Claude backend (Phase 2, devkit/planning/20260828-wiki-context-retrieval) and from packages/agent's Claude adapter (Phase 3, portfolio/planning/2026/09/20260930-universal-llm-layer)."
+reason = "Anthropic's own \"all rights reserved, subject to our Legal Agreements\" license (LICENSE.md, not SPDX-listed) — a deliberate vendor-ToS-bound license, not a metadata gap. Required to call the Claude Agent SDK's query() from packages/llm's Claude backend (Phase 2, devkit/planning/20260828-wiki-context-retrieval) and from packages/agent-claude's Claude adapter (Phase 3, portfolio/planning/2026/09/20260930-universal-llm-layer)."
 
 [[PackageOverrides]]
 name = "@anthropic-ai/claude-agent-sdk-darwin-arm64"
 license.ignore = true
-reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, reached from packages/llm and packages/agent; same license (see that entry above)."
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, reached from packages/llm and packages/agent-claude; same license (see that entry above)."
 
 [[PackageOverrides]]
 name = "@anthropic-ai/claude-agent-sdk-darwin-x64"
 license.ignore = true
-reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, reached from packages/llm and packages/agent; same license (see that entry above)."
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, reached from packages/llm and packages/agent-claude; same license (see that entry above)."
 
 [[PackageOverrides]]
 name = "@anthropic-ai/claude-agent-sdk-linux-arm64"
 license.ignore = true
-reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, reached from packages/llm and packages/agent; same license (see that entry above)."
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, reached from packages/llm and packages/agent-claude; same license (see that entry above)."
 
 [[PackageOverrides]]
 name = "@anthropic-ai/claude-agent-sdk-linux-arm64-musl"
 license.ignore = true
-reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, reached from packages/llm and packages/agent; same license (see that entry above)."
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, reached from packages/llm and packages/agent-claude; same license (see that entry above)."
 
 [[PackageOverrides]]
 name = "@anthropic-ai/claude-agent-sdk-linux-x64"
 license.ignore = true
-reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, reached from packages/llm and packages/agent; same license (see that entry above)."
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, reached from packages/llm and packages/agent-claude; same license (see that entry above)."
 
 [[PackageOverrides]]
 name = "@anthropic-ai/claude-agent-sdk-linux-x64-musl"
 license.ignore = true
-reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, reached from packages/llm and packages/agent; same license (see that entry above)."
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, reached from packages/llm and packages/agent-claude; same license (see that entry above)."
 
 [[PackageOverrides]]
 name = "@anthropic-ai/claude-agent-sdk-win32-arm64"
 license.ignore = true
-reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, reached from packages/llm and packages/agent; same license (see that entry above)."
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, reached from packages/llm and packages/agent-claude; same license (see that entry above)."
 
 [[PackageOverrides]]
 name = "@anthropic-ai/claude-agent-sdk-win32-x64"
 license.ignore = true
-reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, reached from packages/llm and packages/agent; same license (see that entry above)."
+reason = "Per-platform optional-dependency binary of @anthropic-ai/claude-agent-sdk, reached from packages/llm and packages/agent-claude; same license (see that entry above)."
 
 # cldr-core, reached only from packages/i18n/package.json — a pinned
 # devDependency that scripts/registry-build.ts reads (the likely-subtags and

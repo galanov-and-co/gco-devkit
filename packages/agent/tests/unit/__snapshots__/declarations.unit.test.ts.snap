@@ -5,6 +5,7 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
   "defaults": {
     "abortHoldMs": 10000,
     "charsPerToken": 4,
+    "firstByteMs": 300000,
     "maxResultChars": 500000,
     "maxSteps": 200,
     "mediaFailMs": 60000,
@@ -17,6 +18,7 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
     "mediaUploadMs": 300000,
     "mediaUploadReuseS": 3600,
     "mediaWaitMs": 900000,
+    "picturePixelsPerToken": 750,
     "stopTimeoutMs": 30000,
   },
   "harnesses": [
@@ -177,6 +179,22 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
         "authScheme": "Key",
         "baseUrl": "https://fal.run/openrouter/router/openai/v1",
         "flavour": "openrouter",
+        "headers": {
+          "x-app-fal-disable-fallback": "1",
+        },
+        "prices": {
+          "openai/gpt-5-nano": {
+            "cacheRead": 0.005,
+            "input": 0.05,
+            "output": 0.4,
+          },
+          "openai/gpt-5.6-sol": {
+            "cacheRead": 0.4,
+            "cacheWrite": 5,
+            "input": 4,
+            "output": 20,
+          },
+        },
         "protocol": "openai-chat",
       },
     },
@@ -193,7 +211,7 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
         {
           "effort": "max",
           "harness": "codex",
-          "model": "gpt-5.6-luna",
+          "model": "gpt-6-luna",
           "priority": 0,
         },
       ],
@@ -210,7 +228,7 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
         {
           "effort": "high",
           "harness": "codex",
-          "model": "gpt-5.6-sol",
+          "model": "gpt-6-sol",
           "priority": 0,
         },
       ],
@@ -238,7 +256,7 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
         {
           "effort": "max",
           "harness": "codex",
-          "model": "gpt-5.6-luna",
+          "model": "gpt-6-luna",
           "priority": 0,
         },
       ],
@@ -272,7 +290,7 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
         {
           "effort": "medium",
           "harness": "codex",
-          "model": "gpt-5.6-sol",
+          "model": "gpt-6-sol",
           "priority": 0,
         },
       ],
@@ -317,13 +335,13 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
         {
           "effort": "high",
           "harness": "claude",
-          "model": "haiku",
+          "model": "claude-haiku-5-5",
           "priority": 1,
         },
         {
           "effort": "medium",
           "harness": "codex",
-          "model": "gpt-5.6-luna",
+          "model": "gpt-6-luna",
           "priority": 0,
         },
       ],
@@ -340,7 +358,7 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
         {
           "effort": "high",
           "harness": "codex",
-          "model": "gpt-5.6-sol",
+          "model": "gpt-6-sol",
           "priority": 0,
         },
       ],

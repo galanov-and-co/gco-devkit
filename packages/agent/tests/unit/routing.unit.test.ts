@@ -263,7 +263,7 @@ describe('resolution (RFC §10)', () => {
 });
 
 describe('the routing table (D18)', () => {
-  it('has the nine text rows and no default, each of llm 0.3.1 cells', () => {
+  it('has the nine text rows and no default, each with a claude and a codex cell', () => {
     const text = Object.entries(routingTable).filter(([, row]) => row.kind === 'text');
     expect(text.map(([name]) => name)).toEqual([
       'orchestration',
@@ -280,8 +280,8 @@ describe('the routing table (D18)', () => {
     for (const [, row] of text)
       expect(row.cells.map((c) => c.harness)).toEqual(['claude', 'codex']);
     expect(routingTable.retrieval.cells).toEqual([
-      { harness: 'claude', model: 'haiku', effort: 'high', priority: 1 },
-      { harness: 'codex', model: 'gpt-5.6-luna', effort: 'medium', priority: 0 },
+      { harness: 'claude', model: 'claude-haiku-5-5', effort: 'high', priority: 1 },
+      { harness: 'codex', model: 'gpt-6-luna', effort: 'medium', priority: 0 },
     ]);
   });
 

@@ -91,9 +91,147 @@ importers:
 
   packages/agent:
     dependencies:
+      typebox:
+        specifier: 1.3.34
+        version: 1.3.34
+    devDependencies:
+      '@galanov-and-co/config-eslint':
+        specifier: workspace:*
+        version: link:../../configs/eslint
+      '@galanov-and-co/config-prettier':
+        specifier: workspace:*
+        version: link:../../configs/prettier
+      '@galanov-and-co/config-typescript':
+        specifier: workspace:*
+        version: link:../../configs/typescript
+      '@galanov-and-co/eslint-rules':
+        specifier: workspace:*
+        version: link:../eslint-rules
+      '@galanov-and-co/vitest-no-skips':
+        specifier: workspace:*
+        version: link:../vitest-no-skips
+      '@modelcontextprotocol/sdk':
+        specifier: 1.31.0
+        version: 1.31.0(zod@4.4.3)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.1.1
+      '@vitest/coverage-istanbul':
+        specifier: ^4.0.0
+        version: 4.1.11(vitest@4.1.11)
+      eslint:
+        specifier: ^10.0.0
+        version: 10.3.0(jiti@2.7.0)
+      globals:
+        specifier: ^17.0.0
+        version: 17.6.0
+      prettier:
+        specifier: 'catalog:'
+        version: 3.9.6
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.11(@types/node@26.1.1)(@vitest/coverage-istanbul@4.1.11)(jsdom@30.0.1)(vite@7.3.6(@types/node@26.1.1)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.49.0)(tsx@4.23.12)(yaml@2.9.1))
+
+  packages/agent-claude:
+    dependencies:
       '@anthropic-ai/claude-agent-sdk':
         specifier: 0.3.283
         version: 0.3.283(@anthropic-ai/sdk@0.129.0(zod@4.4.3))(@modelcontextprotocol/sdk@1.31.0(zod@4.4.3))(zod@4.4.3)
+      '@modelcontextprotocol/sdk':
+        specifier: 1.31.0
+        version: 1.31.0(zod@4.4.3)
+    devDependencies:
+      '@galanov-and-co/agent':
+        specifier: workspace:^
+        version: link:../agent
+      '@galanov-and-co/config-eslint':
+        specifier: workspace:*
+        version: link:../../configs/eslint
+      '@galanov-and-co/config-prettier':
+        specifier: workspace:*
+        version: link:../../configs/prettier
+      '@galanov-and-co/config-typescript':
+        specifier: workspace:*
+        version: link:../../configs/typescript
+      '@galanov-and-co/eslint-rules':
+        specifier: workspace:*
+        version: link:../eslint-rules
+      '@galanov-and-co/vitest-no-skips':
+        specifier: workspace:*
+        version: link:../vitest-no-skips
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.1.1
+      '@vitest/coverage-istanbul':
+        specifier: ^4.0.0
+        version: 4.1.11(vitest@4.1.11)
+      eslint:
+        specifier: ^10.0.0
+        version: 10.3.0(jiti@2.7.0)
+      globals:
+        specifier: ^17.0.0
+        version: 17.6.0
+      prettier:
+        specifier: 'catalog:'
+        version: 3.9.6
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.11(@types/node@26.1.1)(@vitest/coverage-istanbul@4.1.11)(jsdom@30.0.1)(vite@7.3.6(@types/node@26.1.1)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.49.0)(tsx@4.23.12)(yaml@2.9.1))
+
+  packages/agent-codex:
+    dependencies:
+      '@openai/codex':
+        specifier: 0.157.1
+        version: 0.157.1
+    devDependencies:
+      '@galanov-and-co/agent':
+        specifier: workspace:^
+        version: link:../agent
+      '@galanov-and-co/config-eslint':
+        specifier: workspace:*
+        version: link:../../configs/eslint
+      '@galanov-and-co/config-prettier':
+        specifier: workspace:*
+        version: link:../../configs/prettier
+      '@galanov-and-co/config-typescript':
+        specifier: workspace:*
+        version: link:../../configs/typescript
+      '@galanov-and-co/eslint-rules':
+        specifier: workspace:*
+        version: link:../eslint-rules
+      '@galanov-and-co/vitest-no-skips':
+        specifier: workspace:*
+        version: link:../vitest-no-skips
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.1.1
+      '@vitest/coverage-istanbul':
+        specifier: ^4.0.0
+        version: 4.1.11(vitest@4.1.11)
+      eslint:
+        specifier: ^10.0.0
+        version: 10.3.0(jiti@2.7.0)
+      globals:
+        specifier: ^17.0.0
+        version: 17.6.0
+      prettier:
+        specifier: 'catalog:'
+        version: 3.9.6
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.11(@types/node@26.1.1)(@vitest/coverage-istanbul@4.1.11)(jsdom@30.0.1)(vite@7.3.6(@types/node@26.1.1)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.49.0)(tsx@4.23.12)(yaml@2.9.1))
+
+  packages/agent-pi:
+    dependencies:
       '@earendil-works/chord':
         specifier: 1.0.3
         version: 1.0.3
@@ -103,19 +241,13 @@ importers:
       '@earendil-works/pi-durable':
         specifier: 1.0.3
         version: 1.0.3(@aws-sdk/credential-provider-node@3.972.84)(@modelcontextprotocol/sdk@1.31.0(zod@4.4.3))(@smithy/signature-v4@5.7.4)(undici@7.29.1)(ws@8.21.1)(zod@4.4.3)
-      '@modelcontextprotocol/sdk':
-        specifier: 1.31.0
-        version: 1.31.0(zod@4.4.3)
-      '@openai/codex':
-        specifier: 0.157.1
-        version: 0.157.1
-      typebox:
-        specifier: 1.3.34
-        version: 1.3.34
     devDependencies:
       '@cloudflare/vitest-pool-workers':
         specifier: ^0.22.0
         version: 0.22.0(@types/node@26.1.1)(@vitest/runner@4.1.11)(@vitest/snapshot@4.1.11)(vitest@4.1.11)
+      '@galanov-and-co/agent':
+        specifier: workspace:^
+        version: link:../agent
       '@galanov-and-co/config-eslint':
         specifier: workspace:*
         version: link:../../configs/eslint
@@ -692,6 +824,12 @@ importers:
       '@galanov-and-co/agent':
         specifier: workspace:^
         version: link:../../packages/agent
+      '@galanov-and-co/agent-claude':
+        specifier: workspace:^
+        version: link:../../packages/agent-claude
+      '@galanov-and-co/agent-codex':
+        specifier: workspace:^
+        version: link:../../packages/agent-codex
       '@galanov-and-co/config-typescript':
         specifier: workspace:*
         version: link:../../configs/typescript

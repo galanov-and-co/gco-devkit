@@ -478,7 +478,7 @@ describe('translate: the named keys (--keys)', () => {
     const client = fakeClient({ keep: KEEP, review: (item) => ({ key: item.key, result: 'corrected' as const, message: item.translation, reason: 'a calque' }) });
     const result = await translate(root, { client, cells: CELLS, only: ['fr'], keys });
     expect(lockOf(root).languages['fr']).toMatchObject({ keys: 5, failing: 5, disputed: { count: 5 }, verdict: { value: 'native' } });
-    expect(result.languages['fr']?.over).toBe(`5 failing keys: 5 of 5 keys disputed on ${DEFAULT_ROW} (codex gpt-5.6-sol)`);
+    expect(result.languages['fr']?.over).toBe(`5 failing keys: 5 of 5 keys disputed on ${DEFAULT_ROW} (codex gpt-6-sol)`);
     expect(result.languages['fr']?.unrecorded).toBeUndefined();
   });
 

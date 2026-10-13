@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { errorSentence, noSessionSentence, type ErrorInfo } from '../../src/errors.js';
+import { AgentError, errorSentence, noSessionSentence, type ErrorInfo } from '../../src/errors.js';
 
 const VENDOR = 'failed on a vendor error (a server error, overload or lost connection)';
 
@@ -97,5 +97,26 @@ describe('noSessionSentence (D29 S12)', () => {
     ).toBe(
       `No session was created; a m1 ${VENDOR}; b m2 ${VENDOR} after 3 retries; create a new session.`,
     );
+  });
+});
+
+describe('AgentError.withRetries', () => {
+  it('keeps what the error says of its request: sent: false, the reset time and the Retry-After', () => {
+    const error = new AgentError('transient', 'refused', {
+      sent: false,
+      retryAfterMs: 1000,
+    }).withRetries(3);
+    expect(error.info()).toEqual({
+      kind: 'transient',
+      message: 'refused',
+      retries: 3,
+      retryAfterMs: 1000,
+      sent: false,
+    });
+    expect(new AgentError('transient', 'cut').withRetries(3).info()).toEqual({
+      kind: 'transient',
+      message: 'cut',
+      retries: 3,
+    });
   });
 });

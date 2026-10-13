@@ -231,24 +231,6 @@ describe('the package’s own version', () => {
       { path: '$.params.clientInfo.version', class: 'version' },
     ]);
   });
-
-  it('is the placeholder in every initialize request of every committed Codex recording', () => {
-    const root = join(import.meta.dirname, 'recordings/codex');
-    const sent = (value: unknown): unknown[] => {
-      if (Array.isArray(value)) return value.flatMap(sent);
-      if (typeof value !== 'object' || value === null) return [];
-      return Object.entries(value).flatMap(([name, inner]) =>
-        name === 'clientInfo' ? [(inner as { version?: unknown }).version] : sent(inner),
-      );
-    };
-    const files = readdirSync(root).filter((f) => f.endsWith('.json'));
-    expect(files.length).toBeGreaterThan(0);
-    for (const file of files) {
-      const versions = sent(JSON.parse(readFileSync(join(root, file), 'utf8')));
-      expect(versions.length, file).toBeGreaterThan(0);
-      expect(new Set(versions), file).toEqual(new Set([VERSION]));
-    }
-  });
 });
 
 describe('tmpDirPatterns', () => {
@@ -527,26 +509,6 @@ describe('findResidue', () => {
         'ciphertext',
         'ciphertext',
       ]);
-    });
-
-    it('holds only the placeholder in every committed Pi recording and events fixture', () => {
-      const held = /reasoning\.encrypted\\*",\s*\\*"data\\*":\s*\\*"([^"\\]*)/g;
-      let items = 0;
-      for (const dir of ['contract/recordings/pi', 'fixtures/pi-events']) {
-        const root = join(import.meta.dirname, '..', dir);
-        for (const file of readdirSync(root).filter((f) => f.endsWith('.json'))) {
-          const text = readFileSync(join(root, file), 'utf8');
-          const values = [...text.matchAll(held)].map((match) => match[1]);
-          // Every item was read: none holds its value in another place or order.
-          expect(values.length, file).toBe(text.split('reasoning.encrypted').length - 1);
-          expect(
-            [...new Set(values)].filter((value) => value !== ENCRYPTED),
-            file,
-          ).toEqual([]);
-          items += values.length;
-        }
-      }
-      expect(items).toBeGreaterThan(20);
     });
   });
 
