@@ -179,11 +179,12 @@ by `createAgent`. The same fal key serves the core's media calls ([Media](../age
   included, but for a turn whose error carries `sent: false`: `reported` when every turn summed is and no job adds
   to it, `unknown` when one of them or a job is, else `estimated`. The final `error` event of a failed run carries
   no total: its turns' costs are in the log's `turn.finished` events.
-  - **The price file** holds USD per million tokens for `openai/gpt-5-nano` and `openai/gpt-5.6-sol`, each with
-    its source and the date it was read. fal publishes no per-token price for a model behind this endpoint, so
-    each rate is worked out from the figures fal's own responses stated, and is not Pi's catalog price: for
-    `openai/gpt-5.6-sol` fal charges twice it. A model a host uses and the file lacks is `unknown` until its
-    rates are added there.
+  - **The price file** holds USD per million tokens for `openai/gpt-5-nano` and `openai/gpt-5.6-sol`: the rates
+    OpenRouter lists for the model, since fal's endpoint is a proxy to it and fal publishes no per-token price,
+    each with the page it was read from and the date. Where fal's own stated figures differ from the listed
+    rates, the entry carries a correction with its evidence, and the estimate is the listed rate times it: for
+    `openai/gpt-5.6-sol` the listed rates are a discounted price fal does not pass on, and fal charges twice them. A model a host uses and the file lacks is `unknown`
+    until its rates are added there.
   - **What to reserve.** One call sends up to four requests, each possibly paid: the first and three retries
     ([The retry](../agent/README.md#sessions-and-tasks)). A host that guards spend reserves for all four.
 - **Stop and kill.** Both abort the conversation. `stop()` waits for it to settle; `kill()` ends the session at

@@ -376,16 +376,24 @@ Every turn and every job carries a `Cost`: `{ usd, source }`, or `{ source: 'unk
   `sent: false` and names no cost. Its `turn.finished` logs an `unknown` cost beside that error, and the turn is no
   part of the total: a host that sums the log leaves it out the same way. Any other turn with an `unknown` cost
   makes the total `unknown`. A turn the host stopped is logged `aborted` with no error, so it carries no mark.
-- **The price file** is `src/providers/fal/prices.ts`: USD per million tokens for each model it holds, with the
-  endpoint whose replies stated the figures, the day they were read and the calls themselves, by their path in the
-  repository or else by what they were. fal publishes no price per model behind its text endpoint, so each rate is
-  solved from the `usage.cost` and token counts of fal's own replies. It holds `openai/gpt-5-nano` and `openai/gpt-5.6-sol`; on 2026-10-13 its rates gave fal's stated
-  figure to the last digit for every reply checked, cache writes and cache reads included.
+- **The price file** is `src/providers/fal/prices.ts`: USD per million tokens for each model it holds. fal's text
+  endpoint is a proxy to OpenRouter and fal publishes no price per model, so each entry holds the rates OpenRouter
+  lists for the model, with the page they were read from and the day. Where the `usage.cost` fal states for a model
+  differs from them, the entry carries a correction: a factor, the day fal's figures were read, and the calls that
+  show it. An estimate is the listed rate times the factor. The file holds `openai/gpt-5-nano`, with no correction,
+  and `openai/gpt-5.6-sol`, whose listed rates are a discounted price fal does not pass on, so fal charges twice
+  them; on 2026-10-13 its rates gave fal's stated
+  figure to the last digit for every reply checked, cache writes and cache reads included for `openai/gpt-5.6-sol`.
+  The cache-read rate of `openai/gpt-5-nano` is the listed one, which no reply of fal's has yet confirmed. The
+  dearer rates OpenRouter lists for a prompt over a size it names (272,000 tokens for `openai/gpt-5.6-sol`) are not
+  modelled: an estimate for such a prompt is under the listed price.
 - **Its upkeep.** The file is read only where fal states no figure, so a stale rate changes no `reported` cost. It
-  shows as a `reported` figure the rates no longer reproduce: correct the model's entry from fal's replies, with
-  the day they were read. A model a host runs on Pi and the file lacks is `unknown` on any request fal states no
-  figure for, a failed one above all: add its entry the same way. Image jobs are not priced there:
-  `src/providers/fal/pricing.ts` reads fal's pricing API for each endpoint.
+  shows as a `reported` figure that the listed rate times the factor no longer reproduces, which a
+  listed price that is a discounted one fal does not pass on also gives: read the model's rates
+  again on its OpenRouter page, and solve the factor again from fal's replies, each with the day it was read. A
+  model a host runs on Pi and the file lacks is `unknown` on any request fal states no figure for, a failed one
+  above all: add its entry the same way. Image jobs are not priced there: `src/providers/fal/pricing.ts` reads
+  fal's pricing API for each endpoint.
 - What Pi counts for a request that failed, and what a host reserves for one call, are in
   [`@galanov-and-co/agent-pi`](../agent-pi/README.md#what-the-harness-does).
 

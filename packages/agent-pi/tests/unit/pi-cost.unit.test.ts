@@ -21,7 +21,7 @@ import { AgentError } from '../../../agent/src/errors.js';
 import type { LogEvent } from '../../../agent/src/events.js';
 import { serverInternals } from '../../../agent/src/host.server.js';
 import { onEvent } from '../../../agent/src/log.js';
-import { PRICES } from '../../../agent/src/providers/fal/prices.js';
+import { LISTED, PRICES } from '../../../agent/src/providers/fal/prices.js';
 import { fal } from '../../../agent/src/providers/fal/provider.js';
 import { filterTable } from '../../../agent/src/routing.js';
 import { PIXEL } from '../../../agent/tests/fake/fal-queue.js';
@@ -126,8 +126,8 @@ describe('a turn that ended (decision 22)', () => {
   });
 
   it('is unknown when a cache rate the usage needs is not in the price file', async () => {
-    const usage = { ...USAGE, prompt_tokens_details: { cached_tokens: 4, cache_write_tokens: 0 } };
-    expect(price(MODEL).cacheRead).toBeUndefined();
+    const usage = { ...USAGE, prompt_tokens_details: { cached_tokens: 0, cache_write_tokens: 4 } };
+    expect(price(MODEL).cacheWrite).toBeUndefined();
     expect(costOf(await ended(chatFetch(answer('hi', usage))))).toEqual({ source: 'unknown' });
   });
 });
@@ -528,38 +528,75 @@ describe('a picture’s size from its first bytes', () => {
 });
 
 describe('the price file', () => {
-  it('names each model’s price with its source and the date it was read', () => {
-    expect(Object.keys(PRICES)).toEqual(expect.arrayContaining([MODEL, SOL]));
-    for (const [model, entry] of Object.entries(PRICES)) {
+  const DAY = /^\d{4}-\d{2}-\d{2}$/;
+  const RATES = ['input', 'output', 'cacheRead', 'cacheWrite'] as const;
+
+  it('names each model’s listed price with its OpenRouter source and the date it was read', () => {
+    expect(Object.keys(LISTED)).toEqual(expect.arrayContaining([MODEL, SOL]));
+    for (const [model, entry] of Object.entries(LISTED)) {
       expect(model).toMatch(/^[a-z0-9-]+\/[a-z0-9.-]+$/);
-      expect(entry.input).toBeGreaterThan(0);
-      expect(entry.output).toBeGreaterThan(0);
-      expect(entry.source).toMatch(/^https:\/\//);
-      expect(entry.read).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(entry.listed.input).toBeGreaterThan(0);
+      expect(entry.listed.output).toBeGreaterThan(0);
+      expect(entry.source).toBe(`https://openrouter.ai/${model}`);
+      expect(entry.read).toMatch(DAY);
     }
   });
 
-  it('keeps its evidence where the entry says: a repository path holds calls whose figures give the rates', () => {
-    const root = fileURLToPath(new URL('../../../../', import.meta.url));
+  it('gives a correction its factor, the day fal’s figures were read and the calls that are its evidence', () => {
+    const corrected = Object.values(LISTED).flatMap((entry) => entry.correction ?? []);
+    expect(corrected.length).toBeGreaterThan(0);
+    for (const correction of corrected) {
+      expect(correction.factor).toBeGreaterThan(0);
+      expect(correction.factor).not.toBe(1);
+      expect(correction.read).toMatch(DAY);
+      // The calls themselves, with counts and figures, never a pointer into a dated plan folder.
+      expect(correction.evidence).toMatch(/\d+ output tokens at \d\.\d+ USD/);
+      expect(correction.evidence).not.toMatch(/planning\//);
+    }
+  });
+
+  it('prices a model at its listed rates times its correction’s factor, and at the listed rates without one', () => {
+    expect(Object.keys(PRICES)).toEqual(Object.keys(LISTED));
+    for (const [model, entry] of Object.entries(LISTED)) {
+      const factor = entry.correction?.factor ?? 1;
+      for (const rate of RATES) {
+        const listed = entry.listed[rate];
+        if (listed === undefined) expect(price(model)[rate]).toBeUndefined();
+        else expect(price(model)[rate]).toBeCloseTo(listed * factor, 12);
+      }
+    }
+    expect(price(MODEL)).toEqual({ input: 0.05, output: 0.4, cacheRead: 0.005 });
+    expect(price(SOL)).toEqual({ input: 4, output: 20, cacheRead: 0.4, cacheWrite: 5 });
+  });
+
+  it('gives the figures fal stated in the recorded gpt-5-nano replies', () => {
+    const kept = fileURLToPath(new URL('../contract/recordings/pi/', import.meta.url));
     const figure =
       /prompt_tokens\\":(\d+),\\"completion_tokens\\":(\d+),\\"total_tokens\\":\d+,\\"cost\\":([\d.]+)/g;
-    let checked = 0;
-    for (const entry of Object.values(PRICES)) {
-      // Evidence is the calls themselves or a description of them, never a pointer into a dated plan folder.
-      expect(entry.evidence).not.toMatch(/planning\//);
-      const kept = /(\S+)\/\*\.json/.exec(entry.evidence)?.[1];
-      if (kept === undefined) continue;
-      const figures = readdirSync(`${root}${kept}`)
-        .filter((name) => name.endsWith('.json'))
-        .flatMap((name) => [...readFileSync(`${root}${kept}/${name}`, 'utf8').matchAll(figure)]);
-      expect(figures.length).toBeGreaterThan(0);
-      for (const [, input, output, cost] of figures) {
-        const usd = (Number(input) * entry.input + Number(output) * entry.output) / 1e6;
-        expect(Number(cost)).toBeCloseTo(usd, 12);
-      }
-      checked += 1;
+    const figures = readdirSync(kept)
+      .filter((name) => name.endsWith('.json'))
+      .flatMap((name) => [...readFileSync(`${kept}${name}`, 'utf8').matchAll(figure)]);
+    expect(figures.length).toBeGreaterThan(0);
+    const { input, output } = price(MODEL);
+    for (const [, prompt, completion, cost] of figures) {
+      expect(Number(cost)).toBeCloseTo(
+        (Number(prompt) * input + Number(completion) * output) / 1e6,
+        12,
+      );
     }
-    expect(checked).toBeGreaterThan(0);
+  });
+
+  it('gives the figures fal stated for the gpt-5.6-sol calls its correction records', () => {
+    const { input, output, cacheRead, cacheWrite } = price(SOL);
+    const usd = (plain: number, cached: { read?: number; written?: number }, out: number): number =>
+      (plain * input +
+        (cached.read ?? 0) * cacheRead! +
+        (cached.written ?? 0) * cacheWrite! +
+        out * output) /
+      1e6;
+    expect(usd(532, {}, 33)).toBeCloseTo(0.002788, 6);
+    expect(usd(3, { written: 3865 }, 33)).toBeCloseTo(0.019997, 6);
+    expect(usd(3, { read: 3865 }, 1069)).toBeCloseTo(0.022938, 6);
   });
 
   it('is the text endpoint’s price table in the provider’s declaration', () => {
