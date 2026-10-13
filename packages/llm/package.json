@@ -2,7 +2,7 @@
   "name": "@galanov-and-co/llm",
   "version": "0.3.2",
   "type": "module",
-  "description": "Vendor-neutral prompt() over the Claude Agent SDK and the Codex app-server: the category routing table, the effort scale, error classification and usage normalisation",
+  "description": "Deprecated: every new model call goes through @galanov-and-co/agent. Vendor-neutral prompt() over the Claude Agent SDK and the Codex app-server: the category routing table, the effort scale, error classification and usage normalisation",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galanov-and-co/gco-devkit.git",
