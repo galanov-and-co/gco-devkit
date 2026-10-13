@@ -124,22 +124,18 @@ jobs:
     if: >-
       github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]')
-    # Budget: 2 x 30 = 60 (reusable-workflows §13). The old budget was 30, and §13 counts a timeout kill
-    # "as a run of at least the budget": each kill below is a run of 30 minutes, not of its wall time,
-    # whose seconds past 30m are the `always()` steps after the kill.
+    # Budget: 2 x 30m36s = 61m12s, rounded up to 65 (reusable-workflows §13).
     # Sample: n=39, every attempt of every gco-iam E2E job that started on a runner from 2026-10-08 to
     # 2026-10-12 (UTC), on fleet hosts gco-runner-10, -11, -12, -17 and -20. Take it with
-    # `actions/runs/{id}/jobs?filter=all`: the default, `filter=latest`, drops a re-run job's first
-    # attempt, which is where three of the four kills sit.
-    # - 4 timeout kills ("The job has exceeded the maximum execution time of 30m0s"): 114235339083,
-    #   114235419752, 114371117643, 114471139257. All four were building images.
-    # - 35 jobs ran to their end. The longest took 29m01s (114922164985, red at "Wait for stack health");
-    #   the longest success 28m49s (113126219244). 2 x either also rounds up to 60.
-    # - 27 of the 35 built their images and took 13m58s to 29m01s; 8 found images on their runner and
-    #   took 2m16s to 6m18s.
+    # `actions/runs/{id}/jobs?filter=all`: the default, `filter=latest`, drops a re-run job's first attempt.
+    # Maximum: 30m36s, job 114371117643. It ran every step to success and still carries the old budget's
+    # annotation ("The job has exceeded the maximum execution time of 30m0s").
+    # Three more jobs were killed at that 30-minute budget before they finished (114235339083,
+    # 114235419752, 114471139257); §13 counts each as a run of at least 30 minutes, which is under the
+    # maximum.
     # Every job in the sample predates `--build` on "Start full stack"; with it no job skips the build.
     # Re-derive from the first sample taken with the flag, every attempt included.
-    timeout-minutes: 60
+    timeout-minutes: 65
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under

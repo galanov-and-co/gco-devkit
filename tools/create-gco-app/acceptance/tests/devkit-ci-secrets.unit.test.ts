@@ -406,9 +406,9 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
 //   `install` or `ln` on the line. That last form is deliberately loose: it also reddens a
 //   `cp` that reads the home file and prose that says "install … ~/.npmrc". Not detected: a
 //   relative `.npmrc` after `cd ~`; any path that reaches the file through a variable; an
-//   in-place edit (`sed -i … ~/.npmrc`); the no-clobber redirect `>|`; another user's home
-//   spelt `~root`; and `npm config set` run with `NPM_CONFIG_USERCONFIG` emptied inline,
-//   which writes the home file without naming it.
+//   in-place edit (`sed -i … ~/.npmrc`); `>|`, the redirect that overrides `noclobber`;
+//   another user's home spelt `~root`; and `npm config set` run with
+//   `NPM_CONFIG_USERCONFIG` emptied inline, which writes the home file without naming it.
 
 interface Step {
   name?: string;
