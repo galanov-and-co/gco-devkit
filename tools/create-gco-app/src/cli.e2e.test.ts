@@ -363,10 +363,11 @@ function runPnpm(cwd: string, args: string[]): Promise<CliResult> {
 }
 
 // Installs @galanov-and-co/* from the GitHub Packages registry. Auth resolves
-// from the `//npm.pkg.github.com/:_authToken` line in ~/.npmrc — written from
-// GITHUB_TOKEN in CI (see .github/workflows/ci.yml "Authenticate to GitHub
-// Packages") or the developer's PAT locally — run unconditionally so local and
-// CI have testing parity.
+// from the `//npm.pkg.github.com/:_authToken` line in npm's userconfig. In CI
+// that is the file NPM_CONFIG_USERCONFIG names, under $RUNNER_TEMP, written from
+// PACKAGES_READ_TOKEN (.github/workflows/devkit-ci.yml, "Authenticate to GitHub
+// Packages (npm)"), never ~/.npmrc. Locally it is the developer's own ~/.npmrc.
+// Run unconditionally so local and CI have testing parity.
 
 describe('6.4 create — pnpm install succeeds', () => {
   it('runs pnpm install and produces node_modules/', async () => {
