@@ -24,6 +24,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 import {
   BUILTIN_TOKEN,
@@ -352,3 +353,525 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
       ),
     ).toBe(false);
   });});
+
+// ── gco-devkit#212: the e2e stack build reads the credential CI actually wrote ──
+//
+// THE CROSS-REPO CONTRACT. Every scaffolded compose.yaml declares the build secret as
+// `npmrc: file: ${NPMRC_PATH:-${HOME}/.npmrc}` (templates/root/compose.yaml.eta,
+// src/scaffold/project-files/compose.ts). On the fleet `$HOME` is `/root`, and
+// `/root/.npmrc` is never written by CI — setup-node-pnpm writes the token to the
+// NPM_CONFIG_USERCONFIG file under $RUNNER_TEMP — and gco-infra's job-started.sh scrubs
+// `/root/.npmrc` at every job start. With NPMRC_PATH unset, buildx stats the home path
+// while loading the bake definition and `pnpm stack:up` dies with
+// `failed to stat /root/.npmrc` (nightale run 38348083055, job 115134018395).
+// The step that runs `pnpm stack:up` must therefore set NPMRC_PATH from
+// `env.NPM_CONFIG_USERCONFIG`, and no workflow may "fix" it by writing the PAT to the
+// home file: that is a live credential in the container's writable layer, the residue
+// the scrub exists to remove.
+//
+// THE MAPPING RESTS ON ONE INPUT OF THE COMPOSITE. `NPM_CONFIG_USERCONFIG` exists in the
+// job environment only because setup-node-pnpm passes `registry-url` to
+// actions/setup-node. Without it the expression is empty, compose is back on
+// `${HOME}/.npmrc`, and the composite's own `${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}`
+// default sends the PAT to that same home file: the build then succeeds, with the
+// credential in the place it must never be. So `registry-url` is pinned here too.
+//
+// WHAT THIS BLOCK CHECKS, AND NO MORE: (1) the mapping on every stack-up step; (2)
+// `registry-url` on the composite's setup-node step; (3) that no scanned line names the
+// home npmrc as the direct target of a shell write. It does not follow a path through a
+// variable, so it does not see the composite's default above. (2) is what covers that.
+//
+// WHAT IT DETECTS, SPELLING BY SPELLING. The guard claims no more than this list.
+// - A stack-up command (`isStackUp`): `pnpm` or `npm` with a `stack:up` argument;
+//   `start-stack` as the command or as an argument of `pnpm`/`npx`; `docker compose` or
+//   `docker-compose` with an `up` or `build` argument; `docker buildx bake`. A command is
+//   what `shellCommands` yields: comment lines and trailing ` # …` comments dropped,
+//   backslash continuations joined, lines split at `&&`, `||`, `;` and `|`, leading
+//   `NAME=value` assignments set aside. The split knows nothing of quoting, so a `#` or a
+//   `;` inside a quoted string also ends a command. A single `&` is not a split point, so
+//   in `pnpm stack:up -- -d & echo --build` the flag counts as the stack-up's own. Not
+//   detected: a stack started through another script, an alias or a variable, a wrapper
+//   word such as `sudo` or `time` in front of the command, or a `uses:` step.
+// - The mapping: the step's own `NPMRC_PATH` must equal the expression exactly as
+//   written; a job-level or workflow-level value does not count, nor does another spacing.
+//   An inline `NPMRC_PATH=…` in front of a stack-up command is an offender. The job must
+//   have a setup-node-pnpm step with no `if:` before its first stack-up step.
+// - `registry-url`: every `actions/setup-node@…` step of the composite must carry the
+//   literal URL and no `if:`. Not detected: a later step that clears or repoints
+//   `NPM_CONFIG_USERCONFIG` through `$GITHUB_ENV` with a value held in a variable.
+// - A home-npmrc write (`HOME_NPMRC_WRITE`): the home directory spelt `~`, `$HOME`,
+//   `${HOME}`, `${HOME:-…}`, `/root`, `/github/home` or `/home/<user>`, followed by
+//   `/.npmrc`, as the target of `>`/`>>`, `tee` (with `-a` or `--append`), `--userconfig`,
+//   or a `NAME=` assignment (bare or inside a quoted string); or anywhere after `cp`, `mv`,
+//   `install` or `ln` on the line. That last form is deliberately loose: it also reddens a
+//   `cp` that reads the home file and prose that says "install … ~/.npmrc". Not detected: a
+//   relative `.npmrc` after `cd ~`; any path that reaches the file through a variable; an
+//   in-place edit (`sed -i … ~/.npmrc`); `>|`, the redirect that overrides `noclobber`;
+//   another user's home spelt `~root`; and `npm config set` run with
+//   `NPM_CONFIG_USERCONFIG` emptied inline, which writes the home file without naming it.
+
+interface Step {
+  name?: string;
+  if?: unknown;
+  uses?: string;
+  run?: string;
+  env?: Record<string, unknown>;
+  with?: Record<string, unknown>;
+}
+interface Workflow {
+  jobs?: Record<string, { steps?: Step[] }>;
+}
+
+/**
+ * A `run` as its shell commands, each a list of words. Comment lines and trailing
+ * ` # …` comments are dropped, backslash continuations joined, and lines split at
+ * `&&`, `||`, `;` and `|`. No quoting is parsed.
+ */
+function shellCommands(run: string): string[][] {
+  return run
+    .replace(/\\\n/g, ' ')
+    .split('\n')
+    .map((line) => line.replace(/(?:^|\s)#.*$/, ''))
+    .flatMap((line) => line.split(/&&|\|\||;|\|/))
+    .map((cmd) => cmd.trim().split(/\s+/).filter(Boolean))
+    .filter((words) => words.length > 0);
+}
+
+/** The leading `NAME=value` words of a command. */
+function inlineAssignments(words: string[]): string[] {
+  const end = words.findIndex((w) => !/^[A-Za-z_]\w*=/.test(w));
+  return end === -1 ? words : words.slice(0, end);
+}
+
+/** A command with its leading `NAME=value` words set aside. */
+function commandWords(words: string[]): string[] {
+  return words.slice(inlineAssignments(words).length);
+}
+
+/** `docker compose … build`, `docker-compose … build` or `docker buildx bake`: a build by itself. */
+function isComposeBuild(words: string[]): boolean {
+  const [cmd, sub, ...rest] = commandWords(words);
+  if (cmd === 'docker-compose') return [sub, ...rest].includes('build');
+  if (cmd !== 'docker') return false;
+  return (sub === 'compose' && rest.includes('build')) || (sub === 'buildx' && rest[0] === 'bake');
+}
+
+/**
+ * A command that builds or starts the compose stack. The header of this block lists the
+ * spellings; a word such as the "up" in `echo "clean up"` is not one of them.
+ */
+function isStackUp(words: string[]): boolean {
+  const [cmd, sub, ...rest] = commandWords(words);
+  const args = [sub, ...rest];
+  if (cmd === 'pnpm' || cmd === 'npm') {
+    return args.includes('stack:up') || (cmd === 'pnpm' && args.includes('start-stack'));
+  }
+  if (cmd === 'start-stack' || (cmd === 'npx' && args.includes('start-stack'))) return true;
+  if (cmd === 'docker-compose') return args.includes('up') || args.includes('build');
+  if (cmd === 'docker' && sub === 'compose') return rest.includes('up') || rest.includes('build');
+  return isComposeBuild(words);
+}
+
+/** The stack-up commands of a `run`. */
+function stackUpCommands(run: string): string[][] {
+  return shellCommands(run).filter(isStackUp);
+}
+
+/** Every step, across every job, whose `run` builds or starts the compose stack. */
+function stackUpSteps(text: string): Step[] {
+  const wf = parseYaml(text) as Workflow;
+  return Object.values(wf.jobs ?? {}).flatMap((job) =>
+    (job.steps ?? []).filter((s) => stackUpCommands(s.run ?? '').length > 0),
+  );
+}
+
+/** The stack-up commands of a `run` that set `NPMRC_PATH` inline, over the step's own value. */
+function inlineNpmrcPathOverrides(run: string): string[] {
+  return stackUpCommands(run)
+    .filter((words) => inlineAssignments(words).some((w) => w.startsWith('NPMRC_PATH=')))
+    .map((words) => words.join(' '));
+}
+
+const SETUP_NODE_PNPM = '/.github/actions/setup-node-pnpm@';
+
+/**
+ * The jobs that bring the stack up in a step no unconditional `setup-node-pnpm` step
+ * precedes. The composite is what exports `NPM_CONFIG_USERCONFIG`; without it, or with it
+ * skipped by an `if:`, the mapping is empty.
+ */
+function stackUpJobsWithoutComposite(text: string): string[] {
+  const wf = parseYaml(text) as Workflow;
+  return Object.entries(wf.jobs ?? {})
+    .filter(([, job]) => {
+      const steps = job.steps ?? [];
+      const up = steps.findIndex((s) => stackUpCommands(s.run ?? '').length > 0);
+      const composite = steps
+        .slice(0, up)
+        .some((s) => (s.uses ?? '').includes(SETUP_NODE_PNPM) && s.if === undefined);
+      return up !== -1 && !composite;
+    })
+    .map(([name]) => name);
+}
+
+const NPMRC_PATH_FROM_USERCONFIG = '${{ env.NPM_CONFIG_USERCONFIG }}';
+
+const PACKAGES_REGISTRY_URL = 'https://npm.pkg.github.com';
+
+/** Every `actions/setup-node` step of a composite action. */
+function setupNodeSteps(text: string): Step[] {
+  const action = parseYaml(text) as { runs?: { steps?: Step[] } };
+  return (action.runs?.steps ?? []).filter((s) => (s.uses ?? '').startsWith('actions/setup-node@'));
+}
+
+/** The home directory as a shell line spells it: `~`, `$HOME`, `"$HOME"`, `${HOME}`, `${HOME:-…}`, or a literal. */
+const HOME_DIR = String.raw`(?:~|"?\$HOME"?|"?\$\{HOME(?::?[-=][^}]*)?\}"?|\/root|\/github\/home|\/home\/[\w.-]+)`;
+
+/**
+ * A line that names the home npmrc as the direct target of a redirect, `tee`,
+ * `cp`/`mv`/`install`/`ln`, `--userconfig`, or a shell variable assignment. The header
+ * of this block lists the spellings and the two known false reds.
+ */
+const HOME_NPMRC_WRITE = new RegExp(
+  String.raw`(?:>>?|\btee\b(?:\s+(?:-a|--append))?|\b(?:cp|mv|install|ln)\b[^\n]*?|--userconfig(?:=|\s)|(?:^|[\s"'])[A-Za-z_]\w*=)\s*["']?` +
+    HOME_DIR +
+    String.raw`\/\.npmrc\b`,
+);
+
+function writesHomeNpmrc(text: string): boolean {
+  return text
+    .split('\n')
+    .filter((line) => !/^\s*#/.test(line))
+    .some((line) => HOME_NPMRC_WRITE.test(line));
+}
+
+describe('gco-e2e-ci — the stack build reads the credential CI wrote (gco-devkit#212)', () => {
+  it('every stack-up step in a gco-*.yml reusable maps NPMRC_PATH from env.NPM_CONFIG_USERCONFIG', async () => {
+    const wfDir = path.join(DEVKIT_ROOT, '.github/workflows');
+    const reusables = (await readdir(wfDir)).filter((f) => /^gco-.*\.yml$/.test(f)).sort();
+    const found: string[] = [];
+    const inlineOverrides: string[] = [];
+    const jobsWithoutComposite: string[] = [];
+    for (const f of reusables) {
+      const text = await readFile(path.join(wfDir, f), 'utf-8');
+      jobsWithoutComposite.push(...stackUpJobsWithoutComposite(text).map((j) => `${f}: job ${j}`));
+      const steps = stackUpSteps(text);
+      for (const step of steps) {
+        found.push(f);
+        inlineOverrides.push(...inlineNpmrcPathOverrides(step.run ?? '').map((c) => `${f}: ${c}`));
+        expect(
+          step.env?.['NPMRC_PATH'],
+          `${f}: step "${step.name ?? '<unnamed>'}" brings the stack up without NPMRC_PATH. ` +
+            "compose.yaml's npmrc build secret then falls back to $HOME/.npmrc, which CI never " +
+            'writes and the fleet scrubs, and buildx fails with `failed to stat /root/.npmrc`.',
+        ).toBe(NPMRC_PATH_FROM_USERCONFIG);
+      }
+    }
+    expect(
+      found,
+      'no stack-up step found in gco-e2e-ci.yml — this guard would be vacuous',
+    ).toContain('gco-e2e-ci.yml');
+    expect(
+      inlineOverrides,
+      'a stack-up command sets NPMRC_PATH inline, which outranks the mapping on its step',
+    ).toEqual([]);
+    expect(
+      jobsWithoutComposite,
+      'a job brings the stack up with no unconditional setup-node-pnpm step before it. Nothing then exports ' +
+        'NPM_CONFIG_USERCONFIG, the mapping is empty and compose is back on $HOME/.npmrc.',
+    ).toEqual([]);
+  });
+
+  it('setup-node-pnpm passes registry-url to actions/setup-node, the input that exports NPM_CONFIG_USERCONFIG', async () => {
+    const text = await readFile(
+      path.join(DEVKIT_ROOT, '.github/actions/setup-node-pnpm/action.yml'),
+      'utf-8',
+    );
+    const steps = setupNodeSteps(text);
+    expect(
+      steps.length,
+      'setup-node-pnpm has no actions/setup-node step — this guard would be vacuous',
+    ).toBeGreaterThan(0);
+    for (const step of steps) {
+      expect(
+        step.with?.['registry-url'],
+        'setup-node-pnpm calls actions/setup-node without `registry-url`. setup-node then exports ' +
+          'no NPM_CONFIG_USERCONFIG, so gco-e2e-ci.yml maps NPMRC_PATH to an empty string, ' +
+          'compose falls back to $HOME/.npmrc, and the composite writes the PAT to that home ' +
+          'file through its `${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}` default.',
+      ).toBe(PACKAGES_REGISTRY_URL);
+      expect(
+        step.if,
+        'the setup-node step of setup-node-pnpm is conditional: a job that skips it gets no ' +
+          'NPM_CONFIG_USERCONFIG',
+      ).toBeUndefined();
+    }
+  });
+
+  it('no line in a workflow or in a file under .github/actions names the home npmrc as a direct write target', async () => {
+    // Every workflow (gco-* and devkit-* alike) and every file a composite action ships,
+    // its sibling scripts included. Read failures throw: an unreadable file is not a pass.
+    const files: string[] = [];
+    for (const dir of ['.github/workflows', '.github/actions']) {
+      const entries = await readdir(path.join(DEVKIT_ROOT, dir), {
+        recursive: true,
+        withFileTypes: true,
+      });
+      for (const e of entries) {
+        if (e.isFile()) files.push(path.join(e.parentPath, e.name));
+      }
+    }
+    const rel = files.map((f) => path.relative(DEVKIT_ROOT, f));
+    expect(rel).toContain('.github/workflows/gco-e2e-ci.yml');
+    expect(rel).toContain('.github/workflows/devkit-ci.yml');
+    expect(rel).toContain('.github/actions/setup-node-pnpm/action.yml');
+    expect(rel).toContain('.github/actions/setup-browser-cache/assert-baked-browsers.sh');
+    const offenders: string[] = [];
+    for (const f of files) {
+      if (writesHomeNpmrc(await readFile(f, 'utf-8'))) {
+        offenders.push(path.relative(DEVKIT_ROOT, f));
+      }
+    }
+    expect(
+      offenders,
+      'a line targets the home npmrc. On the fleet that is ' +
+        '/root/.npmrc: a live PAT in the container writable layer, scrubbed at the next job start. ' +
+        'Point consumers at NPM_CONFIG_USERCONFIG instead (NPMRC_PATH for compose).',
+    ).toEqual([]);
+  });
+
+  it('negative — the predicates reject the violations they guard against', () => {
+    const wf = (env: string) =>
+      [
+        'jobs:',
+        '  e2e:',
+        '    steps:',
+        '      - name: Start full stack',
+        env,
+        '        run: pnpm stack:up -- -d',
+      ]
+        .filter(Boolean)
+        .join('\n');
+    expect(stackUpSteps(wf(''))[0]?.env?.['NPMRC_PATH']).toBeUndefined();
+    expect(
+      stackUpSteps(wf('        env:\n          NPMRC_PATH: ${{ env.NPM_CONFIG_USERCONFIG }}'))[0]
+        ?.env?.['NPMRC_PATH'],
+    ).toBe(NPMRC_PATH_FROM_USERCONFIG);
+    expect(stackUpSteps('jobs:\n  a:\n    steps:\n      - run: pnpm stack:down\n')).toEqual([]);
+    const oneStep = (run: string) =>
+      'jobs:\n  a:\n    steps:\n      - run: |\n' +
+      run
+        .split('\n')
+        .map((line) => `          ${line}\n`)
+        .join('');
+    const ups = [
+      'pnpm stack:up',
+      'pnpm run stack:up -- -d',
+      'pnpm -w run stack:up',
+      'docker compose up -d --build',
+      'docker compose -f compose.yaml build',
+      'npm run stack:up -- -d',
+      'pnpm exec start-stack -d',
+      'npx start-stack -d',
+      'docker-compose up -d',
+      'docker buildx bake',
+      'set -e\nNPMRC_PATH=/x pnpm stack:up -- -d',
+      'pnpm stack:up -- \\\n  -d',
+    ];
+    // Whole lists, so a red names every spelling the predicate misses, not the first.
+    expect(ups.filter((run) => stackUpSteps(oneStep(run)).length !== 1)).toEqual([]);
+    const notUps = [
+      'docker compose down',
+      'docker compose config',
+      'docker compose ps',
+      // The word, not the command: " up" inside prose, and a stack-up named in a comment.
+      'docker compose down -v || echo "nothing to clean up"',
+      'echo "docker compose is up"',
+      '# pnpm stack:up wrote .env above.\ncat .env',
+      'cat .env # written by pnpm stack:up',
+      'docker-compose down',
+      'docker buildx ls',
+    ];
+    expect(notUps.filter((run) => stackUpSteps(oneStep(run)).length !== 0)).toEqual([]);
+
+    expect(inlineNpmrcPathOverrides('NPMRC_PATH= pnpm stack:up -- -d --build')).toEqual([
+      'NPMRC_PATH= pnpm stack:up -- -d --build',
+    ]);
+    expect(
+      inlineNpmrcPathOverrides('set -e\nFOO=1 NPMRC_PATH=/x docker compose up -d'),
+    ).toHaveLength(1);
+    expect(inlineNpmrcPathOverrides('FOO=1 pnpm stack:up -- -d\nNPMRC_PATH=/x cat .env')).toEqual(
+      [],
+    );
+
+    const job = (first: string) =>
+      ['jobs:', '  e2e:', '    steps:', first, '      - run: pnpm stack:up -- -d --build'].join(
+        '\n',
+      );
+    const composite = 'galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1';
+    expect(stackUpJobsWithoutComposite(job(`      - uses: ${composite}`))).toEqual([]);
+    expect(stackUpJobsWithoutComposite(job('      - uses: actions/setup-node@v6'))).toEqual([
+      'e2e',
+    ]);
+    // A conditional composite step may not run at all.
+    expect(
+      stackUpJobsWithoutComposite(job(`      - if: \${{ false }}\n        uses: ${composite}`)),
+    ).toEqual(['e2e']);
+    // After the stack-up step is too late: the export does not exist yet when it runs.
+    expect(
+      stackUpJobsWithoutComposite(
+        [
+          'jobs:',
+          '  e2e:',
+          '    steps:',
+          '      - run: pnpm stack:up',
+          `      - uses: ${composite}`,
+        ].join('\n'),
+      ),
+    ).toEqual(['e2e']);
+    expect(
+      stackUpJobsWithoutComposite('jobs:\n  lint:\n    steps:\n      - run: pnpm lint\n'),
+    ).toEqual([]);
+
+    const action = (withBlock: string) =>
+      ['runs:', '  steps:', '    - uses: actions/setup-node@v6', withBlock, '    - run: node -v']
+        .filter(Boolean)
+        .join('\n');
+    expect(setupNodeSteps(action(''))).toHaveLength(1);
+    expect(setupNodeSteps(action(''))[0]?.with?.['registry-url']).toBeUndefined();
+    expect(
+      setupNodeSteps(action('      with:\n        node-version: 24'))[0]?.with?.['registry-url'],
+    ).toBeUndefined();
+    expect(
+      setupNodeSteps(
+        action(
+          '      with:\n        # registry-url: https://npm.pkg.github.com\n        node-version: 24',
+        ),
+      )[0]?.with?.['registry-url'],
+    ).toBeUndefined();
+    expect(
+      setupNodeSteps(action('      with:\n        registry-url: https://npm.pkg.github.com'))[0]
+        ?.with?.['registry-url'],
+    ).toBe(PACKAGES_REGISTRY_URL);
+    expect(setupNodeSteps('runs:\n  steps:\n    - uses: pnpm/action-setup@v4\n')).toEqual([]);
+    expect(
+      setupNodeSteps(
+        'runs:\n  steps:\n    - if: ${{ false }}\n      uses: actions/setup-node@v6\n',
+      )[0]?.if,
+    ).toBe('${{ false }}');
+
+    const bad = [
+      'printf \'%s\' "$T" >> ~/.npmrc',
+      'echo "x" > $HOME/.npmrc',
+      'echo "x" >> "${HOME}/.npmrc"',
+      'echo x | tee -a /root/.npmrc',
+      'cp "$NPM_CONFIG_USERCONFIG" /root/.npmrc',
+      'echo "x" >> "$HOME"/.npmrc',
+      'echo "x" >> "${HOME:-/root}/.npmrc"',
+      'echo "x" >> /github/home/.npmrc',
+      'ln -f "$NPM_CONFIG_USERCONFIG" /root/.npmrc',
+      'npm config set //npm.pkg.github.com/:_authToken "$T" --userconfig ~/.npmrc',
+      'npm config set //npm.pkg.github.com/:_authToken "$T" --userconfig=$HOME/.npmrc',
+      'NPMRC_PATH="$HOME/.npmrc"',
+      'NPMRC_PATH=~/.npmrc',
+      'echo x | tee --append ~/.npmrc',
+      'echo x >> /home/runner/.npmrc',
+      'echo "NPM_CONFIG_USERCONFIG=$HOME/.npmrc" >> "$GITHUB_ENV"',
+    ];
+    expect(bad.filter((line) => !writesHomeNpmrc(`        ${line}`))).toEqual([]);
+    const ok = [
+      'printf \'\\n//npm.pkg.github.com/:_authToken=%s\\n\' "$TOKEN" >> "$NPMRC_PATH"',
+      'NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"',
+      '# never write >> ~/.npmrc here',
+      'RUN --mount=type=secret,id=npmrc,target=/root/.npmrc pnpm install',
+      'NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-${RUNNER_TEMP}/.npmrc}"',
+      "printf '@galanov-and-co:registry=https://npm.pkg.github.com\\n' > .npmrc",
+      'echo "x" >> "$RUNNER_TEMP/.npmrc"',
+      'echo "NPM_CONFIG_USERCONFIG=${NPMRC_PATH}" >> "$GITHUB_ENV"',
+    ];
+    expect(ok.filter((line) => writesHomeNpmrc(`        ${line}`))).toEqual([]);
+  });
+});
+
+// ── The e2e stack is built from the commit under test, on every job ──
+//
+// `docker compose up` builds an image only when its tag is missing. A fleet runner pair
+// keeps its images between jobs, and the tag (`<project>-<service>`) does not change with
+// the commit, so without `--build` a job that finds the image on its runner builds nothing
+// and tests whatever commit that image was built from. Measured on gco-iam, all on
+// gco-runner-10-2: job 114549166359 (PR head 9dc6670f) logs
+// `Image gco-iam-f53026cf-workers-iam Building`; jobs 114553992287 (push a3dd9b05) and
+// 114554075310 (PR head 26a90581) log containers created and no build at all.
+//
+// WHAT IT DETECTS: every stack-up command (the spellings in the header of the block above)
+// must carry `--build` as a word of its own, in that command: not in a comment, not in a
+// neighbouring command on the line (as `shellCommands` splits it; a single `&` does not
+// split), not as `--build=…` or `--build-arg`. A command that is a
+// build by itself (`docker compose … build`, `docker buildx bake`) needs no flag, and it
+// does not excuse an `up` that runs beside it. Whether start-stack hands the flag to
+// `docker compose up` is not checked here.
+
+/** The stack-up commands of a `run` that do not build the stack first. */
+function upCommandsWithoutBuild(run: string): string[] {
+  return stackUpCommands(run)
+    .filter((words) => !isComposeBuild(words) && !words.includes('--build'))
+    .map((words) => words.join(' '));
+}
+
+describe('gco-e2e-ci — the stack is built from the commit under test', () => {
+  it('every stack-up step in a gco-*.yml reusable passes --build', async () => {
+    const wfDir = path.join(DEVKIT_ROOT, '.github/workflows');
+    const reusables = (await readdir(wfDir)).filter((f) => /^gco-.*\.yml$/.test(f)).sort();
+    const found: string[] = [];
+    const offenders: string[] = [];
+    for (const f of reusables) {
+      for (const step of stackUpSteps(await readFile(path.join(wfDir, f), 'utf-8'))) {
+        found.push(f);
+        for (const cmd of upCommandsWithoutBuild(step.run ?? '')) {
+          offenders.push(`${f}: step "${step.name ?? '<unnamed>'}": ${cmd}`);
+        }
+      }
+    }
+    expect(
+      found,
+      'no stack-up step found in gco-e2e-ci.yml — this guard would be vacuous',
+    ).toContain('gco-e2e-ci.yml');
+    expect(
+      offenders,
+      'a stack-up step has no --build. Compose then reuses whatever image an earlier job left ' +
+        'on the runner, and the E2E job tests another commit.',
+    ).toEqual([]);
+  });
+
+  it('negative — the predicate rejects an up without --build and accepts the built forms', () => {
+    const unbuilt = [
+      'pnpm stack:up -- -d',
+      'pnpm run stack:up -- -d',
+      'pnpm stack:up -- -d --no-build',
+      'pnpm stack:up -- -d --build-arg X=1',
+      'docker compose up -d',
+      'set -e\npnpm stack:up -- -d\necho --build',
+      // The flag must be a word of the stack-up command itself.
+      'pnpm stack:up -- -d # --build breaks nothing',
+      'pnpm stack:up -- -d && echo --build',
+      'docker compose up -d && docker compose build',
+      'pnpm stack:up -- -d --build=false',
+      'npm run stack:up -- -d',
+      'docker-compose up -d',
+    ];
+    expect(unbuilt.filter((run) => upCommandsWithoutBuild(run).length === 0)).toEqual([]);
+    const built = [
+      'pnpm stack:up -- -d --build',
+      'pnpm stack:up -- --build -d',
+      'pnpm run stack:up -- -d --build',
+      'docker compose up -d --build',
+      'docker compose -f compose.yaml build',
+      '# pnpm stack:up -- -d\npnpm stack:up -- -d --build',
+      'pnpm stack:down',
+      'pnpm stack:up -- \\\n  -d --build',
+      'docker compose build && docker compose up -d --build',
+      'docker buildx bake',
+      'docker compose down -v || echo "nothing to clean up"',
+    ];
+    expect(built.filter((run) => upCommandsWithoutBuild(run).length !== 0)).toEqual([]);
+  });
+});

@@ -48,10 +48,13 @@ services:
 #
 # A `docker build` sees neither the runner's ~/.npmrc nor any Actions secret, but the
 # lockfile pins every @galanov-and-co/* tarball to npm.pkg.github.com — so without this
-# the in-image `pnpm install --frozen-lockfile` is anonymous and 401s. $HOME/.npmrc is
-# the right source in both places these images are built: a developer's machine (already
-# authenticated, or they could not have installed this repo) and a CI runner, where
-# setup-node-pnpm writes exactly this file from the PACKAGES_READ_TOKEN org secret.
+# the in-image `pnpm install --frozen-lockfile` is anonymous and 401s.
+#
+# NPMRC_PATH is a cross-repo contract with gco-devkit's gco-e2e-ci.yml, which sets it on
+# `pnpm stack:up` to NPM_CONFIG_USERCONFIG: the $RUNNER_TEMP file setup-node-pnpm writes
+# the PACKAGES_READ_TOKEN org secret to. CI never writes $HOME/.npmrc, and the fleet
+# scrubs /root/.npmrc. Unset, it falls back to $HOME/.npmrc: a developer's machine, already
+# authenticated or they could not have installed this repo.
 secrets:
   npmrc:
     file: ${NPMRC_PATH:-${HOME}/.npmrc}

@@ -124,7 +124,17 @@ jobs:
     if: >-
       github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]')
-    timeout-minutes: 30
+    # Budget: 2 x 30m36s = 61m12s, rounded up to 65 (reusable-workflows §13).
+    # Sample: n=39, every attempt of every gco-iam E2E job that started on a runner from 2026-10-08 to
+    # 2026-10-12 (UTC), on fleet hosts gco-runner-10, -11, -12, -17 and -20. Take it with
+    # `actions/runs/{id}/jobs?filter=all`: the default, `filter=latest`, drops a re-run job's first attempt.
+    # Maximum: 30m36s, job 114371117643. It ran every step to success and still carries the old budget's
+    # annotation ("The job has exceeded the maximum execution time of 30m0s").
+    # Three more jobs were killed at that 30-minute budget before they finished (114235339083,
+    # 114235419752, 114471139257); §13 counts each as a run of at least 30 minutes.
+    # Every job in the sample predates `--build` on "Start full stack"; with it no job skips the build.
+    # Re-derive from the first sample taken with the flag, every attempt included.
+    timeout-minutes: 65
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
@@ -165,7 +175,36 @@ jobs:
         run: pnpm build
 
       - name: Start full stack
-        run: pnpm stack:up -- -d
+        env:
+          # CROSS-REPO CONTRACT (gco-devkit#212). The scaffolded compose.yaml mounts the
+          # registry credential as `npmrc: file: ${NPMRC_PATH:-${HOME}/.npmrc}`. On the
+          # fleet `$HOME` is `/root`, and `/root/.npmrc` is a file CI never writes and
+          # gco-infra's job-started.sh scrubs, so the fallback fails the bake with
+          # `failed to stat /root/.npmrc`.
+          # setup-node-pnpm writes the token to the file actions/setup-node exports as
+          # NPM_CONFIG_USERCONFIG (under $RUNNER_TEMP); point compose at that file. That
+          # export exists only because the composite passes `registry-url`: without it
+          # this expression is empty and compose is back on the home fallback.
+          # Never write the token to /root/.npmrc instead: that leaves a live PAT in the
+          # container's writable layer.
+          # "Tear down stack" carries no mapping: `docker compose down` builds nothing and
+          # does not stat build secrets (it ran clean with no /root/.npmrc and no
+          # NPMRC_PATH in nightale job 115134018395).
+          # devkit-ci-secrets.unit.test.ts checks this mapping on every stack-up step of
+          # every gco-*.yml, the composite's `registry-url`, and that no line in a workflow
+          # or under .github/actions names the home npmrc as a direct write target. It
+          # does not follow a path through a variable.
+          NPMRC_PATH: ${{ env.NPM_CONFIG_USERCONFIG }}
+        # `--build`, ALWAYS. `docker compose up` builds an image only when its tag is
+        # missing, and a fleet runner pair keeps its images between jobs under a tag that
+        # does not change with the commit. Without the flag, a job that finds the image on
+        # its runner builds nothing and tests the commit that image was built from. Measured
+        # on gco-iam, all on gco-runner-10-2: job 114549166359 logs `Image … Building`; jobs
+        # 114553992287 and 114554075310, at other heads, log containers created and no
+        # build. devkit-ci-secrets.unit.test.ts checks that every stack-up command in a
+        # gco-*.yml carries the flag. That start-stack hands it to `docker compose up` was
+        # read in its source; only `buildComposeArgs` has a test.
+        run: pnpm stack:up -- -d --build
 
       - name: Wait for stack health
         env:
