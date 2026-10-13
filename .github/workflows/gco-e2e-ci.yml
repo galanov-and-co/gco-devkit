@@ -140,10 +140,12 @@ jobs:
     # Three more jobs were killed at that 30-minute budget before they finished (114235339083,
     # 114235419752, 114471139257); §13 counts each as a run of at least 30 minutes.
     # Every job in that sample predates `--build` on "Start full stack".
-    # With the flag: n=8 completed, every attempt of every nightale E2E job started after `v1` moved to
-    # 91f5dde1 (2026-10-13T12:41:45Z) and before 2026-10-13T16:37Z, on fleet hosts gco-runner-10, -35
-    # and -36. Maximum: 21m06s, job 115352209087. One more attempt, 115314591528, was cancelled by its
-    # concurrency group and is excluded. The maximum is under 30m36s, so the budget stands.
+    # With the flag: n=10 completed, every attempt of every nightale E2E job started after `v1` moved to
+    # 91f5dde1 (2026-10-13T12:41:45Z) and before 2026-10-13T18:04Z, on fleet hosts gco-runner-10, -35,
+    # -36, -38 and -39. Two of the ten, 115428553992 and 115448592618, ran this file at 291262ad with
+    # `production-port` set. Maximum: 25m55s, job 115428553992. One more attempt, 115314591528, was
+    # cancelled by its concurrency group and is excluded. The maximum is under 30m36s, so the budget
+    # stands.
     # Not measured: gco-iam with the flag. Its last E2E run is 38282277496, of 2026-10-12.
     timeout-minutes: 65
     steps:
@@ -217,8 +219,8 @@ jobs:
         # read in its source; only `buildComposeArgs` has a test.
         #
         # timeout-minutes: the job budget, 65 minutes, less the longest measured rest of the job,
-        # 7m34s (job 115352209087: 21m06s, of which this step 13m32s), rounded down to 5.
-        # This step's own maximum: 13m32s with `--build` (that job), 27m38s before it (gco-iam
+        # 9m52s (job 115428553992: 25m55s, of which this step 16m03s), rounded down to 5.
+        # This step's own maximum: 16m03s with `--build` (that job), 27m38s before it (gco-iam
         # job 114235339083). devkit-ci-secrets.unit.test.ts checks the bound is an integer below
         # the job's.
         timeout-minutes: 55
