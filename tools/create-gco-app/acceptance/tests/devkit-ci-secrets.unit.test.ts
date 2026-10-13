@@ -593,3 +593,70 @@ describe('gco-e2e-ci — the stack build reads the credential CI wrote (gco-devk
     expect(ok.filter((line) => writesHomeNpmrc(`        ${line}`))).toEqual([]);
   });
 });
+
+// ── The e2e stack is built from the commit under test, on every job ──
+//
+// `docker compose up` builds an image only when its tag is missing. A fleet runner pair
+// keeps its images between jobs, and the tag (`<project>-<service>`) does not change with
+// the commit, so without `--build` every E2E job after the first on a pair tests the image
+// an earlier job built from another commit. Measured on gco-iam, all on gco-runner-10-2:
+// job 114549166359 (PR head 9dc6670f) logs `Image gco-iam-f53026cf-workers-iam Building`;
+// jobs 114553992287 (push a3dd9b05) and 114554075310 (PR head 26a90581) log containers
+// created and no build at all. `docker compose build` is a build already and needs no flag.
+
+/** The lines of a `run` that bring the stack up without building it first. */
+function upLinesWithoutBuild(run: string): string[] {
+  return run
+    .split('\n')
+    .filter((line) => !/^\s*#/.test(line) && STACK_UP.test(line))
+    .filter((line) => !/\bdocker\s+compose\b[^\n]*\sbuild\b/.test(line))
+    .filter((line) => !/(?:^|\s)--build(?=\s|$)/.test(line));
+}
+
+describe('gco-e2e-ci — the stack is built from the commit under test', () => {
+  it('every stack-up step in a gco-*.yml reusable passes --build', async () => {
+    const wfDir = path.join(DEVKIT_ROOT, '.github/workflows');
+    const reusables = (await readdir(wfDir)).filter((f) => /^gco-.*\.yml$/.test(f)).sort();
+    const found: string[] = [];
+    const offenders: string[] = [];
+    for (const f of reusables) {
+      for (const step of stackUpSteps(await readFile(path.join(wfDir, f), 'utf-8'))) {
+        found.push(f);
+        for (const line of upLinesWithoutBuild(step.run ?? '')) {
+          offenders.push(`${f}: step "${step.name ?? '<unnamed>'}": ${line.trim()}`);
+        }
+      }
+    }
+    expect(
+      found,
+      'no stack-up step found in gco-e2e-ci.yml — this guard would be vacuous',
+    ).toContain('gco-e2e-ci.yml');
+    expect(
+      offenders,
+      'a stack-up step has no --build. Compose then reuses whatever image an earlier job left ' +
+        'on the runner, and the E2E job tests another commit.',
+    ).toEqual([]);
+  });
+
+  it('negative — the predicate rejects an up without --build and accepts the built forms', () => {
+    const unbuilt = [
+      'pnpm stack:up -- -d',
+      'pnpm run stack:up -- -d',
+      'pnpm stack:up -- -d --no-build',
+      'pnpm stack:up -- -d --build-arg X=1',
+      'docker compose up -d',
+      'set -e\npnpm stack:up -- -d\necho --build',
+    ];
+    expect(unbuilt.filter((run) => upLinesWithoutBuild(run).length === 0)).toEqual([]);
+    const built = [
+      'pnpm stack:up -- -d --build',
+      'pnpm stack:up -- --build -d',
+      'pnpm run stack:up -- -d --build',
+      'docker compose up -d --build',
+      'docker compose -f compose.yaml build',
+      '# pnpm stack:up -- -d\npnpm stack:up -- -d --build',
+      'pnpm stack:down',
+    ];
+    expect(built.filter((run) => upLinesWithoutBuild(run).length !== 0)).toEqual([]);
+  });
+});
