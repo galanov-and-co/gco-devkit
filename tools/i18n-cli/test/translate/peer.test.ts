@@ -83,7 +83,7 @@ describe('the manifest', () => {
       expect(manifest.peerDependencies[name], name).toMatch(/^workspace:\^\d+\.\d+\.\d+( \|\| \^\d+\.\d+\.\d+)*$/);
       expect(manifest.devDependencies[name], name).toBe('workspace:^');
     }
-    expect(manifest.peerDependencies[AGENT]).toBe('workspace:^0.3.0');
+    expect(manifest.peerDependencies[AGENT]).toBe('workspace:^1.0.0');
     for (const name of HARNESSES) expect(manifest.peerDependencies[name], name).toBe('workspace:^1.0.0');
     expect(manifest.peerDependenciesMeta).toEqual(Object.fromEntries(PEERS.map((name) => [name, { optional: true }])));
   });

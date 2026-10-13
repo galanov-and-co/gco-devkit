@@ -47,7 +47,7 @@
     "@galanov-and-co/issues": "workspace:^"
   },
   "peerDependencies": {
-    "@galanov-and-co/agent": "workspace:^0.3.0",
+    "@galanov-and-co/agent": "workspace:^1.0.0",
     "@galanov-and-co/agent-claude": "workspace:^1.0.0",
     "@galanov-and-co/agent-codex": "workspace:^1.0.0"
   },
