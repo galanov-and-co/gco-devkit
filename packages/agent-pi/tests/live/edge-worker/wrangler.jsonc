@@ -1,0 +1,7 @@
+// The live edge case's Worker (tests/live/edge.live.test.ts): built with `wrangler deploy --dry-run` and run by
+// Miniflare in the test process, never deployed. Its bindings are given there, not here.
+{
+  "name": "gco-agent-edge-live",
+  "main": "./worker.ts",
+  "compatibility_date": "2026-08-15",
+}

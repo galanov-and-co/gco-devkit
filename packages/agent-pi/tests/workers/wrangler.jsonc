@@ -1,0 +1,7 @@
+// The workerd host of the tests/workers tests (vitest-pool-workers). Local only, never deployed. No
+// `compatibility_flags`: at this date `nodejs_compat` is on by default, and the tests show the edge build runs so.
+{
+  "name": "gco-agent-workers-test",
+  "main": "./worker.ts",
+  "compatibility_date": "2026-08-15",
+}
