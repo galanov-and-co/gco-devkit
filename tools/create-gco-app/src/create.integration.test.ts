@@ -6,6 +6,7 @@
  */
 
 import { mkdir, rm, readFile, readdir, stat, lstat, readlink, writeFile } from 'node:fs/promises';
+import { getFileInfo } from 'prettier';
 import { parse as parseYaml } from 'yaml';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -862,6 +863,40 @@ describe('createProject — frontend ported parity files', () => {
     ]) {
       expect(gitignore, `missing entry: ${entry}`).toContain(entry);
     }
+  });
+
+  it("keeps the build's Worker bundle out of the frontend's format:check", async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'fe-format',
+      org: 'test-org',
+      domain: 'fe-format.dev',
+      targetDir,
+      components: { frontend: ['main'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const feRoot = path.join(targetDir, 'frontend', 'main');
+    // `build` ends with `worker:bundle`, whose wrangler dry run writes into OUTDIR inside the frontend. Git ignores
+    // it through the root .gitignore, but `prettier --check .` run here reads only this directory's two ignore
+    // files, so a local build followed by format:check fails unless one of them names the directory.
+    const bundler = await readText(path.join(feRoot, 'scripts', 'bundle-worker.ts'));
+    const outdir = /const OUTDIR = '([^']+)';/.exec(bundler)?.[1];
+    expect(outdir, 'bundle-worker.ts no longer declares OUTDIR').toBeDefined();
+    const ignorePath = [path.join(feRoot, '.gitignore'), path.join(feRoot, '.prettierignore')];
+    // The two files wrangler's dry run writes there (gco-devkit#907).
+    for (const file of ['locale-router.js', 'README.md']) {
+      const info = await getFileInfo(path.join(feRoot, outdir!, file), { ignorePath });
+      expect(info.ignored, `prettier checks ${outdir}/${file}`).toBe(true);
+    }
+    // Control: the bundled source itself is still checked, so the entry is no blanket ignore.
+    const source = path.join(feRoot, 'src', 'locale-router.ts');
+    expect(await fileExists(source)).toBe(true);
+    expect((await getFileInfo(source, { ignorePath })).ignored).toBe(false);
   });
 });
 
