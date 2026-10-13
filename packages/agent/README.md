@@ -382,18 +382,17 @@ Every turn and every job carries a `Cost`: `{ usd, source }`, or `{ source: 'unk
   differs from them, the entry carries a correction: a factor, the day fal's figures were read, and the calls that
   show it. An estimate is the listed rate times the factor. The file holds `openai/gpt-5-nano`, with no correction,
   and `openai/gpt-5.6-sol`, whose listed rates are a discounted price fal does not pass on, so fal charges twice
-  them; on 2026-10-13 its rates gave fal's stated
-  figure to the last digit for every reply checked, cache writes and cache reads included for `openai/gpt-5.6-sol`.
+  them. On 2026-10-13 its rates gave fal's stated figure to the last digit for every reply checked, cache writes
+  and cache reads included for `openai/gpt-5.6-sol`.
   The cache-read rate of `openai/gpt-5-nano` is the listed one, which no reply of fal's has yet confirmed. The
   dearer rates OpenRouter lists for a prompt over a size it names (272,000 tokens for `openai/gpt-5.6-sol`) are not
   modelled: an estimate for such a prompt is under the listed price.
 - **Its upkeep.** The file is read only where fal states no figure, so a stale rate changes no `reported` cost. It
-  shows as a `reported` figure that the listed rate times the factor no longer reproduces, which a
-  listed price that is a discounted one fal does not pass on also gives: read the model's rates
-  again on its OpenRouter page, and solve the factor again from fal's replies, each with the day it was read. A
-  model a host runs on Pi and the file lacks is `unknown` on any request fal states no figure for, a failed one
-  above all: add its entry the same way. Image jobs are not priced there: `src/providers/fal/pricing.ts` reads
-  fal's pricing API for each endpoint.
+  shows as a `reported` figure that the listed rate times the factor no longer reproduces, which a listed price
+  that is a discounted one fal does not pass on also gives: read the model's rates again on its OpenRouter page,
+  and solve the factor again from fal's replies, each with the day it was read. A model a host runs on Pi and the
+  file lacks is `unknown` on any request fal states no figure for, a failed one above all: add its entry the same
+  way. Image jobs are not priced there: `src/providers/fal/pricing.ts` reads fal's pricing API for each endpoint.
 - What Pi counts for a request that failed, and what a host reserves for one call, are in
   [`@galanov-and-co/agent-pi`](../agent-pi/README.md#what-the-harness-does).
 

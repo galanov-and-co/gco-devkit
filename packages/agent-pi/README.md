@@ -183,8 +183,8 @@ by `createAgent`. The same fal key serves the core's media calls ([Media](../age
     OpenRouter lists for the model, since fal's endpoint is a proxy to it and fal publishes no per-token price,
     each with the page it was read from and the date. Where fal's own stated figures differ from the listed
     rates, the entry carries a correction with its evidence, and the estimate is the listed rate times it: for
-    `openai/gpt-5.6-sol` the listed rates are a discounted price fal does not pass on, and fal charges twice them. A model a host uses and the file lacks is `unknown`
-    until its rates are added there.
+    `openai/gpt-5.6-sol` the listed rates are a discounted price fal does not pass on, and fal charges twice
+    them. A model a host uses and the file lacks is `unknown` until its rates are added there.
   - **What to reserve.** One call sends up to four requests, each possibly paid: the first and three retries
     ([The retry](../agent/README.md#sessions-and-tasks)). A host that guards spend reserves for all four.
 - **Stop and kill.** Both abort the conversation. `stop()` waits for it to settle; `kill()` ends the session at

@@ -12,6 +12,7 @@ import { copyFixture, lines, readJson, runCheck, runSync, writeJson } from '../h
 import { CELLS, KEEP } from './prompts.js';
 import { DEFAULT_ROW } from '../../src/translate/route.js';
 
+
 function synced(fixture = 'web-only'): string {
   const root = copyFixture(fixture);
   runSync(root);
@@ -26,12 +27,7 @@ describe('translate: translate, validate, review', () => {
     const client = fakeClient({ keep: KEEP });
     const result = await translate(root, { client, cells: CELLS });
     expect(result.problems).toEqual([]);
-    expect(client.requests.map((r) => `${r.kind} ${r.language}`)).toEqual([
-      'translate fr',
-      'review fr',
-      'translate ru',
-      'review ru',
-    ]);
+    expect(client.requests.map((r) => `${r.kind} ${r.language}`)).toEqual(['translate fr', 'review fr', 'translate ru', 'review ru']);
     expect(result.calls).toBe(4);
     const fr = readJson<Record<string, string>>(root, 'i18n/fr.json');
     expect(fr['home.greeting']).toBe(fakeTranslation('Hello, {name}!', 'fr'));
@@ -41,13 +37,7 @@ describe('translate: translate, validate, review', () => {
       translator: { row: DEFAULT_ROW, provider: 'claude', model: 'opus' },
       review: { row: DEFAULT_ROW, provider: 'codex', model: 'gpt-6-sol', result: 'pass' },
     });
-    expect(result.written).toEqual([
-      'i18n/ar-XB.json',
-      'i18n/en-XA.json',
-      'i18n/fr.json',
-      'i18n/ru.json',
-      LOCK_FILE,
-    ]);
+    expect(result.written).toEqual(['i18n/ar-XB.json', 'i18n/en-XA.json', 'i18n/fr.json', 'i18n/ru.json', LOCK_FILE]);
   });
 
   const defects: [string, string, string][] = [
@@ -62,12 +52,7 @@ describe('translate: translate, validate, review', () => {
       const root = synced();
       const client = fakeClient({
         keep: KEEP,
-        translate: (item, request) => ({
-          message:
-            request.language === 'fr' && item.key === key
-              ? bad
-              : fakeTranslation(item.english, request.language, KEEP),
-        }),
+        translate: (item, request) => ({ message: request.language === 'fr' && item.key === key ? bad : fakeTranslation(item.english, request.language, KEEP) }),
       });
       const result = await translate(root, { client, cells: CELLS, only: ['fr'] });
       expect(readJson<Record<string, string>>(root, 'i18n/fr.json')[key]).toBeUndefined();
@@ -85,17 +70,12 @@ describe('translate: translate, validate, review', () => {
     const client = fakeClient({
       keep: KEEP,
       review: (item, request) =>
-        item.key === 'home.greeting' && request.items.length > 1
-          ? { key: item.key, result: 'corrected', message: fixed, reason: 'warmer' }
-          : { key: item.key, result: 'pass' },
+        item.key === 'home.greeting' && request.items.length > 1 ? { key: item.key, result: 'corrected', message: fixed, reason: 'warmer' } : { key: item.key, result: 'pass' },
     });
     const result = await translate(root, { client, cells: CELLS, only: ['fr'] });
     expect(client.requests.map((r) => r.kind)).toEqual(['translate', 'review', 'review']);
     expect(readJson<Record<string, string>>(root, 'i18n/fr.json')['home.greeting']).toBe(fixed);
-    expect(lockOf(root).entries['fr']?.['home.greeting']?.review).toMatchObject({
-      result: 'corrected',
-      reason: 'warmer',
-    });
+    expect(lockOf(root).entries['fr']?.['home.greeting']?.review).toMatchObject({ result: 'corrected', reason: 'warmer' });
     expect(result.languages['fr']?.disputed).toEqual([]);
   });
 
@@ -104,24 +84,11 @@ describe('translate: translate, validate, review', () => {
     let n = 0;
     const client = fakeClient({
       keep: KEEP,
-      review: (item) =>
-        item.key === 'home.greeting'
-          ? {
-              key: item.key,
-              result: 'corrected',
-              message: `Salut ${++n}, {name} !`,
-              reason: `try ${n}`,
-            }
-          : { key: item.key, result: 'pass' },
+      review: (item) => (item.key === 'home.greeting' ? { key: item.key, result: 'corrected', message: `Salut ${++n}, {name} !`, reason: `try ${n}` } : { key: item.key, result: 'pass' }),
     });
     const result = await translate(root, { client, cells: CELLS, only: ['fr'] });
-    expect(readJson<Record<string, string>>(root, 'i18n/fr.json')['home.greeting']).toBe(
-      'Salut 2, {name} !',
-    );
-    expect(lockOf(root).entries['fr']?.['home.greeting']?.review).toMatchObject({
-      result: 'disputed',
-      reason: 'try 2',
-    });
+    expect(readJson<Record<string, string>>(root, 'i18n/fr.json')['home.greeting']).toBe('Salut 2, {name} !');
+    expect(lockOf(root).entries['fr']?.['home.greeting']?.review).toMatchObject({ result: 'disputed', reason: 'try 2' });
     expect(result.languages['fr']?.disputed).toEqual([{ key: 'home.greeting', reason: 'try 2' }]);
   });
 
@@ -130,59 +97,28 @@ describe('translate: translate, validate, review', () => {
     let n = 0;
     const disputing = fakeClient({
       keep: KEEP,
-      review: (item) =>
-        item.key === 'home.greeting'
-          ? {
-              key: item.key,
-              result: 'corrected',
-              message: `Salut ${++n}, {name} !`,
-              reason: `try ${n}`,
-            }
-          : { key: item.key, result: 'pass' },
+      review: (item) => (item.key === 'home.greeting' ? { key: item.key, result: 'corrected', message: `Salut ${++n}, {name} !`, reason: `try ${n}` } : { key: item.key, result: 'pass' }),
     });
     await translate(root, { client: disputing, cells: CELLS, only: ['fr'] });
     expect(lockOf(root).languages['fr']?.disputed?.count).toBe(1);
     const routine = fakeClient({ keep: KEEP });
-    expect(
-      (await translate(root, { client: routine, cells: CELLS, only: ['fr'] })).problems,
-    ).toEqual([]);
+    expect((await translate(root, { client: routine, cells: CELLS, only: ['fr'] })).problems).toEqual([]);
     expect(routine.requests).toEqual([]);
-    expect(lockOf(root).entries['fr']?.['home.greeting']?.review).toMatchObject({
-      result: 'disputed',
-    });
+    expect(lockOf(root).entries['fr']?.['home.greeting']?.review).toMatchObject({ result: 'disputed' });
     const asked = fakeClient({ keep: KEEP });
-    const result = await translate(root, {
-      client: asked,
-      cells: CELLS,
-      only: ['fr'],
-      retryDisputed: true,
-    });
+    const result = await translate(root, { client: asked, cells: CELLS, only: ['fr'], retryDisputed: true });
     // The preflight accepts a product holding a disputed entry, and only that key is asked again.
     expect(result.problems).toEqual([]);
-    expect(asked.requests.map((r) => `${r.kind} ${r.items.map((i) => i.key).join()}`)).toEqual([
-      'translate home.greeting',
-      'review home.greeting',
-    ]);
-    expect(readJson<Record<string, string>>(root, 'i18n/fr.json')['home.greeting']).toBe(
-      fakeTranslation('Hello, {name}!', 'fr'),
-    );
-    expect(lockOf(root).entries['fr']?.['home.greeting']?.review).toEqual({
-      row: DEFAULT_ROW,
-      provider: 'codex',
-      model: 'gpt-6-sol',
-      result: 'pass',
-    });
+    expect(asked.requests.map((r) => `${r.kind} ${r.items.map((i) => i.key).join()}`)).toEqual(['translate home.greeting', 'review home.greeting']);
+    expect(readJson<Record<string, string>>(root, 'i18n/fr.json')['home.greeting']).toBe(fakeTranslation('Hello, {name}!', 'fr'));
+    expect(lockOf(root).entries['fr']?.['home.greeting']?.review).toEqual({ row: DEFAULT_ROW, provider: 'codex', model: 'gpt-6-sol', result: 'pass' });
     expect(lockOf(root).languages['fr']?.disputed?.count).toBe(0);
     expect(result.languages['fr']).toMatchObject({ translated: 1, disputed: [] });
   });
 
   it('the batch verdict is the lower of translator and reviewer (PD-15)', async () => {
     const root = synced();
-    const client = fakeClient({
-      keep: KEEP,
-      verdict: (r) =>
-        r.kind === 'review' ? { value: 'usable', reason: 'stiff' } : { value: 'native' },
-    });
+    const client = fakeClient({ keep: KEEP, verdict: (r) => (r.kind === 'review' ? { value: 'usable', reason: 'stiff' } : { value: 'native' }) });
     const result = await translate(root, { client, cells: CELLS, only: ['fr'] });
     expect(result.languages['fr']?.verdict).toEqual({ value: 'usable', reason: 'stiff' });
   });
@@ -192,12 +128,7 @@ describe('translate: translate, validate, review', () => {
     const budget = 30;
     const client = fakeClient({
       keep: KEEP,
-      fail: (request) =>
-        request.kind === 'translate' &&
-        (request as TranslateRequest).items.reduce(
-          (n, i) => n + estimate(i.english, outputRatio(request.language)),
-          0,
-        ) > budget,
+      fail: (request) => request.kind === 'translate' && (request as TranslateRequest).items.reduce((n, i) => n + estimate(i.english, outputRatio(request.language)), 0) > budget,
     });
     const result = await translate(root, { client, cells: CELLS, only: ['fr'], budget });
     const translates = client.requests.filter((r) => r.kind === 'translate');
@@ -224,23 +155,14 @@ describe('translate: translate, validate, review', () => {
     writeJson(root, 'i18n/en.json', en);
     const client = fakeClient({ keep: KEEP });
     const result = await translate(root, { client, cells: CELLS, rounds: 0 });
-    expect(client.requests.map((r) => `${r.kind} ${r.language}`)).toEqual([
-      'translate fr',
-      'translate ru',
-    ]);
+    expect(client.requests.map((r) => `${r.kind} ${r.language}`)).toEqual(['translate fr', 'translate ru']);
     expect(result.languages['fr']).toMatchObject({ translated: 1, disputed: [] });
     const entries = lockOf(root).entries['fr'];
-    expect(entries?.['home.title']).toMatchObject({
-      kind: 'model',
-      translator: { provider: 'claude' },
-    });
+    expect(entries?.['home.title']).toMatchObject({ kind: 'model', translator: { provider: 'claude' } });
     expect(entries?.['home.title']?.review).toBeUndefined();
     expect(entries?.['home.greeting']?.review).toMatchObject({ result: 'pass' });
     expect(lines(runCheck(root))).toEqual(
-      ['fr', 'ru'].map(
-        (tag) =>
-          `i18n/${tag}.json home.title: unreviewed: a model translation with no review record. | run gco-i18n translate.`,
-      ),
+      ['fr', 'ru'].map((tag) => `i18n/${tag}.json home.title: unreviewed: a model translation with no review record. | run gco-i18n translate.`),
     );
   });
 });
