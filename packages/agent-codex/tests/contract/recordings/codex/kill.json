@@ -1,0 +1,1118 @@
+{
+  "vendor": "@openai/codex",
+  "version": "0.157.1",
+  "recordedAt": "2026-10-05T05:41:53.058Z",
+  "source": "live",
+  "case": "kill",
+  "frames": [
+    {
+      "process": 0,
+      "frames": [
+        {
+          "sent": {
+            "id": 1,
+            "method": "initialize",
+            "params": {
+              "clientInfo": {
+                "name": "@galanov-and-co/agent",
+                "title": null,
+                "version": "<version>"
+              },
+              "capabilities": {
+                "experimentalApi": true,
+                "requestAttestation": false
+              }
+            }
+          },
+          "seq": 0
+        },
+        {
+          "received": {
+            "id": 1,
+            "result": {
+              "userAgent": "@galanov-and-co/agent/0.157.1 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; 0.1.0)",
+              "codexHome": "<home>/.codex",
+              "platformFamily": "unix",
+              "platformOs": "macos"
+            }
+          },
+          "seq": 1
+        },
+        {
+          "sent": {
+            "method": "initialized"
+          },
+          "seq": 2
+        },
+        {
+          "sent": {
+            "id": 2,
+            "method": "account/read",
+            "params": {
+              "refreshToken": false
+            }
+          },
+          "seq": 3
+        },
+        {
+          "received": {
+            "method": "remoteControl/status/changed",
+            "params": {
+              "status": "disabled",
+              "serverName": "<host>",
+              "installationId": "<id>",
+              "environmentId": null
+            },
+            "emittedAtMs": 1791178908410
+          },
+          "seq": 4
+        },
+        {
+          "received": {
+            "id": 2,
+            "result": {
+              "account": {
+                "type": "chatgpt",
+                "email": "<email>",
+                "planType": "prolite"
+              },
+              "requiresOpenaiAuth": true,
+              "workspaceRouting": {
+                "chatgptAccountId": "<id>",
+                "backendOrigin": "https://chatgpt.com",
+                "accountRoutingOverride": "NO_CONSTRAINT"
+              }
+            }
+          },
+          "seq": 5
+        },
+        {
+          "sent": {
+            "id": 3,
+            "method": "model/list",
+            "params": {
+              "includeHidden": true
+            }
+          },
+          "seq": 6
+        },
+        {
+          "received": {
+            "method": "account/updated",
+            "params": {
+              "authMode": "chatgpt",
+              "planType": "prolite"
+            },
+            "emittedAtMs": 1791178908975
+          },
+          "seq": 7
+        },
+        {
+          "received": {
+            "id": 3,
+            "result": {
+              "data": [
+                {
+                  "id": "gpt-6-astra",
+                  "model": "gpt-6-astra",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-6-Astra",
+                  "description": "Frontier intelligence for the most demanding work.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    },
+                    {
+                      "reasoningEffort": "ultra",
+                      "description": "Maximum reasoning with automatic task delegation"
+                    }
+                  ],
+                  "defaultReasoningEffort": "medium",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v2",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "2x speed, increased usage"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"]
+                  },
+                  "isDefault": true
+                },
+                {
+                  "id": "gpt-6-sol",
+                  "model": "gpt-6-sol",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-6-Sol",
+                  "description": "Previous generation workhorse model.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    },
+                    {
+                      "reasoningEffort": "ultra",
+                      "description": "Maximum reasoning with automatic task delegation"
+                    }
+                  ],
+                  "defaultReasoningEffort": "medium",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v2",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "1.5x speed"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"]
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "gpt-6-luna",
+                  "model": "gpt-6-luna",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-6-Luna",
+                  "description": "Fast and affordable model for easier tasks.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    }
+                  ],
+                  "defaultReasoningEffort": "medium",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v2",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "1.5x speed"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"]
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "gpt-reserve",
+                  "model": "gpt-reserve",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-Reserve",
+                  "description": "Fast and affordable agentic coding model.",
+                  "modelSpecialty": null,
+                  "hidden": true,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    }
+                  ],
+                  "defaultReasoningEffort": "medium",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v1",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "1.5x speed, increased usage"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"]
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "gpt-5.6-sol",
+                  "model": "gpt-5.6-sol",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-5.6-Sol",
+                  "description": "Older generation workhorse model.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    },
+                    {
+                      "reasoningEffort": "ultra",
+                      "description": "Maximum reasoning with automatic task delegation"
+                    }
+                  ],
+                  "defaultReasoningEffort": "low",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v2",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "1.5x speed, increased usage"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"]
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "gpt-5.6-terra",
+                  "model": "gpt-5.6-terra",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-5.6-Terra",
+                  "description": "Older balanced model for straightforward work.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    },
+                    {
+                      "reasoningEffort": "ultra",
+                      "description": "Maximum reasoning with automatic task delegation"
+                    }
+                  ],
+                  "defaultReasoningEffort": "medium",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v2",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "1.5x speed, increased usage"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"]
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "gpt-5.6-luna",
+                  "model": "gpt-5.6-luna",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-5.6-Luna",
+                  "description": "Older fast and efficient model.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    }
+                  ],
+                  "defaultReasoningEffort": "medium",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v1",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "1.5x speed, increased usage"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"]
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "gpt-5.5",
+                  "model": "gpt-5.5",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "GPT-5.5",
+                  "description": "Legacy coding model.",
+                  "modelSpecialty": null,
+                  "hidden": false,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    }
+                  ],
+                  "defaultReasoningEffort": "medium",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": null,
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "1.5x speed, increased usage"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"]
+                  },
+                  "isDefault": false
+                },
+                {
+                  "id": "codex-auto-review",
+                  "model": "codex-auto-review",
+                  "upgrade": null,
+                  "upgradeInfo": null,
+                  "availabilityNux": null,
+                  "displayName": "Codex Auto Review",
+                  "description": "Automatic approval review model for Codex.",
+                  "modelSpecialty": null,
+                  "hidden": true,
+                  "supportedReasoningEfforts": [
+                    {
+                      "reasoningEffort": "low",
+                      "description": "Fast responses with lighter reasoning"
+                    },
+                    {
+                      "reasoningEffort": "medium",
+                      "description": "Balances speed and reasoning depth for everyday tasks"
+                    },
+                    {
+                      "reasoningEffort": "high",
+                      "description": "Greater reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "xhigh",
+                      "description": "Extra high reasoning depth for complex problems"
+                    },
+                    {
+                      "reasoningEffort": "max",
+                      "description": "Maximum reasoning depth for the hardest problems"
+                    }
+                  ],
+                  "defaultReasoningEffort": "medium",
+                  "inputModalities": ["text", "image"],
+                  "supportsPersonality": false,
+                  "multiAgentVersion": "v1",
+                  "additionalSpeedTiers": ["fast"],
+                  "serviceTiers": [
+                    {
+                      "id": "priority",
+                      "name": "Fast",
+                      "description": "1.5x speed, increased usage"
+                    }
+                  ],
+                  "defaultServiceTier": null,
+                  "availableAccessPrograms": {
+                    "cyber": ["standard"]
+                  },
+                  "isDefault": false
+                }
+              ],
+              "nextCursor": null
+            }
+          },
+          "seq": 8
+        },
+        {
+          "sent": {
+            "id": 4,
+            "method": "config/read",
+            "params": {
+              "cwd": "<package>",
+              "includeLayers": false
+            }
+          },
+          "seq": 9
+        },
+        {
+          "received": {
+            "id": 4,
+            "result": {
+              "config": {
+                "mcp_servers": {
+                  "server-6": {},
+                  "server-4": {},
+                  "server-3": {},
+                  "server-1": {},
+                  "server-2": {},
+                  "server-5": {}
+                }
+              }
+            }
+          },
+          "seq": 10
+        },
+        {
+          "sent": {
+            "id": 5,
+            "method": "thread/start",
+            "params": {
+              "model": "gpt-5.6-luna",
+              "cwd": "<package>",
+              "approvalPolicy": "on-request",
+              "sandbox": "read-only",
+              "allowProviderModelFallback": false,
+              "baseInstructions": "You are a tool-calling assistant. Use only the tools you were given and answer the user directly.",
+              "dynamicTools": [],
+              "environments": [],
+              "config": {
+                "agents": {
+                  "enabled": false
+                },
+                "features": {
+                  "multi_agent": false,
+                  "goals": false,
+                  "image_generation": false,
+                  "plugins": false,
+                  "computer_use": false,
+                  "browser_use": false,
+                  "tool_suggest": false,
+                  "apps": false,
+                  "shell_snapshot": false,
+                  "shell_tool": false,
+                  "hooks": false
+                },
+                "web_search": "disabled",
+                "tools": {
+                  "experimental_request_user_input": {
+                    "enabled": false
+                  }
+                },
+                "project_doc_max_bytes": 0,
+                "mcp_servers": {
+                  "server-6": {
+                    "enabled": false
+                  },
+                  "server-4": {
+                    "enabled": false
+                  },
+                  "server-3": {
+                    "enabled": false
+                  },
+                  "server-1": {
+                    "enabled": false
+                  },
+                  "server-2": {
+                    "enabled": false
+                  },
+                  "server-5": {
+                    "enabled": false
+                  }
+                }
+              }
+            }
+          },
+          "seq": 11
+        },
+        {
+          "received": {
+            "id": 5,
+            "result": {
+              "thread": {
+                "id": "01a10a95-2537-7801-942d-377f5e7bbaf2",
+                "environments": [],
+                "extra": null,
+                "sessionId": "01a10a95-2537-7801-942d-377f5e7bbaf2",
+                "forkedFromId": null,
+                "parentThreadId": null,
+                "preview": "",
+                "ephemeral": false,
+                "section": null,
+                "sectionEnteredAt": null,
+                "projectId": null,
+                "historyMode": "paginated",
+                "modelProvider": "openai",
+                "model": "gpt-5.6-luna",
+                "reasoningEffort": "high",
+                "createdAt": 1791178909,
+                "updatedAt": 1791178909,
+                "recencyAt": 1791178909,
+                "status": {
+                  "type": "idle"
+                },
+                "path": "<home>/.codex/sessions/2026/10/05/rollout-2026-10-05T12-41-49-01a10a95-2537-7801-942d-377f5e7bbaf2.jsonl",
+                "cwd": "<package>",
+                "cliVersion": "0.157.1",
+                "originator": "@galanov-and-co/agent",
+                "source": "vscode",
+                "canAcceptDirectInput": true,
+                "threadSource": null,
+                "agentNickname": null,
+                "agentRole": null,
+                "gitInfo": null,
+                "name": null,
+                "daybreakEnabled": null,
+                "turns": []
+              },
+              "model": "gpt-5.6-luna",
+              "modelProvider": "openai",
+              "serviceTier": "default",
+              "disabledPluginIds": [],
+              "cwd": "<package>",
+              "runtimeWorkspaceRoots": [],
+              "instructionSources": [],
+              "approvalPolicy": "on-request",
+              "approvalsReviewer": "user",
+              "sandbox": {
+                "type": "readOnly",
+                "networkAccess": false
+              },
+              "activePermissionProfile": null,
+              "reasoningEffort": "high",
+              "multiAgentMode": "explicitRequestOnly"
+            }
+          },
+          "seq": 12
+        },
+        {
+          "sent": {
+            "id": 6,
+            "method": "turn/start",
+            "params": {
+              "threadId": "01a10a95-2537-7801-942d-377f5e7bbaf2",
+              "input": [
+                {
+                  "type": "text",
+                  "text": "Count from 1 to 300, one number per line, with nothing else.",
+                  "text_elements": []
+                }
+              ],
+              "clientUserMessageId": "03f1c0ec-dec4-495f-bad3-7282f80b9887",
+              "effort": "low",
+              "environments": []
+            }
+          },
+          "seq": 13
+        },
+        {
+          "received": {
+            "method": "thread/started",
+            "params": {
+              "thread": {
+                "id": "01a10a95-2537-7801-942d-377f5e7bbaf2",
+                "environments": [],
+                "extra": null,
+                "sessionId": "01a10a95-2537-7801-942d-377f5e7bbaf2",
+                "forkedFromId": null,
+                "parentThreadId": null,
+                "preview": "",
+                "ephemeral": false,
+                "section": null,
+                "sectionEnteredAt": null,
+                "projectId": null,
+                "historyMode": "paginated",
+                "modelProvider": "openai",
+                "model": "gpt-5.6-luna",
+                "reasoningEffort": "high",
+                "createdAt": 1791178909,
+                "updatedAt": 1791178909,
+                "recencyAt": 1791178909,
+                "status": {
+                  "type": "idle"
+                },
+                "path": "<home>/.codex/sessions/2026/10/05/rollout-2026-10-05T12-41-49-01a10a95-2537-7801-942d-377f5e7bbaf2.jsonl",
+                "cwd": "<package>",
+                "cliVersion": "0.157.1",
+                "originator": "@galanov-and-co/agent",
+                "source": "vscode",
+                "canAcceptDirectInput": true,
+                "threadSource": null,
+                "agentNickname": null,
+                "agentRole": null,
+                "gitInfo": null,
+                "name": null,
+                "daybreakEnabled": null,
+                "turns": []
+              }
+            },
+            "emittedAtMs": 1791178909038
+          },
+          "seq": 14
+        },
+        {
+          "received": {
+            "method": "deprecationNotice",
+            "params": {
+              "summary": "`[features].codex_hooks` is deprecated. Use `[features].hooks` instead.",
+              "details": "Enable it with `--enable hooks` or `[features].hooks` in config.toml. See https://developers.openai.com/codex/config-basic#feature-flags for details."
+            },
+            "emittedAtMs": 1791178909038
+          },
+          "seq": 15
+        },
+        {
+          "received": {
+            "method": "thread/settings/updated",
+            "params": {
+              "threadId": "01a10a95-2537-7801-942d-377f5e7bbaf2",
+              "threadSettings": {
+                "disabledPluginIds": [],
+                "cwd": "<package>",
+                "approvalPolicy": "on-request",
+                "approvalsReviewer": "user",
+                "sandboxPolicy": {
+                  "type": "readOnly",
+                  "networkAccess": false
+                },
+                "activePermissionProfile": null,
+                "model": "gpt-5.6-luna",
+                "modelProvider": "openai",
+                "serviceTier": "default",
+                "effort": "low",
+                "summary": null,
+                "collaborationMode": {
+                  "mode": "default",
+                  "settings": {
+                    "model": "gpt-5.6-luna",
+                    "reasoning_effort": "low",
+                    "developer_instructions": null
+                  }
+                },
+                "multiAgentMode": "explicitRequestOnly",
+                "personality": null
+              }
+            },
+            "emittedAtMs": 1791178909039
+          },
+          "seq": 16
+        },
+        {
+          "received": {
+            "id": 6,
+            "result": {
+              "turn": {
+                "id": "01a10a95-256f-78b3-b4fc-97622b914978",
+                "items": [],
+                "itemsView": "notLoaded",
+                "status": "inProgress",
+                "error": null,
+                "startedAt": null,
+                "completedAt": null,
+                "durationMs": null
+              }
+            }
+          },
+          "seq": 17
+        },
+        {
+          "received": {
+            "method": "thread/status/changed",
+            "params": {
+              "threadId": "01a10a95-2537-7801-942d-377f5e7bbaf2",
+              "status": {
+                "type": "active",
+                "activeFlags": []
+              }
+            },
+            "emittedAtMs": 1791178909064
+          },
+          "seq": 18
+        },
+        {
+          "received": {
+            "method": "turn/started",
+            "params": {
+              "threadId": "01a10a95-2537-7801-942d-377f5e7bbaf2",
+              "turn": {
+                "id": "01a10a95-256f-78b3-b4fc-97622b914978",
+                "items": [],
+                "itemsView": "notLoaded",
+                "status": "inProgress",
+                "error": null,
+                "startedAt": 1791178909,
+                "completedAt": null,
+                "durationMs": null
+              }
+            },
+            "emittedAtMs": 1791178909064
+          },
+          "seq": 19
+        },
+        {
+          "probe": {
+            "data": [
+              {
+                "name": "server-1",
+                "runtimeStatus": "disabled",
+                "pluginId": null,
+                "httpOrigin": null,
+                "serverInfo": null,
+                "serverCapabilities": null,
+                "tools": {},
+                "toolsError": null,
+                "resources": [],
+                "resourceTemplates": [],
+                "authStatus": "unsupported"
+              },
+              {
+                "name": "server-2",
+                "runtimeStatus": "disabled",
+                "pluginId": null,
+                "httpOrigin": null,
+                "serverInfo": null,
+                "serverCapabilities": null,
+                "tools": {},
+                "toolsError": null,
+                "resources": [],
+                "resourceTemplates": [],
+                "authStatus": "unsupported"
+              },
+              {
+                "name": "server-3",
+                "runtimeStatus": "disabled",
+                "pluginId": null,
+                "httpOrigin": null,
+                "serverInfo": null,
+                "serverCapabilities": null,
+                "tools": {},
+                "toolsError": null,
+                "resources": [],
+                "resourceTemplates": [],
+                "authStatus": "unsupported"
+              },
+              {
+                "name": "server-4",
+                "runtimeStatus": "disabled",
+                "pluginId": null,
+                "httpOrigin": null,
+                "serverInfo": null,
+                "serverCapabilities": null,
+                "tools": {},
+                "toolsError": null,
+                "resources": [],
+                "resourceTemplates": [],
+                "authStatus": "unsupported"
+              },
+              {
+                "name": "server-5",
+                "runtimeStatus": "disabled",
+                "pluginId": null,
+                "httpOrigin": "http://127.0.0.1:64342",
+                "serverInfo": null,
+                "serverCapabilities": null,
+                "tools": {},
+                "toolsError": null,
+                "resources": [],
+                "resourceTemplates": [],
+                "authStatus": "unsupported"
+              },
+              {
+                "name": "server-6",
+                "runtimeStatus": "disabled",
+                "pluginId": null,
+                "httpOrigin": null,
+                "serverInfo": null,
+                "serverCapabilities": null,
+                "tools": {},
+                "toolsError": null,
+                "resources": [],
+                "resourceTemplates": [],
+                "authStatus": "unsupported"
+              }
+            ],
+            "nextCursor": null
+          },
+          "seq": 20
+        },
+        {
+          "received": {
+            "method": "item/started",
+            "params": {
+              "item": {
+                "type": "userMessage",
+                "id": "01a10a95-2f1f-7043-b9e5-c6d08a39058e",
+                "clientId": "03f1c0ec-dec4-495f-bad3-7282f80b9887",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Count from 1 to 300, one number per line, with nothing else.",
+                    "text_elements": []
+                  }
+                ]
+              },
+              "threadId": "01a10a95-2537-7801-942d-377f5e7bbaf2",
+              "turnId": "01a10a95-256f-78b3-b4fc-97622b914978",
+              "startedAtMs": 1791178911520
+            },
+            "emittedAtMs": 1791178911520
+          },
+          "seq": 21
+        },
+        {
+          "received": {
+            "method": "item/completed",
+            "params": {
+              "item": {
+                "type": "userMessage",
+                "id": "01a10a95-2f1f-7043-b9e5-c6d08a39058e",
+                "clientId": "03f1c0ec-dec4-495f-bad3-7282f80b9887",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Count from 1 to 300, one number per line, with nothing else.",
+                    "text_elements": []
+                  }
+                ]
+              },
+              "threadId": "01a10a95-2537-7801-942d-377f5e7bbaf2",
+              "turnId": "01a10a95-256f-78b3-b4fc-97622b914978",
+              "completedAtMs": 1791178911520
+            },
+            "emittedAtMs": 1791178911522
+          },
+          "seq": 22
+        },
+        {
+          "received": {
+            "method": "item/started",
+            "params": {
+              "item": {
+                "type": "reasoning",
+                "id": "rs_0edcbd7875fe1e26016ac338a0dc6487d08f3a665b986f328b",
+                "summary": [],
+                "content": []
+              },
+              "threadId": "01a10a95-2537-7801-942d-377f5e7bbaf2",
+              "turnId": "01a10a95-256f-78b3-b4fc-97622b914978",
+              "startedAtMs": 1791178912839
+            },
+            "emittedAtMs": 1791178912839
+          },
+          "seq": 23
+        },
+        {
+          "received": {
+            "method": "item/completed",
+            "params": {
+              "item": {
+                "type": "reasoning",
+                "id": "rs_0edcbd7875fe1e26016ac338a0dc6487d08f3a665b986f328b",
+                "summary": [],
+                "content": []
+              },
+              "threadId": "01a10a95-2537-7801-942d-377f5e7bbaf2",
+              "turnId": "01a10a95-256f-78b3-b4fc-97622b914978",
+              "completedAtMs": 1791178913039
+            },
+            "emittedAtMs": 1791178913041
+          },
+          "seq": 24
+        },
+        {
+          "received": {
+            "method": "item/started",
+            "params": {
+              "item": {
+                "type": "agentMessage",
+                "id": "msg_0edcbd7875fe1e26016ac338a10f6087d09cba0b86f0e49b15",
+                "text": "",
+                "phase": "final_answer",
+                "memoryCitation": null,
+                "delivery": null,
+                "questions": null
+              },
+              "threadId": "01a10a95-2537-7801-942d-377f5e7bbaf2",
+              "turnId": "01a10a95-256f-78b3-b4fc-97622b914978",
+              "startedAtMs": 1791178913056
+            },
+            "emittedAtMs": 1791178913056
+          },
+          "seq": 25
+        },
+        {
+          "received": {
+            "method": "item/agentMessage/delta",
+            "params": {
+              "threadId": "01a10a95-2537-7801-942d-377f5e7bbaf2",
+              "turnId": "01a10a95-256f-78b3-b4fc-97622b914978",
+              "itemId": "msg_0edcbd7875fe1e26016ac338a10f6087d09cba0b86f0e49b15",
+              "delta": "1"
+            },
+            "emittedAtMs": 1791178913056
+          },
+          "seq": 26
+        },
+        {
+          "received": {
+            "method": "item/agentMessage/delta",
+            "params": {
+              "threadId": "01a10a95-2537-7801-942d-377f5e7bbaf2",
+              "turnId": "01a10a95-256f-78b3-b4fc-97622b914978",
+              "itemId": "msg_0edcbd7875fe1e26016ac338a10f6087d09cba0b86f0e49b15",
+              "delta": "\n"
+            },
+            "emittedAtMs": 1791178913056
+          },
+          "seq": 27
+        }
+      ]
+    }
+  ]
+}

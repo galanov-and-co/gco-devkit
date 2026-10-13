@@ -1,0 +1,48 @@
+{
+  "vendor": "@openai/codex",
+  "version": "0.157.1",
+  "recordedAt": "2026-10-05T05:41:53.098Z",
+  "source": "live",
+  "case": "stop-before-output",
+  "frames": [
+    {
+      "process": 0,
+      "frames": [
+        {
+          "sent": {
+            "id": 1,
+            "method": "initialize",
+            "params": {
+              "clientInfo": {
+                "name": "@galanov-and-co/agent",
+                "title": null,
+                "version": "<version>"
+              },
+              "capabilities": {
+                "experimentalApi": true,
+                "requestAttestation": false
+              }
+            }
+          },
+          "seq": 0
+        },
+        {
+          "received": {
+            "id": 1,
+            "result": {
+              "userAgent": "@galanov-and-co/agent/0.157.1 (Mac OS <version>; arm64) unknown (@galanov-and-co/agent; 0.1.0)",
+              "codexHome": "<home>/.codex",
+              "platformFamily": "unix",
+              "platformOs": "macos"
+            }
+          },
+          "seq": 1
+        }
+      ],
+      "end": {
+        "end": "exit",
+        "signal": null
+      }
+    }
+  ]
+}
