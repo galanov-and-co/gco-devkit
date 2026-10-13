@@ -1,13 +1,19 @@
-// The package's root entry (dist/server.js): createAgent bound to the server registry, and the presets.
-import { createAgentFrom, type Agent, type AgentConfig } from './agent.js';
+// The package's root entry (dist/server.js): createAgent bound to the server registry, taking each harness as its own
+// package built it (D17 R2), and the presets.
+import { createAgentFrom, type Agent } from './agent.js';
+import { passed, type AgentConfig } from './built.js';
 import type { Category } from './declarations/routing.js';
 import { serverInternals } from './host.server.js';
 import { serverRegistry } from './registry.server.js';
 import { modelsOf, type CategoryModels } from './routing.js';
 
-/** Creates an agent on the server build (RFC §7). Fails loudly on a configuration it cannot serve (RFC §7.1). */
+/**
+ * Creates an agent on the server build (RFC §7), over the harnesses passed in: each under its own name, as its
+ * package's factory built it. Fails loudly on a configuration it cannot serve (RFC §7.1).
+ */
 export function createAgent(config: AgentConfig<typeof serverRegistry.harnesses>): Agent {
-  return createAgentFrom(serverRegistry, config, serverInternals());
+  const made = passed(serverRegistry, config);
+  return createAgentFrom(made.registry, made.config, serverInternals());
 }
 
 /**
@@ -44,16 +50,8 @@ export {
   RETRY_NOTE,
 } from './declarations/defaults.js';
 
-export type {
-  Agent,
-  AgentConfig,
-  HarnessesConfig,
-  InputPart,
-  MediaDoor,
-  Run,
-  RunInput,
-  RunOptions,
-} from './agent.js';
+export type { AgentConfig, BuiltHarness, HarnessesConfig } from './built.js';
+export type { Agent, InputPart, MediaDoor, Run, RunInput, RunOptions } from './agent.js';
 export type {
   ImageFile,
   ImageJob,

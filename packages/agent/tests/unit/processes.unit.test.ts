@@ -38,7 +38,7 @@ const {
   until,
   untilExited,
   vendorTracker,
-} = await import('../../tests/live/processes.js');
+} = await import('../live/processes.js');
 
 /** `ps -ww -o <field>= -p <pid>` in the C locale, trimmed, through the real module, so the mock records nothing. */
 async function reference(field: 'lstart' | 'command', pid: number): Promise<string> {

@@ -196,7 +196,7 @@ jobs:
       - name: Build packages (if build scripts exist)
         run: pnpm -r --if-present run build
 
-      # packages/agent's tests read process start times with `ps`. The fleet image is
+      # The tests of packages/agent and of its harness packages read process start times with `ps`. The fleet image is
       # bookworm-slim, which ships no procps until gco-infra#474; the hosted fallback has it.
       - name: Install procps (if ps is absent)
         run: |

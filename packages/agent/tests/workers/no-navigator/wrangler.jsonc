@@ -1,8 +1,0 @@
-// The workerd host of tests/workers/no-navigator: tests/workers/wrangler.jsonc with `no_global_navigator`, under
-// which a Worker has no `navigator`. Local only, never deployed.
-{
-  "name": "gco-agent-workers-test-no-navigator",
-  "main": "../worker.ts",
-  "compatibility_date": "2026-08-15",
-  "compatibility_flags": ["no_global_navigator"],
-}

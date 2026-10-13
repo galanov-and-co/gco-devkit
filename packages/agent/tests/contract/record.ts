@@ -14,8 +14,12 @@ import {
   type MachineNames,
 } from './scrub.js';
 
-export const RECORDINGS_DIR = join(import.meta.dirname, 'recordings');
-export const CAPTURED_DIR = join(import.meta.dirname, 'captured');
+// A harness package's tests read and write their own recordings through this module: its Vitest configs name its
+// `tests/contract/recordings` in `AGENT_RECORDINGS_DIR`. Unset, the directory is the core's.
+export const RECORDINGS_DIR =
+  process.env['AGENT_RECORDINGS_DIR'] ?? join(import.meta.dirname, 'recordings');
+/** Beside the recordings, so a harness package's captures are its own too. */
+export const CAPTURED_DIR = join(RECORDINGS_DIR, '..', 'captured');
 
 /** How a vendor call ended, when it ended by a throw or a process exit, written after its last frame. */
 export type RecordingEnd =

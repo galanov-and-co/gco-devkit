@@ -1,5 +1,5 @@
 // createAgentFrom(registry, config): the agent and its checks (RFC §7, §7.1). Internal: the package entry binds it to
-// a build's registry. Every name in a message comes from the registry's declarations.
+// a build's registry with the adapters a host passed in (src/built.ts). Every name in a message comes from the registry's declarations.
 
 import type {
   Access,
@@ -33,7 +33,8 @@ import type { FolderFiles } from './run-folder.js';
 import { startRun } from './run.js';
 import type { ToolDefinition, ToolEntry } from './tools/presets.js';
 
-type AuthFor<M> = M extends 'subscription'
+/** The auth a harness takes for an auth method it declares. */
+export type AuthFor<M> = M extends 'subscription'
   ? 'subscription'
   : M extends 'apiKey'
     ? { readonly provider: string; readonly apiKey: string }
@@ -227,7 +228,8 @@ function checkAccess(
   return { access: { kind: 'apiKey', provider: found.id, apiKey, endpoint: found.text }, method };
 }
 
-function checkHarnesses(registry: Registry, config: AgentConfig): Map<string, HarnessEntry> {
+/** The declared harnesses with their access, each checked against the registry (RFC §7.1). */
+export function checkHarnesses(registry: Registry, config: AgentConfig): Map<string, HarnessEntry> {
   const entries = new Map<string, HarnessEntry>();
   const given = Object.entries(config.harnesses as Record<string, { auth?: unknown } | undefined>);
   for (const [id, value] of given) {

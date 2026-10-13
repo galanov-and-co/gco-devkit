@@ -8,6 +8,7 @@ import { defaults } from '../../src/declarations/defaults.js';
 import { createFalMedia, type FalJobRef } from '../../src/providers/fal/media.js';
 import { createAgent } from '../../src/server.js';
 import { waitFor } from '../fake/agent.js';
+import { fakePi } from '../fake/built.js';
 import {
   ENDPOINT,
   JOB,
@@ -62,7 +63,9 @@ describe('two agents with different keys', () => {
     const double = falDouble();
     vi.stubGlobal('fetch', double.fetch);
     for (const apiKey of ['key-one', 'key-two']) {
-      const agent = createAgent({ harnesses: { pi: { auth: { provider: 'fal', apiKey } } } });
+      const agent = createAgent({
+        harnesses: { pi: fakePi({ provider: 'fal', apiKey }).harness },
+      });
       const job = await agent.image({
         input: { prompt: 'p', images: [PIXEL] },
         model: 'image-high',

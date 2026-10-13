@@ -1,7 +1,0 @@
-// The live edge-media case's Worker (tests/live/edge-media.live.test.ts): built with `wrangler deploy --dry-run` and
-// run by Miniflare in the test process, never deployed. Its bindings are given there, not here.
-{
-  "name": "gco-agent-edge-media-live",
-  "main": "./media-worker.ts",
-  "compatibility_date": "2026-08-15",
-}

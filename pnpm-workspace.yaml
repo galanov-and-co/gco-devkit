@@ -22,10 +22,10 @@ minimumReleaseAgeExclude:
   # (portfolio/how-to/mobile/sdk-upgrade.md). The one exception to that is the
   # owner's, recorded with its entries under the glob.
   - "@galanov-and-co/*"
-  # The owner's exception, for Pi's newest 1.x alone: packages/agent builds its Pi
+  # The owner's exception, for Pi's newest 1.x alone: packages/agent-pi builds its Pi
   # harness on 1.0.3, published 2026-10-05, before that release is 7 days old. Each
   # entry is the exact version reviewed, so no later release rides on it:
-  # pi-ai, pi-durable and chord are the three packages/agent depends on, and
+  # pi-ai, pi-durable and chord are the three packages/agent-pi depends on, and
   # pi-telemetry is pi-ai's own `^1.0.3` dependency, with no older release in that
   # range for the gate to fall back to. Every other dependency of theirs waits out
   # its 7 days, and Renovate holds each later Pi bump to the same age. Remove all
@@ -69,8 +69,8 @@ allowBuilds:
   # eslint-plugin-import-x (config-eslint 3's import ordering) resolves through
   # this native resolver; its postinstall checks for the platform binding.
   unrs-resolver: true
-  # Both arrive under @earendil-works/pi-ai (packages/agent's Pi harness), for its
-  # Google provider, which packages/agent never loads: their install scripts stay
+  # Both arrive under @earendil-works/pi-ai (packages/agent-pi, the Pi harness), for its
+  # Google provider, which packages/agent-pi never loads: their install scripts stay
   # unrun.
   "@google/genai": false
   protobufjs: false
