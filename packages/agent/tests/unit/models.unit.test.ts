@@ -22,7 +22,7 @@ const NAMES = Object.keys(routingTable);
 const CATEGORIES = NAMES.join(', ');
 const REVIEW = [
   { harness: 'claude', id: 'opus', effort: 'high', priority: 0 },
-  { harness: 'codex', id: 'gpt-5.6-sol', effort: 'high', priority: 0 },
+  { harness: 'codex', id: 'gpt-6.1-sol', effort: 'high', priority: 0 },
 ];
 const IMAGE = [
   { harness: 'pi', id: 'openai/gpt-image-2.5/sunburst/edit', effort: 'high', priority: 0 },
@@ -74,7 +74,7 @@ describe('models() at the server entry', () => {
   it('gives a row of unequal priorities in priority order from 0, whatever the table’s order', () => {
     expect(routingTable.implementation.cells.map((cell) => cell.priority)).toEqual([1, 0]);
     expect(models(['implementation']).implementation.cells).toEqual([
-      { harness: 'codex', id: 'gpt-5.6-luna', effort: 'max', priority: 0 },
+      { harness: 'codex', id: 'gpt-6-luna', effort: 'max', priority: 0 },
       { harness: 'claude', id: 'opus', effort: 'medium', priority: 1 },
     ]);
   });

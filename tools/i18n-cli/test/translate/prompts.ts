@@ -11,7 +11,12 @@ import { copyFixture, readJson, runSync, writeJson } from '../helpers.js';
 import { DEFAULT_ROW, RETRY_ROW } from '../../src/translate/route.js';
 
 export const OPUS: Cell = { row: DEFAULT_ROW, provider: 'claude', model: 'opus', effort: 'high' };
-export const SOL: Cell = { row: DEFAULT_ROW, provider: 'codex', model: 'gpt-5.6-sol', effort: 'high' };
+export const SOL: Cell = {
+  row: DEFAULT_ROW,
+  provider: 'codex',
+  model: 'gpt-6.1-sol',
+  effort: 'high',
+};
 export const CELLS = { translator: OPUS, reviewer: SOL };
 export const FABLE: Cell = { row: RETRY_ROW, provider: 'claude', model: 'fable', effort: 'high' };
 export const ASTRA: Cell = { row: RETRY_ROW, provider: 'codex', model: 'astra', effort: 'high' };
@@ -36,17 +41,23 @@ export const REVIEW_CASES = PROMPT_CASES.filter(([, tag]) => tag === 'sr' || tag
  * `call` counts the `label` calls from 1. `texts` holds every passage it was given. `tag`, when given, is the only
  * language it expects.
  */
-export function fakeLid(tag?: string, read?: (text: string, call: number) => string | undefined): LanguageId & { texts: string[] } {
+export function fakeLid(
+  tag?: string,
+  read?: (text: string, call: number) => string | undefined,
+): LanguageId & { texts: string[] } {
   const texts: string[] = [];
   let calls = 0;
   return {
     texts,
     label(batch: readonly string[], language: string): Promise<Label[]> {
-      if (tag !== undefined && language !== tag) throw new Error(`fakeLid(${tag}) asked to label ${language}`);
+      if (tag !== undefined && language !== tag)
+        throw new Error(`fakeLid(${tag}) asked to label ${language}`);
       calls += 1;
       texts.push(...batch);
       const accepted = acceptedLabels(language)[0] as string;
-      return Promise.resolve(batch.map((text) => ({ label: read?.(text, calls) ?? accepted, p: 0.9 })));
+      return Promise.resolve(
+        batch.map((text) => ({ label: read?.(text, calls) ?? accepted, p: 0.9 })),
+      );
     },
     close: () => Promise.resolve(),
   };
@@ -64,7 +75,10 @@ export async function requestsOf(fixture: string, tag: string): Promise<FakeClie
 /** The tier-3 fixture with `tag` added to its web component and `keep` as its keep terms, synced. */
 export function tier3With(tag: string, keep: readonly string[] = KEEP): string {
   const root = copyFixture('tier3');
-  const spec = readJson<{ i18n: { keep: readonly string[] }; components: { i18n: { add: string[] } }[] }>(root, '.gco.spec.json');
+  const spec = readJson<{
+    i18n: { keep: readonly string[] };
+    components: { i18n: { add: string[] } }[];
+  }>(root, '.gco.spec.json');
   spec.i18n.keep = keep;
   (spec.components[0] as { i18n: { add: string[] } }).i18n.add.push(tag);
   writeJson(root, '.gco.spec.json', spec);
