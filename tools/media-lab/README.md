@@ -1,5 +1,9 @@
 # @galanov-and-co/media-lab
 
+> **Deprecated.** None of its calls moves to [`@galanov-and-co/agent`](../../packages/agent/README.md)
+> or to any other package: the lab keeps its own fal client as it is. Every new model call goes
+> through `@galanov-and-co/agent`.
+
 A private harness for comparing image-generation endpoints across arms, subjects and replicates: it issues
 the calls, stores each output once under a content-derived key, and emits a contact sheet for grading.
 
