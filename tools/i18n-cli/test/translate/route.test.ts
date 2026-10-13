@@ -34,10 +34,10 @@ describe("route (D14 option C; the reviewer on the other provider's cell of the 
     expect([DEFAULT_ROW, RETRY_ROW]).toEqual(['high', 'max']);
   });
 
-  it('both logged in: the default row translates on claude opus and reviews on codex gpt-6.1-sol', async () => {
+  it('both logged in: the default row translates on claude opus and reviews on codex gpt-6-sol', async () => {
     expect(route(DEFAULT_ROW, await rowCells(DEFAULT_ROW), ['claude', 'codex'])).toEqual({
       translator: cell(DEFAULT_ROW, 'claude', 'opus'),
-      reviewer: cell(DEFAULT_ROW, 'codex', 'gpt-6.1-sol'),
+      reviewer: cell(DEFAULT_ROW, 'codex', 'gpt-6-sol'),
     });
   });
 
@@ -55,7 +55,7 @@ describe("route (D14 option C; the reviewer on the other provider's cell of the 
 
   it("translates on the first logged-in cell in the row's order", async () => {
     expect(route(DEFAULT_ROW, await rowCells(DEFAULT_ROW), ['codex'])?.translator).toEqual(
-      cell(DEFAULT_ROW, 'codex', 'gpt-6.1-sol'),
+      cell(DEFAULT_ROW, 'codex', 'gpt-6-sol'),
     );
   });
 
@@ -85,7 +85,7 @@ describe("route (D14 option C; the reviewer on the other provider's cell of the 
     expect(
       route(DEFAULT_ROW, await rowCells(DEFAULT_ROW), ['claude', 'codex'], await partner(RETRY_ROW))
         ?.reviewer,
-    ).toEqual(cell(DEFAULT_ROW, 'codex', 'gpt-6.1-sol'));
+    ).toEqual(cell(DEFAULT_ROW, 'codex', 'gpt-6-sol'));
   });
 
   it('under PD-129 the reviewer is a cell the routing table has: its row lists that provider and model', async () => {

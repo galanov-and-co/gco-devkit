@@ -353,7 +353,7 @@ const plantsReport = pool
   .join('\n');
 
 describe("the runner's routing check", () => {
-  const both = `${DEFAULT_ROW}: claude opus translates, codex gpt-6.1-sol reviews; retry ${RETRY_ROW}: claude fable translates, codex gpt-6-astra reviews`;
+  const both = `${DEFAULT_ROW}: claude opus translates, codex gpt-6-sol reviews; retry ${RETRY_ROW}: claude fable translates, codex gpt-6-astra reviews`;
   const claude = `${DEFAULT_ROW}: claude opus translates, claude fable reviews; retry ${RETRY_ROW}: claude fable translates, claude opus reviews`;
   const self = `${DEFAULT_ROW}: claude opus translates, claude opus reviews; retry ${RETRY_ROW}: claude fable translates, claude opus reviews`;
   it('needs another provider on every row by default (PD-95, PD-96)', () => {

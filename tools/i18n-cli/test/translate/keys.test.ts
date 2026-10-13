@@ -862,7 +862,7 @@ describe('translate: the named keys (--keys)', () => {
       verdict: { value: 'native' },
     });
     expect(result.languages['fr']?.over).toBe(
-      `5 failing keys: 5 of 5 keys disputed on ${DEFAULT_ROW} (codex gpt-6.1-sol)`,
+      `5 failing keys: 5 of 5 keys disputed on ${DEFAULT_ROW} (codex gpt-6-sol)`,
     );
     expect(result.languages['fr']?.unrecorded).toBeUndefined();
   });

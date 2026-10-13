@@ -39,7 +39,7 @@ describe('translate: translate, validate, review', () => {
     expect(entry).toMatchObject({
       kind: 'model',
       translator: { row: DEFAULT_ROW, provider: 'claude', model: 'opus' },
-      review: { row: DEFAULT_ROW, provider: 'codex', model: 'gpt-6.1-sol', result: 'pass' },
+      review: { row: DEFAULT_ROW, provider: 'codex', model: 'gpt-6-sol', result: 'pass' },
     });
     expect(result.written).toEqual([
       'i18n/ar-XB.json',
@@ -169,7 +169,7 @@ describe('translate: translate, validate, review', () => {
     expect(lockOf(root).entries['fr']?.['home.greeting']?.review).toEqual({
       row: DEFAULT_ROW,
       provider: 'codex',
-      model: 'gpt-6.1-sol',
+      model: 'gpt-6-sol',
       result: 'pass',
     });
     expect(lockOf(root).languages['fr']?.disputed?.count).toBe(0);

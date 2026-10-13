@@ -31,7 +31,7 @@ await translate(root, {
   client,
   cells: {
     translator: { ...cell, provider: 'claude' },
-    reviewer: { ...cell, provider: 'codex', model: 'gpt-6.1-sol' },
+    reviewer: { ...cell, provider: 'codex', model: 'gpt-6-sol' },
   },
   ...(spend === undefined ? {} : { spend: JSON.parse(spend) as Spend }),
 });

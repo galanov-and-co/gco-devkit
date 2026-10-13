@@ -22,7 +22,7 @@ const NAMES = Object.keys(routingTable);
 const CATEGORIES = NAMES.join(', ');
 const REVIEW = [
   { harness: 'claude', id: 'opus', effort: 'high', priority: 0 },
-  { harness: 'codex', id: 'gpt-6.1-sol', effort: 'high', priority: 0 },
+  { harness: 'codex', id: 'gpt-6-sol', effort: 'high', priority: 0 },
 ];
 const IMAGE = [
   { harness: 'pi', id: 'openai/gpt-image-2.5/sunburst/edit', effort: 'high', priority: 0 },

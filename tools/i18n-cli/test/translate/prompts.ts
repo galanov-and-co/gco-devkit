@@ -14,7 +14,7 @@ export const OPUS: Cell = { row: DEFAULT_ROW, provider: 'claude', model: 'opus',
 export const SOL: Cell = {
   row: DEFAULT_ROW,
   provider: 'codex',
-  model: 'gpt-6.1-sol',
+  model: 'gpt-6-sol',
   effort: 'high',
 };
 export const CELLS = { translator: OPUS, reviewer: SOL };

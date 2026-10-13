@@ -112,7 +112,7 @@ describe("translate under a go-ahead's caps", () => {
       ledger.log.map((c) => `${c.kind} ${c.language} ${c.row} ${c.provider} ${c.model}`),
     ).toEqual([
       `translate fr ${DEFAULT_ROW} claude opus`,
-      `review fr ${DEFAULT_ROW} codex gpt-6.1-sol`,
+      `review fr ${DEFAULT_ROW} codex gpt-6-sol`,
       `translate ru ${DEFAULT_ROW} claude opus`,
     ]);
     expect(ledger.outputTokens).toBe(ledger.log.reduce((n, c) => n + c.outputTokens, 0));

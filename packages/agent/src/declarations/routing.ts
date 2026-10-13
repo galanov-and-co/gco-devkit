@@ -3,11 +3,14 @@
 // A media cell's harness is the declared harness whose key the job is sent with, and its model is the provider's
 // endpoint.
 //
-// Each cell names the newest generation of its model line. A Claude cell names the CLI's alias, which the CLI
-// resolves: on 2026-10-13, CLI 2.1.296 gave `fable` as claude-fable-5-1, `opus` as claude-opus-5-5 and `haiku` as
-// claude-haiku-5-5. A Codex cell names an id from the Codex CLI's model list: on 2026-10-13, codex-cli 0.160.0
-// listed gpt-6.1-sol, gpt-6-luna and gpt-6-astra as the newest of the Sol, Luna and Astra lines, each taking its
-// cells' efforts.
+// Each Codex cell names the newest generation of its model line in the model list of the Codex binary the Codex
+// harness pins, since the harness refuses an id that list lacks: on 2026-10-13, `@openai/codex` 0.157.1 listed
+// gpt-6-sol, gpt-6-luna and gpt-6-astra as the newest of the Sol, Luna and Astra lines, each taking its cells'
+// efforts. A later Codex lists gpt-6.1-sol too.
+//
+// A Claude cell names an alias, which the CLI inside the pinned `@anthropic-ai/claude-agent-sdk` resolves: on
+// 2026-10-13, 0.3.283 gave `fable` as claude-fable-5-1, `opus` as claude-opus-5-5 and `haiku` as
+// claude-haiku-4-5-20251001.
 import type { RoutingTable } from '../contracts.js';
 
 export const routingTable = {
@@ -36,7 +39,7 @@ export const routingTable = {
     kind: 'text',
     cells: [
       { harness: 'claude', model: 'opus', effort: 'high', priority: 0 },
-      { harness: 'codex', model: 'gpt-6.1-sol', effort: 'high', priority: 0 },
+      { harness: 'codex', model: 'gpt-6-sol', effort: 'high', priority: 0 },
     ],
   },
   max: {
@@ -50,14 +53,14 @@ export const routingTable = {
     kind: 'text',
     cells: [
       { harness: 'claude', model: 'opus', effort: 'high', priority: 0 },
-      { harness: 'codex', model: 'gpt-6.1-sol', effort: 'high', priority: 0 },
+      { harness: 'codex', model: 'gpt-6-sol', effort: 'high', priority: 0 },
     ],
   },
   medium: {
     kind: 'text',
     cells: [
       { harness: 'claude', model: 'opus', effort: 'medium', priority: 0 },
-      { harness: 'codex', model: 'gpt-6.1-sol', effort: 'medium', priority: 0 },
+      { harness: 'codex', model: 'gpt-6-sol', effort: 'medium', priority: 0 },
     ],
   },
   basic: {

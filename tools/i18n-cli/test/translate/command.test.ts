@@ -772,7 +772,7 @@ describe('gco-i18n translate', () => {
     const { injected, client, out } = deps();
     expect(await translateCommand([...FLAGS, '--root', root], injected)).toBe(0);
     expect(out[0]).toBe(
-      `${DEFAULT_ROW}: claude opus translates, codex gpt-6.1-sol reviews; retry ${RETRY_ROW}: claude fable translates, codex gpt-6-astra reviews\n`,
+      `${DEFAULT_ROW}: claude opus translates, codex gpt-6-sol reviews; retry ${RETRY_ROW}: claude fable translates, codex gpt-6-astra reviews\n`,
     );
     expect(out[1]).toMatch(
       /^i18n translate: 4 calls, \d+ output tokens, \d+ files written\nfr: 5 written, verdict native\nru: 5 written, verdict native\nen-XA: 5 written\nar-XB: 5 written\n$/,
@@ -802,7 +802,7 @@ describe('gco-i18n translate', () => {
     const { injected, out } = deps({ loggedIn: ['codex'] });
     await translateCommand([...FLAGS, '--only', 'fr', '--root', root], injected);
     expect(out[0]).toBe(
-      `${DEFAULT_ROW}: codex gpt-6.1-sol translates, codex gpt-6.1-sol reviews; retry ${RETRY_ROW}: codex gpt-6-astra translates, codex gpt-6-astra reviews\n`,
+      `${DEFAULT_ROW}: codex gpt-6-sol translates, codex gpt-6-sol reviews; retry ${RETRY_ROW}: codex gpt-6-astra translates, codex gpt-6-astra reviews\n`,
     );
     expect(out[1]).toContain(
       "\n  single-provider: reviewed on the translator's provider, the only one logged in or named by --providers (PD-18, PD-129)\n",
