@@ -368,11 +368,25 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
 // `env.NPM_CONFIG_USERCONFIG`, and no workflow may "fix" it by writing the PAT to the
 // home file: that is a live credential in the container's writable layer, the residue
 // the scrub exists to remove.
+//
+// THE MAPPING RESTS ON ONE INPUT OF THE COMPOSITE. `NPM_CONFIG_USERCONFIG` exists in the
+// job environment only because setup-node-pnpm passes `registry-url` to
+// actions/setup-node. Without it the expression is empty, compose is back on
+// `${HOME}/.npmrc`, and the composite's own `${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}`
+// default sends the PAT to that same home file: the build then succeeds, with the
+// credential in the place it must never be. So `registry-url` is pinned here too.
+//
+// WHAT THIS BLOCK CHECKS, AND NO MORE: (1) the mapping on every stack-up step; (2)
+// `registry-url` on the composite's setup-node step; (3) that no scanned line names the
+// home npmrc as the direct target of a shell write. It does not follow a path through a
+// variable, so it does not see the composite's default above. (2) is what covers that.
 
 interface Step {
   name?: string;
+  uses?: string;
   run?: string;
   env?: Record<string, unknown>;
+  with?: Record<string, unknown>;
 }
 interface Workflow {
   jobs?: Record<string, { steps?: Step[] }>;
@@ -387,6 +401,16 @@ function stackUpSteps(text: string): Step[] {
 }
 
 const NPMRC_PATH_FROM_USERCONFIG = '${{ env.NPM_CONFIG_USERCONFIG }}';
+
+const PACKAGES_REGISTRY_URL = 'https://npm.pkg.github.com';
+
+/** Every `actions/setup-node` step of a composite action. */
+function setupNodeSteps(text: string): Step[] {
+  const action = parseYaml(text) as { runs?: { steps?: Step[] } };
+  return (action.runs?.steps ?? []).filter((s) =>
+    (s.uses ?? '').startsWith('actions/setup-node@'),
+  );
+}
 
 /** A shell write (redirect, tee, cp/mv/install target) whose destination is the home npmrc. */
 const HOME_NPMRC_WRITE =
@@ -420,7 +444,28 @@ describe('gco-e2e-ci — the stack build reads the credential CI wrote (gco-devk
     }
   });
 
-  it('no gco-*.yml reusable and no composite action writes the home npmrc', async () => {
+  it('setup-node-pnpm passes registry-url to actions/setup-node, the input that exports NPM_CONFIG_USERCONFIG', async () => {
+    const text = await readFile(
+      path.join(DEVKIT_ROOT, '.github/actions/setup-node-pnpm/action.yml'),
+      'utf-8',
+    );
+    const steps = setupNodeSteps(text);
+    expect(
+      steps.length,
+      'setup-node-pnpm has no actions/setup-node step — this guard would be vacuous',
+    ).toBeGreaterThan(0);
+    for (const step of steps) {
+      expect(
+        step.with?.['registry-url'],
+        'setup-node-pnpm calls actions/setup-node without `registry-url`. setup-node then exports ' +
+          'no NPM_CONFIG_USERCONFIG, so gco-e2e-ci.yml maps NPMRC_PATH to an empty string, ' +
+          'compose falls back to $HOME/.npmrc, and the composite writes the PAT to that home ' +
+          'file through its `${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}` default.',
+      ).toBe(PACKAGES_REGISTRY_URL);
+    }
+  });
+
+  it('no gco-*.yml reusable and no composite action.yml line is a direct shell write to the home npmrc', async () => {
     const wfDir = path.join(DEVKIT_ROOT, '.github/workflows');
     const actionsDir = path.join(DEVKIT_ROOT, '.github/actions');
     const files = [
@@ -461,6 +506,26 @@ describe('gco-e2e-ci — the stack build reads the credential CI wrote (gco-devk
         ?.env?.['NPMRC_PATH'],
     ).toBe(NPMRC_PATH_FROM_USERCONFIG);
     expect(stackUpSteps('jobs:\n  a:\n    steps:\n      - run: pnpm stack:down\n')).toEqual([]);
+
+    const action = (withBlock: string) =>
+      ['runs:', '  steps:', '    - uses: actions/setup-node@v6', withBlock, '    - run: node -v']
+        .filter(Boolean)
+        .join('\n');
+    expect(setupNodeSteps(action(''))).toHaveLength(1);
+    expect(setupNodeSteps(action(''))[0]?.with?.['registry-url']).toBeUndefined();
+    expect(
+      setupNodeSteps(action('      with:\n        node-version: 24'))[0]?.with?.['registry-url'],
+    ).toBeUndefined();
+    expect(
+      setupNodeSteps(
+        action('      with:\n        # registry-url: https://npm.pkg.github.com\n        node-version: 24'),
+      )[0]?.with?.['registry-url'],
+    ).toBeUndefined();
+    expect(
+      setupNodeSteps(action('      with:\n        registry-url: https://npm.pkg.github.com'))[0]
+        ?.with?.['registry-url'],
+    ).toBe(PACKAGES_REGISTRY_URL);
+    expect(setupNodeSteps('runs:\n  steps:\n    - uses: pnpm/action-setup@v4\n')).toEqual([]);
 
     for (const bad of [
       'printf \'%s\' "$T" >> ~/.npmrc',
