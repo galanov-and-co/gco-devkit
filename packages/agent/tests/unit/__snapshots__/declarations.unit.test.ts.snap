@@ -335,7 +335,7 @@ exports[`the declarations index (D28) > matches its snapshot 1`] = `
         {
           "effort": "high",
           "harness": "claude",
-          "model": "haiku",
+          "model": "claude-haiku-5-5",
           "priority": 1,
         },
         {

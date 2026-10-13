@@ -10,7 +10,8 @@
 //
 // A Claude cell names an alias, which the CLI inside the pinned `@anthropic-ai/claude-agent-sdk` resolves: on
 // 2026-10-13, 0.3.283 gave `fable` as claude-fable-5-1, `opus` as claude-opus-5-5 and `haiku` as
-// claude-haiku-4-5-20251001.
+// claude-haiku-4-5-20251001. So the retrieval cell names claude-haiku-5-5 itself: it is the one Claude cell that
+// does not follow its alias, and it is edited by hand at the next Haiku generation.
 import type { RoutingTable } from '../contracts.js';
 
 export const routingTable = {
@@ -73,7 +74,7 @@ export const routingTable = {
   retrieval: {
     kind: 'text',
     cells: [
-      { harness: 'claude', model: 'haiku', effort: 'high', priority: 1 },
+      { harness: 'claude', model: 'claude-haiku-5-5', effort: 'high', priority: 1 },
       { harness: 'codex', model: 'gpt-6-luna', effort: 'medium', priority: 0 },
     ],
   },

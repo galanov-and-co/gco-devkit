@@ -280,7 +280,7 @@ describe('the routing table (D18)', () => {
     for (const [, row] of text)
       expect(row.cells.map((c) => c.harness)).toEqual(['claude', 'codex']);
     expect(routingTable.retrieval.cells).toEqual([
-      { harness: 'claude', model: 'haiku', effort: 'high', priority: 1 },
+      { harness: 'claude', model: 'claude-haiku-5-5', effort: 'high', priority: 1 },
       { harness: 'codex', model: 'gpt-6-luna', effort: 'medium', priority: 0 },
     ]);
   });
