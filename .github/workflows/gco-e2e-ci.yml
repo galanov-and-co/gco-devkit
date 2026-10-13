@@ -165,6 +165,16 @@ jobs:
         run: pnpm build
 
       - name: Start full stack
+        env:
+          # CROSS-REPO CONTRACT (gco-devkit#212). The scaffolded compose.yaml mounts the
+          # registry credential as `npmrc: file: ${NPMRC_PATH:-${HOME}/.npmrc}`. On the
+          # fleet `$HOME` is `/root`, which CI never writes and gco-infra's job-started.sh
+          # scrubs, so the fallback fails the bake with `failed to stat /root/.npmrc`.
+          # setup-node-pnpm writes the token to the file actions/setup-node exports as
+          # NPM_CONFIG_USERCONFIG (under $RUNNER_TEMP); point compose at that file.
+          # Never write the token to /root/.npmrc instead: that leaves a live PAT in the
+          # container's writable layer. Guarded by devkit-ci-secrets.unit.test.ts.
+          NPMRC_PATH: ${{ env.NPM_CONFIG_USERCONFIG }}
         run: pnpm stack:up -- -d
 
       - name: Wait for stack health

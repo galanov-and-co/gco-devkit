@@ -24,6 +24,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 import {
   BUILTIN_TOKEN,
@@ -352,3 +353,131 @@ describe('devkit CI — the secrets convention holds in devkit’s own .github/*
       ),
     ).toBe(false);
   });});
+
+// ── gco-devkit#212: the e2e stack build reads the credential CI actually wrote ──
+//
+// THE CROSS-REPO CONTRACT. Every scaffolded compose.yaml declares the build secret as
+// `npmrc: file: ${NPMRC_PATH:-${HOME}/.npmrc}` (templates/root/compose.yaml.eta,
+// src/scaffold/project-files/compose.ts). On the fleet `$HOME` is `/root`, and
+// `/root/.npmrc` is never written by CI — setup-node-pnpm writes the token to the
+// NPM_CONFIG_USERCONFIG file under $RUNNER_TEMP — and gco-infra's job-started.sh scrubs
+// `/root/.npmrc` at every job start. With NPMRC_PATH unset, buildx stats the home path
+// while loading the bake definition and `pnpm stack:up` dies with
+// `failed to stat /root/.npmrc` (nightale run 38348083055, job 115134018395).
+// The step that runs `pnpm stack:up` must therefore set NPMRC_PATH from
+// `env.NPM_CONFIG_USERCONFIG`, and no workflow may "fix" it by writing the PAT to the
+// home file: that is a live credential in the container's writable layer, the residue
+// the scrub exists to remove.
+
+interface Step {
+  name?: string;
+  run?: string;
+  env?: Record<string, unknown>;
+}
+interface Workflow {
+  jobs?: Record<string, { steps?: Step[] }>;
+}
+
+/** Every step, across every job, whose `run` invokes `pnpm stack:up`. */
+function stackUpSteps(text: string): Step[] {
+  const wf = parseYaml(text) as Workflow;
+  return Object.values(wf.jobs ?? {}).flatMap((job) =>
+    (job.steps ?? []).filter((s) => /\bpnpm\s+stack:up\b/.test(s.run ?? '')),
+  );
+}
+
+const NPMRC_PATH_FROM_USERCONFIG = '${{ env.NPM_CONFIG_USERCONFIG }}';
+
+/** A shell write (redirect, tee, cp/mv/install target) whose destination is the home npmrc. */
+const HOME_NPMRC_WRITE =
+  /(?:>>?|\btee\b(?:\s+-a)?|\b(?:cp|mv|install)\b[^\n]*?)\s*["']?(?:~|\$HOME|\$\{HOME\}|\/root)\/\.npmrc\b/;
+
+function writesHomeNpmrc(text: string): boolean {
+  return text
+    .split('\n')
+    .filter((line) => !/^\s*#/.test(line))
+    .some((line) => HOME_NPMRC_WRITE.test(line));
+}
+
+describe('gco-e2e-ci — the stack build reads the credential CI wrote (gco-devkit#212)', () => {
+  it('the step running `pnpm stack:up` maps NPMRC_PATH from env.NPM_CONFIG_USERCONFIG', async () => {
+    const text = await readFile(
+      path.join(DEVKIT_ROOT, '.github/workflows/gco-e2e-ci.yml'),
+      'utf-8',
+    );
+    const steps = stackUpSteps(text);
+    expect(
+      steps.length,
+      'gco-e2e-ci.yml has no `pnpm stack:up` step — this guard would be vacuous',
+    ).toBeGreaterThan(0);
+    for (const step of steps) {
+      expect(
+        step.env?.['NPMRC_PATH'],
+        `step "${step.name ?? '<unnamed>'}" runs pnpm stack:up without NPMRC_PATH. compose.yaml's ` +
+          'npmrc build secret then falls back to $HOME/.npmrc, which CI never writes and the fleet ' +
+          'scrubs, and buildx fails with `failed to stat /root/.npmrc`.',
+      ).toBe(NPMRC_PATH_FROM_USERCONFIG);
+    }
+  });
+
+  it('no gco-*.yml reusable and no composite action writes the home npmrc', async () => {
+    const wfDir = path.join(DEVKIT_ROOT, '.github/workflows');
+    const actionsDir = path.join(DEVKIT_ROOT, '.github/actions');
+    const files = [
+      ...(await readdir(wfDir))
+        .filter((f) => /^gco-.*\.yml$/.test(f))
+        .map((f) => path.join(wfDir, f)),
+      ...(await readdir(actionsDir)).map((d) => path.join(actionsDir, d, 'action.yml')),
+    ];
+    expect(files.length).toBeGreaterThan(20);
+    const offenders: string[] = [];
+    for (const f of files) {
+      const text = await readFile(f, 'utf-8').catch(() => '');
+      if (writesHomeNpmrc(text)) offenders.push(path.relative(DEVKIT_ROOT, f));
+    }
+    expect(
+      offenders,
+      'a workflow writes the GitHub Packages credential to the home npmrc. On the fleet that is ' +
+        '/root/.npmrc: a live PAT in the container writable layer, scrubbed at the next job start. ' +
+        'Point consumers at NPM_CONFIG_USERCONFIG instead (NPMRC_PATH for compose).',
+    ).toEqual([]);
+  });
+
+  it('negative — the predicates reject the violations they guard against', () => {
+    const wf = (env: string) =>
+      [
+        'jobs:',
+        '  e2e:',
+        '    steps:',
+        '      - name: Start full stack',
+        env,
+        '        run: pnpm stack:up -- -d',
+      ]
+        .filter(Boolean)
+        .join('\n');
+    expect(stackUpSteps(wf(''))[0]?.env?.['NPMRC_PATH']).toBeUndefined();
+    expect(
+      stackUpSteps(wf('        env:\n          NPMRC_PATH: ${{ env.NPM_CONFIG_USERCONFIG }}'))[0]
+        ?.env?.['NPMRC_PATH'],
+    ).toBe(NPMRC_PATH_FROM_USERCONFIG);
+    expect(stackUpSteps('jobs:\n  a:\n    steps:\n      - run: pnpm stack:down\n')).toEqual([]);
+
+    for (const bad of [
+      'printf \'%s\' "$T" >> ~/.npmrc',
+      'echo "x" > $HOME/.npmrc',
+      'echo "x" >> "${HOME}/.npmrc"',
+      'echo x | tee -a /root/.npmrc',
+      'cp "$NPM_CONFIG_USERCONFIG" /root/.npmrc',
+    ]) {
+      expect(writesHomeNpmrc(`        ${bad}`), bad).toBe(true);
+    }
+    for (const ok of [
+      'printf \'\\n//npm.pkg.github.com/:_authToken=%s\\n\' "$TOKEN" >> "$NPMRC_PATH"',
+      'NPMRC_PATH="${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"',
+      '# never write >> ~/.npmrc here',
+      'RUN --mount=type=secret,id=npmrc,target=/root/.npmrc pnpm install',
+    ]) {
+      expect(writesHomeNpmrc(`        ${ok}`), ok).toBe(false);
+    }
+  });
+});
