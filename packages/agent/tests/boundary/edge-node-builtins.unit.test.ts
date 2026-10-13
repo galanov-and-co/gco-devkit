@@ -25,7 +25,7 @@ const ALLOWLIST: readonly Row[] = [
     reason:
       'Pi’s auth context reads credential files: `pi-ai` `dist/auth/context.js` l.10 imports a specifier it is ' +
       'handed, l.27 `node:fs/promises` and l.30 `node:os`. The adapter resolves its key in code, never from a file',
-    found: ['literal node:fs/promises', 'literal node:os', 'dynamic'],
+    found: ['dynamic', 'literal node:fs/promises', 'literal node:os'],
   },
   {
     builtins: ['node:os'],
@@ -76,9 +76,9 @@ describe('the edge bundle’s Node built-ins', () => {
     expect(scan.loads).toEqual([
       { kind: 'getBuiltinModule', specifier: '', importer: 'openai/lib/EventStream.mjs' },
       { kind: 'literal', specifier: 'node:util', importer: 'openai/lib/EventStream.mjs' },
+      { kind: 'dynamic', specifier: '', importer: 'pi-ai/dist/auth/context.js' },
       { kind: 'literal', specifier: 'node:fs/promises', importer: 'pi-ai/dist/auth/context.js' },
       { kind: 'literal', specifier: 'node:os', importer: 'pi-ai/dist/auth/context.js' },
-      { kind: 'dynamic', specifier: '', importer: 'pi-ai/dist/auth/context.js' },
       { kind: 'getBuiltinModule', specifier: '', importer: 'pi-ai/dist/utils/pi-user-agent.js' },
       { kind: 'literal', specifier: 'node:os', importer: 'pi-ai/dist/utils/pi-user-agent.js' },
       { kind: 'literal', specifier: 'node:fs', importer: 'pi-ai/dist/utils/provider-env.js' },
@@ -122,7 +122,7 @@ describe('the edge bundle’s Node built-ins', () => {
         : row,
     );
     expect(failuresOf(scan, fewer)).toEqual([
-      'pi-ai/dist/auth/context.js loads [literal node:fs/promises, literal node:os, dynamic], ' +
+      'pi-ai/dist/auth/context.js loads [dynamic, literal node:fs/promises, literal node:os], ' +
         'its row says [literal node:fs/promises, literal node:os]',
     ]);
   });

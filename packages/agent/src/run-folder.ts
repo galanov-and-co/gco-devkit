@@ -10,7 +10,7 @@
 
 /**
  * The calls a run makes on the file system of the build that made it: the two a run folder is written with, and the
- * three a file a session names by its path is read with (a reference image, src/media.ts).
+ * three a file a session names by its path is read with (a reference image, src/run-jobs.ts).
  */
 export interface FolderFiles {
   mkdirSync(path: string, options: { recursive: true }): unknown;

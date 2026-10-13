@@ -1,11 +1,11 @@
 /**
- * The live edge-media case's Worker, two requests on the key its binding holds. `/submit` runs `image()` with the
- * package, kills the run at `job.submitted` and answers with every event the `onEvent` sink received. `/collect`
- * uses no package code: it reads the status and response URLs it is given with a plain `fetch` and downloads the
- * outputs, which is what a Worker does today with the URLs a `job.submitted` logged (the package collects at the
- * edge only with a log source it does not have yet).
+ * The live edge-media case's Worker, on the key its binding holds; every request makes its own agent. `/submit`
+ * runs `image()` with the package, `count` times one after another on the same reference, given as bytes or as a
+ * link, and answers each job's id and meta the moment fal accepted it, with every event the `onEvent` sink received
+ * (none: `image()` from code logs nothing). `/status` takes an id in another request and reads the job once,
+ * `image.get(id).status()`; `/collect` waits for it and reads each file's bytes.
  */
-import { createAgent, onEvent, type LogEvent, type RunStreamEvent } from '@galanov-and-co/agent';
+import { createAgent, onEvent, type JobMeta, type LogEvent } from '@galanov-and-co/agent';
 
 interface Env {
   readonly AGENT_LIVE_FAL_KEY: string;
@@ -13,79 +13,89 @@ interface Env {
 
 export interface SubmitAsked {
   readonly prompt: string;
-  /** The reference image, base64. */
-  readonly image: string;
+  /** The reference image, base64; or `link`. */
+  readonly image?: string;
+  /** The reference as an `https:` link. */
+  readonly link?: string;
   readonly size: string;
   readonly model: { readonly harness: 'pi'; readonly id: string; readonly effort: 'low' };
+  /** How many jobs to start on the same reference, one after another (default 1). */
+  readonly count?: number;
 }
 
 export interface SubmitAnswered {
-  readonly runId: string;
+  readonly jobs: readonly { readonly id: string; readonly meta: JobMeta }[];
   /** Every event the `onEvent` sink received, in order. */
   readonly events: readonly LogEvent[];
-  /** The stream's final event. */
-  readonly final: RunStreamEvent | undefined;
 }
 
-export interface CollectAsked {
-  readonly statusUrl: string;
-  readonly responseUrl: string;
+export interface JobAsked {
+  readonly id: string;
+}
+
+export interface StatusAnswered {
+  readonly status: string;
+  readonly files: number;
 }
 
 export interface CollectAnswered {
-  readonly statuses: readonly string[];
-  readonly resultStatus: number;
-  readonly billableUnits: string | null;
-  /** Each output: its size, and its first eight bytes in hex. */
-  readonly files: readonly { readonly bytes: number; readonly head: string }[];
+  readonly status: string;
+  readonly cost?: unknown;
+  readonly error?: unknown;
+  /** Each file's size and first bytes, and its URL, which the test keeps in memory and never logs. */
+  readonly files: readonly {
+    readonly bytes: number;
+    readonly head: string;
+    readonly url: string;
+  }[];
 }
 
 const bytesOf = (base64: string): Uint8Array =>
   Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
 
+const agentOn = (env: Env, events?: LogEvent[]) =>
+  createAgent({
+    harnesses: { pi: { auth: { provider: 'fal', apiKey: env.AGENT_LIVE_FAL_KEY } } },
+    ...(events === undefined ? {} : { eventLog: [onEvent((event) => events.push(event))] }),
+  });
+
 async function submit(asked: SubmitAsked, env: Env): Promise<SubmitAnswered> {
   const events: LogEvent[] = [];
-  const agent = createAgent({
-    harnesses: { pi: { auth: { provider: 'fal', apiKey: env.AGENT_LIVE_FAL_KEY } } },
-    eventLog: [onEvent((event) => events.push(event))],
-  });
-  const run = agent.image({
-    input: { prompt: asked.prompt, images: [bytesOf(asked.image)], size: asked.size },
-    model: asked.model,
-  });
-  let final: RunStreamEvent | undefined;
-  for await (const event of run) {
-    final = event;
-    if (event.type === 'job.submitted') void run.kill();
+  const agent = agentOn(env, events);
+  const reference = asked.link === undefined ? bytesOf(asked.image!) : new URL(asked.link);
+  const jobs: { id: string; meta: JobMeta }[] = [];
+  for (let n = 0; n < (asked.count ?? 1); n++) {
+    const job = await agent.image({
+      input: { prompt: asked.prompt, images: [reference], size: asked.size },
+      model: asked.model,
+    });
+    jobs.push({ id: job.id, meta: job.meta });
   }
-  return { runId: run.runId, events, final };
+  return { jobs, events };
 }
 
-async function collect(asked: CollectAsked, env: Env): Promise<CollectAnswered> {
-  const headers = { Authorization: `Key ${env.AGENT_LIVE_FAL_KEY}`, Accept: 'application/json' };
-  const statuses: string[] = [];
-  for (let read = 0; read < 240; read++) {
-    const reply = await fetch(asked.statusUrl, { headers });
-    const status = ((await reply.json()) as { status?: string }).status ?? `HTTP ${reply.status}`;
-    statuses.push(status);
-    if (status === 'COMPLETED') break;
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+async function status(asked: JobAsked, env: Env): Promise<StatusAnswered> {
+  const state = await agentOn(env).image.get(asked.id).status();
+  return { status: state.status, files: state.status === 'finished' ? state.files.length : 0 };
+}
+
+async function collect(asked: JobAsked, env: Env): Promise<CollectAnswered> {
+  const state = await agentOn(env).image.get(asked.id).wait();
+  if (state.status !== 'finished') {
+    return {
+      status: state.status,
+      ...(state.status === 'failed' ? { error: state.error, cost: state.cost } : {}),
+      files: [],
+    };
   }
-  const result = await fetch(asked.responseUrl, { headers });
-  const body = (await result.json()) as { images?: { url: string }[] };
   const files = await Promise.all(
-    (body.images ?? []).map(async (image) => {
-      const data = new Uint8Array(await (await fetch(image.url)).arrayBuffer());
+    state.files.map(async (file) => {
+      const data = await file.bytes();
       const head = [...data.slice(0, 8)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-      return { bytes: data.length, head };
+      return { bytes: data.length, head, url: file.url };
     }),
   );
-  return {
-    statuses,
-    resultStatus: result.status,
-    billableUnits: result.headers.get('x-fal-billable-units'),
-    files,
-  };
+  return { status: state.status, cost: state.cost, files };
 }
 
 export default {
@@ -93,8 +103,10 @@ export default {
     const path = new URL(request.url).pathname;
     if (path === '/submit')
       return Response.json(await submit((await request.json()) as SubmitAsked, env));
+    if (path === '/status')
+      return Response.json(await status((await request.json()) as JobAsked, env));
     if (path === '/collect')
-      return Response.json(await collect((await request.json()) as CollectAsked, env));
+      return Response.json(await collect((await request.json()) as JobAsked, env));
     return new Response('not found', { status: 404 });
   },
 };

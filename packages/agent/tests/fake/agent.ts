@@ -1,7 +1,5 @@
 // Agents on fake registries, for tests: one or more fakes, an `onEvent` record and a shared timeline. Test-only.
-import { FakeHarness, fakeDeclaration, type FakeOptions } from './harness.js';
 import { fakeRegistry } from './registry.js';
-import type { FakeAttempt } from './script.js';
 import {
   createAgentFrom,
   type Agent,
@@ -9,10 +7,17 @@ import {
   type AgentInternals,
   type Run,
 } from '../../src/agent.js';
-import type { HarnessDeclaration, MediaProvider, RoutingTable } from '../../src/contracts.js';
+import type {
+  HarnessDeclaration,
+  MediaAdapter,
+  ProviderDeclaration,
+  RoutingTable,
+} from '../../src/contracts.js';
 import type { LogEvent, RunStreamEvent } from '../../src/events.js';
 import { serverInternals } from '../../src/host.server.js';
 import { onEvent } from '../../src/log.js';
+import { FakeHarness, fakeDeclaration, type FakeOptions } from '../../src/testing/harness.js';
+import type { FakeAttempt } from '../../src/testing/script.js';
 
 export interface FakeSetup {
   agent: Agent;
@@ -41,8 +46,10 @@ export interface FakeSetupOptions {
   end?: FakeOptions['end'];
   config?: Partial<AgentConfig>;
   table?: RoutingTable;
-  /** The registry's media providers, by provider id. */
-  media?: Record<string, () => MediaProvider>;
+  /** The registry's provider declarations; `fakeRegistry`'s by default. */
+  providers?: readonly ProviderDeclaration[];
+  /** The registry's media adapters, by provider id. */
+  media?: Record<string, () => MediaAdapter>;
   internals?: Partial<AgentInternals>;
 }
 
@@ -69,6 +76,7 @@ export function fakeSetup(options: FakeSetupOptions = {}): FakeSetup {
     harnesses: specs.map((spec) => spec.declaration),
     adapters: Object.fromEntries(fakes.map((fake) => [fake.declaration.id, fake.factory])),
     ...(options.table ? { table: options.table } : {}),
+    ...(options.providers ? { providers: options.providers } : {}),
     ...(options.media ? { media: options.media } : {}),
   });
   const harnesses = Object.fromEntries(

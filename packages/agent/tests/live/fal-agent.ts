@@ -64,7 +64,8 @@ export function falAgent(config: Partial<AgentConfig> = {}, options: FalLiveOpti
   const logging: typeof fetch = async (input, init) => {
     const response = await liveFetch(input, init);
     const url = new Request(input, init).url;
-    if (new URL(url).hostname === PRICING_HOST) {
+    // The pricing reads only: the sign request goes to the same host.
+    if (new URL(url).hostname === PRICING_HOST && new URL(url).pathname.endsWith('/pricing')) {
       const body: unknown = await response
         .clone()
         .json()

@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { createAgentFrom } from '../../src/agent.js';
 import type { HarnessDeclaration } from '../../src/contracts.js';
 import type { LogEvent } from '../../src/events.js';
+import { fakeDeclaration } from '../../src/testing/harness.js';
 import { hostInternals } from '../fake/agent.js';
-import { fakeDeclaration } from '../fake/harness.js';
 import { fakeRegistry } from '../fake/registry.js';
 
 const subscriptionOnly = fakeDeclaration({ id: 'fake-a', auth: ['subscription'] });

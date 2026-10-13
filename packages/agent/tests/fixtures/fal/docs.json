@@ -99,6 +99,12 @@
       "status": 429,
       "headers": { "content-type": "application/json" },
       "body": { "detail": "Too many requests" }
+    },
+    "clientCancelled499": {
+      "ref": "https://fal.ai/docs/model-apis/errors, \"Request Error Response Structure\" `{ detail: <string>, error_type }`, with the `client_cancelled` error type and status 499 fal documents for a request whose cancel took effect (decisions.md D16 (e)). Built from the docs: Phase 3's cancels were each accepted and the jobs ran. Seen live once since, on 2026-10-12 (request 01a13195-466b-7c40-bcb0-e0cec4123a39, cancelled at once by the record run's media-cancel case): a result read answered 499 `{ detail: \"Request cancelled by the client.\", error_type: \"client_cancelled\" }` with no billable units; the four other cancels of the same live session (step 4.7) were accepted and their jobs ran. The `detail` wording is a placeholder; the adapter reads the status and `error_type`, never the wording",
+      "status": 499,
+      "headers": { "content-type": "application/json" },
+      "body": { "detail": "Request was cancelled", "error_type": "client_cancelled" }
     }
   }
 }

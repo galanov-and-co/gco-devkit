@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { resetBreaker } from '../../src/breaker.js';
 import type { LogEvent } from '../../src/events.js';
+import { answer, type FakeStep } from '../../src/testing/script.js';
 import { taskTools } from '../../src/tools/presets.js';
 import { collect, exact, fakeSetup, final, ofType, parsed } from '../fake/agent.js';
-import { answer, type FakeStep } from '../fake/script.js';
 
 afterEach(() => {
   resetBreaker();

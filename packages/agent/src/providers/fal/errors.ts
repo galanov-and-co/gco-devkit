@@ -1,7 +1,8 @@
-// fal's failures as the package's error kinds (D6, D23). A reply carrying fal's error body is a job's outcome
+// fal's failures as the package's error kinds (D6, D23). A result read carrying fal's error body is a job's outcome
 // whatever its HTTP status: `detail` is an array of `{ loc, msg, type }` for a model error and a string for a request
 // error (https://fal.ai/docs/model-apis/errors). A failed job's body is seen only at its result read, as a 422
-// (probes/fal-live-report.md A4).
+// (probes/fal-live-report.md A4). A request whose cancel took effect is answered 499 with `error_type`
+// `client_cancelled` (fal's docs; seen live once, on 2026-10-12, with that body): the job ended `aborted`.
 import { AgentError, type ErrorKind } from '../../errors.js';
 
 /** The 422 types that are the model's or the provider's refusal of the content, not a fault of the request. */
@@ -36,8 +37,9 @@ export function falError(status: number, body: unknown): AgentError | undefined 
   const detail = body['detail'];
   if (typeof detail === 'string') {
     if (detail === '') return undefined;
+    const cancelled = status === 499 || body['error_type'] === 'client_cancelled';
     return new AgentError(
-      kindOf(status, undefined),
+      cancelled ? 'aborted' : kindOf(status, undefined),
       `fal answered ${String(status)}: ${cut(detail)}`,
     );
   }

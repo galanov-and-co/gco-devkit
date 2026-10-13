@@ -16,10 +16,10 @@ import type { RoutingTable } from '../../src/contracts.js';
 import type { LogEvent } from '../../src/events.js';
 import { eventLogDir } from '../../src/log.server.js';
 import { messageText } from '../../src/messages.js';
+import { fakeDeclaration } from '../../src/testing/harness.js';
+import { answer, type FakeStep } from '../../src/testing/script.js';
 import { sessionTools, taskTools } from '../../src/tools/presets.js';
 import { fakeSetup, final, ofType, reading, waitFor } from '../fake/agent.js';
-import { fakeDeclaration } from '../fake/harness.js';
-import { answer, type FakeStep } from '../fake/script.js';
 
 const golden = JSON.parse(
   readFileSync(new URL('golden/orchestration.json', import.meta.url), 'utf8'),

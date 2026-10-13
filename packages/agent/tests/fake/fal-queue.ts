@@ -1,12 +1,13 @@
-// A `fetch` double for fal's queue, for the unit tier: each kind of request the fal adapter can send has a list of
-// replies, played in order with the last one repeating, and every request is kept with what it carried. The bodies
-// it answers with are the live probe's captures (tests/fixtures/fal/probe.json, `source: 'probe'`) and, where none
-// was captured, the bodies fal's docs print (tests/fixtures/fal/docs.json, `source: 'docs'`).
+// A `fetch` double for fal, for the unit tier: each kind of request the fal adapter can send has a list of replies,
+// played in order with the last one repeating, and every request is kept with what it carried. The bodies it answers
+// with are the live probes' captures (tests/fixtures/fal/probe.json and phase3.json, `source: 'probe'`) and, where
+// none was captured, the bodies fal's docs print (tests/fixtures/fal/docs.json, `source: 'docs'`). The storage
+// replies (initiate, upload, sign) carry placeholder URLs: the probes redacted the real ones, which are signed.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { signalOf } from './request-signal.js';
-import type { MediaJob } from '../../src/contracts.js';
+import type { FalJobRef } from '../../src/providers/fal/media.js';
 
 export interface Frame {
   readonly status: number;
@@ -19,6 +20,8 @@ export interface Broken {
   readonly status: number;
   readonly headers?: Readonly<Record<string, string>>;
   readonly broken: 'fails' | 'never ends';
+  /** The bytes sent before the stream fails or stalls; `{"sta` by default. */
+  readonly first?: Uint8Array;
 }
 
 /**
@@ -28,7 +31,16 @@ export interface Broken {
 export type Reply =
   Frame | { readonly status: number; readonly bytes: Uint8Array } | Broken | 'throw' | 'never';
 
-export type Kind = 'submit' | 'status' | 'result' | 'cancel' | 'pricing' | 'download';
+export type Kind =
+  | 'submit'
+  | 'status'
+  | 'result'
+  | 'cancel'
+  | 'pricing'
+  | 'download'
+  | 'initiate'
+  | 'upload'
+  | 'sign';
 
 export interface Sent {
   readonly kind: Kind;
@@ -38,6 +50,8 @@ export interface Sent {
   readonly headers: Readonly<Record<string, string>>;
   readonly redirect: string;
   readonly body?: unknown;
+  /** The raw body, for a request whose body is not JSON (an upload's bytes). */
+  readonly bytes?: Uint8Array;
   /** `Date.now()` when it was sent. */
   readonly at: number;
 }
@@ -67,12 +81,24 @@ type DocsName =
   | 'contentPolicy422'
   | 'noMediaGenerated422'
   | 'requestTimeout504'
-  | 'rateLimited429';
+  | 'rateLimited429'
+  | 'clientCancelled499';
 
 /** The captured replies (`source: 'probe'`). */
 export const probe = load<{ frames: Record<ProbeName, Frame> }>('probe.json').frames;
 /** The replies built from fal's docs (`source: 'docs'`). */
 export const docs = load<{ frames: Record<DocsName, Frame> }>('docs.json').frames;
+
+type Phase3Name =
+  | 'inProgressResult400'
+  | 'cancelRequested202'
+  | 'statusNotFound404'
+  | 'resultNotFound404'
+  | 'statusInProgress202';
+/** The replies Phase 3's probes captured (`source: 'probe'`), with the id (d) invented. */
+export const phase3 = load<{ inventedId: string; frames: Record<Phase3Name, Frame> }>(
+  'phase3.json',
+);
 
 export const PIXEL = new Uint8Array(readFileSync(join(FIXTURES, 'pixel.png')));
 /** Where the double serves the output the captured result names (the probe redacted the real URL). */
@@ -94,13 +120,24 @@ const submitted = probe.submit.body as {
   cancel_url: string;
 };
 export const ENDPOINT = 'openai/gpt-image-2.5/sunburst/edit';
-/** The job the captured submit reply names. */
-export const JOB: MediaJob = {
-  jobId: submitted.request_id,
+/** The job the captured submit reply names, as the adapter holds it. */
+export const JOB: FalJobRef = {
   endpoint: ENDPOINT,
-  statusUrl: submitted.status_url,
+  providerJobId: submitted.request_id,
   responseUrl: submitted.response_url,
-  cancelUrl: submitted.cancel_url,
+};
+/** The URLs the captured submit reply names. */
+export const JOB_URLS = {
+  status: submitted.status_url,
+  response: submitted.response_url,
+  cancel: submitted.cancel_url,
+};
+
+/** Placeholders for the storage flow's URLs: the probes redacted the real ones, which carry signatures. */
+export const UPLOAD = {
+  fileUrl: 'https://v3b.fal.media/files/b/test/upload.png',
+  uploadUrl: 'https://v3b.fal.media/files/upload/test-upload-slot',
+  signedUrl: 'https://v3b.fal.media/files/b/test/upload.png?signature=placeholder',
 };
 
 export type Script = Partial<Record<Kind, readonly Reply[]>>;
@@ -112,10 +149,11 @@ export interface FalDouble {
 }
 
 function kindOf(method: string, url: URL): Kind {
+  if (url.hostname === 'rest.fal.ai') return 'initiate';
+  if (url.hostname === 'api.fal.ai') return method === 'POST' ? 'sign' : 'pricing';
+  if (url.hostname !== 'queue.fal.run') return method === 'PUT' ? 'upload' : 'download';
   if (method === 'POST') return 'submit';
   if (method === 'PUT') return 'cancel';
-  if (url.hostname === 'api.fal.ai') return 'pricing';
-  if (url.hostname !== 'queue.fal.run') return 'download';
   return url.pathname.endsWith('/status') ? 'status' : 'result';
 }
 
@@ -127,6 +165,21 @@ export const HAPPY: Required<Script> = {
   cancel: [probe.cancelRequested],
   pricing: [probe.pricingSunburstEdit],
   download: [{ status: 200, bytes: PIXEL }],
+  initiate: [
+    {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+      body: { file_url: UPLOAD.fileUrl, upload_url: UPLOAD.uploadUrl },
+    },
+  ],
+  upload: [{ status: 200, headers: {} }],
+  sign: [
+    {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+      body: { signed_url: UPLOAD.signedUrl },
+    },
+  ],
 };
 
 export function falDouble(script: Script = {}): FalDouble {
@@ -138,19 +191,30 @@ export function falDouble(script: Script = {}): FalDouble {
     cancel: 0,
     pricing: 0,
     download: 0,
+    initiate: 0,
+    upload: 0,
+    sign: 0,
   };
   const sent: Sent[] = [];
   const double: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
     const kind = kindOf(request.method, new URL(request.url));
-    const text = await request.text();
+    const raw = new Uint8Array(await request.arrayBuffer());
+    const text = new TextDecoder().decode(raw);
+    let json: unknown;
+    try {
+      json = text === '' ? undefined : (JSON.parse(text) as unknown);
+    } catch {
+      json = undefined;
+    }
     sent.push({
       kind,
       method: request.method,
       url: request.url,
       headers: Object.fromEntries(request.headers),
       redirect: request.redirect,
-      ...(text === '' ? {} : { body: JSON.parse(text) as unknown }),
+      ...(json === undefined ? {} : { body: json }),
+      ...(raw.length > 0 && json === undefined ? { bytes: raw } : {}),
       at: Date.now(),
     });
     if (signalOf(input, init)?.aborted) throw new DOMException('aborted', 'AbortError');
@@ -163,7 +227,7 @@ export function falDouble(script: Script = {}): FalDouble {
       const { broken } = reply;
       const body = new ReadableStream<Uint8Array>({
         start(controller) {
-          controller.enqueue(new TextEncoder().encode('{"sta'));
+          controller.enqueue(reply.first ?? new TextEncoder().encode('{"sta'));
           if (broken === 'fails') controller.error(new TypeError('terminated'));
         },
       });

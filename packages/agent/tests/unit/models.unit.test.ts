@@ -11,10 +11,10 @@ import {
   type CategoryModel,
   type CategoryModels,
 } from '../../src/server.js';
+import { fakeDeclaration } from '../../src/testing/harness.js';
+import { oneShot } from '../../src/testing/script.js';
 import { collect, fakeSetup, final, ofType } from '../fake/agent.js';
-import { fakeDeclaration } from '../fake/harness.js';
 import { fakeRegistry } from '../fake/registry.js';
-import { oneShot } from '../fake/script.js';
 
 type Writable = Record<string, unknown>;
 

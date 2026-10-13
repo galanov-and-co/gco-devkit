@@ -21,6 +21,10 @@
     "./edge": {
       "types": "./dist/edge.d.ts",
       "default": "./dist/edge.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.server.d.ts",
+      "default": "./dist/testing.server.js"
     }
   },
   "engines": {

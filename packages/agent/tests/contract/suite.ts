@@ -451,6 +451,7 @@ async function runMediaCase(input: {
   const made = adapter.media(c.name, mode);
   if ('missing' in made) throw new Error(`${id} ${c.name}: no recording, ${made.missing}`);
   const request = {
+    kind: 'image' as const,
     endpoint: adapter.endpoint,
     ...(adapter.effort ? { effort: adapter.effort } : {}),
   };

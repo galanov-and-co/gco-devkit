@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Run } from '../../src/agent.js';
 import { resetBreaker } from '../../src/breaker.js';
 import type { RunStreamEvent } from '../../src/events.js';
+import { fakeDeclaration } from '../../src/testing/harness.js';
+import { failsBeforeAck, oneShot, type FakeAttempt } from '../../src/testing/script.js';
 import {
   collect,
   exact,
@@ -15,8 +17,6 @@ import {
   types,
   waitFor,
 } from '../fake/agent.js';
-import { fakeDeclaration } from '../fake/harness.js';
-import { failsBeforeAck, oneShot, type FakeAttempt } from '../fake/script.js';
 
 afterEach(() => resetBreaker());
 

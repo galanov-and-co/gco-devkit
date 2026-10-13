@@ -77,7 +77,7 @@
   },
   {
     "file": "fal/media-refusal.json",
-    "ref": "https://fal.ai/docs/model-apis/errors, `content_policy_violation` (status 422, not retryable), the printed array inside `detail`, as the reply to the result read; the submit and the COMPLETED status around it are the live media-result capture's"
+    "ref": "https://fal.ai/docs/model-apis/errors, `content_policy_violation` (status 422, not retryable), the printed array inside `detail`, as the reply to the result read; the upload, its sign request, the submit and the COMPLETED status around it are the live media-result capture's of 2026-10-12"
   },
   {
     "file": "pi/error-limit.json",

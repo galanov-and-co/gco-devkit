@@ -7,9 +7,9 @@ import { ERROR_KINDS, type ErrorKind } from '../../src/errors.js';
 import type { RunStreamEvent } from '../../src/events.js';
 import { serverRegistry } from '../../src/registry.server.js';
 import { categoryKind, filterTable, movesOn, orderCells, resolve } from '../../src/routing.js';
+import { fakeDeclaration } from '../../src/testing/harness.js';
+import { failsBeforeAck, oneShot, type FakeAttempt } from '../../src/testing/script.js';
 import { collect, fakeSetup, final } from '../fake/agent.js';
-import { fakeDeclaration } from '../fake/harness.js';
-import { failsBeforeAck, oneShot, type FakeAttempt } from '../fake/script.js';
 
 afterEach(() => resetBreaker());
 

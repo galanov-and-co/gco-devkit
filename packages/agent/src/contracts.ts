@@ -213,62 +213,104 @@ export interface MediaAccess {
   readonly apiKey: string;
 }
 
+/** The media kinds a job may be. */
+export type MediaKind = 'image' | 'video';
+
 /** What a media call takes, in the package's own terms; a provider maps it to its endpoint's fields (RFC §17). */
 export interface MediaInput {
   readonly prompt?: string;
-  /** Reference images, as their bytes. */
-  readonly images?: readonly Uint8Array[];
+  /**
+   * Reference images: bytes, which the adapter uploads by its provider's flow, or `https:` links, passed through to
+   * the provider as they are.
+   */
+  readonly images?: readonly (Uint8Array | URL)[];
   /** A size the endpoint names, or a width and a height in pixels. */
   readonly size?: string | { readonly width: number; readonly height: number };
 }
 
 export interface MediaRequest {
+  readonly kind: MediaKind;
   /** The provider's endpoint: a media cell's model. */
   readonly endpoint: string;
   readonly effort?: Effort;
   readonly input: MediaInput;
+  /** Ends an upload, or the call before its submit is sent; never a submit in flight. */
+  readonly signal?: AbortSignal;
 }
 
-/** A job the provider accepted: its id and the URLs every later call uses, as the provider returned them (D23). */
-export interface MediaJob {
-  readonly jobId: string;
+/** A job the provider accepted, as the core holds it; an adapter's own job type extends it with what it needs. */
+export interface MediaJobRef {
   readonly endpoint: string;
-  readonly statusUrl: string;
-  readonly responseUrl: string;
-  readonly cancelUrl: string;
+  /** The provider's own id for the job. */
+  readonly providerJobId: string;
 }
 
-/** One output of a job: the provider's name and URL for it, and its bytes. */
-export interface MediaFile {
-  readonly name: string;
+/** One output of a finished job: where the provider serves it, and what it is. */
+export interface MediaOutput {
   readonly url: string;
-  readonly data: Uint8Array;
+  /** Its media type. */
+  readonly type: string;
+  readonly width?: number;
+  readonly height?: number;
+  readonly durationS?: number;
 }
-
-/** A status read: the job is `pending` or `completed`, or the read got no reply the provider wrote. */
-export type MediaStatus = 'pending' | 'completed' | 'unreadable';
-
-/** A result read: the outputs with the job's cost, or a read that got no reply the provider wrote. */
-export type MediaRead =
-  | { readonly read: true; readonly files: readonly MediaFile[]; readonly cost: Cost }
-  | { readonly read: false };
 
 /**
- * A media provider's job calls (D23). Each takes the key in code. A failure the provider's reply states rejects
- * with an `AgentError` of its kind, a `MediaJobError` where the reply says what the job cost; a read with no such
- * reply is `unreadable` or `{ read: false }`, for the caller to repeat; an abort of `signal` rejects with the
- * abort. Every request has an end of its own: one with no reply for `mediaFailMs` is a request without a reply.
+ * One poll's answer: the job in progress, or final, finished with its outputs or failed with its error, each with
+ * what the provider's reply says it cost. `retryAfterMs` replaces the schedule's next wait when longer, up to
+ * `RETRY_AFTER_MAX_MS`.
  */
-export interface MediaProvider {
+export type MediaPoll =
+  | { readonly status: 'in_progress'; readonly retryAfterMs?: number }
+  | {
+      readonly status: 'finished';
+      readonly files: readonly MediaOutput[];
+      readonly cost: Cost;
+      readonly retryAfterMs?: number;
+    }
+  | { readonly status: 'failed'; readonly error: AgentError; readonly cost: Cost };
+
+/** The part of a job's id its adapter writes and reads: its format version and payload. */
+export interface MediaIdPart {
+  /** Lower-case letters and digits. */
+  readonly v: string;
+  /** base64url. */
+  readonly payload: string;
+}
+
+/**
+ * A media provider's job calls. Each takes the key in code, and each request has an end of its own: one
+ * with no reply for `mediaFailMs` is a request without a reply.
+ */
+export interface MediaAdapter {
+  /** The kinds this adapter serves. */
+  readonly kinds: readonly MediaKind[];
   /**
-   * One request, never retried, and ended by no signal: a submit sent is waited for. One that got no reply to read
-   * rejects with `SubmitUnanswered`.
+   * One submit request, never retried and ended by no signal: a submit sent is waited for. Rejects with the error,
+   * `sent: false` where no submit request left, or `SubmitUnanswered` for one that got no reply to read.
    */
-  submit(access: MediaAccess, request: MediaRequest): Promise<MediaJob>;
-  status(access: MediaAccess, job: MediaJob, signal?: AbortSignal): Promise<MediaStatus>;
-  result(access: MediaAccess, job: MediaJob, signal?: AbortSignal): Promise<MediaRead>;
-  /** One request; resolves whatever the provider answers, since a cancel is a request a running job may outlive. */
-  cancel(access: MediaAccess, job: MediaJob): Promise<void>;
+  submit(access: MediaAccess, request: MediaRequest): Promise<MediaJobRef>;
+  /** One poll. A read that did not answer for the job rejects with `PollFailure`; the signal, with `aborted`. */
+  poll(
+    access: MediaAccess,
+    job: MediaJobRef,
+    options?: { readonly signal?: AbortSignal },
+  ): Promise<MediaPoll>;
+  /**
+   * One output's bytes, a stall being no byte for `mediaFailMs`. A file the host no longer holds rejects
+   * `invalid`, which is final; a stall or a missing reply, `transient`.
+   */
+  fetchFile(
+    access: MediaAccess,
+    job: MediaJobRef,
+    options: { readonly file: MediaOutput; readonly signal?: AbortSignal },
+  ): Promise<Uint8Array>;
+  /** One cancel request; resolves whatever the provider answers, since a running job may outlive it. */
+  cancel(access: MediaAccess, job: MediaJobRef): Promise<void>;
+  /** The job as its id carries it. */
+  encodeId(job: MediaJobRef): MediaIdPart;
+  /** The job its id carries. Throws `invalid` for a part this adapter does not read, or a URL it does not trust. */
+  decodeId(part: MediaIdPart): MediaJobRef;
 }
 
 /** A routing cell (D18). */
@@ -292,8 +334,8 @@ export interface Registry {
   readonly harnesses: readonly HarnessDeclaration[];
   readonly providers: readonly ProviderDeclaration[];
   readonly adapters: Readonly<Record<string, HarnessFactory>>;
-  /** The media providers this build carries, by provider id: each agent makes its own, once (D17). */
-  readonly media?: Readonly<Record<string, () => MediaProvider>>;
+  /** The media adapters this build carries, by provider id: each agent makes its own, once (D17). */
+  readonly media?: Readonly<Record<string, () => MediaAdapter>>;
   /** The table module, unfiltered: a category's kind is read here (D18). */
   readonly table: RoutingTable;
   /** The table filtered by the declarations' `builds`. */

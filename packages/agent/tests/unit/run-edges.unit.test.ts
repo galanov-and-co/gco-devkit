@@ -14,9 +14,9 @@ import { onEvent, type EventSink } from '../../src/log.js';
 import { eventLogDir } from '../../src/log.server.js';
 import { EventQueue } from '../../src/queue.js';
 import { settleAll } from '../../src/run.js';
+import { fakeDeclaration } from '../../src/testing/harness.js';
 import { defineTool, type ToolDefinition } from '../../src/tools/presets.js';
 import { collect, exact, final, hostInternals } from '../fake/agent.js';
-import { fakeDeclaration } from '../fake/harness.js';
 import { fakeRegistry } from '../fake/registry.js';
 
 vi.mock('node:fs', async (importOriginal) => {

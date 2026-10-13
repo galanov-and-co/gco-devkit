@@ -193,11 +193,11 @@ describe('a Pi run in workerd, replayed', () => {
   });
 });
 
-describe('generate_image in workerd, the run ended beside its reference’s read', () => {
+describe('image_create in workerd, the run ended beside its reference’s read', () => {
   const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   const chunk = (delta: object, finish: string | null): string =>
     `data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
-  /** A reply in which the model calls `generate_image` with one reference, by its path in the run folder. */
+  /** A reply in which the model calls `image_create` with one reference, by its path in the run folder. */
   const calling = {
     request: {
       method: 'POST',
@@ -218,7 +218,7 @@ describe('generate_image in workerd, the run ended beside its reference’s read
                 id: 'call_1',
                 type: 'function',
                 function: {
-                  name: 'generate_image',
+                  name: 'image_create',
                   arguments: JSON.stringify({ prompt: 'p', images: ['reference.png'] }),
                 },
               },

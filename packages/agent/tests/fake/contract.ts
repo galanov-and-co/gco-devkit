@@ -1,7 +1,13 @@
 // The fake as a contract adapter (D2, D3): its scripts stand in for recordings, one per case. Test-only.
-import { FakeHarness } from './harness.js';
-import { answer, failsBeforeAck, oneShot, type FakeAttempt, type FakeStep } from './script.js';
 import type { HarnessDeclaration } from '../../src/contracts.js';
+import { FakeHarness } from '../../src/testing/harness.js';
+import {
+  answer,
+  failsBeforeAck,
+  oneShot,
+  type FakeAttempt,
+  type FakeStep,
+} from '../../src/testing/script.js';
 import type { ContractAdapter } from '../contract/cases/case.js';
 
 /** The top session's `session_create` of children on the contract category, at tooling `none`. */

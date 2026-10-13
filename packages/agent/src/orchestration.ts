@@ -26,8 +26,16 @@ export interface Orchestration {
   taskRead(from: string, args: unknown): unknown;
   taskList(from: string, args: unknown): unknown;
   taskLog(from: string, args: unknown): unknown;
-  /** One image job for the calling session, to its end (RFC §17). */
-  generateImage(from: string, args: unknown): unknown;
+  /** Submits an image job for the calling session and answers its id at once. */
+  imageCreate(from: string, args: unknown, callId: string): unknown;
+  /** The run's jobs, each with its kind and status, from the table. */
+  jobList(from: string, args: unknown): unknown;
+  /** The jobs named, from the table. */
+  jobRead(from: string, args: unknown): unknown;
+  /** Waits until every job named is final, the timeout passes or the run stops; then answers as `jobRead`. */
+  jobWait(from: string, args: unknown): unknown;
+  /** One cancel request per job named. */
+  jobCancel(from: string, args: unknown): unknown;
 }
 
 export type CoreContext = ToolContext & {

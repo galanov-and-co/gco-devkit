@@ -3,12 +3,20 @@
 exports[`the declarations index (D28) > matches its snapshot 1`] = `
 {
   "defaults": {
+    "abortHoldMs": 10000,
     "charsPerToken": 4,
     "maxResultChars": 500000,
     "maxSteps": 200,
     "mediaFailMs": 60000,
+    "mediaJobIdChars": 512,
+    "mediaJobMaxAgeS": 86400,
+    "mediaPollMaxMs": 10000,
     "mediaPollMs": 1000,
     "mediaReferenceBytes": 16777216,
+    "mediaUploadLifetimeS": 86400,
+    "mediaUploadMs": 300000,
+    "mediaUploadReuseS": 3600,
+    "mediaWaitMs": 900000,
     "stopTimeoutMs": 30000,
   },
   "harnesses": [

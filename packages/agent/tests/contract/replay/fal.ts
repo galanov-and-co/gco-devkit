@@ -1,8 +1,10 @@
-// fal's replay double (D3): a `fetch` that plays a case's recorded queue exchanges in the order they were made. The
-// fal adapter is the package's own `fetch` calls, so the double stands where the network does and nothing else is
-// replaced. Each request must be the recording's next one, by method, URL, body and the headers the recording keeps,
-// and must carry the replay's key where the live one carried the owner's; anything else is a problem the suite fails
-// the case on.
+// fal's replay double (D3): a `fetch` that plays a case's recorded exchanges with fal (the upload, its sign request,
+// the queue and the downloads) in the order they were made. The fal adapter is the package's own `fetch` calls, so the
+// double stands where the network does and nothing else is replaced. Each request must be the recording's next one,
+// by method, URL, body (a JSON body by value, the upload's bytes by their number and SHA-256) and the headers the
+// recording keeps, and must carry the replay's key where the live one carried the owner's; anything else is a problem
+// the suite fails the case on.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -17,8 +19,14 @@ export const FAL_VERSION = 'https://queue.fal.run';
 /** The key a replay passes as its own. */
 export const RECORDED_KEY = 'recorded-key';
 
-/** The hosts a request carries the key to; an output's download, on any other host, carries none. */
-export const KEYED_HOSTS = ['queue.fal.run', 'api.fal.ai'];
+/**
+ * The hosts a request carries the key to: the queue, storage (the upload's initiate) and the sign and pricing API.
+ * The upload's `PUT` and an output's download, on any other host, carry none.
+ */
+export const KEYED_HOSTS = ['queue.fal.run', 'rest.fal.ai', 'api.fal.ai'];
+
+/** Where a recording's stand-ins for fal's file links live: an upload's, a signed link, an output's. */
+export const PLACEHOLDER_PREFIX = 'https://v3.fal.media/files/recorded/';
 
 export interface FalRequest {
   readonly method: string;
@@ -26,7 +34,11 @@ export interface FalRequest {
   /** The headers the recording keeps, never `Authorization`; `keyed` says whether the request carried it. */
   readonly headers: Readonly<Record<string, string>>;
   readonly keyed: boolean;
+  /** A JSON body, by value. */
   readonly body?: unknown;
+  /** Any other body (the upload's bytes): its size and SHA-256, never the bytes. */
+  readonly bytes?: number;
+  readonly sha256?: string;
 }
 
 export interface FalResponse {
@@ -34,7 +46,7 @@ export interface FalResponse {
   readonly headers: Readonly<Record<string, string>>;
   /** A JSON reply's body. */
   readonly body?: unknown;
-  /** Any other reply: its size. Its bytes are not kept; a replay answers with a one-pixel PNG. */
+  /** Any other reply: its size. Its bytes are not kept; a replay answers a non-empty one with a one-pixel PNG. */
   readonly bytes?: number;
 }
 
@@ -84,15 +96,27 @@ export function replayFetch(frames: readonly FalFrame[], key = RECORDED_KEY): Fa
       problems.push(`${what}: the recording holds ${String(frames.length)} requests`);
       throw new TypeError('fetch failed: no recorded request is left');
     }
-    const text = await request.text();
-    const body: unknown = text === '' ? undefined : JSON.parse(text);
+    const raw = new Uint8Array(await request.arrayBuffer());
     const differs = (name: string, got: unknown, recorded: unknown): void => {
       if (JSON.stringify(got) !== JSON.stringify(recorded))
         problems.push(`${what}: ${name} is not the recording's`);
     };
     differs('the method', request.method, frame.request.method);
     differs('the URL', request.url, frame.request.url);
-    differs('the body', body, frame.request.body);
+    if (frame.request.sha256 === undefined) {
+      const text = new TextDecoder().decode(raw);
+      differs(
+        'the body',
+        text === '' ? undefined : (JSON.parse(text) as unknown),
+        frame.request.body,
+      );
+    } else {
+      differs(
+        'the body',
+        { bytes: raw.length, sha256: createHash('sha256').update(raw).digest('hex') },
+        { bytes: frame.request.bytes, sha256: frame.request.sha256 },
+      );
+    }
     // Every header by value: the recorded ones, and the key where the live request carried one.
     const expected: Record<string, string> = {
       ...frame.request.headers,
@@ -108,8 +132,9 @@ export function replayFetch(frames: readonly FalFrame[], key = RECORDED_KEY): Fa
       });
     }
     const { status, headers } = frame.response;
-    // A 204 or 304 takes no body.
-    if (frame.response.bytes !== undefined) return new Response(STAND_IN, { status, headers });
+    // A 204 or 304 takes no body, and an empty reply is answered empty.
+    if (frame.response.bytes !== undefined)
+      return new Response(frame.response.bytes > 0 ? STAND_IN : null, { status, headers });
     return new Response(
       frame.response.body === undefined ? null : JSON.stringify(frame.response.body),
       { status, headers },
