@@ -875,3 +875,229 @@ describe('gco-e2e-ci — the stack is built from the commit under test', () => {
     expect(built.filter((run) => upCommandsWithoutBuild(run).length !== 0)).toEqual([]);
   });
 });
+
+// ── The e2e stack's named volumes leave with the job ──
+//
+// `docker compose down` removes containers and networks and keeps named volumes. A fleet
+// runner pair keeps them too: gco-infra's job-started.sh removes every container with
+// `docker rm -f -v`, which "takes only anonymous ones" (its own comment, at
+// docker/gco-runner/hooks/job-started.sh). nightale job 115140540789 logged
+// `Volume nightale_wrangler-state-api Created` and its teardown logged containers and the
+// network removed, and no volume.
+//
+// WHAT IT DETECTS: every stack teardown command in a gco-*.yml must carry `--volumes` or
+// `-v` as a word of its own, in that command (`shellCommands`, as above). A teardown
+// command (`isStackDown`) is `pnpm` or `npm` with a `stack:down` argument, or `docker
+// compose` or `docker-compose` with a `down` argument. pnpm passes a `--` on to the script
+// with the words after it, so a `--` in a pnpm teardown is an offender, and so is a flag in
+// front of the script name, which is pnpm's own. What `docker compose down -- -v` then does
+// was not run. npm is the other way round: it hands over only what follows `--`. For compose
+// the flag counts only after `down`. Not detected: a
+// teardown through another script, an alias or a variable, or a `uses:` step; and whether
+// the caller's `stack:down` script is `docker compose down` at all.
+
+/** A command that tears the compose stack down. */
+function isStackDown(words: string[]): boolean {
+  const [cmd, sub, ...rest] = commandWords(words);
+  if (cmd === 'pnpm' || cmd === 'npm') return [sub, ...rest].includes('stack:down');
+  if (cmd === 'docker-compose') return [sub, ...rest].includes('down');
+  return cmd === 'docker' && sub === 'compose' && rest.includes('down');
+}
+
+/** Whether a teardown command removes the stack's named volumes. */
+function removesVolumes(words: string[]): boolean {
+  const [cmd, ...args] = commandWords(words);
+  const flag = args.findIndex((w) => w === '--volumes' || w === '-v');
+  if (flag === -1) return false;
+  const separator = args.indexOf('--');
+  if (cmd === 'pnpm') return separator === -1 && args.indexOf('stack:down') < flag;
+  if (cmd === 'npm') return separator !== -1 && separator < flag;
+  return args.indexOf('down') < flag;
+}
+
+/** The teardown commands of a `run`. */
+function stackDownCommands(run: string): string[][] {
+  return shellCommands(run).filter(isStackDown);
+}
+
+/** The teardown commands of a `run` that leave named volumes behind. */
+function downCommandsKeepingVolumes(run: string): string[] {
+  return stackDownCommands(run)
+    .filter((words) => !removesVolumes(words))
+    .map((words) => words.join(' '));
+}
+
+describe('gco-e2e-ci — the teardown removes the stack’s named volumes', () => {
+  it('every stack teardown in a gco-*.yml reusable removes volumes, in a step that always runs', async () => {
+    const wfDir = path.join(DEVKIT_ROOT, '.github/workflows');
+    const reusables = (await readdir(wfDir)).filter((f) => /^gco-.*\.yml$/.test(f)).sort();
+    const found: string[] = [];
+    const offenders: string[] = [];
+    const conditional: string[] = [];
+    for (const f of reusables) {
+      const wf = parseYaml(await readFile(path.join(wfDir, f), 'utf-8')) as Workflow;
+      for (const step of Object.values(wf.jobs ?? {}).flatMap((job) => job.steps ?? [])) {
+        if (stackDownCommands(step.run ?? '').length === 0) continue;
+        found.push(f);
+        offenders.push(
+          ...downCommandsKeepingVolumes(step.run ?? '').map(
+            (cmd) => `${f}: step "${step.name ?? '<unnamed>'}": ${cmd}`,
+          ),
+        );
+        if (step.if !== 'always()') conditional.push(`${f}: step "${step.name ?? '<unnamed>'}"`);
+      }
+    }
+    expect(
+      found,
+      'no stack teardown found in gco-e2e-ci.yml — this guard would be vacuous',
+    ).toContain('gco-e2e-ci.yml');
+    expect(
+      offenders,
+      'a stack teardown keeps named volumes. A fleet runner pair keeps them for the next job, ' +
+        'which then starts on another job’s state.',
+    ).toEqual([]);
+    expect(conditional, 'a stack teardown does not run on a failed or cancelled job').toEqual([]);
+  });
+
+  it('negative — the predicates tell a teardown from the word, and a flag from its neighbours', () => {
+    const keeps = [
+      'pnpm stack:down',
+      'pnpm run stack:down',
+      'docker compose down',
+      'docker compose -f compose.yaml down --remove-orphans',
+      'docker-compose down',
+      'npm run stack:down',
+      // pnpm hands `--` to the script; npm hands over nothing without it.
+      'pnpm stack:down -- -v',
+      'pnpm stack:down -- --volumes',
+      // A flag in front of the script name is pnpm's own, not the script's.
+      'pnpm --volumes stack:down',
+      'pnpm -v run stack:down',
+      // So is one in front of compose's subcommand: `docker compose -v` is not `down -v`.
+      'docker compose -v down',
+      'docker-compose --volumes down',
+      'npm run stack:down -v',
+      // The flag must be a word of the teardown command itself.
+      'pnpm stack:down # --volumes',
+      'pnpm stack:down && echo --volumes',
+      'pnpm stack:down || docker volume ls -v',
+      'pnpm stack:down --volumes=false',
+      'set -e\npnpm stack:down\necho -v',
+    ];
+    expect(keeps.filter((run) => downCommandsKeepingVolumes(run).length !== 1)).toEqual([]);
+    const removes = [
+      'pnpm stack:down --volumes',
+      'pnpm stack:down -v',
+      'pnpm run stack:down --volumes',
+      'npm run stack:down -- --volumes',
+      'docker compose down --volumes',
+      'docker compose -f compose.yaml down -v --remove-orphans',
+      'docker-compose down -v',
+      'pnpm stack:down \\\n  --volumes',
+    ];
+    expect(removes.filter((run) => stackDownCommands(run).length !== 1)).toEqual([]);
+    expect(removes.filter((run) => downCommandsKeepingVolumes(run).length !== 0)).toEqual([]);
+    const notDowns = [
+      'pnpm stack:up -- -d --build',
+      'docker compose up -d',
+      'docker compose ps',
+      // The word, not the command.
+      'echo "the stack is down"',
+      'echo "docker compose down next"',
+      '# pnpm stack:down runs below.\ncat .env',
+      'cat .env # read before pnpm stack:down',
+      'docker volume rm x',
+    ];
+    expect(notDowns.filter((run) => stackDownCommands(run).length !== 0)).toEqual([]);
+  });
+});
+
+// ── "Start full stack" is bounded below its job ──
+//
+// WHAT IT DETECTS: every step named "Start full stack" in a gco-*.yml declares
+// `timeout-minutes` as a positive integer literal strictly below its job's. A stack start
+// under another step name is not seen.
+
+const START_STACK_STEP = 'Start full stack';
+
+/** The "Start full stack" steps of a workflow whose bound is missing, not an integer, or not below the job's. */
+function unboundedStartSteps(file: string, text: string): string[] {
+  const wf = parseYaml(text) as {
+    jobs?: Record<string, { 'timeout-minutes'?: unknown; steps?: Record<string, unknown>[] }>;
+  };
+  return Object.entries(wf.jobs ?? {}).flatMap(([id, job]) =>
+    (job.steps ?? [])
+      .filter((s) => s['name'] === START_STACK_STEP)
+      .filter((s) => {
+        const step = s['timeout-minutes'];
+        const budget = job['timeout-minutes'];
+        return !(
+          Number.isInteger(step) &&
+          Number.isInteger(budget) &&
+          (step as number) > 0 &&
+          (step as number) < (budget as number)
+        );
+      })
+      .map(
+        (s) =>
+          `${file}#${id}: step timeout-minutes ${JSON.stringify(s['timeout-minutes'])}, job ${JSON.stringify(job['timeout-minutes'])}`,
+      ),
+  );
+}
+
+describe('gco-e2e-ci — "Start full stack" has a step timeout below the job budget', () => {
+  it('every "Start full stack" step in a gco-*.yml reusable declares one', async () => {
+    const wfDir = path.join(DEVKIT_ROOT, '.github/workflows');
+    const reusables = (await readdir(wfDir)).filter((f) => /^gco-.*\.yml$/.test(f)).sort();
+    const found: string[] = [];
+    const offenders: string[] = [];
+    for (const f of reusables) {
+      const text = await readFile(path.join(wfDir, f), 'utf-8');
+      if (stackUpSteps(text).some((s) => s.name === START_STACK_STEP)) found.push(f);
+      offenders.push(...unboundedStartSteps(f, text));
+    }
+    expect(found, 'no "Start full stack" step found — this guard would be vacuous').toContain(
+      'gco-e2e-ci.yml',
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it('negative — the predicate rejects a missing, equal, larger or non-integer bound', () => {
+    const wf = (step: string, job = '    timeout-minutes: 65') =>
+      [
+        'jobs:',
+        '  e2e:',
+        job,
+        '    steps:',
+        `      - name: ${START_STACK_STEP}`,
+        step,
+        '        run: pnpm stack:up',
+      ]
+        .filter(Boolean)
+        .join('\n');
+    const bad = [
+      wf(''),
+      wf('        timeout-minutes: 65'),
+      wf('        timeout-minutes: 70'),
+      wf('        timeout-minutes: 0'),
+      wf("        timeout-minutes: '55'"),
+      wf('        timeout-minutes: 54.5'),
+      wf('        timeout-minutes: ${{ inputs.t }}'),
+      wf('        # timeout-minutes: 55'),
+      wf('        timeout-minutes: 55', ''),
+    ];
+    expect(bad.filter((text) => unboundedStartSteps('x.yml', text).length !== 1)).toEqual([]);
+    expect(unboundedStartSteps('x.yml', wf('        timeout-minutes: 55'))).toEqual([]);
+    expect(unboundedStartSteps('x.yml', wf('        timeout-minutes: 64'))).toEqual([]);
+    // Another step's bound is not this step's.
+    expect(
+      unboundedStartSteps(
+        'x.yml',
+        wf('') + '\n      - name: Other\n        timeout-minutes: 5\n        run: true\n',
+      ),
+    ).toHaveLength(1);
+    expect(
+      unboundedStartSteps('x.yml', 'jobs:\n  a:\n    steps:\n      - run: pnpm lint\n'),
+    ).toEqual([]);
+  });
+});
