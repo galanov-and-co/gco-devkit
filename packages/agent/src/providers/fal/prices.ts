@@ -13,12 +13,13 @@
 // A listed rate may be a discounted one that fal does not pass on. Where the `usage.cost` fal states for a model
 // differs from the listed rates, the entry carries a `correction`: the `factor` fal's figures are of the listed
 // rates, the day those figures were read, and the calls that show it, with their token counts and figures. The
-// comment on the entry says why, where that is known. A correction is one model's: fal bills other models whose
-// listing is discounted at the listed rate. An attempt is estimated at the listed rate times the factor: `PRICES`.
+// comment on the entry says why, where that is known. A correction is one model's: fal bills some other models
+// whose listing is discounted at the listed rate, so a discount alone does not mean a correction. An attempt is
+// estimated at the listed rate times the factor: `PRICES`.
 //
-// OpenRouter lists a second, dearer set of rates for some models on a prompt over a size it names (272,000 tokens
-// for `openai/gpt-5.6-sol`). That set is not modelled: a prompt that large is estimated at the rates here, and the
-// estimate is then under the price OpenRouter lists for it.
+// OpenRouter lists a second set of rates for some models on a prompt over a size it names (272,000 tokens for
+// `openai/gpt-5.6-sol`). That set is not modelled: a prompt that large is estimated at the rates here, which is not
+// that set's price, and the estimate may be under what fal charges for it. No call shows what fal charges there.
 //
 // Upkeep: a `reported` cost that the listed rate times the factor no longer reproduces means the entry, or its
 // correction, is stale, or that the listed rate is a discounted one fal does not pass on: read the model's rates

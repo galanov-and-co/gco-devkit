@@ -385,8 +385,9 @@ Every turn and every job carries a `Cost`: `{ usd, source }`, or `{ source: 'unk
   them. On 2026-10-13 its rates gave fal's stated figure to the last digit for every reply checked, cache writes
   and cache reads included for `openai/gpt-5.6-sol`.
   The cache-read rate of `openai/gpt-5-nano` is the listed one, which no reply of fal's has yet confirmed. The
-  dearer rates OpenRouter lists for a prompt over a size it names (272,000 tokens for `openai/gpt-5.6-sol`) are not
-  modelled: an estimate for such a prompt is under the listed price.
+  second set of rates OpenRouter lists for a prompt over a size it names (272,000 tokens for `openai/gpt-5.6-sol`)
+  is not modelled: an estimate for such a prompt is not that set's price, and it may be under what fal charges for
+  it. No call shows what fal charges there.
 - **Its upkeep.** The file is read only where fal states no figure, so a stale rate changes no `reported` cost. It
   shows as a `reported` figure that the listed rate times the factor no longer reproduces, which a listed price
   that is a discounted one fal does not pass on also gives: read the model's rates again on its OpenRouter page,
