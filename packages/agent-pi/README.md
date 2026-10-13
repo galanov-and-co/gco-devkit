@@ -101,7 +101,11 @@ by `createAgent`. The same fal key serves the core's media calls ([Media](../age
     unless the part names one, because a level that fits one product's pictures is not the package's to choose. And
     a call's time spans more: it includes the upload of a picture given as bytes, which a host calling the endpoint
     itself makes before its call, since the upload happens inside the turn that needs it. No difference in tokens
-    or cost is left.
+    or cost is left. Measured again 2026-10-13 on the packed packages, with the picture as bytes and as a link, on
+    Node and in `workerd`: each call took the endpoint's 532 input and 33 output tokens and its 0.002788 USD. The
+    same call with no `detail`, at `effort: 'medium'`, took 3,868 input tokens and cost 0.030 USD as bytes and
+    0.048 USD as a link, on 551 and 2,334 output tokens: the difference from the endpoint is the detail level and
+    the effort, not how the picture travels.
 - **What each level gives:**
 
   | `tooling` | Built-in tools                                                             | Settings and MCP servers                                                                                                                  |
@@ -153,7 +157,9 @@ by `createAgent`. The same fal key serves the core's media calls ([Media](../age
     before fal counted any token (a cut stream, an error status) is estimated from the input tokens of the request
     as the package built it, its output taken as zero: the characters of its messages, tools and response format
     at four a token, and each picture given as bytes at one token per 750 pixels. That count is the package's own
-    and no tokenizer's.
+    and no tokenizer's, and the figure is a floor: fal goes on generating for a request whose response the host
+    never read, and charges for it. One request whose response was withheld was estimated at 0.00000075 USD, and
+    fal's own stream, read beside the package, stated 0.00002065 USD for it.
   - `source: 'unknown'`, with no `usd` and never 0, where neither can be had: a model the price file does not
     hold, cache tokens it has no rate for, or a failed request carrying a picture given as a link, whose size the
     package cannot read. A turn with one such request is `unknown`.
@@ -207,6 +213,33 @@ by `createAgent`. The same fal key serves the core's media calls ([Media](../age
   Pi's prompt-cache retention itself, so `PI_CACHE_RETENTION` in the host's environment changes nothing in it. The URL
   is the endpoint's, from the provider's declaration: a base URL that is not an absolute `http(s)` URL is refused as
   `invalid` before any request, and `OPENAI_BASE_URL` is never read.
+
+### Measured live
+
+Each scenario ran against real fal on 2026-10-13 (UTC), from the packed core and this package installed in a scratch
+host outside every repository, on Node 26.9.0. The host replaced `globalThis.fetch`, which the package looks up at
+each request, to read each request and to cut or withhold a response. The model is `openai/gpt-5-nano` at
+`effort: 'low'`, and `openai/gpt-5.6-sol` with no effort for the two pictures.
+
+| Scenario | Result |
+| -------- | ------ |
+| A turn that succeeds | `done`, `reported` at the `usage.cost` of fal's final chunk (0.00003025 USD for 13 input and 74 output tokens) |
+| fal's figure removed from the stream by the host | `done`, `estimated` at 0.00002225 USD, the figure fal had stated |
+| The first response cut mid-answer | That turn `error`, `transient` ("terminated"), `estimated` from its input at 0.0000013 USD; sent again after 5.9 s; `done`, the total 0.0006623 USD `estimated`, the sum of both turns |
+| The first response cut after fal's final chunk, before the stream's end | That turn `error`, `transient`, `reported` at fal's 0.00002065 USD; sent again; `done`, the total 0.0000554 USD `reported`, the sum |
+| Every response cut | Four requests, after waits of 4.5 s, 21.5 s and 70.5 s; the run ends `error`, `transient`, with four attempts and no total; the four `turn.finished` events sum to 0.00001205 USD, `estimated` |
+| The first response withheld | That turn `error`, `transient` at 300 s ("the model request got no first byte in 300 s"); sent again after 4.1 s; `done` |
+| Each chat request, a retry's included | `x-app-fal-disable-fallback: 1`, and the five header names [What fal receives](#what-the-harness-does) lists |
+| A picture as bytes, 5,395,721 bytes, `detail: 'low'` | Initiate, `PUT`, sign, then the chat request with a link: 532 input tokens, 0.002788 USD, `reported`, 10.8 s |
+| The same picture as a link | One chat request: 532 input tokens, 0.002788 USD, `reported`, 3.3 s |
+
+Not reproduced live, each with the test that covers it:
+
+| Scenario | Covered by |
+| -------- | ---------- |
+| A model the price file lacks, with no figure from fal: `unknown` | `tests/unit/pi-cost.unit.test.ts` |
+| A failed request carrying a picture given as a link: `unknown` | `tests/unit/pi-cost.unit.test.ts` |
+| An error status from fal, estimated from the input | `tests/unit/pi-cost.unit.test.ts` |
 
 ## At the edge
 
@@ -459,7 +492,29 @@ export default {
   server build's.
 - **Size.** A Worker that only calls the package is under half a mebibyte gzipped as Wrangler builds it,
   unminified. `tests/workers/bundle.integration.test.ts` holds the measured figure (`MEASURED_BYTES`) and keeps the
-  bundle under a budget a tenth above it, and never over half a mebibyte.
+  bundle under a budget a tenth above it, and never over half a mebibyte. Built from the packed packages by
+  `wrangler deploy --dry-run` (Wrangler 4.124.0), a Worker of two routes was 2,774.08 KiB (471.81 KiB gzipped)
+  unminified, and 1,278.36 KiB (312.23 KiB gzipped) with `--minify`.
+- **Against the Workers limits**, measured 2026-10-13 in local `workerd` (Miniflare 5.20260815.0-alpha) on the
+  minified Worker above, each call in a request of its own. Local `workerd` enforces none of these limits, and
+  Cloudflare's deployed accounting was not measured.
+
+  | Call | Isolate memory at its peak | CPU time | Subrequests |
+  | ---- | -------------------------- | -------- | ----------- |
+  | `run()`, a picture as a link | 8.3 MB | 0.04 s | 1 |
+  | `run()`, a picture of 5,395,721 bytes as bytes | 50.0 MB | 0.04 to 0.09 s | 4, and the Worker's own read of the picture |
+  | `image()` on a reference of 76,701 bytes, waited for 32 s, its 1.3 MB file read | 2.2 MB above what the isolate held when it began | 0.06 s | 13, and the Worker's own read of the reference |
+
+  - Memory is V8's `Runtime.getHeapUsage`, read over `workerd`'s inspector every 50 ms: the JavaScript heap in
+    use plus the buffers' backing stores. The isolate held 6.7 MB once loaded. A picture given as bytes costs
+    about eight times its size while its turn runs: Pi holds it as base64, and the upload holds the bytes again.
+    After three such calls one after another the isolate held 49.7 MB, and 10.9 MB after the call that followed:
+    the memory is collected, not kept. A Worker near the limit passes pictures as links.
+  - CPU time is the `workerd` process's own, from `ps`, with nothing asked of the inspector while the call ran;
+    it counts the runtime's work beside the isolate's, so it is an upper bound. The inspector's CPU profile
+    counts the wait for fal as script time in `workerd` and was not used.
+  - Subrequests are the requests that reached Miniflare's outbound service. A job's count grows with its wait:
+    a status read at once, then after waits doubling from 1 s to 10 s.
 - **The key** comes from the Worker's binding and is passed in code, as on the server. A `FAL_KEY` or
   `OPENROUTER_API_KEY` binding, which a Worker also sees as `process.env`, is never read.
 

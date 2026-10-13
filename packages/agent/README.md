@@ -81,9 +81,9 @@ what it does are that package's: [`@galanov-and-co/agent-codex`](../agent-codex/
 ## Pi
 
 `harnesses: { pi: pi({ auth: { provider: 'fal', apiKey } }) }`, with `pi` from `@galanov-and-co/agent-pi`, runs each
-session in the host's own process and sends its model requests to fal's OpenRouter endpoint. The harness, its cost,
-<a id="pictures"></a>how it sends a picture, and what it does are that package's:
-[`@galanov-and-co/agent-pi`](../agent-pi/README.md).
+session in the host's own process and sends its model requests to fal's OpenRouter endpoint. The harness, its cost
+([Cost](#cost)), <a id="pictures"></a>how it sends a picture, the 300 s it waits for a response to start, and what
+it does are that package's: [`@galanov-and-co/agent-pi`](../agent-pi/README.md).
 
 ## At the edge
 
@@ -93,8 +93,8 @@ to it, and it is also `@galanov-and-co/agent/edge`. It exports `builtin`, `creat
 adapter on that key ([Media](#media)), and refuses Claude and Codex by name. It has no file system of its own: the
 edge build of `@galanov-and-co/agent-pi` brings the one a run's folder is written on, and `createAgent` refuses a
 config in which no harness brings one. The Worker, its files, its tools and what was measured in `workerd` are that
-package's: [At the edge](../agent-pi/README.md#at-the-edge). The edge build runs in a Worker and does not run on
-Hermes.
+package's, with the memory, CPU time, subrequests and script size of a Worker that calls both:
+[At the edge](../agent-pi/README.md#at-the-edge). The edge build runs in a Worker and does not run on Hermes.
 
 ## Media
 
@@ -293,7 +293,7 @@ The agent the edge build's `createAgent` returns has `image()` and `image.get()`
 `imageTools`. A Worker keeps no log ([At the edge](#at-the-edge)), so a continue has nothing to collect. The host
 keeps a job's id, and `get(id)` reads the job in any later request. In local `workerd` the runtime's `fetch` added
 `cf-worker`, `host` and `content-length` to the adapter's headers. What a deployed Worker adds is as for Pi's
-requests ([Pi](#pi)).
+requests ([What fal receives](../agent-pi/README.md#what-the-harness-does)).
 
 ## Sessions and tasks
 
@@ -358,6 +358,32 @@ Every tool entry, with its doc comment, is in `src/tools/presets.ts`.
   the log. A stopped session shows `idle`, not `error`. A stop or kill called while the run is already ending, at
   the step cap or an error, cuts or joins that wait and keeps that end. A tool result that settles after its turn
   ended is dropped. A stopped run continues like any other.
+
+## Cost
+
+Every turn and every job carries a `Cost`: `{ usd, source }`, or `{ source: 'unknown' }` with no `usd` and never 0.
+
+| `source` | Whose figure | Where |
+| -------- | ------------ | ----- |
+| `reported` | The provider's own, taken as stated | A Pi request whose stream from fal states `usage.cost` |
+| `estimated` | The package's, or the vendor CLI's | A Pi request fal stated no figure for, at the price file's rates; a Claude turn, at the CLI's own estimate; an image job, at fal's billable units times the endpoint's unit price ([Media](#media)) |
+| `unknown` | Nobody's | A Codex turn; a Pi model the price file lacks, when fal states no figure; a killed turn; a job whose reply states no units, or whose endpoint has no price in USD |
+
+- **A run's total** is `done.cost`, the sum of its turns and jobs, a failed or retried turn included: `reported`
+  when every part is, `unknown` when one part is, else `estimated`. The final `error` event of a failed run carries
+  no total: a host sums the `cost` of the log's `turn.finished` and `job.finished` events.
+- **The price file** is `src/providers/fal/prices.ts`: USD per million tokens for each model it holds, with the
+  endpoint whose replies stated the figures, the day they were read and where the calls are kept. fal publishes no
+  price per model behind its text endpoint, so each rate is solved from the `usage.cost` and token counts of fal's
+  own replies. It holds `openai/gpt-5-nano` and `openai/gpt-5.6-sol`; on 2026-10-13 its rates gave fal's stated
+  figure to the last digit for every reply checked, cache writes and cache reads included.
+- **Its upkeep.** The file is read only where fal states no figure, so a stale rate changes no `reported` cost. It
+  shows as a `reported` figure the rates no longer reproduce: correct the model's entry from fal's replies, with
+  the day they were read. A model a host runs on Pi and the file lacks is `unknown` on any request fal states no
+  figure for, a failed one above all: add its entry the same way. Image jobs are not priced there:
+  `src/providers/fal/pricing.ts` reads fal's pricing API for each endpoint.
+- What Pi counts for a request that failed, and what a host reserves for one call, are in
+  [`@galanov-and-co/agent-pi`](../agent-pi/README.md#what-the-harness-does).
 
 ## Status
 
@@ -510,7 +536,7 @@ names the `overrides` that hold its tested set: [its Install](../agent-pi/README
 - **A cost may be `reported`.** `Cost.source` is `'reported' | 'estimated' | 'unknown'`: a Pi turn is `reported`
   at fal's own figure where 0.3.0 estimated it from Pi's catalog, and a host that switches on `source` adds the
   case. A Pi model outside the package's price file is `unknown` unless fal states its cost, where 0.3.0 priced
-  every catalog model ([Cost](#pi)).
+  every catalog model ([Cost](#cost)).
 - **Every Pi request carries `x-app-fal-disable-fallback: 1`.**
 - **A cut Pi stream is retried.** A response stream cut mid-answer ends its turn `transient`, where 0.3.0 ended the
   run `unknown` on the message `terminated`. The turn is then sent again, up to three times, each one possibly
