@@ -4,18 +4,20 @@
  *
  * Two halves. The structural half reads the workflow: the input, the three steps'
  * conditions, their order and what they hand to the tests. The executed half runs
- * the serve and stop step bodies under GitHub's `run:` shell, with `pnpm` replaced
+ * the serve and stop step bodies under the runner's `run:` shell, with `pnpm` replaced
  * by a stub that starts a local HTTP server in a CHILD process, as `pnpm exec`
  * starts wrangler and wrangler starts workerd. It shows that the serve step waits
- * for an answer and exports `PRODUCTION_URL`, and that the stop step leaves nothing
- * listening.
+ * for an answer and exports `PRODUCTION_URL`, that it starts nothing on a port
+ * something else holds, and that the stop step leaves nothing listening.
  *
  * Not checked here: that `wrangler dev --local` serves a real `dist/`. That is the
  * caller's run of the workflow.
  */
 
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -89,19 +91,23 @@ describe('gco-e2e-ci — the production-port input and its three steps', () => {
     };
 
     expect(at('Build frontend')).toBeLessThan(at(SERVE));
+    // After the stack is up: the serve step's busy-port check then sees a stack that took the port.
+    expect(at('Wait for stack health')).toBeLessThan(at(SERVE));
     expect(at(SERVE)).toBeLessThan(at(RUN_TESTS));
     expect(at(RUN_TESTS)).toBeLessThan(at(STOP));
     expect(at(STOP)).toBeLessThan(at(UPLOAD));
+    expect(at(STOP)).toBeLessThan(at('Tear down stack'));
   });
 
-  it('stops the server on every outcome, and uploads its log when the job failed', async () => {
+  it('stops the server on every outcome, and uploads its log when the job failed or was cancelled', async () => {
     const stop = await step(STOP);
     const upload = await step(UPLOAD);
 
     expect(stop.if).toBe(`always() && ${ENABLED}`);
     expect(stop.env).toEqual({ PRODUCTION_PORT: `\${{ inputs.${INPUT} }}` });
     expect(stop.run).not.toContain('${{');
-    expect(upload.if).toBe(`failure() && ${ENABLED}`);
+    // `failure()` alone is false on a cancelled job.
+    expect(upload.if).toBe(`(failure() || cancelled()) && ${ENABLED}`);
     expect(upload.uses ?? '').toMatch(/^actions\/upload-artifact@/);
     expect(upload.with?.['path']).toBe('${{ runner.temp }}/production-server.log');
   });
@@ -126,8 +132,12 @@ describe('gco-e2e-ci — the production-port input and its three steps', () => {
   });
 });
 
-/** GitHub's default `run:` shell on Linux, minus the `{0}` script path. */
-const STEP_SHELL = ['bash', '--noprofile', '--norc', '-eo', 'pipefail', '-c'] as const;
+/**
+ * The runner's shell for a `run:` with no `shell:` key, as this workflow's are, minus the `{0}`
+ * script path: nightale job 115457645286 logs `shell: /usr/bin/bash -e {0}` on the serve step.
+ * `bash --noprofile --norc -eo pipefail` is what `shell: bash` gives, and is not used here.
+ */
+const STEP_SHELL = ['bash', '-e', '-c'] as const;
 
 /**
  * The stand-in for `pnpm exec wrangler dev`. It records its arguments and its
@@ -202,6 +212,37 @@ async function makeJob(options: { dist?: boolean } = {}): Promise<{ dir: string;
   return { dir, port };
 }
 
+function stepEnv(dir: string, port: number | string): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    PATH: `${path.join(dir, 'bin')}:${process.env['PATH'] ?? ''}`,
+    RUNNER_TEMP: path.join(dir, 'runner-temp'),
+    GITHUB_ENV: path.join(dir, 'github-env'),
+    PRODUCTION_PORT: String(port),
+  };
+}
+
+/** `runStep` without blocking this process, for a case that itself serves the port. */
+async function runStepAsync(
+  name: string,
+  dir: string,
+  port: number,
+): Promise<{ status: number; out: string }> {
+  const [shell, ...flags] = STEP_SHELL;
+  const child = spawn(shell, [...flags, (await step(name)).run ?? ''], {
+    cwd: path.join(dir, 'frontend'),
+    env: stepEnv(dir, port),
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let out = '';
+  child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()));
+  child.stderr.on('data', (chunk: Buffer) => (out += chunk.toString()));
+  const status = await new Promise<number>((resolve) =>
+    child.on('close', (code) => resolve(code ?? -1)),
+  );
+  return { status, out };
+}
+
 async function runStep(
   name: string,
   dir: string,
@@ -213,14 +254,7 @@ async function runStep(
     cwd: path.join(dir, 'frontend'),
     encoding: 'utf-8',
     timeout: 60_000,
-    env: {
-      ...process.env,
-      ...extraEnv,
-      PATH: `${path.join(dir, 'bin')}:${process.env['PATH'] ?? ''}`,
-      RUNNER_TEMP: path.join(dir, 'runner-temp'),
-      GITHUB_ENV: path.join(dir, 'github-env'),
-      PRODUCTION_PORT: String(port),
-    },
+    env: { ...process.env, ...extraEnv, ...stepEnv(dir, port) },
   });
   return { status: result.status ?? -1, out: `${result.stdout}${result.stderr}` };
 }
@@ -256,6 +290,25 @@ describe('gco-e2e-ci — the serve and stop steps, executed', () => {
     expect(await readFile(path.join(dir, 'github-env'), 'utf-8')).toBe('');
     // The stop step still runs (`always()`), and has nothing left to stop.
     expect((await runStep(STOP, dir, port)).status).toBe(0);
+  }, 60_000);
+
+  it('fails, naming the port, and starts nothing when something already answers on it', async () => {
+    const { dir, port } = await makeJob();
+    const foreign = createHttpServer((_request, response) => response.end('foreign'));
+    await new Promise<void>((resolve) => foreign.listen(port, '127.0.0.1', resolve));
+    try {
+      // `spawnSync` would block the listener above, so this case runs the step asynchronously.
+      const served = await runStepAsync(SERVE, dir, port);
+
+      expect(served.out).toContain(`port ${port}`);
+      expect(served.status).not.toBe(0);
+      expect(await readFile(path.join(dir, 'github-env'), 'utf-8')).toBe('');
+      // Nothing was started: no PID for the stop step, and the stub never ran.
+      expect(existsSync(path.join(dir, 'runner-temp/production-server.pid'))).toBe(false);
+      expect(existsSync(path.join(dir, 'bin/listener.pid'))).toBe(false);
+    } finally {
+      await new Promise((resolve) => foreign.close(resolve));
+    }
   }, 60_000);
 
   it('fails before it starts anything on a port that is not a number, or with no dist/', async () => {

@@ -34,7 +34,7 @@ on:
       # Off by default: every caller that passes nothing runs the job as before.
       # devkit-e2e-production-server.unit.test.ts checks the three steps this input turns on.
       production-port:
-        description: 'Port on which the job serves the production build in `frontend-path` (its `dist/`) with `pnpm exec wrangler dev --local`, and exports `PRODUCTION_URL=http://localhost:<port>` to the tests. Empty: no server, no variable.'
+        description: 'Port on which the job serves the production build in `frontend-path` (its `dist/`) with `pnpm exec wrangler dev --local`, and exports `PRODUCTION_URL=http://localhost:<port>` to the tests. The port must be free: the job fails if something already answers on it. Empty: no server, no variable.'
         required: false
         type: string
         default: ''
@@ -319,6 +319,12 @@ jobs:
           LOG="$RUNNER_TEMP/production-server.log"
           URL="http://localhost:${PRODUCTION_PORT}"
 
+          # Checked before the start: the wait below cannot tell this server's answer from another's.
+          if answers "$URL/"; then
+            echo "Something already answers on port ${PRODUCTION_PORT}: production-port must name a free port"
+            exit 1
+          fi
+
           # Job control (`set -m`) starts the server in a process group of its own, whose id is
           # this PID: pnpm, wrangler and workerd are then stopped together, by that one number.
           set -m
@@ -405,7 +411,7 @@ jobs:
 
       - name: Upload production server log
         uses: actions/upload-artifact@v7
-        if: failure() && inputs.production-port != ''
+        if: (failure() || cancelled()) && inputs.production-port != ''
         with:
           name: e2e-production-server-log
           path: ${{ runner.temp }}/production-server.log
@@ -414,8 +420,8 @@ jobs:
 
       # `--volumes`: `docker compose down` keeps named volumes, and so does a fleet runner pair
       # between jobs (nightale job 115140540789 created `nightale_wrangler-state-api` and its
-      # teardown removed containers and the network only). No `--` in front: pnpm would hand it
-      # to compose with the flag. devkit-ci-secrets.unit.test.ts checks the flag and `always()`
+      # teardown removed containers and the network only). No `--` in front: pnpm passes a `--`
+      # on to the script. devkit-ci-secrets.unit.test.ts checks the flag and `always()`
       # on every stack teardown of every gco-*.yml.
       - name: Tear down stack
         if: always()
