@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.4.4](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.4.3...create-gco-app-v5.4.4) (2026-10-13)
+
+
+### Bug Fixes
+
+* **ci:** map NPMRC_PATH and build the e2e stack on every job ([#912](https://github.com/galanov-and-co/gco-devkit/issues/912)) ([91f5dde](https://github.com/galanov-and-co/gco-devkit/commit/91f5dde10d17c1fe6a626ec69f627d6f4efa7f45))
+
 ## [5.4.3](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.4.2...create-gco-app-v5.4.3) (2026-10-13)
 
 
