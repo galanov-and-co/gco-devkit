@@ -1,5 +1,16 @@
 # Changelog
 
+## [5.4.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.4.1...create-gco-app-v5.4.2) (2026-10-13)
+
+
+### Bug Fixes
+
+* **create-gco-app:** move .assetsignore only out of a build below dist/ ([#901](https://github.com/galanov-and-co/gco-devkit/issues/901)) ([bb5b084](https://github.com/galanov-and-co/gco-devkit/commit/bb5b084261a4471b22e21c964957c6fcc0fdd554))
+* **create-gco-app:** page-weight unicode-range, ar-XB sweep runs, sole-frontend route, datetimeformat pin ([#894](https://github.com/galanov-and-co/gco-devkit/issues/894)) ([6d27f93](https://github.com/galanov-and-co/gco-devkit/commit/6d27f93c9f7483ec3433ca27314dcb1c7a52a035))
+* **i18n-cli:** scan a Worker that declares no assets ([#900](https://github.com/galanov-and-co/gco-devkit/issues/900)) ([b9808d2](https://github.com/galanov-and-co/gco-devkit/commit/b9808d26163e86b867e20c369557cc27d09853ae))
+* **i18n-cli:** write each component's FormatJS data from its own install ([#897](https://github.com/galanov-and-co/gco-devkit/issues/897)) ([1311f7c](https://github.com/galanov-and-co/gco-devkit/commit/1311f7c608907e214891b4e40ec2944b670c9da2))
+* **pseudo-scan:** export the Expo app without Hermes bytecode ([#898](https://github.com/galanov-and-co/gco-devkit/issues/898)) ([214fa68](https://github.com/galanov-and-co/gco-devkit/commit/214fa68f505bd67d013662d244ede4b50518b91a))
+
 ## [5.4.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.4.0...create-gco-app-v5.4.1) (2026-10-12)
 
 
