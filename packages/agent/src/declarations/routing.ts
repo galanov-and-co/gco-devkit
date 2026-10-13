@@ -4,12 +4,12 @@
 // endpoint.
 //
 // Each Codex cell names the newest generation of its model line in the model list of the Codex binary the Codex
-// harness pins, since the harness refuses an id that list lacks: on 2026-10-13, `@openai/codex` 0.157.1 listed
+// harness pins, since the harness refuses an id that list lacks: on 2026-10-13 that binary, 0.157.1, listed
 // gpt-6-sol, gpt-6-luna and gpt-6-astra as the newest of the Sol, Luna and Astra lines, each taking its cells'
 // efforts. A later Codex lists gpt-6.1-sol too.
 //
-// A Claude cell names an alias, which the CLI inside the pinned `@anthropic-ai/claude-agent-sdk` resolves: on
-// 2026-10-13, 0.3.283 gave `fable` as claude-fable-5-1, `opus` as claude-opus-5-5 and `haiku` as
+// A Claude cell names an alias, which the CLI inside the Claude SDK the Claude harness pins resolves: on
+// 2026-10-13 that SDK, 0.3.283, gave `fable` as claude-fable-5-1, `opus` as claude-opus-5-5 and `haiku` as
 // claude-haiku-4-5-20251001. So the retrieval cell names claude-haiku-5-5 itself: it is the one Claude cell that
 // does not follow its alias, and it is edited by hand at the next Haiku generation.
 import type { RoutingTable } from '../contracts.js';
