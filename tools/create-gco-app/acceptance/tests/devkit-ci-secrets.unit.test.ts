@@ -875,3 +875,132 @@ describe('gco-e2e-ci — the stack is built from the commit under test', () => {
     expect(built.filter((run) => upCommandsWithoutBuild(run).length !== 0)).toEqual([]);
   });
 });
+
+// ── The e2e stack's named volumes leave with the job ──
+//
+// `docker compose down` removes containers and networks and keeps named volumes. A fleet
+// runner pair keeps them too: gco-infra's job-started.sh removes every container with
+// `docker rm -f -v`, which "takes only anonymous ones" (its own comment, at
+// docker/gco-runner/hooks/job-started.sh). nightale job 115140540789 logged
+// `Volume nightale_wrangler-state-api Created` and its teardown logged containers and the
+// network removed, and no volume.
+//
+// WHAT IT DETECTS: every stack teardown command in a gco-*.yml must carry `--volumes` or
+// `-v` as a word of its own, in that command (`shellCommands`, as above). A teardown
+// command (`isStackDown`) is `pnpm` or `npm` with a `stack:down` argument, or `docker
+// compose` or `docker-compose` with a `down` argument. pnpm hands every word after the
+// script name to the script, a `--` included (`pnpm stack:down -- -v` runs `docker compose
+// down -- -v`, where `-v` is a service name), so a `--` in a pnpm teardown is an offender.
+// npm is the other way round: it hands over only what follows `--`. Not detected: a
+// teardown through another script, an alias or a variable, or a `uses:` step; and whether
+// the caller's `stack:down` script is `docker compose down` at all.
+
+/** A command that tears the compose stack down. */
+function isStackDown(words: string[]): boolean {
+  const [cmd, sub, ...rest] = commandWords(words);
+  if (cmd === 'pnpm' || cmd === 'npm') return [sub, ...rest].includes('stack:down');
+  if (cmd === 'docker-compose') return [sub, ...rest].includes('down');
+  return cmd === 'docker' && sub === 'compose' && rest.includes('down');
+}
+
+/** Whether a teardown command removes the stack's named volumes. */
+function removesVolumes(words: string[]): boolean {
+  const [cmd, ...args] = commandWords(words);
+  const flag = args.findIndex((w) => w === '--volumes' || w === '-v');
+  if (flag === -1) return false;
+  const separator = args.indexOf('--');
+  if (cmd === 'pnpm') return separator === -1;
+  if (cmd === 'npm') return separator !== -1 && separator < flag;
+  return true;
+}
+
+/** The teardown commands of a `run`. */
+function stackDownCommands(run: string): string[][] {
+  return shellCommands(run).filter(isStackDown);
+}
+
+/** The teardown commands of a `run` that leave named volumes behind. */
+function downCommandsKeepingVolumes(run: string): string[] {
+  return stackDownCommands(run)
+    .filter((words) => !removesVolumes(words))
+    .map((words) => words.join(' '));
+}
+
+describe('gco-e2e-ci — the teardown removes the stack’s named volumes', () => {
+  it('every stack teardown in a gco-*.yml reusable removes volumes, in a step that always runs', async () => {
+    const wfDir = path.join(DEVKIT_ROOT, '.github/workflows');
+    const reusables = (await readdir(wfDir)).filter((f) => /^gco-.*\.yml$/.test(f)).sort();
+    const found: string[] = [];
+    const offenders: string[] = [];
+    const conditional: string[] = [];
+    for (const f of reusables) {
+      const wf = parseYaml(await readFile(path.join(wfDir, f), 'utf-8')) as Workflow;
+      for (const step of Object.values(wf.jobs ?? {}).flatMap((job) => job.steps ?? [])) {
+        if (stackDownCommands(step.run ?? '').length === 0) continue;
+        found.push(f);
+        offenders.push(
+          ...downCommandsKeepingVolumes(step.run ?? '').map(
+            (cmd) => `${f}: step "${step.name ?? '<unnamed>'}": ${cmd}`,
+          ),
+        );
+        if (step.if !== 'always()') conditional.push(`${f}: step "${step.name ?? '<unnamed>'}"`);
+      }
+    }
+    expect(
+      found,
+      'no stack teardown found in gco-e2e-ci.yml — this guard would be vacuous',
+    ).toContain('gco-e2e-ci.yml');
+    expect(
+      offenders,
+      'a stack teardown keeps named volumes. A fleet runner pair keeps them for the next job, ' +
+        'which then starts on another job’s state.',
+    ).toEqual([]);
+    expect(conditional, 'a stack teardown does not run on a failed or cancelled job').toEqual([]);
+  });
+
+  it('negative — the predicates tell a teardown from the word, and a flag from its neighbours', () => {
+    const keeps = [
+      'pnpm stack:down',
+      'pnpm run stack:down',
+      'docker compose down',
+      'docker compose -f compose.yaml down --remove-orphans',
+      'docker-compose down',
+      'npm run stack:down',
+      // pnpm hands `--` to the script; npm hands over nothing without it.
+      'pnpm stack:down -- -v',
+      'pnpm stack:down -- --volumes',
+      'npm run stack:down -v',
+      // The flag must be a word of the teardown command itself.
+      'pnpm stack:down # --volumes',
+      'pnpm stack:down && echo --volumes',
+      'pnpm stack:down || docker volume ls -v',
+      'pnpm stack:down --volumes=false',
+      'set -e\npnpm stack:down\necho -v',
+    ];
+    expect(keeps.filter((run) => downCommandsKeepingVolumes(run).length !== 1)).toEqual([]);
+    const removes = [
+      'pnpm stack:down --volumes',
+      'pnpm stack:down -v',
+      'pnpm run stack:down --volumes',
+      'npm run stack:down -- --volumes',
+      'docker compose down --volumes',
+      'docker compose -f compose.yaml down -v --remove-orphans',
+      'docker-compose down -v',
+      'pnpm stack:down \\\n  --volumes',
+    ];
+    expect(removes.filter((run) => stackDownCommands(run).length !== 1)).toEqual([]);
+    expect(removes.filter((run) => downCommandsKeepingVolumes(run).length !== 0)).toEqual([]);
+    const notDowns = [
+      'pnpm stack:up -- -d --build',
+      'docker compose up -d',
+      'docker compose ps',
+      // The word, not the command.
+      'echo "the stack is down"',
+      'echo "docker compose down next"',
+      '# pnpm stack:down runs below.\ncat .env',
+      'cat .env # read before pnpm stack:down',
+      'docker volume rm x',
+    ];
+    expect(notDowns.filter((run) => stackDownCommands(run).length !== 0)).toEqual([]);
+  });
+});

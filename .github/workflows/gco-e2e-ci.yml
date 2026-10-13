@@ -399,6 +399,11 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+      # `--volumes`: `docker compose down` keeps named volumes, and so does a fleet runner pair
+      # between jobs (nightale job 115140540789 created `nightale_wrangler-state-api` and its
+      # teardown removed containers and the network only). No `--` in front: pnpm would hand it
+      # to compose with the flag. devkit-ci-secrets.unit.test.ts checks the flag and `always()`
+      # on every stack teardown of every gco-*.yml.
       - name: Tear down stack
         if: always()
-        run: pnpm stack:down
+        run: pnpm stack:down --volumes
