@@ -149,21 +149,26 @@ by `createAgent`. The same fal key serves the core's media calls ([Media](../age
   string, so no Pi error carries a reset time or a retry delay. A turn fails on what its run ended with: a context
   overflow Pi recovers from by compacting the conversation and asking again ends the turn with the answer, the
   summary call's tokens and cost in it.
-- **Cost.** Every request that left for fal carries a figure, a failed one and a retried one included, each in the
+- **Cost.** Every request that left for fal carries a cost, a failed one and a retried one included, each in the
   turn that made it, a compaction's summary call too:
   - `source: 'reported'` is fal's own figure: the `usage.cost` its stream states beside the token counts, in USD,
-    taken as stated. A turn is `reported` when every request in it was.
+    taken as stated. A turn is `reported` when every request in it was and their figures are its whole cost. A
+    turn in which Pi compacted the conversation is labelled `estimated` even where fal stated every figure: the
+    summary call's figure is in the turn's cost, and its label does not reach the turn.
   - `source: 'estimated'` is the package's figure, where fal's stream stated none: the tokens fal counted, at the
     prices of the core's `src/providers/fal/prices.ts`, cache reads and cache writes at their own rates. A request that failed
     before fal counted any token (a cut stream, an error status) is estimated from the input tokens of the request
     as the package built it, its output taken as zero: the characters of its messages, tools and response format
     at four a token, and each picture given as bytes at one token per 750 pixels. That count is the package's own
-    and no tokenizer's, and the figure is a floor: fal goes on generating for a request whose response the host
-    never read, and charges for it. One request whose response was withheld was estimated at 0.00000075 USD, and
-    fal's own stream, read beside the package, stated 0.00002065 USD for it.
+    and no tokenizer's, and the figure bounds what fal charged from neither side. After a cut stream it can be far
+    under: fal goes on generating for a request whose response the host never read, and charges for it. One
+    request whose response was withheld was estimated at 0.00000075 USD, and fal's own stream, read beside the
+    package, stated 0.00002065 USD for it. After an error status fal may have charged nothing, and the figure is
+    then over.
   - `source: 'unknown'`, with no `usd` and never 0, where neither can be had: a model the price file does not
-    hold, cache tokens it has no rate for, or a failed request carrying a picture given as a link, whose size the
-    package cannot read. A turn with one such request is `unknown`.
+    hold, cache tokens it has no rate for, a failed request carrying a picture given as a link, whose size the
+    package cannot read, or a request that left and whose stream the package failed to carry to its end. A turn
+    with one such request is `unknown`, and so is a turn whose figures come to 0.
 
   A request that never left (an upload that failed, or a connection that failed with `ENOTFOUND`, `EAI_AGAIN` or
   `ECONNREFUSED`) has no cost. A turn that failed with no request sent says so: its error carries `sent: false`,
