@@ -30,6 +30,7 @@ import type {
 } from '../../contracts.js';
 import { AgentError } from '../../errors.js';
 import { Channel } from '../channel.js';
+import { detailRefusal, refusedSession } from '../refused.js';
 
 export interface ClaudeDeps {
   readonly query: typeof sdkQuery;
@@ -40,11 +41,14 @@ export const MAX_UNCOVERED = 64;
 
 type ContentBlock = Exclude<SDKUserMessage['message']['content'], string>[number];
 
-function contentOf(input: HarnessInput): SDKUserMessage['message']['content'] {
+/** A session's input as the SDK's user content: a picture given as a link goes as a URL source (P6). */
+export function contentOf(input: HarnessInput): SDKUserMessage['message']['content'] {
   if (typeof input === 'string') return input;
   return input.map((part): ContentBlock => {
     if (part.type === 'text') return { type: 'text', text: part.text };
     if (part.type === 'image') {
+      if (part.data instanceof URL)
+        return { type: 'image', source: { type: 'url', url: part.data.href } };
       return {
         type: 'image',
         source: {
@@ -391,6 +395,8 @@ export function createClaudeHarness(deps: ClaudeDeps): HarnessFactory {
     const sessions: ClaudeSession[] = [];
     return {
       start: (spec, input): HarnessSession => {
+        const refusal = detailRefusal('claude', input);
+        if (refusal !== undefined) return refusedSession(refusal);
         const session = new ClaudeSession(spec, input, deps);
         sessions.push(session);
         return session;

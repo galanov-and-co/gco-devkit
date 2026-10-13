@@ -69,8 +69,33 @@ interface Checked {
   readonly replay?: LogReplay;
 }
 
+const DETAILS: readonly unknown[] = ['low', 'high'];
+
+/**
+ * Each picture part of `input`: bytes with a media type, or an `https:` link, with no `detail` but `low` or `high`
+ * (P6). A link is never quoted: it may carry a signature.
+ */
+function checkInput(input: RunInput): void {
+  if (typeof input === 'string') return;
+  for (const [at, part] of input.entries()) {
+    if (part.type !== 'image') continue;
+    const name = `input: image part ${String(at)}`;
+    const data: unknown = part.data;
+    if (data instanceof URL) {
+      if (data.protocol !== 'https:') throw invalid(`${name} is a link that is not https`);
+    } else if (!(data instanceof Uint8Array)) {
+      throw invalid(`${name} is neither bytes nor a URL`);
+    } else if (typeof part.mediaType !== 'string' || part.mediaType === '') {
+      throw invalid(`${name} is bytes with no mediaType`);
+    }
+    if (part.detail !== undefined && !DETAILS.includes(part.detail))
+      throw invalid(`${name} has detail '${String(part.detail)}'; it takes low or high`);
+  }
+}
+
 /** The checks a run makes before anything is logged; each throws `invalid`. */
 function checkRun(setup: AgentSetup, options: RunOptions): Checked {
+  checkInput(options.input);
   const tooling = options.tooling ?? 'full';
   if (!TOOLING.includes(tooling))
     throw invalid(`tooling must be one of ${TOOLING.join(', ')}, not '${String(tooling)}'`);

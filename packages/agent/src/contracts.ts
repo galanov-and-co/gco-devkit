@@ -58,6 +58,18 @@ export interface ProviderDeclaration {
   readonly text: TextEndpoint | null;
 }
 
+/** A picture given as bytes, with its media type. */
+export interface PictureBytes {
+  readonly data: Uint8Array;
+  readonly mediaType: string;
+}
+
+/**
+ * Makes a picture given as bytes a link the model reads: the provider's storage flow, on the access's key (P6, D16).
+ * Rejects with the flow's error, `sent: false`.
+ */
+export type PictureLink = (picture: PictureBytes, signal?: AbortSignal) => Promise<URL>;
+
 /** How a session is authenticated: a subscription login, or a provider key the host passed in code (D15). */
 export type Access =
   | { readonly kind: 'subscription' }
@@ -66,12 +78,32 @@ export type Access =
       readonly provider: string;
       readonly apiKey: string;
       readonly endpoint: TextEndpoint;
+      /** The provider's flow for a picture given as bytes, where the build carries its media adapter. */
+      readonly link?: PictureLink;
+    };
+
+/** How much of a picture the model reads; omitted, the model's default, and nothing is sent (P6, D16). */
+export type ImageDetail = 'low' | 'high';
+
+/** A picture part: bytes with their media type, or an `https:` link passed through as it is (P6). */
+export type ImagePart =
+  | {
+      readonly type: 'image';
+      readonly mediaType: string;
+      readonly data: Uint8Array;
+      readonly detail?: ImageDetail;
+    }
+  | {
+      readonly type: 'image';
+      readonly data: URL;
+      readonly mediaType?: undefined;
+      readonly detail?: ImageDetail;
     };
 
 /** One part of a harness's input. File parts arrive as paths in the run folder (D16). */
 export type HarnessInputPart =
   | { readonly type: 'text'; readonly text: string }
-  | { readonly type: 'image'; readonly mediaType: string; readonly data: Uint8Array }
+  | ImagePart
   | { readonly type: 'file'; readonly name: string; readonly path: string };
 
 export type HarnessInput = string | readonly HarnessInputPart[];
@@ -307,6 +339,11 @@ export interface MediaAdapter {
   ): Promise<Uint8Array>;
   /** One cancel request; resolves whatever the provider answers, since a running job may outlive it. */
   cancel(access: MediaAccess, job: MediaJobRef): Promise<void>;
+  /**
+   * A picture of `run()`'s input given as bytes, made a link the provider's text endpoint reads: uploaded and
+   * signed by the same flow as a job's references (P6, D16). Rejects as a failed upload does, `sent: false`.
+   */
+  link?(access: MediaAccess, picture: PictureBytes, signal?: AbortSignal): Promise<URL>;
   /** The job as its id carries it. */
   encodeId(job: MediaJobRef): MediaIdPart;
   /** The job its id carries. Throws `invalid` for a part this adapter does not read, or a URL it does not trust. */

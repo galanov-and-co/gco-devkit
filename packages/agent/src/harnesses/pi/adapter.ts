@@ -24,6 +24,7 @@ import {
 } from '@earendil-works/pi-durable';
 import type { ExecutionEnv } from '@earendil-works/pi-durable/env';
 
+import { failureOf, imageContent, readRecord } from './attempt.js';
 import { classifyError } from './errors.js';
 import { createPiModels, type PiModelRef, type PiModels } from './provider.js';
 import { sessionExtension, sessionTools } from './tools.js';
@@ -91,12 +92,7 @@ function userInput(input: HarnessInput): string | (TextContent | ImageContent)[]
   if (typeof input === 'string') return input;
   return input.map((part): TextContent | ImageContent => {
     if (part.type === 'text') return { type: 'text', text: part.text };
-    if (part.type === 'image')
-      return {
-        type: 'image',
-        data: Buffer.from(part.data).toString('base64'),
-        mimeType: part.mediaType,
-      };
+    if (part.type === 'image') return imageContent(part);
     return { type: 'text', text: `The file ${part.name} is at ${part.path}` };
   });
 }
@@ -277,6 +273,8 @@ class PiSession implements HarnessSession {
    * later message of the run replaces it, so only what the run ended with fails the turn.
    */
   private stopped: AgentError | undefined;
+  /** The failure the package recorded on the run's last model message, which outranks Pi's string for it. */
+  private recorded: AgentError | undefined;
   /** Why Pi settled this session's input unanswered: `'undetailed'` when its record says no more than that. */
   private unanswered: AgentError | 'undetailed' | undefined;
   private submitted = false;
@@ -582,7 +580,10 @@ class PiSession implements HarnessSession {
       .join('');
     // Text that reached the message whole, with no change of its own, is streamed here.
     this.say(text);
-    if (message.stopReason === 'error') this.stopped = classifyError(message.errorMessage ?? '');
+    // A failure the package recorded on the message (attempt.ts) keeps its kind; Pi's own is a string to classify.
+    this.recorded = failureOf(readRecord(message));
+    if (message.stopReason === 'error')
+      this.stopped = this.recorded ?? classifyError(message.errorMessage ?? '');
     else if (message.stopReason === 'aborted')
       this.stopped = new AgentError('aborted', 'the Pi turn was aborted');
     else this.stopped = undefined;
@@ -603,9 +604,10 @@ class PiSession implements HarnessSession {
   private onRunEnd(inputs: readonly string[]): void {
     // The submission's record is the run's own verdict; the last message's stands where the batch held none.
     const failure =
-      this.unanswered === 'undetailed'
+      this.recorded ??
+      (this.unanswered === 'undetailed'
         ? (this.stopped ?? classifyError(''))
-        : (this.unanswered ?? this.stopped);
+        : (this.unanswered ?? this.stopped));
     if (failure !== undefined) {
       this.fail(failure);
       return;

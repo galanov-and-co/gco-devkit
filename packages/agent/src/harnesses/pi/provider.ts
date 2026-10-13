@@ -5,12 +5,20 @@
 // loader (W5). Requests go out through the `fetch` the adapter was built with, or the platform's, and always through
 // `vouched`: the SDK Pi sends with reads the host's environment, which can name any header, so a request leaves with
 // four headers alone, each with a value the package set or checked against the request's own.
-import type { Api, Model, ProviderStreams } from '@earendil-works/pi-ai';
+import type {
+  Api,
+  AssistantMessage,
+  AssistantMessageEventStream,
+  Model,
+  ProviderStreams,
+} from '@earendil-works/pi-ai';
 import { lazyApi } from '@earendil-works/pi-ai/api/lazy';
 import * as completions from '@earendil-works/pi-ai/api/openai-completions';
 import { createModels, createProvider, type MutableModels } from '@earendil-works/pi-ai/models';
 import { OPENROUTER_MODELS } from '@earendil-works/pi-ai/providers/openrouter.models';
+import { createAssistantMessageEventStream } from '@earendil-works/pi-ai/utils/event-stream';
 
+import { sendPictures, writeRecord, type AttemptRecord } from './attempt.js';
 import { sha256Hex } from './sha256.js';
 import type { Access, JsonSchema } from '../../contracts.js';
 import { defaults } from '../../declarations/defaults.js';
@@ -22,11 +30,20 @@ export const PROVIDER_ID = 'openrouter';
 
 type ChatModel = Model<Api>;
 
-/** What a request's options hold of its own header values. */
+/** What the wrapper reads of a request's options: its own header values, its signal and Pi's payload hook. */
 interface SentOptions {
   readonly headers?: Record<string, string | null> | undefined;
   readonly sessionId?: string | undefined;
   readonly cacheRetention?: 'none' | 'short' | 'long' | undefined;
+  readonly signal?: AbortSignal | undefined;
+  readonly onPayload?: ((payload: unknown, model: ChatModel) => unknown) | undefined;
+}
+
+type ApiKeyAccess = Extract<Access, { kind: 'apiKey' }>;
+
+/** What one request leaves for its final message. */
+interface Attempt {
+  failure?: AttemptRecord['failure'];
 }
 
 export interface PiModelRef {
@@ -113,6 +130,11 @@ export function vouched(inner: typeof fetch, own: Vouched): typeof fetch {
   };
 }
 
+/** The package's record of a request on its final message (attempt.ts). */
+function settle(message: AssistantMessage, attempt: Attempt): void {
+  writeRecord(message, attempt.failure === undefined ? {} : { failure: attempt.failure });
+}
+
 export function createPiModels(fetchImpl?: typeof fetch): PiModels {
   // The platform's `fetch` is looked up at each request, as the SDK would have. A request ended before its reply is
   // held to that reply (src/held-fetch.ts).
@@ -120,9 +142,33 @@ export function createPiModels(fetchImpl?: typeof fetch): PiModels {
     fetchImpl ?? ((input, init) => globalThis.fetch(input, init)),
     defaults.abortHoldMs,
   );
-  /** The options Pi hands a request, with the `fetch` that lets out that request's own header values alone. */
-  const through = <Options extends SentOptions>(options: Options | undefined) => ({
+  /** The access the provider was last registered with: its pictures' flow. */
+  let access: ApiKeyAccess | undefined;
+  /**
+   * The options Pi hands a request, with the `fetch` that lets out that request's own header values alone, and its
+   * pictures sent as the request carries them (attempt.ts), after any `onPayload` of the caller's.
+   */
+  const through = <Options extends SentOptions>(
+    options: Options | undefined,
+    attempt: Attempt,
+  ) => ({
     ...options,
+    onPayload: async (payload: unknown, model: ChatModel): Promise<unknown> => {
+      const params = (await options?.onPayload?.(payload, model)) ?? payload;
+      try {
+        await sendPictures(params, { link: access?.link, signal: options?.signal });
+      } catch (thrown) {
+        attempt.failure =
+          thrown instanceof AgentError
+            ? { kind: thrown.kind, message: thrown.message }
+            : {
+                kind: 'unknown',
+                message: thrown instanceof Error ? thrown.message : String(thrown),
+              };
+        throw thrown;
+      }
+      return params;
+    },
     fetch: vouched(platform, {
       authorization:
         Object.entries(options?.headers ?? {}).find(
@@ -156,18 +202,37 @@ export function createPiModels(fetchImpl?: typeof fetch): PiModels {
     const real = extra.get(model.id)?.real;
     return real === undefined ? model : { ...model, id: real };
   };
+  /**
+   * One request: Pi's stream for it, re-emitted (D17 R1) with the package's record put on the final message at
+   * `done` or `error`, before anyone reads it.
+   */
+  const attempted = (send: (attempt: Attempt) => AssistantMessageEventStream) => {
+    const attempt: Attempt = {};
+    const source = send(attempt);
+    const out = createAssistantMessageEventStream();
+    void (async () => {
+      for await (const event of source) {
+        if (event.type === 'done') settle(event.message, attempt);
+        else if (event.type === 'error') settle(event.error, attempt);
+        out.push(event);
+      }
+      out.end();
+    })();
+    return out;
+  };
   const api: ProviderStreams = {
-    stream: (model, context, options) => inner.stream(sent(model), context, through(options)),
+    stream: (model, context, options) =>
+      attempted((attempt) => inner.stream(sent(model), context, through(options, attempt))),
     streamSimple: (model, context, options) =>
-      inner.streamSimple(sent(model), context, through(options)),
+      attempted((attempt) => inner.streamSimple(sent(model), context, through(options, attempt))),
   };
 
   return {
     models,
-    register(access, model, output) {
-      if (access.kind !== 'apiKey')
+    register(given, model, output) {
+      if (given.kind !== 'apiKey')
         throw new AgentError('invalid', 'pi takes an API key, never a subscription');
-      const { apiKey, endpoint } = access;
+      const { apiKey, endpoint } = given;
       // The OpenAI SDK sends to its own host when it is handed an empty base URL: the key goes nowhere but the
       // endpoint the core named.
       if (!/^https?:\/\/[^/\s]/i.test(endpoint.baseUrl) || !URL.canParse(endpoint.baseUrl))
@@ -203,13 +268,14 @@ export function createPiModels(fetchImpl?: typeof fetch): PiModels {
         baseUrl: endpoint.baseUrl,
       });
       if (output !== undefined) unformatted.set(modelId, onEndpoint({ ...base, id: modelId }));
+      access = given;
       models.setProvider(
         createProvider({
           id: PROVIDER_ID,
           baseUrl: endpoint.baseUrl,
           auth: {
             apiKey: {
-              name: access.provider,
+              name: given.provider,
               resolve: () =>
                 Promise.resolve({
                   auth: {

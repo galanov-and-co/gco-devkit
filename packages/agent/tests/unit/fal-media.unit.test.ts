@@ -429,6 +429,35 @@ describe('the uploads and links of several references', () => {
   });
 });
 
+describe('a picture of run() given as bytes (P6, D16)', () => {
+  it('link() uploads it privately by the same flow and signs one link, with no submit', async () => {
+    const { double, adapter } = on();
+    const link = await adapter.link!(ACCESS, { data: PIXEL, mediaType: 'image/png' });
+    expect(link.href).toBe(UPLOAD.signedUrl);
+    expect(double.sent.map((sent) => sent.kind)).toEqual(['initiate', 'upload', 'sign']);
+    const [initiate, , sign] = double.sent;
+    expect(initiate!.headers).toMatchObject({ authorization: `Key ${KEY}`, ...NO_FALLBACK });
+    expect(JSON.parse(initiate!.headers['x-fal-object-lifecycle-preference']!)).toMatchObject({
+      initial_acl: { default: 'forbid' },
+    });
+    expect(sign!.body).toEqual({ expiration_seconds: defaults.mediaUploadReuseS });
+  });
+
+  it('the same bytes are uploaded once and signed per call, as a submit’s references are', async () => {
+    const { double, adapter } = on();
+    await adapter.link!(ACCESS, { data: PIXEL, mediaType: 'image/png' });
+    await adapter.link!(ACCESS, { data: PIXEL, mediaType: 'image/png' });
+    expect(double.of('upload')).toHaveLength(1);
+    expect(double.of('sign')).toHaveLength(2);
+  });
+
+  it('a failed sign rejects with its kind, sent: false', async () => {
+    const { adapter } = on({ sign: [bare(502)] });
+    const error = await rejection(adapter.link!(ACCESS, { data: PIXEL, mediaType: 'image/png' }));
+    expect(error).toMatchObject({ kind: 'transient', sent: false });
+  });
+});
+
 describe('the upload table (P3)', () => {
   const upload = (reuseUntil: number, aborted = false): Upload => {
     const ender = new AbortController();

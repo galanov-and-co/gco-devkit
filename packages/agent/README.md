@@ -93,6 +93,9 @@ starts, logged in on the machine (`claude login`). Node and the Claude Code bina
   transcript.
 - **Structured output.** The CLI checks `output`'s schema itself and retries until the answer passes, ending
   `invalid_output` when it cannot; the core checks the final answer again.
+- **Pictures.** An image part given as bytes goes inline, as base64; one given as an `https:` `URL` goes as a URL
+  source, which Anthropic fetches. A part that names `detail` is refused: the session fails `invalid`,
+  `sent: false`, and nothing is started, since the SDK has no field for it ([Pictures](#pictures)).
 - **Cost** is Claude's own estimate (`source: 'estimated'`), also on a subscription.
 - **Transcripts.** Every session keeps its transcript while the run lives, so a retry or a wake can resume it. Without
   `eventLogDir`, the run's end removes `<CLAUDE_CONFIG_DIR or ~/.claude>/projects/<cwd>/<sessionId>.jsonl` and the
@@ -150,6 +153,9 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
 - **Stopping.** An interrupt kills the app-server unless, within 5 s, the turn ends and its background clean
   settles; a `close()` it has not exited from within 5 s kills it too. An app-server that exits during a turn ends
   it `transient`, which the core retries.
+- **Pictures.** An image part given as bytes goes inline, as a data URL; one given as an `https:` `URL` goes as that
+  URL. A part that names `detail` is refused: the session fails `invalid`, `sent: false`, and no app-server is
+  started, since the turn's image input has no field for it ([Pictures](#pictures)).
 - **Cost** is unknown (`source: 'unknown'`); token usage is the vendor's.
 - **Transcripts.** Every thread keeps its rollout while the run lives, so a retry or a wake can resume it. Without
   `eventLogDir`, the run's end removes each rollout file the thread answers named, once checked to be a `.jsonl` file
@@ -169,6 +175,34 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
 - **A run names Pi's model exactly:** `model: { harness: 'pi', id: 'openai/gpt-5-nano', effort: 'low' }`, with any
   model id fal's endpoint serves. No text category resolves to Pi; the one media category, `image-high`, is a Pi
   cell, which `image()` sends to fal's media adapter on the same key ([Media](#media)).
+- <a id="pictures"></a>**Pictures.** An image part of `input` is a picture as bytes,
+  `{ type: 'image', mediaType, data: Uint8Array }`, or as a link, `{ type: 'image', data: new URL('https://…') }`.
+  `run()` refuses a link of any other scheme as `invalid`, before anything is logged or sent, and no error quotes a
+  link.
+  - **Bytes** are uploaded to fal's storage and signed, by the flow a media job's reference takes
+    ([A reference given as bytes](#media)): a private upload, then a link signed for `mediaUploadReuseS` (1 h), which
+    the model request carries in place of the bytes. So the fal key needs `assets:read` here too. Each model request
+    signs anew, a retry's included; the bytes are uploaded once while the upload has an hour of its life left. An
+    upload or a sign that fails sends no model request, and the turn ends with that failure's kind. A registry
+    without fal's media adapter, which neither build is, sends the bytes inline as a data URL.
+  - **A link** is sent as it is. It reaches fal and the model's vendor, which fetches it, so anyone who holds it
+    can read what it names for as long as it serves: pass one that is public, or signed and short-lived.
+  - **`detail: 'low' | 'high'`** on a part says how much of the picture the model reads, and is written into the
+    request's `image_url.detail`. Omitted, nothing is sent and the model reads the picture at its own default; there
+    is no `auto`. Claude and Codex refuse a part that names it.
+  - **What is kept.** The run's log, `events.jsonl` and `onEvent`, holds no input: neither a picture's bytes nor its
+    link. Pi's transcript holds the conversation, so with `eventLogDir` the files under `<dir>/<runId>/pi/` hold
+    each picture as it was given, bytes as base64 and a link as its text, for as long as the run's log is kept;
+    without `eventLogDir` they are in memory and go with the run. The link signed for an upload is in no transcript
+    and no event.
+  - **Against fal's vision endpoint** (`openrouter/router/vision`), measured on one question, one picture and one
+    model, 2026-10-12: a `run()` call with `detail: 'low'` and no `effort` took the same input and output tokens and
+    the same cost by fal's figure, and gave the same answer. Two differences are kept. The detail level is the
+    host's to name: that endpoint reads a picture at low detail without being asked, and the package sends none
+    unless the part names one, because a level that fits one product's pictures is not the package's to choose. And
+    a call's time spans more: it includes the upload of a picture given as bytes, which a host calling the endpoint
+    itself makes before its call, since the upload happens inside the turn that needs it. No difference in tokens
+    or cost is left.
 - **What each level gives:**
 
   | `tooling` | Built-in tools                                                             | Settings and MCP servers                                                                                                                  |
@@ -185,7 +219,7 @@ on the machine with ChatGPT (`codex login`). Node is required; the binary comes 
 
 - **Known gaps.** The `read` level has no search tool. The `read` tool refuses an image file: it answers with the
   tool error `unsupported_image` ("reading images is not supported"). An image in the run's `input` does reach the
-  model. Pi's one background mechanism of its own is the compaction it starts beside a turn as the context nears
+  model ([Pictures](#pictures)). Pi's one background mechanism of its own is the compaction it starts beside a turn as the context nears
   the model's window. The adapter turns that band off (`compaction.backgroundTokens: 0`): a conversation over the
   threshold is compacted inside the turn, before its request, so a turn's end leaves no task running and no spend
   outside a turn. `bash` awaits its command, so nothing is cleaned at a turn's end: a process a `bash` command
@@ -895,6 +929,10 @@ tested set with `overrides` naming the four packages at the pinned version.
 - **`Agent` has `video` and `image.get`.** A hand-written implementation of the exported `Agent` interface, such as a
   test double, adds both to compile; `./testing` gives one built on the package's own core.
 - **The fal key needs `assets:read`**, for the sign request of a reference given as bytes.
+- **A picture in `run()`'s input is bytes or a link, and bytes are uploaded.** An image part takes an `https:` `URL`
+  beside bytes, and an optional `detail`. On Pi, bytes are uploaded and sent as a signed link, where 0.3.0 put them
+  inline in every request, so a Pi run with a picture as bytes needs `assets:read` and makes storage requests
+  ([Pictures](#pictures)). A hand-written harness for the exported contracts reads `data` as bytes or a `URL`.
 - **The Node build loads more when the package is imported.** Importing the package now loads pi-ai's completions
   module (`@earendil-works/pi-ai/api/openai-completions`) and the OpenAI SDK it uses, which 0.3.0 loaded at the first
   Pi request. In `workerd`, the deferred load let a request of a second Durable Object resume in the first one's I/O

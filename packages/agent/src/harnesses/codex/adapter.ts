@@ -34,6 +34,7 @@ import type {
 import { AgentError } from '../../errors.js';
 import { VERSION } from '../../version.js';
 import { Channel } from '../channel.js';
+import { detailRefusal, refusedSession } from '../refused.js';
 
 export interface CodexDeps {
   /** Makes one app-server connection per session (D20). */
@@ -69,7 +70,11 @@ function userInput(input: HarnessInput): UserInput[] {
     if (part.type === 'image')
       return {
         type: 'image',
-        url: `data:${part.mediaType};base64,${Buffer.from(part.data).toString('base64')}`,
+        // A picture given as a link passes as it is (P6).
+        url:
+          part.data instanceof URL
+            ? part.data.href
+            : `data:${part.mediaType};base64,${Buffer.from(part.data).toString('base64')}`,
       };
     return {
       type: 'text',
@@ -667,6 +672,8 @@ export function createCodexHarness(deps: CodexDeps): HarnessFactory {
     const sessions: CodexSession[] = [];
     return {
       start: (spec, input): HarnessSession => {
+        const refusal = detailRefusal('codex', input);
+        if (refusal !== undefined) return refusedSession(refusal);
         const session = new CodexSession(spec, input, deps);
         sessions.push(session);
         return session;
