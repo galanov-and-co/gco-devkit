@@ -13,3 +13,4 @@ export { childEnv, COMMON_ENV, pick } from './child-env.js';
 export { detailRefusal, refusedSession } from './refused.js';
 export { heldFetch } from '../held-fetch.js';
 export { neverSent, unsent } from '../media-sent.js';
+export { isImageType } from '../picture-type.js';

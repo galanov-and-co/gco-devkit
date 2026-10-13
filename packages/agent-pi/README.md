@@ -76,8 +76,9 @@ by `createAgent`. The same fal key serves the core's media calls ([Media](../age
   cell, which `image()` sends to fal's media adapter on the same key ([Media](../agent/README.md#media)).
 - <a id="pictures"></a>**Pictures.** An image part of `input` is a picture as bytes,
   `{ type: 'image', mediaType, data: Uint8Array }`, or as a link, `{ type: 'image', data: new URL('https://…') }`.
-  `run()` refuses a link of any other scheme as `invalid`, before anything is logged or sent, and no error quotes a
-  link.
+  `mediaType` is an `image/*` type with no parameter, such as `image/png`. `run()` refuses any other media type,
+  and a link of any other scheme, as `invalid`, before anything is logged or sent, on every harness, and no error
+  quotes a link.
   - **Bytes** are uploaded to fal's storage and signed, by the flow a media job's reference takes
     ([A reference given as bytes](../agent/README.md#media)): a private upload, then a link signed for `mediaUploadReuseS` (1 h), which
     the model request carries in place of the bytes. So the fal key needs `assets:read` here too. Each model request

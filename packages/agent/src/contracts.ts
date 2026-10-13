@@ -97,7 +97,10 @@ export type Access =
 /** How much of a picture the model reads; omitted, the model's default, and nothing is sent (P6, D16). */
 export type ImageDetail = 'low' | 'high';
 
-/** A picture part: bytes with their media type, or an `https:` link passed through as it is (P6). */
+/**
+ * A picture part: bytes with their media type, an `image/*` type with no parameter, or an `https:` link passed
+ * through as it is (P6).
+ */
 export type ImagePart =
   | {
       readonly type: 'image';

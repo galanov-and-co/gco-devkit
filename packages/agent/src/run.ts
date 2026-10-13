@@ -31,6 +31,7 @@ import { RunLog, type LogReplay } from './log.js';
 import { composeInput, Mailbox, messageText } from './messages.js';
 import { ORCHESTRATION, refused, type CoreContext, type Orchestration } from './orchestration.js';
 import { checkOutput } from './output.js';
+import { isImageType } from './picture-type.js';
 import { EventQueue } from './queue.js';
 import { categoryKind, movesOn, resolve, type Attempt } from './routing.js';
 import { RunFolder } from './run-folder.js';
@@ -72,8 +73,8 @@ interface Checked {
 const DETAILS: readonly unknown[] = ['low', 'high'];
 
 /**
- * Each picture part of `input`: bytes with a media type, or an `https:` link, with no `detail` but `low` or `high`
- * (P6). A link is never quoted: it may carry a signature.
+ * Each picture part of `input`: bytes with an `image/*` media type that carries no parameter, or an `https:` link,
+ * with no `detail` but `low` or `high` (P6). A link is never quoted: it may carry a signature.
  */
 function checkInput(input: RunInput): void {
   if (typeof input === 'string') return;
@@ -87,6 +88,8 @@ function checkInput(input: RunInput): void {
       throw invalid(`${name} is neither bytes nor a URL`);
     } else if (typeof part.mediaType !== 'string' || part.mediaType === '') {
       throw invalid(`${name} is bytes with no mediaType`);
+    } else if (!isImageType(part.mediaType)) {
+      throw invalid(`${name} is bytes whose mediaType is not an image type with no parameter`);
     }
     if (part.detail !== undefined && !DETAILS.includes(part.detail))
       throw invalid(`${name} has detail '${String(part.detail)}'; it takes low or high`);

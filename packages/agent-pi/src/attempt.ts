@@ -6,7 +6,10 @@
 // `text/uri-list[;detail=…]` with its href as the data, bytes as `<type>[;detail=…]`. The wrapper's `onPayload`
 // reads them back from each `image_url` part of the built request: a link is sent as its href, bytes go up by the
 // provider's flow when the access has one and are sent as the link it gives, else inline, and the detail is written
-// into `image_url.detail`. Nothing of this reaches a request in its encoded form.
+// into `image_url.detail`. Nothing of this reaches a request in its encoded form. Only a part's `data` and
+// `detail` choose the encoding: the media type a host gives for bytes is written only when it is an `image/*`
+// type with no parameter, which the core requires of it, and as `application/octet-stream` otherwise, so no
+// string there is read back as a link or a detail.
 //
 // The record is a Pi diagnostic on the final message (`diagnostics`, Pi's own slot), so Pi's transcript keeps it and
 // the session reads it at `message_end`: what failed the request before it was sent, by the package's error kind,
@@ -17,11 +20,14 @@ import {
   ERROR_KINDS,
   type ErrorKind,
   type ImagePart,
+  isImageType,
   type PictureLink,
 } from '@galanov-and-co/agent/harness';
 
 /** The media type a picture given as a link is carried under in Pi's image content. */
 const LINK_TYPE = 'text/uri-list';
+/** The media type bytes are carried under when theirs is not an `image/*` type with no parameter. */
+const OPAQUE_TYPE = 'application/octet-stream';
 /** The diagnostic type of the package's record of one request. */
 export const ATTEMPT_DIAGNOSTIC = 'agent.attempt';
 
@@ -36,7 +42,7 @@ export function imageContent(part: ImagePart): ImageContent {
     };
   return {
     type: 'image',
-    mimeType: `${part.mediaType}${detail}`,
+    mimeType: `${isImageType(part.mediaType) ? part.mediaType : OPAQUE_TYPE}${detail}`,
     data: Buffer.from(part.data).toString('base64'),
   };
 }
