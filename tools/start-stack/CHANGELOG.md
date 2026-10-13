@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1](https://github.com/galanov-and-co/gco-devkit/compare/start-stack-v2.1.0...start-stack-v2.1.1) (2026-10-13)
+
+
+### Bug Fixes
+
+* **ci:** map NPMRC_PATH and build the e2e stack on every job ([#912](https://github.com/galanov-and-co/gco-devkit/issues/912)) ([91f5dde](https://github.com/galanov-and-co/gco-devkit/commit/91f5dde10d17c1fe6a626ec69f627d6f4efa7f45))
+
 ## [2.1.0](https://github.com/galanov-and-co/gco-devkit/compare/start-stack-v2.0.1...start-stack-v2.1.0) (2026-08-23)
 
 
