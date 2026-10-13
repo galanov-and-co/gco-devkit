@@ -24,24 +24,23 @@ vi.mock('@earendil-works/pi-ai/api/lazy', async (original) => {
 const access = { kind: 'apiKey', provider: 'fal', apiKey: KEY, endpoint: fal.text } as const;
 const context = { messages: [{ role: 'user' as const, content: 'hi', timestamp: 0 }] };
 
-const message = (): AssistantMessage =>
-  ({
-    role: 'assistant',
-    content: [],
-    api: 'openai-completions',
-    provider: 'openrouter',
-    model: 'openai/gpt-5-nano',
-    usage: {
-      input: 10,
-      output: 5,
-      cacheRead: 0,
-      cacheWrite: 0,
-      totalTokens: 15,
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-    },
-    stopReason: 'stop',
-    timestamp: 0,
-  });
+const message = (): AssistantMessage => ({
+  role: 'assistant',
+  content: [],
+  api: 'openai-completions',
+  provider: 'openrouter',
+  model: 'openai/gpt-5-nano',
+  usage: {
+    input: 10,
+    output: 5,
+    cacheRead: 0,
+    cacheWrite: 0,
+    totalTokens: 15,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+  },
+  stopReason: 'stop',
+  timestamp: 0,
+});
 
 /** The request's events and final message, or `'never ended'` when the stream is still open after a second. */
 async function read(): Promise<
