@@ -888,10 +888,10 @@ describe('gco-e2e-ci — the stack is built from the commit under test', () => {
 // WHAT IT DETECTS: every stack teardown command in a gco-*.yml must carry `--volumes` or
 // `-v` as a word of its own, in that command (`shellCommands`, as above). A teardown
 // command (`isStackDown`) is `pnpm` or `npm` with a `stack:down` argument, or `docker
-// compose` or `docker-compose` with a `down` argument. pnpm hands every word after the
-// script name to the script, a `--` included (`pnpm stack:down -- -v` runs `docker compose
-// down -- -v`, where `-v` is a service name), so a `--` in a pnpm teardown is an offender.
-// npm is the other way round: it hands over only what follows `--`. Not detected: a
+// compose` or `docker-compose` with a `down` argument. pnpm passes a `--` on to the script
+// with the words after it, so a `--` in a pnpm teardown is an offender, and so is a flag in
+// front of the script name, which is pnpm's own. What `docker compose down -- -v` then does
+// was not run. npm is the other way round: it hands over only what follows `--`. Not detected: a
 // teardown through another script, an alias or a variable, or a `uses:` step; and whether
 // the caller's `stack:down` script is `docker compose down` at all.
 
@@ -909,7 +909,7 @@ function removesVolumes(words: string[]): boolean {
   const flag = args.findIndex((w) => w === '--volumes' || w === '-v');
   if (flag === -1) return false;
   const separator = args.indexOf('--');
-  if (cmd === 'pnpm') return separator === -1;
+  if (cmd === 'pnpm') return separator === -1 && args.indexOf('stack:down') < flag;
   if (cmd === 'npm') return separator !== -1 && separator < flag;
   return true;
 }
@@ -969,6 +969,9 @@ describe('gco-e2e-ci — the teardown removes the stack’s named volumes', () =
       // pnpm hands `--` to the script; npm hands over nothing without it.
       'pnpm stack:down -- -v',
       'pnpm stack:down -- --volumes',
+      // A flag in front of the script name is pnpm's own, not the script's.
+      'pnpm --volumes stack:down',
+      'pnpm -v run stack:down',
       'npm run stack:down -v',
       // The flag must be a word of the teardown command itself.
       'pnpm stack:down # --volumes',
