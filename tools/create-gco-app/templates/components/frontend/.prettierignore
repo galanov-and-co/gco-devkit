@@ -2,6 +2,10 @@
 dist/
 .astro/
 
+# Wrangler's local state, and what each mode's build writes there: the static Worker bundle (`worker:bundle`,
+# `.wrangler/worker-bundle/`) and the SSR adapter's redirect (`.wrangler/deploy/config.json`)
+.wrangler/
+
 # Check / test report directories — generated artifacts, never hand-edited.
 .unit-tests/
 .integration-tests/
