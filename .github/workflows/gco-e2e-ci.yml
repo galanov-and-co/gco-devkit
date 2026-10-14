@@ -327,8 +327,10 @@ jobs:
 
           # Job control (`set -m`) starts the server in a process group of its own, whose id is
           # this PID: pnpm, wrangler and workerd are then stopped together, by that one number.
+          # WRANGLER_LOG=debug: wrangler logs a generic error's stack, and the error it inspects
+          # with its cause, at debug level.
           set -m
-          nohup pnpm exec wrangler dev --local --port "$PRODUCTION_PORT" > "$LOG" 2>&1 < /dev/null &
+          WRANGLER_LOG=debug nohup pnpm exec wrangler dev --local --port "$PRODUCTION_PORT" > "$LOG" 2>&1 < /dev/null &
           SERVER_PID=$!
           set +m
           echo "$SERVER_PID" > "$RUNNER_TEMP/production-server.pid"

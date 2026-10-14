@@ -33,6 +33,14 @@ const SERVE = 'Serve production build';
 const STOP = 'Stop production build server';
 const UPLOAD = 'Upload production server log';
 const RUN_TESTS = 'Run E2E Tests';
+/**
+ * Wrangler 4.124.0 logs a generic error's message at `error` and its stack at `debug`
+ * (`wrangler-dist/cli.js` 479071-479076), and inspects the error its dev environment emits, with
+ * its `cause`, at `debug` only (479856-479859). It exits at once when `main` fails
+ * (487061-487064), so its asynchronously appended debug file can miss them; at `debug` they
+ * reach the server log this job uploads.
+ */
+const WRANGLER_LOG_LEVEL = 'WRANGLER_LOG=debug';
 
 interface Step {
   name?: string;
@@ -81,6 +89,14 @@ describe('gco-e2e-ci — the production-port input and its three steps', () => {
     // The input reaches the shell as a variable, never as text in the script.
     expect(serve.run).not.toContain('${{');
     expect(serve.run).toContain('pnpm exec wrangler dev --local --port "$PRODUCTION_PORT"');
+  });
+
+  it('starts wrangler at debug level, on the line that starts it', async () => {
+    const serve = await step(SERVE);
+    const start = (serve.run ?? '').split('\n').filter((line) => line.includes('wrangler dev'));
+
+    expect(start).toHaveLength(1);
+    expect(start[0]).toMatch(new RegExp(`^${WRANGLER_LOG_LEVEL} nohup pnpm exec wrangler dev `));
   });
 
   it('runs after the frontend build and before the tests, and stops after them', async () => {
@@ -148,6 +164,7 @@ const STEP_SHELL = ['bash', '-e', '-c'] as const;
 const PNPM_STUB = `#!/bin/sh
 echo "PNPM-ARGS $*"
 echo "PNPM-CWD $(pwd)"
+echo "PNPM-WRANGLER_LOG \${WRANGLER_LOG:-unset}"
 if [ -n "\${STUB_EXIT:-}" ]; then
   echo "STUB-SERVER-FAILED"
   exit "$STUB_EXIT"
@@ -213,13 +230,16 @@ async function makeJob(options: { dist?: boolean } = {}): Promise<{ dir: string;
 }
 
 function stepEnv(dir: string, port: number | string): NodeJS.ProcessEnv {
-  return {
+  const env: NodeJS.ProcessEnv = {
     ...process.env,
     PATH: `${path.join(dir, 'bin')}:${process.env['PATH'] ?? ''}`,
     RUNNER_TEMP: path.join(dir, 'runner-temp'),
     GITHUB_ENV: path.join(dir, 'github-env'),
     PRODUCTION_PORT: String(port),
   };
+  // Only the step's start line may set it: an ambient value would pass the executed case alone.
+  delete env['WRANGLER_LOG'];
+  return env;
 }
 
 /** `runStep` without blocking this process, for a case that itself serves the port. */
@@ -254,7 +274,7 @@ async function runStep(
     cwd: path.join(dir, 'frontend'),
     encoding: 'utf-8',
     timeout: 60_000,
-    env: { ...process.env, ...extraEnv, ...stepEnv(dir, port) },
+    env: { ...stepEnv(dir, port), ...extraEnv },
   });
   return { status: result.status ?? -1, out: `${result.stdout}${result.stderr}` };
 }
@@ -275,6 +295,7 @@ describe('gco-e2e-ci — the serve and stop steps, executed', () => {
     const log = await readFile(path.join(dir, 'runner-temp/production-server.log'), 'utf-8');
     expect(log).toContain(`PNPM-ARGS exec wrangler dev --local --port ${port}`);
     expect(log).toMatch(/PNPM-CWD .*\/frontend\n/);
+    expect(log).toContain(`PNPM-${WRANGLER_LOG_LEVEL.replace('=', ' ')}\n`);
 
     const stopped = await runStep(STOP, dir, port);
     expect(stopped.status).toBe(0);
