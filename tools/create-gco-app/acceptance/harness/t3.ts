@@ -1192,6 +1192,12 @@ const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
     // template against one `global.css` — a second mobile instance has no
     // per-instance property here.
     { key: 'build:token-graph:p3', check: 'build', laterInstances: false },
+    // EAS's order replayed: the hook, then prebuild (gco-devkit#933).
+    // `laterInstances: false` on both: the script is emitted from one template
+    // line and differs between apps only in the `--component` name `i18n:sync`
+    // passes, which `t1-i18n-sync-scope` reads for every app.
+    { key: 'eas-build-pre-install:p2', check: 'eas-build-pre-install', laterInstances: false },
+    { key: 'eas-build-pre-install:p3', check: 'eas-build-pre-install', laterInstances: false },
   ],
 };
 

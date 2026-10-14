@@ -166,6 +166,7 @@ const EXPECTED_FIRST_INSTANCE: Record<PerInstanceFamily, readonly string[]> = {
   mobile: [
     'build',
     'deps:expo-catalog:check',
+    'eas-build-pre-install',
     'format:check',
     'lint:code',
     'test:unit',
