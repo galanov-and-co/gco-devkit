@@ -23,7 +23,9 @@ catalog:
   '@formatjs/intl-numberformat': 9.4.3
   '@formatjs/intl-pluralrules': 6.3.15
   '@formatjs/intl-relativetimeformat': 12.3.15
-  '@galanov-and-co/agent': ^1.0.0 || ^0.3.0
+  '@galanov-and-co/agent': ^1.0.0
+  '@galanov-and-co/agent-claude': ^1.0.0
+  '@galanov-and-co/agent-codex': ^1.0.0
   '@galanov-and-co/capture-animation': ^2.0.1
   '@galanov-and-co/check-stale-overrides': ^3.0.1
   '@galanov-and-co/config-eslint': ^4.0.0
@@ -33,13 +35,13 @@ catalog:
   '@galanov-and-co/create-worktree': ^2.1.0
   '@galanov-and-co/d1-migrate': ^2.0.1
   '@galanov-and-co/eslint-rules': ^3.0.0
-  '@galanov-and-co/i18n': ^3.2.0
-  '@galanov-and-co/i18n-cli': ^6.0.0 || ^5.0.0
+  '@galanov-and-co/i18n': ^3.3.0
+  '@galanov-and-co/i18n-cli': ^6.0.1
   '@galanov-and-co/issues': ^3.2.0
   '@galanov-and-co/gco-doctor': ^3.5.1
   '@galanov-and-co/openapi-toolkit': ^2.1.2
   '@galanov-and-co/postgres-migrate': ^2.0.1
-  '@galanov-and-co/start-stack': ^2.1.0
+  '@galanov-and-co/start-stack': ^2.1.1
   '@galanov-and-co/workers-logging': ^2.0.1
   '@gluestack-ui/core': ^5.0.15
   '@gluestack-ui/utils': ^5.0.6

@@ -1,12 +1,13 @@
 /**
- * A scaffold declares what `gco-i18n translate` reaches its models through, `@galanov-and-co/agent`.
+ * A scaffold declares what `gco-i18n translate` reaches its models through: `@galanov-and-co/agent` and the harness
+ * package of each provider it runs on, `@galanov-and-co/agent-claude` and `@galanov-and-co/agent-codex`.
  *
- * `@galanov-and-co/i18n-cli` holds the agent as an optional peer, so a project that translates installs it itself.
+ * `@galanov-and-co/i18n-cli` holds the three as optional peers, so a project that translates installs them itself.
  * The scaffold does that for its owner in four places, each read here from real scaffolds (`createProject`, no
- * install) of every shape in `SHAPES`: the catalog entry, the root devDependency, the one build ruling the agent's
- * tree needs and the README paragraph on the logins. A fifth, the agent's licence row, belongs to the first-party
- * ledger, which `license-gate.integration.test.ts` holds to the catalog. The catalog range is read against the
- * workspace agent's version, and the paragraph against the workspace tool it describes.
+ * install) of every shape in `SHAPES`: the catalog entries, the root devDependencies, the build rulings and the
+ * README paragraph on the logins. A fifth, the packages' licence rows, belongs to the first-party ledger, which
+ * `license-gate.integration.test.ts` holds to the catalog. Each catalog range is read against the workspace
+ * package's version, and the paragraph against the workspace tool it describes.
  */
 
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -18,6 +19,12 @@ import { parse as parseYaml } from 'yaml';
 import { createProject } from './create.js';
 
 const AGENT = '@galanov-and-co/agent';
+/** The agent and the two harness packages, each with its directory in this repository. */
+const MODEL_LAYER: Record<string, string> = {
+  [AGENT]: 'packages/agent',
+  '@galanov-and-co/agent-claude': 'packages/agent-claude',
+  '@galanov-and-co/agent-codex': 'packages/agent-codex',
+};
 const TOOL = path.resolve(import.meta.dirname, '..');
 const REPO = path.resolve(TOOL, '..', '..');
 
@@ -41,7 +48,7 @@ const SHAPES: Record<string, Parameters<typeof createProject>[0]['components']> 
 
 const targetDirs = new Map<string, string>();
 let root = '';
-let agentVersion = '';
+const workspaceVersions = new Map<string, string>();
 let source: Workspace = { allowBuilds: {}, catalog: {} };
 
 function rendered(shape: string, file: string): Promise<string> {
@@ -60,9 +67,14 @@ async function agentParagraph(shape: string): Promise<string> {
 }
 
 beforeAll(async () => {
-  ({ version: agentVersion } = JSON.parse(
-    await readFile(path.join(REPO, 'packages/agent/package.json'), 'utf-8'),
-  ) as { version: string });
+  for (const [name, dir] of Object.entries(MODEL_LAYER)) {
+    const manifest = JSON.parse(await readFile(path.join(REPO, dir, 'package.json'), 'utf-8')) as {
+      name: string;
+      version: string;
+    };
+    expect(manifest.name).toBe(name);
+    workspaceVersions.set(name, manifest.version);
+  }
   source = parseYaml(await readFile(path.join(TOOL, 'dependencies/pnpm/pnpm-workspace.yaml'), 'utf-8')) as Workspace;
   root = await mkdtemp(path.join(tmpdir(), 'cga-agent-'));
   for (const [index, [shape, components]] of Object.entries(SHAPES).entries()) {
@@ -87,39 +99,47 @@ afterAll(async () => {
 });
 
 describe("the scaffold catalog and gco-i18n translate's model layer", () => {
-  it("holds the agent on a range the workspace agent's version is inside", () => {
-    const range = source.catalog[AGENT];
+  it.each(Object.keys(MODEL_LAYER))("holds %s on a range the workspace package's version is inside", (name) => {
+    const range = source.catalog[name];
+    const version = workspaceVersions.get(name);
+    expect(version, `the workspace version of ${name}`).toBeTruthy();
     expect(semver.validRange(range), `the catalog's range ${JSON.stringify(range)} as semver reads it`).not.toBeNull();
-    const inside = range !== undefined && semver.satisfies(agentVersion, range);
-    expect(inside, `the workspace agent ${agentVersion} against the catalog's ${range}`).toBe(true);
+    const inside = range !== undefined && semver.satisfies(version!, range);
+    expect(inside, `the workspace ${name} ${version} against the catalog's ${range}`).toBe(true);
   });
 });
 
 describe.each(Object.keys(SHAPES))("a scaffold of %s and gco-i18n translate's model layer", (shape) => {
-  it("carries the catalog's range for the agent", async () => {
+  it("carries the catalog's range for the agent and for each harness package", async () => {
     const workspace = parseYaml(await rendered(shape, 'pnpm-workspace.yaml')) as Workspace;
-    expect(workspace.catalog[AGENT]).toBe(source.catalog[AGENT]);
+    for (const name of Object.keys(MODEL_LAYER)) {
+      expect(source.catalog[name], `the catalog's range for ${name}`).toBeTruthy();
+      expect(workspace.catalog[name], name).toBe(source.catalog[name]);
+    }
   });
 
-  it('declares the agent as a root devDependency from the catalog, beside the tool', async () => {
+  it('declares the agent and each harness package as a root devDependency from the catalog, beside the tool', async () => {
     const { devDependencies } = JSON.parse(await rendered(shape, 'package.json')) as {
       devDependencies: Record<string, string>;
     };
     expect(devDependencies['@galanov-and-co/i18n-cli']).toBe('catalog:');
-    expect(devDependencies[AGENT]).toBe('catalog:');
+    for (const name of Object.keys(MODEL_LAYER)) expect(devDependencies[name], name).toBe('catalog:');
   });
 
-  it("refuses the one build script the agent's tree adds, and keeps its esbuild and protobufjs rulings", async () => {
+  // `@google/genai` arrives under Pi alone (`@galanov-and-co/agent-pi`), which `gco-i18n translate` does not use and
+  // the scaffold does not declare: a ruling on it would name a package no scaffold installs.
+  it('rules on no build script of a harness the scaffold does not declare, and keeps its esbuild and protobufjs rulings', async () => {
     const { allowBuilds } = parseYaml(await rendered(shape, 'pnpm-workspace.yaml')) as Workspace;
-    expect(allowBuilds['@google/genai']).toBe(false);
+    expect(Object.keys(allowBuilds)).not.toContain('@google/genai');
     expect(allowBuilds['esbuild']).toBe(true);
     expect(allowBuilds['protobufjs']).toBe(true);
   });
 
-  it('says in its README what translate needs: the agent, the logins, no API key, and where the rest is', async () => {
+  it('says in its README what translate needs: the agent, its harness packages, the logins, no API key, and where the rest is', async () => {
     const text = await agentParagraph(shape);
     expect(text).toContain('`translate`');
-    expect(text).toContain('root devDependency');
+    for (const name of Object.keys(MODEL_LAYER)) expect(text).toContain(`\`${name}\``);
+    expect(text).toContain('each a root devDependency');
     expect(text).toContain('`claude` or `codex` logged in on a subscription (`claude auth status`, `codex login status`)');
     expect(text).toContain('and both for review on the other provider');
     expect(text).toContain('no API key');
@@ -130,10 +150,11 @@ describe.each(Object.keys(SHAPES))("a scaffold of %s and gco-i18n translate's mo
 
 describe("the scaffold README and the workspace's gco-i18n", () => {
   // The paragraph describes the tool as much as the scaffold: it sends its reader to a heading of the tool's README,
-  // and a project has to install the agent itself only while the tool holds it as a peer. Both are read from the
-  // workspace tool, so this is red in any tree whose `tools/i18n-cli` has no such heading or does not hold the
-  // agent as a peer, whatever the scaffold renders: the paragraph must not ship beside a tool it is false of.
-  it('names a heading the workspace tool has, and a package the workspace tool holds as a peer', async () => {
+  // and a project has to install the agent and the harness packages itself only while the tool holds them as peers.
+  // Both are read from the workspace tool, so this is red in any tree whose `tools/i18n-cli` has no such heading or
+  // does not hold the three as peers, whatever the scaffold renders: the paragraph must not ship beside a tool it is
+  // false of.
+  it('names a heading the workspace tool has, and packages the workspace tool holds as peers', async () => {
     const text = await agentParagraph('no component');
     const heading = /"([^"]+)" in `node_modules\/@galanov-and-co\/i18n-cli\/README\.md`/.exec(text)?.[1];
     expect(heading, 'the heading the paragraph names').toBeTruthy();
@@ -147,10 +168,10 @@ describe("the scaffold README and the workspace's gco-i18n", () => {
     expect(tool.name).toBe('@galanov-and-co/i18n-cli');
     expect({
       [`the tool's README has the heading "${heading}"`]: headings.includes(heading!),
-      'the tool holds the agent as a peer': Object.keys(tool.peerDependencies ?? {}).includes(AGENT),
+      'the peers the tool holds': Object.keys(tool.peerDependencies ?? {}).sort(),
     }).toEqual({
       [`the tool's README has the heading "${heading}"`]: true,
-      'the tool holds the agent as a peer': true,
+      'the peers the tool holds': Object.keys(MODEL_LAYER).sort(),
     });
   });
 });

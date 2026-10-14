@@ -72,6 +72,16 @@ license.ignore = true
 reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
 
 [[PackageOverrides]]
+name = "@galanov-and-co/agent-claude"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
+name = "@galanov-and-co/agent-codex"
+license.ignore = true
+reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
+
+[[PackageOverrides]]
 name = "@galanov-and-co/capture-animation"
 license.ignore = true
 reason = "First-party package published to a private GitHub Packages registry, which deps.dev does not index; the licence resolves as UNKNOWN and cannot be published there."
