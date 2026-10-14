@@ -269,13 +269,24 @@ interface NativeKeysCopy {
 }
 
 /**
- * Run `body` on a copy shaped like the upload EAS builds from, for a product
- * that has native keys: the keys in every language, the COMMITTED surfaces
- * synced — so `expo-locales.json` names one `native-strings/<tag>.json` per
- * language — and nothing built on disk.
+ * Run `body` on a copy of the scaffold as a product with native keys commits
+ * it: the keys in every language, the COMMITTED surfaces synced — so
+ * `expo-locales.json` names one `native-strings/<tag>.json` per language — and
+ * nothing built on disk. With `installed: false` the copy also has no
+ * `node_modules` anywhere, as in the upload EAS builds from; with `true` it
+ * keeps the shared scaffold's install.
+ *
+ * The commit-time sync runs the SHARED scaffold's own `gco-i18n` against the
+ * copy, so an uninstalled copy stays uninstalled until the code under test
+ * installs it.
  */
 function withNativeKeysCommitted<T>(
-  target: { scaffold: GeneratedScaffold; name: string; label: string },
+  target: {
+    scaffold: GeneratedScaffold;
+    name: string;
+    label: string;
+    installed: boolean;
+  },
   body: (at: NativeKeysCopy) => Promise<T>,
 ): Promise<T> {
   return withMutatedCopy(
@@ -283,10 +294,18 @@ function withNativeKeysCommitted<T>(
     async (copy) => {
       const appDir = path.join(copy, mobileDir(target.name));
       const tags = await mutations.mutateMobileNativeKeys(copy, target.name);
-      const sync = await runCommand('pnpm', ['run', 'i18n:sync'], {
-        cwd: appDir,
-        timeout: 6 * 60_000,
-      });
+      const gcoI18n = path.join(
+        target.scaffold.projectDir,
+        mobileDir(target.name),
+        'node_modules',
+        '.bin',
+        'gco-i18n',
+      );
+      const sync = await runCommand(
+        gcoI18n,
+        ['sync', '--root', '../..', '--component', target.name],
+        { cwd: appDir, timeout: 6 * 60_000 },
+      );
       expect(
         sync.exitCode,
         `i18n:sync refused the native keys:\n${sync.output.slice(-3000)}`,
@@ -303,9 +322,13 @@ function withNativeKeysCommitted<T>(
         Object.fromEntries(tags.map((tag) => [tag, `./native-strings/${tag}.json`])),
       );
       expect(await isFile(path.join(appDir, 'native-strings', 'en.json'))).toBe(false);
+      expect(
+        await isFile(path.join(copy, 'node_modules', '.modules.yaml')),
+        'the copy\'s install state',
+      ).toBe(target.installed);
       return body({ copy, appDir, tags });
     },
-    { label: target.label, excludeNodeModules: false },
+    { label: target.label, excludeNodeModules: !target.installed },
   );
 }
 
@@ -1089,16 +1112,40 @@ function mobileChecks(
     rows('eas-build-pre-install:p2').skipIf(gate.skip)(
       'eas-build-pre-install — the hook, then prebuild: every language gets its native strings [Phase 2]',
       async () => {
-        const { hook, prebuilds, written, strings, tags } = await withNativeKeysCommitted(
-          { scaffold: getScaffold(), name, label: `mobile-${name}-eas-order` },
-          async ({ appDir, tags }) => {
+        const { prebuilds, written, strings, tags } = await withNativeKeysCommitted(
+          { scaffold: getScaffold(), name, label: `mobile-${name}-eas-order`, installed: false },
+          async ({ copy, appDir, tags }) => {
             // EAS runs `<package manager> run eas-build-pre-install` in the
             // app directory, before its own install (`utils/hooks.ts`,
-            // `common/setup.ts`).
+            // `common/setup.ts`), on a tree with no `node_modules`.
+            //
+            // pnpm 11 installs by itself before `pnpm run` when `node_modules`
+            // is missing (`verify-deps-before-run`), which would let a hook
+            // with no install of its own pass here. Turned off, so the install
+            // this row sees is the one the script runs.
             const hook = await runCommand('pnpm', ['run', 'eas-build-pre-install'], {
               cwd: appDir,
               timeout: 10 * 60_000,
+              env: { pnpm_config_verify_deps_before_run: 'false' },
             });
+            // Asserted here, before prebuild: with no install there is no
+            // `expo` to prebuild with, and the row must fail on the hook.
+            expect(
+              hook.exitCode,
+              `mobile ${name} eas-build-pre-install failed:\n${hook.output.slice(-3000)}`,
+            ).toBe(0);
+            // The hook installed the workspace itself: pnpm's summary of the
+            // packages it added (`<dir> | +<n> +++…`), never `Already up to date`.
+            const hookOutput = withoutCommandEcho(hook.output);
+            expect(hookOutput).toMatch(/^\S+\s+\|\s+\+\d+ \++/m);
+            expect(hookOutput).not.toContain('Already up to date');
+            expect(
+              await isFile(path.join(copy, 'node_modules', '.modules.yaml')),
+              'no node_modules/.modules.yaml after the hook',
+            ).toBe(true);
+            // §6.4 — the hook's sync did the writing: it reports a count, and
+            // the copy held no built file when it started.
+            expect(hookOutput).toMatch(/i18n sync: [1-9]\d* written/);
             const prebuilds = {
               ios: await easPrebuild(appDir, 'ios'),
               android: await easPrebuild(appDir, 'android'),
@@ -1118,16 +1165,9 @@ function mobileChecks(
                 ).catch(() => ''),
               };
             }
-            return { hook, prebuilds, written: await nativeStringDirs(appDir), strings, tags };
+            return { prebuilds, written: await nativeStringDirs(appDir), strings, tags };
           },
         );
-        expect(
-          hook.exitCode,
-          `mobile ${name} eas-build-pre-install failed:\n${hook.output.slice(-3000)}`,
-        ).toBe(0);
-        // §6.4 — the hook's sync did the writing: it reports a count, and the
-        // copy held no built file when it started.
-        expect(withoutCommandEcho(hook.output)).toMatch(/i18n sync: [1-9]\d* written/);
         for (const platform of ['ios', 'android'] as const) {
           const prebuild = prebuilds[platform];
           expect(
@@ -1162,7 +1202,12 @@ function mobileChecks(
       async () => {
         const { scripts, prebuilds, postInstall, syncedTooLate, written } =
           await withNativeKeysCommitted(
-            { scaffold: getScaffold(), name, label: `mobile-${name}-eas-order-neg` },
+            {
+              scaffold: getScaffold(),
+              name,
+              label: `mobile-${name}-eas-order-neg`,
+              installed: true,
+            },
             async ({ copy, appDir }) => {
               await mutations.mutateMobileEasSyncAfterPrebuild(copy, name);
               const { scripts } = JSON.parse(
