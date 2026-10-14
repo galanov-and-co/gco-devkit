@@ -425,40 +425,29 @@ on one line, changes nothing and exits 1:
 gco-i18n: translate runs on codex through @galanov-and-co/agent-codex, which this project does not install. Run `pnpm add -D -w '@galanov-and-co/agent-codex@^1.0.0'` at the workspace root; nothing was changed
 ```
 
-A project installs this tool, or bumps it to 5.x, in three steps, in this order.
+A project installs this tool, or bumps it to 6.x, in two steps, in this order.
 
-1. In `pnpm-workspace.yaml`, one line under `allowBuilds`, beside the rulings the project holds:
+1. The install or bump of `@galanov-and-co/i18n-cli`, which brings the agent and the harness packages.
 
-   ```yaml
-   allowBuilds:
-     '@google/genai': false
-   ```
-
-2. The install or bump of `@galanov-and-co/i18n-cli`, which brings the agent and the harness packages.
-
-3. At the workspace root, declare the agent and the harness package of each provider the project runs on, which
+2. At the workspace root, declare the agent and the harness package of each provider the project runs on, which
    keeps them installed where the flag holds:
 
    ```sh
-   pnpm add -D -w '@galanov-and-co/agent@^0.3.0' '@galanov-and-co/agent-claude@^1.0.0' '@galanov-and-co/agent-codex@^1.0.0'
+   pnpm add -D -w '@galanov-and-co/agent@^1.0.0' '@galanov-and-co/agent-claude@^1.0.0' '@galanov-and-co/agent-codex@^1.0.0'
    ```
 
    A project that runs on one provider leaves the other's harness package out of the command. The ranges are this
    package's peer ranges, and each refusal prints its command with the ranges of the installed tool. Without a
    range pnpm installs the newest version of all, one outside the range included, and only warns.
 
-The `allowBuilds` line is for the agent 0.3.x, which this package's peer range still takes and which carries every
-harness and its vendor packages itself. Without the line, the step that first brings that agent (the tool's install
-or bump, or the `pnpm add` where the flag holds) exits 1 with `ERR_PNPM_IGNORED_BUILDS`, having written a
-placeholder ruling for `@google/genai`, and every `pnpm exec` then exits 1 until that ruling is set to `false`.
+The agent 1.x and the two harness packages bring no package with an install script, so neither step needs an
+`allowBuilds` line.
 
-- **`esbuild` and `protobufjs`.** The agent's tree brings both and needs neither build script: leave the rulings
-  the project holds.
 - **No override, no gate exemption.** Add no `overrides` entry for the agent or its packages. When pnpm refuses the
   agent or one of the versions it pins as too new for the project's `minimumReleaseAge`
   (`ERR_PNPM_NO_MATURE_MATCHING_VERSION`), wait until the version is old enough; do not add the
   `minimumReleaseAgeExclude` row pnpm's message suggests.
-- **Licences.** With any 5.x install of this tool from GitHub Packages (where the flag holds, with the agent's
+- **Licences.** With any 6.x install of this tool from GitHub Packages (where the flag holds, with the agent's
   declaration), the project's licence scan (`scan:osv`) reports the packages it holds no ruling for:
   `@galanov-and-co/agent`, each harness package installed, `@anthropic-ai/claude-agent-sdk` and that SDK's eight
   platform packages. Each takes an entry in the project's `osv-scanner.toml`, a decision its owner records.
@@ -480,11 +469,11 @@ placeholder ruling for `@google/genai`, and every `pnpm exec` then exits 1 until
   A record that carries `high-intelligence` or `max-intelligence`, the labels of this package before 5.0.0, is not
   stale and costs no call; `translate` writes `high` and `max`.
 
-For maintainers: the peer range is `peerDependencies` in this package's `package.json`, `workspace:^0.3.0`, which
-`pnpm pack` publishes as `^0.3.0`, and the refusal reads it from there when it is printed. A test fails when the
-workspace agent's version is outside the range. An agent release outside it merges last: first widen the range to
-hold both (`workspace:^0.3.0 || ^0.4.0`, packed as `^0.3.0 || ^0.4.0`) and release this package, then merge the
-agent's release.
+For maintainers: the peer ranges are `peerDependencies` in this package's `package.json`, `workspace:^1.0.0` for the
+agent and for each harness package, which `pnpm pack` publishes as `^1.0.0`, and each refusal reads its range from
+there when it is printed. A test fails when the workspace version of one of the three is outside its range. A release
+of one outside its range merges last: first widen the range to hold both (`workspace:^1.0.0 || ^2.0.0`, packed as
+`^1.0.0 || ^2.0.0`) and release this package, then merge that release.
 
 ### Spend
 
