@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.6.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.5.2...create-gco-app-v5.6.0) (2026-10-14)
+
+
+### Features
+
+* **create-gco-app:** scaffold on agent 1.0.0 and i18n-cli 6.0.1 ([#932](https://github.com/galanov-and-co/gco-devkit/issues/932)) ([e975698](https://github.com/galanov-and-co/gco-devkit/commit/e97569882f3237c3bac3958068a7fd159c11685f))
+
+
+### Bug Fixes
+
+* **ci:** log wrangler at debug level in the e2e production server log ([#944](https://github.com/galanov-and-co/gco-devkit/issues/944)) ([455d7ee](https://github.com/galanov-and-co/gco-devkit/commit/455d7eee91cf0f3bad02775fb67c4042bfdd1332))
+
 ## [5.5.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.5.1...create-gco-app-v5.5.2) (2026-10-14)
 
 
