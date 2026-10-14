@@ -586,6 +586,42 @@ const SYNC_COMMAND = 'pnpm run --if-present i18n:sync';
 /** A command that reads the app's source or config: the Expo CLI or the Gradle build. */
 const READS_THE_APP = /\bexpo\b|\bgradlew\b/;
 
+/** Names of the steps that set or name `EXPO_PUBLIC_APP_ENV`, in `env:`, `run:` or `with.script`. */
+function stepsNamingTheMode(steps: readonly Step[]): string[] {
+  return steps
+    .filter(
+      (step) =>
+        Object.keys(step.env ?? {}).includes('EXPO_PUBLIC_APP_ENV') ||
+        (step.run ?? '').includes('EXPO_PUBLIC_APP_ENV') ||
+        (step.with?.script ?? '').includes('EXPO_PUBLIC_APP_ENV'),
+    )
+    .map((step) => step.name ?? '(unnamed step)');
+}
+
+/**
+ * What `stepsNamingTheMode` must refuse: one step per place the predicate reads, among
+ * steps that do none of it. A step-level `env:` is the shape that would leave the other
+ * reader of the job's value in a different mode.
+ */
+const MODE_NAMING_STEPS: readonly Step[] = [
+  { name: 'Install dependencies', run: 'pnpm install --frozen-lockfile' },
+  {
+    name: 'Prebuild, with its own mode',
+    env: { EXPO_PUBLIC_APP_ENV: 'development' },
+    run: 'pnpm exec expo prebuild --platform android',
+  },
+  {
+    name: 'Build release APK, writing the mode',
+    run: 'echo "EXPO_PUBLIC_APP_ENV=staging" >> "$GITHUB_ENV"\n./gradlew assembleRelease',
+  },
+  {
+    name: 'Run Maestro flows, exporting the mode',
+    uses: 'reactivecircus/android-emulator-runner@v2',
+    with: { script: 'export EXPO_PUBLIC_APP_ENV=development; maestro test .maestro' },
+  },
+  { name: 'Upload Maestro report', uses: 'actions/upload-artifact@v4' },
+];
+
 describe('gco-mobile-e2e-android — the APK is built from synced catalogs, in production mode', () => {
   it("runs the app's own i18n:sync script, when it has one, in the component directory", () => {
     const sync = stepNamed(SYNC_STEP);
@@ -619,13 +655,15 @@ describe('gco-mobile-e2e-android — the APK is built from synced catalogs, in p
     // step-level value on one of them alone would leave the other in development mode.
     expect(job.env?.['EXPO_PUBLIC_APP_ENV']).toBe('production');
 
-    const overriding = (job.steps ?? []).filter(
-      (step) =>
-        Object.keys(step.env ?? {}).includes('EXPO_PUBLIC_APP_ENV') ||
-        (step.run ?? '').includes('EXPO_PUBLIC_APP_ENV') ||
-        (step.with?.script ?? '').includes('EXPO_PUBLIC_APP_ENV'),
-    );
-    expect(overriding.map((step) => step.name)).toEqual([]);
+    expect(stepsNamingTheMode(job.steps ?? [])).toEqual([]);
+  });
+
+  it('NEGATIVE: a step that sets or names the mode is named, wherever it does so', () => {
+    expect(stepsNamingTheMode(MODE_NAMING_STEPS)).toEqual([
+      'Prebuild, with its own mode',
+      'Build release APK, writing the mode',
+      'Run Maestro flows, exporting the mode',
+    ]);
   });
 });
 

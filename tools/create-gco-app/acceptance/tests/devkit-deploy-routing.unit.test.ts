@@ -711,8 +711,15 @@ const OTA_REFUSAL =
 
 /**
  * Everything in the job, other than the mode step, that sets or names
- * `EXPO_PUBLIC_APP_ENV`: `job env` for the job's own `env:`, a step's name otherwise. A
- * literal on the job or on the publish step would win over, or hide, the mapping.
+ * `EXPO_PUBLIC_APP_ENV`: `job env` for the job's own `env:`, a step's name otherwise. The
+ * rule is one source, the mode step. The two shapes it forbids differ in what they would
+ * do. Runner precedence, read in actions/runner at `5f0b3ddc` and not run: the job's
+ * `env:` is written once into the job's global environment (`JobExtension.cs:237-248`), a
+ * `GITHUB_ENV` write replaces that entry (`FileCommandManager.cs:198-211`), and each step
+ * gets the global environment with only its own `env:` laid over it
+ * (`StepsRunner.cs:109-127`). So a literal on the job is a second source that the mode
+ * step's write replaces: it would become the value only if the mode step were removed or
+ * failed to write. A literal on the publish step is the one that shadows the mapping.
  */
 function otherModeSources(job: DeployJob): string[] {
   const sources = Object.keys(job.env ?? {}).includes('EXPO_PUBLIC_APP_ENV') ? ['job env'] : [];
@@ -750,7 +757,11 @@ const PUBLISH_STEP: JobStep = {
   run: 'eas update --channel "$ENVIRONMENT" --message "$SHA" --non-interactive',
 };
 
-/** The mode fixed for the whole job, the way the Android E2E job sets it: every update is `production`. */
+/**
+ * A literal on the job, the way the Android E2E job sets it: a second source. The mode
+ * step's write still replaces it (see `otherModeSources`), so a staging update stays
+ * `staging`; the literal is what the publish would get were the mode step ever removed.
+ */
 const JOB_LEVEL_MODE: DeployJob = {
   env: { EXPO_PUBLIC_APP_ENV: 'production' },
   steps: [MODE_STEP_ONLY, PUBLISH_STEP],
