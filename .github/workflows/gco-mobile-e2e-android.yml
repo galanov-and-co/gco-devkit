@@ -163,8 +163,12 @@ jobs:
       # `catalogs.ts` that `gco-i18n sync` writes leaves the pseudo-locales (`en-XA`,
       # `ar-XB`) out of the bundle only when this is `production`, and the app reads it
       # unset as `development`. Metro inlines it like every `EXPO_PUBLIC_*`, so it is set
-      # on the JOB: `expo prebuild` and the Gradle bundling task read the same value, and
-      # the flows run against what ships. An app that never reads it is unaffected.
+      # on the JOB: `expo prebuild` and the Gradle bundling task read the same value. What
+      # the flows then run against is a production-mode bundle pointed at the caller's
+      # `api-base-url`, which is not necessarily what ships. The scaffold reads the value in
+      # one other place: `src/utils/sentry.ts` reports it as the Sentry environment, and
+      # this job carries no DSN, so that client stays disabled. An app that never reads it
+      # is unaffected.
       EXPO_PUBLIC_APP_ENV: production
       # Where Maestro's own failure evidence is staged for upload — see the collect step.
       MAESTRO_DEBUG_DIR: ${{ github.workspace }}/maestro-debug

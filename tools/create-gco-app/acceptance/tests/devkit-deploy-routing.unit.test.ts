@@ -44,7 +44,9 @@
  * the old bug, it is not a guard.
  *
  * No scaffold generation: these assertions read the devkit reusables straight from
- * `DEVKIT_ROOT`, so the whole file is a few milliseconds of I/O.
+ * `DEVKIT_ROOT`. Most of the file is a few milliseconds of file reads; the last
+ * describe (the OTA lane's build mode) also runs one step's script under `bash`,
+ * once per `environment` row, eleven short processes in all.
  *
  * WHY `.unit.test.ts`. That last paragraph is the whole argument: this file
  * tests DEVKIT, not the scaffolder. As a `t1-…acceptance.test.ts` it ran only
@@ -707,6 +709,68 @@ const OTA_REFUSAL =
   '::error::environment must be staging or production to publish an OTA update. No build ' +
   'mode was set and nothing was published.';
 
+/**
+ * Everything in the job, other than the mode step, that sets or names
+ * `EXPO_PUBLIC_APP_ENV`: `job env` for the job's own `env:`, a step's name otherwise. A
+ * literal on the job or on the publish step would win over, or hide, the mapping.
+ */
+function otherModeSources(job: DeployJob): string[] {
+  const sources = Object.keys(job.env ?? {}).includes('EXPO_PUBLIC_APP_ENV') ? ['job env'] : [];
+  for (const step of job.steps ?? []) {
+    if (step.name === OTA_MODE_STEP) continue;
+    if (
+      Object.keys(step.env ?? {}).includes('EXPO_PUBLIC_APP_ENV') ||
+      (step.run ?? '').includes('EXPO_PUBLIC_APP_ENV')
+    ) {
+      sources.push(step.name ?? '(unnamed step)');
+    }
+  }
+  return sources;
+}
+
+/**
+ * True when a store-release build script picks its profile the way the OTA mapping
+ * assumes: `production` builds the `production` profile, anything else the `preview` one.
+ */
+function storePicksProfileAsMapped(script: string): boolean {
+  return /if \[ "\$ENVIRONMENT" = "production" \]; then\s+eas build [^\n]*--profile production[^\n]*\s+else\s+eas build [^\n]*--profile preview/.test(
+    script,
+  );
+}
+
+// ─── Negatives: what each of the two guards above must refuse ─────────────────
+
+const MODE_STEP_ONLY: JobStep = {
+  name: OTA_MODE_STEP,
+  env: { ENVIRONMENT: '${{ inputs.environment }}' },
+  run: 'echo "EXPO_PUBLIC_APP_ENV=$mode" >> "$GITHUB_ENV"',
+};
+const PUBLISH_STEP: JobStep = {
+  name: 'Publish OTA update',
+  run: 'eas update --channel "$ENVIRONMENT" --message "$SHA" --non-interactive',
+};
+
+/** The mode fixed for the whole job, the way the Android E2E job sets it: every update is `production`. */
+const JOB_LEVEL_MODE: DeployJob = {
+  env: { EXPO_PUBLIC_APP_ENV: 'production' },
+  steps: [MODE_STEP_ONLY, PUBLISH_STEP],
+};
+
+/** The mode as a literal on the publish step: it shadows what the mode step exported. */
+const PUBLISH_STEP_MODE: DeployJob = {
+  steps: [MODE_STEP_ONLY, { ...PUBLISH_STEP, env: { EXPO_PUBLIC_APP_ENV: 'production' } }],
+};
+
+/** The store-release script with its branches swapped: production would build `preview`. */
+const SWAPPED_STORE_SCRIPT = [
+  'if [ "$ENVIRONMENT" = "production" ]; then',
+  '  eas build --platform all --profile preview --non-interactive',
+  'else',
+  '  eas build --platform all --profile production --non-interactive --auto-submit',
+  'fi',
+  '',
+].join('\n');
+
 describe('gco-mobile-deploy — the OTA lane syncs the catalogs and sets the build mode', () => {
   let ota: DeployJob;
   let store: DeployJob;
@@ -799,15 +863,12 @@ describe('gco-mobile-deploy — the OTA lane syncs the catalogs and sets the bui
   });
 
   it('leaves the mode step as the only source of EXPO_PUBLIC_APP_ENV in the job', () => {
-    // A literal on the job or on the publish step would win over, or hide, the mapping.
-    expect(Object.keys(ota.env ?? {})).not.toContain('EXPO_PUBLIC_APP_ENV');
-    const setting = otaSteps().filter(
-      (step) =>
-        step.name !== OTA_MODE_STEP &&
-        (Object.keys(step.env ?? {}).includes('EXPO_PUBLIC_APP_ENV') ||
-          (step.run ?? '').includes('EXPO_PUBLIC_APP_ENV')),
-    );
-    expect(setting.map((step) => step.name)).toEqual([]);
+    expect(otherModeSources(ota)).toEqual([]);
+  });
+
+  it('NEGATIVE: a mode set on the job, or on the publish step, is named as a second source', () => {
+    expect(otherModeSources(JOB_LEVEL_MODE)).toEqual(['job env']);
+    expect(otherModeSources(PUBLISH_STEP_MODE)).toEqual(['Publish OTA update']);
   });
 
   it.each([
@@ -834,9 +895,11 @@ describe('gco-mobile-deploy — the OTA lane syncs the catalogs and sets the bui
     // else the `preview` one. If the store lane changes, the mapping is re-read with it.
     const build = (store.steps ?? []).find((step) => /\beas build\b/.test(step.run ?? ''))?.run;
     expect(build, 'no `eas build` step in the store-release job').toBeDefined();
-    expect(build).toMatch(
-      /if \[ "\$ENVIRONMENT" = "production" \]; then\s+eas build [^\n]*--profile production[^\n]*\s+else\s+eas build [^\n]*--profile preview/,
-    );
+    expect(storePicksProfileAsMapped(build ?? '')).toBe(true);
+  });
+
+  it('NEGATIVE: a store script with the branches swapped is refused', () => {
+    expect(storePicksProfileAsMapped(SWAPPED_STORE_SCRIPT)).toBe(false);
   });
 
   it.each([

@@ -651,7 +651,9 @@ describe('the Sync step, executed as GitHub runs it', () => {
   it('fails the job when that script fails', async () => {
     const dir = await component({ 'i18n:sync': 'node -e "process.exit(3)"' });
     const run = await runStep(stepNamed(SYNC_STEP), {}, undefined, dir);
-    expect(run.status).not.toBe(0);
+    // pnpm hands back the script's own exit code (read on 11.1.2, the repo's pin, and on
+    // 11.27.1), so the job fails with what the app's script said, not with a generic 1.
+    expect(run.status).toBe(3);
   });
 
   it('does nothing, and passes, for an app with no such script', async () => {
