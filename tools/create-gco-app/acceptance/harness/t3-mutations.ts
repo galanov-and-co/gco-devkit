@@ -1866,6 +1866,106 @@ export async function mutateMobileTokenEntryImport(
   );
 }
 
+/** The OS strings {@link mutateMobileNativeKeys} adds: the key's name on its platform, and its English. */
+export const MOBILE_NATIVE_KEYS = {
+  ios: { name: 'CFBundleDisplayName', english: 'Acme Rides iOS' },
+  android: { name: 'app_name', english: 'Acme Rides Android' },
+} as const;
+
+/** The value {@link mutateMobileNativeKeys} writes for `platform` in the language `tag`. */
+export function mobileNativeString(
+  platform: keyof typeof MOBILE_NATIVE_KEYS,
+  tag: string,
+): string {
+  const { english } = MOBILE_NATIVE_KEYS[platform];
+  return tag === 'en' ? english : `${english} (${tag})`;
+}
+
+/**
+ * mobile `eas-build-pre-install` ← one `native.ios.*` and one `native.android.*`
+ * key, in the root catalog and in EVERY user-facing language. Returns those
+ * languages' tags.
+ *
+ * A fresh scaffold has no `native.*` key, so its `expo-locales.json` names no
+ * file and prebuild reads none: the order of sync and prebuild is unobservable
+ * until the first native key exists (gco-devkit#933).
+ *
+ * Every language carries the keys because Expo's iOS writer RETURNS at the
+ * first language whose `ios` map is empty (`@expo/config-plugins`
+ * `build/ios/Locales.js`): with the keys in English alone, `ar` comes first
+ * with an empty map and no `InfoPlist.strings` is written for any language,
+ * synced or not. Measured on a real scaffold before this was written.
+ *
+ * The other languages hold `{ message, manual: true }`, the shape `gco-i18n`
+ * keeps as a person's own value; a bare string there is refused by `sync` as a
+ * hand edit of a file `translate` owns.
+ */
+export async function mutateMobileNativeKeys(
+  projectDir: string,
+  name: string,
+): Promise<string[]> {
+  const catalogFile = (tag: string): string =>
+    path.join(projectDir, 'i18n', `${tag}.json`);
+  const readCatalog = async (file: string): Promise<Record<string, unknown>> => {
+    if (!(await isFile(file))) missing(file);
+    return JSON.parse(await readFile(file, 'utf-8')) as Record<string, unknown>;
+  };
+  const writeCatalog = (file: string, catalog: Record<string, unknown>) =>
+    writeFile(file, `${JSON.stringify(catalog, null, 2)}\n`, 'utf-8');
+
+  const expoLocales = path.join(projectDir, mobileDir(name), 'expo-locales.json');
+  if (!(await isFile(expoLocales))) missing(expoLocales);
+  const { supportedLocales: tags } = JSON.parse(
+    await readFile(expoLocales, 'utf-8'),
+  ) as { supportedLocales: string[] };
+  if (!tags.includes('en') || tags.length < 2) {
+    throw new Error(
+      `${expoLocales} lists ${tags.length} language(s): the row needs English ` +
+        'and at least one more — the scaffold shape changed; update the fixture.',
+    );
+  }
+
+  for (const tag of tags) {
+    const catalog = await readCatalog(catalogFile(tag));
+    for (const platform of ['ios', 'android'] as const) {
+      const key = `native.${platform}.${MOBILE_NATIVE_KEYS[platform].name}`;
+      const message = mobileNativeString(platform, tag);
+      catalog[key] =
+        tag === 'en'
+          ? { message, context: `The app's name under its icon on ${platform}.` }
+          : { message, manual: true };
+    }
+    await writeCatalog(catalogFile(tag), catalog);
+  }
+  return tags;
+}
+
+/** The script the mobile template emitted before gco-devkit#933, which EAS runs AFTER prebuild. */
+export const MOBILE_EAS_POST_INSTALL_SYNC = 'pnpm i18n:sync';
+
+/**
+ * mobile `eas-build-pre-install` ← the app's sync moved back to
+ * `eas-build-post-install`, the gco-devkit#933 defect reinstated.
+ *
+ * The negative that consumes this must NOT assert a non-zero exit: prebuild
+ * warns about each missing file and exits 0. Silence at exit 0 is the defect.
+ *
+ * `patchFile` throws on a no-op, so this fails loudly if the template stops
+ * emitting the pre-install hook.
+ */
+export async function mutateMobileEasSyncAfterPrebuild(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const pkg = path.join(projectDir, mobileDir(name), 'package.json');
+  await patchFile(pkg, (content) =>
+    content.replace(
+      /^(\s*)"eas-build-pre-install": "[^"]*",$/m,
+      `$1"eas-build-post-install": "${MOBILE_EAS_POST_INSTALL_SYNC}",`,
+    ),
+  );
+}
+
 /**
  * mobile `lint:code` (thin-route import restriction) ← a route file that imports
  * a FORBIDDEN deep module path. The mobile ESLint config's `no-restricted-imports`
