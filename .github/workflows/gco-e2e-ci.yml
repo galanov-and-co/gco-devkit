@@ -327,10 +327,9 @@ jobs:
 
           # Job control (`set -m`) starts the server in a process group of its own, whose id is
           # this PID: pnpm, wrangler and workerd are then stopped together, by that one number.
-          # WRANGLER_LOG_PATH moves wrangler's own debug log, which holds what its stdout leaves
-          # out, from ~/.config/.wrangler/logs to a directory the log upload below takes.
+          # WRANGLER_LOG=debug: wrangler logs a generic error's cause, with its stack, at debug level.
           set -m
-          WRANGLER_LOG_PATH="$RUNNER_TEMP/wrangler-logs" nohup pnpm exec wrangler dev --local --port "$PRODUCTION_PORT" > "$LOG" 2>&1 < /dev/null &
+          WRANGLER_LOG=debug nohup pnpm exec wrangler dev --local --port "$PRODUCTION_PORT" > "$LOG" 2>&1 < /dev/null &
           SERVER_PID=$!
           set +m
           echo "$SERVER_PID" > "$RUNNER_TEMP/production-server.pid"
@@ -416,9 +415,7 @@ jobs:
         if: (failure() || cancelled()) && inputs.production-port != ''
         with:
           name: e2e-production-server-log
-          path: |
-            ${{ runner.temp }}/production-server.log
-            ${{ runner.temp }}/wrangler-logs/
+          path: ${{ runner.temp }}/production-server.log
           if-no-files-found: warn
           retention-days: 7
 
