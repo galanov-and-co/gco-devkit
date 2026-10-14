@@ -544,8 +544,9 @@ describe('createProject — mobile component', () => {
     const scripts = pkg['scripts'] as Record<string, string>;
     // The component sits two levels below the product root, where `i18n/` is, and syncs itself alone (PD-114).
     expect(scripts['i18n:sync']).toBe('gco-i18n sync --root ../.. --component app');
-    // EAS installs on its own builder, where no earlier script ran.
-    expect(scripts['eas-build-post-install']).toBe('pnpm i18n:sync');
+    // EAS prebuilds before its post-install hook, so the sync runs in the pre-install hook, which installs first: nothing is installed there yet.
+    expect(scripts['eas-build-pre-install']).toBe('pnpm install --frozen-lockfile && pnpm i18n:sync');
+    expect(scripts['eas-build-post-install']).toBeUndefined();
     for (const name of ['dev', 'ios', 'android', 'lint:tsc', 'test:unit', 'test:integration']) {
       expect(scripts[name], `${name} must sync first`).toMatch(/^pnpm i18n:sync && /);
     }
