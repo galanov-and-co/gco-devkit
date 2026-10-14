@@ -108,8 +108,7 @@ export async function ready(load: () => Promise<unknown> = loadAgent, manifest?:
     const packages = [AGENT, ...Object.values(HARNESS_PACKAGE)].map((name) => installing(name, manifest));
     return (
       'gco-i18n: translate needs @galanov-and-co/agent and the harness package of each provider it runs on, which this project does not install. ' +
-      `Run \`pnpm add -D -w ${packages.join(' ')}\` at the workspace root, leaving out the harness package of a provider the project does not run on; ` +
-      'the one pnpm setting it needs first is in "The model layer" of node_modules/@galanov-and-co/i18n-cli/README.md; nothing was changed'
+      `Run \`pnpm add -D -w ${packages.join(' ')}\` at the workspace root, leaving out the harness package of a provider the project does not run on; nothing was changed`
     );
   }
 }

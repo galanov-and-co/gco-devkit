@@ -441,7 +441,7 @@ A project installs this tool, or bumps it to 6.x, in two steps, in this order.
    range pnpm installs the newest version of all, one outside the range included, and only warns.
 
 The agent 1.x and the two harness packages bring no package with an install script, so neither step needs an
-`allowBuilds` line. The refusal for an absent agent sends its reader here for a pnpm setting: there is none to make.
+`allowBuilds` line.
 
 - **No override, no gate exemption.** Add no `overrides` entry for the agent or its packages. When pnpm refuses the
   agent or one of the versions it pins as too new for the project's `minimumReleaseAge`
