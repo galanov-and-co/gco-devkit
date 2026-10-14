@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.5.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.5.1...create-gco-app-v5.5.2) (2026-10-14)
+
+
+### Bug Fixes
+
+* **create-gco-app:** sync the mobile app before prebuild on EAS ([#937](https://github.com/galanov-and-co/gco-devkit/issues/937)) ([b7e4862](https://github.com/galanov-and-co/gco-devkit/commit/b7e48623358098a18a7f452fe55b4a5e16de8d07))
+
 ## [5.5.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.5.0...create-gco-app-v5.5.1) (2026-10-14)
 
 
