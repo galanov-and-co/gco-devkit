@@ -350,17 +350,58 @@ async function createAndInstall(name: string): Promise<{ create: CliResult; inst
   return { create, install: await runPnpm(path.join(tmpDir, name), ['install']) };
 }
 
-/** Run `pnpm <args>` in `cwd`; never throws, callers assert on exitCode. */
-function runPnpm(cwd: string, args: string[]): Promise<CliResult> {
+/**
+ * Run `pnpm <args>` in `cwd`; never throws, callers assert on exitCode.
+ *
+ * A child the timeout killed is a failure whose stderr opens with a line saying so. `execFile` reports that kill as
+ * an error with no exit code and no output, and as no error at all when the child leaves with code 0 on the signal,
+ * so the kill is read from the child and never from the code.
+ */
+function runPnpm(cwd: string, args: string[], timeout = 180_000): Promise<CliResult> {
   return new Promise((resolve) => {
-    execFile('pnpm', args, { cwd, timeout: 180_000 }, (error, stdout, stderr) => {
-      const exitCode = error
-        ? ((error as NodeJS.ErrnoException & { code?: number }).code ?? 1)
-        : 0;
-      resolve({ exitCode, stdout, stderr });
+    const startedAt = Date.now();
+    const child = execFile('pnpm', args, { cwd, timeout }, (error, stdout, stderr) => {
+      const code = (error as { code?: unknown } | null)?.code;
+      if (child.killed || error?.killed === true) {
+        const signal = error?.signal ?? child.signalCode ?? 'SIGTERM';
+        const killed =
+          `pnpm ${args.join(' ')} was killed (${signal}) after ${Date.now() - startedAt} ms: ` +
+          `it outlived the ${timeout} ms timeout.\n`;
+        resolve({ exitCode: typeof code === 'number' && code !== 0 ? code : 1, stdout, stderr: killed + stderr });
+        return;
+      }
+      resolve({ exitCode: error ? (typeof code === 'number' ? code : 1) : 0, stdout, stderr });
     });
   });
 }
+
+describe('runPnpm', () => {
+  // `pnpm exec` refuses a directory with no manifest.
+  beforeEach(async () => {
+    await writeFile(path.join(tmpDir, 'package.json'), '{ "name": "run-pnpm-probe", "private": true }\n');
+  });
+
+  it('reports a pnpm the timeout killed as a failure that says it was killed and after how long', async () => {
+    const result = await runPnpm(tmpDir, ['exec', 'node', '-e', 'setTimeout(() => {}, 5000)'], 1_500);
+
+    expect(result.exitCode).not.toBe(0);
+    const line = /^pnpm exec node -e .* was killed \((\w+)\) after (\d+) ms: it outlived the 1500 ms timeout\.\n/.exec(
+      result.stderr,
+    );
+    expect(line, `stderr: ${result.stderr}`).not.toBeNull();
+    expect(Number(line?.[2])).toBeGreaterThanOrEqual(1_500);
+  }, 30_000);
+
+  it('reports the exit code of a pnpm that ran to its end, with no such line', async () => {
+    const passed = await runPnpm(tmpDir, ['exec', 'node', '-e', 'process.exit(0)']);
+    expect(passed.exitCode, `stderr: ${passed.stderr}`).toBe(0);
+    expect(passed.stderr).not.toContain('was killed');
+
+    const failed = await runPnpm(tmpDir, ['exec', 'node', '-e', 'process.exit(3)']);
+    expect(failed.exitCode, `stderr: ${failed.stderr}`).toBe(3);
+    expect(failed.stderr).not.toContain('was killed');
+  }, 30_000);
+});
 
 // Installs @galanov-and-co/* from the GitHub Packages registry. Auth resolves
 // from the `//npm.pkg.github.com/:_authToken` line in npm's userconfig. In CI
@@ -401,19 +442,7 @@ describe('6.5 create — pnpm typecheck passes in generated project', () => {
     const projectDir = path.join(tmpDir, 'typecheck-test');
 
     // Run tsc across all workspaces
-    const tscResult = await new Promise<{ exitCode: number; stdout: string; stderr: string }>((resolve) => {
-      execFile(
-        'pnpm',
-        ['-r', 'exec', 'tsc', '--noEmit'],
-        { cwd: projectDir, timeout: 180_000 },
-        (error, stdout, stderr) => {
-          const exitCode = error
-            ? ((error as NodeJS.ErrnoException & { code?: number }).code ?? 1)
-            : 0;
-          resolve({ exitCode, stdout, stderr });
-        },
-      );
-    });
+    const tscResult = await runPnpm(projectDir, ['-r', 'exec', 'tsc', '--noEmit']);
 
     expect(tscResult.exitCode, `tsc failed:\nstdout: ${tscResult.stdout}\nstderr: ${tscResult.stderr}`).toBe(0);
   }, 300_000);
