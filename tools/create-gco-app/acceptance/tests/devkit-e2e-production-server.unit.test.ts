@@ -33,6 +33,14 @@ const SERVE = 'Serve production build';
 const STOP = 'Stop production build server';
 const UPLOAD = 'Upload production server log';
 const RUN_TESTS = 'Run E2E Tests';
+/**
+ * Where wrangler writes its own debug log. Wrangler 4.124.0 reads `WRANGLER_LOG_PATH` as a
+ * directory (a value ending in `.log` would be one file) and appends every message there at
+ * every level, `debug` included (`wrangler-dist/cli.js`, `src/utils/log-file.ts` and
+ * `src/logger.ts`). The appends are asynchronous: one queued as wrangler exits can be lost.
+ * Its default, `~/.config/.wrangler/logs`, is not uploaded.
+ */
+const WRANGLER_LOGS = 'wrangler-logs';
 
 interface Step {
   name?: string;
@@ -83,6 +91,14 @@ describe('gco-e2e-ci — the production-port input and its three steps', () => {
     expect(serve.run).toContain('pnpm exec wrangler dev --local --port "$PRODUCTION_PORT"');
   });
 
+  it('points wrangler’s own log at a directory under RUNNER_TEMP, on the line that starts it', async () => {
+    const serve = await step(SERVE);
+    const start = (serve.run ?? '').split('\n').filter((line) => line.includes('wrangler dev'));
+
+    expect(start).toHaveLength(1);
+    expect(start[0]).toContain(`WRANGLER_LOG_PATH="$RUNNER_TEMP/${WRANGLER_LOGS}"`);
+  });
+
   it('runs after the frontend build and before the tests, and stops after them', async () => {
     const names = (await e2eSteps()).map((entry) => entry.name ?? '');
     const at = (name: string): number => {
@@ -109,7 +125,13 @@ describe('gco-e2e-ci — the production-port input and its three steps', () => {
     // `failure()` alone is false on a cancelled job.
     expect(upload.if).toBe(`(failure() || cancelled()) && ${ENABLED}`);
     expect(upload.uses ?? '').toMatch(/^actions\/upload-artifact@/);
-    expect(upload.with?.['path']).toBe('${{ runner.temp }}/production-server.log');
+    // One artifact: the server's stdout and stderr, and wrangler's own log directory.
+    const paths = (upload.with?.['path'] ?? '').split('\n').filter((line) => line.trim() !== '');
+    expect(paths).toEqual([
+      '${{ runner.temp }}/production-server.log',
+      `\${{ runner.temp }}/${WRANGLER_LOGS}/`,
+    ]);
+    expect(upload.with?.['name']).toBe('e2e-production-server-log');
   });
 
   it('hands PRODUCTION_URL to the tests through GITHUB_ENV, and no `env:` block names it', async () => {
@@ -148,6 +170,7 @@ const STEP_SHELL = ['bash', '-e', '-c'] as const;
 const PNPM_STUB = `#!/bin/sh
 echo "PNPM-ARGS $*"
 echo "PNPM-CWD $(pwd)"
+echo "PNPM-WRANGLER_LOG_PATH \${WRANGLER_LOG_PATH:-unset}"
 if [ -n "\${STUB_EXIT:-}" ]; then
   echo "STUB-SERVER-FAILED"
   exit "$STUB_EXIT"
@@ -275,6 +298,9 @@ describe('gco-e2e-ci — the serve and stop steps, executed', () => {
     const log = await readFile(path.join(dir, 'runner-temp/production-server.log'), 'utf-8');
     expect(log).toContain(`PNPM-ARGS exec wrangler dev --local --port ${port}`);
     expect(log).toMatch(/PNPM-CWD .*\/frontend\n/);
+    expect(log).toContain(
+      `PNPM-WRANGLER_LOG_PATH ${path.join(dir, 'runner-temp', WRANGLER_LOGS)}\n`,
+    );
 
     const stopped = await runStep(STOP, dir, port);
     expect(stopped.status).toBe(0);
