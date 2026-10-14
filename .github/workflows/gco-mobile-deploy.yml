@@ -207,7 +207,7 @@ jobs:
 
       # `eas update` exports the JS bundle ON THIS RUNNER. An app with the i18n machinery
       # keeps its compiled catalogs out of git: its `i18n:sync` script (`gco-i18n sync`)
-      # writes them, and on EAS Build the `eas-build-post-install` hook runs it. No hook
+      # writes them, and on EAS Build the `eas-build-pre-install` hook runs it. No hook
       # runs here, so the job runs the sync itself. `--if-present`: an app with no such
       # script has nothing to sync, and the step does nothing (gco-portfolio#158).
       - name: Sync i18n catalogs
