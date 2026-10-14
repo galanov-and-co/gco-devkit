@@ -34,10 +34,11 @@ const STOP = 'Stop production build server';
 const UPLOAD = 'Upload production server log';
 const RUN_TESTS = 'Run E2E Tests';
 /**
- * Wrangler 4.124.0 logs a generic error's message at `error` and its stack at `debug`, then
- * exits at once (`wrangler-dist/cli.js` 479071-479076, 487061-487064). At the default level the
- * stack reaches neither stdout nor, reliably, its asynchronously appended debug file; at
- * `debug` it reaches the server log this job uploads.
+ * Wrangler 4.124.0 logs a generic error's message at `error` and its stack at `debug`
+ * (`wrangler-dist/cli.js` 479071-479076), and inspects the error its dev environment emits, with
+ * its `cause`, at `debug` only (479856-479859). It exits at once when `main` fails
+ * (487061-487064), so its asynchronously appended debug file can miss them; at `debug` they
+ * reach the server log this job uploads.
  */
 const WRANGLER_LOG_LEVEL = 'WRANGLER_LOG=debug';
 
@@ -229,13 +230,16 @@ async function makeJob(options: { dist?: boolean } = {}): Promise<{ dir: string;
 }
 
 function stepEnv(dir: string, port: number | string): NodeJS.ProcessEnv {
-  return {
+  const env: NodeJS.ProcessEnv = {
     ...process.env,
     PATH: `${path.join(dir, 'bin')}:${process.env['PATH'] ?? ''}`,
     RUNNER_TEMP: path.join(dir, 'runner-temp'),
     GITHUB_ENV: path.join(dir, 'github-env'),
     PRODUCTION_PORT: String(port),
   };
+  // Only the step's start line may set it: an ambient value would pass the executed case alone.
+  delete env['WRANGLER_LOG'];
+  return env;
 }
 
 /** `runStep` without blocking this process, for a case that itself serves the port. */
@@ -270,7 +274,7 @@ async function runStep(
     cwd: path.join(dir, 'frontend'),
     encoding: 'utf-8',
     timeout: 60_000,
-    env: { ...process.env, ...extraEnv, ...stepEnv(dir, port) },
+    env: { ...stepEnv(dir, port), ...extraEnv },
   });
   return { status: result.status ?? -1, out: `${result.stdout}${result.stderr}` };
 }
