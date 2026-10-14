@@ -39,9 +39,19 @@ interface RunCliOptions {
 }
 
 /**
+ * The line a result's stderr opens with when the timeout killed the child. `execFile` reports that kill as an error
+ * with no exit code and no output, and as no error at all when the child leaves with code 0 on the signal, so both
+ * runners below read the kill from the child, never from the code, and say it here.
+ */
+function killedLine(command: string, signal: string, elapsedMs: number, timeout: number): string {
+  return `${command} was killed (${signal}) after ${elapsedMs} ms: it outlived the ${timeout} ms timeout.\n`;
+}
+
+/**
  * Run the create-gco-app CLI entrypoint with the given arguments.
  * Returns stdout, stderr, and exit code.
- * Never throws on non-zero exit — callers assert on exitCode.
+ * Never throws on non-zero exit — callers assert on exitCode. A CLI the timeout killed (its own `pnpm install`
+ * included) is a failure whose stderr opens with `killedLine`.
  */
 async function runCLI(args: string[], opts: RunCliOptions = {}): Promise<CliResult> {
   const { cwd = tmpdir(), timeout = 60_000, env } = opts;
@@ -55,6 +65,7 @@ async function runCLI(args: string[], opts: RunCliOptions = {}): Promise<CliResu
 
   return new Promise((resolve) => {
     let resolvedExitCode: number | null = null;
+    const startedAt = Date.now();
 
     const child = execFile(
       TSX_BIN,
@@ -66,6 +77,12 @@ async function runCLI(args: string[], opts: RunCliOptions = {}): Promise<CliResu
           ? (error as { code: number }).code
           : error != null ? 1 : 0;
         const exitCode = resolvedExitCode ?? exitCodeFromError;
+        if (child.killed || error?.killed === true) {
+          const signal = error?.signal ?? child.signalCode ?? 'SIGTERM';
+          const killed = killedLine(`create-gco-app ${args.join(' ')}`, signal, Date.now() - startedAt, timeout);
+          resolve({ stdout, stderr: killed + stderr, exitCode: exitCode === 0 ? 1 : exitCode });
+          return;
+        }
         resolve({ stdout, stderr, exitCode });
       },
     );
@@ -351,11 +368,8 @@ async function createAndInstall(name: string): Promise<{ create: CliResult; inst
 }
 
 /**
- * Run `pnpm <args>` in `cwd`; never throws, callers assert on exitCode.
- *
- * A child the timeout killed is a failure whose stderr opens with a line saying so. `execFile` reports that kill as
- * an error with no exit code and no output, and as no error at all when the child leaves with code 0 on the signal,
- * so the kill is read from the child and never from the code.
+ * Run `pnpm <args>` in `cwd`; never throws, callers assert on exitCode. A pnpm the timeout killed is a failure whose
+ * stderr opens with `killedLine`.
  */
 function runPnpm(cwd: string, args: string[], timeout = 180_000): Promise<CliResult> {
   return new Promise((resolve) => {
@@ -364,9 +378,7 @@ function runPnpm(cwd: string, args: string[], timeout = 180_000): Promise<CliRes
       const code = (error as { code?: unknown } | null)?.code;
       if (child.killed || error?.killed === true) {
         const signal = error?.signal ?? child.signalCode ?? 'SIGTERM';
-        const killed =
-          `pnpm ${args.join(' ')} was killed (${signal}) after ${Date.now() - startedAt} ms: ` +
-          `it outlived the ${timeout} ms timeout.\n`;
+        const killed = killedLine(`pnpm ${args.join(' ')}`, signal, Date.now() - startedAt, timeout);
         resolve({ exitCode: typeof code === 'number' && code !== 0 ? code : 1, stdout, stderr: killed + stderr });
         return;
       }
@@ -374,6 +386,26 @@ function runPnpm(cwd: string, args: string[], timeout = 180_000): Promise<CliRes
     });
   });
 }
+
+describe('runCLI', () => {
+  it('reports a CLI the timeout killed as a failure that says it was killed and after how long', async () => {
+    // No CLI start is this fast: the child is killed before it prints its help.
+    const result = await runCLI(['--help'], { cwd: tmpDir, timeout: 50 });
+
+    expect(result.exitCode).not.toBe(0);
+    const line = /^create-gco-app --help was killed \((\w+)\) after (\d+) ms: it outlived the 50 ms timeout\.\n/.exec(
+      result.stderr,
+    );
+    expect(line, `stderr: ${result.stderr}`).not.toBeNull();
+    expect(Number(line?.[2])).toBeGreaterThanOrEqual(50);
+  });
+
+  it('adds no such line to a CLI that ran to its end', async () => {
+    const result = await runCLI(['--help'], { cwd: tmpDir });
+    expect(result.exitCode, `stderr: ${result.stderr}`).toBe(0);
+    expect(result.stderr).not.toContain('was killed');
+  });
+});
 
 describe('runPnpm', () => {
   // `pnpm exec` refuses a directory with no manifest.
