@@ -22,31 +22,30 @@ function readJson(file: string): Record<string, unknown> {
 
 describe('release-please registration of packages/agent-pi', () => {
   /**
-   * `release-as` pins the FIRST release to `1.0.0`, and nothing else does. release-please (17.x,
+   * `release-as` pinned the FIRST release to `1.0.0`, and nothing else did. release-please (17.x,
    * `strategies/base.ts` `buildNewVersion`) takes the configured `release-as` first, then the newest `Release-As:`
    * footer among the path's commits, then a bump of the latest release, and only then `1.0.0`. A never-released
    * path scans back through history, other packages' commits included, so no manifest seed alone holds the first
-   * version. A `Release-As:` footer is no substitute here: on a squash it applies to every path the commit touches,
+   * version. A `Release-As:` footer was no substitute here: on a squash it applies to every path the commit touches,
    * the core and i18n-cli included.
    *
-   * The pin comes out once `agent-pi-v1.0.0` has shipped: left in place, it would force every later release of
-   * this path to `1.0.0` too. The pull request that drops it turns this case into one asserting it absent.
+   * The pin was removed after `agent-pi-v1.0.0` shipped (gco-devkit#924): left in place, it would force every later
+   * release of this path to `1.0.0` too. Do not re-add it.
    */
-  it('registers the package in release-please-config.json as a node release named agent-pi, pinned to 1.0.0', () => {
+  it('registers the package in release-please-config.json as a node release named agent-pi, with no release-as pin', () => {
     const packages = readJson(CONFIG)['packages'] as Record<string, unknown> | undefined;
     expect(packages).toBeTypeOf('object');
     expect(packages?.[PACKAGE_PATH]).toEqual({
       'release-type': 'node',
       component: 'agent-pi',
       'changelog-path': 'CHANGELOG.md',
-      'release-as': '1.0.0',
     });
   });
 
   /**
    * The two must agree, or release-please bumps from a version the package does not declare. Neither is asserted
    * against a literal: a release moves both, and a literal would make every release pull request red. `0.0.0` is
-   * excluded because that is the unseeded value the `release-as` pin exists to avoid.
+   * excluded because that is the unseeded value the `release-as` pin existed to avoid.
    */
   it('seeds the manifest at the version package.json declares', () => {
     const manifest = readJson(MANIFEST);

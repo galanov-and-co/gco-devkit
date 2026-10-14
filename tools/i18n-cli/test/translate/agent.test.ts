@@ -95,8 +95,7 @@ describe('ready: what a project that does not install the agent is told', () => 
   const refusal = (range: string, harness = HARNESS_RANGE) =>
     'gco-i18n: translate needs @galanov-and-co/agent and the harness package of each provider it runs on, which this project does not install. ' +
     `Run \`pnpm add -D -w '@galanov-and-co/agent@${range}' '@galanov-and-co/agent-claude@${harness}' '@galanov-and-co/agent-codex@${harness}'\` at the workspace root, ` +
-    'leaving out the harness package of a provider the project does not run on; ' +
-    'the one pnpm setting it needs first is in "The model layer" of node_modules/@galanov-and-co/i18n-cli/README.md; nothing was changed';
+    'leaving out the harness package of a provider the project does not run on; nothing was changed';
   /** A loader that fails as Node does where the agent is not installed. */
   const absent = () => {
     const { code, message } = absentImport();

@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.0.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v6.0.0...i18n-cli-v6.0.1) (2026-10-14)
+
+
+### Bug Fixes
+
+* **i18n-cli:** name agent 1.0.0 in README and missing-agent refusal ([#935](https://github.com/galanov-and-co/gco-devkit/issues/935)) ([a5881a9](https://github.com/galanov-and-co/gco-devkit/commit/a5881a91035210db14fde7bdaafb1d6f969413d4))
+
 ## [6.0.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v5.0.1...i18n-cli-v6.0.0) (2026-10-13)
 
 

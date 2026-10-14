@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.5.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.5.0...create-gco-app-v5.5.1) (2026-10-14)
+
+
+### Bug Fixes
+
+* **ci:** sync i18n catalogs and set the build mode in the mobile runner lanes ([#929](https://github.com/galanov-and-co/gco-devkit/issues/929)) ([c41421a](https://github.com/galanov-and-co/gco-devkit/commit/c41421a3f9231127f5559a980fbd72fdca5f3c68))
+
 ## [5.5.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.4.4...create-gco-app-v5.5.0) (2026-10-13)
 
 
