@@ -622,11 +622,14 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
         stdout: true,
       });
       expect(Number(counts?.[2]), 'the scan log fired no override line at all').toBeGreaterThan(0);
-      // Measured on this scenario (2026-10-12): `full-multi-stack` does not install
-      // `ffmpeg-static`, and it links `@galanov-and-co/agent` to the checkout, so the
-      // Claude Agent SDK and its eight platform binaries are not in the scaffold's
-      // lockfile. A template change that adds or drops a baseline entry, or a scenario
-      // change that installs one of these, moves this line.
+      // Measured on this scenario (2026-10-14): `full-multi-stack` does not install
+      // `ffmpeg-static`, and it links every first-party package to the checkout
+      // (`useLocalDeps`), `@galanov-and-co/agent-claude` among them. A linked package's
+      // own dependencies are not in the scaffold's lockfile, so the Claude Agent SDK and
+      // its eight platform binaries, which a project installed from the registry
+      // resolves under that harness, fire nothing here. A template change that adds or
+      // drops a baseline entry, or a scenario change that installs one of these, moves
+      // this line.
       const unfired = [
         'ffmpeg-static',
         '@anthropic-ai/claude-agent-sdk',
