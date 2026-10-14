@@ -24,6 +24,8 @@ catalog:
   '@formatjs/intl-pluralrules': 6.3.15
   '@formatjs/intl-relativetimeformat': 12.3.15
   '@galanov-and-co/agent': ^1.0.0
+  '@galanov-and-co/agent-claude': ^1.0.0
+  '@galanov-and-co/agent-codex': ^1.0.0
   '@galanov-and-co/capture-animation': ^2.0.1
   '@galanov-and-co/check-stale-overrides': ^3.0.1
   '@galanov-and-co/config-eslint': ^4.0.0
