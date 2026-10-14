@@ -681,8 +681,8 @@ jobs:
 // profiles do, and a value that names no mode stops the job before the publish.
 //
 // The mapping is shell, so it is EXECUTED: the step's own `run:` body, taken from the YAML,
-// under `bash --noprofile --norc -eo pipefail`, as
-// `devkit-mobile-e2e-bundle-contract.unit.test.ts` runs the Android lane's steps.
+// under bash with `-eo pipefail`. The lane runs it under `bash -e`; the script holds no
+// pipeline, so the two agree for it.
 
 interface JobStep {
   name?: string;
@@ -712,14 +712,10 @@ const OTA_REFUSAL =
 /**
  * Everything in the job, other than the mode step, that sets or names
  * `EXPO_PUBLIC_APP_ENV`: `job env` for the job's own `env:`, a step's name otherwise. The
- * rule is one source, the mode step. The two shapes it forbids differ in what they would
- * do. Runner precedence, read in actions/runner at `5f0b3ddc` and not run: the job's
- * `env:` is written once into the job's global environment (`JobExtension.cs:237-248`), a
- * `GITHUB_ENV` write replaces that entry (`FileCommandManager.cs:198-211`), and each step
- * gets the global environment with only its own `env:` laid over it
- * (`StepsRunner.cs:109-127`). So a literal on the job is a second source that the mode
- * step's write replaces: it would become the value only if the mode step were removed or
- * failed to write. A literal on the publish step is the one that shadows the mapping.
+ * rule is one source, the mode step. Read in actions/runner at `5f0b3ddc`, not run: a
+ * literal on the job is a second source that the mode step's `GITHUB_ENV` write replaces,
+ * so it would become the value only if the mode step were removed or failed to write; a
+ * literal on the publish step is the one that shadows the mapping.
  */
 function otherModeSources(job: DeployJob): string[] {
   const sources = Object.keys(job.env ?? {}).includes('EXPO_PUBLIC_APP_ENV') ? ['job env'] : [];
@@ -826,7 +822,7 @@ describe('gco-mobile-deploy — the OTA lane syncs the catalogs and sets the bui
     return step;
   }
 
-  /** Run the mode step's own script as GitHub would, with `environment` set to `value`. */
+  /** Run the mode step's own script, with `environment` set to `value`. */
   async function resolveMode(
     value: string,
   ): Promise<{ status: number | null; stdout: string; githubEnv: string }> {

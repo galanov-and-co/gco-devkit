@@ -667,7 +667,9 @@ describe('gco-mobile-e2e-android — the APK is built from synced catalogs, in p
   });
 });
 
-describe('the Sync step, executed as GitHub runs it', () => {
+// The guard runs the step's script under bash with `-eo pipefail`; the lane runs it under
+// `bash -e`. The script holds no pipeline, so the two agree for it.
+describe('the Sync step, executed', () => {
   async function component(scripts: Record<string, string>): Promise<string> {
     runCount += 1;
     const dir = path.join(scratch, `component-${runCount}`);
