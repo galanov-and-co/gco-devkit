@@ -17,17 +17,19 @@
  * fallback on purpose goes on `FALLBACK_ALLOWED`, which fails on an entry no
  * face lacks.
  *
- * Every `.ttf` and `.otf` under `assets/` must be listed, so a face cannot ship
- * unchecked. The template bundles no face, so at its defaults the comparison
- * has nothing to compare and the test proves that it collects every shipped
- * language's text.
+ * A face cannot ship unchecked: every `.ttf` and `.otf` under `assets/`, every
+ * font file the source imports or requires, and every `@expo-google-fonts`
+ * face it imports by name must be listed. The template bundles no face, so at
+ * its defaults the comparison has nothing to compare and the test proves that
+ * it collects every shipped language's text.
  */
 import '@galanov-and-co/i18n/polyfill/react-native';
 
 import * as i18n from '@galanov-and-co/i18n';
 import { readCmap, uncoveredCharacters } from '@galanov-and-co/i18n/build';
 import { scriptOf } from '@galanov-and-co/i18n/registry';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 
 import { BUNDLED_FACES, FALLBACK_ALLOWED } from '@/utils/i18n/bundled-faces';
@@ -102,6 +104,57 @@ function fontFiles(dir = path.join(ROOT, 'assets')): string[] {
   });
 }
 
+/** Every script under `src/`, tests included. */
+function codeFiles(dir = path.join(ROOT, 'src')): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const full = path.join(dir, name);
+    if (statSync(full).isDirectory()) return codeFiles(full);
+    return /\.[jt]sx?$/.test(name) && !name.endsWith('.d.ts') ? [full] : [];
+  });
+}
+
+/** A font file a module names, as a path from the app's root or, in a package, as the package path. */
+function fontPath(file: string, specifier: string): string {
+  if (specifier.startsWith('.')) {
+    return path
+      .relative(ROOT, path.resolve(path.dirname(file), specifier))
+      .split(path.sep)
+      .join('/');
+  }
+  return specifier.startsWith('@/') ? `src/${specifier.slice(2)}` : specifier;
+}
+
+/**
+ * The faces the source loads: each font file it imports or requires, and each
+ * `@expo-google-fonts` face it imports by name (`HankenGrotesk_400Regular` is
+ * `@expo-google-fonts/hanken-grotesk/400Regular/HankenGrotesk_400Regular.ttf`).
+ * A package imported without named faces is given as `<package>/`: one of its
+ * faces must be listed.
+ */
+function loadedFaces(): string[] {
+  const reference =
+    /(?:import\s+(?:([^;'"]*?)\s+from\s+)?|require\(\s*|import\(\s*)['"]([^'"]+)['"]/g;
+  return codeFiles().flatMap((file) =>
+    [...readFileSync(file, 'utf-8').matchAll(reference)].flatMap(
+      ([, names = '', specifier = '']) => {
+        if (/\.(ttf|otf)$/i.test(specifier)) return [fontPath(file, specifier)];
+        const fonts = /^@expo-google-fonts\/[^/]+$/.exec(specifier)?.[0];
+        if (fonts === undefined) return [];
+        const faces = [...names.matchAll(/\b([A-Za-z0-9]+)_(\w+)\b/g)].map(
+          ([, family = '', cut = '']) => `${fonts}/${cut}/${family}_${cut}.ttf`,
+        );
+        return faces.length > 0 ? faces : [`${fonts}/`];
+      },
+    ),
+  );
+}
+
+/** A listed face's file: a path from the app's root, or a file in an installed package. */
+function faceFile(entry: string): string {
+  const local = path.join(ROOT, entry);
+  return existsSync(local) ? local : createRequire(path.join(ROOT, 'package.json')).resolve(entry);
+}
+
 /** `U+XXXX`, as the findings name a code point. */
 function label(code: number): string {
   return `U+${code.toString(16).toUpperCase().padStart(4, '0')}`;
@@ -171,7 +224,7 @@ describe('font character coverage', () => {
     const faces = new Map(
       Object.entries(BUNDLED_FACES).map(([script, files]) => [
         script,
-        files.map((file) => ({ name: file, cmap: readCmap(readFileSync(path.join(ROOT, file))) })),
+        files.map((file) => ({ name: file, cmap: readCmap(readFileSync(faceFile(file))) })),
       ]),
     );
     const missing = [...printed].flatMap(([locale, { catalog, formatter }]) => {
@@ -188,7 +241,7 @@ describe('font character coverage', () => {
   it('allows to fall back only a character a bundled face lacks', () => {
     const stale = Object.entries(FALLBACK_ALLOWED).flatMap(([script, allowed]) => {
       const cmaps = (BUNDLED_FACES[script] ?? []).map((file) =>
-        readCmap(readFileSync(path.join(ROOT, file))),
+        readCmap(readFileSync(faceFile(file))),
       );
       const texts = [...printed]
         .filter(([locale]) => scriptOf(locale) === script)
@@ -204,5 +257,13 @@ describe('font character coverage', () => {
   it('lists every font file under assets/ in BUNDLED_FACES', () => {
     const listed = new Set(Object.values(BUNDLED_FACES).flat());
     expect(fontFiles().filter((file) => !listed.has(file))).toEqual([]);
+  });
+
+  it('lists every face the source imports or requires in BUNDLED_FACES', () => {
+    const listed = Object.values(BUNDLED_FACES).flat();
+    const unlisted = loadedFaces().filter((face) =>
+      face.endsWith('/') ? !listed.some((entry) => entry.startsWith(face)) : !listed.includes(face),
+    );
+    expect(unlisted).toEqual([]);
   });
 });
