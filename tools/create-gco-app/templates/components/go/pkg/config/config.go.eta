@@ -78,6 +78,7 @@ type DatabaseConfig struct {
 	ReadReplicaURL string
 	// MaxConns is each pool's size, 1 to 5.
 	MaxConns int32 `env:"DB_MAX_CONNS" envDefault:"5"`
+	// MinConns is the connections each pool keeps open, 0 to MaxConns.
 	MinConns int32 `env:"DB_MIN_CONNS" envDefault:"0"`
 	// AcquireTimeout bounds the wait for a pooled connection.
 	AcquireTimeout time.Duration `env:"DB_ACQUIRE_TIMEOUT" envDefault:"2s"`
@@ -92,9 +93,8 @@ type LogConfig struct {
 
 // ObserveConfig holds observability settings.
 type ObserveConfig struct {
-	MetricsEnabled bool   `env:"METRICS_ENABLED" envDefault:"true"`
-	TracesEnabled  bool   `env:"TRACES_ENABLED" envDefault:"true"`
-	OTLPEndpoint   string `env:"OTLP_ENDPOINT" envDefault:"http://localhost:4318"`
+	TracesEnabled bool   `env:"TRACES_ENABLED" envDefault:"true"`
+	OTLPEndpoint  string `env:"OTLP_ENDPOINT" envDefault:"http://localhost:4318"`
 }
 
 // Load reads the configuration. It collects every problem, each missing
@@ -152,6 +152,10 @@ func loadDatabase(db *DatabaseConfig, reader secrets.Reader) []string {
 
 	if db.MaxConns < minPoolSize || db.MaxConns > maxPoolSize {
 		problems = append(problems, fmt.Sprintf("DB_MAX_CONNS must be %d to %d, got %d", minPoolSize, maxPoolSize, db.MaxConns))
+	}
+
+	if db.MinConns < 0 || db.MinConns > db.MaxConns {
+		problems = append(problems, fmt.Sprintf("DB_MIN_CONNS must be 0 to DB_MAX_CONNS (%d), got %d", db.MaxConns, db.MinConns))
 	}
 
 	if db.AcquireTimeout <= 0 {

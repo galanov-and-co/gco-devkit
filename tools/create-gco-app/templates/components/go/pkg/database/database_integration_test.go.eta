@@ -125,6 +125,21 @@ func TestPrimary_AcquireTimeoutBoundsTheWait(t *testing.T) {
 	assert.Less(t, elapsed, 2*time.Second)
 }
 
+// TestOpen_OnePoolWithoutReadReplicaURL_MarkedReadRunsOnPrimary opens one pool,
+// named by its application_name: a read the replica middleware marked still
+// runs on the primary's pool, the only one there is.
+func TestOpen_OnePoolWithoutReadReplicaURL_MarkedReadRunsOnPrimary(t *testing.T) {
+	url := testutil.NewTestDatabaseURL(t)
+	db := open(t, database.Config{PrimaryURL: url + "&application_name=primary", MaxConns: 1, AcquireTimeout: 5 * time.Second})
+	ctx := database.WithReplicaReads(t.Context())
+
+	require.Len(t, db.Pools(), 1)
+
+	var pool string
+	require.NoError(t, db.ReadReplica.QueryRow(ctx, "SELECT current_setting('application_name')").Scan(&pool))
+	assert.Equal(t, "primary", pool)
+}
+
 // TestReadReplica_TestSessionRefusesWrites is the read-only test session: a
 // write sent through the read-replica handle fails, as it would on a replica.
 func TestReadReplica_TestSessionRefusesWrites(t *testing.T) {
