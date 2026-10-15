@@ -77,7 +77,7 @@ function sources(dir = SRC): string[] {
   return readdirSync(dir).flatMap((name) => {
     const full = path.join(dir, name);
     if (statSync(full).isDirectory()) return sources(full);
-    return /\.tsx?$/.test(name) && !/\.d\.ts$/.test(name) ? [full] : [];
+    return /\.tsx?$/.test(name) && !name.endsWith('.d.ts') ? [full] : [];
   });
 }
 
@@ -121,7 +121,7 @@ describe('line heights below 1.5 (PD-252)', () => {
     expect(unjudged).toEqual([]);
   });
 
-  it("lists in the helper exactly the leading classes below 1.5", () => {
+  it('lists in the helper exactly the leading classes below 1.5', () => {
     const tight = [...leading]
       .filter(([, value]) => (unitless(value) ?? 0) < LINE_HEIGHT_FLOOR)
       .map(([name]) => name)

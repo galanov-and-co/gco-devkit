@@ -36,7 +36,6 @@ import path from 'node:path';
 
 import { loadCatalog } from '@/utils/i18n/catalogs';
 import { USER_FACING_LOCALES } from '@/utils/i18n/locales';
-import type { Locale } from '@/utils/i18n/locales';
 import { activate } from '@/utils/i18n/provider';
 import { BUNDLED_FACES, FALLBACK_ALLOWED } from '@/utils/i18n/type-metrics';
 
@@ -81,7 +80,7 @@ function formatted(locale: string): string[] {
 function collect(): Map<string, { catalog: string[]; formatter: string[] }> {
   const printed = new Map<string, { catalog: string[]; formatter: string[] }>();
   for (const locale of USER_FACING_LOCALES) {
-    activate(locale as Locale);
+    activate(locale);
     printed.set(locale, {
       catalog: Object.values(loadCatalog(locale) ?? {}).flatMap(textOf),
       formatter: formatted(locale),
