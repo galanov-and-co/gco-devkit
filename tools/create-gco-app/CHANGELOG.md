@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.7.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.6.0...create-gco-app-v5.7.0) (2026-10-15)
+
+
+### Features
+
+* **create-gco-app:** Go services meet the hub app contract ([#950](https://github.com/galanov-and-co/gco-devkit/issues/950)) ([1080214](https://github.com/galanov-and-co/gco-devkit/commit/1080214e697586669d4b5027693342f8e832d0bb))
+
 ## [5.6.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.5.2...create-gco-app-v5.6.0) (2026-10-14)
 
 
