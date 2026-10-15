@@ -19,6 +19,7 @@
 
 import {
   appendFile,
+  copyFile,
   mkdir,
   readdir,
   readFile,
@@ -31,6 +32,7 @@ import {
   buildIslandPayloadModule,
   ISLAND_PAYLOAD_MODULE,
 } from './perf-budget-breach.js';
+import { PACKAGE_ROOT } from './devkit-root.js';
 import { git } from './git.js';
 import { isDirectory, isFile } from './t2.js';
 import { frontendDir, goDir, mobileDir, workerDir } from './t3.js';
@@ -2126,8 +2128,8 @@ export async function mutateMobileDropLayoutOverride(
  */
 export const MOBILE_TYPE_PROBES = {
   lineHeightFloor: {
-    file: 'tests/type-metrics.unit.test.ts',
-    test: 'declares no --leading-* token below 1.5 in src/global.css',
+    file: 'tests/line-height-floor.unit.test.ts',
+    test: 'declares no --leading-* token below 1.5 under src/',
     /** The token {@link mutateMobileLeadingBelowFloor} plants, as the test reports it. */
     finding: 'leading-display: 1.02',
   },
@@ -2145,7 +2147,7 @@ export const MOBILE_TYPE_PROBES = {
  * mobile `test:unit` (PD-253, no line height below 1.5) ← a display leading
  * token below the floor: `--leading-display: 1.02` in the app's `@theme`. Text
  * wearing `leading-display` would have Thai marks and the acute of a capital
- * "É" cut on iOS, and `tests/type-metrics.unit.test.ts` must refuse the token.
+ * "É" cut on iOS, and `tests/line-height-floor.unit.test.ts` must refuse the token.
  */
 export async function mutateMobileLeadingBelowFloor(
   projectDir: string,
@@ -2159,10 +2161,21 @@ export async function mutateMobileLeadingBelowFloor(
 }
 
 /**
+ * The committed face {@link mutateMobileFaceWithoutNnbsp} bundles: a cmap-only
+ * font covering ASCII and U+00A0–U+024F, so it lacks U+202F and has "É".
+ */
+export const LATIN_WITHOUT_NNBSP_FIXTURE = path.join(
+  PACKAGE_ROOT,
+  'acceptance',
+  'fixtures',
+  'latin-without-nnbsp',
+  'latin-without-nnbsp.ttf',
+);
+
+/**
  * mobile `test:unit` (font coverage) ← a bundled Latin face without U+202F, the
- * character French puts in every number `Intl` prints. The face is a cmap-only
- * font covering ASCII and U+00A0–U+024F, written with the package's own
- * `faceCoveringOnly`, and listed for `Latn` in `BUNDLED_FACES`;
+ * character French puts in every number `Intl` prints. The face is
+ * {@link LATIN_WITHOUT_NNBSP_FIXTURE}, listed for `Latn` in `BUNDLED_FACES`;
  * `tests/font-coverage.unit.test.ts` must name French's U+202F against it.
  */
 export async function mutateMobileFaceWithoutNnbsp(
@@ -2171,17 +2184,10 @@ export async function mutateMobileFaceWithoutNnbsp(
 ): Promise<void> {
   const app = path.join(projectDir, mobileDir(name));
   const { face } = MOBILE_TYPE_PROBES.fontCoverage;
-  const codes = [
-    ...Array.from({ length: 0x7f - 0x20 }, (_, i) => 0x20 + i),
-    ...Array.from({ length: 0x250 - 0xa0 }, (_, i) => 0xa0 + i),
-  ];
-  // Loaded here, not at module scope: the package's build entry is its `dist`,
-  // and every harness consumer imports this module.
-  const { faceCoveringOnly } = await import('@galanov-and-co/i18n/build');
   await mkdir(path.dirname(path.join(app, face)), { recursive: true });
-  await writeFile(path.join(app, face), faceCoveringOnly(codes));
+  await copyFile(LATIN_WITHOUT_NNBSP_FIXTURE, path.join(app, face));
   await patchFile(
-    path.join(app, 'src', 'utils', 'i18n', 'type-metrics.ts'),
+    path.join(app, 'src', 'utils', 'i18n', 'bundled-faces.ts'),
     (content) =>
       content.replace(
         'export const BUNDLED_FACES: Readonly<Record<string, readonly string[]>> = {};',

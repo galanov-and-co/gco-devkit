@@ -1,6 +1,6 @@
 /**
  * Every character a shipped language prints, against the faces the app bundles
- * for its script (`BUNDLED_FACES`, `src/utils/i18n/type-metrics.ts`).
+ * for its script (`BUNDLED_FACES`, `src/utils/i18n/bundled-faces.ts`).
  *
  * A character the face lacks is drawn by the platform's fallback face, with its
  * own advance and metrics: French's U+202F NARROW NO-BREAK SPACE, in every
@@ -12,32 +12,28 @@
  * What a language prints: the literal text of its compiled catalog (every
  * select and plural branch, tag contents included) and the package's formatters'
  * output once the app's startup call, `activate`, has loaded its `Intl` data,
- * the FormatJS polyfill's, as on Hermes. A character a face leaves to the
+ * the FormatJS polyfill's, as on Hermes: every month and weekday name, in a
+ * date and on its own, and every relative-time unit. A character a face leaves to the
  * fallback on purpose goes on `FALLBACK_ALLOWED`, which fails on an entry no
  * face lacks.
  *
- * The template bundles no face, so at its defaults the comparison has nothing
- * to compare: the test then proves that it collects every shipped language's
- * text and that a Latin face without U+202F is refused for French. A project
- * that bundles a face lists it in `BUNDLED_FACES` and the check applies to it.
+ * Every `.ttf` and `.otf` under `assets/` must be listed, so a face cannot ship
+ * unchecked. The template bundles no face, so at its defaults the comparison
+ * has nothing to compare and the test proves that it collects every shipped
+ * language's text.
  */
 import '@galanov-and-co/i18n/polyfill/react-native';
 
 import * as i18n from '@galanov-and-co/i18n';
-import {
-  codePointLabel,
-  faceCoveringOnly,
-  readCmap,
-  uncoveredCharacters,
-} from '@galanov-and-co/i18n/build';
+import { readCmap, uncoveredCharacters } from '@galanov-and-co/i18n/build';
 import { scriptOf } from '@galanov-and-co/i18n/registry';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
+import { BUNDLED_FACES, FALLBACK_ALLOWED } from '@/utils/i18n/bundled-faces';
 import { loadCatalog } from '@/utils/i18n/catalogs';
 import { USER_FACING_LOCALES } from '@/utils/i18n/locales';
 import { activate } from '@/utils/i18n/provider';
-import { BUNDLED_FACES, FALLBACK_ALLOWED } from '@/utils/i18n/type-metrics';
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -60,20 +56,55 @@ function nodeText(node: unknown): string[] {
 }
 
 const DAY = new Date(Date.UTC(2026, 0, 15, 12, 30));
+const UTC = { timeZone: 'UTC' } as const;
+/** Each month's 15th, and the seven days from Sunday 11 January 2026. */
+const MONTHS = Array.from({ length: 12 }, (_, month) => new Date(Date.UTC(2026, month, 15)));
+const WEEKDAYS = Array.from({ length: 7 }, (_, day) => new Date(Date.UTC(2026, 0, 11 + day)));
+const UNITS = ['year', 'quarter', 'month', 'week', 'day', 'hour', 'minute', 'second'] as const;
+
+/** Every month's and weekday's long name in `locale`, on its own. */
+function names(locale: string): string[] {
+  const tag = i18n.toLocaleTag(locale);
+  return [
+    ...MONTHS.map((month) => i18n.formatDate(month, tag, { month: 'long', ...UTC })),
+    ...WEEKDAYS.map((day) => i18n.formatDate(day, tag, { weekday: 'long', ...UTC })),
+  ];
+}
 
 /** What the package's formatters print in `locale`, as a screen calls them. */
 function formatted(locale: string): string[] {
   const tag = i18n.toLocaleTag(locale);
   return [
+    ...names(locale),
     i18n.formatNumber(1234567.891, tag),
     i18n.formatNumber(-0.25, tag, { style: 'percent' }),
     i18n.formatNumber(1234.5, tag, { style: 'currency', currency: 'EUR' }),
     i18n.formatNumber(3, tag, { style: 'currency', currency: 'USD', currencyDisplay: 'name' }),
-    i18n.formatDate(DAY, tag, { dateStyle: 'full', timeStyle: 'short', timeZone: 'UTC' }),
-    i18n.formatRelativeTime({ value: 3, unit: 'day' }, tag),
-    i18n.formatRelativeTime({ value: -1, unit: 'hour' }, tag),
+    i18n.formatDate(DAY, tag, { dateStyle: 'full', timeStyle: 'short', ...UTC }),
+    ...MONTHS.map((month) => i18n.formatDate(month, tag, { dateStyle: 'long', ...UTC })),
+    ...UNITS.flatMap((unit) =>
+      [-1, 0, 1, 2, 5].flatMap((value) =>
+        (['always', 'auto'] as const).map((numeric) =>
+          i18n.formatRelativeTime({ value, unit }, tag, { numeric }),
+        ),
+      ),
+    ),
     i18n.formatList(['A', 'B', 'C'], tag),
   ];
+}
+
+/** Every font file under `assets/`, as a path from the app's root. */
+function fontFiles(dir = path.join(ROOT, 'assets')): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const full = path.join(dir, name);
+    if (statSync(full).isDirectory()) return fontFiles(full);
+    return /\.(ttf|otf)$/i.test(name) ? [path.relative(ROOT, full).split(path.sep).join('/')] : [];
+  });
+}
+
+/** `U+XXXX`, as the findings name a code point. */
+function label(code: number): string {
+  return `U+${code.toString(16).toUpperCase().padStart(4, '0')}`;
 }
 
 /** Each shipped language's printed text: its catalog's and its formatters'. */
@@ -89,12 +120,6 @@ function collect(): Map<string, { catalog: string[]; formatter: string[] }> {
   return printed;
 }
 
-/** ASCII and Latin-1: a Latin face with no U+202F, the defect's shape. */
-const LATIN_WITHOUT_NNBSP = faceCoveringOnly([
-  ...Array.from({ length: 0x7f - 0x20 }, (_, i) => 0x20 + i),
-  ...Array.from({ length: 0x100 - 0xa0 }, (_, i) => 0xa0 + i),
-]);
-
 /** The characters of `texts` each face lacks, after the script's allowlist, as `<face>: U+…`. */
 function findings(
   texts: readonly string[],
@@ -104,7 +129,7 @@ function findings(
   return faces.flatMap(({ name, cmap }) =>
     uncoveredCharacters(cmap, texts)
       .filter((code) => !allowed.includes(String.fromCodePoint(code)))
-      .map((code) => `${name}: ${codePointLabel(code)}`),
+      .map((code) => `${name}: ${label(code)}`),
   );
 }
 
@@ -122,6 +147,15 @@ describe('font character coverage', () => {
       .filter(([, { catalog, formatter }]) => catalog.join('') === '' || formatter.join('') === '')
       .map(([locale]) => locale);
     expect(empty).toEqual([]);
+  });
+
+  it('formats twelve distinct month names and seven distinct weekday names in each', () => {
+    const short = USER_FACING_LOCALES.filter((locale) => {
+      activate(locale);
+      const all = names(locale);
+      return new Set(all.slice(0, 12)).size !== 12 || new Set(all.slice(12)).size !== 7;
+    });
+    expect(short).toEqual([]);
   });
 
   it('keys each bundled face and allowance by a script a shipped language is written in', () => {
@@ -162,17 +196,13 @@ describe('font character coverage', () => {
       const lacked = new Set(cmaps.flatMap((cmap) => uncoveredCharacters(cmap, texts)));
       return allowed
         .filter((entry) => !lacked.has(entry.codePointAt(0) ?? -1))
-        .map((entry) => `${script}: ${codePointLabel(entry.codePointAt(0) ?? 0)}`);
+        .map((entry) => `${script}: ${label(entry.codePointAt(0) ?? 0)}`);
     });
     expect(stale).toEqual([]);
   });
 
-  it('refuses French’s U+202F against a Latin face without it (control)', () => {
-    // A spec that ships no French keeps the control on the formatter French prints.
-    const french = printed.get('fr');
-    const texts = french ? [...french.catalog, ...french.formatter] : ['1 234,5 %'];
-    expect(
-      findings(texts, [{ name: 'latin-without-nnbsp', cmap: readCmap(LATIN_WITHOUT_NNBSP) }], []),
-    ).toContain('latin-without-nnbsp: U+202F');
+  it('lists every font file under assets/ in BUNDLED_FACES', () => {
+    const listed = new Set(Object.values(BUNDLED_FACES).flat());
+    expect(fontFiles().filter((file) => !listed.has(file))).toEqual([]);
   });
 });

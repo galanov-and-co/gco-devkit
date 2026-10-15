@@ -5,23 +5,24 @@
  * the script: Devanagari and Thai marks, and the acute of a capital "É" alike.
  * Text with no line height of its own keeps its face's.
  *
- * No simulator: the test reads every source a line height can come from under
- * `src/` and refuses:
+ * No simulator. A line height may come only from a `--leading-*` token or a
+ * `--text-*--line-height` companion declared in a stylesheet under `src/`, or
+ * from a leading class the test knows (Tailwind's `leading-none` and the
+ * tokens). The test judges every one of those against 1.5, and fails anything
+ * else that sets a line height:
  *
- * - a `--leading-*` token below 1.5 in `src/global.css`, and a leading class
- *   below 1.5 (Tailwind's default scale, `leading-none` included, or a token)
- *   named anywhere under `src/`;
- * - a `--text-*--line-height` below 1.5, and a text size the source uses whose
- *   line height is below 1.5;
- * - a line height it cannot judge: an absolute `leading-<n>` or `leading-[…]`, a
- *   `text-<size>/<leading>` modifier, a `lineHeight` style.
+ * - a `line-height` declaration in a stylesheet under `src/`;
+ * - a leading class it does not know: `leading-6`, `leading-[…]`, `leading-(…)`;
+ * - a `text-<size>/<leading>` modifier, on a theme size or an arbitrary one;
+ * - a `lineHeight` identifier anywhere under `src/`.
  *
- * Every value the test cannot read as a unitless number fails, so the test
- * never passes a line height it did not judge.
+ * A value it cannot read as a unitless number below 6 fails too: Uniwind reads
+ * a unitless line height of 6 or more as points, not as a multiple.
  */
-import { LINE_HEIGHT_FLOOR } from '@galanov-and-co/i18n/registry';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+
+const LINE_HEIGHT_FLOOR = 1.5;
 
 const ROOT = path.resolve(__dirname, '..');
 const SRC = path.join(ROOT, 'src');
@@ -30,7 +31,28 @@ function withoutComments(css: string): string {
   return css.replace(/\/\*[\s\S]*?\*\//g, '');
 }
 
-const globalCss = withoutComments(readFileSync(path.join(SRC, 'global.css'), 'utf-8'));
+/** Every `.ts`/`.tsx`/`.css` source file under `src`. */
+function sources(dir = SRC): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const full = path.join(dir, name);
+    if (statSync(full).isDirectory()) return sources(full);
+    return /\.(tsx?|css)$/.test(name) && !name.endsWith('.d.ts') ? [full] : [];
+  });
+}
+
+const files = sources().map((file) => {
+  const source = readFileSync(file, 'utf-8');
+  return {
+    file: path.relative(ROOT, file),
+    source: file.endsWith('.css') ? withoutComments(source) : source,
+  };
+});
+
+/** Every stylesheet under `src/`, as one: a token may be declared in any of them. */
+const ownCss = files
+  .filter(({ file }) => file.endsWith('.css'))
+  .map(({ source }) => source)
+  .join('\n');
 // Found beside the package's manifest: jest maps every `.css` request to a stub
 // (jest.base.config.cjs), `tailwindcss/theme.css` included.
 const tailwindTheme = withoutComments(
@@ -49,33 +71,31 @@ function tokens(css: string, prefix: string): Map<string, string> {
   return found;
 }
 
-/** A namespace `src/global.css` resets with `--<namespace>-*: initial` (or `--*: initial`). */
+/** A namespace the sources reset with `--<namespace>-*: initial` (or `--*: initial`). */
 function resets(namespace: string): boolean {
-  return new RegExp(`--(${namespace}-)?\\*\\s*:\\s*initial`).test(globalCss);
+  return new RegExp(`--(${namespace}-)?\\*\\s*:\\s*initial`).test(ownCss);
 }
 
-/** A theme namespace's tokens: Tailwind's defaults unless reset, as `src/global.css` overrides them. */
+/** A theme namespace's tokens: Tailwind's defaults unless reset, as the sources override them. */
 function themeTokens(prefix: string, namespace: string): Map<string, string> {
   const defaults = resets(namespace) ? new Map<string, string>() : tokens(tailwindTheme, prefix);
-  return new Map([...defaults, ...tokens(globalCss, prefix)]);
+  return new Map([...defaults, ...tokens(ownCss, prefix)]);
 }
 
-/** A unitless line height: a number or `calc(a / b)`; anything else is not judged, and fails. */
+/**
+ * A unitless line height: a number or `calc(a / b)`, below 6. Anything else is
+ * not judged, and fails; Uniwind reads 6 or more as points.
+ */
 function unitless(value: string): number | undefined {
   const plain = /^(\d*\.?\d+)$/.exec(value);
-  if (plain) return Number(plain[1]);
   const ratio = /^calc\(\s*(\d*\.?\d+)\s*\/\s*(\d*\.?\d+)\s*\)$/.exec(value);
-  if (ratio) return Number(ratio[1]) / Number(ratio[2]);
-  return undefined;
+  const read = plain ? Number(plain[1]) : ratio ? Number(ratio[1]) / Number(ratio[2]) : undefined;
+  return read !== undefined && read < 6 ? read : undefined;
 }
 
-/** Every `.ts`/`.tsx`/`.css` source file under `src`. */
-function sources(dir = SRC): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const full = path.join(dir, name);
-    if (statSync(full).isDirectory()) return sources(full);
-    return /\.(tsx?|css)$/.test(name) && !name.endsWith('.d.ts') ? [full] : [];
-  });
+/** Whether a line height is below the floor; one the test cannot judge counts as below. */
+function belowFloor(value: string): boolean {
+  return (unitless(value) ?? 0) < LINE_HEIGHT_FLOOR;
 }
 
 /** Whether `source` names `utility` as a class: a whole word, after any variants or `!`. */
@@ -100,22 +120,17 @@ const textSizes = new Map(
     .map((name) => [name, textTokens.get(`${name}--line-height`)] as const),
 );
 
-const files = sources().map((file) => {
-  const source = readFileSync(file, 'utf-8');
-  return {
-    file: path.relative(ROOT, file),
-    source: file.endsWith('.css') ? withoutComments(source) : source,
-  };
-});
-
-/** Whether a line height is below the floor; one the test cannot judge counts as below. */
-function belowFloor(value: string): boolean {
-  return (unitless(value) ?? 0) < LINE_HEIGHT_FLOOR;
+/** Every `leading-…` class a source names, variants and `!` aside. */
+function leadingClasses(source: string): string[] {
+  return source.match(/(?<![\w-])leading-[^\s'"`{};,]*/g) ?? [];
 }
 
 describe('no line height below 1.5 (PD-253)', () => {
   it('reads the sources it judges', () => {
     expect(leading.get('leading-normal')).toBe('1.5');
+    expect([...leading].filter(([, value]) => belowFloor(value)).map(([name]) => name)).toEqual(
+      expect.arrayContaining(['leading-none', 'leading-tight', 'leading-snug']),
+    );
     expect(textSizes.has('title')).toBe(true);
     expect(textSizes.get('base')).toBe('calc(1.5 / 1)');
     expect(files.map(({ file }) => file)).toContain(path.join('src', 'app', 'index.tsx'));
@@ -127,28 +142,30 @@ describe('no line height below 1.5 (PD-253)', () => {
     expect(unjudged).toEqual([]);
   });
 
-  it('declares no --leading-* token below 1.5 in src/global.css', () => {
-    const low = [...tokens(globalCss, 'leading-')]
+  it('declares no --leading-* token below 1.5 under src/', () => {
+    const low = [...tokens(ownCss, 'leading-')]
       .filter(([, value]) => belowFloor(value))
       .map(([name, value]) => `leading-${name}: ${value}`);
     expect(low).toEqual([]);
   });
 
-  it('names no leading class below 1.5 anywhere under src/', () => {
-    const tight = [...leading].filter(([, value]) => belowFloor(value)).map(([name]) => name);
-    expect(tight).toEqual(
-      expect.arrayContaining(['leading-none', 'leading-tight', 'leading-snug']),
+  it('names no leading class but a known one at 1.5 or more', () => {
+    const refused = files.flatMap(({ file, source }) =>
+      leadingClasses(source)
+        .filter((name) => {
+          const value = leading.get(name);
+          return value === undefined || belowFloor(value);
+        })
+        .map((name) => `${file}: ${name}`),
     );
-    const named = files.flatMap(({ file, source }) =>
-      tight.filter((name) => names(source, name)).map((name) => `${file}: ${name}`),
-    );
-    expect(named).toEqual([]);
+    expect(refused).toEqual([]);
   });
 
-  it('declares no --text-*--line-height below 1.5 in src/global.css', () => {
-    const low = [...tokens(globalCss, 'text-')]
+  it('declares no --text-*--line-height below 1.5 under src/', () => {
+    const low = [...tokens(ownCss, 'text-')]
       .filter(([name]) => name.endsWith('--line-height'))
-      .filter(([, value]) => belowFloor(value));
+      .filter(([, value]) => belowFloor(value))
+      .map(([name, value]) => `text-${name}: ${value}`);
     expect(low).toEqual([]);
   });
 
@@ -164,15 +181,21 @@ describe('no line height below 1.5 (PD-253)', () => {
     expect(low).toEqual([]);
   });
 
-  it('sets no line height it cannot judge: absolute leading, a size/leading modifier, a lineHeight style', () => {
+  it('sets no line height but by a token or a leading class', () => {
+    // A size's `/<leading>` modifier; a named text class that is not a size is a
+    // color, whose modifier is an opacity.
     const sizes = [...textSizes.keys()].join('|');
-    const unjudged = files.flatMap(({ file, source }) =>
+    const modifier = new RegExp(
+      `(?<![\\w-])text-(?:(?:${sizes})|\\[[^\\]]*\\]|\\([^)]*\\))/[^\\s'"\`]+`,
+      'g',
+    );
+    const refused = files.flatMap(({ file, source }) =>
       [
-        ...(source.match(/(?<![\w-])(?:[\w-]+:)*!?leading-(?:\d[\w.]*|px|\[[^\]]*\])/g) ?? []),
-        ...(source.match(new RegExp(`(?<![\\w-])text-(?:${sizes})/[\\w.[\\]]+`, 'g')) ?? []),
-        ...(source.match(/\blineHeight\s*:/g) ?? []),
+        ...(file.endsWith('.css') ? (source.match(/(?<![\w-])line-height\s*:[^;}]*/g) ?? []) : []),
+        ...(source.match(modifier) ?? []),
+        ...(source.match(/\blineHeight\b/g) ?? []),
       ].map((found) => `${file}: ${found}`),
     );
-    expect(unjudged).toEqual([]);
+    expect(refused).toEqual([]);
   });
 });

@@ -25,8 +25,8 @@
  * iOS cuts what a glyph sets above the cap height, a Thai mark or the acute of
  * a capital "É", when a line is set tighter than its face. No `--leading-*`
  * token and no `--text-*--line-height` companion goes below 1.5, and text with
- * no line height of its own keeps its face's. `tests/type-metrics.unit.test.ts`
- * holds the rule.
+ * no line height of its own keeps its face's.
+ * `tests/line-height-floor.unit.test.ts` holds the rule.
  */
 @import 'tailwindcss';
 @import 'uniwind';
@@ -159,7 +159,9 @@
   text-align: left;
 }
 
-/* Its pair, replaced for the same reason: `text-align: end` is dropped too. */
+/* Its pair, replaced for the same reason: `text-align: end` is dropped too. A
+ * `TextInput` is NOT mirrored: its `left` stays at the left under a
+ * right-to-left layout, so a field wears `text-end` to start at the right. */
 @utility text-end {
   text-align: right;
 }

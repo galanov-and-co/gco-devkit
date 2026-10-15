@@ -1186,7 +1186,7 @@ const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
     { key: 'test:unit:p3', check: 'test:unit', laterInstances: false },
     // PD-253's 1.5 line-height floor and the font coverage check, each red on
     // the defect it exists for. `laterInstances: false` on both: the tests,
-    // `global.css` and `type-metrics.ts` are emitted identically from one
+    // `global.css` and `bundled-faces.ts` are emitted identically from one
     // template, so a second app has no property of its own here.
     {
       key: 'test:unit:line-height-floor:p3',

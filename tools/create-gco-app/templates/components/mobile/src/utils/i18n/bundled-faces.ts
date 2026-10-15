@@ -3,7 +3,7 @@
  *
  * Line height is not set here: no text is set below 1.5 in any script (PD-253,
  * "No tight spacing"), and text with no line height of its own keeps its
- * face's. `tests/type-metrics.unit.test.ts` holds that rule over `src/`.
+ * face's. `tests/line-height-floor.unit.test.ts` holds that rule over `src/`.
  */
 
 /**
