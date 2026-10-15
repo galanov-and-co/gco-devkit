@@ -1,0 +1,111 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { selectSchemas, upSection } from '../src/schemas.js';
+import { parseUpArgs, readMigrationUrl, up } from '../src/up.js';
+
+let root: string;
+
+function schemaDir(name: string, migrations: Record<string, string> = {}): void {
+  mkdirSync(path.join(root, name, 'migrations'), { recursive: true });
+  writeFileSync(path.join(root, name, 'schema.sql'), '');
+  for (const [file, sql] of Object.entries(migrations)) {
+    writeFileSync(path.join(root, name, 'migrations', file), sql);
+  }
+}
+
+beforeEach(() => {
+  root = mkdtempSync(path.join(os.tmpdir(), 'postgres-migrate-test-'));
+});
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+describe('readMigrationUrl', () => {
+  it('reads the URL from MIGRATION_DB_URL in the secrets directory, trimmed', () => {
+    writeFileSync(path.join(root, 'MIGRATION_DB_URL'), 'postgres://m@db:5432/app\n');
+    expect(readMigrationUrl(root)).toBe('postgres://m@db:5432/app');
+  });
+
+  it('refuses a missing file by its path', () => {
+    expect(() => readMigrationUrl(root)).toThrow(
+      `${path.join(root, 'MIGRATION_DB_URL')} could not be read (ENOENT)`,
+    );
+  });
+
+  it('refuses an empty file by its path', () => {
+    writeFileSync(path.join(root, 'MIGRATION_DB_URL'), '\n');
+    expect(() => readMigrationUrl(root)).toThrow(`${path.join(root, 'MIGRATION_DB_URL')} is empty`);
+  });
+
+  it('reads /run/secrets by default', () => {
+    expect(() => readMigrationUrl()).toThrow('/run/secrets/MIGRATION_DB_URL could not be read');
+  });
+});
+
+describe('parseUpArgs', () => {
+  it('takes --schemas a,b and --schemas=a,b', () => {
+    expect(parseUpArgs(['--schemas', 'a,b'])).toBe('a,b');
+    expect(parseUpArgs(['--schemas=a'])).toBe('a');
+  });
+
+  it('refuses up without --schemas, and any other argument', () => {
+    expect(() => parseUpArgs([])).toThrow('up needs --schemas a,b');
+    expect(() => parseUpArgs(['--schemas'])).toThrow('--schemas needs a value');
+    expect(() => parseUpArgs(['production'])).toThrow('unknown argument "production"');
+  });
+});
+
+describe('selectSchemas', () => {
+  it('returns the named schemas in the order given', () => {
+    schemaDir('billing');
+    schemaDir('users');
+    expect(selectSchemas(root, 'users,billing')).toEqual(['users', 'billing']);
+  });
+
+  it('refuses a name that is not a schema directory, and a repeated name', () => {
+    schemaDir('billing');
+    mkdirSync(path.join(root, 'node_modules'));
+    expect(() => selectSchemas(root, 'billing,ghost')).toThrow(
+      '--schemas names "ghost", which is not a schema directory (schema.sql and migrations/) of this database package; it has: billing',
+    );
+    expect(() => selectSchemas(root, 'billing,billing')).toThrow('names "billing" twice');
+    expect(() => selectSchemas(root, 'billing,')).toThrow('comma-separated list');
+  });
+});
+
+describe('up', () => {
+  it('runs goose for only the given schemas, each with its version table inside it', () => {
+    schemaDir('billing', { '20260101000000_billing__init.sql': '-- +goose Up\nSELECT 1;\n' });
+    schemaDir('users', { '20260101000001_users__init.sql': '-- +goose Up\nSELECT 1;\n' });
+    schemaDir('audit', { '20260101000002_audit__init.sql': '-- +goose Up\nSELECT 1;\n' });
+    const calls: string[][] = [];
+    up(root, ['users', 'billing'], 'postgres://u', (args) => calls.push(args));
+    expect(calls).toEqual([
+      ['-dir', path.join(root, 'users', 'migrations'), '-table', 'users.goose_version', 'postgres', 'postgres://u', 'up'],
+      ['-dir', path.join(root, 'billing', 'migrations'), '-table', 'billing.goose_version', 'postgres', 'postgres://u', 'up'],
+    ]);
+  });
+
+  it('skips a schema with no migration yet, which goose would refuse', () => {
+    schemaDir('billing');
+    const calls: string[][] = [];
+    up(root, ['billing'], 'postgres://u', (args) => calls.push(args));
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('upSection', () => {
+  it('returns the lines between -- +goose Up and -- +goose Down', () => {
+    const file = path.join(root, 'm.sql');
+    writeFileSync(file, '-- +goose Up\n-- +goose StatementBegin\nCREATE TABLE t ();\n-- +goose StatementEnd\n-- +goose Down\nDROP TABLE t;\n');
+    expect(upSection(file)).toBe('-- +goose StatementBegin\nCREATE TABLE t ();\n-- +goose StatementEnd');
+  });
+
+  it('refuses a file with no Up annotation', () => {
+    const file = path.join(root, 'm.sql');
+    writeFileSync(file, 'CREATE TABLE t ();\n');
+    expect(() => upSection(file)).toThrow('no "-- +goose Up" annotation');
+  });
+});

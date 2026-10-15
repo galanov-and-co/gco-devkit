@@ -1,145 +1,85 @@
 #!/usr/bin/env node
 /**
- * Postgres migration runner.
+ * Postgres migration runner for a GCO database package (`server/postgres/<db>`).
+ * Run with the working directory set to the package.
  *
- * Discovers compliant schema directories under the current working directory
- * and applies migrations via goose.
+ *   postgres-migrate up --schemas a,b      apply the named schemas' migrations, the URL read from
+ *                                          /run/secrets/MIGRATION_DB_URL (the migration image's entrypoint)
+ *   postgres-migrate local                 apply every schema's migrations to the local dev database
+ *   postgres-migrate status                goose status of every schema on the local dev database
+ *   postgres-migrate new <schema> <desc>   create a migration
+ *   postgres-migrate generate [--check]    write each <schema>/schema.sql and tables.ts from the
+ *                                          migrations; --check fails when either is stale
  *
- * Usage: postgres-migrate [local|staging|production|status|new <schema> <description>]
- *
- * Environment variables:
- *   DB_URL              — connection string override for all environments
- *   DB_URL_STAGING      — staging connection string
- *   DB_URL_PRODUCTION   — production connection string
+ * `local` and `status` read DB_URL, falling back to the dev stack's default URL.
  */
-import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { generateFiles, staleFiles, writeFiles } from './generate.js';
+import { gooseArgs, systemGoose } from './goose.js';
+import { discoverSchemas, selectSchemas } from './schemas.js';
+import { parseUpArgs, readMigrationUrl, up } from './up.js';
 
-function isCompliantSchema(dir: string): boolean {
-  return existsSync(path.join(dir, 'schema.sql')) && existsSync(path.join(dir, 'migrations'));
+const USAGE =
+  'Usage: postgres-migrate up --schemas <a,b> | local | status | new <schema> <description> | generate [--check]';
+
+function localUrl(): string {
+  return process.env['DB_URL'] ?? 'postgres://app:dev_password@localhost:5432/app_dev?sslmode=disable';
 }
 
-function discoverSchemas(dbRoot: string): string[] {
-  const entries = readdirSync(dbRoot, { withFileTypes: true });
-  return entries
-    .filter((e) => e.isDirectory() && isCompliantSchema(path.join(dbRoot, e.name)))
-    .map((e) => e.name)
-    .sort();
-}
-
-function resolveGoose(): string {
-  try {
-    execFileSync('goose', ['--version'], { stdio: 'ignore' });
-    return 'goose';
-  } catch {
-    // not on PATH — fall through to the go run fallback
-  }
-  try {
-    execFileSync('go', ['version'], { stdio: 'ignore' });
-    return 'go run github.com/pressly/goose/v3/cmd/goose@v3.24.0';
-  } catch {
-    throw new Error(
-      'goose is not installed and go is not available.\n' +
-        'Install goose: https://pressly.github.io/goose/installation/\n' +
-        '  or run:  go install github.com/pressly/goose/v3/cmd/goose@v3.24.0',
-    );
-  }
-}
-
-function resolveDbUrl(env: string): string {
-  if (process.env['DB_URL']) return process.env['DB_URL'];
-
-  if (env === 'local') {
-    return 'postgres://app:dev_password@localhost:5432/app_dev?sslmode=disable';
-  }
-  if (env === 'staging') {
-    const url = process.env['DB_URL_STAGING'];
-    if (!url) throw new Error('DB_URL_STAGING is not set');
-    return url;
-  }
-  if (env === 'production') {
-    const url = process.env['DB_URL_PRODUCTION'];
-    if (!url) throw new Error('DB_URL_PRODUCTION is not set');
-    return url;
-  }
-  throw new Error(`Unknown environment: ${env}`);
-}
-
-function runGoose(goose: string, args: string[]): void {
-  const [cmd, ...rest] = goose.split(' ');
-  execFileSync(cmd!, [...rest, ...args], { stdio: 'inherit' });
-}
-
-async function main(): Promise<void> {
-  const command = process.argv[2];
-  const rest = process.argv.slice(3);
-
-  if (!command) {
-    console.error(
-      'Usage: postgres-migrate [local|staging|production|status|new <schema> <description>]',
-    );
-    process.exit(1);
-  }
-
+async function main(argv: string[]): Promise<void> {
+  const [command, ...rest] = argv;
   const dbRoot = process.cwd();
 
-  if (command === 'new') {
-    const [schema, ...descParts] = rest;
-    if (!schema || descParts.length === 0) {
-      console.error('Usage: postgres-migrate new <schema> <description>');
-      process.exit(1);
+  switch (command) {
+    case 'up': {
+      const schemas = selectSchemas(dbRoot, parseUpArgs(rest));
+      up(dbRoot, schemas, readMigrationUrl(), systemGoose());
+      return;
     }
-    const description = descParts.join('_');
-    const goose = resolveGoose();
-    const migrationsDir = path.join(dbRoot, schema, 'migrations');
-    runGoose(goose, ['-dir', migrationsDir, 'create', `${schema}__${description}`, 'sql']);
-    return;
-  }
-
-  const schemas = discoverSchemas(dbRoot);
-  if (schemas.length === 0) {
-    console.log('No compliant schema directories found.');
-    return;
-  }
-
-  const goose = resolveGoose();
-
-  if (command === 'status') {
-    const dbUrl = resolveDbUrl('local');
-    for (const schema of schemas) {
-      console.log(`\n── Schema: ${schema} ──`);
+    case 'local':
+      up(dbRoot, discoverSchemas(dbRoot), localUrl(), systemGoose());
+      return;
+    case 'status': {
+      const goose = systemGoose();
+      for (const schema of discoverSchemas(dbRoot)) {
+        console.log(`\n── Schema: ${schema} ──`);
+        goose(gooseArgs(path.join(dbRoot, schema, 'migrations'), schema, localUrl(), 'status'));
+      }
+      return;
+    }
+    case 'new': {
+      const [schema, ...descParts] = rest;
+      if (!schema || descParts.length === 0) throw new Error('Usage: postgres-migrate new <schema> <description>');
       const migrationsDir = path.join(dbRoot, schema, 'migrations');
-      runGoose(goose, [
-        '-dir',
-        migrationsDir,
-        '-table',
-        `${schema}.goose_version`,
-        'postgres',
-        dbUrl,
-        'status',
-      ]);
+      systemGoose()(['-dir', migrationsDir, 'create', `${schema}__${descParts.join('_')}`, 'sql']);
+      return;
     }
-    return;
-  }
-
-  const dbUrl = resolveDbUrl(command);
-  for (const schema of schemas) {
-    console.log(`\nApplying migrations for schema: ${schema}`);
-    const migrationsDir = path.join(dbRoot, schema, 'migrations');
-    runGoose(goose, [
-      '-dir',
-      migrationsDir,
-      '-table',
-      `${schema}.goose_version`,
-      'postgres',
-      dbUrl,
-      'up',
-    ]);
+    case 'generate': {
+      const check = rest.includes('--check');
+      const unknown = rest.filter((a) => a !== '--check');
+      if (unknown.length > 0) throw new Error(`generate: unknown argument "${unknown[0]}". ${USAGE}`);
+      const files = await generateFiles(dbRoot);
+      if (!check) {
+        writeFiles(dbRoot, files);
+        for (const f of files) console.log(`wrote ${f.path}`);
+        return;
+      }
+      const stale = staleFiles(dbRoot, files);
+      if (stale.length > 0) {
+        throw new Error(
+          `Generated files are stale: ${stale.join(', ')}. They are generated from the migrations; ` +
+            'run postgres-migrate generate and commit the result.',
+        );
+      }
+      console.log(`${files.map((f) => f.path).join(', ') || 'no schema'}: up to date with the migrations`);
+      return;
+    }
+    default:
+      throw new Error(command ? `Unknown command "${command}". ${USAGE}` : USAGE);
   }
 }
 
-main().catch((err: unknown) => {
+main(process.argv.slice(2)).catch((err: unknown) => {
   console.error(err instanceof Error ? err.message : String(err));
   process.exit(1);
 });
