@@ -217,7 +217,9 @@ export default defineConfig([
   //    The same rule carries the shared i18n entries (`i18nRestrictedSyntax`:
   //    `Intl` constructors, `localeCompare`, digit strips) and bans letter
   //    spacing: iOS spaces Arabic letters apart and breaks their joins, and
-  //    any text in the app can be Arabic. A rule given here REPLACES the
+  //    any text in the app can be Arabic. It bans a `lineHeight` style too:
+  //    the 1.5 floor (PD-253) judges what Tailwind compiles, and a style
+  //    object never passes through it. A rule given here REPLACES the
   //    shared config's, so the shared entries are spread in, not inherited.
   {
     files: ['src/**/*.{ts,tsx}'],
@@ -229,6 +231,11 @@ export default defineConfig([
           selector: "Property[key.name='letterSpacing']",
           message:
             'letterSpacing breaks Arabic joins on iOS, and any text in the app can be Arabic. Leave letter spacing at the font default.',
+        },
+        {
+          selector: "Property[key.name='lineHeight'], Property[key.value='lineHeight']",
+          message:
+            'A lineHeight style escapes the 1.5 line-height floor (PD-253, tests/line-height-floor.unit.test.ts): iOS cuts marks and accents above a tight line. Leave line height to the face, or set it with a --leading-* token in src/global.css.',
         },
         {
           selector: "JSXAttribute[name.name='className'] Literal[value=/(?:^|\\s|:)tracking-/]",

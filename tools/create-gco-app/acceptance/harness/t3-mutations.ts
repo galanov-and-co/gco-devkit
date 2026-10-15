@@ -2129,9 +2129,9 @@ export async function mutateMobileDropLayoutOverride(
 export const MOBILE_TYPE_PROBES = {
   lineHeightFloor: {
     file: 'tests/line-height-floor.unit.test.ts',
-    test: 'declares no --leading-* token below 1.5 under src/',
-    /** The token {@link mutateMobileLeadingBelowFloor} plants, as the test reports it. */
-    finding: 'leading-display: 1.02',
+    test: 'sets no line height below 1.5, nor one it cannot judge',
+    /** The rule {@link mutateMobileLeadingBelowFloor} makes Tailwind emit, as the test reports it. */
+    finding: '.leading-display { line-height: var(--leading-display) } -> 1.02',
   },
   fontCoverage: {
     file: 'tests/font-coverage.unit.test.ts',
@@ -2145,18 +2145,22 @@ export const MOBILE_TYPE_PROBES = {
 
 /**
  * mobile `test:unit` (PD-253, no line height below 1.5) ← a display leading
- * token below the floor: `--leading-display: 1.02` in the app's `@theme`. Text
- * wearing `leading-display` would have Thai marks and the acute of a capital
- * "É" cut on iOS, and `tests/line-height-floor.unit.test.ts` must refuse the token.
+ * token below the floor, `--leading-display: 1.02` in the app's `@theme`, worn
+ * by the home screen's text. That text would have Thai marks and the acute of a
+ * capital "É" cut on iOS, and `tests/line-height-floor.unit.test.ts` must refuse
+ * the rule Tailwind compiles for it. The class is used as well as declared:
+ * Tailwind emits a theme token only for a class the source names.
  */
 export async function mutateMobileLeadingBelowFloor(
   projectDir: string,
   name: string,
 ): Promise<void> {
-  await patchFile(
-    path.join(projectDir, mobileDir(name), 'src', 'global.css'),
-    (content) =>
-      content.replace('@theme {\n', '@theme {\n  --leading-display: 1.02;\n'),
+  const app = path.join(projectDir, mobileDir(name));
+  await patchFile(path.join(app, 'src', 'global.css'), (content) =>
+    content.replace('@theme {\n', '@theme {\n  --leading-display: 1.02;\n'),
+  );
+  await patchFile(path.join(app, 'src', 'app', 'index.tsx'), (content) =>
+    content.replace('className="text-primary"', 'className="text-primary leading-display"'),
   );
 }
 

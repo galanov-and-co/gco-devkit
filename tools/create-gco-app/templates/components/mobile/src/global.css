@@ -26,7 +26,8 @@
  * a capital "É", when a line is set tighter than its face. No `--leading-*`
  * token and no `--text-*--line-height` companion goes below 1.5, and text with
  * no line height of its own keeps its face's.
- * `tests/line-height-floor.unit.test.ts` holds the rule.
+ * `tests/line-height-floor.unit.test.ts` holds the rule over what Uniwind
+ * compiles.
  */
 @import 'tailwindcss';
 @import 'uniwind';
