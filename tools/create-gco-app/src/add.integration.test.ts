@@ -1063,7 +1063,8 @@ describe('add go payments', () => {
     expect(content).toContain('go-payments');
     // Theme E: stateless go is first-class — no postgres without a binding.
     expect(content).not.toContain('postgres-');
-    expect(content).not.toContain('DB_PRIMARY_URL');
+    expect(content).not.toContain('PRIMARY_DB_URL');
+    expect(content).not.toContain('SECRETS_DIR');
   });
 
   it('updates compose.yaml with backend service + per-DB postgres when bound', async () => {
@@ -1074,8 +1075,35 @@ describe('add go payments', () => {
     const content = await readText(composePath);
     expect(content).toContain('go-payments');
     expect(content).toContain('postgres-core');
-    expect(content).toContain('DB_PRIMARY_URL');
+    expect(content).toContain('/run/dev-secrets/PRIMARY_DB_URL');
     expect(content).toContain('core_dev');
+    expect(content).not.toMatch(/DB_(PRIMARY|REPLICA)_URL/);
+  });
+
+  it('binding postgres later hands the service PRIMARY_DB_URL as a file', async () => {
+    await addDatabase('postgres', 'main', { projectRoot: tmpDir });
+    await addDatabase('postgres', 'audit', { projectRoot: tmpDir });
+    await addComponent('go', 'payments', { projectRoot: tmpDir });
+
+    const before = parseYaml(await readText(path.join(tmpDir, 'compose.yaml'))) as Record<string, unknown>;
+    expect((before['services'] as Record<string, Record<string, unknown>>)['go-payments']!['configs']).toBeUndefined();
+    expect(before['configs']).toBeUndefined();
+
+    await addBinding('payments', 'audit', { projectRoot: tmpDir });
+
+    const compose = parseYaml(await readText(path.join(tmpDir, 'compose.yaml'))) as Record<string, unknown>;
+    const go = (compose['services'] as Record<string, Record<string, unknown>>)['go-payments']!;
+    expect(go['environment']).toEqual({ SECRETS_DIR: '/run/dev-secrets' });
+    expect(go['configs']).toEqual([
+      { source: 'go-payments-primary-db-url', target: '/run/dev-secrets/PRIMARY_DB_URL' },
+    ]);
+    expect(go['depends_on']).toEqual({ 'migrate-ready': { condition: 'service_completed_successfully' } });
+    const configs = compose['configs'] as Record<string, { content: string }>;
+    expect(configs['go-payments-primary-db-url']?.content).toContain('postgres-audit:5432/audit_dev');
+
+    // The re-rendered config now requires the secret.
+    const config = await readText(path.join(tmpDir, 'server', 'payments', 'pkg', 'config', 'config.go'));
+    expect(config).toContain('PrimaryDBURL = "PRIMARY_DB_URL"');
   });
 
   it('updates release-please with go type', async () => {

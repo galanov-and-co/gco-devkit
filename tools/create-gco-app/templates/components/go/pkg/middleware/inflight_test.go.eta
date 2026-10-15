@@ -1,0 +1,56 @@
+package middleware_test
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/middleware"
+)
+
+// TestMaxInFlight_RefusesOneBeyondTheCap holds the cap's every slot with a
+// blocked request and checks the next one is answered 503 with Retry-After at
+// once, and that a freed slot is taken again.
+func TestMaxInFlight_RefusesOneBeyondTheCap(t *testing.T) {
+	const limit = 2
+
+	release := make(chan struct{})
+	entered := make(chan struct{}, limit)
+
+	handler := middleware.MaxInFlight(limit)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		entered <- struct{}{}
+		<-release
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	var wg sync.WaitGroup
+	for range limit {
+		wg.Go(func() {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", http.NoBody))
+			assert.Equal(t, http.StatusOK, rec.Code)
+		})
+	}
+
+	for range limit {
+		<-entered
+	}
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", http.NoBody))
+
+	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	assert.Equal(t, "1", rec.Header().Get("Retry-After"))
+	assert.Contains(t, rec.Body.String(), `"code":"UNAVAILABLE"`)
+
+	close(release)
+	wg.Wait()
+
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", http.NoBody))
+	require.Equal(t, http.StatusOK, rec.Code)
+}

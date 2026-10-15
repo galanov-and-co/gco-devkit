@@ -1,6 +1,6 @@
 .PHONY: fmt fmt-check lint lint-fix test test-unit test-cover build dev \
        migrate-up migrate-down migrate-new migrate-status \
-       docker-build quality openapi-codegen openapi-codegen-check sqlc-gen
+       docker-build quality openapi-codegen openapi-codegen-check sqlc-gen sqlc-check
 
 # Auto-discover modules with migrations
 MODULES := $(notdir $(wildcard modules/*/data/migrations))
@@ -12,7 +12,7 @@ DB_URL ?= postgres://localhost:5432/<%= dbName %>?sslmode=disable
 
 # --- Quality Gates ---
 
-quality: fmt-check lint openapi-codegen-check test-cover build ## Run all quality gates
+quality: fmt-check lint openapi-codegen-check sqlc-check test-cover build ## Run all quality gates
 
 # --- Code Generation ---
 
@@ -22,6 +22,23 @@ openapi-codegen: ## Run OpenAPI code generation (oapi-codegen)
 
 sqlc-gen: ## Run sqlc code generation only
 	sqlc generate
+
+# Statements a read_replica.sql may not hold: a write, or DDL. Matched as whole
+# words, case-insensitively, after comments are stripped.
+SQLC_REPLICA_REFUSED := INSERT|UPDATE|DELETE|MERGE|CREATE|ALTER|DROP|TRUNCATE|GRANT|REVOKE
+
+sqlc-check: ## Refuse writes and DDL in any read_replica.sql
+	@status=0; \
+	for f in $(wildcard modules/*/data/queries/read_replica.sql); do \
+		hits=$$(sed -e 's/--.*$$//' "$$f" | grep -niwE '$(SQLC_REPLICA_REFUSED)'); \
+		if [ -n "$$hits" ]; then \
+			echo "$$f: a read_replica.sql holds reads only; move these to primary.sql:"; \
+			echo "$$hits"; \
+			status=1; \
+		fi; \
+	done; \
+	if [ $$status -eq 0 ]; then echo "read_replica.sql files hold reads only"; fi; \
+	exit $$status
 
 openapi-codegen-check: ## Verify generated code is up to date
 	# When sqlc blocks are added to sqlc.yaml, extend the diff below to cover
@@ -64,9 +81,10 @@ test-unit: test ## Run unit tests only (alias for test)
 
 # Packages included in coverage measurement.
 # Excludes: generated code (pkg/api), test infra (pkg/testutil),
-# connection infra (pkg/database), composition root (cmd).
+# connection infra (pkg/database), composition root (cmd). The last two still
+# run their tests; only their lines stay out of the figure.
 COVER_PKGS := $(shell go list ./... | grep -vE '/pkg/api$$|/pkg/testutil$$|/pkg/database$$|/cmd$$' | paste -sd ',' -)
-TEST_PKGS := $(shell go list ./... | grep -vE '/cmd$$|/pkg/api$$|/pkg/testutil$$|/pkg/database$$')
+TEST_PKGS := $(shell go list ./... | grep -vE '/pkg/api$$|/pkg/testutil$$')
 
 test-cover: ## Run all tests with coverage (includes integration tests)
 	go test -race -tags=integration -coverprofile=coverage.out -coverpkg=$(COVER_PKGS) $(TEST_PKGS)

@@ -4,58 +4,220 @@ package config_test
 import (
 <% if (hasPostgres) { -%>
 	"os"
+	"path/filepath"
 <% } -%>
 	"testing"
+<% if (hasPostgres) { -%>
+	"time"
+<% } -%>
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/config"
+<% if (hasPostgres) { -%>
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/secrets"
+<% } -%>
 )
 
+<% if (hasPostgres) { -%>
+// secretsDir points SECRETS_DIR at a fresh directory holding the given files.
+func secretsDir(t *testing.T, files map[string]string) string {
+	t.Helper()
+
+	dir := t.TempDir()
+	for name, value := range files {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(value+"\n"), 0o600))
+	}
+
+	t.Setenv(secrets.DirEnv, dir)
+
+	return dir
+}
+
+<% } -%>
 func TestLoad_Defaults(t *testing.T) {
 <% if (hasPostgres) { -%>
-	// Set required env vars, let defaults fill the rest.
-	t.Setenv("DB_REPLICA_URL", "postgres://localhost:5432/test")
-	t.Setenv("DB_PRIMARY_URL", "postgres://localhost:5432/test")
+	secretsDir(t, map[string]string{config.PrimaryDBURL: "postgres://localhost:5432/test"})
 
 <% } -%>
 	cfg, err := config.Load()
 	require.NoError(t, err)
 
 	assert.Equal(t, 8080, cfg.Server.Port)
-	assert.Equal(t, int32(3), cfg.Database.MaxConns)
+	assert.Equal(t, 64, cfg.Server.MaxInFlight)
+<% if (hasPostgres) { -%>
+	assert.Equal(t, "postgres://localhost:5432/test", cfg.Database.PrimaryURL)
+	assert.Empty(t, cfg.Database.ReadReplicaURL)
+	assert.Equal(t, int32(5), cfg.Database.MaxConns)
 	assert.Equal(t, int32(0), cfg.Database.MinConns)
+	assert.Equal(t, 2*time.Second, cfg.Database.AcquireTimeout)
+<% } -%>
 	assert.Equal(t, "info", cfg.Log.Level)
 	assert.Equal(t, "json", cfg.Log.Format)
-	assert.True(t, cfg.Observe.MetricsEnabled)
 	assert.True(t, cfg.Observe.TracesEnabled)
 	assert.Equal(t, "http://localhost:4318", cfg.Observe.OTLPEndpoint)
 }
 
 <% if (hasPostgres) { -%>
-func TestLoad_RequiredVarsMissing(t *testing.T) {
-	// caarlos0/env treats empty string as a valid value for required fields.
-	// We must unset the env vars entirely to trigger the required validation error.
-	// Using t.Setenv first ensures the var is present, then os.Unsetenv removes it;
-	// t.Setenv's cleanup will restore the original value after the test.
-	for _, key := range []string{"DB_REPLICA_URL", "DB_PRIMARY_URL"} {
-		t.Setenv(key, "")
-		require.NoError(t, os.Unsetenv(key))
-	}
+func TestLoad_ReadReplicaURLFromItsFile(t *testing.T) {
+	secretsDir(t, map[string]string{
+		config.PrimaryDBURL:     "postgres://primary:5432/db",
+		config.ReadReplicaDBURL: "postgres://replica:5432/db",
+	})
+
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	assert.Equal(t, "postgres://primary:5432/db", cfg.Database.PrimaryURL)
+	assert.Equal(t, "postgres://replica:5432/db", cfg.Database.ReadReplicaURL)
+}
+
+func TestLoad_MissingSecretNamed(t *testing.T) {
+	dir := secretsDir(t, nil)
 
 	_, err := config.Load()
-	assert.Error(t, err)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "PRIMARY_DB_URL")
+	assert.Contains(t, err.Error(), dir)
+}
+
+func TestLoad_EveryProblemInOneError(t *testing.T) {
+	secretsDir(t, nil)
+	t.Setenv("DB_MAX_CONNS", "6")
+	t.Setenv("MAX_IN_FLIGHT", "0")
+
+	_, err := config.Load()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "PRIMARY_DB_URL")
+	assert.Contains(t, err.Error(), "DB_MAX_CONNS")
+	assert.Contains(t, err.Error(), "MAX_IN_FLIGHT")
+}
+
+func TestLoad_PoolSizeBounds(t *testing.T) {
+	tests := []struct {
+		value string
+		ok    bool
+	}{
+		{"0", false},
+		{"1", true},
+		{"5", true},
+		{"6", false},
+	}
+
+	for _, tt := range tests {
+		t.Run("DB_MAX_CONNS="+tt.value, func(t *testing.T) {
+			secretsDir(t, map[string]string{config.PrimaryDBURL: "postgres://x"})
+			t.Setenv("DB_MAX_CONNS", tt.value)
+
+			_, err := config.Load()
+			if tt.ok {
+				require.NoError(t, err)
+				return
+			}
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "DB_MAX_CONNS must be 1 to 5")
+		})
+	}
+}
+
+func TestLoad_MinConnsWithinZeroToMaxConns(t *testing.T) {
+	tests := []struct {
+		maxConns string
+		minConns string
+		ok       bool
+		want     int32
+	}{
+		{"3", "-1", false, 0},
+		{"3", "0", true, 0},
+		{"3", "3", true, 3},
+		{"3", "4", false, 0},
+	}
+
+	for _, tt := range tests {
+		t.Run("DB_MAX_CONNS="+tt.maxConns+",DB_MIN_CONNS="+tt.minConns, func(t *testing.T) {
+			secretsDir(t, map[string]string{config.PrimaryDBURL: "postgres://x"})
+			t.Setenv("DB_MAX_CONNS", tt.maxConns)
+			t.Setenv("DB_MIN_CONNS", tt.minConns)
+
+			cfg, err := config.Load()
+			if tt.ok {
+				require.NoError(t, err)
+				assert.Equal(t, tt.want, cfg.Database.MinConns)
+				return
+			}
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "DB_MIN_CONNS must be 0 to DB_MAX_CONNS (3), got "+tt.minConns)
+		})
+	}
+}
+
+func TestLoad_AcquireTimeoutMustBePositive(t *testing.T) {
+	secretsDir(t, map[string]string{config.PrimaryDBURL: "postgres://x"})
+	t.Setenv("DB_ACQUIRE_TIMEOUT", "0s")
+
+	_, err := config.Load()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "DB_ACQUIRE_TIMEOUT")
+}
+
+func TestLoad_UnreadableSecretReported(t *testing.T) {
+	dir := secretsDir(t, nil)
+	require.NoError(t, os.Mkdir(filepath.Join(dir, config.PrimaryDBURL), 0o700))
+	require.NoError(t, os.Mkdir(filepath.Join(dir, config.ReadReplicaDBURL), 0o700))
+
+	_, err := config.Load()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "read secret PRIMARY_DB_URL")
+	assert.Contains(t, err.Error(), "read secret READ_REPLICA_DB_URL")
 }
 
 <% } -%>
-func TestLoad_CustomValues(t *testing.T) {
-	t.Setenv("PORT", "9090")
+func TestLoad_RefusesRetiredDatabaseURLNames(t *testing.T) {
+	for _, name := range []string{"DB_PRIMARY_URL", "DB_REPLICA_URL"} {
+		t.Run(name, func(t *testing.T) {
 <% if (hasPostgres) { -%>
-	t.Setenv("DB_REPLICA_URL", "postgres://replica:5432/db")
-	t.Setenv("DB_PRIMARY_URL", "postgres://primary:5432/db")
+			secretsDir(t, map[string]string{config.PrimaryDBURL: "postgres://x"})
 <% } -%>
-	t.Setenv("DB_MAX_CONNS", "10")
+			t.Setenv(name, "postgres://old")
+
+			_, err := config.Load()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), name+" is no longer read")
+		})
+	}
+}
+
+func TestLoad_RefusesMaxInFlightBelowOne(t *testing.T) {
+<% if (hasPostgres) { -%>
+	secretsDir(t, map[string]string{config.PrimaryDBURL: "postgres://x"})
+<% } -%>
+	t.Setenv("MAX_IN_FLIGHT", "0")
+
+	_, err := config.Load()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "MAX_IN_FLIGHT")
+}
+
+func TestLoad_InvalidEnvValue(t *testing.T) {
+<% if (hasPostgres) { -%>
+	secretsDir(t, map[string]string{config.PrimaryDBURL: "postgres://x"})
+<% } -%>
+	t.Setenv("PORT", "not-a-number")
+
+	_, err := config.Load()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not-a-number")
+}
+
+func TestLoad_CustomValues(t *testing.T) {
+<% if (hasPostgres) { -%>
+	secretsDir(t, map[string]string{config.PrimaryDBURL: "postgres://x"})
+	t.Setenv("DB_MAX_CONNS", "3")
+<% } -%>
+	t.Setenv("PORT", "9090")
+	t.Setenv("MAX_IN_FLIGHT", "8")
 	t.Setenv("LOG_LEVEL", "debug")
 	t.Setenv("LOG_FORMAT", "text")
 
@@ -63,11 +225,10 @@ func TestLoad_CustomValues(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, 9090, cfg.Server.Port)
+	assert.Equal(t, 8, cfg.Server.MaxInFlight)
 <% if (hasPostgres) { -%>
-	assert.Equal(t, "postgres://replica:5432/db", cfg.Database.ReplicaURL)
-	assert.Equal(t, "postgres://primary:5432/db", cfg.Database.PrimaryURL)
+	assert.Equal(t, int32(3), cfg.Database.MaxConns)
 <% } -%>
-	assert.Equal(t, int32(10), cfg.Database.MaxConns)
 	assert.Equal(t, "debug", cfg.Log.Level)
 	assert.Equal(t, "text", cfg.Log.Format)
 }

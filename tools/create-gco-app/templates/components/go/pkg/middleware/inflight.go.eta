@@ -1,0 +1,27 @@
+package middleware
+
+import (
+	"net/http"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/apperr"
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/httputil"
+)
+
+// MaxInFlight caps the requests a copy holds at once. A request beyond the cap
+// is answered at once with 503 and Retry-After, so a stalled dependency fills
+// neither memory nor queues. It wraps no ResponseWriter.
+func MaxInFlight(limit int) func(http.Handler) http.Handler {
+	slots := make(chan struct{}, limit)
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			select {
+			case slots <- struct{}{}:
+				defer func() { <-slots }()
+				next.ServeHTTP(w, r)
+			default:
+				httputil.WriteError(w, r, apperr.Unavailable("too many requests in flight", nil))
+			}
+		})
+	}
+}

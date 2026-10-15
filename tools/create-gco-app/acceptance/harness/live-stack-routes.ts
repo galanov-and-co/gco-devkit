@@ -10,12 +10,19 @@
  * `up --wait`, the harness polls each routed health path THROUGH Traefik
  * until it answers 2xx.
  *
- * The paths come from `compose.yaml` itself: every service that Traefik
- * routes (`traefik.enable=true`) and that declares a healthcheck probing an
- * HTTP URL on its own container. The path of that URL is the path the service
- * serves behind its router. A routed service without a healthcheck (a
- * frontend) is not filtered by Traefik, so it has no unhealthy window to wait
- * out and no health path to poll.
+ * The paths come from `compose.yaml` itself, from every service that Traefik
+ * routes (`traefik.enable=true`) and that declares a healthcheck:
+ *
+ * - a healthcheck probing an HTTP URL on its own container (a worker): the
+ *   path of that URL, which is the path the service serves behind its router;
+ * - a healthcheck running the image's `healthcheck` command (a Go service,
+ *   whose command probes its process-only root /health): the `PathPrefix` of
+ *   its router rule, plus `/health`, which the service serves under its API
+ *   prefix.
+ *
+ * A routed service without a healthcheck (a frontend) is not filtered by
+ * Traefik, so it has no unhealthy window to wait out and no health path to
+ * poll.
  */
 
 import { parse as parseYaml } from 'yaml';
@@ -39,6 +46,30 @@ function traefikEnabled(labels: unknown): boolean {
   return false;
 }
 
+/** The `PathPrefix` of a Traefik router rule label. */
+const ROUTER_PATH_PREFIX = /^traefik\.http\.routers\.[^.=]+\.rule=.*PathPrefix\(`([^`]+)`\)/;
+
+/** The PathPrefix of the service's router rule, from list- or map-form labels. */
+function routerPathPrefix(labels: unknown): string | undefined {
+  const entries = Array.isArray(labels)
+    ? labels.filter((label): label is string => typeof label === 'string')
+    : isRecord(labels)
+      ? Object.entries(labels).map(([key, value]) => `${key}=${String(value)}`)
+      : [];
+  for (const entry of entries) {
+    const match = ROUTER_PATH_PREFIX.exec(entry.trim());
+    if (match?.[1]) return match[1];
+  }
+  return undefined;
+}
+
+/** Whether a healthcheck runs the image's own `healthcheck` command. */
+function runsHealthcheckCommand(healthcheck: unknown): boolean {
+  if (!isRecord(healthcheck)) return false;
+  const test = healthcheck['test'];
+  return Array.isArray(test) && test[0] === 'CMD' && test[1] === 'healthcheck' && test.length === 2;
+}
+
 function healthcheckText(healthcheck: unknown): string {
   if (!isRecord(healthcheck)) return '';
   const test = healthcheck['test'];
@@ -49,8 +80,9 @@ function healthcheckText(healthcheck: unknown): string {
 
 /**
  * The health path of every Traefik-routed service whose healthcheck probes an
- * HTTP URL, sorted. Services that are not routed (databases, one-shot
- * migrations) and routed services without such a healthcheck are left out.
+ * HTTP URL or runs the `healthcheck` command, sorted. Services that are not
+ * routed (databases, one-shot migrations) and routed services without such a
+ * healthcheck are left out.
  */
 export function routedHealthPaths(composeYaml: string): string[] {
   const doc: unknown = parseYaml(composeYaml);
@@ -59,7 +91,12 @@ export function routedHealthPaths(composeYaml: string): string[] {
   for (const service of Object.values(services)) {
     if (!isRecord(service) || !traefikEnabled(service['labels'])) continue;
     const match = CONTAINER_HEALTH_URL.exec(healthcheckText(service['healthcheck']));
-    if (match?.[1]) paths.push(match[1]);
+    if (match?.[1]) {
+      paths.push(match[1]);
+      continue;
+    }
+    const prefix = runsHealthcheckCommand(service['healthcheck']) ? routerPathPrefix(service['labels']) : undefined;
+    if (prefix) paths.push(`${prefix.replace(/\/$/, '')}/health`);
   }
   return paths.sort();
 }

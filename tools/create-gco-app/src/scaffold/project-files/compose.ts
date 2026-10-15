@@ -123,6 +123,50 @@ function postgresDevUrl(dbName: string): string {
 }
 
 /**
+ * Where a Go service's dev stack mounts its secret files. The service reads
+ * each secret from a file named for it (`pkg/secrets`), at `/run/secrets` on
+ * the hub; `SECRETS_DIR` points it here instead.
+ */
+const GO_DEV_SECRETS_DIR = '/run/dev-secrets';
+
+/** The top-level compose config holding a Go service's dev `PRIMARY_DB_URL`. */
+function primaryDbUrlConfigKey(serviceKey: string): string {
+  return `${serviceKey}-primary-db-url`;
+}
+
+function ensureConfigsMap(doc: yaml.Document): yaml.YAMLMap {
+  let configs = doc.get('configs');
+  if (!configs || !(configs instanceof yaml.YAMLMap)) {
+    doc.set('configs', new yaml.YAMLMap());
+    configs = doc.get('configs');
+  }
+  return configs as yaml.YAMLMap;
+}
+
+/**
+ * Declare, or with no bound postgres remove, the top-level config a Go
+ * service's `PRIMARY_DB_URL` secret file is mounted from. Its content is the
+ * dev database's URL, which is no secret: the dev password is in this file
+ * already, on the postgres service.
+ */
+function syncPrimaryDbUrlConfig(
+  doc: yaml.Document,
+  serviceKey: string,
+  boundPostgres: DatabaseResource | undefined,
+): void {
+  const key = primaryDbUrlConfigKey(serviceKey);
+  if (!boundPostgres) {
+    const configs = doc.get('configs');
+    if (configs instanceof yaml.YAMLMap) {
+      configs.delete(key);
+      if (configs.items.length === 0) doc.delete('configs');
+    }
+    return;
+  }
+  ensureConfigsMap(doc).set(key, toNode({ content: postgresDevUrl(boundPostgres.name) }));
+}
+
+/**
  * The watch rules for the product's i18n inputs. A frontend or Worker image runs `gco-i18n sync` at build, so the
  * container reads `i18n/` and `.gco.spec.json` from its image, never the host: a change to either rebuilds it.
  */
@@ -315,11 +359,11 @@ function buildBackendService({
     ],
     volumes: ['./packages/openapi:/packages/openapi:ro'],
     healthcheck: {
-      // The go app serves under `/api/<name>` internally
-      // (StripPrefix("/api/<name>") in cmd/main.go), matching the Traefik
-      // router rule. This probe hits the container directly, so it must use
-      // the full external path the app serves.
-      test: ['CMD-SHELL', `wget -qO- http://localhost:8080/api/${component.name}/health || exit 1`],
+      // The image's own `healthcheck` command (on PATH in every stage, dev
+      // included): the process-only probe of the root /health the hub runs
+      // too. The routed /api/<name>/health sits under MAX_IN_FLIGHT, so a
+      // probe there would be refused while the service is merely busy.
+      test: ['CMD', 'healthcheck'],
       interval: '10s',
       timeout: '5s',
       retries: 5,
@@ -343,10 +387,17 @@ function buildBackendService({
   };
 
   if (boundPostgres) {
-    service['environment'] = {
-      DB_PRIMARY_URL: postgresDevUrl(boundPostgres.name),
-      DB_REPLICA_URL: postgresDevUrl(boundPostgres.name),
-    };
+    // The database URL reaches the service as a secret file, as on the hub:
+    // `PRIMARY_DB_URL` under SECRETS_DIR, from a top-level config
+    // (`syncPrimaryDbUrlConfig`). The dev stack has one Postgres, so it sets
+    // no `READ_REPLICA_DB_URL` and both handles share the one pool.
+    service['environment'] = { SECRETS_DIR: GO_DEV_SECRETS_DIR };
+    service['configs'] = [
+      {
+        source: primaryDbUrlConfigKey(routerKey),
+        target: `${GO_DEV_SECRETS_DIR}/PRIMARY_DB_URL`,
+      },
+    ];
     service['depends_on'] = hasMigrateReady
       ? { 'migrate-ready': { condition: 'service_completed_successfully' } }
       : { [postgresServiceKeyFor(boundPostgres.name)]: { condition: 'service_healthy' } };
@@ -381,12 +432,13 @@ function buildMigrateBarrierService(migrationServiceNames: string[]): Record<str
  * postgres migration.
  */
 function isAppServiceNeedingMigrations(serviceNode: yaml.YAMLMap): boolean {
-  // Go backend with a bound postgres: has DB_PRIMARY_URL environment variable.
-  const env = serviceNode.get('environment');
-  if (env instanceof yaml.YAMLMap) {
-    if (serviceKeyExists(env, 'DB_PRIMARY_URL')) return true;
-  }
-  return false;
+  // Go backend with a bound postgres: mounts its PRIMARY_DB_URL secret file.
+  const configs = serviceNode.get('configs');
+  if (!(configs instanceof yaml.YAMLSeq)) return false;
+  return configs.items.some(
+    (item) =>
+      item instanceof yaml.YAMLMap && item.get('target') === `${GO_DEV_SECRETS_DIR}/PRIMARY_DB_URL`,
+  );
 }
 
 /**
@@ -557,7 +609,7 @@ function ensurePostgresServiceFor(
  *
  * `allDatabases` is the project's full DB list (post-add). Component-side
  * binding (theme C/E) reads `component.databases` and resolves each name
- * against this list to drive go-side `DB_PRIMARY_URL` env injection.
+ * against this list to drive the go side's `PRIMARY_DB_URL` secret file.
  *
  * Returns the frontend service whose edited router rule a 1 → 2 transition left alone: empty on every other add.
  */
@@ -642,6 +694,7 @@ export async function updateCompose(
             toNode(buildBackendService({ component, hasMigrateReady, boundPostgres })),
           ),
         );
+        syncPrimaryDbUrlConfig(doc, serviceKey, boundPostgres);
       }
       break;
     }
@@ -663,7 +716,8 @@ export async function updateCompose(
 /**
  * Re-emit a component's compose service after its `databases` binding
  * changed. Today only the go branch consumes the binding — re-emission
- * swaps in (or removes) the postgres dependency and DB_*_URL envs.
+ * swaps in (or removes) the postgres dependency and the PRIMARY_DB_URL secret
+ * file.
  */
 export async function updateComposeForComponent(
   projectRoot: string,
@@ -697,6 +751,7 @@ export async function updateComposeForComponent(
     } else {
       services.add(new yaml.Pair(new yaml.Scalar(serviceKey), fresh));
     }
+    syncPrimaryDbUrlConfig(doc, serviceKey, boundPostgres);
   } else if (component.type === 'worker') {
     const d1ReadyKey = ensureWorkerD1Migrations(services, volumes, component, allDatabases);
     const idx = services.items.findIndex((pair) => getMapKey(pair) === serviceKey);

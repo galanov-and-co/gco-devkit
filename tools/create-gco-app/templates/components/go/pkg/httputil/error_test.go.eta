@@ -66,6 +66,17 @@ func TestWriteError_Internal(t *testing.T) {
 	assert.JSONEq(t, `{"code":"INTERNAL_ERROR","error":"Internal Server Error","detail":"internal error"}`, w.Body.String())
 }
 
+func TestWriteError_Unavailable(t *testing.T) {
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+
+	httputil.WriteError(w, r, apperr.Unavailable("database unavailable", fmt.Errorf("acquire timeout")))
+
+	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+	assert.Equal(t, "1", w.Header().Get("Retry-After"))
+	assert.JSONEq(t, `{"code":"UNAVAILABLE","error":"Service Unavailable","detail":"database unavailable"}`, w.Body.String())
+}
+
 func TestWriteError_UnknownError(t *testing.T) {
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
@@ -94,6 +105,10 @@ func TestWriteError_CodeIsAlwaysPopulated(t *testing.T) {
 	}{
 		"domain error": {
 			inputErr: apperr.NotFound("project not found", nil),
+			declared: func(code string) bool { return api.ErrorResponseCode(code).Valid() },
+		},
+		"unavailable error": {
+			inputErr: apperr.Unavailable("busy", nil),
 			declared: func(code string) bool { return api.ErrorResponseCode(code).Valid() },
 		},
 		"validation error": {

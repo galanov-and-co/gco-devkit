@@ -8,7 +8,7 @@ import (
 
 // HealthChecker abstracts the service layer for testing.
 type HealthChecker interface {
-	Check(ctx context.Context, verbose bool) CheckResult
+	Check() CheckResult
 }
 
 // Handler handles health check requests using the strict server interface.
@@ -22,27 +22,12 @@ func NewHandler(checker HealthChecker) *Handler {
 }
 
 // GetHealth implements api.StrictServerInterface for health checks.
-func (h *Handler) GetHealth(ctx context.Context, req api.GetHealthRequestObject) (api.GetHealthResponseObject, error) {
-	verbose := req.Params.Verbose != nil && *req.Params.Verbose == api.True
-
-	result := h.checker.Check(ctx, verbose)
-
-	var deps *map[string]api.HealthDependency
-	if result.Dependencies != nil {
-		m := make(map[string]api.HealthDependency, len(result.Dependencies))
-		for name, dep := range result.Dependencies {
-			m[name] = api.HealthDependency{
-				Critical: dep.Critical,
-				Status:   api.HealthDependencyStatus(dep.Status),
-			}
-		}
-		deps = &m
-	}
+func (h *Handler) GetHealth(_ context.Context, _ api.GetHealthRequestObject) (api.GetHealthResponseObject, error) {
+	result := h.checker.Check()
 
 	body := api.HealthResponse{
-		Status:       api.HealthResponseStatus(result.Status),
-		Version:      result.Version,
-		Dependencies: deps,
+		Status:  api.HealthResponseStatus(result.Status),
+		Version: result.Version,
 	}
 
 	if result.Status == StatusUnhealthy {
