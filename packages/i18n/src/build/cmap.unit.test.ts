@@ -1,10 +1,94 @@
 import { describe, expect, it } from 'vitest';
 
 import * as build from './index.js';
-import { FontCmapError, codePointLabel, faceCoveringOnly, readCmap, uncoveredCharacters } from './cmap.js';
+import { FontCmapError, readCmap, uncoveredCharacters } from './cmap.js';
+
+const TRUETYPE = 0x00010000;
+const MAX_CODE_POINT = 0x10ffff;
 
 /** ASCII printable and Latin-1 letters: a Latin face that has no U+202F. */
 const LATIN = [...Array.from({ length: 0x7f - 0x20 }, (_, i) => 0x20 + i), ...Array.from({ length: 0x100 - 0xa0 }, (_, i) => 0xa0 + i)];
+
+/** Sorted, distinct code points as runs `[first, last]`. */
+function runsOf(codes: Iterable<number>): [number, number][] {
+  const sorted = [...new Set(codes)].sort((a, b) => a - b);
+  const runs: [number, number][] = [];
+  for (const code of sorted) {
+    if (!Number.isInteger(code) || code < 0 || code > MAX_CODE_POINT) {
+      throw new RangeError(`${String(code)} is not a code point`);
+    }
+    const last = runs.at(-1);
+    if (last !== undefined && last[1] === code - 1) last[1] = code;
+    else runs.push([code, code]);
+  }
+  return runs;
+}
+
+/**
+ * A minimal face whose `cmap` maps exactly `codes`, each to a glyph of its own,
+ * in a format 4 subtable (Windows BMP; the BMP code points) and a format 12 one
+ * (Windows full repertoire). It holds no outlines: a planted face for these
+ * tests, not for drawing. The T3 row's face
+ * (`tools/create-gco-app/acceptance/fixtures/latin-without-nnbsp/`) was written
+ * with it.
+ */
+function faceCoveringOnly(codes: Iterable<number>): Uint8Array {
+  const runs = runsOf(codes);
+  const firstGlyphs: number[] = [];
+  let glyph = 1;
+  for (const [first, last] of runs) {
+    firstGlyphs.push(glyph);
+    glyph += last - first + 1;
+  }
+  const bmp = runs.flatMap(([first, last], i) =>
+    first > 0xfffe ? [] : [{ first, last: Math.min(last, 0xfffe), glyph: firstGlyphs[i] ?? 0 }],
+  );
+  const segments = bmp.length + 1;
+  const power = 2 ** Math.floor(Math.log2(segments));
+  const f4Length = 16 + segments * 8;
+  const f12Length = 16 + runs.length * 12;
+  const cmapAt = 12 + 16;
+  const f4At = 4 + 2 * 8;
+  const f12At = f4At + f4Length;
+  const bytes = new Uint8Array(cmapAt + f12At + f12Length);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, TRUETYPE);
+  view.setUint16(4, 1);
+  view.setUint32(12, 0x636d6170);
+  view.setUint32(12 + 8, cmapAt);
+  view.setUint32(12 + 12, f12At + f12Length);
+  view.setUint16(cmapAt + 2, 2);
+  view.setUint16(cmapAt + 4, 3);
+  view.setUint16(cmapAt + 6, 1);
+  view.setUint32(cmapAt + 8, f4At);
+  view.setUint16(cmapAt + 12, 3);
+  view.setUint16(cmapAt + 14, 10);
+  view.setUint32(cmapAt + 16, f12At);
+  const f4 = cmapAt + f4At;
+  view.setUint16(f4, 4);
+  view.setUint16(f4 + 2, f4Length);
+  view.setUint16(f4 + 6, segments * 2);
+  view.setUint16(f4 + 8, power * 2);
+  view.setUint16(f4 + 10, Math.log2(power));
+  view.setUint16(f4 + 12, segments * 2 - power * 2);
+  const segment = (i: number, first: number, last: number, delta: number): void => {
+    view.setUint16(f4 + 14 + i * 2, last);
+    view.setUint16(f4 + 16 + segments * 2 + i * 2, first);
+    view.setUint16(f4 + 16 + segments * 4 + i * 2, delta & 0xffff);
+  };
+  bmp.forEach(({ first, last, glyph: firstGlyph }, i) => segment(i, first, last, firstGlyph - first));
+  segment(bmp.length, 0xffff, 0xffff, 1);
+  const f12 = cmapAt + f12At;
+  view.setUint16(f12, 12);
+  view.setUint32(f12 + 4, f12Length);
+  view.setUint32(f12 + 12, runs.length);
+  runs.forEach(([first, last], i) => {
+    view.setUint32(f12 + 16 + i * 12, first);
+    view.setUint32(f12 + 20 + i * 12, last);
+    view.setUint32(f12 + 24 + i * 12, firstGlyphs[i] ?? 0);
+  });
+  return bytes;
+}
 
 /**
  * One face with a single Unicode subtable, written by hand: `cmap` header, one
@@ -90,13 +174,10 @@ describe('uncoveredCharacters', () => {
     expect(uncoveredCharacters(latin, '⁨x⁩\n\t‍⁣⁣️')).toEqual([]);
   });
 
-  it('is exported from the build entry point, with a label for each code point', () => {
+  it('is exported from the build entry point', () => {
     expect(build.readCmap).toBe(readCmap);
     expect(build.uncoveredCharacters).toBe(uncoveredCharacters);
-    expect(build.faceCoveringOnly).toBe(faceCoveringOnly);
-    expect(codePointLabel(0x202f)).toBe('U+202F');
-    expect(codePointLabel(0x41)).toBe('U+0041');
-    expect(codePointLabel(0x1f600)).toBe('U+1F600');
+    expect(build.FontCmapError).toBe(FontCmapError);
   });
 });
 
