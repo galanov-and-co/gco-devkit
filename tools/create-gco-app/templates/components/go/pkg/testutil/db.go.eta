@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"time"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -18,11 +20,61 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/database"
 )
 
 // NewTestDB starts a Postgres container via Testcontainers, runs all module migrations,
 // and returns a connection pool. The container is terminated when the test completes.
 func NewTestDB(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+
+	pool, err := pgxpool.New(t.Context(), NewTestDatabaseURL(t))
+	require.NoError(t, err)
+
+	t.Cleanup(func() { pool.Close() })
+
+	return pool
+}
+
+// NewTestHandles starts a migrated Postgres container and returns the service's
+// two handles on it. The read-replica handle's sessions are read-only
+// (default_transaction_read_only=on), as a replica's are, so a test that sends
+// a write through it fails as it would in production.
+func NewTestHandles(t *testing.T) *database.DB {
+	t.Helper()
+
+	url := NewTestDatabaseURL(t)
+
+	primary := openTestDB(t, database.Config{PrimaryURL: url})
+	readOnly := openTestDB(t, database.Config{
+		PrimaryURL: url,
+		ConfigurePool: func(cfg *pgxpool.Config) {
+			cfg.ConnConfig.RuntimeParams["default_transaction_read_only"] = "on"
+		},
+	})
+
+	return &database.DB{Primary: primary.Primary, ReadReplica: readOnly.ReadReplica}
+}
+
+func openTestDB(t *testing.T, cfg database.Config) *database.DB {
+	t.Helper()
+
+	cfg.MaxConns = database.MaxPoolSize
+	cfg.AcquireTimeout = 10 * time.Second
+
+	db, err := database.Open(cfg)
+	require.NoError(t, err)
+
+	t.Cleanup(db.Close)
+
+	return db
+}
+
+// NewTestDatabaseURL starts a Postgres container via Testcontainers, runs all
+// module migrations, and returns the database's URL. The container is
+// terminated when the test completes.
+func NewTestDatabaseURL(t *testing.T) string {
 	t.Helper()
 
 	ctx := context.Background()
@@ -47,11 +99,11 @@ func NewTestDB(t *testing.T) *pgxpool.Pool {
 	pool, err := pgxpool.New(ctx, connStr)
 	require.NoError(t, err)
 
-	t.Cleanup(func() { pool.Close() })
+	defer pool.Close()
 
 	runMigrations(t, pool)
 
-	return pool
+	return connStr
 }
 
 // runMigrations discovers all module migration directories and runs goose up for each.

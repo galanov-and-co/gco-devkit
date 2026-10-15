@@ -15,7 +15,7 @@ paths:
     get:
       operationId: getHealth
       summary: Health check
-      description: Returns service health status including database connectivity.
+      description: Returns the process's own health and version; it checks no dependency.
       tags:
         - health
       parameters:
@@ -76,6 +76,7 @@ components:
             - CONFLICT
             - FORBIDDEN
             - INTERNAL_ERROR
+            - UNAVAILABLE
         error:
           type: string
         detail:

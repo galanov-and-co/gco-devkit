@@ -79,6 +79,7 @@ linters-settings:
       - "apperr.Conflict("
       - "apperr.Validation("
       - "apperr.Forbidden("
+      - "apperr.Unavailable("
       - "fmt.Errorf("
   gocritic:
     enabled-tags:
@@ -90,4 +91,5 @@ linters-settings:
 
 issues:
   exclude-dirs:
-    - modules/*/data/internal/db # sqlc-generated code
+    - modules/*/data/internal/primary # sqlc-generated code
+    - modules/*/data/internal/readreplica # sqlc-generated code

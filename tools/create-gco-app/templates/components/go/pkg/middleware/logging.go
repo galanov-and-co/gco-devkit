@@ -17,6 +17,14 @@ func (w *statusWriter) WriteHeader(code int) {
 	w.ResponseWriter.WriteHeader(code)
 }
 
+// Unwrap returns the wrapped writer. http.ResponseController reaches the
+// server's writer through it, to flush or to lift a write deadline; without it
+// the controller returns http.ErrNotSupported. Every writer wrapper in the
+// chain needs one.
+func (w *statusWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
 // Logger returns middleware that logs each request with method, path, status, and duration.
 func Logger(logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {

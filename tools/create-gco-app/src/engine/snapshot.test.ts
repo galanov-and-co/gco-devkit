@@ -507,6 +507,62 @@ describe('go component templates', () => {
     expect(output).toContain('ENTRYPOINT ["api"]');
   });
 
+  it('renders a Dockerfile whose every ENTRYPOINT is exec form and which puts healthcheck on the PATH', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/go/Dockerfile.eta');
+    const output = await renderTemplate(tplPath, fixtureContext);
+
+    // Exec form is a JSON array: the binary is PID 1 and receives SIGTERM.
+    const entrypoints = output.split('\n').filter((line) => line.startsWith('ENTRYPOINT'));
+    expect(entrypoints).toEqual(['ENTRYPOINT ["api"]']);
+    for (const line of entrypoints) {
+      expect(JSON.parse(line.slice('ENTRYPOINT'.length).trim())).toEqual(['api']);
+    }
+
+    // D16: the hub's stack file runs `healthcheck` in every service's
+    // container, the production image and the dev one alike.
+    const stages = output.split(/^FROM /m).slice(1);
+    const stage = (name: string): string => stages.find((s) => s.split('\n')[0]!.endsWith(` AS ${name}`)) ?? '';
+    const copyHealthcheck = 'COPY --chmod=0755 healthcheck /usr/local/bin/healthcheck';
+    expect(stage('production')).toContain(copyHealthcheck);
+    expect(stage('base')).toContain(copyHealthcheck);
+  });
+
+  it('ships a healthcheck script that asks the process its health on 8080', async () => {
+    const script = await readFile(path.join(TEMPLATES_DIR, 'components/go/healthcheck'), 'utf-8');
+
+    expect(script.startsWith('#!/bin/sh\n')).toBe(true);
+    expect(script).toContain('exec wget -q -O /dev/null -T 2 http://127.0.0.1:8080/health');
+  });
+
+  it.each([
+    ['with Postgres bound', [{ type: 'postgres' as const, name: 'main', path: 'server/postgres/main', schemas: ['public'] }]],
+    ['stateless', []],
+  ])('renders a config that refuses the retired DB_*_URL names (%s)', async (_label, componentDatabases) => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/go/pkg/config/config.go.eta');
+    const output = await renderTemplate(tplPath, { ...fixtureContext, componentDatabases });
+
+    assertNoUnprocessedTags(output, 'components/go/pkg/config/config.go.eta');
+    expect(output).toContain('var retiredNames = []string{"DB_PRIMARY_URL", "DB_REPLICA_URL"}');
+    expect(output).toContain('" is no longer read;');
+    // Neither name is read from the environment.
+    expect(output).not.toMatch(/env:"DB_(PRIMARY|REPLICA)_URL"/);
+    if (componentDatabases.length > 0) {
+      expect(output).toContain('PrimaryDBURL = "PRIMARY_DB_URL"');
+      expect(output).toContain('reader.Read(PrimaryDBURL)');
+    } else {
+      expect(output).not.toContain('PrimaryDBURL');
+    }
+  });
+
+  it('renders a Makefile whose sqlc-check refuses writes and DDL in read_replica.sql', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/go/Makefile.eta');
+    const output = await renderTemplate(tplPath, fixtureContext);
+
+    expect(output).toMatch(/^quality: .*\bsqlc-check\b/m);
+    expect(output).toContain('SQLC_REPLICA_REFUSED := INSERT|UPDATE|DELETE|MERGE|CREATE|ALTER|DROP|TRUNCATE|GRANT|REVOKE');
+    expect(output).toContain('modules/*/data/queries/read_replica.sql');
+  });
+
   it('renders Makefile.eta with component name as binary + tmp dir', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'components/go/Makefile.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
@@ -541,6 +597,10 @@ describe('go component templates', () => {
     assertNoUnprocessedTags(output, 'components/go/sqlc.yaml.eta');
     expect(output).toContain('sql: []');
     expect(output).not.toContain('modules/users/data/migrations');
+    // Two blocks per module: one package per database handle.
+    expect(output).toContain('#         out: modules/core/data/internal/primary');
+    expect(output).toContain('#         out: modules/core/data/internal/readreplica');
+    expect(output).toContain('#     queries: modules/core/data/queries/read_replica.sql');
   });
 });
 

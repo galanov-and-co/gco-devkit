@@ -1416,9 +1416,16 @@ describe('createProject — single compose.yaml', () => {
     expect(services['go-svc']).toBeDefined();
     expect(volumes['pgdata-core-dev']).toBeDefined();
 
+    // The database URL reaches the service as the secret file PRIMARY_DB_URL
+    // under SECRETS_DIR, never as an environment variable.
     const go = services['go-svc'] as Record<string, unknown>;
-    const env = go['environment'] as Record<string, string>;
-    expect(env['DB_PRIMARY_URL']).toContain('postgres-core:5432/core_dev');
+    expect(go['environment']).toEqual({ SECRETS_DIR: '/run/dev-secrets' });
+    expect(go['configs']).toEqual([
+      { source: 'go-svc-primary-db-url', target: '/run/dev-secrets/PRIMARY_DB_URL' },
+    ]);
+    const configs = parsed['configs'] as Record<string, { content: string }>;
+    expect(configs['go-svc-primary-db-url']?.content).toContain('postgres-core:5432/core_dev');
+    expect(content).not.toMatch(/DB_(PRIMARY|REPLICA)_URL/);
   });
 
   it('single frontend: its Traefik router owns the root, below the /api and /edge routers', async () => {
@@ -1593,9 +1600,11 @@ describe('createProject — single compose.yaml', () => {
     expect(volumes['pgdata-main-dev']).toBeDefined();
     expect(volumes['pgdata-analytics-dev']).toBeDefined();
 
-    // Ambiguous (2 postgres): go should NOT auto-bind; no DB_PRIMARY_URL.
+    // Ambiguous (2 postgres): go should NOT auto-bind; no PRIMARY_DB_URL file.
     const go = services['go-svc'] as Record<string, unknown>;
     expect(go['environment']).toBeUndefined();
+    expect(go['configs']).toBeUndefined();
+    expect(parsed['configs']).toBeUndefined();
 
     // F15: createProject reports the ambiguously-unbound go component.
     expect(result.unboundComponents).toHaveLength(1);

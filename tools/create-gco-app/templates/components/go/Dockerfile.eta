@@ -12,6 +12,9 @@ FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS base
 
 RUN apk add --no-cache ca-certificates
 
+# The health command the hub runs in the container (D16): `healthcheck` on PATH.
+COPY --chmod=0755 healthcheck /usr/local/bin/healthcheck
+
 WORKDIR /app
 
 # Cache dependencies separately from source
@@ -46,6 +49,7 @@ FROM alpine:3.24 AS production
 RUN apk add --no-cache ca-certificates tzdata
 
 COPY --from=build /<%= it.componentName %> /usr/local/bin/<%= it.componentName %>
+COPY --chmod=0755 healthcheck /usr/local/bin/healthcheck
 
 # Non-root user
 RUN addgroup -S app && adduser -S app -G app

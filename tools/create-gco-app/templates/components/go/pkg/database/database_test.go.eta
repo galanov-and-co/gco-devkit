@@ -1,0 +1,164 @@
+package database_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/apperr"
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/database"
+)
+
+// unreachable is a URL nothing listens on: every acquire fails at once.
+const unreachable = "postgres://app:x@127.0.0.1:1/app?sslmode=disable&connect_timeout=1"
+
+func validConfig() database.Config {
+	return database.Config{
+		PrimaryURL:     unreachable,
+		MaxConns:       database.MaxPoolSize,
+		AcquireTimeout: 500 * time.Millisecond,
+	}
+}
+
+func open(t *testing.T, cfg database.Config) *database.DB {
+	t.Helper()
+
+	db, err := database.Open(cfg)
+	require.NoError(t, err)
+	t.Cleanup(db.Close)
+
+	return db
+}
+
+func TestOpen_RefusesPoolSizeOutsideOneToFive(t *testing.T) {
+	for _, size := range []int32{0, 6} {
+		cfg := validConfig()
+		cfg.MaxConns = size
+
+		_, err := database.Open(cfg)
+		require.ErrorIs(t, err, database.ErrConfig, "pool size %d", size)
+	}
+}
+
+func TestOpen_AcceptsPoolSizeOneToFive(t *testing.T) {
+	for _, size := range []int32{1, 5} {
+		cfg := validConfig()
+		cfg.MaxConns = size
+
+		db := open(t, cfg)
+		assert.Equal(t, size, db.Pools()[database.PrimaryPool].Config().MaxConns)
+	}
+}
+
+func TestOpen_RefusesNonPositiveAcquireTimeout(t *testing.T) {
+	cfg := validConfig()
+	cfg.AcquireTimeout = 0
+
+	_, err := database.Open(cfg)
+	require.ErrorIs(t, err, database.ErrConfig)
+}
+
+func TestOpen_RefusesBadURLs(t *testing.T) {
+	cfg := validConfig()
+	cfg.PrimaryURL = "postgres://%zz"
+
+	_, err := database.Open(cfg)
+	require.ErrorContains(t, err, "open primary pool")
+
+	cfg = validConfig()
+	cfg.ReadReplicaURL = "postgres://%zz"
+
+	_, err = database.Open(cfg)
+	require.ErrorContains(t, err, "open read-replica pool")
+}
+
+func TestOpen_DoesNotConnect(t *testing.T) {
+	// Nothing listens at the URL, and Open still succeeds: a copy started
+	// while Postgres is away starts.
+	db := open(t, validConfig())
+	assert.Equal(t, int32(0), db.Pools()[database.PrimaryPool].Stat().TotalConns())
+}
+
+func TestOpen_OnePoolWithoutReadReplicaURL(t *testing.T) {
+	db := open(t, validConfig())
+
+	require.Len(t, db.Pools(), 1)
+	assert.Contains(t, db.Pools(), database.PrimaryPool)
+}
+
+func TestOpen_TwoPoolsWithReadReplicaURL(t *testing.T) {
+	cfg := validConfig()
+	cfg.ReadReplicaURL = unreachable + "&application_name=replica"
+
+	db := open(t, cfg)
+
+	require.Len(t, db.Pools(), 2)
+	assert.NotSame(t, db.Pools()[database.PrimaryPool], db.Pools()[database.ReadReplicaPool])
+	assert.Equal(t, "replica", db.Pools()[database.ReadReplicaPool].Config().ConnConfig.RuntimeParams["application_name"])
+}
+
+func TestOpen_ConfigurePoolAppliesToEachPool(t *testing.T) {
+	cfg := validConfig()
+	cfg.ReadReplicaURL = unreachable
+	cfg.MinConns = 0
+	cfg.ConfigurePool = func(c *pgxpool.Config) { c.ConnConfig.RuntimeParams["application_name"] = "configured" }
+
+	db := open(t, cfg)
+
+	for name, pool := range db.Pools() {
+		assert.Equal(t, "configured", pool.Config().ConnConfig.RuntimeParams["application_name"], name)
+	}
+}
+
+func TestReplicaMark(t *testing.T) {
+	ctx := t.Context()
+	assert.False(t, database.ReplicaReadsAllowed(ctx))
+	assert.True(t, database.ReplicaReadsAllowed(database.WithReplicaReads(ctx)))
+}
+
+// TestHandles_UnreachableIsUnavailable checks every handle method maps a
+// failed acquire to apperr.Unavailable, which the HTTP layer answers with 503.
+func TestHandles_UnreachableIsUnavailable(t *testing.T) {
+	cfg := validConfig()
+	cfg.ReadReplicaURL = unreachable
+	db := open(t, cfg)
+
+	marked := database.WithReplicaReads(t.Context())
+	unmarked := t.Context()
+
+	var n int
+
+	_, err := db.Primary.Exec(unmarked, "SELECT 1")
+	assertUnavailable(t, err, "Primary.Exec")
+
+	rows, err := db.Primary.Query(unmarked, "SELECT 1")
+	assertUnavailable(t, err, "Primary.Query")
+	assert.Nil(t, rows)
+
+	assertUnavailable(t, db.Primary.QueryRow(unmarked, "SELECT 1").Scan(&n), "Primary.QueryRow")
+
+	tx, err := db.Primary.Begin(unmarked)
+	assertUnavailable(t, err, "Primary.Begin")
+	assert.Nil(t, tx)
+
+	_, err = db.ReadReplica.Exec(marked, "SELECT 1")
+	assertUnavailable(t, err, "ReadReplica.Exec")
+
+	rows, err = db.ReadReplica.Query(marked, "SELECT 1")
+	assertUnavailable(t, err, "ReadReplica.Query")
+	assert.Nil(t, rows)
+
+	assertUnavailable(t, db.ReadReplica.QueryRow(unmarked, "SELECT 1").Scan(&n), "ReadReplica.QueryRow")
+}
+
+func assertUnavailable(t *testing.T, err error, call string) {
+	t.Helper()
+
+	var appErr *apperr.Error
+	if assert.ErrorAs(t, err, &appErr, call) {
+		assert.Equal(t, apperr.KindUnavailable, appErr.Kind, call)
+	}
+}

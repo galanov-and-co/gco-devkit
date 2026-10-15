@@ -21,6 +21,7 @@ const (
 	FORBIDDEN     ErrorResponseCode = "FORBIDDEN"
 	INTERNALERROR ErrorResponseCode = "INTERNAL_ERROR"
 	NOTFOUND      ErrorResponseCode = "NOT_FOUND"
+	UNAVAILABLE   ErrorResponseCode = "UNAVAILABLE"
 )
 
 // Valid indicates whether the value is a known member of the ErrorResponseCode enum.
@@ -33,6 +34,8 @@ func (e ErrorResponseCode) Valid() bool {
 	case INTERNALERROR:
 		return true
 	case NOTFOUND:
+		return true
+	case UNAVAILABLE:
 		return true
 	default:
 		return false

@@ -21,6 +21,7 @@ import (
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/database"
 <% } -%>
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/httputil"
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/metrics"
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/middleware"
 )
 
@@ -31,6 +32,10 @@ var version = "dev"
 // before starting to drain in-flight requests. This allows the load balancer
 // (e.g. Traefik) to detect the unhealthy status via health checks.
 const preDrainDelay = 5 * time.Second
+
+// apiPrefix is where the API's routes are served. /health and /metrics are
+// served at the root as well, outside it, on the same port.
+const apiPrefix = "/api/<%= it.componentName %>"
 
 func main() {
 	if err := run(); err != nil {
@@ -52,33 +57,35 @@ func run() error {
 
 	ctx := context.Background()
 
+	m := metrics.New()
 <% if (hasPostgres) { -%>
-	// Connect to database.
-	db, err := database.Connect(ctx, database.ConnectConfig{
-		ReplicaURL: cfg.Database.ReplicaURL,
-		PrimaryURL: cfg.Database.PrimaryURL,
-		MaxConns:   cfg.Database.MaxConns,
-		MinConns:   cfg.Database.MinConns,
+
+	// Open the database handles. Open does not connect: the pools connect on
+	// first use, so the service starts while Postgres is away and answers 503
+	// on a database route until it is back.
+	db, err := database.Open(database.Config{
+		PrimaryURL:     cfg.Database.PrimaryURL,
+		ReadReplicaURL: cfg.Database.ReadReplicaURL,
+		MaxConns:       cfg.Database.MaxConns,
+		MinConns:       cfg.Database.MinConns,
+		AcquireTimeout: cfg.Database.AcquireTimeout,
 	})
 	if err != nil {
-		return fmt.Errorf("connect db: %w", err)
+		return fmt.Errorf("open database: %w", err)
 	}
 	defer db.Close()
 
-	// Initialize modules.
-	dbChecker := health.NewDatabaseChecker(db.Replica)
-	healthMod := health.New(health.Deps{
-		Checkers: []health.Checker{dbChecker},
-		Version:  version,
-	})
-<% } else { -%>
-	// Initialize modules. This service is stateless: no database is bound,
-	// so the health endpoint reports no dependency checkers.
+	if err := m.Register(metrics.NewPoolCollector(db.Pools())); err != nil {
+		return fmt.Errorf("register pool metrics: %w", err)
+	}
+<% } -%>
+
+	// Initialize modules. Health checks the process alone: it reports the
+	// shutdown flag and the version, and no dependency.
 	healthMod := health.New(health.Deps{
 		Checkers: nil,
 		Version:  version,
 	})
-<% } -%>
 
 	// Load embedded OpenAPI spec for request and response validation.
 	doc, err := openapi3.NewLoader().LoadFromData(api.OpenAPISpec)
@@ -99,18 +106,19 @@ func run() error {
 	strictServer := &strictAPIServer{health: healthMod}
 
 	mux := http.NewServeMux()
-	api.HandlerFromMux(api.NewStrictHandler(strictServer, nil), mux)
+	api.HandlerFromMux(api.NewStrictHandlerWithOptions(strictServer, nil, api.StrictHTTPServerOptions{
+		RequestErrorHandlerFunc: badRequest,
+		// A handler's apperr error, Unavailable among them, gets its status.
+		ResponseErrorHandlerFunc: httputil.WriteError,
+	}), mux)
 
-	inner := httputil.Chain(mux, openAPIValidation)
-	apiMux := http.StripPrefix("/api/<%= it.componentName %>", inner)
-
-	handler := httputil.Chain(apiMux,
-		middleware.Recovery,
-		middleware.RequestID,
-		middleware.SecureHeaders,
-		middleware.Tracing,
-		middleware.Logger(logger),
-	)
+	handler := buildHandler(handlerDeps{
+		apiMux:      mux,
+		validation:  openAPIValidation,
+		metrics:     m,
+		logger:      logger,
+		maxInFlight: cfg.Server.MaxInFlight,
+	})
 
 	// Create HTTP server.
 	srv := &http.Server{
@@ -141,6 +149,53 @@ func run() error {
 		errCh:     errCh,
 		logger:    logger,
 	})
+}
+
+// handlerDeps holds what buildHandler wires.
+type handlerDeps struct {
+	// apiMux serves the API's routes, unprefixed.
+	apiMux     *http.ServeMux
+	validation httputil.Middleware
+	metrics    *metrics.Metrics
+	logger     *slog.Logger
+	// maxInFlight caps the API requests held at once.
+	maxInFlight int
+}
+
+// buildHandler builds the service's whole handler, and is the one place the
+// middleware chain is put together; main and its test both call it.
+//
+// /metrics and /health are served at the root, and the API under apiPrefix.
+// The request cap and the replica mark apply to the API alone, so a scrape or
+// a health check is never refused. Every wrapper that wraps the
+// ResponseWriter carries Unwrap, so a handler can lift its write deadline with
+// http.ResponseController.
+func buildHandler(deps handlerDeps) http.Handler {
+	apiRoutes := func(prefix string) http.Handler {
+		return httputil.Chain(metrics.RecordRoute(prefix, deps.apiMux), deps.validation)
+	}
+
+	root := http.NewServeMux()
+	root.Handle("GET /metrics", deps.metrics.Handler())
+	root.Handle("/health", apiRoutes(""))
+	root.Handle(apiPrefix+"/", httputil.Chain(http.StripPrefix(apiPrefix, apiRoutes(apiPrefix)),
+		middleware.MaxInFlight(deps.maxInFlight),
+		middleware.ReplicaReads,
+	))
+
+	return httputil.Chain(metrics.RecordRoute("", root),
+		middleware.Recovery,
+		middleware.RequestID,
+		middleware.SecureHeaders,
+		middleware.Tracing,
+		middleware.Logger(deps.logger),
+		deps.metrics.Instrument,
+	)
+}
+
+// badRequest answers a request body the strict handler could not decode.
+func badRequest(w http.ResponseWriter, _ *http.Request, err error) {
+	http.Error(w, err.Error(), http.StatusBadRequest)
 }
 
 // strictAPIServer aggregates module facade methods to satisfy api.StrictServerInterface.

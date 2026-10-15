@@ -1,0 +1,114 @@
+package metrics_test
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/metrics"
+)
+
+func scrape(t *testing.T, m *metrics.Metrics) string {
+	t.Helper()
+
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", http.NoBody))
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	return rec.Body.String()
+}
+
+func ok(w http.ResponseWriter, _ *http.Request) {
+	_, _ = io.WriteString(w, "ok")
+}
+
+func TestInstrument_LabelsByRoutePattern(t *testing.T) {
+	m := metrics.New()
+
+	inner := http.NewServeMux()
+	inner.HandleFunc("GET /items/{id}", ok)
+
+	root := http.NewServeMux()
+	root.HandleFunc("/plain", ok)
+	root.Handle("/api/svc/", http.StripPrefix("/api/svc", metrics.RecordRoute("/api/svc", inner)))
+
+	handler := m.Instrument(metrics.RecordRoute("", root))
+
+	for _, path := range []string{"/api/svc/items/1", "/api/svc/items/2", "/plain", "/nowhere", "/api/svc/nowhere"} {
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, http.NoBody))
+	}
+
+	body := scrape(t, m)
+	assert.Contains(t, body, `http_requests_total{code="200",method="get",route="GET /api/svc/items/{id}"} 2`)
+	assert.Contains(t, body, `http_requests_total{code="200",method="get",route="/plain"} 1`)
+	// The inner mux matched nothing, so the outer prefix pattern is the label;
+	// a path matching no pattern at all is "unmatched".
+	assert.Contains(t, body, `http_requests_total{code="404",method="get",route="/api/svc/"} 1`)
+	assert.Contains(t, body, `http_requests_total{code="404",method="get",route="unmatched"} 1`)
+	assert.Contains(t, body, `http_request_duration_seconds_count{code="200",method="get",route="/plain"} 1`)
+}
+
+func TestRecordRoute_WithoutInstrumentServes(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /x", ok)
+
+	rec := httptest.NewRecorder()
+	metrics.RecordRoute("", mux).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/x", http.NoBody))
+
+	assert.Equal(t, "ok", rec.Body.String())
+}
+
+func TestNew_RegistersRuntimeCollectors(t *testing.T) {
+	body := scrape(t, metrics.New())
+
+	assert.Contains(t, body, "go_goroutines")
+	assert.Contains(t, body, "go_memstats_alloc_bytes")
+}
+
+func TestRegister_RefusesADuplicate(t *testing.T) {
+	m := metrics.New()
+	counter := prometheus.NewCounter(prometheus.CounterOpts{Name: "extra_total", Help: "x"})
+
+	require.NoError(t, m.Register(counter))
+	require.Error(t, m.Register(counter))
+}
+
+func TestPoolCollector_ReportsEachPoolByName(t *testing.T) {
+	pools := map[string]*pgxpool.Pool{}
+
+	for _, name := range []string{"primary", "read_replica"} {
+		cfg, err := pgxpool.ParseConfig("postgres://app:x@127.0.0.1:1/app")
+		require.NoError(t, err)
+
+		cfg.MaxConns = 3
+
+		pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+		require.NoError(t, err)
+		t.Cleanup(pool.Close)
+
+		pools[name] = pool
+	}
+
+	m := metrics.New()
+	require.NoError(t, m.Register(metrics.NewPoolCollector(pools)))
+
+	body := scrape(t, m)
+	for _, name := range []string{"primary", "read_replica"} {
+		assert.Contains(t, body, `pgxpool_max_conns{pool="`+name+`"} 3`)
+		assert.Contains(t, body, `pgxpool_acquired_conns{pool="`+name+`"} 0`)
+		assert.Contains(t, body, `pgxpool_acquire_count_total{pool="`+name+`"} 0`)
+	}
+
+	for _, metric := range []string{
+		"pgxpool_idle_conns", "pgxpool_total_conns", "pgxpool_acquire_duration_seconds_total",
+		"pgxpool_empty_acquire_count_total", "pgxpool_canceled_acquire_count_total",
+	} {
+		assert.Contains(t, body, metric)
+	}
+}

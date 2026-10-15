@@ -1,0 +1,362 @@
+package doorclient_test
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/doorclient"
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/secrets"
+)
+
+// tokenDir writes a service token's two secret files and returns a Reader on
+// them.
+func tokenDir(t *testing.T) *secrets.Reader {
+	t.Helper()
+
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, doorclient.ClientIDField), []byte("id-from-file\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, doorclient.ClientSecretField), []byte("secret-from-file\n"), 0o600))
+
+	reader := secrets.NewReaderAt(dir)
+
+	return &reader
+}
+
+func newClient(t *testing.T, cfg doorclient.Config) *doorclient.Client {
+	t.Helper()
+
+	if cfg.Secrets == nil {
+		cfg.Secrets = tokenDir(t)
+	}
+
+	if cfg.BaseDelay == 0 {
+		cfg.BaseDelay = time.Millisecond
+	}
+
+	client, err := doorclient.New(cfg)
+	require.NoError(t, err)
+
+	return client
+}
+
+// failingServer answers 503 to its first `failures` requests, then 200, and
+// counts the requests.
+func failingServer(t *testing.T, failures int32) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+
+	var count atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+
+		if count.Add(1) <= failures {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+
+	return srv, &count
+}
+
+// send sends req through client and returns the status of the answer.
+func send(t *testing.T, client *doorclient.Client, req *http.Request) int {
+	t.Helper()
+
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+
+	defer resp.Body.Close()
+
+	_, _ = io.Copy(io.Discard, resp.Body)
+
+	return resp.StatusCode
+}
+
+func TestDo_RetriesAFailingGet(t *testing.T) {
+	srv, count := failingServer(t, 2)
+	client := newClient(t, doorclient.Config{})
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL, http.NoBody)
+	require.NoError(t, err)
+
+	assert.Equal(t, http.StatusOK, send(t, client, req))
+	assert.Equal(t, int32(3), count.Load())
+}
+
+func TestDo_RetriesEachIdempotentMethod(t *testing.T) {
+	for _, method := range []string{http.MethodHead, http.MethodPut, http.MethodDelete, http.MethodOptions} {
+		t.Run(method, func(t *testing.T) {
+			srv, count := failingServer(t, 1)
+			client := newClient(t, doorclient.Config{})
+
+			req, err := http.NewRequestWithContext(t.Context(), method, srv.URL, http.NoBody)
+			require.NoError(t, err)
+
+			assert.Equal(t, http.StatusOK, send(t, client, req))
+			assert.Equal(t, int32(2), count.Load())
+		})
+	}
+}
+
+func TestDo_ResendsAPutBody(t *testing.T) {
+	var bodies []string
+
+	var mu sync.Mutex
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+
+		mu.Lock()
+		bodies = append(bodies, string(body))
+		n := len(bodies)
+		mu.Unlock()
+
+		if n == 1 {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(srv.Close)
+
+	client := newClient(t, doorclient.Config{})
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, srv.URL, bytes.NewBufferString("payload"))
+	require.NoError(t, err)
+
+	assert.Equal(t, http.StatusNoContent, send(t, client, req))
+	assert.Equal(t, []string{"payload", "payload"}, bodies)
+}
+
+func TestDo_SendsAFailingPostOnce(t *testing.T) {
+	srv, count := failingServer(t, 10)
+	client := newClient(t, doorclient.Config{})
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL, strings.NewReader("x"))
+	require.NoError(t, err)
+
+	assert.Equal(t, http.StatusServiceUnavailable, send(t, client, req))
+	assert.Equal(t, int32(1), count.Load())
+}
+
+func TestDo_SendsABodyItCannotRewindOnce(t *testing.T) {
+	srv, count := failingServer(t, 10)
+	client := newClient(t, doorclient.Config{})
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, srv.URL, io.NopCloser(strings.NewReader("x")))
+	require.NoError(t, err)
+
+	assert.Equal(t, http.StatusServiceUnavailable, send(t, client, req))
+	assert.Equal(t, int32(1), count.Load())
+}
+
+func TestDo_DoesNotRetryAClientError(t *testing.T) {
+	var count atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		count.Add(1)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(srv.Close)
+
+	client := newClient(t, doorclient.Config{})
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL, http.NoBody)
+	require.NoError(t, err)
+
+	assert.Equal(t, http.StatusNotFound, send(t, client, req))
+	assert.Equal(t, int32(1), count.Load())
+}
+
+func TestDo_StopsAfterMaxAttempts(t *testing.T) {
+	srv, count := failingServer(t, 100)
+	client := newClient(t, doorclient.Config{MaxAttempts: 3})
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL, http.NoBody)
+	require.NoError(t, err)
+
+	assert.Equal(t, http.StatusServiceUnavailable, send(t, client, req))
+	assert.Equal(t, int32(3), count.Load())
+}
+
+func TestDo_RetriesATransportError(t *testing.T) {
+	srv, _ := failingServer(t, 0)
+	url := srv.URL
+	srv.Close()
+
+	var tries atomic.Int32
+
+	client := newClient(t, doorclient.Config{
+		MaxAttempts: 3,
+		HTTPClient: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			tries.Add(1)
+			return http.DefaultTransport.RoundTrip(r)
+		})},
+	})
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, http.NoBody)
+	require.NoError(t, err)
+
+	_, err = client.Do(req) //nolint:bodyclose // no response comes back
+	require.Error(t, err)
+	assert.Equal(t, int32(3), tries.Load())
+}
+
+// TestDo_NoTryStartsPastTheDeadline lets every wait run its full backoff and
+// records when each try starts: every one starts before the context's
+// deadline, and Do returns the last answer rather than waiting it out.
+func TestDo_NoTryStartsPastTheDeadline(t *testing.T) {
+	var (
+		mu     sync.Mutex
+		starts []time.Time
+	)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		starts = append(starts, time.Now())
+		mu.Unlock()
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(srv.Close)
+
+	client := newClient(t, doorclient.Config{
+		MaxAttempts: 100,
+		BaseDelay:   40 * time.Millisecond,
+		MaxDelay:    120 * time.Millisecond,
+	})
+	client.SetJitter(func(n time.Duration) time.Duration { return n })
+
+	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer cancel()
+
+	deadline, _ := ctx.Deadline()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, http.NoBody)
+	require.NoError(t, err)
+
+	assert.Equal(t, http.StatusServiceUnavailable, send(t, client, req))
+	assert.True(t, time.Now().Before(deadline), "Do returned after the deadline")
+
+	mu.Lock()
+	defer mu.Unlock()
+
+	require.Greater(t, len(starts), 1)
+
+	for i, start := range starts {
+		assert.True(t, start.Before(deadline), "try %d started past the deadline", i+1)
+	}
+}
+
+func TestDo_CancelledWaitReturnsTheContextError(t *testing.T) {
+	srv, _ := failingServer(t, 100)
+	client := newClient(t, doorclient.Config{BaseDelay: time.Hour, MaxDelay: time.Hour})
+
+	ctx, cancel := context.WithCancel(t.Context())
+	time.AfterFunc(100*time.Millisecond, cancel)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, http.NoBody)
+	require.NoError(t, err)
+
+	_, err = client.Do(req) //nolint:bodyclose // no response comes back
+	require.ErrorIs(t, err, context.Canceled)
+}
+
+func TestDo_SendsTheServiceTokenFromItsFiles(t *testing.T) {
+	var ids, secretValues []string
+
+	var mu sync.Mutex
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		ids = append(ids, r.Header.Get(doorclient.ClientIDHeader))
+		secretValues = append(secretValues, r.Header.Get(doorclient.ClientSecretHeader))
+		n := len(ids)
+		mu.Unlock()
+
+		if n == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+
+	client := newClient(t, doorclient.Config{})
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL, http.NoBody)
+	require.NoError(t, err)
+
+	send(t, client, req)
+
+	assert.Equal(t, []string{"id-from-file", "id-from-file"}, ids)
+	assert.Equal(t, []string{"secret-from-file", "secret-from-file"}, secretValues)
+	assert.Empty(t, req.Header.Get(doorclient.ClientIDHeader), "the caller's request is left as it was")
+}
+
+func TestNew_ReadsTheDefaultSecretsDir(t *testing.T) {
+	t.Setenv(secrets.DirEnv, tokenDir(t).Dir())
+
+	_, err := doorclient.New(doorclient.Config{})
+	require.NoError(t, err)
+}
+
+func TestNew_NamesAMissingTokenFile(t *testing.T) {
+	reader := secrets.NewReaderAt(t.TempDir())
+
+	_, err := doorclient.New(doorclient.Config{Secrets: &reader})
+	require.ErrorIs(t, err, secrets.ErrMissing)
+	assert.Contains(t, err.Error(), doorclient.ClientIDField)
+
+	require.NoError(t, os.WriteFile(reader.Path(doorclient.ClientIDField), []byte("id"), 0o600))
+
+	_, err = doorclient.New(doorclient.Config{Secrets: &reader})
+	require.ErrorIs(t, err, secrets.ErrMissing)
+	assert.Contains(t, err.Error(), doorclient.ClientSecretField)
+}
+
+func TestNew_CustomFieldNames(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "OTHER_ID"), []byte("a"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "OTHER_SECRET"), []byte("b"), 0o600))
+
+	reader := secrets.NewReaderAt(dir)
+
+	_, err := doorclient.New(doorclient.Config{
+		Secrets:           &reader,
+		ClientIDField:     "OTHER_ID",
+		ClientSecretField: "OTHER_SECRET",
+	})
+	require.NoError(t, err)
+}
+
+func TestFullJitter_StaysBelowItsCap(t *testing.T) {
+	assert.Equal(t, time.Duration(0), doorclient.FullJitter(0))
+
+	for range 100 {
+		got := doorclient.FullJitter(10 * time.Millisecond)
+		assert.GreaterOrEqual(t, got, time.Duration(0))
+		assert.Less(t, got, 10*time.Millisecond)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

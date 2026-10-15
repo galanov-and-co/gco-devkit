@@ -28,11 +28,17 @@ const (
 	CodeConflict = api.CONFLICT
 	// CodeInternalError marks a failure the caller cannot fix by changing the request.
 	CodeInternalError = api.INTERNALERROR
+	// CodeUnavailable marks a request the service could not take now; the
+	// caller may retry it after the Retry-After the response carries.
+	CodeUnavailable = api.UNAVAILABLE
 	// CodeValidationFailed marks a request rejected as invalid. It belongs to
 	// RequestValidationErrorResponse's enum, not ErrorResponse's — the two
 	// schemas enumerate disjoint code sets, so the Go types differ too.
 	CodeValidationFailed = api.VALIDATIONFAILED
 )
+
+// RetryAfterSeconds is the Retry-After every 503 carries.
+const RetryAfterSeconds = "1"
 
 // ErrorResponse is the JSON error body for general (non-validation) errors.
 // Code is the stable, machine-readable discriminator; Error is the English
@@ -63,6 +69,10 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 			slog.Int("status", rendering.status),
 			slog.Any("error", appErr.Err),
 		)
+
+		if rendering.status == http.StatusServiceUnavailable {
+			w.Header().Set("Retry-After", RetryAfterSeconds)
+		}
 
 		if rendering.validation {
 			WriteJSON(w, rendering.status, RequestValidationError{
@@ -135,6 +145,8 @@ func renderingFor(k apperr.Kind) rendering {
 		return validationBody(http.StatusUnprocessableEntity)
 	case apperr.KindForbidden:
 		return generalBody(http.StatusForbidden, CodeForbidden)
+	case apperr.KindUnavailable:
+		return generalBody(http.StatusServiceUnavailable, CodeUnavailable)
 	default:
 		return generalBody(http.StatusInternalServerError, CodeInternalError)
 	}

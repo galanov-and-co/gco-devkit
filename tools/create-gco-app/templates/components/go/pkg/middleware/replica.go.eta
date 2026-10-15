@@ -1,0 +1,21 @@
+package middleware
+
+import (
+	"net/http"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/database"
+)
+
+// ReplicaReads marks GET and HEAD requests so the read-replica handle may run
+// their queries on the replica's pool. Every other request, and every query
+// outside a request, runs on the primary's, so a request that changes data
+// reads its own writes. It wraps no ResponseWriter.
+func ReplicaReads(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			r = r.WithContext(database.WithReplicaReads(r.Context()))
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}

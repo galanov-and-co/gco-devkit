@@ -1,0 +1,374 @@
+// Package database provides the service's two database handles.
+//
+// Each query is sorted when it is written. Writes, and reads that must see the
+// latest data, go through Primary. Other reads go through ReadReplica, whose
+// sqlc package holds only its read queries (queries/read_replica.sql), so a
+// write sent through it does not build.
+//
+// Both handles share one pool, opened from PRIMARY_DB_URL, until a read replica
+// exists; then READ_REPLICA_DB_URL gives ReadReplica a pool of its own, with no
+// code change. ReadReplica runs a query on that pool only for a request the
+// replica middleware marked (GET and HEAD); any other query, a background
+// job's included, runs on the primary's pool, so a request that changes data
+// reads its own writes.
+package database
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/apperr"
+)
+
+// ErrConfig reports a database configuration this package refuses.
+var ErrConfig = errors.New("invalid database configuration")
+
+// MaxPoolSize is the largest pool a copy of the service may open.
+const MaxPoolSize = 5
+
+// DBTX is what a sqlc-generated package runs its queries on.
+type DBTX interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// Config holds what Open needs.
+type Config struct {
+	PrimaryURL     string
+	ReadReplicaURL string
+	MaxConns       int32
+	MinConns       int32
+	AcquireTimeout time.Duration
+	// ConfigurePool, when set, adjusts each pool's settings before it opens
+	// (tests use it to open a read-only session).
+	ConfigurePool func(*pgxpool.Config)
+}
+
+// Pool names, as /metrics labels them.
+const (
+	PrimaryPool     = "primary"
+	ReadReplicaPool = "read_replica"
+)
+
+// DB holds the service's two handles.
+type DB struct {
+	Primary     *Primary
+	ReadReplica *ReadReplica
+	pools       map[string]*pgxpool.Pool
+}
+
+// Open opens the pools. It does not connect: a pool connects on first use and
+// reconnects on its own, so a service started while Postgres is away starts,
+// answers its health check, and answers 503 on a database route until
+// Postgres is back.
+func Open(cfg Config) (*DB, error) {
+	if cfg.MaxConns < 1 || cfg.MaxConns > MaxPoolSize {
+		return nil, fmt.Errorf("%w: pool size must be 1 to %d, got %d", ErrConfig, MaxPoolSize, cfg.MaxConns)
+	}
+
+	if cfg.AcquireTimeout <= 0 {
+		return nil, fmt.Errorf("%w: acquire timeout must be positive, got %s", ErrConfig, cfg.AcquireTimeout)
+	}
+
+	primaryPool, err := newPool(cfg, cfg.PrimaryURL)
+	if err != nil {
+		return nil, fmt.Errorf("open primary pool: %w", err)
+	}
+
+	db := &DB{pools: map[string]*pgxpool.Pool{PrimaryPool: primaryPool}}
+	replicaPool := primaryPool
+
+	if cfg.ReadReplicaURL != "" {
+		replicaPool, err = newPool(cfg, cfg.ReadReplicaURL)
+		if err != nil {
+			primaryPool.Close()
+			return nil, fmt.Errorf("open read-replica pool: %w", err)
+		}
+
+		db.pools[ReadReplicaPool] = replicaPool
+	}
+
+	db.Primary = &Primary{handle{pool: primaryPool, acquireTimeout: cfg.AcquireTimeout}}
+	db.ReadReplica = &ReadReplica{
+		handle:  handle{pool: primaryPool, acquireTimeout: cfg.AcquireTimeout},
+		replica: replicaPool,
+	}
+
+	return db, nil
+}
+
+// Pools returns each distinct pool once, by name: the primary's alone, or with
+// a read replica the replica's too.
+func (db *DB) Pools() map[string]*pgxpool.Pool {
+	return db.pools
+}
+
+// Close closes every pool.
+func (db *DB) Close() {
+	for _, pool := range db.pools {
+		pool.Close()
+	}
+}
+
+func newPool(cfg Config, url string) (*pgxpool.Pool, error) {
+	poolCfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return nil, fmt.Errorf("parse pool config: %w", err)
+	}
+
+	poolCfg.MaxConns = cfg.MaxConns
+	poolCfg.MinConns = cfg.MinConns
+
+	if cfg.ConfigurePool != nil {
+		cfg.ConfigurePool(poolCfg)
+	}
+
+	pool, err := pgxpool.NewWithConfig(context.Background(), poolCfg)
+	if err != nil {
+		return nil, fmt.Errorf("create pool: %w", err)
+	}
+
+	return pool, nil
+}
+
+// --- Replica marking ---------------------------------------------------------
+
+type replicaKey struct{}
+
+// WithReplicaReads marks ctx so the read-replica handle may use its own pool.
+// The replica middleware marks GET and HEAD requests; nothing else should.
+func WithReplicaReads(ctx context.Context) context.Context {
+	return context.WithValue(ctx, replicaKey{}, true)
+}
+
+// ReplicaReadsAllowed reports whether ctx carries the mark.
+func ReplicaReadsAllowed(ctx context.Context) bool {
+	allowed, _ := ctx.Value(replicaKey{}).(bool)
+	return allowed
+}
+
+// --- Handles -----------------------------------------------------------------
+
+// Primary is the handle for writes and for reads that must see the latest data.
+type Primary struct {
+	handle
+}
+
+// Exec runs a statement on the primary's pool.
+func (p *Primary) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	return p.exec(ctx, p.pool, sql, args...)
+}
+
+// Query runs a query on the primary's pool.
+func (p *Primary) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	return p.query(ctx, p.pool, sql, args...)
+}
+
+// QueryRow runs a one-row query on the primary's pool.
+func (p *Primary) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	return p.queryRow(ctx, p.pool, sql, args...)
+}
+
+// Begin starts a transaction on the primary's pool. The connection returns to
+// the pool when the transaction commits or rolls back.
+func (p *Primary) Begin(ctx context.Context) (pgx.Tx, error) {
+	conn, err := p.acquire(ctx, p.pool)
+	if err != nil {
+		return nil, err
+	}
+
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		conn.Release()
+		return nil, fmt.Errorf("begin: %w", err)
+	}
+
+	return &releasingTx{Tx: tx, conn: conn}, nil
+}
+
+// ReadReplica is the handle for reads that may lag the primary. Its queries run
+// on the replica's pool for a marked request and on the primary's otherwise.
+type ReadReplica struct {
+	handle
+	replica *pgxpool.Pool
+}
+
+// Exec runs a statement. sqlc's read-replica package generates no write, but
+// a :exec read (a SELECT run for its effect) still needs Exec.
+func (r *ReadReplica) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	return r.exec(ctx, r.poolFor(ctx), sql, args...)
+}
+
+// Query runs a query.
+func (r *ReadReplica) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	return r.query(ctx, r.poolFor(ctx), sql, args...)
+}
+
+// QueryRow runs a one-row query.
+func (r *ReadReplica) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	return r.queryRow(ctx, r.poolFor(ctx), sql, args...)
+}
+
+func (r *ReadReplica) poolFor(ctx context.Context) *pgxpool.Pool {
+	if ReplicaReadsAllowed(ctx) {
+		return r.replica
+	}
+
+	return r.pool
+}
+
+// handle runs queries with a time limit on acquiring a pooled connection.
+type handle struct {
+	pool           *pgxpool.Pool
+	acquireTimeout time.Duration
+}
+
+// acquire waits at most acquireTimeout for a connection. A failure, whether
+// the wait ran out or Postgres is away, is apperr.Unavailable, which the HTTP
+// layer answers with 503 and Retry-After.
+func (h handle) acquire(ctx context.Context, pool *pgxpool.Pool) (*pgxpool.Conn, error) {
+	acquireCtx, cancel := context.WithTimeout(ctx, h.acquireTimeout)
+	defer cancel()
+
+	conn, err := pool.Acquire(acquireCtx)
+	if err != nil {
+		return nil, apperr.Unavailable("database unavailable", fmt.Errorf("acquire connection: %w", err))
+	}
+
+	return conn, nil
+}
+
+func (h handle) exec(ctx context.Context, pool *pgxpool.Pool, sql string, args ...any) (pgconn.CommandTag, error) {
+	conn, err := h.acquire(ctx, pool)
+	if err != nil {
+		return pgconn.CommandTag{}, err
+	}
+	defer conn.Release()
+
+	tag, err := conn.Exec(ctx, sql, args...)
+	if err != nil {
+		return tag, fmt.Errorf("exec: %w", err)
+	}
+
+	return tag, nil
+}
+
+func (h handle) query(ctx context.Context, pool *pgxpool.Pool, sql string, args ...any) (pgx.Rows, error) {
+	conn, err := h.acquire(ctx, pool)
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := conn.Query(ctx, sql, args...)
+	if err != nil {
+		conn.Release()
+		return nil, fmt.Errorf("query: %w", err)
+	}
+
+	return &releasingRows{Rows: rows, conn: conn}, nil
+}
+
+func (h handle) queryRow(ctx context.Context, pool *pgxpool.Pool, sql string, args ...any) pgx.Row {
+	conn, err := h.acquire(ctx, pool)
+	if err != nil {
+		return errRow{err: err}
+	}
+
+	return &releasingRow{row: conn.QueryRow(ctx, sql, args...), conn: conn}
+}
+
+// releasingRows returns its connection to the pool once the rows are done.
+type releasingRows struct {
+	pgx.Rows
+	conn *pgxpool.Conn
+	once sync.Once
+}
+
+func (r *releasingRows) release() {
+	r.once.Do(r.conn.Release)
+}
+
+// Next reads the next row; the last call releases the connection.
+func (r *releasingRows) Next() bool {
+	if r.Rows.Next() {
+		return true
+	}
+
+	r.release()
+
+	return false
+}
+
+// Close closes the rows and releases the connection.
+func (r *releasingRows) Close() {
+	r.Rows.Close()
+	r.release()
+}
+
+// releasingRow releases its connection after Scan.
+type releasingRow struct {
+	row  pgx.Row
+	conn *pgxpool.Conn
+}
+
+// Scan reads the row and releases the connection.
+func (r *releasingRow) Scan(dest ...any) error {
+	defer r.conn.Release()
+
+	if err := r.row.Scan(dest...); err != nil {
+		return fmt.Errorf("scan: %w", err)
+	}
+
+	return nil
+}
+
+// errRow is the row of a query that never got a connection.
+type errRow struct {
+	err error
+}
+
+// Scan returns the acquire error.
+func (r errRow) Scan(...any) error {
+	return r.err
+}
+
+// releasingTx releases its connection when the transaction ends.
+type releasingTx struct {
+	pgx.Tx
+	conn *pgxpool.Conn
+	once sync.Once
+}
+
+func (t *releasingTx) release() {
+	t.once.Do(t.conn.Release)
+}
+
+// Commit commits and releases the connection.
+func (t *releasingTx) Commit(ctx context.Context) error {
+	defer t.release()
+
+	if err := t.Tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+
+	return nil
+}
+
+// Rollback rolls back and releases the connection.
+func (t *releasingTx) Rollback(ctx context.Context) error {
+	defer t.release()
+
+	if err := t.Tx.Rollback(ctx); err != nil {
+		return fmt.Errorf("rollback: %w", err)
+	}
+
+	return nil
+}

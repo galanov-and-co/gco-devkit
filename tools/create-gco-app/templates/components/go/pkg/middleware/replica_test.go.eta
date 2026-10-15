@@ -1,0 +1,37 @@
+package middleware_test
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/database"
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/middleware"
+)
+
+func TestReplicaReads_MarksGetAndHeadOnly(t *testing.T) {
+	tests := map[string]bool{
+		http.MethodGet:     true,
+		http.MethodHead:    true,
+		http.MethodPost:    false,
+		http.MethodPut:     false,
+		http.MethodPatch:   false,
+		http.MethodDelete:  false,
+		http.MethodOptions: false,
+	}
+
+	for method, want := range tests {
+		t.Run(method, func(t *testing.T) {
+			var marked bool
+
+			handler := middleware.ReplicaReads(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				marked = database.ReplicaReadsAllowed(r.Context())
+			}))
+			handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(method, "/", http.NoBody))
+
+			assert.Equal(t, want, marked)
+		})
+	}
+}

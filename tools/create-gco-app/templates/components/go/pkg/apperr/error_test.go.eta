@@ -68,6 +68,17 @@ func TestInternal(t *testing.T) {
 	assert.ErrorIs(t, err, cause)
 }
 
+func TestUnavailable(t *testing.T) {
+	cause := fmt.Errorf("acquire timeout")
+	err := apperr.Unavailable("database unavailable", cause)
+
+	var appErr *apperr.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperr.KindUnavailable, appErr.Kind)
+	assert.Equal(t, "database unavailable", appErr.Error())
+	assert.ErrorIs(t, err, cause)
+}
+
 func TestError_Unwrap(t *testing.T) {
 	inner := fmt.Errorf("root cause")
 	err := apperr.NotFound("not found", inner)

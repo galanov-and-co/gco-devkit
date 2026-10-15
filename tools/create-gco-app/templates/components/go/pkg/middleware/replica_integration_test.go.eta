@@ -1,0 +1,79 @@
+<% const hasPostgres = (it.componentDatabases || []).some((d) => d.type === 'postgres'); -%>
+//go:build integration
+
+<% if (!hasPostgres) { -%>
+// This service has no database bound, so the replica mark has no pool to pick;
+// binding Postgres renders this file's test.
+package middleware_test
+<% } else { -%>
+package middleware_test
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/database"
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/middleware"
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/testutil"
+)
+
+const whichPool = "SELECT current_setting('application_name')"
+
+// TestReplicaReads_PicksThePoolByMethod opens two distinct pools, told apart by
+// their application_name: a GET's and a HEAD's read-replica query run on the
+// replica's pool, any other method's, and a query with no request behind it
+// (a background job), on the primary's.
+func TestReplicaReads_PicksThePoolByMethod(t *testing.T) {
+	url := testutil.NewTestDatabaseURL(t)
+
+	db, err := database.Open(database.Config{
+		PrimaryURL:     url + "&application_name=primary",
+		ReadReplicaURL: url + "&application_name=read_replica",
+		MaxConns:       2,
+		AcquireTimeout: 5 * time.Second,
+	})
+	require.NoError(t, err)
+	t.Cleanup(db.Close)
+
+	var got string
+
+	handler := middleware.ReplicaReads(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		assert.NoError(t, db.ReadReplica.QueryRow(r.Context(), whichPool).Scan(&got))
+	}))
+
+	tests := map[string]string{
+		http.MethodGet:    "read_replica",
+		http.MethodHead:   "read_replica",
+		http.MethodPost:   "primary",
+		http.MethodPut:    "primary",
+		http.MethodPatch:  "primary",
+		http.MethodDelete: "primary",
+	}
+
+	for method, want := range tests {
+		t.Run(method, func(t *testing.T) {
+			got = ""
+			handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(method, "/", http.NoBody))
+			assert.Equal(t, want, got)
+		})
+	}
+
+	t.Run("no request", func(t *testing.T) {
+		require.NoError(t, db.ReadReplica.QueryRow(t.Context(), whichPool).Scan(&got))
+		assert.Equal(t, "primary", got)
+	})
+
+	t.Run("primary handle on a GET", func(t *testing.T) {
+		primaryHandler := middleware.ReplicaReads(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			assert.NoError(t, db.Primary.QueryRow(r.Context(), whichPool).Scan(&got))
+		}))
+		primaryHandler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", http.NoBody))
+		assert.Equal(t, "primary", got)
+	})
+}
+<% } -%>

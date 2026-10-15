@@ -1,0 +1,148 @@
+<% const hasPostgres = (it.componentDatabases || []).some((d) => d.type === 'postgres'); -%>
+//go:build integration
+
+<% if (!hasPostgres) { -%>
+// This service has no database bound, so its handles have nothing to run on;
+// binding Postgres renders this file's tests.
+package database_test
+<% } else { -%>
+package database_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/database"
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/testutil"
+)
+
+// sqlStateReadOnly is Postgres's read_only_sql_transaction.
+const sqlStateReadOnly = "25006"
+
+func TestHandles_RunQueriesAndReturnConnections(t *testing.T) {
+	url := testutil.NewTestDatabaseURL(t)
+	db := open(t, database.Config{PrimaryURL: url, MaxConns: 1, AcquireTimeout: 5 * time.Second})
+	ctx := t.Context()
+	pool := db.Pools()[database.PrimaryPool]
+
+	_, err := db.Primary.Exec(ctx, "CREATE TABLE notes (id int PRIMARY KEY, body text)")
+	require.NoError(t, err)
+
+	_, err = db.Primary.Exec(ctx, "INSERT INTO notes VALUES (1, 'a'), (2, 'b')")
+	require.NoError(t, err)
+
+	// Query: the connection returns to the pool when the rows run out.
+	rows, err := db.ReadReplica.Query(ctx, "SELECT id FROM notes ORDER BY id")
+	require.NoError(t, err)
+
+	var ids []int
+	for rows.Next() {
+		var id int
+		require.NoError(t, rows.Scan(&id))
+		ids = append(ids, id)
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, []int{1, 2}, ids)
+	assert.Equal(t, int32(0), pool.Stat().AcquiredConns())
+
+	// Query closed early: Close returns the connection.
+	rows, err = db.Primary.Query(ctx, "SELECT id FROM notes")
+	require.NoError(t, err)
+	rows.Close()
+	rows.Close()
+	assert.Equal(t, int32(0), pool.Stat().AcquiredConns())
+
+	// QueryRow: Scan returns the connection, on success and on failure.
+	var body string
+	require.NoError(t, db.ReadReplica.QueryRow(ctx, "SELECT body FROM notes WHERE id = $1", 2).Scan(&body))
+	assert.Equal(t, "b", body)
+	require.Error(t, db.Primary.QueryRow(ctx, "SELECT body FROM notes WHERE id = 9").Scan(&body))
+	assert.Equal(t, int32(0), pool.Stat().AcquiredConns())
+
+	// A failed statement returns its connection too.
+	_, err = db.Primary.Exec(ctx, "SELECT * FROM missing")
+	require.Error(t, err)
+	rows, err = db.Primary.Query(ctx, "SELECT * FROM missing")
+	require.Error(t, err)
+	assert.Nil(t, rows)
+	assert.Equal(t, int32(0), pool.Stat().AcquiredConns())
+}
+
+func TestPrimary_BeginCommitAndRollback(t *testing.T) {
+	url := testutil.NewTestDatabaseURL(t)
+	db := open(t, database.Config{PrimaryURL: url, MaxConns: 1, AcquireTimeout: 5 * time.Second})
+	ctx := t.Context()
+	pool := db.Pools()[database.PrimaryPool]
+
+	_, err := db.Primary.Exec(ctx, "CREATE TABLE notes (id int PRIMARY KEY)")
+	require.NoError(t, err)
+
+	tx, err := db.Primary.Begin(ctx)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, "INSERT INTO notes VALUES (1)")
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit(ctx))
+	require.Error(t, tx.Commit(ctx), "a second commit fails")
+	assert.Equal(t, int32(0), pool.Stat().AcquiredConns())
+
+	tx, err = db.Primary.Begin(ctx)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, "INSERT INTO notes VALUES (2)")
+	require.NoError(t, err)
+	require.NoError(t, tx.Rollback(ctx))
+	require.Error(t, tx.Rollback(ctx), "a second rollback fails")
+	assert.Equal(t, int32(0), pool.Stat().AcquiredConns())
+
+	var count int
+	require.NoError(t, db.Primary.QueryRow(ctx, "SELECT count(*) FROM notes").Scan(&count))
+	assert.Equal(t, 1, count)
+}
+
+// TestPrimary_AcquireTimeoutBoundsTheWait holds the pool's one connection in a
+// transaction; the next query gives up after the acquire timeout and is
+// Unavailable, which the HTTP layer answers with 503.
+func TestPrimary_AcquireTimeoutBoundsTheWait(t *testing.T) {
+	url := testutil.NewTestDatabaseURL(t)
+	db := open(t, database.Config{PrimaryURL: url, MaxConns: 1, AcquireTimeout: 200 * time.Millisecond})
+	ctx := t.Context()
+
+	tx, err := db.Primary.Begin(ctx)
+	require.NoError(t, err)
+
+	t.Cleanup(func() { _ = tx.Rollback(context.WithoutCancel(ctx)) })
+
+	start := time.Now()
+	_, err = db.Primary.Exec(ctx, "SELECT 1")
+	elapsed := time.Since(start)
+
+	assertUnavailable(t, err, "Primary.Exec")
+	assert.GreaterOrEqual(t, elapsed, 200*time.Millisecond)
+	assert.Less(t, elapsed, 2*time.Second)
+}
+
+// TestReadReplica_TestSessionRefusesWrites is the read-only test session: a
+// write sent through the read-replica handle fails, as it would on a replica.
+func TestReadReplica_TestSessionRefusesWrites(t *testing.T) {
+	db := testutil.NewTestHandles(t)
+	ctx := t.Context()
+
+	_, err := db.Primary.Exec(ctx, "CREATE TABLE notes (id int)")
+	require.NoError(t, err)
+
+	_, err = db.ReadReplica.Exec(ctx, "INSERT INTO notes VALUES (1)")
+	require.Error(t, err)
+
+	var pgErr *pgconn.PgError
+	require.ErrorAs(t, err, &pgErr)
+	assert.Equal(t, sqlStateReadOnly, pgErr.Code)
+
+	var count int
+	require.NoError(t, db.ReadReplica.QueryRow(ctx, "SELECT count(*) FROM notes").Scan(&count))
+	assert.Equal(t, 0, count)
+}
+<% } -%>

@@ -209,35 +209,3 @@ func TestModuleGetHealth_HandlerError_WrapsAndReturns(t *testing.T) {
 	require.ErrorIs(t, err, sentinel)
 	assert.Contains(t, err.Error(), "health check:")
 }
-
-// --- DatabaseChecker ---
-
-func TestDatabaseChecker_Name(t *testing.T) {
-	checker := health.NewDatabaseChecker(&fakePinger{})
-	assert.Equal(t, "database", checker.Name())
-}
-
-func TestDatabaseChecker_Critical(t *testing.T) {
-	checker := health.NewDatabaseChecker(&fakePinger{})
-	assert.True(t, checker.Critical())
-}
-
-func TestDatabaseChecker_Check_Pass(t *testing.T) {
-	checker := health.NewDatabaseChecker(&fakePinger{})
-	assert.NoError(t, checker.Check(t.Context()))
-}
-
-func TestDatabaseChecker_Check_Fail(t *testing.T) {
-	checker := health.NewDatabaseChecker(&fakePinger{err: errors.New("refused")})
-	assert.Error(t, checker.Check(t.Context()))
-}
-
-// fakePinger implements health.DBPinger for DatabaseChecker tests.
-type fakePinger struct {
-	err error
-}
-
-func (p *fakePinger) Ping(_ context.Context) error { return p.err }
-
-// Compile-time check: *fakePinger satisfies health.DBPinger.
-var _ health.DBPinger = (*fakePinger)(nil)
