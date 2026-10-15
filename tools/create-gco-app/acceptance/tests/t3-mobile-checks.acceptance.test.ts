@@ -22,8 +22,7 @@
  *  |              |                                        | (color literals)      |
  *  | test:unit    | Jest numTotalTests > 0 (+ architecture | failing unit test;    |
  *  |              | fitness test rides along)              | + a leading token     |
- *  |              |                                        | below 1.5 the helper  |
- *  |              |                                        | does not drop;        |
+ *  |              |                                        | below 1.5;            |
  *  |              |                                        | + a bundled Latin     |
  *  |              |                                        | face without U+202F   |
  *  | build        | expo export emits a Hermes bundle      | unresolvable import   |
@@ -96,12 +95,12 @@
  *    any test file and this row passed on that exit code — unable to tell "the
  *    gate fired" from "Jest never started". A run that fails to reach the test
  *    names now reddens the row instead of satisfying it.
- *  - test:unit → `mutateMobileTightLeadingToken` (`--leading-display: 1.02` in
- *    the app's `@theme`, PD-252's 1.5 floor) AND `mutateMobileFaceWithoutNnbsp`
+ *  - test:unit → `mutateMobileLeadingBelowFloor` (`--leading-display: 1.02` in
+ *    the app's `@theme`, PD-253's 1.5 floor) AND `mutateMobileFaceWithoutNnbsp`
  *    (a cmap-only Latin face without U+202F listed in `BUNDLED_FACES`). Each
  *    row runs only the scaffolded test file it targets and reads Jest's JSON
  *    report: that file ran, the named test failed, and its failure names the
- *    defect (`leading-display`; French's `U+202F` against the planted face).
+ *    defect (`leading-display: 1.02`; French's `U+202F` against the planted face).
  *  - build → `mutateMobileBuild` (an unresolvable import in the home route
  *    `src/app/index.tsx` — Metro fails to bundle; the assertion pins Metro's
  *    "Unable to resolve module" error so a bare non-zero can't vacuously pass).
@@ -956,12 +955,12 @@ function mobileChecks(
       12 * 60_000,
     );
 
-    // ── test:unit — PD-252's 1.5 floor and font coverage ─────────────────
+    // ── test:unit — PD-253's 1.5 floor and font coverage ─────────────────
     // Each runs the ONE scaffolded test file the mutation targets, from Jest's
     // JSON report: the row is red unless that file ran, the named test in it
     // failed, and its failure names the planted defect. `test:unit:p2` runs
     // both files green inside the whole suite.
-    const scriptMetricsRow = (
+    const typeRow = (
       key: string,
       title: string,
       probe: { file: string; test: string },
@@ -1013,22 +1012,21 @@ function mobileChecks(
       );
     };
 
-    scriptMetricsRow(
-      'test:unit:tight-leading:p3',
-      'test:unit — refuses a leading token below 1.5 the script-metrics ' +
-        'helper does not drop [Phase 3]',
-      mutations.MOBILE_SCRIPT_METRICS_PROBES.tightLeading,
-      (copy) => mutations.mutateMobileTightLeadingToken(copy, name),
-      mutations.MOBILE_SCRIPT_METRICS_PROBES.tightLeading.finding,
+    typeRow(
+      'test:unit:line-height-floor:p3',
+      'test:unit — refuses a leading token below 1.5 [Phase 3]',
+      mutations.MOBILE_TYPE_PROBES.lineHeightFloor,
+      (copy) => mutations.mutateMobileLeadingBelowFloor(copy, name),
+      mutations.MOBILE_TYPE_PROBES.lineHeightFloor.finding,
     );
 
-    scriptMetricsRow(
+    typeRow(
       'test:unit:font-coverage:p3',
       'test:unit — refuses a bundled Latin face without French U+202F ' +
         '[Phase 3]',
-      mutations.MOBILE_SCRIPT_METRICS_PROBES.fontCoverage,
+      mutations.MOBILE_TYPE_PROBES.fontCoverage,
       (copy) => mutations.mutateMobileFaceWithoutNnbsp(copy, name),
-      `fr ${mutations.MOBILE_SCRIPT_METRICS_PROBES.fontCoverage.face}: U+202F`,
+      `fr ${mutations.MOBILE_TYPE_PROBES.fontCoverage.face}: U+202F`,
     );
 
     // ── build (expo export — JS/Metro/babel/Uniwind bundle) ──────────────

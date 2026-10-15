@@ -1,30 +1,27 @@
 /**
- * The 1.5 line-height floor, fail-safe (PD-252): a line height below 1.5 only
- * on text in a script measured to clear it; every other script keeps its
- * face's own line height.
+ * No tight spacing (PD-253): no text is set below a line height of 1.5, in any
+ * script. iOS cuts what a glyph sets above the cap height when a line is set
+ * tighter than its face, and which text that is depends on the glyph, not on
+ * the script: Devanagari and Thai marks, and the acute of a capital "É" alike.
+ * Text with no line height of its own keeps its face's.
  *
- * No simulator: the test reads the sources a line height can come from and
- * holds three things.
+ * No simulator: the test reads every source a line height can come from under
+ * `src/` and refuses:
  *
- * - The helper's tight classes are exactly the leading classes below 1.5, from
- *   Tailwind's default scale (its `theme.css`, plus the static `leading-none`)
- *   as `src/global.css` overrides it. A `--leading-*` token below 1.5 the helper
- *   does not drop fails here.
- * - No text size the source uses carries a line height below 1.5, and no
- *   `--text-*--line-height` in `src/global.css` is below it: a line height
- *   bundled into `text-*` cannot be dropped by any helper.
- * - No source file names a tight leading class without the helper, and none
- *   sets a line height the test cannot judge: an absolute `leading-*`, a
+ * - a `--leading-*` token below 1.5 in `src/global.css`, and a leading class
+ *   below 1.5 (Tailwind's default scale, `leading-none` included, or a token)
+ *   named anywhere under `src/`;
+ * - a `--text-*--line-height` below 1.5, and a text size the source uses whose
+ *   line height is below 1.5;
+ * - a line height it cannot judge: an absolute `leading-<n>` or `leading-[…]`, a
  *   `text-<size>/<leading>` modifier, a `lineHeight` style.
  *
  * Every value the test cannot read as a unitless number fails, so the test
  * never passes a line height it did not judge.
  */
-import { LINE_HEIGHT_FLOOR, PSEUDO_LOCALES } from '@galanov-and-co/i18n/registry';
+import { LINE_HEIGHT_FLOOR } from '@galanov-and-co/i18n/registry';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-
-import { TIGHT_LEADING_CLASSES, withScriptMetrics } from '@/utils/i18n/type-metrics';
 
 const ROOT = path.resolve(__dirname, '..');
 const SRC = path.join(ROOT, 'src');
@@ -72,12 +69,12 @@ function unitless(value: string): number | undefined {
   return undefined;
 }
 
-/** Every `.ts`/`.tsx` source file under `src`. */
+/** Every `.ts`/`.tsx`/`.css` source file under `src`. */
 function sources(dir = SRC): string[] {
   return readdirSync(dir).flatMap((name) => {
     const full = path.join(dir, name);
     if (statSync(full).isDirectory()) return sources(full);
-    return /\.tsx?$/.test(name) && !name.endsWith('.d.ts') ? [full] : [];
+    return /\.(tsx?|css)$/.test(name) && !name.endsWith('.d.ts') ? [full] : [];
   });
 }
 
@@ -103,17 +100,26 @@ const textSizes = new Map(
     .map((name) => [name, textTokens.get(`${name}--line-height`)] as const),
 );
 
-const files = sources().map((file) => ({
-  file: path.relative(ROOT, file),
-  source: readFileSync(file, 'utf-8'),
-}));
+const files = sources().map((file) => {
+  const source = readFileSync(file, 'utf-8');
+  return {
+    file: path.relative(ROOT, file),
+    source: file.endsWith('.css') ? withoutComments(source) : source,
+  };
+});
 
-describe('line heights below 1.5 (PD-252)', () => {
+/** Whether a line height is below the floor; one the test cannot judge counts as below. */
+function belowFloor(value: string): boolean {
+  return (unitless(value) ?? 0) < LINE_HEIGHT_FLOOR;
+}
+
+describe('no line height below 1.5 (PD-253)', () => {
   it('reads the sources it judges', () => {
     expect(leading.get('leading-normal')).toBe('1.5');
     expect(textSizes.has('title')).toBe(true);
     expect(textSizes.get('base')).toBe('calc(1.5 / 1)');
     expect(files.map(({ file }) => file)).toContain(path.join('src', 'app', 'index.tsx'));
+    expect(files.map(({ file }) => file)).toContain(path.join('src', 'global.css'));
   });
 
   it('reads every leading token as a unitless number', () => {
@@ -121,18 +127,28 @@ describe('line heights below 1.5 (PD-252)', () => {
     expect(unjudged).toEqual([]);
   });
 
-  it('lists in the helper exactly the leading classes below 1.5', () => {
-    const tight = [...leading]
-      .filter(([, value]) => (unitless(value) ?? 0) < LINE_HEIGHT_FLOOR)
-      .map(([name]) => name)
-      .sort();
-    expect([...TIGHT_LEADING_CLASSES].sort()).toEqual(tight);
+  it('declares no --leading-* token below 1.5 in src/global.css', () => {
+    const low = [...tokens(globalCss, 'leading-')]
+      .filter(([, value]) => belowFloor(value))
+      .map(([name, value]) => `leading-${name}: ${value}`);
+    expect(low).toEqual([]);
+  });
+
+  it('names no leading class below 1.5 anywhere under src/', () => {
+    const tight = [...leading].filter(([, value]) => belowFloor(value)).map(([name]) => name);
+    expect(tight).toEqual(
+      expect.arrayContaining(['leading-none', 'leading-tight', 'leading-snug']),
+    );
+    const named = files.flatMap(({ file, source }) =>
+      tight.filter((name) => names(source, name)).map((name) => `${file}: ${name}`),
+    );
+    expect(named).toEqual([]);
   });
 
   it('declares no --text-*--line-height below 1.5 in src/global.css', () => {
     const low = [...tokens(globalCss, 'text-')]
       .filter(([name]) => name.endsWith('--line-height'))
-      .filter(([, value]) => (unitless(value) ?? 0) < LINE_HEIGHT_FLOOR);
+      .filter(([, value]) => belowFloor(value));
     expect(low).toEqual([]);
   });
 
@@ -141,21 +157,11 @@ describe('line heights below 1.5 (PD-252)', () => {
       [...textSizes]
         .filter(([size, lineHeight]) => {
           if (lineHeight === undefined || !names(source, `text-${size}`)) return false;
-          return (unitless(lineHeight) ?? 0) < LINE_HEIGHT_FLOOR;
+          return belowFloor(lineHeight);
         })
         .map(([size, lineHeight]) => `${file}: text-${size} (${lineHeight ?? ''})`),
     );
     expect(low).toEqual([]);
-  });
-
-  it('names no tight leading class in a file that does not use the helper', () => {
-    const unguarded = files.flatMap(({ file, source }) => {
-      if (/\bwithScriptMetrics\b/.test(source)) return [];
-      return TIGHT_LEADING_CLASSES.filter((name) => names(source, name)).map(
-        (name) => `${file}: ${name}`,
-      );
-    });
-    expect(unguarded).toEqual([]);
   });
 
   it('sets no line height it cannot judge: absolute leading, a size/leading modifier, a lineHeight style', () => {
@@ -168,36 +174,5 @@ describe('line heights below 1.5 (PD-252)', () => {
       ].map((found) => `${file}: ${found}`),
     );
     expect(unjudged).toEqual([]);
-  });
-});
-
-describe('withScriptMetrics', () => {
-  const display = 'text-title leading-tight ios:leading-none !leading-snug font-semibold';
-
-  it('drops the tight leading classes, with their variants, for a tall script', () => {
-    expect(withScriptMetrics(display, 'hi')).toBe('text-title font-semibold');
-    expect(withScriptMetrics(display, 'th')).toBe('text-title font-semibold');
-  });
-
-  it('drops them for a tag the registry does not know: fail-safe', () => {
-    expect(withScriptMetrics(display, 'xx')).toBe('text-title font-semibold');
-  });
-
-  it('keeps them for a script measured to clear them, a pseudo-locale’s included', () => {
-    for (const locale of ['en', 'ru', 'ar', 'ja', 'ko', 'zh-Hans', 'zh-Hant']) {
-      expect(withScriptMetrics(display, locale)).toBe(display);
-    }
-    for (const { code } of PSEUDO_LOCALES) expect(withScriptMetrics(display, code)).toBe(display);
-  });
-
-  it('takes a project’s own tight classes', () => {
-    expect(withScriptMetrics('leading-display text-title', 'hi', ['leading-display'])).toBe(
-      'text-title',
-    );
-  });
-
-  it('changes nothing at the template’s defaults, in a tall script too', () => {
-    const heading = 'self-stretch text-center text-title font-semibold text-foreground';
-    expect(withScriptMetrics(heading, 'hi')).toBe(heading);
   });
 });

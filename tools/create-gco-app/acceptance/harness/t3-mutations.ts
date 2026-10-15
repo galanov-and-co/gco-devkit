@@ -2120,16 +2120,16 @@ export async function mutateMobileDropLayoutOverride(
 }
 
 /**
- * The scaffolded test each script-metrics mutation must redden, and the test
- * inside it, as Jest's JSON report names them. Shared with the rows so the
- * fixture and the assertion cannot drift apart.
+ * The scaffolded test each type mutation must redden, and the test inside it,
+ * as Jest's JSON report names them. Shared with the rows so the fixture and the
+ * assertion cannot drift apart.
  */
-export const MOBILE_SCRIPT_METRICS_PROBES = {
-  tightLeading: {
+export const MOBILE_TYPE_PROBES = {
+  lineHeightFloor: {
     file: 'tests/type-metrics.unit.test.ts',
-    test: 'lists in the helper exactly the leading classes below 1.5',
-    /** The class of the token {@link mutateMobileTightLeadingToken} plants. */
-    finding: 'leading-display',
+    test: 'declares no --leading-* token below 1.5 in src/global.css',
+    /** The token {@link mutateMobileLeadingBelowFloor} plants, as the test reports it. */
+    finding: 'leading-display: 1.02',
   },
   fontCoverage: {
     file: 'tests/font-coverage.unit.test.ts',
@@ -2142,13 +2142,12 @@ export const MOBILE_SCRIPT_METRICS_PROBES = {
 } as const;
 
 /**
- * mobile `test:unit` (PD-252's 1.5 floor) ← a display leading token below 1.5
- * that the script-metrics helper does not drop: `--leading-display: 1.02` in
- * the app's `@theme`. Every `leading-display` heading would then clip Hindi or
- * Thai marks on iOS, and `tests/type-metrics.unit.test.ts` must refuse the
- * token until `TIGHT_LEADING_CLASSES` lists it.
+ * mobile `test:unit` (PD-253, no line height below 1.5) ← a display leading
+ * token below the floor: `--leading-display: 1.02` in the app's `@theme`. Text
+ * wearing `leading-display` would have Thai marks and the acute of a capital
+ * "É" cut on iOS, and `tests/type-metrics.unit.test.ts` must refuse the token.
  */
-export async function mutateMobileTightLeadingToken(
+export async function mutateMobileLeadingBelowFloor(
   projectDir: string,
   name: string,
 ): Promise<void> {
@@ -2171,7 +2170,7 @@ export async function mutateMobileFaceWithoutNnbsp(
   name: string,
 ): Promise<void> {
   const app = path.join(projectDir, mobileDir(name));
-  const { face } = MOBILE_SCRIPT_METRICS_PROBES.fontCoverage;
+  const { face } = MOBILE_TYPE_PROBES.fontCoverage;
   const codes = [
     ...Array.from({ length: 0x7f - 0x20 }, (_, i) => 0x20 + i),
     ...Array.from({ length: 0x250 - 0xa0 }, (_, i) => 0xa0 + i),

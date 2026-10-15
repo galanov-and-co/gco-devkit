@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 
 import { Button, ButtonText } from '@/components/ui/button';
 import { apiBaseUrl } from '@/utils/env';
-import { splitAroundToken, useI18n, withScriptMetrics } from '@/utils/i18n';
+import { splitAroundToken, useI18n } from '@/utils/i18n';
 
 /**
  * The file path the body message points at. Developer-facing, so it is NOT
@@ -25,9 +25,6 @@ const SOURCE_PATH = 'src/app/index.tsx';
  * to the theme tokens in `src/global.css` — no `StyleSheet`, no hardcoded
  * colors or spacing (mobile/styling.md §1–§2). No `letterSpacing` and no
  * `tracking-*` class: iOS spaces Arabic letters apart and breaks their joins.
- * The heading's classes pass through `withScriptMetrics`, which drops a line
- * height below 1.5 for text in a script not measured to clear it; at these
- * defaults the heading has none, and it changes nothing.
  * Edge insets use Uniwind's safe-area utility (`p-safe-offset-lg`), fed by the
  * `SafeAreaListener` wired once in `_layout.tsx`.
  *
@@ -45,16 +42,13 @@ const SOURCE_PATH = 'src/app/index.tsx';
  * <component>` (they land in `@/components/ui`); never run `gluestack-ui init`.
  */
 export default function HomeScreen() {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
 
   return (
     <View className="flex-1 items-center justify-center gap-md bg-background p-safe-offset-lg">
       <Text
         testID="welcome-heading"
-        className={withScriptMetrics(
-          'self-stretch text-center text-title font-semibold text-foreground',
-          locale,
-        )}
+        className="self-stretch text-center text-title font-semibold text-foreground"
       >
         {t('app.home.title')}
       </Text>

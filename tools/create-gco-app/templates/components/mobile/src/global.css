@@ -21,11 +21,12 @@
  * A project replaces the values in its own design pass — the visual values live
  * in the project's `design-direction.md` (styling.md §5), edited here.
  *
- * Line heights: none below 1.5 on text in a script not measured to clear it
- * (`src/utils/i18n/type-metrics.ts`). A `--leading-*` token below 1.5 is listed
- * in its `TIGHT_LEADING_CLASSES` and worn through `withScriptMetrics`; a
- * `--text-*--line-height` companion, which no helper can drop, stays at 1.5 or
- * above. `tests/type-metrics.unit.test.ts` holds both.
+ * Line heights: none below 1.5, in any script (PD-253, "No tight spacing").
+ * iOS cuts what a glyph sets above the cap height, a Thai mark or the acute of
+ * a capital "É", when a line is set tighter than its face. No `--leading-*`
+ * token and no `--text-*--line-height` companion goes below 1.5, and text with
+ * no line height of its own keeps its face's. `tests/type-metrics.unit.test.ts`
+ * holds the rule.
  */
 @import 'tailwindcss';
 @import 'uniwind';
@@ -44,8 +45,8 @@
 
   /*
    * Tailwind's own sizes the vendored gluestack Button uses carry line heights
-   * below 1.5 (`text-xs` 1.33, `text-sm` 1.43), on every script alike; a
-   * button's label in Hindi or Thai keeps its marks only at 1.5.
+   * below 1.5 (`text-xs` 1.33, `text-sm` 1.43); a button's label keeps its
+   * marks and accents only at 1.5.
    */
   --text-xs--line-height: 1.5;
   --text-sm--line-height: 1.5;
