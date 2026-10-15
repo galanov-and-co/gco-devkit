@@ -1,0 +1,166 @@
+name: 'Publish Image'
+description: >-
+  Push one image to GHCR under R13: refuse an exact tag that already exists, push each platform as
+  <version>-<arch> with provenance and SBOM off, join them under <version>, then move the moving tags
+  onto that index and read each back.
+
+# The caller sets up QEMU (for a foreign platform), Buildx and the registry login before this step.
+#
+# Why per-platform tags: a multi-platform push leaves its per-platform manifests untagged, so a package
+# accumulates untagged versions, and a moving tag's old index keeps them alive with nothing naming them.
+# Tagging each as <version>-<arch> leaves no untagged version in the package.
+#
+# The refusal reads every exact tag this run would write (<version> and each <version>-<arch>) before
+# the first push. A moving tag is written only after <version> exists and points at the digest just
+# pushed, so it never names an image no exact tag names.
+#
+# No Actions cache: a composite runs wherever its caller does, the fleet included
+# (Reusable Workflow Rules §11).
+
+inputs:
+  image:
+    description: 'Image name without a tag, e.g. ghcr.io/galanov-and-co/vrt-runner'
+    required: true
+  version:
+    description: 'The exact tag, e.g. v1.2.3 or 1.2.3. Never pushed twice.'
+    required: true
+  moving-tags:
+    description: 'Whitespace-separated tags moved onto <version> after it is pushed, e.g. v1. Empty for none.'
+    required: false
+    default: ''
+  platforms:
+    description: 'Comma-separated target platforms: linux/amd64, linux/arm64, or both.'
+    required: true
+  context:
+    description: 'Build context'
+    required: true
+  file:
+    description: 'Dockerfile path'
+    required: true
+  labels:
+    description: 'Newline-separated image labels'
+    required: false
+    default: ''
+  secret-files:
+    description: 'BuildKit secret files, as docker/build-push-action takes them (id=path per line)'
+    required: false
+    default: ''
+  push:
+    description: >-
+      'false' builds each platform and pushes nothing: no tag is read, written or moved. It proves a
+      workflow change without publishing, which a push would refuse when the exact tag exists.
+    required: false
+    default: 'true'
+
+outputs:
+  digest:
+    description: 'The digest <version> was pushed at; empty when push is false'
+    value: ${{ steps.join.outputs.digest }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Plan the tags and refuse existing ones
+      id: plan
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        VERSION: ${{ inputs.version }}
+        PLATFORMS: ${{ inputs.platforms }}
+        MOVING_TAGS: ${{ inputs.moving-tags }}
+        PUSH: ${{ inputs.push }}
+      run: |
+        amd64=false arm64=false
+        tags=("$VERSION")
+        IFS=', ' read -r -a list <<<"${PLATFORMS//$'\n'/ }"
+        for p in "${list[@]}"; do
+          case "$p" in
+            '') ;;
+            linux/amd64) amd64=true ;;
+            linux/arm64) arm64=true ;;
+            *) echo "::error::publish-image builds linux/amd64 and linux/arm64 only, got platform '$p'"; exit 1 ;;
+          esac
+        done
+        if [[ "$amd64" == false && "$arm64" == false ]]; then
+          echo "::error::publish-image needs platforms: linux/amd64, linux/arm64, or both"
+          exit 1
+        fi
+        [[ "$amd64" == true ]] && tags+=("$VERSION-amd64")
+        [[ "$arm64" == true ]] && tags+=("$VERSION-arm64")
+        read -r -d '' -a moving <<<"$MOVING_TAGS" || true
+        for m in "${moving[@]}"; do
+          for t in "${tags[@]}"; do
+            if [[ "$m" == "$t" ]]; then
+              echo "::error::moving tag '$m' is also an exact tag of this publish; an exact tag never moves"
+              exit 1
+            fi
+          done
+        done
+        case "$PUSH" in
+          true) bash "$GITHUB_ACTION_PATH/publish-image.sh" refuse "$IMAGE" "${tags[@]}" ;;
+          false) echo "push is false: building ${tags[*]} without reading or writing the registry" ;;
+          *) echo "::error::publish-image's push is 'true' or 'false', got '$PUSH'"; exit 1 ;;
+        esac
+        {
+          echo "amd64=$amd64"
+          echo "arm64=$arm64"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Push linux/amd64 as ${{ inputs.version }}-amd64
+      id: amd64
+      if: steps.plan.outputs.amd64 == 'true'
+      uses: docker/build-push-action@v7
+      with:
+        context: ${{ inputs.context }}
+        file: ${{ inputs.file }}
+        platforms: linux/amd64
+        push: ${{ inputs.push == 'true' }}
+        provenance: false
+        sbom: false
+        tags: ${{ inputs.image }}:${{ inputs.version }}-amd64
+        labels: ${{ inputs.labels }}
+        secret-files: ${{ inputs.secret-files }}
+
+    - name: Push linux/arm64 as ${{ inputs.version }}-arm64
+      id: arm64
+      if: steps.plan.outputs.arm64 == 'true'
+      uses: docker/build-push-action@v7
+      with:
+        context: ${{ inputs.context }}
+        file: ${{ inputs.file }}
+        platforms: linux/arm64
+        push: ${{ inputs.push == 'true' }}
+        provenance: false
+        sbom: false
+        tags: ${{ inputs.image }}:${{ inputs.version }}-arm64
+        labels: ${{ inputs.labels }}
+        secret-files: ${{ inputs.secret-files }}
+
+    - name: Join the platforms under ${{ inputs.version }}
+      id: join
+      if: inputs.push == 'true'
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        VERSION: ${{ inputs.version }}
+        AMD64_DIGEST: ${{ steps.amd64.outputs.digest }}
+        ARM64_DIGEST: ${{ steps.arm64.outputs.digest }}
+      run: |
+        digests=()
+        for d in "$AMD64_DIGEST" "$ARM64_DIGEST"; do
+          if [[ -n "$d" ]]; then digests+=("$d"); fi
+        done
+        digest=$(bash "$GITHUB_ACTION_PATH/publish-image.sh" join "$IMAGE" "$VERSION" "${digests[@]}")
+        echo "$IMAGE:$VERSION -> $digest"
+        echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+    - name: Move the moving tags onto ${{ inputs.version }}
+      if: inputs.push == 'true' && inputs.moving-tags != ''
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        DIGEST: ${{ steps.join.outputs.digest }}
+        MOVING_TAGS: ${{ inputs.moving-tags }}
+      run: |
+        read -r -d '' -a tags <<<"$MOVING_TAGS" || true
+        bash "$GITHUB_ACTION_PATH/publish-image.sh" move "$IMAGE" "$DIGEST" "${tags[@]}"
