@@ -34,7 +34,8 @@ const SERVICES = {
   },
 };
 
-// One routed, healthchecked service, so the route wait after `up` has a path to poll.
+// One routed, healthchecked service, so the route wait after `up` has a path to
+// poll: /api/server/health, from its router PathPrefix.
 const COMPOSE = `
 services:
   go-server:
@@ -42,7 +43,7 @@ services:
       - traefik.enable=true
       - traefik.http.routers.go-server.rule=PathPrefix(\`/api/server\`)
     healthcheck:
-      test: ['CMD-SHELL', 'wget -qO- http://localhost:8080/api/server/health || exit 1']
+      test: ['CMD', 'healthcheck']
 `;
 
 let dir: string;

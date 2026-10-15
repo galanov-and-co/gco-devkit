@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { routedHealthPaths, waitForRoutedHealth } from './live-stack-routes.js';
 
 // The service shapes `src/scaffold/project-files/compose.ts` emits for the
-// `full-multi-stack` scenario: a go service probed with `wget`, a worker
+// `full-multi-stack` scenario: a go service probed with its `healthcheck`
+// command (the path comes from its router rule), a worker
 // probed with node `fetch`, a frontend with no healthcheck, a database with
 // a healthcheck but no router, and a one-shot migration.
 const COMPOSE = `
@@ -18,7 +19,7 @@ services:
       - traefik.enable=true
       - traefik.http.routers.go-api.rule=PathPrefix(\`/api/api\`)
     healthcheck:
-      test: ['CMD-SHELL', 'wget -qO- http://localhost:8080/api/api/health || exit 1']
+      test: ['CMD', 'healthcheck']
   worker-api:
     labels:
       - traefik.enable=true
@@ -84,6 +85,30 @@ services:
       test: wget -qO- http://localhost:8080/api/hidden/health
 `;
     expect(routedHealthPaths(compose)).toEqual(['/api/api/health']);
+  });
+
+  it("takes a healthcheck-command service's path from its router PathPrefix, and skips one it cannot route", () => {
+    const compose = `
+services:
+  go-billing:
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.go-billing.rule: PathPrefix(\`/api/billing\`)
+    healthcheck:
+      test: [CMD, healthcheck]
+  go-norule:
+    labels:
+      - traefik.enable=true
+    healthcheck:
+      test: [CMD, healthcheck]
+  go-shell:
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.go-shell.rule=PathPrefix(\`/api/shell\`)
+    healthcheck:
+      test: [CMD-SHELL, healthcheck || exit 1]
+`;
+    expect(routedHealthPaths(compose)).toEqual(['/api/billing/health']);
   });
 
   it('is empty for a compose file with no services', () => {

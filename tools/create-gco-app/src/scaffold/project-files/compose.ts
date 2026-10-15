@@ -359,11 +359,11 @@ function buildBackendService({
     ],
     volumes: ['./packages/openapi:/packages/openapi:ro'],
     healthcheck: {
-      // The go app serves under `/api/<name>` internally
-      // (StripPrefix("/api/<name>") in cmd/main.go), matching the Traefik
-      // router rule. This probe hits the container directly, so it must use
-      // the full external path the app serves.
-      test: ['CMD-SHELL', `wget -qO- http://localhost:8080/api/${component.name}/health || exit 1`],
+      // The image's own `healthcheck` command (on PATH in every stage, dev
+      // included): the process-only probe of the root /health the hub runs
+      // too. The routed /api/<name>/health sits under MAX_IN_FLIGHT, so a
+      // probe there would be refused while the service is merely busy.
+      test: ['CMD', 'healthcheck'],
       interval: '10s',
       timeout: '5s',
       retries: 5,

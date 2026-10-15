@@ -1426,6 +1426,10 @@ describe('createProject — single compose.yaml', () => {
     const configs = parsed['configs'] as Record<string, { content: string }>;
     expect(configs['go-svc-primary-db-url']?.content).toContain('postgres-core:5432/core_dev');
     expect(content).not.toMatch(/DB_(PRIMARY|REPLICA)_URL/);
+
+    // The dev probe is the image's process-only healthcheck command, the one
+    // the hub runs, never a routed path under the request cap.
+    expect((go['healthcheck'] as Record<string, unknown>)['test']).toEqual(['CMD', 'healthcheck']);
   });
 
   it('single frontend: its Traefik router owns the root, below the /api and /edge routers', async () => {
