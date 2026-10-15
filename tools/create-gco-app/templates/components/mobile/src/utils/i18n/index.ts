@@ -14,4 +14,5 @@ export { LanguagePicker, languageEntries } from './language-picker';
 export { I18nProvider, useI18n } from './provider';
 export type { I18n } from './provider';
 export { splitAroundToken } from './split-around-token';
+export { BUNDLED_FACES, TIGHT_LEADING_CLASSES, withScriptMetrics } from './type-metrics';
 export { useLanguageLink } from './use-language-link';

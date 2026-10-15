@@ -5,7 +5,9 @@
  * `useStyleContext()` is asserted to `ButtonCtx` (the library types it `any`),
  * and `ButtonSpinner` forwards `size` to the element (see below). Nothing here is
  * lint-disabled or tsc-excluded. The third is `ButtonText`'s one-line default (see
- * there).
+ * there). Its label is also centred (`text-center` in `buttonTextStyle`): a label
+ * a caller lets wrap would otherwise set its lines at the start edge while every
+ * one-line label sits in the middle.
  */
 import { createButton } from '@gluestack-ui/core/button/creator';
 import { UIIcon as _UIIcon } from '@gluestack-ui/core/icon/creator';
@@ -53,7 +55,7 @@ const buttonStyle = tva({
   },
 });
 const buttonTextStyle = tva({
-  base: 'web:select-none font-sans',
+  base: 'web:select-none font-sans text-center',
   parentVariants: {
     variant: {
       default: 'text-primary-foreground',

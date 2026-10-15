@@ -24,6 +24,7 @@ import { Pressable, ScrollView, Text } from 'react-native';
 
 import { USER_FACING_LOCALES } from './locales';
 import { useI18n } from './provider';
+import { withScriptMetrics } from './type-metrics';
 
 export interface LanguageEntry {
   readonly tag: string;
@@ -54,7 +55,7 @@ export function LanguagePicker({ onChosen }: { readonly onChosen?: () => void })
       <Text
         accessibilityRole="header"
         style={{ writingDirection: direction }}
-        className="text-title font-semibold text-foreground"
+        className={withScriptMetrics('text-title font-semibold text-foreground', locale)}
       >
         {t('app.language.title')}
       </Text>
