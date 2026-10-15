@@ -16,6 +16,11 @@
  * - a `text-<size>/<leading>` modifier, on a theme size or an arbitrary one;
  * - a `lineHeight` identifier anywhere under `src/`.
  *
+ * It reads code, not prose or test data: comments are blanked, and a
+ * `*.test.*` or `*.spec.*` file beside the source is not read. A bare
+ * `'leading-'` prefix is not a class; Tailwind generates no class it cannot
+ * find whole in the source, so a class built from it sets nothing.
+ *
  * A value it cannot read as a unitless number below 6 fails too: Uniwind reads
  * a unitless line height of 6 or more as points, not as a multiple.
  */
@@ -31,12 +36,21 @@ function withoutComments(css: string): string {
   return css.replace(/\/\*[\s\S]*?\*\//g, '');
 }
 
-/** Every `.ts`/`.tsx`/`.css` source file under `src`. */
+/** A script with its comments blanked; string and template literals kept, so a `//` inside one is not a comment. */
+function withoutScriptComments(source: string): string {
+  return source.replace(
+    /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
+    (_comment, literal: string | undefined) => literal ?? '',
+  );
+}
+
+/** Every `.ts`/`.tsx`/`.css` source file under `src`, tests and declarations aside. */
 function sources(dir = SRC): string[] {
   return readdirSync(dir).flatMap((name) => {
     const full = path.join(dir, name);
     if (statSync(full).isDirectory()) return sources(full);
-    return /\.(tsx?|css)$/.test(name) && !name.endsWith('.d.ts') ? [full] : [];
+    const judged = /\.(tsx?|css)$/.test(name) && !/\.(d|test|spec)\.[^.]+$/.test(name);
+    return judged ? [full] : [];
   });
 }
 
@@ -44,7 +58,7 @@ const files = sources().map((file) => {
   const source = readFileSync(file, 'utf-8');
   return {
     file: path.relative(ROOT, file),
-    source: file.endsWith('.css') ? withoutComments(source) : source,
+    source: file.endsWith('.css') ? withoutComments(source) : withoutScriptComments(source),
   };
 });
 
@@ -122,7 +136,7 @@ const textSizes = new Map(
 
 /** Every `leading-…` class a source names, variants and `!` aside. */
 function leadingClasses(source: string): string[] {
-  return source.match(/(?<![\w-])leading-[^\s'"`{};,]*/g) ?? [];
+  return source.match(/(?<![\w-])leading-[^\s'"`{};,]+/g) ?? [];
 }
 
 describe('no line height below 1.5 (PD-253)', () => {
