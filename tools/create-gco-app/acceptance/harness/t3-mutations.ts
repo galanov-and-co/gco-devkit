@@ -2119,6 +2119,79 @@ export async function mutateMobileDropLayoutOverride(
   );
 }
 
+/**
+ * The scaffolded test each script-metrics mutation must redden, and the test
+ * inside it, as Jest's JSON report names them. Shared with the rows so the
+ * fixture and the assertion cannot drift apart.
+ */
+export const MOBILE_SCRIPT_METRICS_PROBES = {
+  tightLeading: {
+    file: 'tests/type-metrics.unit.test.ts',
+    test: 'lists in the helper exactly the leading classes below 1.5',
+    /** The class of the token {@link mutateMobileTightLeadingToken} plants. */
+    finding: 'leading-display',
+  },
+  fontCoverage: {
+    file: 'tests/font-coverage.unit.test.ts',
+    test:
+      'finds every character a shipped language prints in each face ' +
+      'bundled for its script',
+    /** The face {@link mutateMobileFaceWithoutNnbsp} writes, relative to the app. */
+    face: 'assets/fonts/t3-latin-without-nnbsp.ttf',
+  },
+} as const;
+
+/**
+ * mobile `test:unit` (PD-252's 1.5 floor) ← a display leading token below 1.5
+ * that the script-metrics helper does not drop: `--leading-display: 1.02` in
+ * the app's `@theme`. Every `leading-display` heading would then clip Hindi or
+ * Thai marks on iOS, and `tests/type-metrics.unit.test.ts` must refuse the
+ * token until `TIGHT_LEADING_CLASSES` lists it.
+ */
+export async function mutateMobileTightLeadingToken(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  await patchFile(
+    path.join(projectDir, mobileDir(name), 'src', 'global.css'),
+    (content) =>
+      content.replace('@theme {\n', '@theme {\n  --leading-display: 1.02;\n'),
+  );
+}
+
+/**
+ * mobile `test:unit` (font coverage) ← a bundled Latin face without U+202F, the
+ * character French puts in every number `Intl` prints. The face is a cmap-only
+ * font covering ASCII and U+00A0–U+024F, written with the package's own
+ * `faceCoveringOnly`, and listed for `Latn` in `BUNDLED_FACES`;
+ * `tests/font-coverage.unit.test.ts` must name French's U+202F against it.
+ */
+export async function mutateMobileFaceWithoutNnbsp(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const app = path.join(projectDir, mobileDir(name));
+  const { face } = MOBILE_SCRIPT_METRICS_PROBES.fontCoverage;
+  const codes = [
+    ...Array.from({ length: 0x7f - 0x20 }, (_, i) => 0x20 + i),
+    ...Array.from({ length: 0x250 - 0xa0 }, (_, i) => 0xa0 + i),
+  ];
+  // Loaded here, not at module scope: the package's build entry is its `dist`,
+  // and every harness consumer imports this module.
+  const { faceCoveringOnly } = await import('@galanov-and-co/i18n/build');
+  await mkdir(path.dirname(path.join(app, face)), { recursive: true });
+  await writeFile(path.join(app, face), faceCoveringOnly(codes));
+  await patchFile(
+    path.join(app, 'src', 'utils', 'i18n', 'type-metrics.ts'),
+    (content) =>
+      content.replace(
+        'export const BUNDLED_FACES: Readonly<Record<string, readonly string[]>> = {};',
+        'export const BUNDLED_FACES: Readonly<Record<string, readonly string[]>> = ' +
+          `{ Latn: ['${face}'] };`,
+      ),
+  );
+}
+
 // ─── Go checks ───────────────────────────────────────────────────────────────
 
 /** Go `fmt-check` ← an unformatted `.go` file (bad indentation gofmt rejects). */
