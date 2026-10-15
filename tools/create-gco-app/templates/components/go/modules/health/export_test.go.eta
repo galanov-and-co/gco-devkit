@@ -8,15 +8,12 @@ import (
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/api"
 )
 
-// DependencyResult is the exported alias for tests.
-type DependencyResult = internal.DependencyResult
-
 // CheckResult is the exported alias for tests.
 type CheckResult = internal.CheckResult
 
 // NewWithHandler constructs a Module with a custom healthHandler, for testing the facade error path.
-func NewWithHandler(checkers []internal.Checker, version string, h func(context.Context, api.GetHealthRequestObject) (api.GetHealthResponseObject, error)) *Module {
-	svc := internal.NewService(checkers, version)
+func NewWithHandler(version string, h func(context.Context, api.GetHealthRequestObject) (api.GetHealthResponseObject, error)) *Module {
+	svc := internal.NewService(version)
 	return &Module{svc: svc, h: healthHandlerFunc(h)}
 }
 

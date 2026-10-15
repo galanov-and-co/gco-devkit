@@ -20,20 +20,9 @@ type Module struct {
 	h   healthHandler
 }
 
-// Deps holds the dependencies for the health module.
-type Deps struct {
-	Checkers []Checker
-	Version  string
-}
-
-// New creates a new health module with the given dependencies.
+// New creates a new health module.
 func New(deps Deps) *Module {
-	// Convert []health.Checker to []internal.Checker (structurally compatible).
-	checkers := make([]internal.Checker, len(deps.Checkers))
-	for i, c := range deps.Checkers {
-		checkers[i] = c
-	}
-	svc := internal.NewService(checkers, deps.Version)
+	svc := internal.NewService(deps.Version)
 	h := internal.NewHandler(svc)
 
 	return &Module{svc: svc, h: h}

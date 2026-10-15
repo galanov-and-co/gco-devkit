@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/oapi-codegen/runtime"
 	strictnethttp "github.com/oapi-codegen/runtime/strictmiddleware/nethttp"
 )
 
@@ -42,42 +41,18 @@ func (e ErrorResponseCode) Valid() bool {
 	}
 }
 
-// Defines values for HealthDependencyStatus.
-const (
-	HealthDependencyStatusDegraded  HealthDependencyStatus = "degraded"
-	HealthDependencyStatusHealthy   HealthDependencyStatus = "healthy"
-	HealthDependencyStatusUnhealthy HealthDependencyStatus = "unhealthy"
-)
-
-// Valid indicates whether the value is a known member of the HealthDependencyStatus enum.
-func (e HealthDependencyStatus) Valid() bool {
-	switch e {
-	case HealthDependencyStatusDegraded:
-		return true
-	case HealthDependencyStatusHealthy:
-		return true
-	case HealthDependencyStatusUnhealthy:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for HealthResponseStatus.
 const (
-	HealthResponseStatusDegraded  HealthResponseStatus = "degraded"
-	HealthResponseStatusHealthy   HealthResponseStatus = "healthy"
-	HealthResponseStatusUnhealthy HealthResponseStatus = "unhealthy"
+	Healthy   HealthResponseStatus = "healthy"
+	Unhealthy HealthResponseStatus = "unhealthy"
 )
 
 // Valid indicates whether the value is a known member of the HealthResponseStatus enum.
 func (e HealthResponseStatus) Valid() bool {
 	switch e {
-	case HealthResponseStatusDegraded:
+	case Healthy:
 		return true
-	case HealthResponseStatusHealthy:
-		return true
-	case HealthResponseStatusUnhealthy:
+	case Unhealthy:
 		return true
 	default:
 		return false
@@ -99,24 +74,6 @@ func (e RequestValidationErrorResponseCode) Valid() bool {
 	}
 }
 
-// Defines values for GetHealthParamsVerbose.
-const (
-	False GetHealthParamsVerbose = "false"
-	True  GetHealthParamsVerbose = "true"
-)
-
-// Valid indicates whether the value is a known member of the GetHealthParamsVerbose enum.
-func (e GetHealthParamsVerbose) Valid() bool {
-	switch e {
-	case False:
-		return true
-	case True:
-		return true
-	default:
-		return false
-	}
-}
-
 // ErrorResponse defines model for ErrorResponse.
 type ErrorResponse struct {
 	// Code Machine-readable error code; branch on this, not on error.
@@ -128,20 +85,10 @@ type ErrorResponse struct {
 // ErrorResponseCode Machine-readable error code; branch on this, not on error.
 type ErrorResponseCode string
 
-// HealthDependency defines model for HealthDependency.
-type HealthDependency struct {
-	Critical bool                   `json:"critical"`
-	Status   HealthDependencyStatus `json:"status"`
-}
-
-// HealthDependencyStatus defines model for HealthDependency.Status.
-type HealthDependencyStatus string
-
 // HealthResponse defines model for HealthResponse.
 type HealthResponse struct {
-	Dependencies *map[string]HealthDependency `json:"dependencies,omitempty"`
-	Status       HealthResponseStatus         `json:"status"`
-	Version      string                       `json:"version"`
+	Status  HealthResponseStatus `json:"status"`
+	Version string               `json:"version"`
 }
 
 // HealthResponseStatus defines model for HealthResponse.Status.
@@ -159,19 +106,11 @@ type RequestValidationErrorResponse struct {
 // RequestValidationErrorResponseCode Machine-readable error code; branch on this, not on error.
 type RequestValidationErrorResponseCode string
 
-// GetHealthParams defines parameters for GetHealth.
-type GetHealthParams struct {
-	Verbose *GetHealthParamsVerbose `form:"verbose,omitempty" json:"verbose,omitempty"`
-}
-
-// GetHealthParamsVerbose defines parameters for GetHealth.
-type GetHealthParamsVerbose string
-
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// Health check
 	// (GET /health)
-	GetHealth(w http.ResponseWriter, r *http.Request, params GetHealthParams)
+	GetHealth(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -186,21 +125,8 @@ type MiddlewareFunc func(http.Handler) http.Handler
 // GetHealth operation middleware
 func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Request) {
 
-	var err error
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params GetHealthParams
-
-	// ------------- Optional query parameter "verbose" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "verbose", r.URL.Query(), &params.Verbose, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "verbose", Err: err})
-		return
-	}
-
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetHealth(w, r, params)
+		siw.Handler.GetHealth(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -336,7 +262,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 }
 
 type GetHealthRequestObject struct {
-	Params GetHealthParams
 }
 
 type GetHealthResponseObject interface {
@@ -419,10 +344,8 @@ type strictHandler struct {
 }
 
 // GetHealth operation middleware
-func (sh *strictHandler) GetHealth(w http.ResponseWriter, r *http.Request, params GetHealthParams) {
+func (sh *strictHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
 	var request GetHealthRequestObject
-
-	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.GetHealth(ctx, request.(GetHealthRequestObject))

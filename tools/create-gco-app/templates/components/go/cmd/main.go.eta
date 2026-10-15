@@ -82,10 +82,7 @@ func run() error {
 
 	// Initialize modules. Health checks the process alone: it reports the
 	// shutdown flag and the version, and no dependency.
-	healthMod := health.New(health.Deps{
-		Checkers: nil,
-		Version:  version,
-	})
+	healthMod := health.New(health.Deps{Version: version})
 
 	// Load embedded OpenAPI spec for request and response validation.
 	doc, err := openapi3.NewLoader().LoadFromData(api.OpenAPISpec)
