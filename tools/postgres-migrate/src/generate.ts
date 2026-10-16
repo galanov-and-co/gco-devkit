@@ -138,7 +138,7 @@ SELECT kind, name, detail, schema FROM (
   UNION ALL SELECT 'database', d.datname, pg_get_userbyid(d.datdba) || ' ' || coalesce(d.datacl::text, ''), NULL
     FROM pg_database d
 ) objects
-WHERE schema IS NULL OR (schema NOT LIKE 'pg\\_toast%' AND schema NOT LIKE 'pg\\_temp\\_%')
+WHERE schema IS NULL OR schema !~ '^pg_(toast|toast_temp_[0-9]+|temp_[0-9]+)$'
 `;
 
 interface CatalogRow {
@@ -260,8 +260,16 @@ async function buildFiles(dbRoot: string, schemas: string[], work: string): Prom
         const refused = await leftItsSchema(pg, schema, migrator(index), snapshot, after);
         if (refused) throw new Error(`${name}: ${refused}`);
         // A migration may deploy after the one before it, in a new session, so generate starts each
-        // migration in a fresh session: no temporary object or setting carries over.
-        await pg.exec('DISCARD ALL;');
+        // migration in a fresh session: no temporary object or setting carries over. DISCARD ALL
+        // cannot run inside a transaction block, so it fails on a migration that left one open.
+        try {
+          await pg.exec('DISCARD ALL;');
+        } catch (err) {
+          if (/inside a transaction block/.test(err instanceof Error ? err.message : String(err))) {
+            throw new Error(`${name}: it leaves a transaction open`);
+          }
+          throw err;
+        }
         snapshot = after;
         lastMigration.set(schema, name);
       }
