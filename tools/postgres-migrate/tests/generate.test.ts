@@ -111,9 +111,10 @@ describe('generate as the migration role', () => {
     await expect(generateFiles(root)).rejects.toThrow(`${migration}: ${reason}`);
   });
 
-  const ENDS_AS = (role: string, session = 'postgres'): string =>
-    `${migration}: it ends as role ${role} (session ${session}), not postgres_migrate_generate_1: ` +
+  const ENDS = (how: string): string =>
+    `${migration}: it ends ${how}: ` +
     "a migration runs as its schema's migration role from start to end, and never sets or resets its role";
+  const AS_POSTGRES = 'as role postgres, not postgres_migrate_generate_1';
 
   it.each([
     ['SET ROLE', 'SET ROLE postgres;'],
@@ -125,11 +126,25 @@ describe('generate as the migration role', () => {
     ["a SET ROLE after an E'\\'' string", "SELECT E'\\'';\nSET ROLE postgres;"],
     ['a SET ROLE after a nested comment holding a quote', "/* outer /* it's */ still a comment */\nSET ROLE postgres;"],
     ['a DO block that EXECUTEs SET ROLE', "DO $$BEGIN EXECUTE 'SET ROLE postgres'; END$$;"],
-  ])('refuses a migration that leaves its role with %s, by the role it ends as', async (_case, sql) => {
+    [
+      'SET SESSION AUTHORIZATION to its own role',
+      'SET SESSION AUTHORIZATION postgres_migrate_generate_1;',
+      'in session postgres_migrate_generate_1, not postgres',
+    ],
+  ])('refuses a migration that leaves its role with %s, by the role and session it ends in', async (_case, sql, how = AS_POSTGRES) => {
     schemaDir('main', {
-      '20260101000000_main__notes.sql': `-- +goose Up\nCREATE TABLE main.notes (id int);\n${sql}\nCREATE TABLE public.leak (id int);\n`,
+      '20260101000000_main__notes.sql': `-- +goose Up\nCREATE TABLE main.notes (id int);\n${sql}\nCREATE TABLE main.after (id int);\n`,
     });
-    await expect(generateFiles(root)).rejects.toThrow(ENDS_AS('postgres'));
+    await expect(generateFiles(root)).rejects.toThrow(ENDS(how));
+  });
+
+  it('runs a migration that uses a temporary table', async () => {
+    schemaDir('main', {
+      '20260101000000_main__notes.sql':
+        '-- +goose Up\nCREATE TEMP TABLE tmp_ids AS SELECT 1 AS id;\nCREATE TABLE main.n (id int);\n' +
+        'INSERT INTO main.n SELECT id FROM tmp_ids;\nDROP TABLE tmp_ids;\n',
+    });
+    expect((await generateFiles(root))[0]!.content).toContain('CREATE TABLE main.n');
   });
 
   it.each([

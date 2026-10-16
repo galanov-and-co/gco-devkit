@@ -35,16 +35,20 @@ postgres-migrate generate [--check]    # write each <schema>/schema.sql and tabl
   Qualify every object with its schema: `main.notes`, not `notes`.
 - `generate` does not catch two kinds of reference. A plpgsql function body is not resolved when the
   function is created, only when it runs. A grant to `PUBLIC` or to another role can open another
-  schema to a migration. The hub grants a migration role nothing on another schema. Unless some
-  migration granted that schema to `PUBLIC`, the hub therefore refuses the reference at deploy, or
-  the function fails when it runs.
+  schema to a migration. The hub grants a migration role nothing on another service's schema. Unless
+  some migration granted that schema to `PUBLIC`, the hub therefore refuses the reference at deploy,
+  or the function fails when it runs. A sibling schema of the same service is the exception: one
+  migration role owns all of a service's schemas (RFC §8.1), so the hub does not refuse a reference
+  into it.
 - A migration never changes its role or session authorization. After each migration, `generate`
   checks that it ends as its schema's role in the session it started in. It also compares the catalog
   before and after the migration: schemas, relations, columns, types, functions, constraints,
-  triggers, roles, role memberships and databases. A migration that created, dropped or changed any
-  of them outside its own schema is refused, naming it and the objects. These checks read the
-  database rather than the SQL, so they hold however the change is spelled: `SET ROLE`,
-  `SET "role"`, `set_config`, a `DO` block, `EXECUTE`, or a function's `SET` clause.
+  triggers, roles, role memberships and databases. A migration that created, dropped, re-owned or
+  re-granted any of them outside its own schema is refused, naming it and the objects. These checks
+  read the database rather than the SQL, so a role change is caught whether it is `SET ROLE`,
+  `SET "role"`, `set_config`, a `DO` block, `EXECUTE`, or a function's `SET` clause. A migration
+  that leaves its role and comes back is seen only through those changes outside its schema, and the
+  hub, whose session is the migration role itself, refuses the rest at deploy.
 - Every runner applies schemas in name order, schema by schema, and each schema's migrations by
   version: `generate`, `up`, `local`, the Go service's `Makefile` and its `testutil`. For every
   reference `generate` checks, the order between schemas changes nothing. A reference that only a

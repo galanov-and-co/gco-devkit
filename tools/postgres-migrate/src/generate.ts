@@ -94,14 +94,15 @@ const OWN_SCHEMA_ONLY = ': a migration references only its own schema';
 /**
  * Every catalog row a migration could change outside its own schema, one string per object:
  * schemas (owner always, privileges only for other schemas), relations, columns, types, functions,
- * constraints, triggers, roles, role memberships and databases. `schema` is the object's schema,
- * or null for an object that belongs to none. pg_toast and temporary schemas are left out: a
- * table's TOAST table lands there whichever schema the table is in.
+ * constraints (by table or domain), triggers, roles, role memberships and databases. `schema` is the
+ * object's schema, or null for an object that belongs to none. pg_toast and temporary schemas, and
+ * everything in them, are left out: a table's TOAST table lands there whichever schema the table is
+ * in, and a temporary table is the session's own.
  */
 const CATALOG_SNAPSHOT = `
 SELECT kind, name, detail, schema FROM (
   SELECT 'schema' AS kind, n.nspname AS name, pg_get_userbyid(n.nspowner) AS detail, NULL AS schema
-    FROM pg_namespace n
+    FROM pg_namespace n WHERE n.nspname NOT LIKE 'pg\\_toast%' AND n.nspname NOT LIKE 'pg\\_temp\\_%'
   UNION ALL SELECT 'schema privileges', n.nspname, coalesce(n.nspacl::text, ''), n.nspname FROM pg_namespace n
   UNION ALL SELECT 'relation', n.nspname || '.' || c.relname,
       c.relkind::text || ' ' || pg_get_userbyid(c.relowner) || ' ' || coalesce(c.relacl::text, ''), n.nspname
@@ -116,8 +117,10 @@ SELECT kind, name, detail, schema FROM (
       pg_get_userbyid(p.proowner) || ' ' || md5(p.prosrc) || ' ' || coalesce(p.proacl::text, '') || ' ' ||
       coalesce(array_to_string(p.proconfig, ','), ''), n.nspname
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-  UNION ALL SELECT 'constraint', n.nspname || '.' || co.conname, pg_get_constraintdef(co.oid), n.nspname
+  UNION ALL SELECT 'constraint', n.nspname || '.' || coalesce(c.relname, ty.typname) || '.' || co.conname,
+      pg_get_constraintdef(co.oid), n.nspname
     FROM pg_constraint co JOIN pg_namespace n ON n.oid = co.connamespace
+      LEFT JOIN pg_class c ON c.oid = co.conrelid LEFT JOIN pg_type ty ON ty.oid = co.contypid
   UNION ALL SELECT 'trigger', n.nspname || '.' || c.relname || '.' || tg.tgname,
       tg.tgfoid::regproc::text || ' ' || tg.tgenabled::text, n.nspname
     FROM pg_trigger tg JOIN pg_class c ON c.oid = tg.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -169,10 +172,14 @@ async function leftItsSchema(
 ): Promise<string | undefined> {
   const { rows } = await pg.query<{ current_user: string; session_user: string }>('SELECT current_user, session_user');
   const { current_user: current, session_user: session } = rows[0]!;
-  if (current !== role || session !== SESSION_USER) {
+  const ends = [
+    ...(current === role ? [] : [`as role ${current}, not ${role}`]),
+    ...(session === SESSION_USER ? [] : [`in session ${session}, not ${SESSION_USER}`]),
+  ];
+  if (ends.length > 0) {
     return (
-      `it ends as role ${current} (session ${session}), not ${role}: a migration runs as its schema's ` +
-      'migration role from start to end, and never sets or resets its role'
+      `it ends ${ends.join(' and ')}: a migration runs as its schema's migration role from start to end, ` +
+      'and never sets or resets its role'
     );
   }
   const changed = changedOutside(schema, before, after);
