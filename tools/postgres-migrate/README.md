@@ -1,14 +1,68 @@
 # @galanov-and-co/postgres-migrate
 
-Postgres migration runner for GCO database packages. Discovers compliant schema
-directories (those with `schema.sql` and `migrations/`) under the current
-working directory and applies migrations via `goose`.
+Migration runner for a GCO Postgres database package (`server/postgres/<db>`). A schema is a
+directory holding `schema.sql` and `migrations/`; its goose version table is `<schema>.goose_version`,
+inside the schema. A migration never creates its schema: the platform does, before any migration runs.
+
+Run with the working directory set to the database package.
 
 ```
-postgres-migrate [local|staging|production|status|new <schema> <description>]
+postgres-migrate up --schemas a,b      # apply the named schemas' migrations, in name order
+postgres-migrate local                 # apply every schema's migrations to the local dev database
+postgres-migrate status                # goose status of every schema on the local dev database
+postgres-migrate new <schema> <desc>   # create a migration
+postgres-migrate generate [--check]    # write each <schema>/schema.sql and tables.ts
 ```
 
-Run with the working directory set to the Postgres database package (the GCO db
-`package.json` scripts do this). `goose` is resolved from `PATH`, falling back
-to `go run` if Go is available. Structural validation of schema directories is
-handled separately by `gco-doctor`.
+- `up` is the migration image's entrypoint. It reads the migration role's URL from
+  `/run/secrets/MIGRATION_DB_URL` and refuses to run without it, naming the file. It applies only the
+  schemas `--schemas` names, in name order whatever order the list gives, and refuses a name that is
+  not a schema of the package.
+- `local` and `status` read `DB_URL`, falling back to the dev stack's default URL.
+- `generate` builds a database from the migrations in PGlite (each schema created first, then each
+  schema's migrations' Up), then writes each schema's `schema.sql` from `pg_dump` and the
+  package's Drizzle tables, `tables.ts`, from `drizzle-kit pull`. `--check` writes nothing and fails,
+  naming each file, when either differs from what the migrations produce.
+- A migration references only its own schema. `generate` runs each schema's migrations as that
+  schema's own role, as the platform's migration role would. That role owns that schema alone, may
+  create nothing else, and has an empty `search_path`. A migration is refused, naming it, when it:
+  - references another schema in a way Postgres resolves while the migration runs (a foreign key, a
+    column's type, a table or function the migration calls);
+  - creates a schema (`CREATE SCHEMA IF NOT EXISTS` too) or renames one;
+  - puts an object in `public`;
+  - leaves an object unqualified.
+
+  Qualify every object with its schema: `main.notes`, not `notes`.
+- `generate` does not catch two kinds of reference. A plpgsql function body is not resolved when the
+  function is created, only when it runs. A grant to `PUBLIC` or to another role can open another
+  schema to a migration. The hub grants a migration role nothing on another service's schema. Unless
+  some migration granted that schema to `PUBLIC`, the hub therefore refuses the reference at deploy,
+  or the function fails when it runs. A sibling schema of the same service is the exception: one
+  migration role owns all of a service's schemas (RFC §8.1), so the hub does not refuse a reference
+  into it.
+- A migration never changes its role or session authorization. After each migration, `generate`
+  checks that it ends as its schema's role in the session it started in. It also compares the catalog
+  before and after the migration: schemas, relations, columns, types, functions, constraints,
+  triggers, roles, role memberships and databases, with their owners, grants and membership options.
+  A migration that created, dropped, re-owned or re-granted any of them outside its own schema, or
+  dropped or re-owned its own schema, is refused, naming it and the objects. These checks
+  read the database rather than the SQL, so a role change is caught whether it is `SET ROLE`,
+  `SET "role"`, `set_config`, a `DO` block, `EXECUTE`, or a function's `SET` clause. A migration
+  that leaves its role and comes back is seen only through those changes outside its schema, and the
+  hub, whose session is the migration role itself, refuses the rest at deploy.
+- A migration may deploy after the one before it, in a new session, so `generate` starts each
+  migration in a fresh session: no temporary object or setting a migration leaves carries over to
+  the next.
+- Every runner applies schemas in name order, schema by schema, and each schema's migrations by
+  version: `generate`, `up`, `local`, the Go service's `Makefile` and its `testutil`. For every
+  reference `generate` checks, the order between schemas changes nothing. A reference that only a
+  grant opens may depend on it.
+- `generate`'s PGlite is Postgres 18, the platform's version. The dev stack's Postgres is 17
+  (`postgres:17-alpine`), so a migration using syntax new in 18 passes `generate` and fails
+  `local`.
+
+The goose runner passes the database URL in goose's environment (`GOOSE_DRIVER`, `GOOSE_DBSTRING`),
+never in its arguments: a failing goose is reported by schema and exit code alone.
+
+`goose` is resolved from `PATH`, falling back to `go run` if Go is available. Structural validation of
+schema directories is handled separately by `gco-doctor`.

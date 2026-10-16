@@ -466,3 +466,22 @@ reason = "uuid@7.0.3 via expo -> @expo/config-plugins -> xcode@3.0.1, a devkit-o
 id = "GHSA-vfj7-8cjw-p6xm"
 ignoreUntil = 2026-11-01T00:00:00Z
 reason = "braces@3.0.3 via micromatch@4.0.8 from metro-file-map and @expo/metro-file-map, under the expo and react-native devDependencies of tools/create-gco-app; never published. No patched version exists (all versions through 3.0.3, the latest release). braces is loaded but never called on this path: both file-map packages call only micromatch.some, which compiles through picomatch; micromatch calls braces only from parse, braces and braceExpand. Review 2026-11-01."
+
+# esbuild@0.18.20, reached only as `drizzle-kit@0.31.11 -> @esbuild-kit/esm-loader@2.6.5 ->
+# @esbuild-kit/core-utils@3.3.2`, which declares `esbuild: ~0.18.20` (both @esbuild-kit packages
+# are deprecated, merged into tsx), so no in-range update reaches the fixed 0.25.0.
+# `tools/postgres-migrate` depends on drizzle-kit to run `drizzle-kit pull` in `generate`.
+#
+# The advisory is esbuild's development server answering cross-origin requests: only
+# `esbuild serve` (the `--serve` flag or the `serve()` API) is affected. Nothing on this path
+# serves. drizzle-kit's shipped code (bin.cjs, api, index, utils) never imports @esbuild-kit
+# — only its package.json lists it — and core-utils calls esbuild's transform API alone, with no
+# `serve` anywhere in its dist.
+#
+# Time-bound: a drizzle-kit release that drops @esbuild-kit retires the entry. Re-derive on the
+# date with `pnpm why -r esbuild`; do not extend it without re-reading both packages.
+
+[[IgnoredVulns]]
+id = "GHSA-67mh-4wv8-2f99"
+ignoreUntil = 2027-01-16T00:00:00Z
+reason = "esbuild@0.18.20 via drizzle-kit@0.31.11 -> @esbuild-kit/esm-loader -> @esbuild-kit/core-utils, which pins esbuild ~0.18.20, so no in-range update reaches 0.25.0. The advisory affects only esbuild's development server (serve); drizzle-kit's shipped code never imports @esbuild-kit, and core-utils calls only esbuild's transform API, so nothing on this path serves."
