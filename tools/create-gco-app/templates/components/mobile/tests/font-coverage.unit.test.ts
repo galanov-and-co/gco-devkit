@@ -17,17 +17,19 @@
  * fallback on purpose goes on `FALLBACK_ALLOWED`, which fails on an entry no
  * face lacks.
  *
- * A face cannot ship unchecked: every `.ttf` and `.otf` under `assets/`, every
- * font file the source imports or requires, and every `@expo-google-fonts`
- * face it imports by name must be listed. The template bundles no face, so at
- * its defaults the comparison has nothing to compare and the test proves that
- * it collects every shipped language's text.
+ * Which faces are held to it: every `.ttf` and `.otf` under `assets/`, every
+ * font file a module under `src/` imports or requires, and every
+ * `@expo-google-fonts` face one imports by name must be listed, and each listed
+ * face is checked. A face embedded only through the `expo-font` config plugin
+ * in `app.config.ts` is not found: list it by hand (a known limit). The
+ * template bundles no face, so at its defaults the comparison has nothing to
+ * compare and the test proves that it collects every shipped language's text.
  */
 import '@galanov-and-co/i18n/polyfill/react-native';
 
 import * as i18n from '@galanov-and-co/i18n';
 import { readCmap, uncoveredCharacters } from '@galanov-and-co/i18n/build';
-import { scriptOf } from '@galanov-and-co/i18n/registry';
+import { getLanguage } from '@galanov-and-co/i18n/registry';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -192,7 +194,7 @@ describe('font character coverage', () => {
     printed = collect();
   });
 
-  const shippedScripts = new Set(USER_FACING_LOCALES.map((locale) => scriptOf(locale)));
+  const shippedScripts = new Set(USER_FACING_LOCALES.map((locale) => getLanguage(locale)?.script));
 
   it('collects the catalog text and formatter output of every shipped language', () => {
     expect([...printed.keys()]).toEqual([...USER_FACING_LOCALES]);
@@ -228,7 +230,7 @@ describe('font character coverage', () => {
       ]),
     );
     const missing = [...printed].flatMap(([locale, { catalog, formatter }]) => {
-      const script = scriptOf(locale) ?? '';
+      const script = getLanguage(locale)?.script ?? '';
       return findings(
         [...catalog, ...formatter],
         faces.get(script) ?? [],
@@ -244,7 +246,7 @@ describe('font character coverage', () => {
         readCmap(readFileSync(faceFile(file))),
       );
       const texts = [...printed]
-        .filter(([locale]) => scriptOf(locale) === script)
+        .filter(([locale]) => getLanguage(locale)?.script === script)
         .flatMap(([, { catalog, formatter }]) => [...catalog, ...formatter]);
       const lacked = new Set(cmaps.flatMap((cmap) => uncoveredCharacters(cmap, texts)));
       return allowed

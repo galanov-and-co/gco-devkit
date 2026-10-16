@@ -15,9 +15,11 @@
  *
  * The template bundles no face, so this is empty. A project that adds one lists
  * it here: `tests/font-coverage.unit.test.ts` fails on a face under `assets/`,
- * or one the source loads, that is not listed, and checks that each listed face
- * has a glyph for every character the script's languages print: catalog text
- * and formatter output alike (French's U+202F among them).
+ * or one a module under `src/` imports or requires, that is not listed, and
+ * checks that each listed face has a glyph for every character the script's
+ * languages print: catalog text and formatter output alike (French's U+202F
+ * among them). A face embedded only through the `expo-font` config plugin is
+ * not found that way; list it here by hand.
  */
 export const BUNDLED_FACES: Readonly<Record<string, readonly string[]>> = {};
 
