@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
+import { parse as parseYaml } from 'yaml';
 import { renderTemplate } from './template.js';
 import { fixtureContext } from './template-fixture.js';
 import type { TemplateContext } from './template.js';
@@ -498,6 +499,31 @@ describe('go component templates', () => {
     assertNoUnprocessedTags(output, '.github/workflows/go/ci.yml.eta');
     expect(output).toContain('api');
     expect(output).toContain('edge/workers/api');
+  });
+
+  it('runs go ci.yml.eta on a change to each bound Postgres package, which testutil and sqlc read', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, '.github/workflows/go/ci.yml.eta');
+    const unbound = await renderTemplate(tplPath, fixtureContext);
+    expect(unbound).not.toContain('server/postgres');
+
+    const output = await renderTemplate(tplPath, {
+      ...fixtureContext,
+      componentDatabases: [
+        { type: 'postgres', name: 'main', path: 'server/postgres/main', schemas: ['main'] },
+        { type: 'postgres', name: 'audit', path: 'server/postgres/audit', schemas: ['audit'] },
+      ],
+    });
+    assertNoUnprocessedTags(output, '.github/workflows/go/ci.yml.eta');
+    const on = (parseYaml(output) as { on: Record<string, { paths?: string[] }> }).on;
+    for (const trigger of ['push', 'pull_request']) {
+      expect(on[trigger]!.paths).toEqual([
+        'edge/workers/api/**',
+        'server/postgres/main/**',
+        'server/postgres/audit/**',
+        'packages/openapi/**',
+        '.github/workflows/worker-api-ci.yml',
+      ]);
+    }
   });
 
   it('renders Dockerfile.eta with component name as binary', async () => {

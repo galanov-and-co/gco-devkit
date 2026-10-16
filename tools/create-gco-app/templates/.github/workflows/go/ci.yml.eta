@@ -1,3 +1,5 @@
+<% /* testutil and sqlc read the bound Postgres package, so a migration alone must run this CI. */ -%>
+<% const boundPostgres = (it.componentDatabases || []).filter((d) => d.type === 'postgres'); -%>
 name: 'CI: <%= it.componentPath %>'
 
 on:
@@ -5,11 +7,17 @@ on:
     branches: [main]
     paths:
       - '<%= it.componentPath %>/**'
+<% for (const db of boundPostgres) { -%>
+      - '<%= db.path %>/**'
+<% } -%>
       - 'packages/openapi/**'
       - '.github/workflows/<%= it.workflowFileName %>'
   pull_request:
     paths:
       - '<%= it.componentPath %>/**'
+<% for (const db of boundPostgres) { -%>
+      - '<%= db.path %>/**'
+<% } -%>
       - 'packages/openapi/**'
       - '.github/workflows/<%= it.workflowFileName %>'
   workflow_dispatch: {}

@@ -755,6 +755,24 @@ describe('component-to-database binding model', () => {
     expect(result.ambiguouslyUnbound).toBeNull();
   });
 
+  it("runs the go service's CI on a change to each Postgres package it binds, after add binding too", async () => {
+    await addDatabase('postgres', 'main', { projectRoot: tmpDir });
+    await addComponent('go', 'svc', { projectRoot: tmpDir });
+    const paths = async (): Promise<string[] | undefined> =>
+      (parseYaml(await readText(path.join(tmpDir, '.github', 'workflows', 'go-svc-ci.yml'))) as {
+        on: { pull_request: { paths?: string[] } };
+      }).on.pull_request.paths;
+    expect(await paths()).toContain('server/postgres/main/**');
+
+    await addDatabase('postgres', 'audit', { projectRoot: tmpDir });
+    expect(await paths()).not.toContain('server/postgres/audit/**');
+    const before = await treeOf(path.join(tmpDir, '.github', 'workflows'));
+    await addBinding('svc', 'audit', { projectRoot: tmpDir });
+    expect(await paths()).toEqual(expect.arrayContaining(['server/postgres/main/**', 'server/postgres/audit/**']));
+    const after = await treeOf(path.join(tmpDir, '.github', 'workflows'));
+    expect(Object.keys(after).filter((file) => after[file] !== before[file])).toEqual(['go-svc-ci.yml']);
+  });
+
   it('does NOT implicit-bind when there are 2+ DBs of the matching type', async () => {
     await addDatabase('d1', 'main', { projectRoot: tmpDir });
     await addDatabase('d1', 'audit', { projectRoot: tmpDir });

@@ -185,6 +185,9 @@ export async function renderWorkflows(
           ...workflowContext,
           componentName: component.name,
           componentPath: component.path,
+          componentDatabases: (context.databases ?? []).filter((db) =>
+            (component.databases ?? []).includes(db.name),
+          ),
           workflowFileName: destRelPath,
         });
 

@@ -1030,6 +1030,8 @@ export async function addBinding(
     },
   };
   await rescaffoldComponentEta(projectRoot, updatedComponent, rerenderContext);
+  // A go service's CI runs on its bound Postgres packages too.
+  await renderWorkflows(projectRoot, rerenderContext);
 
   return { projectRoot, component: updatedComponent, db };
 }
