@@ -203,6 +203,51 @@ async function vendorPackage(entry: VendoredEntry, vendoredDir: string): Promise
   });
 }
 
+/**
+ * A `workspace:` peer range as `pnpm publish` writes it: `workspace:^` and
+ * `workspace:~` take the named package's version behind the prefix,
+ * `workspace:*` the version itself, and any other `workspace:<range>` the range.
+ */
+export function publishedPeerRange(spec: string, version: string): string {
+  const range = spec.slice('workspace:'.length);
+  if (range === '^' || range === '~') return `${range}${version}`;
+  if (range === '*') return version;
+  return range;
+}
+
+/**
+ * Give each vendored package's `workspace:` peer ranges the published form.
+ * Overrides replace a dependency's range, never a peer's, and a vendored copy is
+ * a `file:` package outside the devkit workspace, so pnpm reads `workspace:^`
+ * there as the unsatisfiable range `^` (`@galanov-and-co/agent-claude`'s peer on
+ * `@galanov-and-co/agent`, which every scaffold's root installs) and the re-lock
+ * fails with ERR_PNPM_PEER_DEP_ISSUES under `strictPeerDependencies`.
+ */
+async function publishVendoredPeerRanges(toVendor: VendoredEntry[], vendoredDir: string): Promise<void> {
+  const versions = new Map<string, string>();
+  for (const entry of toVendor) {
+    const pkg = JSON.parse(await readFile(path.join(entry.src, 'package.json'), 'utf-8')) as { version?: string };
+    if (pkg.version) versions.set(entry.name, pkg.version);
+  }
+  for (const entry of toVendor) {
+    const pkgPath = path.join(vendoredDir, entry.dirName, 'package.json');
+    const pkg = JSON.parse(await readFile(pkgPath, 'utf-8')) as { peerDependencies?: Record<string, string> };
+    let changed = false;
+    for (const [name, spec] of Object.entries(pkg.peerDependencies ?? {})) {
+      if (!spec.startsWith('workspace:')) continue;
+      const version = versions.get(name);
+      if (version === undefined) {
+        throw new Error(
+          `live-stack: ${entry.name} peers on ${name} as ${spec}, and ${name} is not vendored, so its version is unknown`,
+        );
+      }
+      pkg.peerDependencies![name] = publishedPeerRange(spec, version);
+      changed = true;
+    }
+    if (changed) await writeFile(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, 'utf-8');
+  }
+}
+
 /** Rewrite `pnpm-workspace.yaml` `overrides:` to point at `./.devkit-vendored/…`. */
 async function rewriteOverridesToVendored(
   projectDir: string,
@@ -488,7 +533,8 @@ export interface PreparedLiveStack {
  * STEPS (each is idempotent):
  *  1. Parse `pnpm-workspace.yaml` `overrides:` for host-absolute `link:` paths.
  *  2. Copy each linked source into `<projectDir>/.devkit-vendored/<name>`
- *     (excluding `node_modules`, `dist`, `.turbo`, `.git`).
+ *     (excluding `node_modules`, `.turbo`, `.git`), its `workspace:` peer
+ *     ranges in their published form.
  *  3. Rewrite the workspace `overrides:` to point at the vendored paths.
  *  4. Regenerate the lockfile so `--frozen-lockfile` succeeds in image builds.
  *  5. For each compose service with a Dockerfile, emit `Dockerfile.acceptance`
@@ -513,6 +559,7 @@ export async function prepareLiveStack(projectDir: string): Promise<PreparedLive
   for (const entry of toVendor) {
     await vendorPackage(entry, vendoredDir);
   }
+  await publishVendoredPeerRanges(toVendor, vendoredDir);
 
   // (3)
   await rewriteOverridesToVendored(projectDir, workspaceDoc, toVendor);
