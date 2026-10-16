@@ -2138,8 +2138,13 @@ export const MOBILE_TYPE_PROBES = {
     test:
       'finds every character a shipped language prints in each face ' +
       'bundled for its script',
-    /** The face {@link mutateMobileFaceWithoutNnbsp} writes, relative to the app. */
+    /** The first face {@link mutateMobileFaceWithoutNnbsp} writes, relative to the app. */
     face: 'assets/fonts/t3-latin-without-nnbsp.ttf',
+    /**
+     * The second face {@link mutateMobileFaceWithoutNnbsp} writes, the one
+     * `FALLBACK_ALLOWED` lets leave U+202F to the platform.
+     */
+    allowedFace: 'assets/fonts/t3-latin-without-nnbsp-allowed.ttf',
   },
 } as const;
 
@@ -2177,27 +2182,36 @@ export const LATIN_WITHOUT_NNBSP_FIXTURE = path.join(
 );
 
 /**
- * mobile `test:unit` (font coverage) ← a bundled Latin face without U+202F, the
- * character French puts in every number `Intl` prints. The face is
- * {@link LATIN_WITHOUT_NNBSP_FIXTURE}, listed for `Latn` in `BUNDLED_FACES`;
- * `tests/font-coverage.unit.test.ts` must name French's U+202F against it.
+ * mobile `test:unit` (font coverage) ← two bundled Latin faces without U+202F,
+ * the character French puts in every number `Intl` prints, of which
+ * `FALLBACK_ALLOWED` lets only the second, `allowedFace`, leave it to the
+ * platform. Both are {@link LATIN_WITHOUT_NNBSP_FIXTURE}, listed for `Latn` in
+ * `BUNDLED_FACES`. `tests/font-coverage.unit.test.ts` must name French's U+202F
+ * against `face`, and not against `allowedFace`: an allowance keyed by script
+ * would hide `face` too, and one the test ignores would name `allowedFace`.
  */
 export async function mutateMobileFaceWithoutNnbsp(
   projectDir: string,
   name: string,
 ): Promise<void> {
   const app = path.join(projectDir, mobileDir(name));
-  const { face } = MOBILE_TYPE_PROBES.fontCoverage;
-  await mkdir(path.dirname(path.join(app, face)), { recursive: true });
-  await copyFile(LATIN_WITHOUT_NNBSP_FIXTURE, path.join(app, face));
+  const { face, allowedFace } = MOBILE_TYPE_PROBES.fontCoverage;
+  for (const file of [face, allowedFace]) {
+    await mkdir(path.dirname(path.join(app, file)), { recursive: true });
+    await copyFile(LATIN_WITHOUT_NNBSP_FIXTURE, path.join(app, file));
+  }
+  const faces =
+    'export const BUNDLED_FACES: Readonly<Record<string, readonly string[]>> = {};';
+  const allowed =
+    'export const FALLBACK_ALLOWED: Readonly<Record<string, readonly string[]>> = {};';
   await patchFile(
     path.join(app, 'src', 'utils', 'i18n', 'bundled-faces.ts'),
-    (content) =>
-      content.replace(
-        'export const BUNDLED_FACES: Readonly<Record<string, readonly string[]>> = {};',
-        'export const BUNDLED_FACES: Readonly<Record<string, readonly string[]>> = ' +
-          `{ Latn: ['${face}'] };`,
-      ),
+    (content) => {
+      if (!content.includes(faces) || !content.includes(allowed)) return content;
+      return content
+        .replace(faces, faces.replace('{}', `{ Latn: ['${face}', '${allowedFace}'] }`))
+        .replace(allowed, allowed.replace('{}', `{ '${allowedFace}': ['\\u202F'] }`));
+    },
   );
 }
 
