@@ -30,6 +30,7 @@ import { runGoModTidy } from './scaffold/go-mod-tidy.js';
 import {
   updateWorkspace,
   updateWorkspaceForDatabase,
+  ensurePostgresMigrateCatalog,
   ensureNamedCatalogs,
   ensureDependencyOverrides,
   assertDependencyOverridesWritable,
@@ -740,6 +741,8 @@ export interface AddDatabaseResult {
   projectRoot: string;
   db: DatabaseResource;
   scaffoldedFiles: string[];
+  /** Postgres: the postgres-migrate catalog range written, when the project's admitted a version below it. */
+  raisedCatalog?: string;
 }
 
 /**
@@ -806,7 +809,9 @@ export async function addDatabase(
 
   await updateWorkspaceForDatabase(projectRoot, db);
   await updateComposeForDatabase(projectRoot, db);
+  let raisedCatalog: string | undefined;
   if (db.type === 'postgres') {
+    raisedCatalog = await ensurePostgresMigrateCatalog(projectRoot);
     // Its release publishes the migration image; a D1 package is never released.
     await updateReleasePlease(projectRoot, db);
     await updateReleasePleaseManifest(projectRoot, db);
@@ -819,7 +824,7 @@ export async function addDatabase(
 
   await appendDatabase(projectRoot, manifest, db);
 
-  return { projectRoot, db, scaffoldedFiles: files };
+  return { projectRoot, db, scaffoldedFiles: files, raisedCatalog };
 }
 
 export interface AddSchemaOptions {
@@ -837,6 +842,8 @@ export interface AddSchemaResult {
    * until `postgres-migrate generate` runs.
    */
   tablesStale: boolean;
+  /** Postgres: the postgres-migrate catalog range written, when the project's admitted a version below it. */
+  raisedCatalog?: string;
 }
 
 /** The migration image's entrypoint since postgres-migrate 3.0.0; the caller passes `--schemas`. */
@@ -852,8 +859,9 @@ async function assertMigrationImageTakesSchemas(projectRoot: string, dbPath: str
   let content: string;
   try {
     content = await readFile(path.join(projectRoot, dockerfile), 'utf-8');
-  } catch {
-    return;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw err;
   }
   if (!content.split('\n').some((line) => line.trim() === MIGRATION_IMAGE_ENTRYPOINT)) {
     throw new Error(
@@ -926,6 +934,8 @@ export async function addSchema(
     },
   };
 
+  // The templates below need postgres-migrate 3; a catalog that admits 2.x is raised first.
+  const raisedCatalog = db.type === 'postgres' ? await ensurePostgresMigrateCatalog(projectRoot) : undefined;
   const scaffoldedFiles = await scaffoldSchemaDirectory(projectRoot, db, schemaName, context);
 
   let tablesStale = false;
@@ -950,7 +960,7 @@ export async function addSchema(
 
   await appendSchemaToDatabase(projectRoot, manifest, dbName, schemaName);
 
-  return { projectRoot, db, schemaName, scaffoldedFiles, tablesStale };
+  return { projectRoot, db, schemaName, scaffoldedFiles, tablesStale, raisedCatalog };
 }
 
 export interface AddBindingOptions {

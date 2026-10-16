@@ -1524,6 +1524,62 @@ describe('addDatabase postgres core', () => {
     expect(manifest['server/postgres/core']).toBe('0.0.0');
   });
 
+  describe("raises a catalog that admits postgres-migrate 2, which the templates' up and generate need 3 of", () => {
+    const writeCatalog = async (range: string): Promise<void> => {
+      await writeFile(
+        path.join(tmpDir, 'pnpm-workspace.yaml'),
+        `packages:\n  - packages/*\ncatalog:\n  '@galanov-and-co/postgres-migrate': ${range}\n  drizzle-orm: ^0.45.2\n`,
+        'utf-8',
+      );
+    };
+    const catalogRange = async (): Promise<unknown> =>
+      (parseYaml(await readText(path.join(tmpDir, 'pnpm-workspace.yaml'))) as { catalog?: Record<string, unknown> })
+        .catalog?.['@galanov-and-co/postgres-migrate'];
+
+    it.each(['^2.0.1', "'^3.0.0 || ^2.0.1'", "'>=2.0.0'"])('raises %s to ^3.0.0', async (range) => {
+      await writeCatalog(range);
+
+      const result = await addDatabase('postgres', 'core', { projectRoot: tmpDir });
+
+      expect(result.raisedCatalog).toBe('^3.0.0');
+      expect(await catalogRange()).toBe('^3.0.0');
+      const workspace = parseYaml(await readText(path.join(tmpDir, 'pnpm-workspace.yaml'))) as {
+        catalog: Record<string, string>;
+      };
+      expect(workspace.catalog['drizzle-orm']).toBe('^0.45.2');
+    });
+
+    it.each(['^3.0.0', '^3.2.0', "'link:../gco-devkit/tools/postgres-migrate'"])('leaves %s', async (range) => {
+      await writeCatalog(range);
+      const before = await readText(path.join(tmpDir, 'pnpm-workspace.yaml'));
+
+      const result = await addDatabase('postgres', 'core', { projectRoot: tmpDir });
+
+      expect(result.raisedCatalog).toBeUndefined();
+      expect(await catalogRange()).toBe((parseYaml(`v: ${range}`) as { v: string }).v);
+      expect((await readText(path.join(tmpDir, 'pnpm-workspace.yaml'))).split('catalog:')[1]).toBe(
+        before.split('catalog:')[1],
+      );
+    });
+
+    it("adds the scaffold's entry to a catalog that has none", async () => {
+      const result = await addDatabase('postgres', 'core', { projectRoot: tmpDir });
+
+      expect(result.raisedCatalog).toBe('^3.0.0');
+      expect(await catalogRange()).toBe('^3.0.0');
+    });
+
+    it('raises it on add schema too', async () => {
+      await addDatabase('postgres', 'core', { projectRoot: tmpDir });
+      await writeCatalog('^2.0.1');
+
+      const result = await addSchema('core', 'billing', { projectRoot: tmpDir });
+
+      expect(result.raisedCatalog).toBe('^3.0.0');
+      expect(await catalogRange()).toBe('^3.0.0');
+    });
+  });
+
   it('renders its CI caller and the release platforms its image needs', async () => {
     await addDatabase('postgres', 'core', { projectRoot: tmpDir });
 
@@ -1569,6 +1625,23 @@ describe('addSchema to a postgres database', () => {
       'Database "core"\'s migration image (server/postgres/core/Dockerfile) has no `ENTRYPOINT ["postgres-migrate", "up"]`',
     );
     expect(await fileExists(path.join(tmpDir, 'server', 'postgres', 'core', 'billing'))).toBe(false);
+  });
+
+  it('stops on a Dockerfile it cannot read, other than a missing one', async () => {
+    const dockerfile = path.join(tmpDir, 'server', 'postgres', 'core', 'Dockerfile');
+    await rm(dockerfile);
+    await mkdir(dockerfile);
+
+    await expect(addSchema('core', 'billing', { projectRoot: tmpDir })).rejects.toThrow(/EISDIR/);
+    expect(await fileExists(path.join(tmpDir, 'server', 'postgres', 'core', 'billing'))).toBe(false);
+  });
+
+  it('adds a schema to a database with no Dockerfile', async () => {
+    await rm(path.join(tmpDir, 'server', 'postgres', 'core', 'Dockerfile'));
+
+    await addSchema('core', 'billing', { projectRoot: tmpDir });
+
+    expect(await fileExists(path.join(tmpDir, 'server', 'postgres', 'core', 'billing', 'schema.sql'))).toBe(true);
   });
 
   it('adds the schema to the dev stack, tables.ts and the manifest', async () => {

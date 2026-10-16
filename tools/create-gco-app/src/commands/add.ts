@@ -45,6 +45,11 @@ export function registerAdd(program: Command): void {
 
           console.log(`\nAdded database ${arg1}/${arg2} to ${result.projectRoot}`);
           console.log(`  Resource path: ${result.db.path}`);
+          if (result.raisedCatalog) {
+            console.log(
+              `  Raised the catalog's @galanov-and-co/postgres-migrate to ${result.raisedCatalog}: run \`pnpm install\``,
+            );
+          }
 
           if (result.scaffoldedFiles.length > 0) {
             console.log(`  Scaffolded ${result.scaffoldedFiles.length} files`);
@@ -66,6 +71,11 @@ export function registerAdd(program: Command): void {
 
           console.log(`\nAdded schema "${arg2}" to database "${arg1}" in ${result.projectRoot}`);
           console.log(`  Schema path: ${result.db.path}/${result.schemaName}`);
+          if (result.raisedCatalog) {
+            console.log(
+              `  Raised the catalog's @galanov-and-co/postgres-migrate to ${result.raisedCatalog}: run \`pnpm install\``,
+            );
+          }
           if (result.tablesStale) {
             console.log(
               `  ${result.db.path}/tables.ts is stale: run \`pnpm --filter @postgres/${result.db.name} db:generate\``,
