@@ -111,16 +111,84 @@ describe('generate as the migration role', () => {
     await expect(generateFiles(root)).rejects.toThrow(`${migration}: ${reason}`);
   });
 
+  const ENDS_AS = (role: string, session = 'postgres'): string =>
+    `${migration}: it ends as role ${role} (session ${session}), not postgres_migrate_generate_1: ` +
+    "a migration runs as its schema's migration role from start to end, and never sets or resets its role";
+
   it.each([
     ['SET ROLE', 'SET ROLE postgres;'],
     ['RESET ROLE', 'RESET ROLE;'],
     ['SET SESSION AUTHORIZATION', 'SET SESSION AUTHORIZATION postgres;'],
-    ["set_config('role'", "SELECT set_config('role', 'postgres', false);"],
-  ])('refuses a migration that leaves the role with %s, before running it', async (statement, sql) => {
+    ["set_config('role', …)", "SELECT set_config('role', 'postgres', false);"],
+    ['a quoted SET "role"', `SET "role" TO 'postgres';`],
+    ['a SET ROLE after a dollar-quoted string holding a quote', "SELECT $$Don't$$;\nSET ROLE postgres;"],
+    ["a SET ROLE after an E'\\'' string", "SELECT E'\\'';\nSET ROLE postgres;"],
+    ['a SET ROLE after a nested comment holding a quote', "/* outer /* it's */ still a comment */\nSET ROLE postgres;"],
+    ['a DO block that EXECUTEs SET ROLE', "DO $$BEGIN EXECUTE 'SET ROLE postgres'; END$$;"],
+  ])('refuses a migration that leaves its role with %s, by the role it ends as', async (_case, sql) => {
+    schemaDir('main', {
+      '20260101000000_main__notes.sql': `-- +goose Up\nCREATE TABLE main.notes (id int);\n${sql}\nCREATE TABLE public.leak (id int);\n`,
+    });
+    await expect(generateFiles(root)).rejects.toThrow(ENDS_AS('postgres'));
+  });
+
+  it.each([
+    ['RESET ROLE', 'RESET ROLE;\nCREATE TABLE public.leak (id int);\nSET ROLE postgres_migrate_generate_1;'],
+    [
+      'a DO block',
+      "DO $$BEGIN EXECUTE 'SET ROLE postgres'; EXECUTE 'CREATE TABLE public.leak (id int)'; " +
+        "EXECUTE 'SET ROLE postgres_migrate_generate_1'; END$$;",
+    ],
+  ])('refuses a migration that leaves its role with %s and comes back, by what it changed outside its schema', async (_case, sql) => {
     schemaDir('main', { '20260101000000_main__notes.sql': `-- +goose Up\nCREATE TABLE main.notes (id int);\n${sql}\n` });
     await expect(generateFiles(root)).rejects.toThrow(
-      `${migration}: ${statement} is refused: a migration runs as the migration role from start to end`,
+      `${migration}: it changed column public.leak.id, relation public.leak, type public._leak, type public.leak, ` +
+        'outside schema main: a migration changes only its own schema',
     );
+  });
+
+  it("refuses a migration that leaves its role to change another schema's table, and comes back", async () => {
+    schemaDir('billing', { '20260101000000_billing__init.sql': '-- +goose Up\nCREATE TABLE billing.t (id int);\n' });
+    schemaDir('main', {
+      '20260101000000_main__notes.sql':
+        '-- +goose Up\nRESET ROLE;\nALTER TABLE billing.t ADD COLUMN x int;\nSET ROLE postgres_migrate_generate_2;\n',
+    });
+    await expect(generateFiles(root)).rejects.toThrow(
+      `${migration}: it changed column billing.t.x, outside schema main: a migration changes only its own schema`,
+    );
+  });
+
+  it('runs a migration using what a schema may hold: identity, sequences, foreign keys, enums, triggers, grants', async () => {
+    schemaDir('main', {
+      '20260101000000_main__notes.sql': `-- +goose Up
+-- +goose StatementBegin
+CREATE TYPE main.mood AS ENUM ('ok', 'sad');
+CREATE TABLE main.accounts (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  mood main.mood NOT NULL DEFAULT 'ok',
+  note text DEFAULT E'it\\'s'
+);
+CREATE SEQUENCE main.tickets OWNED BY main.accounts.id;
+CREATE TABLE main.notes (id int PRIMARY KEY, account bigint REFERENCES main.accounts (id), role text);
+CREATE FUNCTION main.touch() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  -- don't SET ROLE here; /* it's */ a comment
+  NEW.role := 'set role ''x''';
+  RETURN NEW;
+END
+$fn$;
+CREATE TRIGGER notes_touch BEFORE INSERT ON main.notes FOR EACH ROW EXECUTE FUNCTION main.touch();
+COMMENT ON TABLE main.notes IS 'x; set role y';
+GRANT SELECT ON main.notes TO PUBLIC;
+GRANT USAGE ON SCHEMA main TO PUBLIC;
+INSERT INTO main.accounts (mood) VALUES ('sad');
+INSERT INTO main.notes (id, account) VALUES (1, 1);
+-- +goose StatementEnd
+`,
+    });
+    const dump = (await generateFiles(root))[0]!.content;
+    expect(dump).toContain('CREATE TRIGGER notes_touch');
+    expect(dump).toContain('REFERENCES main.accounts(id)');
   });
 
   it('runs a migration that only names a column role, or mentions SET ROLE in a comment', async () => {

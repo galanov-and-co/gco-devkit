@@ -24,21 +24,31 @@ postgres-migrate generate [--check]    # write each <schema>/schema.sql and tabl
   package's Drizzle tables, `tables.ts`, from `drizzle-kit pull`. `--check` writes nothing and fails,
   naming each file, when either differs from what the migrations produce.
 - A migration references only its own schema. `generate` runs each schema's migrations as that
-  schema's own role, as the platform's migration role would: a role that owns that schema alone and
-  may create nothing else, with an empty `search_path`. A migration is refused, naming it, when it:
-  - references any other schema;
+  schema's own role, as the platform's migration role would. That role owns that schema alone, may
+  create nothing else, and has an empty `search_path`. A migration is refused, naming it, when it:
+  - references another schema in a way Postgres resolves while the migration runs (a foreign key, a
+    column's type, a table or function the migration calls);
   - creates a schema (`CREATE SCHEMA IF NOT EXISTS` too) or renames one;
   - puts an object in `public`;
   - leaves an object unqualified.
 
   Qualify every object with its schema: `main.notes`, not `notes`.
-- `generate` refuses the plain statement forms that leave the role: `SET ROLE`, `RESET ROLE`,
-  `SET SESSION AUTHORIZATION` and `set_config('role', …)`. It does not catch the other forms, such as
-  one inside a `DO` block or `EXECUTE`. The hub's migration role belongs to no other role, so it
-  refuses those at deploy.
+- `generate` does not catch two kinds of reference. A plpgsql function body is not resolved when the
+  function is created, only when it runs. A grant to `PUBLIC` or to another role can open another
+  schema to a migration. The hub grants a migration role nothing on another schema. Unless some
+  migration granted that schema to `PUBLIC`, the hub therefore refuses the reference at deploy, or
+  the function fails when it runs.
+- A migration never changes its role or session authorization. After each migration, `generate`
+  checks that it ends as its schema's role in the session it started in. It also compares the catalog
+  before and after the migration: schemas, relations, columns, types, functions, constraints,
+  triggers, roles, role memberships and databases. A migration that created, dropped or changed any
+  of them outside its own schema is refused, naming it and the objects. These checks read the
+  database rather than the SQL, so they hold however the change is spelled: `SET ROLE`,
+  `SET "role"`, `set_config`, a `DO` block, `EXECUTE`, or a function's `SET` clause.
 - Every runner applies schemas in name order, schema by schema, and each schema's migrations by
-  version: `generate`, `up`, `local`, the Go service's `Makefile` and its `testutil`. No migration
-  reaches another schema, so the order between schemas changes nothing.
+  version: `generate`, `up`, `local`, the Go service's `Makefile` and its `testutil`. For every
+  reference `generate` checks, the order between schemas changes nothing. A reference that only a
+  grant opens may depend on it.
 - `generate`'s PGlite is Postgres 18, the platform's version. The dev stack's Postgres is 17
   (`postgres:17-alpine`), so a migration using syntax new in 18 passes `generate` and fails
   `local`.

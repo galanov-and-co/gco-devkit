@@ -85,36 +85,101 @@ function drizzleKitBin(): string {
  */
 const migrator = (index: number): string => `postgres_migrate_generate_${index + 1}`;
 
+/** The session generate's PGlite opens: its superuser. */
+const SESSION_USER = 'postgres';
+
 const QUALIFY = ': qualify every object with its schema (<schema>.<name>)';
 const OWN_SCHEMA_ONLY = ': a migration references only its own schema';
 
 /**
- * The plain statement forms that leave the migration role: a statement that starts with SET or
- * RESET of the role or the session authorization, or a set_config of either. Matched only at the
- * start of the text or after a `;`, once comments are dropped and string literals emptied, so an
- * `UPDATE ... SET role = ...` or a string holding `; set role` is no such statement.
+ * Every catalog row a migration could change outside its own schema, one string per object:
+ * schemas (owner always, privileges only for other schemas), relations, columns, types, functions,
+ * constraints, triggers, roles, role memberships and databases. `schema` is the object's schema,
+ * or null for an object that belongs to none. pg_toast and temporary schemas are left out: a
+ * table's TOAST table lands there whichever schema the table is in.
  */
-const ROLE_ESCAPE =
-  /(?:^|;)\s*(?<statement>(?:SET\s+(?:SESSION\s+|LOCAL\s+)?|RESET\s+)(?:ROLE|SESSION\s+AUTHORIZATION))\b|(?<statement2>set_config\s*\(\s*'(?:role|session_authorization)')/i;
+const CATALOG_SNAPSHOT = `
+SELECT kind, name, detail, schema FROM (
+  SELECT 'schema' AS kind, n.nspname AS name, pg_get_userbyid(n.nspowner) AS detail, NULL AS schema
+    FROM pg_namespace n
+  UNION ALL SELECT 'schema privileges', n.nspname, coalesce(n.nspacl::text, ''), n.nspname FROM pg_namespace n
+  UNION ALL SELECT 'relation', n.nspname || '.' || c.relname,
+      c.relkind::text || ' ' || pg_get_userbyid(c.relowner) || ' ' || coalesce(c.relacl::text, ''), n.nspname
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+  UNION ALL SELECT 'column', n.nspname || '.' || c.relname || '.' || a.attname,
+      format_type(a.atttypid, a.atttypmod) || ' ' || a.attnotnull || ' ' || a.attisdropped, n.nspname
+    FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE a.attnum > 0
+  UNION ALL SELECT 'type', n.nspname || '.' || t.typname, pg_get_userbyid(t.typowner), n.nspname
+    FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+  UNION ALL SELECT 'function', n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')',
+      pg_get_userbyid(p.proowner) || ' ' || md5(p.prosrc) || ' ' || coalesce(p.proacl::text, '') || ' ' ||
+      coalesce(array_to_string(p.proconfig, ','), ''), n.nspname
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+  UNION ALL SELECT 'constraint', n.nspname || '.' || co.conname, pg_get_constraintdef(co.oid), n.nspname
+    FROM pg_constraint co JOIN pg_namespace n ON n.oid = co.connamespace
+  UNION ALL SELECT 'trigger', n.nspname || '.' || c.relname || '.' || tg.tgname,
+      tg.tgfoid::regproc::text || ' ' || tg.tgenabled::text, n.nspname
+    FROM pg_trigger tg JOIN pg_class c ON c.oid = tg.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+  UNION ALL SELECT 'role', r.rolname, concat_ws(' ', r.rolsuper, r.rolinherit, r.rolcreaterole, r.rolcreatedb,
+      r.rolcanlogin, r.rolreplication, r.rolbypassrls), NULL
+    FROM pg_roles r
+  UNION ALL SELECT 'role membership', pg_get_userbyid(m.member) || ' in ' || pg_get_userbyid(m.roleid), '', NULL
+    FROM pg_auth_members m
+  UNION ALL SELECT 'database', d.datname, pg_get_userbyid(d.datdba) || ' ' || coalesce(d.datacl::text, ''), NULL
+    FROM pg_database d
+) objects
+WHERE schema IS NULL OR (schema NOT LIKE 'pg\\_toast%' AND schema NOT LIKE 'pg\\_temp\\_%')
+`;
 
-/**
- * The SQL with every comment dropped and every string literal emptied, except a literal naming
- * the role or the session authorization, which set_config takes. One pass, so a quote inside a
- * comment or `--` inside a string is read as what it is.
- */
-function statementText(sql: string): string {
-  return sql.replace(/'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\//g, (token) => {
-    if (!token.startsWith("'")) return ' ';
-    return /^'(?:role|session_authorization)'$/i.test(token) ? token : "''";
-  });
+interface CatalogRow {
+  kind: string;
+  name: string;
+  detail: string;
+  schema: string | null;
 }
 
-/** Why generate refuses a migration before running it, or undefined. */
-function refusal(sql: string): string | undefined {
-  const match = ROLE_ESCAPE.exec(statementText(sql));
-  if (!match) return undefined;
-  const statement = (match.groups!['statement'] ?? match.groups!['statement2']!).replace(/\s+/g, ' ');
-  return `${statement} is refused: a migration runs as the migration role from start to end, and never sets or resets its role`;
+async function catalogSnapshot(pg: PGlite): Promise<Map<string, CatalogRow>> {
+  const { rows } = await pg.query<CatalogRow>(CATALOG_SNAPSHOT);
+  return new Map(rows.map((row) => [`${row.kind} ${row.name}`, row]));
+}
+
+/** The objects outside `schema` that differ between two snapshots, by kind and name. */
+function changedOutside(schema: string, before: Map<string, CatalogRow>, after: Map<string, CatalogRow>): string[] {
+  const changed: string[] = [];
+  for (const key of new Set([...before.keys(), ...after.keys()])) {
+    const row = after.get(key) ?? before.get(key)!;
+    if (row.schema === schema) continue;
+    if (before.get(key)?.detail !== after.get(key)?.detail) changed.push(key);
+  }
+  return changed.sort();
+}
+
+/**
+ * Why a migration is refused after it ran, or undefined. The checks read the database, not the
+ * SQL, so no spelling of a role change escapes them: the migration must end as its schema's role
+ * in the session it started in, and must have changed nothing outside its schema.
+ */
+async function leftItsSchema(
+  pg: PGlite,
+  schema: string,
+  role: string,
+  before: Map<string, CatalogRow>,
+  after: Map<string, CatalogRow>,
+): Promise<string | undefined> {
+  const { rows } = await pg.query<{ current_user: string; session_user: string }>('SELECT current_user, session_user');
+  const { current_user: current, session_user: session } = rows[0]!;
+  if (current !== role || session !== SESSION_USER) {
+    return (
+      `it ends as role ${current} (session ${session}), not ${role}: a migration runs as its schema's ` +
+      'migration role from start to end, and never sets or resets its role'
+    );
+  }
+  const changed = changedOutside(schema, before, after);
+  if (changed.length > 0) {
+    return `it changed ${changed.join(', ')}, outside schema ${schema}: a migration changes only its own schema`;
+  }
+  return undefined;
 }
 
 /** What to do about the refusals a migration meets as its schema's migration role. */
@@ -156,12 +221,11 @@ async function buildFiles(dbRoot: string, schemas: string[], work: string): Prom
     // Makefile and testutil apply them. No migration reaches another schema, so the order between
     // schemas changes nothing.
     const lastMigration = new Map<string, string>();
+    let snapshot = await catalogSnapshot(pg);
     for (const [index, schema] of schemas.entries()) {
       for (const migration of schemaMigrations(dbRoot, schema)) {
         const name = path.relative(dbRoot, migration.file);
         const sql = upSection(migration.file);
-        const refused = refusal(sql);
-        if (refused) throw new Error(`${name}: ${refused}`);
         try {
           // An empty search_path: an object a migration does not qualify with its schema is refused,
           // rather than landing in a schema no file is generated from.
@@ -171,6 +235,10 @@ async function buildFiles(dbRoot: string, schemas: string[], work: string): Prom
           const reason = err instanceof Error ? err.message : String(err);
           throw new Error(`${name}: ${reason}${migrationHint(reason, sql)}`);
         }
+        const after = await catalogSnapshot(pg);
+        const refused = await leftItsSchema(pg, schema, migrator(index), snapshot, after);
+        if (refused) throw new Error(`${name}: ${refused}`);
+        snapshot = after;
         lastMigration.set(schema, name);
       }
     }
@@ -225,8 +293,10 @@ async function buildFiles(dbRoot: string, schemas: string[], work: string): Prom
  * Build a database from the package's migrations in PGlite: each schema created
  * first, each owned by its own migration role, then each schema's migrations' Up,
  * schema by schema in name order and by version within a schema, as that schema's
- * role with an empty search_path. Then each `<schema>/schema.sql`
- * is that schema's dump and `tables.ts` is Drizzle's tables for every schema.
+ * role with an empty search_path. After each migration it refuses one that ends
+ * in another role or changed the catalog outside its schema. Then each
+ * `<schema>/schema.sql` is that schema's dump and `tables.ts` is Drizzle's tables
+ * for every schema.
  */
 export async function generateFiles(dbRoot: string): Promise<GeneratedFile[]> {
   const schemas = discoverSchemas(dbRoot);
