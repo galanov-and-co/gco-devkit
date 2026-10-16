@@ -43,12 +43,15 @@ postgres-migrate generate [--check]    # write each <schema>/schema.sql and tabl
 - A migration never changes its role or session authorization. After each migration, `generate`
   checks that it ends as its schema's role in the session it started in. It also compares the catalog
   before and after the migration: schemas, relations, columns, types, functions, constraints,
-  triggers, roles, role memberships and databases. A migration that created, dropped, re-owned or
-  re-granted any of them outside its own schema is refused, naming it and the objects. These checks
+  triggers, roles, role memberships and databases, with their owners, grants and membership options.
+  A migration that created, dropped, re-owned or re-granted any of them outside its own schema, or
+  dropped or re-owned its own schema, is refused, naming it and the objects. These checks
   read the database rather than the SQL, so a role change is caught whether it is `SET ROLE`,
   `SET "role"`, `set_config`, a `DO` block, `EXECUTE`, or a function's `SET` clause. A migration
   that leaves its role and comes back is seen only through those changes outside its schema, and the
   hub, whose session is the migration role itself, refuses the rest at deploy.
+- At deploy each migration runs in a session of its own, so `generate` drops a migration's
+  temporary objects before the next migration runs: a later migration cannot read them.
 - Every runner applies schemas in name order, schema by schema, and each schema's migrations by
   version: `generate`, `up`, `local`, the Go service's `Makefile` and its `testutil`. For every
   reference `generate` checks, the order between schemas changes nothing. A reference that only a

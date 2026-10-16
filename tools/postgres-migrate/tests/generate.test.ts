@@ -113,7 +113,8 @@ describe('generate as the migration role', () => {
 
   const ENDS = (how: string): string =>
     `${migration}: it ends ${how}: ` +
-    "a migration runs as its schema's migration role from start to end, and never sets or resets its role";
+    "a migration runs as its schema's migration role from start to end, and never sets or resets its role" +
+    (how.includes('in session') ? ' or session authorization' : '');
   const AS_POSTGRES = 'as role postgres, not postgres_migrate_generate_1';
 
   it.each([
@@ -147,6 +148,23 @@ describe('generate as the migration role', () => {
     expect((await generateFiles(root))[0]!.content).toContain('CREATE TABLE main.n');
   });
 
+  it('drops a migration\'s temporary tables before the next migration, as each deploys in a session of its own', async () => {
+    const keep = '-- +goose Up\nCREATE TEMP TABLE keep AS SELECT 1 AS id;\n';
+    schemaDir('main', {
+      '20260101000000_main__a.sql': `${keep}CREATE TABLE main.n (id int);\nINSERT INTO main.n SELECT id FROM pg_temp.keep;\n`,
+      '20260102000000_main__b.sql': keep,
+    });
+    expect((await generateFiles(root))[0]!.content).toContain('CREATE TABLE main.n');
+
+    schemaDir('main', {
+      '20260101000000_main__a.sql': keep,
+      '20260102000000_main__b.sql': '-- +goose Up\nCREATE TABLE main.n AS SELECT id FROM pg_temp.keep;\n',
+    });
+    await expect(generateFiles(root)).rejects.toThrow(
+      `${path.join('main', 'migrations', '20260102000000_main__b.sql')}: relation "pg_temp.keep" does not exist`,
+    );
+  });
+
   it.each([
     ['RESET ROLE', 'RESET ROLE;\nCREATE TABLE public.leak (id int);\nSET ROLE postgres_migrate_generate_1;'],
     [
@@ -170,6 +188,39 @@ describe('generate as the migration role', () => {
     });
     await expect(generateFiles(root)).rejects.toThrow(
       `${migration}: it changed column billing.t.x, outside schema main: a migration changes only its own schema`,
+    );
+  });
+
+  it.each([
+    ['a column grant', 'GRANT SELECT (id) ON billing.t TO PUBLIC;', 'column billing.t.id'],
+    ['a type grant', 'REVOKE USAGE ON TYPE billing.mood FROM PUBLIC;', 'type billing.mood'],
+    ['a constraint whose name another table shares', 'ALTER TABLE billing.a DROP CONSTRAINT c;', 'constraint billing.a.c'],
+    [
+      "an existing role membership's options",
+      'GRANT pg_read_all_settings TO pg_monitor WITH ADMIN OPTION;',
+      'role membership pg_monitor in pg_read_all_settings by postgres',
+    ],
+  ])('refuses a migration that leaves its role to change %s, and comes back', async (_case, sql, changed) => {
+    schemaDir('billing', {
+      '20260101000000_billing__init.sql':
+        "-- +goose Up\nCREATE TABLE billing.t (id int);\nCREATE TYPE billing.mood AS ENUM ('ok');\n" +
+        'CREATE TABLE billing.a (x int CONSTRAINT c CHECK (x > 0));\nCREATE TABLE billing.b (x int CONSTRAINT c CHECK (x > 0));\n',
+    });
+    schemaDir('main', {
+      '20260101000000_main__notes.sql': `-- +goose Up\nRESET ROLE;\n${sql}\nSET ROLE postgres_migrate_generate_2;\n`,
+    });
+    await expect(generateFiles(root)).rejects.toThrow(
+      `${migration}: it changed ${changed}, outside schema main: a migration changes only its own schema`,
+    );
+  });
+
+  it.each([
+    ['re-owned', 'RESET ROLE;\nALTER SCHEMA main OWNER TO postgres;\nSET ROLE postgres_migrate_generate_1;'],
+    ['dropped', 'DROP SCHEMA main CASCADE;'],
+  ])('refuses a migration that %s its own schema', async (how, sql) => {
+    schemaDir('main', { '20260101000000_main__notes.sql': `-- +goose Up\nCREATE TABLE main.notes (id int);\n${sql}\n` });
+    await expect(generateFiles(root)).rejects.toThrow(
+      `${migration}: it ${how} schema main: the platform creates every schema, owned by its service's migration role`,
     );
   });
 
