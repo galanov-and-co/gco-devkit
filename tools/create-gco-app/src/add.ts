@@ -145,8 +145,29 @@ function bindableDbType(componentType: ComponentType): DatabaseType | null {
 }
 
 /**
+ * Refuse a Go service bound to more than one Postgres database. The service
+ * opens one pool from one `PRIMARY_DB_URL`, and on the hub a tenant has one
+ * database (RFC §8.1), so a second binding names a database it never reaches.
+ * A new module takes a schema in the bound database instead.
+ */
+export function assertOnePostgresBinding(
+  component: Pick<Component, 'type' | 'name'>,
+  postgresNames: string[],
+): void {
+  if (component.type !== 'go' || postgresNames.length < 2) return;
+  const [first, ...rest] = postgresNames;
+  throw new Error(
+    `Go service "${component.name}" can bind one Postgres database, not ${postgresNames.join(' and ')}: ` +
+      `it opens one pool from PRIMARY_DB_URL, and a hub tenant has one database. ` +
+      `Give the new module a schema in "${first}" instead (create-gco-app add schema ${first} <schema>), ` +
+      `or drop "${rest.join('", "')}".`,
+  );
+}
+
+/**
  * Resolve a component's bound DBs (manifest names → DatabaseResource entries).
- * Throws if a declared binding name doesn't exist in the manifest's databases.
+ * Throws if a declared binding name doesn't exist in the manifest's databases,
+ * or if a Go service binds more than one Postgres database.
  */
 export function resolveComponentDatabases(
   component: Component,
@@ -164,6 +185,10 @@ export function resolveComponentDatabases(
     }
     resolved.push(db);
   }
+  assertOnePostgresBinding(
+    component,
+    resolved.filter((d) => d.type === 'postgres').map((d) => d.name),
+  );
   return resolved;
 }
 
@@ -427,6 +452,7 @@ export async function addComponent(
         );
       }
     }
+    assertOnePostgresBinding({ type, name }, options.databases);
     bindings = options.databases;
   } else if (dbType) {
     const implicit = inferImplicitBinding(type, manifest.spec.databases);
@@ -1024,6 +1050,12 @@ export async function addBinding(
   }
 
   const updatedBindings = [...existing, dbName];
+  assertOnePostgresBinding(
+    component,
+    updatedBindings.filter(
+      (name) => manifest.spec.databases.find((d) => d.name === name)?.type === 'postgres',
+    ),
+  );
   const updatedManifest = await updateComponentBindings(
     projectRoot,
     manifest,
