@@ -78,34 +78,56 @@ function drizzleKitBin(): string {
   return path.join(path.dirname(entry), 'bin.cjs');
 }
 
-/** The role migrations run as in generate: it owns the schemas and may create nothing else, as on the hub. */
-const MIGRATOR = 'postgres_migrate_generate';
+/**
+ * The role a schema's migrations run as in generate: it owns that schema alone and may create
+ * nothing else, as each migration role on the hub owns its own schemas and nothing more. So a
+ * reference into any other schema fails inside Postgres, whichever service owns that schema.
+ */
+const migrator = (index: number): string => `postgres_migrate_generate_${index + 1}`;
 
 const QUALIFY = ': qualify every object with its schema (<schema>.<name>)';
+const OWN_SCHEMA_ONLY = ': a migration references only its own schema';
 
 /**
- * Statements that leave the migration role, after which nothing generate checks holds: a
- * statement that starts with SET or RESET of the role or the session authorization, or a
- * set_config of either. A `--` comment is not a statement, so comments are dropped first.
+ * The plain statement forms that leave the migration role: a statement that starts with SET or
+ * RESET of the role or the session authorization, or a set_config of either. Matched only at the
+ * start of the text or after a `;`, once comments are dropped and string literals emptied, so an
+ * `UPDATE ... SET role = ...` or a string holding `; set role` is no such statement.
  */
 const ROLE_ESCAPE =
-  /(?:^|;)\s*(?<statement>(?:SET\s+(?:SESSION\s+|LOCAL\s+)?|RESET\s+)(?:ROLE|SESSION\s+AUTHORIZATION))\b|(?<statement2>set_config\s*\(\s*'(?:role|session_authorization)')/im;
+  /(?:^|;)\s*(?<statement>(?:SET\s+(?:SESSION\s+|LOCAL\s+)?|RESET\s+)(?:ROLE|SESSION\s+AUTHORIZATION))\b|(?<statement2>set_config\s*\(\s*'(?:role|session_authorization)')/i;
+
+/**
+ * The SQL with every comment dropped and every string literal emptied, except a literal naming
+ * the role or the session authorization, which set_config takes. One pass, so a quote inside a
+ * comment or `--` inside a string is read as what it is.
+ */
+function statementText(sql: string): string {
+  return sql.replace(/'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\//g, (token) => {
+    if (!token.startsWith("'")) return ' ';
+    return /^'(?:role|session_authorization)'$/i.test(token) ? token : "''";
+  });
+}
 
 /** Why generate refuses a migration before running it, or undefined. */
 function refusal(sql: string): string | undefined {
-  const match = ROLE_ESCAPE.exec(sql.replace(/--[^\n]*/g, ''));
+  const match = ROLE_ESCAPE.exec(statementText(sql));
   if (!match) return undefined;
   const statement = (match.groups!['statement'] ?? match.groups!['statement2']!).replace(/\s+/g, ' ');
   return `${statement} is refused: a migration runs as the migration role from start to end, and never sets or resets its role`;
 }
 
-/** What to do about the refusals a migration meets as the migration role. */
+/** What to do about the refusals a migration meets as its schema's migration role. */
 function migrationHint(reason: string, sql: string): string {
-  if (/no schema has been selected to create in|permission denied for schema public/.test(reason)) return QUALIFY;
-  const missing = /^(relation|type|function) "([^"]+)" does not exist/.exec(reason);
+  if (/no schema has been selected to create in|permission denied for schema public\b/.test(reason)) return QUALIFY;
+  if (/^permission denied for schema /.test(reason)) return OWN_SCHEMA_ONLY;
+  if (/^schema "[^"]+" does not exist/.test(reason)) return `: no such schema${OWN_SCHEMA_ONLY}`;
+  const missing =
+    /^(?:relation|type|function) "([^"]+)" does not exist/.exec(reason) ??
+    /^function ([^\s(]+)\(.*\) does not exist/.exec(reason);
   if (missing) {
-    return missing[2]!.includes('.')
-      ? ': a migration references only its own schema, or a schema of the same service that sorts before it; schemas apply in name order'
+    return missing[1]!.includes('.')
+      ? ': no such object in the schema; check its name, and that the migration creating it has a lower version'
       : QUALIFY;
   }
   if (/permission denied for database/.test(reason)) {
@@ -122,15 +144,19 @@ async function buildFiles(dbRoot: string, schemas: string[], work: string): Prom
   const pg = new PGlite(dataDir);
   const files: GeneratedFile[] = [];
   try {
-    // The schemas exist before any migration runs, as the platform creates them, owned by the
-    // migration role, which may create nothing else: no schema, nothing in public.
-    // LOGIN, as the hub's migration role is: drizzle-kit pull lists only schemas a login role owns.
-    await pg.exec(`CREATE ROLE ${MIGRATOR} LOGIN;`);
-    for (const schema of schemas) await pg.exec(`CREATE SCHEMA ${quoteIdent(schema)} AUTHORIZATION ${MIGRATOR};`);
-    // Schema by schema in name order, each schema's migrations by version: the order up, local,
-    // the Go Makefile and testutil apply them in. A reference to a schema that sorts later fails here.
+    // The schemas exist before any migration runs, as the platform creates them, each owned by its
+    // own migration role, which may create nothing else: no schema, nothing in public, nothing in
+    // another schema. LOGIN, as the hub's migration roles are: drizzle-kit pull lists only schemas
+    // a login role owns.
+    for (const [index, schema] of schemas.entries()) {
+      await pg.exec(`CREATE ROLE ${migrator(index)} LOGIN;`);
+      await pg.exec(`CREATE SCHEMA ${quoteIdent(schema)} AUTHORIZATION ${migrator(index)};`);
+    }
+    // Schema by schema in name order, each schema's migrations by version, as up, local, the Go
+    // Makefile and testutil apply them. No migration reaches another schema, so the order between
+    // schemas changes nothing.
     const lastMigration = new Map<string, string>();
-    for (const schema of schemas) {
+    for (const [index, schema] of schemas.entries()) {
       for (const migration of schemaMigrations(dbRoot, schema)) {
         const name = path.relative(dbRoot, migration.file);
         const sql = upSection(migration.file);
@@ -139,7 +165,7 @@ async function buildFiles(dbRoot: string, schemas: string[], work: string): Prom
         try {
           // An empty search_path: an object a migration does not qualify with its schema is refused,
           // rather than landing in a schema no file is generated from.
-          await pg.exec(`SET ROLE ${MIGRATOR}; SET search_path TO '';`);
+          await pg.exec(`SET ROLE ${migrator(index)}; SET search_path TO '';`);
           await pg.exec(sql);
         } catch (err) {
           const reason = err instanceof Error ? err.message : String(err);
@@ -197,9 +223,9 @@ async function buildFiles(dbRoot: string, schemas: string[], work: string): Prom
 
 /**
  * Build a database from the package's migrations in PGlite: each schema created
- * first, owned by a migration role, then each schema's migrations' Up, schema by
- * schema in name order and by version within a schema, as that role with an empty
- * search_path. Then each `<schema>/schema.sql`
+ * first, each owned by its own migration role, then each schema's migrations' Up,
+ * schema by schema in name order and by version within a schema, as that schema's
+ * role with an empty search_path. Then each `<schema>/schema.sql`
  * is that schema's dump and `tables.ts` is Drizzle's tables for every schema.
  */
 export async function generateFiles(dbRoot: string): Promise<GeneratedFile[]> {

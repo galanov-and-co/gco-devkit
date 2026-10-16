@@ -15,9 +15,10 @@ export function discoverSchemas(dbRoot: string): string[] {
 }
 
 /**
- * The schemas named by `--schemas a,b`, in the order given. Each must be a schema
- * directory of the package; an unknown or repeated name is refused by name, so a
- * deployer passing the wrong list stops before goose touches the database.
+ * The schemas named by `--schemas a,b`, as listed; `up` and `status` apply them in
+ * name order whatever the list's order. Each must be a schema directory of the
+ * package; an unknown or repeated name is refused by name, so a deployer passing
+ * the wrong list stops before goose touches the database.
  */
 export function selectSchemas(dbRoot: string, list: string): string[] {
   const names = list.split(',').map((s) => s.trim());
