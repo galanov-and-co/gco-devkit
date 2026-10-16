@@ -11,7 +11,9 @@
  *
  * Per image the row builds, sets the component's `package.json` mtime to now with its content unchanged, adds one
  * file beside it, rebuilds, and starts it. The Worker and the frontend must answer HTTP; the Postgres migration
- * image (`postgres-migrate-main`), whose CMD needs a database, must run `pnpm exec` as its `node` user.
+ * image (`postgres-migrate-main`) runs its own entrypoint, `postgres-migrate up` with the service's `--schemas`, as
+ * its `node` user: it reads the URL from its mounted secret, and the starter's schemas have no migration yet, so it
+ * skips each one and exits 0 without a database.
  *
  * Only the Worker row proves the defect on its own: it also reads the stale stamp out of its image, so it cannot
  * pass on a build that never produced it. The frontend re-links after its COPY and the Postgres migration image
@@ -47,14 +49,14 @@ interface DevImage {
   readonly service: string;
   /** The directory the image copies after its install, relative to the project root. */
   readonly dir: string;
-  /** How the started image is probed: an HTTP URL inside the container, or a `pnpm exec` run. */
-  readonly probe: { readonly url: string } | 'pnpm-exec';
+  /** How the started image is probed: an HTTP URL inside the container, or a run of its own entrypoint. */
+  readonly probe: { readonly url: string } | 'entrypoint';
 }
 
 const IMAGES: readonly DevImage[] = [
   { service: 'worker-api', dir: 'edge/workers/api', probe: { url: 'http://127.0.0.1:8787/edge/api/health' } },
   { service: 'frontend-main', dir: 'frontend/main', probe: { url: 'http://127.0.0.1:4321/' } },
-  { service: 'postgres-migrate-main', dir: 'server/postgres/main', probe: 'pnpm-exec' },
+  { service: 'postgres-migrate-main', dir: 'server/postgres/main', probe: 'entrypoint' },
 ];
 
 describe('T3 — dev images start after a warm rebuild with a newer package.json mtime [T3]', () => {
@@ -141,9 +143,11 @@ describe('T3 — dev images start after a warm rebuild with a newer package.json
           expect(mtime, 'the Worker image must carry the newer manifest the check reacts to').toBeGreaterThan(validated);
         }
 
-        if (image.probe === 'pnpm-exec') {
-          const run = await compose(['run', '--rm', '--no-deps', '-T', image.service, 'pnpm', 'exec', 'node', '-e', 'process.exit(0)']);
-          expect(run.exitCode, `${image.service} pnpm exec:\n${run.output.slice(-3000)}`).toBe(0);
+        if (image.probe === 'entrypoint') {
+          const run = await compose(['run', '--rm', '--no-deps', '-T', image.service]);
+          expect(run.exitCode, `${image.service} entrypoint:\n${run.output.slice(-3000)}`).toBe(0);
+          // Non-vacuity: the entrypoint read its secret and reached each schema.
+          expect(run.output).toMatch(/Schema main: no migrations yet; skipped\./);
           expect(run.output).not.toMatch(/EACCES|pnpm install/);
         } else {
           await answers(image.service, image.probe.url);

@@ -27,8 +27,9 @@
  *    migrates it, through its worker-scoped `worker-d1-migrate-<worker>-<db>`
  *    and `worker-d1-ready-<worker>` services — emitted only when exactly one
  *    D1 makes the binding unambiguous.
- *  - per postgres database: `postgres-<db>` + `postgres-migrate-<db>`, plus the
- *    shared `migrate-ready` barrier, which is postgres-only.
+ *  - per postgres database: `postgres-<db>`, `schemas-<db>` (creates its
+ *    schemas) and `postgres-migrate-<db>`, plus the shared `migrate-ready`
+ *    barrier, which is postgres-only.
  * The `pgdata-<db>-dev` entries are top-level VOLUMES, not services, so they
  * are intentionally absent from the expected service set.
  */
@@ -81,6 +82,7 @@ function expectedServiceKeys(scenario: Scenario): string[] {
   }
   for (const db of postgres) {
     keys.add(`postgres-${db.name}`);
+    keys.add(`schemas-${db.name}`);
     keys.add(`postgres-migrate-${db.name}`);
   }
   // The shared readiness barrier is postgres-only: D1 readiness is per-worker.

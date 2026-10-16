@@ -2,6 +2,13 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import type { Component } from '../../engine/template.js';
+import type { DatabaseResource } from '../../manifest/read.js';
+
+/**
+ * What release-please versions: a component, or a Postgres database package,
+ * whose release publishes its migration image (`gco-release-upload-artifacts.yml`).
+ */
+type ReleasedEntry = Pick<Component, 'type' | 'name' | 'path'> | DatabaseResource;
 
 interface ReleasePleaseConfig {
   $schema?: string;
@@ -11,14 +18,15 @@ interface ReleasePleaseConfig {
 
 type ReleasePleaseManifest = Record<string, string>;
 
-function releaseTypeFor(type: Component['type']): string {
+function releaseTypeFor(type: ReleasedEntry['type']): string {
   return type === 'go' ? 'go' : 'node';
 }
 
-function componentId(component: Component): string {
+function componentId(component: ReleasedEntry): string {
   // Uniform `<type>-<name>` across all component types. Component names are
   // unique across types now, so the prefix names the type rather than
-  // disambiguating (worker:api + go:api once both produced "api").
+  // disambiguating (worker:api + go:api once both produced "api"). A Postgres
+  // database package is `postgres-<name>`, its image's name.
   return `${component.type}-${component.name}`;
 }
 
@@ -47,7 +55,7 @@ function releaseLabelWarning(value: unknown): string | null {
 }
 
 /**
- * Add the component to `release-please-config.json`, and give the config the `bot`
+ * Add the component, or Postgres database package, to `release-please-config.json`, and give the config the `bot`
  * `extra-label` when it has none.
  *
  * Every scaffold ships the `Issue Reference` caller, which a release pull request passes
@@ -56,7 +64,7 @@ function releaseLabelWarning(value: unknown): string | null {
  */
 export async function updateReleasePlease(
   projectRoot: string,
-  component: Component,
+  component: ReleasedEntry,
 ): Promise<string | null> {
 
   const githubDir = path.join(projectRoot, '.github');
@@ -104,7 +112,7 @@ export async function updateReleasePlease(
  */
 export async function updateReleasePleaseManifest(
   projectRoot: string,
-  component: Component,
+  component: ReleasedEntry,
 ): Promise<void> {
 
   const manifestPath = path.join(projectRoot, '.release-please-manifest.json');

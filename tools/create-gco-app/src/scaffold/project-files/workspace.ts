@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import * as yaml from 'yaml';
+import semver from 'semver';
 import type { Component } from '../../engine/template.js';
 import type { DatabaseResource } from '../../manifest/read.js';
 import { getDependencySources, overridesFor } from '../../dependencies/sources.js';
@@ -206,4 +207,35 @@ export async function updateWorkspaceForDatabase(
     path.join(projectRoot, 'pnpm-workspace.yaml'),
     db.path,
   );
+}
+
+const POSTGRES_MIGRATE = '@galanov-and-co/postgres-migrate';
+
+/**
+ * Raise the project's catalog entry for postgres-migrate to the scaffold's when
+ * it admits a version below the scaffold's floor, or add it when it is missing.
+ * The Postgres templates run `postgres-migrate up` and `generate`, which 2.x
+ * does not have, so a project whose catalog still admits 2.x would install a
+ * migrator that refuses them. A range the scaffold's floor already bounds, and
+ * a value that is not a semver range (`workspace:`, `link:`), are left as the
+ * project has them. Returns the range written, or undefined when none was.
+ */
+export async function ensurePostgresMigrateCatalog(projectRoot: string): Promise<string | undefined> {
+  const { catalog } = await getDependencySources();
+  const wanted = catalog[POSTGRES_MIGRATE];
+  const floor = wanted === undefined ? null : semver.minVersion(wanted);
+  if (wanted === undefined || floor === null) {
+    throw new Error(`The scaffold's catalog has no semver range for ${POSTGRES_MIGRATE}.`);
+  }
+
+  const wsPath = path.join(projectRoot, 'pnpm-workspace.yaml');
+  const doc = await readOrCreateWorkspaceDoc(wsPath);
+  const current: unknown = doc.getIn(['catalog', POSTGRES_MIGRATE]);
+  if (current !== undefined) {
+    if (typeof current !== 'string' || semver.validRange(current) === null) return undefined;
+    if (semver.subset(current, `>=${floor.version}`)) return undefined;
+  }
+  doc.setIn(['catalog', POSTGRES_MIGRATE], wanted);
+  await writeFile(wsPath, doc.toString(), 'utf-8');
+  return wanted;
 }

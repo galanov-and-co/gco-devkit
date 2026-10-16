@@ -122,7 +122,7 @@ function buildWorkflowContext(
  *   gate for openapi.
  * - `{frontend,worker,go}/ci-like.yml.eta` renders once per component.
  * - `{worker,go}/deploy.yml.eta` renders once per component type.
- * - `d1/ci.yml.eta` renders once per d1 database resource.
+ * - `{d1,postgres}/ci.yml.eta` renders once per database resource of its type.
  */
 export async function renderWorkflows(
   projectRoot: string,
@@ -185,6 +185,9 @@ export async function renderWorkflows(
           ...workflowContext,
           componentName: component.name,
           componentPath: component.path,
+          componentDatabases: (context.databases ?? []).filter((db) =>
+            (component.databases ?? []).includes(db.name),
+          ),
           workflowFileName: destRelPath,
         });
 
@@ -195,18 +198,19 @@ export async function renderWorkflows(
     }
   }
 
-  // d1 databases: one thin-caller CI workflow per d1 resource. d1 is a database
-  // resource, not a `component`, so it is emitted from `context.databases`
-  // rather than the component loop. Filename mirrors the component convention
-  // (`<type>-<name>-ci.yml`), e.g. `d1-main-ci.yml`.
-  const d1Databases = (context.databases ?? []).filter((db) => db.type === 'd1');
-  if (d1Databases.length > 0) {
-    const d1Dir = path.join(workflowsTemplateDir, 'd1');
-    for (const relPath of await collectFiles(d1Dir)) {
-      for (const database of d1Databases) {
+  // Databases: one thin-caller CI workflow per d1 or postgres resource. A
+  // database is a resource, not a `component`, so it is emitted from
+  // `context.databases` rather than the component loop. Filename mirrors the
+  // component convention (`<type>-<name>-ci.yml`), e.g. `d1-main-ci.yml`.
+  for (const dbType of ['d1', 'postgres'] as const) {
+    const typeDatabases = (context.databases ?? []).filter((db) => db.type === dbType);
+    if (typeDatabases.length === 0) continue;
+    const dbDir = path.join(workflowsTemplateDir, dbType);
+    for (const relPath of await collectFiles(dbDir)) {
+      for (const database of typeDatabases) {
         const baseName = templateDestPath(path.basename(relPath));
-        const destRelPath = `d1-${database.name}-${baseName}`;
-        const srcPath = path.join(d1Dir, relPath);
+        const destRelPath = `${dbType}-${database.name}-${baseName}`;
+        const srcPath = path.join(dbDir, relPath);
         const destPath = path.join(workflowsDestDir, destRelPath);
         const rendered = await renderTemplate(srcPath, {
           ...workflowContext,

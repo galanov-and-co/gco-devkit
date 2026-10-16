@@ -1,0 +1,34 @@
+name: <%= it.componentName %> - Postgres CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '<%= it.componentPath %>/**'
+      - '.github/workflows/<%= it.workflowFileName %>'
+  pull_request:
+    paths:
+      - '<%= it.componentPath %>/**'
+      - '.github/workflows/<%= it.workflowFileName %>'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: postgres-<%= it.componentName %>-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    uses: galanov-and-co/gco-devkit/.github/workflows/gco-postgres-ci.yml@v1
+    with:
+      database-path: <%= it.componentPath %>
+      database-name: <%= it.componentName %>
+    # Explicit one-line mapping, one per secret gco-postgres-ci.yml declares. Jobs in that
+    # reusable route to the self-hosted fleet (vars.GCO_RUNNER), and `secrets: inherit`
+    # delivers UNDECLARED organization secrets to a self-hosted host — the caller's
+    # `secrets:` line is what bounds delivery, not the reusable's `runs-on`. Never replace
+    # this block with `secrets: inherit` (portfolio/rules/secrets.md §4, cicd.md §7).
+    secrets:
+      PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}

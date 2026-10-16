@@ -2,11 +2,15 @@
        migrate-up migrate-down migrate-new migrate-status \
        docker-build quality openapi-codegen openapi-codegen-check sqlc-gen sqlc-check
 
-# Auto-discover modules with migrations
-MODULES := $(notdir $(wildcard modules/*/data/migrations))
-
 <% const boundPostgres = (it.componentDatabases || []).find((d) => d.type === 'postgres'); -%>
 <% const dbName = boundPostgres ? boundPostgres.name : it.componentName; -%>
+<% if (boundPostgres) { -%>
+# The bound Postgres database package: one directory per schema, each holding schema.sql and
+# migrations/, as postgres-migrate reads it
+DB_DIR := <%= '../'.repeat(it.componentPath.split('/').length) + boundPostgres.path %>
+SCHEMAS := $(sort $(foreach d,$(patsubst %/migrations,%,$(wildcard $(DB_DIR)/*/migrations)),$(if $(wildcard $(d)/schema.sql),$(notdir $(d)))))
+
+<% } -%>
 # Database URL for migrations (override via environment)
 DB_URL ?= postgres://localhost:5432/<%= dbName %>?sslmode=disable
 
@@ -100,33 +104,52 @@ dev: ## Run the application in development mode
 	go run ./cmd/main.go
 
 # --- Migrations ---
+<% if (boundPostgres) { -%>
+# A migration never creates its schema: the platform does, so these targets create each one
+# first, as the hub does, and goose keeps its version table inside it. A schema with no
+# migration yet is skipped, since goose refuses an empty directory. Needs psql and goose.
 
-migrate-up: ## Run all module migrations up
-	@for mod in $(MODULES); do \
-		echo "Migrating $$mod..."; \
-		goose -dir modules/$$mod/data/migrations \
-		      -table $$mod.goose_version \
-		      postgres "$(DB_URL)" up; \
+migrate-up: ## Create each schema, then run its migrations up
+	@for schema in $(SCHEMAS); do \
+		psql "$(DB_URL)" -v ON_ERROR_STOP=1 -q -c "CREATE SCHEMA IF NOT EXISTS $$schema" || exit 1; \
+		if ls $(DB_DIR)/$$schema/migrations/*.sql >/dev/null 2>&1; then \
+			echo "Migrating $$schema..."; \
+			goose -dir $(DB_DIR)/$$schema/migrations -table $$schema.goose_version \
+			      postgres "$(DB_URL)" up || exit 1; \
+		else \
+			echo "$$schema: no migrations yet; skipped."; \
+		fi; \
 	done
 
-migrate-down: ## Roll back one migration for each module
-	@for mod in $(MODULES); do \
-		echo "Rolling back $$mod..."; \
-		goose -dir modules/$$mod/data/migrations \
-		      -table $$mod.goose_version \
-		      postgres "$(DB_URL)" down; \
+migrate-down: ## Roll back one migration for each schema
+	@for schema in $(SCHEMAS); do \
+		if ls $(DB_DIR)/$$schema/migrations/*.sql >/dev/null 2>&1; then \
+			echo "Rolling back $$schema..."; \
+			goose -dir $(DB_DIR)/$$schema/migrations -table $$schema.goose_version \
+			      postgres "$(DB_URL)" down || exit 1; \
+		fi; \
 	done
 
-migrate-new: ## Create a new migration (usage: make migrate-new MOD=users NAME=create_users)
-	goose -dir modules/$(MOD)/data/migrations -s create $(NAME) sql
+migrate-new: ## Create a migration (usage: make migrate-new SCHEMA=<%= boundPostgres.name %> NAME=create_users)
+	@[ -n "$(SCHEMA)" ] && [ -n "$(NAME)" ] || { echo "usage: make migrate-new SCHEMA=<schema> NAME=<description>"; exit 1; }
+	goose -dir $(DB_DIR)/$(SCHEMA)/migrations create $(SCHEMA)__$(NAME) sql
 
-migrate-status: ## Show migration status for all modules
-	@for mod in $(MODULES); do \
-		echo "=== $$mod ==="; \
-		goose -dir modules/$$mod/data/migrations \
-		      -table $$mod.goose_version \
-		      postgres "$(DB_URL)" status; \
+migrate-status: ## Show migration status for all schemas
+	@for schema in $(SCHEMAS); do \
+		echo "=== $$schema ==="; \
+		if ls $(DB_DIR)/$$schema/migrations/*.sql >/dev/null 2>&1; then \
+			goose -dir $(DB_DIR)/$$schema/migrations -table $$schema.goose_version \
+			      postgres "$(DB_URL)" status || exit 1; \
+		else \
+			echo "no migrations yet"; \
+		fi; \
 	done
+<% } else { -%>
+# No Postgres database is bound to this service (`add binding <%= it.componentName %> <db>`).
+
+migrate-up migrate-down migrate-new migrate-status: ## Needs a bound Postgres database
+	@echo "No Postgres database is bound to <%= it.componentName %>: run add binding <%= it.componentName %> <db>"; exit 1
+<% } -%>
 
 # --- Docker ---
 

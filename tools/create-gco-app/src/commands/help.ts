@@ -33,7 +33,7 @@ COMMANDS
       add worker   <name>                 Cloudflare Worker at edge/workers/<name>/
       add go       <name>                 Go service at server/<name>/
       add mobile   <name>                 Expo/React Native app at mobile/<name>/
-      add database <d1|postgres> <name>   New database with a public schema
+      add database <d1|postgres> <name>   New database: D1 with a public schema, Postgres with a schema named <name>
       add schema   <db-name> <schema>     New schema in an existing database
       add binding  <component> <db>       Bind a worker→d1 or go→postgres
 

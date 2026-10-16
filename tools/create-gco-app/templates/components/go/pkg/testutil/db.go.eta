@@ -13,6 +13,7 @@ import (
 
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -24,7 +25,7 @@ import (
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/database"
 )
 
-// NewTestDB starts a Postgres container via Testcontainers, runs all module migrations,
+// NewTestDB starts a Postgres container via Testcontainers, runs the database package's migrations,
 // and returns a connection pool. The container is terminated when the test completes.
 func NewTestDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
@@ -71,8 +72,8 @@ func openTestDB(t *testing.T, cfg database.Config) *database.DB {
 	return db
 }
 
-// NewTestDatabaseURL starts a Postgres container via Testcontainers, runs all
-// module migrations, and returns the database's URL. The container is
+// NewTestDatabaseURL starts a Postgres container via Testcontainers, runs the
+// database package's migrations, and returns the database's URL. The container is
 // terminated when the test completes.
 func NewTestDatabaseURL(t *testing.T) string {
 	t.Helper()
@@ -106,41 +107,72 @@ func NewTestDatabaseURL(t *testing.T) string {
 	return connStr
 }
 
-// runMigrations discovers all module migration directories and runs goose up for each.
+<% const boundPostgres = (it.componentDatabases || []).find((d) => d.type === 'postgres'); -%>
+// databasePackage is the bound Postgres database package, relative to the
+// project root (go.mod): one directory per schema, each holding schema.sql and
+// migrations/, as postgres-migrate reads it.
+<% if (boundPostgres) { -%>
+const databasePackage = "<%= '../'.repeat(it.componentPath.split('/').length) + boundPostgres.path %>"
+<% } else { -%>
+// No Postgres database is bound to this service, so there is nothing to migrate.
+const databasePackage = ""
+<% } -%>
+
+// runMigrations creates each schema of the database package, as the platform
+// does, then runs its migrations with goose, its version table inside it
+// (<schema>.goose_version). A schema with no migration yet is skipped, since
+// goose refuses an empty directory.
 func runMigrations(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 
-	db := stdlib.OpenDBFromPool(pool)
-
-	modulesDir := filepath.Join(findProjectRoot(t), "modules")
-
-	entries, err := os.ReadDir(modulesDir)
-	if err != nil {
-		// No modules directory yet — nothing to migrate.
+	if databasePackage == "" {
 		return
 	}
+
+	db := stdlib.OpenDBFromPool(pool)
+
+	dbDir := filepath.Join(findProjectRoot(t), databasePackage)
+
+	entries, err := os.ReadDir(dbDir)
+	require.NoError(t, err)
 
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
 		}
 
-		migrationsDir := filepath.Join(modulesDir, entry.Name(), "data", "migrations")
+		migrationsDir := filepath.Join(dbDir, entry.Name(), "migrations")
 		if _, statErr := os.Stat(migrationsDir); os.IsNotExist(statErr) {
 			continue
 		}
 
-		runModuleMigrations(t, db, entry.Name(), migrationsDir)
+		if _, statErr := os.Stat(filepath.Join(dbDir, entry.Name(), "schema.sql")); os.IsNotExist(statErr) {
+			continue
+		}
+
+		schema := entry.Name()
+
+		_, err := db.ExecContext(t.Context(), "CREATE SCHEMA IF NOT EXISTS "+pgx.Identifier{schema}.Sanitize())
+		require.NoError(t, err)
+
+		migrations, err := filepath.Glob(filepath.Join(migrationsDir, "*.sql"))
+		require.NoError(t, err)
+
+		if len(migrations) == 0 {
+			continue
+		}
+
+		runSchemaMigrations(t, db, schema, migrationsDir)
 	}
 }
 
-func runModuleMigrations(t *testing.T, db *sql.DB, moduleName, migrationsDir string) {
+func runSchemaMigrations(t *testing.T, db *sql.DB, schema, migrationsDir string) {
 	t.Helper()
 
-	goose.SetTableName(fmt.Sprintf("%s.goose_version", moduleName))
+	goose.SetTableName(fmt.Sprintf("%s.goose_version", schema))
 
 	if err := goose.Up(db, migrationsDir); err != nil {
-		t.Fatalf("migrate %s: %v", moduleName, err)
+		t.Fatalf("migrate %s: %v", schema, err)
 	}
 }
 

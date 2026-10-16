@@ -5,12 +5,14 @@
   "type": "module",
   "scripts": {
     "db:migrate:local": "postgres-migrate local",
-    "db:migrate:staging": "postgres-migrate staging",
-    "db:migrate:production": "postgres-migrate production",
     "db:status": "postgres-migrate status",
-    "db:new": "postgres-migrate new"
+    "db:new": "postgres-migrate new",
+    "db:generate": "postgres-migrate generate",
+    "db:check": "postgres-migrate generate --check",
+    "quality:local": "postgres-migrate generate --check"
   },
-  "devDependencies": {
-    "@galanov-and-co/postgres-migrate": "catalog:"
+  "dependencies": {
+    "@galanov-and-co/postgres-migrate": "catalog:",
+    "drizzle-orm": "catalog:"
   }
 }

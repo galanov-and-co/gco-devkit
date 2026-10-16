@@ -1,5 +1,7 @@
 <% const mobileComponents = (it.components || []).filter((c) => c.type === 'mobile'); -%>
-<% const shippedPaths = (it.components || []).filter((c) => c.type !== 'mobile').map((c) => c.path); -%>
+<% const postgresDatabases = (it.databases || []).filter((db) => db.type === 'postgres'); -%>
+<% /* A Postgres database package is released for its migration image. */ -%>
+<% const shippedPaths = [...(it.components || []).filter((c) => c.type !== 'mobile').map((c) => c.path), ...postgresDatabases.map((db) => db.path)]; -%>
 <% const shippedGate = shippedPaths.map((p) => "contains(fromJSON(needs.release.outputs.paths_released), '" + p + "')").join(' ||\n      '); -%>
 <% /* A mobile app ships no archive or image, so a project of mobile apps alone has no artifact jobs. */ -%>
 <% const shipsArtifacts = shippedPaths.length > 0 || mobileComponents.length === 0; -%>
@@ -58,10 +60,11 @@ jobs:
     uses: galanov-and-co/gco-devkit/.github/workflows/gco-release-upload-artifacts.yml@v1
     with:
       service-path: ${{ matrix.path }}
-<% if (goComponents.length > 0) { -%>
-      # Every architecture this project's Go images are deployed on. The reusable requires
-      # it for a Go service and ignores it for a Node one; the matrix cannot vary `with:`
-      # per path, so it is declared once here. A project with no Go component omits it.
+<% if (goComponents.length > 0 || postgresDatabases.length > 0) { -%>
+      # Every architecture this project's Go and migration images are deployed on. The
+      # reusable requires it for a Go service or a Postgres database package and ignores it
+      # for a Node one; the matrix cannot vary `with:` per path, so it is declared once here.
+      # A project with neither omits it.
       platforms: linux/amd64,linux/arm64
 <% } -%>
     # This reusable installs before it packages, so it needs PACKAGES_READ_TOKEN for the

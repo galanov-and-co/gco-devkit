@@ -265,6 +265,20 @@ reason = "Code is Apache-2.0 per LICENSE; only README.md and CONTRIBUTING.md are
 id = "GHSA-86w9-cpqp-85rv"
 reason = "node-forge via expo -> @expo/cli, directly and through @expo/code-signing-certificates: the Expo CLI's development-time code-signing tooling, never bundled into an app. No released version fixes this: the advisory affects every version through 1.4.0, the latest release, and @expo/cli still declares ^1.3.3. Forged RSA PKCS#1 v1.5 signatures; the CLI's only verify call sites check the developer's own local certificate or a signature it has just made with its own key, so no attacker-supplied signature reaches verify."
 
+# esbuild 0.18 reaches every project with a database package through drizzle-kit: a D1
+# package's devDependency, and @galanov-and-co/postgres-migrate's dependency, which runs
+# `drizzle-kit pull` in `generate`. drizzle-kit -> @esbuild-kit/esm-loader ->
+# @esbuild-kit/core-utils declares `esbuild: ~0.18.20` (both @esbuild-kit packages are
+# deprecated, merged into tsx), so no in-range update reaches the fixed 0.25.0. The advisory
+# is esbuild's development server answering cross-origin requests: only `esbuild serve` is
+# affected, and nothing on this path serves. drizzle-kit's shipped code never imports
+# @esbuild-kit, and core-utils calls esbuild's transform API alone. Remove this entry here,
+# once, when a drizzle-kit release drops @esbuild-kit.
+
+[[IgnoredVulns]]
+id = "GHSA-67mh-4wv8-2f99"
+reason = "esbuild@0.18.20 via drizzle-kit -> @esbuild-kit/esm-loader -> @esbuild-kit/core-utils, which pins esbuild ~0.18.20, so no in-range update reaches 0.25.0. The advisory affects only esbuild's development server (serve); drizzle-kit's shipped code never imports @esbuild-kit, and core-utils calls only esbuild's transform API, so nothing on this path serves."
+
 # --- END template-managed overrides. Hand-authored entries below. ---
 
 # Repo-specific exceptions go here, below the marker. Both classes of entry are
