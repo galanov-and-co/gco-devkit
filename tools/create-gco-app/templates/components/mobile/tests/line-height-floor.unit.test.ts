@@ -19,6 +19,9 @@
  * artifact's `unset` for a per-theme token means "set per theme" and is not a
  * value. A value fails unless it is a unitless number, or `calc(a / b)`, from
  * 1.5 up to but not including 6: Uniwind reads a unitless 6 or more as points.
+ * A self-check holds the path itself: the same scan must find a sentinel class
+ * in a file of the test's own, the artifact must carry the app's themes, and a
+ * sentinel build of `text-xs` and `text-sm` must resolve each to 1.5.
  *
  * Comments and test files under `src/` are scanned too, and `@source not`
  * cannot take them out: Uniwind adds its own `**` source after the
@@ -33,7 +36,7 @@
  * - a line-height token changed at run time with `Uniwind.updateCSSVariables`;
  * - `leading-(--x)` with `--x` declared nowhere, which only run time can set.
  */
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -81,7 +84,13 @@ async function uniwindArtifact(dir: string): Promise<string> {
   const chunks = readdirSync(shared).filter((name) => /^uniwind\.[\w-]+\.cjs$/.test(name));
   if (chunks.length !== 1)
     throw new Error(`expected one Uniwind shared chunk in ${shared}, found ${chunks.join(', ')}`);
-  const { UniwindBundlerConfig } = fromUniwind<UniwindShared>(path.join(shared, chunks[0]!));
+  const { UniwindBundlerConfig } = fromUniwind<Partial<UniwindShared>>(
+    path.join(shared, chunks[0]!),
+  );
+  if (typeof UniwindBundlerConfig?.fromCliConfig !== 'function')
+    throw new Error(
+      `Uniwind's shared chunk ${chunks[0]!} has no UniwindBundlerConfig.fromCliConfig`,
+    );
   const artifact = path.join(dir, 'uniwind.css');
   await UniwindBundlerConfig.fromCliConfig({
     cssEntryFile: CSS_PATH,
@@ -91,12 +100,17 @@ async function uniwindArtifact(dir: string): Promise<string> {
   return artifact;
 }
 
-/** Tailwind's compiler for `src/global.css`, importing the artifact, and the candidates an oxide scan of `src/` finds. */
+/** The candidates an oxide scan finds under `base`, with the stylesheet's own sources, as Uniwind scans. */
+function scanned(sources: TailwindCompiler['sources'], base: string): string[] {
+  const { Scanner } = fromUniwind<TailwindOxide>('@tailwindcss/oxide');
+  return new Scanner({ sources: [...sources, { negated: false, pattern: '**/*', base }] }).scan();
+}
+
+/** Tailwind's compiler for `src/global.css`, importing the artifact, and the candidates a scan of `src/` finds. */
 async function compiler(
   artifact: string,
 ): Promise<{ compiler: TailwindCompiler; candidates: string[] }> {
   const { compile } = fromUniwind<TailwindNode>('@tailwindcss/node');
-  const { Scanner } = fromUniwind<TailwindOxide>('@tailwindcss/oxide');
   const css = readFileSync(CSS_PATH, 'utf-8');
   const imports = css.match(/@import ['"]uniwind['"];/g) ?? [];
   if (imports.length !== 1) throw new Error(`expected one \`@import 'uniwind';\` in ${CSS_PATH}`);
@@ -105,10 +119,7 @@ async function compiler(
     base,
     onDependency: () => undefined,
   });
-  const scanner = new Scanner({
-    sources: [...built.sources, { negated: false, pattern: '**/*', base }],
-  });
-  return { compiler: built, candidates: scanner.scan() };
+  return { compiler: built, candidates: scanned(built.sources, base) };
 }
 
 /** Compiled CSS with its comments removed. */
@@ -122,7 +133,9 @@ function declarations(css: string): { selector: string; property: string; value:
     if (!/\.|:root|:host/.test(selector)) continue;
     for (const declaration of body.split(';')) {
       const match = /^\s*(line-height|--tw-leading)\s*:\s*([\s\S]+?)\s*$/.exec(declaration);
-      if (match) found.push({ selector: selector.trim(), property: match[1]!, value: match[2]! });
+      // `leading-relaxed!` is judged on its value, not refused for the flag.
+      const value = match?.[2]?.replace(/\s*!important$/, '');
+      if (match && value) found.push({ selector: selector.trim(), property: match[1]!, value });
     }
   }
   return found;
@@ -165,25 +178,43 @@ function clears(value: string): boolean {
   return read >= LINE_HEIGHT_FLOOR && read < 6;
 }
 
+/** A class only the sentinel file under the test's directory names. */
+const SENTINEL_CLASS = 'leading-[1.625]';
+
 describe('no line height below 1.5 (PD-253)', () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'line-height-floor-'));
   let artifact: string;
   let css: string;
   let sentinel: string;
+  let sentinelScan: string[];
   beforeAll(async () => {
-    artifact = await uniwindArtifact(dir);
-    const built = await compiler(artifact);
-    css = uncommented(built.compiler.build(built.candidates));
-    sentinel = uncommented(built.compiler.build(['text-xs', 'text-sm']));
+    try {
+      artifact = await uniwindArtifact(dir);
+      const built = await compiler(artifact);
+      css = uncommented(built.compiler.build(built.candidates));
+      sentinel = uncommented(built.compiler.build(['text-xs', 'text-sm']));
+      const probe = path.join(dir, 'probe');
+      mkdirSync(probe);
+      writeFileSync(path.join(probe, 'sentinel.tsx'), `<Text className="${SENTINEL_CLASS}" />\n`);
+      sentinelScan = scanned(built.compiler.sources, probe);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('unknown variant'))
+        throw new Error(
+          `${error.message}. A Uniwind theme beyond light and dark goes in EXTRA_THEMES in this test, as in extraThemes in metro.config.js.`,
+        );
+      throw error;
+    }
   });
   afterAll(() => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("judges Uniwind's compile: the app's themes, and text-xs and text-sm at 1.5", () => {
+  it("judges Uniwind's compile: the scan, the app's themes, and text-xs and text-sm at 1.5", () => {
+    expect(sentinelScan).toContain(SENTINEL_CLASS);
     const generated = readFileSync(artifact, 'utf-8');
-    expect(generated).toMatch(/^@custom-variant dark \{$/m);
-    expect(generated).toMatch(/^ {4}--primary: unset;$/m);
+    for (const theme of ['light', 'dark'])
+      expect(generated).toContain(`@custom-variant ${theme} {`);
+    for (const theme of EXTRA_THEMES) expect(generated).toContain(`@custom-variant ${theme} (`);
     const vars = variables(sentinel);
     const lineHeights = (selector: string): string[] =>
       declarations(sentinel)
