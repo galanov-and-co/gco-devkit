@@ -22,6 +22,19 @@ postgres-migrate generate [--check]    # write each <schema>/schema.sql and tabl
   migration's Up in version order), then writes each schema's `schema.sql` from `pg_dump` and the
   package's Drizzle tables, `tables.ts`, from `drizzle-kit pull`. `--check` writes nothing and fails,
   naming each file, when either differs from what the migrations produce.
+- `generate` runs each migration as the platform's migration role would: a role that owns the
+  schemas and may create nothing else, with an empty `search_path`. A migration that creates a schema
+  (`CREATE SCHEMA IF NOT EXISTS` too), puts an object in `public`, or leaves an object unqualified is
+  refused, naming the migration. Qualify every object with its schema: `main.notes`, not `notes`.
+- `generate` applies every schema's migrations in one order, by version, across schemas; `up` applies
+  them schema by schema, in `--schemas` order. A migration that references another schema's object
+  therefore needs that schema earlier in `--schemas`.
+- `generate`'s PGlite is Postgres 18, the platform's version. The dev stack's Postgres is 17
+  (`postgres:17-alpine`), so a migration using syntax new in 18 passes `generate` and fails
+  `local`.
+
+The goose runner passes the database URL in goose's environment (`GOOSE_DRIVER`, `GOOSE_DBSTRING`),
+never in its arguments: a failing goose is reported by schema and exit code alone.
 
 `goose` is resolved from `PATH`, falling back to `go run` if Go is available. Structural validation of
 schema directories is handled separately by `gco-doctor`.

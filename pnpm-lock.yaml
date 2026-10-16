@@ -895,7 +895,7 @@ importers:
         specifier: 0.4.8
         version: 0.4.8(@electric-sql/pglite@0.5.8)
       drizzle-kit:
-        specifier: ^0.31.10
+        specifier: 0.31.11
         version: 0.31.11
       drizzle-orm:
         specifier: ^0.45.2

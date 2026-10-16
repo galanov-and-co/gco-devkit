@@ -32,7 +32,7 @@
   "dependencies": {
     "@electric-sql/pglite": "0.5.8",
     "@electric-sql/pglite-tools": "0.4.8",
-    "drizzle-kit": "^0.31.10",
+    "drizzle-kit": "0.31.11",
     "drizzle-orm": "^0.45.2"
   },
   "devDependencies": {
