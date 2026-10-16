@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.8.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.8.0...create-gco-app-v5.8.1) (2026-10-16)
+
+
+### Bug Fixes
+
+* **ci:** judge the issue reference by the live pull request ([#959](https://github.com/galanov-and-co/gco-devkit/issues/959)) ([9f30251](https://github.com/galanov-and-co/gco-devkit/commit/9f302514b8a8ea09cc0b01da11bfbeec25e92d9c))
+* **create-gco-app:** key the mobile font-coverage fallback allowances by face ([#960](https://github.com/galanov-and-co/gco-devkit/issues/960)) ([da37ddd](https://github.com/galanov-and-co/gco-devkit/commit/da37ddd76c64c5e46692e20252d9b2ff18a6ce20))
+
 ## [5.8.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.7.0...create-gco-app-v5.8.0) (2026-10-16)
 
 
