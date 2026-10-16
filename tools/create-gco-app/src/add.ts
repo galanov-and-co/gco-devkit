@@ -839,13 +839,38 @@ export interface AddSchemaResult {
   tablesStale: boolean;
 }
 
+/** The migration image's entrypoint since postgres-migrate 3.0.0; the caller passes `--schemas`. */
+const MIGRATION_IMAGE_ENTRYPOINT = 'ENTRYPOINT ["postgres-migrate", "up"]';
+
+/**
+ * Refuse a second schema for a Postgres database whose migration image predates
+ * `--schemas`: its Dockerfile runs `db:migrate:local` from a CMD, so the image
+ * would never migrate the new schema.
+ */
+async function assertMigrationImageTakesSchemas(projectRoot: string, dbPath: string, dbName: string): Promise<void> {
+  const dockerfile = path.join(dbPath, 'Dockerfile');
+  let content: string;
+  try {
+    content = await readFile(path.join(projectRoot, dockerfile), 'utf-8');
+  } catch {
+    return;
+  }
+  if (!content.split('\n').some((line) => line.trim() === MIGRATION_IMAGE_ENTRYPOINT)) {
+    throw new Error(
+      `Database "${dbName}"'s migration image (${dockerfile}) has no \`${MIGRATION_IMAGE_ENTRYPOINT}\`, so it ` +
+        'cannot migrate a schema it is not told about. Bring the Dockerfile to the current template and ' +
+        '@galanov-and-co/postgres-migrate to 3.0.0 or later, then add the schema.',
+    );
+  }
+}
+
 /**
  * Add a new schema directory to an existing DB resource:
  * 1. Find project root + read manifest
  * 2. Validate DB exists; validate schema not already present
  * 3. Scaffold schema directory
- * 4. For D1: add wrangler.toml binding. For Postgres: refuse `public` and
- *    names Postgres reserves, add the schema to `tables.ts`, and re-emit the
+ * 4. For D1: add wrangler.toml binding. For Postgres: refuse `public`,
+ *    names Postgres reserves and a migration image without `--schemas`, add the schema to `tables.ts`, and re-emit the
  *    dev stack's schema services so the next `up` creates and migrates it
  * 5. Append schema name to DB in manifest
  */
@@ -872,7 +897,10 @@ export async function addSchema(
     );
   }
 
-  if (db.type === 'postgres') assertPostgresSchemaName(schemaName, dbName, db.schemas);
+  if (db.type === 'postgres') {
+    assertPostgresSchemaName(schemaName, dbName, db.schemas);
+    await assertMigrationImageTakesSchemas(projectRoot, db.path, dbName);
+  }
 
   const schemaPath = path.join(db.path, schemaName);
   if (existsSync(path.join(projectRoot, schemaPath))) {

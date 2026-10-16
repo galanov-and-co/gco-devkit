@@ -1556,6 +1556,21 @@ describe('addSchema to a postgres database', () => {
     expect(await fileExists(path.join(tmpDir, 'server', 'postgres', 'core', 'a_1'))).toBe(false);
   });
 
+  it('refuses a database whose migration image predates --schemas', async () => {
+    const dockerfile = path.join(tmpDir, 'server', 'postgres', 'core', 'Dockerfile');
+    const current = await readText(dockerfile);
+    await writeFile(
+      dockerfile,
+      current.replace('ENTRYPOINT ["postgres-migrate", "up"]', 'CMD ["pnpm", "db:migrate:local"]'),
+      'utf-8',
+    );
+
+    await expect(addSchema('core', 'billing', { projectRoot: tmpDir })).rejects.toThrow(
+      'Database "core"\'s migration image (server/postgres/core/Dockerfile) has no `ENTRYPOINT ["postgres-migrate", "up"]`',
+    );
+    expect(await fileExists(path.join(tmpDir, 'server', 'postgres', 'core', 'billing'))).toBe(false);
+  });
+
   it('adds the schema to the dev stack, tables.ts and the manifest', async () => {
     const result = await addSchema('core', 'billing', { projectRoot: tmpDir });
 
