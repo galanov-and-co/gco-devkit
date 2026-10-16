@@ -83,23 +83,44 @@ function drizzleKitBin(): string {
   return path.join(path.dirname(entry), 'bin.cjs');
 }
 
+/** The role migrations run as in generate: it owns the schemas and may create nothing else, as on the hub. */
+const MIGRATOR = 'postgres_migrate_generate';
+
+/** What to do about the refusals a migration meets as the migration role. */
+function migrationHint(reason: string): string {
+  if (/no schema has been selected to create in|permission denied for schema public/.test(reason)) {
+    return ': qualify every object with its schema (<schema>.<name>)';
+  }
+  if (/permission denied for database/.test(reason)) {
+    return ': a migration never creates a schema; the platform creates every schema directory';
+  }
+  return '';
+}
+
 async function buildFiles(dbRoot: string, schemas: string[], work: string): Promise<GeneratedFile[]> {
   const dataDir = path.join(work, 'pgdata');
   const pg = new PGlite(dataDir);
   const files: GeneratedFile[] = [];
   try {
-    // The schemas exist before any migration runs, as the platform creates them.
-    for (const schema of schemas) await pg.exec(`CREATE SCHEMA ${quoteIdent(schema)};`);
+    // The schemas exist before any migration runs, as the platform creates them, owned by the
+    // migration role, which may create nothing else: no schema, nothing in public.
+    // LOGIN, as the hub's migration role is: drizzle-kit pull lists only schemas a login role owns.
+    await pg.exec(`CREATE ROLE ${MIGRATOR} LOGIN;`);
+    for (const schema of schemas) await pg.exec(`CREATE SCHEMA ${quoteIdent(schema)} AUTHORIZATION ${MIGRATOR};`);
     // goose versions are timestamps, so one order across schemas is the order they were written in.
     const migrations = schemas.flatMap((s) => schemaMigrations(dbRoot, s)).sort(byVersion);
     for (const migration of migrations) {
       try {
+        // An empty search_path: an object a migration does not qualify with its schema is refused,
+        // rather than landing in a schema no file is generated from.
+        await pg.exec(`SET ROLE ${MIGRATOR}; SET search_path TO '';`);
         await pg.exec(upSection(migration.file));
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
-        throw new Error(`${path.relative(dbRoot, migration.file)}: ${reason}`);
+        throw new Error(`${path.relative(dbRoot, migration.file)}: ${reason}${migrationHint(reason)}`);
       }
     }
+    await pg.exec('RESET ROLE; RESET search_path;');
     for (const schema of schemas) {
       const dump = await pgDump({
         pg,
@@ -139,7 +160,8 @@ async function buildFiles(dbRoot: string, schemas: string[], work: string): Prom
 
 /**
  * Build a database from the package's migrations in PGlite: each schema created
- * first, then every migration's Up in version order. Then each `<schema>/schema.sql`
+ * first, owned by a migration role, then every migration's Up in version order as
+ * that role with an empty search_path. Then each `<schema>/schema.sql`
  * is that schema's dump and `tables.ts` is Drizzle's tables for every schema.
  */
 export async function generateFiles(dbRoot: string): Promise<GeneratedFile[]> {

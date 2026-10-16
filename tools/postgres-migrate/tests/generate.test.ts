@@ -86,6 +86,47 @@ describe('generate', () => {
   });
 });
 
+describe('generate as the migration role', () => {
+  const migration = path.join('main', 'migrations', '20260101000000_main__notes.sql');
+
+  it.each([
+    [
+      'an unqualified object, which would land in public and out of every generated file',
+      'CREATE TABLE notes (id int);',
+      'no schema has been selected to create in: qualify every object with its schema (<schema>.<name>)',
+    ],
+    [
+      'an object in public',
+      'CREATE TABLE public.notes (id int);',
+      'permission denied for schema public: qualify every object with its schema (<schema>.<name>)',
+    ],
+    [
+      "a CREATE SCHEMA, even of the migration's own schema",
+      'CREATE SCHEMA IF NOT EXISTS main;\nCREATE TABLE main.notes (id int);',
+      'permission denied for database postgres: a migration never creates a schema',
+    ],
+  ])('refuses %s, naming the migration', async (_case, sql, reason) => {
+    schemaDir('main', { '20260101000000_main__notes.sql': `-- +goose Up\n${sql}\n` });
+    await expect(generateFiles(root)).rejects.toThrow(`${migration}: ${reason}`);
+  });
+
+  it('applies qualified objects across the schemas it owns', async () => {
+    schemaDir('main', {
+      '20260101000000_main__notes.sql':
+        "-- +goose Up\nCREATE TYPE main.mood AS ENUM ('ok');\nCREATE TABLE main.notes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), mood main.mood);\n",
+    });
+    schemaDir('billing', {
+      '20260102000000_billing__invoices.sql':
+        '-- +goose Up\nCREATE TABLE billing.invoices (note uuid REFERENCES main.notes (id));\n',
+    });
+    const files = await generateFiles(root);
+    expect(files.find((f) => f.path === path.join('main', 'schema.sql'))!.content).toContain('CREATE TABLE main.notes');
+    expect(files.find((f) => f.path === path.join('billing', 'schema.sql'))!.content).toContain(
+      'REFERENCES main.notes(id)',
+    );
+  });
+});
+
 describe('normalizeDump', () => {
   it('drops the version lines, session SETs and the restrict key pair', () => {
     const dump = '-- Dumped from database version 18.3\n-- Dumped by pg_dump version 18.3\n\\restrict abc\nSET a = 0;\nSELECT pg_catalog.set_config(\'search_path\', \'\', false);\n\n\n\nCREATE SCHEMA s;\n\\unrestrict abc\n';
