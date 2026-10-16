@@ -4,13 +4,15 @@
  * WHAT IS PINNED.
  *   - `.github/actions/publish-image/publish-image.sh`, run under real bash with `docker` stubbed by a
  *     file-backed registry: an existing exact tag is refused by name before anything is pushed, an
- *     unreadable tag stops the publish instead of reading as absent, the join tags the platforms'
- *     digests under the exact tag, and a moving tag is read back at the digest it was moved to.
+ *     unreadable tag stops the publish instead of reading as absent, per-platform tags without the
+ *     exact tag are refused as a partial publish with the recovery, the join tags each platform's
+ *     digest <version>-<arch> and writes the exact tag last, and a moving tag is read back at the
+ *     digest it was moved to.
  *   - The composite's plan step, pulled out of `action.yml` and run: the exact tags it refuses are
  *     `<version>` and `<version>-<arch>` per platform, and a platform it cannot build or a moving tag
  *     that is also an exact tag is refused.
- *   - The composite's build steps (one per platform, provenance and SBOM off, no Actions cache) and
- *     that both devkit publishers push only through it.
+ *   - The composite's build steps (one per platform, pushed by digest with no tag, provenance and
+ *     SBOM off, no Actions cache) and that both devkit publishers push only through it.
  *   - `gco-release-upload-artifacts.yml`'s detect and metadata steps, run against fixture trees: a
  *     `server/postgres/<db>` path is a database package even with a `package.json`, and its image is
  *     `{repo}/postgres-<db>` at the release-please manifest's version.
@@ -112,8 +114,10 @@ case "$3" in
     printf '{"mediaType":"application/vnd.oci.image.index.v1+json","digest":"%s","size":1}\\n' "$d"
     ;;
   create)
-    [[ "$4" == "--tag" ]] || { echo "stub: create without --tag" >&2; exit 2; }
-    tag=$5; shift 5
+    shift 3
+    [[ "$1" == "--prefer-index=false" ]] && shift
+    [[ "$1" == "--tag" ]] || { echo "stub: create without --tag" >&2; exit 2; }
+    tag=$2; shift 2
     if (( $# == 1 )); then
       d=\${1#*@}
     else
@@ -181,11 +185,26 @@ describe('publish-image.sh refuse', () => {
 
   it('is red naming the existing tag and its digest, and pushes nothing', () => {
     const reg = registry();
+    reg.tag(`${IMAGE}:v1.2.3`, 'sha256:index');
     reg.tag(`${IMAGE}:v1.2.3-arm64`, 'sha256:old');
     const r = bash([SCRIPT, 'refuse', IMAGE, 'v1.2.3', 'v1.2.3-amd64', 'v1.2.3-arm64'], reg.env);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain(
-      `::error::refusing to publish: an exact tag is never pushed twice, and these exist: ${IMAGE}:v1.2.3-arm64 (sha256:old)`,
+      `::error::refusing to publish: an exact tag is never pushed twice, and these exist: ${IMAGE}:v1.2.3 (sha256:index) ${IMAGE}:v1.2.3-arm64 (sha256:old)`,
+    );
+    expect(reg.calls().filter((c) => c.includes(' create '))).toEqual([]);
+  });
+
+  it('names a partial publish, per-platform tags without the exact tag, and its recovery', () => {
+    const reg = registry();
+    reg.tag(`${IMAGE}:v1.2.3-amd64`, 'sha256:a');
+    const r = bash([SCRIPT, 'refuse', IMAGE, 'v1.2.3', 'v1.2.3-amd64', 'v1.2.3-arm64'], reg.env);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain(
+      `::error::refusing to publish: ${IMAGE}:v1.2.3 does not exist, but ${IMAGE}:v1.2.3-amd64 (sha256:a) do.`,
+    );
+    expect(r.stderr).toContain(
+      'delete those package versions in GHCR (no published v1.2.3 names them) and re-run, or release a new version.',
     );
     expect(reg.calls().filter((c) => c.includes(' create '))).toEqual([]);
   });
@@ -203,14 +222,39 @@ describe('publish-image.sh refuse', () => {
 });
 
 describe('publish-image.sh join and move', () => {
-  it('joins the platform digests under the exact tag and prints the digest it reads back', () => {
+  it('tags each platform <version>-<arch>, then joins them under the exact tag last', () => {
     const reg = registry();
-    const r = bash([SCRIPT, 'join', IMAGE, 'v1.2.3', 'sha256:a', 'sha256:b'], reg.env);
+    const r = bash([SCRIPT, 'join', IMAGE, 'v1.2.3', 'amd64=sha256:a', 'arm64=sha256:b'], reg.env);
     expect(r.status, r.stderr).toBe(0);
-    expect(reg.calls()[0]).toBe(
+    expect(reg.calls().filter((c) => c.includes(' create '))).toEqual([
+      `docker buildx imagetools create --prefer-index=false --tag ${IMAGE}:v1.2.3-amd64 ${IMAGE}@sha256:a`,
+      `docker buildx imagetools create --prefer-index=false --tag ${IMAGE}:v1.2.3-arm64 ${IMAGE}@sha256:b`,
       `docker buildx imagetools create --tag ${IMAGE}:v1.2.3 ${IMAGE}@sha256:a ${IMAGE}@sha256:b`,
-    );
+    ]);
+    expect(reg.read(`${IMAGE}:v1.2.3-amd64`)).toBe('sha256:a');
+    expect(reg.read(`${IMAGE}:v1.2.3-arm64`)).toBe('sha256:b');
     expect(r.stdout.trim()).toBe(reg.read(`${IMAGE}:v1.2.3`));
+  });
+
+  it('writes no exact tag when a platform tag reads back at another digest', () => {
+    const reg = registry();
+    const r = bash([SCRIPT, 'join', IMAGE, 'v1.2.3', 'amd64=sha256:a'], {
+      ...reg.env,
+      STUB_DRIFT: '1',
+    });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain(
+      `${IMAGE}:v1.2.3-amd64 reads sha256:drifted after it was tagged, not sha256:a`,
+    );
+    expect(reg.read(`${IMAGE}:v1.2.3`)).toBeUndefined();
+  });
+
+  it('refuses a platform not given as <arch>=<digest>', () => {
+    const reg = registry();
+    const r = bash([SCRIPT, 'join', IMAGE, 'v1.2.3', 'sha256:a'], reg.env);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("join: give each platform as <arch>=<digest>, got 'sha256:a'");
+    expect(reg.calls()).toEqual([]);
   });
 
   it('refuses a join with no platform digest', () => {
@@ -281,7 +325,7 @@ describe('the publish-image composite', () => {
   });
 
   it.each(['amd64', 'arm64'])(
-    'pushes linux/%s alone, as <version>-<arch>, with provenance and SBOM off and no cache',
+    'pushes linux/%s alone, by digest with no tag, with provenance and SBOM off and no cache',
     (arch) => {
       const step = steps.find((s) => s.id === arch)!;
       expect(step.uses).toBe('docker/build-push-action@v7');
@@ -290,10 +334,10 @@ describe('the publish-image composite', () => {
         context: '${{ inputs.context }}',
         file: '${{ inputs.file }}',
         platforms: `linux/${arch}`,
-        push: "${{ inputs.push == 'true' }}",
+        outputs:
+          "type=image,name=${{ inputs.image }},push-by-digest=true,name-canonical=true,push=${{ inputs.push == 'true' }}",
         provenance: false,
         sbom: false,
-        tags: `\${{ inputs.image }}:\${{ inputs.version }}-${arch}`,
         labels: '${{ inputs.labels }}',
         'secret-files': '${{ inputs.secret-files }}',
       });
@@ -338,6 +382,29 @@ describe('the publish-image composite', () => {
     expect(r.calls).toEqual([]);
     expect(steps.find((s) => s.id === 'join')?.if).toBe("inputs.push == 'true'");
     expect(steps[4]?.if).toBe("inputs.push == 'true' && inputs.moving-tags != ''");
+  });
+
+  it("join step hands the script each built platform's digest as <arch>=<digest>", () => {
+    const reg = registry();
+    const out = path.join(reg.dir, 'output');
+    writeFileSync(out, '');
+    const script = path.join(reg.dir, 'join.sh');
+    writeFileSync(script, `set -eo pipefail\n${runBody(steps, 'join', ACTION_YML)}`);
+    const r = bash([script], {
+      ...reg.env,
+      GITHUB_ACTION_PATH: ACTION_DIR,
+      GITHUB_OUTPUT: out,
+      IMAGE,
+      VERSION: 'v1.2.3',
+      AMD64_DIGEST: '',
+      ARM64_DIGEST: 'sha256:b',
+    });
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(reg.calls().filter((c) => c.includes(' create '))).toEqual([
+      `docker buildx imagetools create --prefer-index=false --tag ${IMAGE}:v1.2.3-arm64 ${IMAGE}@sha256:b`,
+      `docker buildx imagetools create --tag ${IMAGE}:v1.2.3 ${IMAGE}@sha256:b`,
+    ]);
+    expect(readFileSync(out, 'utf-8')).toBe(`digest=${reg.read(`${IMAGE}:v1.2.3`)}\n`);
   });
 
   it('refuses a push that is neither true nor false', () => {

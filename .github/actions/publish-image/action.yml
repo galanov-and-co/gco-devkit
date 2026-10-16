@@ -1,8 +1,8 @@
 name: 'Publish Image'
 description: >-
-  Push one image to GHCR under R13: refuse an exact tag that already exists, push each platform as
-  <version>-<arch> with provenance and SBOM off, join them under <version>, then move the moving tags
-  onto that index and read each back.
+  Push one image to GHCR under R13: refuse an exact tag that already exists, push each platform by
+  digest with provenance and SBOM off, tag each as <version>-<arch> and join them under <version>, then
+  move the moving tags onto that index and read each back.
 
 # The caller sets up QEMU (for a foreign platform), Buildx and the registry login before this step.
 #
@@ -11,8 +11,12 @@ description: >-
 # Tagging each as <version>-<arch> leaves no untagged version in the package.
 #
 # The refusal reads every exact tag this run would write (<version> and each <version>-<arch>) before
-# the first push. A moving tag is written only after <version> exists and points at the digest just
-# pushed, so it never names an image no exact tag names.
+# the first push. Every platform is built and pushed by digest, with no tag, before any tag is
+# written: a failed or cancelled build leaves no exact tag behind, and a re-run publishes afresh. The
+# join then tags each platform and writes <version> last, so <version> exists only once every platform
+# is tagged; per-platform tags without <version> are refused by name, with the recovery. A moving tag
+# is written only after <version> exists and points at the digest just pushed, so it never names an
+# image no exact tag names.
 #
 # No Actions cache: a composite runs wherever its caller does, the fleet included
 # (Reusable Workflow Rules §11).
@@ -106,7 +110,7 @@ runs:
           echo "arm64=$arm64"
         } >> "$GITHUB_OUTPUT"
 
-    - name: Push linux/amd64 as ${{ inputs.version }}-amd64
+    - name: Push linux/amd64 by digest
       id: amd64
       if: steps.plan.outputs.amd64 == 'true'
       uses: docker/build-push-action@v7
@@ -114,14 +118,13 @@ runs:
         context: ${{ inputs.context }}
         file: ${{ inputs.file }}
         platforms: linux/amd64
-        push: ${{ inputs.push == 'true' }}
+        outputs: type=image,name=${{ inputs.image }},push-by-digest=true,name-canonical=true,push=${{ inputs.push == 'true' }}
         provenance: false
         sbom: false
-        tags: ${{ inputs.image }}:${{ inputs.version }}-amd64
         labels: ${{ inputs.labels }}
         secret-files: ${{ inputs.secret-files }}
 
-    - name: Push linux/arm64 as ${{ inputs.version }}-arm64
+    - name: Push linux/arm64 by digest
       id: arm64
       if: steps.plan.outputs.arm64 == 'true'
       uses: docker/build-push-action@v7
@@ -129,14 +132,13 @@ runs:
         context: ${{ inputs.context }}
         file: ${{ inputs.file }}
         platforms: linux/arm64
-        push: ${{ inputs.push == 'true' }}
+        outputs: type=image,name=${{ inputs.image }},push-by-digest=true,name-canonical=true,push=${{ inputs.push == 'true' }}
         provenance: false
         sbom: false
-        tags: ${{ inputs.image }}:${{ inputs.version }}-arm64
         labels: ${{ inputs.labels }}
         secret-files: ${{ inputs.secret-files }}
 
-    - name: Join the platforms under ${{ inputs.version }}
+    - name: Tag the platforms and join them under ${{ inputs.version }}
       id: join
       if: inputs.push == 'true'
       shell: bash
@@ -147,9 +149,8 @@ runs:
         ARM64_DIGEST: ${{ steps.arm64.outputs.digest }}
       run: |
         digests=()
-        for d in "$AMD64_DIGEST" "$ARM64_DIGEST"; do
-          if [[ -n "$d" ]]; then digests+=("$d"); fi
-        done
+        if [[ -n "$AMD64_DIGEST" ]]; then digests+=("amd64=$AMD64_DIGEST"); fi
+        if [[ -n "$ARM64_DIGEST" ]]; then digests+=("arm64=$ARM64_DIGEST"); fi
         digest=$(bash "$GITHUB_ACTION_PATH/publish-image.sh" join "$IMAGE" "$VERSION" "${digests[@]}")
         echo "$IMAGE:$VERSION -> $digest"
         echo "digest=$digest" >> "$GITHUB_OUTPUT"
