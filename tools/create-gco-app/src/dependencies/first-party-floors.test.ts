@@ -34,6 +34,13 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     because: '`catalogFor` reads `refuseUnkeptDates` from 3.2.0, which `makeTestEnv` and the SSR `serverT` set',
     source: 'packages/i18n/package.json',
   },
+  {
+    name: '@galanov-and-co/i18n',
+    floor: '3.4.0',
+    because:
+      'the mobile font-coverage test imports `readCmap` and `uncoveredCharacters` from `@galanov-and-co/i18n/build`, both from 3.4.0',
+    source: 'packages/i18n/package.json',
+  },
 ];
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
