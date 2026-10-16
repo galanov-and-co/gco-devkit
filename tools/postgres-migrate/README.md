@@ -52,7 +52,7 @@ postgres-migrate generate [--check]    # write each <schema>/schema.sql and tabl
   hub, whose session is the migration role itself, refuses the rest at deploy.
 - A migration may deploy after the one before it, in a new session, so `generate` starts each
   migration in a fresh session: no temporary object or setting a migration leaves carries over to
-  the next.
+  the next. A migration that leaves a transaction open is refused.
 - Every runner applies schemas in name order, schema by schema, and each schema's migrations by
   version: `generate`, `up`, `local`, the Go service's `Makefile` and its `testutil`. For every
   reference `generate` checks, the order between schemas changes nothing. A reference that only a

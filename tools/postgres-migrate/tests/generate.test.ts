@@ -225,6 +225,23 @@ describe('generate as the migration role', () => {
     );
   });
 
+  it('refuses a migration that leaves a transaction open', async () => {
+    schemaDir('main', { '20260101000000_main__notes.sql': '-- +goose Up\nBEGIN;\nCREATE TABLE main.notes (id int);\n' });
+    await expect(generateFiles(root)).rejects.toThrow(`${migration}: it leaves a transaction open`);
+  });
+
+  it('refuses a migration that leaves its role to change a schema whose name only starts like pg_toast', async () => {
+    schemaDir('main', {
+      '20260101000000_main__notes.sql':
+        '-- +goose Up\nRESET ROLE;\nSET allow_system_table_mods = on;\nCREATE SCHEMA pg_toastfoo;\n' +
+        'RESET allow_system_table_mods;\nSET ROLE postgres_migrate_generate_1;\n',
+    });
+    await expect(generateFiles(root)).rejects.toThrow(
+      `${migration}: it changed schema pg_toastfoo, schema privileges pg_toastfoo, outside schema main: ` +
+        'a migration changes only its own schema',
+    );
+  });
+
   it.each([
     ['re-owned', 'RESET ROLE;\nALTER SCHEMA main OWNER TO postgres;\nSET ROLE postgres_migrate_generate_1;'],
     ['dropped', 'DROP SCHEMA main CASCADE;'],
