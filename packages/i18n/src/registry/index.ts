@@ -19,7 +19,6 @@ export { hasOtherOnlyPlurals, pluralRuleFor, resolveFormatLocale } from './forma
 export type { PluralRule } from './format-locale.js';
 export { assertMode, isPseudoRequest, match } from './match.js';
 export type { Mode } from './match.js';
-export { scriptOf } from './script.js';
 export { resolveSets } from './spec.js';
 export type { ComponentSets, I18nComponentSpec, I18nProductSpec, ResolvedSets, SpecInput } from './spec.js';
 export { BROWSER_ENGINES, CAPABILITY_SETS, DATA_SETS, ENGINES } from './sets.js';

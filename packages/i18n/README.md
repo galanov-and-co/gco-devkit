@@ -700,10 +700,9 @@ Both carry data derived from Unicode CLDR through the `cldr-core` devDependency,
 Unicode's licence as `LICENSE-UNICODE`.
 
 ```ts
-import { LANGUAGES, match, resolveSets, scriptOf } from '@galanov-and-co/i18n/registry';
+import { LANGUAGES, match, resolveSets } from '@galanov-and-co/i18n/registry';
 
 match(['zh-TW', 'en'], ['en', 'zh-Hans', 'zh-Hant'], { mode: 'production' }); // 'zh-Hant'
-scriptOf('hi'); // 'Deva': the ISO 15924 script a registry language or pseudo-locale is written in
 resolveSets(spec, { mode: 'staging' }).components['web']?.shipped; // the component's languages, en-XA and ar-XB included
 ```
 
