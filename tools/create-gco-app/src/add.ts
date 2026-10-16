@@ -31,6 +31,7 @@ import {
   updateWorkspace,
   updateWorkspaceForDatabase,
   ensurePostgresMigrateCatalog,
+  type PostgresMigrateCatalogChange,
   ensureNamedCatalogs,
   ensureDependencyOverrides,
   assertDependencyOverridesWritable,
@@ -741,8 +742,8 @@ export interface AddDatabaseResult {
   projectRoot: string;
   db: DatabaseResource;
   scaffoldedFiles: string[];
-  /** Postgres: the postgres-migrate catalog range written, when the project's admitted a version below it. */
-  raisedCatalog?: string;
+  /** Postgres: the postgres-migrate catalog entry written, when the project's was missing or admitted 2.x. */
+  catalogChange?: PostgresMigrateCatalogChange;
 }
 
 /**
@@ -809,9 +810,9 @@ export async function addDatabase(
 
   await updateWorkspaceForDatabase(projectRoot, db);
   await updateComposeForDatabase(projectRoot, db);
-  let raisedCatalog: string | undefined;
+  let catalogChange: PostgresMigrateCatalogChange | undefined;
   if (db.type === 'postgres') {
-    raisedCatalog = await ensurePostgresMigrateCatalog(projectRoot);
+    catalogChange = await ensurePostgresMigrateCatalog(projectRoot);
     // Its release publishes the migration image; a D1 package is never released.
     await updateReleasePlease(projectRoot, db);
     await updateReleasePleaseManifest(projectRoot, db);
@@ -824,7 +825,7 @@ export async function addDatabase(
 
   await appendDatabase(projectRoot, manifest, db);
 
-  return { projectRoot, db, scaffoldedFiles: files, raisedCatalog };
+  return { projectRoot, db, scaffoldedFiles: files, catalogChange };
 }
 
 export interface AddSchemaOptions {
@@ -842,8 +843,8 @@ export interface AddSchemaResult {
    * until `postgres-migrate generate` runs.
    */
   tablesStale: boolean;
-  /** Postgres: the postgres-migrate catalog range written, when the project's admitted a version below it. */
-  raisedCatalog?: string;
+  /** Postgres: the postgres-migrate catalog entry written, when the project's was missing or admitted 2.x. */
+  catalogChange?: PostgresMigrateCatalogChange;
 }
 
 /** The migration image's entrypoint since postgres-migrate 3.0.0; the caller passes `--schemas`. */
@@ -935,7 +936,7 @@ export async function addSchema(
   };
 
   // The templates below need postgres-migrate 3; a catalog that admits 2.x is raised first.
-  const raisedCatalog = db.type === 'postgres' ? await ensurePostgresMigrateCatalog(projectRoot) : undefined;
+  const catalogChange = db.type === 'postgres' ? await ensurePostgresMigrateCatalog(projectRoot) : undefined;
   const scaffoldedFiles = await scaffoldSchemaDirectory(projectRoot, db, schemaName, context);
 
   let tablesStale = false;
@@ -960,7 +961,7 @@ export async function addSchema(
 
   await appendSchemaToDatabase(projectRoot, manifest, dbName, schemaName);
 
-  return { projectRoot, db, schemaName, scaffoldedFiles, tablesStale, raisedCatalog };
+  return { projectRoot, db, schemaName, scaffoldedFiles, tablesStale, catalogChange };
 }
 
 export interface AddBindingOptions {

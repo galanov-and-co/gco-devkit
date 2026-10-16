@@ -211,6 +211,13 @@ export async function updateWorkspaceForDatabase(
 
 const POSTGRES_MIGRATE = '@galanov-and-co/postgres-migrate';
 
+/** What `ensurePostgresMigrateCatalog` wrote: the scaffold's range, and the project's range it replaced. */
+export interface PostgresMigrateCatalogChange {
+  range: string;
+  /** Absent when the catalog had no entry. */
+  previous?: string;
+}
+
 /**
  * Raise the project's catalog entry for postgres-migrate to the scaffold's when
  * it admits a version below the scaffold's floor, or add it when it is missing.
@@ -218,9 +225,13 @@ const POSTGRES_MIGRATE = '@galanov-and-co/postgres-migrate';
  * does not have, so a project whose catalog still admits 2.x would install a
  * migrator that refuses them. A range the scaffold's floor already bounds, and
  * a value that is not a semver range (`workspace:`, `link:`), are left as the
- * project has them. Returns the range written, or undefined when none was.
+ * project has them. A new entry is written the way `create` renders the catalog:
+ * the scoped name single-quoted, before the first entry whose name sorts after
+ * it. Returns what was written, or undefined when nothing was.
  */
-export async function ensurePostgresMigrateCatalog(projectRoot: string): Promise<string | undefined> {
+export async function ensurePostgresMigrateCatalog(
+  projectRoot: string,
+): Promise<PostgresMigrateCatalogChange | undefined> {
   const { catalog } = await getDependencySources();
   const wanted = catalog[POSTGRES_MIGRATE];
   const floor = wanted === undefined ? null : semver.minVersion(wanted);
@@ -234,8 +245,34 @@ export async function ensurePostgresMigrateCatalog(projectRoot: string): Promise
   if (current !== undefined) {
     if (typeof current !== 'string' || semver.validRange(current) === null) return undefined;
     if (semver.subset(current, `>=${floor.version}`)) return undefined;
+    doc.setIn(['catalog', POSTGRES_MIGRATE], wanted);
+    await writeFile(wsPath, doc.toString(), 'utf-8');
+    return { range: wanted, previous: current };
   }
-  doc.setIn(['catalog', POSTGRES_MIGRATE], wanted);
+
+  const existing = doc.get('catalog', true);
+  if (existing !== undefined && !yaml.isMap(existing)) {
+    throw new Error(`${wsPath}: \`catalog\` is not a mapping.`);
+  }
+  const map = existing ?? new yaml.YAMLMap();
+  const key = new yaml.Scalar(POSTGRES_MIGRATE);
+  key.type = yaml.Scalar.QUOTE_SINGLE;
+  const at = map.items.findIndex((pair) => String(yaml.isScalar(pair.key) ? pair.key.value : pair.key) > POSTGRES_MIGRATE);
+  map.items.splice(at === -1 ? map.items.length : at, 0, new yaml.Pair(key, new yaml.Scalar(wanted)));
+  if (existing === undefined) doc.set('catalog', map);
   await writeFile(wsPath, doc.toString(), 'utf-8');
-  return wanted;
+  return { range: wanted };
+}
+
+/** The line `add` prints for a catalog change: a raise is a major upgrade for every `@postgres/*` package. */
+export function describePostgresMigrateCatalogChange(change: PostgresMigrateCatalogChange): string {
+  if (change.previous === undefined) {
+    return `Added ${POSTGRES_MIGRATE} ${change.range} to the catalog: run \`pnpm install\`.`;
+  }
+  return (
+    `Raised the catalog's ${POSTGRES_MIGRATE} from ${change.previous} to ${change.range}, a major upgrade for ` +
+    'every @postgres/* package in this project. postgres-migrate 3 has no staging or production mode, so their ' +
+    '`db:migrate:staging` and `db:migrate:production` scripts stop working; a deployed database is migrated by ' +
+    "its package's migration image (`up --schemas`). Run `pnpm install`."
+  );
 }
