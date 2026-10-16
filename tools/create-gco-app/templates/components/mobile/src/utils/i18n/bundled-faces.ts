@@ -33,6 +33,8 @@ export const BUNDLED_FACES: Readonly<Record<string, readonly string[]>> = {};
  * would be, while another face of the same script, whose fallback draws a wide
  * gap, must carry it. An allowance covers the face it names and no other.
  * `tests/font-coverage.unit.test.ts` fails on a key that is not a listed face,
- * on an entry that is not one character, and on an entry the face carries.
+ * on an entry that is not one character, and on an entry the face is not
+ * missing from what its languages print: one it carries, or one no language of
+ * its scripts prints.
  */
 export const FALLBACK_ALLOWED: Readonly<Record<string, readonly string[]>> = {};

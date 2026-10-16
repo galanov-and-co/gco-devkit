@@ -24,7 +24,10 @@
  *  |              | fitness test rides along)              | + a leading token     |
  *  |              |                                        | below 1.5;            |
  *  |              |                                        | + a bundled Latin     |
- *  |              |                                        | face without U+202F   |
+ *  |              |                                        | face without U+202F,  |
+ *  |              |                                        | beside one allowed    |
+ *  |              |                                        | to lack it (per-face  |
+ *  |              |                                        | allowance)            |
  *  | build        | expo export emits a Hermes bundle      | unresolvable import   |
  *  | (expo export)| (>0 .hbc; Metro/babel/Uniwind assemble)| (Metro resolve error) |
  *  |              | AND the bundle carries tokens that     | root layout's         |
@@ -97,11 +100,10 @@
  *    names now reddens the row instead of satisfying it.
  *  - test:unit → `mutateMobileLeadingBelowFloor` (`--leading-display: 1.02` in
  *    the app's `@theme`, PD-253's 1.5 floor) AND `mutateMobileFaceWithoutNnbsp`
- *    (a cmap-only Latin face without U+202F listed in `BUNDLED_FACES`) AND
- *    `mutateMobileFallbackAllowedForOtherFace` (two such faces, U+202F allowed
- *    to fall back for the second only: the first must still be named, the
- *    second must not, so an allowance that reaches past its face is red). Each
- *    row runs only the scaffolded test file it targets and reads Jest's JSON
+ *    (two cmap-only Latin faces without U+202F listed in `BUNDLED_FACES`,
+ *    U+202F allowed to fall back for the second only: the first must be named
+ *    and the second must not, so an allowance that reaches past its face, or
+ *    one the test ignores, is red). Each row runs only the scaffolded test file it targets and reads Jest's JSON
  *    report: that file ran, the named test failed, and its failure names the
  *    defect (`leading-display: 1.02`; French's `U+202F` against the planted face).
  *  - build → `mutateMobileBuild` (an unresolvable import in the home route
@@ -1029,22 +1031,14 @@ function mobileChecks(
 
     typeRow(
       'test:unit:font-coverage:p3',
-      'test:unit — refuses a bundled Latin face without French U+202F ' +
-        '[Phase 3]',
+      'test:unit — refuses a bundled Latin face without French U+202F, ' +
+        'holding the allowance to its own face [Phase 3]',
       mutations.MOBILE_TYPE_PROBES.fontCoverage,
       (copy) => mutations.mutateMobileFaceWithoutNnbsp(copy, name),
       `fr ${mutations.MOBILE_TYPE_PROBES.fontCoverage.face}: U+202F`,
-    );
-
-    typeRow(
-      'test:unit:font-coverage-per-face:p3',
-      'test:unit — holds a Latin face to U+202F that another Latin face ' +
-        'may leave to the fallback [Phase 3]',
-      mutations.MOBILE_TYPE_PROBES.fontCoverage,
-      (copy) => mutations.mutateMobileFallbackAllowedForOtherFace(copy, name),
-      `fr ${mutations.MOBILE_TYPE_PROBES.fontCoverage.face}: U+202F`,
       `${mutations.MOBILE_TYPE_PROBES.fontCoverage.allowedFace}: U+202F`,
     );
+
 
     // ── build (expo export — JS/Metro/babel/Uniwind bundle) ──────────────
     rows('build:p2').skipIf(gate.skip)(

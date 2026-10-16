@@ -2141,8 +2141,8 @@ export const MOBILE_TYPE_PROBES = {
     /** The face {@link mutateMobileFaceWithoutNnbsp} writes, relative to the app. */
     face: 'assets/fonts/t3-latin-without-nnbsp.ttf',
     /**
-     * The second face {@link mutateMobileFallbackAllowedForOtherFace} writes,
-     * the one `FALLBACK_ALLOWED` lets leave U+202F to the platform.
+     * The second face {@link mutateMobileFaceWithoutNnbsp} writes, the one
+     * `FALLBACK_ALLOWED` lets leave U+202F to the platform.
      */
     allowedFace: 'assets/fonts/t3-latin-without-nnbsp-allowed.ttf',
   },
@@ -2182,38 +2182,15 @@ export const LATIN_WITHOUT_NNBSP_FIXTURE = path.join(
 );
 
 /**
- * mobile `test:unit` (font coverage) ← a bundled Latin face without U+202F, the
- * character French puts in every number `Intl` prints. The face is
- * {@link LATIN_WITHOUT_NNBSP_FIXTURE}, listed for `Latn` in `BUNDLED_FACES`;
- * `tests/font-coverage.unit.test.ts` must name French's U+202F against it.
+ * mobile `test:unit` (font coverage) ← two bundled Latin faces without U+202F,
+ * the character French puts in every number `Intl` prints, of which
+ * `FALLBACK_ALLOWED` lets only the second, `allowedFace`, leave it to the
+ * platform. Both are {@link LATIN_WITHOUT_NNBSP_FIXTURE}, listed for `Latn` in
+ * `BUNDLED_FACES`. `tests/font-coverage.unit.test.ts` must name French's U+202F
+ * against `face`, and not against `allowedFace`: an allowance keyed by script
+ * would hide `face` too, and one the test ignores would name `allowedFace`.
  */
 export async function mutateMobileFaceWithoutNnbsp(
-  projectDir: string,
-  name: string,
-): Promise<void> {
-  const app = path.join(projectDir, mobileDir(name));
-  const { face } = MOBILE_TYPE_PROBES.fontCoverage;
-  await mkdir(path.dirname(path.join(app, face)), { recursive: true });
-  await copyFile(LATIN_WITHOUT_NNBSP_FIXTURE, path.join(app, face));
-  await patchFile(
-    path.join(app, 'src', 'utils', 'i18n', 'bundled-faces.ts'),
-    (content) =>
-      content.replace(
-        'export const BUNDLED_FACES: Readonly<Record<string, readonly string[]>> = {};',
-        'export const BUNDLED_FACES: Readonly<Record<string, readonly string[]>> = ' +
-          `{ Latn: ['${face}'] };`,
-      ),
-  );
-}
-
-/**
- * mobile `test:unit` (font coverage, allowances by face) ← two Latin faces
- * without U+202F, of which `FALLBACK_ALLOWED` lets only the second,
- * `allowedFace`, leave it to the platform. An allowance keyed by script would
- * hide the first face's gap too; keyed by face, the test must name French's
- * U+202F against `face` and not against `allowedFace`.
- */
-export async function mutateMobileFallbackAllowedForOtherFace(
   projectDir: string,
   name: string,
 ): Promise<void> {

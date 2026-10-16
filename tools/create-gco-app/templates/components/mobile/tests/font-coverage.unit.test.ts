@@ -18,7 +18,7 @@
  * is per face, never per script, so allowing a character for one face does not
  * stop another face of the same script being held to it. The test fails on a
  * key that is not a listed face, an entry that is not one character, and an
- * entry the face carries.
+ * entry the face is not missing from what its languages print.
  *
  * Which faces are held to it: every `.ttf` and `.otf` under `assets/`, every
  * font file a module under `src/` imports or requires, and every
