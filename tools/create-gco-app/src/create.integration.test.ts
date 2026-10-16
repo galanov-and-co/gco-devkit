@@ -42,7 +42,7 @@ const EXPECTED_ISSUE_REFERENCE_CALLER = {
       types: ['opened', 'edited', 'reopened', 'synchronize', 'labeled', 'unlabeled'],
     },
   },
-  permissions: { contents: 'read' },
+  permissions: { contents: 'read', 'pull-requests': 'read' },
   jobs: {
     'issue-reference': {
       uses: 'galanov-and-co/gco-devkit/.github/workflows/gco-issue-reference.yml@v1',

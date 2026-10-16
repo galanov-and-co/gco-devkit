@@ -52,6 +52,12 @@ function mappedColorUtilities(): string[] {
   return [...block[1]!.matchAll(/--color-([\w-]+)\s*:/g)].map((m) => m[1]!).sort();
 }
 
+/** The declarations of an `@utility <name>` block, whitespace collapsed. */
+function utilityBlock(name: string): string | undefined {
+  const block = new RegExp(`@utility ${name}\\s*\\{([^}]*)\\}`).exec(globalCss);
+  return block?.[1]?.replace(/\s+/g, ' ').trim();
+}
+
 describe('theme token config (src/global.css)', () => {
   it('wires the Tailwind + Uniwind imports', () => {
     expect(globalCss).toContain("@import 'tailwindcss'");
@@ -76,5 +82,12 @@ describe('theme token config (src/global.css)', () => {
 
   it('maps every role to a Tailwind color utility via @theme inline', () => {
     expect(mappedColorUtilities()).toEqual(GLUESTACK_ROLES);
+  });
+
+  it('gives React Native a text-start and a text-end: left and right, which it mirrors', () => {
+    // React Native's `textAlign` has no `start` or `end`; Tailwind's own utilities
+    // compile to them, and React Native drops the value.
+    expect(utilityBlock('text-start')).toBe('text-align: left;');
+    expect(utilityBlock('text-end')).toBe('text-align: right;');
   });
 });

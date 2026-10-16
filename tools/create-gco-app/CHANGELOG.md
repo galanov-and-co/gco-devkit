@@ -1,5 +1,32 @@
 # Changelog
 
+## [5.8.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.8.0...create-gco-app-v5.8.1) (2026-10-16)
+
+
+### Bug Fixes
+
+* **ci:** judge the issue reference by the live pull request ([#959](https://github.com/galanov-and-co/gco-devkit/issues/959)) ([9f30251](https://github.com/galanov-and-co/gco-devkit/commit/9f302514b8a8ea09cc0b01da11bfbeec25e92d9c))
+* **create-gco-app:** key the mobile font-coverage fallback allowances by face ([#960](https://github.com/galanov-and-co/gco-devkit/issues/960)) ([da37ddd](https://github.com/galanov-and-co/gco-devkit/commit/da37ddd76c64c5e46692e20252d9b2ff18a6ce20))
+
+## [5.8.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.7.0...create-gco-app-v5.8.0) (2026-10-16)
+
+
+### Features
+
+* font coverage and a 1.5 line-height floor for scaffolded mobile apps ([#946](https://github.com/galanov-and-co/gco-devkit/issues/946)) ([a0446f8](https://github.com/galanov-and-co/gco-devkit/commit/a0446f82188cd5e886d6a4eee5bf51442a85bf81))
+
+
+### Bug Fixes
+
+* **create-gco-app:** require @galanov-and-co/i18n 3.4.0 for the mobile font-coverage test ([#957](https://github.com/galanov-and-co/gco-devkit/issues/957)) ([e13e5ac](https://github.com/galanov-and-co/gco-devkit/commit/e13e5acab96a0126cf8bb5fe0e2c82e9d69731e0))
+
+## [5.7.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.6.0...create-gco-app-v5.7.0) (2026-10-15)
+
+
+### Features
+
+* **create-gco-app:** Go services meet the hub app contract ([#950](https://github.com/galanov-and-co/gco-devkit/issues/950)) ([1080214](https://github.com/galanov-and-co/gco-devkit/commit/1080214e697586669d4b5027693342f8e832d0bb))
+
 ## [5.6.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.5.2...create-gco-app-v5.6.0) (2026-10-14)
 
 

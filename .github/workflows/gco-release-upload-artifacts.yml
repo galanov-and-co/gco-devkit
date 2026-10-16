@@ -1,7 +1,13 @@
 name: Shared Release - Upload Artifacts
 
 # Reusable workflow to build and upload release artifacts for a single service.
-# Auto-detects service type: go.mod → Docker image to GHCR, package.json → archive to GitHub Release.
+# Auto-detects service type, in this order:
+#   server/postgres/<db> → the database package's migration image to GHCR as {repo}/postgres-<db>
+#                          (tested first: a database package also has a package.json)
+#   go.mod               → Docker image to GHCR as {repo}/<component>
+#   package.json         → archive to GitHub Release
+# Every image is published through the publish-image composite (R13): an exact tag is never pushed
+# twice, and each platform is pushed as <version>-<arch> and joined under <version>.
 
 on:
   workflow_call:
@@ -15,7 +21,7 @@ on:
         # single-arch images as multi-arch for callers that never asked. It is REQUIRED
         # for a Go service (the Go branch fails when it is empty) and MEANINGLESS for a
         # Node one, which builds no image — so a Node-only caller omits it and succeeds.
-        description: 'Docker target platforms for a Go service, e.g. linux/amd64,linux/arm64. Required for Go services; unused for Node services.'
+        description: 'Docker target platforms for a Go service or a database package, e.g. linux/amd64,linux/arm64. Required for both; unused for Node services.'
         required: false
         type: string
     secrets:
@@ -90,12 +96,19 @@ jobs:
         env:
           SERVICE_PATH: ${{ inputs.service-path }}
         run: |
-          if [[ -f "$SERVICE_PATH/go.mod" ]]; then
+          # A database package first: it has a package.json too (hub host plan 6.6).
+          if [[ "$SERVICE_PATH" =~ ^server/postgres/[^/]+$ ]]; then
+            if [[ ! -f "$SERVICE_PATH/Dockerfile" ]]; then
+              echo "::error::$SERVICE_PATH is a database package with no Dockerfile: its migration image cannot be built"
+              exit 1
+            fi
+            echo "type=postgres" >> "$GITHUB_OUTPUT"
+          elif [[ -f "$SERVICE_PATH/go.mod" ]]; then
             echo "type=go" >> "$GITHUB_OUTPUT"
           elif [[ -f "$SERVICE_PATH/package.json" ]]; then
             echo "type=node" >> "$GITHUB_OUTPUT"
           else
-            echo "::error::Cannot determine service type for $SERVICE_PATH: no go.mod or package.json found"
+            echo "::error::Cannot determine service type for $SERVICE_PATH: not server/postgres/<db>, and no go.mod or package.json found"
             exit 1
           fi
 
@@ -112,7 +125,7 @@ jobs:
             exit 1
           fi
 
-          if [[ "$SERVICE_TYPE" == "go" ]]; then
+          if [[ "$SERVICE_TYPE" == "go" || "$SERVICE_TYPE" == "postgres" ]]; then
             VERSION=$(jq -r '."'"$SERVICE_PATH"'"' .release-please-manifest.json)
             if [[ -z "$VERSION" || "$VERSION" == "null" ]]; then
               echo "::error::No version found in .release-please-manifest.json for path: $SERVICE_PATH"
@@ -134,15 +147,27 @@ jobs:
 
           TAG="${COMPONENT}-v${VERSION}"
 
-          echo "component=$COMPONENT" >> "$GITHUB_OUTPUT"
-          echo "package-name=$PACKAGE_NAME" >> "$GITHUB_OUTPUT"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          # GHCR names are lowercase; `github.repository` keeps the owner's case.
+          REPOSITORY=$(tr "[:upper:]" "[:lower:]" <<<"$GITHUB_REPOSITORY")
+          if [[ "$SERVICE_TYPE" == "postgres" ]]; then
+            echo "image=ghcr.io/$REPOSITORY/postgres-$(basename "$SERVICE_PATH")" >> "$GITHUB_OUTPUT"
+          elif [[ "$SERVICE_TYPE" == "go" ]]; then
+            echo "image=ghcr.io/$REPOSITORY/$COMPONENT" >> "$GITHUB_OUTPUT"
+          fi
+
+          {
+            echo "component=$COMPONENT"
+            echo "package-name=$PACKAGE_NAME"
+            echo "version=$VERSION"
+            echo "tag=$TAG"
+          } >> "$GITHUB_OUTPUT"
 
       # --- Node build & upload ---
 
+      # A database package needs it too: its image's `pnpm install` reads the registry credential
+      # this writes, passed to the build as the `npmrc` BuildKit secret.
       - name: Setup Node & pnpm
-        if: steps.type.outputs.type == 'node'
+        if: steps.type.outputs.type == 'node' || steps.type.outputs.type == 'postgres'
         uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
         with:
           node-version: '26.9.0'
@@ -197,13 +222,14 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           working-directory: ${{ inputs.service-path }}
 
-      # --- Go build & push ---
+      # --- Image build & push (Go service, database package) ---
 
       # The `platforms` input is optional at the workflow_call boundary so Node-only
-      # callers can omit it; a Go service publishes a deployable image, so it MUST declare
-      # the architectures that image is for. This is the only place that requirement binds.
+      # callers can omit it; a Go service or a database package publishes a deployable image,
+      # so it MUST declare the architectures that image is for. This is the only place that
+      # requirement binds.
       - name: Require declared platforms
-        if: steps.type.outputs.type == 'go'
+        if: steps.type.outputs.type == 'go' || steps.type.outputs.type == 'postgres'
         shell: bash
         env:
           PLATFORMS: ${{ inputs.platforms }}
@@ -217,7 +243,7 @@ jobs:
           # treats a blank `platforms:` as ABSENT — it would then build single-arch and
           # push it, which is exactly the defect this step exists to prevent.
           if [[ -z "${PLATFORMS//[[:space:]]/}" ]]; then
-            echo "::error::A Go service must declare its target architectures. Pass platforms: linux/amd64,linux/arm64 to gco-release-upload-artifacts."
+            echo "::error::$SERVICE_PATH publishes an image, so it must declare its target architectures. Pass platforms: linux/amd64,linux/arm64 to gco-release-upload-artifacts."
             exit 1
           fi
           echo "Building $SERVICE_PATH for: $PLATFORMS"
@@ -230,7 +256,7 @@ jobs:
           cache-dependency-path: ${{ inputs.service-path }}/go.sum
 
       - name: Log in to GHCR
-        if: steps.type.outputs.type == 'go'
+        if: steps.type.outputs.type == 'go' || steps.type.outputs.type == 'postgres'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -241,25 +267,35 @@ jobs:
       # toolchain stage to $BUILDPLATFORM), but the production stage still runs `apk add`
       # for each target, so a foreign-architecture leg needs a binfmt handler.
       - name: Set up QEMU
-        if: steps.type.outputs.type == 'go'
+        if: steps.type.outputs.type == 'go' || steps.type.outputs.type == 'postgres'
         uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
-        if: steps.type.outputs.type == 'go'
+        if: steps.type.outputs.type == 'go' || steps.type.outputs.type == 'postgres'
         uses: docker/setup-buildx-action@v4
 
-      - name: Build and push Docker image
+      # R13 (hub host plan 6.7), through the composite both devkit publishers share: provenance and
+      # SBOM off, so every publisher pushes the same manifest shape; an existing exact tag refused.
+      - name: Publish the Go service image
         if: steps.type.outputs.type == 'go'
-        uses: docker/build-push-action@v7
+        uses: galanov-and-co/gco-devkit/.github/actions/publish-image@v1
         with:
-          context: ${{ inputs.service-path }}
+          image: ${{ steps.meta.outputs.image }}
+          version: ${{ steps.meta.outputs.version }}
           platforms: ${{ inputs.platforms }}
-          # Matches `gco-publish-docker.yml`. With `platforms:` set, the default GHA
-          # provenance attestation adds `unknown/unknown` entries to the pushed index —
-          # so a guard that classifies an image's platform entries sees a different
-          # manifest shape depending on which publisher pushed it. Both org publishers
-          # emit the same shape.
-          provenance: false
-          push: true
-          tags: |
-            ghcr.io/${{ github.repository }}/${{ steps.meta.outputs.component }}:${{ steps.meta.outputs.version }}
+          context: ${{ inputs.service-path }}
+          file: ${{ inputs.service-path }}/Dockerfile
+
+      # The migration image builds from the repository root: its Dockerfile copies the root
+      # workspace files and the database package, then installs it with the registry
+      # credential setup-node-pnpm wrote at NPM_CONFIG_USERCONFIG.
+      - name: Publish the database package's migration image
+        if: steps.type.outputs.type == 'postgres'
+        uses: galanov-and-co/gco-devkit/.github/actions/publish-image@v1
+        with:
+          image: ${{ steps.meta.outputs.image }}
+          version: ${{ steps.meta.outputs.version }}
+          platforms: ${{ inputs.platforms }}
+          context: .
+          file: ${{ inputs.service-path }}/Dockerfile
+          secret-files: npmrc=${{ env.NPM_CONFIG_USERCONFIG }}

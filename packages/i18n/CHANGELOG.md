@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.4.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.3.0...i18n-v3.4.0) (2026-10-16)
+
+
+### Features
+
+* font coverage and a 1.5 line-height floor for scaffolded mobile apps ([#946](https://github.com/galanov-and-co/gco-devkit/issues/946)) ([a0446f8](https://github.com/galanov-and-co/gco-devkit/commit/a0446f82188cd5e886d6a4eee5bf51442a85bf81))
+
 ## [3.3.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.2.0...i18n-v3.3.0) (2026-10-12)
 
 

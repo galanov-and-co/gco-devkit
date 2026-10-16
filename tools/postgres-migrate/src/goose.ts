@@ -27,6 +27,26 @@ function resolveGoose(): string[] {
   }
 }
 
+/** goose's command in its arguments: the first that is neither a flag nor a flag's value. */
+export function gooseCommand(args: string[]): string {
+  for (let i = 0; i < args.length; i++) {
+    if (args[i]!.startsWith('-')) {
+      i++;
+      continue;
+    }
+    return args[i]!;
+  }
+  return 'goose';
+}
+
+/** Why a child process failed, from its error: exit code, signal, or why it never started. */
+export function gooseFailure(err: unknown): string {
+  const { status, signal, code } = err as { status?: number | null; signal?: string | null; code?: string };
+  if (status != null) return `exit code ${status}`;
+  if (signal != null) return `signal ${signal}`;
+  return `it did not start: ${code ?? 'unknown error'}`;
+}
+
 /** The goose on this machine, resolved once, at the first call. */
 export function systemGoose(): GooseRunner {
   let cmd: string[] | undefined;
@@ -38,8 +58,7 @@ export function systemGoose(): GooseRunner {
       execFileSync(bin!, [...rest, ...args], { stdio: 'inherit', env });
     } catch (err) {
       // Rethrown without the child-process error, which names the whole command line.
-      const { status, signal } = err as { status?: number | null; signal?: string | null };
-      throw new Error(`goose ${args.at(-1)} failed (${status != null ? `exit code ${status}` : `signal ${signal}`})`);
+      throw new Error(`goose ${gooseCommand(args)} failed (${gooseFailure(err)})`);
     }
   };
 }

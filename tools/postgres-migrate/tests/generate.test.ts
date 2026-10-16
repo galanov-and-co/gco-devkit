@@ -44,7 +44,7 @@ describe('generate', () => {
     );
   });
 
-  it('builds each schema from its migrations in version order, across schemas', async () => {
+  it('builds each schema from its own migrations in version order', async () => {
     schemaDir('billing', {
       '20260101000000_billing__init.sql':
         '-- +goose Up\n-- +goose StatementBegin\nCREATE TABLE billing.invoices (id uuid PRIMARY KEY, amount numeric(10,2) NOT NULL);\n-- +goose StatementEnd\n-- +goose Down\nDROP TABLE billing.invoices;\n',
@@ -81,7 +81,8 @@ describe('generate', () => {
   it('names the migration that fails to apply', async () => {
     schemaDir('billing', { '20260101000000_billing__bad.sql': '-- +goose Up\nCREATE TABLE nowhere.t (id int);\n' });
     await expect(generateFiles(root)).rejects.toThrow(
-      `${path.join('billing', 'migrations', '20260101000000_billing__bad.sql')}: schema "nowhere" does not exist`,
+      `${path.join('billing', 'migrations', '20260101000000_billing__bad.sql')}: schema "nowhere" does not exist: ` +
+        'no such schema: a migration references only its own schema',
     );
   });
 });
@@ -110,19 +111,238 @@ describe('generate as the migration role', () => {
     await expect(generateFiles(root)).rejects.toThrow(`${migration}: ${reason}`);
   });
 
-  it('applies qualified objects across the schemas it owns', async () => {
+  const ENDS = (how: string): string =>
+    `${migration}: it ends ${how}: ` +
+    "a migration runs as its schema's migration role from start to end, and never sets or resets its role" +
+    (how.includes('in session') ? ' or session authorization' : '');
+  const AS_POSTGRES = 'as role postgres, not postgres_migrate_generate_1';
+
+  it.each([
+    ['SET ROLE', 'SET ROLE postgres;'],
+    ['RESET ROLE', 'RESET ROLE;'],
+    ['SET SESSION AUTHORIZATION', 'SET SESSION AUTHORIZATION postgres;'],
+    ["set_config('role', …)", "SELECT set_config('role', 'postgres', false);"],
+    ['a quoted SET "role"', `SET "role" TO 'postgres';`],
+    ['a SET ROLE after a dollar-quoted string holding a quote', "SELECT $$Don't$$;\nSET ROLE postgres;"],
+    ["a SET ROLE after an E'\\'' string", "SELECT E'\\'';\nSET ROLE postgres;"],
+    ['a SET ROLE after a nested comment holding a quote', "/* outer /* it's */ still a comment */\nSET ROLE postgres;"],
+    ['a DO block that EXECUTEs SET ROLE', "DO $$BEGIN EXECUTE 'SET ROLE postgres'; END$$;"],
+    [
+      'SET SESSION AUTHORIZATION to its own role',
+      'SET SESSION AUTHORIZATION postgres_migrate_generate_1;',
+      'in session postgres_migrate_generate_1, not postgres',
+    ],
+  ])('refuses a migration that leaves its role with %s, by the role and session it ends in', async (_case, sql, how = AS_POSTGRES) => {
+    schemaDir('main', {
+      '20260101000000_main__notes.sql': `-- +goose Up\nCREATE TABLE main.notes (id int);\n${sql}\nCREATE TABLE main.after (id int);\n`,
+    });
+    await expect(generateFiles(root)).rejects.toThrow(ENDS(how));
+  });
+
+  it('runs a migration that uses a temporary table', async () => {
     schemaDir('main', {
       '20260101000000_main__notes.sql':
-        "-- +goose Up\nCREATE TYPE main.mood AS ENUM ('ok');\nCREATE TABLE main.notes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), mood main.mood);\n",
+        '-- +goose Up\nCREATE TEMP TABLE tmp_ids AS SELECT 1 AS id;\nCREATE TABLE main.n (id int);\n' +
+        'INSERT INTO main.n SELECT id FROM tmp_ids;\nDROP TABLE tmp_ids;\n',
     });
+    expect((await generateFiles(root))[0]!.content).toContain('CREATE TABLE main.n');
+  });
+
+  it('starts each migration in a fresh session, so none reads the temporary tables of the one before it', async () => {
+    const keep = '-- +goose Up\nCREATE TEMP TABLE keep AS SELECT 1 AS id;\n';
+    schemaDir('main', {
+      '20260101000000_main__a.sql': `${keep}CREATE TABLE main.n (id int);\nINSERT INTO main.n SELECT id FROM pg_temp.keep;\n`,
+      '20260102000000_main__b.sql': keep,
+    });
+    expect((await generateFiles(root))[0]!.content).toContain('CREATE TABLE main.n');
+
+    schemaDir('main', {
+      '20260101000000_main__a.sql': keep,
+      '20260102000000_main__b.sql': '-- +goose Up\nCREATE TABLE main.n AS SELECT id FROM pg_temp.keep;\n',
+    });
+    await expect(generateFiles(root)).rejects.toThrow(
+      `${path.join('main', 'migrations', '20260102000000_main__b.sql')}: relation "pg_temp.keep" does not exist`,
+    );
+  });
+
+  it('starts each migration in a fresh session, so none inherits the settings of the one before it', async () => {
+    schemaDir('main', {
+      '20260101000000_main__a.sql': '-- +goose Up\nSET check_function_bodies = off;\n',
+      '20260102000000_main__b.sql':
+        '-- +goose Up\nCREATE FUNCTION main.f() RETURNS int LANGUAGE sql AS $$SELECT id FROM main.nope$$;\n',
+    });
+    await expect(generateFiles(root)).rejects.toThrow(
+      `${path.join('main', 'migrations', '20260102000000_main__b.sql')}: relation "main.nope" does not exist`,
+    );
+  });
+
+  it.each([
+    ['RESET ROLE', 'RESET ROLE;\nCREATE TABLE public.leak (id int);\nSET ROLE postgres_migrate_generate_1;'],
+    [
+      'a DO block',
+      "DO $$BEGIN EXECUTE 'SET ROLE postgres'; EXECUTE 'CREATE TABLE public.leak (id int)'; " +
+        "EXECUTE 'SET ROLE postgres_migrate_generate_1'; END$$;",
+    ],
+  ])('refuses a migration that leaves its role with %s and comes back, by what it changed outside its schema', async (_case, sql) => {
+    schemaDir('main', { '20260101000000_main__notes.sql': `-- +goose Up\nCREATE TABLE main.notes (id int);\n${sql}\n` });
+    await expect(generateFiles(root)).rejects.toThrow(
+      `${migration}: it changed column public.leak.id, relation public.leak, type public._leak, type public.leak, ` +
+        'outside schema main: a migration changes only its own schema',
+    );
+  });
+
+  it("refuses a migration that leaves its role to change another schema's table, and comes back", async () => {
+    schemaDir('billing', { '20260101000000_billing__init.sql': '-- +goose Up\nCREATE TABLE billing.t (id int);\n' });
+    schemaDir('main', {
+      '20260101000000_main__notes.sql':
+        '-- +goose Up\nRESET ROLE;\nALTER TABLE billing.t ADD COLUMN x int;\nSET ROLE postgres_migrate_generate_2;\n',
+    });
+    await expect(generateFiles(root)).rejects.toThrow(
+      `${migration}: it changed column billing.t.x, outside schema main: a migration changes only its own schema`,
+    );
+  });
+
+  it.each([
+    ['a column grant', 'GRANT SELECT (id) ON billing.t TO PUBLIC;', 'column billing.t.id'],
+    ['a type grant', 'REVOKE USAGE ON TYPE billing.mood FROM PUBLIC;', 'type billing.mood'],
+    ['a constraint whose name another table shares', 'ALTER TABLE billing.a DROP CONSTRAINT c;', 'constraint billing.a.c'],
+    [
+      "an existing role membership's options",
+      'GRANT pg_read_all_settings TO pg_monitor WITH ADMIN OPTION;',
+      'role membership pg_monitor in pg_read_all_settings by postgres',
+    ],
+  ])('refuses a migration that leaves its role to change %s, and comes back', async (_case, sql, changed) => {
     schemaDir('billing', {
-      '20260102000000_billing__invoices.sql':
-        '-- +goose Up\nCREATE TABLE billing.invoices (note uuid REFERENCES main.notes (id));\n',
+      '20260101000000_billing__init.sql':
+        "-- +goose Up\nCREATE TABLE billing.t (id int);\nCREATE TYPE billing.mood AS ENUM ('ok');\n" +
+        'CREATE TABLE billing.a (x int CONSTRAINT c CHECK (x > 0));\nCREATE TABLE billing.b (x int CONSTRAINT c CHECK (x > 0));\n',
+    });
+    schemaDir('main', {
+      '20260101000000_main__notes.sql': `-- +goose Up\nRESET ROLE;\n${sql}\nSET ROLE postgres_migrate_generate_2;\n`,
+    });
+    await expect(generateFiles(root)).rejects.toThrow(
+      `${migration}: it changed ${changed}, outside schema main: a migration changes only its own schema`,
+    );
+  });
+
+  it.each([
+    ['re-owned', 'RESET ROLE;\nALTER SCHEMA main OWNER TO postgres;\nSET ROLE postgres_migrate_generate_1;'],
+    ['dropped', 'DROP SCHEMA main CASCADE;'],
+  ])('refuses a migration that %s its own schema', async (how, sql) => {
+    schemaDir('main', { '20260101000000_main__notes.sql': `-- +goose Up\nCREATE TABLE main.notes (id int);\n${sql}\n` });
+    await expect(generateFiles(root)).rejects.toThrow(
+      `${migration}: it ${how} schema main: the platform creates every schema, owned by its service's migration role`,
+    );
+  });
+
+  it('runs a migration using what a schema may hold: identity, sequences, foreign keys, enums, triggers, grants', async () => {
+    schemaDir('main', {
+      '20260101000000_main__notes.sql': `-- +goose Up
+-- +goose StatementBegin
+CREATE TYPE main.mood AS ENUM ('ok', 'sad');
+CREATE TABLE main.accounts (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  mood main.mood NOT NULL DEFAULT 'ok',
+  note text DEFAULT E'it\\'s'
+);
+CREATE SEQUENCE main.tickets OWNED BY main.accounts.id;
+CREATE TABLE main.notes (id int PRIMARY KEY, account bigint REFERENCES main.accounts (id), role text);
+CREATE FUNCTION main.touch() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  -- don't SET ROLE here; /* it's */ a comment
+  NEW.role := 'set role ''x''';
+  RETURN NEW;
+END
+$fn$;
+CREATE TRIGGER notes_touch BEFORE INSERT ON main.notes FOR EACH ROW EXECUTE FUNCTION main.touch();
+COMMENT ON TABLE main.notes IS 'x; set role y';
+GRANT SELECT ON main.notes TO PUBLIC;
+GRANT USAGE ON SCHEMA main TO PUBLIC;
+INSERT INTO main.accounts (mood) VALUES ('sad');
+INSERT INTO main.notes (id, account) VALUES (1, 1);
+-- +goose StatementEnd
+`,
+    });
+    const dump = (await generateFiles(root))[0]!.content;
+    expect(dump).toContain('CREATE TRIGGER notes_touch');
+    expect(dump).toContain('REFERENCES main.accounts(id)');
+  });
+
+  it('runs a migration that only names a column role, or mentions SET ROLE in a comment', async () => {
+    schemaDir('main', {
+      '20260101000000_main__notes.sql':
+        "-- +goose Up\n-- not SET ROLE postgres;\nCREATE TABLE main.t (role text);\nUPDATE main.t SET role = 'x';\n",
+    });
+    expect((await generateFiles(root))[0]!.content).toContain('role text');
+  });
+
+  it.each([
+    ['an UPDATE whose SET clause starts a line', "UPDATE main.t\nSET role = 'admin';"],
+    [
+      'an upsert whose DO UPDATE SET starts a line',
+      "INSERT INTO main.t (id, role) VALUES (1, 'a') ON CONFLICT (id) DO UPDATE\nSET role = EXCLUDED.role;",
+    ],
+    ['a string holding "; set role"', "COMMENT ON TABLE main.t IS 'x; set role y';"],
+  ])('runs %s, which leaves no role', async (_case, sql) => {
+    schemaDir('main', {
+      '20260101000000_main__notes.sql': `-- +goose Up\nCREATE TABLE main.t (id int PRIMARY KEY, role text);\n${sql}\n`,
+    });
+    expect((await generateFiles(root))[0]!.content).toContain('role text');
+  });
+
+  it.each([
+    ['relation', 'ALTER TABLE main.typo ADD COLUMN x int;', 'relation "main.typo" does not exist'],
+    ['function', 'SELECT main.missing(1);', 'function main.missing(integer) does not exist'],
+  ])('hints at the name of a missing %s in its own schema', async (_kind, sql, reason) => {
+    schemaDir('main', { '20260101000000_main__notes.sql': `-- +goose Up\nCREATE TABLE main.notes (id int);\n${sql}\n` });
+    await expect(generateFiles(root)).rejects.toThrow(
+      `${migration}: ${reason}: no such object in the schema; check its name, and that the migration creating it has a lower version`,
+    );
+  });
+
+  it('hints at qualifying an unqualified reference, and does not call an ALTER SCHEMA a create', async () => {
+    schemaDir('main', {
+      '20260101000000_main__notes.sql': '-- +goose Up\nCREATE TABLE main.notes (id int);\nALTER TABLE notes ADD COLUMN x int;\n',
+    });
+    await expect(generateFiles(root)).rejects.toThrow(
+      `${migration}: relation "notes" does not exist: qualify every object with its schema (<schema>.<name>)`,
+    );
+    schemaDir('main', { '20260101000000_main__notes.sql': '-- +goose Up\nALTER SCHEMA main RENAME TO notes;\n' });
+    await expect(generateFiles(root)).rejects.toThrow(
+      `${migration}: permission denied for database postgres: a migration never renames a schema`,
+    );
+  });
+});
+
+describe('generate across schemas', () => {
+  // Each schema's migrations run as a role that owns that schema alone, so a reference into any
+  // other schema fails, whichever way the names sort.
+  it.each([
+    ['into a schema that sorts earlier', 'main', 'billing'],
+    ['into a schema that sorts later', 'billing', 'main'],
+  ])('refuses a reference %s', async (_case, from, to) => {
+    schemaDir(to, {
+      '20260101000000_target__init.sql': `-- +goose Up\nCREATE TABLE ${to}.accounts (id uuid PRIMARY KEY);\n`,
+    });
+    schemaDir(from, {
+      '20260102000000_source__notes.sql': `-- +goose Up\nCREATE TABLE ${from}.notes (account uuid REFERENCES ${to}.accounts (id));\n`,
+    });
+    await expect(generateFiles(root)).rejects.toThrow(
+      `${path.join(from, 'migrations', '20260102000000_source__notes.sql')}: permission denied for schema ${to}: ` +
+        'a migration references only its own schema',
+    );
+  });
+
+  it('applies a foreign key within its own schema, beside another schema', async () => {
+    schemaDir('billing', { '20260101000000_billing__init.sql': '-- +goose Up\nCREATE TABLE billing.t (id int);\n' });
+    schemaDir('main', {
+      '20260101000000_main__accounts.sql': '-- +goose Up\nCREATE TABLE main.accounts (id uuid PRIMARY KEY);\n',
+      '20260102000000_main__notes.sql':
+        '-- +goose Up\nCREATE TABLE main.notes (account uuid REFERENCES main.accounts (id));\n',
     });
     const files = await generateFiles(root);
-    expect(files.find((f) => f.path === path.join('main', 'schema.sql'))!.content).toContain('CREATE TABLE main.notes');
-    expect(files.find((f) => f.path === path.join('billing', 'schema.sql'))!.content).toContain(
-      'REFERENCES main.notes(id)',
+    expect(files.find((f) => f.path === path.join('main', 'schema.sql'))!.content).toContain(
+      'REFERENCES main.accounts(id)',
     );
   });
 });

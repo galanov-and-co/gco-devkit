@@ -19,6 +19,7 @@
 
 import {
   appendFile,
+  copyFile,
   mkdir,
   readdir,
   readFile,
@@ -31,6 +32,7 @@ import {
   buildIslandPayloadModule,
   ISLAND_PAYLOAD_MODULE,
 } from './perf-budget-breach.js';
+import { PACKAGE_ROOT } from './devkit-root.js';
 import { git } from './git.js';
 import { isDirectory, isFile } from './t2.js';
 import { frontendDir, goDir, mobileDir, workerDir } from './t3.js';
@@ -2116,6 +2118,100 @@ export async function mutateMobileDropLayoutOverride(
         /\n {2}\{\n {4}files: \['src\/app\/_layout\.tsx'\],\n {4}rules: \{[^}]*\},\n {2}\},\n/,
         '\n',
       ),
+  );
+}
+
+/**
+ * The scaffolded test each type mutation must redden, and the test inside it,
+ * as Jest's JSON report names them. Shared with the rows so the fixture and the
+ * assertion cannot drift apart.
+ */
+export const MOBILE_TYPE_PROBES = {
+  lineHeightFloor: {
+    file: 'tests/line-height-floor.unit.test.ts',
+    test: 'sets no line height below 1.5, nor one it cannot judge',
+    /** The rule {@link mutateMobileLeadingBelowFloor} makes Tailwind emit, as the test reports it. */
+    finding: '.leading-display { line-height: var(--leading-display) } -> 1.02',
+  },
+  fontCoverage: {
+    file: 'tests/font-coverage.unit.test.ts',
+    test:
+      'finds every character a shipped language prints in each face ' +
+      'bundled for its script',
+    /** The first face {@link mutateMobileFaceWithoutNnbsp} writes, relative to the app. */
+    face: 'assets/fonts/t3-latin-without-nnbsp.ttf',
+    /**
+     * The second face {@link mutateMobileFaceWithoutNnbsp} writes, the one
+     * `FALLBACK_ALLOWED` lets leave U+202F to the platform.
+     */
+    allowedFace: 'assets/fonts/t3-latin-without-nnbsp-allowed.ttf',
+  },
+} as const;
+
+/**
+ * mobile `test:unit` (PD-253, no line height below 1.5) ← a display leading
+ * token below the floor, `--leading-display: 1.02` in the app's `@theme`, worn
+ * by the home screen's text. That text would have Thai marks and the acute of a
+ * capital "É" cut on iOS, and `tests/line-height-floor.unit.test.ts` must refuse
+ * the rule Tailwind compiles for it. The class is used as well as declared:
+ * Tailwind emits a theme token only for a class the source names.
+ */
+export async function mutateMobileLeadingBelowFloor(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const app = path.join(projectDir, mobileDir(name));
+  await patchFile(path.join(app, 'src', 'global.css'), (content) =>
+    content.replace('@theme {\n', '@theme {\n  --leading-display: 1.02;\n'),
+  );
+  await patchFile(path.join(app, 'src', 'app', 'index.tsx'), (content) =>
+    content.replace('className="text-primary"', 'className="text-primary leading-display"'),
+  );
+}
+
+/**
+ * The committed face {@link mutateMobileFaceWithoutNnbsp} bundles: a cmap-only
+ * font covering ASCII and U+00A0–U+024F, so it lacks U+202F and has "É".
+ */
+export const LATIN_WITHOUT_NNBSP_FIXTURE = path.join(
+  PACKAGE_ROOT,
+  'acceptance',
+  'fixtures',
+  'latin-without-nnbsp',
+  'latin-without-nnbsp.ttf',
+);
+
+/**
+ * mobile `test:unit` (font coverage) ← two bundled Latin faces without U+202F,
+ * the character French puts in every number `Intl` prints, of which
+ * `FALLBACK_ALLOWED` lets only the second, `allowedFace`, leave it to the
+ * platform. Both are {@link LATIN_WITHOUT_NNBSP_FIXTURE}, listed for `Latn` in
+ * `BUNDLED_FACES`. `tests/font-coverage.unit.test.ts` must name French's U+202F
+ * against `face`, and not against `allowedFace`: an allowance keyed by script
+ * would hide `face` too, and one the test ignores would name `allowedFace`.
+ */
+export async function mutateMobileFaceWithoutNnbsp(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const app = path.join(projectDir, mobileDir(name));
+  const { face, allowedFace } = MOBILE_TYPE_PROBES.fontCoverage;
+  for (const file of [face, allowedFace]) {
+    await mkdir(path.dirname(path.join(app, file)), { recursive: true });
+    await copyFile(LATIN_WITHOUT_NNBSP_FIXTURE, path.join(app, file));
+  }
+  const faces =
+    'export const BUNDLED_FACES: Readonly<Record<string, readonly string[]>> = {};';
+  const allowed =
+    'export const FALLBACK_ALLOWED: Readonly<Record<string, readonly string[]>> = {};';
+  await patchFile(
+    path.join(app, 'src', 'utils', 'i18n', 'bundled-faces.ts'),
+    (content) => {
+      if (!content.includes(faces) || !content.includes(allowed)) return content;
+      return content
+        .replace(faces, faces.replace('{}', `{ Latn: ['${face}', '${allowedFace}'] }`))
+        .replace(allowed, allowed.replace('{}', `{ '${allowedFace}': ['\\u202F'] }`));
+    },
   );
 }
 

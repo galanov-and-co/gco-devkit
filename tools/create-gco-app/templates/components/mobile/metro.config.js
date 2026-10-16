@@ -30,6 +30,8 @@ config.resolver.nodeModulesPaths = [
 //    It reads the Tailwind token config from `cssEntryFile` and auto-generates
 //    className typings at `dtsFile`. Must be the OUTERMOST wrapper, applied
 //    after the monorepo resolver settings above are in place.
+//    An `extraThemes` entry here goes in `EXTRA_THEMES` in
+//    `tests/line-height-floor.unit.test.ts` too.
 module.exports = withUniwindConfig(config, {
   cssEntryFile: './src/global.css',
   dtsFile: './src/uniwind-types.d.ts',

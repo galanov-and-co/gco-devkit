@@ -1184,6 +1184,20 @@ const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
     { key: 'lint:code:import-order-layout:p3', check: 'lint:code', laterInstances: false },
     { key: 'test:unit:p2', check: 'test:unit', laterInstances: false },
     { key: 'test:unit:p3', check: 'test:unit', laterInstances: false },
+    // PD-253's 1.5 line-height floor and the font coverage check, each red on
+    // the defect it exists for. `laterInstances: false` on both: the tests,
+    // `global.css` and `bundled-faces.ts` are emitted identically from one
+    // template, so a second app has no property of its own here.
+    {
+      key: 'test:unit:line-height-floor:p3',
+      check: 'test:unit',
+      laterInstances: false,
+    },
+    {
+      key: 'test:unit:font-coverage:p3',
+      check: 'test:unit',
+      laterInstances: false,
+    },
     { key: 'build:p2', check: 'build', laterInstances: true },
     { key: 'build:p3', check: 'build', laterInstances: false },
     // The Tailwind token entry's presence in the bundle's module graph

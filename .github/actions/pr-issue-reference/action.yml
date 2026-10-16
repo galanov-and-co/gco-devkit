@@ -15,8 +15,13 @@ description: >-
 # NO INPUTS ON PURPOSE. The pull request body and labels are attacker-controlled on a fork
 # pull request, and threading them through `inputs:` would put them in a caller-authored
 # expression — one caller spelling it into a `run:` block reintroduces script injection in
-# a repository nobody is looking at. The action reads them itself, straight from
-# `github.event`, into the step environment. A caller therefore cannot get this wrong.
+# a repository nobody is looking at. The action takes nothing from its caller.
+#
+# THE PULL REQUEST IS READ FROM THE API, NOT FROM THE PAYLOAD (gco-devkit#958). The payload
+# is frozen when the event fires and a re-run replays it, so a label applied a moment after
+# `opened` left that run red forever. Only the pull request NUMBER comes from
+# `github.event`; the script reads body, labels and base with the job's token, which the
+# calling workflow must grant `pull-requests: read`.
 
 runs:
   using: composite
@@ -47,13 +52,13 @@ runs:
     #
     # EVERY VALUE REACHES IT THROUGH `env:`. `$GITHUB_ACTION_PATH` is expanded by the
     # shell, not by the workflow templating engine, so no `${{ }}` appears inside the
-    # `run:` body at all — which is the property that makes an attacker-controlled body
-    # inert here.
+    # `run:` body at all. The body and labels never pass through an expression either:
+    # the script fetches them as data. `GITHUB_REPOSITORY` and `GITHUB_API_URL` are the
+    # runner's own default variables.
     - name: Assert the pull request names an issue
       shell: bash
       env:
-        PR_BODY: ${{ github.event.pull_request.body }}
-        PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-        PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        GITHUB_TOKEN: ${{ github.token }}
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       run: node "${GITHUB_ACTION_PATH}/pr-issue-reference.mjs"

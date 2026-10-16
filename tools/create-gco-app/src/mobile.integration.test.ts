@@ -157,6 +157,9 @@ describe('createProject — mobile component', () => {
       'src/app/index.tsx',
       'src/global.css',
       'src/utils/env.ts',
+      'src/utils/i18n/bundled-faces.ts',
+      'tests/line-height-floor.unit.test.ts',
+      'tests/font-coverage.unit.test.ts',
     ]) {
       expect(await fileExists(path.join(base, f)), `missing: ${f}`).toBe(true);
     }

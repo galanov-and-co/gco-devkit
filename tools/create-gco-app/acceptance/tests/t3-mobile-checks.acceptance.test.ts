@@ -20,8 +20,14 @@
  *  |              |                                        | imports (thin routes);|
  *  |              |                                        | + no-restricted-syntax|
  *  |              |                                        | (color literals)      |
- *  | test:unit    | Jest numTotalTests > 0 (+ architecture | failing unit test     |
- *  |              | fitness test rides along)              |                       |
+ *  | test:unit    | Jest numTotalTests > 0 (+ architecture | failing unit test;    |
+ *  |              | fitness test rides along)              | + a leading token     |
+ *  |              |                                        | below 1.5;            |
+ *  |              |                                        | + a bundled Latin     |
+ *  |              |                                        | face without U+202F,  |
+ *  |              |                                        | beside one allowed    |
+ *  |              |                                        | to lack it (per-face  |
+ *  |              |                                        | allowance)            |
  *  | build        | expo export emits a Hermes bundle      | unresolvable import   |
  *  | (expo export)| (>0 .hbc; Metro/babel/Uniwind assemble)| (Metro resolve error) |
  *  |              | AND the bundle carries tokens that     | root layout's         |
@@ -92,6 +98,15 @@
  *    any test file and this row passed on that exit code — unable to tell "the
  *    gate fired" from "Jest never started". A run that fails to reach the test
  *    names now reddens the row instead of satisfying it.
+ *  - test:unit → `mutateMobileLeadingBelowFloor` (`--leading-display: 1.02` in
+ *    the app's `@theme`, PD-253's 1.5 floor) AND `mutateMobileFaceWithoutNnbsp`
+ *    (two cmap-only Latin faces without U+202F listed in `BUNDLED_FACES`,
+ *    U+202F allowed to fall back for the second only: the first must be named
+ *    and the second must not, so an allowance that reaches past its face, or
+ *    one the test ignores, is red). Each row runs only the scaffolded test
+ *    file it targets and reads Jest's JSON report: that file ran, the named
+ *    test failed, and its failure names the defect (`leading-display: 1.02`;
+ *    French's `U+202F` against the first planted face).
  *  - build → `mutateMobileBuild` (an unresolvable import in the home route
  *    `src/app/index.tsx` — Metro fails to bundle; the assertion pins Metro's
  *    "Unable to resolve module" error so a bare non-zero can't vacuously pass).
@@ -197,6 +212,35 @@ import {
 // globalSetup-built shared scaffold — lets them run (non-vacuously) on any host
 // with the toolchain, instead of silently skipping wherever Docker is absent.
 const gate = requireCapabilities('node', 'pnpm');
+
+/**
+ * One test's verdict from Jest's `--json` report: the test titled `title` in the
+ * file ending `fileSuffix`, or `undefined` when the file did not run or holds no
+ * such test.
+ */
+function assertionVerdict(
+  result: CommandResult,
+  fileSuffix: string,
+  title: string,
+): { status: string; failureMessages: string[] } | undefined {
+  const report = extractJson(result.stdout) as {
+    testResults?: {
+      name?: string;
+      assertionResults?: {
+        title?: string;
+        status?: string;
+        failureMessages?: string[];
+      }[];
+    }[];
+  } | null;
+  const file = report?.testResults?.find((entry) =>
+    (entry.name ?? '').replace(/\\/g, '/').endsWith(fileSuffix),
+  );
+  const test = file?.assertionResults?.find((entry) => entry.title === title);
+  return test?.status === undefined
+    ? undefined
+    : { status: test.status, failureMessages: test.failureMessages ?? [] };
+}
 
 /**
  * Strings that reach a Hermes bundle ONLY through `src/global.css` — the proof
@@ -915,6 +959,85 @@ function mobileChecks(
         ).toMatch(/Tests:.*\d+ failed/);
       },
       12 * 60_000,
+    );
+
+    // ── test:unit — PD-253's 1.5 floor and font coverage ─────────────────
+    // Each runs the ONE scaffolded test file the mutation targets, from Jest's
+    // JSON report: the row is red unless that file ran, the named test in it
+    // failed, and its failure names the planted defect. `test:unit:p2` runs
+    // both files green inside the whole suite.
+    const typeRow = (
+      key: string,
+      title: string,
+      probe: { file: string; test: string },
+      mutate: (copy: string) => Promise<void>,
+      finding: string,
+      absent?: string,
+    ): void => {
+      rows(key).skipIf(gate.skip)(
+        title,
+        async () => {
+          const scaffold = getScaffold();
+          const result = await withMutatedCopy(
+            scaffold.projectDir,
+            async (copy) => {
+              await mutate(copy);
+              return runCommand(
+                'pnpm',
+                [
+                  'exec',
+                  'jest',
+                  '--config',
+                  'jest.unit.config.js',
+                  '--json',
+                  probe.file,
+                ],
+                {
+                  cwd: path.join(copy, mobileDir(name)),
+                  timeout: 10 * 60_000,
+                },
+              );
+            },
+            {
+              label: `mobile-${name}-${key.replace(/:/g, '-')}`,
+              excludeNodeModules: false,
+            },
+          );
+          expect(
+            result.exitCode,
+            `jest must FAIL on the mutation:\n${result.stderr.slice(-3000)}`,
+          ).toBe(1);
+          const verdict = assertionVerdict(result, probe.file, probe.test);
+          expect(
+            verdict?.status,
+            `${probe.file} must run "${probe.test}" and fail it:\n` +
+              result.stderr.slice(-3000),
+          ).toBe('failed');
+          expect(verdict?.failureMessages.join('\n')).toContain(finding);
+          if (absent !== undefined) {
+            expect(verdict?.failureMessages.join('\n')).not.toContain(absent);
+          }
+        },
+        12 * 60_000,
+      );
+    };
+
+    typeRow(
+      'test:unit:line-height-floor:p3',
+      'test:unit — refuses a leading token below 1.5 [Phase 3]',
+      mutations.MOBILE_TYPE_PROBES.lineHeightFloor,
+      (copy) => mutations.mutateMobileLeadingBelowFloor(copy, name),
+      mutations.MOBILE_TYPE_PROBES.lineHeightFloor.finding,
+    );
+
+    typeRow(
+      'test:unit:font-coverage:p3',
+      'test:unit — refuses a bundled Latin face without French U+202F, ' +
+        'holding the allowance to its own face [Phase 3]',
+      mutations.MOBILE_TYPE_PROBES.fontCoverage,
+      (copy) => mutations.mutateMobileFaceWithoutNnbsp(copy, name),
+      `fr ${mutations.MOBILE_TYPE_PROBES.fontCoverage.face}: U+202F`,
+      `${mutations.MOBILE_TYPE_PROBES.fontCoverage.allowedFace}: U+202F`,
     );
 
     // ── build (expo export — JS/Metro/babel/Uniwind bundle) ──────────────

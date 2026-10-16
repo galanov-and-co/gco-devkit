@@ -24,24 +24,43 @@ export function readMigrationUrl(secretsDir: string = SECRETS_DIR): string {
   return url;
 }
 
+/** Runs `run` for one schema, a failure named by its schema. */
+function forSchema(schema: string, run: () => void): void {
+  try {
+    run();
+  } catch (err) {
+    throw new Error(`Schema ${schema}: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
 /**
- * Apply each named schema's migrations with goose, in the order given, each
- * schema's version table inside it (`<schema>.goose_version`). The schemas must
- * exist: a migration never creates one, the platform does. A schema with no
- * migration yet is skipped, since goose refuses an empty directory.
+ * Apply each given schema's migrations with goose, schema by schema in name order
+ * whatever order they are given in (generate, the Go Makefile and testutil apply
+ * them in the same order), each schema's version table inside it
+ * (`<schema>.goose_version`). The schemas must exist: a migration never creates
+ * one, the platform does. A schema with no migration yet is skipped, since goose
+ * refuses an empty directory.
  */
 export function up(dbRoot: string, schemas: string[], dbUrl: string, goose: GooseRunner): void {
-  for (const schema of schemas) {
+  for (const schema of [...schemas].sort()) {
     if (schemaMigrations(dbRoot, schema).length === 0) {
       console.log(`Schema ${schema}: no migrations yet; skipped.`);
       continue;
     }
     console.log(`Applying migrations for schema: ${schema}`);
-    try {
-      goose(gooseArgs(path.join(dbRoot, schema, 'migrations'), schema, 'up'), dbUrl);
-    } catch (err) {
-      throw new Error(`Schema ${schema}: ${err instanceof Error ? err.message : String(err)}`);
-    }
+    forSchema(schema, () =>
+      goose(gooseArgs(path.join(dbRoot, schema, 'migrations'), schema, 'up'), dbUrl),
+    );
+  }
+}
+
+/** goose status of each given schema, in name order, a failure named by its schema. */
+export function status(dbRoot: string, schemas: string[], dbUrl: string, goose: GooseRunner): void {
+  for (const schema of [...schemas].sort()) {
+    console.log(`\n── Schema: ${schema} ──`);
+    forSchema(schema, () =>
+      goose(gooseArgs(path.join(dbRoot, schema, 'migrations'), schema, 'status'), dbUrl),
+    );
   }
 }
 

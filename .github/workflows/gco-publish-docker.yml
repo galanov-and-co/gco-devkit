@@ -17,7 +17,9 @@ name: Publish Docker image
 #     `ghcr.io/<repository-owner-lowercased>/<basename(path)>` — e.g.
 #     `packages/vrt-runner` → `ghcr.io/galanov-and-co/vrt-runner`. New Docker
 #     packages adopt this convention automatically; no caller-side wiring.
-#   - Two tags are pushed: immutable `vX.Y.Z` and floating major `vX`.
+#   - Tags (R13): `vX.Y.Z-amd64` and `vX.Y.Z-arm64` per platform, the exact
+#     `vX.Y.Z` joining them, refused when any already exists, and the moving
+#     major `vX`, moved onto `vX.Y.Z` only after it is pushed.
 
 on:
   workflow_call:
@@ -133,19 +135,19 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build & push
-        uses: docker/build-push-action@v7
+      # R13 (hub host plan 6.7): the composite refuses an exact tag that already exists, pushes each
+      # platform as `vX.Y.Z-<arch>` with provenance and SBOM off, joins them under `vX.Y.Z`, and only
+      # then moves `vX` onto that index and reads it back. No Actions cache (§11: hosted only, and the
+      # composite cannot tell which route it is on).
+      - name: Publish
+        uses: galanov-and-co/gco-devkit/.github/actions/publish-image@v1
         with:
+          image: ${{ steps.img.outputs.name }}
+          version: ${{ steps.version.outputs.tag }}
+          moving-tags: ${{ steps.version.outputs.major }}
+          platforms: linux/amd64,linux/arm64
           context: ${{ inputs.path }}
           file: ${{ inputs.path }}/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            ${{ steps.img.outputs.name }}:${{ steps.version.outputs.tag }}
-            ${{ steps.img.outputs.name }}:${{ steps.version.outputs.major }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          provenance: false
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ inputs.ref || github.sha }}

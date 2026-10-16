@@ -513,6 +513,14 @@ command line.
   ignored files as `scanFiles(dir, files, ignored)`: a path written in a file whose whole quoted string names one of
   them, read from the assets root with one leading `/` dropped, is not a finding (an Astro server manifest lists every
   `public/` file).
+- **Font coverage.** `readCmap(face)` reads the characters an uncompressed `.ttf` or `.otf` face maps, from the
+  Unicode subtables of formats 4 and 12; a collection, a WOFF or WOFF2 file, a face with no such subtable and a
+  truncated file throw `FontCmapError`, so a face it cannot read never passes as covering anything.
+  `uncoveredCharacters(face, texts)` lists, as ascending code points, the characters of `texts` the face lacks,
+  controls and default-ignorable characters (bidi isolates, joiners) left out. A character a face lacks is drawn by
+  the platform's fallback face with its own metrics: French's U+202F, which `Intl` prints in every French number,
+  comes out as a wide gap on iOS when the app's Latin face has none. create-gco-app's mobile template checks each
+  bundled face against every character its languages print (`tests/font-coverage.unit.test.ts`).
 
 ## The capability probe
 
