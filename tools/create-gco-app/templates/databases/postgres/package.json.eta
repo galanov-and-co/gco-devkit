@@ -12,9 +12,7 @@
     "quality:local": "postgres-migrate generate --check"
   },
   "dependencies": {
+    "@galanov-and-co/postgres-migrate": "catalog:",
     "drizzle-orm": "catalog:"
-  },
-  "devDependencies": {
-    "@galanov-and-co/postgres-migrate": "catalog:"
   }
 }
