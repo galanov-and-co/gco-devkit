@@ -52,7 +52,7 @@ import { SPEC_FILENAME } from './manifest/find.js';
 import { renderWorkflows } from './scaffold/project-files/workflows.js';
 import { seedProjectWiki } from './scaffold/wiki-seed.js';
 import { templateDestPath } from './scaffold/template-path.js';
-import { firstSchemaFor } from './scaffold/postgres-schemas.js';
+import { assertDatabaseName, firstSchemaFor } from './scaffold/postgres-schemas.js';
 import { applyIssueSchema, type CommandRunner } from './scaffold/apply-issue-schema.js';
 import type { ApplyIssueSchemaResult } from './scaffold/apply-issue-schema.js';
 import { namedCatalogsFor } from './dependencies/named-catalogs.js';
@@ -516,6 +516,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     if (!names) continue;
     const seen = new Set<string>();
     for (const name of names) {
+      assertDatabaseName(type, name);
       if (seen.has(name)) {
         throw new Error(
           `Duplicate database name "${name}" for type "${type}". Each database name must be unique within its type.`,

@@ -1324,6 +1324,33 @@ describe('createProject — duplicate component prevention', () => {
   });
 });
 
+describe('createProject — database names', () => {
+  it.each([
+    ['postgres', 'user', 'is a Postgres keyword'],
+    ['postgres', 'public', 'cannot take a schema named "public"'],
+    ['postgres', 'pg_main', 'Postgres reserves names starting with pg_'],
+    ['postgres', 'a'.repeat(64), 'at most 63 characters'],
+    ['d1', 'main-db', 'Database name "main-db" is invalid'],
+  ] as const)('refuses %s database %j before writing anything', async (type, name, reason) => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await expect(
+      createProject({
+        projectName: 'db-name-test',
+        org: 'test-org',
+        domain: 'test.dev',
+        targetDir,
+        components: {},
+        databases: { [type]: [name] },
+        install: false,
+        git: false,
+      }),
+    ).rejects.toThrow(reason);
+    expect(await fileExists(targetDir)).toBe(false);
+  });
+});
+
 // ─── 6. Single compose.yaml ───────────────────────────────────────────────────
 
 describe('createProject — single compose.yaml', () => {

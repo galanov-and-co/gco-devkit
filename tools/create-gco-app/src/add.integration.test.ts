@@ -1403,6 +1403,22 @@ describe('addDatabase postgres core', () => {
       configs?: Record<string, { content: string }>;
     };
 
+  it.each([
+    ['user', 'is a Postgres keyword'],
+    ['public', 'cannot take a schema named "public"'],
+    ['pg_core', 'Postgres reserves names starting with pg_'],
+    ['a'.repeat(64), 'at most 63 characters'],
+  ])('refuses the database name %j, its first schema name, before writing anything', async (name, reason) => {
+    const before = await readText(path.join(tmpDir, '.gco.spec.json'));
+
+    await expect(addDatabase('postgres', name, { projectRoot: tmpDir })).rejects.toThrow(
+      `Postgres database name "${name}" is refused: its first schema takes the same name.`,
+    );
+    await expect(addDatabase('postgres', name, { projectRoot: tmpDir })).rejects.toThrow(reason);
+    expect(await fileExists(path.join(tmpDir, 'server', 'postgres'))).toBe(false);
+    expect(await readText(path.join(tmpDir, '.gco.spec.json'))).toBe(before);
+  });
+
   it('creates server/postgres/core/ directory with DB-level files', async () => {
     const result = await addDatabase('postgres', 'core', { projectRoot: tmpDir });
 

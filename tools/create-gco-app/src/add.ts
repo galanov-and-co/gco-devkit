@@ -20,7 +20,12 @@ import {
   writeMissingComponentFiles,
 } from './scaffold/component.js';
 import { POSTGRES_TABLES_FILE, scaffoldDatabaseResource, scaffoldSchemaDirectory } from './scaffold/database.js';
-import { addSchemaToTablesTs, assertPostgresSchemaName, firstSchemaFor } from './scaffold/postgres-schemas.js';
+import {
+  addSchemaToTablesTs,
+  assertDatabaseName,
+  assertPostgresSchemaName,
+  firstSchemaFor,
+} from './scaffold/postgres-schemas.js';
 import { runGoModTidy } from './scaffold/go-mod-tidy.js';
 import {
   updateWorkspace,
@@ -745,25 +750,12 @@ export interface AddDatabaseResult {
  * 4. Update pnpm-workspace.yaml
  * 5. Append DB resource to manifest
  */
-/**
- * Database names must be valid identifiers. Workers derive their D1 binding
- * name as `DB_<NAME_UPPERCASE>` and Cloudflare wrangler.toml requires
- * `^[A-Z][A-Z0-9_]*$` for binding identifiers. Reject hyphens / leading
- * digits / other invalid characters at create time so the rendered
- * wrangler.toml is always valid.
- */
-const VALID_DB_NAME = /^[a-z][a-z0-9_]*$/;
-
 export async function addDatabase(
   type: DatabaseType,
   name: string,
   options: AddDatabaseOptions = {},
 ): Promise<AddDatabaseResult> {
-  if (!VALID_DB_NAME.test(name)) {
-    throw new Error(
-      `Database name "${name}" is invalid. Use lowercase letters, digits, and underscores; must start with a letter.`,
-    );
-  }
+  assertDatabaseName(type, name);
 
   const projectRoot =
     options.projectRoot ?? (await findProjectRoot(process.cwd()));

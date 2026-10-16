@@ -71,6 +71,36 @@ export function assertPostgresSchemaName(schemaName: string, dbName: string): vo
 }
 
 /**
+ * Database names must be valid identifiers. Workers derive their D1 binding
+ * name as `DB_<NAME_UPPERCASE>` and Cloudflare wrangler.toml requires
+ * `^[A-Z][A-Z0-9_]*$` for binding identifiers, so hyphens, leading digits and
+ * other characters are refused and the rendered wrangler.toml is always valid.
+ */
+const VALID_DB_NAME = /^[a-z][a-z0-9_]*$/;
+
+/**
+ * Refuse a database name before anything is written. A Postgres database's name
+ * is also its first schema's (`firstSchemaFor`), so it must be a name that schema
+ * can take.
+ */
+export function assertDatabaseName(type: DatabaseType, name: string): void {
+  if (!VALID_DB_NAME.test(name)) {
+    throw new Error(
+      `Database name "${name}" is invalid. Use lowercase letters, digits, and underscores; must start with a letter.`,
+    );
+  }
+  if (type !== 'postgres') return;
+  try {
+    assertPostgresSchemaName(firstSchemaFor(type, name), name);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      `Postgres database name "${name}" is refused: its first schema takes the same name. ${reason}`,
+    );
+  }
+}
+
+/**
  * drizzle-kit's name for a schema's `pgSchema` constant (its `camel` casing, the
  * `camelcase` package), for the names `assertPostgresSchemaName` accepts:
  * underscores drop and the character after them is upper-cased, as is the

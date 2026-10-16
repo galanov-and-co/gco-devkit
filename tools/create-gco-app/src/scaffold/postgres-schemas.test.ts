@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addSchemaToTablesTs,
+  assertDatabaseName,
   assertPostgresSchemaName,
   drizzleSchemaConst,
   emptyTablesTs,
@@ -42,6 +43,20 @@ describe('assertPostgresSchemaName', () => {
 
   it.each(['core', 'billing', 'user_data', 'v2', 'a'.repeat(63)])('accepts %s', (name) => {
     expect(() => assertPostgresSchemaName(name, 'core')).not.toThrow();
+  });
+});
+
+describe('assertDatabaseName', () => {
+  it('refuses a Postgres database name its first schema cannot take, saying why', () => {
+    expect(() => assertDatabaseName('postgres', 'user')).toThrow(
+      'Postgres database name "user" is refused: its first schema takes the same name. Schema name "user" is a ' +
+        'Postgres keyword',
+    );
+  });
+
+  it('holds a D1 name to the identifier rule alone, since its first schema is public', () => {
+    expect(() => assertDatabaseName('d1', 'user')).not.toThrow();
+    expect(() => assertDatabaseName('d1', 'main-db')).toThrow('Database name "main-db" is invalid');
   });
 });
 
