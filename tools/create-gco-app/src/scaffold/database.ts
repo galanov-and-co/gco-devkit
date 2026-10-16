@@ -6,6 +6,7 @@ import { renderTemplate } from '../engine/template.js';
 import type { TemplateContext } from '../engine/template.js';
 import type { DatabaseResource } from '../manifest/read.js';
 import { templateDestPath } from './template-path.js';
+import { emptyTablesTs } from './postgres-schemas.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const _candidateDeep = path.resolve(__dirname, '../../templates');
@@ -110,18 +111,24 @@ export async function scaffoldSchemaDirectory(
   return scaffoldFromTemplate(templateDir, destDir, projectRoot, schemaContext);
 }
 
+/** A Postgres database package's generated Drizzle tables, at its root. */
+export const POSTGRES_TABLES_FILE = 'tables.ts';
+
 export interface DatabaseScaffoldResult {
   /** All files written to the database directory, relative to project root. */
   files: string[];
 }
 
 /**
- * Scaffold a database resource directory from its templates, then scaffold the
- * initial `public` schema.
+ * Scaffold a database resource directory from its templates, then scaffold its
+ * first schema, `db.schemas[0]`: `public` for D1, the database's own name for
+ * Postgres (`firstSchemaFor`).
  *
  * Steps:
  * 1. Scaffold `templates/databases/{type}/` → `{db.path}/`
- * 2. Scaffold `templates/databases/{type}-schema/` → `{db.path}/public/`
+ * 2. Scaffold `templates/databases/{type}-schema/` → `{db.path}/{db.schemas[0]}/`
+ * 3. Postgres: write `{db.path}/tables.ts` as `postgres-migrate generate` does
+ *    before the first migration
  *
  * Returns the combined list of relative file paths that were written.
  */
@@ -130,11 +137,21 @@ export async function scaffoldDatabaseResource(
   db: DatabaseResource,
   context: TemplateContext,
 ): Promise<DatabaseScaffoldResult> {
+  const [firstSchema] = db.schemas;
+  if (firstSchema === undefined) {
+    throw new Error(`Database "${db.type}/${db.name}" declares no schema to scaffold`);
+  }
   const templateDir = path.join(TEMPLATES_DIR, 'databases', db.type);
   const destDir = path.join(projectRoot, db.path);
 
   const dbFiles = await scaffoldFromTemplate(templateDir, destDir, projectRoot, context);
-  const publicSchemaFiles = await scaffoldSchemaDirectory(projectRoot, db, 'public', context);
+  const schemaFiles = await scaffoldSchemaDirectory(projectRoot, db, firstSchema, context);
+  const files = [...dbFiles, ...schemaFiles];
 
-  return { files: [...dbFiles, ...publicSchemaFiles] };
+  if (db.type === 'postgres') {
+    await writeFile(path.join(destDir, POSTGRES_TABLES_FILE), emptyTablesTs([firstSchema]), 'utf-8');
+    files.push(path.join(db.path, POSTGRES_TABLES_FILE));
+  }
+
+  return { files };
 }

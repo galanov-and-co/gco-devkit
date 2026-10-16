@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { existsSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { findProjectRoot } from './manifest/find.js';
 import { readManifest } from './manifest/read.js';
@@ -19,7 +19,8 @@ import {
   scaffoldComponent,
   writeMissingComponentFiles,
 } from './scaffold/component.js';
-import { scaffoldDatabaseResource, scaffoldSchemaDirectory } from './scaffold/database.js';
+import { POSTGRES_TABLES_FILE, scaffoldDatabaseResource, scaffoldSchemaDirectory } from './scaffold/database.js';
+import { addSchemaToTablesTs, assertPostgresSchemaName, firstSchemaFor } from './scaffold/postgres-schemas.js';
 import { runGoModTidy } from './scaffold/go-mod-tidy.js';
 import {
   updateWorkspace,
@@ -32,6 +33,7 @@ import {
   updateCompose,
   updateComposeForDatabase,
   updateComposeForComponent,
+  updateComposeForSchemas,
 } from './scaffold/project-files/compose.js';
 import { addD1SchemaBinding } from './scaffold/project-files/wrangler.js';
 import {
@@ -725,6 +727,8 @@ async function discardStaleBuildOutput(
 export interface AddDatabaseOptions {
   /** Override the project root (defaults to walking up from cwd) */
   projectRoot?: string;
+  /** Skip the workflow render; `create` renders every workflow once, after its components. */
+  skipWorkflowRender?: boolean;
 }
 
 export interface AddDatabaseResult {
@@ -737,7 +741,7 @@ export interface AddDatabaseResult {
  * Scaffold a new DB resource:
  * 1. Find project root + read manifest
  * 2. Validate (no duplicate name for same type)
- * 3. Scaffold DB directory + initial public schema
+ * 3. Scaffold DB directory + its first schema (`firstSchemaFor`)
  * 4. Update pnpm-workspace.yaml
  * 5. Append DB resource to manifest
  */
@@ -787,7 +791,7 @@ export async function addDatabase(
     type,
     name,
     path: dbPath,
-    schemas: ['public'],
+    schemas: [firstSchemaFor(type, name)],
   };
 
   const context: TemplateContext = {
@@ -810,6 +814,13 @@ export async function addDatabase(
 
   await updateWorkspaceForDatabase(projectRoot, db);
   await updateComposeForDatabase(projectRoot, db);
+  if (db.type === 'postgres') {
+    // Its release publishes the migration image; a D1 package is never released.
+    await updateReleasePlease(projectRoot, db);
+    await updateReleasePleaseManifest(projectRoot, db);
+    // Its CI caller, and the release workflow's platforms for its image.
+    if (!options.skipWorkflowRender) await renderWorkflows(projectRoot, context);
+  }
 
   // Cross-cutting hooks (no-op for databases today; seam exists for future enrollment).
   await afterAdd(projectRoot, 'database', null);
@@ -829,6 +840,11 @@ export interface AddSchemaResult {
   db: DatabaseResource;
   schemaName: string;
   scaffoldedFiles: string[];
+  /**
+   * Postgres: `tables.ts` could not take the new schema's line, so it is stale
+   * until `postgres-migrate generate` runs.
+   */
+  tablesStale: boolean;
 }
 
 /**
@@ -836,7 +852,9 @@ export interface AddSchemaResult {
  * 1. Find project root + read manifest
  * 2. Validate DB exists; validate schema not already present
  * 3. Scaffold schema directory
- * 4. For D1: add wrangler.toml binding
+ * 4. For D1: add wrangler.toml binding. For Postgres: refuse `public` and
+ *    names Postgres reserves, add the schema to `tables.ts`, and re-emit the
+ *    dev stack's schema services so the next `up` creates and migrates it
  * 5. Append schema name to DB in manifest
  */
 export async function addSchema(
@@ -861,6 +879,8 @@ export async function addSchema(
       `Schema "${schemaName}" already exists in database "${dbName}".`,
     );
   }
+
+  if (db.type === 'postgres') assertPostgresSchemaName(schemaName, dbName);
 
   const schemaPath = path.join(db.path, schemaName);
   if (existsSync(path.join(projectRoot, schemaPath))) {
@@ -888,9 +908,21 @@ export async function addSchema(
 
   const scaffoldedFiles = await scaffoldSchemaDirectory(projectRoot, db, schemaName, context);
 
+  let tablesStale = false;
   if (db.type === 'd1') {
     const wranglerPath = path.join(projectRoot, db.path, 'wrangler.toml');
     await addD1SchemaBinding(wranglerPath, schemaName, dbName);
+  } else {
+    const tablesPath = path.join(projectRoot, db.path, POSTGRES_TABLES_FILE);
+    const current = existsSync(tablesPath) ? await readFile(tablesPath, 'utf-8') : undefined;
+    const updated = current === undefined ? undefined : addSchemaToTablesTs(current, db.schemas, schemaName);
+    if (updated === undefined) {
+      tablesStale = true;
+    } else {
+      await writeFile(tablesPath, updated, 'utf-8');
+      scaffoldedFiles.push(path.join(db.path, POSTGRES_TABLES_FILE));
+    }
+    await updateComposeForSchemas(projectRoot, { ...db, schemas: [...db.schemas, schemaName] });
   }
 
   // Cross-cutting hooks (no-op for schemas today; seam exists for future enrollment).
@@ -898,7 +930,7 @@ export async function addSchema(
 
   await appendSchemaToDatabase(projectRoot, manifest, dbName, schemaName);
 
-  return { projectRoot, db, schemaName, scaffoldedFiles };
+  return { projectRoot, db, schemaName, scaffoldedFiles, tablesStale };
 }
 
 export interface AddBindingOptions {

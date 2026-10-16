@@ -1,3 +1,6 @@
+<% const boundPostgres = (it.componentDatabases || []).find((d) => d.type === 'postgres'); -%>
+<% const dbPath = boundPostgres ? boundPostgres.path : 'server/postgres/<db>'; -%>
+<% const schemaFile = '../'.repeat(it.componentPath.split('/').length) + dbPath + '/core/schema.sql'; -%>
 version: "2"
 # sqlc configuration for type-safe SQL queries.
 #
@@ -13,12 +16,15 @@ version: "2"
 #   through the read-replica handle does not build, and `make sqlc-check`
 #   refuses a write or DDL statement in any read_replica.sql.
 #
+# Each block reads its schema's generated schema.sql in the database package, never the
+# migrations (portfolio/rules/postgres/schemas-and-migrations.md §5).
+#
 # Example for a "core" module of the "<%= it.componentName %>" service:
 #
 # sql:
 #   - name: core_primary
 #     engine: postgresql
-#     schema: modules/core/data/migrations
+#     schema: <%= schemaFile %>
 #     queries: modules/core/data/queries/primary.sql
 #     gen:
 #       go:
@@ -28,7 +34,7 @@ version: "2"
 #
 #   - name: core_read_replica
 #     engine: postgresql
-#     schema: modules/core/data/migrations
+#     schema: <%= schemaFile %>
 #     queries: modules/core/data/queries/read_replica.sql
 #     gen:
 #       go:

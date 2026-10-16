@@ -1087,7 +1087,11 @@ describe('add go payments', () => {
 
     const before = parseYaml(await readText(path.join(tmpDir, 'compose.yaml'))) as Record<string, unknown>;
     expect((before['services'] as Record<string, Record<string, unknown>>)['go-payments']!['configs']).toBeUndefined();
-    expect(before['configs']).toBeUndefined();
+    // Only the migration jobs' URLs: no service has a PRIMARY_DB_URL yet.
+    expect(Object.keys(before['configs'] as Record<string, unknown>).sort()).toEqual([
+      'postgres-migrate-audit-migration-db-url',
+      'postgres-migrate-main-migration-db-url',
+    ]);
 
     await addBinding('payments', 'audit', { projectRoot: tmpDir });
 
@@ -1383,6 +1387,22 @@ describe('addSchema users to analytics d1 database', () => {
 // ──────────────────────────────────────────────────────────────
 
 describe('addDatabase postgres core', () => {
+  interface ComposeService {
+    image?: string;
+    command?: string[];
+    configs?: { source: string; target: string }[];
+    depends_on?: Record<string, { condition: string }>;
+    environment?: Record<string, string>;
+  }
+  const composeOf = async (): Promise<{
+    services: Record<string, ComposeService>;
+    configs?: Record<string, { content: string }>;
+  }> =>
+    parseYaml(await readText(path.join(tmpDir, 'compose.yaml'))) as {
+      services: Record<string, ComposeService>;
+      configs?: Record<string, { content: string }>;
+    };
+
   it('creates server/postgres/core/ directory with DB-level files', async () => {
     const result = await addDatabase('postgres', 'core', { projectRoot: tmpDir });
 
@@ -1390,22 +1410,27 @@ describe('addDatabase postgres core', () => {
       type: 'postgres',
       name: 'core',
       path: 'server/postgres/core',
-      schemas: ['public'],
+      schemas: ['core'],
     });
 
     const dbDir = path.join(tmpDir, 'server', 'postgres', 'core');
     expect(await fileExists(dbDir)).toBe(true);
     expect(await fileExists(path.join(dbDir, 'package.json'))).toBe(true);
+    expect(await fileExists(path.join(dbDir, 'Dockerfile'))).toBe(true);
     expect(await fileExists(path.join(dbDir, 'migrate.ts'))).toBe(false);
   });
 
-  it('scaffolds initial public schema directory with compliance markers', async () => {
+  it('names its first schema after the database, never public', async () => {
     await addDatabase('postgres', 'core', { projectRoot: tmpDir });
 
-    const schemaDir = path.join(tmpDir, 'server', 'postgres', 'core', 'public');
+    const dbDir = path.join(tmpDir, 'server', 'postgres', 'core');
+    const schemaDir = path.join(dbDir, 'core');
     expect(await fileExists(schemaDir)).toBe(true);
     expect(await fileExists(path.join(schemaDir, 'schema.sql'))).toBe(true);
     expect(await fileExists(path.join(schemaDir, 'migrations'))).toBe(true);
+    expect(await fileExists(path.join(dbDir, 'public'))).toBe(false);
+    expect(await readText(path.join(schemaDir, 'schema.sql'))).toContain('\nCREATE SCHEMA core;\n');
+    expect(await readText(path.join(dbDir, 'tables.ts'))).toContain('export const core = pgSchema("core");\n');
   });
 
   it('adds postgres to pnpm-workspace.yaml (workspace member like D1)', async () => {
@@ -1428,19 +1453,97 @@ describe('addDatabase postgres core', () => {
       type: 'postgres',
       name: 'core',
       path: 'server/postgres/core',
-      schemas: ['public'],
+      schemas: ['core'],
     });
   });
 
-  it('adds postgres service and postgres-migrate-core service to compose.yaml', async () => {
+  it('creates the schemas in the dev stack, then runs the migration image on them', async () => {
     await addDatabase('postgres', 'core', { projectRoot: tmpDir });
 
-    const composePath = path.join(tmpDir, 'compose.yaml');
-    expect(await fileExists(composePath)).toBe(true);
+    const { services, configs } = await composeOf();
+    const url = 'postgres://app:dev_password@postgres-core:5432/core_dev?sslmode=disable';
+    expect(services['postgres-core']?.image).toBe('postgres:17-alpine');
+    // Outside the `postgres-` prefix, which marks a database container.
+    expect(services['schemas-core']).toEqual({
+      image: 'postgres:17-alpine',
+      command: ['psql', url, '-v', 'ON_ERROR_STOP=1', '-c', 'CREATE SCHEMA IF NOT EXISTS core;'],
+      depends_on: { 'postgres-core': { condition: 'service_healthy' } },
+    });
+    const migrate = services['postgres-migrate-core']!;
+    expect(migrate.command).toEqual(['--schemas', 'core']);
+    expect(migrate.configs).toEqual([
+      { source: 'postgres-migrate-core-migration-db-url', target: '/run/secrets/MIGRATION_DB_URL' },
+    ]);
+    expect(migrate.environment).toBeUndefined();
+    expect(migrate.depends_on).toEqual({ 'schemas-core': { condition: 'service_completed_successfully' } });
+    expect(configs?.['postgres-migrate-core-migration-db-url']).toEqual({ content: url });
+  });
 
-    const content = await readText(composePath);
-    expect(content).toContain('postgres-migrate-core');
-    expect(content).toContain('postgres:');
+  it('registers the package with release-please, so a release publishes its migration image', async () => {
+    await addDatabase('postgres', 'core', { projectRoot: tmpDir });
+
+    const config = await readJson(path.join(tmpDir, '.github', 'release-please-config.json')) as {
+      packages: Record<string, unknown>;
+    };
+    expect(config.packages['server/postgres/core']).toEqual({ 'release-type': 'node', component: 'postgres-core' });
+    const manifest = await readJson(path.join(tmpDir, '.release-please-manifest.json')) as Record<string, string>;
+    expect(manifest['server/postgres/core']).toBe('0.0.0');
+  });
+
+  it('renders its CI caller and the release platforms its image needs', async () => {
+    await addDatabase('postgres', 'core', { projectRoot: tmpDir });
+
+    const ci = await readText(path.join(tmpDir, '.github', 'workflows', 'postgres-core-ci.yml'));
+    expect(ci).toContain('uses: galanov-and-co/gco-devkit/.github/workflows/gco-postgres-ci.yml@v1');
+    expect(ci).toContain('database-path: server/postgres/core');
+    const release = await readText(path.join(tmpDir, '.github', 'workflows', 'release.yml'));
+    expect(release).toContain('platforms: linux/amd64,linux/arm64');
+  });
+});
+
+describe('addSchema to a postgres database', () => {
+  beforeEach(async () => {
+    await addDatabase('postgres', 'core', { projectRoot: tmpDir });
+  });
+
+  it('refuses public', async () => {
+    await expect(addSchema('core', 'public', { projectRoot: tmpDir })).rejects.toThrow(
+      'Postgres database "core" cannot take a schema named "public"',
+    );
+    expect(await fileExists(path.join(tmpDir, 'server', 'postgres', 'core', 'public'))).toBe(false);
+  });
+
+  it('adds the schema to the dev stack, tables.ts and the manifest', async () => {
+    const result = await addSchema('core', 'billing', { projectRoot: tmpDir });
+
+    expect(result.tablesStale).toBe(false);
+    const dbDir = path.join(tmpDir, 'server', 'postgres', 'core');
+    expect(await readText(path.join(dbDir, 'billing', 'schema.sql'))).toContain('\nCREATE SCHEMA billing;\n');
+    expect(await readText(path.join(dbDir, 'tables.ts'))).toContain(
+      'export const billing = pgSchema("billing");\nexport const core = pgSchema("core");\n',
+    );
+
+    const { services } = parseYaml(await readText(path.join(tmpDir, 'compose.yaml'))) as {
+      services: Record<string, { command?: string[] }>;
+    };
+    expect(services['schemas-core']?.command?.at(-1)).toBe(
+      'CREATE SCHEMA IF NOT EXISTS core; CREATE SCHEMA IF NOT EXISTS billing;',
+    );
+    expect(services['postgres-migrate-core']?.command).toEqual(['--schemas', 'core,billing']);
+
+    const spec = await readJson(path.join(tmpDir, '.gco.spec.json')) as { databases: { schemas: string[] }[] };
+    expect(spec.databases[0]?.schemas).toEqual(['core', 'billing']);
+  });
+
+  it('leaves a tables.ts that holds a table to generate, and says so', async () => {
+    const tables = path.join(tmpDir, 'server', 'postgres', 'core', 'tables.ts');
+    const withTable = `${await readText(tables)}\nexport const accountsInCore = core.table("accounts", {});\n`;
+    await writeFile(tables, withTable, 'utf-8');
+
+    const result = await addSchema('core', 'billing', { projectRoot: tmpDir });
+
+    expect(result.tablesStale).toBe(true);
+    expect(await readText(tables)).toBe(withTable);
   });
 });
 

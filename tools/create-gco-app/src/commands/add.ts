@@ -66,6 +66,11 @@ export function registerAdd(program: Command): void {
 
           console.log(`\nAdded schema "${arg2}" to database "${arg1}" in ${result.projectRoot}`);
           console.log(`  Schema path: ${result.db.path}/${result.schemaName}`);
+          if (result.tablesStale) {
+            console.log(
+              `  ${result.db.path}/tables.ts is stale: run \`pnpm --filter @postgres/${result.db.name} db:generate\``,
+            );
+          }
 
           if (result.scaffoldedFiles.length > 0) {
             console.log(`  Scaffolded ${result.scaffoldedFiles.length} files`);

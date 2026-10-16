@@ -480,6 +480,7 @@ function addMigrateReadyToAppServices(services: yaml.YAMLMap): void {
       serviceKey.startsWith('worker-d1-migrate-') ||
       serviceKey.startsWith('worker-d1-ready-') ||
       serviceKey.startsWith('postgres-migrate-') ||
+      serviceKey.startsWith('schemas-') ||
       serviceKey.startsWith('postgres-') || // per-DB postgres containers
       serviceKey === 'migrate-ready' ||
       serviceKey === 'traefik'
@@ -527,19 +528,85 @@ function buildD1MigrateService(
   return service;
 }
 
+/** The one-shot service that creates a Postgres database's schemas. */
+function postgresSchemasServiceKeyFor(dbName: string): string {
+  // Outside the `postgres-` prefix, which marks a database container (`existingPostgresContainerKeys`).
+  return `schemas-${dbName}`;
+}
+
+function postgresMigrateServiceKeyFor(dbName: string): string {
+  return `postgres-migrate-${dbName}`;
+}
+
+/** The top-level compose config holding a migration job's dev `MIGRATION_DB_URL`. */
+function migrationDbUrlConfigKey(dbName: string): string {
+  return `${postgresMigrateServiceKeyFor(dbName)}-migration-db-url`;
+}
+
+/**
+ * Create each schema the manifest declares, as the hub's converge does before a
+ * migration job runs: a migration never creates its schema, and goose keeps its
+ * version table inside it. It runs on every `up`, so a schema added to a project
+ * whose volume already holds data is created too, which an init script, run on an
+ * empty volume only, would miss.
+ */
+function buildPostgresSchemasService(db: DatabaseResource): Record<string, unknown> {
+  const statements = db.schemas.map((schema) => `CREATE SCHEMA IF NOT EXISTS ${schema};`).join(' ');
+  return {
+    image: 'postgres:17-alpine',
+    command: ['psql', postgresDevUrl(db.name), '-v', 'ON_ERROR_STOP=1', '-c', statements],
+    depends_on: {
+      [postgresServiceKeyFor(db.name)]: { condition: 'service_healthy' },
+    },
+  };
+}
+
+/**
+ * The database package's migration image, run as the deployer runs it: its
+ * entrypoint is `postgres-migrate up`, the schemas come as `--schemas`, and the
+ * URL as the `MIGRATION_DB_URL` secret file.
+ */
 function buildPostgresMigrateService(db: DatabaseResource): Record<string, unknown> {
   return {
     build: buildWithNpmrcSecret({
       context: '.',
       dockerfile: `${db.path}/Dockerfile`,
     }),
-    environment: {
-      DB_URL: postgresDevUrl(db.name),
-    },
+    command: ['--schemas', db.schemas.join(',')],
+    configs: [
+      {
+        source: migrationDbUrlConfigKey(db.name),
+        target: '/run/secrets/MIGRATION_DB_URL',
+      },
+    ],
     depends_on: {
-      [postgresServiceKeyFor(db.name)]: { condition: 'service_healthy' },
+      [postgresSchemasServiceKeyFor(db.name)]: { condition: 'service_completed_successfully' },
     },
   };
+}
+
+/**
+ * Write a Postgres database's schema services: `schemas-<db>` and
+ * `postgres-migrate-<db>`, each re-emitted from the manifest's schema list, and
+ * the migration job's `MIGRATION_DB_URL` config. Its content is the dev
+ * database's URL, which is no secret: the dev password is in this file already.
+ */
+function setPostgresSchemaServices(doc: yaml.Document, services: yaml.YAMLMap, db: DatabaseResource): void {
+  services.set(postgresSchemasServiceKeyFor(db.name), toNode(buildPostgresSchemasService(db)));
+  services.set(postgresMigrateServiceKeyFor(db.name), toNode(buildPostgresMigrateService(db)));
+  ensureConfigsMap(doc).set(migrationDbUrlConfigKey(db.name), toNode({ content: postgresDevUrl(db.name) }));
+}
+
+/**
+ * Re-emit a Postgres database's schema services after a schema was added, so
+ * the next `up` creates it and migrates it.
+ */
+export async function updateComposeForSchemas(projectRoot: string, db: DatabaseResource): Promise<void> {
+  if (db.type !== 'postgres') return;
+  const filePath = path.join(projectRoot, 'compose.yaml');
+  const doc = await readComposeDoc(filePath);
+  setPostgresSchemaServices(doc, ensureServicesMap(doc), db);
+  await writeFile(filePath, serializeComposeDoc(doc), 'utf-8');
 }
 
 /** Return all service keys that start with a given prefix. */
@@ -769,7 +836,7 @@ export async function updateComposeForComponent(
 /**
  * Update compose.yaml for a newly added DB resource.
  * - D1: nothing — the per-worker migration chain owns D1 (see the branch body)
- * - Postgres: adds `postgres-{name}` container + `postgres-migrate-{name}` + `pgdata-{name}-dev` volume
+ * - Postgres: adds `postgres-{name}` container + `schemas-{name}` + `postgres-migrate-{name}` + `pgdata-{name}-dev` volume
  */
 export async function updateComposeForDatabase(
   projectRoot: string,
@@ -797,10 +864,8 @@ export async function updateComposeForDatabase(
     // Per-DB container + per-DB volume + per-DB migrate service.
     const dbIndex = existingPostgresContainerKeys(services).length;
     ensurePostgresServiceFor(services, volumes, db, dbIndex);
-    const migrateKey = `postgres-migrate-${db.name}`;
-    if (!serviceKeyExists(services, migrateKey)) {
-      services.add(new yaml.Pair(new yaml.Scalar(migrateKey), toNode(buildPostgresMigrateService(db))));
-    }
+    const migrateKey = postgresMigrateServiceKeyFor(db.name);
+    setPostgresSchemaServices(doc, services, db);
     const wasFirstMigrate = !serviceKeyExists(services, 'migrate-ready');
     ensureMigrateBarrier(services, migrateKey);
     if (wasFirstMigrate) {

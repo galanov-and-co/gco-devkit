@@ -1,6 +1,7 @@
-# Dockerfile for Postgres migrations — used only by the postgres-migrate-<%= it.dbName %> Compose service.
-# Multi-stage: install goose via the Go toolchain, then run migrations via the
-# pnpm workspace (consistent with the D1 migration Dockerfile).
+# The migration image of the @postgres/<%= it.dbName %> database package. Its entrypoint is
+# `postgres-migrate up`: the caller passes `--schemas a,b` and mounts the migration role's URL at
+# /run/secrets/MIGRATION_DB_URL. A release pushes it as ghcr.io/<owner>/<repo>/postgres-<%= it.dbName %>;
+# the dev stack's postgres-migrate-<%= it.dbName %> service runs it against the local database.
 
 # Same Go toolchain as the go component's Dockerfile and dependencies/go/go.mod (1.26),
 # so a project with both builds them off one shared base layer.
@@ -44,8 +45,8 @@ RUN if grep -q 'ffmpeg-static' pnpm-workspace.yaml; then \
       ! grep 'ffmpeg-static' pnpm-workspace.yaml | grep -vqx '  ffmpeg-static: false'; \
     fi
 
-# Copy internal packages referenced by the Postgres package
-COPY packages/ packages/
+# No `packages/`: the database package depends on no workspace package, and a project with a
+# Postgres database alone has none to copy.
 
 # Copy the Postgres package
 COPY <%= it.dbPath %>/ ./<%= it.dbPath %>/
@@ -68,6 +69,9 @@ RUN chown -R node:node /app/<%= it.dbPath %>
 
 USER node
 
-# A fresh schema owns an empty `migrations/` directory (only `.gitkeep`). Goose
-# treats that as an error, but a zero-migration starter database is valid.
-CMD ["sh", "-c", "if find ./<%= it.dbPath %> -type f -path '*/migrations/*.sql' -print -quit | grep -q .; then exec pnpm --filter @postgres/<%= it.dbName %> db:migrate:local; fi; echo 'No SQL migrations found; skipping.'"]
+# postgres-migrate runs from the package directory, which holds one directory per schema.
+WORKDIR /app/<%= it.dbPath %>
+ENV PATH="/app/<%= it.dbPath %>/node_modules/.bin:$PATH"
+
+# A schema with no migration yet is skipped by `up`, so a starter database migrates cleanly.
+ENTRYPOINT ["postgres-migrate", "up"]

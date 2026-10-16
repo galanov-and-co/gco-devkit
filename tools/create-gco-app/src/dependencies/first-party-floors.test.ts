@@ -34,6 +34,14 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     because: '`catalogFor` reads `refuseUnkeptDates` from 3.2.0, which `makeTestEnv` and the SSR `serverT` set',
     source: 'packages/i18n/package.json',
   },
+  {
+    name: '@galanov-and-co/postgres-migrate',
+    floor: '3.0.0',
+    because:
+      "the migration image's entrypoint is `up --schemas` and the package's quality gate runs `generate --check`, " +
+      'both from 3.0.0',
+    source: 'tools/postgres-migrate/package.json',
+  },
 ];
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));

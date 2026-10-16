@@ -1601,6 +1601,8 @@ describe('createProject — single compose.yaml', () => {
     expect(services['postgres-analytics']).toBeDefined();
     expect(services['postgres-migrate-main']).toBeDefined();
     expect(services['postgres-migrate-analytics']).toBeDefined();
+    expect(services['schemas-main']).toBeDefined();
+    expect(services['schemas-analytics']).toBeDefined();
     expect(volumes['pgdata-main-dev']).toBeDefined();
     expect(volumes['pgdata-analytics-dev']).toBeDefined();
 
@@ -1608,7 +1610,11 @@ describe('createProject — single compose.yaml', () => {
     const go = services['go-svc'] as Record<string, unknown>;
     expect(go['environment']).toBeUndefined();
     expect(go['configs']).toBeUndefined();
-    expect(parsed['configs']).toBeUndefined();
+    // Only the migration jobs' URLs.
+    expect(Object.keys(parsed['configs'] as Record<string, unknown>).sort()).toEqual([
+      'postgres-migrate-analytics-migration-db-url',
+      'postgres-migrate-main-migration-db-url',
+    ]);
 
     // F15: createProject reports the ambiguously-unbound go component.
     expect(result.unboundComponents).toHaveLength(1);
@@ -1624,6 +1630,36 @@ describe('createProject — single compose.yaml', () => {
     expect(readme).toContain('## Unbound Components');
     expect(readme).toContain('**go/svc** has no postgres binding');
     expect(readme).toContain('create-gco-app add binding svc <postgres-name>');
+  });
+
+  it('a Postgres database: its first schema, its CI caller, and its migration image released', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'pg-only',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { frontend: ['main'] },
+      databases: { postgres: ['main'] },
+      install: false,
+      git: false,
+    });
+
+    const spec = await readJson(path.join(targetDir, '.gco.spec.json')) as { databases: { schemas: string[] }[] };
+    expect(spec.databases[0]?.schemas).toEqual(['main']);
+    expect(await fileExists(path.join(targetDir, 'server', 'postgres', 'main', 'main', 'schema.sql'))).toBe(true);
+
+    const config = await readJson(path.join(targetDir, '.github', 'release-please-config.json')) as {
+      packages: Record<string, unknown>;
+    };
+    expect(config.packages['server/postgres/main']).toEqual({ 'release-type': 'node', component: 'postgres-main' });
+
+    const workflows = path.join(targetDir, '.github', 'workflows');
+    expect(await readText(path.join(workflows, 'postgres-main-ci.yml'))).toContain('gco-postgres-ci.yml@v1');
+    // No Go service, yet the migration image needs its platforms.
+    expect(await readText(path.join(workflows, 'release.yml'))).toContain('platforms: linux/amd64,linux/arm64');
   });
 
   it('multi-d1 worker: ambiguous spec leaves worker unbound with notice', async () => {

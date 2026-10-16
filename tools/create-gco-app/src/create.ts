@@ -52,6 +52,7 @@ import { SPEC_FILENAME } from './manifest/find.js';
 import { renderWorkflows } from './scaffold/project-files/workflows.js';
 import { seedProjectWiki } from './scaffold/wiki-seed.js';
 import { templateDestPath } from './scaffold/template-path.js';
+import { firstSchemaFor } from './scaffold/postgres-schemas.js';
 import { applyIssueSchema, type CommandRunner } from './scaffold/apply-issue-schema.js';
 import type { ApplyIssueSchemaResult } from './scaffold/apply-issue-schema.js';
 import { namedCatalogsFor } from './dependencies/named-catalogs.js';
@@ -547,7 +548,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     type,
     name,
     path: resolveDatabasePath(type, name),
-    schemas: ['public'],
+    schemas: [firstSchemaFor(type, name)],
   }));
 
   // Resolve each component's binding the same way `addComponent` will: the
@@ -615,6 +616,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   for (const [type, name] of databaseEntries) {
     await addDatabase(type, name, {
       projectRoot: targetDir,
+      skipWorkflowRender: true,
     });
   }
 
