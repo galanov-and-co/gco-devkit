@@ -116,12 +116,15 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # npm, not pnpm: the action runs `<packager> add eas-cli` in a throwaway directory, and
+      # pnpm 11 exits 1 there on eas-cli's unapproved build scripts (ERR_PNPM_IGNORED_BUILDS,
+      # gco-devkit#963). Pinned by devkit-deploy-routing.unit.test.ts.
       - name: Setup EAS
         uses: expo/expo-github-action@v9
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
-          packager: pnpm
+          packager: npm
 
       # staging → `preview` profile, internal distribution (TestFlight / Play
       # internal track). production → `production` profile + `--auto-submit` to
@@ -213,12 +216,15 @@ jobs:
       - name: Sync i18n catalogs
         run: pnpm run --if-present i18n:sync
 
+      # npm, not pnpm: the action runs `<packager> add eas-cli` in a throwaway directory, and
+      # pnpm 11 exits 1 there on eas-cli's unapproved build scripts (ERR_PNPM_IGNORED_BUILDS,
+      # gco-devkit#963). Pinned by devkit-deploy-routing.unit.test.ts.
       - name: Setup EAS
         uses: expo/expo-github-action@v9
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
-          packager: pnpm
+          packager: npm
 
       # `eas.json`'s per-profile `env` reaches `eas build` only, so the export `eas update`
       # makes here would read `EXPO_PUBLIC_APP_ENV` unset: a development-mode bundle with
