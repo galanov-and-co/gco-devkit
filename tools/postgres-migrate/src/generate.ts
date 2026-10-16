@@ -259,8 +259,9 @@ async function buildFiles(dbRoot: string, schemas: string[], work: string): Prom
         const after = await catalogSnapshot(pg);
         const refused = await leftItsSchema(pg, schema, migrator(index), snapshot, after);
         if (refused) throw new Error(`${name}: ${refused}`);
-        // At deploy each migration runs in a session of its own, so none sees another's temp objects.
-        await pg.exec('DISCARD TEMP;');
+        // A migration may deploy after the one before it, in a new session, so generate starts each
+        // migration in a fresh session: no temporary object or setting carries over.
+        await pg.exec('DISCARD ALL;');
         snapshot = after;
         lastMigration.set(schema, name);
       }
@@ -318,7 +319,8 @@ async function buildFiles(dbRoot: string, schemas: string[], work: string): Prom
  * schema by schema in name order and by version within a schema, as that schema's
  * role with an empty search_path. After each migration it refuses one that ends
  * in another role, changed the catalog outside its schema, or dropped or re-owned
- * its schema, then drops its temporary objects. Then each
+ * its schema. A migration may deploy after the one before it, in a new session,
+ * so it starts each migration in a fresh session. Then each
  * `<schema>/schema.sql` is that schema's dump and `tables.ts` is Drizzle's tables
  * for every schema.
  */

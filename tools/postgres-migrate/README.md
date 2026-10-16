@@ -50,8 +50,9 @@ postgres-migrate generate [--check]    # write each <schema>/schema.sql and tabl
   `SET "role"`, `set_config`, a `DO` block, `EXECUTE`, or a function's `SET` clause. A migration
   that leaves its role and comes back is seen only through those changes outside its schema, and the
   hub, whose session is the migration role itself, refuses the rest at deploy.
-- At deploy each migration runs in a session of its own, so `generate` drops a migration's
-  temporary objects before the next migration runs: a later migration cannot read them.
+- A migration may deploy after the one before it, in a new session, so `generate` starts each
+  migration in a fresh session: no temporary object or setting a migration leaves carries over to
+  the next.
 - Every runner applies schemas in name order, schema by schema, and each schema's migrations by
   version: `generate`, `up`, `local`, the Go service's `Makefile` and its `testutil`. For every
   reference `generate` checks, the order between schemas changes nothing. A reference that only a

@@ -148,7 +148,7 @@ describe('generate as the migration role', () => {
     expect((await generateFiles(root))[0]!.content).toContain('CREATE TABLE main.n');
   });
 
-  it('drops a migration\'s temporary tables before the next migration, as each deploys in a session of its own', async () => {
+  it('starts each migration in a fresh session, so none reads the temporary tables of the one before it', async () => {
     const keep = '-- +goose Up\nCREATE TEMP TABLE keep AS SELECT 1 AS id;\n';
     schemaDir('main', {
       '20260101000000_main__a.sql': `${keep}CREATE TABLE main.n (id int);\nINSERT INTO main.n SELECT id FROM pg_temp.keep;\n`,
@@ -162,6 +162,17 @@ describe('generate as the migration role', () => {
     });
     await expect(generateFiles(root)).rejects.toThrow(
       `${path.join('main', 'migrations', '20260102000000_main__b.sql')}: relation "pg_temp.keep" does not exist`,
+    );
+  });
+
+  it('starts each migration in a fresh session, so none inherits the settings of the one before it', async () => {
+    schemaDir('main', {
+      '20260101000000_main__a.sql': '-- +goose Up\nSET check_function_bodies = off;\n',
+      '20260102000000_main__b.sql':
+        '-- +goose Up\nCREATE FUNCTION main.f() RETURNS int LANGUAGE sql AS $$SELECT id FROM main.nope$$;\n',
+    });
+    await expect(generateFiles(root)).rejects.toThrow(
+      `${path.join('main', 'migrations', '20260102000000_main__b.sql')}: relation "main.nope" does not exist`,
     );
   });
 
