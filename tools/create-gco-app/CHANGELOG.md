@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.8.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.7.0...create-gco-app-v5.8.0) (2026-10-16)
+
+
+### Features
+
+* font coverage and a 1.5 line-height floor for scaffolded mobile apps ([#946](https://github.com/galanov-and-co/gco-devkit/issues/946)) ([a0446f8](https://github.com/galanov-and-co/gco-devkit/commit/a0446f82188cd5e886d6a4eee5bf51442a85bf81))
+
+
+### Bug Fixes
+
+* **create-gco-app:** require @galanov-and-co/i18n 3.4.0 for the mobile font-coverage test ([#957](https://github.com/galanov-and-co/gco-devkit/issues/957)) ([e13e5ac](https://github.com/galanov-and-co/gco-devkit/commit/e13e5acab96a0126cf8bb5fe0e2c82e9d69731e0))
+
 ## [5.7.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.6.0...create-gco-app-v5.7.0) (2026-10-15)
 
 
