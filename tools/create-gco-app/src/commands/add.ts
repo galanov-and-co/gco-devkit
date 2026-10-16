@@ -8,6 +8,7 @@ import {
 } from '../add.js';
 import type { ComponentType } from '../add.js';
 import type { DatabaseType } from '../manifest/read.js';
+import { describePostgresMigrateCatalogChange } from '../scaffold/project-files/workspace.js';
 
 const COMPONENT_TYPES: ComponentType[] = ['frontend', 'worker', 'go', 'mobile'];
 const DATABASE_TYPES: DatabaseType[] = ['d1', 'postgres'];
@@ -45,10 +46,8 @@ export function registerAdd(program: Command): void {
 
           console.log(`\nAdded database ${arg1}/${arg2} to ${result.projectRoot}`);
           console.log(`  Resource path: ${result.db.path}`);
-          if (result.raisedCatalog) {
-            console.log(
-              `  Raised the catalog's @galanov-and-co/postgres-migrate to ${result.raisedCatalog}: run \`pnpm install\``,
-            );
+          if (result.catalogChange) {
+            console.log(`  ${describePostgresMigrateCatalogChange(result.catalogChange)}`);
           }
 
           if (result.scaffoldedFiles.length > 0) {
@@ -71,10 +70,8 @@ export function registerAdd(program: Command): void {
 
           console.log(`\nAdded schema "${arg2}" to database "${arg1}" in ${result.projectRoot}`);
           console.log(`  Schema path: ${result.db.path}/${result.schemaName}`);
-          if (result.raisedCatalog) {
-            console.log(
-              `  Raised the catalog's @galanov-and-co/postgres-migrate to ${result.raisedCatalog}: run \`pnpm install\``,
-            );
+          if (result.catalogChange) {
+            console.log(`  ${describePostgresMigrateCatalogChange(result.catalogChange)}`);
           }
           if (result.tablesStale) {
             console.log(
