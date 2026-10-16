@@ -5,9 +5,10 @@
 <% const boundPostgres = (it.componentDatabases || []).find((d) => d.type === 'postgres'); -%>
 <% const dbName = boundPostgres ? boundPostgres.name : it.componentName; -%>
 <% if (boundPostgres) { -%>
-# The bound Postgres database package: one directory per schema, each holding its migrations
+# The bound Postgres database package: one directory per schema, each holding schema.sql and
+# migrations/, as postgres-migrate reads it
 DB_DIR := <%= '../'.repeat(it.componentPath.split('/').length) + boundPostgres.path %>
-SCHEMAS := $(sort $(notdir $(patsubst %/migrations,%,$(wildcard $(DB_DIR)/*/migrations))))
+SCHEMAS := $(sort $(foreach d,$(patsubst %/migrations,%,$(wildcard $(DB_DIR)/*/migrations)),$(if $(wildcard $(d)/schema.sql),$(notdir $(d)))))
 
 <% } -%>
 # Database URL for migrations (override via environment)

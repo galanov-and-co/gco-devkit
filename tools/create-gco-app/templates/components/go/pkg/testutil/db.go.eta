@@ -109,7 +109,8 @@ func NewTestDatabaseURL(t *testing.T) string {
 
 <% const boundPostgres = (it.componentDatabases || []).find((d) => d.type === 'postgres'); -%>
 // databasePackage is the bound Postgres database package, relative to the
-// project root (go.mod): one directory per schema, each holding its migrations.
+// project root (go.mod): one directory per schema, each holding schema.sql and
+// migrations/, as postgres-migrate reads it.
 <% if (boundPostgres) { -%>
 const databasePackage = "<%= '../'.repeat(it.componentPath.split('/').length) + boundPostgres.path %>"
 <% } else { -%>
@@ -142,6 +143,10 @@ func runMigrations(t *testing.T, pool *pgxpool.Pool) {
 
 		migrationsDir := filepath.Join(dbDir, entry.Name(), "migrations")
 		if _, statErr := os.Stat(migrationsDir); os.IsNotExist(statErr) {
+			continue
+		}
+
+		if _, statErr := os.Stat(filepath.Join(dbDir, entry.Name(), "schema.sql")); os.IsNotExist(statErr) {
 			continue
 		}
 

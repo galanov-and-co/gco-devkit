@@ -6,7 +6,10 @@
  * 1. The rendered output contains no unprocessed template tags (<%)
  * 2. Key parameterized values appear in the output
  */
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
@@ -598,9 +601,9 @@ describe('go component templates', () => {
     expect(output).toContain('sql: []');
     expect(output).not.toContain('modules/users/data/migrations');
     // Two blocks per module: one package per database handle.
-    expect(output).toContain('#         out: modules/core/data/internal/primary');
-    expect(output).toContain('#         out: modules/core/data/internal/readreplica');
-    expect(output).toContain('#     queries: modules/core/data/queries/read_replica.sql');
+    expect(output).toContain('#         out: modules/<schema>/data/internal/primary');
+    expect(output).toContain('#         out: modules/<schema>/data/internal/readreplica');
+    expect(output).toContain('#     queries: modules/<schema>/data/queries/read_replica.sql');
   });
 });
 
@@ -737,7 +740,10 @@ describe('go templates read the bound Postgres database package', () => {
 
     assertNoUnprocessedTags(output, 'components/go/Makefile.eta');
     expect(output).toContain('DB_DIR := ../../server/postgres/main\n');
-    expect(output).toContain('SCHEMAS := $(sort $(notdir $(patsubst %/migrations,%,$(wildcard $(DB_DIR)/*/migrations))))');
+    const schemasLine = output.split('\n').find((l) => l.startsWith('SCHEMAS := '));
+    expect(schemasLine).toBe(
+      'SCHEMAS := $(sort $(foreach d,$(patsubst %/migrations,%,$(wildcard $(DB_DIR)/*/migrations)),$(if $(wildcard $(d)/schema.sql),$(notdir $(d)))))',
+    );
     const up = output.slice(output.indexOf('migrate-up:'), output.indexOf('migrate-down:'));
     const create = up.indexOf('CREATE SCHEMA IF NOT EXISTS $$schema');
     const goose = up.indexOf('goose -dir $(DB_DIR)/$$schema/migrations -table $$schema.goose_version');
@@ -767,6 +773,41 @@ describe('go templates read the bound Postgres database package', () => {
     expect(output).not.toContain('"modules"');
   });
 
+  it('Makefile: SCHEMAS is every directory holding both schema.sql and migrations/, as postgres-migrate reads it', async () => {
+    const output = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/Makefile.eta'), bound);
+    const schemasLine = output.split('\n').find((l) => l.startsWith('SCHEMAS := '))!;
+    const root = mkdtempSync(path.join(tmpdir(), 'gco-makefile-schemas-'));
+    try {
+      for (const [dir, files] of Object.entries({
+        main: ['schema.sql', 'migrations/'],
+        billing: ['schema.sql', 'migrations/'],
+        drafts: ['migrations/'],
+        notes: ['schema.sql'],
+      })) {
+        for (const f of files) {
+          const p = path.join(root, dir, f);
+          if (f.endsWith('/')) mkdirSync(p, { recursive: true });
+          else {
+            mkdirSync(path.dirname(p), { recursive: true });
+            writeFileSync(p, '');
+          }
+        }
+      }
+      const makefile = `DB_DIR := ${root}\n${schemasLine}\nprint:\n\t@echo $(SCHEMAS)\n`;
+      const r = spawnSync('make', ['-s', '-f', '-', 'print'], { input: makefile, encoding: 'utf-8' });
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout.trim()).toBe('billing main');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('pkg/testutil/db.go: a schema directory holds schema.sql and migrations/', async () => {
+    const output = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/pkg/testutil/db.go.eta'), bound);
+
+    expect(output).toContain('os.Stat(filepath.Join(dbDir, entry.Name(), "schema.sql"))');
+  });
+
   it('pkg/testutil/db.go: an unbound service migrates nothing', async () => {
     const output = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/pkg/testutil/db.go.eta'), goContext);
 
@@ -778,6 +819,15 @@ describe('go templates read the bound Postgres database package', () => {
     const output = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/sqlc.yaml.eta'), bound);
 
     assertNoUnprocessedTags(output, 'components/go/sqlc.yaml.eta');
-    expect(output).toContain('#     schema: ../../server/postgres/main/core/schema.sql');
+    expect(output).toContain('#     schema: ../../server/postgres/main/main/schema.sql');
+    expect(output).toContain('#   - name: main_primary\n');
+    expect(output).toContain('#     queries: modules/main/data/queries/read_replica.sql\n');
+    expect(output).not.toContain('core');
+  });
+
+  it('sqlc.yaml: an unbound service names the schema as a placeholder', async () => {
+    const output = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/sqlc.yaml.eta'), goContext);
+
+    expect(output).toContain('#     schema: ../../server/postgres/<db>/<schema>/schema.sql');
   });
 });
