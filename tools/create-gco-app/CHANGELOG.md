@@ -1,5 +1,21 @@
 # Changelog
 
+## [6.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.8.1...create-gco-app-v6.0.0) (2026-10-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* **create-gco-app:** the `staging` and `production` modes and their DB_URL_STAGING and DB_URL_PRODUCTION variables are removed; a deployed database is migrated by the migration image's `up --schemas`.
+
+### Features
+
+* **create-gco-app:** scaffold the Postgres database package on postgres-migrate 3 ([#954](https://github.com/galanov-and-co/gco-devkit/issues/954)) ([febc28b](https://github.com/galanov-and-co/gco-devkit/commit/febc28b398b3471ac8d3cd78ac8ee38983a3d00b))
+
+
+### Bug Fixes
+
+* **create-gco-app:** call a postgres-migrate catalog raise a major upgrade ([#972](https://github.com/galanov-and-co/gco-devkit/issues/972)) ([b25ecdb](https://github.com/galanov-and-co/gco-devkit/commit/b25ecdbaf3dcad10c5c9e9b26673a7b99b1d7958))
+
 ## [5.8.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.8.0...create-gco-app-v5.8.1) (2026-10-16)
 
 
