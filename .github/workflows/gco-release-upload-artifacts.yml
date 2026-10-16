@@ -287,7 +287,7 @@ jobs:
           file: ${{ inputs.service-path }}/Dockerfile
 
       # The migration image builds from the repository root: its Dockerfile copies the root
-      # workspace files and `packages/`, then installs the database package with the registry
+      # workspace files and the database package, then installs it with the registry
       # credential setup-node-pnpm wrote at NPM_CONFIG_USERCONFIG.
       - name: Publish the database package's migration image
         if: steps.type.outputs.type == 'postgres'
