@@ -2138,7 +2138,7 @@ export const MOBILE_TYPE_PROBES = {
     test:
       'finds every character a shipped language prints in each face ' +
       'bundled for its script',
-    /** The face {@link mutateMobileFaceWithoutNnbsp} writes, relative to the app. */
+    /** The first face {@link mutateMobileFaceWithoutNnbsp} writes, relative to the app. */
     face: 'assets/fonts/t3-latin-without-nnbsp.ttf',
     /**
      * The second face {@link mutateMobileFaceWithoutNnbsp} writes, the one
