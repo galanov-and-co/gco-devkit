@@ -19,7 +19,15 @@
  *
  * These are the TEMPLATE's working DEFAULTS so a freshly scaffolded app renders.
  * A project replaces the values in its own design pass — the visual values live
- * in the project's `mobile-aesthetics.md` (styling.md §5), edited here.
+ * in the project's `design-direction.md` (styling.md §5), edited here.
+ *
+ * Line heights: none below 1.5, in any script (PD-253, "No tight spacing").
+ * iOS cuts what a glyph sets above the cap height, a Thai mark or the acute of
+ * a capital "É", when a line is set tighter than its face. No `--leading-*`
+ * token and no `--text-*--line-height` companion goes below 1.5, and text with
+ * no line height of its own keeps its face's.
+ * `tests/line-height-floor.unit.test.ts` holds the rule over what Uniwind
+ * compiles.
  */
 @import 'tailwindcss';
 @import 'uniwind';
@@ -35,6 +43,14 @@
   --text-body: 16px;
   --text-subtitle: 20px;
   --text-title: 28px;
+
+  /*
+   * Tailwind's own sizes the vendored gluestack Button uses carry line heights
+   * below 1.5 (`text-xs` 1.33, `text-sm` 1.43); a button's label keeps its
+   * marks and accents only at 1.5.
+   */
+  --text-xs--line-height: 1.5;
+  --text-sm--line-height: 1.5;
 
   /* Spacing scale */
   --spacing-xs: 4px;
@@ -126,4 +142,27 @@
   --color-ring: rgb(var(--ring));
   --color-accent: rgb(var(--accent));
   --color-accent-foreground: rgb(var(--accent-foreground));
+}
+
+/*
+ * The start of a line, on a device. Tailwind's `text-start` compiles to
+ * `text-align: start`, and React Native's `textAlign` has no `start`
+ * (`auto | left | right | center | justify`): the value is dropped and the text
+ * keeps its own natural side, so under a right-to-left layout a start-aligned
+ * line stays at the left while the boxes around it move to the right.
+ *
+ * React Native mirrors `left` under a right-to-left layout, drawing it at the
+ * right, so `left` is the layout's start in both directions. The class names
+ * stay the logical ones (i18n.md §5); these blocks are the one place the
+ * physical words are written.
+ */
+@utility text-start {
+  text-align: left;
+}
+
+/* Its pair, replaced for the same reason: `text-align: end` is dropped too. A
+ * `TextInput` is NOT mirrored: its `left` stays at the left under a
+ * right-to-left layout, so a field wears `text-end` to start at the right. */
+@utility text-end {
+  text-align: right;
 }
