@@ -934,28 +934,42 @@ describe('gco-mobile-deploy — the OTA lane syncs the catalogs and sets the bui
 // in an empty directory of its own (`src/packager.ts` at v9). With `packager: pnpm`, pnpm 11
 // exits 1 on eas-cli's unapproved build scripts (`ERR_PNPM_IGNORED_BUILDS`: dtrace-provider,
 // protobufjs), so nightale's Mobile - Deploy run 38937926576 stopped before `eas build`.
-// npm 12 skips those two scripts as well but only warns and exits 0, and eas-cli runs
-// without them (measured locally, gco-devkit#963). The install is a throwaway tool
-// directory, not the app's tree, so the app's own pnpm policy is untouched. Every EAS
-// setup step in the reusable is held to `npm`: an unset `packager` falls back to the
+// npm differs by major (measured, gco-devkit#963): npm 11.17.0, the runner's under node
+// 26.5.0, RUNS both scripts and exits 0; npm 12 skips them with a warning and exits 0. The
+// step holds `EXPO_TOKEN`, so it also sets `npm_config_ignore_scripts: 'true'`: no
+// dependency script runs there on either major, and eas-cli works without them. The
+// install is a throwaway tool directory, not the app's tree, so the app's own pnpm policy is
+// untouched. Every EAS setup step is held to both: an unset `packager` falls back to the
 // action's default, `yarn`, which is not the choice either.
 
 const EAS_SETUP_ACTION = 'expo/expo-github-action@';
 const EAS_LANES = ['store-release', 'ota-update'] as const;
 
-/** One finding per EAS setup step in `job` not on `npm`, or one when the job has none. */
+/**
+ * One finding per EAS setup step in `job` not on `npm`, one per step that lets install scripts
+ * run, or one when the job has none.
+ */
 function easInstallFindings(jobName: string, job: DeployJob): string[] {
   const setups = (job.steps ?? []).filter((step) =>
     (step.uses ?? '').startsWith(EAS_SETUP_ACTION),
   );
   if (setups.length === 0) return [`${jobName}: no ${EAS_SETUP_ACTION} step`];
   return setups.flatMap((step) => {
+    const label = `${jobName}: "${step.name ?? '(unnamed step)'}"`;
+    const findings: string[] = [];
     const packager = step.with?.['packager'];
-    if (packager === 'npm') return [];
-    const named = typeof packager === 'string' ? packager : 'the default (yarn)';
-    return [`${jobName}: "${step.name ?? '(unnamed step)'}" installs eas-cli with ${named}`];
+    if (packager !== 'npm') {
+      const named = typeof packager === 'string' ? packager : 'the default (yarn)';
+      findings.push(`${label} installs eas-cli with ${named}`);
+    }
+    if (step.env?.['npm_config_ignore_scripts'] !== 'true') {
+      findings.push(`${label} lets eas-cli's install scripts run`);
+    }
+    return findings;
   });
 }
+
+const IGNORE_SCRIPTS = { npm_config_ignore_scripts: 'true' };
 
 const PRE_FIX_SETUP: JobStep = {
   name: 'Setup EAS',
@@ -963,7 +977,7 @@ const PRE_FIX_SETUP: JobStep = {
   with: { 'eas-version': 'latest', token: '${{ secrets.EXPO_TOKEN }}', packager: 'pnpm' },
 };
 
-describe('gco-mobile-deploy — both lanes install eas-cli with npm (gco-devkit#963)', () => {
+describe('gco-mobile-deploy — both lanes install eas-cli with npm, no scripts (#963)', () => {
   let jobs: Record<string, DeployJob>;
 
   beforeAll(async () => {
@@ -973,7 +987,7 @@ describe('gco-mobile-deploy — both lanes install eas-cli with npm (gco-devkit#
     jobs = parsed.jobs ?? {};
   });
 
-  it.each(EAS_LANES)('%s — every EAS setup step installs eas-cli with npm', (lane) => {
+  it.each(EAS_LANES)('%s — each EAS setup step uses npm with scripts off', (lane) => {
     const job = jobs[lane];
     expect(job, `gco-mobile-deploy.yml: no ${lane} job`).toBeDefined();
     expect(easInstallFindings(lane, job ?? {})).toEqual([]);
@@ -989,17 +1003,29 @@ describe('gco-mobile-deploy — both lanes install eas-cli with npm (gco-devkit#
     expect(others).toEqual([]);
   });
 
-  it('NEGATIVE: the pre-fix pnpm setup, an unset packager and a lane with no setup', () => {
+  it('NEGATIVE: the pre-fix pnpm setup, an unset packager, scripts left on, no setup', () => {
     expect(easInstallFindings('store-release', { steps: [PRE_FIX_SETUP] })).toEqual([
       'store-release: "Setup EAS" installs eas-cli with pnpm',
+      'store-release: "Setup EAS" lets eas-cli\'s install scripts run',
     ]);
     const unset: JobStep = {
       ...PRE_FIX_SETUP,
+      env: IGNORE_SCRIPTS,
       with: { 'eas-version': 'latest', token: '${{ secrets.EXPO_TOKEN }}' },
     };
     expect(easInstallFindings('ota-update', { steps: [unset] })).toEqual([
       'ota-update: "Setup EAS" installs eas-cli with the default (yarn)',
     ]);
+    const npmWithScripts: JobStep = {
+      ...PRE_FIX_SETUP,
+      with: { ...PRE_FIX_SETUP.with, packager: 'npm' },
+    };
+    expect(easInstallFindings('store-release', { steps: [npmWithScripts] })).toEqual([
+      'store-release: "Setup EAS" lets eas-cli\'s install scripts run',
+    ]);
+    expect(
+      easInstallFindings('store-release', { steps: [{ ...npmWithScripts, env: IGNORE_SCRIPTS }] }),
+    ).toEqual([]);
     expect(easInstallFindings('ota-update', { steps: [PUBLISH_STEP] })).toEqual([
       'ota-update: no expo/expo-github-action@ step',
     ]);

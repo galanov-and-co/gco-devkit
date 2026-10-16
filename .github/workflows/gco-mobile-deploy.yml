@@ -118,9 +118,12 @@ jobs:
 
       # npm, not pnpm: the action runs `<packager> add eas-cli` in a throwaway directory, and
       # pnpm 11 exits 1 there on eas-cli's unapproved build scripts (ERR_PNPM_IGNORED_BUILDS,
-      # gco-devkit#963). Pinned by devkit-deploy-routing.unit.test.ts.
+      # gco-devkit#963); no install scripts run there either, since this step holds EXPO_TOKEN.
+      # Pinned by devkit-deploy-routing.unit.test.ts.
       - name: Setup EAS
         uses: expo/expo-github-action@v9
+        env:
+          npm_config_ignore_scripts: 'true'
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
@@ -218,9 +221,12 @@ jobs:
 
       # npm, not pnpm: the action runs `<packager> add eas-cli` in a throwaway directory, and
       # pnpm 11 exits 1 there on eas-cli's unapproved build scripts (ERR_PNPM_IGNORED_BUILDS,
-      # gco-devkit#963). Pinned by devkit-deploy-routing.unit.test.ts.
+      # gco-devkit#963); no install scripts run there either, since this step holds EXPO_TOKEN.
+      # Pinned by devkit-deploy-routing.unit.test.ts.
       - name: Setup EAS
         uses: expo/expo-github-action@v9
+        env:
+          npm_config_ignore_scripts: 'true'
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
