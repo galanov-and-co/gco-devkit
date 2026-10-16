@@ -872,7 +872,7 @@ export async function addSchema(
     );
   }
 
-  if (db.type === 'postgres') assertPostgresSchemaName(schemaName, dbName);
+  if (db.type === 'postgres') assertPostgresSchemaName(schemaName, dbName, db.schemas);
 
   const schemaPath = path.join(db.path, schemaName);
   if (existsSync(path.join(projectRoot, schemaPath))) {

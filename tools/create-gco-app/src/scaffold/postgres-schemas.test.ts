@@ -41,6 +41,25 @@ describe('assertPostgresSchemaName', () => {
     expect(() => assertPostgresSchemaName(name, 'core')).toThrow('is a Postgres keyword');
   });
 
+  it.each([
+    ['delete', 'delete'],
+    ['new', 'new'],
+    ['let', 'let'],
+    ['this_', 'this'],
+  ])('refuses %s, whose tables.ts constant is the JavaScript reserved word %s', (name, constName) => {
+    expect(() => assertPostgresSchemaName(name, 'core')).toThrow(
+      `tables.ts would export it as \`${constName}\`, a JavaScript reserved word`,
+    );
+  });
+
+  it("refuses a name whose tables.ts constant is an existing schema's", () => {
+    expect(() => assertPostgresSchemaName('a_1', 'core', ['core', 'a1'])).toThrow(
+      'tables.ts would export it as `a1`, the constant schema "a1" of database "core" already has',
+    );
+    expect(() => assertPostgresSchemaName('user__data', 'core', ['user_data'])).toThrow('`userData`');
+    expect(() => assertPostgresSchemaName('a_2', 'core', ['core', 'a1'])).not.toThrow();
+  });
+
   it.each(['core', 'billing', 'user_data', 'v2', 'a'.repeat(63)])('accepts %s', (name) => {
     expect(() => assertPostgresSchemaName(name, 'core')).not.toThrow();
   });

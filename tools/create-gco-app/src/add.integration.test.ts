@@ -1547,6 +1547,15 @@ describe('addSchema to a postgres database', () => {
     expect(await fileExists(path.join(tmpDir, 'server', 'postgres', 'core', 'public'))).toBe(false);
   });
 
+  it("refuses a schema whose tables.ts constant is an existing schema's", async () => {
+    await addSchema('core', 'a1', { projectRoot: tmpDir });
+
+    await expect(addSchema('core', 'a_1', { projectRoot: tmpDir })).rejects.toThrow(
+      'the constant schema "a1" of database "core" already has',
+    );
+    expect(await fileExists(path.join(tmpDir, 'server', 'postgres', 'core', 'a_1'))).toBe(false);
+  });
+
   it('adds the schema to the dev stack, tables.ts and the manifest', async () => {
     const result = await addSchema('core', 'billing', { projectRoot: tmpDir });
 

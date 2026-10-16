@@ -42,11 +42,30 @@ const QUOTED_KEYWORDS = new Set(
 );
 
 /**
- * Refuse a name a Postgres module's schema cannot take: `public`, which no
- * module uses; a name Postgres reserves (`pg_*`) or must quote; or anything but
- * lowercase letters, digits and underscores starting with a letter.
+ * JavaScript's reserved words in module (strict) code, plus `arguments` and
+ * `eval`, which strict code cannot bind. `tables.ts` exports each schema as a
+ * `const` named `drizzleSchemaConst(schema)`, so none can be one of these.
  */
-export function assertPostgresSchemaName(schemaName: string, dbName: string): void {
+const JS_RESERVED_WORDS = new Set(
+  (
+    'arguments await break case catch class const continue debugger default delete do else enum eval export ' +
+    'extends false finally for function if implements import in instanceof interface let new null package ' +
+    'private protected public return static super switch this throw true try typeof var void while with yield'
+  ).split(' '),
+);
+
+/**
+ * Refuse a name a Postgres module's schema cannot take: `public`, which no
+ * module uses; a name Postgres reserves (`pg_*`) or must quote; anything but
+ * lowercase letters, digits and underscores starting with a letter; and a name
+ * whose `tables.ts` constant is a JavaScript reserved word or is the constant of
+ * one of the database's `existingSchemas` (`a1` and `a_1` are both `a1`).
+ */
+export function assertPostgresSchemaName(
+  schemaName: string,
+  dbName: string,
+  existingSchemas: readonly string[] = [],
+): void {
   if (schemaName === 'public') {
     throw new Error(
       `Postgres database "${dbName}" cannot take a schema named "public": each module owns a schema named ` +
@@ -66,6 +85,20 @@ export function assertPostgresSchemaName(schemaName: string, dbName: string): vo
     throw new Error(
       `Schema name "${schemaName}" is a Postgres keyword, which every statement would have to quote. ` +
         'Choose another name.',
+    );
+  }
+  const constName = drizzleSchemaConst(schemaName);
+  if (JS_RESERVED_WORDS.has(constName)) {
+    throw new Error(
+      `Schema name "${schemaName}" is refused: tables.ts would export it as \`${constName}\`, a JavaScript ` +
+        'reserved word. Choose another name.',
+    );
+  }
+  const clash = existingSchemas.find((s) => s !== schemaName && drizzleSchemaConst(s) === constName);
+  if (clash !== undefined) {
+    throw new Error(
+      `Schema name "${schemaName}" is refused: tables.ts would export it as \`${constName}\`, the constant ` +
+        `schema "${clash}" of database "${dbName}" already has. Choose another name.`,
     );
   }
 }
