@@ -108,7 +108,11 @@ interface CheckModule {
   readonly main: (overrides: {
     env?: Record<string, string | undefined>;
     log?: (line?: unknown) => void;
-    fetch?: (url: string, init?: { headers?: Record<string, string> }) => Promise<Response>;
+    fetch?: (
+      url: string,
+      init?: { headers?: Record<string, string>; signal?: AbortSignal },
+    ) => Promise<Response>;
+    timeoutMs?: number;
   }) => Promise<number>;
 }
 
@@ -606,9 +610,41 @@ describe('main — judges the pull request as it is now, not as the payload froz
     return { fetch, calls };
   }
 
-  function capture(): { log: (line?: unknown) => void; text: () => string } {
+  function capture(): {
+    log: (line?: unknown) => void;
+    text: () => string;
+    lines: () => readonly string[];
+  } {
     const lines: string[] = [];
-    return { log: (line: unknown = '') => lines.push(String(line)), text: () => lines.join('\n') };
+    return {
+      log: (line: unknown = '') => lines.push(String(line)),
+      text: () => lines.join('\n'),
+      lines: () => lines,
+    };
+  }
+
+  /**
+   * A `fetch` that honours `init.signal` the way the real one does: the request itself, or
+   * the response body, rejects with the signal's reason once it aborts. `stall` picks which
+   * of the two never completes on its own.
+   */
+  function stalling(stall: 'request' | 'body') {
+    return (_url: string, init?: { signal?: AbortSignal }): Promise<Response> => {
+      const signal = init?.signal;
+      if (!signal) return Promise.reject(new Error('no signal passed — the read has no timeout'));
+      if (stall === 'request') {
+        return new Promise((_, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason as Error));
+        });
+      }
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"labels": ['));
+          signal.addEventListener('abort', () => controller.error(signal.reason));
+        },
+      });
+      return Promise.resolve(new Response(body, { status: 200 }));
+    };
   }
 
   it('passes when the payload predates the bot label and the API carries it', async () => {
@@ -679,6 +715,47 @@ describe('main — judges the pull request as it is now, not as the payload froz
       expect(api.calls).toEqual([]);
     },
   );
+
+  it('keeps the ::error annotation on one line when GitHub answers a multi-line body', async () => {
+    const out = capture();
+    const pretty = '{\n  "message": "Bad credentials",\r\n  "status": "401" 100%\n}';
+    const fetch = () => Promise.resolve(new Response(pretty, { status: 401 }));
+    expect(await main({ env: runEnv([]), log: out.log, fetch })).toBe(EXIT_UNREADABLE);
+    const annotations = out.lines().filter((line) => line.startsWith('::error'));
+    expect(annotations).toHaveLength(1);
+    // Workflow commands end at the first newline: everything after it is lost from the
+    // annotation, which then reads "answered HTTP 401: {".
+    expect(annotations[0]).not.toMatch(/[\r\n]/);
+    expect(annotations[0]).toContain('Bad credentials');
+    expect(annotations[0]).toContain('HTTP 401');
+  });
+
+  it.each(['request', 'body'] as const)(
+    'reports a %s that outlives the read timeout as a timeout, not as malformed JSON',
+    async (stall) => {
+      const out = capture();
+      const code = await main({
+        env: runEnv(['bot']),
+        log: out.log,
+        fetch: stalling(stall),
+        timeoutMs: 20,
+      });
+      expect(code).toBe(EXIT_UNREADABLE);
+      expect(out.text()).toContain('timed out after 20 ms');
+      expect(out.text()).not.toContain('not JSON');
+    },
+    2_000,
+  );
+
+  it('does not blame caller permissions a starting job must already have', async () => {
+    const out = capture();
+    const fetch = () => Promise.resolve(new Response('{"message":"Not Found"}', { status: 404 }));
+    await main({ env: runEnv([]), log: out.log, fetch });
+    // A caller without `pull-requests: read` never starts this job, so the hint cannot be
+    // the cause of any failure it prints under.
+    expect(out.text()).not.toContain('must grant');
+    expect(out.text()).toContain('Re-run the check');
+  });
 });
 
 // ── the delivery mechanism ──────────────────────────────────────────────────────
@@ -902,9 +979,13 @@ function callerProblems(file: string, doc: unknown): { calls: number; problems: 
       );
     }
     const permissions = asRecord(root?.['permissions']);
+    // A job-level block REPLACES the workflow-level one for that job, so it is the grant
+    // the reusable actually inherits whenever it is present.
+    const jobPermissions = asRecord(rawJob)?.['permissions'];
+    const effective = jobPermissions === undefined ? permissions : asRecord(jobPermissions);
     if (!permissions) {
       problems.push(`${file}: declares no explicit permissions block (cicd.md §7)`);
-    } else if (permissions['pull-requests'] !== 'read') {
+    } else if (effective?.['pull-requests'] !== 'read') {
       problems.push(
         `${file}: must grant \`pull-requests: read\` — the check reads the pull request ` +
           'from the API (gco-devkit#958), and a reusable cannot widen its caller’s token',
@@ -972,6 +1053,34 @@ describe('caller shape — the predicate rejects what it claims to', () => {
       parsed(good.replace('  pull-requests: read\n', '')),
     );
     expect(audit.problems.join('\n')).toContain('must grant `pull-requests: read`');
+  });
+
+  it('rejects a caller job whose own `permissions` drop `pull-requests: read`', () => {
+    // Job-level `permissions:` replace the workflow-level block for that job, so the
+    // workflow-level grant above does not reach the reusable.
+    const audit = callerProblems(
+      'bad.yml',
+      parsed(
+        good.replace(
+          `    uses: ${REUSABLE_REF}`,
+          `    permissions:\n      contents: read\n    uses: ${REUSABLE_REF}`,
+        ),
+      ),
+    );
+    expect(audit.problems.join('\n')).toContain('must grant `pull-requests: read`');
+  });
+
+  it('accepts a caller job whose own `permissions` grant `pull-requests: read`', () => {
+    const audit = callerProblems(
+      'good-job.yml',
+      parsed(
+        good.replace(
+          `    uses: ${REUSABLE_REF}`,
+          `    permissions:\n      contents: read\n      pull-requests: read\n    uses: ${REUSABLE_REF}`,
+        ),
+      ),
+    );
+    expect(audit.problems, audit.problems.join('\n')).toEqual([]);
   });
 
   it('ignores a workflow that calls something else entirely', () => {

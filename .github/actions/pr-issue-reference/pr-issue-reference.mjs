@@ -109,8 +109,20 @@ export const EXIT_REFUSED = 1;
  */
 export const EXIT_UNREADABLE = 2;
 
-/** How long the API read may take before the check fails closed. */
-const READ_TIMEOUT_MS = 30_000;
+/** How long the API read — request and body — may take before the check fails closed. */
+export const READ_TIMEOUT_MS = 30_000;
+
+/**
+ * Make a value safe inside a workflow command. The runner ends a command at the first
+ * newline and decodes `%25`, `%0D`, `%0A`, so an unescaped multi-line value — GitHub's
+ * pretty-printed error bodies are one — is cut off at its first line.
+ *
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function escapeCommandData(value) {
+  return String(value).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+}
 
 /**
  * Exempts a pull request that has no tracked issue.
@@ -287,10 +299,14 @@ export function report({ verdict, baseRef, defaultBranch }) {
  * Read the pull request as it is now. Returns the fields {@link classify} and
  * {@link report} need, or `{ error }` naming why the read failed — never a partial result.
  *
- * @param {{ env: object, fetch: Function }} options
+ * One timeout covers the request AND the body: the signal passed to `fetch` also aborts
+ * the response stream. Whichever of the two it interrupts, the error says it timed out,
+ * never that the body was malformed.
+ *
+ * @param {{ env: object, fetch: Function, timeoutMs?: number }} options
  * @returns {Promise<{ body: string, labels: string[], baseRef: string, defaultBranch: string } | { error: string }>}
  */
-export async function readPullRequest({ env, fetch }) {
+export async function readPullRequest({ env, fetch, timeoutMs = READ_TIMEOUT_MS }) {
   const number = String(env.PR_NUMBER ?? '').trim();
   const repository = String(env.GITHUB_REPOSITORY ?? '').trim();
   const token = String(env.GITHUB_TOKEN ?? '').trim();
@@ -303,6 +319,9 @@ export async function readPullRequest({ env, fetch }) {
   const api = String(env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
   const url = `${api}/repos/${repository}/pulls/${number}`;
 
+  const signal = AbortSignal.timeout(timeoutMs);
+  const timedOut = () => ({ error: `GET ${url} timed out after ${timeoutMs} ms` });
+
   let response;
   try {
     response = await fetch(url, {
@@ -313,13 +332,18 @@ export async function readPullRequest({ env, fetch }) {
       },
       // A hung read would hold the required check until the job's own timeout; fail
       // closed well inside it instead.
-      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+      signal,
     });
   } catch (error) {
+    if (signal.aborted) return timedOut();
     return { error: `GET ${url} threw: ${error?.message ?? String(error)}` };
   }
   if (!response.ok) {
-    const detail = (await response.text().catch(() => '')).slice(0, 300);
+    const text = await response.text().catch(() => '');
+    if (signal.aborted) return timedOut();
+    // GitHub pretty-prints its error bodies; one line reads better in a log and an
+    // annotation alike.
+    const detail = text.replace(/\s+/g, ' ').trim().slice(0, 300);
     return { error: `GET ${url} answered HTTP ${response.status}${detail ? `: ${detail}` : ''}` };
   }
 
@@ -327,6 +351,7 @@ export async function readPullRequest({ env, fetch }) {
   try {
     pull = await response.json();
   } catch {
+    if (signal.aborted) return timedOut();
     return { error: `GET ${url} answered HTTP ${response.status} with a body that is not JSON` };
   }
   if (!pull || typeof pull !== 'object' || !Array.isArray(pull.labels)) {
@@ -346,25 +371,28 @@ export async function readPullRequest({ env, fetch }) {
  * from the API by {@link readPullRequest}, so a run or re-run judges the pull request as
  * it is now (gco-devkit#958).
  *
- * @param {{ env?: object, log?: Function, fetch?: Function }} [overrides]
+ * @param {{ env?: object, log?: Function, fetch?: Function, timeoutMs?: number }} [overrides]
  * @returns {Promise<number>}
  */
 export async function main({
   env = process.env,
   log = console.log,
   fetch = globalThis.fetch,
+  timeoutMs = READ_TIMEOUT_MS,
 } = {}) {
-  const pull = await readPullRequest({ env, fetch });
+  const pull = await readPullRequest({ env, fetch, timeoutMs });
   if ('error' in pull) {
-    log(
-      `::error title=Issue Reference::could not read pull request #${env.PR_NUMBER ?? '?'} ` +
-        `from the GitHub API: ${pull.error}`,
-    );
+    const what = `could not read pull request #${env.PR_NUMBER ?? '?'} from the GitHub API`;
+    log(`::error title=Issue Reference::${escapeCommandData(`${what}: ${pull.error}`)}`);
     log('');
-    log(`Could not read pull request #${env.PR_NUMBER ?? '?'} from the GitHub API, so nothing`);
-    log('was judged. The check does not fall back to the event payload — that snapshot is');
-    log('what goes stale (gco-devkit#958). Re-run the check; if it keeps failing, the');
-    log('calling workflow must grant `pull-requests: read`.');
+    // NOT "grant `pull-requests: read`": a caller lacking it never starts this job, so
+    // that cannot be the cause of anything printed here.
+    log(`${what[0].toUpperCase()}${what.slice(1)}, so nothing was judged. The check does`);
+    log('not fall back to the event payload — that snapshot is what goes stale');
+    log('(gco-devkit#958). Re-run the check: a timeout, network error, 5xx or rate-limit');
+    log('403 is transient. A 401, 403 or 404 that persists means this job token cannot');
+    log('see the pull request: the run is not the pull request event of this repository,');
+    log('or an organisation or repository policy restricts GITHUB_TOKEN.');
     return EXIT_UNREADABLE;
   }
 
