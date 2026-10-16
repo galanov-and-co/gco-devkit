@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { systemGoose } from '../src/goose.js';
 import { selectSchemas, upSection } from '../src/schemas.js';
 import { parseUpArgs, readMigrationUrl, up } from '../src/up.js';
 
@@ -80,11 +81,11 @@ describe('up', () => {
     schemaDir('billing', { '20260101000000_billing__init.sql': '-- +goose Up\nSELECT 1;\n' });
     schemaDir('users', { '20260101000001_users__init.sql': '-- +goose Up\nSELECT 1;\n' });
     schemaDir('audit', { '20260101000002_audit__init.sql': '-- +goose Up\nSELECT 1;\n' });
-    const calls: string[][] = [];
-    up(root, ['users', 'billing'], 'postgres://u', (args) => calls.push(args));
+    const calls: [string[], string | undefined][] = [];
+    up(root, ['users', 'billing'], 'postgres://u', (args, dbUrl) => calls.push([args, dbUrl]));
     expect(calls).toEqual([
-      ['-dir', path.join(root, 'users', 'migrations'), '-table', 'users.goose_version', 'postgres', 'postgres://u', 'up'],
-      ['-dir', path.join(root, 'billing', 'migrations'), '-table', 'billing.goose_version', 'postgres', 'postgres://u', 'up'],
+      [['-dir', path.join(root, 'users', 'migrations'), '-table', 'users.goose_version', 'up'], 'postgres://u'],
+      [['-dir', path.join(root, 'billing', 'migrations'), '-table', 'billing.goose_version', 'up'], 'postgres://u'],
     ]);
   });
 
@@ -93,6 +94,37 @@ describe('up', () => {
     const calls: string[][] = [];
     up(root, ['billing'], 'postgres://u', (args) => calls.push(args));
     expect(calls).toEqual([]);
+  });
+
+  it("hands goose the URL in its environment, and a failing goose's error never carries it", () => {
+    schemaDir('main', { '20260101000000_main__init.sql': '-- +goose Up\nSELECT 1;\n' });
+    const bin = path.join(root, 'bin');
+    const seen = path.join(root, 'seen');
+    mkdirSync(bin);
+    // A goose that answers --version, records what it was given, and fails every command.
+    writeFileSync(
+      path.join(bin, 'goose'),
+      `#!/bin/sh\n[ "$1" = --version ] && exit 0\nprintf '%s\\n' "argv=$*" "driver=$GOOSE_DRIVER" "dbstring=$GOOSE_DBSTRING" > '${seen}'\nexit 3\n`,
+    );
+    chmodSync(path.join(bin, 'goose'), 0o755);
+    vi.stubEnv('PATH', `${bin}:${process.env['PATH'] ?? ''}`);
+    const url = 'postgres://migrator:s3cret-pw@db:5432/app';
+    try {
+      let message = '';
+      try {
+        up(root, ['main'], url, systemGoose());
+      } catch (err) {
+        message = err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err);
+      }
+      expect(message).toContain('Schema main: goose up failed (exit code 3)');
+      expect(message).not.toContain('s3cret-pw');
+      const recorded = readFileSync(seen, 'utf-8');
+      expect(recorded).toContain(`dbstring=${url}`);
+      expect(recorded).toContain('driver=postgres');
+      expect(recorded).not.toMatch(/^argv=.*s3cret-pw/m);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

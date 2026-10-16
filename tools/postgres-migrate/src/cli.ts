@@ -43,7 +43,7 @@ async function main(argv: string[]): Promise<void> {
       const goose = systemGoose();
       for (const schema of discoverSchemas(dbRoot)) {
         console.log(`\n── Schema: ${schema} ──`);
-        goose(gooseArgs(path.join(dbRoot, schema, 'migrations'), schema, localUrl(), 'status'));
+        goose(gooseArgs(path.join(dbRoot, schema, 'migrations'), schema, 'status'), localUrl());
       }
       return;
     }

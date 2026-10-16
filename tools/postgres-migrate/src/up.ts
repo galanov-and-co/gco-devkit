@@ -37,7 +37,11 @@ export function up(dbRoot: string, schemas: string[], dbUrl: string, goose: Goos
       continue;
     }
     console.log(`Applying migrations for schema: ${schema}`);
-    goose(gooseArgs(path.join(dbRoot, schema, 'migrations'), schema, dbUrl, 'up'));
+    try {
+      goose(gooseArgs(path.join(dbRoot, schema, 'migrations'), schema, 'up'), dbUrl);
+    } catch (err) {
+      throw new Error(`Schema ${schema}: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 }
 
