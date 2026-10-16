@@ -22,11 +22,15 @@
 # without `labeled` / `unlabeled`, the `no-issue` and `bot` escapes can be applied and never
 # take effect. A check whose remedy does not re-trigger it is a check people route around.
 #
-# `bot` is nonetheless applied by each machine author AT CREATION (Renovate's `labels`,
-# Dependabot's `labels:`, release-please's `extra-label`), never by a workflow reacting to
-# `opened` — such a workflow races this check's own `opened` run, and the pull request goes
-# red before it goes green. `labeled` is the safety net for a label applied by hand, not
-# the mechanism.
+# `bot` is applied by each machine author at creation (Renovate's `labels`, Dependabot's
+# `labels:`, release-please's `extra-label`), but "at creation" can still land after the
+# `opened` run starts (gco-devkit#958). The check therefore reads the pull request's labels
+# and body from the API at run time rather than from the frozen event payload, so the
+# `labeled` run — or any re-run of an earlier, red suite — judges the pull request as it is.
+#
+# THE CALLER GRANTS `pull-requests: read`. That API read needs it, and a reusable can only
+# narrow its caller's token, never widen it: a caller granting `contents: read` alone makes
+# this workflow fail to start. Grant both, as the shape below does.
 #
 # The required caller shape — copy it verbatim:
 #
@@ -35,6 +39,7 @@
 #         types: [opened, edited, reopened, synchronize, labeled, unlabeled]
 #     permissions:
 #       contents: read
+#       pull-requests: read
 #     jobs:
 #       issue-reference:
 #         uses: galanov-and-co/gco-devkit/.github/workflows/gco-issue-reference.yml@v1
@@ -51,8 +56,10 @@ name: Issue Reference
 on:
   workflow_call:
 
+# `pull-requests: read` is the API read of the pull request under judgement (gco-devkit#958).
 permissions:
   contents: read
+  pull-requests: read
 
 # §8. `github.ref` inside a called workflow is the CALLER's ref, which on a pull request is
 # `refs/pull/<n>/merge` — already unique per pull request. No caller can invoke this twice
@@ -65,7 +72,7 @@ jobs:
   issue-reference:
     # PINNED — see the header. Half of the required context string.
     name: Issue Reference
-    # runner-class: fleet. It consumes no secret and holds `contents: read` only, so no
+    # runner-class: fleet. It consumes no secret and holds read scopes only, so no
     # §10 exclusion applies. It was Hosted for reading fork pull request metadata, but no
     # fork pull request can reach the fleet: every organisation repository is private with
     # forking disabled, the organisation disables fork-PR workflows, and the fleet's runner
@@ -75,7 +82,7 @@ jobs:
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     # A required check that HANGS blocks the merge as effectively as a failing one, with
     # none of the signal. This job installs Node and runs one dependency-free script
-    # against a string; five minutes is already generous.
+    # that makes one API read; five minutes is already generous.
     timeout-minutes: 5
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
