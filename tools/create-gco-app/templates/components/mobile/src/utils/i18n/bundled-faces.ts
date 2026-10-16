@@ -24,8 +24,15 @@
 export const BUNDLED_FACES: Readonly<Record<string, readonly string[]>> = {};
 
 /**
- * Characters a script's bundled faces leave to the platform's fallback face on
- * purpose, by script: each a single character, with the reason beside it.
- * `tests/font-coverage.unit.test.ts` fails on an entry no face lacks.
+ * Characters a bundled face leaves to the platform's fallback face on purpose,
+ * by face: each key a path listed in `BUNDLED_FACES`, each entry a single
+ * character, with the reason beside it.
+ *
+ * An allowance is per face, not per script, because faces of one script differ:
+ * one face may leave U+202F to a fallback whose gap is as narrow as its own
+ * would be, while another face of the same script, whose fallback draws a wide
+ * gap, must carry it. An allowance covers the face it names and no other.
+ * `tests/font-coverage.unit.test.ts` fails on a key that is not a listed face,
+ * on an entry that is not one character, and on an entry the face carries.
  */
 export const FALLBACK_ALLOWED: Readonly<Record<string, readonly string[]>> = {};

@@ -2140,6 +2140,11 @@ export const MOBILE_TYPE_PROBES = {
       'bundled for its script',
     /** The face {@link mutateMobileFaceWithoutNnbsp} writes, relative to the app. */
     face: 'assets/fonts/t3-latin-without-nnbsp.ttf',
+    /**
+     * The second face {@link mutateMobileFallbackAllowedForOtherFace} writes,
+     * the one `FALLBACK_ALLOWED` lets leave U+202F to the platform.
+     */
+    allowedFace: 'assets/fonts/t3-latin-without-nnbsp-allowed.ttf',
   },
 } as const;
 
@@ -2198,6 +2203,38 @@ export async function mutateMobileFaceWithoutNnbsp(
         'export const BUNDLED_FACES: Readonly<Record<string, readonly string[]>> = ' +
           `{ Latn: ['${face}'] };`,
       ),
+  );
+}
+
+/**
+ * mobile `test:unit` (font coverage, allowances by face) ← two Latin faces
+ * without U+202F, of which `FALLBACK_ALLOWED` lets only the second,
+ * `allowedFace`, leave it to the platform. An allowance keyed by script would
+ * hide the first face's gap too; keyed by face, the test must name French's
+ * U+202F against `face` and not against `allowedFace`.
+ */
+export async function mutateMobileFallbackAllowedForOtherFace(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const app = path.join(projectDir, mobileDir(name));
+  const { face, allowedFace } = MOBILE_TYPE_PROBES.fontCoverage;
+  for (const file of [face, allowedFace]) {
+    await mkdir(path.dirname(path.join(app, file)), { recursive: true });
+    await copyFile(LATIN_WITHOUT_NNBSP_FIXTURE, path.join(app, file));
+  }
+  const faces =
+    'export const BUNDLED_FACES: Readonly<Record<string, readonly string[]>> = {};';
+  const allowed =
+    'export const FALLBACK_ALLOWED: Readonly<Record<string, readonly string[]>> = {};';
+  await patchFile(
+    path.join(app, 'src', 'utils', 'i18n', 'bundled-faces.ts'),
+    (content) => {
+      if (!content.includes(faces) || !content.includes(allowed)) return content;
+      return content
+        .replace(faces, faces.replace('{}', `{ Latn: ['${face}', '${allowedFace}'] }`))
+        .replace(allowed, allowed.replace('{}', `{ '${allowedFace}': ['\\u202F'] }`));
+    },
   );
 }
 

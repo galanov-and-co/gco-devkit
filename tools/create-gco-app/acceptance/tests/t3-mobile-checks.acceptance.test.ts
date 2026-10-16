@@ -97,7 +97,10 @@
  *    names now reddens the row instead of satisfying it.
  *  - test:unit → `mutateMobileLeadingBelowFloor` (`--leading-display: 1.02` in
  *    the app's `@theme`, PD-253's 1.5 floor) AND `mutateMobileFaceWithoutNnbsp`
- *    (a cmap-only Latin face without U+202F listed in `BUNDLED_FACES`). Each
+ *    (a cmap-only Latin face without U+202F listed in `BUNDLED_FACES`) AND
+ *    `mutateMobileFallbackAllowedForOtherFace` (two such faces, U+202F allowed
+ *    to fall back for the second only: the first must still be named, the
+ *    second must not, so an allowance that reaches past its face is red). Each
  *    row runs only the scaffolded test file it targets and reads Jest's JSON
  *    report: that file ran, the named test failed, and its failure names the
  *    defect (`leading-display: 1.02`; French's `U+202F` against the planted face).
@@ -966,6 +969,7 @@ function mobileChecks(
       probe: { file: string; test: string },
       mutate: (copy: string) => Promise<void>,
       finding: string,
+      absent?: string,
     ): void => {
       rows(key).skipIf(gate.skip)(
         title,
@@ -1007,6 +1011,9 @@ function mobileChecks(
               result.stderr.slice(-3000),
           ).toBe('failed');
           expect(verdict?.failureMessages.join('\n')).toContain(finding);
+          if (absent !== undefined) {
+            expect(verdict?.failureMessages.join('\n')).not.toContain(absent);
+          }
         },
         12 * 60_000,
       );
@@ -1027,6 +1034,16 @@ function mobileChecks(
       mutations.MOBILE_TYPE_PROBES.fontCoverage,
       (copy) => mutations.mutateMobileFaceWithoutNnbsp(copy, name),
       `fr ${mutations.MOBILE_TYPE_PROBES.fontCoverage.face}: U+202F`,
+    );
+
+    typeRow(
+      'test:unit:font-coverage-per-face:p3',
+      'test:unit — holds a Latin face to U+202F that another Latin face ' +
+        'may leave to the fallback [Phase 3]',
+      mutations.MOBILE_TYPE_PROBES.fontCoverage,
+      (copy) => mutations.mutateMobileFallbackAllowedForOtherFace(copy, name),
+      `fr ${mutations.MOBILE_TYPE_PROBES.fontCoverage.face}: U+202F`,
+      `${mutations.MOBILE_TYPE_PROBES.fontCoverage.allowedFace}: U+202F`,
     );
 
     // ── build (expo export — JS/Metro/babel/Uniwind bundle) ──────────────

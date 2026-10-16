@@ -14,8 +14,11 @@
  * output once the app's startup call, `activate`, has loaded its `Intl` data,
  * the FormatJS polyfill's, as on Hermes: every month and weekday name, in a
  * date and on its own, and every relative-time unit. A character a face leaves to the
- * fallback on purpose goes on `FALLBACK_ALLOWED`, which fails on an entry no
- * face lacks.
+ * fallback on purpose goes on `FALLBACK_ALLOWED` under that face: an allowance
+ * is per face, never per script, so allowing a character for one face does not
+ * stop another face of the same script being held to it. The test fails on a
+ * key that is not a listed face, an entry that is not one character, and an
+ * entry the face carries.
  *
  * Which faces are held to it: every `.ttf` and `.otf` under `assets/`, every
  * font file a module under `src/` imports or requires, and every
@@ -175,17 +178,24 @@ function collect(): Map<string, { catalog: string[]; formatter: string[] }> {
   return printed;
 }
 
-/** The characters of `texts` each face lacks, after the script's allowlist, as `<face>: U+…`. */
+/** The characters of `texts` each face lacks, after that face's own allowances, as `<face>: U+…`. */
 function findings(
   texts: readonly string[],
   faces: readonly { name: string; cmap: ReadonlySet<number> }[],
-  allowed: readonly string[],
+  allowances: Readonly<Record<string, readonly string[]>>,
 ): string[] {
   return faces.flatMap(({ name, cmap }) =>
     uncoveredCharacters(cmap, texts)
-      .filter((code) => !allowed.includes(String.fromCodePoint(code)))
+      .filter((code) => !(allowances[name] ?? []).includes(String.fromCodePoint(code)))
       .map((code) => `${name}: ${label(code)}`),
   );
+}
+
+/** Each shipped language's text, catalog and formatter output together, of the languages whose script lists `face`. */
+function textsFor(printed: ReturnType<typeof collect>, face: string): string[] {
+  return [...printed]
+    .filter(([locale]) => BUNDLED_FACES[getLanguage(locale)?.script ?? '']?.includes(face))
+    .flatMap(([, { catalog, formatter }]) => [...catalog, ...formatter]);
 }
 
 describe('font character coverage', () => {
@@ -213,9 +223,13 @@ describe('font character coverage', () => {
     expect(short).toEqual([]);
   });
 
-  it('keys each bundled face and allowance by a script a shipped language is written in', () => {
-    const keys = [...Object.keys(BUNDLED_FACES), ...Object.keys(FALLBACK_ALLOWED)];
-    expect(keys.filter((script) => !shippedScripts.has(script))).toEqual([]);
+  it('keys each bundled face by a script a shipped language is written in', () => {
+    expect(Object.keys(BUNDLED_FACES).filter((script) => !shippedScripts.has(script))).toEqual([]);
+  });
+
+  it('keys each allowance by a bundled face and allows single characters only', () => {
+    const listed = new Set(Object.values(BUNDLED_FACES).flat());
+    expect(Object.keys(FALLBACK_ALLOWED).filter((face) => !listed.has(face))).toEqual([]);
     const notOne = Object.values(FALLBACK_ALLOWED)
       .flat()
       .filter((entry) => [...entry].length !== 1);
@@ -231,27 +245,33 @@ describe('font character coverage', () => {
     );
     const missing = [...printed].flatMap(([locale, { catalog, formatter }]) => {
       const script = getLanguage(locale)?.script ?? '';
-      return findings(
-        [...catalog, ...formatter],
-        faces.get(script) ?? [],
-        FALLBACK_ALLOWED[script] ?? [],
-      ).map((finding) => `${locale} ${finding}`);
+      return findings([...catalog, ...formatter], faces.get(script) ?? [], FALLBACK_ALLOWED).map(
+        (finding) => `${locale} ${finding}`,
+      );
     });
     expect(missing).toEqual([]);
   });
 
-  it('allows to fall back only a character a bundled face lacks', () => {
-    const stale = Object.entries(FALLBACK_ALLOWED).flatMap(([script, allowed]) => {
-      const cmaps = (BUNDLED_FACES[script] ?? []).map((file) =>
-        readCmap(readFileSync(faceFile(file))),
+  it('holds a face to a character another face of its script may leave to the fallback', () => {
+    const digitsOnly = new Set([...'1234'].map((char) => char.codePointAt(0) ?? 0));
+    const faces = [
+      { name: 'assets/fonts/allowed.ttf', cmap: digitsOnly },
+      { name: 'assets/fonts/held.ttf', cmap: digitsOnly },
+    ];
+    const allowances = { 'assets/fonts/allowed.ttf': ['\u202F'] };
+    expect(findings(['1\u202F234'], faces, allowances)).toEqual(['assets/fonts/held.ttf: U+202F']);
+  });
+
+  it('allows to fall back only a character the face lacks', () => {
+    const listed = new Set(Object.values(BUNDLED_FACES).flat());
+    const stale = Object.entries(FALLBACK_ALLOWED).flatMap(([face, allowed]) => {
+      if (!listed.has(face)) return [];
+      const lacked = new Set(
+        uncoveredCharacters(readCmap(readFileSync(faceFile(face))), textsFor(printed, face)),
       );
-      const texts = [...printed]
-        .filter(([locale]) => getLanguage(locale)?.script === script)
-        .flatMap(([, { catalog, formatter }]) => [...catalog, ...formatter]);
-      const lacked = new Set(cmaps.flatMap((cmap) => uncoveredCharacters(cmap, texts)));
       return allowed
         .filter((entry) => !lacked.has(entry.codePointAt(0) ?? -1))
-        .map((entry) => `${script}: ${label(entry.codePointAt(0) ?? 0)}`);
+        .map((entry) => `${face}: ${label(entry.codePointAt(0) ?? 0)}`);
     });
     expect(stale).toEqual([]);
   });

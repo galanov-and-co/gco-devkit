@@ -1198,6 +1198,11 @@ const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
       check: 'test:unit',
       laterInstances: false,
     },
+    {
+      key: 'test:unit:font-coverage-per-face:p3',
+      check: 'test:unit',
+      laterInstances: false,
+    },
     { key: 'build:p2', check: 'build', laterInstances: true },
     { key: 'build:p3', check: 'build', laterInstances: false },
     // The Tailwind token entry's presence in the bundle's module graph
