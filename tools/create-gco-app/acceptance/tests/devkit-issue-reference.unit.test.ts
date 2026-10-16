@@ -105,6 +105,7 @@ interface CheckModule {
     defaultBranch: string;
   }) => string[];
   readonly EXIT_UNREADABLE: number;
+  readonly escapeCommandData: (value: unknown) => string;
   readonly main: (overrides: {
     env?: Record<string, string | undefined>;
     log?: (line?: unknown) => void;
@@ -126,6 +127,7 @@ const {
   EXIT_UNREADABLE,
   NO_ISSUE_LABEL,
   BOT_LABEL,
+  escapeCommandData,
 } = check;
 
 describe('classify — closing references', () => {
@@ -628,7 +630,7 @@ describe('main — judges the pull request as it is now, not as the payload froz
    * the response body, rejects with the signal's reason once it aborts. `stall` picks which
    * of the two never completes on its own.
    */
-  function stalling(stall: 'request' | 'body') {
+  function stalling(stall: 'request' | 'body', status = 200) {
     return (_url: string, init?: { signal?: AbortSignal }): Promise<Response> => {
       const signal = init?.signal;
       if (!signal) return Promise.reject(new Error('no signal passed — the read has no timeout'));
@@ -643,7 +645,7 @@ describe('main — judges the pull request as it is now, not as the payload froz
           signal.addEventListener('abort', () => controller.error(signal.reason));
         },
       });
-      return Promise.resolve(new Response(body, { status: 200 }));
+      return Promise.resolve(new Response(body, { status }));
     };
   }
 
@@ -728,6 +730,22 @@ describe('main — judges the pull request as it is now, not as the payload froz
     expect(annotations[0]).not.toMatch(/[\r\n]/);
     expect(annotations[0]).toContain('Bad credentials');
     expect(annotations[0]).toContain('HTTP 401');
+    // `%` is the runner's escape character: left raw, `100%` followed by a hex pair would
+    // decode to something else in the annotation.
+    expect(annotations[0]).toContain('100%25');
+  });
+
+  it('escapes a multi-line network error, which no body collapse touches', async () => {
+    const out = capture();
+    const fetch = () =>
+      Promise.reject(new Error('connect failed\r\nproxy said: 100%0A done\nretry later'));
+    expect(await main({ env: runEnv([]), log: out.log, fetch })).toBe(EXIT_UNREADABLE);
+    const annotations = out.lines().filter((line) => line.startsWith('::error'));
+    expect(annotations).toHaveLength(1);
+    expect(annotations[0]).not.toMatch(/[\r\n]/);
+    expect(annotations[0]).toContain(
+      'connect failed%0D%0Aproxy said: 100%250A done%0Aretry later',
+    );
   });
 
   it.each(['request', 'body'] as const)(
@@ -747,6 +765,23 @@ describe('main — judges the pull request as it is now, not as the payload froz
     2_000,
   );
 
+  it(
+    'reports an error body that outlives the read timeout as a timeout, not an empty HTTP 401',
+    async () => {
+      const out = capture();
+      const code = await main({
+        env: runEnv([]),
+        log: out.log,
+        fetch: stalling('body', 401),
+        timeoutMs: 20,
+      });
+      expect(code).toBe(EXIT_UNREADABLE);
+      expect(out.text()).toContain('timed out after 20 ms');
+      expect(out.text()).not.toContain('HTTP 401');
+    },
+    2_000,
+  );
+
   it('does not blame caller permissions a starting job must already have', async () => {
     const out = capture();
     const fetch = () => Promise.resolve(new Response('{"message":"Not Found"}', { status: 404 }));
@@ -755,6 +790,23 @@ describe('main — judges the pull request as it is now, not as the payload froz
     // the cause of any failure it prints under.
     expect(out.text()).not.toContain('must grant');
     expect(out.text()).toContain('Re-run the check');
+    // What it says instead: which failures are transient, and what a persistent one means.
+    const hint = out.text().replace(/\s+/g, ' ');
+    expect(hint).toContain('a timeout, network error, 5xx or rate-limit 403 is transient');
+    expect(hint).toContain(
+      'A 401, 403 or 404 that persists means this job token cannot see the pull request',
+    );
+  });
+});
+
+describe('escapeCommandData', () => {
+  it.each([
+    ['100%', '100%25'],
+    ['a\r\nb', 'a%0D%0Ab'],
+    ['%0A', '%250A'],
+    ['plain', 'plain'],
+  ])('escapes %j as %j', (raw, escaped) => {
+    expect(escapeCommandData(raw)).toBe(escaped);
   });
 });
 
@@ -978,14 +1030,31 @@ function callerProblems(file: string, doc: unknown): { calls: number; problems: 
           'a red check (editing the body, applying `no-issue`) would never re-trigger it',
       );
     }
-    const permissions = asRecord(root?.['permissions']);
+    const rootPermissions = root?.['permissions'];
+    const jobPermissions = asRecord(rawJob)?.['permissions'];
+    if (rootPermissions === undefined) {
+      problems.push(
+        `${file}: declares no workflow-level permissions block (cicd.md §7)` +
+          (jobPermissions === undefined ? '' : ' — a job-level block does not satisfy it'),
+      );
+    }
     // A job-level block REPLACES the workflow-level one for that job, so it is the grant
     // the reusable actually inherits whenever it is present.
-    const jobPermissions = asRecord(rawJob)?.['permissions'];
-    const effective = jobPermissions === undefined ? permissions : asRecord(jobPermissions);
-    if (!permissions) {
-      problems.push(`${file}: declares no explicit permissions block (cicd.md §7)`);
-    } else if (effective?.['pull-requests'] !== 'read') {
+    const [where, effective] =
+      jobPermissions === undefined
+        ? ['workflow-level', rootPermissions]
+        : [`job \`${jobKey}\``, jobPermissions];
+    if (effective === undefined) {
+      // Already reported above: nothing declared anywhere.
+    } else if (typeof effective === 'string') {
+      // DELIBERATELY fail-closed: `read-all` / `write-all` include `pull-requests: read`,
+      // but the caller shape is a scoped mapping, and `write-all` would hand a fleet job
+      // write scopes (reusable-workflows.md §10). Refused even where GitHub would run it.
+      problems.push(
+        `${file}: ${where} permissions are the blanket \`${effective}\` — declare a scoped ` +
+          'mapping granting `contents: read` and `pull-requests: read`',
+      );
+    } else if (asRecord(effective)?.['pull-requests'] !== 'read') {
       problems.push(
         `${file}: must grant \`pull-requests: read\` — the check reads the pull request ` +
           'from the API (gco-devkit#958), and a reusable cannot widen its caller’s token',
@@ -1044,7 +1113,32 @@ describe('caller shape — the predicate rejects what it claims to', () => {
       'bad.yml',
       parsed(good.replace('permissions:\n  contents: read\n  pull-requests: read\n', '')),
     );
-    expect(audit.problems.join('\n')).toContain('no explicit permissions block');
+    expect(audit.problems.join('\n')).toContain('declares no workflow-level permissions block');
+  });
+
+  it('names a job-level-only block as the reason, not a missing block outright', () => {
+    const audit = callerProblems(
+      'bad.yml',
+      parsed(
+        good
+          .replace('permissions:\n  contents: read\n  pull-requests: read\n', '')
+          .replace(
+            `    uses: ${REUSABLE_REF}`,
+            `    permissions:\n      contents: read\n      pull-requests: read\n    uses: ${REUSABLE_REF}`,
+          ),
+      ),
+    );
+    expect(audit.problems.join('\n')).toContain('a job-level block does not satisfy it');
+  });
+
+  it.each([
+    ['workflow-level', 'permissions:\n  contents: read\n  pull-requests: read\n', 'permissions: read-all\n', 'read-all'],
+    ['job-level', `    uses: ${REUSABLE_REF}`, `    permissions: write-all\n    uses: ${REUSABLE_REF}`, 'write-all'],
+  ])('refuses %s blanket permissions by name, deliberately', (where, from, to, blanket) => {
+    const audit = callerProblems('bad.yml', parsed(good.replace(from, to)));
+    const text = audit.problems.join('\n');
+    expect(text).toContain(`permissions are the blanket \`${blanket}\``);
+    expect(text, where).not.toContain('declares no workflow-level permissions block');
   });
 
   it('rejects a caller that does not grant `pull-requests: read`', () => {
