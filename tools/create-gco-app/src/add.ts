@@ -4,6 +4,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { findProjectRoot } from './manifest/find.js';
 import { readManifest } from './manifest/read.js';
+import { assertOnePostgresBinding, bindableDbType, findBoundDatabase } from './manifest/bindings.js';
 import {
   appendComponent,
   appendDatabase,
@@ -134,37 +135,6 @@ async function afterAdd(
 }
 
 /**
- * Map a component type to the DB type it can bind to.
- * Workers bind D1; go services bind postgres; frontends and mobile apps bind
- * nothing (mobile is a pure API consumer via the OpenAPI `calls:` graph).
- */
-function bindableDbType(componentType: ComponentType): DatabaseType | null {
-  if (componentType === 'worker') return 'd1';
-  if (componentType === 'go') return 'postgres';
-  return null;
-}
-
-/**
- * Refuse a Go service bound to more than one Postgres database. The service
- * opens one pool from one `PRIMARY_DB_URL`, and on the hub a tenant has one
- * database (RFC §8.1), so a second binding names a database it never reaches.
- * A new module takes a schema in the bound database instead.
- */
-export function assertOnePostgresBinding(
-  component: Pick<Component, 'type' | 'name'>,
-  postgresNames: string[],
-): void {
-  if (component.type !== 'go' || postgresNames.length < 2) return;
-  const [first, ...rest] = postgresNames;
-  throw new Error(
-    `Go service "${component.name}" can bind one Postgres database, not ${postgresNames.join(' and ')}: ` +
-      `it opens one pool from PRIMARY_DB_URL, and a hub tenant has one database. ` +
-      `Give the new module a schema in "${first}" instead (create-gco-app add schema ${first} <schema>), ` +
-      `or drop "${rest.join('", "')}".`,
-  );
-}
-
-/**
  * Resolve a component's bound DBs (manifest names → DatabaseResource entries).
  * Throws if a declared binding name doesn't exist in the manifest's databases,
  * or if a Go service binds more than one Postgres database.
@@ -177,7 +147,7 @@ export function resolveComponentDatabases(
   if (names.length === 0) return [];
   const resolved: DatabaseResource[] = [];
   for (const name of names) {
-    const db = allDatabases.find((d) => d.name === name);
+    const db = findBoundDatabase(component.type, allDatabases, name);
     if (!db) {
       throw new Error(
         `Component "${component.type}/${component.name}" binds database "${name}" which is not declared in the manifest.`,
@@ -185,10 +155,7 @@ export function resolveComponentDatabases(
     }
     resolved.push(db);
   }
-  assertOnePostgresBinding(
-    component,
-    resolved.filter((d) => d.type === 'postgres').map((d) => d.name),
-  );
+  assertOnePostgresBinding(component, names);
   return resolved;
 }
 
@@ -440,7 +407,9 @@ export async function addComponent(
       );
     }
     for (const dbName of options.databases) {
-      const db = manifest.spec.databases.find((d) => d.name === dbName);
+      const db =
+        findBoundDatabase(type, manifest.spec.databases, dbName) ??
+        manifest.spec.databases.find((d) => d.name === dbName);
       if (!db) {
         throw new Error(
           `Cannot bind component "${type}/${name}" to database "${dbName}": no such database in the manifest.`,
@@ -1031,7 +1000,9 @@ export async function addBinding(
     );
   }
 
-  const db = manifest.spec.databases.find((d) => d.name === dbName);
+  const db =
+    findBoundDatabase(component.type, manifest.spec.databases, dbName) ??
+    manifest.spec.databases.find((d) => d.name === dbName);
   if (!db) {
     throw new Error(`Database "${dbName}" not found in manifest.`);
   }
@@ -1050,12 +1021,7 @@ export async function addBinding(
   }
 
   const updatedBindings = [...existing, dbName];
-  assertOnePostgresBinding(
-    component,
-    updatedBindings.filter(
-      (name) => manifest.spec.databases.find((d) => d.name === name)?.type === 'postgres',
-    ),
-  );
+  assertOnePostgresBinding(component, updatedBindings);
   const updatedManifest = await updateComponentBindings(
     projectRoot,
     manifest,

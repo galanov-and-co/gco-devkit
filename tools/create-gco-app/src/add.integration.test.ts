@@ -5,13 +5,12 @@
  * addComponent() directly, and asserts the expected files and config changes.
  */
 import { cp, mkdir, rm, readdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
 import { scriptBlock } from '@galanov-and-co/issues';
-import { addBinding, addComponent, addDatabase, addSchema, resolveComponentDatabases } from './add.js';
+import { addBinding, addComponent, addDatabase, addSchema } from './add.js';
 import { createProject } from './create.js';
 import { updateRootPackageJson } from './scaffold/update-root-package-json.js';
 import { describePostgresMigrateCatalogChange } from './scaffold/project-files/workspace.js';
@@ -776,45 +775,95 @@ describe('component-to-database binding model', () => {
     expect(Object.keys(after).filter((file) => after[file] !== before[file])).toEqual(['go-svc-ci.yml']);
   });
 
+  const specPath = (): string => path.join(tmpDir, '.gco.spec.json');
+
   it('refuses a second Postgres binding on a go service and leaves the project as it was', async () => {
     await addDatabase('postgres', 'main', { projectRoot: tmpDir });
     await addComponent('go', 'svc', { projectRoot: tmpDir });
     await addDatabase('postgres', 'audit', { projectRoot: tmpDir });
     const before = await treeOf(tmpDir);
+    const specBefore = await readText(specPath());
 
     await expect(addBinding('svc', 'audit', { projectRoot: tmpDir })).rejects.toThrow(
-      'Go service "svc" can bind one Postgres database, not main and audit: it opens one pool from PRIMARY_DB_URL, ' +
-        'and a hub tenant has one database. Give the new module a schema in "main" instead ' +
-        '(create-gco-app add schema main <schema>), or drop "audit".',
+      'Go service "svc" can bind one Postgres database, and its bindings name "main" and "audit": it opens one ' +
+        'pool from PRIMARY_DB_URL, and a hub tenant has one database. Give a new module a schema in "main" ' +
+        'instead (create-gco-app add schema main <schema>), and don\'t bind "audit".',
     );
+    expect(await readText(specPath())).toBe(specBefore);
     expect(await treeOf(tmpDir)).toEqual(before);
   });
 
   it('refuses add go with two Postgres databases named', async () => {
     await addDatabase('postgres', 'main', { projectRoot: tmpDir });
     await addDatabase('postgres', 'audit', { projectRoot: tmpDir });
+    const before = await treeOf(tmpDir);
 
     await expect(
       addComponent('go', 'svc', { projectRoot: tmpDir, databases: ['main', 'audit'] }),
-    ).rejects.toThrow(/Go service "svc" can bind one Postgres database, not main and audit/);
-    expect(existsSync(path.join(tmpDir, 'server', 'svc'))).toBe(false);
+    ).rejects.toThrow(/Go service "svc" can bind one Postgres database, and its bindings name "main" and "audit"/);
+    expect(await treeOf(tmpDir)).toEqual(before);
   });
 
-  it('refuses to render a go service whose manifest binds two Postgres databases', () => {
-    const databases = [
-      { type: 'postgres' as const, name: 'main', path: 'server/postgres/main', schemas: ['main'] },
-      { type: 'postgres' as const, name: 'audit', path: 'server/postgres/audit', schemas: ['audit'] },
-    ];
-    // A hand-edited manifest, past the refusal `add binding` makes.
-    expect(() =>
-      resolveComponentDatabases(
-        { type: 'go', name: 'svc', path: 'server/svc', databases: ['main', 'audit'] },
-        databases,
-      ),
-    ).toThrow(/Go service "svc" can bind one Postgres database, not main and audit:/);
-    expect(
-      resolveComponentDatabases({ type: 'go', name: 'svc', path: 'server/svc', databases: ['audit'] }, databases),
-    ).toEqual([databases[1]]);
+  describe('a hand-edited manifest whose go service binds several Postgres databases', () => {
+    async function handEdit(databases: string[]): Promise<Record<string, string>> {
+      await addDatabase('postgres', 'main', { projectRoot: tmpDir });
+      await addComponent('go', 'svc', { projectRoot: tmpDir });
+      await addDatabase('postgres', 'audit', { projectRoot: tmpDir });
+      await addDatabase('postgres', 'billing', { projectRoot: tmpDir });
+      const spec = JSON.parse(await readText(specPath())) as { components: { name: string; databases?: string[] }[] };
+      spec.components.find((c) => c.name === 'svc')!.databases = databases;
+      await writeFile(specPath(), JSON.stringify(spec, null, 2) + '\n');
+      return treeOf(tmpDir);
+    }
+
+    it('is refused by add database, add schema and add go, before any write', async () => {
+      const before = await handEdit(['main', 'audit']);
+      const refusal = /Go service "svc" can bind one Postgres database, and its bindings name "main" and "audit":/;
+
+      await expect(addDatabase('postgres', 'ledger', { projectRoot: tmpDir })).rejects.toThrow(refusal);
+      await expect(addSchema('main', 'ledger', { projectRoot: tmpDir })).rejects.toThrow(refusal);
+      await expect(addComponent('go', 'other', { projectRoot: tmpDir })).rejects.toThrow(refusal);
+      expect(await treeOf(tmpDir)).toEqual(before);
+    });
+
+    it('names each database once, in a list, and the ones not to bind', async () => {
+      await handEdit(['main', 'audit', 'main', 'billing']);
+
+      await expect(addSchema('main', 'ledger', { projectRoot: tmpDir })).rejects.toThrow(
+          'its bindings name "main", "audit" and "billing": it opens one pool from PRIMARY_DB_URL, and a hub ' +
+          'tenant has one database. Give a new module a schema in "main" instead (create-gco-app add schema ' +
+          'main <schema>), and don\'t bind "audit" and "billing".',
+      );
+    });
+  });
+
+  it('binds a go service to the Postgres database that shares its name with a D1', async () => {
+    const projectRoot = path.join(tmpDir, 'xdb');
+    await createProject({
+      projectName: 'xdb',
+      org: 'test-org',
+      domain: 'xdb.example.com',
+      targetDir: projectRoot,
+      components: { go: ['svc'] },
+      databases: { d1: ['main'], postgres: ['main'] },
+      install: false,
+      git: false,
+      seedWiki: false,
+    });
+    const makefile = await readText(path.join(projectRoot, 'server', 'svc', 'Makefile'));
+    expect(makefile).toContain('DB_DIR := ../../server/postgres/main\n');
+    const testutil = await readText(path.join(projectRoot, 'server', 'svc', 'pkg', 'testutil', 'db.go'));
+    expect(testutil).toContain('const databasePackage = "../../server/postgres/main"');
+    const sqlc = await readText(path.join(projectRoot, 'server', 'svc', 'sqlc.yaml'));
+    expect(sqlc).toContain('schema: ../../server/postgres/main/main/schema.sql');
+
+    // A second Postgres database cannot hide behind the D1's name.
+    await addDatabase('postgres', 'audit', { projectRoot });
+    const specBefore = await readText(path.join(projectRoot, '.gco.spec.json'));
+    await expect(addBinding('svc', 'audit', { projectRoot })).rejects.toThrow(
+      /Go service "svc" can bind one Postgres database, and its bindings name "main" and "audit"/,
+    );
+    expect(await readText(path.join(projectRoot, '.gco.spec.json'))).toBe(specBefore);
   });
 
   it('does NOT implicit-bind when there are 2+ DBs of the matching type', async () => {
