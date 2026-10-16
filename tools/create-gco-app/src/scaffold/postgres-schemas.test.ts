@@ -1,5 +1,8 @@
+import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
+import { getDependencySources } from '../dependencies/sources.js';
 import {
+  DRIZZLE_IMPORT_NAMES,
   addSchemaToTablesTs,
   assertDatabaseName,
   assertPostgresSchemaName,
@@ -49,6 +52,17 @@ describe('assertPostgresSchemaName', () => {
   ])('refuses %s, whose tables.ts constant is the JavaScript reserved word %s', (name, constName) => {
     expect(() => assertPostgresSchemaName(name, 'core')).toThrow(
       `tables.ts would export it as \`${constName}\`, a JavaScript reserved word`,
+    );
+  });
+
+  it.each([
+    ['text', 'text'],
+    ['uuid', 'uuid'],
+    ['unique_index', 'uniqueIndex'],
+    ['sql', 'sql'],
+  ])('refuses %s, whose tables.ts constant %s is a name it imports from drizzle-orm', (name, constName) => {
+    expect(() => assertPostgresSchemaName(name, 'core')).toThrow(
+      `tables.ts would export it as \`${constName}\`, a name it imports from drizzle-orm`,
     );
   });
 
@@ -113,5 +127,21 @@ describe('the Drizzle tables of empty schemas', () => {
       'export const core = pgSchema("core");\n\n' +
       'export const accountsInCore = core.table("accounts", {\n\tid: integer().primaryKey().notNull(),\n});\n';
     expect(addSchemaToTablesTs(withTable, ['core'], 'billing')).toBeUndefined();
+  });
+});
+
+describe('the names tables.ts imports from Drizzle', () => {
+  it("are every lower-case export of drizzle-orm/pg-core, and drizzle-orm's sql", async () => {
+    const pgCore = Object.keys(await import('drizzle-orm/pg-core')).filter((name) => /^[a-z]/.test(name));
+    expect('sql' in (await import('drizzle-orm'))).toBe(true);
+    expect([...DRIZZLE_IMPORT_NAMES].sort()).toEqual([...pgCore, 'sql'].sort());
+  });
+
+  it("are read from the drizzle-orm the scaffold's catalog asks for", async () => {
+    const pkg = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf-8')) as {
+      devDependencies: Record<string, string>;
+    };
+    const { catalog } = await getDependencySources();
+    expect(pkg.devDependencies['drizzle-orm']).toBe(catalog['drizzle-orm']);
   });
 });

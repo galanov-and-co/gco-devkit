@@ -55,11 +55,33 @@ const JS_RESERVED_WORDS = new Set(
 );
 
 /**
+ * The names `tables.ts` imports or may import: every lower-case export of
+ * `drizzle-orm/pg-core` (0.45, the catalog's), which `generate` imports the
+ * column builders and helpers it uses from, and `drizzle-orm`'s `sql`. A schema
+ * constant of one of these names would shadow the import.
+ * `postgres-schemas.test.ts` pins the list against the module.
+ */
+export const DRIZZLE_IMPORT_NAMES: ReadonlySet<string> = new Set(
+  (
+    'alias bigint bigserial bit boolean char check cidr customType date decimal doublePrecision except ' +
+    'exceptAll extractUsedTable foreignKey geometry getMaterializedViewConfig getTableConfig ' +
+    'getViewConfig halfvec index inet integer intersect intersectAll interval isPgEnum ' +
+    'isPgMaterializedView isPgSchema isPgSequence isPgView json jsonb line macaddr macaddr8 makePgArray ' +
+    'numeric parsePgArray parsePgNestedArray pgEnum pgEnumObjectWithSchema pgEnumWithSchema ' +
+    'pgMaterializedView pgMaterializedViewWithSchema pgPolicy pgRole pgSchema pgSequence ' +
+    'pgSequenceWithSchema pgTable pgTableCreator pgTableWithSchema pgView pgViewWithSchema point ' +
+    'primaryKey real serial smallint smallserial sparsevec text time timestamp union unionAll unique ' +
+    'uniqueIndex uniqueKeyName uuid varchar vector withReplicas sql'
+  ).split(' '),
+);
+
+/**
  * Refuse a name a Postgres module's schema cannot take: `public`, which no
  * module uses; a name Postgres reserves (`pg_*`) or must quote; anything but
  * lowercase letters, digits and underscores starting with a letter; and a name
- * whose `tables.ts` constant is a JavaScript reserved word or is the constant of
- * one of the database's `existingSchemas` (`a1` and `a_1` are both `a1`).
+ * whose `tables.ts` constant is a JavaScript reserved word, a name `tables.ts`
+ * imports from Drizzle, or the constant of one of the database's
+ * `existingSchemas` (`a1` and `a_1` are both `a1`).
  */
 export function assertPostgresSchemaName(
   schemaName: string,
@@ -92,6 +114,12 @@ export function assertPostgresSchemaName(
     throw new Error(
       `Schema name "${schemaName}" is refused: tables.ts would export it as \`${constName}\`, a JavaScript ` +
         'reserved word. Choose another name.',
+    );
+  }
+  if (DRIZZLE_IMPORT_NAMES.has(constName)) {
+    throw new Error(
+      `Schema name "${schemaName}" is refused: tables.ts would export it as \`${constName}\`, a name it ` +
+        'imports from drizzle-orm. Choose another name.',
     );
   }
   const clash = existingSchemas.find((s) => s !== schemaName && drizzleSchemaConst(s) === constName);
