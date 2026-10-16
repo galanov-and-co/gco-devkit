@@ -20,8 +20,10 @@
  * value. A value fails unless it is a unitless number, or `calc(a / b)`, from
  * 1.5 up to but not including 6: Uniwind reads a unitless 6 or more as points.
  * A self-check holds the path itself: the same scan must find a sentinel class
- * in a file of the test's own, the artifact must carry the app's themes, and a
- * sentinel build of `text-xs` and `text-sm` must resolve each to 1.5.
+ * in a file of the test's own, and a sentinel build of `text-xs` and `text-sm`
+ * must resolve each to 1.5. It also asserts the theme variants the artifact
+ * always carries, an upgrade tripwire on Uniwind's artifact format; it does
+ * not read `metro.config.js`.
  *
  * Comments and test files under `src/` are scanned too, and `@source not`
  * cannot take them out: Uniwind adds its own `**` source after the
@@ -34,7 +36,12 @@
  * pass takes (mainstream routes only), not judged here:
  * - an `@property` rule's `initial-value`, `--tw-leading`'s included;
  * - a line-height token changed at run time with `Uniwind.updateCSSVariables`;
- * - `leading-(--x)` with `--x` declared nowhere, which only run time can set.
+ * - `leading-(--x)` with `--x` declared nowhere, which only run time can set;
+ * - a `lineHeight` style in a `.js` or `.jsx` file under `src/`: the ESLint
+ *   rule lints only the `.ts` and `.tsx` files there.
+ *
+ * A theme missing from `EXTRA_THEMES` fails at compile once `global.css`
+ * declares its tokens.
  */
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -83,7 +90,9 @@ async function uniwindArtifact(dir: string): Promise<string> {
   const shared = path.join(path.dirname(UNIWIND), 'dist', 'shared');
   const chunks = readdirSync(shared).filter((name) => /^uniwind\.[\w-]+\.cjs$/.test(name));
   if (chunks.length !== 1)
-    throw new Error(`expected one Uniwind shared chunk in ${shared}, found ${chunks.join(', ')}`);
+    throw new Error(
+      `expected one Uniwind shared chunk in ${shared}, found ${chunks.length === 0 ? 'none' : chunks.join(', ')}`,
+    );
   const { UniwindBundlerConfig } = fromUniwind<Partial<UniwindShared>>(
     path.join(shared, chunks[0]!),
   );
@@ -198,9 +207,11 @@ describe('no line height below 1.5 (PD-253)', () => {
       writeFileSync(path.join(probe, 'sentinel.tsx'), `<Text className="${SENTINEL_CLASS}" />\n`);
       sentinelScan = scanned(built.compiler.sources, probe);
     } catch (error) {
-      if (error instanceof Error && error.message.includes('unknown variant'))
+      const unknown =
+        error instanceof Error ? /unknown variant: ([\w-]+)/.exec(error.message) : null;
+      if (error instanceof Error && unknown)
         throw new Error(
-          `${error.message}. A Uniwind theme beyond light and dark goes in EXTRA_THEMES in this test, as in extraThemes in metro.config.js.`,
+          `${error.message}. If \`${unknown[1]}\` is a Uniwind theme, list it in EXTRA_THEMES in this test, as in extraThemes in metro.config.js.`,
         );
       throw error;
     }
@@ -209,8 +220,9 @@ describe('no line height below 1.5 (PD-253)', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("judges Uniwind's compile: the scan, the app's themes, and text-xs and text-sm at 1.5", () => {
+  it("judges Uniwind's compile: the scan, its theme variants, and text-xs and text-sm at 1.5", () => {
     expect(sentinelScan).toContain(SENTINEL_CLASS);
+    // An upgrade tripwire on Uniwind's artifact format: the variants it always writes.
     const generated = readFileSync(artifact, 'utf-8');
     for (const theme of ['light', 'dark'])
       expect(generated).toContain(`@custom-variant ${theme} {`);
