@@ -2,9 +2,9 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { systemGoose } from '../src/goose.js';
+import { gooseCommand, gooseFailure, systemGoose } from '../src/goose.js';
 import { selectSchemas, upSection } from '../src/schemas.js';
-import { parseUpArgs, readMigrationUrl, up } from '../src/up.js';
+import { parseUpArgs, readMigrationUrl, status, up } from '../src/up.js';
 
 let root: string;
 
@@ -77,15 +77,15 @@ describe('selectSchemas', () => {
 });
 
 describe('up', () => {
-  it('runs goose for only the given schemas, each with its version table inside it', () => {
+  it('runs goose for only the given schemas, in name order, each with its version table inside it', () => {
     schemaDir('billing', { '20260101000000_billing__init.sql': '-- +goose Up\nSELECT 1;\n' });
     schemaDir('users', { '20260101000001_users__init.sql': '-- +goose Up\nSELECT 1;\n' });
     schemaDir('audit', { '20260101000002_audit__init.sql': '-- +goose Up\nSELECT 1;\n' });
     const calls: [string[], string | undefined][] = [];
     up(root, ['users', 'billing'], 'postgres://u', (args, dbUrl) => calls.push([args, dbUrl]));
     expect(calls).toEqual([
-      [['-dir', path.join(root, 'users', 'migrations'), '-table', 'users.goose_version', 'up'], 'postgres://u'],
       [['-dir', path.join(root, 'billing', 'migrations'), '-table', 'billing.goose_version', 'up'], 'postgres://u'],
+      [['-dir', path.join(root, 'users', 'migrations'), '-table', 'users.goose_version', 'up'], 'postgres://u'],
     ]);
   });
 
@@ -125,6 +125,34 @@ describe('up', () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe('status', () => {
+  it('runs goose status per schema in name order, a failure named by its schema', () => {
+    schemaDir('main');
+    schemaDir('billing');
+    const calls: string[] = [];
+    expect(() =>
+      status(root, ['main', 'billing'], 'postgres://u', (args) => {
+        calls.push(args[1]!);
+        if (args.includes('main.goose_version')) throw new Error('goose status failed (exit code 4)');
+      }),
+    ).toThrow('Schema main: goose status failed (exit code 4)');
+    expect(calls).toEqual([path.join(root, 'billing', 'migrations'), path.join(root, 'main', 'migrations')]);
+  });
+});
+
+describe('goose errors', () => {
+  it("name goose's command, not its last argument", () => {
+    expect(gooseCommand(['-dir', 'd', 'create', 'main__notes', 'sql'])).toBe('create');
+    expect(gooseCommand(['-dir', 'd', '-table', 'main.goose_version', 'up'])).toBe('up');
+  });
+
+  it('give the exit code, the signal, or why goose did not start, never "signal null"', () => {
+    expect(gooseFailure({ status: 3, signal: null })).toBe('exit code 3');
+    expect(gooseFailure({ status: null, signal: 'SIGTERM' })).toBe('signal SIGTERM');
+    expect(gooseFailure({ status: null, signal: null, code: 'ENOENT' })).toBe('it did not start: ENOENT');
   });
 });
 

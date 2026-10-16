@@ -3,8 +3,8 @@
  * Postgres migration runner for a GCO database package (`server/postgres/<db>`).
  * Run with the working directory set to the package.
  *
- *   postgres-migrate up --schemas a,b      apply the named schemas' migrations, the URL read from
- *                                          /run/secrets/MIGRATION_DB_URL (the migration image's entrypoint)
+ *   postgres-migrate up --schemas a,b      apply the named schemas' migrations in name order, the URL read
+ *                                          from /run/secrets/MIGRATION_DB_URL (the migration image's entrypoint)
  *   postgres-migrate local                 apply every schema's migrations to the local dev database
  *   postgres-migrate status                goose status of every schema on the local dev database
  *   postgres-migrate new <schema> <desc>   create a migration
@@ -15,9 +15,9 @@
  */
 import path from 'node:path';
 import { generateFiles, staleFiles, writeFiles } from './generate.js';
-import { gooseArgs, systemGoose } from './goose.js';
+import { systemGoose } from './goose.js';
 import { discoverSchemas, selectSchemas } from './schemas.js';
-import { parseUpArgs, readMigrationUrl, up } from './up.js';
+import { parseUpArgs, readMigrationUrl, status, up } from './up.js';
 
 const USAGE =
   'Usage: postgres-migrate up --schemas <a,b> | local | status | new <schema> <description> | generate [--check]';
@@ -39,19 +39,18 @@ async function main(argv: string[]): Promise<void> {
     case 'local':
       up(dbRoot, discoverSchemas(dbRoot), localUrl(), systemGoose());
       return;
-    case 'status': {
-      const goose = systemGoose();
-      for (const schema of discoverSchemas(dbRoot)) {
-        console.log(`\n── Schema: ${schema} ──`);
-        goose(gooseArgs(path.join(dbRoot, schema, 'migrations'), schema, 'status'), localUrl());
-      }
+    case 'status':
+      status(dbRoot, discoverSchemas(dbRoot), localUrl(), systemGoose());
       return;
-    }
     case 'new': {
       const [schema, ...descParts] = rest;
       if (!schema || descParts.length === 0) throw new Error('Usage: postgres-migrate new <schema> <description>');
       const migrationsDir = path.join(dbRoot, schema, 'migrations');
-      systemGoose()(['-dir', migrationsDir, 'create', `${schema}__${descParts.join('_')}`, 'sql']);
+      try {
+        systemGoose()(['-dir', migrationsDir, 'create', `${schema}__${descParts.join('_')}`, 'sql']);
+      } catch (err) {
+        throw new Error(`new ${schema}: ${err instanceof Error ? err.message : String(err)}`);
+      }
       return;
     }
     case 'generate': {

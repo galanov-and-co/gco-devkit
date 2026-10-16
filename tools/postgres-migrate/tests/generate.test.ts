@@ -44,7 +44,7 @@ describe('generate', () => {
     );
   });
 
-  it('builds each schema from its migrations in version order, across schemas', async () => {
+  it('builds each schema from its own migrations in version order', async () => {
     schemaDir('billing', {
       '20260101000000_billing__init.sql':
         '-- +goose Up\n-- +goose StatementBegin\nCREATE TABLE billing.invoices (id uuid PRIMARY KEY, amount numeric(10,2) NOT NULL);\n-- +goose StatementEnd\n-- +goose Down\nDROP TABLE billing.invoices;\n',
@@ -110,19 +110,69 @@ describe('generate as the migration role', () => {
     await expect(generateFiles(root)).rejects.toThrow(`${migration}: ${reason}`);
   });
 
-  it('applies qualified objects across the schemas it owns', async () => {
+  it.each([
+    ['SET ROLE', 'SET ROLE postgres;'],
+    ['RESET ROLE', 'RESET ROLE;'],
+    ['SET SESSION AUTHORIZATION', 'SET SESSION AUTHORIZATION postgres;'],
+    ["set_config('role'", "SELECT set_config('role', 'postgres', false);"],
+  ])('refuses a migration that leaves the role with %s, before running it', async (statement, sql) => {
+    schemaDir('main', { '20260101000000_main__notes.sql': `-- +goose Up\nCREATE TABLE main.notes (id int);\n${sql}\n` });
+    await expect(generateFiles(root)).rejects.toThrow(
+      `${migration}: ${statement} is refused: a migration runs as the migration role from start to end`,
+    );
+  });
+
+  it('runs a migration that only names a column role, or mentions SET ROLE in a comment', async () => {
     schemaDir('main', {
       '20260101000000_main__notes.sql':
-        "-- +goose Up\nCREATE TYPE main.mood AS ENUM ('ok');\nCREATE TABLE main.notes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), mood main.mood);\n",
+        "-- +goose Up\n-- not SET ROLE postgres;\nCREATE TABLE main.t (role text);\nUPDATE main.t SET role = 'x';\n",
+    });
+    expect((await generateFiles(root))[0]!.content).toContain('role text');
+  });
+
+  it('hints at qualifying an unqualified reference, and does not call an ALTER SCHEMA a create', async () => {
+    schemaDir('main', {
+      '20260101000000_main__notes.sql': '-- +goose Up\nCREATE TABLE main.notes (id int);\nALTER TABLE notes ADD COLUMN x int;\n',
+    });
+    await expect(generateFiles(root)).rejects.toThrow(
+      `${migration}: relation "notes" does not exist: qualify every object with its schema (<schema>.<name>)`,
+    );
+    schemaDir('main', { '20260101000000_main__notes.sql': '-- +goose Up\nALTER SCHEMA main RENAME TO notes;\n' });
+    await expect(generateFiles(root)).rejects.toThrow(
+      `${migration}: permission denied for database postgres: a migration never renames a schema`,
+    );
+  });
+});
+
+describe('generate across schemas', () => {
+  // Schemas apply in name order (billing before main), each schema's migrations by version, as up,
+  // local, the Go Makefile and testutil apply them.
+  it('applies a reference into a schema that sorts earlier', async () => {
+    schemaDir('billing', {
+      '20260102000000_billing__accounts.sql':
+        "-- +goose Up\nCREATE TYPE billing.plan AS ENUM ('free');\nCREATE TABLE billing.accounts (id uuid PRIMARY KEY, plan billing.plan);\n",
+    });
+    schemaDir('main', {
+      '20260101000000_main__notes.sql':
+        '-- +goose Up\nCREATE TABLE main.notes (account uuid REFERENCES billing.accounts (id), plan billing.plan);\n',
+    });
+    const files = await generateFiles(root);
+    expect(files.find((f) => f.path === path.join('main', 'schema.sql'))!.content).toContain(
+      'REFERENCES billing.accounts(id)',
+    );
+  });
+
+  it('refuses a reference into a schema that sorts later, even from a later migration', async () => {
+    schemaDir('main', {
+      '20260101000000_main__notes.sql': '-- +goose Up\nCREATE TABLE main.notes (id uuid PRIMARY KEY);\n',
     });
     schemaDir('billing', {
       '20260102000000_billing__invoices.sql':
         '-- +goose Up\nCREATE TABLE billing.invoices (note uuid REFERENCES main.notes (id));\n',
     });
-    const files = await generateFiles(root);
-    expect(files.find((f) => f.path === path.join('main', 'schema.sql'))!.content).toContain('CREATE TABLE main.notes');
-    expect(files.find((f) => f.path === path.join('billing', 'schema.sql'))!.content).toContain(
-      'REFERENCES main.notes(id)',
+    await expect(generateFiles(root)).rejects.toThrow(
+      `${path.join('billing', 'migrations', '20260102000000_billing__invoices.sql')}: relation "main.notes" does not exist: ` +
+        'a migration references only its own schema, or a schema of the same service that sorts before it; schemas apply in name order',
     );
   });
 });
