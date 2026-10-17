@@ -25,6 +25,23 @@ export function findBoundDatabase(
   return databases.find((d) => d.name === name && (dbType === null || d.type === dbType));
 }
 
+/**
+ * The databases a component's binding names resolve to, in order. Every name resolves: `readManifest` refuses a
+ * manifest binding that names no database of the component's type, and `add go --databases` and `add binding`
+ * check the names they write. A name that does not is thrown on, never dropped, so a missed check cannot render
+ * the component unbound.
+ */
+export function resolveBoundDatabases(component: Component, databases: DatabaseResource[]): DatabaseResource[] {
+  return (component.databases ?? []).map((name) => {
+    const db = bindableDbType(component.type) === null ? undefined : findBoundDatabase(component.type, databases, name);
+    if (db) return db;
+    throw new Error(
+      `Component "${component.type}/${component.name}" binds "${name}", which resolves to no database it can bind. ` +
+        'readManifest and add refuse such a binding before this point: this is a create-gco-app bug.',
+    );
+  });
+}
+
 /** `"a"`, `"a" and "b"`, `"a", "b" and "c"`. */
 function quotedList(names: string[]): string {
   const quoted = names.map((n) => `"${n}"`);
