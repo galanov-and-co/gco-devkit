@@ -154,7 +154,7 @@ describe('T3 — shipped and pseudo-filled catalogs under gco-i18n check (full-m
       expect(result.exitCode, result.output.slice(-3000)).not.toBe(0);
       // The report heads each problem with its file and key, then the class and the fix on their own lines.
       expect(result.output).toMatch(
-        new RegExp(`${escapeRegExp(PROBE_CATALOG)} +${escapeRegExp(key)}\\n +missing\\.\\n +fix: run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>\\.`),
+        new RegExp(`${escapeRegExp(PROBE_CATALOG)} +${escapeRegExp(key)}\\n +missing\\.\\n +fix: run gco-i18n translate\\.`),
       );
       // The lock was re-recorded, so the Owned row must stay silent. The report puts the file and the problem on
       // separate lines, so the negative matches the problem text alone, in any of the tool's spellings.
