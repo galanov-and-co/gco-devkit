@@ -842,12 +842,99 @@ describe('component-to-database binding model', () => {
       await expect(addSchema('main', 'ledger', { projectRoot: tmpDir })).rejects.toThrow(
         '.gco.spec.json declares Postgres databases "main", "audit" and "billing": a project has one Postgres ' +
           'database, as a hub tenant has one database. Remove "audit" and "billing" from "databases", and from ' +
-          'every component\'s "databases", in .gco.spec.json. Delete "server/postgres/audit/" and ' +
-          '"server/postgres/billing/" and every generated file that names them: their compose services, ' +
-          '".github/workflows/postgres-audit-ci.yml" and ".github/workflows/postgres-billing-ci.yml", their ' +
-          'pnpm-workspace.yaml entries and their release-please packages. Every command refuses this project until then. ' +
-          'Then move each module of "audit" and "billing" into "main" as a schema ' +
-          '(create-gco-app add schema main <schema>), or move the component that needs it into a second app.',
+          'every component\'s "databases", in .gco.spec.json: every command refuses this project until then. ' +
+          'Then give each module of "audit" and "billing" a schema in "main" ' +
+          '(create-gco-app add schema main <schema>) and move its migrations into ' +
+          '"server/postgres/main/<schema>/migrations/", or move the component that needs it into a second app. ' +
+          'Last, delete "server/postgres/audit/" and "server/postgres/billing/" and every generated file that ' +
+          'names them: their compose services, ".github/workflows/postgres-audit-ci.yml" and ' +
+          '".github/workflows/postgres-billing-ci.yml", their pnpm-workspace.yaml entries and their ' +
+          'release-please packages.',
+      );
+    });
+
+    it('refuses the second Postgres database before a wrong-type binding', async () => {
+      await handEdit('audit');
+      const spec = JSON.parse(await readText(specPath())) as {
+        components: { name: string; databases?: string[] }[];
+        databases: { type: string; name: string }[];
+      };
+      spec.databases.push({ type: 'd1', name: 'cache', path: 'edge/d1/cache', schemas: ['public'] } as never);
+      spec.components.find((c) => c.name === 'svc')!.databases = ['main', 'cache'];
+      await writeFile(specPath(), JSON.stringify(spec, null, 2) + '\n');
+
+      await expect(addSchema('main', 'ledger', { projectRoot: tmpDir })).rejects.toThrow(
+        /^\.gco\.spec\.json declares Postgres databases "main" and "audit":/,
+      );
+
+      spec.databases = spec.databases.filter((d) => d.name !== 'audit');
+      await writeFile(specPath(), JSON.stringify(spec, null, 2) + '\n');
+      await expect(addSchema('main', 'ledger', { projectRoot: tmpDir })).rejects.toThrow(
+        'Component "go/svc" binds "cache", and the manifest has no postgres database "cache" ("cache" is a d1 ' +
+          'database).',
+      );
+    });
+  });
+
+  describe('a hand-edited manifest binding a name with no database of the component\'s type', () => {
+    async function bindByHand(name: string, component: string): Promise<Record<string, string>> {
+      const spec = JSON.parse(await readText(specPath())) as { components: { name: string; databases?: string[] }[] };
+      spec.components.find((c) => c.name === component)!.databases = [name];
+      await writeFile(specPath(), JSON.stringify(spec, null, 2) + '\n');
+      return treeOf(tmpDir);
+    }
+
+    it('refuses a go service bound to a D1, before any write', async () => {
+      await addDatabase('postgres', 'main', { projectRoot: tmpDir });
+      await addComponent('go', 'svc', { projectRoot: tmpDir });
+      await addDatabase('d1', 'notes', { projectRoot: tmpDir });
+      const before = await bindByHand('notes', 'svc');
+      const refusal =
+        'Component "go/svc" binds "notes", and the manifest has no postgres database "notes" ("notes" is a d1 ' +
+        'database). Remove "notes" from "svc"\'s "databases" in .gco.spec.json: every command refuses this project ' +
+        'until then.';
+
+      await expect(addDatabase('postgres', 'ledger', { projectRoot: tmpDir })).rejects.toThrow(refusal);
+      await expect(addSchema('main', 'ledger', { projectRoot: tmpDir })).rejects.toThrow(refusal);
+      await expect(addComponent('go', 'other', { projectRoot: tmpDir })).rejects.toThrow(refusal);
+      expect(await treeOf(tmpDir)).toEqual(before);
+    });
+
+    it('refuses a worker bound to a Postgres database', async () => {
+      await addDatabase('postgres', 'core', { projectRoot: tmpDir });
+      await addDatabase('d1', 'main', { projectRoot: tmpDir });
+      await addComponent('worker', 'api', { projectRoot: tmpDir });
+      await bindByHand('core', 'api');
+
+      await expect(addSchema('main', 'users', { projectRoot: tmpDir })).rejects.toThrow(
+        'Component "worker/api" binds "core", and the manifest has no d1 database "core" ("core" is a postgres ' +
+          'database).',
+      );
+    });
+
+    it.each([
+      ['frontend', 'web'],
+      ['mobile', 'app'],
+    ] as const)('refuses any binding on a %s, as add does', async (type, name) => {
+      await addDatabase('d1', 'main', { projectRoot: tmpDir });
+      await addComponent(type, name, { projectRoot: tmpDir });
+      const before = await bindByHand('main', name);
+
+      await expect(addSchema('main', 'users', { projectRoot: tmpDir })).rejects.toThrow(
+        `Component "${type}/${name}" binds "main", and a ${type} binds no database ("main" is a d1 database). ` +
+          `Remove "main" from "${name}"'s "databases" in .gco.spec.json: every command refuses this project ` +
+          'until then.',
+      );
+      expect(await treeOf(tmpDir)).toEqual(before);
+    });
+
+    it('refuses a name no database holds', async () => {
+      await addDatabase('postgres', 'main', { projectRoot: tmpDir });
+      await addComponent('go', 'svc', { projectRoot: tmpDir });
+      await bindByHand('gone', 'svc');
+
+      await expect(addSchema('main', 'ledger', { projectRoot: tmpDir })).rejects.toThrow(
+        'Component "go/svc" binds "gone", and the manifest has no postgres database "gone". Remove "gone" from',
       );
     });
   });
@@ -1476,6 +1563,8 @@ describe('addDatabase d1 analytics', () => {
     expect(content).toContain('DB_PUBLIC');
     expect(content).toContain('./public/migrations');
     expect(content).toContain('analytics-db');
+    // A Postgres database may share the name later, so the hint always names the type.
+    expect(content).toContain('# Run `create-gco-app add schema analytics <name> --type d1` to add a schema.');
   });
 
   it('updates pnpm-workspace.yaml with the D1 database path', async () => {
@@ -1560,6 +1649,8 @@ describe('addSchema users to analytics d1 database', () => {
     const content = await readText(wranglerPath);
     expect(content).toContain('DB_USERS');
     expect(content).toContain('./users/migrations');
+    // The rewritten header keeps the typed hint.
+    expect(content).toContain('# Run `create-gco-app add schema analytics <name> --type d1` to add a schema.');
   });
 
   it('appends schema name to database in manifest', async () => {
