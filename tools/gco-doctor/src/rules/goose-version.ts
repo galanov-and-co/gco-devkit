@@ -5,14 +5,35 @@ import type { Rule, RuleResult } from '../types.js';
 
 const POSTGRES_MIGRATE = '@galanov-and-co/postgres-migrate';
 const GOOSE_MODULE = 'github.com/pressly/goose/v3';
-/** A go.mod requirement of goose, in a `require (…)` block or on a `require` line. */
-const GOOSE_REQUIRE = /^\s*(?:require\s+)?github\.com\/pressly\/goose\/v3\s+(\S+)/;
+/** goose as a module path at the start of a line, with the version that follows it. */
+const GOOSE_LINE = /^\s*github\.com\/pressly\/goose\/v3\s+(\S+)/;
+/** A go.mod directive opening a block: `require (`, `replace (`, `exclude (`, `retract (`. */
+const BLOCK_OPEN = /^\s*(\w+)\s*\(\s*(?:\/\/.*)?$/;
 
-/** goose's version in a go.mod and its 1-based line, or undefined when it requires no goose. */
+/**
+ * goose's version in a go.mod's `require` directive and its 1-based line, or undefined when it requires no
+ * goose. Only a `require` line or a line inside a `require (…)` block counts: a goose line in a `replace`
+ * or `exclude` block names a version the build does not require.
+ */
 function gooseRequirement(goMod: string): { version: string; line: number } | undefined {
   const lines = goMod.split('\n');
+  let block: string | undefined;
   for (let i = 0; i < lines.length; i++) {
-    const version = GOOSE_REQUIRE.exec(lines[i]!)?.[1];
+    const line = lines[i]!;
+    if (block !== undefined) {
+      if (/^\s*\)/.test(line)) block = undefined;
+      else if (block === 'require') {
+        const version = GOOSE_LINE.exec(line)?.[1];
+        if (version) return { version, line: i + 1 };
+      }
+      continue;
+    }
+    const opened = BLOCK_OPEN.exec(line)?.[1];
+    if (opened !== undefined) {
+      block = opened;
+      continue;
+    }
+    const version = /^\s*require\s+/.test(line) ? GOOSE_LINE.exec(line.replace(/^\s*require\s+/, ''))?.[1] : undefined;
     if (version) return { version, line: i + 1 };
   }
   return undefined;
