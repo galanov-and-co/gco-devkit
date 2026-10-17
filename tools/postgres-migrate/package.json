@@ -14,6 +14,7 @@
   },
   "files": [
     "dist",
+    "goose-version",
     "README.md"
   ],
   "publishConfig": {

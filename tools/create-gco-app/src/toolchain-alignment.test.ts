@@ -56,7 +56,7 @@ import { COREPACK_VERSION } from './dependencies/toolchain.js';
 import { renderTemplate } from './engine/template.js';
 import type { TemplateContext } from './engine/template.js';
 import { fixtureContext } from './engine/template-fixture.js';
-import { GOOSE_VERSION } from '../../postgres-migrate/src/goose.js';
+import { GOOSE_VERSION, GOOSE_VERSION_FILE } from '../../postgres-migrate/src/goose.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = path.resolve(__dirname, '..');
@@ -1052,7 +1052,7 @@ describe('expo-doctor pin — Renovate reachability and lockstep', () => {
   });
 });
 
-/** go.mod's goose: the library `pkg/testutil` migrates with, and the version every goose CLI pins. */
+/** devkit's go.mod goose: the library a scaffold's go.mod requires, for `pkg/testutil`. */
 async function goModGooseVersion(): Promise<string> {
   const goModPath = path.join(PKG_ROOT, 'dependencies/go/go.mod');
   const version = /^\s*github\.com\/pressly\/goose\/v3\s+(\S+)$/m.exec(await readFile(goModPath, 'utf-8'))?.[1];
@@ -1060,33 +1060,35 @@ async function goModGooseVersion(): Promise<string> {
   return version!;
 }
 
-/** The expression a template renders the goose CLI pin from: go.mod's version, never a literal. */
-const GOOSE_PIN_EXPRESSION = '<%= it.dependencies.go.gooseVersion %>';
-/** A goose CLI reference (`…/cmd/goose@<pin>`) and what follows its `@`. */
-const GOOSE_CLI_PIN = /pressly\/goose\/v3\/cmd\/goose@(<%=[^%]*%>|\S+)/g;
+/** Where a scaffold reads the goose pin: the goose-version file its installed postgres-migrate publishes. */
+const INSTALLED_PIN = `node_modules/@galanov-and-co/postgres-migrate/${path.basename(GOOSE_VERSION_FILE)}`;
+/** A goose CLI reference (`…/cmd/goose@<pin>`) and what follows its `@`: a `$(…)` whole, else to a quote or space. */
+const GOOSE_CLI_PIN = /pressly\/goose\/v3\/cmd\/goose@(\$\([^)]*\)|[^\s"]+)/g;
+/** What each CLI site's pin reads: the Makefile's variable and the image's file, both from the install. */
+const DERIVED_PINS: Record<string, string> = {
+  'components/go/Makefile.eta': '$(GOOSE_VERSION)',
+  'databases/postgres/Dockerfile.eta': '$(cat /goose-version)',
+};
 /** A goose version written as a go.mod requirement (`github.com/pressly/goose/v3 v3.x.y`). */
 const GOOSE_REQUIRE_LITERAL = /pressly\/goose\/v3\s+v\d/;
-/** Every pinned goose version in a rendered file. */
-const RENDERED_GOOSE_PIN = /pressly\/goose\/v3\/cmd\/goose@(v[\d.]+)/g;
 
-describe("goose — go.mod's version at every site", () => {
-  it('every goose CLI pin in the templates renders from go.mod, and none is a literal', async () => {
+describe('goose — the installed postgres-migrate pins every goose a scaffold runs', () => {
+  it('no template carries a goose CLI version: each CLI site reads the installed pin', async () => {
     // A sweep of every template, not a list: a new site is held to the rule the day it is written.
     const templates = await collectTemplates(() => true);
     const mentioning = templates.filter((t) => t.contents.includes('pressly/goose'));
     const cliSites: string[] = [];
     for (const { relPath, contents } of mentioning) {
       for (const match of contents.matchAll(GOOSE_CLI_PIN)) {
-        expect(match[1], `${relPath}: a goose CLI pin renders from go.mod (${GOOSE_PIN_EXPRESSION})`).toBe(GOOSE_PIN_EXPRESSION);
+        expect(match[1], `${relPath}: a goose CLI pin reads the installed postgres-migrate's`).toBe(DERIVED_PINS[relPath]);
         cliSites.push(relPath);
       }
-      expect(contents, `${relPath}: names a goose version as a go.mod requirement; go.mod is the one source`).not.toMatch(
-        GOOSE_REQUIRE_LITERAL,
-      );
+      expect(contents, `${relPath}: renders goose's version from create-gco-app`).not.toContain('gooseVersion');
+      expect(contents, `${relPath}: names a goose version as a go.mod requirement`).not.toMatch(GOOSE_REQUIRE_LITERAL);
     }
     // §6.4 no-op guard, by name: the sweep reached both CLI sites.
-    expect([...new Set(cliSites)].sort()).toEqual(['components/go/Makefile.eta', 'databases/postgres/Dockerfile.eta']);
-    // Every other template naming goose imports the library, whose version go.mod alone gives.
+    expect([...new Set(cliSites)].sort()).toEqual(Object.keys(DERIVED_PINS).sort());
+    // Every other template naming goose imports the library, whose version go.mod gives and gco-doctor's goose-version rule (gco-devkit#1002) checks.
     for (const { relPath, contents } of mentioning.filter((t) => !cliSites.includes(t.relPath))) {
       expect(contents, `${relPath}: names pressly/goose other than as the Go module import`).not.toMatch(
         /pressly\/goose(?!\/v3")/,
@@ -1094,49 +1096,54 @@ describe("goose — go.mod's version at every site", () => {
     }
   });
 
-  it("each CLI site renders go.mod's goose version, and postgres-migrate pins the same", async () => {
-    const version = await goModGooseVersion();
+  it("each CLI site reads its pin from the database package's installed postgres-migrate", async () => {
     const bound: TemplateContext = {
       ...fixtureContext,
       componentName: 'api',
       componentPath: 'server/api',
       componentDatabases: [{ type: 'postgres', name: 'core', path: 'server/postgres/core', schemas: ['core'] }],
     };
-    const rendered = {
-      'components/go/Makefile.eta': await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/Makefile.eta'), bound),
-      'databases/postgres/Dockerfile.eta': await renderTemplate(
-        path.join(TEMPLATES_DIR, 'databases/postgres/Dockerfile.eta'),
-        renderContextFor('databases/postgres/Dockerfile.eta'),
-      ),
-    };
-    for (const [site, output] of Object.entries(rendered)) {
-      const pins = [...output.matchAll(RENDERED_GOOSE_PIN)].map((m) => m[1]);
-      // §6.4 no-op guard: each site renders its pin. Every pin is checked, not the first.
-      expect(pins.length, `${site} renders a goose pin`).toBeGreaterThan(0);
-      expect(pins, `${site}: every goose pin is go.mod's ${version}`).toEqual(pins.map(() => version));
+    const makefile = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/Makefile.eta'), bound);
+    expect(makefile).toContain('DB_DIR := ../../server/postgres/core\n');
+    expect(makefile).toContain(`GOOSE_VERSION_FILE := $(DB_DIR)/${INSTALLED_PIN}\n`);
+    const dockerfile = await renderTemplate(
+      path.join(TEMPLATES_DIR, 'databases/postgres/Dockerfile.eta'),
+      renderContextFor('databases/postgres/Dockerfile.eta'),
+    );
+    expect(dockerfile).toContain(`RUN pin_file=server/postgres/core/${INSTALLED_PIN};`);
+    for (const [site, output] of [['Makefile', makefile], ['Dockerfile', dockerfile]] as const) {
+      expect(output.match(/goose@v\d/g), `${site} renders no goose version`).toBeNull();
     }
-    // postgres-migrate is published on its own and cannot read go.mod: its pin is held here.
-    expect(GOOSE_VERSION, "postgres-migrate's GOOSE_VERSION is go.mod's goose version").toBe(version);
-    const postgresMigrateSrc = await readFile(path.join(DEVKIT_ROOT, 'tools/postgres-migrate/src/goose.ts'), 'utf-8');
-    expect(postgresMigrateSrc.match(/goose@v\d/g), 'postgres-migrate renders its go run pin from GOOSE_VERSION').toBeNull();
+    // The file the sites read is the one postgres-migrate publishes and runs goose from.
+    const pkg = JSON.parse(await readFile(path.join(DEVKIT_ROOT, 'tools/postgres-migrate/package.json'), 'utf-8')) as {
+      files: string[];
+    };
+    expect(pkg.files).toContain(path.basename(GOOSE_VERSION_FILE));
+    expect(path.dirname(GOOSE_VERSION_FILE)).toBe(path.join(DEVKIT_ROOT, 'tools/postgres-migrate'));
   });
 
-  it("Renovate sees postgres-migrate's GOOSE_VERSION and moves it in one PR with go.mod's goose", async () => {
+  it("a new scaffold's go.mod requires the goose postgres-migrate pins, so gco-doctor's goose-version rule (gco-devkit#1002) passes it", async () => {
+    expect(await goModGooseVersion(), "create-gco-app's go.mod goose is postgres-migrate's goose-version").toBe(GOOSE_VERSION);
+    const postgresMigrateSrc = await readFile(path.join(DEVKIT_ROOT, 'tools/postgres-migrate/src/goose.ts'), 'utf-8');
+    expect(postgresMigrateSrc.match(/v\d+\.\d+\.\d+/g), 'postgres-migrate writes no goose version in its source').toBeNull();
+  });
+
+  it("Renovate sees postgres-migrate's goose-version and moves it in one PR with go.mod's goose", async () => {
     const depName = 'github.com/pressly/goose/v3';
     const managers = (await readCustomManagers()).filter((m) => m.depNameTemplate === depName);
     expect(managers.length, `expected exactly one customManager with depNameTemplate "${depName}"`).toBe(1);
     const manager = managers[0]!;
     const patterns = filePatternsOf(manager, 'goose');
-    const repoPath = 'tools/postgres-migrate/src/goose.ts';
+    const repoPath = path.relative(DEVKIT_ROOT, GOOSE_VERSION_FILE);
     expect(
       patterns.some((pattern) => pattern.test(repoPath)),
-      `no file pattern of the goose manager matches ${repoPath}: the constant would never be bumped`,
+      `no file pattern of the goose manager matches ${repoPath}: the pin would never be bumped`,
     ).toBe(true);
     // go.mod is the gomod manager's: a custom manager opening it too would propose the bump twice.
     const goModPath = 'tools/create-gco-app/dependencies/go/go.mod';
     expect(patterns.some((pattern) => pattern.test(goModPath)), `the goose manager must not open ${goModPath}`).toBe(false);
-    // Real bytes, not a synthetic line: a reformat of the constant must turn this red.
-    const contents = await readFile(path.join(DEVKIT_ROOT, repoPath), 'utf-8');
+    // Real bytes, not a synthetic line: a reformat of the file must turn this red.
+    const contents = await readFile(GOOSE_VERSION_FILE, 'utf-8');
     const captured = (manager.matchStrings ?? []).flatMap((matchString) =>
       [...contents.matchAll(new RegExp(matchString, 'g'))].map((match) => match.groups?.['currentValue']),
     );

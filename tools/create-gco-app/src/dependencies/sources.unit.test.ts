@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import semver from 'semver';
 import { describe, expect, it } from 'vitest';
-import { DEPENDENCY_OVERRIDES, GOOSE_MODULE, getDependencySources } from './sources.js';
+import { DEPENDENCY_OVERRIDES, getDependencySources } from './sources.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATES_DIR = path.resolve(__dirname, '../../templates');
@@ -108,14 +108,6 @@ describe('dependency sources', () => {
       module: 'github.com/jackc/pgx/v5',
       version: 'v5.10.0',
     });
-  });
-
-  it("gives go.mod's goose requirement as the goose version every goose CLI pins", async () => {
-    const { go } = await getDependencySources();
-    const goose = go.requires.filter((r) => r.module === GOOSE_MODULE);
-    expect(goose).toHaveLength(1);
-    expect(go.gooseVersion).toBe(goose[0]!.version);
-    expect(go.gooseVersion).toMatch(/^v\d+\.\d+\.\d+$/);
   });
 
   it('fails fast for missing catalog version lookups', async () => {

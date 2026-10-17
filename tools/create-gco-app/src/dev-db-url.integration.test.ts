@@ -6,6 +6,8 @@
  * `DB_URL` wins. The expected URL is read off compose.yaml, not off the code that renders or computes
  * it, and postgres-migrate runs from its real CLI source against a goose stub that prints the URL.
  * `DB_URL` set but empty stands for no database: both paths refuse it by name and run nothing.
+ * The Makefile's goose is the one the database package's installed postgres-migrate pins in its
+ * goose-version file, planted here at another release's version; without that pin it refuses by the file.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -258,5 +260,71 @@ describe.each(cases)("postgres-migrate's local database is the dev stack's datab
     expect(status.output).toContain(
       `DB_URL is not set, and ${path.join(await realpath(renamed), 'package.json')} does not name a scaffolded database package (@postgres/<db>), so the dev database is unknown. Set DB_URL to the database to migrate.`,
     );
+  });
+});
+
+describe.each(cases)("the Go Makefile runs the goose the installed postgres-migrate pins ($title)", ({ title, db, scaffold }) => {
+  let projectDir: string;
+  /** psql, goose and a `go` that log each call (`go` only its `run`s, not the Makefile's `go list`) and exit 0. */
+  let goBin: string;
+  const serviceDir = (): string => path.join(projectDir, 'server', 'api');
+  const pinFile = (): string =>
+    path.join(projectDir, 'server', 'postgres', db, 'node_modules', '@galanov-and-co', 'postgres-migrate', 'goose-version');
+  const DB = 'postgres://someone:secret@db.internal:5433/elsewhere?sslmode=require';
+  // Another release's pin, as a lockfile refresh would install it: never the one this checkout publishes.
+  const PLANTED = 'v3.26.0';
+
+  /** `make <target> DB_URL=…` with the default GOOSE; the calls psql and go logged. */
+  async function migrate(target: string) {
+    await writeFile(toolLog, '');
+    const result = spawnSync('make', ['-s', '--no-print-directory', `DB_URL=${DB}`, target], {
+      cwd: serviceDir(),
+      encoding: 'utf-8',
+      env: { PATH: `${goBin}:${process.env['PATH'] ?? ''}` },
+    });
+    return { status: result.status, output: result.stdout + result.stderr, calls: (await readFile(toolLog, 'utf-8')).trim() };
+  }
+
+  beforeAll(async () => {
+    projectDir = path.join(scratch, `goose-${title.replace(/\W+/g, '-')}`);
+    await scaffold(projectDir);
+    goBin = path.join(scratch, `go-bin-${db}`);
+    await mkdir(goBin);
+    for (const tool of ['psql', 'goose']) {
+      await writeFile(path.join(goBin, tool), `#!/bin/sh\necho "${tool} $*" >> "${toolLog}"\n`, { mode: 0o755 });
+    }
+    await writeFile(path.join(goBin, 'go'), `#!/bin/sh\n[ "$1" = run ] && echo "go $*" >> "${toolLog}"\nexit 0\n`, { mode: 0o755 });
+    await writeFile(path.join(projectDir, 'server', 'postgres', db, db, 'migrations', `20260101000000_${db}__seed.sql`), '-- +goose Up\n');
+  });
+
+  it("runs goose at the pin in the database package's installed goose-version, whatever this checkout pins", async () => {
+    expect(PLANTED, 'the plant differs from the pin this checkout publishes').not.toBe(GOOSE_VERSION);
+    await mkdir(path.dirname(pinFile()), { recursive: true });
+    await writeFile(pinFile(), `${PLANTED}\n`);
+    const migrations = `../../server/postgres/${db}/${db}/migrations`;
+    for (const [target, command] of [['migrate-up', 'up'], ['migrate-down', 'down'], ['migrate-status', 'status']]) {
+      const run = await migrate(target!);
+      expect(run.status, `${target}: ${run.output}`).toBe(0);
+      expect(run.calls.split('\n').filter((c) => c.startsWith('go ')), target).toEqual([
+        `go run github.com/pressly/goose/v3/cmd/goose@${PLANTED} -dir ${migrations} -table ${db}.goose_version postgres ${DB} ${command}`,
+      ]);
+    }
+  });
+
+  it('refuses, naming the file, when the package is not installed or its pin is not one version, and runs nothing', async () => {
+    const refusal = (file: string) =>
+      `migrate: ${file} holds no goose version. Run pnpm install: the database package's @galanov-and-co/postgres-migrate publishes the goose to run there.`;
+    const shown = `../../server/postgres/${db}/node_modules/@galanov-and-co/postgres-migrate/goose-version`;
+    for (const content of [undefined, '', 'v3.26\n', `${PLANTED}-rc.1\n`, `${PLANTED}\n${GOOSE_VERSION}\n`]) {
+      await rm(pinFile(), { force: true });
+      if (content !== undefined) await writeFile(pinFile(), content);
+      for (const target of ['migrate-up', 'migrate-down', 'migrate-status']) {
+        const run = await migrate(target);
+        expect(run.status, `${target}, ${JSON.stringify(content)}: ${run.output}`).not.toBe(0);
+        expect(run.output, `${target}, ${JSON.stringify(content)}`).toContain(refusal(shown));
+        expect(run.calls, `${target}, ${JSON.stringify(content)}`).toBe('');
+      }
+    }
+    // The other describe's targets run with no install at all: a GOOSE given on the command line needs no pin.
   });
 });

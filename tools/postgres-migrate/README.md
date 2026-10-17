@@ -64,10 +64,13 @@ postgres-migrate generate [--check]    # write each <schema>/schema.sql and tabl
 The goose runner passes the database URL in goose's environment (`GOOSE_DRIVER`, `GOOSE_DBSTRING`),
 never in its arguments: a failing goose is reported by schema and exit code alone.
 
-goose runs at `GOOSE_VERSION` (v3.27.2), the scaffold's go.mod goose version, which the Go service's
-`Makefile`, its `testutil` and the migration image also run. A `goose` on `PATH` is used when it reports
-that version. Otherwise the pinned version runs through `go run`, with a note when a `PATH` goose at
-another version was passed over, and with no Go to run it the command is refused, naming both versions.
+goose runs at the version in the package's `goose-version` file, which ships with it. A project takes
+every goose it runs from the installed copy of that file: the migration image builds goose at its
+version, the Go service's `Makefile` runs it, and `gco-doctor` 4 fails a Go service whose go.mod requires
+another goose library. A `goose` on `PATH` is used when it reports that version. Otherwise the pinned
+version runs through `go run`, with a note when a `PATH` goose at another version was passed over, and
+with no Go to run it the command is refused, naming both versions, where the `PATH` goose is, and the
+file the pin comes from.
 
 `new` refuses a schema that is not a schema name (lowercase letters, digits and `_`, starting with a
 letter) and a description with anything but letters, digits and `_`. Structural validation of

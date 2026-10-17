@@ -36,13 +36,13 @@
       ]
     },
     {
-      "description": "One goose PR. create-gco-app's go.mod goose module (the gomod manager) and postgres-migrate's `GOOSE_VERSION` (the shared preset's custom manager) must move together: the scaffold's Makefile and migration image render their goose CLI from go.mod, and postgres-migrate refuses a goose at another version where go cannot run its own. Later packageRules win, so this takes goose out of 'gomod non-major dependencies'. `toolchain-alignment.test.ts` fails a PR that moves one without the other.",
+      "description": "One goose PR. create-gco-app's go.mod goose module (the gomod manager), which a scaffold's go.mod renders, and postgres-migrate's `goose-version` (the shared preset's custom manager), which every goose a project runs is built or run from, must move together: gco-doctor's goose-version rule (gco-doctor 4, gco-devkit#1002) fails a scaffold whose go.mod goose differs from its installed postgres-migrate's pin. Later packageRules win, so this takes goose out of 'gomod non-major dependencies'. `toolchain-alignment.test.ts` fails a PR that moves one without the other.",
       "matchPackageNames": [
         "github.com/pressly/goose/v3"
       ],
       "matchFileNames": [
         "tools/create-gco-app/dependencies/go/go.mod",
-        "tools/postgres-migrate/src/goose.ts"
+        "tools/postgres-migrate/goose-version"
       ],
       "groupName": "goose",
       "groupSlug": "goose"
