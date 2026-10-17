@@ -214,6 +214,7 @@ describe('createProject — mobile component', () => {
     // second drifting copy this whole design exists to remove.
     const EXPECTED_EXPO_CATALOG = [
       '@expo/html-elements',
+      '@sentry/cli',
       '@sentry/react-native',
       'babel-preset-expo',
       'eslint-config-expo',
@@ -471,6 +472,34 @@ describe('createProject — mobile component', () => {
     expect(reactNative).toMatch(/^\d+\.\d+\.\d+$/);
     expect(ws.catalogs?.['mobile']?.['@react-native/jest-preset']).toBe(reactNative);
     expect(ws.catalog?.['@react-native/jest-preset']).toBeUndefined();
+  });
+
+  it('declares @sentry/cli, which the release build’s Sentry upload looks for from the app', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const pkg = await readJson(path.join(targetDir, 'mobile', 'app', 'package.json'));
+    const devDeps = pkg['devDependencies'] as Record<string, string>;
+    // @sentry/react-native 7.11 finds the CLI from the app directory: the
+    // Android Gradle task runs `<app>/node_modules/@sentry/cli/bin/sentry-cli`
+    // when `require.resolve('@sentry/cli/package.json')` from `android/` fails,
+    // and the iOS phases resolve it from `ios/`. Under pnpm's isolated layout a
+    // dependency of `@sentry/react-native` is not in the app's `node_modules`,
+    // so undeclared, both EAS release uploads fail (gco-devkit#982). T3's
+    // `build:sentry-cli:p2` runs the CLI each step finds in an installed scaffold.
+    expect(devDeps['@sentry/cli']).toBe('catalog:expo');
+    expect(pkg['dependencies']).not.toHaveProperty('@sentry/cli');
+
+    const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
+      catalog?: Record<string, string>;
+      catalogs?: Record<string, Record<string, string>>;
+      allowBuilds?: Record<string, boolean>;
+    };
+    // EXACT: `@sentry/react-native` pins it exactly (rule R4), and the emitted
+    // `deps:expo-catalog:check` compares this spec with that pin.
+    expect(ws.catalogs?.['expo']?.['@sentry/cli']).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(ws.catalog?.['@sentry/cli']).toBeUndefined();
+    // Its postinstall (`scripts/install.js`) stays approved: declaring the
+    // package directly does not change which build scripts pnpm may run.
+    expect(ws.allowBuilds?.['@sentry/cli']).toBe(true);
   });
 
   it('transforms the published ESM i18n package in both Jest suites', async () => {

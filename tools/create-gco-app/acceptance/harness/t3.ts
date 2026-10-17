@@ -1206,6 +1206,10 @@ const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
     // template against one `global.css` — a second mobile instance has no
     // per-instance property here.
     { key: 'build:token-graph:p3', check: 'build', laterInstances: false },
+    // The release build's Sentry upload steps find and run `sentry-cli` from the
+    // app directory (gco-devkit#982). `laterInstances: false`: the declaration
+    // is one template line against one catalog entry, the same in every app.
+    { key: 'build:sentry-cli:p2', check: 'build', laterInstances: false },
     // EAS's order replayed: the hook, then prebuild (gco-devkit#933).
     // `laterInstances: false` on both: the script is emitted from one template
     // line and differs between apps only in the `--component` name `i18n:sync`
