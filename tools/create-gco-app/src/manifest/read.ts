@@ -65,7 +65,7 @@ export async function readManifest(projectRoot: string): Promise<ProjectManifest
   const i18n = readI18n(spec['i18n']);
   const components = (spec['components'] as Component[] | undefined) ?? [];
   const databases = (spec['databases'] as DatabaseResource[] | undefined) ?? [];
-  assertManifestDatabases(databases);
+  assertManifestDatabases(components, databases);
 
   const specName = spec['name'];
   let name = typeof specName === 'string' && specName.length > 0 ? specName : '';

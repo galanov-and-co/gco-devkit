@@ -3,8 +3,9 @@
  *
  * A refused shape has no scaffold to check, so what is asserted is the refusal
  * itself, on both entry points: `createProject()` refuses before it writes the
- * project directory, and the incremental `add` path refuses the database that
- * breaks the rule and leaves the project it was added to as it was.
+ * project directory, and the incremental `add` path, on a project created with
+ * the scenario's components, refuses the database that breaks the rule and
+ * leaves the project as it was.
  *
  * Both entries are here because a project has one Postgres database: a hub
  * tenant has one, and each database package builds its own migration image.
@@ -55,7 +56,7 @@ describe('T1 — refused scenarios [T1]', () => {
 
     it(`${scenario.slug} — add refuses the database that breaks the rule, and writes nothing`, async () => {
       const projectDir = path.join(await makeScenarioDir(`${scenario.slug}-refused-add`), 'acceptance-app');
-      await createProject(createInput({ ...scenario, components: [], databases: [] }, projectDir));
+      await createProject(createInput({ ...scenario, databases: [] }, projectDir));
       // Every database up to and including the first Postgres one is allowed; each Postgres one after it is refused.
       const firstPostgres = scenario.databases.findIndex((d) => d.type === 'postgres');
       const allowed = scenario.databases.filter((d, i) => i <= firstPostgres || d.type !== 'postgres');

@@ -135,26 +135,15 @@ async function afterAdd(
 }
 
 /**
- * Resolve a component's bound DBs (manifest names → DatabaseResource entries).
- * Throws if a declared binding name doesn't exist in the manifest's databases.
+ * Resolve a component's bound DBs (manifest names → DatabaseResource entries). Every name resolves: `readManifest`
+ * refuses a manifest binding that names no database of the component's type, and `add go --databases` and
+ * `add binding` check the names they write before rendering.
  */
 export function resolveComponentDatabases(
   component: Component,
   allDatabases: DatabaseResource[],
 ): DatabaseResource[] {
-  const names = component.databases ?? [];
-  if (names.length === 0) return [];
-  const resolved: DatabaseResource[] = [];
-  for (const name of names) {
-    const db = findBoundDatabase(component.type, allDatabases, name);
-    if (!db) {
-      throw new Error(
-        `Component "${component.type}/${component.name}" binds database "${name}" which is not declared in the manifest.`,
-      );
-    }
-    resolved.push(db);
-  }
-  return resolved;
+  return (component.databases ?? []).flatMap((name) => findBoundDatabase(component.type, allDatabases, name) ?? []);
 }
 
 /**

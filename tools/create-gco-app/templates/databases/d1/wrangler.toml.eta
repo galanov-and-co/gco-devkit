@@ -1,6 +1,6 @@
 # Migration-only wrangler.toml — do not add runtime bindings here.
 # Workers bind DB at runtime in their own wrangler.toml.
-# Run `create-gco-app add schema <%= it.dbName %> <name>` to add a schema.
+# Run `create-gco-app add schema <%= it.dbName %> <name> --type d1` to add a schema.
 
 [[d1_databases]]
 binding = "DB_PUBLIC"

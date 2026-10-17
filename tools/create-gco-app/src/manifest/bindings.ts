@@ -75,16 +75,41 @@ export function assertOnePostgresDatabase(
   const its = one ? 'its' : 'their';
   throw new Error(
     `.gco.spec.json declares Postgres databases ${quotedList(postgres)}: ${why}. Remove ${quotedList(rest)} from ` +
-      `"databases", and from every component's "databases", in .gco.spec.json. Delete ${quotedList(dirs)} and ` +
-      `every generated file that names ${one ? 'it' : 'them'}: ${its} compose services, ` +
-      `${quotedList(workflows)}, ${its} pnpm-workspace.yaml ${one ? 'entry' : 'entries'} and ${its} release-please ` +
-      `${one ? 'package' : 'packages'}. Every command refuses this project until then. Then move each module of ` +
-      `${quotedList(rest)} into "${first}" as a schema (${addSchema}), or move the component that needs it into ` +
-      `a second app.`,
+      `"databases", and from every component's "databases", in .gco.spec.json: every command refuses this ` +
+      `project until then. Then give each module of ${quotedList(rest)} a schema in "${first}" (${addSchema}) and ` +
+      `move its migrations into "server/postgres/${first}/<schema>/migrations/", or move the component that needs ` +
+      `it into a second app. Last, delete ${quotedList(dirs)} and every generated file that names ` +
+      `${one ? 'it' : 'them'}: ${its} compose services, ${quotedList(workflows)}, ${its} pnpm-workspace.yaml ` +
+      `${one ? 'entry' : 'entries'} and ${its} release-please ${one ? 'package' : 'packages'}.`,
   );
 }
 
-/** Refuse a manifest that breaks a rule `create` and `add` hold: run on every read, before any command writes. */
-export function assertManifestDatabases(databases: DatabaseResource[]): void {
+/**
+ * Refuse a manifest binding that names no database of the type the component binds: a go service's name must be a
+ * Postgres database, a worker's a D1, and a frontend or mobile app binds none. `add` never writes one, so the
+ * manifest was edited by hand.
+ */
+function assertBindingsResolve(component: Component, databases: DatabaseResource[]): void {
+  const dbType = bindableDbType(component.type);
+  for (const name of new Set(component.databases ?? [])) {
+    if (dbType !== null && findBoundDatabase(component.type, databases, name)) continue;
+    const others = databases.filter((d) => d.name === name).map((d) => d.type);
+    const is = others.length === 0 ? '' : ` ("${name}" is ${others.map((t) => `a ${t}`).join(' and ')} database)`;
+    const what =
+      dbType === null ? `a ${component.type} binds no database` : `the manifest has no ${dbType} database "${name}"`;
+    throw new Error(
+      `Component "${component.type}/${component.name}" binds "${name}", and ${what}${is}. ` +
+        `Remove "${name}" from "${component.name}"'s "databases" in .gco.spec.json: every command refuses this ` +
+        `project until then.`,
+    );
+  }
+}
+
+/**
+ * Refuse a manifest that breaks a rule `create` and `add` hold: run on every read, before any command writes. The
+ * project's one Postgres database is checked first, since its recovery also edits the components' bindings.
+ */
+export function assertManifestDatabases(components: Component[], databases: DatabaseResource[]): void {
   assertOnePostgresDatabase(databases, 'manifest');
+  for (const component of components) assertBindingsResolve(component, databases);
 }
