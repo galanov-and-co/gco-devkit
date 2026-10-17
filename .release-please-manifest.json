@@ -18,7 +18,7 @@
   "tools/capture-animation": "2.0.1",
   "tools/create-worktree": "2.1.0",
   "tools/create-gco-app": "7.1.0",
-  "tools/gco-doctor": "3.5.3",
+  "tools/gco-doctor": "4.0.0",
   "tools/i18n-cli": "6.0.2",
   "tools/d1-migrate": "2.0.1",
   "tools/postgres-migrate": "3.1.0",
