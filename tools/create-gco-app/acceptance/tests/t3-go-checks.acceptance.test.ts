@@ -589,6 +589,8 @@ const BOUND_CONTRACT_TESTS: readonly string[] = [
   'TestDo_RetriesAFailingGet',
   'TestDo_SendsAFailingPostOnce',
   'TestDo_NoTryStartsPastTheDeadline',
+  'TestDo_ReturnsTheLastAnswerWhenTheNextWaitEndsPastTheDeadline',
+  'TestDo_StartsNoTryOnceTheClockPassesTheDeadline',
   'TestDo_SendsTheServiceTokenFromItsFiles',
 ];
 
