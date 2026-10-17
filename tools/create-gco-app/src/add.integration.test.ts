@@ -5,6 +5,7 @@
  * addComponent() directly, and asserts the expected files and config changes.
  */
 import { cp, mkdir, rm, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
@@ -805,14 +806,17 @@ describe('component-to-database binding model', () => {
   });
 
   describe('a hand-edited manifest whose go service binds several Postgres databases', () => {
+    async function setBindings(databases: string[]): Promise<void> {
+      const spec = JSON.parse(await readText(specPath())) as { components: { name: string; databases?: string[] }[] };
+      spec.components.find((c) => c.name === 'svc')!.databases = databases;
+      await writeFile(specPath(), JSON.stringify(spec, null, 2) + '\n');
+    }
     async function handEdit(databases: string[]): Promise<Record<string, string>> {
       await addDatabase('postgres', 'main', { projectRoot: tmpDir });
       await addComponent('go', 'svc', { projectRoot: tmpDir });
       await addDatabase('postgres', 'audit', { projectRoot: tmpDir });
       await addDatabase('postgres', 'billing', { projectRoot: tmpDir });
-      const spec = JSON.parse(await readText(specPath())) as { components: { name: string; databases?: string[] }[] };
-      spec.components.find((c) => c.name === 'svc')!.databases = databases;
-      await writeFile(specPath(), JSON.stringify(spec, null, 2) + '\n');
+      await setBindings(databases);
       return treeOf(tmpDir);
     }
 
@@ -830,10 +834,103 @@ describe('component-to-database binding model', () => {
       await handEdit(['main', 'audit', 'main', 'billing']);
 
       await expect(addSchema('main', 'ledger', { projectRoot: tmpDir })).rejects.toThrow(
-          'its bindings name "main", "audit" and "billing": it opens one pool from PRIMARY_DB_URL, and a hub ' +
-          'tenant has one database. Give a new module a schema in "main" instead (create-gco-app add schema ' +
-          'main <schema>), and don\'t bind "audit" and "billing".',
+        'its bindings name "main", "audit" and "billing": it opens one pool from PRIMARY_DB_URL, and a hub ' +
+          'tenant has one database. Remove "audit" and "billing" from "svc"\'s "databases" in .gco.spec.json: ' +
+          'every command refuses this project until then. Then give a new module a schema in "main" ' +
+          '(create-gco-app add schema main <schema>).',
       );
+    });
+
+    it('counts only the names that are Postgres databases', async () => {
+      await handEdit(['main']);
+      await addDatabase('d1', 'cache', { projectRoot: tmpDir });
+      await setBindings(['main', 'cache']);
+      // "cache" is a D1 alone: not a second Postgres binding, so the one-database rule passes.
+      await expect(addSchema('main', 'ledger', { projectRoot: tmpDir })).resolves.toBeDefined();
+
+      await setBindings(['main', 'cache', 'audit']);
+      await expect(addSchema('main', 'other', { projectRoot: tmpDir })).rejects.toThrow(
+        /its bindings name "main" and "audit": .*Remove "audit" from/,
+      );
+    });
+  });
+
+  describe('a D1 and a Postgres database that share a name', () => {
+    async function createShared(): Promise<string> {
+      const projectRoot = path.join(tmpDir, 'xdb');
+      await createProject({
+        projectName: 'xdb',
+        org: 'test-org',
+        domain: 'xdb.example.com',
+        targetDir: projectRoot,
+        components: { go: ['svc'] },
+        databases: { d1: ['main'], postgres: ['main'] },
+        install: false,
+        git: false,
+        seedWiki: false,
+      });
+      return projectRoot;
+    }
+    const specOf = async (projectRoot: string): Promise<{ databases: { type: string; schemas: string[] }[] }> =>
+      JSON.parse(await readText(path.join(projectRoot, '.gco.spec.json'))) as {
+        databases: { type: string; schemas: string[] }[];
+      };
+
+    it('add schema refuses the name without --type, before any write', async () => {
+      const projectRoot = await createShared();
+      const before = await treeOf(projectRoot);
+
+      await expect(addSchema('main', 'ledger', { projectRoot })).rejects.toThrow(
+        'Database name "main" is both a d1 and a postgres database: name one with --type d1 or --type postgres.',
+      );
+      expect(await treeOf(projectRoot)).toEqual(before);
+    });
+
+    it('add schema --type postgres adds the schema to the Postgres database alone', async () => {
+      const projectRoot = await createShared();
+      const wrangler = path.join(projectRoot, 'edge', 'd1', 'main', 'wrangler.toml');
+      const wranglerBefore = await readText(wrangler);
+
+      await addSchema('main', 'ledger', { projectRoot, type: 'postgres' });
+
+      const spec = await specOf(projectRoot);
+      expect(spec.databases.find((d) => d.type === 'postgres')?.schemas).toEqual(['main', 'ledger']);
+      expect(spec.databases.find((d) => d.type === 'd1')?.schemas).toEqual(['public']);
+      expect(existsSync(path.join(projectRoot, 'server', 'postgres', 'main', 'ledger', 'schema.sql'))).toBe(true);
+      expect(existsSync(path.join(projectRoot, 'edge', 'd1', 'main', 'ledger'))).toBe(false);
+      expect(await readText(wrangler)).toBe(wranglerBefore);
+    });
+
+    it('add schema --type d1 adds the schema to the D1 alone', async () => {
+      const projectRoot = await createShared();
+
+      await addSchema('main', 'ledger', { projectRoot, type: 'd1' });
+
+      const spec = await specOf(projectRoot);
+      expect(spec.databases.find((d) => d.type === 'd1')?.schemas).toEqual(['public', 'ledger']);
+      expect(spec.databases.find((d) => d.type === 'postgres')?.schemas).toEqual(['main']);
+      expect(existsSync(path.join(projectRoot, 'server', 'postgres', 'main', 'ledger'))).toBe(false);
+    });
+
+    it('add schema --type refuses a type the name does not have', async () => {
+      await addDatabase('postgres', 'core', { projectRoot: tmpDir });
+
+      await expect(addSchema('core', 'ledger', { projectRoot: tmpDir, type: 'd1' })).rejects.toThrow(
+        'No d1 database "core" in the manifest: "core" is postgres.',
+      );
+    });
+
+    it('a worker binds the D1 whose name a Postgres database shares', async () => {
+      // The Postgres database comes first in the manifest, where a name-only lookup would find it.
+      await addDatabase('postgres', 'main', { projectRoot: tmpDir });
+      await addDatabase('d1', 'main', { projectRoot: tmpDir });
+      const result = await addComponent('worker', 'api', { projectRoot: tmpDir });
+      expect(result.component.databases).toEqual(['main']);
+
+      const pkg = await readText(path.join(tmpDir, 'edge', 'workers', 'api', 'package.json'));
+      // A bound D1 shares the dev persist directory; an unbound worker gets its own.
+      expect(pkg).toContain('wrangler dev --persist-to ../../.wrangler"');
+      expect(pkg).toContain('"@d1/main": "workspace:*"');
     });
   });
 

@@ -155,7 +155,7 @@ export function resolveComponentDatabases(
     }
     resolved.push(db);
   }
-  assertOnePostgresBinding(component, names);
+  assertOnePostgresBinding(component, names, allDatabases);
   return resolved;
 }
 
@@ -421,7 +421,7 @@ export async function addComponent(
         );
       }
     }
-    assertOnePostgresBinding({ type, name }, options.databases);
+    assertOnePostgresBinding({ type, name }, options.databases, manifest.spec.databases);
     bindings = options.databases;
   } else if (dbType) {
     const implicit = inferImplicitBinding(type, manifest.spec.databases);
@@ -826,6 +826,8 @@ export async function addDatabase(
 export interface AddSchemaOptions {
   /** Override the project root (defaults to walking up from cwd) */
   projectRoot?: string;
+  /** The database's type: required when a D1 and a Postgres database share `dbName`. */
+  type?: DatabaseType;
 }
 
 export interface AddSchemaResult {
@@ -888,10 +890,22 @@ export async function addSchema(
 
   const manifest = await readManifest(projectRoot);
 
-  const db = manifest.spec.databases.find((d) => d.name === dbName);
-  if (!db) {
+  const named = manifest.spec.databases.filter((d) => d.name === dbName);
+  if (named.length === 0) {
     throw new Error(
       `Database "${dbName}" not found in manifest. Run "add database <type> ${dbName}" first.`,
+    );
+  }
+  if (options.type === undefined && named.length > 1) {
+    throw new Error(
+      `Database name "${dbName}" is both a ${named.map((d) => d.type).join(' and a ')} database: ` +
+        `name one with --type ${named.map((d) => d.type).join(' or --type ')}.`,
+    );
+  }
+  const db = options.type === undefined ? named[0]! : named.find((d) => d.type === options.type);
+  if (!db) {
+    throw new Error(
+      `No ${options.type!} database "${dbName}" in the manifest: "${dbName}" is ${named.map((d) => d.type).join(' and ')}.`,
     );
   }
 
@@ -954,7 +968,7 @@ export async function addSchema(
   // Cross-cutting hooks (no-op for schemas today; seam exists for future enrollment).
   await afterAdd(projectRoot, 'schema', null);
 
-  await appendSchemaToDatabase(projectRoot, manifest, dbName, schemaName);
+  await appendSchemaToDatabase(projectRoot, manifest, db, schemaName);
 
   return { projectRoot, db, schemaName, scaffoldedFiles, tablesStale, catalogChange };
 }
@@ -1021,7 +1035,7 @@ export async function addBinding(
   }
 
   const updatedBindings = [...existing, dbName];
-  assertOnePostgresBinding(component, updatedBindings);
+  assertOnePostgresBinding(component, updatedBindings, manifest.spec.databases);
   const updatedManifest = await updateComponentBindings(
     projectRoot,
     manifest,

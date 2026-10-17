@@ -37,22 +37,36 @@ function quotedList(names: string[]): string {
  * database (RFC §8.1), so a second binding names a database it never reaches.
  * A new module takes a schema in the bound database instead.
  *
- * Every name a go service binds is a Postgres binding, whatever else shares the name.
+ * Only the names that are Postgres databases count: a name no Postgres database holds is refused elsewhere, as an
+ * unknown or wrong-type binding. `source` says where the bindings came from: an `add` that would write them, or a
+ * manifest that already holds them, which every command refuses until the extra names are removed by hand.
  */
-export function assertOnePostgresBinding(component: Pick<Component, 'type' | 'name'>, names: string[]): void {
+export function assertOnePostgresBinding(
+  component: Pick<Component, 'type' | 'name'>,
+  names: string[],
+  databases: DatabaseResource[],
+  source: 'add' | 'manifest' = 'add',
+): void {
   if (component.type !== 'go') return;
-  const distinct = [...new Set(names)];
-  if (distinct.length < 2) return;
-  const [first, ...rest] = distinct;
+  const postgres = [...new Set(names)].filter((n) => databases.some((d) => d.type === 'postgres' && d.name === n));
+  if (postgres.length < 2) return;
+  const [first, ...rest] = postgres;
+  const typeFlag = databases.some((d) => d.type !== 'postgres' && d.name === first) ? ' --type postgres' : '';
+  const addSchema = `create-gco-app add schema ${first!} <schema>${typeFlag}`;
+  const why =
+    `Go service "${component.name}" can bind one Postgres database, and its bindings name ${quotedList(postgres)}: ` +
+    `it opens one pool from PRIMARY_DB_URL, and a hub tenant has one database.`;
   throw new Error(
-    `Go service "${component.name}" can bind one Postgres database, and its bindings name ${quotedList(distinct)}: ` +
-      `it opens one pool from PRIMARY_DB_URL, and a hub tenant has one database. ` +
-      `Give a new module a schema in "${first!}" instead (create-gco-app add schema ${first!} <schema>), ` +
-      `and don't bind ${quotedList(rest)}.`,
+    source === 'add'
+      ? `${why} Give a new module a schema in "${first!}" instead (${addSchema}), and don't bind ${quotedList(rest)}.`
+      : `${why} Remove ${quotedList(rest)} from "${component.name}"'s "databases" in .gco.spec.json: every command ` +
+          `refuses this project until then. Then give a new module a schema in "${first!}" (${addSchema}).`,
   );
 }
 
 /** Refuse a manifest whose bindings break a rule `add` holds: run on every read, before any command writes. */
-export function assertManifestBindings(components: Component[]): void {
-  for (const component of components) assertOnePostgresBinding(component, component.databases ?? []);
+export function assertManifestBindings(components: Component[], databases: DatabaseResource[]): void {
+  for (const component of components) {
+    assertOnePostgresBinding(component, component.databases ?? [], databases, 'manifest');
+  }
 }

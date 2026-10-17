@@ -294,7 +294,7 @@ describe('appendSchemaToDatabase', () => {
     await writePkg(dir, 'my-project');
 
     const manifest = await readManifest(dir);
-    const updated = await appendSchemaToDatabase(dir, manifest, 'main', 'billing');
+    const updated = await appendSchemaToDatabase(dir, manifest, { type: 'd1', name: 'main' }, 'billing');
 
     // Returned manifest has both schemas
     expect(updated.spec.databases[0]?.schemas).toEqual(['auth', 'billing']);
@@ -302,6 +302,22 @@ describe('appendSchemaToDatabase', () => {
     // Persisted to disk
     const persisted = (await readSpec(dir)) as { databases: DatabaseResource[] };
     expect(persisted.databases[0]?.schemas).toEqual(['auth', 'billing']);
+  });
+
+  it('appends to the database of the given type when a D1 and a Postgres database share the name', async () => {
+    const dir = makeTmpDir();
+    tempDirs.push(dir);
+    await mkdir(dir, { recursive: true });
+    const d1: DatabaseResource = { type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['main'] };
+    const pg: DatabaseResource = { type: 'postgres', name: 'main', path: 'server/postgres/main', schemas: ['main'] };
+    await writeSpec(dir, { org: 'my-org', domain: 'example.com', components: [], databases: [d1, pg] });
+    await writePkg(dir, 'my-project');
+
+    const manifest = await readManifest(dir);
+    await appendSchemaToDatabase(dir, manifest, { type: 'postgres', name: 'main' }, 'ledger');
+
+    const persisted = (await readSpec(dir)) as { databases: DatabaseResource[] };
+    expect(persisted.databases).toEqual([d1, { ...pg, schemas: ['main', 'ledger'] }]);
   });
 
   it('throws when no database with the given name exists', async () => {
@@ -320,7 +336,7 @@ describe('appendSchemaToDatabase', () => {
     const manifest = await readManifest(dir);
 
     await expect(
-      appendSchemaToDatabase(dir, manifest, 'nonexistent', 'schema1'),
-    ).rejects.toThrow('No database named "nonexistent"');
+      appendSchemaToDatabase(dir, manifest, { type: 'd1', name: 'nonexistent' }, 'schema1'),
+    ).rejects.toThrow('No d1 database named "nonexistent"');
   });
 });

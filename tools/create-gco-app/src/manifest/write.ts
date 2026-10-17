@@ -95,22 +95,22 @@ export async function updateComponentBindings(
 
 /**
  * Append a schema name to an existing database entry and write it back.
- * Throws if no database with the given name exists.
+ * The entry is matched by type and name, since a D1 and a Postgres database may share a name.
+ * Throws if no database of that type and name exists.
  */
 export async function appendSchemaToDatabase(
   projectRoot: string,
   manifest: ProjectManifest,
-  dbName: string,
+  target: Pick<DatabaseResource, 'type' | 'name'>,
   schemaName: string,
 ): Promise<ProjectManifest> {
-  const databases = manifest.spec.databases.map((db) => {
-    if (db.name !== dbName) return db;
-    return { ...db, schemas: [...db.schemas, schemaName] };
-  });
-
-  if (!manifest.spec.databases.some((db) => db.name === dbName)) {
-    throw new Error(`No database named "${dbName}" found in the manifest.`);
+  const isTarget = (db: DatabaseResource): boolean => db.type === target.type && db.name === target.name;
+  if (!manifest.spec.databases.some(isTarget)) {
+    throw new Error(`No ${target.type} database named "${target.name}" found in the manifest.`);
   }
+  const databases = manifest.spec.databases.map((db) =>
+    isTarget(db) ? { ...db, schemas: [...db.schemas, schemaName] } : db,
+  );
 
   const updated: ProjectManifest = {
     ...manifest,
