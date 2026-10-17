@@ -1,5 +1,13 @@
 # Changelog
 
+## [6.0.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v6.0.0...create-gco-app-v6.0.1) (2026-10-17)
+
+
+### Bug Fixes
+
+* **ci:** install eas-cli in the mobile deploy reusable without pnpm's build-script gate ([#964](https://github.com/galanov-and-co/gco-devkit/issues/964)) ([82f836c](https://github.com/galanov-and-co/gco-devkit/commit/82f836c352a2c74c1480243378c010201f532300))
+* **create-gco-app:** bind a go service to one Postgres database ([#973](https://github.com/galanov-and-co/gco-devkit/issues/973)) ([d4f3675](https://github.com/galanov-and-co/gco-devkit/commit/d4f3675abfeb81aeecd400d50965e9ef8d3ad962)), closes [#948](https://github.com/galanov-and-co/gco-devkit/issues/948)
+
 ## [6.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.8.1...create-gco-app-v6.0.0) (2026-10-16)
 
 
