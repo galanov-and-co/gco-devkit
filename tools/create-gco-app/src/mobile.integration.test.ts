@@ -415,6 +415,28 @@ describe('createProject — mobile component', () => {
     expect(appConfig).toContain('REPLACE_WITH_EAS_PROJECT_ID');
   });
 
+  it('declares the export-compliance answer as a boolean, so App Store Connect never asks per build', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const appDir = path.join(targetDir, 'mobile', 'app');
+    // Evaluate the config, not its text: EAS warns unless the value is a boolean.
+    const source = await readText(path.join(appDir, 'app.config.ts'));
+    const { outputText } = ts.transpileModule(source, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        esModuleInterop: true,
+        resolveJsonModule: true,
+      },
+    });
+    const compiled = path.join(appDir, 'app.config.test-eval.cjs');
+    await writeFile(compiled, outputText, 'utf-8');
+    const config = (
+      createRequire(compiled)(compiled) as {
+        default: { ios?: { infoPlist?: Record<string, unknown> } };
+      }
+    ).default;
+    expect(config.ios?.infoPlist?.['ITSAppUsesNonExemptEncryption']).toBe(false);
+  });
+
   it('renders the ESLint composition (expo-deduped + defineConfig + eslint 9 catalog pin)', async () => {
     const targetDir = await scaffoldMobileOnly();
     const eslint = await readText(path.join(targetDir, 'mobile', 'app', 'eslint.config.mjs'));
