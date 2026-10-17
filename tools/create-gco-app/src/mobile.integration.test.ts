@@ -946,7 +946,7 @@ describe('EAS registry credential — mobile', () => {
     const file = path.join(home, '.npmrc');
     const written = (await fileExists(file)) ? await readText(file) : undefined;
     const mode = written === undefined ? undefined : (await stat(file)).mode & 0o777;
-    return { status: result.status, stdout: result.stdout, stderr: result.stderr, written, mode };
+    return { status: result.status, stdout: result.stdout, stderr: result.stderr, written, mode, home };
   }
 
   it('the pre-install hook runs the script before its install', async () => {
@@ -1005,6 +1005,30 @@ describe('EAS registry credential — mobile', () => {
     expect(run.written).toBe(`${SCOPE_LINE}\n${AUTH_LINE}\n`);
     expect(run.mode).toBe(0o600);
     expect(`${run.written}${run.stdout}${run.stderr}`).not.toContain(TOKEN);
+    // NPM_CONFIG_USERCONFIG unset: the file is ~/.npmrc, and the message names it.
+    expect(run.stdout).toContain(path.join(run.home, '.npmrc'));
+  });
+
+  // pnpm reads the file NPM_CONFIG_USERCONFIG names instead of ~/.npmrc when it is set
+  // (devkit/how-to/read-github-packages-in-ci.md uses the same contract).
+  it('writes to NPM_CONFIG_USERCONFIG when it is set, and leaves ~/.npmrc alone', async () => {
+    const elsewhere = await mkdtemp(path.join(tmpdir(), 'cga-eas-userconfig-'));
+    tempDirs.push(elsewhere);
+    const userconfig = path.join(elsewhere, 'npmrc');
+    const run = await runAuth({ ...CLOUD, PACKAGES_READ_TOKEN: TOKEN, NPM_CONFIG_USERCONFIG: userconfig });
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.written).toBeUndefined();
+    expect(await readText(userconfig)).toBe(`${SCOPE_LINE}\n${AUTH_LINE}\n`);
+    expect((await stat(userconfig)).mode & 0o777).toBe(0o600);
+    expect(run.stdout).toContain(userconfig);
+  });
+
+  it('writes to ~/.npmrc when NPM_CONFIG_USERCONFIG is empty', async () => {
+    const run = await runAuth({ ...CLOUD, PACKAGES_READ_TOKEN: TOKEN, NPM_CONFIG_USERCONFIG: '' });
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.written).toBe(`${SCOPE_LINE}\n${AUTH_LINE}\n`);
+    expect(run.mode).toBe(0o600);
+    expect(run.stdout).toContain(path.join(run.home, '.npmrc'));
   });
 
   it('keeps the builder’s other ~/.npmrc lines and replaces a stale registry entry', async () => {

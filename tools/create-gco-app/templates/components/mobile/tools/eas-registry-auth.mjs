@@ -6,7 +6,9 @@
  * `~/.npmrc` — never from an `.npmrc` beside a workspace package — and this repo
  * keeps no auth line at the root, because a root line shadows the developer's home
  * `~/.npmrc` and CI's own userconfig. On the builder nothing else supplies one, so
- * this writes the scope mapping and the credential to the builder's `~/.npmrc`.
+ * this writes the scope mapping and the credential to the builder's userconfig:
+ * `NPM_CONFIG_USERCONFIG` when it is set and non-empty, which pnpm then reads in
+ * place of `~/.npmrc`, otherwise `~/.npmrc`.
  *
  * It writes the REFERENCE `${PACKAGES_READ_TOKEN}`, never the value: pnpm expands
  * environment variables in user-level auth files, and the EAS environment secret
@@ -30,7 +32,7 @@ const AUTH_KEY = '//npm.pkg.github.com/:_authToken';
 const SECRET = 'PACKAGES_READ_TOKEN';
 
 if (process.env.EAS_BUILD !== 'true' || process.env.EAS_BUILD_RUNNER !== 'eas-build') {
-  console.log('eas-registry-auth: not an EAS cloud build, ~/.npmrc left untouched');
+  console.log('eas-registry-auth: not an EAS cloud build, npm userconfig left untouched');
   process.exit(0);
 }
 
@@ -43,7 +45,7 @@ if ((process.env[SECRET] ?? '').trim() === '') {
   process.exit(1);
 }
 
-const file = path.join(homedir(), '.npmrc');
+const file = process.env.NPM_CONFIG_USERCONFIG || path.join(homedir(), '.npmrc');
 let existing = '';
 try {
   existing = readFileSync(file, 'utf8');
