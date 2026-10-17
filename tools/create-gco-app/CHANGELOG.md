@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.0.4](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.0.3...create-gco-app-v7.0.4) (2026-10-17)
+
+
+### Bug Fixes
+
+* **create-gco-app:** doorclient starts no try once the clock passes the deadline ([#998](https://github.com/galanov-and-co/gco-devkit/issues/998)) ([c07a104](https://github.com/galanov-and-co/gco-devkit/commit/c07a10499e3d9f290d00fe66b773940ce3904de3))
+
 ## [7.0.3](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.0.2...create-gco-app-v7.0.3) (2026-10-17)
 
 
