@@ -222,8 +222,9 @@ export interface PostgresMigrateCatalogChange {
  * Raise the project's catalog entry for postgres-migrate to the scaffold's when
  * it admits a version below the scaffold's floor, or add it when it is missing.
  * The Postgres templates run `postgres-migrate up` and `generate`, which 2.x
- * does not have, so a project whose catalog still admits 2.x would install a
- * migrator that refuses them. A range the scaffold's floor already bounds, and
+ * does not have, and read the `goose-version` file 3.1.0 first publishes, so a
+ * project whose catalog still admits an older release would install a migrator
+ * that refuses them. A range the scaffold's floor already bounds, and
  * a value that is not a semver range (`workspace:`, `link:`), are left as the
  * project has them. A new entry is written the way `create` renders the catalog:
  * the scoped name single-quoted, before the first entry whose name sorts after
@@ -264,10 +265,22 @@ export async function ensurePostgresMigrateCatalog(
   return { range: wanted };
 }
 
-/** The line `add` prints for a catalog change: a raise is a major upgrade for every `@postgres/*` package. */
+/**
+ * The line `add` prints for a catalog change. A raise from a range admitting 2.x is a major upgrade for every
+ * `@postgres/*` package; a raise within 3.x only moves the floor to the release the templates need.
+ */
 export function describePostgresMigrateCatalogChange(change: PostgresMigrateCatalogChange): string {
   if (change.previous === undefined) {
     return `Added ${POSTGRES_MIGRATE} ${change.range} to the catalog: run \`pnpm install\`.`;
+  }
+  const from = semver.validRange(change.previous) === null ? null : semver.minVersion(change.previous);
+  const to = semver.minVersion(change.range);
+  if (from !== null && to !== null && from.major === to.major) {
+    return (
+      `Raised the catalog's ${POSTGRES_MIGRATE} from ${change.previous} to ${change.range}, the release this ` +
+      "scaffold's templates need (from 3.1.0, the `goose-version` file the migration image and the Go `Makefile` " +
+      'read). Run `pnpm install`.'
+    );
   }
   return (
     `Raised the catalog's ${POSTGRES_MIGRATE} from ${change.previous} to ${change.range}, a major upgrade for ` +

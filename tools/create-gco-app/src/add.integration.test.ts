@@ -1800,7 +1800,7 @@ describe('addDatabase postgres core', () => {
     expect(manifest['server/postgres/core']).toBe('0.0.0');
   });
 
-  describe("raises a catalog that admits postgres-migrate 2, which the templates' up and generate need 3 of", () => {
+  describe("raises a catalog that admits a postgres-migrate below the scaffold's floor, 3.1.0", () => {
     const writeCatalog = async (range: string): Promise<void> => {
       await writeFile(
         path.join(tmpDir, 'pnpm-workspace.yaml'),
@@ -1812,20 +1812,20 @@ describe('addDatabase postgres core', () => {
       (parseYaml(await readText(path.join(tmpDir, 'pnpm-workspace.yaml'))) as { catalog?: Record<string, unknown> })
         .catalog?.['@galanov-and-co/postgres-migrate'];
 
-    it.each(['^2.0.1', "'^3.0.0 || ^2.0.1'", "'>=2.0.0'"])('raises %s to ^3.0.0', async (range) => {
+    it.each(['^2.0.1', "'^3.0.0 || ^2.0.1'", "'>=2.0.0'", '^3.0.0'])('raises %s to ^3.1.0', async (range) => {
       await writeCatalog(range);
 
       const result = await addDatabase('postgres', 'core', { projectRoot: tmpDir });
 
-      expect(result.catalogChange).toEqual({ range: '^3.0.0', previous: (parseYaml(`v: ${range}`) as { v: string }).v });
-      expect(await catalogRange()).toBe('^3.0.0');
+      expect(result.catalogChange).toEqual({ range: '^3.1.0', previous: (parseYaml(`v: ${range}`) as { v: string }).v });
+      expect(await catalogRange()).toBe('^3.1.0');
       const workspace = parseYaml(await readText(path.join(tmpDir, 'pnpm-workspace.yaml'))) as {
         catalog: Record<string, string>;
       };
       expect(workspace.catalog['drizzle-orm']).toBe('^0.45.2');
     });
 
-    it.each(['^3.0.0', '^3.2.0', "'link:../gco-devkit/tools/postgres-migrate'"])('leaves %s', async (range) => {
+    it.each(['^3.1.0', '^3.2.0', "'link:../gco-devkit/tools/postgres-migrate'"])('leaves %s', async (range) => {
       await writeCatalog(range);
       const before = await readText(path.join(tmpDir, 'pnpm-workspace.yaml'));
 
@@ -1841,8 +1841,8 @@ describe('addDatabase postgres core', () => {
     it("adds the scaffold's entry to a workspace that has no catalog", async () => {
       const result = await addDatabase('postgres', 'core', { projectRoot: tmpDir });
 
-      expect(result.catalogChange).toEqual({ range: '^3.0.0' });
-      expect(await catalogRange()).toBe('^3.0.0');
+      expect(result.catalogChange).toEqual({ range: '^3.1.0' });
+      expect(await catalogRange()).toBe('^3.1.0');
     });
 
     it("adds a missing entry the way create renders the catalog: single-quoted, in name order", async () => {
@@ -1855,9 +1855,9 @@ describe('addDatabase postgres core', () => {
 
       const result = await addDatabase('postgres', 'core', { projectRoot: tmpDir });
 
-      expect(result.catalogChange).toEqual({ range: '^3.0.0' });
+      expect(result.catalogChange).toEqual({ range: '^3.1.0' });
       expect((await readText(path.join(tmpDir, 'pnpm-workspace.yaml'))).split('catalog:\n')[1]).toMatch(
-        /^  '@galanov-and-co\/openapi-toolkit': \^2\.1\.2\n  '@galanov-and-co\/postgres-migrate': \^3\.0\.0\n  '@galanov-and-co\/start-stack': \^2\.1\.1\n  drizzle-orm: \^0\.45\.2\n/,
+        /^  '@galanov-and-co\/openapi-toolkit': \^2\.1\.2\n  '@galanov-and-co\/postgres-migrate': \^3\.1\.0\n  '@galanov-and-co\/start-stack': \^2\.1\.1\n  drizzle-orm: \^0\.45\.2\n/,
       );
     });
 
@@ -1867,18 +1867,26 @@ describe('addDatabase postgres core', () => {
 
       const result = await addSchema('core', 'billing', { projectRoot: tmpDir });
 
-      expect(result.catalogChange).toEqual({ range: '^3.0.0', previous: '^2.0.1' });
-      expect(await catalogRange()).toBe('^3.0.0');
+      expect(result.catalogChange).toEqual({ range: '^3.1.0', previous: '^2.0.1' });
+      expect(await catalogRange()).toBe('^3.1.0');
     });
   });
 
-  it('says a raise is a major upgrade for every @postgres/* package, and an addition is not', () => {
-    const raised = describePostgresMigrateCatalogChange({ range: '^3.0.0', previous: '^2.0.1' });
-    expect(raised).toContain('from ^2.0.1 to ^3.0.0, a major upgrade for every @postgres/* package in this project');
+  it('says a raise from 2 is a major upgrade for every @postgres/* package, and a raise within 3 or an addition is not', () => {
+    const raised = describePostgresMigrateCatalogChange({ range: '^3.1.0', previous: '^2.0.1' });
+    expect(raised).toContain('from ^2.0.1 to ^3.1.0, a major upgrade for every @postgres/* package in this project');
     expect(raised).toContain('`db:migrate:staging` and `db:migrate:production` scripts stop working');
     expect(raised).toContain('Run `pnpm install`.');
-    expect(describePostgresMigrateCatalogChange({ range: '^3.0.0' })).toBe(
-      'Added @galanov-and-co/postgres-migrate ^3.0.0 to the catalog: run `pnpm install`.',
+    expect(describePostgresMigrateCatalogChange({ range: '^3.1.0', previous: '>=2.0.0' })).toContain(
+      'a major upgrade',
+    );
+    const minor = describePostgresMigrateCatalogChange({ range: '^3.1.0', previous: '^3.0.0' });
+    expect(minor).toContain('from ^3.0.0 to ^3.1.0, the release');
+    expect(minor).toContain('`goose-version`');
+    expect(minor).not.toContain('major');
+    expect(minor).not.toContain('db:migrate:staging');
+    expect(describePostgresMigrateCatalogChange({ range: '^3.1.0' })).toBe(
+      'Added @galanov-and-co/postgres-migrate ^3.1.0 to the catalog: run `pnpm install`.',
     );
   });
 
@@ -1925,6 +1933,9 @@ describe('addSchema to a postgres database', () => {
 
     await expect(addSchema('core', 'billing', { projectRoot: tmpDir })).rejects.toThrow(
       'Database "core"\'s migration image (server/postgres/core/Dockerfile) has no `ENTRYPOINT ["postgres-migrate", "up"]`',
+    );
+    await expect(addSchema('core', 'billing', { projectRoot: tmpDir })).rejects.toThrow(
+      '@galanov-and-co/postgres-migrate to 3.1.0 or later',
     );
     expect(await fileExists(path.join(tmpDir, 'server', 'postgres', 'core', 'billing'))).toBe(false);
   });

@@ -848,7 +848,7 @@ async function assertMigrationImageTakesSchemas(projectRoot: string, dbPath: str
     throw new Error(
       `Database "${dbName}"'s migration image (${dockerfile}) has no \`${MIGRATION_IMAGE_ENTRYPOINT}\`, so it ` +
         'cannot migrate a schema it is not told about. Bring the Dockerfile to the current template and ' +
-        '@galanov-and-co/postgres-migrate to 3.0.0 or later, then add the schema.',
+        '@galanov-and-co/postgres-migrate to 3.1.0 or later, then add the schema.',
     );
   }
 }
