@@ -57,6 +57,24 @@ async function readText(filePath: string): Promise<string> {
   return readFile(filePath, 'utf-8');
 }
 
+/**
+ * Evaluate the rendered `app.config.ts` as Expo does, not its text: a config
+ * that kept a literal value passes every substring check.
+ */
+async function evaluateAppConfig(appDir: string): Promise<Record<string, unknown>> {
+  const source = await readText(path.join(appDir, 'app.config.ts'));
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      esModuleInterop: true,
+      resolveJsonModule: true,
+    },
+  });
+  const compiled = path.join(appDir, 'app.config.test-eval.cjs');
+  await writeFile(compiled, outputText, 'utf-8');
+  return (createRequire(compiled)(compiled) as { default: Record<string, unknown> }).default;
+}
+
 /** Run the exact local rule the rendered mobile ESLint config enables. */
 function lintUserStrings(source: string) {
   return new Linter().verify(
@@ -417,23 +435,10 @@ describe('createProject — mobile component', () => {
 
   it('declares the export-compliance answer as a boolean, so App Store Connect never asks per build', async () => {
     const targetDir = await scaffoldMobileOnly();
-    const appDir = path.join(targetDir, 'mobile', 'app');
-    // Evaluate the config, not its text: EAS warns unless the value is a boolean.
-    const source = await readText(path.join(appDir, 'app.config.ts'));
-    const { outputText } = ts.transpileModule(source, {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        esModuleInterop: true,
-        resolveJsonModule: true,
-      },
-    });
-    const compiled = path.join(appDir, 'app.config.test-eval.cjs');
-    await writeFile(compiled, outputText, 'utf-8');
-    const config = (
-      createRequire(compiled)(compiled) as {
-        default: { ios?: { infoPlist?: Record<string, unknown> } };
-      }
-    ).default;
+    // EAS warns unless the value is a boolean.
+    const config = (await evaluateAppConfig(path.join(targetDir, 'mobile', 'app'))) as {
+      ios?: { infoPlist?: Record<string, unknown> };
+    };
     expect(config.ios?.infoPlist?.['ITSAppUsesNonExemptEncryption']).toBe(false);
   });
 
@@ -676,19 +681,8 @@ describe('createProject — mobile component', () => {
     await writeFile(enPath, `${JSON.stringify(en, null, 2)}\n`, 'utf-8');
     syncProduct(targetDir);
 
-    // Evaluate the rendered config as Expo does, not its text: a config that
-    // kept a literal `locales: {}` passes every substring check.
-    const source = await readText(path.join(appDir, 'app.config.ts'));
-    const { outputText } = ts.transpileModule(source, {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        esModuleInterop: true,
-        resolveJsonModule: true,
-      },
-    });
-    const compiled = path.join(appDir, 'app.config.test-eval.cjs');
-    await writeFile(compiled, outputText, 'utf-8');
-    const config = (createRequire(compiled)(compiled) as { default: Record<string, unknown> }).default;
+    // A config that kept a literal `locales: {}` passes every substring check.
+    const config = await evaluateAppConfig(appDir);
 
     const expoLocales = (await readJson(path.join(appDir, 'expo-locales.json'))) as {
       supportedLocales: string[];

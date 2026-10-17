@@ -36,7 +36,7 @@ const config: ExpoConfig = {
     supportsTablet: true,
     bundleIdentifier: '<%= bundleId %>',
     infoPlist: {
-      // Right while only the OS's encryption (HTTPS) is used; a product adding its own changes it.
+      // False while every encryption use is exempt (the OS's HTTPS and Keychain); otherwise true.
       ITSAppUsesNonExemptEncryption: false,
     },
   },
