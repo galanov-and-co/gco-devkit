@@ -59,7 +59,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -1029,5 +1029,149 @@ describe('gco-mobile-deploy — both lanes install eas-cli with npm, no scripts 
     expect(easInstallFindings('ota-update', { steps: [PUBLISH_STEP] })).toEqual([
       'ota-update: no expo/expo-github-action@ step',
     ]);
+  });
+});
+
+// ─── The Sentry release step reads history (gco-devkit#994) ──────────────────
+//
+// `getsentry/action-release@v3` defaults to `set_commits: auto`: sentry-cli asks Sentry for the
+// previous release's last commit, then walks back from HEAD until it meets it
+// (`get_commits_from_git`, `src/utils/vcs.rs` at sentry-cli 2.58.6, the version the v3 image
+// bundles). Behind `actions/checkout`'s default `fetch-depth: 1` that walk ends at HEAD, so every
+// release after an app's first one fails: nightale's Mobile - Deploy run 39040539519 at 1.4.3,
+// "Could not find the SHA of the previous release in the git history". The action's README asks
+// for `fetch-depth: 0`. With full history the walk still misses when the previous release's
+// commit is not an ancestor of HEAD (a version deployed after a newer one, a rewritten tag), and
+// `ignore_missing` is the action's documented input for that case: the release is created with
+// the default commit count instead of failing a deploy whose builds already finished.
+
+const SENTRY_RELEASE_ACTION = 'getsentry/action-release@';
+const CHECKOUT_ACTION = 'actions/checkout@';
+const WORKFLOWS_DIR = path.join(DEVKIT_ROOT, '.github/workflows');
+
+/** A scalar `with:` value as the action receives it, a string; anything else is not one. */
+function asInput(value: unknown): string | undefined {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+    ? String(value)
+    : undefined;
+}
+
+/**
+ * One finding per Sentry release step in `job` that sets commits from local history (`set_commits`
+ * unset or `auto`) and whose nearest earlier checkout is missing or shallow, and one per such step
+ * that lets a missing previous commit fail it. `skip` reads no history, and `manual` takes its
+ * commits as inputs. GitHub passes every `with:` value to the action as a string, so `0` and
+ * `'0'`, `true` and `'true'` are the same input.
+ */
+function sentryHistoryFindings(jobName: string, job: DeployJob): string[] {
+  const steps = job.steps ?? [];
+  return steps.flatMap((step, index) => {
+    if (!(step.uses ?? '').startsWith(SENTRY_RELEASE_ACTION)) return [];
+    const setCommits = step.with?.['set_commits'];
+    if (setCommits !== undefined && asInput(setCommits) !== 'auto') return [];
+    const label = `${jobName}: "${step.name ?? '(unnamed step)'}"`;
+    const findings: string[] = [];
+    const checkout = steps
+      .slice(0, index)
+      .reverse()
+      .find((earlier) => (earlier.uses ?? '').startsWith(CHECKOUT_ACTION));
+    if (checkout === undefined) {
+      findings.push(`${label} has no checkout before it`);
+    } else if (asInput(checkout.with?.['fetch-depth']) !== '0') {
+      const depth = checkout.with?.['fetch-depth'];
+      const named = depth === undefined ? 'the default depth (1)' : `fetch-depth ${JSON.stringify(depth)}`;
+      findings.push(`${label} reads a checkout at ${named}`);
+    }
+    if (asInput(step.with?.['ignore_missing']) !== 'true') {
+      findings.push(`${label} fails when the previous release's commit is not in history`);
+    }
+    return findings;
+  });
+}
+
+const PRE_FIX_SENTRY_JOB: DeployJob = {
+  steps: [
+    { name: 'Checkout', uses: 'actions/checkout@v7' },
+    {
+      name: 'Create Sentry release',
+      uses: 'getsentry/action-release@v3',
+      with: { version: '${{ steps.sentry.outputs.release }}', finalize: true },
+    },
+  ],
+};
+
+describe('gco-mobile-deploy — the Sentry release step sees full history (#994)', () => {
+  it('store-release: the Sentry step follows a full-history checkout and tolerates a lost commit', async () => {
+    const parsed = parseYaml(await readFile(MOBILE_DEPLOY, 'utf8')) as {
+      jobs?: Record<string, DeployJob>;
+    };
+    const job = parsed.jobs?.['store-release'];
+    expect(job, 'gco-mobile-deploy.yml: no store-release job').toBeDefined();
+    const sentrySteps = (job?.steps ?? []).filter((step) =>
+      (step.uses ?? '').startsWith(SENTRY_RELEASE_ACTION),
+    );
+    expect(sentrySteps.map((step) => step.name)).toEqual(['Create Sentry release']);
+    expect(sentryHistoryFindings('store-release', job ?? {})).toEqual([]);
+  });
+
+  it('every workflow in .github/workflows holds each Sentry release step to the same', async () => {
+    const files = (await readdir(WORKFLOWS_DIR)).filter((file) => /\.ya?ml$/.test(file)).sort();
+    expect(files).toContain('gco-mobile-deploy.yml');
+    const findings: string[] = [];
+    for (const file of files) {
+      const parsed = parseYaml(await readFile(path.join(WORKFLOWS_DIR, file), 'utf8')) as {
+        jobs?: Record<string, DeployJob>;
+      };
+      for (const [jobName, job] of Object.entries(parsed.jobs ?? {})) {
+        findings.push(...sentryHistoryFindings(`${file} ${jobName}`, job));
+      }
+    }
+    expect(findings).toEqual([]);
+  });
+
+  it('NEGATIVE: the pre-fix job, an explicit depth of 1, no checkout, and the fixed shape', () => {
+    expect(sentryHistoryFindings('store-release', PRE_FIX_SENTRY_JOB)).toEqual([
+      'store-release: "Create Sentry release" reads a checkout at the default depth (1)',
+      'store-release: "Create Sentry release" fails when the previous release\'s commit is not in history',
+    ]);
+    const [checkout, sentry] = PRE_FIX_SENTRY_JOB.steps ?? [];
+    const tolerant: JobStep = { ...sentry, with: { ...sentry?.with, ignore_missing: true } };
+    expect(
+      sentryHistoryFindings('store-release', {
+        steps: [{ ...checkout, with: { 'fetch-depth': 1 } }, tolerant],
+      }),
+    ).toEqual(['store-release: "Create Sentry release" reads a checkout at fetch-depth 1']);
+    expect(sentryHistoryFindings('store-release', { steps: [tolerant] })).toEqual([
+      'store-release: "Create Sentry release" has no checkout before it',
+    ]);
+    expect(
+      sentryHistoryFindings('store-release', {
+        steps: [{ ...checkout, with: { 'fetch-depth': 0 } }, tolerant],
+      }),
+    ).toEqual([]);
+  });
+
+  it('the action reads every input as a string, and only `auto` reads local history', () => {
+    const [checkout, sentry] = PRE_FIX_SENTRY_JOB.steps ?? [];
+    const quoted: DeployJob = {
+      steps: [
+        { ...checkout, with: { 'fetch-depth': '0' } },
+        { ...sentry, with: { ...sentry?.with, ignore_missing: 'true' } },
+      ],
+    };
+    expect(sentryHistoryFindings('store-release', quoted)).toEqual([]);
+    const explicitAuto: DeployJob = {
+      steps: [checkout ?? {}, { ...sentry, with: { ...sentry?.with, set_commits: 'auto' } }],
+    };
+    expect(sentryHistoryFindings('store-release', explicitAuto)).toEqual([
+      'store-release: "Create Sentry release" reads a checkout at the default depth (1)',
+      'store-release: "Create Sentry release" fails when the previous release\'s commit is not in history',
+    ]);
+    for (const mode of ['skip', 'manual']) {
+      const job: DeployJob = {
+        steps: [checkout ?? {}, { ...sentry, with: { ...sentry?.with, set_commits: mode } }],
+      };
+      expect(sentryHistoryFindings('store-release', job)).toEqual([]);
+    }
   });
 });
