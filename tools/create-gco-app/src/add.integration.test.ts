@@ -1940,6 +1940,48 @@ describe('addSchema to a postgres database', () => {
     expect(await fileExists(path.join(tmpDir, 'server', 'postgres', 'core', 'billing'))).toBe(false);
   });
 
+  it("refuses a 7.0.x migration image that builds a fixed goose, and leaves the catalog on ^3.0.0", async () => {
+    // create-gco-app 7.0.x's Dockerfile, rendered: postgres-migrate 3.1.0 refuses its goose v3.24.0, and its
+    // node stage has no Go to run the pinned one.
+    const dockerfile = path.join(tmpDir, 'server', 'postgres', 'core', 'Dockerfile');
+    await writeFile(
+      dockerfile,
+      [
+        'FROM golang:1.26-alpine AS goose-builder',
+        'RUN go install github.com/pressly/goose/v3/cmd/goose@v3.24.0',
+        'FROM node:26-slim AS base',
+        'WORKDIR /app',
+        'COPY --from=goose-builder /go/bin/goose /usr/local/bin/goose',
+        'COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./',
+        'COPY server/postgres/core/ ./server/postgres/core/',
+        'RUN pnpm install --frozen-lockfile --filter "@postgres/core"',
+        'USER node',
+        'WORKDIR /app/server/postgres/core',
+        'ENTRYPOINT ["postgres-migrate", "up"]',
+        '',
+      ].join('\n'),
+      'utf-8',
+    );
+    const workspacePath = path.join(tmpDir, 'pnpm-workspace.yaml');
+    const workspace = (await readText(workspacePath)).replace(
+      /'@galanov-and-co\/postgres-migrate': \S+/,
+      "'@galanov-and-co/postgres-migrate': ^3.0.0",
+    );
+    await writeFile(workspacePath, workspace, 'utf-8');
+
+    const refusal = addSchema('core', 'billing', { projectRoot: tmpDir });
+    await expect(refusal).rejects.toThrow(
+      'Database "core"\'s migration image (server/postgres/core/Dockerfile) never reads ' +
+        '@galanov-and-co/postgres-migrate/goose-version',
+    );
+    await expect(addSchema('core', 'billing', { projectRoot: tmpDir })).rejects.toThrow(
+      'Bring the Dockerfile to the current template and @galanov-and-co/postgres-migrate to 3.1.0 or later',
+    );
+    expect(await readText(workspacePath)).toBe(workspace);
+    expect(workspace).toContain("'@galanov-and-co/postgres-migrate': ^3.0.0");
+    expect(await fileExists(path.join(tmpDir, 'server', 'postgres', 'core', 'billing'))).toBe(false);
+  });
+
   it('stops on a Dockerfile it cannot read, other than a missing one', async () => {
     const dockerfile = path.join(tmpDir, 'server', 'postgres', 'core', 'Dockerfile');
     await rm(dockerfile);

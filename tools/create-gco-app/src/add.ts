@@ -719,7 +719,7 @@ export interface AddDatabaseResult {
   projectRoot: string;
   db: DatabaseResource;
   scaffoldedFiles: string[];
-  /** Postgres: the postgres-migrate catalog entry written, when the project's was missing or admitted 2.x. */
+  /** Postgres: the postgres-migrate catalog entry written, when the project's was missing or admitted anything below 3.1.0. */
   catalogChange?: PostgresMigrateCatalogChange;
 }
 
@@ -823,19 +823,29 @@ export interface AddSchemaResult {
    * until `postgres-migrate generate` runs.
    */
   tablesStale: boolean;
-  /** Postgres: the postgres-migrate catalog entry written, when the project's was missing or admitted 2.x. */
+  /** Postgres: the postgres-migrate catalog entry written, when the project's was missing or admitted anything below 3.1.0. */
   catalogChange?: PostgresMigrateCatalogChange;
 }
 
 /** The migration image's entrypoint since postgres-migrate 3.0.0; the caller passes `--schemas`. */
 const MIGRATION_IMAGE_ENTRYPOINT = 'ENTRYPOINT ["postgres-migrate", "up"]';
 
+/** The path the migration image reads its goose version from, since create-gco-app 7.1.0 (postgres-migrate 3.1.0). */
+const MIGRATION_IMAGE_GOOSE_PIN = '@galanov-and-co/postgres-migrate/goose-version';
+
 /**
- * Refuse a second schema for a Postgres database whose migration image predates
- * `--schemas`: its Dockerfile runs `db:migrate:local` from a CMD, so the image
- * would never migrate the new schema.
+ * Refuse to change a Postgres database whose migration image predates the
+ * scaffold's catalog floor, before that catalog is raised:
+ * - an image without `ENTRYPOINT ["postgres-migrate", "up"]` predates
+ *   `--schemas`: it runs `db:migrate:local` from a CMD, so it would never
+ *   migrate a new schema;
+ * - an image that never reads the installed postgres-migrate's `goose-version`
+ *   builds a fixed goose, which postgres-migrate 3.1.0 refuses when it differs
+ *   from its pin, so raising the catalog to ^3.1.0 would leave an image that
+ *   cannot migrate at all.
+ * `addDatabase` never meets an existing Postgres image: a project has one Postgres database.
  */
-async function assertMigrationImageTakesSchemas(projectRoot: string, dbPath: string, dbName: string): Promise<void> {
+async function assertMigrationImageIsCurrent(projectRoot: string, dbPath: string, dbName: string): Promise<void> {
   const dockerfile = path.join(dbPath, 'Dockerfile');
   let content: string;
   try {
@@ -844,11 +854,20 @@ async function assertMigrationImageTakesSchemas(projectRoot: string, dbPath: str
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
     throw err;
   }
+  const bring =
+    'Bring the Dockerfile to the current template and @galanov-and-co/postgres-migrate to 3.1.0 or later, ' +
+    'then add the schema.';
   if (!content.split('\n').some((line) => line.trim() === MIGRATION_IMAGE_ENTRYPOINT)) {
     throw new Error(
       `Database "${dbName}"'s migration image (${dockerfile}) has no \`${MIGRATION_IMAGE_ENTRYPOINT}\`, so it ` +
-        'cannot migrate a schema it is not told about. Bring the Dockerfile to the current template and ' +
-        '@galanov-and-co/postgres-migrate to 3.1.0 or later, then add the schema.',
+        `cannot migrate a schema it is not told about. ${bring}`,
+    );
+  }
+  if (!content.includes(MIGRATION_IMAGE_GOOSE_PIN)) {
+    throw new Error(
+      `Database "${dbName}"'s migration image (${dockerfile}) never reads ${MIGRATION_IMAGE_GOOSE_PIN}, so it ` +
+        'builds a goose that postgres-migrate 3.1.0, the release the catalog is raised to, refuses. ' +
+        bring,
     );
   }
 }
@@ -900,7 +919,7 @@ export async function addSchema(
 
   if (db.type === 'postgres') {
     assertPostgresSchemaName(schemaName, dbName, db.schemas);
-    await assertMigrationImageTakesSchemas(projectRoot, db.path, dbName);
+    await assertMigrationImageIsCurrent(projectRoot, db.path, dbName);
   }
 
   const schemaPath = path.join(db.path, schemaName);
@@ -927,7 +946,7 @@ export async function addSchema(
     },
   };
 
-  // The templates below need postgres-migrate 3; a catalog that admits 2.x is raised first.
+  // The templates below need postgres-migrate 3.1.0; a catalog that admits anything below it is raised first.
   const catalogChange = db.type === 'postgres' ? await ensurePostgresMigrateCatalog(projectRoot) : undefined;
   const scaffoldedFiles = await scaffoldSchemaDirectory(projectRoot, db, schemaName, context);
 
