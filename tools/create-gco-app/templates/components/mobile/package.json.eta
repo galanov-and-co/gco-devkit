@@ -70,6 +70,7 @@
     "@galanov-and-co/eslint-rules": "catalog:",
     "@galanov-and-co/i18n-cli": "catalog:",
     "@react-native/jest-preset": "catalog:mobile",
+    "@sentry/cli": "catalog:expo",
     "@testing-library/react-native": "catalog:mobile",
     "@types/jest": "catalog:mobile",
     "@types/node": "catalog:",

@@ -110,6 +110,10 @@
  *  - build → `mutateMobileBuild` (an unresolvable import in the home route
  *    `src/app/index.tsx` — Metro fails to bundle; the assertion pins Metro's
  *    "Unable to resolve module" error so a bare non-zero can't vacuously pass).
+ *  - build → `build:sentry-cli:p2` (the release build's Sentry upload steps
+ *    find and run `sentry-cli` from the app, gco-devkit#982) has no Phase-3
+ *    row: its negative is the app without its `@sentry/cli` declaration, the
+ *    template before that fix, on which the row fails at the resolve.
  *  - eas-build-pre-install → `mutateMobileNativeKeys` on BOTH rows (a fresh
  *    scaffold has no `native.*` key, so prebuild reads no file and the order is
  *    unobservable) and, on the negative, `mutateMobileEasSyncAfterPrebuild`
@@ -1229,6 +1233,59 @@ function mobileChecks(
         ).toMatch(/Unable to resolve module/i);
       },
       14 * 60_000,
+    );
+
+    // ── build — the release build's Sentry upload (gco-devkit#982) ────────
+    rows('build:sentry-cli:p2').skipIf(gate.skip)(
+      'build — every Sentry upload step finds a sentry-cli that runs, from the app [Phase 2]',
+      async () => {
+        const appDir = path.join(getScaffold().projectDir, mobileDir(name));
+        // How @sentry/react-native 7.11 finds the CLI on a release build. None
+        // of `android/` and `ios/` holds a `node_modules`, so resolving from
+        // either is resolving from the app directory:
+        //  - Android, `sentry.gradle` `resolveSentryCliPackagePath`: a bare
+        //    `require.resolve('@sentry/cli/package.json')` run in `android/`;
+        //    when it prints nothing the task runs
+        //    `<app>/node_modules/@sentry/cli/bin/sentry-cli`.
+        //  - iOS, "Upload Debug Symbols to Sentry" (`sentry-xcode-debug-files.sh`)
+        //    and "Bundle React Native code and images" (`sentry-xcode.sh`): the
+        //    same bare resolve from `ios/`, under `set -e` in the first.
+        const resolved = await runCommand(
+          'node',
+          ['--print', "require('path').dirname(require.resolve('@sentry/cli/package.json'))"],
+          { cwd: appDir, timeout: 60_000 },
+        );
+        expect(
+          resolved.exitCode,
+          `mobile ${name}: @sentry/cli does not resolve from the app:\n${resolved.output.slice(-1500)}`,
+        ).toBe(0);
+        const resolvedDir = resolved.stdout.trim();
+        const sdk = await runCommand(
+          'node',
+          ['--print', "require.resolve('@sentry/react-native/package.json')"],
+          { cwd: appDir, timeout: 60_000 },
+        );
+        expect(sdk.exitCode, sdk.output.slice(-1500)).toBe(0);
+        const sdkManifest = JSON.parse(
+          await readFile(sdk.stdout.trim(), 'utf-8'),
+        ) as { dependencies?: Record<string, string> };
+        const pinned = sdkManifest.dependencies?.['@sentry/cli'];
+        expect(pinned, '@sentry/react-native pins @sentry/cli').toMatch(/^\d+\.\d+\.\d+$/);
+        for (const cli of [
+          path.join(resolvedDir, 'bin', 'sentry-cli'),
+          path.join(appDir, 'node_modules', '@sentry', 'cli', 'bin', 'sentry-cli'),
+        ]) {
+          expect(await isFile(cli), `mobile ${name}: no ${cli}`).toBe(true);
+          const version = await runCommand(cli, ['--version'], { cwd: appDir, timeout: 60_000 });
+          expect(
+            version.exitCode,
+            `mobile ${name}: ${cli} does not run:\n${version.output.slice(-1500)}`,
+          ).toBe(0);
+          // The CLI the SDK release was built against, not merely one that runs.
+          expect(version.stdout).toContain(`sentry-cli ${String(pinned)}`);
+        }
+      },
+      3 * 60_000,
     );
 
     // ── eas-build-pre-install ────────────────────────────────────────────
