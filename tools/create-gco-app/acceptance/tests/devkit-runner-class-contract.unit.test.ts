@@ -298,8 +298,8 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // with the rest of their workflows (recorded beside their entries above).
     // 60 -> 59: `gco-wiki/.github/workflows/ci.yml#validate` left the ledger: it is a fleet
     // route (`# runner-class: fleet`), read in gco-wiki on 2026-10-06.
-    // 59 -> 58: gco-infra's Postgres image workflow left the ledger: the hub host plan's Phase 3
-    // deleted the workflow with the hub draft (gco-infra#65).
+    // 59 -> 58: `gco-infra/.github/workflows/postgres-image.yml#build` left the ledger: the hub
+    // host plan's Phase 3 deleted the workflow with the hub draft (gco-infra#498).
     expect(HOSTED_ROUTE_CONTRACT.size).toBe(58);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
