@@ -107,8 +107,13 @@ jobs:
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
 
+      # Full history: "Create Sentry release" sets commits with `--auto`, which walks back
+      # from HEAD to the previous release's commit. At the default depth of 1 every release
+      # after an app's first one fails (gco-devkit#994). Pinned by devkit-deploy-routing.unit.test.ts.
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Setup Node & pnpm
         uses: galanov-and-co/gco-devkit/.github/actions/setup-node-pnpm@v1
@@ -166,6 +171,10 @@ jobs:
           version: ${{ steps.sentry.outputs.release }}
           environment: ${{ inputs.environment }}
           finalize: true
+          # A previous release whose commit is not an ancestor of HEAD, even in full history
+          # (a version deployed after a newer one, a rewritten tag), gets the default commit
+          # count instead of failing a deploy whose builds already finished (gco-devkit#994).
+          ignore_missing: true
 
   ota-update:
     name: OTA update (EAS Update)
