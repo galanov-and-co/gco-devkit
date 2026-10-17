@@ -49,6 +49,21 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
       'both from 3.0.0',
     source: 'tools/postgres-migrate/package.json',
   },
+  {
+    name: '@galanov-and-co/postgres-migrate',
+    floor: '3.1.0',
+    because:
+      'it publishes `goose-version` from 3.1.0, the file the migration image builds goose from and the Go ' +
+      "`Makefile`'s migrate targets read; below it the image build and the targets refuse",
+    source: 'tools/postgres-migrate/package.json',
+  },
+  {
+    name: '@galanov-and-co/gco-doctor',
+    floor: '4.0.0',
+    because:
+      "its goose-version rule, from 4.0.0, fails a Go service whose go.mod goose differs from postgres-migrate's pin",
+    source: 'tools/gco-doctor/package.json',
+  },
 ];
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
