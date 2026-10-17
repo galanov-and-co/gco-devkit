@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.0.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v6.0.1...create-gco-app-v6.0.2) (2026-10-17)
+
+
+### Bug Fixes
+
+* **create-gco-app:** give the EAS cloud install a GitHub Packages credential ([#978](https://github.com/galanov-and-co/gco-devkit/issues/978)) ([01ae206](https://github.com/galanov-and-co/gco-devkit/commit/01ae20621e9e6b88779847f520e51bc6a0b75ce8))
+
 ## [6.0.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v6.0.0...create-gco-app-v6.0.1) (2026-10-17)
 
 
