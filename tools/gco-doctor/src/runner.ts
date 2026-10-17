@@ -9,6 +9,7 @@ import { projectProfileRule } from './rules/project-profile.js';
 import { expoNotifierRule } from './rules/expo-notifier.js';
 import { supplyChainGateRule } from './rules/supply-chain-gate.js';
 import { deployRule } from './rules/deploy.js';
+import { gooseVersionRule } from './rules/goose-version.js';
 
 /**
  * `expo-notifier` (H1) is registered HERE and nowhere else, and the registration is the
@@ -67,6 +68,7 @@ export const rules: Rule[] = [
   expoNotifierRule,
   supplyChainGateRule,
   deployRule,
+  gooseVersionRule,
 ];
 
 /** Run all rules (or a single named rule) in parallel and collect their results. */

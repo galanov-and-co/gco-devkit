@@ -11,7 +11,16 @@ gco-doctor --list            # list available rules
 ```
 
 Rules: `scaffold`, `assets`, `seo`, `db-structure`, `i18n`, `project-profile`,
-`expo-notifier`, `supply-chain-gate`, `deploy`. Exits non-zero if any rule reports an error.
+`expo-notifier`, `supply-chain-gate`, `deploy`, `goose-version`. Exits non-zero if any rule reports an error.
+
+`goose-version` holds a Go service's goose library to the goose the project's Postgres
+database package runs. That one is the version in the installed
+`@galanov-and-co/postgres-migrate`'s `goose-version` file, which the migration image builds
+and the Go `Makefile` runs. A go.mod requiring `github.com/pressly/goose/v3` at another
+version is an error at its line, and so is a database package without postgres-migrate
+installed. An installed postgres-migrate that publishes no `goose-version` (a release before
+it) warns. A project with no Postgres database, or no go.mod requiring goose, has nothing to
+check.
 
 `deploy` reads the `wrangler.toml` of each frontend and Worker. `[env.staging]` and
 `[env.production]` must each declare routes, every one written `{ pattern, zone_name }`
