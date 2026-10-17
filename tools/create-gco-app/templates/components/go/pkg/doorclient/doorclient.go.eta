@@ -114,7 +114,10 @@ func New(cfg Config) (*Client, error) {
 
 // Do sends req with the service token, retrying it when its method allows.
 // It returns the last response or error. A request whose body cannot be
-// re-read (GetBody unset) is sent once.
+// re-read (GetBody unset) is sent once. A try is begun only before ctx's
+// deadline: when a wait would end past it, Do returns the last answer, and
+// when the clock is past it as a try is due, Do returns
+// context.DeadlineExceeded.
 func (c *Client) Do(req *http.Request) (*http.Response, error) {
 	ctx := req.Context()
 	attempts := 1
@@ -124,6 +127,13 @@ func (c *Client) Do(req *http.Request) (*http.Response, error) {
 	}
 
 	for attempt := 0; ; attempt++ {
+		// The wait's timer can fire late, after the deadline, before the
+		// context's own cancellation has run; the check at the wait's start
+		// does not cover that.
+		if err := deadlineErr(ctx); err != nil {
+			return nil, err
+		}
+
 		try, err := c.prepare(req, attempt)
 		if err != nil {
 			return nil, err
@@ -210,6 +220,20 @@ func shouldRetry(resp *http.Response, err error) bool {
 func startsBeforeDeadline(ctx context.Context, delay time.Duration) bool {
 	deadline, ok := ctx.Deadline()
 	return !ok || time.Now().Add(delay).Before(deadline)
+}
+
+// deadlineErr returns the error a try must not start past: ctx's own, or
+// context.DeadlineExceeded once the clock has passed ctx's deadline.
+func deadlineErr(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("door client: %w", err)
+	}
+
+	if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
+		return fmt.Errorf("door client: %w", context.DeadlineExceeded)
+	}
+
+	return nil
 }
 
 func wait(ctx context.Context, delay time.Duration) error {

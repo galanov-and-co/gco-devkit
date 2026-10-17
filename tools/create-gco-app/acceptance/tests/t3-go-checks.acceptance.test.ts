@@ -588,7 +588,10 @@ const BOUND_CONTRACT_TESTS: readonly string[] = [
   'TestBuildHandler_LongResponseLiftsTheWriteDeadline',
   'TestDo_RetriesAFailingGet',
   'TestDo_SendsAFailingPostOnce',
-  'TestDo_NoTryStartsPastTheDeadline',
+  'TestDo_RealTimersEndTheScheduleAtTheDeadline',
+  'TestDo_ReturnsTheLastAnswerWhenTheNextWaitEndsPastTheDeadline',
+  'TestDo_StartsNoTryOnceTheClockPassesTheDeadline',
+  'TestDo_StartsNoRetryOnceTheClockPassesTheDeadline',
   'TestDo_SendsTheServiceTokenFromItsFiles',
 ];
 
