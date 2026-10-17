@@ -202,14 +202,28 @@ describe("Renovate leaves a project's go.mod goose to this rule", () => {
     expect(preset.slice(at + 1).filter((r) => r.matchPackageNames?.includes(GOOSE) && r.enabled === true)).toEqual([]);
   });
 
-  it("devkit re-enables it only for create-gco-app's template go.mod", () => {
+  it("devkit re-enables it only in its goose group, for create-gco-app's template go.mod and the pin", () => {
     const devkit = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'renovate.json'), 'utf-8')) as {
       extends: string[];
-      packageRules: PackageRule[];
+      packageRules: (PackageRule & { groupName?: string })[];
     };
     expect(devkit.extends).toContain('local>galanov-and-co/gco-devkit//configs/renovate/default');
-    expect(devkit.packageRules.filter((r) => namesGooseForGomod(r) && r.enabled === true)).toEqual([
-      expect.objectContaining({ matchFileNames: ['tools/create-gco-app/dependencies/go/go.mod'] }),
+    expect(devkit.packageRules.filter((r) => r.matchPackageNames?.includes(GOOSE) && r.enabled === true)).toEqual([
+      expect.objectContaining({
+        groupName: 'goose',
+        matchFileNames: ['tools/create-gco-app/dependencies/go/go.mod', 'tools/postgres-migrate/goose-version'],
+      }),
     ]);
+  });
+
+  it('the shared preset gives postgres-migrate its own PR, after the npm group rule it must override', () => {
+    const preset = rulesOf('configs/renovate/default.json') as (PackageRule & { groupName?: string })[];
+    const npmGroup = preset.findIndex((r) => r.groupName === 'npm non-major dependencies');
+    const own = preset.findIndex(
+      (r) => r.matchPackageNames?.includes('@galanov-and-co/postgres-migrate') === true && r.groupName !== undefined,
+    );
+    expect(npmGroup, "the preset's npm group rule").toBeGreaterThanOrEqual(0);
+    expect(own, 'no preset rule groups postgres-migrate on its own').toBeGreaterThan(npmGroup);
+    expect(preset[own]).toMatchObject({ groupName: 'postgres-migrate', matchPackageNames: ['@galanov-and-co/postgres-migrate'] });
   });
 });

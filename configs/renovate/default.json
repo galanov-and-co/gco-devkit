@@ -28,6 +28,13 @@
       "groupSlug": "npm-non-major"
     },
     {
+      "description": "Give `@galanov-and-co/postgres-migrate` its own PR, out of 'npm non-major dependencies'. Its release can move the `goose-version` pin, and gco-doctor's goose-version rule then fails every Go service whose go.mod still requires the old goose. In the npm group, that would take every other npm update red with it. A postgres-migrate PR that moves the pin needs the `go get github.com/pressly/goose/v3@<pin> && go mod tidy` gco-doctor names, in each Go service, before it merges. This rule must sit after the npm group rule: later packageRules win.",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["@galanov-and-co/postgres-migrate"],
+      "groupName": "postgres-migrate",
+      "groupSlug": "postgres-migrate"
+    },
+    {
       "description": "Group routine Go module updates",
       "matchManagers": ["gomod"],
       "matchUpdateTypes": ["minor", "patch", "pin", "digest"],

@@ -13,13 +13,6 @@
       "groupSlug": "expo-sdk"
     },
     {
-      "description": "Devkit-local override: re-enable goose for the gomod manager in create-gco-app's template go.mod. The shared preset disables it in every consuming project, where goose follows the installed postgres-migrate's `goose-version` and gco-doctor names the version to set. Here the template go.mod renders every new scaffold's goose and must move with `tools/postgres-migrate/goose-version`. Later packageRules win, so this overrides the preset for this repo only, and `matchFileNames` keeps it to the template go.mod.",
-      "matchManagers": ["gomod"],
-      "matchPackageNames": ["github.com/pressly/goose/v3"],
-      "matchFileNames": ["tools/create-gco-app/dependencies/go/go.mod"],
-      "enabled": true
-    },
-    {
       "description": "DO NOT RE-ENABLE. The `react-native` and `expo` devDependencies in tools/create-gco-app/package.json are not real dependencies of the CLI: each is a MIRROR of the catalog:expo pin of the same name, present only so a guard can read an authoritative file out of the installed package OFFLINE. `react-native` carries gradle/libs.versions.toml, whose targetSdk android-api-level.test.ts asserts the E2E emulator's api-level against; `expo` carries bundledNativeModules.json, the SDK's own record of which native versions it blesses, which bundled-natives.test.ts asserts every catalog:expo native pin against. catalog:expo is the source of truth for both and moves only on a deliberate SDK bump, so these mirrors must move only with it — by a human, in the same change. Left to the shared preset they match no catalog rule at all (every catalog rule in this repo and in the preset is scoped by depType to a catalog, and a devDependency in a package.json carries none), so they fall through to 'npm non-major dependencies' and Renovate bumps a mirror on its own weekly schedule while the catalog stays put — turning that PR red until a human intervenes, and inverting the source-of-truth relationship. Freezing them here is the fix; the guards still catch any desync.",
       "matchFileNames": ["tools/create-gco-app/package.json"],
       "matchPackageNames": ["react-native", "expo"],
@@ -43,7 +36,7 @@
       ]
     },
     {
-      "description": "One goose PR. create-gco-app's go.mod goose module (the gomod manager), which a scaffold's go.mod renders, and postgres-migrate's `goose-version` (the shared preset's custom manager), which every goose a project runs is built or run from, must move together: gco-doctor's goose-version rule (gco-doctor 4, gco-devkit#1002) fails a scaffold whose go.mod goose differs from its installed postgres-migrate's pin. Later packageRules win, so this takes goose out of 'gomod non-major dependencies'. `toolchain-alignment.test.ts` fails a PR that moves one without the other.",
+      "description": "One goose PR. create-gco-app's go.mod goose module (the gomod manager), which a scaffold's go.mod renders, and postgres-migrate's `goose-version` (the shared preset's custom manager), which every goose a project runs is built or run from, must move together: gco-doctor's goose-version rule (gco-doctor 4, gco-devkit#1002) fails a scaffold whose go.mod goose differs from its installed postgres-migrate's pin. Later packageRules win, so this takes goose out of 'gomod non-major dependencies', and `enabled: true` re-enables the gomod goose the shared preset disables in consuming projects, for these two files only. `toolchain-alignment.test.ts` fails a PR that moves one without the other.",
       "matchPackageNames": [
         "github.com/pressly/goose/v3"
       ],
@@ -52,7 +45,8 @@
         "tools/postgres-migrate/goose-version"
       ],
       "groupName": "goose",
-      "groupSlug": "goose"
+      "groupSlug": "goose",
+      "enabled": true
     }
   ]
 }
