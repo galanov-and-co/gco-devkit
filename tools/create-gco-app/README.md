@@ -342,6 +342,13 @@ The following variables are available in `.eta` template files:
 - Wrangler config for local D1 development
 - `compose.cloudflare.yaml` d1-migrate service entry
 
+**Mobile** (`mobile/<name>/`)
+- Expo/React Native application, Jest (unit + integration), Maestro E2E
+- `eas.json` build profiles; the `eas-build-pre-install` hook runs `tools/eas-registry-auth.mjs`, which gives
+  the EAS builder's install the GitHub Packages credential. **Prerequisite for the first `eas build`:** an EAS
+  environment variable `PACKAGES_READ_TOKEN` (visibility Secret, a classic PAT with `read:packages`) in every
+  environment a build profile uses. Without it the hook stops and names the variable.
+
 ### E2E (`e2e/`)
 - Playwright test scaffold
 - Page object model base class

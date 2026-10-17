@@ -7,18 +7,27 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "env": { "EXPO_PUBLIC_APP_ENV": "development" }
+      "env": {
+        "pnpm_config_verify_deps_before_run": "false",
+        "EXPO_PUBLIC_APP_ENV": "development"
+      }
     },
     "preview": {
       "distribution": "internal",
       "channel": "preview",
       "autoIncrement": true,
-      "env": { "EXPO_PUBLIC_APP_ENV": "staging" }
+      "env": {
+        "pnpm_config_verify_deps_before_run": "false",
+        "EXPO_PUBLIC_APP_ENV": "staging"
+      }
     },
     "production": {
       "channel": "production",
       "autoIncrement": true,
-      "env": { "EXPO_PUBLIC_APP_ENV": "production" }
+      "env": {
+        "pnpm_config_verify_deps_before_run": "false",
+        "EXPO_PUBLIC_APP_ENV": "production"
+      }
     }
   },
   "submit": {

@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "i18n:sync": "gco-i18n sync --root ../.. --component <%= it.componentName %>",
-    "eas-build-pre-install": "pnpm install --frozen-lockfile && pnpm i18n:sync",
+    "eas-build-pre-install": "node tools/eas-registry-auth.mjs && pnpm install --frozen-lockfile && pnpm i18n:sync",
     "dev": "pnpm i18n:sync && expo start",
     "android": "pnpm i18n:sync && expo start --android",
     "ios": "pnpm i18n:sync && expo start --ios",
