@@ -11,21 +11,18 @@
  *   postgres-migrate generate [--check]    write each <schema>/schema.sql and tables.ts from the
  *                                          migrations; --check fails when either is stale
  *
- * `local` and `status` read DB_URL, falling back to the dev stack's default URL.
+ * `local` and `status` read DB_URL, else the dev stack's database for this package (`./local-url.ts`).
  */
 import path from 'node:path';
 import { generateFiles, staleFiles, writeFiles } from './generate.js';
 import { systemGoose } from './goose.js';
+import { localUrl } from './local-url.js';
 import { newMigration } from './new.js';
 import { discoverSchemas, selectSchemas } from './schemas.js';
 import { parseUpArgs, readMigrationUrl, status, up } from './up.js';
 
 const USAGE =
   'Usage: postgres-migrate up --schemas <a,b> | local | status | new <schema> <description> | generate [--check]';
-
-function localUrl(): string {
-  return process.env['DB_URL'] ?? 'postgres://app:dev_password@localhost:5432/app_dev?sslmode=disable';
-}
 
 async function main(argv: string[]): Promise<void> {
   const [command, ...rest] = argv;
@@ -38,10 +35,10 @@ async function main(argv: string[]): Promise<void> {
       return;
     }
     case 'local':
-      up(dbRoot, discoverSchemas(dbRoot), localUrl(), systemGoose());
+      up(dbRoot, discoverSchemas(dbRoot), localUrl(dbRoot), systemGoose());
       return;
     case 'status':
-      status(dbRoot, discoverSchemas(dbRoot), localUrl(), systemGoose());
+      status(dbRoot, discoverSchemas(dbRoot), localUrl(dbRoot), systemGoose());
       return;
     case 'new': {
       const [schema, ...descParts] = rest;

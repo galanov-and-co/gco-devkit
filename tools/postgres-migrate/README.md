@@ -18,7 +18,7 @@ postgres-migrate generate [--check]    # write each <schema>/schema.sql and tabl
   `/run/secrets/MIGRATION_DB_URL` and refuses to run without it, naming the file. It applies only the
   schemas `--schemas` names, in name order whatever order the list gives, and refuses a name that is
   not a schema of the package.
-- `local` and `status` read `DB_URL`, falling back to the dev stack's default URL.
+- `local` and `status` read `DB_URL`. Unset, they use the dev stack's database for the package, which its name `@postgres/<db>` gives: `postgres://app:dev_password@localhost:<port>/<db>_dev`, the port from `HOST_POSTGRES_<DB>_PORT`, else 5432. A package with any other name is refused, naming `DB_URL`.
 - `generate` builds a database from the migrations in PGlite (each schema created first, then each
   schema's migrations' Up), then writes each schema's `schema.sql` from `pg_dump` and the
   package's Drizzle tables, `tables.ts`, from `drizzle-kit pull`. `--check` writes nothing and fails,

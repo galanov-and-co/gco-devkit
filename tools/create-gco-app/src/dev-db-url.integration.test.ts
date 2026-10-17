@@ -1,12 +1,14 @@
 /**
- * The Go service's Makefile defaults `DB_URL` to the dev stack's database, so a bare `make migrate-up`
- * reaches it: the role, password, database and host port the scaffold's own compose.yaml gives the
- * bound Postgres service. The default stays a default: `DB_URL` from the command line or the
- * environment wins. The expected URL is read off compose.yaml, not off the code that renders both.
+ * Both local migration paths a scaffold ships default to the dev stack's database: the Go service's
+ * `make migrate-up` (the Makefile's `DB_URL`) and the database package's `postgres-migrate local` and
+ * `status` (`pnpm db:migrate:local`, `pnpm db:status`). That is the role, password, database and host
+ * port the scaffold's own compose.yaml gives the Postgres service. The default stays a default:
+ * `DB_URL` wins. The expected URL is read off compose.yaml, not off the code that renders or computes
+ * it, and postgres-migrate runs from its real CLI source against a goose stub that prints the URL.
  */
 
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -20,6 +22,10 @@ interface PostgresService {
 }
 
 let scratch: string;
+/** A directory holding a `goose` that prints the URL it was given (`GOOSE_DBSTRING`) and exits 0. */
+let stubBin: string;
+const POSTGRES_MIGRATE_CLI = path.resolve(import.meta.dirname, '../../postgres-migrate/src/cli.ts');
+const TSX = path.resolve(import.meta.dirname, '../node_modules/.bin/tsx');
 /** A makefile that only prints DB_URL, read after the service's: macOS make 3.81 has no --eval. */
 let printMakefile: string;
 
@@ -50,6 +56,17 @@ function makeDbUrl(serviceDir: string, env: Record<string, string> = {}, vars: s
   );
   expect(result.status, result.stdout + result.stderr).toBe(0);
   return result.stdout.trim();
+}
+
+/** `postgres-migrate <command>` in the database package, under exactly `env`; the URLs goose got. */
+function postgresMigrate(packageDir: string, command: string, env: Record<string, string> = {}) {
+  const result = spawnSync(TSX, [POSTGRES_MIGRATE_CLI, command], {
+    cwd: packageDir,
+    encoding: 'utf-8',
+    env: { PATH: `${stubBin}:${process.env['PATH'] ?? ''}`, HOME: process.env['HOME'] ?? '', ...env },
+  });
+  const urls = [...result.stdout.matchAll(/^goose-stub GOOSE_DBSTRING=(.*)$/gm)].map((m) => m[1]);
+  return { status: result.status, urls, output: result.stdout + result.stderr };
 }
 
 const cases: { title: string; db: string; scaffold: (projectDir: string) => Promise<void> }[] = [
@@ -95,6 +112,13 @@ beforeAll(async () => {
   scratch = await mkdtemp(path.join(tmpdir(), 'cga-db-url-'));
   printMakefile = path.join(scratch, 'print-db-url.mk');
   await writeFile(printMakefile, 'print-db-url:\n\t@echo "$(DB_URL)"\n');
+  stubBin = path.join(scratch, 'bin');
+  await mkdir(stubBin);
+  await writeFile(
+    path.join(stubBin, 'goose'),
+    '#!/bin/sh\n[ "$1" = --version ] && exit 0\necho "goose-stub GOOSE_DBSTRING=$GOOSE_DBSTRING"\n',
+    { mode: 0o755 },
+  );
 });
 
 afterAll(async () => {
@@ -124,5 +148,54 @@ describe.each(cases)("the Go Makefile's DB_URL default is the dev stack's databa
     const other = 'postgres://someone:secret@db.internal:5433/elsewhere?sslmode=require';
     expect(makeDbUrl(serviceDir(), {}, [`DB_URL=${other}`])).toBe(other);
     expect(makeDbUrl(serviceDir(), { DB_URL: other })).toBe(other);
+  });
+});
+
+describe.each(cases)("postgres-migrate's local database is the dev stack's database ($title)", ({ title, db, scaffold }) => {
+  let projectDir: string;
+  const packageDir = (): string => path.join(projectDir, 'server', 'postgres', db);
+
+  beforeAll(async () => {
+    projectDir = path.join(scratch, `pm-${title.replace(/\W+/g, '-')}`);
+    await scaffold(projectDir);
+  });
+
+  it("is compose.yaml's role, password, database and default host port, for status and local", async () => {
+    const { url } = await composeHostUrl(projectDir, db);
+    const status = postgresMigrate(packageDir(), 'status');
+    expect(status.status, status.output).toBe(0);
+    expect(status.urls).toEqual([url]);
+    // `local` runs goose only for a schema with a migration.
+    await writeFile(path.join(packageDir(), db, 'migrations', `20260101000000_${db}__seed.sql`), '-- +goose Up\n');
+    const local = postgresMigrate(packageDir(), 'local');
+    expect(local.status, local.output).toBe(0);
+    expect(local.urls).toEqual([url]);
+  });
+
+  it('follows the host port variable compose publishes on', async () => {
+    const { url, portVar } = await composeHostUrl(projectDir, db, '6543');
+    const status = postgresMigrate(packageDir(), 'status', { [portVar]: '6543' });
+    expect(status.status, status.output).toBe(0);
+    expect(status.urls).toEqual([url]);
+  });
+
+  it('gives way to DB_URL', () => {
+    const other = 'postgres://someone:secret@db.internal:5433/elsewhere?sslmode=require';
+    const status = postgresMigrate(packageDir(), 'status', { DB_URL: other });
+    expect(status.status, status.output).toBe(0);
+    expect(status.urls).toEqual([other]);
+  });
+
+  it('refuses, naming DB_URL, in a package that does not say which database it is, and runs no goose', async () => {
+    const renamed = path.join(scratch, `pm-renamed-${db}`);
+    await cp(packageDir(), renamed, { recursive: true });
+    const manifest = JSON.parse(await readFile(path.join(renamed, 'package.json'), 'utf-8')) as { name: string };
+    await writeFile(path.join(renamed, 'package.json'), JSON.stringify({ ...manifest, name: 'billing-db' }));
+    const status = postgresMigrate(renamed, 'status');
+    expect(status.status).toBe(1);
+    expect(status.urls).toEqual([]);
+    expect(status.output).toContain(
+      `DB_URL is not set, and ${path.join(await realpath(renamed), 'package.json')} does not name a scaffolded database package (@postgres/<db>), so the dev database is unknown. Set DB_URL to the database to migrate.`,
+    );
   });
 });
