@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.0.2](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v6.0.1...i18n-cli-v6.0.2) (2026-10-17)
+
+
+### Bug Fixes
+
+* **i18n-cli:** print every translate command with its go-ahead flags ([#984](https://github.com/galanov-and-co/gco-devkit/issues/984)) ([6b1737c](https://github.com/galanov-and-co/gco-devkit/commit/6b1737cd5556caaf87682fce2cfff863660be242))
+
 ## [6.0.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v6.0.0...i18n-cli-v6.0.1) (2026-10-14)
 
 
