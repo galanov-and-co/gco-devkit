@@ -93,6 +93,49 @@ describe('readManifest — databases field', () => {
   });
 });
 
+describe('readManifest — one Postgres database', () => {
+  const pg = (name: string): DatabaseResource => ({
+    type: 'postgres',
+    name,
+    path: `server/postgres/${name}`,
+    schemas: [name],
+  });
+  const d1 = (name: string): DatabaseResource => ({ type: 'd1', name, path: `edge/d1/${name}`, schemas: ['public'] });
+
+  async function specWith(databases: DatabaseResource[]): Promise<string> {
+    const dir = makeTmpDir();
+    tempDirs.push(dir);
+    await mkdir(dir, { recursive: true });
+    await writeSpec(dir, { name: 'p', org: 'my-org', domain: 'example.com', components: [], databases });
+    return dir;
+  }
+
+  it('refuses a spec with two Postgres databases, naming the fix', async () => {
+    const dir = await specWith([pg('main'), pg('audit')]);
+
+    await expect(readManifest(dir)).rejects.toThrow(
+      '.gco.spec.json declares Postgres databases "main" and "audit": a project has one Postgres database, as a ' +
+        'hub tenant has one database. Remove "audit" from "databases", and from every component\'s "databases", ' +
+        'in .gco.spec.json: every command refuses this project until then. Then move each module of "audit" into ' +
+        '"main" as a schema (create-gco-app add schema main <schema>), or move the component that needs it into ' +
+        'a second app.',
+    );
+  });
+
+  it('names --type postgres when a D1 shares the kept database\'s name', async () => {
+    const dir = await specWith([d1('main'), pg('main'), pg('audit')]);
+
+    await expect(readManifest(dir)).rejects.toThrow('(create-gco-app add schema main <schema> --type postgres)');
+  });
+
+  it('reads several D1 databases beside one Postgres database of the same name', async () => {
+    const databases = [d1('main'), d1('audit'), pg('main')];
+    const dir = await specWith(databases);
+
+    expect((await readManifest(dir)).spec.databases).toEqual(databases);
+  });
+});
+
 // ─── name identity field ───────────────────────────────────────────────────────
 
 describe('readManifest — name identity', () => {

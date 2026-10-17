@@ -22,7 +22,7 @@ export function registerCreate(program: Command): void {
     .option('--go <name>', 'Add Go server component (repeatable)', collect, [])
     .option('--mobile <name>', 'Add mobile (Expo/React Native) component (repeatable)', collect, [])
     .option('--d1 <name>', 'Add D1 component (repeatable)', collect, [])
-    .option('--postgres <name>', 'Add Postgres database (repeatable)', collect, [])
+    .option('--postgres <name>', 'Add the Postgres database (one per project)', collect, [])
     .option(
       '--max-tier <n>',
       'Ship English and every language of tier 0 to n (0-3; default: 1): the spec\'s i18n.maxTier',
@@ -303,7 +303,10 @@ async function promptComponentNames(
   if (existing && existing.length > 0) return existing;
 
   const result = await p.text({
-    message: `${capitalize(type)} component name(s) (comma-separated):`,
+    message:
+      type === 'postgres'
+        ? 'Postgres database name (one per project):'
+        : `${capitalize(type)} component name(s) (comma-separated):`,
     placeholder: defaultNameFor(type),
     validate: (v) => {
       const trimmed = (v ?? '').trim();

@@ -205,7 +205,7 @@ describe('computeCompletions — robustness', () => {
 
 // ─── Dynamic completion: add schema <TAB> reads .gco.spec.json ───────────────
 
-describe('computeCompletions — add schema (dynamic)', () => {
+describe('computeCompletions — add schema and add database (dynamic)', () => {
   let projectRoot: string;
   let originalCwd: string;
 
@@ -252,6 +252,11 @@ describe('computeCompletions — add schema (dynamic)', () => {
     expect(await computeCompletions(['add', 'schema', 'an'])).toEqual([
       'analytics',
     ]);
+  });
+
+  it('omits postgres from "add database" when the project has its Postgres database', async () => {
+    process.chdir(projectRoot);
+    expect(await computeCompletions(['add', 'database', ''])).toEqual(['d1']);
   });
 
   it('emits nothing when outside any gco project', async () => {

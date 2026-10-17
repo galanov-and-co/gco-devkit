@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Component } from '../engine/template.js';
-import { assertManifestBindings } from './bindings.js';
+import { assertManifestDatabases } from './bindings.js';
 import { SPEC_FILENAME } from './find.js';
 
 export type DatabaseType = 'd1' | 'postgres';
@@ -65,7 +65,7 @@ export async function readManifest(projectRoot: string): Promise<ProjectManifest
   const i18n = readI18n(spec['i18n']);
   const components = (spec['components'] as Component[] | undefined) ?? [];
   const databases = (spec['databases'] as DatabaseResource[] | undefined) ?? [];
-  assertManifestBindings(components, databases);
+  assertManifestDatabases(databases);
 
   const specName = spec['name'];
   let name = typeof specName === 'string' && specName.length > 0 ? specName : '';

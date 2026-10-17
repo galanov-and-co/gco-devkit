@@ -19,8 +19,9 @@
  *  4. The structural per-instance CI-emission guarantee (§6.7): each instance
  *     of a multi-* scenario gets its OWN generated CI workflow file — both
  *     `worker-api-ci.yml` and `worker-edge-ci.yml` exist; per-D1 `d1-*-ci.yml`.
- *  5. F5 — per-DB postgres host-port offsets, so a bare `docker compose up`
- *     with two postgres containers cannot collide.
+ *  5. (retired) F5 — per-DB postgres host-port offsets. A project has one
+ *     Postgres database, so there is no second container to collide with;
+ *     `t1-refused-scenarios` asserts the two-database shape is refused.
  *  6. The lefthook family matches the hooks the scaffolder actually emits,
  *     compared against each generated scaffold's own `lefthook.yml`.
  *  7. The matrix's union covers every §6.3-tagged T3 check family at least once.
@@ -483,7 +484,6 @@ const GENERATED_SLUGS = [
   'multi-frontend',
   'multi-go',
   'multi-schema-d1',
-  'multi-postgres',
   'mobile-only',
 ] as const;
 
@@ -491,8 +491,8 @@ describe('T3 — per-instance emission (§6.7) [T3]', () => {
   const scaffolds = new Map<string, GeneratedScaffold>();
 
   beforeAll(async () => {
-    // `multi-postgres` carries the F5 property (two postgres DBs); `mobile-only`
-    // the mobile lefthook family; the rest the per-instance CI-emission one.
+    // `mobile-only` carries the mobile lefthook family; the rest the
+    // per-instance CI-emission one.
     // All generate-only — no install.
     for (const slug of GENERATED_SLUGS) {
       scaffolds.set(
@@ -555,61 +555,6 @@ describe('T3 — per-instance emission (§6.7) [T3]', () => {
       'd1-main-ci.yml',
       'd1-audit-ci.yml',
     ]);
-  });
-
-  // ── (5) F5 — per-DB postgres host-port offsets ──────────────────────────
-  it('multi-postgres — each postgres container gets its own host port (F5)', async () => {
-    // F5: `docker compose up` on a two-postgres project must not collide on
-    // 5432. The scaffolder offsets the host-port DEFAULT per DB
-    // (`src/scaffold/project-files/compose.ts` — `5432 + dbIndex`); the
-    // container-internal port stays 5432. Asserted here because it is asserted
-    // NOWHERE else in the repo — §6.7's rationale names F5 as a property
-    // `full-multi-stack` exists to catch, and nothing was catching it.
-    const scaffold = scaffolds.get('multi-postgres')!;
-    const compose = (await readYamlFile(scaffold.projectDir, 'compose.yaml')) as {
-      services?: Record<string, { ports?: string[] }>;
-    };
-    const services = compose.services ?? {};
-    const postgresKeys = Object.keys(services)
-      .filter((k) => k.startsWith('postgres-') && !k.startsWith('postgres-migrate-'))
-      .sort();
-    // §6.4 no-op guard — with fewer than two containers the collision this
-    // asserts about cannot happen, and every assertion below would be vacuous.
-    expect(
-      postgresKeys,
-      `multi-postgres must emit one container per postgres DB — found: ` +
-        Object.keys(services).join(', '),
-    ).toEqual(['postgres-analytics', 'postgres-main']);
-
-    /** The host-port default and the container port of one postgres service. */
-    const hostPortOf = (key: string): { hostPort: number; containerPort: string } => {
-      const ports = services[key]?.ports ?? [];
-      expect(ports.length, `${key}: expected exactly one ports entry`).toBe(1);
-      // `${HOST_POSTGRES_<NAME>_PORT:-5433}:5432`
-      const match = /^\$\{HOST_POSTGRES_[A-Z0-9_]+_PORT:-(\d+)\}:(\d+)$/.exec(
-        ports[0] ?? '',
-      );
-      expect(
-        match,
-        `${key}: ports entry "${ports[0]}" is not a ` +
-          `\${HOST_POSTGRES_<NAME>_PORT:-<default>}:<container> mapping, so the ` +
-          `per-DB host-port default (F5) cannot be read from it`,
-      ).not.toBeNull();
-      return { hostPort: Number(match![1]), containerPort: match![2]! };
-    };
-
-    // The scenario's DB order is `main`, `analytics` → offsets 0 and 1.
-    const main = hostPortOf('postgres-main');
-    const analytics = hostPortOf('postgres-analytics');
-    expect(main.hostPort, 'the first postgres DB keeps the stock 5432').toBe(5432);
-    expect(
-      analytics.hostPort,
-      `the second postgres DB must be offset off 5432 (F5) — got ` +
-        `${analytics.hostPort}, which collides with the first`,
-    ).toBe(5433);
-    // The offset is on the HOST side only; both containers keep 5432 inside.
-    expect(main.containerPort).toBe('5432');
-    expect(analytics.containerPort).toBe('5432');
   });
 
   // ── (6) the lefthook family versus the emitted lefthook.yml ─────────────

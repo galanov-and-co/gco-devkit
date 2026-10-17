@@ -35,7 +35,7 @@ export interface SharedScaffolds {
   /** Bare scaffold — no components, no databases. */
   readonly rootOnly: GeneratedScaffold;
   /**
-   * Superset scaffold — 2 frontends + 2 workers + 2 Go + 2 D1 + 2 postgres.
+   * Superset scaffold — 2 frontends + 2 workers + 2 Go + 2 D1 + the one postgres both Go services bind.
    * Per-instance assertions point at its named instances (`api`/`edge`,
    * `main`/`admin`, …).
    */

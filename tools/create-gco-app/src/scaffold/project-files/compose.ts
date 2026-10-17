@@ -530,7 +530,7 @@ function buildD1MigrateService(
 
 /** The one-shot service that creates a Postgres database's schemas. */
 function postgresSchemasServiceKeyFor(dbName: string): string {
-  // Outside the `postgres-` prefix, which marks a database container (`existingPostgresContainerKeys`).
+  // Outside the `postgres-` prefix, which marks the database container.
   return `schemas-${dbName}`;
 }
 
@@ -616,34 +616,19 @@ function findServicesByPrefix(services: yaml.YAMLMap, prefix: string): string[] 
     .filter((key) => key.startsWith(prefix));
 }
 
-/** Per-postgres-container service keys already present in the compose doc. */
-function existingPostgresContainerKeys(services: yaml.YAMLMap): string[] {
-  return services.items
-    .map((pair) => getMapKey(pair))
-    .filter((key) => key.startsWith('postgres-') && !key.startsWith('postgres-migrate-'));
-}
-
 /**
- * Per-DB postgres container. Each `postgres:*` resource gets its own
- * container (`postgres-<name>`), its own DB (`<name>_dev`), its own named
- * volume (`pgdata-<name>-dev`), and a `${HOST_POSTGRES_<NAME>_PORT}` host port.
- *
- * The host-port default is offset per DB (`5432`, `5433`, …) so a bare
- * `docker compose up` with multiple postgres containers doesn't collide (F5).
- * The container-internal port stays `5432`. `dbIndex` is the stable 0-based
- * position of this DB among postgres containers (existing count at call time).
+ * The project's postgres container (`postgres-<name>`; a project has one Postgres database), its DB
+ * (`<name>_dev`), its named volume (`pgdata-<name>-dev`), and a `${HOST_POSTGRES_<NAME>_PORT:-5432}` host port.
  */
 function ensurePostgresServiceFor(
   services: yaml.YAMLMap,
   volumes: yaml.YAMLMap,
   db: DatabaseResource,
-  dbIndex: number,
 ): void {
   const serviceKey = postgresServiceKeyFor(db.name);
   const volumeKey = `pgdata-${db.name}-dev`;
   const dbName = postgresDevDbName(db.name);
   const portVar = `HOST_POSTGRES_${db.name.toUpperCase()}_PORT`;
-  const hostPortDefault = 5432 + dbIndex;
 
   if (!serviceKeyExists(volumes, volumeKey)) {
     volumes.add(new yaml.Pair(new yaml.Scalar(volumeKey), new yaml.Scalar(null)));
@@ -653,7 +638,7 @@ function ensurePostgresServiceFor(
 
   const postgresService = {
     image: 'postgres:17-alpine',
-    ports: [`\${${portVar}:-${hostPortDefault}}:5432`],
+    ports: [`\${${portVar}:-5432}:5432`],
     environment: {
       POSTGRES_DB: dbName,
       POSTGRES_USER: 'app',
@@ -739,10 +724,7 @@ export async function updateCompose(
         : undefined;
 
       if (boundPostgres) {
-        // Index by the count of postgres containers already present, so each
-        // gets a distinct host-port default (F5).
-        const dbIndex = existingPostgresContainerKeys(services).length;
-        ensurePostgresServiceFor(services, volumes, boundPostgres, dbIndex);
+        ensurePostgresServiceFor(services, volumes, boundPostgres);
       }
 
       if (!serviceKeyExists(services, serviceKey)) {
@@ -806,8 +788,7 @@ export async function updateComposeForComponent(
       : undefined;
 
     if (boundPostgres) {
-      const dbIndex = existingPostgresContainerKeys(services).length;
-      ensurePostgresServiceFor(services, volumes, boundPostgres, dbIndex);
+      ensurePostgresServiceFor(services, volumes, boundPostgres);
     }
 
     const idx = services.items.findIndex((pair) => getMapKey(pair) === serviceKey);
@@ -861,9 +842,8 @@ export async function updateComposeForDatabase(
     // An unbound D1 correctly gets no compose service at all; binding it to a
     // worker (`updateComposeForComponent`) is what creates its migration chain.
   } else if (db.type === 'postgres') {
-    // Per-DB container + per-DB volume + per-DB migrate service.
-    const dbIndex = existingPostgresContainerKeys(services).length;
-    ensurePostgresServiceFor(services, volumes, db, dbIndex);
+    // The database's container, volume and migrate service.
+    ensurePostgresServiceFor(services, volumes, db);
     const migrateKey = postgresMigrateServiceKeyFor(db.name);
     setPostgresSchemaServices(doc, services, db);
     const wasFirstMigrate = !serviceKeyExists(services, 'migrate-ready');

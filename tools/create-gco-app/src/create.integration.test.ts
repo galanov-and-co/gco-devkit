@@ -1605,58 +1605,131 @@ describe('createProject — single compose.yaml', () => {
     expect(content).toContain('PathPrefix(`/edge/edge`)');
   });
 
-  it('multi-postgres: per-DB container, per-DB volume, per-DB migrate', async () => {
+  it('refuses a second Postgres database by name, before writing anything', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
-    const result = await createProject({
-      projectName: 'multi-pg',
+    await expect(
+      createProject({
+        projectName: 'multi-pg',
+        org: 'test-org',
+        domain: 'test.dev',
+        targetDir,
+        components: { go: ['svc'] },
+        databases: { postgres: ['main', 'analytics'] },
+        install: false,
+        git: false,
+      }),
+    ).rejects.toThrow(
+      '--postgres names "main" and "analytics": a project has one Postgres database, as a hub tenant has one ' +
+        'database. Pass one --postgres, and once the project exists give each further module a schema in "main" ' +
+        '(create-gco-app add schema main <schema>). A component that needs a Postgres database of its own ' +
+        'belongs in a second app.',
+    );
+    expect(await fileExists(targetDir)).toBe(false);
+  });
+
+  it('names --type postgres in the refusal when a D1 shares the Postgres database\'s name', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await expect(
+      createProject({
+        projectName: 'multi-pg',
+        org: 'test-org',
+        domain: 'test.dev',
+        targetDir,
+        components: {},
+        databases: { d1: ['main'], postgres: ['main', 'analytics'] },
+        install: false,
+        git: false,
+      }),
+    ).rejects.toThrow('(create-gco-app add schema main <schema> --type postgres)');
+    expect(await fileExists(targetDir)).toBe(false);
+  });
+
+  it('allows several D1 databases beside the Postgres one, and a D1 that shares its name', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'multi-d1-pg',
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { go: ['svc'] },
-      databases: { postgres: ['main', 'analytics'] },
+      components: {},
+      databases: { d1: ['main', 'audit'], postgres: ['main'] },
       install: false,
       git: false,
     });
 
-    const content = await readText(path.join(targetDir, 'compose.yaml'));
-    const parsed = parseYaml(content) as Record<string, unknown>;
-    const services = parsed['services'] as Record<string, unknown>;
-    const volumes = parsed['volumes'] as Record<string, unknown>;
-    expect(services['postgres-main']).toBeDefined();
-    expect(services['postgres-analytics']).toBeDefined();
-    expect(services['postgres-migrate-main']).toBeDefined();
-    expect(services['postgres-migrate-analytics']).toBeDefined();
-    expect(services['schemas-main']).toBeDefined();
-    expect(services['schemas-analytics']).toBeDefined();
-    expect(volumes['pgdata-main-dev']).toBeDefined();
-    expect(volumes['pgdata-analytics-dev']).toBeDefined();
+    const spec = JSON.parse(await readText(path.join(targetDir, '.gco.spec.json'))) as {
+      databases: { type: string; name: string }[];
+    };
+    expect(spec.databases.map((d) => `${d.type}/${d.name}`)).toEqual(['d1/main', 'd1/audit', 'postgres/main']);
+  });
 
-    // Ambiguous (2 postgres): go should NOT auto-bind; no PRIMARY_DB_URL file.
-    const go = services['go-svc'] as Record<string, unknown>;
-    expect(go['environment']).toBeUndefined();
-    expect(go['configs']).toBeUndefined();
-    // Only the migration jobs' URLs.
-    expect(Object.keys(parsed['configs'] as Record<string, unknown>).sort()).toEqual([
-      'postgres-migrate-analytics-migration-db-url',
-      'postgres-migrate-main-migration-db-url',
+  it('two Go services share the one Postgres database', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    const result = await createProject({
+      projectName: 'shared-pg',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { go: ['api', 'jobs'] },
+      databases: { postgres: ['main'] },
+      install: false,
+      git: false,
+    });
+
+    // Both services bind the one database implicitly; neither is reported unbound.
+    const spec = JSON.parse(await readText(path.join(targetDir, '.gco.spec.json'))) as {
+      components: { name: string; databases?: string[] }[];
+    };
+    expect(spec.components.map((c) => [c.name, c.databases])).toEqual([
+      ['api', ['main']],
+      ['jobs', ['main']],
     ]);
+    expect(result.unboundComponents).toEqual([]);
 
-    // F15: createProject reports the ambiguously-unbound go component.
-    expect(result.unboundComponents).toHaveLength(1);
-    expect(result.unboundComponents[0]?.component.name).toBe('svc');
-    expect(result.unboundComponents[0]?.dbType).toBe('postgres');
-    expect(result.unboundComponents[0]?.candidateDbNames).toEqual([
-      'main',
-      'analytics',
+    // One container, one volume, one schemas job and one migration job, which both services wait on.
+    const parsed = parseYaml(await readText(path.join(targetDir, 'compose.yaml'))) as Record<string, unknown>;
+    const services = parsed['services'] as Record<string, Record<string, unknown>>;
+    expect(Object.keys(services).filter((k) => /^(postgres|schemas)-/.test(k)).sort()).toEqual([
+      'postgres-main',
+      'postgres-migrate-main',
+      'schemas-main',
     ]);
+    expect(Object.keys(parsed['volumes'] as Record<string, unknown>).filter((k) => k.startsWith('pgdata-'))).toEqual([
+      'pgdata-main-dev',
+    ]);
+    const configs = parsed['configs'] as Record<string, { content: string }>;
+    for (const name of ['api', 'jobs']) {
+      const go = services[`go-${name}`]!;
+      expect(go['environment']).toEqual({ SECRETS_DIR: '/run/dev-secrets' });
+      expect(go['configs']).toEqual([
+        { source: `go-${name}-primary-db-url`, target: '/run/dev-secrets/PRIMARY_DB_URL' },
+      ]);
+      expect(go['depends_on']).toEqual({ 'migrate-ready': { condition: 'service_completed_successfully' } });
+      expect(configs[`go-${name}-primary-db-url`]?.content).toBe(
+        'postgres://app:dev_password@postgres-main:5432/main_dev?sslmode=disable',
+      );
 
-    // F15: README documents the unbound component + `add binding` remedy.
-    const readme = await readText(path.join(targetDir, 'README.md'));
-    expect(readme).toContain('## Unbound Components');
-    expect(readme).toContain('**go/svc** has no postgres binding');
-    expect(readme).toContain('create-gco-app add binding svc <postgres-name>');
+      // Each service's tests and queries run against the one database package.
+      const dir = path.join(targetDir, 'server', name);
+      expect(await readText(path.join(dir, 'Makefile'))).toContain('DB_DIR := ../../server/postgres/main\n');
+      expect(await readText(path.join(dir, 'pkg', 'testutil', 'db.go'))).toContain(
+        'const databasePackage = "../../server/postgres/main"',
+      );
+      expect(await readText(path.join(dir, 'sqlc.yaml'))).toContain(
+        'schema: ../../server/postgres/main/main/schema.sql',
+      );
+      expect(await readText(path.join(dir, 'pkg', 'config', 'config.go'))).toContain(
+        'PrimaryDBURL = "PRIMARY_DB_URL"',
+      );
+    }
   });
 
   it('a Postgres database: its first schema, its CI caller, and its migration image released', async () => {

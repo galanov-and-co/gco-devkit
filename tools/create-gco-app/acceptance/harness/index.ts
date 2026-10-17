@@ -31,8 +31,10 @@
 
 // Scenario matrix (§9).
 export {
+  REFUSED_SCENARIOS,
   SCENARIOS,
   getScenario,
+  type RefusedScenario,
   type Scenario,
   type ScenarioComponent,
   type ScenarioDatabase,
