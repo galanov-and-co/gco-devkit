@@ -1049,14 +1049,26 @@ const SENTRY_RELEASE_ACTION = 'getsentry/action-release@';
 const CHECKOUT_ACTION = 'actions/checkout@';
 const WORKFLOWS_DIR = path.join(DEVKIT_ROOT, '.github/workflows');
 
+/** A scalar `with:` value as the action receives it, a string; anything else is not one. */
+function asInput(value: unknown): string | undefined {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+    ? String(value)
+    : undefined;
+}
+
 /**
- * One finding per Sentry release step in `job` whose nearest earlier checkout is missing or
- * shallow, and one per such step that lets a missing previous commit fail it.
+ * One finding per Sentry release step in `job` that sets commits from local history (`set_commits`
+ * unset or `auto`) and whose nearest earlier checkout is missing or shallow, and one per such step
+ * that lets a missing previous commit fail it. `skip` reads no history, and `manual` takes its
+ * commits as inputs. GitHub passes every `with:` value to the action as a string, so `0` and
+ * `'0'`, `true` and `'true'` are the same input.
  */
 function sentryHistoryFindings(jobName: string, job: DeployJob): string[] {
   const steps = job.steps ?? [];
   return steps.flatMap((step, index) => {
     if (!(step.uses ?? '').startsWith(SENTRY_RELEASE_ACTION)) return [];
+    const setCommits = step.with?.['set_commits'];
+    if (setCommits !== undefined && asInput(setCommits) !== 'auto') return [];
     const label = `${jobName}: "${step.name ?? '(unnamed step)'}"`;
     const findings: string[] = [];
     const checkout = steps
@@ -1065,12 +1077,12 @@ function sentryHistoryFindings(jobName: string, job: DeployJob): string[] {
       .find((earlier) => (earlier.uses ?? '').startsWith(CHECKOUT_ACTION));
     if (checkout === undefined) {
       findings.push(`${label} has no checkout before it`);
-    } else if (checkout.with?.['fetch-depth'] !== 0) {
+    } else if (asInput(checkout.with?.['fetch-depth']) !== '0') {
       const depth = checkout.with?.['fetch-depth'];
       const named = depth === undefined ? 'the default depth (1)' : `fetch-depth ${JSON.stringify(depth)}`;
       findings.push(`${label} reads a checkout at ${named}`);
     }
-    if (step.with?.['ignore_missing'] !== true) {
+    if (asInput(step.with?.['ignore_missing']) !== 'true') {
       findings.push(`${label} fails when the previous release's commit is not in history`);
     }
     return findings;
@@ -1137,5 +1149,29 @@ describe('gco-mobile-deploy — the Sentry release step sees full history (#994)
         steps: [{ ...checkout, with: { 'fetch-depth': 0 } }, tolerant],
       }),
     ).toEqual([]);
+  });
+
+  it('the action reads every input as a string, and only `auto` reads local history', () => {
+    const [checkout, sentry] = PRE_FIX_SENTRY_JOB.steps ?? [];
+    const quoted: DeployJob = {
+      steps: [
+        { ...checkout, with: { 'fetch-depth': '0' } },
+        { ...sentry, with: { ...sentry?.with, ignore_missing: 'true' } },
+      ],
+    };
+    expect(sentryHistoryFindings('store-release', quoted)).toEqual([]);
+    const explicitAuto: DeployJob = {
+      steps: [checkout ?? {}, { ...sentry, with: { ...sentry?.with, set_commits: 'auto' } }],
+    };
+    expect(sentryHistoryFindings('store-release', explicitAuto)).toEqual([
+      'store-release: "Create Sentry release" reads a checkout at the default depth (1)',
+      'store-release: "Create Sentry release" fails when the previous release\'s commit is not in history',
+    ]);
+    for (const mode of ['skip', 'manual']) {
+      const job: DeployJob = {
+        steps: [checkout ?? {}, { ...sentry, with: { ...sentry?.with, set_commits: mode } }],
+      };
+      expect(sentryHistoryFindings('store-release', job)).toEqual([]);
+    }
   });
 });

@@ -172,8 +172,10 @@ jobs:
           environment: ${{ inputs.environment }}
           finalize: true
           # A previous release whose commit is not an ancestor of HEAD, even in full history
-          # (a version deployed after a newer one, a rewritten tag), gets the default commit
-          # count instead of failing a deploy whose builds already finished (gco-devkit#994).
+          # (a version first deployed after a newer one, a rewritten tag), gets the default
+          # commit count instead of failing a deploy whose builds already finished
+          # (gco-devkit#994). A redeploy of a version Sentry already has commits for picks
+          # itself as the previous release, finds no new commits and passes.
           ignore_missing: true
 
   ota-update:
