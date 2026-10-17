@@ -16,6 +16,10 @@
  *  - The dev stack's `postgres-migrate-<db>` runs after `schemas-<db>` has
  *    created every schema, and again after a third schema joins an existing
  *    volume.
+ *  - The image's goose is the one its installed postgres-migrate pins: with
+ *    another release's `goose-version` planted in that package, the image
+ *    builds and migrates at the planted version, and a pin that is not one
+ *    version fails the build naming the file.
  */
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -52,6 +56,10 @@ const SCENARIO: Scenario = {
 };
 
 const DB_DIR = path.join('server', 'postgres', 'main');
+/** postgres-migrate as the vendoring overlay hands it to the image build (`live-stack.ts`). */
+const VENDORED_PIN = path.join('.devkit-vendored', 'galanov-and-co__postgres-migrate', 'goose-version');
+/** Another goose release than the one this checkout pins, as a lockfile refresh would install it. */
+const PLANTED_GOOSE = 'v3.26.0';
 const DEV_DB = 'main_dev';
 const MIGRATOR_PASSWORD = 'acceptance_migrator';
 
@@ -282,5 +290,40 @@ describe('T3 — a Postgres database package with two schemas [T3]', () => {
       ]);
     },
     35 * 60_000,
+  );
+  it.skipIf(skip)(
+    `the image builds the goose its installed postgres-migrate pins, and refuses a pin that is not one version (${skipReason})`,
+    async () => {
+      const pinFile = path.join(liveDir!, VENDORED_PIN);
+      const published = await readFile(pinFile, 'utf-8');
+      expect(published.trim(), 'the plant differs from the pin this checkout publishes').not.toBe(PLANTED_GOOSE);
+      const image = `${project}-postgres-migrate-main`;
+      try {
+        await writeFile(pinFile, `${PLANTED_GOOSE}\n`, 'utf-8');
+        const build = await compose(['build', 'postgres-migrate-main']);
+        expect(build.exitCode, `build at the planted pin:\n${build.output.slice(-3000)}`).toBe(0);
+        const version = await runCommand('docker', ['run', '--rm', '--entrypoint', 'goose', image, '--version'], {
+          cwd: projectDir(),
+          timeout: 60_000,
+        });
+        expect(version.exitCode, version.output).toBe(0);
+        expect(version.stdout.trim()).toBe(`goose version: ${PLANTED_GOOSE}`);
+        // postgres-migrate in the image reads the same planted file, so it runs that goose rather than refusing it.
+        const migrate = await compose(['run', '--rm', '-T', 'postgres-migrate-main'], 15 * 60_000);
+        expect(migrate.exitCode, `postgres-migrate-main at the planted pin:\n${migrate.output.slice(-3000)}`).toBe(0);
+        expect(migrate.output).toContain('Applying migrations for schema: main');
+        expect(migrate.output).not.toContain('goose on PATH');
+
+        await writeFile(pinFile, `${PLANTED_GOOSE}-rc.1\n`, 'utf-8');
+        const refused = await compose(['build', 'postgres-migrate-main']);
+        expect(refused.exitCode, `a pin that is not one version must fail the build:\n${refused.output.slice(-3000)}`).not.toBe(0);
+        expect(refused.output).toContain(
+          'migration image: server/postgres/main/node_modules/@galanov-and-co/postgres-migrate/goose-version holds no goose version',
+        );
+      } finally {
+        await writeFile(pinFile, published, 'utf-8');
+      }
+    },
+    25 * 60_000,
   );
 });

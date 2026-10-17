@@ -1,18 +1,24 @@
 .PHONY: fmt fmt-check lint lint-fix test test-unit test-cover build dev \
-       migrate-up migrate-down migrate-new migrate-status \
+       migrate-up migrate-down migrate-new migrate-status migrate-db-url-set migrate-goose-version \
        docker-build quality openapi-codegen openapi-codegen-check sqlc-gen sqlc-check
 
 <% const boundPostgres = (it.componentDatabases || []).find((d) => d.type === 'postgres'); -%>
-<% const dbName = boundPostgres ? boundPostgres.name : it.componentName; -%>
 <% if (boundPostgres) { -%>
 # The bound Postgres database package: one directory per schema, each holding schema.sql and
 # migrations/, as postgres-migrate reads it
 DB_DIR := <%= '../'.repeat(it.componentPath.split('/').length) + boundPostgres.path %>
 SCHEMAS := $(sort $(foreach d,$(patsubst %/migrations,%,$(wildcard $(DB_DIR)/*/migrations)),$(if $(wildcard $(d)/schema.sql),$(notdir $(d)))))
+# The goose CLI, at the version the database package's installed postgres-migrate pins in the
+# goose-version file it publishes: the goose the migration image builds and postgres-migrate runs.
+# gco-doctor 4 fails a go.mod whose goose library (pkg/testutil's) differs from it.
+GOOSE_VERSION_FILE := $(DB_DIR)/node_modules/@galanov-and-co/postgres-migrate/goose-version
+GOOSE_VERSION := $(shell cat $(GOOSE_VERSION_FILE) 2>/dev/null)
+GOOSE ?= go run github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION)
+# The dev stack's database (pnpm stack:up), on its published host port: set <%= it.postgresDev.hostPortVar(boundPostgres.name) %>
+# in the environment when .env moves it, since make does not read .env. Override DB_URL for any other.
+DB_URL ?= <%= it.postgresDev.hostUrlForMake(boundPostgres.name) %>
 
 <% } -%>
-# Database URL for migrations (override via environment)
-DB_URL ?= postgres://localhost:5432/<%= dbName %>?sslmode=disable
 
 # --- Quality Gates ---
 
@@ -107,38 +113,64 @@ dev: ## Run the application in development mode
 <% if (boundPostgres) { -%>
 # A migration never creates its schema: the platform does, so these targets create each one
 # first, as the hub does, and goose keeps its version table inside it. A schema with no
-# migration yet is skipped, since goose refuses an empty directory. Needs psql and goose.
+# migration yet is skipped, since goose refuses an empty directory. Needs psql, Go, which runs
+# goose at $(GOOSE)'s version, and the database package installed (pnpm install).
 
-migrate-up: ## Create each schema, then run its migrations up
+# DB_URL set but empty, in the environment or on the command line, survives ?= and would reach psql
+# and goose as an empty URL: refused, so it never stands for the dev database by accident.
+migrate-db-url-set:
+	@[ -n "$(DB_URL)" ] || { echo "migrate: DB_URL is set but empty. Unset it for the dev stack's database, or set it to the database to migrate."; exit 1; }
+
+# The default GOOSE needs that pin, so the package's install: refused without it. A GOOSE set in the
+# environment or on the command line is the caller's choice.
+migrate-goose-version:
+	@[ "$(origin GOOSE)" != file ] || printf '%s\n' "$(GOOSE_VERSION)" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+' || { echo "migrate: $(GOOSE_VERSION_FILE) holds no goose version. Run pnpm install: the database package's @galanov-and-co/postgres-migrate publishes the goose to run there."; exit 1; }
+
+migrate-up: migrate-db-url-set migrate-goose-version ## Create each schema, then run its migrations up
 	@for schema in $(SCHEMAS); do \
 		psql "$(DB_URL)" -v ON_ERROR_STOP=1 -q -c "CREATE SCHEMA IF NOT EXISTS $$schema" || exit 1; \
 		if ls $(DB_DIR)/$$schema/migrations/*.sql >/dev/null 2>&1; then \
 			echo "Migrating $$schema..."; \
-			goose -dir $(DB_DIR)/$$schema/migrations -table $$schema.goose_version \
+			$(GOOSE) -dir $(DB_DIR)/$$schema/migrations -table $$schema.goose_version \
 			      postgres "$(DB_URL)" up || exit 1; \
 		else \
 			echo "$$schema: no migrations yet; skipped."; \
 		fi; \
 	done
 
-migrate-down: ## Roll back one migration for each schema
+migrate-down: migrate-db-url-set migrate-goose-version ## Roll back one migration for each schema
 	@for schema in $(SCHEMAS); do \
 		if ls $(DB_DIR)/$$schema/migrations/*.sql >/dev/null 2>&1; then \
 			echo "Rolling back $$schema..."; \
-			goose -dir $(DB_DIR)/$$schema/migrations -table $$schema.goose_version \
+			$(GOOSE) -dir $(DB_DIR)/$$schema/migrations -table $$schema.goose_version \
 			      postgres "$(DB_URL)" down || exit 1; \
 		fi; \
 	done
 
+# Writes <version>_<schema>__<description>.sql, the name gco-doctor requires, as postgres-migrate new
+# does: goose create would rewrite the name's __ to _. The version is the UTC time, or one past the
+# newest migration's when that is not older. SCHEMA must be a schema name (create-gco-app's rule), so it
+# can only name a directory inside the database package.
 migrate-new: ## Create a migration (usage: make migrate-new SCHEMA=<%= boundPostgres.name %> NAME=create_users)
 	@[ -n "$(SCHEMA)" ] && [ -n "$(NAME)" ] || { echo "usage: make migrate-new SCHEMA=<schema> NAME=<description>"; exit 1; }
-	goose -dir $(DB_DIR)/$(SCHEMA)/migrations create $(SCHEMA)__$(NAME) sql
+	@LC_ALL=C; case "$(SCHEMA)" in [!a-z]*|*[!a-z0-9_]*) echo "migrate-new: SCHEMA \"$(SCHEMA)\" is not a schema name: lowercase letters, digits and _, starting with a letter"; exit 1;; esac
+	@LC_ALL=C; case "$(NAME)" in *[!A-Za-z0-9_]*) echo "migrate-new: NAME \"$(NAME)\" may hold only letters, digits and _"; exit 1;; esac
+	@dir="$(DB_DIR)/$(SCHEMA)/migrations"; \
+	[ -d "$$dir" ] || { echo "migrate-new: $$dir does not exist. Add the schema first (create-gco-app add schema)."; exit 1; }; \
+	v=$$(date -u +%Y%m%d%H%M%S); \
+	last=$$(ls "$$dir" | sed -n 's/^\([0-9][0-9]*\)_.*\.sql$$/\1/p' | sort -n | tail -n 1); \
+	if [ -n "$$last" ] && [ "$$last" -ge "$$v" ]; then v=$$((last + 1)); fi; \
+	f="$$dir/$${v}_$(SCHEMA)__$(NAME).sql"; \
+	[ ! -e "$$f" ] || { echo "migrate-new: $$f exists"; exit 1; }; \
+	printf '%s\n' '-- +goose Up' '-- +goose StatementBegin' "SELECT 'up SQL query';" '-- +goose StatementEnd' '' \
+		'-- +goose Down' '-- +goose StatementBegin' "SELECT 'down SQL query';" '-- +goose StatementEnd' > "$$f"; \
+	echo "created $$f"
 
-migrate-status: ## Show migration status for all schemas
+migrate-status: migrate-db-url-set migrate-goose-version ## Show migration status for all schemas
 	@for schema in $(SCHEMAS); do \
 		echo "=== $$schema ==="; \
 		if ls $(DB_DIR)/$$schema/migrations/*.sql >/dev/null 2>&1; then \
-			goose -dir $(DB_DIR)/$$schema/migrations -table $$schema.goose_version \
+			$(GOOSE) -dir $(DB_DIR)/$$schema/migrations -table $$schema.goose_version \
 			      postgres "$(DB_URL)" status || exit 1; \
 		else \
 			echo "no migrations yet"; \

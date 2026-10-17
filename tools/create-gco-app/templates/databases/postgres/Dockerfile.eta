@@ -3,11 +3,6 @@
 # /run/secrets/MIGRATION_DB_URL. A release pushes it as ghcr.io/<owner>/<repo>/postgres-<%= it.dbName %>;
 # the dev stack's postgres-migrate-<%= it.dbName %> service runs it against the local database.
 
-# Same Go toolchain as the go component's Dockerfile and dependencies/go/go.mod (1.26),
-# so a project with both builds them off one shared base layer.
-FROM golang:1.26-alpine AS goose-builder
-RUN go install github.com/pressly/goose/v3/cmd/goose@v3.24.0
-
 FROM node:26-slim AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
@@ -26,8 +21,6 @@ ENV pnpm_config_verify_deps_before_run=false
 RUN npm install --global corepack@<%= it.dependencies.corepackVersion %> && corepack enable
 
 WORKDIR /app
-
-COPY --from=goose-builder /go/bin/goose /usr/local/bin/goose
 
 # Copy workspace manifests
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
@@ -60,6 +53,26 @@ COPY <%= it.dbPath %>/ ./<%= it.dbPath %>/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     --mount=type=secret,id=npmrc,target=/root/.npmrc \
     pnpm install --frozen-lockfile --filter "@postgres/<%= it.dbName %>"
+
+# The goose to build is the one the installed postgres-migrate pins, read from the goose-version file it
+# publishes, so the image's goose is postgres-migrate's whatever the lockfile resolves. postgres-migrate
+# refuses any other goose here, where there is no go to run its own.
+RUN pin_file=<%= it.dbPath %>/node_modules/@galanov-and-co/postgres-migrate/goose-version; \
+    pin=$(cat "$pin_file" 2>/dev/null); \
+    if ! printf '%s\n' "$pin" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+'; then \
+      echo "migration image: $pin_file holds no goose version (\"$pin\"): this image builds goose at the version the installed @galanov-and-co/postgres-migrate publishes there; update @galanov-and-co/postgres-migrate to a release that publishes it" >&2; \
+      exit 1; \
+    fi; \
+    printf '%s\n' "$pin" > /goose-version
+
+# Same Go toolchain as the go component's Dockerfile and dependencies/go/go.mod (1.26),
+# so a project with both builds them off one shared base layer.
+FROM golang:1.26-alpine AS goose-builder
+COPY --from=base /goose-version /goose-version
+RUN go install "github.com/pressly/goose/v3/cmd/goose@$(cat /goose-version)"
+
+FROM base
+COPY --from=goose-builder /go/bin/goose /usr/local/bin/goose
 
 # Run migrations as non-root (mirrors the d1-migrate Dockerfile): the goose
 # binary + node toolchain need read access to /app and the migrations dir,

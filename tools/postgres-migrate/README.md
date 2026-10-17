@@ -10,7 +10,7 @@ Run with the working directory set to the database package.
 postgres-migrate up --schemas a,b      # apply the named schemas' migrations, in name order
 postgres-migrate local                 # apply every schema's migrations to the local dev database
 postgres-migrate status                # goose status of every schema on the local dev database
-postgres-migrate new <schema> <desc>   # create a migration
+postgres-migrate new <schema> <desc>   # create <schema>/migrations/<version>_<schema>__<desc>.sql
 postgres-migrate generate [--check]    # write each <schema>/schema.sql and tables.ts
 ```
 
@@ -18,7 +18,7 @@ postgres-migrate generate [--check]    # write each <schema>/schema.sql and tabl
   `/run/secrets/MIGRATION_DB_URL` and refuses to run without it, naming the file. It applies only the
   schemas `--schemas` names, in name order whatever order the list gives, and refuses a name that is
   not a schema of the package.
-- `local` and `status` read `DB_URL`, falling back to the dev stack's default URL.
+- `local` and `status` read `DB_URL`. Unset, they use the dev stack's database for the package, which its name `@postgres/<db>` gives: `postgres://app:dev_password@localhost:<port>/<db>_dev`, the port from `HOST_POSTGRES_<DB>_PORT`, else 5432. A package with any other name is refused, naming `DB_URL`, and so is an empty `DB_URL`.
 - `generate` builds a database from the migrations in PGlite (each schema created first, then each
   schema's migrations' Up), then writes each schema's `schema.sql` from `pg_dump` and the
   package's Drizzle tables, `tables.ts`, from `drizzle-kit pull`. `--check` writes nothing and fails,
@@ -64,5 +64,14 @@ postgres-migrate generate [--check]    # write each <schema>/schema.sql and tabl
 The goose runner passes the database URL in goose's environment (`GOOSE_DRIVER`, `GOOSE_DBSTRING`),
 never in its arguments: a failing goose is reported by schema and exit code alone.
 
-`goose` is resolved from `PATH`, falling back to `go run` if Go is available. Structural validation of
+goose runs at the version in the package's `goose-version` file, which ships with it. A project takes
+every goose it runs from the installed copy of that file: the migration image builds goose at its
+version, the Go service's `Makefile` runs it, and `gco-doctor` 4 fails a Go service whose go.mod requires
+another goose library. A `goose` on `PATH` is used when it reports that version. Otherwise the pinned
+version runs through `go run`, with a note when a `PATH` goose at another version was passed over, and
+with no Go to run it the command is refused, naming both versions, where the `PATH` goose is, and the
+file the pin comes from.
+
+`new` refuses a schema that is not a schema name (lowercase letters, digits and `_`, starting with a
+letter) and a description with anything but letters, digits and `_`. Structural validation of
 schema directories is handled separately by `gco-doctor`.

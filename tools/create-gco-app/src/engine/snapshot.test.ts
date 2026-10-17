@@ -730,7 +730,19 @@ describe('postgres database templates', () => {
     const output = await renderTemplate(tplPath, postgresFixtureContext);
 
     assertNoUnprocessedTags(output, 'databases/postgres/Dockerfile.eta');
-    expect(output).toContain('COPY --from=goose-builder /go/bin/goose /usr/local/bin/goose');
+    // goose is built at the installed postgres-migrate's pin, after the install that brings it, and never at a
+    // version the template renders (toolchain-alignment.test.ts sweeps every template for one).
+    const install = output.indexOf('pnpm install --frozen-lockfile --filter "@postgres/core"');
+    const pin = output.indexOf(
+      'RUN pin_file=server/postgres/core/node_modules/@galanov-and-co/postgres-migrate/goose-version;',
+    );
+    const builder = output.indexOf('FROM golang:1.26-alpine AS goose-builder\nCOPY --from=base /goose-version /goose-version\n');
+    const build = output.indexOf('RUN go install "github.com/pressly/goose/v3/cmd/goose@$(cat /goose-version)"\n');
+    const final = output.indexOf('FROM base\nCOPY --from=goose-builder /go/bin/goose /usr/local/bin/goose\n');
+    expect([install, pin, builder, build, final].every((i) => i > -1), JSON.stringify([install, pin, builder, build, final])).toBe(true);
+    expect(install < pin && pin < builder && builder < build && build < final).toBe(true);
+    expect(output.match(/^FROM /gm)).toHaveLength(3);
+    expect(output.slice(final)).toContain('USER node\n');
     expect(output).toContain('WORKDIR /app/server/postgres/core\n');
     expect(output).toContain('ENV PATH="/app/server/postgres/core/node_modules/.bin:$PATH"');
     // The entrypoint is the last instruction, so no later CMD or ENTRYPOINT replaces it.
@@ -772,10 +784,21 @@ describe('go templates read the bound Postgres database package', () => {
     );
     const up = output.slice(output.indexOf('migrate-up:'), output.indexOf('migrate-down:'));
     const create = up.indexOf('CREATE SCHEMA IF NOT EXISTS $$schema');
-    const goose = up.indexOf('goose -dir $(DB_DIR)/$$schema/migrations -table $$schema.goose_version');
+    const goose = up.indexOf('$(GOOSE) -dir $(DB_DIR)/$$schema/migrations -table $$schema.goose_version');
     expect(create, 'migrate-up creates the schema').toBeGreaterThan(-1);
     expect(goose, 'migrate-up runs goose after creating the schema').toBeGreaterThan(create);
-    expect(output).toContain('goose -dir $(DB_DIR)/$(SCHEMA)/migrations create $(SCHEMA)__$(NAME) sql');
+    // The CLI pin is the installed postgres-migrate's, read at make time (dev-db-url.integration.test.ts runs it).
+    expect(output).toContain(
+      'GOOSE_VERSION_FILE := $(DB_DIR)/node_modules/@galanov-and-co/postgres-migrate/goose-version\n' +
+        'GOOSE_VERSION := $(shell cat $(GOOSE_VERSION_FILE) 2>/dev/null)\n' +
+        'GOOSE ?= go run github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION)\n',
+    );
+    for (const target of ['migrate-up', 'migrate-down', 'migrate-status']) {
+      expect(output, `${target} needs the pin`).toMatch(new RegExp(`^${target}: migrate-db-url-set migrate-goose-version ##`, 'm'));
+    }
+    // Every goose call goes through the pin; migrate-new writes its file itself (go-migrate-new.integration.test.ts).
+    expect(output.match(/^\t+goose /gm), 'no target runs an unpinned goose from PATH').toBeNull();
+    expect(output).not.toContain(' create $(SCHEMA)');
     expect(output).not.toContain('data/migrations');
   });
 

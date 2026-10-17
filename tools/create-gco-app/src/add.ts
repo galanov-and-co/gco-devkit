@@ -4,7 +4,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { findProjectRoot } from './manifest/find.js';
 import { readManifest } from './manifest/read.js';
-import { assertOnePostgresDatabase, bindableDbType, findBoundDatabase } from './manifest/bindings.js';
+import { assertOnePostgresDatabase, bindableDbType, findBoundDatabase, resolveBoundDatabases } from './manifest/bindings.js';
 import {
   appendComponent,
   appendDatabase,
@@ -134,16 +134,12 @@ async function afterAdd(
   return { workflowFiles: [], releaseLabelWarning: null };
 }
 
-/**
- * Resolve a component's bound DBs (manifest names → DatabaseResource entries). Every name resolves: `readManifest`
- * refuses a manifest binding that names no database of the component's type, and `add go --databases` and
- * `add binding` check the names they write before rendering.
- */
+/** Resolve a component's bound DBs (manifest names → DatabaseResource entries); see `resolveBoundDatabases`. */
 export function resolveComponentDatabases(
   component: Component,
   allDatabases: DatabaseResource[],
 ): DatabaseResource[] {
-  return (component.databases ?? []).flatMap((name) => findBoundDatabase(component.type, allDatabases, name) ?? []);
+  return resolveBoundDatabases(component, allDatabases);
 }
 
 /**

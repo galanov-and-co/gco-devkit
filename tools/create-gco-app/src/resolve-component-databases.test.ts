@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import { resolveComponentDatabases } from './add.js';
+import type { DatabaseResource } from './manifest/read.js';
+
+const d1Main: DatabaseResource = { type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['public'] };
+const pgMain: DatabaseResource = { type: 'postgres', name: 'main', path: 'server/postgres/main', schemas: ['main'] };
+const d1Cache: DatabaseResource = { type: 'd1', name: 'cache', path: 'edge/d1/cache', schemas: ['public'] };
+const all = [d1Main, pgMain, d1Cache];
+
+describe('resolveComponentDatabases', () => {
+  it('resolves each name to the database of the type the component binds', () => {
+    expect(resolveComponentDatabases({ type: 'go', name: 'api', path: 'server/api', databases: ['main'] }, all)).toEqual([pgMain]);
+    expect(
+      resolveComponentDatabases({ type: 'worker', name: 'edge', path: 'edge/workers/edge', databases: ['main', 'cache'] }, all),
+    ).toEqual([d1Main, d1Cache]);
+    expect(resolveComponentDatabases({ type: 'go', name: 'api', path: 'server/api' }, all)).toEqual([]);
+  });
+
+  it('throws on a name it cannot resolve, rather than dropping it', () => {
+    for (const [type, name] of [['go', 'cache'], ['worker', 'nope'], ['frontend', 'main']] as const) {
+      expect(() => resolveComponentDatabases({ type, name: 'c', path: 'x/c', databases: [name] }, all)).toThrow(
+        `Component "${type}/c" binds "${name}", which resolves to no database it can bind. ` +
+          'readManifest and add refuse such a binding before this point: this is a create-gco-app bug.',
+      );
+    }
+  });
+});

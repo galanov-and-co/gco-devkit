@@ -4,6 +4,7 @@ import { Eta } from 'eta';
 import { getDependencySources } from '../dependencies/sources.js';
 import type { TemplateDependencies } from '../dependencies/sources.js';
 import type { DatabaseResource } from '../manifest/read.js';
+import { postgresDev } from './postgres-dev.js';
 import { workerPrefix } from './worker-names.js';
 
 /** A single project component (frontend, worker, go). */
@@ -152,6 +153,8 @@ export async function renderTemplate(
       dependencies,
       // The project part of every Cloudflare Worker name (`./worker-names.ts`).
       workerPrefix: workerPrefix(context.projectName),
+      // The dev stack's Postgres values, one source with compose.yaml (`./postgres-dev.ts`).
+      postgresDev,
     });
     return rendered;
   }

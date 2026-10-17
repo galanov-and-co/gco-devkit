@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { renderTemplate } from '../../engine/template.js';
 import type { Component, TemplateContext } from '../../engine/template.js';
 import { templateDestPath } from '../template-path.js';
-import { findBoundDatabase } from '../../manifest/bindings.js';
+import { resolveBoundDatabases } from '../../manifest/bindings.js';
 import { hasMobileComponent } from '../../dependencies/named-catalogs.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -186,10 +186,7 @@ export async function renderWorkflows(
           ...workflowContext,
           componentName: component.name,
           componentPath: component.path,
-          componentDatabases: (component.databases ?? []).flatMap((name) => {
-            const db = findBoundDatabase(component.type, context.databases ?? [], name);
-            return db ? [db] : [];
-          }),
+          componentDatabases: resolveBoundDatabases(component, context.databases ?? []),
           workflowFileName: destRelPath,
         });
 

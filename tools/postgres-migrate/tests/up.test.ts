@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { gooseCommand, gooseFailure, systemGoose } from '../src/goose.js';
+import { GOOSE_VERSION, gooseCommand, gooseFailure, systemGoose } from '../src/goose.js';
 import { selectSchemas, upSection } from '../src/schemas.js';
 import { parseUpArgs, readMigrationUrl, status, up } from '../src/up.js';
 
@@ -101,10 +101,10 @@ describe('up', () => {
     const bin = path.join(root, 'bin');
     const seen = path.join(root, 'seen');
     mkdirSync(bin);
-    // A goose that answers --version, records what it was given, and fails every command.
+    // A goose at the pinned version that answers --version, records what it was given, and fails every command.
     writeFileSync(
       path.join(bin, 'goose'),
-      `#!/bin/sh\n[ "$1" = --version ] && exit 0\nprintf '%s\\n' "argv=$*" "driver=$GOOSE_DRIVER" "dbstring=$GOOSE_DBSTRING" > '${seen}'\nexit 3\n`,
+      `#!/bin/sh\n[ "$1" = --version ] && { echo "goose version: ${GOOSE_VERSION}"; exit 0; }\nprintf '%s\\n' "argv=$*" "driver=$GOOSE_DRIVER" "dbstring=$GOOSE_DBSTRING" > '${seen}'\nexit 3\n`,
     );
     chmodSync(path.join(bin, 'goose'), 0o755);
     vi.stubEnv('PATH', `${bin}:${process.env['PATH'] ?? ''}`);
