@@ -57,7 +57,7 @@ async function candidatesFor(prev: string[], cur: string): Promise<string[]> {
     if (positionalIndex === 0) return ADD_VERBS;
     if (positionalIndex === 1) {
       const verb = prev[1];
-      if (verb === 'database') return DATABASE_TYPES;
+      if (verb === 'database') return await listAddableDatabaseTypes();
       if (verb === 'schema') return await listDatabaseNames();
       if (verb === 'binding') return await listBindableComponentNames();
       return [];
@@ -85,6 +85,19 @@ async function candidatesFor(prev: string[], cur: string): Promise<string[]> {
   }
 
   return [];
+}
+
+/** Both types, less `postgres` inside a project that already has its one Postgres database. */
+async function listAddableDatabaseTypes(): Promise<string[]> {
+  try {
+    const root = await findProjectRoot(process.cwd());
+    const manifest = await readManifest(root);
+    return manifest.spec.databases.some((d) => d.type === 'postgres')
+      ? DATABASE_TYPES.filter((t) => t !== 'postgres')
+      : DATABASE_TYPES;
+  } catch {
+    return DATABASE_TYPES;
+  }
 }
 
 async function listDatabaseNames(): Promise<string[]> {

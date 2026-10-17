@@ -20,8 +20,8 @@ version: "2"
 # Each block reads its schema's generated schema.sql in the database package, never the
 # migrations (portfolio/rules/postgres/schemas-and-migrations.md §5).
 #
-# Example for the "<%= schema %>" module of the "<%= it.componentName %>" service, which owns the
-# schema of that name:
+# Example for a module of the "<%= it.componentName %>" service, shown on the "<%= schema %>" schema; a
+# real block names the schema of the module this service owns:
 #
 # sql:
 #   - name: <%= schema %>_primary

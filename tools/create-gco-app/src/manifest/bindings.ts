@@ -31,42 +31,60 @@ function quotedList(names: string[]): string {
   return quoted.length < 2 ? quoted.join('') : `${quoted.slice(0, -1).join(', ')} and ${quoted.at(-1)!}`;
 }
 
+/** The `add schema` command for a schema in Postgres database `name`, with `--type` when a D1 shares the name. */
+function addSchemaCommand(name: string, databases: Pick<DatabaseResource, 'type' | 'name'>[]): string {
+  const typeFlag = databases.some((d) => d.type !== 'postgres' && d.name === name) ? ' --type postgres' : '';
+  return `create-gco-app add schema ${name} <schema>${typeFlag}`;
+}
+
 /**
- * Refuse a Go service bound to more than one Postgres database. The service
- * opens one pool from one `PRIMARY_DB_URL`, and on the hub a tenant has one
- * database (RFC §8.1), so a second binding names a database it never reaches.
- * A new module takes a schema in the bound database instead.
+ * Refuse a project with more than one Postgres database. A hub tenant has one database (RFC §8.1), each Go
+ * service opens one pool from one `PRIMARY_DB_URL`, and each database package builds its own migration image, so
+ * a second database has nowhere to deploy. A new module takes a schema in the one database; a component that
+ * needs a Postgres database of its own belongs in a second app. D1 databases are not counted.
  *
- * Only the names that are Postgres databases count: a name no Postgres database holds is refused elsewhere, as an
- * unknown or wrong-type binding. `source` says where the bindings came from: an `add` that would write them, or a
- * manifest that already holds them, which every command refuses until the extra names are removed by hand.
+ * `databases` is the project's whole set, with any the command would add. `source` says where they came from: a
+ * `create` or an `add` that would scaffold them, or a manifest that already holds them, which every command
+ * refuses until the extra databases are removed by hand.
  */
-export function assertOnePostgresBinding(
-  component: Pick<Component, 'type' | 'name'>,
-  names: string[],
-  databases: DatabaseResource[],
-  source: 'add' | 'manifest' = 'add',
+export function assertOnePostgresDatabase(
+  databases: Pick<DatabaseResource, 'type' | 'name'>[],
+  source: 'create' | 'add' | 'manifest',
 ): void {
-  if (component.type !== 'go') return;
-  const postgres = [...new Set(names)].filter((n) => databases.some((d) => d.type === 'postgres' && d.name === n));
+  const postgres = [...new Set(databases.filter((d) => d.type === 'postgres').map((d) => d.name))];
   if (postgres.length < 2) return;
-  const [first, ...rest] = postgres;
-  const typeFlag = databases.some((d) => d.type !== 'postgres' && d.name === first) ? ' --type postgres' : '';
-  const addSchema = `create-gco-app add schema ${first!} <schema>${typeFlag}`;
-  const why =
-    `Go service "${component.name}" can bind one Postgres database, and its bindings name ${quotedList(postgres)}: ` +
-    `it opens one pool from PRIMARY_DB_URL, and a hub tenant has one database.`;
+  const [first, ...rest] = postgres as [string, ...string[]];
+  const addSchema = addSchemaCommand(first, databases);
+  const secondApp = 'A component that needs a Postgres database of its own belongs in a second app.';
+  const why = 'a project has one Postgres database, as a hub tenant has one database';
+  if (source === 'add') {
+    throw new Error(
+      `This project has Postgres database "${first}", and ${quotedList(rest)} would be a second: ${why}. ` +
+        `Give a new module a schema in "${first}" instead (${addSchema}). ${secondApp}`,
+    );
+  }
+  if (source === 'create') {
+    throw new Error(
+      `--postgres names ${quotedList(postgres)}: ${why}. Pass one --postgres, and once the project exists give ` +
+        `each further module a schema in "${first}" (${addSchema}). ${secondApp}`,
+    );
+  }
+  const dirs = rest.map((n) => `server/postgres/${n}/`);
+  const workflows = rest.map((n) => `.github/workflows/postgres-${n}-ci.yml`);
+  const one = rest.length === 1;
+  const its = one ? 'its' : 'their';
   throw new Error(
-    source === 'add'
-      ? `${why} Give a new module a schema in "${first!}" instead (${addSchema}), and don't bind ${quotedList(rest)}.`
-      : `${why} Remove ${quotedList(rest)} from "${component.name}"'s "databases" in .gco.spec.json: every command ` +
-          `refuses this project until then. Then give a new module a schema in "${first!}" (${addSchema}).`,
+    `.gco.spec.json declares Postgres databases ${quotedList(postgres)}: ${why}. Remove ${quotedList(rest)} from ` +
+      `"databases", and from every component's "databases", in .gco.spec.json. Delete ${quotedList(dirs)} and ` +
+      `every generated file that names ${one ? 'it' : 'them'}: ${its} compose services, ` +
+      `${quotedList(workflows)}, ${its} pnpm-workspace.yaml ${one ? 'entry' : 'entries'} and ${its} release-please ` +
+      `${one ? 'package' : 'packages'}. Every command refuses this project until then. Then move each module of ` +
+      `${quotedList(rest)} into "${first}" as a schema (${addSchema}), or move the component that needs it into ` +
+      `a second app.`,
   );
 }
 
-/** Refuse a manifest whose bindings break a rule `add` holds: run on every read, before any command writes. */
-export function assertManifestBindings(components: Component[], databases: DatabaseResource[]): void {
-  for (const component of components) {
-    assertOnePostgresBinding(component, component.databases ?? [], databases, 'manifest');
-  }
+/** Refuse a manifest that breaks a rule `create` and `add` hold: run on every read, before any command writes. */
+export function assertManifestDatabases(databases: DatabaseResource[]): void {
+  assertOnePostgresDatabase(databases, 'manifest');
 }

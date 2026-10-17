@@ -43,13 +43,12 @@
  *    per-service artifact they run through — the rendered `Makefile.eta` — is
  *    still exercised here by `openapi-codegen-check`.
  *
- * GO WITH POSTGRES BOUND. Both Go services in `full-multi-stack` are unbound
- * (two postgres databases make the binding ambiguous, F15), so the template's
- * database half — the primary and read-replica handles, the GET/HEAD replica
- * mark, the read-only test session — renders only in a bound scaffold. The
- * last block below generates `single-postgres` (one Go service bound to one
- * postgres) and runs its quality targets, which run those tests against a
- * Testcontainers Postgres, plus `sqlc-check` against a planted
+ * GO WITH POSTGRES BOUND. Both Go services in `full-multi-stack` bind its one
+ * postgres database, so the batteries above run the template's database half —
+ * the primary and read-replica handles, the GET/HEAD replica mark, the
+ * read-only test session — against a Testcontainers Postgres. The last block
+ * below generates `single-postgres` (one Go service bound to one postgres) and
+ * pins those tests by name, plus `sqlc-check` against a planted
  * `read_replica.sql` both ways. It needs Docker on top of the T3 gate.
  */
 

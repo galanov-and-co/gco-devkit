@@ -4,7 +4,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { findProjectRoot } from './manifest/find.js';
 import { readManifest } from './manifest/read.js';
-import { assertOnePostgresBinding, bindableDbType, findBoundDatabase } from './manifest/bindings.js';
+import { assertOnePostgresDatabase, bindableDbType, findBoundDatabase } from './manifest/bindings.js';
 import {
   appendComponent,
   appendDatabase,
@@ -136,8 +136,7 @@ async function afterAdd(
 
 /**
  * Resolve a component's bound DBs (manifest names → DatabaseResource entries).
- * Throws if a declared binding name doesn't exist in the manifest's databases,
- * or if a Go service binds more than one Postgres database.
+ * Throws if a declared binding name doesn't exist in the manifest's databases.
  */
 export function resolveComponentDatabases(
   component: Component,
@@ -155,7 +154,6 @@ export function resolveComponentDatabases(
     }
     resolved.push(db);
   }
-  assertOnePostgresBinding(component, names, allDatabases);
   return resolved;
 }
 
@@ -421,7 +419,6 @@ export async function addComponent(
         );
       }
     }
-    assertOnePostgresBinding({ type, name }, options.databases, manifest.spec.databases);
     bindings = options.databases;
   } else if (dbType) {
     const implicit = inferImplicitBinding(type, manifest.spec.databases);
@@ -744,7 +741,7 @@ export interface AddDatabaseResult {
 /**
  * Scaffold a new DB resource:
  * 1. Find project root + read manifest
- * 2. Validate (no duplicate name for same type)
+ * 2. Validate (no duplicate name for same type; one Postgres database per project)
  * 3. Scaffold DB directory + its first schema (`firstSchemaFor`)
  * 4. Update pnpm-workspace.yaml
  * 5. Append DB resource to manifest
@@ -769,6 +766,7 @@ export async function addDatabase(
       `Database "${type}/${name}" already exists in the manifest (path: ${duplicate.path})`,
     );
   }
+  assertOnePostgresDatabase([...manifest.spec.databases, { type, name }], 'add');
 
   const dbPath = resolveDatabasePath(type, name);
 
@@ -1035,7 +1033,6 @@ export async function addBinding(
   }
 
   const updatedBindings = [...existing, dbName];
-  assertOnePostgresBinding(component, updatedBindings, manifest.spec.databases);
   const updatedManifest = await updateComponentBindings(
     projectRoot,
     manifest,

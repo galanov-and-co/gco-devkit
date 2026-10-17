@@ -205,7 +205,7 @@ describe('computeCompletions — robustness', () => {
 
 // ─── Dynamic completion: add schema <TAB> reads .gco.spec.json ───────────────
 
-describe('computeCompletions — add schema (dynamic)', () => {
+describe('computeCompletions — add schema and add database (dynamic)', () => {
   let projectRoot: string;
   let originalCwd: string;
 
@@ -252,6 +252,23 @@ describe('computeCompletions — add schema (dynamic)', () => {
     expect(await computeCompletions(['add', 'schema', 'an'])).toEqual([
       'analytics',
     ]);
+  });
+
+  it('omits postgres from "add database" when the project has its Postgres database', async () => {
+    process.chdir(projectRoot);
+    expect(await computeCompletions(['add', 'database', ''])).toEqual(['d1']);
+  });
+
+  it('falls back to both types, and no names, when the manifest holds two Postgres databases', async () => {
+    const spec = JSON.parse(await readFile(path.join(projectRoot, '.gco.spec.json'), 'utf-8')) as {
+      databases: unknown[];
+    };
+    spec.databases.push({ type: 'postgres', name: 'audit', path: 'server/postgres/audit', schemas: ['public'] });
+    await writeFile(path.join(projectRoot, '.gco.spec.json'), JSON.stringify(spec), 'utf-8');
+    process.chdir(projectRoot);
+    // readManifest refuses it, as it refuses any manifest that does not read; `add` then names the hand fix.
+    expect(await computeCompletions(['add', 'database', ''])).toEqual(['d1', 'postgres']);
+    expect(await computeCompletions(['add', 'schema', ''])).toEqual([]);
   });
 
   it('emits nothing when outside any gco project', async () => {

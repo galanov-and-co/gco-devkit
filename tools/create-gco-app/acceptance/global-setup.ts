@@ -7,9 +7,10 @@
  *  - `root-only` — the absence sentinel. Covers "scaffolder works with nothing
  *    selected" bugs (e.g. root-only audit findings F1–F4).
  *  - `full-multi-stack` — the SUPERSET: 2 frontends + 2 workers + 2 Go services
- *    + 2 D1 + 2 postgres. Single installed scaffold satisfies every T2/T3
- *    check (worker/go/frontend/root/e2e/lefthook) AND the §6.7 per-instance
- *    assertions (F5/F13/F15) without needing separate multi-* scaffolds.
+ *    + 2 D1 + the one postgres both Go services bind. Single installed
+ *    scaffold satisfies every T2/T3 check (worker/go/frontend/root/e2e/lefthook)
+ *    AND the §6.7 per-instance assertions (F13/F15) without needing separate
+ *    multi-* scaffolds.
  *
  * Why globalSetup (vs setupFiles): vitest runs `setupFiles` per test file,
  * `globalSetup` once for the whole suite. T2 and T3 tests live in different
