@@ -16,6 +16,7 @@
 import path from 'node:path';
 import { generateFiles, staleFiles, writeFiles } from './generate.js';
 import { systemGoose } from './goose.js';
+import { newMigration } from './new.js';
 import { discoverSchemas, selectSchemas } from './schemas.js';
 import { parseUpArgs, readMigrationUrl, status, up } from './up.js';
 
@@ -45,12 +46,7 @@ async function main(argv: string[]): Promise<void> {
     case 'new': {
       const [schema, ...descParts] = rest;
       if (!schema || descParts.length === 0) throw new Error('Usage: postgres-migrate new <schema> <description>');
-      const migrationsDir = path.join(dbRoot, schema, 'migrations');
-      try {
-        systemGoose()(['-dir', migrationsDir, 'create', `${schema}__${descParts.join('_')}`, 'sql']);
-      } catch (err) {
-        throw new Error(`new ${schema}: ${err instanceof Error ? err.message : String(err)}`);
-      }
+      console.log(`created ${path.relative(dbRoot, newMigration(dbRoot, schema, descParts))}`);
       return;
     }
     case 'generate': {

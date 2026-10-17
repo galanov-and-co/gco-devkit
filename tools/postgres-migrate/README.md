@@ -10,7 +10,7 @@ Run with the working directory set to the database package.
 postgres-migrate up --schemas a,b      # apply the named schemas' migrations, in name order
 postgres-migrate local                 # apply every schema's migrations to the local dev database
 postgres-migrate status                # goose status of every schema on the local dev database
-postgres-migrate new <schema> <desc>   # create a migration
+postgres-migrate new <schema> <desc>   # create <schema>/migrations/<version>_<schema>__<desc>.sql
 postgres-migrate generate [--check]    # write each <schema>/schema.sql and tables.ts
 ```
 
