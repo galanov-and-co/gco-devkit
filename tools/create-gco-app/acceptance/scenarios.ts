@@ -14,7 +14,8 @@
  *    scenario with two instances of every multi-instance type.
  *
  *    The 13th §9 shape, `multi-postgres`, is in `REFUSED_SCENARIOS`: a project
- *    has one Postgres database, so the scaffolder must refuse it by name.
+ *    has one Postgres database, so the scaffolder must refuse it by name. So is
+ *    `full-multi-stack-two-postgres`, the superset's shape before that rule.
  *
  *    T1 is essentially free (scaffold-only), so broad scenario coverage there
  *    catches per-shape conditional-generation bugs (a root-only parity audit
@@ -256,6 +257,34 @@ export const REFUSED_SCENARIOS: readonly RefusedScenario[] = [
       /^--postgres names "main" and "analytics": a project has one Postgres database.*\(create-gco-app add schema main <schema>\)\. A component that needs a Postgres database of its own belongs in a second app\.$/,
     addRefusal:
       /^This project has Postgres database "main", and "analytics" would be a second: .*\(create-gco-app add schema main <schema>\)\. A component that needs a Postgres database of its own belongs in a second app\.$/,
+  },
+  {
+    slug: 'full-multi-stack-two-postgres',
+    description:
+      'The superset shape before a project had one Postgres database: ' +
+      '`full-multi-stack` with a second postgres database, `analytics`. Both ' +
+      'create and add database refuse it; the D1 named `main` puts ' +
+      '`--type postgres` in the `add schema` they name.',
+    components: [
+      { type: 'frontend', name: 'main' },
+      { type: 'frontend', name: 'admin' },
+      { type: 'worker', name: 'api' },
+      { type: 'worker', name: 'edge' },
+      { type: 'go', name: 'server' },
+      { type: 'go', name: 'worker' },
+      { type: 'mobile', name: 'rider' },
+      { type: 'mobile', name: 'driver' },
+    ],
+    databases: [
+      { type: 'd1', name: 'main' },
+      { type: 'd1', name: 'audit' },
+      { type: 'postgres', name: 'main' },
+      { type: 'postgres', name: 'analytics' },
+    ],
+    createRefusal:
+      /^--postgres names "main" and "analytics": a project has one Postgres database.*\(create-gco-app add schema main <schema> --type postgres\)\. A component that needs a Postgres database of its own belongs in a second app\.$/,
+    addRefusal:
+      /^This project has Postgres database "main", and "analytics" would be a second: .*\(create-gco-app add schema main <schema> --type postgres\)\. A component that needs a Postgres database of its own belongs in a second app\.$/,
   },
 ] as const;
 

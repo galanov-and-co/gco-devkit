@@ -6,8 +6,10 @@
  * project directory, and the incremental `add` path refuses the database that
  * breaks the rule and leaves the project it was added to as it was.
  *
- * `multi-postgres` is here because a project has one Postgres database: a hub
+ * Both entries are here because a project has one Postgres database: a hub
  * tenant has one, and each database package builds its own migration image.
+ * `multi-postgres` is the bare shape; `full-multi-stack-two-postgres` is the
+ * superset scaffold's shape before that rule, with every component type beside it.
  */
 
 import { existsSync } from 'node:fs';
@@ -54,13 +56,16 @@ describe('T1 — refused scenarios [T1]', () => {
     it(`${scenario.slug} — add refuses the database that breaks the rule, and writes nothing`, async () => {
       const projectDir = path.join(await makeScenarioDir(`${scenario.slug}-refused-add`), 'acceptance-app');
       await createProject(createInput({ ...scenario, components: [], databases: [] }, projectDir));
-      const [first, ...rest] = scenario.databases;
-      await addDatabase(first!.type, first!.name, { projectRoot: projectDir });
+      // Every database up to and including the first Postgres one is allowed; each Postgres one after it is refused.
+      const firstPostgres = scenario.databases.findIndex((d) => d.type === 'postgres');
+      const allowed = scenario.databases.filter((d, i) => i <= firstPostgres || d.type !== 'postgres');
+      const refused = scenario.databases.filter((d, i) => i > firstPostgres && d.type === 'postgres');
+      for (const db of allowed) await addDatabase(db.type, db.name, { projectRoot: projectDir });
       const spec = await readFile(path.join(projectDir, '.gco.spec.json'), 'utf-8');
 
-      // §6.4 no-op guard: a scenario with nothing after its first database refuses nothing.
-      expect(rest.length).toBeGreaterThan(0);
-      for (const db of rest) {
+      // §6.4 no-op guard: a scenario with no second Postgres database refuses nothing.
+      expect(refused.length).toBeGreaterThan(0);
+      for (const db of refused) {
         await expect(addDatabase(db.type, db.name, { projectRoot: projectDir })).rejects.toThrow(
           scenario.addRefusal,
         );

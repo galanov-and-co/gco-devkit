@@ -292,6 +292,18 @@ function hasAnyComponent(opts: CliOptions): boolean {
   );
 }
 
+/** The name prompt's check: one name or more, and one only for the project's Postgres database. */
+export function validateComponentNames(type: string, value: string | undefined): string | undefined {
+  const trimmed = (value ?? '').trim();
+  if (trimmed.length === 0) return `At least one ${type} name is required`;
+  const names = trimmed.split(',').map((s) => s.trim()).filter((s) => s.length > 0);
+  if (names.length === 0) return 'Enter at least one valid component name';
+  if (type === 'postgres' && names.length > 1) {
+    return 'A project has one Postgres database: enter one name, and give each further module a schema in it';
+  }
+  return undefined;
+}
+
 /**
  * Prompt for component names when the user selected a type interactively.
  * Falls back to the CLI-provided list if non-empty.
@@ -308,13 +320,7 @@ async function promptComponentNames(
         ? 'Postgres database name (one per project):'
         : `${capitalize(type)} component name(s) (comma-separated):`,
     placeholder: defaultNameFor(type),
-    validate: (v) => {
-      const trimmed = (v ?? '').trim();
-      if (trimmed.length === 0) return `At least one ${type} name is required`;
-      const names = trimmed.split(',').map((s) => s.trim()).filter((s) => s.length > 0);
-      if (names.length === 0) return 'Enter at least one valid component name';
-      return undefined;
-    },
+    validate: (v) => validateComponentNames(type, v),
   });
 
   if (p.isCancel(result)) {

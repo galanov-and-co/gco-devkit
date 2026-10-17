@@ -69,11 +69,18 @@ export function assertOnePostgresDatabase(
         `each further module a schema in "${first}" (${addSchema}). ${secondApp}`,
     );
   }
+  const dirs = rest.map((n) => `server/postgres/${n}/`);
+  const workflows = rest.map((n) => `.github/workflows/postgres-${n}-ci.yml`);
+  const one = rest.length === 1;
+  const its = one ? 'its' : 'their';
   throw new Error(
     `.gco.spec.json declares Postgres databases ${quotedList(postgres)}: ${why}. Remove ${quotedList(rest)} from ` +
-      `"databases", and from every component's "databases", in .gco.spec.json: every command refuses this ` +
-      `project until then. Then move each module of ${quotedList(rest)} into "${first}" as a schema (${addSchema}), ` +
-      `or move the component that needs it into a second app.`,
+      `"databases", and from every component's "databases", in .gco.spec.json. Delete ${quotedList(dirs)} and ` +
+      `every generated file that names ${one ? 'it' : 'them'}: ${its} compose services, ` +
+      `${quotedList(workflows)}, ${its} pnpm-workspace.yaml ${one ? 'entry' : 'entries'} and ${its} release-please ` +
+      `${one ? 'package' : 'packages'}. Every command refuses this project until then. Then move each module of ` +
+      `${quotedList(rest)} into "${first}" as a schema (${addSchema}), or move the component that needs it into ` +
+      `a second app.`,
   );
 }
 

@@ -116,7 +116,9 @@ describe('readManifest — one Postgres database', () => {
     await expect(readManifest(dir)).rejects.toThrow(
       '.gco.spec.json declares Postgres databases "main" and "audit": a project has one Postgres database, as a ' +
         'hub tenant has one database. Remove "audit" from "databases", and from every component\'s "databases", ' +
-        'in .gco.spec.json: every command refuses this project until then. Then move each module of "audit" into ' +
+        'in .gco.spec.json. Delete "server/postgres/audit/" and every generated file that names it: its compose ' +
+        'services, ".github/workflows/postgres-audit-ci.yml", its pnpm-workspace.yaml entry and its ' +
+        'release-please package. Every command refuses this project until then. Then move each module of "audit" into ' +
         '"main" as a schema (create-gco-app add schema main <schema>), or move the component that needs it into ' +
         'a second app.',
     );

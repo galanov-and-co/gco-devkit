@@ -107,17 +107,17 @@ function serviceKeyFor(component: Component): string {
   return `${component.type}-${component.name}`;
 }
 
-/** Per-postgres dev DB name. */
+/** The Postgres database's dev DB name. */
 function postgresDevDbName(dbName: string): string {
   return `${dbName}_dev`;
 }
 
-/** Per-postgres container service key. */
+/** The Postgres database's container service key. */
 function postgresServiceKeyFor(dbName: string): string {
   return `postgres-${dbName}`;
 }
 
-/** Per-postgres dev DB URL inside the compose network. */
+/** The Postgres database's dev DB URL inside the compose network. */
 function postgresDevUrl(dbName: string): string {
   return `postgres://app:dev_password@${postgresServiceKeyFor(dbName)}:5432/${postgresDevDbName(dbName)}?sslmode=disable`;
 }
@@ -481,7 +481,7 @@ function addMigrateReadyToAppServices(services: yaml.YAMLMap): void {
       serviceKey.startsWith('worker-d1-ready-') ||
       serviceKey.startsWith('postgres-migrate-') ||
       serviceKey.startsWith('schemas-') ||
-      serviceKey.startsWith('postgres-') || // per-DB postgres containers
+      serviceKey.startsWith('postgres-') || // the Postgres database's container
       serviceKey === 'migrate-ready' ||
       serviceKey === 'traefik'
     ) continue;

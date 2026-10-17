@@ -87,16 +87,24 @@ async function candidatesFor(prev: string[], cur: string): Promise<string[]> {
   return [];
 }
 
-/** Both types, less `postgres` inside a project that already has its one Postgres database. */
+/**
+ * Both types outside a project; inside one, both less `postgres` once it has its one Postgres database, and none
+ * when its manifest is refused, as `add database` would refuse it.
+ */
 async function listAddableDatabaseTypes(): Promise<string[]> {
+  let root: string;
   try {
-    const root = await findProjectRoot(process.cwd());
+    root = await findProjectRoot(process.cwd());
+  } catch {
+    return DATABASE_TYPES;
+  }
+  try {
     const manifest = await readManifest(root);
     return manifest.spec.databases.some((d) => d.type === 'postgres')
       ? DATABASE_TYPES.filter((t) => t !== 'postgres')
       : DATABASE_TYPES;
   } catch {
-    return DATABASE_TYPES;
+    return [];
   }
 }
 

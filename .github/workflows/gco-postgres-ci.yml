@@ -29,9 +29,8 @@ permissions:
 env:
   GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
-# Keyed on `database-path` as well as the ref: a repository with two Postgres databases calls
-# this once per database, and inside a called workflow `github.ref` is the CALLER's ref
-# (devkit/rules/reusable-workflows.md §8).
+# Keyed on `database-path` as well as the ref: inside a called workflow `github.ref` is the
+# CALLER's ref (devkit/rules/reusable-workflows.md §8).
 concurrency:
   group: gco-postgres-ci-${{ inputs.database-path }}-${{ github.ref }}
   cancel-in-progress: true

@@ -842,7 +842,10 @@ describe('component-to-database binding model', () => {
       await expect(addSchema('main', 'ledger', { projectRoot: tmpDir })).rejects.toThrow(
         '.gco.spec.json declares Postgres databases "main", "audit" and "billing": a project has one Postgres ' +
           'database, as a hub tenant has one database. Remove "audit" and "billing" from "databases", and from ' +
-          'every component\'s "databases", in .gco.spec.json: every command refuses this project until then. ' +
+          'every component\'s "databases", in .gco.spec.json. Delete "server/postgres/audit/" and ' +
+          '"server/postgres/billing/" and every generated file that names them: their compose services, ' +
+          '".github/workflows/postgres-audit-ci.yml" and ".github/workflows/postgres-billing-ci.yml", their ' +
+          'pnpm-workspace.yaml entries and their release-please packages. Every command refuses this project until then. ' +
           'Then move each module of "audit" and "billing" into "main" as a schema ' +
           '(create-gco-app add schema main <schema>), or move the component that needs it into a second app.',
       );

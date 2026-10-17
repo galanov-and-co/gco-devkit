@@ -83,10 +83,19 @@ describe('the acceptance scenario matrix', () => {
     expect(SCENARIOS.filter((s) => s.slug !== 'full-multi-stack')).toHaveLength(12);
   });
 
-  it('carries the refused §9 shape, multi-postgres, apart from the scaffolded ones', () => {
-    expect(REFUSED_SCENARIOS.map((s) => s.slug)).toEqual(['multi-postgres']);
-    expect(REFUSED_SCENARIOS[0]!.databases.filter((d) => d.type === 'postgres')).toHaveLength(2);
-    expect(SCENARIOS.map((s) => s.slug)).not.toContain('multi-postgres');
+  it('carries the refused shapes, multi-postgres and full-multi-stack-two-postgres, apart from the scaffolded ones', () => {
+    expect(REFUSED_SCENARIOS.map((s) => s.slug)).toEqual(['multi-postgres', 'full-multi-stack-two-postgres']);
+    for (const refused of REFUSED_SCENARIOS) {
+      expect(refused.databases.filter((d) => d.type === 'postgres'), refused.slug).toHaveLength(2);
+      expect(SCENARIOS.map((s) => s.slug)).not.toContain(refused.slug);
+    }
+  });
+
+  it('refuses full-multi-stack plus a second Postgres database, and nothing else', () => {
+    const refused = REFUSED_SCENARIOS.find((s) => s.slug === 'full-multi-stack-two-postgres')!;
+    const superset = getScenario('full-multi-stack');
+    expect(refused.components).toEqual(superset.components);
+    expect(refused.databases).toEqual([...superset.databases, { type: 'postgres', name: 'analytics' }]);
   });
 
   it('gives no scaffolded scenario a second Postgres database', () => {

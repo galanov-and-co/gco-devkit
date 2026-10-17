@@ -259,6 +259,17 @@ describe('computeCompletions — add schema and add database (dynamic)', () => {
     expect(await computeCompletions(['add', 'database', ''])).toEqual(['d1']);
   });
 
+  it('emits no database type or name when the manifest holds two Postgres databases', async () => {
+    const spec = JSON.parse(await readFile(path.join(projectRoot, '.gco.spec.json'), 'utf-8')) as {
+      databases: unknown[];
+    };
+    spec.databases.push({ type: 'postgres', name: 'audit', path: 'server/postgres/audit', schemas: ['public'] });
+    await writeFile(path.join(projectRoot, '.gco.spec.json'), JSON.stringify(spec), 'utf-8');
+    process.chdir(projectRoot);
+    expect(await computeCompletions(['add', 'database', ''])).toEqual([]);
+    expect(await computeCompletions(['add', 'schema', ''])).toEqual([]);
+  });
+
   it('emits nothing when outside any gco project', async () => {
     const empty = path.join(
       tmpdir(),

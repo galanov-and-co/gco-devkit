@@ -1730,6 +1730,11 @@ describe('createProject — single compose.yaml', () => {
         'PrimaryDBURL = "PRIMARY_DB_URL"',
       );
     }
+
+    // The one host port, at the Postgres default.
+    expect(await readText(path.join(targetDir, '.env.example'))).toContain(
+      "# PostgreSQL direct access — the project's Postgres database\n# HOST_POSTGRES_MAIN_PORT=5432\n",
+    );
   });
 
   it('a Postgres database: its first schema, its CI caller, and its migration image released', async () => {
