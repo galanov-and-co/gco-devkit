@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.1.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.0...create-gco-app-v7.1.1) (2026-10-17)
+
+
+### Bug Fixes
+
+* **create-gco-app:** scaffold postgres-migrate 3.1.0 and gco-doctor 4.0.0 ([#1006](https://github.com/galanov-and-co/gco-devkit/issues/1006)) ([b141e90](https://github.com/galanov-and-co/gco-devkit/commit/b141e902de8a9ed8981ea2391f694b9a8512f209))
+
 ## [7.1.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.0.4...create-gco-app-v7.1.0) (2026-10-17)
 
 
