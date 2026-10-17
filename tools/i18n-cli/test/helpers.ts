@@ -114,7 +114,7 @@ export function recoveryLine(root: string, paths?: readonly string[], unmerged: 
   return (
     `${LOCK_FILE}: merge recovery, for each refusal above that follows a merge: take every file the lock records from one side, ` +
     `keeping the merged i18n/en.json. | run ${stage}git restore --source=<side> --staged --worktree -- ${[LOCK_FILE, ...[...recorded].sort()].join(' ')}, ` +
-    'then gco-i18n sync and gco-i18n translate, where <side> is HEAD^1 for yours or HEAD^2 for theirs once the merge is committed, HEAD or MERGE_HEAD before.'
+    'then gco-i18n sync and gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>, where <side> is HEAD^1 for yours or HEAD^2 for theirs once the merge is committed, HEAD or MERGE_HEAD before.'
   );
 }
 

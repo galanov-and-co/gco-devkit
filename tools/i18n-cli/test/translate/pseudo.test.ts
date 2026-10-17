@@ -65,7 +65,7 @@ describe('translate: the pseudo-locales by transform', () => {
     await translate(root, { client: fakeClient({ keep: KEEP }), cells: CELLS });
     translateWrite(root, 'fr', 'home.greeting', `${PSEUDO_SENTINEL}Bonjour, {name} !`);
     expect(lines(runCheck(root)).filter((l) => l.includes('sentinel'))).toEqual([
-      'i18n/fr.json home.greeting: invalid: has the pseudo-locale sentinel (U+2063 U+2063), which only en-XA and ar-XB text carries. | correct it, marking it "manual": true, or run gco-i18n translate.',
+      'i18n/fr.json home.greeting: invalid: has the pseudo-locale sentinel (U+2063 U+2063), which only en-XA and ar-XB text carries. | correct it, marking it "manual": true, or run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>.',
     ]);
   });
 });

@@ -6,6 +6,7 @@
  */
 import { execFileSync } from 'node:child_process';
 
+import { translateWithGoAhead } from '../command.js';
 import type { Problem } from '../problem.js';
 import { EN_FILE, LOCK_FILE } from '../product.js';
 
@@ -53,7 +54,7 @@ export function mergeRecovery(files: readonly string[], unmerged: readonly strin
       'merge recovery, for each refusal above that follows a merge: take every file the lock records from one side, ' +
       'keeping the merged i18n/en.json.',
     fix:
-      `run ${stage}git restore --source=<side> --staged --worktree -- ${paths.join(' ')}, then gco-i18n sync and gco-i18n translate, ` +
+      `run ${stage}git restore --source=<side> --staged --worktree -- ${paths.join(' ')}, then gco-i18n sync and ${translateWithGoAhead()}, ` +
       'where <side> is HEAD^1 for yours or HEAD^2 for theirs once the merge is committed, HEAD or MERGE_HEAD before.',
   };
 }

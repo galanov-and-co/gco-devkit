@@ -126,7 +126,7 @@ describe('gco-i18n translate', () => {
       verdict: () => ({ value: 'cannot', reason: 'no written standard' }),
     });
     await translateCommand([...FLAGS, '--only', 'fr,ru', '--root', root], first.injected);
-    const line = 'not retried, verdict "cannot": fr, ru. Omit each in .gco.spec.json, or reword the English each could not translate and run gco-i18n translate --redo fr,ru.\n';
+    const line = 'not retried, verdict "cannot": fr, ru. Omit each in .gco.spec.json, or reword the English each could not translate and run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --redo fr,ru.\n';
     const asked = deps();
     expect(await translateCommand([...FLAGS, '--only', 'fr,ru', '--retry-disputed', '--root', root], asked.injected)).toBe(0);
     expect(asked.client.requests).toEqual([]);
@@ -134,7 +134,7 @@ describe('gco-i18n translate', () => {
     // Only a covered language with a disputed key is named, and only when the run asks for the retry.
     const one = deps();
     await translateCommand([...FLAGS, '--only', 'ru', '--retry-disputed', '--root', root], one.injected);
-    expect(one.out[1]).toContain('not retried, verdict "cannot": ru. Omit it in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --redo ru.\n');
+    expect(one.out[1]).toContain('not retried, verdict "cannot": ru. Omit it in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --redo ru.\n');
     const routine = deps();
     await translateCommand([...FLAGS, '--only', 'fr,ru', '--root', root], routine.injected);
     expect(routine.out.join('')).not.toContain('not retried');
@@ -265,7 +265,7 @@ describe('gco-i18n translate', () => {
     const skipped = deps();
     expect(await translateCommand([...FLAGS, '--keys', 'home.title', '--root', root], skipped.injected)).toBe(0);
     expect(skipped.client.requests.map((r) => `${r.kind} ${r.language}`)).toEqual(['translate fr', 'review fr']);
-    expect(skipped.out[1]).toMatch(/^i18n translate: 2 calls, \d+ output tokens, 1 files written\nnot retried, verdict "cannot": ru\. Omit it in \.gco\.spec\.json, or reword the English it could not translate and run gco-i18n translate --redo ru\.\nfr: 0 written, 1 unchanged\n  unchanged, the value is the one the catalog held: home\.title\n$/);
+    expect(skipped.out[1]).toMatch(/^i18n translate: 2 calls, \d+ output tokens, 1 files written\nnot retried, verdict "cannot": ru\. Omit it in \.gco\.spec\.json, or reword the English it could not translate and run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --redo ru\.\nfr: 0 written, 1 unchanged\n  unchanged, the value is the one the catalog held: home\.title\n$/);
     expect(readLock(path.join(root, LOCK_FILE)).languages['ru']?.verdict?.value).toBe('cannot');
 
     const derived = deps();
@@ -373,7 +373,7 @@ describe('gco-i18n translate', () => {
     expect(partial.out[1]?.replace(/ \d+ output tokens/, ' N output tokens')).toBe(
       'i18n translate: 2 calls, N output tokens, 2 files written\n' +
         'fr: 1 written, verdict native\n' +
-        '  verdict native on part of the language: not recorded, the language keeps cannot (gco-i18n translate --redo fr judges every key)\n' +
+        '  verdict native on part of the language: not recorded, the language keeps cannot (gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --redo fr judges every key)\n' +
         `  over the qualification threshold: a "cannot" verdict from ${RETRY_ROW} (claude fable): no written standard\n`,
     );
     expect(readLock(path.join(root, LOCK_FILE)).languages['fr']?.verdict).toMatchObject({ value: 'cannot', reason: 'no written standard' });
