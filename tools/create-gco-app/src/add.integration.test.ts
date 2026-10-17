@@ -1901,6 +1901,24 @@ describe('addDatabase postgres core', () => {
   });
 });
 
+/** create-gco-app 7.0.x's migration image for database `db`, rendered: it builds goose v3.24.0, which
+ * postgres-migrate 3.1.0 refuses, and its node stage has no Go to run the pinned one. */
+const dockerfile70x = (db: string): string =>
+  [
+    'FROM golang:1.26-alpine AS goose-builder',
+    'RUN go install github.com/pressly/goose/v3/cmd/goose@v3.24.0',
+    'FROM node:26-slim AS base',
+    'WORKDIR /app',
+    'COPY --from=goose-builder /go/bin/goose /usr/local/bin/goose',
+    'COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./',
+    `COPY server/postgres/${db}/ ./server/postgres/${db}/`,
+    `RUN pnpm install --frozen-lockfile --filter "@postgres/${db}"`,
+    'USER node',
+    `WORKDIR /app/server/postgres/${db}`,
+    'ENTRYPOINT ["postgres-migrate", "up"]',
+    '',
+  ].join('\n');
+
 describe('addSchema to a postgres database', () => {
   beforeEach(async () => {
     await addDatabase('postgres', 'core', { projectRoot: tmpDir });
@@ -1943,25 +1961,7 @@ describe('addSchema to a postgres database', () => {
   it("refuses a 7.0.x migration image that builds a fixed goose, and leaves the catalog on ^3.0.0", async () => {
     // create-gco-app 7.0.x's Dockerfile, rendered: postgres-migrate 3.1.0 refuses its goose v3.24.0, and its
     // node stage has no Go to run the pinned one.
-    const dockerfile = path.join(tmpDir, 'server', 'postgres', 'core', 'Dockerfile');
-    await writeFile(
-      dockerfile,
-      [
-        'FROM golang:1.26-alpine AS goose-builder',
-        'RUN go install github.com/pressly/goose/v3/cmd/goose@v3.24.0',
-        'FROM node:26-slim AS base',
-        'WORKDIR /app',
-        'COPY --from=goose-builder /go/bin/goose /usr/local/bin/goose',
-        'COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./',
-        'COPY server/postgres/core/ ./server/postgres/core/',
-        'RUN pnpm install --frozen-lockfile --filter "@postgres/core"',
-        'USER node',
-        'WORKDIR /app/server/postgres/core',
-        'ENTRYPOINT ["postgres-migrate", "up"]',
-        '',
-      ].join('\n'),
-      'utf-8',
-    );
+    await writeFile(path.join(tmpDir, 'server', 'postgres', 'core', 'Dockerfile'), dockerfile70x('core'), 'utf-8');
     const workspacePath = path.join(tmpDir, 'pnpm-workspace.yaml');
     const workspace = (await readText(workspacePath)).replace(
       /'@galanov-and-co\/postgres-migrate': \S+/,
@@ -2030,6 +2030,112 @@ describe('addSchema to a postgres database', () => {
 
     expect(result.tablesStale).toBe(true);
     expect(await readText(tables)).toBe(withTable);
+  });
+});
+
+// A go component's Makefile reads the bound database package's goose-version, which postgres-migrate publishes
+// from 3.1.0. A 7.0.x project's catalog says ^3.0.0, so `add go` and `add binding` raise it as `add schema` does.
+describe("a go component's goose-version raises the postgres-migrate catalog", () => {
+  const workspacePath = (): string => path.join(tmpDir, 'pnpm-workspace.yaml');
+  const catalogRange = async (): Promise<unknown> =>
+    (parseYaml(await readText(workspacePath())) as { catalog?: Record<string, unknown> }).catalog?.[
+      '@galanov-and-co/postgres-migrate'
+    ];
+  // A 7.0.x project: its Postgres database under a ^3.0.0 catalog entry.
+  const at70x = async (db: string): Promise<void> => {
+    await addDatabase('postgres', db, { projectRoot: tmpDir });
+    const workspace = (await readText(workspacePath())).replace(
+      /'@galanov-and-co\/postgres-migrate': \S+/,
+      "'@galanov-and-co/postgres-migrate': ^3.0.0",
+    );
+    expect(workspace).toContain("'@galanov-and-co/postgres-migrate': ^3.0.0");
+    await writeFile(workspacePath(), workspace, 'utf-8');
+  };
+  const raised = { range: '^3.1.0', previous: '^3.0.0' };
+  const readsPin = async (component: string, db: string): Promise<void> => {
+    expect(await readText(path.join(tmpDir, 'server', component, 'Makefile'))).toContain(
+      `GOOSE_VERSION_FILE := $(DB_DIR)/node_modules/@galanov-and-co/postgres-migrate/goose-version`,
+    );
+    expect(await readText(path.join(tmpDir, 'server', component, 'Makefile'))).toContain(
+      `DB_DIR := ../../server/postgres/${db}`,
+    );
+  };
+
+  it('add go bound to the Postgres database raises ^3.0.0 to ^3.1.0', async () => {
+    await at70x('core');
+
+    const result = await addComponent('go', 'svc', { projectRoot: tmpDir });
+
+    expect(result.component.databases).toEqual(['core']);
+    await readsPin('svc', 'core');
+    expect(result.catalogChange).toEqual(raised);
+    expect(await catalogRange()).toBe('^3.1.0');
+  });
+
+  it('add binding a go component to the Postgres database raises ^3.0.0 to ^3.1.0', async () => {
+    await addComponent('go', 'svc', { projectRoot: tmpDir });
+    await at70x('core');
+
+    const result = await addBinding('svc', 'core', { projectRoot: tmpDir });
+
+    await readsPin('svc', 'core');
+    expect(result.catalogChange).toEqual(raised);
+    expect(await catalogRange()).toBe('^3.1.0');
+  });
+
+  it('leaves a catalog that already admits only 3.1.0 or later, and reports no change', async () => {
+    await addDatabase('postgres', 'core', { projectRoot: tmpDir });
+    expect(await catalogRange()).toBe('^3.1.0');
+
+    const result = await addComponent('go', 'svc', { projectRoot: tmpDir });
+
+    await readsPin('svc', 'core');
+    expect(result.catalogChange).toBeUndefined();
+    expect(await catalogRange()).toBe('^3.1.0');
+  });
+
+  it('a go component bound to no database, and a worker bound to D1, leave a ^3.0.0 catalog alone', async () => {
+    await at70x('core');
+    await addDatabase('d1', 'edge', { projectRoot: tmpDir });
+
+    const stateless = await addComponent('go', 'svc', { projectRoot: tmpDir, databases: [] });
+    const worker = await addComponent('worker', 'api', { projectRoot: tmpDir });
+
+    expect(stateless.component.databases).toEqual([]);
+    expect(await readText(path.join(tmpDir, 'server', 'svc', 'Makefile'))).not.toContain('GOOSE_VERSION_FILE');
+    expect(worker.component.databases).toEqual(['edge']);
+    expect(stateless.catalogChange).toBeUndefined();
+    expect(worker.catalogChange).toBeUndefined();
+    expect(await catalogRange()).toBe('^3.0.0');
+  });
+
+  it('add go refuses a 7.0.x migration image before writing anything, the catalog left on ^3.0.0', async () => {
+    await at70x('core');
+    await writeFile(path.join(tmpDir, 'server', 'postgres', 'core', 'Dockerfile'), dockerfile70x('core'), 'utf-8');
+    const before = await treeOf(tmpDir);
+
+    await expect(addComponent('go', 'svc', { projectRoot: tmpDir })).rejects.toThrow(
+      'Database "core"\'s migration image (server/postgres/core/Dockerfile) never reads ' +
+        '@galanov-and-co/postgres-migrate/goose-version, so it builds a goose that postgres-migrate 3.1.0, the ' +
+        'release the catalog is raised to, refuses. Bring the Dockerfile to the current template and ' +
+        '@galanov-and-co/postgres-migrate to 3.1.0 or later, then add the component.',
+    );
+    expect(await treeOf(tmpDir)).toEqual(before);
+  });
+
+  it('add binding refuses a 7.0.x migration image before writing anything, the catalog left on ^3.0.0', async () => {
+    await addComponent('go', 'svc', { projectRoot: tmpDir });
+    await at70x('core');
+    await writeFile(path.join(tmpDir, 'server', 'postgres', 'core', 'Dockerfile'), dockerfile70x('core'), 'utf-8');
+    const before = await treeOf(tmpDir);
+
+    await expect(addBinding('svc', 'core', { projectRoot: tmpDir })).rejects.toThrow(
+      'Database "core"\'s migration image (server/postgres/core/Dockerfile) never reads ' +
+        '@galanov-and-co/postgres-migrate/goose-version, so it builds a goose that postgres-migrate 3.1.0, the ' +
+        'release the catalog is raised to, refuses. Bring the Dockerfile to the current template and ' +
+        '@galanov-and-co/postgres-migrate to 3.1.0 or later, then bind it.',
+    );
+    expect(await treeOf(tmpDir)).toEqual(before);
   });
 });
 

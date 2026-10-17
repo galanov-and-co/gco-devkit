@@ -327,6 +327,46 @@ export interface AddComponentResult {
    * prints this line. `null` otherwise.
    */
   releaseLabelWarning: string | null;
+  /** A go component bound to Postgres: the postgres-migrate catalog entry written, when the project's admitted anything below 3.1.0. */
+  catalogChange?: PostgresMigrateCatalogChange;
+}
+
+/**
+ * The Postgres databases whose installed postgres-migrate a go component's
+ * rendered `Makefile` reads `goose-version` from: its bound ones. Empty for any
+ * other component type, whose templates never read it.
+ */
+function goGooseVersionDatabases(type: ComponentType, componentDatabases: DatabaseResource[]): DatabaseResource[] {
+  return type === 'go' ? componentDatabases.filter((d) => d.type === 'postgres') : [];
+}
+
+/**
+ * Before a go component's `Makefile` that reads `goose-version` is rendered
+ * against `databases`: refuse a migration image that predates the catalog raise
+ * below. Raising the catalog alone would leave that image building a goose
+ * postgres-migrate 3.1.0 refuses.
+ */
+async function assertGooseVersionReadable(
+  projectRoot: string,
+  databases: DatabaseResource[],
+  then: string,
+): Promise<void> {
+  for (const db of databases) {
+    await assertMigrationImageIsCurrent(projectRoot, db, then);
+  }
+}
+
+/**
+ * After rendering against `databases`: raise the catalog so `pnpm install`
+ * installs the postgres-migrate 3.1.0 that publishes `goose-version`, as
+ * `addSchema` does. Without it the `Makefile`'s `migrate-*` targets refuse, and
+ * `pnpm install` cannot help while the lockfile stays on 3.0.x.
+ */
+async function raiseCatalogForGooseVersion(
+  projectRoot: string,
+  databases: DatabaseResource[],
+): Promise<PostgresMigrateCatalogChange | undefined> {
+  return databases.length > 0 ? ensurePostgresMigrateCatalog(projectRoot) : undefined;
 }
 
 /**
@@ -446,7 +486,10 @@ export async function addComponent(
 
   // Refuse now, not at step 6: the workspace amendment below is the one step
   // that can refuse on the project's own file, and by then the component's
-  // directory would already be on disk.
+  // directory would already be on disk. The migration image is checked here too,
+  // before the catalog raise at step 6.
+  const gooseVersionDatabases = goGooseVersionDatabases(type, componentDatabases);
+  await assertGooseVersionReadable(projectRoot, gooseVersionDatabases, 'add the component');
   await assertDependencyOverridesWritable(projectRoot, allComponentsAfterAdd);
 
   // 5. Scaffold component directory
@@ -484,6 +527,7 @@ export async function addComponent(
   // The first component of a root-only project brings the dependency floors
   // `create` would have rendered for it (gco-devkit#593); a no-op once present.
   await ensureDependencyOverrides(projectRoot, allComponentsAfterAdd);
+  const catalogChange = await raiseCatalogForGooseVersion(projectRoot, gooseVersionDatabases);
   const { keptRouterRules } = await updateCompose(projectRoot, component, manifest.spec.databases);
 
   // 7. Cross-cutting hooks (release-please / lefthook / workflows)
@@ -531,6 +575,7 @@ export async function addComponent(
     ],
     ambiguouslyUnbound,
     releaseLabelWarning,
+    catalogChange,
   };
 }
 
@@ -843,10 +888,17 @@ const MIGRATION_IMAGE_GOOSE_PIN = '@galanov-and-co/postgres-migrate/goose-versio
  *   builds a fixed goose, which postgres-migrate 3.1.0 refuses when it differs
  *   from its pin, so raising the catalog to ^3.1.0 would leave an image that
  *   cannot migrate at all.
- * `addDatabase` never meets an existing Postgres image: a project has one Postgres database.
+ * `then` names the change refused (`add the schema`), which the message tells
+ * the owner to retry. `addDatabase` never meets an existing Postgres image: a
+ * project has one Postgres database.
  */
-async function assertMigrationImageIsCurrent(projectRoot: string, dbPath: string, dbName: string): Promise<void> {
-  const dockerfile = path.join(dbPath, 'Dockerfile');
+async function assertMigrationImageIsCurrent(
+  projectRoot: string,
+  db: Pick<DatabaseResource, 'name' | 'path'>,
+  then: string,
+): Promise<void> {
+  const dbName = db.name;
+  const dockerfile = path.join(db.path, 'Dockerfile');
   let content: string;
   try {
     content = await readFile(path.join(projectRoot, dockerfile), 'utf-8');
@@ -856,7 +908,7 @@ async function assertMigrationImageIsCurrent(projectRoot: string, dbPath: string
   }
   const bring =
     'Bring the Dockerfile to the current template and @galanov-and-co/postgres-migrate to 3.1.0 or later, ' +
-    'then add the schema.';
+    `then ${then}.`;
   if (!content.split('\n').some((line) => line.trim() === MIGRATION_IMAGE_ENTRYPOINT)) {
     throw new Error(
       `Database "${dbName}"'s migration image (${dockerfile}) has no \`${MIGRATION_IMAGE_ENTRYPOINT}\`, so it ` +
@@ -919,7 +971,7 @@ export async function addSchema(
 
   if (db.type === 'postgres') {
     assertPostgresSchemaName(schemaName, dbName, db.schemas);
-    await assertMigrationImageIsCurrent(projectRoot, db.path, dbName);
+    await assertMigrationImageIsCurrent(projectRoot, db, 'add the schema');
   }
 
   const schemaPath = path.join(db.path, schemaName);
@@ -984,6 +1036,8 @@ export interface AddBindingResult {
   projectRoot: string;
   component: Component;
   db: DatabaseResource;
+  /** A go component bound to Postgres: the postgres-migrate catalog entry written, when the project's admitted anything below 3.1.0. */
+  catalogChange?: PostgresMigrateCatalogChange;
 }
 
 /**
@@ -1036,6 +1090,10 @@ export async function addBinding(
     );
   }
 
+  // Before the binding is written: the re-rendered Makefile reads goose-version from this database's package.
+  const gooseVersionDatabases = goGooseVersionDatabases(component.type, [db]);
+  await assertGooseVersionReadable(projectRoot, gooseVersionDatabases, 'bind it');
+
   const updatedBindings = [...existing, dbName];
   const updatedManifest = await updateComponentBindings(
     projectRoot,
@@ -1082,8 +1140,9 @@ export async function addBinding(
     },
   };
   await rescaffoldComponentEta(projectRoot, updatedComponent, rerenderContext);
+  const catalogChange = await raiseCatalogForGooseVersion(projectRoot, gooseVersionDatabases);
   // A go service's CI runs on its bound Postgres packages too.
   await renderWorkflows(projectRoot, rerenderContext);
 
-  return { projectRoot, component: updatedComponent, db };
+  return { projectRoot, component: updatedComponent, db, catalogChange };
 }

@@ -124,7 +124,7 @@ migrate-db-url-set:
 # The default GOOSE needs that pin, so the package's install: refused without it. A GOOSE set in the
 # environment or on the command line is the caller's choice.
 migrate-goose-version:
-	@[ "$(origin GOOSE)" != file ] || printf '%s\n' "$(GOOSE_VERSION)" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+' || { echo "migrate: $(GOOSE_VERSION_FILE) holds no goose version. Run pnpm install: the database package's @galanov-and-co/postgres-migrate publishes the goose to run there."; exit 1; }
+	@[ "$(origin GOOSE)" != file ] || printf '%s\n' "$(GOOSE_VERSION)" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+' || { echo "migrate: $(GOOSE_VERSION_FILE) holds no goose version. The database package needs @galanov-and-co/postgres-migrate 3.1.0 or later, which publishes the goose to run there: raise its catalog entry to ^3.1.0 if it admits less, then run pnpm install."; exit 1; }
 
 migrate-up: migrate-db-url-set migrate-goose-version ## Create each schema, then run its migrations up
 	@for schema in $(SCHEMAS); do \

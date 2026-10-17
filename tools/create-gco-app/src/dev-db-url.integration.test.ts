@@ -313,7 +313,7 @@ describe.each(cases)("the Go Makefile runs the goose the installed postgres-migr
 
   it('refuses, naming the file, when the package is not installed or its pin is not one version, and runs nothing', async () => {
     const refusal = (file: string) =>
-      `migrate: ${file} holds no goose version. Run pnpm install: the database package's @galanov-and-co/postgres-migrate publishes the goose to run there.`;
+      `migrate: ${file} holds no goose version. The database package needs @galanov-and-co/postgres-migrate 3.1.0 or later, which publishes the goose to run there: raise its catalog entry to ^3.1.0 if it admits less, then run pnpm install.`;
     const shown = `../../server/postgres/${db}/node_modules/@galanov-and-co/postgres-migrate/goose-version`;
     for (const content of [undefined, '', 'v3.26\n', `${PLANTED}-rc.1\n`, `${PLANTED}\n${GOOSE_VERSION}\n`]) {
       await rm(pinFile(), { force: true });
