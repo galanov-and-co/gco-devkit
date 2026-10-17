@@ -5,6 +5,7 @@
  * port the scaffold's own compose.yaml gives the Postgres service. The default stays a default:
  * `DB_URL` wins. The expected URL is read off compose.yaml, not off the code that renders or computes
  * it, and postgres-migrate runs from its real CLI source against a goose stub that prints the URL.
+ * `DB_URL` set but empty stands for no database: both paths refuse it by name and run nothing.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -13,6 +14,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { GOOSE_VERSION } from '../../postgres-migrate/src/goose.js';
 import { addBinding, addDatabase } from './add.js';
 import { createProject } from './create.js';
 
@@ -22,8 +24,14 @@ interface PostgresService {
 }
 
 let scratch: string;
-/** A directory holding a `goose` that prints the URL it was given (`GOOSE_DBSTRING`) and exits 0. */
+/**
+ * A directory holding a `goose` that prints the URL it was given (`GOOSE_DBSTRING`) and exits 0, and
+ * reports postgres-migrate's pinned version, so postgres-migrate runs it rather than `go run`.
+ */
 let stubBin: string;
+/** A `psql` and a `goose` that log each call to `toolLog` and exit 0, for the Makefile's migrate targets. */
+let loggingBin: string;
+let toolLog: string;
 const POSTGRES_MIGRATE_CLI = path.resolve(import.meta.dirname, '../../postgres-migrate/src/cli.ts');
 const TSX = path.resolve(import.meta.dirname, '../node_modules/.bin/tsx');
 /** A makefile that only prints DB_URL, read after the service's: macOS make 3.81 has no --eval. */
@@ -116,10 +124,30 @@ beforeAll(async () => {
   await mkdir(stubBin);
   await writeFile(
     path.join(stubBin, 'goose'),
-    '#!/bin/sh\n[ "$1" = --version ] && exit 0\necho "goose-stub GOOSE_DBSTRING=$GOOSE_DBSTRING"\n',
+    `#!/bin/sh\n[ "$1" = --version ] && { echo "goose version: ${GOOSE_VERSION}"; exit 0; }\necho "goose-stub GOOSE_DBSTRING=$GOOSE_DBSTRING"\n`,
     { mode: 0o755 },
   );
+  loggingBin = path.join(scratch, 'logging-bin');
+  toolLog = path.join(scratch, 'tool-calls.log');
+  await mkdir(loggingBin);
+  for (const tool of ['psql', 'goose']) {
+    await writeFile(path.join(loggingBin, tool), `#!/bin/sh\necho "${tool} $*" >> "${toolLog}"\n`, { mode: 0o755 });
+  }
 });
+
+/** `make <target>` in the service directory with logging psql and goose, under `env` and `vars`; the calls they logged. */
+async function makeMigrate(serviceDir: string, target: string, env: Record<string, string>, vars: string[]) {
+  await writeFile(toolLog, '');
+  const result = spawnSync(
+    'make',
+    ['-s', '--no-print-directory', `GOOSE=${path.join(loggingBin, 'goose')}`, ...vars, target],
+    { cwd: serviceDir, encoding: 'utf-8', env: { PATH: `${loggingBin}:${process.env['PATH'] ?? ''}`, ...env } },
+  );
+  return { status: result.status, output: result.stdout + result.stderr, calls: (await readFile(toolLog, 'utf-8')).trim() };
+}
+
+const EMPTY_DB_URL_REFUSAL =
+  "migrate: DB_URL is set but empty. Unset it for the dev stack's database, or set it to the database to migrate.";
 
 afterAll(async () => {
   await rm(scratch, { recursive: true, force: true });
@@ -148,6 +176,28 @@ describe.each(cases)("the Go Makefile's DB_URL default is the dev stack's databa
     const other = 'postgres://someone:secret@db.internal:5433/elsewhere?sslmode=require';
     expect(makeDbUrl(serviceDir(), {}, [`DB_URL=${other}`])).toBe(other);
     expect(makeDbUrl(serviceDir(), { DB_URL: other })).toBe(other);
+  });
+
+  it('refuses DB_URL set but empty, on the command line or in the environment, and runs neither psql nor goose', async () => {
+    // A migration so goose would run for the bound schema, were the URL let through.
+    await writeFile(path.join(projectDir, 'server', 'postgres', db, db, 'migrations', `20260101000000_${db}__seed.sql`), '-- +goose Up\n');
+    for (const target of ['migrate-up', 'migrate-down', 'migrate-status']) {
+      for (const [how, env, vars] of [
+        ['command line', {}, ['DB_URL=']],
+        ['environment', { DB_URL: '' }, []],
+      ] as const) {
+        const run = await makeMigrate(serviceDir(), target, env, [...vars]);
+        expect(run.status, `${target}, ${how}: ${run.output}`).not.toBe(0);
+        expect(run.output, `${target}, ${how}`).toContain(EMPTY_DB_URL_REFUSAL);
+        expect(run.calls, `${target}, ${how}`).toBe('');
+      }
+      // The counterpart: with DB_URL set, the target runs the tools, so the refusal above is the empty URL's.
+      const other = 'postgres://someone:secret@db.internal:5433/elsewhere?sslmode=require';
+      const run = await makeMigrate(serviceDir(), target, {}, [`DB_URL=${other}`]);
+      expect(run.status, `${target}: ${run.output}`).toBe(0);
+      expect(run.output).not.toContain(EMPTY_DB_URL_REFUSAL);
+      expect(run.calls, target).toContain(other);
+    }
   });
 });
 
@@ -184,6 +234,17 @@ describe.each(cases)("postgres-migrate's local database is the dev stack's datab
     const status = postgresMigrate(packageDir(), 'status', { DB_URL: other });
     expect(status.status, status.output).toBe(0);
     expect(status.urls).toEqual([other]);
+  });
+
+  it('refuses DB_URL set but empty, naming DB_URL, and runs no goose', () => {
+    for (const command of ['status', 'local']) {
+      const run = postgresMigrate(packageDir(), command, { DB_URL: '' });
+      expect(run.status, `${command}: ${run.output}`).toBe(1);
+      expect(run.urls, command).toEqual([]);
+      expect(run.output, command).toContain(
+        "DB_URL is set but empty. Unset it for the dev stack's database, or set it to the database to migrate.",
+      );
+    }
   });
 
   it('refuses, naming DB_URL, in a package that does not say which database it is, and runs no goose', async () => {

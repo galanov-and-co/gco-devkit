@@ -35,6 +35,15 @@ describe('localUrl', () => {
     expect(localUrl(root, { DB_URL: url })).toBe(url);
   });
 
+  it('refuses an empty DB_URL by name, whatever the package, rather than using the dev database', () => {
+    const refusal = "DB_URL is set but empty. Unset it for the dev stack's database, or set it to the database to migrate.";
+    named('@postgres/core');
+    expect(() => localUrl(root, { DB_URL: '' })).toThrow(refusal);
+    expect(() => localUrl(root, { DB_URL: '', HOST_POSTGRES_CORE_PORT: '6543' })).toThrow(refusal);
+    named('not-a-db-package');
+    expect(() => localUrl(root, { DB_URL: '' })).toThrow(refusal);
+  });
+
   it('refuses, naming DB_URL, when the package does not say which database it is', () => {
     const refusal = /^DB_URL is not set, and .*package\.json does not name a scaffolded database package \(@postgres\/<db>\), so the dev database is unknown\. Set DB_URL/;
     for (const name of ['app', '@galanov-and-co/postgres-migrate', '@postgres/', '@postgres/Core', '@postgres/a-b', 42, undefined]) {

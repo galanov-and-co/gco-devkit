@@ -17,6 +17,7 @@ import { parse as parseYaml } from 'yaml';
 import { renderTemplate } from './template.js';
 import { fixtureContext } from './template-fixture.js';
 import type { TemplateContext } from './template.js';
+import { getDependencySources } from '../dependencies/sources.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATES_DIR = path.resolve(__dirname, '../../templates');
@@ -775,7 +776,10 @@ describe('go templates read the bound Postgres database package', () => {
     const goose = up.indexOf('$(GOOSE) -dir $(DB_DIR)/$$schema/migrations -table $$schema.goose_version');
     expect(create, 'migrate-up creates the schema').toBeGreaterThan(-1);
     expect(goose, 'migrate-up runs goose after creating the schema').toBeGreaterThan(create);
-    expect(output).toContain('GOOSE ?= go run github.com/pressly/goose/v3/cmd/goose@v3.24.0\n');
+    // The CLI pin is go.mod's goose version (toolchain-alignment.test.ts holds every site to it).
+    const { go } = await getDependencySources();
+    expect(go.gooseVersion).toMatch(/^v\d+\.\d+\.\d+$/);
+    expect(output).toContain(`GOOSE ?= go run github.com/pressly/goose/v3/cmd/goose@${go.gooseVersion}\n`);
     // Every goose call goes through the pin; migrate-new writes its file itself (go-migrate-new.integration.test.ts).
     expect(output.match(/^\t+goose /gm), 'no target runs an unpinned goose from PATH').toBeNull();
     expect(output).not.toContain(' create $(SCHEMA)');

@@ -15,6 +15,12 @@ export const MIGRATION_TEMPLATE = [
   '',
 ].join('\n');
 
+/**
+ * A schema name, as create-gco-app's `add schema` accepts one (`postgres-schemas.ts`), so a schema
+ * argument can only name a directory inside the database package.
+ */
+export const SCHEMA_NAME = /^[a-z][a-z0-9_]*$/;
+
 /** goose's timestamp version: the UTC time as YYYYMMDDHHMMSS. */
 export function timestampVersion(now: Date): string {
   return now.toISOString().replace(/\D/g, '').slice(0, 14);
@@ -37,6 +43,9 @@ export function nextVersion(existing: string[], now: Date): string {
  * `goose create`, which rewrites the name's `__` to `_`.
  */
 export function newMigration(dbRoot: string, schema: string, descParts: string[], now = new Date()): string {
+  if (!SCHEMA_NAME.test(schema)) {
+    throw new Error(`new: schema "${schema}" is not a schema name: lowercase letters, digits and _, starting with a letter`);
+  }
   const description = descParts.join('_');
   if (!/^[A-Za-z0-9_]+$/.test(description)) {
     throw new Error(`new ${schema}: the description "${descParts.join(' ')}" may hold only letters, digits and _`);

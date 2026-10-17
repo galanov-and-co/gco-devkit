@@ -53,6 +53,15 @@ describe('newMigration', () => {
     expect(migrations()).toEqual([]);
   });
 
+  it('refuses a schema argument that is not a schema name, and writes nothing', () => {
+    for (const schema of ['Billing', '1billing', '_billing', 'bill-ing', '../billing', 'billing/x', 'bil ling', '']) {
+      expect(() => newMigration(root, schema, ['x'], at), JSON.stringify(schema)).toThrow(
+        `new: schema "${schema}" is not a schema name: lowercase letters, digits and _, starting with a letter`,
+      );
+    }
+    expect(migrations()).toEqual([]);
+  });
+
   it('refuses a schema with no migrations directory, by its path', () => {
     expect(() => newMigration(root, 'audit', ['x'], at)).toThrow(
       `new audit: ${path.join(root, 'audit', 'migrations')} does not exist. Add the schema first (create-gco-app add schema).`,
@@ -61,6 +70,13 @@ describe('newMigration', () => {
 });
 
 describe('nextVersion', () => {
+  it('takes one past the newest of several versions, wherever it sits in the listing', () => {
+    const listing = ['20991231000005_billing__b.sql', '20991231000009_billing__c.sql', '20991231000001_billing__a.sql'];
+    expect(nextVersion(listing, at)).toBe('20991231000010');
+    expect(nextVersion([...listing].sort(), at)).toBe('20991231000010');
+    expect(nextVersion([...listing].sort().reverse(), at)).toBe('20991231000010');
+  });
+
   it('ignores files that are not versioned migrations', () => {
     expect(nextVersion(['.gitkeep', 'notes.md', 'x.sql'], at)).toBe('20261017123456');
   });

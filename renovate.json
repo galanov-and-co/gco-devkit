@@ -34,6 +34,18 @@
       "prBodyNotes": [
         "Run `pnpm test:live` in the package whose pin moved (`packages/agent`, `packages/agent-pi`, `packages/agent-claude` or `packages/agent-codex`) before merging (D3, D14). Advisory: the reviewer checks the live-run log."
       ]
+    },
+    {
+      "description": "One goose PR. create-gco-app's go.mod goose module (the gomod manager) and postgres-migrate's `GOOSE_VERSION` (the shared preset's custom manager) must move together: the scaffold's Makefile and migration image render their goose CLI from go.mod, and postgres-migrate refuses a goose at another version where go cannot run its own. Later packageRules win, so this takes goose out of 'gomod non-major dependencies'. `toolchain-alignment.test.ts` fails a PR that moves one without the other.",
+      "matchPackageNames": [
+        "github.com/pressly/goose/v3"
+      ],
+      "matchFileNames": [
+        "tools/create-gco-app/dependencies/go/go.mod",
+        "tools/postgres-migrate/src/goose.ts"
+      ],
+      "groupName": "goose",
+      "groupSlug": "goose"
     }
   ]
 }

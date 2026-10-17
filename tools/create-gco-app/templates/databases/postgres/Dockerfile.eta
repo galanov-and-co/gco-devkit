@@ -6,7 +6,8 @@
 # Same Go toolchain as the go component's Dockerfile and dependencies/go/go.mod (1.26),
 # so a project with both builds them off one shared base layer.
 FROM golang:1.26-alpine AS goose-builder
-RUN go install github.com/pressly/goose/v3/cmd/goose@v3.24.0
+# goose at go.mod's goose version, the one the Go Makefile and pkg/testutil run
+RUN go install github.com/pressly/goose/v3/cmd/goose@<%= it.dependencies.go.gooseVersion %>
 
 FROM node:26-slim AS base
 ENV PNPM_HOME="/pnpm"

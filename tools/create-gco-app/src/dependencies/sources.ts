@@ -236,6 +236,12 @@ export interface TemplateDependencies {
   go: {
     version: string;
     requires: GoRequire[];
+    /**
+     * The goose version: go.mod's `github.com/pressly/goose/v3`, the library `pkg/testutil` migrates
+     * with. Every goose CLI a scaffold runs renders this pin (the Go `Makefile`, the migration image),
+     * so the CLI and the library are one version.
+     */
+    gooseVersion: string;
   };
   catalogVersion(packageName: string): string;
 }
@@ -255,6 +261,9 @@ async function loadCatalogs(): Promise<
   const parsed = yaml.parse(content) as SourceWorkspace;
   return { catalog: parsed.catalog ?? {}, catalogs: parsed.catalogs ?? {} };
 }
+
+/** The goose module, whose go.mod version every goose CLI pin renders. */
+export const GOOSE_MODULE = 'github.com/pressly/goose/v3';
 
 async function loadGoSource(): Promise<TemplateDependencies['go']> {
   const goModPath = path.join(DEPENDENCIES_DIR, 'go', 'go.mod');
@@ -278,7 +287,12 @@ async function loadGoSource(): Promise<TemplateDependencies['go']> {
       return { module, version };
     });
 
-  return { version: goVersion, requires };
+  const gooseVersion = requires.find((r) => r.module === GOOSE_MODULE)?.version;
+  if (!gooseVersion) {
+    throw new Error(`${goModPath} requires no ${GOOSE_MODULE}: it is the goose version every scaffolded goose CLI pins`);
+  }
+
+  return { version: goVersion, requires, gooseVersion };
 }
 
 function requireCatalogVersion(catalog: Record<string, string>, packageName: string): string {

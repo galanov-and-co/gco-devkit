@@ -8,11 +8,17 @@ const PACKAGE_NAME = /^@postgres\/([a-z][a-z0-9_]*)$/;
  * The database `local` and `status` reach: `DB_URL` when it is set, else the dev stack's database
  * for the package in `dbRoot`, as the scaffold's compose.yaml runs it. The package's name says which
  * database it is: `@postgres/<db>` is `<db>_dev` with role `app`, on `HOST_POSTGRES_<DB>_PORT` or 5432.
- * A package not named that way has no dev database to assume, so it is refused, naming `DB_URL`.
+ * A package not named that way has no dev database to assume, so it is refused, naming `DB_URL`, and so
+ * is an empty `DB_URL`, which never stands for the dev database.
  */
 export function localUrl(dbRoot: string, env: NodeJS.ProcessEnv = process.env): string {
   const set = env['DB_URL'];
-  if (set) return set;
+  if (set === '') {
+    throw new Error(
+      "DB_URL is set but empty. Unset it for the dev stack's database, or set it to the database to migrate.",
+    );
+  }
+  if (set !== undefined) return set;
 
   const manifest = path.join(dbRoot, 'package.json');
   let name: unknown;
