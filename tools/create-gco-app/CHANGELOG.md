@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.1.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.0.4...create-gco-app-v7.1.0) (2026-10-17)
+
+
+### Features
+
+* one pinned goose, and migration names gco-doctor accepts ([#988](https://github.com/galanov-and-co/gco-devkit/issues/988)) ([9cb2dbb](https://github.com/galanov-and-co/gco-devkit/commit/9cb2dbbf24c67c3937b9e57e6dbd4daede884792))
+
 ## [7.0.4](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.0.3...create-gco-app-v7.0.4) (2026-10-17)
 
 
