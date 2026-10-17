@@ -11,6 +11,7 @@ import path from 'node:path';
 import { compileTranslation } from '@galanov-and-co/i18n/build';
 import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 
+import { translateWithGoAhead } from '../command.js';
 import { isManual, messageOf, sourceHash } from '../lock/hash.js';
 import { preflight } from '../preflight/index.js';
 import type { Ready } from '../preflight/index.js';
@@ -25,7 +26,7 @@ import { closed, overThreshold, remedy } from './qualify.js';
 import { scopeShrink } from './scope.js';
 import { codePoints, hasLetters, scriptProblem, textOf } from './validate.js';
 
-const RETRANSLATE = 'run gco-i18n translate.';
+const RETRANSLATE = `run ${translateWithGoAhead()}.`;
 
 /** The classes `check --class` names. `preflight` is the preflight's rows, which every catalog class needs first. */
 export const CHECK_CLASSES = [

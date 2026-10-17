@@ -159,7 +159,7 @@ describe('the hold location', () => {
 describe('a run with nothing to change', () => {
   it('leaves i18n/ untouched: sync', async () => {
     const root = await settled();
-    const seen = await beforeAndAfter(path.join(root, 'i18n'), () => expect(runSync(root)).toEqual({ written: [], removed: [], dropped: [] }));
+    const seen = await beforeAndAfter(path.join(root, 'i18n'), () => expect(runSync(root)).toEqual({ written: [], removed: [], dropped: [], fromTool: ['web'] }));
     expect(seen.after).toEqual(seen.before);
   });
 

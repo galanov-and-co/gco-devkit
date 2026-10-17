@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/create-gco-app",
-  "version": "5.3.1",
+  "version": "7.0.1",
   "description": "Scaffold generator CLI for gco projects",
   "repository": {
     "type": "git",
@@ -46,6 +46,7 @@
     "@galanov-and-co/i18n-cli": "workspace:^",
     "commander": "^15.0.0",
     "eta": "^4.0.0",
+    "semver": "^7.7.4",
     "smol-toml": "catalog:",
     "tsx": "^4.22.5",
     "yaml": "^2.8.4"
@@ -61,7 +62,9 @@
     "@galanov-and-co/issues": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/node": "catalog:",
+    "@types/semver": "^7.7.1",
     "astro-eslint-parser": "^3.0.0",
+    "drizzle-orm": "^0.45.2",
     "eslint": "^10.0.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-import-x": "^4.17.1",

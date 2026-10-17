@@ -29,10 +29,29 @@
 //                                     tracked work. Each bot applies the label ITSELF at
 //                                     creation (Renovate's `labels` in the shared preset,
 //                                     Dependabot's `labels:`, release-please's
-//                                     `extra-label`), so the check's first run already
-//                                     sees it. A labelling workflow reacting to `opened`
-//                                     would race this check's own `opened` run and paint
-//                                     the pull request red before turning it green
+//                                     `extra-label`). "At creation" is not "before the
+//                                     first run": release-please opens the pull request
+//                                     and labels it a moment later, and the `opened` run
+//                                     can start in between (gco-devkit#958). A labelling
+//                                     workflow reacting to `opened` would race the same
+//                                     way. See READ THE PULL REQUEST AS IT IS NOW below
+//                                     for why that race no longer decides the verdict
+//
+// READ THE PULL REQUEST AS IT IS NOW, NOT AS THE EVENT FROZE IT. A run's event payload is
+// a snapshot taken when the event fired, and re-running the run replays that snapshot.
+// On release pull request gco-devkit#952 two of three runs carried payloads from before
+// `bot` landed; they failed, every re-run failed identically, and because GitHub judges a
+// required check per check suite the pull request stayed BLOCKED with its newest run
+// green. So the payload supplies only the pull request NUMBER, and the body, labels and
+// base come from `GET /repos/{owner}/{repo}/pulls/{number}` at run time, with the job's
+// `GITHUB_TOKEN` (`pull-requests: read`). Any run or re-run of any suite now judges the
+// pull request as it stands, so applying the label or adding the issue line and
+// re-running the red suite turns it green.
+//
+// FAIL CLOSED. If that read fails — no token, an HTTP error, a network error, a response
+// that is not a pull request — the check refuses with EXIT_UNREADABLE and says it could
+// not read the pull request. It never falls back to the payload: the payload is the very
+// view this read exists to replace, and a fallback would quietly reinstate it.
 //
 // WHY `bot` IS A SECOND LABEL AND NOT A SECOND USE OF `no-issue`. The two say different
 // things and the difference is worth keeping legible: `no-issue` is a human's judgement
@@ -49,7 +68,8 @@
 // author would cover one bot of three while looking like it covered all of them.
 //
 // WHAT THE CHECK CAN AND CANNOT ASSERT. It asserts the FORM of a reference and nothing
-// else. It never calls GitHub, so it does not know whether the issue exists, is open, is
+// else. It reads the pull request from GitHub but never looks the issue up, so it does
+// not know whether the issue exists, is open, is
 // in a repository that exists, or has anything to do with the change: `Closes #999999`
 // against a number nobody ever issued passes. Nor can it know whether a pull request
 // *should* close its issue — that is a judgement. What it does assert is that the pull
@@ -60,8 +80,9 @@
 // "traceable, not closing", and using it where `Closes` belongs is a review finding, not
 // a check failure.
 //
-// UNTRUSTED INPUT. The pull request body is attacker-controlled on a fork PR. It is read
-// from the environment, never interpolated into a shell command or a workflow expression.
+// UNTRUSTED INPUT. The pull request body is attacker-controlled on a fork PR. It arrives
+// as data in an API response, never interpolated into a shell command or a workflow
+// expression.
 //
 // WHY THIS FILE LIVES INSIDE A COMPOSITE ACTION. The check is required on `main` in every
 // portfolio repository, so it must not be satisfiable by the pull request it is judging.
@@ -73,13 +94,35 @@
 // runs. Changing the check therefore requires a merged gco-devkit change plus the `v1`
 // tag move, which is the property the whole arrangement exists for.
 //
-// DEPENDENCY-FREE ON PURPOSE — `node:` builtins only, so the action needs no install step
-// and the required check cannot be taken down by a registry outage.
+// DEPENDENCY-FREE ON PURPOSE — `node:` builtins and the global `fetch` only, so the action
+// needs no install step and the required check cannot be taken down by a registry outage.
 
 import process from 'node:process';
 
 /** The check refused: no issue reference and no exempting label. */
 export const EXIT_REFUSED = 1;
+
+/**
+ * The check could not read the pull request from the API, so it judged nothing. Distinct
+ * from {@link EXIT_REFUSED} so the log and the exit code both say the pull request was
+ * never looked at — a re-run, not an edit, is the remedy.
+ */
+export const EXIT_UNREADABLE = 2;
+
+/** How long the API read — request and body — may take before the check fails closed. */
+export const READ_TIMEOUT_MS = 30_000;
+
+/**
+ * Make a value safe inside a workflow command. The runner ends a command at the first
+ * newline and decodes `%25`, `%0D`, `%0A`, so an unescaped multi-line value — GitHub's
+ * pretty-printed error bodies are one — is cut off at its first line.
+ *
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function escapeCommandData(value) {
+  return String(value).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+}
 
 /**
  * Exempts a pull request that has no tracked issue.
@@ -253,38 +296,111 @@ export function report({ verdict, baseRef, defaultBranch }) {
 }
 
 /**
- * The label names out of `PR_LABELS`, whichever of the two shapes it carries.
+ * Read the pull request as it is now. Returns the fields {@link classify} and
+ * {@link report} need, or `{ error }` naming why the read failed — never a partial result.
  *
- * `toJSON(…labels.*.name)` yields plain strings and the whole `labels` array yields
- * objects; both spellings appear in real workflows, and unparseable JSON means the check
- * cannot see the exemption — which must refuse, never pass.
+ * One timeout covers the request AND the body: the signal passed to `fetch` also aborts
+ * the response stream. Whichever of the two it interrupts, the error says it timed out,
+ * never that the body was malformed.
  *
- * @param {string|undefined} raw
- * @returns {string[]}
+ * @param {{ env: object, fetch: Function, timeoutMs?: number }} options
+ * @returns {Promise<{ body: string, labels: string[], baseRef: string, defaultBranch: string } | { error: string }>}
  */
-function parseLabels(raw) {
-  try {
-    const parsed = JSON.parse(raw ?? '[]');
-    if (!Array.isArray(parsed)) return [];
-    return parsed.map((label) => (typeof label === 'string' ? label : (label?.name ?? '')));
-  } catch {
-    return [];
+export async function readPullRequest({ env, fetch, timeoutMs = READ_TIMEOUT_MS }) {
+  const number = String(env.PR_NUMBER ?? '').trim();
+  const repository = String(env.GITHUB_REPOSITORY ?? '').trim();
+  const token = String(env.GITHUB_TOKEN ?? '').trim();
+  if (!/^\d+$/.test(number)) return { error: 'PR_NUMBER is missing or not a number' };
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repository)) {
+    return { error: 'GITHUB_REPOSITORY is missing or not owner/repo' };
   }
+  if (!token) return { error: 'GITHUB_TOKEN is missing' };
+
+  const api = String(env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
+  const url = `${api}/repos/${repository}/pulls/${number}`;
+
+  const signal = AbortSignal.timeout(timeoutMs);
+  const timedOut = () => ({ error: `GET ${url} timed out after ${timeoutMs} ms` });
+
+  let response;
+  try {
+    response = await fetch(url, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${token}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      // A hung read would hold the required check until the job's own timeout; fail
+      // closed well inside it instead.
+      signal,
+    });
+  } catch (error) {
+    if (signal.aborted) return timedOut();
+    return { error: `GET ${url} threw: ${error?.message ?? String(error)}` };
+  }
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    if (signal.aborted) return timedOut();
+    // GitHub pretty-prints its error bodies; one line reads better in a log and an
+    // annotation alike.
+    const detail = text.replace(/\s+/g, ' ').trim().slice(0, 300);
+    return { error: `GET ${url} answered HTTP ${response.status}${detail ? `: ${detail}` : ''}` };
+  }
+
+  let pull;
+  try {
+    pull = await response.json();
+  } catch {
+    if (signal.aborted) return timedOut();
+    return { error: `GET ${url} answered HTTP ${response.status} with a body that is not JSON` };
+  }
+  if (!pull || typeof pull !== 'object' || !Array.isArray(pull.labels)) {
+    return { error: `GET ${url} answered with no \`labels\` array — not a pull request` };
+  }
+
+  return {
+    body: typeof pull.body === 'string' ? pull.body : '',
+    labels: pull.labels.map((label) => (typeof label === 'string' ? label : (label?.name ?? ''))),
+    baseRef: String(pull.base?.ref ?? ''),
+    defaultBranch: String(pull.base?.repo?.default_branch ?? env.DEFAULT_BRANCH ?? 'main'),
+  };
 }
 
 /**
- * Entry point. Reads the pull request from the environment so an attacker-controlled body
- * is never interpolated into a workflow expression or a shell command.
+ * Entry point. The event payload contributes only `PR_NUMBER`; everything judged is read
+ * from the API by {@link readPullRequest}, so a run or re-run judges the pull request as
+ * it is now (gco-devkit#958).
  *
- * @param {{ env?: object, log?: Function }} [overrides]
- * @returns {number}
+ * @param {{ env?: object, log?: Function, fetch?: Function, timeoutMs?: number }} [overrides]
+ * @returns {Promise<number>}
  */
-export function main({ env = process.env, log = console.log } = {}) {
-  const verdict = classify({ body: env.PR_BODY ?? '', labels: parseLabels(env.PR_LABELS) });
+export async function main({
+  env = process.env,
+  log = console.log,
+  fetch = globalThis.fetch,
+  timeoutMs = READ_TIMEOUT_MS,
+} = {}) {
+  const pull = await readPullRequest({ env, fetch, timeoutMs });
+  if ('error' in pull) {
+    const what = `could not read pull request #${env.PR_NUMBER ?? '?'} from the GitHub API`;
+    log(`::error title=Issue Reference::${escapeCommandData(`${what}: ${pull.error}`)}`);
+    log('');
+    // NOT "grant `pull-requests: read`": a caller lacking it never starts this job, so
+    // that cannot be the cause of anything printed here.
+    log(`${what[0].toUpperCase()}${what.slice(1)}, so nothing was judged. The check does`);
+    log('not fall back to the event payload — that snapshot is what goes stale');
+    log('(gco-devkit#958). Re-run the check: a timeout, network error, 5xx or rate-limit');
+    log('403 is transient. A 401, 403 or 404 that persists means this job token cannot');
+    log('see the pull request: the run is not the pull request event of this repository,');
+    log('or an organisation or repository policy restricts GITHUB_TOKEN.');
+    return EXIT_UNREADABLE;
+  }
+
+  const verdict = classify({ body: pull.body, labels: pull.labels });
   for (const line of report({
     verdict,
-    baseRef: env.PR_BASE_REF ?? '',
-    defaultBranch: env.DEFAULT_BRANCH ?? 'main',
+    baseRef: pull.baseRef,
+    defaultBranch: pull.defaultBranch,
   })) {
     log(line);
   }
@@ -293,5 +409,5 @@ export function main({ env = process.env, log = console.log } = {}) {
 
 /* istanbul ignore next -- entry-point guard: exercised by real runs, not by vitest */
 if (process.argv[1] && process.argv[1].endsWith('pr-issue-reference.mjs')) {
-  process.exitCode = main();
+  process.exitCode = await main();
 }

@@ -62,8 +62,8 @@ const EVIDENCE: Evidence = {
     keys: 40,
     failing: 6,
     lid: { row: DEFAULT_ROW, provider: 'claude', model: 'opus', failed: 6 },
-    disputed: { row: DEFAULT_ROW, provider: 'codex', model: 'gpt-5.6-sol', count: 1 },
-    verdict: { row: DEFAULT_ROW, provider: 'codex', model: 'gpt-5.6-sol', value: 'usable', reason: 'stiff' },
+    disputed: { row: DEFAULT_ROW, provider: 'codex', model: 'gpt-6-sol', count: 1 },
+    verdict: { row: DEFAULT_ROW, provider: 'codex', model: 'gpt-6-sol', value: 'usable', reason: 'stiff' },
   },
   failing: [{ key: 'home.title', reason: 'language-ID read grn_Latn' }],
   date: '2026-09-30',
@@ -178,8 +178,8 @@ describe('exclusion issue', () => {
     expect(body).toContain('`gn` is over the qualification threshold in nightale (gco-i18n translate, 2026-09-30): 6 failing keys');
     expect(body).toContain(`| Keys failing language-ID | 6 | ${DEFAULT_ROW} (claude opus) |`);
     // True of a key reviewed in two rounds on the default row and of one reviewed in one on the retry row.
-    expect(body).toContain(`| Keys disputed after their last review round | 1 | ${DEFAULT_ROW} (codex gpt-5.6-sol) |`);
-    expect(body).toContain(`| Verdict | usable: stiff | ${DEFAULT_ROW} (codex gpt-5.6-sol) |`);
+    expect(body).toContain(`| Keys disputed after their last review round | 1 | ${DEFAULT_ROW} (codex gpt-6-sol) |`);
+    expect(body).toContain(`| Verdict | usable: stiff | ${DEFAULT_ROW} (codex gpt-6-sol) |`);
     expect(body).toContain('- `home.title`: language-ID read grn_Latn');
   });
 

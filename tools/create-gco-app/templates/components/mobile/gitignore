@@ -43,7 +43,8 @@ yarn-error.*
 # from lint (eslint.config.mjs) and coverage (jest), not from git.
 
 # Built by gco-i18n sync from i18n/ (`pnpm i18n:sync`); the scripts that need
-# them run it first, and EAS runs it in `eas-build-post-install`.
+# them run it first, and EAS runs it in `eas-build-pre-install`, its one hook
+# before prebuild. The hook installs first: nothing is installed at that point.
 /src/utils/i18n/catalogs/
 /native-strings/
 

@@ -19,6 +19,7 @@
 
 import {
   appendFile,
+  copyFile,
   mkdir,
   readdir,
   readFile,
@@ -31,6 +32,7 @@ import {
   buildIslandPayloadModule,
   ISLAND_PAYLOAD_MODULE,
 } from './perf-budget-breach.js';
+import { PACKAGE_ROOT } from './devkit-root.js';
 import { git } from './git.js';
 import { isDirectory, isFile } from './t2.js';
 import { frontendDir, goDir, mobileDir, workerDir } from './t3.js';
@@ -1866,6 +1868,106 @@ export async function mutateMobileTokenEntryImport(
   );
 }
 
+/** The OS strings {@link mutateMobileNativeKeys} adds: the key's name on its platform, and its English. */
+export const MOBILE_NATIVE_KEYS = {
+  ios: { name: 'CFBundleDisplayName', english: 'Acme Rides iOS' },
+  android: { name: 'app_name', english: 'Acme Rides Android' },
+} as const;
+
+/** The value {@link mutateMobileNativeKeys} writes for `platform` in the language `tag`. */
+export function mobileNativeString(
+  platform: keyof typeof MOBILE_NATIVE_KEYS,
+  tag: string,
+): string {
+  const { english } = MOBILE_NATIVE_KEYS[platform];
+  return tag === 'en' ? english : `${english} (${tag})`;
+}
+
+/**
+ * mobile `eas-build-pre-install` ← one `native.ios.*` and one `native.android.*`
+ * key, in the root catalog and in EVERY user-facing language. Returns those
+ * languages' tags.
+ *
+ * A fresh scaffold has no `native.*` key, so its `expo-locales.json` names no
+ * file and prebuild reads none: the order of sync and prebuild is unobservable
+ * until the first native key exists (gco-devkit#933).
+ *
+ * Every language carries the keys because Expo's iOS writer RETURNS at the
+ * first language whose `ios` map is empty (`@expo/config-plugins`
+ * `build/ios/Locales.js`): with the keys in English alone, `ar` comes first
+ * with an empty map and no `InfoPlist.strings` is written for any language,
+ * synced or not. Measured on a real scaffold before this was written.
+ *
+ * The other languages hold `{ message, manual: true }`, the shape `gco-i18n`
+ * keeps as a person's own value; a bare string there is refused by `sync` as a
+ * hand edit of a file `translate` owns.
+ */
+export async function mutateMobileNativeKeys(
+  projectDir: string,
+  name: string,
+): Promise<string[]> {
+  const catalogFile = (tag: string): string =>
+    path.join(projectDir, 'i18n', `${tag}.json`);
+  const readCatalog = async (file: string): Promise<Record<string, unknown>> => {
+    if (!(await isFile(file))) missing(file);
+    return JSON.parse(await readFile(file, 'utf-8')) as Record<string, unknown>;
+  };
+  const writeCatalog = (file: string, catalog: Record<string, unknown>) =>
+    writeFile(file, `${JSON.stringify(catalog, null, 2)}\n`, 'utf-8');
+
+  const expoLocales = path.join(projectDir, mobileDir(name), 'expo-locales.json');
+  if (!(await isFile(expoLocales))) missing(expoLocales);
+  const { supportedLocales: tags } = JSON.parse(
+    await readFile(expoLocales, 'utf-8'),
+  ) as { supportedLocales: string[] };
+  if (!tags.includes('en') || tags.length < 2) {
+    throw new Error(
+      `${expoLocales} lists ${tags.length} language(s): the row needs English ` +
+        'and at least one more — the scaffold shape changed; update the fixture.',
+    );
+  }
+
+  for (const tag of tags) {
+    const catalog = await readCatalog(catalogFile(tag));
+    for (const platform of ['ios', 'android'] as const) {
+      const key = `native.${platform}.${MOBILE_NATIVE_KEYS[platform].name}`;
+      const message = mobileNativeString(platform, tag);
+      catalog[key] =
+        tag === 'en'
+          ? { message, context: `The app's name under its icon on ${platform}.` }
+          : { message, manual: true };
+    }
+    await writeCatalog(catalogFile(tag), catalog);
+  }
+  return tags;
+}
+
+/** The script the mobile template emitted before gco-devkit#933, which EAS runs AFTER prebuild. */
+export const MOBILE_EAS_POST_INSTALL_SYNC = 'pnpm i18n:sync';
+
+/**
+ * mobile `eas-build-pre-install` ← the app's sync moved back to
+ * `eas-build-post-install`, the gco-devkit#933 defect reinstated.
+ *
+ * The negative that consumes this must NOT assert a non-zero exit: prebuild
+ * warns about each missing file and exits 0. Silence at exit 0 is the defect.
+ *
+ * `patchFile` throws on a no-op, so this fails loudly if the template stops
+ * emitting the pre-install hook.
+ */
+export async function mutateMobileEasSyncAfterPrebuild(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const pkg = path.join(projectDir, mobileDir(name), 'package.json');
+  await patchFile(pkg, (content) =>
+    content.replace(
+      /^(\s*)"eas-build-pre-install": "[^"]*",$/m,
+      `$1"eas-build-post-install": "${MOBILE_EAS_POST_INSTALL_SYNC}",`,
+    ),
+  );
+}
+
 /**
  * mobile `lint:code` (thin-route import restriction) ← a route file that imports
  * a FORBIDDEN deep module path. The mobile ESLint config's `no-restricted-imports`
@@ -2016,6 +2118,100 @@ export async function mutateMobileDropLayoutOverride(
         /\n {2}\{\n {4}files: \['src\/app\/_layout\.tsx'\],\n {4}rules: \{[^}]*\},\n {2}\},\n/,
         '\n',
       ),
+  );
+}
+
+/**
+ * The scaffolded test each type mutation must redden, and the test inside it,
+ * as Jest's JSON report names them. Shared with the rows so the fixture and the
+ * assertion cannot drift apart.
+ */
+export const MOBILE_TYPE_PROBES = {
+  lineHeightFloor: {
+    file: 'tests/line-height-floor.unit.test.ts',
+    test: 'sets no line height below 1.5, nor one it cannot judge',
+    /** The rule {@link mutateMobileLeadingBelowFloor} makes Tailwind emit, as the test reports it. */
+    finding: '.leading-display { line-height: var(--leading-display) } -> 1.02',
+  },
+  fontCoverage: {
+    file: 'tests/font-coverage.unit.test.ts',
+    test:
+      'finds every character a shipped language prints in each face ' +
+      'bundled for its script',
+    /** The first face {@link mutateMobileFaceWithoutNnbsp} writes, relative to the app. */
+    face: 'assets/fonts/t3-latin-without-nnbsp.ttf',
+    /**
+     * The second face {@link mutateMobileFaceWithoutNnbsp} writes, the one
+     * `FALLBACK_ALLOWED` lets leave U+202F to the platform.
+     */
+    allowedFace: 'assets/fonts/t3-latin-without-nnbsp-allowed.ttf',
+  },
+} as const;
+
+/**
+ * mobile `test:unit` (PD-253, no line height below 1.5) ← a display leading
+ * token below the floor, `--leading-display: 1.02` in the app's `@theme`, worn
+ * by the home screen's text. That text would have Thai marks and the acute of a
+ * capital "É" cut on iOS, and `tests/line-height-floor.unit.test.ts` must refuse
+ * the rule Tailwind compiles for it. The class is used as well as declared:
+ * Tailwind emits a theme token only for a class the source names.
+ */
+export async function mutateMobileLeadingBelowFloor(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const app = path.join(projectDir, mobileDir(name));
+  await patchFile(path.join(app, 'src', 'global.css'), (content) =>
+    content.replace('@theme {\n', '@theme {\n  --leading-display: 1.02;\n'),
+  );
+  await patchFile(path.join(app, 'src', 'app', 'index.tsx'), (content) =>
+    content.replace('className="text-primary"', 'className="text-primary leading-display"'),
+  );
+}
+
+/**
+ * The committed face {@link mutateMobileFaceWithoutNnbsp} bundles: a cmap-only
+ * font covering ASCII and U+00A0–U+024F, so it lacks U+202F and has "É".
+ */
+export const LATIN_WITHOUT_NNBSP_FIXTURE = path.join(
+  PACKAGE_ROOT,
+  'acceptance',
+  'fixtures',
+  'latin-without-nnbsp',
+  'latin-without-nnbsp.ttf',
+);
+
+/**
+ * mobile `test:unit` (font coverage) ← two bundled Latin faces without U+202F,
+ * the character French puts in every number `Intl` prints, of which
+ * `FALLBACK_ALLOWED` lets only the second, `allowedFace`, leave it to the
+ * platform. Both are {@link LATIN_WITHOUT_NNBSP_FIXTURE}, listed for `Latn` in
+ * `BUNDLED_FACES`. `tests/font-coverage.unit.test.ts` must name French's U+202F
+ * against `face`, and not against `allowedFace`: an allowance keyed by script
+ * would hide `face` too, and one the test ignores would name `allowedFace`.
+ */
+export async function mutateMobileFaceWithoutNnbsp(
+  projectDir: string,
+  name: string,
+): Promise<void> {
+  const app = path.join(projectDir, mobileDir(name));
+  const { face, allowedFace } = MOBILE_TYPE_PROBES.fontCoverage;
+  for (const file of [face, allowedFace]) {
+    await mkdir(path.dirname(path.join(app, file)), { recursive: true });
+    await copyFile(LATIN_WITHOUT_NNBSP_FIXTURE, path.join(app, file));
+  }
+  const faces =
+    'export const BUNDLED_FACES: Readonly<Record<string, readonly string[]>> = {};';
+  const allowed =
+    'export const FALLBACK_ALLOWED: Readonly<Record<string, readonly string[]>> = {};';
+  await patchFile(
+    path.join(app, 'src', 'utils', 'i18n', 'bundled-faces.ts'),
+    (content) => {
+      if (!content.includes(faces) || !content.includes(allowed)) return content;
+      return content
+        .replace(faces, faces.replace('{}', `{ Latn: ['${face}', '${allowedFace}'] }`))
+        .replace(allowed, allowed.replace('{}', `{ '${allowedFace}': ['\\u202F'] }`));
+    },
   );
 }
 

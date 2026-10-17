@@ -20,6 +20,13 @@
  * violation (e.g. `upload-artifacts.yml`'s node-gated `pnpm build` in a
  * Go-only project).
  *
+ * POSTGRES DATABASE PACKAGES (`server/postgres/<db>`) are excluded from the
+ * node matrix-candidate set too: `gco-release-upload-artifacts.yml` types one
+ * `postgres` by its path and publishes its migration image without a
+ * `pnpm build`, and `gco-release-deploy-staging.yml` skips it. Its own check
+ * runs through its concrete-path caller (`postgres-<db>-ci.yml` →
+ * `gco-postgres-ci.yml`, `db:check`).
+ *
  * MOBILE PACKAGES are excluded from the node matrix-candidate set. Mobile is a
  * `node` release-type (release-please bumps its version), but the scaffolded
  * `release.yml` drops each mobile path from the shared artifact-build +
@@ -118,10 +125,13 @@ export async function checkCiMapping(
   // mobile packages — the shared node artifact-build / staging-deploy matrix
   // drops `mobile/*` via `strategy.matrix.exclude` (see the module header), so a
   // mobile package is never a `pnpm build` matrix candidate. Its scripts are
-  // mapped through its own concrete-path caller.
+  // mapped through its own concrete-path caller. A Postgres database package
+  // (`server/postgres/<db>`) is released for its migration image: the upload
+  // reusable types it `postgres` by its path and builds the image without a
+  // `pnpm build`, and the staging deploy skips it, so it is no candidate either.
   const nodeReleasePkgs: string[] = [];
   for (const p of releasePkgs) {
-    if (p.startsWith('mobile/')) continue;
+    if (p.startsWith('mobile/') || p.startsWith('server/postgres/')) continue;
     if (await scaffoldHas(projectDir, `${p}/package.json`)) {
       nodeReleasePkgs.push(p);
     }

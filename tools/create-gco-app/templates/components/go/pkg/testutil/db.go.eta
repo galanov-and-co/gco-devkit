@@ -1,0 +1,199 @@
+//go:build integration
+
+// Package testutil provides test helpers including Testcontainers-based database setup.
+package testutil
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+	"github.com/stretchr/testify/require"
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/modules/postgres"
+	"github.com/testcontainers/testcontainers-go/wait"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/database"
+)
+
+// NewTestDB starts a Postgres container via Testcontainers, runs the database package's migrations,
+// and returns a connection pool. The container is terminated when the test completes.
+func NewTestDB(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+
+	pool, err := pgxpool.New(t.Context(), NewTestDatabaseURL(t))
+	require.NoError(t, err)
+
+	t.Cleanup(func() { pool.Close() })
+
+	return pool
+}
+
+// NewTestHandles starts a migrated Postgres container and returns the service's
+// two handles on it. The read-replica handle's sessions are read-only
+// (default_transaction_read_only=on), as a replica's are, so a test that sends
+// a write through it fails as it would in production.
+func NewTestHandles(t *testing.T) *database.DB {
+	t.Helper()
+
+	url := NewTestDatabaseURL(t)
+
+	primary := openTestDB(t, database.Config{PrimaryURL: url})
+	readOnly := openTestDB(t, database.Config{
+		PrimaryURL: url,
+		ConfigurePool: func(cfg *pgxpool.Config) {
+			cfg.ConnConfig.RuntimeParams["default_transaction_read_only"] = "on"
+		},
+	})
+
+	return &database.DB{Primary: primary.Primary, ReadReplica: readOnly.ReadReplica}
+}
+
+func openTestDB(t *testing.T, cfg database.Config) *database.DB {
+	t.Helper()
+
+	cfg.MaxConns = database.MaxPoolSize
+	cfg.AcquireTimeout = 10 * time.Second
+
+	db, err := database.Open(cfg)
+	require.NoError(t, err)
+
+	t.Cleanup(db.Close)
+
+	return db
+}
+
+// NewTestDatabaseURL starts a Postgres container via Testcontainers, runs the
+// database package's migrations, and returns the database's URL. The container is
+// terminated when the test completes.
+func NewTestDatabaseURL(t *testing.T) string {
+	t.Helper()
+
+	ctx := context.Background()
+
+	container, err := postgres.Run(ctx, "postgres:17",
+		postgres.WithDatabase("test"),
+		testcontainers.WithWaitStrategy(
+			wait.ForListeningPort("5432/tcp"),
+		),
+	)
+	require.NoError(t, err)
+
+	t.Cleanup(func() {
+		if termErr := container.Terminate(ctx); termErr != nil {
+			t.Logf("failed to terminate container: %v", termErr)
+		}
+	})
+
+	connStr, err := container.ConnectionString(ctx, "sslmode=disable")
+	require.NoError(t, err)
+
+	pool, err := pgxpool.New(ctx, connStr)
+	require.NoError(t, err)
+
+	defer pool.Close()
+
+	runMigrations(t, pool)
+
+	return connStr
+}
+
+<% const boundPostgres = (it.componentDatabases || []).find((d) => d.type === 'postgres'); -%>
+// databasePackage is the bound Postgres database package, relative to the
+// project root (go.mod): one directory per schema, each holding schema.sql and
+// migrations/, as postgres-migrate reads it.
+<% if (boundPostgres) { -%>
+const databasePackage = "<%= '../'.repeat(it.componentPath.split('/').length) + boundPostgres.path %>"
+<% } else { -%>
+// No Postgres database is bound to this service, so there is nothing to migrate.
+const databasePackage = ""
+<% } -%>
+
+// runMigrations creates each schema of the database package, as the platform
+// does, then runs its migrations with goose, its version table inside it
+// (<schema>.goose_version). A schema with no migration yet is skipped, since
+// goose refuses an empty directory.
+func runMigrations(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+
+	if databasePackage == "" {
+		return
+	}
+
+	db := stdlib.OpenDBFromPool(pool)
+
+	dbDir := filepath.Join(findProjectRoot(t), databasePackage)
+
+	entries, err := os.ReadDir(dbDir)
+	require.NoError(t, err)
+
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+
+		migrationsDir := filepath.Join(dbDir, entry.Name(), "migrations")
+		if _, statErr := os.Stat(migrationsDir); os.IsNotExist(statErr) {
+			continue
+		}
+
+		if _, statErr := os.Stat(filepath.Join(dbDir, entry.Name(), "schema.sql")); os.IsNotExist(statErr) {
+			continue
+		}
+
+		schema := entry.Name()
+
+		_, err := db.ExecContext(t.Context(), "CREATE SCHEMA IF NOT EXISTS "+pgx.Identifier{schema}.Sanitize())
+		require.NoError(t, err)
+
+		migrations, err := filepath.Glob(filepath.Join(migrationsDir, "*.sql"))
+		require.NoError(t, err)
+
+		if len(migrations) == 0 {
+			continue
+		}
+
+		runSchemaMigrations(t, db, schema, migrationsDir)
+	}
+}
+
+func runSchemaMigrations(t *testing.T, db *sql.DB, schema, migrationsDir string) {
+	t.Helper()
+
+	goose.SetTableName(fmt.Sprintf("%s.goose_version", schema))
+
+	if err := goose.Up(db, migrationsDir); err != nil {
+		t.Fatalf("migrate %s: %v", schema, err)
+	}
+}
+
+// findProjectRoot walks up from the current working directory to find the project root
+// (directory containing go.mod).
+func findProjectRoot(t *testing.T) string {
+	t.Helper()
+
+	dir, err := os.Getwd()
+	require.NoError(t, err)
+
+	for {
+		if _, statErr := os.Stat(filepath.Join(dir, "go.mod")); statErr == nil {
+			return dir
+		}
+
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatal("could not find project root (no go.mod found)")
+		}
+
+		dir = parent
+	}
+}

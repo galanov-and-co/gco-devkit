@@ -33,8 +33,12 @@ on:
   pull_request:
     types: [opened, edited, reopened, synchronize, labeled, unlabeled]
 
+# `pull-requests: read`: the check reads the pull request's labels and body from the API at
+# run time (gco-devkit#958). The reusable cannot widen this token, so without it the check
+# never starts.
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   # Contract — see the header. `issue-reference` + `Issue Reference`.

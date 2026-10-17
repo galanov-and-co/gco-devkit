@@ -102,6 +102,7 @@ describe('the derivation is anchored to the installed SDK, not to a list', () =>
       .sort();
     expect(declaredMembers).toEqual([
       '@expo/html-elements',
+      '@sentry/cli',
       '@sentry/react-native',
       'babel-preset-expo',
       'eslint-config-expo',

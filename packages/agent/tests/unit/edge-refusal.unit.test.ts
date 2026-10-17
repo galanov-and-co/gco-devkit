@@ -4,8 +4,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type * as edgeEntry from '../../src/edge.js';
+import { fakePi, KEY } from '../fake/built.js';
 
-const withPi = { harnesses: { pi: { auth: { provider: 'fal', apiKey: 'a-key' } } } } as const;
+// Pi as its package builds it for the edge, over the fake adapter: the refusal comes before any harness is read.
+const withPi = { harnesses: { pi: fakePi(KEY, { build: 'edge' }).harness } };
 
 /** src/edge.ts over a `node:fs` whose look at the escaped dot answers as `look` does; its calls are in `calls`. */
 async function edgeOver(look: () => never): Promise<{

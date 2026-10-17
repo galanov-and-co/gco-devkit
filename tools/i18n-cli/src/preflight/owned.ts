@@ -12,6 +12,7 @@ import path from 'node:path';
 
 import type { TranslationCatalog } from '@galanov-and-co/i18n/build';
 
+import { translateWithGoAhead } from '../command.js';
 import type { Lock } from '../lock/format.js';
 import { catalogPath, isManual, messageOf, textHash, valueHash } from '../lock/hash.js';
 import type { Problem } from '../problem.js';
@@ -53,7 +54,7 @@ function editedKeys(
 
 /** The way out for any key of a pseudo-locale, and for a value with no lock entry. */
 const rewrite = (keys: readonly string[], file: string): string =>
-  `delete ${keys.join(', ')} from ${file}, then run gco-i18n translate, which writes each from English.`;
+  `delete ${keys.join(', ')} from ${file}, then run ${translateWithGoAhead()}, which writes each from English.`;
 
 /** The keys of a catalog whose value is no message: neither a string nor an object with a `message` string. */
 export const shapeless = (catalog: TranslationCatalog): string[] =>

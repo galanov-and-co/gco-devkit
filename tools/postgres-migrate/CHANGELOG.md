@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.0.0](https://github.com/galanov-and-co/gco-devkit/compare/postgres-migrate-v2.0.1...postgres-migrate-v3.0.0) (2026-10-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* **postgres-migrate:** the `staging` and `production` modes and their DB_URL_STAGING and DB_URL_PRODUCTION variables are removed; a deployed database is migrated by the migration image's `up --schemas`.
+
+### Features
+
+* **postgres-migrate:** up --schemas from the secret file, and generate ([#951](https://github.com/galanov-and-co/gco-devkit/issues/951)) ([86f7d98](https://github.com/galanov-and-co/gco-devkit/commit/86f7d984ed94c7282cf9a7716432639b2d5241d8))
+
+
+### Bug Fixes
+
+* **postgres-migrate:** name an open transaction, and match pg_toast schemas exactly ([#966](https://github.com/galanov-and-co/gco-devkit/issues/966)) ([7383081](https://github.com/galanov-and-co/gco-devkit/commit/7383081639425d2fa0d6b38e225fcc56f5358bb6))
+
 ## [2.0.1](https://github.com/galanov-and-co/gco-devkit/compare/postgres-migrate-v1.0.0...postgres-migrate-v2.0.1) (2026-07-18)
 
 

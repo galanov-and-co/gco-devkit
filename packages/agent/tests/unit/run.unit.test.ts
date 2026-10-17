@@ -17,16 +17,16 @@ import type { LogEvent, RunStreamEvent } from '../../src/events.js';
 import { eventLogDir } from '../../src/log.server.js';
 import { messageText } from '../../src/messages.js';
 import { checkOutput } from '../../src/output.js';
-import { defineTool, sessionTools } from '../../src/tools/presets.js';
-import { collect, exact, fakeSetup, final, reading, types, waitFor } from '../fake/agent.js';
-import { fakeDeclaration } from '../fake/harness.js';
+import { fakeDeclaration } from '../../src/testing/harness.js';
 import {
   answer,
   failsBeforeAck,
   oneShot,
   type FakeAttempt,
   type FakeStep,
-} from '../fake/script.js';
+} from '../../src/testing/script.js';
+import { defineTool, sessionTools } from '../../src/tools/presets.js';
+import { collect, exact, fakeSetup, final, reading, types, waitFor } from '../fake/agent.js';
 
 const scratch = mkdtempSync(join(tmpdir(), 'agent-run-test-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));

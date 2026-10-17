@@ -20,8 +20,14 @@
  *  |              |                                        | imports (thin routes);|
  *  |              |                                        | + no-restricted-syntax|
  *  |              |                                        | (color literals)      |
- *  | test:unit    | Jest numTotalTests > 0 (+ architecture | failing unit test     |
- *  |              | fitness test rides along)              |                       |
+ *  | test:unit    | Jest numTotalTests > 0 (+ architecture | failing unit test;    |
+ *  |              | fitness test rides along)              | + a leading token     |
+ *  |              |                                        | below 1.5;            |
+ *  |              |                                        | + a bundled Latin     |
+ *  |              |                                        | face without U+202F,  |
+ *  |              |                                        | beside one allowed    |
+ *  |              |                                        | to lack it (per-face  |
+ *  |              |                                        | allowance)            |
  *  | build        | expo export emits a Hermes bundle      | unresolvable import   |
  *  | (expo export)| (>0 .hbc; Metro/babel/Uniwind assemble)| (Metro resolve error) |
  *  |              | AND the bundle carries tokens that     | root layout's         |
@@ -29,6 +35,12 @@
  *  |              |                                        | .css'` deleted —      |
  *  |              |                                        | asserts EXIT 0 with   |
  *  |              |                                        | the tokens GONE       |
+ *  | eas-build-   | EAS's order on an app with native keys:| the sync back in      |
+ *  | pre-install  | the hook, then `expo prebuild` per     | `eas-build-post-      |
+ *  |              | platform; every language's             | install`, run AFTER   |
+ *  |              | `InfoPlist.strings` and `strings.xml`  | prebuild — asserts    |
+ *  |              | holds its exact string and prebuild    | EXIT 0 with the files |
+ *  |              | prints no locale-file warning          | ABSENT                |
  *
  * §6.4 NO-OP RULES applied here:
  *  - lint:code is check-only (`eslint . --max-warnings 0`); the P2 proof runs
@@ -86,9 +98,29 @@
  *    any test file and this row passed on that exit code — unable to tell "the
  *    gate fired" from "Jest never started". A run that fails to reach the test
  *    names now reddens the row instead of satisfying it.
+ *  - test:unit → `mutateMobileLeadingBelowFloor` (`--leading-display: 1.02` in
+ *    the app's `@theme`, PD-253's 1.5 floor) AND `mutateMobileFaceWithoutNnbsp`
+ *    (two cmap-only Latin faces without U+202F listed in `BUNDLED_FACES`,
+ *    U+202F allowed to fall back for the second only: the first must be named
+ *    and the second must not, so an allowance that reaches past its face, or
+ *    one the test ignores, is red). Each row runs only the scaffolded test
+ *    file it targets and reads Jest's JSON report: that file ran, the named
+ *    test failed, and its failure names the defect (`leading-display: 1.02`;
+ *    French's `U+202F` against the first planted face).
  *  - build → `mutateMobileBuild` (an unresolvable import in the home route
  *    `src/app/index.tsx` — Metro fails to bundle; the assertion pins Metro's
  *    "Unable to resolve module" error so a bare non-zero can't vacuously pass).
+ *  - build → `build:sentry-cli:p2` (the release build's Sentry upload steps
+ *    find and run `sentry-cli` from the app, gco-devkit#982) has no Phase-3
+ *    row: its negative is the app without its `@sentry/cli` declaration, the
+ *    template before that fix, on which the row fails at the resolve.
+ *  - eas-build-pre-install → `mutateMobileNativeKeys` on BOTH rows (a fresh
+ *    scaffold has no `native.*` key, so prebuild reads no file and the order is
+ *    unobservable) and, on the negative, `mutateMobileEasSyncAfterPrebuild`
+ *    (the gco-devkit#933 defect: the sync in `eas-build-post-install`, which
+ *    EAS runs after prebuild). Prebuild warns about each missing file and exits
+ *    0, so the negative asserts exit 0, the warning, and that no strings file
+ *    was written — after first proving both native projects were generated.
  *
  * ─────────────────────────────────────────────────────────────────────────────
  * PER-INSTANCE BATTERY (§6.7). The FIRST app (`rider`) runs every row above.
@@ -139,11 +171,13 @@
  *    fitness test; integration wiring is proven by the lefthook `-test-unit`
  *    hook + the frontend/worker integration precedent rather than re-paid here.
  *
- *  - NATIVE builds (`eas build` / `expo prebuild`), Maestro E2E
+ *  - NATIVE builds (`eas build`), Maestro E2E
  *    (`maestro test .maestro`), and store submission / OTA publish
  *    (`mobile-deploy.yml`) — EXEMPT: external services (EAS/App Store/Play) +
- *    (the JS-level `expo export` build IS covered in the triad above; only the
- *    NATIVE compile/submit steps are exempt)
+ *    (the JS-level `expo export` build IS covered in the triad above, and
+ *    `expo prebuild --no-install` — which only writes the native projects —
+ *    runs in the `eas-build-pre-install` rows; only the NATIVE compile/submit
+ *    steps are exempt)
  *    a macOS host + a device emulator, with no pinned-container path (unlike
  *    the frontend VRT Playwright image). Proven in the generated project's own
  *    nightly E2E job + deploy workflow, and exercised in Phase 9 (account-gated,
@@ -160,6 +194,7 @@ import {
   countEslintRule,
   countTotalTests,
   extractJson,
+  isFile,
   loadSharedScaffolds,
   mobileDir,
   mutations,
@@ -168,6 +203,7 @@ import {
   runCommand,
   withMutatedCopy,
   withoutCommandEcho,
+  type CommandResult,
   type GeneratedScaffold,
   type InstanceBattery,
 } from '../harness/index.js';
@@ -180,6 +216,35 @@ import {
 // globalSetup-built shared scaffold — lets them run (non-vacuously) on any host
 // with the toolchain, instead of silently skipping wherever Docker is absent.
 const gate = requireCapabilities('node', 'pnpm');
+
+/**
+ * One test's verdict from Jest's `--json` report: the test titled `title` in the
+ * file ending `fileSuffix`, or `undefined` when the file did not run or holds no
+ * such test.
+ */
+function assertionVerdict(
+  result: CommandResult,
+  fileSuffix: string,
+  title: string,
+): { status: string; failureMessages: string[] } | undefined {
+  const report = extractJson(result.stdout) as {
+    testResults?: {
+      name?: string;
+      assertionResults?: {
+        title?: string;
+        status?: string;
+        failureMessages?: string[];
+      }[];
+    }[];
+  } | null;
+  const file = report?.testResults?.find((entry) =>
+    (entry.name ?? '').replace(/\\/g, '/').endsWith(fileSuffix),
+  );
+  const test = file?.assertionResults?.find((entry) => entry.title === title);
+  return test?.status === undefined
+    ? undefined
+    : { status: test.status, failureMessages: test.failureMessages ?? [] };
+}
 
 /**
  * Strings that reach a Hermes bundle ONLY through `src/global.css` — the proof
@@ -227,6 +292,134 @@ async function readBundleTokens(
     }
   }
   return [...found];
+}
+
+/** What `expo prebuild` prints for a language whose `locales` file it cannot read; it then skips the language and exits 0. */
+const LOCALE_FILE_WARNING = 'Failed to parse JSON of locale file for language:';
+
+/**
+ * What git ignores in a mobile app and EAS's upload therefore never carries:
+ * the two directories `gco-i18n sync` builds, and the native projects.
+ */
+const NOT_IN_THE_UPLOAD = [
+  'native-strings',
+  'src/utils/i18n/catalogs',
+  'ios',
+  'android',
+] as const;
+
+/** A copy of the scaffold as {@link withNativeKeysCommitted} leaves it. */
+interface NativeKeysCopy {
+  readonly copy: string;
+  readonly appDir: string;
+  /** Every user-facing language, each holding both native keys. */
+  readonly tags: string[];
+}
+
+/**
+ * Run `body` on a copy of the scaffold as a product with native keys commits
+ * it: the keys in every language, the COMMITTED surfaces synced — so
+ * `expo-locales.json` names one `native-strings/<tag>.json` per language — and
+ * nothing built on disk. With `installed: false` the copy also has no
+ * `node_modules` anywhere, as in the upload EAS builds from; with `true` it
+ * keeps the shared scaffold's install.
+ *
+ * The commit-time sync runs the SHARED scaffold's own `gco-i18n` against the
+ * copy, so an uninstalled copy stays uninstalled until the code under test
+ * installs it.
+ */
+function withNativeKeysCommitted<T>(
+  target: {
+    scaffold: GeneratedScaffold;
+    name: string;
+    label: string;
+    installed: boolean;
+  },
+  body: (at: NativeKeysCopy) => Promise<T>,
+): Promise<T> {
+  return withMutatedCopy(
+    target.scaffold.projectDir,
+    async (copy) => {
+      const appDir = path.join(copy, mobileDir(target.name));
+      const tags = await mutations.mutateMobileNativeKeys(copy, target.name);
+      const gcoI18n = path.join(
+        target.scaffold.projectDir,
+        mobileDir(target.name),
+        'node_modules',
+        '.bin',
+        'gco-i18n',
+      );
+      const sync = await runCommand(
+        gcoI18n,
+        ['sync', '--root', '../..', '--component', target.name],
+        { cwd: appDir, timeout: 6 * 60_000 },
+      );
+      expect(
+        sync.exitCode,
+        `i18n:sync refused the native keys:\n${sync.output.slice(-3000)}`,
+      ).toBe(0);
+      for (const dir of NOT_IN_THE_UPLOAD) {
+        await rm(path.join(appDir, dir), { recursive: true, force: true });
+      }
+      // The config names a file per language, and none of them exists: the
+      // state in which the order of sync and prebuild decides the outcome.
+      const expoLocales = JSON.parse(
+        await readFile(path.join(appDir, 'expo-locales.json'), 'utf-8'),
+      ) as { locales: Record<string, string> };
+      expect(expoLocales.locales).toEqual(
+        Object.fromEntries(tags.map((tag) => [tag, `./native-strings/${tag}.json`])),
+      );
+      expect(await isFile(path.join(appDir, 'native-strings', 'en.json'))).toBe(false);
+      expect(
+        await isFile(path.join(copy, 'node_modules', '.modules.yaml')),
+        'the copy\'s install state',
+      ).toBe(target.installed);
+      return body({ copy, appDir, tags });
+    },
+    { label: target.label, excludeNodeModules: !target.installed },
+  );
+}
+
+/**
+ * `expo prebuild` as EAS runs it (`@expo/build-tools` `common/prebuild.ts`):
+ * `prebuild --no-install --platform <p>`, no `--clean`, with
+ * `EXPO_IMAGE_UTILS_NO_SHARP=1`.
+ */
+function easPrebuild(
+  appDir: string,
+  platform: 'ios' | 'android',
+): Promise<CommandResult> {
+  return runCommand(
+    'pnpm',
+    ['exec', 'expo', 'prebuild', '--no-install', '--platform', platform],
+    { cwd: appDir, timeout: 6 * 60_000, env: { EXPO_IMAGE_UTILS_NO_SHARP: '1' } },
+  );
+}
+
+/** The directory prebuild writes `<tag>.lproj/InfoPlist.strings` under: `ios/<project>/Supporting`. */
+async function iosSupportingDir(appDir: string): Promise<string> {
+  const ios = path.join(appDir, 'ios');
+  for (const entry of await readdir(ios)) {
+    const supporting = path.join(ios, entry, 'Supporting');
+    if (await isFile(path.join(supporting, 'Expo.plist'))) return supporting;
+  }
+  throw new Error(`no ios/<project>/Supporting/Expo.plist under ${ios}: prebuild generated no iOS project`);
+}
+
+/** The directory prebuild writes `values-b+<tag>/strings.xml` under, proven generated by its base `values/strings.xml`. */
+async function androidResDir(appDir: string): Promise<string> {
+  const res = path.join(appDir, 'android', 'app', 'src', 'main', 'res');
+  if (!(await isFile(path.join(res, 'values', 'strings.xml')))) {
+    throw new Error(`no values/strings.xml under ${res}: prebuild generated no Android project`);
+  }
+  return res;
+}
+
+/** The languages prebuild wrote a strings file for, per platform, by directory name. */
+async function nativeStringDirs(appDir: string): Promise<{ ios: string[]; android: string[] }> {
+  const ios = (await readdir(await iosSupportingDir(appDir))).filter((entry) => entry.endsWith('.lproj'));
+  const android = (await readdir(await androidResDir(appDir))).filter((entry) => entry.startsWith('values-b+'));
+  return { ios: ios.sort(), android: android.sort() };
 }
 
 /** Run a mobile `package.json` script; never throws. */
@@ -772,6 +965,85 @@ function mobileChecks(
       12 * 60_000,
     );
 
+    // ── test:unit — PD-253's 1.5 floor and font coverage ─────────────────
+    // Each runs the ONE scaffolded test file the mutation targets, from Jest's
+    // JSON report: the row is red unless that file ran, the named test in it
+    // failed, and its failure names the planted defect. `test:unit:p2` runs
+    // both files green inside the whole suite.
+    const typeRow = (
+      key: string,
+      title: string,
+      probe: { file: string; test: string },
+      mutate: (copy: string) => Promise<void>,
+      finding: string,
+      absent?: string,
+    ): void => {
+      rows(key).skipIf(gate.skip)(
+        title,
+        async () => {
+          const scaffold = getScaffold();
+          const result = await withMutatedCopy(
+            scaffold.projectDir,
+            async (copy) => {
+              await mutate(copy);
+              return runCommand(
+                'pnpm',
+                [
+                  'exec',
+                  'jest',
+                  '--config',
+                  'jest.unit.config.js',
+                  '--json',
+                  probe.file,
+                ],
+                {
+                  cwd: path.join(copy, mobileDir(name)),
+                  timeout: 10 * 60_000,
+                },
+              );
+            },
+            {
+              label: `mobile-${name}-${key.replace(/:/g, '-')}`,
+              excludeNodeModules: false,
+            },
+          );
+          expect(
+            result.exitCode,
+            `jest must FAIL on the mutation:\n${result.stderr.slice(-3000)}`,
+          ).toBe(1);
+          const verdict = assertionVerdict(result, probe.file, probe.test);
+          expect(
+            verdict?.status,
+            `${probe.file} must run "${probe.test}" and fail it:\n` +
+              result.stderr.slice(-3000),
+          ).toBe('failed');
+          expect(verdict?.failureMessages.join('\n')).toContain(finding);
+          if (absent !== undefined) {
+            expect(verdict?.failureMessages.join('\n')).not.toContain(absent);
+          }
+        },
+        12 * 60_000,
+      );
+    };
+
+    typeRow(
+      'test:unit:line-height-floor:p3',
+      'test:unit — refuses a leading token below 1.5 [Phase 3]',
+      mutations.MOBILE_TYPE_PROBES.lineHeightFloor,
+      (copy) => mutations.mutateMobileLeadingBelowFloor(copy, name),
+      mutations.MOBILE_TYPE_PROBES.lineHeightFloor.finding,
+    );
+
+    typeRow(
+      'test:unit:font-coverage:p3',
+      'test:unit — refuses a bundled Latin face without French U+202F, ' +
+        'holding the allowance to its own face [Phase 3]',
+      mutations.MOBILE_TYPE_PROBES.fontCoverage,
+      (copy) => mutations.mutateMobileFaceWithoutNnbsp(copy, name),
+      `fr ${mutations.MOBILE_TYPE_PROBES.fontCoverage.face}: U+202F`,
+      `${mutations.MOBILE_TYPE_PROBES.fontCoverage.allowedFace}: U+202F`,
+    );
+
     // ── build (expo export — JS/Metro/babel/Uniwind bundle) ──────────────
     rows('build:p2').skipIf(gate.skip)(
       'build — expo export emits a Hermes bundle [Phase 2]',
@@ -961,6 +1233,216 @@ function mobileChecks(
         ).toMatch(/Unable to resolve module/i);
       },
       14 * 60_000,
+    );
+
+    // ── build — the release build's Sentry upload (gco-devkit#982) ────────
+    rows('build:sentry-cli:p2').skipIf(gate.skip)(
+      'build — every Sentry upload step finds a sentry-cli that runs, from the app [Phase 2]',
+      async () => {
+        const appDir = path.join(getScaffold().projectDir, mobileDir(name));
+        // How @sentry/react-native 7.11 finds the CLI on a release build. None
+        // of `android/` and `ios/` holds a `node_modules`, so resolving from
+        // either is resolving from the app directory:
+        //  - Android, `sentry.gradle` `resolveSentryCliPackagePath`: a bare
+        //    `require.resolve('@sentry/cli/package.json')` run in `android/`;
+        //    when it prints nothing the task runs
+        //    `<app>/node_modules/@sentry/cli/bin/sentry-cli`.
+        //  - iOS, "Upload Debug Symbols to Sentry" (`sentry-xcode-debug-files.sh`)
+        //    and "Bundle React Native code and images" (`sentry-xcode.sh`): the
+        //    same bare resolve from `ios/`, under `set -e` in the first.
+        const resolved = await runCommand(
+          'node',
+          ['--print', "require('path').dirname(require.resolve('@sentry/cli/package.json'))"],
+          { cwd: appDir, timeout: 60_000 },
+        );
+        expect(
+          resolved.exitCode,
+          `mobile ${name}: @sentry/cli does not resolve from the app:\n${resolved.output.slice(-1500)}`,
+        ).toBe(0);
+        const resolvedDir = resolved.stdout.trim();
+        const sdk = await runCommand(
+          'node',
+          ['--print', "require.resolve('@sentry/react-native/package.json')"],
+          { cwd: appDir, timeout: 60_000 },
+        );
+        expect(sdk.exitCode, sdk.output.slice(-1500)).toBe(0);
+        const sdkManifest = JSON.parse(
+          await readFile(sdk.stdout.trim(), 'utf-8'),
+        ) as { dependencies?: Record<string, string> };
+        const pinned = sdkManifest.dependencies?.['@sentry/cli'];
+        expect(pinned, '@sentry/react-native pins @sentry/cli').toMatch(/^\d+\.\d+\.\d+$/);
+        for (const cli of [
+          path.join(resolvedDir, 'bin', 'sentry-cli'),
+          path.join(appDir, 'node_modules', '@sentry', 'cli', 'bin', 'sentry-cli'),
+        ]) {
+          expect(await isFile(cli), `mobile ${name}: no ${cli}`).toBe(true);
+          const version = await runCommand(cli, ['--version'], { cwd: appDir, timeout: 60_000 });
+          expect(
+            version.exitCode,
+            `mobile ${name}: ${cli} does not run:\n${version.output.slice(-1500)}`,
+          ).toBe(0);
+          // The CLI the SDK release was built against, not merely one that runs.
+          expect(version.stdout).toContain(`sentry-cli ${String(pinned)}`);
+        }
+      },
+      3 * 60_000,
+    );
+
+    // ── eas-build-pre-install ────────────────────────────────────────────
+    rows('eas-build-pre-install:p2').skipIf(gate.skip)(
+      'eas-build-pre-install — the hook, then prebuild: every language gets its native strings [Phase 2]',
+      async () => {
+        const { prebuilds, written, strings, tags } = await withNativeKeysCommitted(
+          { scaffold: getScaffold(), name, label: `mobile-${name}-eas-order`, installed: false },
+          async ({ copy, appDir, tags }) => {
+            // EAS runs `<package manager> run eas-build-pre-install` in the
+            // app directory, before its own install (`utils/hooks.ts`,
+            // `common/setup.ts`), on a tree with no `node_modules`.
+            //
+            // pnpm 11 installs by itself before `pnpm run` when `node_modules`
+            // is missing (`verify-deps-before-run`), before the hook writes the
+            // builder's registry credential (gco-devkit#977). The scaffold's
+            // `eas.json` turns it off in every profile, and EAS gives a build
+            // its profile's `env`; the row runs with the preview profile's, so
+            // the install it sees is the one the script runs.
+            const eas = JSON.parse(await readFile(path.join(appDir, 'eas.json'), 'utf-8')) as {
+              build: Record<string, { env?: Record<string, string> }>;
+            };
+            const profileEnv = eas.build['preview']?.env ?? {};
+            expect(profileEnv['pnpm_config_verify_deps_before_run']).toBe('false');
+            const hook = await runCommand('pnpm', ['run', 'eas-build-pre-install'], {
+              cwd: appDir,
+              timeout: 10 * 60_000,
+              env: profileEnv,
+            });
+            // Asserted here, before prebuild: with no install there is no
+            // `expo` to prebuild with, and the row must fail on the hook.
+            expect(
+              hook.exitCode,
+              `mobile ${name} eas-build-pre-install failed:\n${hook.output.slice(-3000)}`,
+            ).toBe(0);
+            // The hook installed the workspace itself: pnpm's summary of the
+            // packages it added (`<dir> | +<n> +++…`), never `Already up to date`.
+            const hookOutput = withoutCommandEcho(hook.output);
+            expect(hookOutput).toMatch(/^\S+\s+\|\s+\+\d+ \++/m);
+            expect(hookOutput).not.toContain('Already up to date');
+            expect(
+              await isFile(path.join(copy, 'node_modules', '.modules.yaml')),
+              'no node_modules/.modules.yaml after the hook',
+            ).toBe(true);
+            // §6.4 — the hook's sync did the writing: it reports a count, and
+            // the copy held no built file when it started.
+            expect(hookOutput).toMatch(/i18n sync: [1-9]\d* written/);
+            const prebuilds = {
+              ios: await easPrebuild(appDir, 'ios'),
+              android: await easPrebuild(appDir, 'android'),
+            };
+            const supporting = await iosSupportingDir(appDir);
+            const res = await androidResDir(appDir);
+            const strings: Record<string, { ios: string; android: string }> = {};
+            for (const tag of tags) {
+              strings[tag] = {
+                ios: await readFile(
+                  path.join(supporting, `${tag}.lproj`, 'InfoPlist.strings'),
+                  'utf-8',
+                ).catch(() => ''),
+                android: await readFile(
+                  path.join(res, `values-b+${tag.replaceAll('-', '+')}`, 'strings.xml'),
+                  'utf-8',
+                ).catch(() => ''),
+              };
+            }
+            return { prebuilds, written: await nativeStringDirs(appDir), strings, tags };
+          },
+        );
+        for (const platform of ['ios', 'android'] as const) {
+          const prebuild = prebuilds[platform];
+          expect(
+            prebuild.exitCode,
+            `mobile ${name} expo prebuild --platform ${platform} failed:\n${prebuild.output.slice(-3000)}`,
+          ).toBe(0);
+          expect(prebuild.output).not.toContain(LOCALE_FILE_WARNING);
+        }
+        // Counted, not sampled: Expo's iOS writer returns at the first language
+        // whose map is empty, so a language missing its strings takes every
+        // later one with it.
+        expect(tags.length).toBeGreaterThan(1);
+        expect(written.ios).toEqual(tags.map((tag) => `${tag}.lproj`).sort());
+        expect(written.android).toEqual(
+          tags.map((tag) => `values-b+${tag.replaceAll('-', '+')}`).sort(),
+        );
+        const { ios, android } = mutations.MOBILE_NATIVE_KEYS;
+        for (const tag of tags) {
+          expect(strings[tag]?.ios, `${tag}: InfoPlist.strings`).toBe(
+            `${ios.name} = "${mutations.mobileNativeString('ios', tag)}";`,
+          );
+          expect(strings[tag]?.android, `${tag}: strings.xml`).toContain(
+            `<string name="${android.name}">"${mutations.mobileNativeString('android', tag)}"</string>`,
+          );
+        }
+      },
+      20 * 60_000,
+    );
+
+    rows('eas-build-pre-install:p3').skipIf(gate.skip)(
+      'eas-build-pre-install — a sync in eas-build-post-install runs after prebuild: exit 0, no native strings [Phase 3]',
+      async () => {
+        const { scripts, prebuilds, postInstall, syncedTooLate, written } =
+          await withNativeKeysCommitted(
+            {
+              scaffold: getScaffold(),
+              name,
+              label: `mobile-${name}-eas-order-neg`,
+              installed: true,
+            },
+            async ({ copy, appDir }) => {
+              await mutations.mutateMobileEasSyncAfterPrebuild(copy, name);
+              const { scripts } = JSON.parse(
+                await readFile(path.join(appDir, 'package.json'), 'utf-8'),
+              ) as { scripts: Record<string, string> };
+              // EAS's order with no pre-install hook: its install (the copy
+              // is installed), prebuild, then the post-install hook.
+              const prebuilds = {
+                ios: await easPrebuild(appDir, 'ios'),
+                android: await easPrebuild(appDir, 'android'),
+              };
+              const postInstall = await runCommand(
+                'pnpm',
+                ['run', 'eas-build-post-install'],
+                { cwd: appDir, timeout: 6 * 60_000 },
+              );
+              return {
+                scripts,
+                prebuilds,
+                postInstall,
+                syncedTooLate: await isFile(path.join(appDir, 'native-strings', 'en.json')),
+                // Throws unless both native projects were generated, so the
+                // empty lists asserted below are read from real projects.
+                written: await nativeStringDirs(appDir),
+              };
+            },
+          );
+        expect(scripts['eas-build-pre-install']).toBeUndefined();
+        expect(scripts['eas-build-post-install']).toBe(mutations.MOBILE_EAS_POST_INSTALL_SYNC);
+        // The defect is SILENT: prebuild warns and exits 0. A non-zero
+        // assertion here would be the opposite of what gco-devkit#933 describes.
+        for (const platform of ['ios', 'android'] as const) {
+          const prebuild = prebuilds[platform];
+          expect(
+            prebuild.exitCode,
+            `mobile ${name} expo prebuild --platform ${platform} must still exit 0:\n${prebuild.output.slice(-3000)}`,
+          ).toBe(0);
+          expect(prebuild.output).toContain(`${LOCALE_FILE_WARNING} en`);
+        }
+        // The old hook does sync, after the native projects are written.
+        expect(
+          postInstall.exitCode,
+          `mobile ${name} eas-build-post-install failed:\n${postInstall.output.slice(-3000)}`,
+        ).toBe(0);
+        expect(syncedTooLate).toBe(true);
+        expect(written).toEqual({ ios: [], android: [] });
+      },
+      20 * 60_000,
     );
 
     // Throws at collection if `T3_ROWS.mobile` declares a row this file does

@@ -56,7 +56,7 @@ describe('seo rule: placeholder meta description', () => {
 
   it('tells the developer to remove "translate": false in the edit that replaces the placeholder', async () => {
     const found = await descriptions(product('frontend', TOKEN));
-    expect(found[0]?.action).toBe(`Replace ${TOKEN} with your site description and remove "translate": false from that key, then run gco-i18n translate`);
+    expect(found[0]?.action).toBe(`Replace ${TOKEN} with your site description and remove "translate": false from that key, then run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>`);
   });
 
   it('reports nothing once the description is written and the flag is gone', async () => {
@@ -71,7 +71,7 @@ describe('seo rule: placeholder meta description', () => {
         file: 'i18n/en.json',
         line: 7,
         message: COPIED,
-        action: 'Remove "translate": false from seo.home.description in i18n/en.json, then run gco-i18n translate',
+        action: 'Remove "translate": false from seo.home.description in i18n/en.json, then run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>',
       },
     ]);
     expect(found[0]?.severity ?? 'error').toBe('error');

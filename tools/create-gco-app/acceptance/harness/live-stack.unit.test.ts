@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { liveStackProjectName, startLiveStack } from './live-stack.js';
+import { liveStackProjectName, publishedPeerRange, startLiveStack } from './live-stack.js';
 
 // A `docker` on PATH that logs each call and answers it from the environment:
 // `config` prints the services, a `build` naming FAKE_DOCKER_FAIL fails, one
@@ -34,7 +34,8 @@ const SERVICES = {
   },
 };
 
-// One routed, healthchecked service, so the route wait after `up` has a path to poll.
+// One routed, healthchecked service, so the route wait after `up` has a path to
+// poll: /api/server/health, from its router PathPrefix.
 const COMPOSE = `
 services:
   go-server:
@@ -42,7 +43,7 @@ services:
       - traefik.enable=true
       - traefik.http.routers.go-server.rule=PathPrefix(\`/api/server\`)
     healthcheck:
-      test: ['CMD-SHELL', 'wget -qO- http://localhost:8080/api/server/health || exit 1']
+      test: ['CMD', 'healthcheck']
 `;
 
 let dir: string;
@@ -135,5 +136,16 @@ describe('startLiveStack builds before it starts', () => {
       /GCO_ACCEPTANCE_LIVE_STACK_TIMEOUT_MINUTES must be a positive integer/,
     );
     await expect(readFile(path.join(dir, 'calls.log'), 'utf-8')).rejects.toThrow(/ENOENT/);
+  });
+});
+
+describe('a vendored package peers on its sibling by the published range', () => {
+  it.each([
+    ['workspace:^', '^1.2.3'],
+    ['workspace:~', '~1.2.3'],
+    ['workspace:*', '1.2.3'],
+    ['workspace:>=1.0.0', '>=1.0.0'],
+  ])('%s → %s', (spec, expected) => {
+    expect(publishedPeerRange(spec, '1.2.3')).toBe(expected);
   });
 });

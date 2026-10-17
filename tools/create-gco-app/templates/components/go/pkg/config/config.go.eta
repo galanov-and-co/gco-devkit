@@ -1,20 +1,57 @@
 <% const hasPostgres = (it.componentDatabases || []).some((d) => d.type === 'postgres'); -%>
-// Package config provides application configuration loaded from environment variables.
+// Package config provides application configuration: settings from environment
+// variables, secrets from files (pkg/secrets).
 package config
 
 import (
+<% if (hasPostgres) { -%>
+	"errors"
+<% } -%>
 	"fmt"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/caarlos0/env/v11"
+<% if (hasPostgres) { -%>
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/secrets"
+<% } -%>
 )
+
+<% if (hasPostgres) { -%>
+// Secret file names this service reads.
+const (
+	// PrimaryDBURL is the runtime role's database URL. Required.
+	PrimaryDBURL = "PRIMARY_DB_URL"
+	// ReadReplicaDBURL gives the read-replica handle a pool of its own. Optional:
+	// without it both handles share the primary's pool.
+	ReadReplicaDBURL = "READ_REPLICA_DB_URL"
+)
+
+// The pool-size bounds every copy of the service keeps within.
+const (
+	minPoolSize = 1
+	maxPoolSize = 5
+)
+
+<% } -%>
+// retiredNames are settings this service no longer reads. Each is refused, so a
+// deployment still setting one fails at start instead of running without it.
+var retiredNames = []string{"DB_PRIMARY_URL", "DB_REPLICA_URL"}
 
 // Config holds all application configuration.
 type Config struct {
+<% if (hasPostgres) { -%>
 	Server   ServerConfig
 	Database DatabaseConfig
 	Log      LogConfig
 	Observe  ObserveConfig
+<% } else { -%>
+	Server  ServerConfig
+	Log     LogConfig
+	Observe ObserveConfig
+<% } -%>
 }
 
 // ServerConfig holds HTTP server settings.
@@ -23,6 +60,9 @@ type ServerConfig struct {
 	ReadTimeout     time.Duration `env:"READ_TIMEOUT" envDefault:"30s"`
 	WriteTimeout    time.Duration `env:"WRITE_TIMEOUT" envDefault:"10s"`
 	ShutdownTimeout time.Duration `env:"SHUTDOWN_TIMEOUT" envDefault:"30s"`
+	// MaxInFlight caps the requests a copy holds at once; beyond it the
+	// service answers 503 with Retry-After.
+	MaxInFlight int `env:"MAX_IN_FLIGHT" envDefault:"64"`
 }
 
 // Addr returns the listen address string.
@@ -30,19 +70,21 @@ func (s ServerConfig) Addr() string {
 	return fmt.Sprintf(":%d", s.Port)
 }
 
-// DatabaseConfig holds database connection settings.
-type DatabaseConfig struct {
 <% if (hasPostgres) { -%>
-	ReplicaURL string `env:"DB_REPLICA_URL,required"`
-	PrimaryURL string `env:"DB_PRIMARY_URL,required"`
-<% } else { -%>
-	ReplicaURL string `env:"DB_REPLICA_URL"`
-	PrimaryURL string `env:"DB_PRIMARY_URL"`
-<% } -%>
-	MaxConns   int32  `env:"DB_MAX_CONNS" envDefault:"3"`
-	MinConns   int32  `env:"DB_MIN_CONNS" envDefault:"0"`
+// DatabaseConfig holds database connection settings. The URLs come from secret
+// files, never from the environment.
+type DatabaseConfig struct {
+	PrimaryURL     string
+	ReadReplicaURL string
+	// MaxConns is each pool's size, 1 to 5.
+	MaxConns int32 `env:"DB_MAX_CONNS" envDefault:"5"`
+	// MinConns is the connections each pool keeps open, 0 to MaxConns.
+	MinConns int32 `env:"DB_MIN_CONNS" envDefault:"0"`
+	// AcquireTimeout bounds the wait for a pooled connection.
+	AcquireTimeout time.Duration `env:"DB_ACQUIRE_TIMEOUT" envDefault:"2s"`
 }
 
+<% } -%>
 // LogConfig holds logging settings.
 type LogConfig struct {
 	Level  string `env:"LOG_LEVEL" envDefault:"info"`
@@ -51,18 +93,75 @@ type LogConfig struct {
 
 // ObserveConfig holds observability settings.
 type ObserveConfig struct {
-	MetricsEnabled bool   `env:"METRICS_ENABLED" envDefault:"true"`
-	TracesEnabled  bool   `env:"TRACES_ENABLED" envDefault:"true"`
-	OTLPEndpoint   string `env:"OTLP_ENDPOINT" envDefault:"http://localhost:4318"`
+	TracesEnabled bool   `env:"TRACES_ENABLED" envDefault:"true"`
+	OTLPEndpoint  string `env:"OTLP_ENDPOINT" envDefault:"http://localhost:4318"`
 }
 
-// Load parses environment variables into a Config struct.
-// Returns an error if required variables are missing or invalid.
+// Load reads the configuration. It collects every problem, each missing
+// required secret among them, and returns them in one error, so a deployment
+// learns everything it lacks from one failed start.
 func Load() (Config, error) {
+	var problems []string
+
+	for _, name := range retiredNames {
+		if _, set := os.LookupEnv(name); set {
+			problems = append(problems, name+" is no longer read; the service reads its database URL from the secret file PRIMARY_DB_URL")
+		}
+	}
+
 	var cfg Config
 	if err := env.Parse(&cfg); err != nil {
-		return Config{}, fmt.Errorf("parse config: %w", err)
+		problems = append(problems, err.Error())
+	}
+
+	if cfg.Server.MaxInFlight < 1 {
+		problems = append(problems, fmt.Sprintf("MAX_IN_FLIGHT must be at least 1, got %d", cfg.Server.MaxInFlight))
+	}
+<% if (hasPostgres) { -%>
+
+	problems = append(problems, loadDatabase(&cfg.Database, secrets.NewReader())...)
+<% } -%>
+
+	if len(problems) > 0 {
+		return Config{}, fmt.Errorf("config: %s", strings.Join(problems, "; "))
 	}
 
 	return cfg, nil
 }
+<% if (hasPostgres) { -%>
+
+// loadDatabase reads the database secrets and checks the pool settings.
+func loadDatabase(db *DatabaseConfig, reader secrets.Reader) []string {
+	var problems []string
+
+	primary, err := reader.Read(PrimaryDBURL)
+	switch {
+	case errors.Is(err, secrets.ErrMissing):
+		problems = append(problems, fmt.Sprintf("missing required secret %s (looked in %s)", PrimaryDBURL, reader.Dir()))
+	case err != nil:
+		problems = append(problems, err.Error())
+	}
+
+	replica, err := reader.Optional(ReadReplicaDBURL)
+	if err != nil {
+		problems = append(problems, err.Error())
+	}
+
+	db.PrimaryURL = primary
+	db.ReadReplicaURL = replica
+
+	if db.MaxConns < minPoolSize || db.MaxConns > maxPoolSize {
+		problems = append(problems, fmt.Sprintf("DB_MAX_CONNS must be %d to %d, got %d", minPoolSize, maxPoolSize, db.MaxConns))
+	}
+
+	if db.MinConns < 0 || db.MinConns > db.MaxConns {
+		problems = append(problems, fmt.Sprintf("DB_MIN_CONNS must be 0 to DB_MAX_CONNS (%d), got %d", db.MaxConns, db.MinConns))
+	}
+
+	if db.AcquireTimeout <= 0 {
+		problems = append(problems, fmt.Sprintf("DB_ACQUIRE_TIMEOUT must be positive, got %s", db.AcquireTimeout))
+	}
+
+	return problems
+}
+<% } -%>

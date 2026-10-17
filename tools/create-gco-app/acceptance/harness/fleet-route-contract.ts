@@ -1,7 +1,8 @@
 /**
  * DA-12's fleet-route map: the 33 fleet-routable jobs from target-runner-topology.md plus
- * `gco-issue-reference.yml#issue-reference` (gco-devkit#631) and `gco-frontend-ci.yml#deploy_dry_run`
- * (the no-install deploy check), keyed `<workflow>#<job>`, or
+ * `gco-issue-reference.yml#issue-reference` (gco-devkit#631), `gco-frontend-ci.yml#deploy_dry_run`
+ * (the no-install deploy check) and `gco-postgres-ci.yml#check` (a Postgres database package's generated
+ * files, gco-devkit#948), keyed `<workflow>#<job>`, or
  * `<repo>/.github/workflows/<workflow>#<job>` for another repository's.
  *
  * A leaf module, shared by the runner-class contract (which checks every local route against it) and the
@@ -16,6 +17,7 @@ export const FLEET_ROUTE_CONTRACT: ReadonlyMap<string, RunnerRoute> = new Map<st
   ["gco-semgrep.yml#semgrep", "FLEET"],
   ["gco-doctor.yml#doctor", "FLEET"],
   ["gco-d1-ci.yml#build", "FLEET"],
+  ["gco-postgres-ci.yml#check", "FLEET"],
   ["gco-frontend-psi.yml#psi_analysis", "FLEET"],
   ["gco-openapi-ci.yml#quality", "FLEET"],
   ["gco-openapi-ci.yml#manifest-gate", "FLEET"],

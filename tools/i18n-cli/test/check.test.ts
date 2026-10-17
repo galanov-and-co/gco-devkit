@@ -14,7 +14,7 @@ import { FIXTURE_NAMES, lines, omitAllBut, read, readJson, runCheck, runSync, tr
 import { CELLS, KEEP } from './translate/prompts.js';
 import { RETRY_ROW } from '../src/translate/route.js';
 
-const RETRANSLATE = 'run gco-i18n translate.';
+const RETRANSLATE = 'run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>.';
 const CORRECT = `correct it, marking it "manual": true, or ${RETRANSLATE}`;
 const cell = { model: 'fake-1', provider: 'fake', row: 'balanced' };
 const UNDERIVED = (from: string): string => `stale: its value in i18n/${from}.json or the transliteration table changed since it was derived.`;
@@ -277,7 +277,7 @@ describe('check', () => {
       languages: { fr: { keys: 6, failing: 0, verdict: { ...cell, row: RETRY_ROW, value: 'cannot', reason: 'no data' } } },
     });
     expect(lines(runCheck(root))).toEqual([
-      `i18n/fr.json: over the qualification threshold: a "cannot" verdict from ${RETRY_ROW} (fake fake-1): no data. | omit fr in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --redo fr.`,
+      `i18n/fr.json: over the qualification threshold: a "cannot" verdict from ${RETRY_ROW} (fake fake-1): no data. | omit fr in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --redo fr.`,
     ]);
   });
 
@@ -286,7 +286,7 @@ describe('check', () => {
       languages: { fr: { keys: 6, failing: 0, verdict: { ...cell, row: RETRY_ROW, value: 'cannot', reason: 'No data. ' } } },
     });
     expect(lines(runCheck(root))).toEqual([
-      `i18n/fr.json: over the qualification threshold: a "cannot" verdict from ${RETRY_ROW} (fake fake-1): No data. | omit fr in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --redo fr.`,
+      `i18n/fr.json: over the qualification threshold: a "cannot" verdict from ${RETRY_ROW} (fake fake-1): No data. | omit fr in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --redo fr.`,
     ]);
   });
 

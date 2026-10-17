@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import { BUNDLE_INPUTS_USAGE, PSEUDO_SCAN_USAGE } from '../src/cli/gates.js';
 import { TRANSLATE_USAGE } from '../src/cli/translate.js';
-import { copyFixture, leaveLanguage, read, translatedFixture, write } from './helpers.js';
+import { FROM_TOOL, copyFixture, leaveLanguage, read, translatedFixture, write } from './helpers.js';
 
 const CLI = path.join(import.meta.dirname, '..', 'dist', 'cli.js');
 const run = (...args: string[]): { status: number | null; stdout: string; stderr: string } => {
@@ -23,8 +23,8 @@ const CHECK_USAGE = /^usage: gco-i18n check \[--json\] .*\n$/;
 describe('gco-i18n', () => {
   it('sync writes, then writes nothing; check exits 0 on a translated product', () => {
     const root = copyFixture('web-only');
-    expect(run('sync', '--root', root)).toMatchObject({ status: 0, stdout: expect.stringMatching(/^i18n sync: [1-9]\d* written, 0 removed\n$/) });
-    expect(run('sync', '--root', root)).toMatchObject({ status: 0, stdout: 'i18n sync: 0 written, 0 removed\n' });
+    expect(run('sync', '--root', root)).toMatchObject({ status: 0, stdout: expect.stringMatching(/^i18n sync: [1-9]\d* written, 0 removed\n/) });
+    expect(run('sync', '--root', root)).toMatchObject({ status: 0, stdout: `i18n sync: 0 written, 0 removed\n${FROM_TOOL('web')}` });
     expect(run('check', '--root', translatedFixture('web-only'))).toEqual({ status: 0, stdout: '', stderr: '' });
   });
 
@@ -71,10 +71,11 @@ describe('gco-i18n', () => {
       status: 0,
       stdout:
         'i18n sync: 1 written, 0 removed\n' +
+        FROM_TOOL('web') +
         'i18n sync: the registry excludes kbp; dropped its entries from i18n/translate.lock. Delete i18n/kbp.json if it is still there.\n',
       stderr: '',
     });
-    expect(run('sync', '--root', root)).toEqual({ status: 0, stdout: 'i18n sync: 0 written, 0 removed\n', stderr: '' });
+    expect(run('sync', '--root', root)).toEqual({ status: 0, stdout: `i18n sync: 0 written, 0 removed\n${FROM_TOOL('web')}`, stderr: '' });
   });
 
   it('lock import prints the changed pairs, nothing on a re-import, and refuses a missing file with exit 2', () => {
@@ -145,10 +146,17 @@ describe('gco-i18n', () => {
     }
   });
 
+  it('pseudo-scan --help says --no-assets needs --wrangler-log and --upload-form, and names both flags the action looks for', () => {
+    const { stdout } = run('pseudo-scan', '--help');
+    expect(stdout).toContain('--no-assets');
+    expect(stdout).toContain('--upload-form');
+    expect(stdout).toMatch(/--no-assets requires --wrangler-log and --upload-form/);
+  });
+
   it('--help runs nothing: sync --help writes no file, and wins over a flag the command would refuse', () => {
     const root = copyFixture('web-only');
     expect(run('sync', '--help', '--root', root)).toMatchObject({ status: 0, stdout: expect.stringMatching(TOP_USAGE) });
-    expect(run('sync', '--root', root).stdout).toMatch(/^i18n sync: [1-9]\d* written, 0 removed\n$/);
+    expect(run('sync', '--root', root).stdout).toMatch(/^i18n sync: [1-9]\d* written, 0 removed\n/);
     expect(run('check', '--component', 'web', '--help')).toMatchObject({ status: 0, stdout: expect.stringMatching(CHECK_USAGE) });
     expect(run('bundle-inputs', '--metafile', 'a', '--record', 'b', '--help')).toEqual({ status: 0, stdout: BUNDLE_INPUTS_USAGE, stderr: '' });
   });
@@ -184,11 +192,13 @@ describe('gco-i18n', () => {
 });
 
 describe('gco-i18n translate, where a call or the agent itself fails', () => {
-  /** The preload: the agent resolves to the module the test names, and a vendor SDK to nothing at all. */
+  /** The preload: the agent resolves to the module the test names, a harness package to a marker, and a vendor SDK to nothing at all. */
   const REGISTER = `import { registerHooks } from 'node:module';
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier === '@galanov-and-co/agent') return { url: process.env.GCO_I18N_TEST_AGENT, shortCircuit: true };
+    const harness = /^@galanov-and-co\\/agent-(claude|codex)$/.exec(specifier);
+    if (harness !== null) return { url: 'data:text/javascript,export const ' + harness[1] + ' = (options) => ({ id: "' + harness[1] + '", ...options });', shortCircuit: true };
     if (/^@(anthropic-ai|openai|earendil-works)\\//.test(specifier)) throw new Error('the test reached a vendor SDK: ' + specifier);
     return next(specifier, context);
   },

@@ -1,48 +1,29 @@
 /**
- * The FIRST no-op layer of the guarded CI steps — the one in the reusable
- * workflow — demonstrated rather than reasoned about.
+ * The script-presence guard in the reusable frontend workflow, executed.
  *
- * Five steps carry it, with two polarities (`template` in `GUARDED_STEPS`):
+ * One step carries it: the built-output tests (`test:build`), which the frontend
+ * template declares. A project scaffolded before the script existed receives the
+ * step when the moving `v1` tag moves, and `pnpm run` on a missing script exits 1,
+ * so the step skips there with a named reason and hands over everywhere else.
  *
- *  - **Retired from the template, kept in the workflow for `v1` consumers:** the
- *    catalog drift check, the two dist sweeps and the gate status report. The
- *    frontend template no longer declares their scripts: pseudo-locale checking
- *    moved to `gco-i18n check` and the `enable-pseudo-scan` input. The steps stay
- *    because gco-iam and nightale declare all four scripts and run them at `@v1`
- *    (phase-11-scaffolder.md step 17, phase-10-gates.md "Consumer impact"); they
- *    leave with nightale's own i18n migration.
- *  - **Declared by the template:** the built-output tests (`test:build`,
- *    decisions.md PD-111 gap 6), which every new scaffold runs.
+ * Four pseudo-locale steps carried the same guard for scripts only gco-iam and
+ * nightale declared. Neither does now (`frontend/package.json` at gco-iam
+ * `a583d7f557c9`, `frontend/nightale/package.json` at nightale `3e61e9350c77`),
+ * and the steps are gone. `REMOVED` holds their names so they do not come back.
+ * Pseudo-locale checking is `gco-i18n check` and the `enable-pseudo-scan` input.
  *
- * So each step answers to two kinds of project, and both are pinned:
+ * Why the guard is executed here:
  *
- *  1. **The consumers that run it.** Each retired step hands over to the script
- *     name gco-iam's `frontend/package.json` and nightale's
- *     `frontend/nightale/package.json` declare, at the SHAs the plan's step 1.3
- *     recorded (`CONSUMERS`). Those repositories are not readable from here, so
- *     the names are written down with their provenance; a step renamed away from
- *     them stops running in the products it exists for.
- *  2. **A project scaffolded now.** A retired step must SKIP on the template's
- *     own rendered `package.json` (`pnpm run` on a missing script exits 1, so
- *     every new scaffold would go red); a declared step must HAND OVER on it, or
- *     the template ships a check its CI never runs.
+ *  - **Nothing else covers it.** The acceptance suite's CI classifier buckets a
+ *    step whose body opens with `if [` as `infra`, so the check that every
+ *    project-script step names a real script does not reach the `pnpm run …`
+ *    inside it.
+ *  - **Location.** The guard reads `./package.json`, so it is the check it claims
+ *    to be only where its working directory is the frontend component. At the
+ *    repository root it finds no script and skips for every consumer. The
+ *    resolved working directory is asserted.
  *
- * Two more properties make the guards worth executing rather than reading:
- *
- *  - **Nothing else covers them.** The acceptance suite's §2 mapping check
- *    buckets these steps `infra` (their bodies open with a shell guard), so the
- *    check that every project-script step names a real script does not reach
- *    the `pnpm run …` inside them.
- *  - **Location.** Each guard reads `./package.json` and each script reads the
- *    component's own tree, so a step is the check it claims to be only where its
- *    working directory is the frontend component. Move it to a job with no
- *    `defaults.run.working-directory` and it inspects the REPOSITORY ROOT, finds
- *    no script, prints SKIPPED and exits 0 for every consumer, forever — with
- *    the step's own body unchanged. The owning job's resolved working directory
- *    is asserted.
- *
- * Each guard is extracted from the workflow rather than restated, so a test that
- * passes cannot be describing a step the workflow no longer has.
+ * Each guard is extracted from the workflow rather than restated.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -60,86 +41,32 @@ const WORKFLOW = path.join(DEVKIT_ROOT, '.github/workflows/gco-frontend-ci.yml')
 const REQUIRED_WORKING_DIRECTORY = '${{ inputs.frontend-path }}';
 
 /**
- * The guarded steps, and what each one's skip message must name.
- *
- * The `skipPhrase` is not decoration: a guard that skipped with a generic
- * message would be indistinguishable in a CI log from the check having run and
- * found nothing, which is the whole failure mode the two-layer design exists to
- * make visible.
- *
- * `readsDist` is the consumers' fact, read off their modules at the `CONSUMERS`
- * SHAs: `scripts/i18n/leak-sweep-cli.ts` and `string-coverage-cli.ts` each hold
- * `const DIST_DIR = 'dist'`, and `pseudo-catalog-cli.ts` and
- * `pseudo-status-cli.ts` name no `dist` path, in both products. It decides which
- * of `lint_checks`' steps must run after the dist artifact is downloaded.
- * `test:build` reads `dist/` too, but in the build's own job, where the build
- * wrote it (the last describe below).
- *
- * `template` is the polarity: a `retired` step is kept for the `CONSUMERS` and
- * must skip on a fresh scaffold; a `declared` step runs the template's own script.
+ * The guarded steps, and what each one's skip message must name. A guard that
+ * skipped with a generic message would read in a CI log like a check that ran
+ * and found nothing.
  */
 const GUARDED_STEPS = [
-  {
-    step: 'Pseudo-locale catalog drift check',
-    script: 'i18n:pseudo:check',
-    skipPhrase: 'A `maxTier` project has none: `gco-i18n translate` writes its pseudo-locale catalogs',
-    readsDist: false,
-    template: 'retired',
-  },
-  {
-    step: 'Pseudo-locale leak sweep',
-    script: 'i18n:leak-sweep',
-    skipPhrase: 'A `maxTier` project has none: the `enable-pseudo-scan` input runs `gco-i18n pseudo-scan`',
-    readsDist: true,
-    template: 'retired',
-  },
-  {
-    step: 'Pseudo-locale string coverage',
-    script: 'i18n:string-coverage',
-    skipPhrase: 'A `maxTier` project has none: the root `e2e/i18n-sweep.e2e.test.ts` checks',
-    readsDist: true,
-    template: 'retired',
-  },
-  {
-    step: 'Pseudo-locale gate status',
-    script: 'i18n:pseudo:status',
-    skipPhrase: "A `maxTier` project has none: `gco-doctor`'s `i18n` rule reports a pseudo-locale sweep or scan",
-    readsDist: false,
-    template: 'retired',
-  },
-  // Not a pseudo-locale step: it reads the build's output (`dist/`) in the build job itself.
   {
     step: 'Built-output tests',
     script: 'test:build',
     skipPhrase: 'scaffolded before the built-output tests',
-    readsDist: false,
-    template: 'declared',
   },
 ] as const;
 
-const RETIRED_STEPS = GUARDED_STEPS.filter((entry) => entry.template === 'retired');
-const DECLARED_STEPS = GUARDED_STEPS.filter((entry) => entry.template === 'declared');
-
-/**
- * The products that still run the guarded steps, and the pseudo-locale scripts
- * each declares, as `git show <sha>:<path>` printed them (plan step 1.3's SHAs,
- * results.md "1.3 origin/main SHAs"). Only the scripts the steps can hand over
- * to are listed; both products declare others (`i18n:compile`, `i18n:pseudo`).
- */
-const CONSUMERS = [
-  {
-    product: 'gco-iam',
-    sha: '1016ae2b8caa',
-    manifest: 'frontend/package.json',
-    scripts: ['i18n:pseudo:check', 'i18n:leak-sweep', 'i18n:string-coverage', 'i18n:pseudo:status'],
-  },
-  {
-    product: 'nightale',
-    sha: '8ef217f4487d',
-    manifest: 'frontend/nightale/package.json',
-    scripts: ['i18n:pseudo:check', 'i18n:leak-sweep', 'i18n:string-coverage', 'i18n:pseudo:status'],
-  },
+/** The four steps that left, and the scripts they ran. None may return, in a step or a comment. */
+const REMOVED = [
+  'Pseudo-locale catalog drift check',
+  'Pseudo-locale gate status',
+  'Pseudo-locale leak sweep',
+  'Pseudo-locale string coverage',
+  'i18n:pseudo:check',
+  'i18n:pseudo:status',
+  'i18n:leak-sweep',
+  'i18n:string-coverage',
 ] as const;
+
+/** The one `Pseudo-locale …` step left: a `uses:` of the `pseudo-scan` action, with no guard to run. */
+const PSEUDO_SCAN_STEP = 'Pseudo-locale scan of the production upload';
 
 /** The frontend template's `package.json`, rendered as a scaffold renders it. */
 async function renderedFrontendScripts(): Promise<Record<string, string>> {
@@ -233,11 +160,11 @@ async function makeProject(scripts: Record<string, string>): Promise<string> {
 }
 
 /**
- * GitHub's default `run:` shell on Linux, minus the `{0}` script path. The
- * workflow sets no `shell:`, so this is what CI runs each body under; `sh -e`
- * would differ on `pipefail` and read a piped script (`| tee`) as swallowed.
+ * The runner's shell for a `run:` with no `shell:` key, as this workflow's are,
+ * minus the `{0}` script path: `bash -e {0}`. It sets no `pipefail`, which is what
+ * `shell: bash` adds (`bash --noprofile --norc -eo pipefail {0}`).
  */
-const STEP_SHELL = ['bash', '--noprofile', '--norc', '-eo', 'pipefail', '-c'] as const;
+const STEP_SHELL = ['bash', '-e', '-c'] as const;
 
 /**
  * Run a guard with `pnpm` stubbed by a recorder, so the assertion is on what the
@@ -267,24 +194,6 @@ async function runGuard(
   return { status: result.status ?? -1, out, ranPnpm: out.includes('PNPM-INVOKED') };
 }
 
-/**
- * The arity, derived rather than declared. A pseudo-locale step added to the
- * workflow and not added to `GUARDED_STEPS` is executed by nothing, and the
- * table above would still read as complete — the stale-enumeration failure, in
- * the one file whose value is that each guard was actually run.
- *
- * **Derived from the step NAME, not from the invocation.** An earlier version
- * matched `pnpm run (i18n:…)` in the `run:` body, which made the derivation blind
- * to the same step invoked as `pnpm i18n:x`, through `pnpm exec`, or under a
- * script name outside the `i18n:` namespace — and blind on BOTH sides at once, so
- * the equality still read as complete. Every one of these steps is named
- * `Pseudo-locale …`, which no invocation spelling can change.
- *
- * **The residual bound, stated rather than left to be discovered:** a
- * pseudo-locale step named something that does not begin with `Pseudo-locale` is
- * still invisible here. That is a naming convention this file now enforces for
- * the ones that exist, not a property it can prove of a step nobody named.
- */
 const PSEUDO_STEP_NAME = /^Pseudo-locale\b/;
 
 /**
@@ -294,11 +203,7 @@ const PSEUDO_STEP_NAME = /^Pseudo-locale\b/;
  *
  * **The residual bound:** this matches ONE spelling of the guard, byte for byte.
  * A guard written any other way — `test` for `[`, double quotes inside `node -p`,
- * a `scripts?.` chain, a leading comment line — is invisible here; a step so
- * guarded is still seen only if it is a `Pseudo-locale …` step, by the name
- * derivation above. That is a spelling
- * this file enforces for the guards that exist, not a property it can prove of a
- * guard written differently.
+ * a `scripts?.` chain, a leading comment line — is invisible here.
  */
 const GUARD_OPENING =
   /^if \[ "\$\(node -p "!!\(require\('\.\/package\.json'\)\.scripts \|\| \{\}\)\['([^']+)'\]"\)" != "true" \]; then$/;
@@ -323,27 +228,23 @@ describe('the guarded-step table covers every guarded step in the workflow', () 
     ).toEqual(new Set(GUARDED_STEPS.map((entry) => `${entry.step} -> ${entry.script}`)));
   });
 
-  it('registers every `Pseudo-locale …` step', async () => {
+  it('names none of the four removed steps or their scripts, comments included', async () => {
+    const text = await readFile(WORKFLOW, 'utf-8');
+
+    // Denominator: the file read is the workflow, not an empty string.
+    expect(text).toContain('Built-output tests');
+    expect(REMOVED.filter((name) => text.includes(name))).toEqual([]);
+  });
+
+  it('keeps one `Pseudo-locale …` step, the scan action, with no `run:` body', async () => {
     const doc = parseYaml(await readFile(WORKFLOW, 'utf-8')) as WorkflowShape;
     const named = Object.values(doc.jobs)
       .flatMap((body) => body.steps ?? [])
-      .filter((step) => step.run !== undefined && PSEUDO_STEP_NAME.test(step.name ?? ''))
-      .map((step) => step.name!);
+      .filter((step) => PSEUDO_STEP_NAME.test(step.name ?? ''));
 
-    // Denominator: a walk that found nothing would satisfy any equality below
-    // that was written the wrong way round.
-    expect(
-      named.length,
-      'no `Pseudo-locale …` step with a `run:` body in the workflow — the naming convention this ' +
-        'derivation rests on has changed, and it can no longer see any of them',
-    ).toBeGreaterThan(0);
-    expect(
-      new Set(named),
-      'a `Pseudo-locale …` step exists in the workflow that `GUARDED_STEPS` does not register — ' +
-        'so nothing executes its guard — or a registered one is gone from the workflow',
-    ).toEqual(
-      new Set(GUARDED_STEPS.map((entry) => entry.step).filter((step) => PSEUDO_STEP_NAME.test(step))),
-    );
+    expect(named.map((step) => step.name)).toEqual([PSEUDO_SCAN_STEP]);
+    expect(named[0]!.run).toBeUndefined();
+    expect(named[0]!.uses ?? '').toMatch(/\/\.github\/actions\/pseudo-scan@/);
   });
 
   it('hands over to a script whose name the frontend template declares', async () => {
@@ -421,11 +322,13 @@ describe.each(GUARDED_STEPS)(
       expect(result.status).toBe(3);
     });
 
-    it('still fails when the script is piped through `tee` (control on the shell)', async () => {
-      // A control on the harness, not the workflow: piping the script's output
-      // is a legitimate edit, and under GitHub's `pipefail` it still fails the
-      // step. Were the body run under a shell without it, this would read 0 and
-      // the case above would reject a step that is correct in CI.
+    it('reads 0 when the script is piped through `tee` (control on the shell)', async () => {
+      // A control on the harness, not the workflow: the runner's shell sets no
+      // `pipefail`, so a body that piped the failing script would pass in CI,
+      // which is why no step of the workflow pipes a script whose status is the
+      // step's. Were the body run here under `pipefail`, this would read 3 and
+      // the case above would accept a step that swallows the script's failure
+      // in CI.
       const result = await runGuard(
         step,
         await makeProject({ [script]: 'tsx some-cli.ts' }),
@@ -438,7 +341,7 @@ describe.each(GUARDED_STEPS)(
       );
 
       expect(result.ranPnpm).toBe(true);
-      expect(result.status).toBe(3);
+      expect(result.status).toBe(0);
     });
 
     it('is neither conditional nor allowed to fail', async () => {
@@ -465,39 +368,7 @@ describe.each(GUARDED_STEPS)(
   },
 );
 
-describe.each(RETIRED_STEPS)(
-  'the `$step` step, retired from the template and kept for v1 consumers',
-  ({ step, script, skipPhrase }) => {
-    it('runs the script gco-iam and nightale declare at the recorded SHAs', () => {
-      for (const consumer of CONSUMERS) {
-        expect(
-          consumer.scripts,
-          `${consumer.product}@${consumer.sha} ${consumer.manifest} declares no \`${script}\` — ` +
-            `${step} would run nothing in the product it is kept for`,
-        ).toContain(script);
-      }
-    });
-
-    it('SKIPS on the project the frontend template scaffolds now', async () => {
-      const scripts = await renderedFrontendScripts();
-      // Denominator: a render that produced no scripts would make the skip
-      // below a statement about an empty manifest, not about the template.
-      expect(scripts['build'], 'the rendered template declares no `build`').toBeDefined();
-      expect(Object.keys(scripts).length).toBeGreaterThan(10);
-      expect(scripts, `the frontend template declares \`${script}\` again`).not.toHaveProperty([
-        script,
-      ]);
-
-      const result = await runGuard(step, await makeProject(scripts));
-      expect(result.status).toBe(0);
-      expect(result.ranPnpm).toBe(false);
-      expect(result.out).toContain('SKIPPED');
-      expect(result.out).toContain(skipPhrase);
-    });
-  },
-);
-
-describe.each(DECLARED_STEPS)('the template’s own `$step` step', ({ step, script }) => {
+describe.each(GUARDED_STEPS)('the template’s own `$step` step', ({ step, script }) => {
   it('HANDS OVER on the project the frontend template scaffolds now', async () => {
     const scripts = await renderedFrontendScripts();
     expect(scripts, `the frontend template no longer declares \`${script}\``).toHaveProperty([
@@ -513,15 +384,11 @@ describe.each(DECLARED_STEPS)('the template’s own `$step` step', ({ step, scri
 });
 
 /**
- * The two sweeps grade a BUILD, so their job has to have one — and it has to be
- * the same build every other artifact gate graded, or a sweep is a statement
- * about a `dist/` nobody else saw.
+ * The pseudo scan reads the component's built output, so its job has to download
+ * the build, and the same one every other artifact gate graded.
  *
  * The artifact name, the set every other dist-consuming job downloads, and the
- * order of the job's own steps are read from the workflow. Which steps read
- * `dist/` is `GUARDED_STEPS`' `readsDist` — the consumers' fact, since the
- * template no longer declares those scripts — plus every `uses:` step of the
- * job's own `pseudo-scan` action, which reads the component's built output.
+ * order of the job's own steps are read from the workflow.
  */
 describe('the downloaded dist artifact, and the steps that read it', () => {
   const DIST_ARTIFACT = 'frontend-dist-${{ needs.setup.outputs.artifact-suffix }}';
@@ -530,6 +397,7 @@ describe('the downloaded dist artifact, and the steps that read it', () => {
     name?: string;
     uses?: string;
     run?: string;
+    if?: string;
     with?: { name?: string; path?: string };
   }
 
@@ -558,7 +426,7 @@ describe('the downloaded dist artifact, and the steps that read it', () => {
     expect(distDownloads.map((entry) => entry.job)).toContain('lint_checks');
   });
 
-  it('EVERY dist-reading step lands after the download, and after every tree lint', async () => {
+  it('the scan lands after the download, and after every tree lint', async () => {
     // `format:check` and `lint:code` run over the tree. Materializing `dist/`
     // in front of them puts built output under gates that have never had to
     // ignore it — a failure that would look like a template defect.
@@ -571,20 +439,20 @@ describe('the downloaded dist artifact, and the steps that read it', () => {
     );
     expect(download).toBeGreaterThanOrEqual(0);
 
-    const readers = [
-      ...GUARDED_STEPS.filter((entry) => entry.readsDist).map((entry) => entry.step),
-      ...steps
-        .filter((step) => (step.uses ?? '').includes('/.github/actions/pseudo-scan@'))
-        .map((step) => step.name ?? ''),
-    ];
-    // Denominators, both kinds: the consumer sweeps and the scan action. A rule
-    // that recognised neither would make the loop below vacuous.
-    expect(GUARDED_STEPS.filter((entry) => entry.readsDist).length).toBeGreaterThan(0);
+    const readers = steps
+      .filter((step) => (step.uses ?? '').includes('/.github/actions/pseudo-scan@'))
+      .map((step) => step.name ?? '');
+    // Denominator: a rule that recognised no reader would make the loop below vacuous.
     expect(
       readers,
       'no `pseudo-scan` action step in lint_checks — the scan moved, and this ordering ' +
         'no longer reaches it',
-    ).toContain('Pseudo-locale scan of the production upload');
+    ).toEqual([PSEUDO_SCAN_STEP]);
+
+    // The download has one reader here, so it runs exactly when that reader does.
+    const scan = steps.find((step) => step.name === PSEUDO_SCAN_STEP);
+    expect(scan?.if).toBe('inputs.enable-pseudo-scan');
+    expect(steps[download]?.if).toBe(scan?.if);
 
     for (const reader of readers) {
       expect(
@@ -592,9 +460,6 @@ describe('the downloaded dist artifact, and the steps that read it', () => {
         `\`${reader}\` reads dist/ and must run after it is downloaded`,
       ).toBeGreaterThan(download);
     }
-    // …and the non-readers are allowed ahead of it: the floor that keeps the
-    // partition from being "everything reads dist".
-    expect(GUARDED_STEPS.filter((entry) => !entry.readsDist).length).toBeGreaterThan(0);
     for (const lintStep of ['Format check', 'Code lint', 'TypeScript check']) {
       expect(names.indexOf(lintStep), `${lintStep} runs before dist is materialized`).toBeLessThan(
         download,

@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "i18n:sync": "gco-i18n sync --root ../.. --component <%= it.componentName %>",
-    "eas-build-post-install": "pnpm i18n:sync",
+    "eas-build-pre-install": "node tools/eas-registry-auth.mjs && pnpm install --frozen-lockfile && pnpm i18n:sync",
     "dev": "pnpm i18n:sync && expo start",
     "android": "pnpm i18n:sync && expo start --android",
     "ios": "pnpm i18n:sync && expo start --ios",
@@ -70,6 +70,7 @@
     "@galanov-and-co/eslint-rules": "catalog:",
     "@galanov-and-co/i18n-cli": "catalog:",
     "@react-native/jest-preset": "catalog:mobile",
+    "@sentry/cli": "catalog:expo",
     "@testing-library/react-native": "catalog:mobile",
     "@types/jest": "catalog:mobile",
     "@types/node": "catalog:",

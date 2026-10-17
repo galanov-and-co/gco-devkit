@@ -14,7 +14,7 @@ import { readLock } from '../src/lock/format.js';
 import { textHash } from '../src/lock/hash.js';
 import { DATA_PACKAGES } from '../src/preflight/versions.js';
 import { LOCK_FILE, SETS_FILE } from '../src/product.js';
-import { copyFixture, omitAllBut, read, readJson, runSync, write, writeJson } from './helpers.js';
+import { FROM_TOOL, copyFixture, omitAllBut, read, readJson, runSync, write, writeJson } from './helpers.js';
 
 const CLI = path.join(import.meta.dirname, '..', 'dist', 'cli.js');
 const run = (...args: string[]): { status: number | null; stdout: string; stderr: string } => {
@@ -83,7 +83,8 @@ describe('sync --component', () => {
     addKey(root);
 
     const result = run('sync', '--component', 'web', '--root', root);
-    expect(result).toMatchObject({ status: 0, stderr: '', stdout: expect.stringMatching(/^i18n sync: [1-9]\d* written, 0 removed\n$/) });
+    expect(result).toMatchObject({ status: 0, stderr: '', stdout: expect.stringMatching(/^i18n sync: [1-9]\d* written, 0 removed\n/) });
+    expect(result.stdout).toContain(FROM_TOOL('web'));
     for (const dir of ['workers', 'mobile']) expect(existsSync(path.join(root, dir)), dir).toBe(false);
     for (const tag of ['en', 'fr', 'az', 'en-XA', 'ar-XB']) {
       expect(existsSync(path.join(root, `frontend/public/_i18n/${tag}.json`)), tag).toBe(true);
@@ -145,7 +146,7 @@ describe('sync --component', () => {
     for (const dir of ['frontend', 'workers/api']) write(root, `${dir}/public/_i18n/zz.json`, '{}');
     expect(run('sync', '--component', 'web', '--root', root)).toEqual({
       status: 0,
-      stdout: 'i18n sync: 0 written, 1 removed\n',
+      stdout: `i18n sync: 0 written, 1 removed\n${FROM_TOOL('web')}`,
       stderr: '',
     });
     expect(existsSync(path.join(root, 'frontend/public/_i18n/zz.json'))).toBe(false);

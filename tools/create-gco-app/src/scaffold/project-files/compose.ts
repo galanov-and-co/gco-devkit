@@ -36,10 +36,13 @@ function ensureVolumesMap(doc: yaml.Document): yaml.YAMLMap {
  *
  * A `docker build` sees neither the runner's `~/.npmrc` nor any Actions secret, but the
  * lockfile pins every `@galanov-and-co/*` tarball to npm.pkg.github.com — so without this
- * the in-image `pnpm install --frozen-lockfile` is anonymous and 401s. `$HOME/.npmrc` is
- * the right source in both places it is built: a developer's machine (already
- * authenticated, or they could not have installed the repo) and a CI runner (where
- * setup-node-pnpm writes exactly this file from the PACKAGES_READ_TOKEN org secret).
+ * the in-image `pnpm install --frozen-lockfile` is anonymous and 401s.
+ *
+ * `NPMRC_PATH` is a cross-repo contract with gco-devkit's `gco-e2e-ci.yml`, which sets it
+ * on `pnpm stack:up` to `NPM_CONFIG_USERCONFIG`: the `$RUNNER_TEMP` file setup-node-pnpm
+ * writes the PACKAGES_READ_TOKEN org secret to. CI never writes `$HOME/.npmrc`, and the
+ * fleet scrubs `/root/.npmrc`. Unset, it falls back to `$HOME/.npmrc`: a developer's
+ * machine, already authenticated or they could not have installed the repo.
  */
 const NPMRC_SECRET = 'npmrc';
 
@@ -104,19 +107,63 @@ function serviceKeyFor(component: Component): string {
   return `${component.type}-${component.name}`;
 }
 
-/** Per-postgres dev DB name. */
+/** The Postgres database's dev DB name. */
 function postgresDevDbName(dbName: string): string {
   return `${dbName}_dev`;
 }
 
-/** Per-postgres container service key. */
+/** The Postgres database's container service key. */
 function postgresServiceKeyFor(dbName: string): string {
   return `postgres-${dbName}`;
 }
 
-/** Per-postgres dev DB URL inside the compose network. */
+/** The Postgres database's dev DB URL inside the compose network. */
 function postgresDevUrl(dbName: string): string {
   return `postgres://app:dev_password@${postgresServiceKeyFor(dbName)}:5432/${postgresDevDbName(dbName)}?sslmode=disable`;
+}
+
+/**
+ * Where a Go service's dev stack mounts its secret files. The service reads
+ * each secret from a file named for it (`pkg/secrets`), at `/run/secrets` on
+ * the hub; `SECRETS_DIR` points it here instead.
+ */
+const GO_DEV_SECRETS_DIR = '/run/dev-secrets';
+
+/** The top-level compose config holding a Go service's dev `PRIMARY_DB_URL`. */
+function primaryDbUrlConfigKey(serviceKey: string): string {
+  return `${serviceKey}-primary-db-url`;
+}
+
+function ensureConfigsMap(doc: yaml.Document): yaml.YAMLMap {
+  let configs = doc.get('configs');
+  if (!configs || !(configs instanceof yaml.YAMLMap)) {
+    doc.set('configs', new yaml.YAMLMap());
+    configs = doc.get('configs');
+  }
+  return configs as yaml.YAMLMap;
+}
+
+/**
+ * Declare, or with no bound postgres remove, the top-level config a Go
+ * service's `PRIMARY_DB_URL` secret file is mounted from. Its content is the
+ * dev database's URL, which is no secret: the dev password is in this file
+ * already, on the postgres service.
+ */
+function syncPrimaryDbUrlConfig(
+  doc: yaml.Document,
+  serviceKey: string,
+  boundPostgres: DatabaseResource | undefined,
+): void {
+  const key = primaryDbUrlConfigKey(serviceKey);
+  if (!boundPostgres) {
+    const configs = doc.get('configs');
+    if (configs instanceof yaml.YAMLMap) {
+      configs.delete(key);
+      if (configs.items.length === 0) doc.delete('configs');
+    }
+    return;
+  }
+  ensureConfigsMap(doc).set(key, toNode({ content: postgresDevUrl(boundPostgres.name) }));
 }
 
 /**
@@ -128,7 +175,40 @@ const I18N_REBUILD_WATCH = [
   { action: 'rebuild', path: './.gco.spec.json' },
 ] as const;
 
-function buildFrontendService(component: Component): Record<string, unknown> {
+/**
+ * A frontend's Traefik rule matches its Astro `base`: a product's sole frontend serves at the root, and from two
+ * on each serves under `/<name>` (`templates/components/frontend/astro.config.ts.eta`). `priority=1` keeps the
+ * root rule below every `/api` and `/edge` router.
+ */
+function frontendRouterRule(name: string, sole: boolean): string {
+  return `Host(\`localhost\`) && PathPrefix(\`/${sole ? '' : name}\`)`;
+}
+
+function frontendRouterLabel(routerKey: string, rule: string): string {
+  return `traefik.http.routers.${routerKey}.rule=${rule}`;
+}
+
+/**
+ * Called on the 1 → 2 transition only: move the frontend that was rendered as the sole one off the root, as
+ * `rebaseSiblingFrontends` in `add.ts` moves its `base`. Only a label still holding the generated root rule is
+ * rewritten; an edited one is left alone, and its service key is returned so `add` can say so.
+ */
+function rebaseSoleFrontendRouters(services: yaml.YAMLMap): string[] {
+  const kept: string[] = [];
+  for (const key of findServicesByPrefix(services, 'frontend-')) {
+    const labels = services.getIn([key, 'labels']);
+    const name = key.slice('frontend-'.length);
+    const rootLabel = frontendRouterLabel(key, frontendRouterRule(name, true));
+    const prefixLabel = frontendRouterLabel(key, frontendRouterRule(name, false));
+    const items = yaml.isSeq(labels) ? labels.items : [];
+    const at = items.findIndex((item) => yaml.isScalar(item) && item.value === rootLabel);
+    if (at >= 0 && yaml.isSeq(labels)) labels.set(at, prefixLabel);
+    else if (!items.some((item) => yaml.isScalar(item) && item.value === prefixLabel)) kept.push(key);
+  }
+  return kept;
+}
+
+function buildFrontendService(component: Component, sole: boolean): Record<string, unknown> {
   const routerKey = serviceKeyFor(component);
   return {
     build: buildWithNpmrcSecret({
@@ -138,7 +218,7 @@ function buildFrontendService(component: Component): Record<string, unknown> {
     }),
     labels: [
       'traefik.enable=true',
-      `traefik.http.routers.${routerKey}.rule=Host(\`localhost\`) && PathPrefix(\`/${component.name}\`)`,
+      frontendRouterLabel(routerKey, frontendRouterRule(component.name, sole)),
       `traefik.http.routers.${routerKey}.priority=1`,
       `traefik.http.services.${routerKey}.loadbalancer.server.port=4321`,
     ],
@@ -279,11 +359,11 @@ function buildBackendService({
     ],
     volumes: ['./packages/openapi:/packages/openapi:ro'],
     healthcheck: {
-      // The go app serves under `/api/<name>` internally
-      // (StripPrefix("/api/<name>") in cmd/main.go), matching the Traefik
-      // router rule. This probe hits the container directly, so it must use
-      // the full external path the app serves.
-      test: ['CMD-SHELL', `wget -qO- http://localhost:8080/api/${component.name}/health || exit 1`],
+      // The image's own `healthcheck` command (on PATH in every stage, dev
+      // included): the process-only probe of the root /health the hub runs
+      // too. The routed /api/<name>/health sits under MAX_IN_FLIGHT, so a
+      // probe there would be refused while the service is merely busy.
+      test: ['CMD', 'healthcheck'],
       interval: '10s',
       timeout: '5s',
       retries: 5,
@@ -307,10 +387,17 @@ function buildBackendService({
   };
 
   if (boundPostgres) {
-    service['environment'] = {
-      DB_PRIMARY_URL: postgresDevUrl(boundPostgres.name),
-      DB_REPLICA_URL: postgresDevUrl(boundPostgres.name),
-    };
+    // The database URL reaches the service as a secret file, as on the hub:
+    // `PRIMARY_DB_URL` under SECRETS_DIR, from a top-level config
+    // (`syncPrimaryDbUrlConfig`). The dev stack has one Postgres, so it sets
+    // no `READ_REPLICA_DB_URL` and both handles share the one pool.
+    service['environment'] = { SECRETS_DIR: GO_DEV_SECRETS_DIR };
+    service['configs'] = [
+      {
+        source: primaryDbUrlConfigKey(routerKey),
+        target: `${GO_DEV_SECRETS_DIR}/PRIMARY_DB_URL`,
+      },
+    ];
     service['depends_on'] = hasMigrateReady
       ? { 'migrate-ready': { condition: 'service_completed_successfully' } }
       : { [postgresServiceKeyFor(boundPostgres.name)]: { condition: 'service_healthy' } };
@@ -345,12 +432,13 @@ function buildMigrateBarrierService(migrationServiceNames: string[]): Record<str
  * postgres migration.
  */
 function isAppServiceNeedingMigrations(serviceNode: yaml.YAMLMap): boolean {
-  // Go backend with a bound postgres: has DB_PRIMARY_URL environment variable.
-  const env = serviceNode.get('environment');
-  if (env instanceof yaml.YAMLMap) {
-    if (serviceKeyExists(env, 'DB_PRIMARY_URL')) return true;
-  }
-  return false;
+  // Go backend with a bound postgres: mounts its PRIMARY_DB_URL secret file.
+  const configs = serviceNode.get('configs');
+  if (!(configs instanceof yaml.YAMLSeq)) return false;
+  return configs.items.some(
+    (item) =>
+      item instanceof yaml.YAMLMap && item.get('target') === `${GO_DEV_SECRETS_DIR}/PRIMARY_DB_URL`,
+  );
 }
 
 /**
@@ -392,7 +480,8 @@ function addMigrateReadyToAppServices(services: yaml.YAMLMap): void {
       serviceKey.startsWith('worker-d1-migrate-') ||
       serviceKey.startsWith('worker-d1-ready-') ||
       serviceKey.startsWith('postgres-migrate-') ||
-      serviceKey.startsWith('postgres-') || // per-DB postgres containers
+      serviceKey.startsWith('schemas-') ||
+      serviceKey.startsWith('postgres-') || // the Postgres database's container
       serviceKey === 'migrate-ready' ||
       serviceKey === 'traefik'
     ) continue;
@@ -439,19 +528,85 @@ function buildD1MigrateService(
   return service;
 }
 
+/** The one-shot service that creates a Postgres database's schemas. */
+function postgresSchemasServiceKeyFor(dbName: string): string {
+  // Outside the `postgres-` prefix, which marks the database container.
+  return `schemas-${dbName}`;
+}
+
+function postgresMigrateServiceKeyFor(dbName: string): string {
+  return `postgres-migrate-${dbName}`;
+}
+
+/** The top-level compose config holding a migration job's dev `MIGRATION_DB_URL`. */
+function migrationDbUrlConfigKey(dbName: string): string {
+  return `${postgresMigrateServiceKeyFor(dbName)}-migration-db-url`;
+}
+
+/**
+ * Create each schema the manifest declares, as the hub's converge does before a
+ * migration job runs: a migration never creates its schema, and goose keeps its
+ * version table inside it. It runs on every `up`, so a schema added to a project
+ * whose volume already holds data is created too, which an init script, run on an
+ * empty volume only, would miss.
+ */
+function buildPostgresSchemasService(db: DatabaseResource): Record<string, unknown> {
+  const statements = db.schemas.map((schema) => `CREATE SCHEMA IF NOT EXISTS ${schema};`).join(' ');
+  return {
+    image: 'postgres:17-alpine',
+    command: ['psql', postgresDevUrl(db.name), '-v', 'ON_ERROR_STOP=1', '-c', statements],
+    depends_on: {
+      [postgresServiceKeyFor(db.name)]: { condition: 'service_healthy' },
+    },
+  };
+}
+
+/**
+ * The database package's migration image, run as the deployer runs it: its
+ * entrypoint is `postgres-migrate up`, the schemas come as `--schemas`, and the
+ * URL as the `MIGRATION_DB_URL` secret file.
+ */
 function buildPostgresMigrateService(db: DatabaseResource): Record<string, unknown> {
   return {
     build: buildWithNpmrcSecret({
       context: '.',
       dockerfile: `${db.path}/Dockerfile`,
     }),
-    environment: {
-      DB_URL: postgresDevUrl(db.name),
-    },
+    command: ['--schemas', db.schemas.join(',')],
+    configs: [
+      {
+        source: migrationDbUrlConfigKey(db.name),
+        target: '/run/secrets/MIGRATION_DB_URL',
+      },
+    ],
     depends_on: {
-      [postgresServiceKeyFor(db.name)]: { condition: 'service_healthy' },
+      [postgresSchemasServiceKeyFor(db.name)]: { condition: 'service_completed_successfully' },
     },
   };
+}
+
+/**
+ * Write a Postgres database's schema services: `schemas-<db>` and
+ * `postgres-migrate-<db>`, each re-emitted from the manifest's schema list, and
+ * the migration job's `MIGRATION_DB_URL` config. Its content is the dev
+ * database's URL, which is no secret: the dev password is in this file already.
+ */
+function setPostgresSchemaServices(doc: yaml.Document, services: yaml.YAMLMap, db: DatabaseResource): void {
+  services.set(postgresSchemasServiceKeyFor(db.name), toNode(buildPostgresSchemasService(db)));
+  services.set(postgresMigrateServiceKeyFor(db.name), toNode(buildPostgresMigrateService(db)));
+  ensureConfigsMap(doc).set(migrationDbUrlConfigKey(db.name), toNode({ content: postgresDevUrl(db.name) }));
+}
+
+/**
+ * Re-emit a Postgres database's schema services after a schema was added, so
+ * the next `up` creates it and migrates it.
+ */
+export async function updateComposeForSchemas(projectRoot: string, db: DatabaseResource): Promise<void> {
+  if (db.type !== 'postgres') return;
+  const filePath = path.join(projectRoot, 'compose.yaml');
+  const doc = await readComposeDoc(filePath);
+  setPostgresSchemaServices(doc, ensureServicesMap(doc), db);
+  await writeFile(filePath, serializeComposeDoc(doc), 'utf-8');
 }
 
 /** Return all service keys that start with a given prefix. */
@@ -461,34 +616,19 @@ function findServicesByPrefix(services: yaml.YAMLMap, prefix: string): string[] 
     .filter((key) => key.startsWith(prefix));
 }
 
-/** Per-postgres-container service keys already present in the compose doc. */
-function existingPostgresContainerKeys(services: yaml.YAMLMap): string[] {
-  return services.items
-    .map((pair) => getMapKey(pair))
-    .filter((key) => key.startsWith('postgres-') && !key.startsWith('postgres-migrate-'));
-}
-
 /**
- * Per-DB postgres container. Each `postgres:*` resource gets its own
- * container (`postgres-<name>`), its own DB (`<name>_dev`), its own named
- * volume (`pgdata-<name>-dev`), and a `${HOST_POSTGRES_<NAME>_PORT}` host port.
- *
- * The host-port default is offset per DB (`5432`, `5433`, …) so a bare
- * `docker compose up` with multiple postgres containers doesn't collide (F5).
- * The container-internal port stays `5432`. `dbIndex` is the stable 0-based
- * position of this DB among postgres containers (existing count at call time).
+ * The project's postgres container (`postgres-<name>`; a project has one Postgres database), its DB
+ * (`<name>_dev`), its named volume (`pgdata-<name>-dev`), and a `${HOST_POSTGRES_<NAME>_PORT:-5432}` host port.
  */
 function ensurePostgresServiceFor(
   services: yaml.YAMLMap,
   volumes: yaml.YAMLMap,
   db: DatabaseResource,
-  dbIndex: number,
 ): void {
   const serviceKey = postgresServiceKeyFor(db.name);
   const volumeKey = `pgdata-${db.name}-dev`;
   const dbName = postgresDevDbName(db.name);
   const portVar = `HOST_POSTGRES_${db.name.toUpperCase()}_PORT`;
-  const hostPortDefault = 5432 + dbIndex;
 
   if (!serviceKeyExists(volumes, volumeKey)) {
     volumes.add(new yaml.Pair(new yaml.Scalar(volumeKey), new yaml.Scalar(null)));
@@ -498,7 +638,7 @@ function ensurePostgresServiceFor(
 
   const postgresService = {
     image: 'postgres:17-alpine',
-    ports: [`\${${portVar}:-${hostPortDefault}}:5432`],
+    ports: [`\${${portVar}:-5432}:5432`],
     environment: {
       POSTGRES_DB: dbName,
       POSTGRES_USER: 'app',
@@ -521,13 +661,16 @@ function ensurePostgresServiceFor(
  *
  * `allDatabases` is the project's full DB list (post-add). Component-side
  * binding (theme C/E) reads `component.databases` and resolves each name
- * against this list to drive go-side `DB_PRIMARY_URL` env injection.
+ * against this list to drive the go side's `PRIMARY_DB_URL` secret file.
+ *
+ * Returns the frontend service whose edited router rule a 1 → 2 transition left alone: empty on every other add.
  */
 export async function updateCompose(
   projectRoot: string,
   component: Component,
   allDatabases: DatabaseResource[] = [],
-): Promise<void> {
+): Promise<{ keptRouterRules: string[] }> {
+  let keptRouterRules: string[] = [];
   const filePath = path.join(projectRoot, 'compose.yaml');
   const doc = await readComposeDoc(filePath);
   const services = ensureServicesMap(doc);
@@ -539,7 +682,13 @@ export async function updateCompose(
   switch (component.type) {
     case 'frontend': {
       if (!serviceKeyExists(services, serviceKey)) {
-        services.add(new yaml.Pair(new yaml.Scalar(serviceKey), toNode(buildFrontendService(component))));
+        const prior = findServicesByPrefix(services, 'frontend-').length;
+        const sole = prior === 0;
+        // Only 1 → 2 moves a frontend off the root, as `rebaseSiblingFrontends` re-renders only then.
+        if (prior === 1) keptRouterRules = rebaseSoleFrontendRouters(services);
+        services.add(
+          new yaml.Pair(new yaml.Scalar(serviceKey), toNode(buildFrontendService(component, sole))),
+        );
       }
       break;
     }
@@ -575,10 +724,7 @@ export async function updateCompose(
         : undefined;
 
       if (boundPostgres) {
-        // Index by the count of postgres containers already present, so each
-        // gets a distinct host-port default (F5).
-        const dbIndex = existingPostgresContainerKeys(services).length;
-        ensurePostgresServiceFor(services, volumes, boundPostgres, dbIndex);
+        ensurePostgresServiceFor(services, volumes, boundPostgres);
       }
 
       if (!serviceKeyExists(services, serviceKey)) {
@@ -597,6 +743,7 @@ export async function updateCompose(
             toNode(buildBackendService({ component, hasMigrateReady, boundPostgres })),
           ),
         );
+        syncPrimaryDbUrlConfig(doc, serviceKey, boundPostgres);
       }
       break;
     }
@@ -612,12 +759,14 @@ export async function updateCompose(
   }
 
   await writeFile(filePath, serializeComposeDoc(doc), 'utf-8');
+  return { keptRouterRules };
 }
 
 /**
  * Re-emit a component's compose service after its `databases` binding
  * changed. Today only the go branch consumes the binding — re-emission
- * swaps in (or removes) the postgres dependency and DB_*_URL envs.
+ * swaps in (or removes) the postgres dependency and the PRIMARY_DB_URL secret
+ * file.
  */
 export async function updateComposeForComponent(
   projectRoot: string,
@@ -639,8 +788,7 @@ export async function updateComposeForComponent(
       : undefined;
 
     if (boundPostgres) {
-      const dbIndex = existingPostgresContainerKeys(services).length;
-      ensurePostgresServiceFor(services, volumes, boundPostgres, dbIndex);
+      ensurePostgresServiceFor(services, volumes, boundPostgres);
     }
 
     const idx = services.items.findIndex((pair) => getMapKey(pair) === serviceKey);
@@ -651,6 +799,7 @@ export async function updateComposeForComponent(
     } else {
       services.add(new yaml.Pair(new yaml.Scalar(serviceKey), fresh));
     }
+    syncPrimaryDbUrlConfig(doc, serviceKey, boundPostgres);
   } else if (component.type === 'worker') {
     const d1ReadyKey = ensureWorkerD1Migrations(services, volumes, component, allDatabases);
     const idx = services.items.findIndex((pair) => getMapKey(pair) === serviceKey);
@@ -668,7 +817,7 @@ export async function updateComposeForComponent(
 /**
  * Update compose.yaml for a newly added DB resource.
  * - D1: nothing — the per-worker migration chain owns D1 (see the branch body)
- * - Postgres: adds `postgres-{name}` container + `postgres-migrate-{name}` + `pgdata-{name}-dev` volume
+ * - Postgres: adds `postgres-{name}` container + `schemas-{name}` + `postgres-migrate-{name}` + `pgdata-{name}-dev` volume
  */
 export async function updateComposeForDatabase(
   projectRoot: string,
@@ -693,13 +842,10 @@ export async function updateComposeForDatabase(
     // An unbound D1 correctly gets no compose service at all; binding it to a
     // worker (`updateComposeForComponent`) is what creates its migration chain.
   } else if (db.type === 'postgres') {
-    // Per-DB container + per-DB volume + per-DB migrate service.
-    const dbIndex = existingPostgresContainerKeys(services).length;
-    ensurePostgresServiceFor(services, volumes, db, dbIndex);
-    const migrateKey = `postgres-migrate-${db.name}`;
-    if (!serviceKeyExists(services, migrateKey)) {
-      services.add(new yaml.Pair(new yaml.Scalar(migrateKey), toNode(buildPostgresMigrateService(db))));
-    }
+    // The database's container, volume and migrate service.
+    ensurePostgresServiceFor(services, volumes, db);
+    const migrateKey = postgresMigrateServiceKeyFor(db.name);
+    setPostgresSchemaServices(doc, services, db);
     const wasFirstMigrate = !serviceKeyExists(services, 'migrate-ready');
     ensureMigrateBarrier(services, migrateKey);
     if (wasFirstMigrate) {

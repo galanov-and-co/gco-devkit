@@ -107,7 +107,7 @@ describe('language-ID: the run', () => {
     expect(client.requests.map((r) => r.kind)).toEqual(['translate', 'review', 'translate', 'review']);
     expect(result.languages['gn']?.recorded).toEqual({ value: 'cannot', reason: 'no standard' });
     expect(lockOf(root).languages['gn']?.verdict).toEqual({ row: OPUS.row, provider: OPUS.provider, model: OPUS.model, value: 'cannot', reason: 'no standard' });
-    const fix = 'omit gn in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --redo gn.';
+    const fix = 'omit gn in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --redo gn.';
     expect(lines(runCheck(root)).filter((l) => l.startsWith('i18n/gn.json'))).toEqual([`i18n/gn.json: over the qualification threshold: a "cannot" verdict from ${DEFAULT_ROW} (claude opus): no standard. | ${fix}`]);
   });
 
@@ -118,6 +118,9 @@ describe('language-ID: the run', () => {
     expect(client.requests).toEqual([]);
     expect(result.problems.map((p) => `${p.file}: ${p.problem}`)).toEqual([
       'i18n/gn.json: a Tier 2–3 language is checked by language-ID, and no language identifier was given.',
+    ]);
+    expect(result.problems.map((p) => p.fix)).toEqual([
+      'run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>, which starts GlotLID, or pass a LanguageId as `lid`.',
     ]);
   });
 

@@ -44,12 +44,12 @@ describe('the qualification threshold: at least 5 failing keys and (LID >= 5% or
 
   it('remedy: names --retry-disputed only where a retry can bring the language back under', () => {
     const omit = 'omit os in .gco.spec.json.';
-    const retry = 'translate its disputed keys again (gco-i18n translate --only os --retry-disputed)';
+    const retry = 'translate its disputed keys again (gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --only os --retry-disputed)';
     const cannot = { ...cell, value: 'cannot' as const, reason: 'no written standard' };
     // The disputed share alone is over.
     expect(remedy('os', { keys: 19, failing: 17, disputed: disputed(17) })).toBe(`${retry}, or ${omit}`);
     // After "cannot" --retry-disputed skips the language, whatever is disputed: omit it, or reword and judge it whole.
-    const whole = 'omit os in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --redo os.';
+    const whole = 'omit os in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --redo os.';
     expect(remedy('os', { keys: 19, failing: 17, disputed: disputed(17), verdict: cannot })).toBe(whole);
     expect(remedy('os', { keys: 0, failing: 0, verdict: cannot })).toBe(whole);
     // Language-ID alone, or too few failing keys for the share to count.

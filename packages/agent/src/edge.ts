@@ -1,14 +1,17 @@
-// The edge entry (dist/edge.js, RFC §6): createAgent bound to the edge registry, and the presets. What a Worker
-// resolves the package to. It exports no `eventLogDir`: a Worker's events go to an `onEvent` callback.
-import { createAgentFrom, type Agent, type AgentConfig } from './agent.js';
+// The edge entry (dist/edge.js, RFC §6): createAgent bound to the edge registry, taking each harness as its own
+// package built it (D17 R2), and the presets. What a Worker resolves the package to. It has no file system of its
+// own: the run folder is written on the one a harness passed in brings. It exports no `eventLogDir`: a Worker's events go to an `onEvent` callback.
+import { createAgentFrom, type Agent } from './agent.js';
+import { passed, withoutFiles, type AgentConfig } from './built.js';
 import type { Category } from './declarations/routing.js';
 import { AgentError } from './errors.js';
-import { edgeInternals, edgeRegistry } from './registry.edge.js';
+import { EDGE_TMP_ROOT, edgeRegistry } from './registry.edge.js';
 import { modelsOf, type CategoryModels } from './routing.js';
 import { pathsAreUrls } from './runtime-fs.js';
 
 /**
- * Creates an agent on the edge build (RFC §7). Fails loudly on a configuration it cannot serve (RFC §7.1), and on a
+ * Creates an agent on the edge build (RFC §7), over the harnesses passed in: each under its own name, as its
+ * package's factory built it for this build. Fails loudly on a configuration it cannot serve (RFC §7.1), and on a
  * runtime whose file system does not show how it reads a path.
  */
 export function createAgent(config: AgentConfig<typeof edgeRegistry.harnesses>): Agent {
@@ -23,7 +26,9 @@ export function createAgent(config: AgentConfig<typeof edgeRegistry.harnesses>):
       { cause },
     );
   }
-  return createAgentFrom(edgeRegistry, config, edgeInternals);
+  const made = passed(edgeRegistry, config);
+  if (made.files === undefined) throw withoutFiles(made);
+  return createAgentFrom(made.registry, made.config, { tmpRoot: EDGE_TMP_ROOT, files: made.files });
 }
 
 /**
@@ -51,16 +56,20 @@ export function models(categories?: readonly string[]): Readonly<Record<string, 
 export { builtin, defineTool, imageTools, sessionTools, taskTools } from './tools/presets.js';
 export { onEvent } from './log.js';
 
+export type { AgentConfig, BuiltHarness, HarnessesConfig } from './built.js';
+export type { Agent, InputPart, MediaDoor, Run, RunInput, RunOptions } from './agent.js';
 export type {
-  Agent,
-  AgentConfig,
-  HarnessesConfig,
+  ImageFile,
+  ImageJob,
   ImageOptions,
-  InputPart,
-  Run,
-  RunInput,
-  RunOptions,
-} from './agent.js';
+  Job,
+  JobMeta,
+  JobState,
+  MediaJobOptions,
+  VideoFile,
+  VideoJob,
+  VideoOptions,
+} from './jobs.js';
 export type { Category } from './declarations/routing.js';
 export type { CategoryModel, CategoryModels } from './routing.js';
 export type {
@@ -70,6 +79,7 @@ export type {
   JsonSchema,
   McpServer,
   MediaInput,
+  MediaKind,
   ToolingLevel,
   Usage,
 } from './contracts.js';

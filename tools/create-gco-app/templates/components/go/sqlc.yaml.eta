@@ -1,29 +1,46 @@
+<% const boundPostgres = (it.componentDatabases || []).find((d) => d.type === 'postgres'); -%>
+<% const dbPath = boundPostgres ? boundPostgres.path : 'server/postgres/<db>'; -%>
+<% const schema = boundPostgres ? boundPostgres.schemas[0] : '<schema>'; -%>
+<% const schemaFile = '../'.repeat(it.componentPath.split('/').length) + dbPath + '/' + schema + '/schema.sql'; -%>
 version: "2"
 # sqlc configuration for type-safe SQL queries.
 #
-# Each module with database access adds two blocks:
-# one for replica (reads) and one for primary (writes).
+# Each module with database access adds two blocks, one per database handle
+# (pkg/database):
 #
-# Example for a "<%= it.componentName %>" module with a "core" submodule:
+# - <module>_primary generates data/internal/primary from queries/primary.sql:
+#   writes, and reads that must see the latest data. It runs on the Primary
+#   handle.
+# - <module>_read_replica generates data/internal/readreplica from
+#   queries/read_replica.sql: reads that may lag the primary. It runs on the
+#   ReadReplica handle. That package holds only these reads, so a write sent
+#   through the read-replica handle does not build, and `make sqlc-check`
+#   refuses a write or DDL statement in any read_replica.sql.
+#
+# Each block reads its schema's generated schema.sql in the database package, never the
+# migrations (portfolio/rules/postgres/schemas-and-migrations.md §5).
+#
+# Example for a module of the "<%= it.componentName %>" service, shown on the "<%= schema %>" schema; a
+# real block names the schema of the module this service owns:
 #
 # sql:
-#   - name: core_replica
+#   - name: <%= schema %>_primary
 #     engine: postgresql
-#     schema: modules/core/data/migrations
-#     queries: modules/core/data/queries/replica
+#     schema: <%= schemaFile %>
+#     queries: modules/<%= schema %>/data/queries/primary.sql
 #     gen:
 #       go:
-#         package: db
-#         out: modules/core/data/internal/db
+#         package: primary
+#         out: modules/<%= schema %>/data/internal/primary
 #         sql_package: pgx/v5
 #
-#   - name: core_primary
+#   - name: <%= schema %>_read_replica
 #     engine: postgresql
-#     schema: modules/core/data/migrations
-#     queries: modules/core/data/queries/primary
+#     schema: <%= schemaFile %>
+#     queries: modules/<%= schema %>/data/queries/read_replica.sql
 #     gen:
 #       go:
-#         package: db
-#         out: modules/core/data/internal/db
+#         package: readreplica
+#         out: modules/<%= schema %>/data/internal/readreplica
 #         sql_package: pgx/v5
 sql: []

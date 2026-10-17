@@ -22,10 +22,10 @@ import type { LogEvent } from '../../src/events.js';
 import { apply, emptyState } from '../../src/log.js';
 import { eventLogDir, replayFile } from '../../src/log.server.js';
 import { messageText } from '../../src/messages.js';
+import { fakeDeclaration, type FakeCall } from '../../src/testing/harness.js';
+import { answer, failsBeforeAck, oneShot, type FakeAttempt } from '../../src/testing/script.js';
 import { sessionTools, taskTools } from '../../src/tools/presets.js';
 import { collect, exact, fakeSetup, final, ofType, reading, waitFor } from '../fake/agent.js';
-import { fakeDeclaration, type FakeCall } from '../fake/harness.js';
-import { answer, failsBeforeAck, oneShot, type FakeAttempt } from '../fake/script.js';
 
 const scratch = mkdtempSync(join(tmpdir(), 'agent-continue-test-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));

@@ -1184,6 +1184,20 @@ const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
     { key: 'lint:code:import-order-layout:p3', check: 'lint:code', laterInstances: false },
     { key: 'test:unit:p2', check: 'test:unit', laterInstances: false },
     { key: 'test:unit:p3', check: 'test:unit', laterInstances: false },
+    // PD-253's 1.5 line-height floor and the font coverage check, each red on
+    // the defect it exists for. `laterInstances: false` on both: the tests,
+    // `global.css` and `bundled-faces.ts` are emitted identically from one
+    // template, so a second app has no property of its own here.
+    {
+      key: 'test:unit:line-height-floor:p3',
+      check: 'test:unit',
+      laterInstances: false,
+    },
+    {
+      key: 'test:unit:font-coverage:p3',
+      check: 'test:unit',
+      laterInstances: false,
+    },
     { key: 'build:p2', check: 'build', laterInstances: true },
     { key: 'build:p3', check: 'build', laterInstances: false },
     // The Tailwind token entry's presence in the bundle's module graph
@@ -1192,6 +1206,16 @@ const T3_ROWS: Record<PerInstanceFamily, readonly T3Row[]> = {
     // template against one `global.css` — a second mobile instance has no
     // per-instance property here.
     { key: 'build:token-graph:p3', check: 'build', laterInstances: false },
+    // The release build's Sentry upload steps find and run `sentry-cli` from the
+    // app directory (gco-devkit#982). `laterInstances: false`: the declaration
+    // is one template line against one catalog entry, the same in every app.
+    { key: 'build:sentry-cli:p2', check: 'build', laterInstances: false },
+    // EAS's order replayed: the hook, then prebuild (gco-devkit#933).
+    // `laterInstances: false` on both: the script is emitted from one template
+    // line and differs between apps only in the `--component` name `i18n:sync`
+    // passes, which `t1-i18n-sync-scope` reads for every app.
+    { key: 'eas-build-pre-install:p2', check: 'eas-build-pre-install', laterInstances: false },
+    { key: 'eas-build-pre-install:p3', check: 'eas-build-pre-install', laterInstances: false },
   ],
 };
 

@@ -9,7 +9,8 @@
  * OpenAPI package).
  */
 
-import { rm, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, stat, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 import { parse as parseYaml } from 'yaml';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -157,6 +158,9 @@ describe('createProject — mobile component', () => {
       'src/app/index.tsx',
       'src/global.css',
       'src/utils/env.ts',
+      'src/utils/i18n/bundled-faces.ts',
+      'tests/line-height-floor.unit.test.ts',
+      'tests/font-coverage.unit.test.ts',
     ]) {
       expect(await fileExists(path.join(base, f)), `missing: ${f}`).toBe(true);
     }
@@ -210,6 +214,7 @@ describe('createProject — mobile component', () => {
     // second drifting copy this whole design exists to remove.
     const EXPECTED_EXPO_CATALOG = [
       '@expo/html-elements',
+      '@sentry/cli',
       '@sentry/react-native',
       'babel-preset-expo',
       'eslint-config-expo',
@@ -469,6 +474,34 @@ describe('createProject — mobile component', () => {
     expect(ws.catalog?.['@react-native/jest-preset']).toBeUndefined();
   });
 
+  it('declares @sentry/cli, which the release build’s Sentry upload looks for from the app', async () => {
+    const targetDir = await scaffoldMobileOnly();
+    const pkg = await readJson(path.join(targetDir, 'mobile', 'app', 'package.json'));
+    const devDeps = pkg['devDependencies'] as Record<string, string>;
+    // @sentry/react-native 7.11 finds the CLI from the app directory: the
+    // Android Gradle task runs `<app>/node_modules/@sentry/cli/bin/sentry-cli`
+    // when `require.resolve('@sentry/cli/package.json')` from `android/` fails,
+    // and the iOS phases resolve it from `ios/`. Under pnpm's isolated layout a
+    // dependency of `@sentry/react-native` is not in the app's `node_modules`,
+    // so undeclared, both EAS release uploads fail (gco-devkit#982). T3's
+    // `build:sentry-cli:p2` runs the CLI each step finds in an installed scaffold.
+    expect(devDeps['@sentry/cli']).toBe('catalog:expo');
+    expect(pkg['dependencies']).not.toHaveProperty('@sentry/cli');
+
+    const ws = parseYaml(await readText(path.join(targetDir, 'pnpm-workspace.yaml'))) as {
+      catalog?: Record<string, string>;
+      catalogs?: Record<string, Record<string, string>>;
+      allowBuilds?: Record<string, boolean>;
+    };
+    // EXACT: `@sentry/react-native` pins it exactly (rule R4), and the emitted
+    // `deps:expo-catalog:check` compares this spec with that pin.
+    expect(ws.catalogs?.['expo']?.['@sentry/cli']).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(ws.catalog?.['@sentry/cli']).toBeUndefined();
+    // Its postinstall (`scripts/install.js`) stays approved: declaring the
+    // package directly does not change which build scripts pnpm may run.
+    expect(ws.allowBuilds?.['@sentry/cli']).toBe(true);
+  });
+
   it('transforms the published ESM i18n package in both Jest suites', async () => {
     const targetDir = await scaffoldMobileOnly();
     const mobileDir = path.join(targetDir, 'mobile', 'app');
@@ -544,8 +577,12 @@ describe('createProject — mobile component', () => {
     const scripts = pkg['scripts'] as Record<string, string>;
     // The component sits two levels below the product root, where `i18n/` is, and syncs itself alone (PD-114).
     expect(scripts['i18n:sync']).toBe('gco-i18n sync --root ../.. --component app');
-    // EAS installs on its own builder, where no earlier script ran.
-    expect(scripts['eas-build-post-install']).toBe('pnpm i18n:sync');
+    // EAS prebuilds before its post-install hook, so the sync runs in the pre-install hook, which installs first: nothing is installed there yet.
+    // The registry credential is written before that install (gco-devkit#977).
+    expect(scripts['eas-build-pre-install']).toBe(
+      'node tools/eas-registry-auth.mjs && pnpm install --frozen-lockfile && pnpm i18n:sync',
+    );
+    expect(scripts['eas-build-post-install']).toBeUndefined();
     for (const name of ['dev', 'ios', 'android', 'lint:tsc', 'test:unit', 'test:integration']) {
       expect(scripts[name], `${name} must sync first`).toMatch(/^pnpm i18n:sync && /);
     }
@@ -888,6 +925,150 @@ describe('createProject — mobile component', () => {
       }),
     ).rejects.toThrow(/`locales` shape/);
     expect(await fileExists(targetDir)).toBe(false);
+  });
+});
+
+// ─── EAS registry credential (gco-devkit#977) ─────────────────────────────────
+//
+// On the EAS builder nothing gives the workspace-root install a credential for
+// npm.pkg.github.com: pnpm 11 reads auth from the root `.npmrc`, its `auth.ini` and
+// `~/.npmrc`, and the scaffold keeps no auth line at the root. The pre-install hook
+// runs `tools/eas-registry-auth.mjs` first, which writes one to the builder's
+// `~/.npmrc` on an EAS cloud build only.
+
+describe('EAS registry credential — mobile', () => {
+  const AUTH_LINE = '//npm.pkg.github.com/:_authToken=${PACKAGES_READ_TOKEN}';
+  const SCOPE_LINE = '@galanov-and-co:registry=https://npm.pkg.github.com';
+  const TOKEN = 'test-token-not-a-secret';
+  const CLOUD = { EAS_BUILD: 'true', EAS_BUILD_RUNNER: 'eas-build' };
+  let targetDir: string;
+  let appDir: string;
+
+  beforeAll(async () => {
+    targetDir = makeTargetDir();
+    await createProject({
+      projectName: 'my-product',
+      org: 'galanov-and-co',
+      domain: 'my-product.dev',
+      targetDir,
+      components: { mobile: ['app'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+    appDir = path.join(targetDir, 'mobile', 'app');
+  });
+  afterAll(async () => {
+    await rm(targetDir, { recursive: true, force: true });
+  });
+
+  /** Run the rendered script the way the hook does, with HOME pointed at a fresh directory. */
+  async function runAuth(env: Record<string, string>, npmrc?: string) {
+    const home = await mkdtemp(path.join(tmpdir(), 'cga-eas-home-'));
+    tempDirs.push(home);
+    if (npmrc !== undefined) await writeFile(path.join(home, '.npmrc'), npmrc, { mode: 0o644 });
+    const result = spawnSync(process.execPath, ['tools/eas-registry-auth.mjs'], {
+      cwd: appDir,
+      env: { PATH: process.env['PATH'] ?? '', HOME: home, ...env },
+      encoding: 'utf-8',
+    });
+    const file = path.join(home, '.npmrc');
+    const written = (await fileExists(file)) ? await readText(file) : undefined;
+    const mode = written === undefined ? undefined : (await stat(file)).mode & 0o777;
+    return { status: result.status, stdout: result.stdout, stderr: result.stderr, written, mode, home };
+  }
+
+  it('the pre-install hook runs the script before its install', async () => {
+    const pkg = await readJson(path.join(appDir, 'package.json'));
+    const hook = (pkg['scripts'] as Record<string, string>)['eas-build-pre-install'] ?? '';
+    expect(hook.split(' && ')[0]).toBe('node tools/eas-registry-auth.mjs');
+    expect(hook.indexOf('eas-registry-auth')).toBeLessThan(hook.indexOf('pnpm install'));
+    expect(await fileExists(path.join(appDir, 'tools', 'eas-registry-auth.mjs'))).toBe(true);
+  });
+
+  // EAS runs the hook with `pnpm run`; pnpm 11's verifyDepsBeforeRun defaults to
+  // `install`, which would install before the hook body writes anything.
+  it('turns off pnpm verify-deps install in every EAS build profile', async () => {
+    const eas = await readJson(path.join(appDir, 'eas.json'));
+    const profiles = eas['build'] as Record<string, { env?: Record<string, string> }>;
+    expect(Object.keys(profiles).sort()).toEqual(['development', 'preview', 'production']);
+    for (const [name, profile] of Object.entries(profiles)) {
+      expect(profile.env?.['pnpm_config_verify_deps_before_run'], name).toBe('false');
+    }
+  });
+
+  // Every cell where the script must not write: not EAS, a local EAS build, EAS_BUILD alone.
+  it.each([
+    ['no EAS variables', { PACKAGES_READ_TOKEN: TOKEN }],
+    ['a local EAS build', { EAS_BUILD: 'true', EAS_BUILD_RUNNER: 'local-build-plugin', PACKAGES_READ_TOKEN: TOKEN }],
+    ['EAS_BUILD without the cloud runner', { EAS_BUILD: 'true', PACKAGES_READ_TOKEN: TOKEN }],
+    ['the cloud runner without EAS_BUILD', { EAS_BUILD_RUNNER: 'eas-build', PACKAGES_READ_TOKEN: TOKEN }],
+  ])('writes nothing outside an EAS cloud build: %s', async (_cell, env) => {
+    const run = await runAuth(env);
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.written).toBeUndefined();
+  });
+
+  it('leaves an existing ~/.npmrc byte-identical outside an EAS cloud build', async () => {
+    const mine = '//npm.pkg.github.com/:_authToken=developer-own\n';
+    const run = await runAuth({ PACKAGES_READ_TOKEN: TOKEN }, mine);
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.written).toBe(mine);
+    expect(run.mode).toBe(0o644);
+  });
+
+  it.each([
+    ['unset', {}],
+    ['empty', { PACKAGES_READ_TOKEN: '' }],
+    ['whitespace', { PACKAGES_READ_TOKEN: '  ' }],
+  ])('fails on an EAS cloud build with the secret %s, naming it, and writes nothing', async (_cell, env) => {
+    const run = await runAuth({ ...CLOUD, ...env });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('EAS environment secret PACKAGES_READ_TOKEN');
+    expect(run.written).toBeUndefined();
+  });
+
+  it('writes the scope and a credential reference, never the value, mode 0600', async () => {
+    const run = await runAuth({ ...CLOUD, PACKAGES_READ_TOKEN: TOKEN });
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.written).toBe(`${SCOPE_LINE}\n${AUTH_LINE}\n`);
+    expect(run.mode).toBe(0o600);
+    expect(`${run.written}${run.stdout}${run.stderr}`).not.toContain(TOKEN);
+    // NPM_CONFIG_USERCONFIG unset: the file is ~/.npmrc, and the message names it.
+    expect(run.stdout).toContain(path.join(run.home, '.npmrc'));
+  });
+
+  // pnpm reads the file NPM_CONFIG_USERCONFIG names instead of ~/.npmrc when it is set
+  // (devkit/how-to/read-github-packages-in-ci.md uses the same contract).
+  it('writes to NPM_CONFIG_USERCONFIG when it is set, and leaves ~/.npmrc alone', async () => {
+    const elsewhere = await mkdtemp(path.join(tmpdir(), 'cga-eas-userconfig-'));
+    tempDirs.push(elsewhere);
+    const userconfig = path.join(elsewhere, 'npmrc');
+    const run = await runAuth({ ...CLOUD, PACKAGES_READ_TOKEN: TOKEN, NPM_CONFIG_USERCONFIG: userconfig });
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.written).toBeUndefined();
+    expect(await readText(userconfig)).toBe(`${SCOPE_LINE}\n${AUTH_LINE}\n`);
+    expect((await stat(userconfig)).mode & 0o777).toBe(0o600);
+    expect(run.stdout).toContain(userconfig);
+  });
+
+  it('writes to ~/.npmrc when NPM_CONFIG_USERCONFIG is empty', async () => {
+    const run = await runAuth({ ...CLOUD, PACKAGES_READ_TOKEN: TOKEN, NPM_CONFIG_USERCONFIG: '' });
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.written).toBe(`${SCOPE_LINE}\n${AUTH_LINE}\n`);
+    expect(run.mode).toBe(0o600);
+    expect(run.stdout).toContain(path.join(run.home, '.npmrc'));
+  });
+
+  it('keeps the builder’s other ~/.npmrc lines and replaces a stale registry entry', async () => {
+    const run = await runAuth(
+      { ...CLOUD, PACKAGES_READ_TOKEN: TOKEN },
+      'registry=http://npm.cache.internal\n@galanov-and-co:registry=https://stale.example\n' +
+        '//npm.pkg.github.com/:_authToken=stale\n',
+    );
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.written).toBe(`registry=http://npm.cache.internal\n${SCOPE_LINE}\n${AUTH_LINE}\n`);
+    expect(run.mode).toBe(0o600);
   });
 });
 

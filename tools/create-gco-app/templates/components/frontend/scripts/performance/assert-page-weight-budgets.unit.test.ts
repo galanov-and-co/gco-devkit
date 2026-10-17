@@ -1228,3 +1228,111 @@ describe('extractExternalAssets() — page discovery', () => {
     expect(hydration.islands[0]!.transferSize).toBe(0);
   });
 });
+
+describe('extractExternalAssets() — @font-face unicode-range', () => {
+  // A browser fetches an @font-face file only when the face's unicode-range (or
+  // its absence, meaning every code point) meets a code point of the page's text.
+  // A product self-hosting several subsets per family must be charged for the
+  // ones its page loads, not for all of them (galanov-and-co/gco-devkit#889).
+  const LATIN = 'U+0000-00FF, U+0131, U+0152-0153, U+2000-206F';
+  const CYRILLIC = 'U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116';
+
+  /** A page with `text` in its body, linking `/fonts.css` */
+  function page(text: string): string {
+    return writeDist(
+      'index.html',
+      `<html><head><link rel="stylesheet" href="/fonts.css"></head><body><p>${text}</p></body></html>`,
+    );
+  }
+
+  /** Discover the fixture page and return the woff2 files it is charged for */
+  async function chargedFonts(htmlFile: string): Promise<string[]> {
+    const { assets } = await extractExternalAssets(
+      readFileSync(htmlFile, 'utf-8'),
+      htmlFile,
+      fixtureDir,
+    );
+    return pathsOf(assets)
+      .filter((p) => p.endsWith('.woff2'))
+      .sort();
+  }
+
+  /** A two-subset face: one file per script, each behind its unicode-range */
+  function twoSubsetFace(): { latin: string; cyrillic: string } {
+    writeDist(
+      'fonts.css',
+      `@font-face{font-family:Literata;src:url(/literata-latin.woff2) format("woff2");unicode-range:${LATIN}}` +
+        `@font-face{font-family:Literata;src:url(/literata-cyrillic.woff2) format("woff2");unicode-range:${CYRILLIC}}`,
+    );
+    return {
+      latin: writeDist('literata-latin.woff2', 'l'.repeat(2048)),
+      cyrillic: writeDist('literata-cyrillic.woff2', 'c'.repeat(1024)),
+    };
+  }
+
+  it('charges a Latin-only page the Latin file alone', async () => {
+    const { latin } = twoSubsetFace();
+
+    expect(await chargedFonts(page('Once upon a time — a lantern.'))).toEqual([latin]);
+  });
+
+  it('charges a page with one Cyrillic letter both files', async () => {
+    const { latin, cyrillic } = twoSubsetFace();
+
+    expect(await chargedFonts(page('Once upon a time: Ж'))).toEqual([cyrillic, latin].sort());
+  });
+
+  it('reads the range from an inline <style>, not only from a linked stylesheet', async () => {
+    writeDist('literata-latin.woff2', 'l'.repeat(2048));
+    const cyrillic = writeDist('literata-cyrillic.woff2', 'c'.repeat(1024));
+    const html = writeDist(
+      'index.html',
+      `<html><head><style>` +
+        `@font-face{src:url(/literata-latin.woff2);unicode-range:${LATIN}}` +
+        `@font-face{src:url(/literata-cyrillic.woff2);unicode-range:${CYRILLIC}}` +
+        `</style></head><body>Сказка</body></html>`,
+    );
+
+    expect(await chargedFonts(html)).toEqual([cyrillic]);
+  });
+
+  it('always charges a face without unicode-range', async () => {
+    writeDist('fonts.css', '@font-face{font-family:Inter;src:url(/inter.woff2)}');
+    const inter = writeDist('inter.woff2', 'i'.repeat(2048));
+
+    expect(await chargedFonts(page('Ж'))).toEqual([inter]);
+  });
+
+  it('always charges a face whose unicode-range a browser would drop as invalid', async () => {
+    writeDist(
+      'fonts.css',
+      '@font-face{font-family:Inter;src:url(/inter.woff2);unicode-range:U+0400-zz}',
+    );
+    const inter = writeDist('inter.woff2', 'i'.repeat(2048));
+
+    expect(await chargedFonts(page('Hello'))).toEqual([inter]);
+  });
+
+  it('expands a ? wildcard to the range it stands for', async () => {
+    // `U+4??` is U+0400-04FF: Cyrillic, and nothing of ASCII.
+    writeDist(
+      'fonts.css',
+      '@font-face{font-family:Literata;src:url(/wild.woff2);unicode-range:u+4??}',
+    );
+    const wild = writeDist('wild.woff2', 'w'.repeat(1024));
+
+    expect(await chargedFonts(page('Hello'))).toEqual([]);
+    expect(await chargedFonts(page('Hello, Ӂ'))).toEqual([wild]);
+  });
+
+  it('ignores the text of scripts and styles', async () => {
+    const { latin } = twoSubsetFace();
+    const html = writeDist(
+      'index.html',
+      '<html><head><link rel="stylesheet" href="/fonts.css"></head>' +
+        '<body>Hello<script>const greeting = "Привет";</script></body></html>',
+    );
+
+    expect(await chargedFonts(html)).toEqual([latin]);
+  });
+});

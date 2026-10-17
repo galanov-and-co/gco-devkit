@@ -1,0 +1,252 @@
+// Package doorclient calls another service through its door: the hub's
+// Cloudflare Access application in front of it.
+//
+// Each request carries this service's Access service token, read from secret
+// files. A failed GET, HEAD, PUT, DELETE or OPTIONS is retried with capped
+// exponential backoff and full jitter; any other method is sent once, since
+// sending it again could repeat its effect. No try starts past the caller's
+// context deadline.
+package doorclient
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"math/rand/v2"
+	"net/http"
+	"time"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/secrets"
+)
+
+// The secret files the service token is read from, by default.
+const (
+	ClientIDField     = "DOOR_CLIENT_ID"
+	ClientSecretField = "DOOR_CLIENT_SECRET" //nolint:gosec // a file's name, not a credential
+)
+
+// The headers Cloudflare Access reads a service token from.
+const (
+	ClientIDHeader     = "CF-Access-Client-Id"
+	ClientSecretHeader = "CF-Access-Client-Secret"
+)
+
+// Defaults for the retry schedule.
+const (
+	DefaultMaxAttempts = 4
+	DefaultBaseDelay   = 100 * time.Millisecond
+	DefaultMaxDelay    = 2 * time.Second
+)
+
+// Config holds what New needs. Zero fields take their defaults.
+type Config struct {
+	// Secrets is where the token's files are read; default secrets.NewReader().
+	Secrets *secrets.Reader
+	// ClientIDField and ClientSecretField name the token's files.
+	ClientIDField     string
+	ClientSecretField string
+	// MaxAttempts counts the first try.
+	MaxAttempts int
+	BaseDelay   time.Duration
+	MaxDelay    time.Duration
+	// HTTPClient sends each try; default http.DefaultClient.
+	HTTPClient *http.Client
+}
+
+// Client sends requests through a door.
+type Client struct {
+	clientID     string
+	clientSecret string
+	maxAttempts  int
+	baseDelay    time.Duration
+	maxDelay     time.Duration
+	http         *http.Client
+	// jitter returns a duration in [0, n); a test replaces it.
+	jitter func(n time.Duration) time.Duration
+}
+
+// New reads the service token and returns a Client.
+func New(cfg Config) (*Client, error) {
+	reader := secrets.NewReader()
+	if cfg.Secrets != nil {
+		reader = *cfg.Secrets
+	}
+
+	clientID, err := reader.Read(orDefault(cfg.ClientIDField, ClientIDField))
+	if err != nil {
+		return nil, fmt.Errorf("door client: %w", err)
+	}
+
+	clientSecret, err := reader.Read(orDefault(cfg.ClientSecretField, ClientSecretField))
+	if err != nil {
+		return nil, fmt.Errorf("door client: %w", err)
+	}
+
+	c := &Client{
+		clientID:     clientID,
+		clientSecret: clientSecret,
+		maxAttempts:  cfg.MaxAttempts,
+		baseDelay:    cfg.BaseDelay,
+		maxDelay:     cfg.MaxDelay,
+		http:         cfg.HTTPClient,
+		jitter:       fullJitter,
+	}
+
+	if c.maxAttempts < 1 {
+		c.maxAttempts = DefaultMaxAttempts
+	}
+
+	if c.baseDelay <= 0 {
+		c.baseDelay = DefaultBaseDelay
+	}
+
+	if c.maxDelay <= 0 {
+		c.maxDelay = DefaultMaxDelay
+	}
+
+	if c.http == nil {
+		c.http = http.DefaultClient
+	}
+
+	return c, nil
+}
+
+// Do sends req with the service token, retrying it when its method allows.
+// It returns the last response or error. A request whose body cannot be
+// re-read (GetBody unset) is sent once.
+func (c *Client) Do(req *http.Request) (*http.Response, error) {
+	ctx := req.Context()
+	attempts := 1
+
+	if retryable(req) {
+		attempts = c.maxAttempts
+	}
+
+	for attempt := 0; ; attempt++ {
+		try, err := c.prepare(req, attempt)
+		if err != nil {
+			return nil, err
+		}
+
+		resp, err := c.http.Do(try)
+		if attempt+1 >= attempts || !shouldRetry(resp, err) {
+			return resp, err //nolint:wrapcheck // the caller gets net/http's own error
+		}
+
+		delay := c.jitter(c.backoff(attempt))
+		if !startsBeforeDeadline(ctx, delay) {
+			return resp, err //nolint:wrapcheck // the caller gets net/http's own error
+		}
+
+		discard(resp)
+
+		if waitErr := wait(ctx, delay); waitErr != nil {
+			return nil, waitErr
+		}
+	}
+}
+
+// prepare returns the try to send: req itself first, a clone with a fresh
+// body after. Each carries the service token.
+func (c *Client) prepare(req *http.Request, attempt int) (*http.Request, error) {
+	try := req.Clone(req.Context())
+
+	if attempt > 0 && req.GetBody != nil {
+		body, err := req.GetBody()
+		if err != nil {
+			return nil, fmt.Errorf("door client: rewind body: %w", err)
+		}
+
+		try.Body = body
+	}
+
+	try.Header.Set(ClientIDHeader, c.clientID)
+	try.Header.Set(ClientSecretHeader, c.clientSecret)
+
+	return try, nil
+}
+
+// backoff is the cap on the wait before try attempt+2: base·2^attempt, at most
+// maxDelay.
+func (c *Client) backoff(attempt int) time.Duration {
+	delay := c.baseDelay
+	for range attempt {
+		delay *= 2
+		if delay >= c.maxDelay {
+			return c.maxDelay
+		}
+	}
+
+	return min(delay, c.maxDelay)
+}
+
+func retryable(req *http.Request) bool {
+	switch req.Method {
+	case http.MethodGet, http.MethodHead, http.MethodPut, http.MethodDelete, http.MethodOptions:
+		return req.Body == nil || req.Body == http.NoBody || req.GetBody != nil
+	default:
+		return false
+	}
+}
+
+// shouldRetry reports a failure worth another try: a transport error other
+// than the caller's own cancellation, or a 502, 503 or 504.
+func shouldRetry(resp *http.Response, err error) bool {
+	if err != nil {
+		return !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
+	}
+
+	switch resp.StatusCode {
+	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return true
+	default:
+		return false
+	}
+}
+
+// startsBeforeDeadline reports whether a try begun after delay would start
+// before ctx's deadline.
+func startsBeforeDeadline(ctx context.Context, delay time.Duration) bool {
+	deadline, ok := ctx.Deadline()
+	return !ok || time.Now().Add(delay).Before(deadline)
+}
+
+func wait(ctx context.Context, delay time.Duration) error {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("door client: %w", ctx.Err())
+	}
+}
+
+// discard drains and closes a response that will not be returned, so its
+// connection can be reused.
+func discard(resp *http.Response) {
+	if resp == nil {
+		return
+	}
+
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	_ = resp.Body.Close()
+}
+
+func fullJitter(n time.Duration) time.Duration {
+	if n <= 0 {
+		return 0
+	}
+
+	return rand.N(n) //nolint:gosec // jitter needs no cryptographic randomness
+}
+
+func orDefault(value, fallback string) string {
+	if value == "" {
+		return fallback
+	}
+
+	return value
+}

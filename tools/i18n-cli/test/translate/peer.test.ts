@@ -1,6 +1,7 @@
 /**
- * The guards on the tool's one optional peer, `@galanov-and-co/agent`: what the manifest declares, that the workspace
- * agent is inside the declared range, that the tool names the package in its loader alone, in its source and as
+ * The guards on the tool's optional peers, `@galanov-and-co/agent` and the harness packages `translate` runs on,
+ * `@galanov-and-co/agent-claude` and `@galanov-and-co/agent-codex`: what the manifest declares, that each workspace
+ * package is inside its declared range, that the tool names the packages in its loader alone, in its source and as
  * built, and that no call can be billed to an API key. They read the manifest, `src`, the built `dist` and the
  * installed package; none starts a run.
  */
@@ -9,10 +10,13 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { loadAgent, peerRange } from '../../src/translate/agent.js';
+import { HARNESS_PACKAGE, loadAgent, loadHarness, peerRange } from '../../src/translate/agent.js';
 
 const TOOL = path.resolve(import.meta.dirname, '..', '..');
 const AGENT = '@galanov-and-co/agent';
+/** The harness packages, one per harness `translate` runs on. */
+const HARNESSES = ['@galanov-and-co/agent-claude', '@galanov-and-co/agent-codex'];
+const PEERS = [AGENT, ...HARNESSES];
 const json = <T>(file: string): T => JSON.parse(readFileSync(path.join(TOOL, file), 'utf8')) as T;
 /** Every file under `dir` of the tool, as a path from the tool's root. */
 const filesUnder = (dir: string): string[] =>
@@ -48,8 +52,8 @@ function installedWith(manifest: Readonly<Record<string, unknown>>): string[] {
   const list = (field: string): string[] => (Array.isArray(manifest[field]) ? (manifest[field] as string[]) : []);
   return [...keys('dependencies'), ...keys('optionalDependencies'), ...list('bundleDependencies'), ...list('bundledDependencies')];
 }
-/** A model layer by name: the agent, the retired `llm`, and a model vendor's SDK by its scope or name. */
-const layer = (name: string): boolean => /^@galanov-and-co\/(agent|llm)$/.test(name) || /^@(anthropic-ai|openai|earendil-works|google)\//.test(name) || name === 'openai';
+/** A model layer by name: the agent, a harness package of it, the retired `llm`, and a model vendor's SDK by its scope or name. */
+const layer = (name: string): boolean => /^@galanov-and-co\/(agent(-claude|-codex|-pi)?|llm)$/.test(name) || /^@(anthropic-ai|openai|earendil-works|google)\//.test(name) || name === 'openai';
 
 describe('the manifest', () => {
   const manifest = json<Record<'dependencies' | 'devDependencies' | 'peerDependencies', Record<string, string>> & { peerDependenciesMeta: unknown }>('package.json');
@@ -64,7 +68,7 @@ describe('the manifest', () => {
     expect(installedWith({})).toEqual([]);
     expect(installedWith({ dependencies: { a: '1' }, optionalDependencies: { b: '1' }, bundleDependencies: ['c'], bundledDependencies: ['d'], devDependencies: { e: '1' }, peerDependencies: { f: '1' } })).toEqual(['a', 'b', 'c', 'd']);
     expect(installedWith({ dependencies: { a: '1' }, bundleDependencies: true })).toEqual(['a']);
-    for (const name of [AGENT, '@galanov-and-co/llm', '@anthropic-ai/claude-agent-sdk', '@openai/codex', '@earendil-works/pi-ai', '@google/genai', 'openai']) {
+    for (const name of [...PEERS, '@galanov-and-co/agent-pi', '@galanov-and-co/llm', '@anthropic-ai/claude-agent-sdk', '@openai/codex', '@earendil-works/pi-ai', '@google/genai', 'openai']) {
       for (const held of [{ dependencies: { [name]: '1' } }, { optionalDependencies: { [name]: '1' } }, { bundleDependencies: [name] }, { bundledDependencies: [name] }]) {
         expect(installedWith(held).filter(layer), JSON.stringify(held)).toEqual([name]);
       }
@@ -72,17 +76,22 @@ describe('the manifest', () => {
     expect(['@galanov-and-co/i18n', '@galanov-and-co/agent-extras', '@formatjs/intl-pluralrules', 'openai-fetch'].filter(layer)).toEqual([]);
   });
 
-  it('declares the agent as an optional peer on a workspace caret range, and installs it for the tests', () => {
-    expect(Object.keys(manifest.peerDependencies)).toEqual([AGENT]);
-    expect(manifest.peerDependencies[AGENT]).toMatch(/^workspace:\^\d+\.\d+\.\d+( \|\| \^\d+\.\d+\.\d+)*$/);
-    expect(manifest.peerDependenciesMeta).toEqual({ [AGENT]: { optional: true } });
-    expect(manifest.devDependencies[AGENT]).toBe('workspace:^');
+  it('declares the agent and the two harness packages as its optional peers, each on a workspace caret range, and installs each for the tests', () => {
+    expect(Object.keys(manifest.peerDependencies)).toEqual(PEERS);
+    expect(Object.values(HARNESS_PACKAGE)).toEqual(HARNESSES);
+    for (const name of PEERS) {
+      expect(manifest.peerDependencies[name], name).toMatch(/^workspace:\^\d+\.\d+\.\d+( \|\| \^\d+\.\d+\.\d+)*$/);
+      expect(manifest.devDependencies[name], name).toBe('workspace:^');
+    }
+    expect(manifest.peerDependencies[AGENT]).toBe('workspace:^1.0.0');
+    for (const name of HARNESSES) expect(manifest.peerDependencies[name], name).toBe('workspace:^1.0.0');
+    expect(manifest.peerDependenciesMeta).toEqual(Object.fromEntries(PEERS.map((name) => [name, { optional: true }])));
   });
 
-  it("holds a peer range the workspace agent's version is inside", () => {
-    const { version } = json<{ version: string }>(`node_modules/${AGENT}/package.json`);
-    const range = peerRange();
-    expect(inside(version, range), `${AGENT} ${version} is outside i18n-cli's peer range ${range}: widen the range and release i18n-cli first, then merge the agent's release`).toBe(true);
+  it.each(PEERS)("holds a peer range the workspace %s's version is inside", (name) => {
+    const { version } = json<{ version: string }>(`node_modules/${name}/package.json`);
+    const range = peerRange(undefined, name);
+    expect(inside(version, range), `${name} ${version} is outside i18n-cli's peer range ${range}: widen the range and release i18n-cli first, then merge that package's release`).toBe(true);
   });
 
   it('reads a range as pnpm does: inside from the floor up to the next breaking version, and each side of a widened range', () => {
@@ -94,12 +103,15 @@ describe('the manifest', () => {
 });
 
 describe("the tool's source", () => {
-  it('holds the agent as a module specifier in its loader alone: no other file imports it, by type or when run', () => {
-    // The package or a subpath of it as a quoted string, or in a template literal given to import() or require().
+  it('holds the agent and its harness packages as module specifiers in its loader alone: no other file imports one, by type or when run', () => {
+    // A package or a subpath of it as a quoted string, or in a template literal given to import() or require().
     // A comment names the package in backticks, which neither form reads.
-    const specifier = /['"]@galanov-and-co\/agent(?:\/[^'"]*)?['"]|\b(?:import|require)\s*\(\s*`@galanov-and-co\/agent(?:\/[^`]*)?`/;
+    const specifier = /['"]@galanov-and-co\/agent(?:-claude|-codex|-pi)?(?:\/[^'"]*)?['"]|\b(?:import|require)\s*\(\s*`@galanov-and-co\/agent(?:-claude|-codex|-pi)?(?:\/[^`]*)?`/;
     const holding = filesUnder('src').filter((f) => specifier.test(readFileSync(path.join(TOOL, f), 'utf8')));
     expect(holding).toEqual(['src/translate/agent.ts']);
+    const loader = readFileSync(path.join(TOOL, 'src/translate/agent.ts'), 'utf8');
+    for (const name of PEERS) expect(loader, name).toContain(`import('${name}')`);
+    expect(loader).not.toContain('@galanov-and-co/agent-pi');
   });
 });
 
@@ -129,9 +141,13 @@ describe('subscription logins only', () => {
 
   it('the installed agent refuses an API key on claude and on codex when the agent is made, before any call', async () => {
     const { createAgent } = (await loadAgent()) as unknown as { createAgent: (config: unknown) => unknown };
-    for (const id of ['claude', 'codex']) {
-      const keyed = { harnesses: { [id]: { auth: { provider: 'fal', apiKey: 'x' } } } };
+    for (const id of ['claude', 'codex'] as const) {
+      const built = (await loadHarness(id))({ auth: 'subscription' });
+      expect(() => createAgent({ harnesses: { [id]: built } })).not.toThrow();
+      const keyed = { harnesses: { [id]: { ...built, auth: { provider: 'fal', apiKey: 'x' } } } };
       expect(() => createAgent(keyed)).toThrow(`${id} does not accept an API key; it accepts: subscription`);
+      // A harness given as the agent 0.3.0 took it, its auth alone, is refused too: nothing is built from a bare setting.
+      expect(() => createAgent({ harnesses: { [id]: { auth: 'subscription' } } })).toThrow(`${id} must be passed as its package builds it: ${id}({ auth }) from @galanov-and-co/agent-${id}`);
     }
   });
 });

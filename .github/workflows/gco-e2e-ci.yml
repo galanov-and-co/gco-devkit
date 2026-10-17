@@ -31,6 +31,13 @@ on:
         required: false
         type: string
         default: '/'
+      # Off by default: every caller that passes nothing runs the job as before.
+      # devkit-e2e-production-server.unit.test.ts checks the three steps this input turns on.
+      production-port:
+        description: 'Port on which the job serves the production build in `frontend-path` (its `dist/`) with `pnpm exec wrangler dev --local`, and exports `PRODUCTION_URL=http://localhost:<port>` to the tests. The port must be free: the job fails if something already answers on it. Empty: no server, no variable.'
+        required: false
+        type: string
+        default: ''
     secrets:
       PACKAGES_READ_TOKEN:
         description: 'Organization secret (classic PAT, read:packages) for installing private @galanov-and-co/* packages. Optional — setup-node-pnpm falls back to github.token and warns.'
@@ -124,7 +131,23 @@ jobs:
     if: >-
       github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]')
-    timeout-minutes: 30
+    # Budget: 2 x 30m36s = 61m12s, rounded up to 65 (reusable-workflows §13).
+    # Sample: n=39, every attempt of every gco-iam E2E job that started on a runner from 2026-10-08 to
+    # 2026-10-12 (UTC), on fleet hosts gco-runner-10, -11, -12, -17 and -20. Take it with
+    # `actions/runs/{id}/jobs?filter=all`: the default, `filter=latest`, drops a re-run job's first attempt.
+    # Maximum: 30m36s, job 114371117643. It ran every step to success and still carries the old budget's
+    # annotation ("The job has exceeded the maximum execution time of 30m0s").
+    # Three more jobs were killed at that 30-minute budget before they finished (114235339083,
+    # 114235419752, 114471139257); §13 counts each as a run of at least 30 minutes.
+    # Every job in that sample predates `--build` on "Start full stack".
+    # With the flag: n=10 completed, every attempt of every nightale E2E job started after `v1` moved to
+    # 91f5dde1 (2026-10-13T12:41:45Z) and before 2026-10-13T18:04Z, on fleet hosts gco-runner-10, -35,
+    # -36, -38 and -39. Two of the ten, 115428553992 and 115448592618, ran this file at 291262ad with
+    # `production-port` set. Maximum: 25m55s, job 115428553992. One more attempt, 115314591528, was
+    # cancelled by its concurrency group and is excluded. The maximum is under 30m36s, so the budget
+    # stands.
+    # Not measured: gco-iam with the flag. Its last E2E run is 38282277496, of 2026-10-12.
+    timeout-minutes: 65
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
@@ -165,7 +188,43 @@ jobs:
         run: pnpm build
 
       - name: Start full stack
-        run: pnpm stack:up -- -d
+        env:
+          # CROSS-REPO CONTRACT (gco-devkit#212). The scaffolded compose.yaml mounts the
+          # registry credential as `npmrc: file: ${NPMRC_PATH:-${HOME}/.npmrc}`. On the
+          # fleet `$HOME` is `/root`, and `/root/.npmrc` is a file CI never writes and
+          # gco-infra's job-started.sh scrubs, so the fallback fails the bake with
+          # `failed to stat /root/.npmrc`.
+          # setup-node-pnpm writes the token to the file actions/setup-node exports as
+          # NPM_CONFIG_USERCONFIG (under $RUNNER_TEMP); point compose at that file. That
+          # export exists only because the composite passes `registry-url`: without it
+          # this expression is empty and compose is back on the home fallback.
+          # Never write the token to /root/.npmrc instead: that leaves a live PAT in the
+          # container's writable layer.
+          # "Tear down stack" carries no mapping: `docker compose down` builds nothing and
+          # does not stat build secrets (it ran clean with no /root/.npmrc and no
+          # NPMRC_PATH in nightale job 115134018395).
+          # devkit-ci-secrets.unit.test.ts checks this mapping on every stack-up step of
+          # every gco-*.yml, the composite's `registry-url`, and that no line in a workflow
+          # or under .github/actions names the home npmrc as a direct write target. It
+          # does not follow a path through a variable.
+          NPMRC_PATH: ${{ env.NPM_CONFIG_USERCONFIG }}
+        # `--build`, ALWAYS. `docker compose up` builds an image only when its tag is
+        # missing, and a fleet runner pair keeps its images between jobs under a tag that
+        # does not change with the commit. Without the flag, a job that finds the image on
+        # its runner builds nothing and tests the commit that image was built from. Measured
+        # on gco-iam, all on gco-runner-10-2: job 114549166359 logs `Image … Building`; jobs
+        # 114553992287 and 114554075310, at other heads, log containers created and no
+        # build. devkit-ci-secrets.unit.test.ts checks that every stack-up command in a
+        # gco-*.yml carries the flag. That start-stack hands it to `docker compose up` was
+        # read in its source; only `buildComposeArgs` has a test.
+        #
+        # timeout-minutes: the job budget, 65 minutes, less the longest measured rest of the job,
+        # 9m52s (job 115428553992: 25m55s, of which this step 16m03s), rounded down to 5.
+        # This step's own maximum: 16m03s with `--build` (that job), 27m38s before it (gco-iam
+        # job 114235339083). devkit-ci-secrets.unit.test.ts checks the bound is an integer below
+        # the job's.
+        timeout-minutes: 55
+        run: pnpm stack:up -- -d --build
 
       - name: Wait for stack health
         env:
@@ -234,6 +293,65 @@ jobs:
           curl -sf "$HEALTH_URL" > /dev/null 2>&1 \
             || { echo "Stack failed to become healthy at ${HEALTH_URL}"; exit 1; }
 
+      # The Worker is the top-level environment of the frontend's wrangler config, with the wrangler
+      # the lockfile pins. `dist/` is the one "Build frontend" wrote.
+      # PRODUCTION_URL goes through $GITHUB_ENV, written only once the server answers. An `env:`
+      # mapping on "Run E2E Tests" would exist with the input unset too, as an empty string.
+      - name: Serve production build
+        if: inputs.production-port != ''
+        working-directory: ${{ inputs.frontend-path }}
+        env:
+          PRODUCTION_PORT: ${{ inputs.production-port }}
+        run: |
+          set -euo pipefail
+
+          case "$PRODUCTION_PORT" in
+            '' | *[!0-9]*) echo "production-port must be a port number: got '$PRODUCTION_PORT'"; exit 1 ;;
+          esac
+          [ -d dist ] \
+            || { echo "production-port is set and $PWD has no dist/: set frontend-path to the frontend whose build writes it"; exit 1; }
+
+          # Any HTTP answer counts, a redirect or a 404 included.
+          answers() {
+            node -e 'fetch(process.argv[1], { redirect: "manual", signal: AbortSignal.timeout(5000) }).then(() => process.exit(0), () => process.exit(1))' "$1"
+          }
+
+          LOG="$RUNNER_TEMP/production-server.log"
+          URL="http://localhost:${PRODUCTION_PORT}"
+
+          # Checked before the start: the wait below cannot tell this server's answer from another's.
+          if answers "$URL/"; then
+            echo "Something already answers on port ${PRODUCTION_PORT}: production-port must name a free port"
+            exit 1
+          fi
+
+          # Job control (`set -m`) starts the server in a process group of its own, whose id is
+          # this PID: pnpm, wrangler and workerd are then stopped together, by that one number.
+          # WRANGLER_LOG=debug: wrangler logs a generic error's stack, and the error it inspects
+          # with its cause, at debug level.
+          set -m
+          WRANGLER_LOG=debug nohup pnpm exec wrangler dev --local --port "$PRODUCTION_PORT" > "$LOG" 2>&1 < /dev/null &
+          SERVER_PID=$!
+          set +m
+          echo "$SERVER_PID" > "$RUNNER_TEMP/production-server.pid"
+
+          for i in $(seq 1 60); do
+            if answers "$URL/"; then
+              echo "Production build answers at ${URL} (process group ${SERVER_PID})"
+              echo "PRODUCTION_URL=${URL}" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            if ! kill -0 "$SERVER_PID" 2> /dev/null; then
+              echo "The server exited before it answered at ${URL}"
+              break
+            fi
+            echo "Waiting for the production build at ${URL}... ($i/60)"
+            sleep 2
+          done
+          echo "No answer at ${URL}. Server log:"
+          cat "$LOG"
+          exit 1
+
       - name: Setup Browser Cache
         uses: galanov-and-co/gco-devkit/.github/actions/setup-browser-cache@v1
         with:
@@ -263,6 +381,50 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
+      - name: Stop production build server
+        if: always() && inputs.production-port != ''
+        env:
+          PRODUCTION_PORT: ${{ inputs.production-port }}
+        run: |
+          answers() {
+            node -e 'fetch(process.argv[1], { redirect: "manual", signal: AbortSignal.timeout(5000) }).then(() => process.exit(0), () => process.exit(1))' "$1"
+          }
+
+          PID_FILE="$RUNNER_TEMP/production-server.pid"
+          if [ ! -f "$PID_FILE" ]; then
+            echo "No production server was started"
+            exit 0
+          fi
+          SERVER_PID="$(cat "$PID_FILE")"
+
+          # The PID is the id of the server's process group (see the serve step).
+          kill -TERM -- "-$SERVER_PID" 2> /dev/null || echo "Process group $SERVER_PID is already gone"
+          for _ in $(seq 1 10); do
+            kill -0 -- "-$SERVER_PID" 2> /dev/null || break
+            sleep 1
+          done
+          kill -KILL -- "-$SERVER_PID" 2> /dev/null || true
+
+          if answers "http://localhost:${PRODUCTION_PORT}/"; then
+            echo "Something still answers on port ${PRODUCTION_PORT} after process group $SERVER_PID was killed"
+            exit 1
+          fi
+          echo "Stopped the production server (process group $SERVER_PID); port ${PRODUCTION_PORT} no longer answers"
+
+      - name: Upload production server log
+        uses: actions/upload-artifact@v7
+        if: (failure() || cancelled()) && inputs.production-port != ''
+        with:
+          name: e2e-production-server-log
+          path: ${{ runner.temp }}/production-server.log
+          if-no-files-found: warn
+          retention-days: 7
+
+      # `--volumes`: `docker compose down` keeps named volumes, and so does a fleet runner pair
+      # between jobs (nightale job 115140540789 created `nightale_wrangler-state-api` and its
+      # teardown removed containers and the network only). No `--` in front: pnpm passes a `--`
+      # on to the script. devkit-ci-secrets.unit.test.ts checks the flag and `always()`
+      # on every stack teardown of every gco-*.yml.
       - name: Tear down stack
         if: always()
-        run: pnpm stack:down
+        run: pnpm stack:down --volumes

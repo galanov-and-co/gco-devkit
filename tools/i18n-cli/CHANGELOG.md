@@ -1,5 +1,48 @@
 # Changelog
 
+## [6.0.2](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v6.0.1...i18n-cli-v6.0.2) (2026-10-17)
+
+
+### Bug Fixes
+
+* **i18n-cli:** print every translate command with its go-ahead flags ([#984](https://github.com/galanov-and-co/gco-devkit/issues/984)) ([6b1737c](https://github.com/galanov-and-co/gco-devkit/commit/6b1737cd5556caaf87682fce2cfff863660be242))
+
+## [6.0.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v6.0.0...i18n-cli-v6.0.1) (2026-10-14)
+
+
+### Bug Fixes
+
+* **i18n-cli:** name agent 1.0.0 in README and missing-agent refusal ([#935](https://github.com/galanov-and-co/gco-devkit/issues/935)) ([a5881a9](https://github.com/galanov-and-co/gco-devkit/commit/a5881a91035210db14fde7bdaafb1d6f969413d4))
+
+## [6.0.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v5.0.1...i18n-cli-v6.0.0) (2026-10-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* **agent:** createAgent takes each harness as its package's factory built it; install @galanov-and-co/agent-pi, -claude or -codex beside the core. A Pi response stream cut mid-answer is now transient and retried.
+* **i18n-cli:** gco-i18n translate needs the harness package of each provider it runs on.
+
+### Features
+
+* **agent-claude:** the Claude harness for @galanov-and-co/agent ([a020116](https://github.com/galanov-and-co/gco-devkit/commit/a020116a1ca83316f8bce20d12629651ab7924ce))
+* **agent-codex:** the Codex harness for @galanov-and-co/agent ([a020116](https://github.com/galanov-and-co/gco-devkit/commit/a020116a1ca83316f8bce20d12629651ab7924ce))
+* **agent-pi:** the Pi harness for @galanov-and-co/agent, in both builds ([a020116](https://github.com/galanov-and-co/gco-devkit/commit/a020116a1ca83316f8bce20d12629651ab7924ce))
+* **agent:** a Pi model request with no first byte in 300 s is ended as transient ([a020116](https://github.com/galanov-and-co/gco-devkit/commit/a020116a1ca83316f8bce20d12629651ab7924ce))
+* **agent:** a picture in run() is bytes or an https link, with an optional detail (P6) ([a020116](https://github.com/galanov-and-co/gco-devkit/commit/a020116a1ca83316f8bce20d12629651ab7924ce))
+* **agent:** createAgent takes each harness as its package's factory built it, and a Pi response stream cut mid-answer is transient and retried (G1) ([a020116](https://github.com/galanov-and-co/gco-devkit/commit/a020116a1ca83316f8bce20d12629651ab7924ce))
+* **agent:** every paid Pi request carries a cost, reported by fal or estimated at fal's prices ([a020116](https://github.com/galanov-and-co/gco-devkit/commit/a020116a1ca83316f8bce20d12629651ab7924ce))
+* **agent:** the routing table's Codex cells move to gpt-6-sol and gpt-6-luna, and retrieval's Claude cell to claude-haiku-5-5 ([a020116](https://github.com/galanov-and-co/gco-devkit/commit/a020116a1ca83316f8bce20d12629651ab7924ce))
+* **i18n-cli:** translate builds each harness from its own package ([a020116](https://github.com/galanov-and-co/gco-devkit/commit/a020116a1ca83316f8bce20d12629651ab7924ce))
+
+## [5.0.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v5.0.0...i18n-cli-v5.0.1) (2026-10-12)
+
+
+### Bug Fixes
+
+* **i18n-cli:** scan a Worker that declares no assets ([#900](https://github.com/galanov-and-co/gco-devkit/issues/900)) ([b9808d2](https://github.com/galanov-and-co/gco-devkit/commit/b9808d26163e86b867e20c369557cc27d09853ae))
+* **i18n-cli:** write each component's FormatJS data from its own install ([#897](https://github.com/galanov-and-co/gco-devkit/issues/897)) ([1311f7c](https://github.com/galanov-and-co/gco-devkit/commit/1311f7c608907e214891b4e40ec2944b670c9da2))
+* **pseudo-scan:** export the Expo app without Hermes bytecode ([#898](https://github.com/galanov-and-co/gco-devkit/issues/898)) ([214fa68](https://github.com/galanov-and-co/gco-devkit/commit/214fa68f505bd67d013662d244ede4b50518b91a))
+
 ## [5.0.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v4.5.0...i18n-cli-v5.0.0) (2026-10-11)
 
 

@@ -64,6 +64,12 @@ export function omitFrom(root: string, tags: readonly string[]): void {
   writeJson(root, '.gco.spec.json', { ...spec, i18n: { ...spec.i18n, omit: [...(spec.i18n.omit ?? []), ...tags] } });
 }
 
+/**
+ * The line sync prints for a component that resolves no FormatJS install of its own. A fixture's installs are
+ * package.json files alone, so each component that gets FormatJS data takes the tool's.
+ */
+export const FROM_TOOL = (one: string): string => `i18n sync: ${one} resolves no FormatJS install of its own; the data came from gco-i18n's.\n`;
+
 export function runSync(root: string): SyncResult {
   const product = readProduct(root);
   const { problems, ready } = preflight(product, 'sync');
@@ -108,7 +114,7 @@ export function recoveryLine(root: string, paths?: readonly string[], unmerged: 
   return (
     `${LOCK_FILE}: merge recovery, for each refusal above that follows a merge: take every file the lock records from one side, ` +
     `keeping the merged i18n/en.json. | run ${stage}git restore --source=<side> --staged --worktree -- ${[LOCK_FILE, ...[...recorded].sort()].join(' ')}, ` +
-    'then gco-i18n sync and gco-i18n translate, where <side> is HEAD^1 for yours or HEAD^2 for theirs once the merge is committed, HEAD or MERGE_HEAD before.'
+    'then gco-i18n sync and gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>, where <side> is HEAD^1 for yours or HEAD^2 for theirs once the merge is committed, HEAD or MERGE_HEAD before.'
   );
 }
 

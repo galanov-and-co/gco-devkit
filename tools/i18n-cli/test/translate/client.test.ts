@@ -69,6 +69,15 @@ vi.mock('@galanov-and-co/agent', () => ({
   },
 }));
 
+/** The harness packages are replaced too: each factory gives a marker that names its package and the options it was called with. */
+vi.mock('@galanov-and-co/agent-claude', () => ({ claude: (options: unknown) => ({ id: 'claude', from: '@galanov-and-co/agent-claude', options }) }));
+vi.mock('@galanov-and-co/agent-codex', () => ({ codex: (options: unknown) => ({ id: 'codex', from: '@galanov-and-co/agent-codex', options }) }));
+/** What `claude({ auth: 'subscription' })` and `codex({ auth: 'subscription' })` of the replaced packages give. */
+const BUILT = {
+  claude: { id: 'claude', from: '@galanov-and-co/agent-claude', options: { auth: 'subscription' } },
+  codex: { id: 'codex', from: '@galanov-and-co/agent-codex', options: { auth: 'subscription' } },
+};
+
 /** A client whose login probe answers `logins`, so no test runs a vendor CLI. */
 const clientFor = (logins: Provider[] = ['claude', 'codex'], callTimeoutMs?: number) =>
   agentClient({ logins: () => Promise.resolve(logins), ...(callTimeoutMs === undefined ? {} : { callTimeoutMs }) });
@@ -123,10 +132,10 @@ describe('agentClient', () => {
     ['set', 'decoy'],
   ])('with every key and token variable %s', (_state, value) => {
     it.each([
-      [['claude', 'codex'], { claude: { auth: 'subscription' }, codex: { auth: 'subscription' } }],
-      [['claude'], { claude: { auth: 'subscription' } }],
-      [['codex'], { codex: { auth: 'subscription' } }],
-    ] as [Provider[], object][])('declares only the logged-in harnesses %j, each on its subscription login, in one agent for every call', async (logins, harnesses) => {
+      [['claude', 'codex'], { claude: BUILT.claude, codex: BUILT.codex }],
+      [['claude'], { claude: BUILT.claude }],
+      [['codex'], { codex: BUILT.codex }],
+    ] as [Provider[], object][])("passes only the logged-in harnesses %j, each as its own package's factory built it on the subscription login, in one agent for every call", async (logins, harnesses) => {
       for (const name of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'OPENAI_API_KEY', 'CODEX_ACCESS_TOKEN']) vi.stubEnv(name, value);
       vi.resetModules();
       try {

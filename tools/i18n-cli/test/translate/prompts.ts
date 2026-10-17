@@ -11,7 +11,7 @@ import { copyFixture, readJson, runSync, writeJson } from '../helpers.js';
 import { DEFAULT_ROW, RETRY_ROW } from '../../src/translate/route.js';
 
 export const OPUS: Cell = { row: DEFAULT_ROW, provider: 'claude', model: 'opus', effort: 'high' };
-export const SOL: Cell = { row: DEFAULT_ROW, provider: 'codex', model: 'gpt-5.6-sol', effort: 'high' };
+export const SOL: Cell = { row: DEFAULT_ROW, provider: 'codex', model: 'gpt-6-sol', effort: 'high' };
 export const CELLS = { translator: OPUS, reviewer: SOL };
 export const FABLE: Cell = { row: RETRY_ROW, provider: 'claude', model: 'fable', effort: 'high' };
 export const ASTRA: Cell = { row: RETRY_ROW, provider: 'codex', model: 'astra', effort: 'high' };

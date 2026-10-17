@@ -4,17 +4,6 @@
     "noEmit": true,
     "rootDir": "."
   },
-  "include": [
-    "src/**/*",
-    "tests/**/*",
-    "vitest.config.ts",
-    "vitest.live.config.ts",
-    "vitest.workers.config.ts"
-  ],
-  "exclude": [
-    "node_modules",
-    "dist",
-    "tests/boundary/fixtures/**",
-    "src/harnesses/codex/protocol/index.ts"
-  ]
+  "include": ["src/**/*", "tests/**/*", "vitest.config.ts", "vitest.live.config.ts"],
+  "exclude": ["node_modules", "dist", "tests/boundary/fixtures/**"]
 }

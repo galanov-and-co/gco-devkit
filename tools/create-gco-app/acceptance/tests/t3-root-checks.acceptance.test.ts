@@ -622,12 +622,34 @@ describe('T3 — root checks (full-multi-stack) [T3]', () => {
         stdout: true,
       });
       expect(Number(counts?.[2]), 'the scan log fired no override line at all').toBeGreaterThan(0);
-      // Measured on this scenario (2026-09-24): `ffmpeg-static` is the one baseline entry
-      // `full-multi-stack` does not install. A template change that adds or drops a
-      // baseline entry, or a scenario change that installs it, moves this line.
+      // Measured on this scenario (2026-10-14): `full-multi-stack` does not install
+      // `ffmpeg-static`, and it links every first-party package to the checkout
+      // (`useLocalDeps`), `@galanov-and-co/agent-claude` among them. A linked package's
+      // own dependencies are not in the scaffold's lockfile, so the Claude Agent SDK and
+      // its eight platform binaries, which a project installed from the registry
+      // resolves under that harness, fire nothing here. A template change that adds or
+      // drops a baseline entry, or a scenario change that installs one of these, moves
+      // this line.
+      const unfired = [
+        'ffmpeg-static',
+        '@anthropic-ai/claude-agent-sdk',
+        '@anthropic-ai/claude-agent-sdk-darwin-arm64',
+        '@anthropic-ai/claude-agent-sdk-darwin-x64',
+        '@anthropic-ai/claude-agent-sdk-linux-arm64',
+        '@anthropic-ai/claude-agent-sdk-linux-arm64-musl',
+        '@anthropic-ai/claude-agent-sdk-linux-x64',
+        '@anthropic-ai/claude-agent-sdk-linux-x64-musl',
+        '@anthropic-ai/claude-agent-sdk-win32-arm64',
+        '@anthropic-ai/claude-agent-sdk-win32-x64',
+      ];
       expect(all.stderr).toBe(
-        '\n1 override(s) fired nothing:\n\n' +
-          '  ffmpeg-static [baseline] — no matching line; misspelled or no longer in the graph\n' +
+        `\n${unfired.length} override(s) fired nothing:\n\n` +
+          unfired
+            .map(
+              (name) =>
+                `  ${name} [baseline] — no matching line; misspelled or no longer in the graph\n`,
+            )
+            .join('') +
           '\nAn override that suppresses nothing is stale policy. Correct the name or delete the entry.\n',
       );
     },

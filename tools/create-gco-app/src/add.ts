@@ -1,9 +1,10 @@
 import path from 'node:path';
 import { existsSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { findProjectRoot } from './manifest/find.js';
 import { readManifest } from './manifest/read.js';
+import { assertOnePostgresDatabase, bindableDbType, findBoundDatabase } from './manifest/bindings.js';
 import {
   appendComponent,
   appendDatabase,
@@ -19,11 +20,19 @@ import {
   scaffoldComponent,
   writeMissingComponentFiles,
 } from './scaffold/component.js';
-import { scaffoldDatabaseResource, scaffoldSchemaDirectory } from './scaffold/database.js';
+import { POSTGRES_TABLES_FILE, scaffoldDatabaseResource, scaffoldSchemaDirectory } from './scaffold/database.js';
+import {
+  addSchemaToTablesTs,
+  assertDatabaseName,
+  assertPostgresSchemaName,
+  firstSchemaFor,
+} from './scaffold/postgres-schemas.js';
 import { runGoModTidy } from './scaffold/go-mod-tidy.js';
 import {
   updateWorkspace,
   updateWorkspaceForDatabase,
+  ensurePostgresMigrateCatalog,
+  type PostgresMigrateCatalogChange,
   ensureNamedCatalogs,
   ensureDependencyOverrides,
   assertDependencyOverridesWritable,
@@ -32,6 +41,7 @@ import {
   updateCompose,
   updateComposeForDatabase,
   updateComposeForComponent,
+  updateComposeForSchemas,
 } from './scaffold/project-files/compose.js';
 import { addD1SchemaBinding } from './scaffold/project-files/wrangler.js';
 import {
@@ -125,37 +135,15 @@ async function afterAdd(
 }
 
 /**
- * Map a component type to the DB type it can bind to.
- * Workers bind D1; go services bind postgres; frontends and mobile apps bind
- * nothing (mobile is a pure API consumer via the OpenAPI `calls:` graph).
- */
-function bindableDbType(componentType: ComponentType): DatabaseType | null {
-  if (componentType === 'worker') return 'd1';
-  if (componentType === 'go') return 'postgres';
-  return null;
-}
-
-/**
- * Resolve a component's bound DBs (manifest names → DatabaseResource entries).
- * Throws if a declared binding name doesn't exist in the manifest's databases.
+ * Resolve a component's bound DBs (manifest names → DatabaseResource entries). Every name resolves: `readManifest`
+ * refuses a manifest binding that names no database of the component's type, and `add go --databases` and
+ * `add binding` check the names they write before rendering.
  */
 export function resolveComponentDatabases(
   component: Component,
   allDatabases: DatabaseResource[],
 ): DatabaseResource[] {
-  const names = component.databases ?? [];
-  if (names.length === 0) return [];
-  const resolved: DatabaseResource[] = [];
-  for (const name of names) {
-    const db = allDatabases.find((d) => d.name === name);
-    if (!db) {
-      throw new Error(
-        `Component "${component.type}/${component.name}" binds database "${name}" which is not declared in the manifest.`,
-      );
-    }
-    resolved.push(db);
-  }
-  return resolved;
+  return (component.databases ?? []).flatMap((name) => findBoundDatabase(component.type, allDatabases, name) ?? []);
 }
 
 /**
@@ -325,7 +313,8 @@ export interface AddComponentResult {
   /**
    * Files the same transition invalidated that the scaffolder deliberately did
    * NOT rewrite, because they are user-owned rather than generated. Empty
-   * whenever `rebasedFiles` is. See `staleAfterRebase`.
+   * whenever `rebasedFiles` is. See `staleAfterRebase`. On the same 1 → 2 transition, `compose.yaml` is named
+   * when the first frontend's Traefik router rule was edited and so left as it was.
    */
   staleAfterRebase: string[];
   /**
@@ -405,7 +394,9 @@ export async function addComponent(
       );
     }
     for (const dbName of options.databases) {
-      const db = manifest.spec.databases.find((d) => d.name === dbName);
+      const db =
+        findBoundDatabase(type, manifest.spec.databases, dbName) ??
+        manifest.spec.databases.find((d) => d.name === dbName);
       if (!db) {
         throw new Error(
           `Cannot bind component "${type}/${name}" to database "${dbName}": no such database in the manifest.`,
@@ -497,7 +488,7 @@ export async function addComponent(
   // The first component of a root-only project brings the dependency floors
   // `create` would have rendered for it (gco-devkit#593); a no-op once present.
   await ensureDependencyOverrides(projectRoot, allComponentsAfterAdd);
-  await updateCompose(projectRoot, component, manifest.spec.databases);
+  const { keptRouterRules } = await updateCompose(projectRoot, component, manifest.spec.databases);
 
   // 7. Cross-cutting hooks (release-please / lefthook / workflows)
   const hadWorkerOrGoBefore = manifest.spec.components.some(
@@ -531,13 +522,17 @@ export async function addComponent(
     rebasedFiles,
     removedBuildOutput,
     removedFiles,
-    staleAfterRebase: staleAfterRebase(
-      projectRoot,
-      rebasedFiles,
-      component.type === 'frontend'
-        ? manifest.spec.components.find((candidate) => candidate.type === 'frontend')
-        : undefined,
-    ),
+    staleAfterRebase: [
+      ...staleAfterRebase(
+        projectRoot,
+        rebasedFiles,
+        component.type === 'frontend'
+          ? manifest.spec.components.find((candidate) => candidate.type === 'frontend')
+          : undefined,
+      ),
+      // An edited router rule of the first frontend still matches the root its base has left.
+      ...(keptRouterRules.length > 0 ? ['compose.yaml'] : []),
+    ],
     ambiguouslyUnbound,
     releaseLabelWarning,
   };
@@ -720,41 +715,32 @@ async function discardStaleBuildOutput(
 export interface AddDatabaseOptions {
   /** Override the project root (defaults to walking up from cwd) */
   projectRoot?: string;
+  /** Skip the workflow render; `create` renders every workflow once, after its components. */
+  skipWorkflowRender?: boolean;
 }
 
 export interface AddDatabaseResult {
   projectRoot: string;
   db: DatabaseResource;
   scaffoldedFiles: string[];
+  /** Postgres: the postgres-migrate catalog entry written, when the project's was missing or admitted 2.x. */
+  catalogChange?: PostgresMigrateCatalogChange;
 }
 
 /**
  * Scaffold a new DB resource:
  * 1. Find project root + read manifest
- * 2. Validate (no duplicate name for same type)
- * 3. Scaffold DB directory + initial public schema
+ * 2. Validate (no duplicate name for same type; one Postgres database per project)
+ * 3. Scaffold DB directory + its first schema (`firstSchemaFor`)
  * 4. Update pnpm-workspace.yaml
  * 5. Append DB resource to manifest
  */
-/**
- * Database names must be valid identifiers. Workers derive their D1 binding
- * name as `DB_<NAME_UPPERCASE>` and Cloudflare wrangler.toml requires
- * `^[A-Z][A-Z0-9_]*$` for binding identifiers. Reject hyphens / leading
- * digits / other invalid characters at create time so the rendered
- * wrangler.toml is always valid.
- */
-const VALID_DB_NAME = /^[a-z][a-z0-9_]*$/;
-
 export async function addDatabase(
   type: DatabaseType,
   name: string,
   options: AddDatabaseOptions = {},
 ): Promise<AddDatabaseResult> {
-  if (!VALID_DB_NAME.test(name)) {
-    throw new Error(
-      `Database name "${name}" is invalid. Use lowercase letters, digits, and underscores; must start with a letter.`,
-    );
-  }
+  assertDatabaseName(type, name);
 
   const projectRoot =
     options.projectRoot ?? (await findProjectRoot(process.cwd()));
@@ -769,6 +755,7 @@ export async function addDatabase(
       `Database "${type}/${name}" already exists in the manifest (path: ${duplicate.path})`,
     );
   }
+  assertOnePostgresDatabase([...manifest.spec.databases, { type, name }], 'add');
 
   const dbPath = resolveDatabasePath(type, name);
 
@@ -782,7 +769,7 @@ export async function addDatabase(
     type,
     name,
     path: dbPath,
-    schemas: ['public'],
+    schemas: [firstSchemaFor(type, name)],
   };
 
   const context: TemplateContext = {
@@ -805,18 +792,29 @@ export async function addDatabase(
 
   await updateWorkspaceForDatabase(projectRoot, db);
   await updateComposeForDatabase(projectRoot, db);
+  let catalogChange: PostgresMigrateCatalogChange | undefined;
+  if (db.type === 'postgres') {
+    catalogChange = await ensurePostgresMigrateCatalog(projectRoot);
+    // Its release publishes the migration image; a D1 package is never released.
+    await updateReleasePlease(projectRoot, db);
+    await updateReleasePleaseManifest(projectRoot, db);
+    // Its CI caller, and the release workflow's platforms for its image.
+    if (!options.skipWorkflowRender) await renderWorkflows(projectRoot, context);
+  }
 
   // Cross-cutting hooks (no-op for databases today; seam exists for future enrollment).
   await afterAdd(projectRoot, 'database', null);
 
   await appendDatabase(projectRoot, manifest, db);
 
-  return { projectRoot, db, scaffoldedFiles: files };
+  return { projectRoot, db, scaffoldedFiles: files, catalogChange };
 }
 
 export interface AddSchemaOptions {
   /** Override the project root (defaults to walking up from cwd) */
   projectRoot?: string;
+  /** The database's type: required when a D1 and a Postgres database share `dbName`. */
+  type?: DatabaseType;
 }
 
 export interface AddSchemaResult {
@@ -824,6 +822,39 @@ export interface AddSchemaResult {
   db: DatabaseResource;
   schemaName: string;
   scaffoldedFiles: string[];
+  /**
+   * Postgres: `tables.ts` could not take the new schema's line, so it is stale
+   * until `postgres-migrate generate` runs.
+   */
+  tablesStale: boolean;
+  /** Postgres: the postgres-migrate catalog entry written, when the project's was missing or admitted 2.x. */
+  catalogChange?: PostgresMigrateCatalogChange;
+}
+
+/** The migration image's entrypoint since postgres-migrate 3.0.0; the caller passes `--schemas`. */
+const MIGRATION_IMAGE_ENTRYPOINT = 'ENTRYPOINT ["postgres-migrate", "up"]';
+
+/**
+ * Refuse a second schema for a Postgres database whose migration image predates
+ * `--schemas`: its Dockerfile runs `db:migrate:local` from a CMD, so the image
+ * would never migrate the new schema.
+ */
+async function assertMigrationImageTakesSchemas(projectRoot: string, dbPath: string, dbName: string): Promise<void> {
+  const dockerfile = path.join(dbPath, 'Dockerfile');
+  let content: string;
+  try {
+    content = await readFile(path.join(projectRoot, dockerfile), 'utf-8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw err;
+  }
+  if (!content.split('\n').some((line) => line.trim() === MIGRATION_IMAGE_ENTRYPOINT)) {
+    throw new Error(
+      `Database "${dbName}"'s migration image (${dockerfile}) has no \`${MIGRATION_IMAGE_ENTRYPOINT}\`, so it ` +
+        'cannot migrate a schema it is not told about. Bring the Dockerfile to the current template and ' +
+        '@galanov-and-co/postgres-migrate to 3.0.0 or later, then add the schema.',
+    );
+  }
 }
 
 /**
@@ -831,7 +862,9 @@ export interface AddSchemaResult {
  * 1. Find project root + read manifest
  * 2. Validate DB exists; validate schema not already present
  * 3. Scaffold schema directory
- * 4. For D1: add wrangler.toml binding
+ * 4. For D1: add wrangler.toml binding. For Postgres: refuse `public`,
+ *    names Postgres reserves and a migration image without `--schemas`, add the schema to `tables.ts`, and re-emit the
+ *    dev stack's schema services so the next `up` creates and migrates it
  * 5. Append schema name to DB in manifest
  */
 export async function addSchema(
@@ -844,10 +877,22 @@ export async function addSchema(
 
   const manifest = await readManifest(projectRoot);
 
-  const db = manifest.spec.databases.find((d) => d.name === dbName);
-  if (!db) {
+  const named = manifest.spec.databases.filter((d) => d.name === dbName);
+  if (named.length === 0) {
     throw new Error(
       `Database "${dbName}" not found in manifest. Run "add database <type> ${dbName}" first.`,
+    );
+  }
+  if (options.type === undefined && named.length > 1) {
+    throw new Error(
+      `Database name "${dbName}" is both a ${named.map((d) => d.type).join(' and a ')} database: ` +
+        `name one with --type ${named.map((d) => d.type).join(' or --type ')}.`,
+    );
+  }
+  const db = options.type === undefined ? named[0]! : named.find((d) => d.type === options.type);
+  if (!db) {
+    throw new Error(
+      `No ${options.type!} database "${dbName}" in the manifest: "${dbName}" is ${named.map((d) => d.type).join(' and ')}.`,
     );
   }
 
@@ -855,6 +900,11 @@ export async function addSchema(
     throw new Error(
       `Schema "${schemaName}" already exists in database "${dbName}".`,
     );
+  }
+
+  if (db.type === 'postgres') {
+    assertPostgresSchemaName(schemaName, dbName, db.schemas);
+    await assertMigrationImageTakesSchemas(projectRoot, db.path, dbName);
   }
 
   const schemaPath = path.join(db.path, schemaName);
@@ -881,19 +931,33 @@ export async function addSchema(
     },
   };
 
+  // The templates below need postgres-migrate 3; a catalog that admits 2.x is raised first.
+  const catalogChange = db.type === 'postgres' ? await ensurePostgresMigrateCatalog(projectRoot) : undefined;
   const scaffoldedFiles = await scaffoldSchemaDirectory(projectRoot, db, schemaName, context);
 
+  let tablesStale = false;
   if (db.type === 'd1') {
     const wranglerPath = path.join(projectRoot, db.path, 'wrangler.toml');
     await addD1SchemaBinding(wranglerPath, schemaName, dbName);
+  } else {
+    const tablesPath = path.join(projectRoot, db.path, POSTGRES_TABLES_FILE);
+    const current = existsSync(tablesPath) ? await readFile(tablesPath, 'utf-8') : undefined;
+    const updated = current === undefined ? undefined : addSchemaToTablesTs(current, db.schemas, schemaName);
+    if (updated === undefined) {
+      tablesStale = true;
+    } else {
+      await writeFile(tablesPath, updated, 'utf-8');
+      scaffoldedFiles.push(path.join(db.path, POSTGRES_TABLES_FILE));
+    }
+    await updateComposeForSchemas(projectRoot, { ...db, schemas: [...db.schemas, schemaName] });
   }
 
   // Cross-cutting hooks (no-op for schemas today; seam exists for future enrollment).
   await afterAdd(projectRoot, 'schema', null);
 
-  await appendSchemaToDatabase(projectRoot, manifest, dbName, schemaName);
+  await appendSchemaToDatabase(projectRoot, manifest, db, schemaName);
 
-  return { projectRoot, db, schemaName, scaffoldedFiles };
+  return { projectRoot, db, schemaName, scaffoldedFiles, tablesStale, catalogChange };
 }
 
 export interface AddBindingOptions {
@@ -937,7 +1001,9 @@ export async function addBinding(
     );
   }
 
-  const db = manifest.spec.databases.find((d) => d.name === dbName);
+  const db =
+    findBoundDatabase(component.type, manifest.spec.databases, dbName) ??
+    manifest.spec.databases.find((d) => d.name === dbName);
   if (!db) {
     throw new Error(`Database "${dbName}" not found in manifest.`);
   }
@@ -1001,6 +1067,8 @@ export async function addBinding(
     },
   };
   await rescaffoldComponentEta(projectRoot, updatedComponent, rerenderContext);
+  // A go service's CI runs on its bound Postgres packages too.
+  await renderWorkflows(projectRoot, rerenderContext);
 
   return { projectRoot, component: updatedComponent, db };
 }

@@ -278,7 +278,7 @@ describe('sync surfaces', () => {
     for (const tag of GONE) rmSync(path.join(root, `i18n/${tag}.json`));
     expect(runCheck(root)).toEqual([]);
     // Nothing is left to drop.
-    expect(runSync(root)).toEqual({ written: [], removed: [], dropped: [] });
+    expect(runSync(root)).toEqual({ written: [], removed: [], dropped: [], fromTool: ['web'] });
   });
 
   it('keeps the records of a tag this registry does not know, which a newer registry may: whole runs and scoped ones', () => {

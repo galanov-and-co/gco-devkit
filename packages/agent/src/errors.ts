@@ -1,4 +1,4 @@
-import type { Cost, Effort } from './contracts.js';
+import type { Effort } from './contracts.js';
 
 /** Every error the package reports carries one of these kinds (D6). */
 export const ERROR_KINDS = [
@@ -25,6 +25,11 @@ export interface ErrorInfo {
   retries?: number;
   /** A vendor's `Retry-After`, in milliseconds, when the adapter has one (D29 S5). */
   retryAfterMs?: number;
+  /**
+   * Where the package knows no request left: a media submit's failure with no submit request sent, or a turn's
+   * with no model request sent, which has no cost and is left out of the run's total (decision 22).
+   */
+  sent?: false;
 }
 
 /** One failed attempt of a run, as the final `error` lists it (RFC §10). */
@@ -47,6 +52,8 @@ interface AgentErrorDetails {
   retryAfterMs?: number;
   attempts?: readonly AttemptError[];
   skipped?: readonly SkippedHarness[];
+  /** No media submit request left, or no model request of the turn. */
+  sent?: false;
   /** What a refusal rests on, when it is another error. */
   cause?: unknown;
 }
@@ -57,6 +64,8 @@ export class AgentError extends Error {
   readonly resetsAt?: string;
   readonly retries?: number;
   readonly retryAfterMs?: number;
+  /** No media submit request left, or no model request of the turn: set only where the package knows it. */
+  readonly sent?: false;
   readonly attempts: readonly AttemptError[];
   readonly skipped: readonly SkippedHarness[];
 
@@ -67,6 +76,7 @@ export class AgentError extends Error {
     if (details.resetsAt !== undefined) this.resetsAt = details.resetsAt;
     if (details.retries !== undefined) this.retries = details.retries;
     if (details.retryAfterMs !== undefined) this.retryAfterMs = details.retryAfterMs;
+    if (details.sent === false) this.sent = false;
     this.attempts = details.attempts ?? [];
     this.skipped = details.skipped ?? [];
   }
@@ -79,6 +89,7 @@ export class AgentError extends Error {
       ...(this.resetsAt === undefined ? {} : { resetsAt: this.resetsAt }),
       ...(this.retries === undefined ? {} : { retries: this.retries }),
       ...(this.retryAfterMs === undefined ? {} : { retryAfterMs: this.retryAfterMs }),
+      ...(this.sent === false ? { sent: false as const } : {}),
     };
   }
 
@@ -87,6 +98,7 @@ export class AgentError extends Error {
     return new AgentError(this.kind, this.message, {
       ...(this.resetsAt === undefined ? {} : { resetsAt: this.resetsAt }),
       ...(this.retryAfterMs === undefined ? {} : { retryAfterMs: this.retryAfterMs }),
+      ...(this.sent === false ? { sent: false as const } : {}),
       retries,
       attempts: this.attempts,
       skipped: this.skipped,
@@ -161,16 +173,28 @@ export class SubmitUnanswered extends AgentError {
   }
 }
 
-/** A media job's failure as the provider's reply states it, with what that reply says the job cost (D17). */
-export class MediaJobError extends AgentError {
+/**
+ * A media job's poll that did not answer for the job: the provider's reply stated a failure of the read (a 401, 403
+ * or 429, or a reply that is not the provider's), or no reply came. `replied` says whether a reply came, which the
+ * age rule reads: a read with no reply leaves any job in progress.
+ */
+export class PollFailure extends AgentError {
+  readonly replied: boolean;
+
   constructor(
-    stated: AgentError,
-    readonly cost: Cost,
+    kind: ErrorKind,
+    message: string,
+    details: {
+      readonly replied: boolean;
+      readonly retryAfterMs?: number;
+      readonly cause?: unknown;
+    },
   ) {
-    super(stated.kind, stated.message, {
-      ...(stated.resetsAt === undefined ? {} : { resetsAt: stated.resetsAt }),
-      ...(stated.retryAfterMs === undefined ? {} : { retryAfterMs: stated.retryAfterMs }),
-      ...(stated.cause === undefined ? {} : { cause: stated.cause }),
+    super(kind, message, {
+      ...(details.retryAfterMs === undefined ? {} : { retryAfterMs: details.retryAfterMs }),
+      ...(details.cause === undefined ? {} : { cause: details.cause }),
     });
+    this.name = 'PollFailure';
+    this.replied = details.replied;
   }
 }

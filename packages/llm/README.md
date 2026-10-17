@@ -1,5 +1,9 @@
 # @galanov-and-co/llm
 
+> **Deprecated.** Every new model call goes through
+> [`@galanov-and-co/agent`](../agent/README.md); add no new dependency on this package. It is
+> deprecated, not deleted: its published versions stay installable.
+
 Vendor-neutral prompt I/O over the Claude Agent SDK and the Codex app-server. One shared package
 does the vendor plumbing — nothing else — so the agent runtime's driver and the wiki server's
 `ask` tool both sit on the same surface: a category routing table with one pure lookup, an

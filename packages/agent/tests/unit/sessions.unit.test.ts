@@ -7,6 +7,14 @@ import type { RoutingTable } from '../../src/contracts.js';
 import type { LogEvent } from '../../src/events.js';
 import { emptyState } from '../../src/log.js';
 import { SessionRun, sessionView } from '../../src/sessions.js';
+import { fakeDeclaration } from '../../src/testing/harness.js';
+import {
+  answer,
+  failsBeforeAck,
+  oneShot,
+  type FakeAttempt,
+  type FakeStep,
+} from '../../src/testing/script.js';
 import { sessionTools } from '../../src/tools/presets.js';
 import {
   collect,
@@ -18,15 +26,7 @@ import {
   reading,
   waitFor,
 } from '../fake/agent.js';
-import { fakeDeclaration } from '../fake/harness.js';
 import { fakeTable } from '../fake/registry.js';
-import {
-  answer,
-  failsBeforeAck,
-  oneShot,
-  type FakeAttempt,
-  type FakeStep,
-} from '../fake/script.js';
 
 afterEach(() => {
   resetBreaker();

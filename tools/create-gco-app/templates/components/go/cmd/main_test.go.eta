@@ -1,0 +1,182 @@
+package main
+
+import (
+	"bufio"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/httputil"
+	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/metrics"
+)
+
+func passThrough(next http.Handler) http.Handler { return next }
+
+// testHandler builds the service's whole chain around a test API mux.
+func testHandler(t *testing.T, mux *http.ServeMux, maxInFlight int) http.Handler {
+	t.Helper()
+
+	return buildHandler(handlerDeps{
+		apiMux:      mux,
+		validation:  httputil.Middleware(passThrough),
+		metrics:     metrics.New(),
+		logger:      slog.New(slog.DiscardHandler),
+		maxInFlight: maxInFlight,
+	})
+}
+
+// TestBuildHandler_LongResponseLiftsTheWriteDeadline runs a response longer
+// than the server's WRITE_TIMEOUT through the whole chain: the handler lifts
+// its write deadline with http.ResponseController, flushes a line the client
+// reads while the handler still runs, and ends after 3 seconds; the client
+// reads the response whole. The controller reaches the server's writer only
+// through each wrapper's Unwrap, so the test fails if a wrapper lacks one.
+func TestBuildHandler_LongResponseLiftsTheWriteDeadline(t *testing.T) {
+	const (
+		writeTimeout = time.Second
+		responseTime = 3 * time.Second
+	)
+
+	firstLineRead := make(chan struct{})
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /slow", func(w http.ResponseWriter, _ *http.Request) {
+		start := time.Now()
+		rc := http.NewResponseController(w)
+
+		if err := rc.SetWriteDeadline(time.Now().Add(responseTime + 5*time.Second)); err != nil {
+			http.Error(w, "set write deadline: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+		_, _ = io.WriteString(w, "first\n")
+
+		if err := rc.Flush(); err != nil {
+			return
+		}
+
+		select {
+		case <-firstLineRead:
+		case <-time.After(responseTime):
+			return
+		}
+
+		time.Sleep(responseTime - time.Since(start))
+		_, _ = io.WriteString(w, "last\n")
+	})
+
+	srv := httptest.NewUnstartedServer(testHandler(t, mux, 64))
+	srv.Config.WriteTimeout = writeTimeout
+	srv.Start()
+	t.Cleanup(srv.Close)
+
+	start := time.Now()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+apiPrefix+"/slow", http.NoBody)
+	require.NoError(t, err)
+
+	resp, err := srv.Client().Do(req)
+	require.NoError(t, err)
+
+	defer resp.Body.Close()
+
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	reader := bufio.NewReader(resp.Body)
+
+	first, err := reader.ReadString('\n')
+	require.NoError(t, err)
+	require.Equal(t, "first\n", first)
+	close(firstLineRead)
+
+	rest, err := io.ReadAll(reader)
+	require.NoError(t, err, "the response was cut off")
+	assert.Equal(t, "last\n", string(rest))
+	assert.GreaterOrEqual(t, time.Since(start), responseTime)
+}
+
+func TestBuildHandler_HealthAndMetricsAtTheRoot(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "ok")
+	})
+
+	handler := testHandler(t, mux, 64)
+
+	for _, path := range []string{"/health", apiPrefix + "/health"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, http.NoBody))
+		assert.Equal(t, http.StatusOK, rec.Code, path)
+		assert.Equal(t, "ok", rec.Body.String(), path)
+	}
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/nowhere", http.NoBody))
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", http.NoBody))
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	body := rec.Body.String()
+	assert.Contains(t, body, `http_requests_total{code="200",method="get",route="GET /health"} 1`)
+	assert.Contains(t, body, `http_requests_total{code="200",method="get",route="GET `+apiPrefix+`/health"} 1`)
+	assert.Contains(t, body, `http_requests_total{code="404",method="get",route="unmatched"} 1`)
+	assert.Contains(t, body, `http_request_duration_seconds_bucket{code="200",method="get",route="GET /health"`)
+	assert.Contains(t, body, "go_goroutines")
+}
+
+// TestBuildHandler_CapsTheAPIAlone holds the API's one slot and checks the next
+// API request is refused 503 while /health and /metrics still answer.
+func TestBuildHandler_CapsTheAPIAlone(t *testing.T) {
+	entered := make(chan struct{})
+	release := make(chan struct{})
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /hold", func(w http.ResponseWriter, _ *http.Request) {
+		close(entered)
+		<-release
+		w.WriteHeader(http.StatusOK)
+	})
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+
+	handler := testHandler(t, mux, 1)
+
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, apiPrefix+"/hold", http.NoBody))
+	})
+
+	<-entered
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, apiPrefix+"/health", http.NoBody))
+	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	assert.Equal(t, "1", rec.Header().Get("Retry-After"))
+
+	for _, path := range []string{"/health", "/metrics"} {
+		rec = httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, http.NoBody))
+		assert.Equal(t, http.StatusOK, rec.Code, path)
+	}
+
+	close(release)
+	wg.Wait()
+}
+
+func TestBadRequest(t *testing.T) {
+	rec := httptest.NewRecorder()
+	badRequest(rec, httptest.NewRequest(http.MethodPost, "/", http.NoBody), io.ErrUnexpectedEOF)
+
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Contains(t, rec.Body.String(), "unexpected EOF")
+}

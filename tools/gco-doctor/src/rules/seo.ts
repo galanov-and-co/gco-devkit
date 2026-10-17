@@ -91,6 +91,12 @@ const SOURCE_CATALOG = 'i18n/en.json';
 /** The key the template's home page reads its meta description from. */
 const DESCRIPTION_KEY = 'seo.home.description';
 
+/**
+ * The translate command the actions print, in the form `gco-i18n`'s own messages print it: without a go-ahead and its
+ * two caps, `translate` refuses before any call.
+ */
+const TRANSLATE = 'gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>';
+
 /** Whether the text at `at` is the colon that follows a property name, after any whitespace. */
 function colonFollows(content: string, at: number): boolean {
   return content.slice(at).trimStart().startsWith(':');
@@ -147,7 +153,7 @@ async function checkSourceCatalog(projectRoot: string): Promise<RuleResult[]> {
         file: SOURCE_CATALOG,
         line: lineOf(content, key, 'message'),
         message: 'Meta description is placeholder',
-        action: `Replace ${DESCRIPTION_PLACEHOLDER} with your site description and remove "translate": false from that key, then run gco-i18n translate`,
+        action: `Replace ${DESCRIPTION_PLACEHOLDER} with your site description and remove "translate": false from that key, then run ${TRANSLATE}`,
       });
     } else if (key === DESCRIPTION_KEY && translate === false) {
       results.push({
@@ -155,7 +161,7 @@ async function checkSourceCatalog(projectRoot: string): Promise<RuleResult[]> {
         file: SOURCE_CATALOG,
         line: lineOf(content, key, 'translate'),
         message: 'Meta description is copied into every language instead of translated',
-        action: `Remove "translate": false from ${DESCRIPTION_KEY} in ${SOURCE_CATALOG}, then run gco-i18n translate`,
+        action: `Remove "translate": false from ${DESCRIPTION_KEY} in ${SOURCE_CATALOG}, then run ${TRANSLATE}`,
       });
     }
   }

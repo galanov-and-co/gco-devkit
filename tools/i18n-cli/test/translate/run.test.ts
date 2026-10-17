@@ -35,7 +35,7 @@ describe('translate: translate, validate, review', () => {
     expect(entry).toMatchObject({
       kind: 'model',
       translator: { row: DEFAULT_ROW, provider: 'claude', model: 'opus' },
-      review: { row: DEFAULT_ROW, provider: 'codex', model: 'gpt-5.6-sol', result: 'pass' },
+      review: { row: DEFAULT_ROW, provider: 'codex', model: 'gpt-6-sol', result: 'pass' },
     });
     expect(result.written).toEqual(['i18n/ar-XB.json', 'i18n/en-XA.json', 'i18n/fr.json', 'i18n/ru.json', LOCK_FILE]);
   });
@@ -111,7 +111,7 @@ describe('translate: translate, validate, review', () => {
     expect(result.problems).toEqual([]);
     expect(asked.requests.map((r) => `${r.kind} ${r.items.map((i) => i.key).join()}`)).toEqual(['translate home.greeting', 'review home.greeting']);
     expect(readJson<Record<string, string>>(root, 'i18n/fr.json')['home.greeting']).toBe(fakeTranslation('Hello, {name}!', 'fr'));
-    expect(lockOf(root).entries['fr']?.['home.greeting']?.review).toEqual({ row: DEFAULT_ROW, provider: 'codex', model: 'gpt-5.6-sol', result: 'pass' });
+    expect(lockOf(root).entries['fr']?.['home.greeting']?.review).toEqual({ row: DEFAULT_ROW, provider: 'codex', model: 'gpt-6-sol', result: 'pass' });
     expect(lockOf(root).languages['fr']?.disputed?.count).toBe(0);
     expect(result.languages['fr']).toMatchObject({ translated: 1, disputed: [] });
   });
@@ -162,7 +162,7 @@ describe('translate: translate, validate, review', () => {
     expect(entries?.['home.title']?.review).toBeUndefined();
     expect(entries?.['home.greeting']?.review).toMatchObject({ result: 'pass' });
     expect(lines(runCheck(root))).toEqual(
-      ['fr', 'ru'].map((tag) => `i18n/${tag}.json home.title: unreviewed: a model translation with no review record. | run gco-i18n translate.`),
+      ['fr', 'ru'].map((tag) => `i18n/${tag}.json home.title: unreviewed: a model translation with no review record. | run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>.`),
     );
   });
 });

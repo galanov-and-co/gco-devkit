@@ -2,9 +2,8 @@
  * UNIT — the scenario matrix's own documented shape.
  *
  * WHY THIS EXISTS. `scenarios.ts`'s header carried the scenario count in three
- * places and all three were wrong, in three different directions: "13 §9
- * verification scenarios" for what T1 iterates (14), "the 13th slot is
- * `full-multi-stack`" (the 14th), and "the 12 §9 verification scenarios" (13).
+ * places and all three were wrong, in three different directions. A §9 shape
+ * the scaffolder now refuses (`multi-postgres`) moved to `REFUSED_SCENARIOS`.
  * A number restated in prose and checked by nothing drifts every time the array
  * changes; these rows make the array the authority.
  *
@@ -13,7 +12,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { SCENARIOS, getScenario } from './scenarios.js';
+import { REFUSED_SCENARIOS, SCENARIOS, getScenario } from './scenarios.js';
 
 /**
  * The required acceptance contract, deliberately independent of `SCENARIOS`.
@@ -52,11 +51,6 @@ const REQUIRED_SCENARIO_SHAPES = [
     databases: ['postgres:main'],
   },
   {
-    slug: 'multi-postgres',
-    components: ['go:api'],
-    databases: ['postgres:main', 'postgres:analytics'],
-  },
-  {
     slug: 'multi-schema-d1',
     components: ['worker:api'],
     databases: ['d1:main', 'd1:audit'],
@@ -79,14 +73,35 @@ const REQUIRED_SCENARIO_SHAPES = [
       'mobile:rider',
       'mobile:driver',
     ],
-    databases: ['d1:main', 'd1:audit', 'postgres:main', 'postgres:analytics'],
+    databases: ['d1:main', 'd1:audit', 'postgres:main'],
   },
 ] as const;
 
 describe('the acceptance scenario matrix', () => {
-  it('carries 14 scenarios: the 13 §9 verification shapes plus full-multi-stack', () => {
-    expect(SCENARIOS).toHaveLength(14);
-    expect(SCENARIOS.filter((s) => s.slug !== 'full-multi-stack')).toHaveLength(13);
+  it('carries 13 scenarios: the 12 §9 verification shapes the scaffolder accepts plus full-multi-stack', () => {
+    expect(SCENARIOS).toHaveLength(13);
+    expect(SCENARIOS.filter((s) => s.slug !== 'full-multi-stack')).toHaveLength(12);
+  });
+
+  it('carries the refused shapes, multi-postgres and full-multi-stack-two-postgres, apart from the scaffolded ones', () => {
+    expect(REFUSED_SCENARIOS.map((s) => s.slug)).toEqual(['multi-postgres', 'full-multi-stack-two-postgres']);
+    for (const refused of REFUSED_SCENARIOS) {
+      expect(refused.databases.filter((d) => d.type === 'postgres'), refused.slug).toHaveLength(2);
+      expect(SCENARIOS.map((s) => s.slug)).not.toContain(refused.slug);
+    }
+  });
+
+  it('refuses full-multi-stack plus a second Postgres database, and nothing else', () => {
+    const refused = REFUSED_SCENARIOS.find((s) => s.slug === 'full-multi-stack-two-postgres')!;
+    const superset = getScenario('full-multi-stack');
+    expect(refused.components).toEqual(superset.components);
+    expect(refused.databases).toEqual([...superset.databases, { type: 'postgres', name: 'analytics' }]);
+  });
+
+  it('gives no scaffolded scenario a second Postgres database', () => {
+    for (const scenario of SCENARIOS) {
+      expect(scenario.databases.filter((d) => d.type === 'postgres').length, scenario.slug).toBeLessThan(2);
+    }
   });
 
   it('retains every required scenario slug and material component/database shape', () => {
@@ -99,8 +114,8 @@ describe('the acceptance scenario matrix', () => {
     expect(actual).toEqual(REQUIRED_SCENARIO_SHAPES);
   });
 
-  it('places full-multi-stack in the 14th slot, last', () => {
-    expect(SCENARIOS[13]?.slug).toBe('full-multi-stack');
+  it('places full-multi-stack in the 13th slot, last', () => {
+    expect(SCENARIOS[12]?.slug).toBe('full-multi-stack');
     expect(SCENARIOS.at(-1)?.slug).toBe('full-multi-stack');
   });
 

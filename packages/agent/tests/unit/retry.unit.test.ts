@@ -9,10 +9,10 @@ import { errorSentence } from '../../src/errors.js';
 import type { LogEvent } from '../../src/events.js';
 import { apply, emptyState, onEvent } from '../../src/log.js';
 import { messageText } from '../../src/messages.js';
+import { fakeDeclaration } from '../../src/testing/harness.js';
+import { answer, oneShot, type FakeAttempt, type FakeStep } from '../../src/testing/script.js';
 import { sessionTools } from '../../src/tools/presets.js';
 import { exact, fakeSetup, final, ofType, parsed, reading } from '../fake/agent.js';
-import { fakeDeclaration } from '../fake/harness.js';
-import { answer, oneShot, type FakeAttempt, type FakeStep } from '../fake/script.js';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
@@ -511,6 +511,80 @@ describe('what a harness reports for a turn its error cut off', () => {
     const [cut] = ofType(logged, 'turn.finished');
     expect(cut).toMatchObject({ usage: { input: 0, cached: 0, output: 0 } });
     expect(cut!.cost).toEqual({ source: 'unknown' });
+  });
+});
+
+describe('a turn whose error says no request left (decision 22)', () => {
+  const unsent = (extra: Partial<Extract<FakeStep, { type: 'error' }>> = {}): FakeStep =>
+    transient({ sent: false, ...extra });
+
+  it('is left out of the run total: the retried call’s total is the sum of the attempts that were sent', async () => {
+    random(0.5);
+    const { agent, logged } = fakeSetup({
+      attempts: [{ turns: [[{ type: 'acknowledged' }, unsent()]] }, oneShot('resumed')],
+    });
+    const { events, done } = reading(agent.run({ input: 'x', model: exact() }));
+    await at(10_000);
+    await done;
+    const [cut, resumed] = ofType(logged, 'turn.finished');
+    expect(cut).toMatchObject({ outcome: 'error', retry: { n: 1 }, error: { sent: false } });
+    expect(cut!.cost).toEqual({ source: 'unknown' });
+    // The resumed turn's own 0.01 USD, alone.
+    expect(final(events)).toMatchObject({ type: 'done', cost: resumed!.cost });
+    expect(resumed!.cost).toEqual({ usd: 0.01, source: 'estimated' });
+  });
+
+  it('is left out on every retry, the last failure keeping the mark beside its retries', async () => {
+    random(0.5, 0.5, 0.5);
+    const failing = { turns: [[{ type: 'acknowledged' } as const, unsent()]] };
+    const { agent, logged } = fakeSetup({ attempts: [failing, failing, failing, failing] });
+    const { events, done } = reading(agent.run({ input: 'x', model: exact() }));
+    await at(200_000);
+    await done;
+    expect(ofType(logged, 'turn.finished').map((turn) => turn.error)).toMatchObject([
+      { sent: false },
+      { sent: false },
+      { sent: false },
+      { sent: false, retries: 3 },
+    ]);
+    expect(final(events)).toMatchObject({ type: 'error', kind: 'transient' });
+  });
+
+  it('counts the cost such an error names all the same', async () => {
+    random(0.5);
+    const cost = { usd: 0.0125, source: 'estimated' } as const;
+    const { agent } = fakeSetup({
+      attempts: [{ turns: [[{ type: 'acknowledged' }, unsent({ cost })]] }, oneShot('resumed')],
+    });
+    const { events, done } = reading(agent.run({ input: 'x', model: exact() }));
+    await at(10_000);
+    await done;
+    const end = final(events) as { cost: { usd: number; source: string } };
+    expect(end.cost.source).toBe('estimated');
+    expect(end.cost.usd).toBeCloseTo(0.0225, 10);
+  });
+
+  it('an error that names no cost and does not say so still makes the total unknown', async () => {
+    random(0.5);
+    const { agent } = fakeSetup({ attempts: [cutOff(false), oneShot('resumed')] });
+    const { events, done } = reading(agent.run({ input: 'x', model: exact() }));
+    await at(10_000);
+    await done;
+    expect(final(events)).toMatchObject({ type: 'done', cost: { source: 'unknown' } });
+  });
+
+  it('is replayed from the log: the turn’s state keeps the mark, and only that turn’s', async () => {
+    random(0.5);
+    const { agent, logged } = fakeSetup({
+      attempts: [{ turns: [[{ type: 'acknowledged' }, unsent()]] }, oneShot('resumed')],
+    });
+    const { done } = reading(agent.run({ input: 'x', model: exact() }));
+    await at(10_000);
+    await done;
+    expect([...replayed(logged).turns.values()].map((turn) => turn.sent)).toEqual([
+      false,
+      undefined,
+    ]);
   });
 });
 

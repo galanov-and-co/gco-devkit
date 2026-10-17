@@ -39,9 +39,19 @@ interface RunCliOptions {
 }
 
 /**
+ * The line a result's stderr opens with when the timeout killed the child. `execFile` reports that kill as an error
+ * with no exit code and no output, and as no error at all when the child leaves with code 0 on the signal, so both
+ * runners below read the kill from the child, never from the code, and say it here.
+ */
+function killedLine(command: string, signal: string, elapsedMs: number, timeout: number): string {
+  return `${command} was killed (${signal}) after ${elapsedMs} ms: it outlived the ${timeout} ms timeout.\n`;
+}
+
+/**
  * Run the create-gco-app CLI entrypoint with the given arguments.
  * Returns stdout, stderr, and exit code.
- * Never throws on non-zero exit — callers assert on exitCode.
+ * Never throws on non-zero exit — callers assert on exitCode. A CLI the timeout killed (its own `pnpm install`
+ * included) is a failure whose stderr opens with `killedLine`.
  */
 async function runCLI(args: string[], opts: RunCliOptions = {}): Promise<CliResult> {
   const { cwd = tmpdir(), timeout = 60_000, env } = opts;
@@ -55,6 +65,7 @@ async function runCLI(args: string[], opts: RunCliOptions = {}): Promise<CliResu
 
   return new Promise((resolve) => {
     let resolvedExitCode: number | null = null;
+    const startedAt = Date.now();
 
     const child = execFile(
       TSX_BIN,
@@ -66,6 +77,12 @@ async function runCLI(args: string[], opts: RunCliOptions = {}): Promise<CliResu
           ? (error as { code: number }).code
           : error != null ? 1 : 0;
         const exitCode = resolvedExitCode ?? exitCodeFromError;
+        if (child.killed || error?.killed === true) {
+          const signal = error?.signal ?? child.signalCode ?? 'SIGTERM';
+          const killed = killedLine(`create-gco-app ${args.join(' ')}`, signal, Date.now() - startedAt, timeout);
+          resolve({ stdout, stderr: killed + stderr, exitCode: exitCode === 0 ? 1 : exitCode });
+          return;
+        }
         resolve({ stdout, stderr, exitCode });
       },
     );
@@ -350,23 +367,80 @@ async function createAndInstall(name: string): Promise<{ create: CliResult; inst
   return { create, install: await runPnpm(path.join(tmpDir, name), ['install']) };
 }
 
-/** Run `pnpm <args>` in `cwd`; never throws, callers assert on exitCode. */
-function runPnpm(cwd: string, args: string[]): Promise<CliResult> {
+/**
+ * Run `pnpm <args>` in `cwd`; never throws, callers assert on exitCode. A pnpm the timeout killed is a failure whose
+ * stderr opens with `killedLine`.
+ */
+function runPnpm(cwd: string, args: string[], timeout = 180_000): Promise<CliResult> {
   return new Promise((resolve) => {
-    execFile('pnpm', args, { cwd, timeout: 180_000 }, (error, stdout, stderr) => {
-      const exitCode = error
-        ? ((error as NodeJS.ErrnoException & { code?: number }).code ?? 1)
-        : 0;
-      resolve({ exitCode, stdout, stderr });
+    const startedAt = Date.now();
+    const child = execFile('pnpm', args, { cwd, timeout }, (error, stdout, stderr) => {
+      const code = (error as { code?: unknown } | null)?.code;
+      if (child.killed || error?.killed === true) {
+        const signal = error?.signal ?? child.signalCode ?? 'SIGTERM';
+        const killed = killedLine(`pnpm ${args.join(' ')}`, signal, Date.now() - startedAt, timeout);
+        resolve({ exitCode: typeof code === 'number' && code !== 0 ? code : 1, stdout, stderr: killed + stderr });
+        return;
+      }
+      resolve({ exitCode: error ? (typeof code === 'number' ? code : 1) : 0, stdout, stderr });
     });
   });
 }
 
+describe('runCLI', () => {
+  it('reports a CLI the timeout killed as a failure that says it was killed and after how long', async () => {
+    // No CLI start is this fast: the child is killed before it prints its help.
+    const result = await runCLI(['--help'], { cwd: tmpDir, timeout: 50 });
+
+    expect(result.exitCode).not.toBe(0);
+    const line = /^create-gco-app --help was killed \((\w+)\) after (\d+) ms: it outlived the 50 ms timeout\.\n/.exec(
+      result.stderr,
+    );
+    expect(line, `stderr: ${result.stderr}`).not.toBeNull();
+    expect(Number(line?.[2])).toBeGreaterThanOrEqual(50);
+  });
+
+  it('adds no such line to a CLI that ran to its end', async () => {
+    const result = await runCLI(['--help'], { cwd: tmpDir });
+    expect(result.exitCode, `stderr: ${result.stderr}`).toBe(0);
+    expect(result.stderr).not.toContain('was killed');
+  });
+});
+
+describe('runPnpm', () => {
+  // `pnpm exec` refuses a directory with no manifest.
+  beforeEach(async () => {
+    await writeFile(path.join(tmpDir, 'package.json'), '{ "name": "run-pnpm-probe", "private": true }\n');
+  });
+
+  it('reports a pnpm the timeout killed as a failure that says it was killed and after how long', async () => {
+    const result = await runPnpm(tmpDir, ['exec', 'node', '-e', 'setTimeout(() => {}, 5000)'], 1_500);
+
+    expect(result.exitCode).not.toBe(0);
+    const line = /^pnpm exec node -e .* was killed \((\w+)\) after (\d+) ms: it outlived the 1500 ms timeout\.\n/.exec(
+      result.stderr,
+    );
+    expect(line, `stderr: ${result.stderr}`).not.toBeNull();
+    expect(Number(line?.[2])).toBeGreaterThanOrEqual(1_500);
+  }, 30_000);
+
+  it('reports the exit code of a pnpm that ran to its end, with no such line', async () => {
+    const passed = await runPnpm(tmpDir, ['exec', 'node', '-e', 'process.exit(0)']);
+    expect(passed.exitCode, `stderr: ${passed.stderr}`).toBe(0);
+    expect(passed.stderr).not.toContain('was killed');
+
+    const failed = await runPnpm(tmpDir, ['exec', 'node', '-e', 'process.exit(3)']);
+    expect(failed.exitCode, `stderr: ${failed.stderr}`).toBe(3);
+    expect(failed.stderr).not.toContain('was killed');
+  }, 30_000);
+});
+
 // Installs @galanov-and-co/* from the GitHub Packages registry. Auth resolves
-// from the `//npm.pkg.github.com/:_authToken` line in ~/.npmrc — written from
-// GITHUB_TOKEN in CI (see .github/workflows/ci.yml "Authenticate to GitHub
-// Packages") or the developer's PAT locally — run unconditionally so local and
-// CI have testing parity.
+// from the `//npm.pkg.github.com/:_authToken` line in npm's userconfig. In CI
+// that is the file NPM_CONFIG_USERCONFIG names, under $RUNNER_TEMP, written from
+// PACKAGES_READ_TOKEN (.github/workflows/devkit-ci.yml, "Authenticate to GitHub
+// Packages (npm)"), never ~/.npmrc. Locally it is the developer's own ~/.npmrc.
+// Run unconditionally so local and CI have testing parity.
 
 describe('6.4 create — pnpm install succeeds', () => {
   it('runs pnpm install and produces node_modules/', async () => {
@@ -400,19 +474,7 @@ describe('6.5 create — pnpm typecheck passes in generated project', () => {
     const projectDir = path.join(tmpDir, 'typecheck-test');
 
     // Run tsc across all workspaces
-    const tscResult = await new Promise<{ exitCode: number; stdout: string; stderr: string }>((resolve) => {
-      execFile(
-        'pnpm',
-        ['-r', 'exec', 'tsc', '--noEmit'],
-        { cwd: projectDir, timeout: 180_000 },
-        (error, stdout, stderr) => {
-          const exitCode = error
-            ? ((error as NodeJS.ErrnoException & { code?: number }).code ?? 1)
-            : 0;
-          resolve({ exitCode, stdout, stderr });
-        },
-      );
-    });
+    const tscResult = await runPnpm(projectDir, ['-r', 'exec', 'tsc', '--noEmit']);
 
     expect(tscResult.exitCode, `tsc failed:\nstdout: ${tscResult.stdout}\nstderr: ${tscResult.stderr}`).toBe(0);
   }, 300_000);

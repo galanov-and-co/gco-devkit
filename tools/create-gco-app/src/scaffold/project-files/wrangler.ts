@@ -12,7 +12,7 @@ function buildHeaderComment(dbName: string): string {
   return [
     '# Migration-only wrangler.toml — do not add runtime bindings here.',
     '# Workers bind DB at runtime in their own wrangler.toml.',
-    `# Run \`create-gco-app add schema ${dbName} <name>\` to add a schema.`,
+    `# Run \`create-gco-app add schema ${dbName} <name> --type d1\` to add a schema.`,
     '',
     '',
   ].join('\n');

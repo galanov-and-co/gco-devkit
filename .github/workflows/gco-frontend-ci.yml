@@ -145,11 +145,10 @@ jobs:
 
       # The built-output tests (`test:build`, the noindex and hreflang tests among them) read the pages
       # the build step above just wrote, so they sit here, in the build's own tree. Guarded on the
-      # script's presence exactly as the pseudo-locale steps in `lint_checks` are, and for the same
-      # reason: this workflow reaches every consumer when the moving `v1` tag moves, and `pnpm run` on
-      # a script a project does not declare exits 1. The `if [` opening buckets the step `infra` in the
-      # acceptance suite's CI classifier, and `devkit-pseudo-ci-guards.unit.test.ts` executes this
-      # guard against both project shapes and a failing script.
+      # script's presence: this workflow reaches every consumer when the moving `v1` tag moves, and
+      # `pnpm run` on a script a project does not declare exits 1. The `if [` opening buckets the step
+      # `infra` in the acceptance suite's CI classifier, so `devkit-pseudo-ci-guards.unit.test.ts`
+      # executes this guard against both project shapes and a failing script.
       # Its own `working-directory`: this job has no run default, and at the repository root the guard
       # would find no script and skip for every consumer.
       - name: Built-output tests
@@ -334,75 +333,6 @@ jobs:
       - name: Astro lint
         run: pnpm run lint:astro
 
-      # Pseudo-locale catalog drift — layer 1 of the two no-op layers.
-      #
-      # In a `locales`-shape product that declares `en-XA` (the shape whose scripts
-      # include `i18n:pseudo:check`; a scaffold now writes `i18n/en-XA.json`),
-      # `messages/en-XA.json` is COMMITTED and mechanically generated, so
-      # `portfolio/rules/i18n.md` §3's "Never hand-edit one" needs a mechanical owner on
-      # a pull request. `quality:local` is invoked by no CI job, so a script added
-      # only there runs on no pull request at all.
-      #
-      # This layer answers "does this project HAVE the script": every existing
-      # repository receives this workflow the moment the moving `v1` tag moves, and
-      # a project scaffolded before the generator existed has no
-      # `i18n:pseudo:check`, where `pnpm run` exits 1. Layer 2 is inside the script
-      # and answers the different question "does this project DECLARE a
-      # pseudo-locale". Both print WHY they did nothing: a skip and a pass share an
-      # exit code, and only the message tells them apart.
-      #
-      # The `if [ … ]` OPENING is deliberate. The acceptance suite's CI classifier
-      # buckets a `run:` body by its FIRST command line, and `^if \[` is a
-      # registered infra shape; a guard opening any other way (`if ! node …`)
-      # buckets `unknown`, and `t1-ci-command-mapping`'s "no unbucketed
-      # PROJECT-looking steps" assertion fails on the `pnpm …` line further down.
-      # Bucketed `infra`, this step is exempt from the §2 "maps to a scaffolded
-      # script" check, so that mapping is asserted directly instead — by
-      # `acceptance/tests/devkit-pseudo-ci-guards.unit.test.ts`, which also
-      # EXECUTES this guard against both project shapes.
-      - name: Pseudo-locale catalog drift check
-        run: |
-          if [ "$(node -p "!!(require('./package.json').scripts || {})['i18n:pseudo:check']")" != "true" ]; then
-            echo "i18n:pseudo:check — SKIPPED: this project declares no \`i18n:pseudo:check\` script. A \`maxTier\` project has none: \`gco-i18n translate\` writes its pseudo-locale catalogs and \`gco-i18n check\` refuses a stale one. A \`locales\`-shape project without it was scaffolded before the pseudo-locale generator existed, or removed the script deliberately."
-            exit 0
-          fi
-          pnpm run i18n:pseudo:check
-
-      # Pseudo-locale gate STATUS — the same layer-1 guard, for a report rather
-      # than a gate.
-      #
-      # Several pseudo-locale gates read `i18n.locales` and no-op when it declares
-      # none, so ONE edit to `.gco.spec.json` switches every declaration-gated
-      # check off at once with every job still green. This step is what refuses
-      # that silently: it prints each gate's armed/disarmed/inapplicable state and
-      # exits 1 when a gate APPLIES to the project and is not wired.
-      #
-      # It carries layer 1 and NOT layer 2, and the asymmetry is deliberate. A
-      # script-level "no pseudo-locale declared" no-op would disarm the report on
-      # exactly the projects whose declaration is the thing worth reporting — and
-      # not every gate it covers is declaration-gated. The ones the registry marks
-      # `needsPseudoLocale: false` (`scripts/i18n/pseudo-status.ts`) grade a
-      # project that declares none, so a no-op here would switch off checks that
-      # had nothing to do with the declaration. Its no-declaration behaviour is a
-      # REPORT, not a skip.
-      #
-      # No count of that partition is written here, and none should be: the
-      # registry states it, the report prints it at runtime, and a tally in a
-      # comment goes stale the day a gate is reclassified — which is how this
-      # comment was wrong before. `devkit-partition-statements.unit.test.ts`
-      # fails if a numeral next to the word "gate" comes back here; a count
-      # phrased any other way is on the author.
-      #
-      # It reads no `dist/`, so it belongs here rather than after the artifact
-      # download. See the drift check above for why the body opens with `if [ `.
-      - name: Pseudo-locale gate status
-        run: |
-          if [ "$(node -p "!!(require('./package.json').scripts || {})['i18n:pseudo:status']")" != "true" ]; then
-            echo "i18n:pseudo:status — SKIPPED: this project declares no \`i18n:pseudo:status\` script. A \`maxTier\` project has none: \`gco-doctor\`'s \`i18n\` rule reports a pseudo-locale sweep or scan the product has not wired. A \`locales\`-shape project without it was scaffolded before the pseudo-locale gate status report existed, or removed the script deliberately."
-            exit 0
-          fi
-          pnpm run i18n:pseudo:status
-
       # Gated on the `svelte` input (default true): Svelte is the primary island
       # provider, so callers run this step by default. A React-only frontend with
       # no Svelte toolchain opts out by passing `svelte: false` (see decisions.md §9).
@@ -410,80 +340,21 @@ jobs:
         if: inputs.svelte
         run: pnpm run lint:svelte
 
-      # The two DIST-READING pseudo-locale sweeps run LAST in this job, and after
-      # their shared artifact download, deliberately: `format:check` and
-      # `lint:code` above run over the working tree, and materializing `dist/`
-      # before them would put built output in front of gates that have never had
-      # to ignore it.
-      #
-      # It runs HERE rather than in a job of its own because every fleet job is
-      # pinned in the runner-routing contract (`fleet-route-contract.ts`), and a
-      # job needs a reason of its own to be added there. `lint_checks` is also the one
-      # dist-consuming placement with no `enable-*` input in front of it — the
-      # sweep is an i18n correctness gate and must not switch off with SEO or
-      # performance — and it already hosts the drift check, so both pseudo-locale
-      # guards sit together.
-      #
-      # SAME dist as every other artifact gate: `frontend-dist-<suffix>`, the
-      # artifact `build_frontend` uploaded and page-weight, Lighthouse, a11y, VRT
-      # and SEO all download. The sweep is therefore an assertion about the build
-      # those gates graded, not about a second build of its own.
+      # After every tree lint: `format:check` and `lint:code` above run over the working tree, and
+      # `dist/` in front of them would put built output under gates that do not ignore it.
+      # The artifact is `frontend-dist-<suffix>`, the one `build_frontend` uploaded and every other
+      # dist-consuming job downloads. devkit-pseudo-ci-guards.unit.test.ts checks both.
+      # Its one reader in this job is the scan below, so it carries the scan's condition.
       - name: Download dist artifact
+        if: inputs.enable-pseudo-scan
         uses: actions/download-artifact@v8
         with:
           name: frontend-dist-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/dist
 
-      # Pseudo-locale leak sweep — layer 1 of the same two no-op layers as the
-      # drift check above, and for the same reason: this workflow reaches every
-      # existing repository the moment the moving `v1` tag moves, and a project
-      # scaffolded before the sweep existed has no `i18n:leak-sweep` script, where
-      # `pnpm run` exits 1. Layer 2 is inside the script and answers the two
-      # different questions "does this project DECLARE a pseudo-locale" and "is
-      # this frontend in a mode that emits build-time HTML at all".
-      #
-      # The `if [ … ]` opening is deliberate, for the reason stated on the drift
-      # check: it is what buckets this step `infra` in the acceptance suite's CI
-      # classifier, and `devkit-pseudo-ci-guards.unit.test.ts` asserts the
-      # script mapping and EXECUTES this guard against both project shapes
-      # instead.
-      - name: Pseudo-locale leak sweep
-        run: |
-          if [ "$(node -p "!!(require('./package.json').scripts || {})['i18n:leak-sweep']")" != "true" ]; then
-            echo "i18n:leak-sweep — SKIPPED: this project declares no \`i18n:leak-sweep\` script. A \`maxTier\` project has none: the \`enable-pseudo-scan\` input runs \`gco-i18n pseudo-scan\` over a production-env dry run of the built \`dist/\`. A \`locales\`-shape project without it was scaffolded before the pseudo-locale leak sweep existed, or removed the script deliberately."
-            exit 0
-          fi
-          pnpm run i18n:leak-sweep
-
-      # Pseudo-locale STRING-COVERAGE sweep — the same two no-op layers again,
-      # for the same reason, and reading the SAME `dist/` the step above already
-      # downloaded. The two sweeps ask opposite questions of the same build: the
-      # leak sweep matches the locale TAG and never the strings; this one grades
-      # the STRINGS on the pseudo page and never the tag.
-      #
-      # The LAYOUT half of this plan's enforcement is deliberately NOT here. It
-      # is a Playwright spec in the frontend template's `tests/vrt/`, discovered
-      # by `playwright.vrt.config.ts`'s `testMatch`, and it runs in the
-      # `visual_regression_tests` job below, which already exists and already
-      # runs `pnpm run vrt:check`. It needs no step of its own, and it does not
-      # travel on this workflow's moving major tag — it reaches new scaffolds
-      # only. Do not "complete the pair" by adding one here.
-      #
-      # The `if [ … ]` opening is deliberate, for the reason stated on the drift
-      # check: it is what buckets this step `infra` in the acceptance suite's CI
-      # classifier, and `devkit-pseudo-ci-guards.unit.test.ts` asserts the script
-      # mapping and EXECUTES this guard against both project shapes instead.
-      - name: Pseudo-locale string coverage
-        run: |
-          if [ "$(node -p "!!(require('./package.json').scripts || {})['i18n:string-coverage']")" != "true" ]; then
-            echo "i18n:string-coverage — SKIPPED: this project declares no \`i18n:string-coverage\` script. A \`maxTier\` project has none: the root \`e2e/i18n-sweep.e2e.test.ts\` checks that every string a page shows is pseudo-localized in \`en-XA\` and \`ar-XB\`. A \`locales\`-shape project without it was scaffolded before the pseudo-locale string-coverage sweep existed, or removed the script deliberately."
-            exit 0
-          fi
-          pnpm run i18n:string-coverage
-
-      # The pseudo scan reads what a production deploy would upload from the same dist/, so it sits here with
-      # the two sweeps rather than in a job of its own. Off by default: a product whose production build
-      # still emits a pseudo-locale would go red the moment the moving `v1` tag moved.
+      # The pseudo scan reads what a production deploy would upload from that dist/. Off by default:
+      # a product whose production build still emits a pseudo-locale would go red the moment the
+      # moving `v1` tag moved.
       - name: Pseudo-locale scan of the production upload
         if: inputs.enable-pseudo-scan
         uses: galanov-and-co/gco-devkit/.github/actions/pseudo-scan@v1

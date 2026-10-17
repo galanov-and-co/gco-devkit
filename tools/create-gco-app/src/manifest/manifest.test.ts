@@ -93,6 +93,51 @@ describe('readManifest — databases field', () => {
   });
 });
 
+describe('readManifest — one Postgres database', () => {
+  const pg = (name: string): DatabaseResource => ({
+    type: 'postgres',
+    name,
+    path: `server/postgres/${name}`,
+    schemas: [name],
+  });
+  const d1 = (name: string): DatabaseResource => ({ type: 'd1', name, path: `edge/d1/${name}`, schemas: ['public'] });
+
+  async function specWith(databases: DatabaseResource[]): Promise<string> {
+    const dir = makeTmpDir();
+    tempDirs.push(dir);
+    await mkdir(dir, { recursive: true });
+    await writeSpec(dir, { name: 'p', org: 'my-org', domain: 'example.com', components: [], databases });
+    return dir;
+  }
+
+  it('refuses a spec with two Postgres databases, naming the fix', async () => {
+    const dir = await specWith([pg('main'), pg('audit')]);
+
+    await expect(readManifest(dir)).rejects.toThrow(
+      '.gco.spec.json declares Postgres databases "main" and "audit": a project has one Postgres database, as a ' +
+        'hub tenant has one database. Remove "audit" from "databases", and from every component\'s "databases", ' +
+        'in .gco.spec.json: every command refuses this project until then. Then give each module of "audit" a ' +
+        'schema in "main" (create-gco-app add schema main <schema>) and move its migrations into ' +
+        '"server/postgres/main/<schema>/migrations/", or move the component that needs it into a second app. ' +
+        'Last, delete "server/postgres/audit/" and every generated file that names it: its compose services, ' +
+        '".github/workflows/postgres-audit-ci.yml", its pnpm-workspace.yaml entry and its release-please package.',
+    );
+  });
+
+  it('names --type postgres when a D1 shares the kept database\'s name', async () => {
+    const dir = await specWith([d1('main'), pg('main'), pg('audit')]);
+
+    await expect(readManifest(dir)).rejects.toThrow('(create-gco-app add schema main <schema> --type postgres)');
+  });
+
+  it('reads several D1 databases beside one Postgres database of the same name', async () => {
+    const databases = [d1('main'), d1('audit'), pg('main')];
+    const dir = await specWith(databases);
+
+    expect((await readManifest(dir)).spec.databases).toEqual(databases);
+  });
+});
+
 // ─── name identity field ───────────────────────────────────────────────────────
 
 describe('readManifest — name identity', () => {
@@ -294,7 +339,7 @@ describe('appendSchemaToDatabase', () => {
     await writePkg(dir, 'my-project');
 
     const manifest = await readManifest(dir);
-    const updated = await appendSchemaToDatabase(dir, manifest, 'main', 'billing');
+    const updated = await appendSchemaToDatabase(dir, manifest, { type: 'd1', name: 'main' }, 'billing');
 
     // Returned manifest has both schemas
     expect(updated.spec.databases[0]?.schemas).toEqual(['auth', 'billing']);
@@ -302,6 +347,22 @@ describe('appendSchemaToDatabase', () => {
     // Persisted to disk
     const persisted = (await readSpec(dir)) as { databases: DatabaseResource[] };
     expect(persisted.databases[0]?.schemas).toEqual(['auth', 'billing']);
+  });
+
+  it('appends to the database of the given type when a D1 and a Postgres database share the name', async () => {
+    const dir = makeTmpDir();
+    tempDirs.push(dir);
+    await mkdir(dir, { recursive: true });
+    const d1: DatabaseResource = { type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['main'] };
+    const pg: DatabaseResource = { type: 'postgres', name: 'main', path: 'server/postgres/main', schemas: ['main'] };
+    await writeSpec(dir, { org: 'my-org', domain: 'example.com', components: [], databases: [d1, pg] });
+    await writePkg(dir, 'my-project');
+
+    const manifest = await readManifest(dir);
+    await appendSchemaToDatabase(dir, manifest, { type: 'postgres', name: 'main' }, 'ledger');
+
+    const persisted = (await readSpec(dir)) as { databases: DatabaseResource[] };
+    expect(persisted.databases).toEqual([d1, { ...pg, schemas: ['main', 'ledger'] }]);
   });
 
   it('throws when no database with the given name exists', async () => {
@@ -320,7 +381,7 @@ describe('appendSchemaToDatabase', () => {
     const manifest = await readManifest(dir);
 
     await expect(
-      appendSchemaToDatabase(dir, manifest, 'nonexistent', 'schema1'),
-    ).rejects.toThrow('No database named "nonexistent"');
+      appendSchemaToDatabase(dir, manifest, { type: 'd1', name: 'nonexistent' }, 'schema1'),
+    ).rejects.toThrow('No d1 database named "nonexistent"');
   });
 });

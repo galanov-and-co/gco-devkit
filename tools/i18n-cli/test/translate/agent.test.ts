@@ -1,6 +1,7 @@
 /**
- * The loader of `@galanov-and-co/agent`, the tool's optional peer: the package as the workspace installs it, the
- * reading of an import that failed, and the refusal a project without the agent gets. No test here starts a run.
+ * The loader of `@galanov-and-co/agent` and of its harness packages, the tool's optional peers: each package as the
+ * workspace installs it, the reading of an import that failed, and the refusal a project without the agent, or without
+ * the harness package of a provider it runs on, gets. No test here starts a run.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,14 +10,14 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { agentAbsent, loadAgent, peerRange, ready } from '../../src/translate/agent.js';
+import { agentAbsent, HARNESS_PACKAGE, harnessesReady, loadAgent, loadHarness, peerRange, ready } from '../../src/translate/agent.js';
 
-/** What Node throws for `import('@galanov-and-co/agent')` where no package of that name is installed: a module in a temporary directory, run once. */
-function absentImport(): { code: unknown; message: string } {
+/** What Node throws for `import(name)` where no package of that name is installed: a module in a temporary directory, run once. */
+function absentImport(name = '@galanov-and-co/agent'): { code: unknown; message: string } {
   const dir = mkdtempSync(path.join(tmpdir(), 'gco-i18n-no-agent-'));
   try {
     const probe = path.join(dir, 'probe.mjs');
-    writeFileSync(probe, "import('@galanov-and-co/agent').catch((e) => process.stdout.write(JSON.stringify({ code: e.code, message: e.message })));\n");
+    writeFileSync(probe, `import('${name}')` + ".catch((e) => process.stdout.write(JSON.stringify({ code: e.code, message: e.message })));\n");
     return JSON.parse(execFileSync(process.execPath, [probe], { encoding: 'utf8' })) as { code: unknown; message: string };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -32,6 +33,24 @@ describe('loadAgent', () => {
     const agent = await loadAgent();
     expect(typeof agent.createAgent).toBe('function');
     expect(Object.keys(agent.models(['high', 'max']))).toEqual(['high', 'max']);
+  });
+});
+
+describe('loadHarness', () => {
+  it('names one harness package per provider', () => {
+    expect(HARNESS_PACKAGE).toEqual({ claude: '@galanov-and-co/agent-claude', codex: '@galanov-and-co/agent-codex' });
+  });
+
+  it.each(['claude', 'codex'] as const)("gives %s's factory from the package the workspace installs, which builds the harness on the subscription login", async (provider) => {
+    const built = (await loadHarness(provider))({ auth: 'subscription' });
+    expect(built).toMatchObject({ id: provider, build: 'server', auth: 'subscription' });
+    expect(Object.keys(built).sort()).toEqual(['adapter', 'auth', 'build', 'id']);
+  });
+
+  it('builds what the installed agent takes under the provider\'s name', async () => {
+    const { createAgent } = await loadAgent();
+    const harnesses = { claude: (await loadHarness('claude'))({ auth: 'subscription' }), codex: (await loadHarness('codex'))({ auth: 'subscription' }) };
+    expect(typeof createAgent({ harnesses }).run).toBe('function');
   });
 });
 
@@ -55,14 +74,28 @@ describe('agentAbsent', () => {
     expect(agentAbsent(new SyntaxError('Unexpected token'))).toBe(false);
     expect(agentAbsent(undefined)).toBe(false);
   });
+
+  it('reads a harness package by its own name: the agent absent is not a harness absent, nor one harness the other', () => {
+    for (const name of Object.values(HARNESS_PACKAGE)) {
+      const error = absentImport(name);
+      expect(error.code).toBe('ERR_MODULE_NOT_FOUND');
+      expect(agentAbsent(error, name), name).toBe(true);
+      expect(agentAbsent(error), name).toBe(false);
+      expect(agentAbsent(absentImport(), name), name).toBe(false);
+    }
+    expect(agentAbsent(absentImport(HARNESS_PACKAGE.claude), HARNESS_PACKAGE.codex)).toBe(false);
+  });
 });
 
 describe('ready: what a project that does not install the agent is told', () => {
   const OWN = new URL('../../package.json', import.meta.url);
-  const declared = (JSON.parse(readFileSync(OWN, 'utf8')) as { peerDependencies: Record<string, string> }).peerDependencies['@galanov-and-co/agent'] as string;
-  const refusal = (range: string) =>
-    `gco-i18n: translate needs @galanov-and-co/agent, which this project does not install. Run \`pnpm add -D -w '@galanov-and-co/agent@${range}'\` at the workspace root; ` +
-    'the one pnpm setting it needs first is in "The model layer" of node_modules/@galanov-and-co/i18n-cli/README.md; nothing was changed';
+  const peers = (JSON.parse(readFileSync(OWN, 'utf8')) as { peerDependencies: Record<string, string> }).peerDependencies;
+  const declared = peers['@galanov-and-co/agent'] as string;
+  const HARNESS_RANGE = '^1.0.0';
+  const refusal = (range: string, harness = HARNESS_RANGE) =>
+    'gco-i18n: translate needs @galanov-and-co/agent and the harness package of each provider it runs on, which this project does not install. ' +
+    `Run \`pnpm add -D -w '@galanov-and-co/agent@${range}' '@galanov-and-co/agent-claude@${harness}' '@galanov-and-co/agent-codex@${harness}'\` at the workspace root, ` +
+    'leaving out the harness package of a provider the project does not run on; nothing was changed';
   /** A loader that fails as Node does where the agent is not installed. */
   const absent = () => {
     const { code, message } = absentImport();
@@ -76,6 +109,10 @@ describe('ready: what a project that does not install the agent is told', () => 
   it("refuses in one line, with the install command on the range of the tool's own manifest", async () => {
     expect(declared.startsWith('workspace:^')).toBe(true);
     expect(peerRange()).toBe(declared.slice('workspace:'.length));
+    for (const name of Object.values(HARNESS_PACKAGE)) {
+      expect(peers[name], name).toBe(`workspace:${HARNESS_RANGE}`);
+      expect(peerRange(undefined, name), name).toBe(HARNESS_RANGE);
+    }
     const text = await ready(absent());
     expect(text).toBe(refusal(declared.slice('workspace:'.length)));
     expect(text).not.toContain('\n');
@@ -85,11 +122,12 @@ describe('ready: what a project that does not install the agent is told', () => 
     const dir = mkdtempSync(path.join(tmpdir(), 'gco-i18n-manifest-'));
     try {
       const manifest = path.join(dir, 'package.json');
-      writeFileSync(manifest, JSON.stringify({ peerDependencies: { '@galanov-and-co/agent': 'workspace:^0.3.0 || ^0.4.0' } }));
+      const harnesses = (range: string) => ({ '@galanov-and-co/agent-claude': range, '@galanov-and-co/agent-codex': range });
+      writeFileSync(manifest, JSON.stringify({ peerDependencies: { '@galanov-and-co/agent': 'workspace:^0.3.0 || ^0.4.0', ...harnesses('workspace:^1.0.0') } }));
       expect(peerRange(manifest)).toBe('^0.3.0 || ^0.4.0');
       expect(await ready(absent(), manifest)).toBe(refusal('^0.3.0 || ^0.4.0'));
-      writeFileSync(manifest, JSON.stringify({ peerDependencies: { '@galanov-and-co/agent': '^0.5.0' } }));
-      expect(await ready(absent(), manifest)).toBe(refusal('^0.5.0'));
+      writeFileSync(manifest, JSON.stringify({ peerDependencies: { '@galanov-and-co/agent': '^0.5.0', ...harnesses('^1.0.0 || ^2.0.0') } }));
+      expect(await ready(absent(), manifest)).toBe(refusal('^0.5.0', '^1.0.0 || ^2.0.0'));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -103,5 +141,48 @@ describe('ready: what a project that does not install the agent is told', () => 
   it('rethrows any other failure of the import as itself', async () => {
     const other = new SyntaxError('Unexpected token');
     await expect(ready(() => Promise.reject(other))).rejects.toBe(other);
+  });
+});
+
+describe('harnessesReady: what a project without the harness package of a provider it runs on is told', () => {
+  const refusal = (providers: string, packages: string, command: string) =>
+    `gco-i18n: translate runs on ${providers} through ${packages}, which this project does not install. Run \`pnpm add -D -w ${command}\` at the workspace root; nothing was changed`;
+  /** A loader that finds the packages of `installed` and fails for any other as Node does where it is not installed. */
+  const only =
+    (...installed: string[]) =>
+    (provider: 'claude' | 'codex') => {
+      if (installed.includes(provider)) return Promise.resolve(() => ({}));
+      const { code, message } = absentImport(HARNESS_PACKAGE[provider]);
+      return Promise.reject(Object.assign(new Error(message), { code }));
+    };
+
+  it('passes where the workspace installs both, and for no provider at all', async () => {
+    expect(await harnessesReady(['claude', 'codex'])).toBeUndefined();
+    expect(await harnessesReady([], only())).toBeUndefined();
+  });
+
+  it('does not ask for the package of a provider the run is not on', async () => {
+    expect(await harnessesReady(['claude'], only('claude'))).toBeUndefined();
+    expect(await harnessesReady(['codex'], only('codex'))).toBeUndefined();
+  });
+
+  it("refuses in one line with the command for the one package absent, on the range of the tool's own manifest", async () => {
+    const text = await harnessesReady(['claude', 'codex'], only('claude'));
+    expect(text).toBe(refusal('codex', '@galanov-and-co/agent-codex', "'@galanov-and-co/agent-codex@^1.0.0'"));
+    expect(text).not.toContain('\n');
+    expect(await harnessesReady(['claude', 'codex'], only('codex'))).toBe(refusal('claude', '@galanov-and-co/agent-claude', "'@galanov-and-co/agent-claude@^1.0.0'"));
+  });
+
+  it('names both where both are absent', async () => {
+    expect(await harnessesReady(['claude', 'codex'], only())).toBe(
+      refusal('claude and codex', '@galanov-and-co/agent-claude and @galanov-and-co/agent-codex', "'@galanov-and-co/agent-claude@^1.0.0' '@galanov-and-co/agent-codex@^1.0.0'"),
+    );
+  });
+
+  it("rethrows a missing dependency of a harness package, and any other failure, as itself", async () => {
+    const broken = notFound("Cannot find package '@openai/codex' imported from /product/node_modules/@galanov-and-co/agent-codex/dist/index.js");
+    await expect(harnessesReady(['codex'], () => Promise.reject(broken))).rejects.toBe(broken);
+    const other = new SyntaxError('Unexpected token');
+    await expect(harnessesReady(['claude'], () => Promise.reject(other))).rejects.toBe(other);
   });
 });

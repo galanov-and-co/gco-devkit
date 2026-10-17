@@ -12,6 +12,7 @@ import type {
   RunOutcome,
   TurnOutcome,
 } from './events.js';
+import type { JobMeta } from './jobs.js';
 
 /** One run's log file: its path, and the synchronous append of one line, which throws when it cannot write. */
 export interface LogFile {
@@ -46,6 +47,8 @@ export interface TurnState {
   outcome?: TurnOutcome;
   usage?: Usage;
   cost?: Cost;
+  /** The turn's error said no model request left: with no cost, the turn is no part of the run's total. */
+  sent?: false;
   vendor: boolean;
 }
 
@@ -84,15 +87,18 @@ export interface TaskState {
   notes: TaskNote[];
 }
 
-/** A media job as its `job.submitted` recorded it, and its `job.finished` once logged: what a continue collects. */
+/** A job as its `job.submitted` recorded it, and its `job.finished` once logged: what a continue polls again. */
 export interface JobState {
-  endpoint: string;
-  statusUrl: string;
-  responseUrl: string;
-  cancelUrl: string;
+  meta: JobMeta;
   sessionId?: string;
-  /** Its `job.finished`: absent while the job is still to be collected. */
-  finished?: { outcome: string; files: readonly string[]; cost: Cost; error?: ErrorInfo };
+  /** Its `job.finished`: absent while the job is open or its files are not kept. */
+  finished?: {
+    status: 'finished' | 'failed';
+    files: readonly string[];
+    cost: Cost;
+    error?: ErrorInfo;
+    filesError?: ErrorInfo;
+  };
 }
 
 /** What the last `run.started` recorded, which a continue is checked against (RFC §13). */
@@ -243,6 +249,7 @@ function change(state: RunState, event: LogEvent): void {
         outcome: event.outcome,
         usage: event.usage,
         cost: event.cost,
+        ...(event.error?.sent === false ? { sent: false as const } : {}),
       });
       // A turn ended in error makes its session `error`, unless the failure is retried (D4, D29 S5).
       if (event.outcome === 'error') {
@@ -317,10 +324,7 @@ function change(state: RunState, event: LogEvent): void {
     case 'job.submitted':
       if (event.sessionId !== undefined) need(state.sessions.has(event.sessionId), 'session');
       state.jobs.set(event.jobId, {
-        endpoint: event.endpoint,
-        statusUrl: event.statusUrl,
-        responseUrl: event.responseUrl,
-        cancelUrl: event.cancelUrl,
+        meta: event.meta,
         ...(event.sessionId === undefined ? {} : { sessionId: event.sessionId }),
       });
       return;
@@ -328,10 +332,11 @@ function change(state: RunState, event: LogEvent): void {
       const job = state.jobs.get(event.jobId);
       need(job !== undefined, 'job');
       job!.finished = {
-        outcome: event.outcome,
-        files: [...event.files],
+        status: event.status,
+        files: [...(event.files ?? [])],
         cost: event.cost,
         ...(event.error === undefined ? {} : { error: event.error }),
+        ...(event.filesError === undefined ? {} : { filesError: event.filesError }),
       };
       return;
     }

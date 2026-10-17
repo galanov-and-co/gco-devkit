@@ -103,11 +103,13 @@ export default defineConfig([
     files: ['*.config.{js,cjs,mjs}'],
   },
 
-  // 2b. Host scripts under `tools/` — today just the Expo catalog gate
+  // 2b. Host scripts under `tools/` — the Expo catalog gate
   //     (`tools/expo-catalog.mjs`), which derives catalog:expo membership from
   //     the installed SDK and owns the 0/1/2 exit contract behind
-  //     `pnpm deps:expo-catalog:check`. These run under Node on the developer's
-  //     machine and never enter the app bundle, so they get node globals
+  //     `pnpm deps:expo-catalog:check`, and the EAS builder's registry
+  //     credential (`tools/eas-registry-auth.mjs`, run by `eas-build-pre-install`).
+  //     These run under Node on a developer's machine or the EAS builder and
+  //     never enter the app bundle, so they get node globals
   //     (`process`, `__dirname`) that React Native does not have. Scoped to
   //     `.mjs`: anything in `tools/` that is app code belongs under `src/`.
   {
@@ -217,7 +219,9 @@ export default defineConfig([
   //    The same rule carries the shared i18n entries (`i18nRestrictedSyntax`:
   //    `Intl` constructors, `localeCompare`, digit strips) and bans letter
   //    spacing: iOS spaces Arabic letters apart and breaks their joins, and
-  //    any text in the app can be Arabic. A rule given here REPLACES the
+  //    any text in the app can be Arabic. It bans a `lineHeight` style too:
+  //    the 1.5 floor (PD-253) judges what Tailwind compiles, and a style
+  //    object never passes through it. A rule given here REPLACES the
   //    shared config's, so the shared entries are spread in, not inherited.
   {
     files: ['src/**/*.{ts,tsx}'],
@@ -229,6 +233,11 @@ export default defineConfig([
           selector: "Property[key.name='letterSpacing']",
           message:
             'letterSpacing breaks Arabic joins on iOS, and any text in the app can be Arabic. Leave letter spacing at the font default.',
+        },
+        {
+          selector: "Property[key.name='lineHeight'], Property[key.value='lineHeight']",
+          message:
+            'A lineHeight style escapes the 1.5 line-height floor (PD-253, tests/line-height-floor.unit.test.ts): iOS cuts marks and accents above a tight line. Leave line height to the face, or set it with a --leading-* token in src/global.css.',
         },
         {
           selector: "JSXAttribute[name.name='className'] Literal[value=/(?:^|\\s|:)tracking-/]",

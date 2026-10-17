@@ -4,8 +4,8 @@
  * Every reusable owns each job's fleet or literal-hosted route; no reusable
  * interface or current/generated caller may select a runner. The fleet route is
  * the single expression `${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}`. The
- * exact 34-job fleet map (target-runner-topology.md's 33 plus Issue Reference, moved by
- * gco-devkit#631) and the hosted-only inventory below are checked against every local
+ * exact fleet map (target-runner-topology.md's 33 plus Issue Reference, moved by
+ * gco-devkit#631, and the jobs `fleet-route-contract.ts` lists since) and the hosted-only inventory below are checked against every local
  * direct job.
  *
  * Leaf imports only: importing the acceptance harness barrel installs process
@@ -112,7 +112,6 @@ const HOSTED_ROUTE_CONTRACT = new Set([
   "devkit-release.yml#publish-npm",
   "devkit-release.yml#publish-docker",
   "devkit-tag-actions.yml#tag",
-  "gco-infra/.github/workflows/postgres-image.yml#build",
   "gco-infra/.github/workflows/runner-image.yml#build",
   "gco-wiki/.github/workflows/release.yml#release-please",
   "gco-wiki/.github/workflows/release.yml#publish-npm",
@@ -260,18 +259,18 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
   it("routes every local fleet job through the single expression, spelled exactly", async () => {
     const { routings } = await observedLocalRoutings();
     const fleet = routings.filter((routing) => routing.runsOn.includes("vars."));
-    expect(fleet).toHaveLength(33);
+    expect(fleet).toHaveLength(34);
     expect([...new Set(fleet.map((routing) => routing.runsOn))]).toEqual([
       FLEET_EXPRESSION,
     ]);
   });
 
-  it("pins the complete 35-job fleet map and re-derives all 33 local entries", async () => {
-    expect(FLEET_ROUTE_CONTRACT.size).toBe(35);
+  it("pins the complete 36-job fleet map and re-derives all 34 local entries", async () => {
+    expect(FLEET_ROUTE_CONTRACT.size).toBe(36);
     const expectedLocal = new Map(
       [...FLEET_ROUTE_CONTRACT].filter(([identity]) => !identity.includes("/")),
     );
-    expect(expectedLocal.size).toBe(33);
+    expect(expectedLocal.size).toBe(34);
 
     const { routings, scanProblems } = await observedLocalRoutings();
     const actualFleet = new Map<string, RunnerRoute>();
@@ -299,7 +298,9 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     // with the rest of their workflows (recorded beside their entries above).
     // 60 -> 59: `gco-wiki/.github/workflows/ci.yml#validate` left the ledger: it is a fleet
     // route (`# runner-class: fleet`), read in gco-wiki on 2026-10-06.
-    expect(HOSTED_ROUTE_CONTRACT.size).toBe(59);
+    // 59 -> 58: `gco-infra/.github/workflows/postgres-image.yml#build` left the ledger: the hub
+    // host plan's Phase 3 deleted the workflow with the hub draft (gco-infra#498).
+    expect(HOSTED_ROUTE_CONTRACT.size).toBe(58);
     const { routings, scanProblems } = await observedLocalRoutings();
     expect(scanProblems, scanProblems.join("\n")).toEqual([]);
     const actualHosted = new Set(
@@ -351,12 +352,13 @@ describe("DA-12 reusable-owned routing — exact positive contract", () => {
     expect(missing, missing.join("\n")).toEqual([]);
   });
 
-  // 28 -> 29: `gco-issues-schema-verify.yml` joined the reusable surface. The count is a
+  // 28 -> 29: `gco-issues-schema-verify.yml` joined the reusable surface.
+  // 29 -> 30: `gco-postgres-ci.yml` joined: a Postgres database package's generated-file check. The count is a
   // tripwire on the DIRECTORY, so a reusable added or deleted has to be acknowledged here
   // rather than slipping past every assertion below it.
-  it("all 29 reusables expose no runner-selection input", async () => {
+  it("all 30 reusables expose no runner-selection input", async () => {
     const files = await workflowFiles("gco-");
-    expect(files).toHaveLength(29);
+    expect(files).toHaveLength(30);
     const problems: string[] = [];
     for (const file of files) {
       problems.push(

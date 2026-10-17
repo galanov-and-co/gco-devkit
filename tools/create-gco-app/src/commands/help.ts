@@ -17,7 +17,7 @@ COMMANDS
       --go <name>            Add Go server component (repeatable)
       --mobile <name>        Add mobile (Expo/React Native) component (repeatable)
       --d1 <name>            Add D1 database (repeatable)
-      --postgres <name>      Add Postgres database (repeatable)
+      --postgres <name>      Add the Postgres database (one per project)
       --max-tier <n>         Ship English and every language of tiers 0 to n
                              (0-3; default 1): the spec's i18n.maxTier
       --no-install           Skip pnpm install
@@ -33,9 +33,11 @@ COMMANDS
       add worker   <name>                 Cloudflare Worker at edge/workers/<name>/
       add go       <name>                 Go service at server/<name>/
       add mobile   <name>                 Expo/React Native app at mobile/<name>/
-      add database <d1|postgres> <name>   New database with a public schema
+      add database <d1|postgres> <name>   New database: D1 with a public schema, Postgres with a schema named <name>.
+                                          One Postgres database per project: a new module is a schema in it
       add schema   <db-name> <schema>     New schema in an existing database
-      add binding  <component> <db>       Bind a worker→d1 or go→postgres
+                   [--type d1|postgres]   Which one, when a D1 and a Postgres share the name
+      add binding  <component> <db>       Bind a worker→d1, or a go service to its one postgres
 
   dev use-local-deps
     Point @galanov-and-co/* dependencies at a local gco-devkit checkout.

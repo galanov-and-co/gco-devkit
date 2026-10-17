@@ -45,6 +45,7 @@ import {
   resolveDatabasePath,
 } from './add.js';
 import type { AmbiguouslyUnboundComponent, ComponentType } from './add.js';
+import { assertOnePostgresDatabase } from './manifest/bindings.js';
 import { DEFAULT_I18N } from './manifest/read.js';
 import type { DatabaseResource, DatabaseType, I18nBlock } from './manifest/read.js';
 import { dropUnshippedLanguages, requireMaxTierShape, syncProduct } from './i18n/product.js';
@@ -52,6 +53,7 @@ import { SPEC_FILENAME } from './manifest/find.js';
 import { renderWorkflows } from './scaffold/project-files/workflows.js';
 import { seedProjectWiki } from './scaffold/wiki-seed.js';
 import { templateDestPath } from './scaffold/template-path.js';
+import { assertDatabaseName, firstSchemaFor } from './scaffold/postgres-schemas.js';
 import { applyIssueSchema, type CommandRunner } from './scaffold/apply-issue-schema.js';
 import type { ApplyIssueSchemaResult } from './scaffold/apply-issue-schema.js';
 import { namedCatalogsFor } from './dependencies/named-catalogs.js';
@@ -515,6 +517,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     if (!names) continue;
     const seen = new Set<string>();
     for (const name of names) {
+      assertDatabaseName(type, name);
       if (seen.has(name)) {
         throw new Error(
           `Duplicate database name "${name}" for type "${type}". Each database name must be unique within its type.`,
@@ -523,6 +526,14 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
       seen.add(name);
     }
   }
+  // A D1 sharing the Postgres database's name decides whether the refusal's `add schema` needs `--type`.
+  assertOnePostgresDatabase(
+    [
+      ...(databases.d1 ?? []).map((name) => ({ type: 'd1' as const, name })),
+      ...(databases.postgres ?? []).map((name) => ({ type: 'postgres' as const, name })),
+    ],
+    'create',
+  );
 
   const componentEntries: [ComponentType, string][] = [
     ...((components.frontend ?? []).map((name) => ['frontend', name] as [ComponentType, string])),
@@ -547,7 +558,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     type,
     name,
     path: resolveDatabasePath(type, name),
-    schemas: ['public'],
+    schemas: [firstSchemaFor(type, name)],
   }));
 
   // Resolve each component's binding the same way `addComponent` will: the
@@ -615,6 +626,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   for (const [type, name] of databaseEntries) {
     await addDatabase(type, name, {
       projectRoot: targetDir,
+      skipWorkflowRender: true,
     });
   }
 

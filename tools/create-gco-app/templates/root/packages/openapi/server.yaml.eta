@@ -15,21 +15,12 @@ paths:
     get:
       operationId: getHealth
       summary: Health check
-      description: Returns service health status including database connectivity.
+      description: Returns the process's own health and version; it checks no dependency.
       tags:
         - health
-      parameters:
-        - name: verbose
-          in: query
-          required: false
-          schema:
-            type: string
-            enum:
-              - "true"
-              - "false"
       responses:
         "200":
-          description: Service is healthy or degraded
+          description: Service is healthy
           content:
             application/json:
               schema:
@@ -41,7 +32,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/RequestValidationErrorResponse"
         "503":
-          description: Service is unhealthy or unavailable
+          description: Service is shutting down
           content:
             application/json:
               schema:
@@ -76,24 +67,11 @@ components:
             - CONFLICT
             - FORBIDDEN
             - INTERNAL_ERROR
+            - UNAVAILABLE
         error:
           type: string
         detail:
           type: string
-    HealthDependency:
-      type: object
-      required:
-        - status
-        - critical
-      properties:
-        status:
-          type: string
-          enum:
-            - healthy
-            - degraded
-            - unhealthy
-        critical:
-          type: boolean
     HealthResponse:
       type: object
       required:
@@ -104,14 +82,9 @@ components:
           type: string
           enum:
             - healthy
-            - degraded
             - unhealthy
         version:
           type: string
-        dependencies:
-          type: object
-          additionalProperties:
-            $ref: "#/components/schemas/HealthDependency"
     RequestValidationErrorResponse:
       type: object
       required:

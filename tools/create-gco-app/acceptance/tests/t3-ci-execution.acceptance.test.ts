@@ -194,6 +194,9 @@ async function ciStepsToRun(
   const releasePkgs = await releasePackagePaths(scaffold.projectDir);
   const nodeReleasePkgs: string[] = [];
   for (const p of releasePkgs) {
+    // A Postgres database package is released for its migration image, never as a Node package
+    // (`ci-mapping.ts`); its own check runs through its `gco-postgres-ci.yml` caller.
+    if (p.startsWith('server/postgres/')) continue;
     if (await scaffoldHas(scaffold.projectDir, `${p}/package.json`)) {
       nodeReleasePkgs.push(p);
     }

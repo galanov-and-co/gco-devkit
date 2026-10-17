@@ -134,7 +134,7 @@ describe('translate: transliterated locales (PD-22)', () => {
     // sr's value rewritten with no run after it: a hand edit recorded in the lock, or a run a cap stopped before sr-Latn.
     translateWrite(root, 'sr', 'home.title', 'Добро дошли назад у Nightale');
     expect(ofDerived()).toEqual([
-      'i18n/sr-Latn.json home.title: stale: its value in i18n/sr.json or the transliteration table changed since it was derived. | run gco-i18n translate.',
+      'i18n/sr-Latn.json home.title: stale: its value in i18n/sr.json or the transliteration table changed since it was derived. | run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>.',
     ]);
     const client = fakeClient({ keep: KEEP });
     await translate(root, { client, cells: CELLS, only: ['sr-Latn'] });
@@ -190,8 +190,8 @@ describe('translate: transliterated locales (PD-22)', () => {
     expect(readJson(root, 'i18n/sr-Latn.json')['home.greeting']).toEqual(mine);
     expect(lockOf(root).entries['sr-Latn']?.['home.greeting']).toMatchObject({ kind: 'manual' });
     expect(lines(runCheck(root)).filter((l) => /^i18n\/sr(-Latn)?\.json home\.greeting: /.test(l))).toEqual([
-      'i18n/sr.json home.greeting: missing. | run gco-i18n translate.',
-      'i18n/sr-Latn.json home.greeting: stale: the English, its context or its limits changed. | run gco-i18n translate.',
+      'i18n/sr.json home.greeting: missing. | run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>.',
+      'i18n/sr-Latn.json home.greeting: stale: the English, its context or its limits changed. | run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>.',
     ]);
   });
 
@@ -210,7 +210,7 @@ describe('translate: transliterated locales (PD-22)', () => {
       expect([client.requests, result.languages['sr-Latn']]).toEqual([[], undefined]);
       expect([readJson(root, 'i18n/sr.json')[KEY], readJson(root, 'i18n/sr-Latn.json')[KEY]]).toEqual([{ message: '', manual: true }, derived]);
       expect(ofKey()).toEqual([
-        `i18n/sr.json ${KEY}: invalid: argument {name} of English is missing. | correct it, marking it "manual": true, or run gco-i18n translate.`,
+        `i18n/sr.json ${KEY}: invalid: argument {name} of English is missing. | correct it, marking it "manual": true, or run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>.`,
         `i18n/sr.json ${KEY}: empty. | write its message.`,
       ]);
     }
@@ -223,7 +223,7 @@ describe('translate: transliterated locales (PD-22)', () => {
   describe("a person's value whose English changed, where the source language's value is not recorded for the current English", () => {
     const KEY = 'home.greeting';
     const MINE = { message: 'Zdravo ručno, {name}!', manual: true };
-    const STALE = 'stale: the English, its context or its limits changed. | run gco-i18n translate.';
+    const STALE = 'stale: the English, its context or its limits changed. | run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>.';
     const both = { cells: CELLS, only: ['sr', 'sr-Latn'] };
     const state = (root: string) => ({
       value: readJson(root, 'i18n/sr-Latn.json')[KEY],
@@ -281,12 +281,12 @@ describe('translate: transliterated locales (PD-22)', () => {
 
     const HAND = 'Поздрав ручно, {name}!';
     const BLANK = [
-      `i18n/sr.json ${KEY}: invalid: argument {name} of English is missing. | correct it, marking it "manual": true, or run gco-i18n translate.`,
+      `i18n/sr.json ${KEY}: invalid: argument {name} of English is missing. | correct it, marking it "manual": true, or run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>.`,
       `i18n/sr.json ${KEY}: empty. | write its message.`,
     ];
     for (const { name, theirs, names, unrecorded, covered, asks, written, kind } of [
       { name: "a person's value", theirs: { message: HAND, manual: true }, names: 'it alone', unrecorded: [], covered: "records the source's value and derives it", asks: [], written: { message: HAND, manual: true }, kind: 'manual' },
-      { name: 'a plain value', theirs: HAND, names: 'both keys', unrecorded: [`i18n/sr.json ${KEY}: stale: not recorded in translate.lock. | run gco-i18n translate.`], covered: "has a model write the source's key again and derives it", asks: ['translate sr', 'review sr'], written: fakeTranslation(AGAIN, 'sr', KEEP), kind: 'model' },
+      { name: 'a plain value', theirs: HAND, names: 'both keys', unrecorded: [`i18n/sr.json ${KEY}: stale: not recorded in translate.lock. | run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>.`], covered: "has a model write the source's key again and derives it", asks: ['translate sr', 'review sr'], written: fakeTranslation(AGAIN, 'sr', KEEP), kind: 'model' },
       { name: "a person's blank value", theirs: { message: '  ', manual: true }, names: 'both keys', unrecorded: BLANK, covered: "records the source's value and, like a later run, leaves it until the source has a text", asks: [], written: { message: '  ', manual: true }, kind: 'manual' },
     ]) {
       it(`the source holds ${name} the lock has no entry for: a run on the derived language alone leaves it, and check reports ${names}; a run that covers the source ${covered}`, async () => {
@@ -370,7 +370,7 @@ describe('translate: transliterated locales (PD-22)', () => {
     expect(lines(runPreflight(root, 'translate'))).toEqual([]);
     const left = keys.filter((key) => key !== KEY);
     expect(recorded()).toEqual([left, left]);
-    expect(lines(runCheck(root)).filter((l) => pair.some((tag) => l.startsWith(`i18n/${tag}.json`)))).toEqual(pair.map((tag) => `i18n/${tag}.json ${KEY}: missing. | run gco-i18n translate.`));
+    expect(lines(runCheck(root)).filter((l) => pair.some((tag) => l.startsWith(`i18n/${tag}.json`)))).toEqual(pair.map((tag) => `i18n/${tag}.json ${KEY}: missing. | run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>.`));
   });
 
   it('is derived only from a language the product ships; otherwise a model writes it', () => {

@@ -42,12 +42,22 @@
  *    golangci-lint and 90%-coverage gates are exercised on `api`, and the only
  *    per-service artifact they run through — the rendered `Makefile.eta` — is
  *    still exercised here by `openapi-codegen-check`.
+ *
+ * GO WITH POSTGRES BOUND. Both Go services in `full-multi-stack` bind its one
+ * postgres database, so the batteries above run the template's database half —
+ * the primary and read-replica handles, the GET/HEAD replica mark, the
+ * read-only test session — against a Testcontainers Postgres. The last block
+ * below generates `single-postgres` (one Go service bound to one postgres) and
+ * pins those tests by name, plus `sqlc-check` against a planted
+ * `read_replica.sql` both ways. It needs Docker on top of the T3 gate.
  */
 
 import { execFileSync } from 'node:child_process';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  cleanupDir,
   countFilesRecursive,
   countGoSources,
   golangciLintRan,
@@ -59,6 +69,9 @@ import {
   Tier,
   withMutatedCopy,
   goDir,
+  generateViaCreate,
+  requireCapabilities,
+  SCENARIOS,
   type CommandResult,
   type GeneratedScaffold,
   type InstanceBattery,
@@ -550,5 +563,103 @@ describe('T3 — Go checks per-instance (full-multi-stack, §6.7) [T3]', () => {
     () => scaffold,
     () => env,
     { name: 'worker', battery: 'per-instance' },
+  );
+});
+
+// ─── Go with Postgres bound (single-postgres) ───────────────────────────────
+
+const dockerGate = requireCapabilities('docker');
+const boundSkip = gate.skip || dockerGate.skip;
+const boundReason = (gate.skip ? gate.reason : dockerGate.reason) ?? '';
+
+/**
+ * The template tests that hold the app contract's database half and its
+ * long-response chain. Each must PASS by name: a build tag or a render
+ * condition that dropped one would otherwise leave `test-cover` green.
+ */
+const BOUND_CONTRACT_TESTS: readonly string[] = [
+  'TestReplicaReads_PicksThePoolByMethod',
+  'TestReadReplica_TestSessionRefusesWrites',
+  'TestPrimary_AcquireTimeoutBoundsTheWait',
+  'TestHandles_RunQueriesAndReturnConnections',
+  'TestOpen_OnePoolWithoutReadReplicaURL',
+  'TestOpen_TwoPoolsWithReadReplicaURL',
+  'TestOpen_RefusesPoolSizeOutsideOneToFive',
+  'TestBuildHandler_LongResponseLiftsTheWriteDeadline',
+  'TestDo_RetriesAFailingGet',
+  'TestDo_SendsAFailingPostOnce',
+  'TestDo_NoTryStartsPastTheDeadline',
+  'TestDo_SendsTheServiceTokenFromItsFiles',
+];
+
+describe('T3 — Go service with Postgres bound (single-postgres) [T3]', () => {
+  let scaffold: GeneratedScaffold | undefined;
+  let env: NodeJS.ProcessEnv = process.env;
+
+  const goPath = (): string => path.join(scaffold!.projectDir, goDir('api'));
+  const make = (target: string, timeout = 15 * 60_000): Promise<CommandResult> =>
+    runCommand('make', [target], { cwd: goPath(), env: { PATH: env['PATH'] ?? '' }, timeout });
+
+  beforeAll(async () => {
+    if (boundSkip) return;
+    env = await installGoTools();
+    const scenario = SCENARIOS.find((s) => s.slug === 'single-postgres');
+    if (!scenario) throw new Error('scenario single-postgres is missing from SCENARIOS');
+    scaffold = await generateViaCreate(scenario);
+  }, 15 * 60_000);
+
+  afterAll(async () => {
+    if (scaffold) await cleanupDir(scaffold.scenarioDir);
+  });
+
+  for (const target of ['fmt-check', 'lint', 'build']) {
+    it.skipIf(boundSkip)(`make ${target} passes [Phase 2] (${boundReason})`, async () => {
+      const result = await make(target);
+      expect(result.exitCode, `make ${target}:\n${result.output.slice(-3000)}`).toBe(0);
+    }, 16 * 60_000);
+  }
+
+  it.skipIf(boundSkip)(
+    `make test-cover passes, the contract tests among the passes [Phase 2] (${boundReason})`,
+    async () => {
+      const result = await make('test-cover', 25 * 60_000);
+      expect(result.exitCode, `make test-cover:\n${result.output.slice(-4000)}`).toBe(0);
+
+      // No-op proof: each contract test ran and passed by name, its
+      // integration-tagged half against a Testcontainers Postgres.
+      const verbose = await runCommand(
+        'go',
+        ['test', '-race', '-count=1', '-tags=integration', '-v', '-run', `^(${BOUND_CONTRACT_TESTS.join('|')})$`, './...'],
+        { cwd: goPath(), env: { PATH: env['PATH'] ?? '' }, timeout: 25 * 60_000 },
+      );
+      expect(verbose.exitCode, `contract tests:\n${verbose.output.slice(-4000)}`).toBe(0);
+      for (const name of BOUND_CONTRACT_TESTS) {
+        expect(verbose.output, `${name} did not pass`).toContain(`--- PASS: ${name} `);
+      }
+    },
+    52 * 60_000,
+  );
+
+  it.skipIf(boundSkip)(
+    `make sqlc-check passes on reads and fails on an INSERT in read_replica.sql [Phase 2 + 3] (${boundReason})`,
+    async () => {
+      const queries = path.join(goPath(), 'modules', 'health', 'data', 'queries');
+      const planted = path.join(queries, 'read_replica.sql');
+      // The scaffold is this block's own and is removed whole in afterAll, so
+      // the planted file is left in place; this row runs last.
+      await mkdir(queries, { recursive: true });
+
+      await writeFile(planted, '-- name: CountNotes :one\nSELECT count(*) FROM notes;\n', 'utf-8');
+      const reads = await make('sqlc-check', 60_000);
+      expect(reads.exitCode, `sqlc-check on reads:\n${reads.output}`).toBe(0);
+      expect(reads.output).toContain('read_replica.sql files hold reads only');
+
+      await writeFile(planted, '-- name: AddNote :exec\nINSERT INTO notes (body) VALUES ($1);\n', 'utf-8');
+      const write = await make('sqlc-check', 60_000);
+      expect(write.exitCode, `sqlc-check must refuse an INSERT:\n${write.output}`).not.toBe(0);
+      expect(write.output).toContain('modules/health/data/queries/read_replica.sql');
+      expect(write.output).toMatch(/2:INSERT INTO notes/);
+    },
+    5 * 60_000,
   );
 });

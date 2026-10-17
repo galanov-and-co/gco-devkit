@@ -164,6 +164,47 @@ describe('computeCompletions — add', () => {
   it('emits nothing for unknown verbs', async () => {
     expect(await computeCompletions(['add', 'bogus', ''])).toEqual([]);
   });
+
+  it('offers --type for add schema, at any position after the verb', async () => {
+    expect(await computeCompletions(['add', 'schema', '--'])).toEqual(['--type']);
+    expect(await computeCompletions(['add', 'schema', 'main', '--t'])).toEqual(['--type']);
+    expect(await computeCompletions(['add', 'schema', 'main', 'ledger', '--'])).toEqual(['--type']);
+  });
+
+  it('offers no flag once --type is given, nor on other verbs', async () => {
+    expect(await computeCompletions(['add', 'schema', '--type', 'd1', 'main', '--'])).toEqual([]);
+    expect(await computeCompletions(['add', 'database', '--'])).toEqual([]);
+    expect(await computeCompletions(['add', 'binding', 'svc', '--'])).toEqual([]);
+  });
+
+  it('emits d1, postgres after add schema --type', async () => {
+    expect(await computeCompletions(['add', 'schema', '--type', ''])).toEqual(['d1', 'postgres']);
+    expect(await computeCompletions(['add', 'schema', 'main', 'ledger', '--type', 'p'])).toEqual(['postgres']);
+    expect(await computeCompletions(['add', 'database', '--type', ''])).toEqual([]);
+  });
+
+  it('does not count --type and its value as positionals', async () => {
+    const verbs = ['binding', 'database', 'frontend', 'go', 'mobile', 'schema', 'worker'];
+    expect((await computeCompletions(['add', '--type', 'd1', ''])).sort()).toEqual(verbs);
+    expect((await computeCompletions(['add', '--type=d1', ''])).sort()).toEqual(verbs);
+    // bash splits --type=d1 at the "=" into three words.
+    expect((await computeCompletions(['add', '--type', '=', 'd1', ''])).sort()).toEqual(verbs);
+  });
+
+  it('takes --type before the verb, as the command does', async () => {
+    expect(await computeCompletions(['add', '--'])).toEqual(['--type']);
+    expect(await computeCompletions(['add', '--type', ''])).toEqual(['d1', 'postgres']);
+    expect(await computeCompletions(['add', '--type', 'd1', 'schema', '--'])).toEqual([]);
+    expect(await computeCompletions(['add', '--type', 'd1', 'database', '--'])).toEqual([]);
+  });
+
+  it('completes --type=<type>, and the value after bash splits it', async () => {
+    expect(await computeCompletions(['add', 'schema', '--type='])).toEqual(['--type=d1', '--type=postgres']);
+    expect(await computeCompletions(['add', 'schema', '--type=p'])).toEqual(['--type=postgres']);
+    expect(await computeCompletions(['add', 'schema', '--type', '=', ''])).toEqual(['d1', 'postgres']);
+    expect(await computeCompletions(['add', 'database', '--type='])).toEqual([]);
+    expect(await computeCompletions(['add', 'schema', '--type=d1', 'main', '--'])).toEqual([]);
+  });
 });
 
 describe('computeCompletions — dev', () => {
@@ -205,7 +246,7 @@ describe('computeCompletions — robustness', () => {
 
 // ─── Dynamic completion: add schema <TAB> reads .gco.spec.json ───────────────
 
-describe('computeCompletions — add schema (dynamic)', () => {
+describe('computeCompletions — add schema and add database (dynamic)', () => {
   let projectRoot: string;
   let originalCwd: string;
 
@@ -252,6 +293,49 @@ describe('computeCompletions — add schema (dynamic)', () => {
     expect(await computeCompletions(['add', 'schema', 'an'])).toEqual([
       'analytics',
     ]);
+  });
+
+  it('omits postgres from "add database" when the project has its Postgres database', async () => {
+    process.chdir(projectRoot);
+    expect(await computeCompletions(['add', 'database', ''])).toEqual(['d1']);
+  });
+
+  it('falls back to both types, and no names, when the manifest holds two Postgres databases', async () => {
+    const spec = JSON.parse(await readFile(path.join(projectRoot, '.gco.spec.json'), 'utf-8')) as {
+      databases: unknown[];
+    };
+    spec.databases.push({ type: 'postgres', name: 'audit', path: 'server/postgres/audit', schemas: ['public'] });
+    await writeFile(path.join(projectRoot, '.gco.spec.json'), JSON.stringify(spec), 'utf-8');
+    process.chdir(projectRoot);
+    // readManifest refuses it, as it refuses any manifest that does not read; `add` then names the hand fix.
+    expect(await computeCompletions(['add', 'database', ''])).toEqual(['d1', 'postgres']);
+    expect(await computeCompletions(['add', 'schema', ''])).toEqual([]);
+  });
+
+  it('emits the DB names after a leading --type <type>', async () => {
+    process.chdir(projectRoot);
+    const result = await computeCompletions(['add', 'schema', '--type', 'd1', '']);
+    expect(result.sort()).toEqual(['analytics', 'core']);
+  });
+
+  it('lists a name a D1 and a Postgres database share once', async () => {
+    await writeFile(
+      path.join(projectRoot, '.gco.spec.json'),
+      JSON.stringify({
+        org: 'test',
+        domain: 'test.dev',
+        components: [],
+        databases: [
+          { type: 'd1', name: 'main', path: 'edge/d1/main', schemas: ['public'] },
+          { type: 'postgres', name: 'main', path: 'server/postgres/main', schemas: ['main'] },
+          { type: 'd1', name: 'core', path: 'edge/d1/core', schemas: ['public'] },
+        ],
+      }),
+      'utf-8',
+    );
+    process.chdir(projectRoot);
+    const result = await computeCompletions(['add', 'schema', '']);
+    expect(result.sort()).toEqual(['core', 'main']);
   });
 
   it('emits nothing when outside any gco project', async () => {

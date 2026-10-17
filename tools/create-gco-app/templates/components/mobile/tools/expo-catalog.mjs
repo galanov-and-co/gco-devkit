@@ -440,11 +440,13 @@ export function readSubtree({ mobileDir = MOBILE_DIR, packageName = '(the mobile
  * CATALOG BOUNDARY assertions.
  *
  * EMPTY, AND EXPECTED TO STAY EMPTY. R4 over-reaches — it also pulls in
- * `@sentry/browser`, `@sentry/core`, `@sentry/react`, `@sentry/cli`,
- * `@sentry/types`, `scheduler`, `xml2js`, `react-refresh`, `pretty-format` and
+ * `@sentry/browser`, `@sentry/core`, `@sentry/react`, `@sentry/types`,
+ * `scheduler`, `xml2js`, `react-refresh`, `pretty-format` and
  * `jest-watch-typeahead` — but the boundary
  * assertions range only over what this package DECLARES, and it declares none of
- * them. `@sentry/core` is the plausible first entry: the day the app depends on
+ * them. R4 also reaches `@sentry/cli`, which this package DOES declare, and
+ * which Expo does own: `@sentry/react-native` pins it exactly, so assertion [1]
+ * grades it into `catalog:expo` at that version. `@sentry/core` is the plausible first entry: the day the app depends on
  * it directly, assertion [1] will demand it move into a catalog meaning "the
  * pinned Expo SDK decides this version", which for `@sentry/core` Expo does not.
  *

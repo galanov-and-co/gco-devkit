@@ -2,6 +2,7 @@
  * The qualification threshold (design; decisions.md PD-15), shared by `check` and Phase 9's `translate`: at least 5
  * failing keys and (at least 5% language-ID failures or at least 10% disputed), or a `cannot` verdict.
  */
+import { translateWithGoAhead } from '../command.js';
 import type { LanguageRecord } from '../lock/format.js';
 
 /** Whether the share of disputed keys alone is at the threshold's 10%. */
@@ -23,7 +24,7 @@ export function closed(reading: string): string {
 
 /** The other way out of a "cannot" verdict, for the language(s) `tags` and their pronoun (`it`, `each`). */
 export const wholeRun = (tags: string, pronoun: string): string =>
-  `reword the English ${pronoun} could not translate and run gco-i18n translate --redo ${tags}`;
+  `reword the English ${pronoun} could not translate and run ${translateWithGoAhead(`--redo ${tags}`)}`;
 
 /**
  * What takes `tag` back under the threshold. A routine run leaves disputed keys: `translate --retry-disputed` plans
@@ -39,7 +40,7 @@ export function remedy(tag: string, record: LanguageRecord): string {
   const omit = `omit ${tag} in .gco.spec.json.`;
   if (record.verdict?.value === 'cannot') return `omit ${tag} in .gco.spec.json, or ${wholeRun(tag, 'it')}.`;
   if (record.failing < 5 || !disputedOver(record)) return omit;
-  const retry = `translate its disputed keys again (gco-i18n translate --only ${tag} --retry-disputed)`;
+  const retry = `translate its disputed keys again (${translateWithGoAhead(`--only ${tag} --retry-disputed`)})`;
   return lidOver(record) ? `${retry}; the keys that fail language-ID only are not translated again by it and can keep it over, and then ${omit}` : `${retry}, or ${omit}`;
 }
 

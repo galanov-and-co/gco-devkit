@@ -28,7 +28,7 @@ npx @galanov-and-co/create-gco-app create <project-name> [options]
 | `--go <name>` | Add a Go service component (repeatable) | `--go svc` |
 | `--mobile <name>` | Add an Expo/React Native app component (repeatable) | `--mobile app` |
 | `--d1 <name>` | Add a Cloudflare D1 database component (repeatable) | `--d1 main` |
-| `--postgres <name>` | Add a Postgres database (repeatable) | `--postgres core` |
+| `--postgres <name>` | Add the project's Postgres database (one per project; a new module is a schema in it) | `--postgres core` |
 | `--max-tier <n>` | Ship English and every language of tiers 0 to n (0–3, default 1); sets the spec's `i18n.maxTier` | `--max-tier 2` |
 | `--no-install` | Skip `pnpm install` after scaffolding | |
 | `--no-git` | Skip `git init` and initial commit | |
@@ -341,6 +341,13 @@ The following variables are available in `.eta` template files:
 - Drizzle ORM schema + migration scripts
 - Wrangler config for local D1 development
 - `compose.cloudflare.yaml` d1-migrate service entry
+
+**Mobile** (`mobile/<name>/`)
+- Expo/React Native application, Jest (unit + integration), Maestro E2E
+- `eas.json` build profiles; the `eas-build-pre-install` hook runs `tools/eas-registry-auth.mjs`, which gives
+  the EAS builder's install the GitHub Packages credential. **Prerequisite for the first `eas build`:** an EAS
+  environment variable `PACKAGES_READ_TOKEN` (visibility Secret, a classic PAT with `read:packages`) in every
+  environment a build profile uses. Without it the hook stops and names the variable.
 
 ### E2E (`e2e/`)
 - Playwright test scaffold

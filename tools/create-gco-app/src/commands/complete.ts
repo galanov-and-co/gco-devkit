@@ -7,6 +7,7 @@ const TOP_LEVEL = ['create', 'add', 'dev', 'completion', 'help'];
 const COMPLETION_SHELLS = ['bash', 'zsh'];
 const ADD_VERBS = ['frontend', 'worker', 'go', 'mobile', 'database', 'schema', 'binding'];
 const DATABASE_TYPES = ['d1', 'postgres'];
+const ADD_SCHEMA_FLAGS = ['--type'];
 const CREATE_FLAGS = [
   '--org',
   '--domain',
@@ -53,11 +54,20 @@ async function candidatesFor(prev: string[], cur: string): Promise<string[]> {
   }
 
   if (sub === 'add') {
-    const positionalIndex = prev.length - 1;
+    // `--type <d1|postgres>` belongs to add schema and may sit anywhere after `add`, as `--type d1` or `--type=d1`
+    // (which bash splits into `--type`, `=`, `d1`); it is never a positional.
+    const { positional, typed } = withoutTypeFlag(prev);
+    const verb = positional[1];
+    const takesType = verb === undefined || verb === 'schema';
+    if (prev.at(-1) === '--type' || (prev.at(-1) === '=' && prev.at(-2) === '--type')) {
+      return takesType ? DATABASE_TYPES : [];
+    }
+    if (cur.startsWith('--type=')) return takesType ? DATABASE_TYPES.map((t) => `--type=${t}`) : [];
+    if (cur.startsWith('--')) return takesType && !typed ? ADD_SCHEMA_FLAGS : [];
+    const positionalIndex = positional.length - 1;
     if (positionalIndex === 0) return ADD_VERBS;
     if (positionalIndex === 1) {
-      const verb = prev[1];
-      if (verb === 'database') return DATABASE_TYPES;
+      if (verb === 'database') return await listAddableDatabaseTypes();
       if (verb === 'schema') return await listDatabaseNames();
       if (verb === 'binding') return await listBindableComponentNames();
       return [];
@@ -87,11 +97,45 @@ async function candidatesFor(prev: string[], cur: string): Promise<string[]> {
   return [];
 }
 
+/**
+ * Both types, less `postgres` inside a project that already has its one Postgres database. Outside a project, or when
+ * its manifest does not read, both types are offered: `add database` then names what is wrong.
+ */
+async function listAddableDatabaseTypes(): Promise<string[]> {
+  try {
+    const root = await findProjectRoot(process.cwd());
+    const manifest = await readManifest(root);
+    return manifest.spec.databases.some((d) => d.type === 'postgres')
+      ? DATABASE_TYPES.filter((t) => t !== 'postgres')
+      : DATABASE_TYPES;
+  } catch {
+    return DATABASE_TYPES;
+  }
+}
+
+/** The tokens with every `--type` flag and its value removed, and whether one was there. */
+function withoutTypeFlag(tokens: string[]): { positional: string[]; typed: boolean } {
+  const positional: string[] = [];
+  let typed = false;
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]!;
+    if (token === '--type') {
+      typed = true;
+      i += tokens[i + 1] === '=' ? 2 : 1;
+    } else if (token.startsWith('--type=')) {
+      typed = true;
+    } else {
+      positional.push(token);
+    }
+  }
+  return { positional, typed };
+}
+
 async function listDatabaseNames(): Promise<string[]> {
   try {
     const root = await findProjectRoot(process.cwd());
     const manifest = await readManifest(root);
-    return manifest.spec.databases.map((d) => d.name);
+    return [...new Set(manifest.spec.databases.map((d) => d.name))];
   } catch {
     return [];
   }

@@ -104,15 +104,31 @@ interface CheckModule {
     baseRef: string;
     defaultBranch: string;
   }) => string[];
+  readonly EXIT_UNREADABLE: number;
+  readonly escapeCommandData: (value: unknown) => string;
   readonly main: (overrides: {
     env?: Record<string, string | undefined>;
     log?: (line?: unknown) => void;
-  }) => number;
+    fetch?: (
+      url: string,
+      init?: { headers?: Record<string, string>; signal?: AbortSignal },
+    ) => Promise<Response>;
+    timeoutMs?: number;
+  }) => Promise<number>;
 }
 
 const check = (await import(pathToFileURL(SCRIPT).href)) as CheckModule;
-const { classify, stripNonProse, report, main, EXIT_REFUSED, NO_ISSUE_LABEL, BOT_LABEL } =
-  check;
+const {
+  classify,
+  stripNonProse,
+  report,
+  main,
+  EXIT_REFUSED,
+  EXIT_UNREADABLE,
+  NO_ISSUE_LABEL,
+  BOT_LABEL,
+  escapeCommandData,
+} = check;
 
 describe('classify — closing references', () => {
   it.each([
@@ -475,82 +491,322 @@ describe('main', () => {
     };
   }
 
-  it('exits zero on a body carrying a closing reference', () => {
-    const log = makeLog();
-    const code = main({
-      env: {
-        PR_BODY: 'Closes #12',
-        PR_LABELS: '[]',
-        PR_BASE_REF: 'main',
-        DEFAULT_BRANCH: 'main',
-      },
-      log: log.log,
+  /**
+   * Every run reads the pull request from the API (gco-devkit#958), so these rows feed it
+   * through `fetch`. `labels` is passed through verbatim so a row can choose its shape.
+   */
+  function run(pull: { body?: unknown; labels?: unknown }, log = silent): Promise<number> {
+    return main({
+      env: { PR_NUMBER: '7', GITHUB_REPOSITORY: 'o/r', GITHUB_TOKEN: 't' },
+      log,
+      fetch: () =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({ ...pull, base: { ref: 'main', repo: { default_branch: 'main' } } }),
+            { status: 200 },
+          ),
+        ),
     });
-    expect(code).toBe(0);
+  }
+
+  it('exits zero on a body carrying a closing reference', async () => {
+    const log = makeLog();
+    expect(await run({ body: 'Closes #12', labels: [] }, log.log)).toBe(0);
     expect(log.text()).toContain('#12');
   });
 
-  it('exits non-zero on a body carrying none', () => {
+  it('exits non-zero on a body carrying none', async () => {
     const log = makeLog();
-    expect(main({ env: { PR_BODY: 'nothing' }, log: log.log })).toBe(EXIT_REFUSED);
+    expect(await run({ body: 'nothing', labels: [] }, log.log)).toBe(EXIT_REFUSED);
     expect(log.text()).toContain('names no issue');
   });
 
-  it('reads labels as GitHub serialises them — objects with a name', () => {
-    expect(
-      main({ env: { PR_BODY: '', PR_LABELS: '[{"name":"no-issue"}]' }, log: silent }),
-    ).toBe(0);
+  it('reads labels as the API serialises them — objects with a name', async () => {
+    expect(await run({ body: '', labels: [{ name: 'no-issue' }] })).toBe(0);
   });
 
-  it('reads labels serialised as plain strings', () => {
-    expect(main({ env: { PR_BODY: '', PR_LABELS: '["no-issue"]' }, log: silent })).toBe(0);
+  it('reads labels serialised as plain strings', async () => {
+    expect(await run({ body: '', labels: ['no-issue'] })).toBe(0);
   });
 
-  it('exits zero for a bot pull request labelled as GitHub serialises it', () => {
+  it('treats a null body as empty rather than crashing', async () => {
+    expect(await run({ body: null, labels: [] })).toBe(EXIT_REFUSED);
+  });
+
+  it('exits zero for a bot pull request labelled as the API serialises it', async () => {
     const log = makeLog();
-    const code = main({
-      env: {
-        PR_BODY: 'This PR contains the following updates:',
-        PR_LABELS: '[{"name":"dependencies"},{"name":"bot"}]',
-        PR_BASE_REF: 'main',
-        DEFAULT_BRANCH: 'main',
+    const code = await run(
+      {
+        body: 'This PR contains the following updates:',
+        labels: [{ name: 'dependencies' }, { name: 'bot' }],
       },
-      log: log.log,
-    });
+      log.log,
+    );
     expect(code).toBe(0);
     expect(log.text()).toContain('machine-authored');
   });
 
-  it('refuses the same bot pull request when the label is absent', () => {
+  it('refuses the same bot pull request when the label is absent', async () => {
     const log = makeLog();
-    expect(
-      main({
-        env: {
-          PR_BODY: 'This PR contains the following updates:',
-          PR_LABELS: '[{"name":"dependencies"}]',
-          PR_BASE_REF: 'main',
-          DEFAULT_BRANCH: 'main',
-        },
-        log: log.log,
-      }),
-    ).toBe(EXIT_REFUSED);
+    const code = await run(
+      { body: 'This PR contains the following updates:', labels: [{ name: 'dependencies' }] },
+      log.log,
+    );
+    expect(code).toBe(EXIT_REFUSED);
     expect(log.text()).toContain('names no issue');
   });
 
-  it('refuses rather than crashing when PR_LABELS is not JSON', () => {
-    expect(main({ env: { PR_BODY: '', PR_LABELS: '{ not json' }, log: silent })).toBe(
-      EXIT_REFUSED,
+  it('fails closed when labels is not an array', async () => {
+    expect(await run({ body: '', labels: { a: 1 } })).toBe(EXIT_UNREADABLE);
+  });
+
+  it('defaults the environment to nothing useful and still fails closed cleanly', async () => {
+    expect(await main({ env: {}, log: silent })).toBe(EXIT_UNREADABLE);
+  });
+});
+
+/**
+ * gco-devkit#958. A run's event payload is frozen when the event fires, and a re-run
+ * replays it. On release PR #952 two of three runs carried payloads from before `bot`
+ * landed, failed, and could never pass on re-run — while GitHub judged the required check
+ * per check suite, so the pull request stayed BLOCKED. The check therefore reads the pull
+ * request's labels and body from the API at run time; the payload contributes the number.
+ */
+describe('main — judges the pull request as it is now, not as the payload froze it', () => {
+  const REPO = 'galanov-and-co/gco-devkit';
+  const RELEASE_BODY = ':robot: I have created a release *beep* *boop*';
+
+  /** The environment a run carries: the payload's view, plus what the API read needs. */
+  function runEnv(payloadLabels: string[]): Record<string, string> {
+    return {
+      PR_NUMBER: '952',
+      GITHUB_REPOSITORY: REPO,
+      GITHUB_API_URL: 'https://api.github.com',
+      GITHUB_TOKEN: 'ghs_test-token',
+      // What the old check judged by. Present so a payload-trusting check is caught.
+      PR_BODY: RELEASE_BODY,
+      PR_LABELS: JSON.stringify(payloadLabels),
+      PR_BASE_REF: 'main',
+      DEFAULT_BRANCH: 'main',
+    };
+  }
+
+  interface Call {
+    url: string;
+    headers: Record<string, string>;
+  }
+
+  /** A `fetch` answering one pull request, recording what it was asked. */
+  function apiReturning(labels: string[], body = RELEASE_BODY) {
+    const calls: Call[] = [];
+    const fetch = (url: string, init?: { headers?: Record<string, string> }) => {
+      calls.push({ url, headers: init?.headers ?? {} });
+      const pull = {
+        number: 952,
+        body,
+        labels: labels.map((name) => ({ name })),
+        base: { ref: 'main', repo: { default_branch: 'main' } },
+      };
+      return Promise.resolve(new Response(JSON.stringify(pull), { status: 200 }));
+    };
+    return { fetch, calls };
+  }
+
+  function capture(): {
+    log: (line?: unknown) => void;
+    text: () => string;
+    lines: () => readonly string[];
+  } {
+    const lines: string[] = [];
+    return {
+      log: (line: unknown = '') => lines.push(String(line)),
+      text: () => lines.join('\n'),
+      lines: () => lines,
+    };
+  }
+
+  /**
+   * A `fetch` that honours `init.signal` the way the real one does: the request itself, or
+   * the response body, rejects with the signal's reason once it aborts. `stall` picks which
+   * of the two never completes on its own.
+   */
+  function stalling(stall: 'request' | 'body', status = 200) {
+    return (_url: string, init?: { signal?: AbortSignal }): Promise<Response> => {
+      const signal = init?.signal;
+      if (!signal) return Promise.reject(new Error('no signal passed — the read has no timeout'));
+      if (stall === 'request') {
+        return new Promise((_, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason as Error));
+        });
+      }
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"labels": ['));
+          signal.addEventListener('abort', () => controller.error(signal.reason));
+        },
+      });
+      return Promise.resolve(new Response(body, { status }));
+    };
+  }
+
+  it('passes when the payload predates the bot label and the API carries it', async () => {
+    const api = apiReturning(['autorelease: pending', 'bot']);
+    const out = capture();
+    const code = await main({
+      env: runEnv(['autorelease: pending']),
+      log: out.log,
+      fetch: api.fetch,
+    });
+    expect(code, out.text()).toBe(0);
+    expect(out.text()).toContain('machine-authored');
+    expect(api.calls.map((call) => call.url)).toEqual([
+      `https://api.github.com/repos/${REPO}/pulls/952`,
+    ]);
+    expect(api.calls[0]?.headers['Authorization']).toBe('Bearer ghs_test-token');
+  });
+
+  it('judges by the API when the payload has the label and the API no longer does', async () => {
+    const out = capture();
+    const code = await main({
+      env: runEnv(['bot']),
+      log: out.log,
+      fetch: apiReturning([]).fetch,
+    });
+    expect(code).toBe(EXIT_REFUSED);
+    expect(out.text()).toContain('names no issue');
+  });
+
+  it('reads the body from the API too: a Closes line added after the event passes', async () => {
+    const out = capture();
+    const code = await main({
+      env: runEnv([]),
+      log: out.log,
+      fetch: apiReturning([], 'Fixes galanov-and-co/gco-devkit#958').fetch,
+    });
+    expect(code, out.text()).toBe(0);
+    expect(out.text()).toContain('galanov-and-co/gco-devkit#958');
+  });
+
+  it.each([
+    [
+      'an HTTP error',
+      () => Promise.resolve(new Response('{"message":"Not Found"}', { status: 404 })),
+    ],
+    ['a network failure', () => Promise.reject(new TypeError('fetch failed'))],
+    ['a body that is not JSON', () => Promise.resolve(new Response('<html>', { status: 200 }))],
+    [
+      'a pull request with no labels array',
+      () => Promise.resolve(new Response(JSON.stringify({ body: 'x' }), { status: 200 })),
+    ],
+  ])('fails closed, saying so, on %s — even when the payload carries the label', async (_, fetch) => {
+    const out = capture();
+    const code = await main({ env: runEnv(['bot']), log: out.log, fetch });
+    expect(code).toBe(EXIT_UNREADABLE);
+    expect(out.text()).toContain('could not read pull request #952');
+    expect(out.text()).not.toContain('Exempt');
+  });
+
+  it.each(['PR_NUMBER', 'GITHUB_REPOSITORY', 'GITHUB_TOKEN'])(
+    'fails closed without calling the API when %s is missing',
+    async (name) => {
+      const api = apiReturning(['bot']);
+      const out = capture();
+      const env: Record<string, string | undefined> = { ...runEnv(['bot']), [name]: undefined };
+      expect(await main({ env, log: out.log, fetch: api.fetch })).toBe(EXIT_UNREADABLE);
+      expect(out.text()).toContain(name);
+      expect(api.calls).toEqual([]);
+    },
+  );
+
+  it('keeps the ::error annotation on one line when GitHub answers a multi-line body', async () => {
+    const out = capture();
+    const pretty = '{\n  "message": "Bad credentials",\r\n  "status": "401" 100%\n}';
+    const fetch = () => Promise.resolve(new Response(pretty, { status: 401 }));
+    expect(await main({ env: runEnv([]), log: out.log, fetch })).toBe(EXIT_UNREADABLE);
+    const annotations = out.lines().filter((line) => line.startsWith('::error'));
+    expect(annotations).toHaveLength(1);
+    // Workflow commands end at the first newline: everything after it is lost from the
+    // annotation, which then reads "answered HTTP 401: {".
+    expect(annotations[0]).not.toMatch(/[\r\n]/);
+    expect(annotations[0]).toContain('Bad credentials');
+    expect(annotations[0]).toContain('HTTP 401');
+    // `%` is the runner's escape character: left raw, `100%` followed by a hex pair would
+    // decode to something else in the annotation.
+    expect(annotations[0]).toContain('100%25');
+  });
+
+  it('escapes a multi-line network error, which no body collapse touches', async () => {
+    const out = capture();
+    const fetch = () =>
+      Promise.reject(new Error('connect failed\r\nproxy said: 100%0A done\nretry later'));
+    expect(await main({ env: runEnv([]), log: out.log, fetch })).toBe(EXIT_UNREADABLE);
+    const annotations = out.lines().filter((line) => line.startsWith('::error'));
+    expect(annotations).toHaveLength(1);
+    expect(annotations[0]).not.toMatch(/[\r\n]/);
+    expect(annotations[0]).toContain(
+      'connect failed%0D%0Aproxy said: 100%250A done%0Aretry later',
     );
   });
 
-  it('refuses rather than crashing when PR_LABELS is JSON but not an array', () => {
-    expect(main({ env: { PR_BODY: '', PR_LABELS: '{"a":1}' }, log: silent })).toBe(
-      EXIT_REFUSED,
+  it.each(['request', 'body'] as const)(
+    'reports a %s that outlives the read timeout as a timeout, not as malformed JSON',
+    async (stall) => {
+      const out = capture();
+      const code = await main({
+        env: runEnv(['bot']),
+        log: out.log,
+        fetch: stalling(stall),
+        timeoutMs: 20,
+      });
+      expect(code).toBe(EXIT_UNREADABLE);
+      expect(out.text()).toContain('timed out after 20 ms');
+      expect(out.text()).not.toContain('not JSON');
+    },
+    2_000,
+  );
+
+  it(
+    'reports an error body that outlives the read timeout as a timeout, not an empty HTTP 401',
+    async () => {
+      const out = capture();
+      const code = await main({
+        env: runEnv([]),
+        log: out.log,
+        fetch: stalling('body', 401),
+        timeoutMs: 20,
+      });
+      expect(code).toBe(EXIT_UNREADABLE);
+      expect(out.text()).toContain('timed out after 20 ms');
+      expect(out.text()).not.toContain('HTTP 401');
+    },
+    2_000,
+  );
+
+  it('does not blame caller permissions a starting job must already have', async () => {
+    const out = capture();
+    const fetch = () => Promise.resolve(new Response('{"message":"Not Found"}', { status: 404 }));
+    await main({ env: runEnv([]), log: out.log, fetch });
+    // A caller without `pull-requests: read` never starts this job, so the hint cannot be
+    // the cause of any failure it prints under.
+    expect(out.text()).not.toContain('must grant');
+    expect(out.text()).toContain('Re-run the check');
+    // What it says instead: which failures are transient, and what a persistent one means.
+    const hint = out.text().replace(/\s+/g, ' ');
+    expect(hint).toContain('a timeout, network error, 5xx or rate-limit 403 is transient');
+    expect(hint).toContain(
+      'A 401, 403 or 404 that persists means this job token cannot see the pull request',
     );
   });
+});
 
-  it('defaults the environment to nothing useful and still refuses cleanly', () => {
-    expect(main({ env: {}, log: silent })).toBe(EXIT_REFUSED);
+describe('escapeCommandData', () => {
+  it.each([
+    ['100%', '100%25'],
+    ['a\r\nb', 'a%0D%0Ab'],
+    ['%0A', '%250A'],
+    ['plain', 'plain'],
+  ])('escapes %j as %j', (raw, escaped) => {
+    expect(escapeCommandData(raw)).toBe(escaped);
   });
 });
 
@@ -581,10 +837,12 @@ describe('the reusable pins the context name and carries the script itself', () 
     const on = asRecord(doc?.['on'] ?? doc?.[true as unknown as string]);
     expect(Object.keys(on ?? {})).toEqual(['workflow_call']);
 
-    expect(doc?.['permissions']).toEqual({ contents: 'read' });
+    // `pull-requests: read` is the run-time read of the pull request (gco-devkit#958);
+    // nothing broader.
+    expect(doc?.['permissions']).toEqual({ contents: 'read', 'pull-requests': 'read' });
 
     const job = asRecord(asRecord(doc?.['jobs'])?.[CALLER_JOB_ID]);
-    // No secret, `contents: read` and no fork pull request in any portfolio repository:
+    // No secret, read scopes only and no fork pull request in any portfolio repository:
     // no §10 exclusion applies, so it takes the fleet route (gco-devkit#631).
     expect(job?.['runs-on']).toBe("${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}");
     // A required check that hangs blocks the merge as effectively as a failing one.
@@ -629,10 +887,11 @@ describe('the reusable pins the context name and carries the script itself', () 
     expect(runOf(runner)).not.toMatch(/\$\{\{/);
     expect(runOf(runner)).toContain('${GITHUB_ACTION_PATH}');
 
+    // Only the NUMBER comes from the payload; body and labels are read from the API at
+    // run time, because the payload is frozen and a re-run replays it (gco-devkit#958).
     expect(asRecord(runner?.['env'])).toEqual({
-      PR_BODY: '${{ github.event.pull_request.body }}',
-      PR_LABELS: '${{ toJSON(github.event.pull_request.labels.*.name) }}',
-      PR_BASE_REF: '${{ github.event.pull_request.base.ref }}',
+      PR_NUMBER: '${{ github.event.pull_request.number }}',
+      GITHUB_TOKEN: '${{ github.token }}',
       DEFAULT_BRANCH: '${{ github.event.repository.default_branch }}',
     });
 
@@ -771,8 +1030,35 @@ function callerProblems(file: string, doc: unknown): { calls: number; problems: 
           'a red check (editing the body, applying `no-issue`) would never re-trigger it',
       );
     }
-    if (!asRecord(root?.['permissions'])) {
-      problems.push(`${file}: declares no explicit permissions block (cicd.md §7)`);
+    const rootPermissions = root?.['permissions'];
+    const jobPermissions = asRecord(rawJob)?.['permissions'];
+    if (rootPermissions === undefined) {
+      problems.push(
+        `${file}: declares no workflow-level permissions block (cicd.md §7)` +
+          (jobPermissions === undefined ? '' : ' — a job-level block does not satisfy it'),
+      );
+    }
+    // A job-level block REPLACES the workflow-level one for that job, so it is the grant
+    // the reusable actually inherits whenever it is present.
+    const [where, effective] =
+      jobPermissions === undefined
+        ? ['workflow-level', rootPermissions]
+        : [`job \`${jobKey}\``, jobPermissions];
+    if (effective === undefined) {
+      // Already reported above: nothing declared anywhere.
+    } else if (typeof effective === 'string') {
+      // DELIBERATELY fail-closed: `read-all` / `write-all` include `pull-requests: read`,
+      // but the caller shape is a scoped mapping, and `write-all` would hand a fleet job
+      // write scopes (reusable-workflows.md §10). Refused even where GitHub would run it.
+      problems.push(
+        `${file}: ${where} permissions are the blanket \`${effective}\` — declare a scoped ` +
+          'mapping granting `contents: read` and `pull-requests: read`',
+      );
+    } else if (asRecord(effective)?.['pull-requests'] !== 'read') {
+      problems.push(
+        `${file}: must grant \`pull-requests: read\` — the check reads the pull request ` +
+          'from the API (gco-devkit#958), and a reusable cannot widen its caller’s token',
+      );
     }
   }
   return { calls, problems };
@@ -786,6 +1072,7 @@ describe('caller shape — the predicate rejects what it claims to', () => {
     `    types: [${REQUIRED_TYPES.join(', ')}]`,
     'permissions:',
     '  contents: read',
+    '  pull-requests: read',
     'jobs:',
     `  ${CALLER_JOB_ID}:`,
     `    uses: ${REUSABLE_REF}`,
@@ -824,9 +1111,70 @@ describe('caller shape — the predicate rejects what it claims to', () => {
   it('rejects a caller with no permissions block', () => {
     const audit = callerProblems(
       'bad.yml',
-      parsed(good.replace('permissions:\n  contents: read\n', '')),
+      parsed(good.replace('permissions:\n  contents: read\n  pull-requests: read\n', '')),
     );
-    expect(audit.problems.join('\n')).toContain('no explicit permissions block');
+    expect(audit.problems.join('\n')).toContain('declares no workflow-level permissions block');
+  });
+
+  it('names a job-level-only block as the reason, not a missing block outright', () => {
+    const audit = callerProblems(
+      'bad.yml',
+      parsed(
+        good
+          .replace('permissions:\n  contents: read\n  pull-requests: read\n', '')
+          .replace(
+            `    uses: ${REUSABLE_REF}`,
+            `    permissions:\n      contents: read\n      pull-requests: read\n    uses: ${REUSABLE_REF}`,
+          ),
+      ),
+    );
+    expect(audit.problems.join('\n')).toContain('a job-level block does not satisfy it');
+  });
+
+  it.each([
+    ['workflow-level', 'permissions:\n  contents: read\n  pull-requests: read\n', 'permissions: read-all\n', 'read-all'],
+    ['job-level', `    uses: ${REUSABLE_REF}`, `    permissions: write-all\n    uses: ${REUSABLE_REF}`, 'write-all'],
+  ])('refuses %s blanket permissions by name, deliberately', (where, from, to, blanket) => {
+    const audit = callerProblems('bad.yml', parsed(good.replace(from, to)));
+    const text = audit.problems.join('\n');
+    expect(text).toContain(`permissions are the blanket \`${blanket}\``);
+    expect(text, where).not.toContain('declares no workflow-level permissions block');
+  });
+
+  it('rejects a caller that does not grant `pull-requests: read`', () => {
+    const audit = callerProblems(
+      'bad.yml',
+      parsed(good.replace('  pull-requests: read\n', '')),
+    );
+    expect(audit.problems.join('\n')).toContain('must grant `pull-requests: read`');
+  });
+
+  it('rejects a caller job whose own `permissions` drop `pull-requests: read`', () => {
+    // Job-level `permissions:` replace the workflow-level block for that job, so the
+    // workflow-level grant above does not reach the reusable.
+    const audit = callerProblems(
+      'bad.yml',
+      parsed(
+        good.replace(
+          `    uses: ${REUSABLE_REF}`,
+          `    permissions:\n      contents: read\n    uses: ${REUSABLE_REF}`,
+        ),
+      ),
+    );
+    expect(audit.problems.join('\n')).toContain('must grant `pull-requests: read`');
+  });
+
+  it('accepts a caller job whose own `permissions` grant `pull-requests: read`', () => {
+    const audit = callerProblems(
+      'good-job.yml',
+      parsed(
+        good.replace(
+          `    uses: ${REUSABLE_REF}`,
+          `    permissions:\n      contents: read\n      pull-requests: read\n    uses: ${REUSABLE_REF}`,
+        ),
+      ),
+    );
+    expect(audit.problems, audit.problems.join('\n')).toEqual([]);
   });
 
   it('ignores a workflow that calls something else entirely', () => {

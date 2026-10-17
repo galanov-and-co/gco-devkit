@@ -6,10 +6,14 @@
  * 1. The rendered output contains no unprocessed template tags (<%)
  * 2. Key parameterized values appear in the output
  */
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
+import { parse as parseYaml } from 'yaml';
 import { renderTemplate } from './template.js';
 import { fixtureContext } from './template-fixture.js';
 import type { TemplateContext } from './template.js';
@@ -497,6 +501,31 @@ describe('go component templates', () => {
     expect(output).toContain('edge/workers/api');
   });
 
+  it('runs go ci.yml.eta on a change to each bound Postgres package, which testutil and sqlc read', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, '.github/workflows/go/ci.yml.eta');
+    const unbound = await renderTemplate(tplPath, fixtureContext);
+    expect(unbound).not.toContain('server/postgres');
+
+    const output = await renderTemplate(tplPath, {
+      ...fixtureContext,
+      componentDatabases: [
+        { type: 'postgres', name: 'main', path: 'server/postgres/main', schemas: ['main'] },
+        { type: 'postgres', name: 'audit', path: 'server/postgres/audit', schemas: ['audit'] },
+      ],
+    });
+    assertNoUnprocessedTags(output, '.github/workflows/go/ci.yml.eta');
+    const on = (parseYaml(output) as { on: Record<string, { paths?: string[] }> }).on;
+    for (const trigger of ['push', 'pull_request']) {
+      expect(on[trigger]!.paths).toEqual([
+        'edge/workers/api/**',
+        'server/postgres/main/**',
+        'server/postgres/audit/**',
+        'packages/openapi/**',
+        '.github/workflows/worker-api-ci.yml',
+      ]);
+    }
+  });
+
   it('renders Dockerfile.eta with component name as binary', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'components/go/Dockerfile.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
@@ -505,6 +534,62 @@ describe('go component templates', () => {
     expect(output).toContain('go build -ldflags="-s -w" -o /api ./cmd/...');
     expect(output).toContain('COPY --from=build /api /usr/local/bin/api');
     expect(output).toContain('ENTRYPOINT ["api"]');
+  });
+
+  it('renders a Dockerfile whose every ENTRYPOINT is exec form and which puts healthcheck on the PATH', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/go/Dockerfile.eta');
+    const output = await renderTemplate(tplPath, fixtureContext);
+
+    // Exec form is a JSON array: the binary is PID 1 and receives SIGTERM.
+    const entrypoints = output.split('\n').filter((line) => line.startsWith('ENTRYPOINT'));
+    expect(entrypoints).toEqual(['ENTRYPOINT ["api"]']);
+    for (const line of entrypoints) {
+      expect(JSON.parse(line.slice('ENTRYPOINT'.length).trim())).toEqual(['api']);
+    }
+
+    // D16: the hub's stack file runs `healthcheck` in every service's
+    // container, the production image and the dev one alike.
+    const stages = output.split(/^FROM /m).slice(1);
+    const stage = (name: string): string => stages.find((s) => s.split('\n')[0]!.endsWith(` AS ${name}`)) ?? '';
+    const copyHealthcheck = 'COPY --chmod=0755 healthcheck /usr/local/bin/healthcheck';
+    expect(stage('production')).toContain(copyHealthcheck);
+    expect(stage('base')).toContain(copyHealthcheck);
+  });
+
+  it('ships a healthcheck script that asks the process its health on 8080', async () => {
+    const script = await readFile(path.join(TEMPLATES_DIR, 'components/go/healthcheck'), 'utf-8');
+
+    expect(script.startsWith('#!/bin/sh\n')).toBe(true);
+    expect(script).toContain('exec wget -q -O /dev/null -T 2 http://127.0.0.1:8080/health');
+  });
+
+  it.each([
+    ['with Postgres bound', [{ type: 'postgres' as const, name: 'main', path: 'server/postgres/main', schemas: ['public'] }]],
+    ['stateless', []],
+  ])('renders a config that refuses the retired DB_*_URL names (%s)', async (_label, componentDatabases) => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/go/pkg/config/config.go.eta');
+    const output = await renderTemplate(tplPath, { ...fixtureContext, componentDatabases });
+
+    assertNoUnprocessedTags(output, 'components/go/pkg/config/config.go.eta');
+    expect(output).toContain('var retiredNames = []string{"DB_PRIMARY_URL", "DB_REPLICA_URL"}');
+    expect(output).toContain('" is no longer read;');
+    // Neither name is read from the environment.
+    expect(output).not.toMatch(/env:"DB_(PRIMARY|REPLICA)_URL"/);
+    if (componentDatabases.length > 0) {
+      expect(output).toContain('PrimaryDBURL = "PRIMARY_DB_URL"');
+      expect(output).toContain('reader.Read(PrimaryDBURL)');
+    } else {
+      expect(output).not.toContain('PrimaryDBURL');
+    }
+  });
+
+  it('renders a Makefile whose sqlc-check refuses writes and DDL in read_replica.sql', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/go/Makefile.eta');
+    const output = await renderTemplate(tplPath, fixtureContext);
+
+    expect(output).toMatch(/^quality: .*\bsqlc-check\b/m);
+    expect(output).toContain('SQLC_REPLICA_REFUSED := INSERT|UPDATE|DELETE|MERGE|CREATE|ALTER|DROP|TRUNCATE|GRANT|REVOKE');
+    expect(output).toContain('modules/*/data/queries/read_replica.sql');
   });
 
   it('renders Makefile.eta with component name as binary + tmp dir', async () => {
@@ -541,6 +626,10 @@ describe('go component templates', () => {
     assertNoUnprocessedTags(output, 'components/go/sqlc.yaml.eta');
     expect(output).toContain('sql: []');
     expect(output).not.toContain('modules/users/data/migrations');
+    // Two blocks per module: one package per database handle.
+    expect(output).toContain('#         out: modules/<schema>/data/internal/primary');
+    expect(output).toContain('#         out: modules/<schema>/data/internal/readreplica');
+    expect(output).toContain('#     queries: modules/<schema>/data/queries/read_replica.sql');
   });
 });
 
@@ -566,7 +655,7 @@ const postgresFixtureContext: TemplateContext = {
   ...fixtureContext,
   dbName: 'core',
   dbPath: 'server/postgres/core',
-  schemaName: 'public',
+  schemaName: 'core',
 };
 
 describe('d1 database templates', () => {
@@ -623,30 +712,148 @@ describe('postgres database templates', () => {
     const output = await renderTemplate(tplPath, postgresFixtureContext);
 
     assertNoUnprocessedTags(output, 'databases/postgres/package.json.eta');
-    expect(output).toContain('"@postgres/core"');
-    expect(output).toContain('db:migrate:local');
-    expect(output).toContain('postgres-migrate');
+    const pkg = JSON.parse(output) as { name: string; scripts: Record<string, string> };
+    expect(pkg.name).toBe('@postgres/core');
+    // The deployer runs the migration image; no script reaches a remote database (R18).
+    expect(pkg.scripts).toEqual({
+      'db:migrate:local': 'postgres-migrate local',
+      'db:status': 'postgres-migrate status',
+      'db:new': 'postgres-migrate new',
+      'db:generate': 'postgres-migrate generate',
+      'db:check': 'postgres-migrate generate --check',
+      'quality:local': 'postgres-migrate generate --check',
+    });
   });
 
-  it('renders databases/postgres/Dockerfile.eta with db name', async () => {
+  it('renders databases/postgres/Dockerfile.eta as the migration image', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'databases/postgres/Dockerfile.eta');
     const output = await renderTemplate(tplPath, postgresFixtureContext);
 
     assertNoUnprocessedTags(output, 'databases/postgres/Dockerfile.eta');
-    expect(output).toContain('goose');
-    expect(output).toContain('pnpm');
-    // A starter schema has only migrations/.gitkeep. Goose exits 1 on that
-    // valid empty state, so the migration container must no-op before calling
-    // the shared runner and only run once a real SQL migration exists.
-    expect(output).toContain("find ./server/postgres/core -type f -path '*/migrations/*.sql' -print -quit");
-    expect(output).toContain('No SQL migrations found; skipping.');
+    expect(output).toContain('COPY --from=goose-builder /go/bin/goose /usr/local/bin/goose');
+    expect(output).toContain('WORKDIR /app/server/postgres/core\n');
+    expect(output).toContain('ENV PATH="/app/server/postgres/core/node_modules/.bin:$PATH"');
+    // The entrypoint is the last instruction, so no later CMD or ENTRYPOINT replaces it.
+    expect(output.trimEnd().endsWith('ENTRYPOINT ["postgres-migrate", "up"]')).toBe(true);
+    expect(output).not.toMatch(/^CMD /m);
+    // A project with a Postgres database alone has no packages/ to copy.
+    expect(output).not.toMatch(/^COPY packages\//m);
   });
 
-  it('renders databases/postgres-schema/schema.sql.eta', async () => {
+  it('renders databases/postgres-schema/schema.sql.eta as generate writes an empty schema', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'databases/postgres-schema/schema.sql.eta');
     const output = await renderTemplate(tplPath, postgresFixtureContext);
 
     assertNoUnprocessedTags(output, 'databases/postgres-schema/schema.sql.eta');
-    expect(output).toContain('public');
+    expect(output.startsWith('-- Generated by postgres-migrate generate from core/migrations/. Do not edit:\n')).toBe(
+      true,
+    );
+    expect(output).toContain('\nCREATE SCHEMA core;\n');
+    // The platform creates the schema; the template no longer tells anyone to.
+    expect(output).not.toContain('IF NOT EXISTS');
+  });
+});
+
+describe('go templates read the bound Postgres database package', () => {
+  const goContext: TemplateContext = { ...fixtureContext, componentName: 'api', componentPath: 'server/api' };
+  const bound: TemplateContext = {
+    ...goContext,
+    componentDatabases: [{ type: 'postgres', name: 'main', path: 'server/postgres/main', schemas: ['main'] }],
+  };
+
+  it('Makefile: the migrate targets create each schema, then run goose with the table inside it', async () => {
+    const output = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/Makefile.eta'), bound);
+
+    assertNoUnprocessedTags(output, 'components/go/Makefile.eta');
+    expect(output).toContain('DB_DIR := ../../server/postgres/main\n');
+    const schemasLine = output.split('\n').find((l) => l.startsWith('SCHEMAS := '));
+    expect(schemasLine).toBe(
+      'SCHEMAS := $(sort $(foreach d,$(patsubst %/migrations,%,$(wildcard $(DB_DIR)/*/migrations)),$(if $(wildcard $(d)/schema.sql),$(notdir $(d)))))',
+    );
+    const up = output.slice(output.indexOf('migrate-up:'), output.indexOf('migrate-down:'));
+    const create = up.indexOf('CREATE SCHEMA IF NOT EXISTS $$schema');
+    const goose = up.indexOf('goose -dir $(DB_DIR)/$$schema/migrations -table $$schema.goose_version');
+    expect(create, 'migrate-up creates the schema').toBeGreaterThan(-1);
+    expect(goose, 'migrate-up runs goose after creating the schema').toBeGreaterThan(create);
+    expect(output).toContain('goose -dir $(DB_DIR)/$(SCHEMA)/migrations create $(SCHEMA)__$(NAME) sql');
+    expect(output).not.toContain('data/migrations');
+  });
+
+  it('Makefile: an unbound service has no database package to migrate', async () => {
+    const output = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/Makefile.eta'), goContext);
+
+    assertNoUnprocessedTags(output, 'components/go/Makefile.eta');
+    expect(output).not.toContain('DB_DIR');
+    expect(output).toContain('No Postgres database is bound to api');
+  });
+
+  it('pkg/testutil/db.go: migrates the database package, creating each schema first', async () => {
+    const output = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/pkg/testutil/db.go.eta'), bound);
+
+    assertNoUnprocessedTags(output, 'components/go/pkg/testutil/db.go.eta');
+    expect(output).toContain('const databasePackage = "../../server/postgres/main"');
+    const create = output.indexOf('"CREATE SCHEMA IF NOT EXISTS "+pgx.Identifier{schema}.Sanitize()');
+    expect(create).toBeGreaterThan(-1);
+    expect(output.indexOf('runSchemaMigrations(t, db, schema, migrationsDir)')).toBeGreaterThan(create);
+    expect(output).toContain('goose.SetTableName(fmt.Sprintf("%s.goose_version", schema))');
+    expect(output).not.toContain('"modules"');
+  });
+
+  it('Makefile: SCHEMAS is every directory holding both schema.sql and migrations/, as postgres-migrate reads it', async () => {
+    const output = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/Makefile.eta'), bound);
+    const schemasLine = output.split('\n').find((l) => l.startsWith('SCHEMAS := '))!;
+    const root = mkdtempSync(path.join(tmpdir(), 'gco-makefile-schemas-'));
+    try {
+      for (const [dir, files] of Object.entries({
+        main: ['schema.sql', 'migrations/'],
+        billing: ['schema.sql', 'migrations/'],
+        drafts: ['migrations/'],
+        notes: ['schema.sql'],
+      })) {
+        for (const f of files) {
+          const p = path.join(root, dir, f);
+          if (f.endsWith('/')) mkdirSync(p, { recursive: true });
+          else {
+            mkdirSync(path.dirname(p), { recursive: true });
+            writeFileSync(p, '');
+          }
+        }
+      }
+      const makefile = `DB_DIR := ${root}\n${schemasLine}\nprint:\n\t@echo $(SCHEMAS)\n`;
+      const r = spawnSync('make', ['-s', '-f', '-', 'print'], { input: makefile, encoding: 'utf-8' });
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout.trim()).toBe('billing main');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('pkg/testutil/db.go: a schema directory holds schema.sql and migrations/', async () => {
+    const output = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/pkg/testutil/db.go.eta'), bound);
+
+    expect(output).toContain('os.Stat(filepath.Join(dbDir, entry.Name(), "schema.sql"))');
+  });
+
+  it('pkg/testutil/db.go: an unbound service migrates nothing', async () => {
+    const output = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/pkg/testutil/db.go.eta'), goContext);
+
+    assertNoUnprocessedTags(output, 'components/go/pkg/testutil/db.go.eta');
+    expect(output).toContain('const databasePackage = ""');
+  });
+
+  it('sqlc.yaml: the example reads the schema.sql of the bound database package', async () => {
+    const output = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/sqlc.yaml.eta'), bound);
+
+    assertNoUnprocessedTags(output, 'components/go/sqlc.yaml.eta');
+    expect(output).toContain('#     schema: ../../server/postgres/main/main/schema.sql');
+    expect(output).toContain('#   - name: main_primary\n');
+    expect(output).toContain('#     queries: modules/main/data/queries/read_replica.sql\n');
+    expect(output).not.toContain('core');
+  });
+
+  it('sqlc.yaml: an unbound service names the schema as a placeholder', async () => {
+    const output = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/sqlc.yaml.eta'), goContext);
+
+    expect(output).toContain('#     schema: ../../server/postgres/<db>/<schema>/schema.sql');
   });
 });

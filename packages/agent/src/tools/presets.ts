@@ -213,23 +213,56 @@ export const taskTools: ToolSet = {
 };
 
 /**
- * Image generation for a session that decides itself (RFC §17): `generate_image` submits one job on the agent's
- * image provider, the one `image()` uses, on the `image-high` category, blocks until the job finishes and answers
- * with the paths of the files, which are in the run folder. `images` are paths of reference images: each is read
- * only from the folder the session works in, against which a relative path is taken, or from the run folder, must
- * be a regular file of `mediaReferenceBytes` at most, and is otherwise refused in one sentence that says nothing of
- * what is at the path. The job's events carry the calling session's id. A stop or a kill of the run waits for a
- * submit in flight, so a job the provider's submit returns is logged before the run ends; a stop then sends the
- * job one cancel request. The agent needs a declared harness on a provider that serves images.
+ * The run's jobs, shared by every media kind's set: `job_list`, `job_read`, `job_wait` and `job_cancel`,
+ * each from the run's table and refusing an id outside it. Each answer names the job's kind.
+ */
+const jobTools: readonly ToolDefinition[] = [
+  runTool('job_list', {
+    description: "Lists the run's media jobs, each with its kind and status.",
+    input: { type: 'object', properties: {} },
+    call: 'jobList',
+  }),
+  runTool('job_read', {
+    description:
+      'Reads media jobs: kind, status (in_progress, finished or failed), the paths of a finished job’s files in the run folder, cost, and the error of a failed job or of the last failed check.',
+    input: { type: 'object', properties: { job_ids: ids }, required: ['job_ids'] },
+    call: 'jobRead',
+  }),
+  runTool('job_wait', {
+    description:
+      'Waits until every job named is finished or failed, or timeoutMs passes (default and cap 15 minutes), or the run stops; then answers as job_read.',
+    input: {
+      type: 'object',
+      properties: { job_ids: ids, timeoutMs: { type: 'integer' } },
+      required: ['job_ids'],
+    },
+    call: 'jobWait',
+  }),
+  runTool('job_cancel', {
+    description:
+      'Asks the provider to cancel media jobs. A job stays in progress until the provider answers finally, and may still finish and be billed.',
+    input: { type: 'object', properties: { job_ids: ids }, required: ['job_ids'] },
+    call: 'jobCancel',
+  }),
+];
+
+/**
+ * Image jobs for a session that decides itself: `image_create` submits one job on the `image-high` category and
+ * answers its id at once; the `job_*` tools follow it. `images` are references: each a path of a file in the folder
+ * the session works in or in the run folder, read as `mediaReferenceBytes` at most and otherwise refused in one
+ * sentence that says nothing of what is at the path, or an `https:` link, passed to the provider as it is. A link
+ * given to a session reaches its model vendor and transcript. The run polls its jobs in the background and keeps
+ * their files in the run folder; neither `stop()` nor `kill()` cancels one. The agent needs a declared harness on a
+ * provider that serves images.
  */
 export const imageTools: ToolSet = {
   kind: 'set',
   name: 'imageTools',
   needs: 'image',
   tools: [
-    runTool('generate_image', {
+    runTool('image_create', {
       description:
-        'Generates images from a prompt and, where the model takes them, reference images given as paths of files in the working folder. Blocks until the images are ready and returns their file paths.',
+        'Starts an image job from a prompt and, where the model takes them, reference images: paths of files in the working folder, or https links. Answers the job id at once; read or wait for the job with the job_* tools.',
       input: {
         type: 'object',
         properties: {
@@ -248,7 +281,8 @@ export const imageTools: ToolSet = {
         },
         required: ['prompt'],
       },
-      call: 'generateImage',
+      call: 'imageCreate',
     }),
+    ...jobTools,
   ],
 };

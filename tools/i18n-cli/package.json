@@ -1,6 +1,6 @@
 {
   "name": "@galanov-and-co/i18n-cli",
-  "version": "5.0.0",
+  "version": "6.0.2",
   "type": "module",
   "description": "gco-i18n: the localization tool's preflight, sync, check and translate.lock for a GCO product.",
   "repository": {
@@ -47,15 +47,25 @@
     "@galanov-and-co/issues": "workspace:^"
   },
   "peerDependencies": {
-    "@galanov-and-co/agent": "workspace:^0.3.0"
+    "@galanov-and-co/agent": "workspace:^1.0.0",
+    "@galanov-and-co/agent-claude": "workspace:^1.0.0",
+    "@galanov-and-co/agent-codex": "workspace:^1.0.0"
   },
   "peerDependenciesMeta": {
     "@galanov-and-co/agent": {
+      "optional": true
+    },
+    "@galanov-and-co/agent-claude": {
+      "optional": true
+    },
+    "@galanov-and-co/agent-codex": {
       "optional": true
     }
   },
   "devDependencies": {
     "@galanov-and-co/agent": "workspace:^",
+    "@galanov-and-co/agent-claude": "workspace:^",
+    "@galanov-and-co/agent-codex": "workspace:^",
     "@galanov-and-co/config-typescript": "workspace:*",
     "@galanov-and-co/vitest-no-skips": "workspace:*",
     "@types/node": "^24.0.0",

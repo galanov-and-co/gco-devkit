@@ -12,7 +12,7 @@ export type {
   TranslationCatalog,
 } from './compile.js';
 export { generateTypes } from './types.js';
-export { browserFormatDataSets, loadFormatData, writeFormatData } from './format-data.js';
+export { WRITE_FORMAT_DATA_TAKES_FROM, browserFormatDataSets, loadFormatData, writeFormatData } from './format-data.js';
 export { localeChain } from '../shared/format-data.js';
 export {
   MOBILE_DATA_PACKAGES,
@@ -32,6 +32,7 @@ export type { ArgumentKind, MessageShape } from './shape.js';
 export type { CompiledMessage } from '../shared/format.js';
 export { argumentTypes, pluralProblems, shapeProblems, translationProblems } from './validate.js';
 export { rewriteLiterals } from './literals.js';
+export { FontCmapError, readCmap, uncoveredCharacters } from './cmap.js';
 export { PSEUDO_SENTINEL, pseudoLocalize } from './pseudo.js';
 export type { PseudoOptions, PseudoTag } from './pseudo.js';
 export { TRANSLITERATED, transliterate, transliterationId } from './transliterate/index.js';

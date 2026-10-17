@@ -1,5 +1,33 @@
 # Changelog
 
+## [1.0.0](https://github.com/galanov-and-co/gco-devkit/compare/agent-v0.3.0...agent-v1.0.0) (2026-10-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* **agent:** createAgent takes each harness as its package's factory built it; install @galanov-and-co/agent-pi, -claude or -codex beside the core. A Pi response stream cut mid-answer is now transient and retried.
+* **i18n-cli:** gco-i18n translate needs the harness package of each provider it runs on.
+* **agent:** image() resolves with a job instead of a run to iterate; image({ runId }) and the media run are removed; generate_image becomes image_create, which answers the job's id at once; stop() no longer cancels a job; job.submitted and job.finished change shape; the Agent interface gains video and image.get; the fal key needs assets:read. See the README's "Moving from 0.3.0".
+
+### Features
+
+* **agent-claude:** the Claude harness for @galanov-and-co/agent ([a020116](https://github.com/galanov-and-co/gco-devkit/commit/a020116a1ca83316f8bce20d12629651ab7924ce))
+* **agent-codex:** the Codex harness for @galanov-and-co/agent ([a020116](https://github.com/galanov-and-co/gco-devkit/commit/a020116a1ca83316f8bce20d12629651ab7924ce))
+* **agent-pi:** the Pi harness for @galanov-and-co/agent, in both builds ([a020116](https://github.com/galanov-and-co/gco-devkit/commit/a020116a1ca83316f8bce20d12629651ab7924ce))
+* **agent:** ./testing export with a fake media provider (G2) ([bc14a78](https://github.com/galanov-and-co/gco-devkit/commit/bc14a78e1f56dc0e17313053b6b3be8e74d3fa64))
+* **agent:** a bytes reference is uploaded privately and sent as a signed link (P3) ([bc14a78](https://github.com/galanov-and-co/gco-devkit/commit/bc14a78e1f56dc0e17313053b6b3be8e74d3fa64))
+* **agent:** a download ends when it stalls, an upload at its bound (P2) ([bc14a78](https://github.com/galanov-and-co/gco-devkit/commit/bc14a78e1f56dc0e17313053b6b3be8e74d3fa64))
+* **agent:** a failed submit says when it was never sent (P4) ([bc14a78](https://github.com/galanov-and-co/gco-devkit/commit/bc14a78e1f56dc0e17313053b6b3be8e74d3fa64))
+* **agent:** a Pi model request with no first byte in 300 s is ended as transient ([a020116](https://github.com/galanov-and-co/gco-devkit/commit/a020116a1ca83316f8bce20d12629651ab7924ce))
+* **agent:** a picture in run() is bytes or an https link, with an optional detail (P6) ([a020116](https://github.com/galanov-and-co/gco-devkit/commit/a020116a1ca83316f8bce20d12629651ab7924ce))
+* **agent:** createAgent takes each harness as its package's factory built it, and a Pi response stream cut mid-answer is transient and retried (G1) ([a020116](https://github.com/galanov-and-co/gco-devkit/commit/a020116a1ca83316f8bce20d12629651ab7924ce))
+* **agent:** every paid Pi request carries a cost, reported by fal or estimated at fal's prices ([a020116](https://github.com/galanov-and-co/gco-devkit/commit/a020116a1ca83316f8bce20d12629651ab7924ce))
+* **agent:** image() returns a job; runs get image_create and the job_* tools (P1) ([bc14a78](https://github.com/galanov-and-co/gco-devkit/commit/bc14a78e1f56dc0e17313053b6b3be8e74d3fa64))
+* **agent:** the image input has no mask (P5) ([bc14a78](https://github.com/galanov-and-co/gco-devkit/commit/bc14a78e1f56dc0e17313053b6b3be8e74d3fa64))
+* **agent:** the routing table's Codex cells move to gpt-6-sol and gpt-6-luna, and retrieval's Claude cell to claude-haiku-5-5 ([a020116](https://github.com/galanov-and-co/gco-devkit/commit/a020116a1ca83316f8bce20d12629651ab7924ce))
+* **agent:** video() and video.get() stubs that throw invalid ([bc14a78](https://github.com/galanov-and-co/gco-devkit/commit/bc14a78e1f56dc0e17313053b6b3be8e74d3fa64))
+* **i18n-cli:** translate builds each harness from its own package ([a020116](https://github.com/galanov-and-co/gco-devkit/commit/a020116a1ca83316f8bce20d12629651ab7924ce))
+
 ## [0.3.0](https://github.com/galanov-and-co/gco-devkit/compare/agent-v0.2.1...agent-v0.3.0) (2026-10-08)
 
 

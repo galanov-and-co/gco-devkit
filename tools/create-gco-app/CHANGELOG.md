@@ -1,5 +1,154 @@
 # Changelog
 
+## [7.0.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.0.0...create-gco-app-v7.0.1) (2026-10-17)
+
+
+### Bug Fixes
+
+* **create-gco-app:** declare @sentry/cli so the EAS Sentry upload finds it from the app ([#983](https://github.com/galanov-and-co/gco-devkit/issues/983)) ([0c7d90b](https://github.com/galanov-and-co/gco-devkit/commit/0c7d90b4422e2067558e077f75b346c5fac016eb))
+* **create-gco-app:** refuse a manifest binding of the wrong database type ([#979](https://github.com/galanov-and-co/gco-devkit/issues/979)) ([68559f5](https://github.com/galanov-and-co/gco-devkit/commit/68559f54d7f1e30bf7aad75e2a2d530cc817cb99)), closes [#948](https://github.com/galanov-and-co/gco-devkit/issues/948)
+
+## [7.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v6.0.2...create-gco-app-v7.0.0) (2026-10-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* **create-gco-app:** a project has one Postgres database. create refuses a second --postgres, add database postgres refuses a second database, and every command refuses a .gco.spec.json that declares two until the extra ones are removed by hand. Put a new module in a schema of the one database; put a component that needs its own Postgres database in a second app.
+
+### Bug Fixes
+
+* **create-gco-app:** one Postgres database per project ([#980](https://github.com/galanov-and-co/gco-devkit/issues/980)) ([928eb5f](https://github.com/galanov-and-co/gco-devkit/commit/928eb5f9333ebb3dd68f5ff8a1abc4a13c8f35c2))
+
+## [6.0.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v6.0.1...create-gco-app-v6.0.2) (2026-10-17)
+
+
+### Bug Fixes
+
+* **create-gco-app:** give the EAS cloud install a GitHub Packages credential ([#978](https://github.com/galanov-and-co/gco-devkit/issues/978)) ([01ae206](https://github.com/galanov-and-co/gco-devkit/commit/01ae20621e9e6b88779847f520e51bc6a0b75ce8))
+
+## [6.0.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v6.0.0...create-gco-app-v6.0.1) (2026-10-17)
+
+
+### Bug Fixes
+
+* **ci:** install eas-cli in the mobile deploy reusable without pnpm's build-script gate ([#964](https://github.com/galanov-and-co/gco-devkit/issues/964)) ([82f836c](https://github.com/galanov-and-co/gco-devkit/commit/82f836c352a2c74c1480243378c010201f532300))
+* **create-gco-app:** bind a go service to one Postgres database ([#973](https://github.com/galanov-and-co/gco-devkit/issues/973)) ([d4f3675](https://github.com/galanov-and-co/gco-devkit/commit/d4f3675abfeb81aeecd400d50965e9ef8d3ad962)), closes [#948](https://github.com/galanov-and-co/gco-devkit/issues/948)
+
+## [6.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.8.1...create-gco-app-v6.0.0) (2026-10-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* **create-gco-app:** the `staging` and `production` modes and their DB_URL_STAGING and DB_URL_PRODUCTION variables are removed; a deployed database is migrated by the migration image's `up --schemas`.
+
+### Features
+
+* **create-gco-app:** scaffold the Postgres database package on postgres-migrate 3 ([#954](https://github.com/galanov-and-co/gco-devkit/issues/954)) ([febc28b](https://github.com/galanov-and-co/gco-devkit/commit/febc28b398b3471ac8d3cd78ac8ee38983a3d00b))
+
+
+### Bug Fixes
+
+* **create-gco-app:** call a postgres-migrate catalog raise a major upgrade ([#972](https://github.com/galanov-and-co/gco-devkit/issues/972)) ([b25ecdb](https://github.com/galanov-and-co/gco-devkit/commit/b25ecdbaf3dcad10c5c9e9b26673a7b99b1d7958))
+
+## [5.8.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.8.0...create-gco-app-v5.8.1) (2026-10-16)
+
+
+### Bug Fixes
+
+* **ci:** judge the issue reference by the live pull request ([#959](https://github.com/galanov-and-co/gco-devkit/issues/959)) ([9f30251](https://github.com/galanov-and-co/gco-devkit/commit/9f302514b8a8ea09cc0b01da11bfbeec25e92d9c))
+* **create-gco-app:** key the mobile font-coverage fallback allowances by face ([#960](https://github.com/galanov-and-co/gco-devkit/issues/960)) ([da37ddd](https://github.com/galanov-and-co/gco-devkit/commit/da37ddd76c64c5e46692e20252d9b2ff18a6ce20))
+
+## [5.8.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.7.0...create-gco-app-v5.8.0) (2026-10-16)
+
+
+### Features
+
+* font coverage and a 1.5 line-height floor for scaffolded mobile apps ([#946](https://github.com/galanov-and-co/gco-devkit/issues/946)) ([a0446f8](https://github.com/galanov-and-co/gco-devkit/commit/a0446f82188cd5e886d6a4eee5bf51442a85bf81))
+
+
+### Bug Fixes
+
+* **create-gco-app:** require @galanov-and-co/i18n 3.4.0 for the mobile font-coverage test ([#957](https://github.com/galanov-and-co/gco-devkit/issues/957)) ([e13e5ac](https://github.com/galanov-and-co/gco-devkit/commit/e13e5acab96a0126cf8bb5fe0e2c82e9d69731e0))
+
+## [5.7.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.6.0...create-gco-app-v5.7.0) (2026-10-15)
+
+
+### Features
+
+* **create-gco-app:** Go services meet the hub app contract ([#950](https://github.com/galanov-and-co/gco-devkit/issues/950)) ([1080214](https://github.com/galanov-and-co/gco-devkit/commit/1080214e697586669d4b5027693342f8e832d0bb))
+
+## [5.6.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.5.2...create-gco-app-v5.6.0) (2026-10-14)
+
+
+### Features
+
+* **create-gco-app:** scaffold on agent 1.0.0 and i18n-cli 6.0.1 ([#932](https://github.com/galanov-and-co/gco-devkit/issues/932)) ([e975698](https://github.com/galanov-and-co/gco-devkit/commit/e97569882f3237c3bac3958068a7fd159c11685f))
+
+
+### Bug Fixes
+
+* **ci:** log wrangler at debug level in the e2e production server log ([#944](https://github.com/galanov-and-co/gco-devkit/issues/944)) ([455d7ee](https://github.com/galanov-and-co/gco-devkit/commit/455d7eee91cf0f3bad02775fb67c4042bfdd1332))
+
+## [5.5.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.5.1...create-gco-app-v5.5.2) (2026-10-14)
+
+
+### Bug Fixes
+
+* **create-gco-app:** sync the mobile app before prebuild on EAS ([#937](https://github.com/galanov-and-co/gco-devkit/issues/937)) ([b7e4862](https://github.com/galanov-and-co/gco-devkit/commit/b7e48623358098a18a7f452fe55b4a5e16de8d07))
+
+## [5.5.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.5.0...create-gco-app-v5.5.1) (2026-10-14)
+
+
+### Bug Fixes
+
+* **ci:** sync i18n catalogs and set the build mode in the mobile runner lanes ([#929](https://github.com/galanov-and-co/gco-devkit/issues/929)) ([c41421a](https://github.com/galanov-and-co/gco-devkit/commit/c41421a3f9231127f5559a980fbd72fdca5f3c68))
+
+## [5.5.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.4.4...create-gco-app-v5.5.0) (2026-10-13)
+
+
+### Features
+
+* **ci:** serve the production build in e2e and drop the old pseudo steps ([#925](https://github.com/galanov-and-co/gco-devkit/issues/925)) ([8dfa5d7](https://github.com/galanov-and-co/gco-devkit/commit/8dfa5d79d632816be950424f5d615c83937188a5))
+
+## [5.4.4](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.4.3...create-gco-app-v5.4.4) (2026-10-13)
+
+
+### Bug Fixes
+
+* **ci:** map NPMRC_PATH and build the e2e stack on every job ([#912](https://github.com/galanov-and-co/gco-devkit/issues/912)) ([91f5dde](https://github.com/galanov-and-co/gco-devkit/commit/91f5dde10d17c1fe6a626ec69f627d6f4efa7f45))
+
+## [5.4.3](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.4.2...create-gco-app-v5.4.3) (2026-10-13)
+
+
+### Bug Fixes
+
+* **create-gco-app:** keep the frontend Worker bundle out of format:check ([#908](https://github.com/galanov-and-co/gco-devkit/issues/908)) ([08b5af2](https://github.com/galanov-and-co/gco-devkit/commit/08b5af25550b820ba2cc071bfe67cbf022320c60))
+
+## [5.4.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.4.1...create-gco-app-v5.4.2) (2026-10-13)
+
+
+### Bug Fixes
+
+* **create-gco-app:** move .assetsignore only out of a build below dist/ ([#901](https://github.com/galanov-and-co/gco-devkit/issues/901)) ([bb5b084](https://github.com/galanov-and-co/gco-devkit/commit/bb5b084261a4471b22e21c964957c6fcc0fdd554))
+* **create-gco-app:** page-weight unicode-range, ar-XB sweep runs, sole-frontend route, datetimeformat pin ([#894](https://github.com/galanov-and-co/gco-devkit/issues/894)) ([6d27f93](https://github.com/galanov-and-co/gco-devkit/commit/6d27f93c9f7483ec3433ca27314dcb1c7a52a035))
+* **i18n-cli:** scan a Worker that declares no assets ([#900](https://github.com/galanov-and-co/gco-devkit/issues/900)) ([b9808d2](https://github.com/galanov-and-co/gco-devkit/commit/b9808d26163e86b867e20c369557cc27d09853ae))
+* **i18n-cli:** write each component's FormatJS data from its own install ([#897](https://github.com/galanov-and-co/gco-devkit/issues/897)) ([1311f7c](https://github.com/galanov-and-co/gco-devkit/commit/1311f7c608907e214891b4e40ec2944b670c9da2))
+* **pseudo-scan:** export the Expo app without Hermes bytecode ([#898](https://github.com/galanov-and-co/gco-devkit/issues/898)) ([214fa68](https://github.com/galanov-and-co/gco-devkit/commit/214fa68f505bd67d013662d244ede4b50518b91a))
+
+## [5.4.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.4.0...create-gco-app-v5.4.1) (2026-10-12)
+
+
+### Bug Fixes
+
+* **create-gco-app:** carry the Claude Agent SDK licence rows in the template ledger ([#881](https://github.com/galanov-and-co/gco-devkit/issues/881)) ([d7b8e68](https://github.com/galanov-and-co/gco-devkit/commit/d7b8e682ff7457becd58775a8fc14e58b353f0ca))
+
+## [5.4.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.3.1...create-gco-app-v5.4.0) (2026-10-12)
+
+
+### Features
+
+* **create-gco-app:** scaffold on i18n-cli 5 with the agent ([#871](https://github.com/galanov-and-co/gco-devkit/issues/871)) ([26df4b2](https://github.com/galanov-and-co/gco-devkit/commit/26df4b26d89c92cc64b58e3df06cc7b5b1714a31))
+
 ## [5.3.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v5.3.0...create-gco-app-v5.3.1) (2026-10-12)
 
 

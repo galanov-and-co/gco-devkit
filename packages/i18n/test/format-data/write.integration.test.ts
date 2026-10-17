@@ -207,6 +207,29 @@ process.stdout.write(JSON.stringify({ file, input: JSON.parse(readFileSync(file,
     expect(() => runWithInputFile(fail, {}, 60_000)).toThrow(new I18nError('fail failed: no entries'));
   });
 
+  it('names an uncaught error’s type and message in full when its stack runs past the end it keeps', () => {
+    // As kept-date-keys fails on an intl-datetimeformat below 7.8.0: a RangeError under a stack longer than the tail.
+    const deep = program('deep', `Error.stackTraceLimit = 100;
+const deep = (n) => { if (n === 0) throw new RangeError('Calendar "persian" is not supported'); deep(n - 1); };
+deep(60);`);
+    expect(() => runWithInputFile(deep, {}, 60_000)).toThrow(/^deep failed: RangeError: Calendar "persian" is not supported; stderr ends: [\s\S]*Node\.js v[\d.]+$/);
+  });
+
+  it('names the uncaught error, not an error-like line the program printed before it, and bounds that line', () => {
+    const decoy = program('decoy', `Error.stackTraceLimit = 100;
+process.stderr.write('Error: a warning the program printed\\n');
+const deep = (n) => { if (n === 0) throw new RangeError('x'.repeat(2000)); deep(n - 1); };
+deep(60);`);
+    expect(() => runWithInputFile(decoy, {}, 60_000)).toThrow(new RegExp(`^decoy failed: RangeError: x{488}…; stderr ends: `));
+  });
+
+  it('cuts the error line by code point, never inside a surrogate pair', () => {
+    const astral = program('astral', `Error.stackTraceLimit = 100;
+const deep = (n) => { if (n === 0) throw new RangeError('x'.repeat(487) + '\\u{1F600}'.repeat(100)); deep(n - 1); };
+deep(60);`);
+    expect(() => runWithInputFile(astral, {}, 60_000)).toThrow(new RegExp(`^astral failed: RangeError: x{487}\u{1F600}…; stderr ends: `, 'u'));
+  });
+
   it('throws I18nError naming the program’s exit status and signal when it fails printing nothing on stderr', () => {
     const silent = program('silent', `process.exit(3);`);
     expect(() => runWithInputFile(silent, {}, 60_000)).toThrow(new I18nError('silent failed: exit status 3, signal null, nothing on stderr'));

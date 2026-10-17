@@ -6,6 +6,7 @@
  */
 
 import { mkdir, rm, readFile, readdir, stat, lstat, readlink, writeFile } from 'node:fs/promises';
+import { getFileInfo } from 'prettier';
 import { parse as parseYaml } from 'yaml';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -41,7 +42,7 @@ const EXPECTED_ISSUE_REFERENCE_CALLER = {
       types: ['opened', 'edited', 'reopened', 'synchronize', 'labeled', 'unlabeled'],
     },
   },
-  permissions: { contents: 'read' },
+  permissions: { contents: 'read', 'pull-requests': 'read' },
   jobs: {
     'issue-reference': {
       uses: 'galanov-and-co/gco-devkit/.github/workflows/gco-issue-reference.yml@v1',
@@ -863,6 +864,47 @@ describe('createProject — frontend ported parity files', () => {
       expect(gitignore, `missing entry: ${entry}`).toContain(entry);
     }
   });
+
+  it("keeps the build's Worker bundle out of the frontend's format:check", async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'fe-format',
+      org: 'test-org',
+      domain: 'fe-format.dev',
+      targetDir,
+      components: { frontend: ['main'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const feRoot = path.join(targetDir, 'frontend', 'main');
+    // Each mode's build writes under `.wrangler/` inside the frontend: a static build's `worker:bundle` runs a
+    // wrangler dry run into OUTDIR, and an SSR build's Cloudflare adapter writes the MODE_BUILD_ARTIFACTS. Git
+    // ignores them through the root .gitignore, but `prettier --check .` run here reads only this directory's two
+    // ignore files, so a local build followed by format:check fails unless one of them names each path.
+    const bundler = await readText(path.join(feRoot, 'scripts', 'bundle-worker.ts'));
+    const outdir = /const OUTDIR = '([^']+)';/.exec(bundler)?.[1];
+    expect(outdir, 'bundle-worker.ts no longer declares OUTDIR').toBeDefined();
+    const modeArtifacts = await readText(path.join(feRoot, 'scripts', 'mode-artifacts.ts'));
+    const artifactList = /export const MODE_BUILD_ARTIFACTS = \[([^\]]*)\]/.exec(modeArtifacts)?.[1];
+    expect(artifactList, 'mode-artifacts.ts no longer declares MODE_BUILD_ARTIFACTS').toBeDefined();
+    const artifacts = [...artifactList!.matchAll(/'([^']+)'/g)].map((match) => match[1]!);
+    expect(artifacts, 'MODE_BUILD_ARTIFACTS read as empty').not.toHaveLength(0);
+    const ignorePath = [path.join(feRoot, '.gitignore'), path.join(feRoot, '.prettierignore')];
+    // The two files wrangler's dry run writes into OUTDIR (gco-devkit#907), and every SSR build artifact.
+    const built = [...['locale-router.js', 'README.md'].map((file) => `${outdir!}/${file}`), ...artifacts];
+    for (const file of built) {
+      const info = await getFileInfo(path.join(feRoot, file), { ignorePath });
+      expect(info.ignored, `prettier checks ${file}`).toBe(true);
+    }
+    // Control: the bundled source itself is still checked, so the entry is no blanket ignore.
+    const source = path.join(feRoot, 'src', 'locale-router.ts');
+    expect(await fileExists(source)).toBe(true);
+    expect((await getFileInfo(source, { ignorePath })).ignored).toBe(false);
+  });
 });
 
 // ─── 2. Frontend-only create ──────────────────────────────────────────────────
@@ -1282,6 +1324,33 @@ describe('createProject — duplicate component prevention', () => {
   });
 });
 
+describe('createProject — database names', () => {
+  it.each([
+    ['postgres', 'user', 'is a Postgres keyword'],
+    ['postgres', 'public', 'cannot take a schema named "public"'],
+    ['postgres', 'pg_main', 'Postgres reserves names starting with pg_'],
+    ['postgres', 'a'.repeat(64), 'at most 63 characters'],
+    ['d1', 'main-db', 'Database name "main-db" is invalid'],
+  ] as const)('refuses %s database %j before writing anything', async (type, name, reason) => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await expect(
+      createProject({
+        projectName: 'db-name-test',
+        org: 'test-org',
+        domain: 'test.dev',
+        targetDir,
+        components: {},
+        databases: { [type]: [name] },
+        install: false,
+        git: false,
+      }),
+    ).rejects.toThrow(reason);
+    expect(await fileExists(targetDir)).toBe(false);
+  });
+});
+
 // ─── 6. Single compose.yaml ───────────────────────────────────────────────────
 
 describe('createProject — single compose.yaml', () => {
@@ -1374,9 +1443,53 @@ describe('createProject — single compose.yaml', () => {
     expect(services['go-svc']).toBeDefined();
     expect(volumes['pgdata-core-dev']).toBeDefined();
 
+    // The database URL reaches the service as the secret file PRIMARY_DB_URL
+    // under SECRETS_DIR, never as an environment variable.
     const go = services['go-svc'] as Record<string, unknown>;
-    const env = go['environment'] as Record<string, string>;
-    expect(env['DB_PRIMARY_URL']).toContain('postgres-core:5432/core_dev');
+    expect(go['environment']).toEqual({ SECRETS_DIR: '/run/dev-secrets' });
+    expect(go['configs']).toEqual([
+      { source: 'go-svc-primary-db-url', target: '/run/dev-secrets/PRIMARY_DB_URL' },
+    ]);
+    const configs = parsed['configs'] as Record<string, { content: string }>;
+    expect(configs['go-svc-primary-db-url']?.content).toContain('postgres-core:5432/core_dev');
+    expect(content).not.toMatch(/DB_(PRIMARY|REPLICA)_URL/);
+
+    // The dev probe is the image's process-only healthcheck command, the one
+    // the hub runs, never a routed path under the request cap.
+    expect((go['healthcheck'] as Record<string, unknown>)['test']).toEqual(['CMD', 'healthcheck']);
+  });
+
+  it('single frontend: its Traefik router owns the root, below the /api and /edge routers', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'single-fe',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { frontend: ['main'], worker: ['api'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    const parsed = parseYaml(await readText(path.join(targetDir, 'compose.yaml'))) as {
+      services: Record<string, { labels: string[] }>;
+    };
+    expect(parsed.services['frontend-main']?.labels).toEqual(
+      expect.arrayContaining([
+        'traefik.http.routers.frontend-main.rule=Host(`localhost`) && PathPrefix(`/`)',
+        'traefik.http.routers.frontend-main.priority=1',
+      ]),
+    );
+    // The rule matches the frontend's Astro base.
+    expect(await readText(path.join(targetDir, 'frontend/main/astro.config.ts'))).toContain(
+      "base: '/'",
+    );
+    expect(parsed.services['worker-api']?.labels).toContain(
+      'traefik.http.routers.worker-api.rule=PathPrefix(`/edge/api`)',
+    );
   });
 
   it('multi-frontend: each frontend has a path-prefixed Traefik router', async () => {
@@ -1399,7 +1512,75 @@ describe('createProject — single compose.yaml', () => {
     expect(content).toContain('routers.frontend-admin.rule');
     expect(content).toContain('PathPrefix(`/main`)');
     expect(content).toContain('PathPrefix(`/admin`)');
+    // The first frontend was added as the sole one, at the root; the second moved it under its name.
+    expect(content).not.toContain('PathPrefix(`/`)');
   });
+
+  it('adding a second frontend leaves an edited router rule of the first alone', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'edited-fe',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { frontend: ['main'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+    const composePath = path.join(targetDir, 'compose.yaml');
+    const edited = 'traefik.http.routers.frontend-main.rule=Host(`app.localhost`)';
+    await writeFile(
+      composePath,
+      (await readText(composePath)).replace(
+        'traefik.http.routers.frontend-main.rule=Host(`localhost`) && PathPrefix(`/`)',
+        edited,
+      ),
+      'utf-8',
+    );
+
+    const result = await addComponent('frontend', 'admin', { projectRoot: targetDir, skipInstall: true });
+
+    const content = await readText(composePath);
+    expect(content).toContain(edited);
+    expect(content).toContain('PathPrefix(`/admin`)');
+    // The kept rule is named, as the rebase names the files it leaves to the owner.
+    expect(result.staleAfterRebase).toContain('compose.yaml');
+  }, 180_000);
+
+  it('adding a third frontend names no router rule, edited or not: only 1 → 2 moves one', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'third-fe',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { frontend: ['main', 'admin'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+    const composePath = path.join(targetDir, 'compose.yaml');
+    const edited = 'traefik.http.routers.frontend-admin.rule=Host(`admin.localhost`)';
+    await writeFile(
+      composePath,
+      (await readText(composePath)).replace(
+        'traefik.http.routers.frontend-admin.rule=Host(`localhost`) && PathPrefix(`/admin`)',
+        edited,
+      ),
+      'utf-8',
+    );
+
+    const result = await addComponent('frontend', 'ops', { projectRoot: targetDir, skipInstall: true });
+
+    const content = await readText(composePath);
+    expect(content).toContain(edited);
+    expect(content).toContain('PathPrefix(`/ops`)');
+    expect(result.rebasedFiles).toEqual([]);
+    expect(result.staleAfterRebase).toEqual([]);
+  }, 180_000);
 
   it('multi-worker: each worker has a distinct PathPrefix router', async () => {
     const targetDir = makeTargetDir();
@@ -1424,50 +1605,166 @@ describe('createProject — single compose.yaml', () => {
     expect(content).toContain('PathPrefix(`/edge/edge`)');
   });
 
-  it('multi-postgres: per-DB container, per-DB volume, per-DB migrate', async () => {
+  it('refuses a second Postgres database by name, before writing anything', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
 
-    const result = await createProject({
-      projectName: 'multi-pg',
+    await expect(
+      createProject({
+        projectName: 'multi-pg',
+        org: 'test-org',
+        domain: 'test.dev',
+        targetDir,
+        components: { go: ['svc'] },
+        databases: { postgres: ['main', 'analytics'] },
+        install: false,
+        git: false,
+      }),
+    ).rejects.toThrow(
+      '--postgres names "main" and "analytics": a project has one Postgres database, as a hub tenant has one ' +
+        'database. Pass one --postgres, and once the project exists give each further module a schema in "main" ' +
+        '(create-gco-app add schema main <schema>). A component that needs a Postgres database of its own ' +
+        'belongs in a second app.',
+    );
+    expect(await fileExists(targetDir)).toBe(false);
+  });
+
+  it('names --type postgres in the refusal when a D1 shares the Postgres database\'s name', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await expect(
+      createProject({
+        projectName: 'multi-pg',
+        org: 'test-org',
+        domain: 'test.dev',
+        targetDir,
+        components: {},
+        databases: { d1: ['main'], postgres: ['main', 'analytics'] },
+        install: false,
+        git: false,
+      }),
+    ).rejects.toThrow('(create-gco-app add schema main <schema> --type postgres)');
+    expect(await fileExists(targetDir)).toBe(false);
+  });
+
+  it('allows several D1 databases beside the Postgres one, and a D1 that shares its name', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'multi-d1-pg',
       org: 'test-org',
       domain: 'test.dev',
       targetDir,
-      components: { go: ['svc'] },
-      databases: { postgres: ['main', 'analytics'] },
+      components: {},
+      databases: { d1: ['main', 'audit'], postgres: ['main'] },
       install: false,
       git: false,
     });
 
-    const content = await readText(path.join(targetDir, 'compose.yaml'));
-    const parsed = parseYaml(content) as Record<string, unknown>;
-    const services = parsed['services'] as Record<string, unknown>;
-    const volumes = parsed['volumes'] as Record<string, unknown>;
-    expect(services['postgres-main']).toBeDefined();
-    expect(services['postgres-analytics']).toBeDefined();
-    expect(services['postgres-migrate-main']).toBeDefined();
-    expect(services['postgres-migrate-analytics']).toBeDefined();
-    expect(volumes['pgdata-main-dev']).toBeDefined();
-    expect(volumes['pgdata-analytics-dev']).toBeDefined();
+    const spec = JSON.parse(await readText(path.join(targetDir, '.gco.spec.json'))) as {
+      databases: { type: string; name: string }[];
+    };
+    expect(spec.databases.map((d) => `${d.type}/${d.name}`)).toEqual(['d1/main', 'd1/audit', 'postgres/main']);
+  });
 
-    // Ambiguous (2 postgres): go should NOT auto-bind; no DB_PRIMARY_URL.
-    const go = services['go-svc'] as Record<string, unknown>;
-    expect(go['environment']).toBeUndefined();
+  it('two Go services share the one Postgres database', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
 
-    // F15: createProject reports the ambiguously-unbound go component.
-    expect(result.unboundComponents).toHaveLength(1);
-    expect(result.unboundComponents[0]?.component.name).toBe('svc');
-    expect(result.unboundComponents[0]?.dbType).toBe('postgres');
-    expect(result.unboundComponents[0]?.candidateDbNames).toEqual([
-      'main',
-      'analytics',
+    const result = await createProject({
+      projectName: 'shared-pg',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { go: ['api', 'jobs'] },
+      databases: { postgres: ['main'] },
+      install: false,
+      git: false,
+    });
+
+    // Both services bind the one database implicitly; neither is reported unbound.
+    const spec = JSON.parse(await readText(path.join(targetDir, '.gco.spec.json'))) as {
+      components: { name: string; databases?: string[] }[];
+    };
+    expect(spec.components.map((c) => [c.name, c.databases])).toEqual([
+      ['api', ['main']],
+      ['jobs', ['main']],
     ]);
+    expect(result.unboundComponents).toEqual([]);
 
-    // F15: README documents the unbound component + `add binding` remedy.
-    const readme = await readText(path.join(targetDir, 'README.md'));
-    expect(readme).toContain('## Unbound Components');
-    expect(readme).toContain('**go/svc** has no postgres binding');
-    expect(readme).toContain('create-gco-app add binding svc <postgres-name>');
+    // One container, one volume, one schemas job and one migration job, which both services wait on.
+    const parsed = parseYaml(await readText(path.join(targetDir, 'compose.yaml'))) as Record<string, unknown>;
+    const services = parsed['services'] as Record<string, Record<string, unknown>>;
+    expect(Object.keys(services).filter((k) => /^(postgres|schemas)-/.test(k)).sort()).toEqual([
+      'postgres-main',
+      'postgres-migrate-main',
+      'schemas-main',
+    ]);
+    expect(Object.keys(parsed['volumes'] as Record<string, unknown>).filter((k) => k.startsWith('pgdata-'))).toEqual([
+      'pgdata-main-dev',
+    ]);
+    const configs = parsed['configs'] as Record<string, { content: string }>;
+    for (const name of ['api', 'jobs']) {
+      const go = services[`go-${name}`]!;
+      expect(go['environment']).toEqual({ SECRETS_DIR: '/run/dev-secrets' });
+      expect(go['configs']).toEqual([
+        { source: `go-${name}-primary-db-url`, target: '/run/dev-secrets/PRIMARY_DB_URL' },
+      ]);
+      expect(go['depends_on']).toEqual({ 'migrate-ready': { condition: 'service_completed_successfully' } });
+      expect(configs[`go-${name}-primary-db-url`]?.content).toBe(
+        'postgres://app:dev_password@postgres-main:5432/main_dev?sslmode=disable',
+      );
+
+      // Each service's tests and queries run against the one database package.
+      const dir = path.join(targetDir, 'server', name);
+      expect(await readText(path.join(dir, 'Makefile'))).toContain('DB_DIR := ../../server/postgres/main\n');
+      expect(await readText(path.join(dir, 'pkg', 'testutil', 'db.go'))).toContain(
+        'const databasePackage = "../../server/postgres/main"',
+      );
+      expect(await readText(path.join(dir, 'sqlc.yaml'))).toContain(
+        'schema: ../../server/postgres/main/main/schema.sql',
+      );
+      expect(await readText(path.join(dir, 'pkg', 'config', 'config.go'))).toContain(
+        'PrimaryDBURL = "PRIMARY_DB_URL"',
+      );
+    }
+
+    // The one host port, at the Postgres default.
+    expect(await readText(path.join(targetDir, '.env.example'))).toContain(
+      "# PostgreSQL direct access — the project's Postgres database\n# HOST_POSTGRES_MAIN_PORT=5432\n",
+    );
+  });
+
+  it('a Postgres database: its first schema, its CI caller, and its migration image released', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'pg-only',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { frontend: ['main'] },
+      databases: { postgres: ['main'] },
+      install: false,
+      git: false,
+    });
+
+    const spec = await readJson(path.join(targetDir, '.gco.spec.json')) as { databases: { schemas: string[] }[] };
+    expect(spec.databases[0]?.schemas).toEqual(['main']);
+    expect(await fileExists(path.join(targetDir, 'server', 'postgres', 'main', 'main', 'schema.sql'))).toBe(true);
+
+    const config = await readJson(path.join(targetDir, '.github', 'release-please-config.json')) as {
+      packages: Record<string, unknown>;
+    };
+    expect(config.packages['server/postgres/main']).toEqual({ 'release-type': 'node', component: 'postgres-main' });
+
+    const workflows = path.join(targetDir, '.github', 'workflows');
+    expect(await readText(path.join(workflows, 'postgres-main-ci.yml'))).toContain('gco-postgres-ci.yml@v1');
+    // No Go service, yet the migration image needs its platforms.
+    expect(await readText(path.join(workflows, 'release.yml'))).toContain('platforms: linux/amd64,linux/arm64');
   });
 
   it('multi-d1 worker: ambiguous spec leaves worker unbound with notice', async () => {

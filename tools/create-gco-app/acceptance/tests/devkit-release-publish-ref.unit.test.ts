@@ -536,8 +536,10 @@ describe('wiring — the release commit reaches every publish checkout (whole pa
 
   it('the Docker image’s revision label names the commit it was built from', () => {
     const doc = parseWorkflow(readDevkit(PUBLISH_DOCKER), PUBLISH_DOCKER);
+    // The build runs inside the publish-image composite, which hands `labels` to each
+    // platform's docker/build-push-action unchanged.
     const build = (job(doc, PUBLISH_DOCKER, 'publish').steps ?? []).find((s) =>
-      (s.uses ?? '').startsWith('docker/build-push-action@'),
+      (s.uses ?? '').startsWith('galanov-and-co/gco-devkit/.github/actions/publish-image@'),
     );
     const labels = build?.with?.['labels'];
     expect(typeof labels).toBe('string');

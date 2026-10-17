@@ -35,4 +35,16 @@ describe('gluestack Button render smoke', () => {
     expect(screen.getByText('Get started').props).toMatchObject({ numberOfLines: 1 });
     expect(screen.getByText('Two lines').props).toMatchObject({ numberOfLines: 2 });
   });
+
+  it('centres the label, so a wrapped one sits where a one-line one does', () => {
+    render(
+      <Button>
+        <ButtonText numberOfLines={2}>A label long enough to wrap</ButtonText>
+      </Button>,
+    );
+    const { className } = screen.getByText('A label long enough to wrap').props as {
+      className?: string;
+    };
+    expect(className?.split(/\s+/)).toContain('text-center');
+  });
 });

@@ -13,11 +13,11 @@
  *
  *   1. **An amd64-only image and a genuine multi-arch image have the SAME NUMBER
  *      of index entries.** A buildx push adds an attestation manifest the registry
- *      reports as `unknown/unknown`, so the real `gco-postgres` fixture has two
+ *      reports as `unknown/unknown`, so the real amd64-only fixture has two
  *      entries and the real `vrt-runner` fixture has two entries. A guard that
  *      compared lengths would pass both. The fixtures inlined here are the shapes
  *      captured from ghcr.io in
- *      `infra/planning/20260731-dedicated-github-runners/phase-10-fixture-and-guard-evidence.md`.
+ *      `infra/planning/2026/07/20260731-dedicated-github-runners/phase-10-fixture-and-guard-evidence.md`.
  *   2. **An auth failure must not read as a wrong architecture.** `unauthorized`
  *      (no credential) and `denied: denied` (a credential without access) are the
  *      same arm in two wordings, both observed against ghcr.io; a missing manifest
@@ -54,9 +54,9 @@ const VERIFY_SH = path.join(ACTION_DIR, 'verify-image-platform.sh');
 const ACTION_YML = path.join(ACTION_DIR, 'action.yml');
 
 /**
- * `ghcr.io/galanov-and-co/gco-postgres@sha256:4f334c95…`, as
- * `docker manifest inspect --verbose` reports it: ONE runnable architecture plus
- * one attestation entry. Two entries.
+ * An amd64-only image the organisation published from a buildx push (a package
+ * since retired, `sha256:4f334c95…`), as `docker manifest inspect --verbose`
+ * reported it: ONE runnable architecture plus one attestation entry. Two entries.
  */
 const AMD64_ONLY = JSON.stringify([
   { Ref: 'amd64-leg', Descriptor: { platform: { architecture: 'amd64', os: 'linux' } } },

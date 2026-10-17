@@ -341,6 +341,111 @@ describe('gco-i18n pseudo-scan', () => {
     }
   });
 
+  /**
+   * A Worker that declares no assets (gco-devkit#896): wrangler prints no "Read N files from the assets directory" line,
+   * so the log has no upload list. `--no-assets`, which the action sets from wrangler's own reading of the config,
+   * accepts a debug-level log without one; the script is read from the form.
+   */
+  const DEBUG_LOG = '🪵  Writing logs to "/home/runner/.config/.wrangler/logs/wrangler.log"\nTotal Upload: 0.16 KiB / gzip: 0.14 KiB\nNo bindings found.\n--dry-run: exiting now.\n';
+  const INFO_LOG = 'Total Upload: 0.16 KiB / gzip: 0.14 KiB\nNo bindings found.\n--dry-run: exiting now.\n';
+
+  it('--no-assets: a debug-level log without an assets line scans the script from the form', async () => {
+    const log = path.join(scratch, 'no-assets-debug.log');
+    writeFileSync(log, DEBUG_LOG);
+    const clean = await uploadForm('no-assets-clean', [METADATA, { name: 'index.js', type: MODULE, content: 'export default {};\n' }]);
+    expect(run('pseudo-scan', '--wrangler-log', log, '--no-assets', '--upload-form', clean)).toEqual({
+      status: 0,
+      stdout:
+        'pseudo-scan: upload: the Worker declares no assets: 0 files\n' +
+        `pseudo-scan: upload form ${clean} (0 source maps not read): 2 parts, 45 bytes, 0 findings\n` +
+        'pseudo-scan: 2 files, 45 bytes, 0 findings\n',
+      stderr: '',
+    });
+    const live = await uploadForm('no-assets-live', [METADATA, { name: 'index.js', type: MODULE, content: `export const m = "${pseudoLocalize('Welcome', 'en-XA')}";\n` }]);
+    const red = run('pseudo-scan', '--wrangler-log', log, '--no-assets', '--upload-form', live);
+    expect(red.status).toBe(1);
+    expect(red.stderr).toMatch(/: index\.js: sentinel "UTF-8"\n$/);
+    // Control: the same log without --no-assets is refused, as it was before.
+    expect(run('pseudo-scan', '--wrangler-log', log, '--upload-form', clean).status).toBe(2);
+  });
+
+  it('--no-assets exits 2 on a log that is not debug-level, on a log that read assets, and without a form', async () => {
+    const info = path.join(scratch, 'no-assets-info.log');
+    writeFileSync(info, INFO_LOG);
+    const form = await uploadForm('no-assets-form', [METADATA, { name: 'index.js', type: MODULE, content: 'export default {};\n' }]);
+    const notDebug = run('pseudo-scan', '--wrangler-log', info, '--no-assets', '--upload-form', form);
+    expect({ status: notDebug.status, stdout: notDebug.stdout }).toEqual({ status: 2, stdout: '' });
+    expect(notDebug.stderr).toMatch(/is not a WRANGLER_LOG=debug log/);
+    const assets = path.join(scratch, 'no-assets-read.log');
+    writeFileSync(assets, `${DEBUG_LOG}✨ Read 1 file from the assets directory /w/public\n/a.txt\n`);
+    const contradicted = run('pseudo-scan', '--wrangler-log', assets, '--no-assets', '--upload-form', form);
+    expect({ status: contradicted.status, stdout: contradicted.stdout }).toEqual({ status: 2, stdout: '' });
+    expect(contradicted.stderr).toMatch(/read an assets directory, but --no-assets says the Worker declares none/);
+    const debug = path.join(scratch, 'no-assets-alone.log');
+    writeFileSync(debug, DEBUG_LOG);
+    // The script is read from the form: without one there is nothing to check.
+    expect(run('pseudo-scan', '--wrangler-log', debug, '--no-assets')).toEqual({ status: 2, stdout: '', stderr: PSEUDO_SCAN_USAGE });
+    // --no-assets describes a dry run's log; alone it is a usage error.
+    expect(run('pseudo-scan', '--no-assets', '--upload-form', form)).toEqual({ status: 2, stdout: '', stderr: PSEUDO_SCAN_USAGE });
+  });
+
+  it('--no-assets exits 2 on a form without the script part: metadata alone, metadata and a map, a missing main module', async () => {
+    const log = path.join(scratch, 'no-assets-script.log');
+    writeFileSync(log, DEBUG_LOG);
+    const map: FormPart = { name: 'index.js.map', type: SOURCE_MAP, content: mapOf('export default {};\n') };
+    const forms = {
+      'metadata alone': [METADATA],
+      'metadata and a map': [METADATA, map],
+      'a part that is not the main module': [METADATA, { name: 'other.js', type: MODULE, content: 'export default {};\n' }],
+    };
+    for (const [why, parts] of Object.entries(forms)) {
+      const refused = run('pseudo-scan', '--wrangler-log', log, '--no-assets', '--upload-form', await uploadForm(`no-script-${parts.length}-${why.length}`, parts));
+      expect({ status: refused.status, stdout: refused.stdout }, why).toEqual({ status: 2, stdout: '' });
+      expect(refused.stderr, why).toMatch(/holds no part for the main module "index\.js"/);
+    }
+    // Without a main module named, any part that is neither metadata nor a map is the script.
+    const unnamed = await uploadForm('no-main-module', [{ name: 'metadata', content: '{"bindings":[]}' }, { name: 'worker.js', type: MODULE, content: 'export default {};\n' }]);
+    expect(run('pseudo-scan', '--wrangler-log', log, '--no-assets', '--upload-form', unnamed).status).toBe(0);
+    const bare = await uploadForm('no-main-module-bare', [{ name: 'metadata', content: '{"bindings":[]}' }]);
+    expect(run('pseudo-scan', '--wrangler-log', log, '--no-assets', '--upload-form', bare)).toMatchObject({ status: 2, stdout: '' });
+    // --no-assets reads the script from the form alone: a --dir is no stand-in for it.
+    const dir = path.join(scratch, 'no-assets-dir');
+    mkdirSync(dir);
+    writeFileSync(path.join(dir, 'README.md'), 'written by wrangler');
+    expect(run('pseudo-scan', '--wrangler-log', log, '--no-assets', '--dir', dir)).toEqual({ status: 2, stdout: '', stderr: PSEUDO_SCAN_USAGE });
+  });
+
+  it('--no-assets finds a main module by its name as FormData writes it: non-ASCII, a quote, a percent sign, a line break', async () => {
+    // FormData writes a part's name in UTF-8, each lone CR or LF made CRLF and then `"`, CR and LF escaped as %22, %0D
+    // and %0A; `%` itself is never escaped, so `a"b.js` and `a%22b.js` share one written name. Metadata holds the name
+    // as JSON. A finding names the part as written, never with a raw line break.
+    const log = path.join(scratch, 'no-assets-names.log');
+    writeFileSync(log, DEBUG_LOG);
+    const cases: readonly (readonly [string, string])[] = [
+      ['índex.js', 'índex.js'],
+      ['src/日本/main.mjs', 'src/日本/main.mjs'],
+      ['a"b.js', 'a%22b.js'],
+      ['a%22b.js', 'a%22b.js'],
+      ['a%0ab.js', 'a%0ab.js'],
+      ['a%0Db.js', 'a%0Db.js'],
+      ['line\nbreak.js', 'line%0D%0Abreak.js'],
+      ['line\rbreak.js', 'line%0D%0Abreak.js'],
+    ];
+    for (const [index, [main, written]] of cases.entries()) {
+      const metadata: FormPart = { name: 'metadata', content: JSON.stringify({ main_module: main }) };
+      const clean = await uploadForm(`main-${index}-clean`, [metadata, { name: main, type: MODULE, content: 'export default {};\n' }]);
+      expect(run('pseudo-scan', '--wrangler-log', log, '--no-assets', '--upload-form', clean), written).toMatchObject({ status: 0, stderr: '' });
+      const live = await uploadForm(`main-${index}-live`, [metadata, { name: main, type: MODULE, content: `export const m = "${pseudoLocalize('Welcome', 'en-XA')}";\n` }]);
+      const red = run('pseudo-scan', '--wrangler-log', log, '--no-assets', '--upload-form', live);
+      expect(red.status, written).toBe(1);
+      expect(red.stderr, written).toMatch(new RegExp(`^ {2}upload form [^\\n]*: ${written.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: sentinel "UTF-8"\\n`, 'm'));
+    }
+    // A main module that is not in the form is still missing, however it is spelled.
+    const metadata: FormPart = { name: 'metadata', content: JSON.stringify({ main_module: 'a%22b.js' }) };
+    const other = await uploadForm('main-other', [metadata, { name: 'a"c.js', type: MODULE, content: 'export default {};\n' }]);
+    expect(run('pseudo-scan', '--wrangler-log', log, '--no-assets', '--upload-form', other).stderr).toMatch(/holds no part for the main module "a%22b\.js"/);
+  });
+
   it('exits 2 when it cannot check: no source, an empty directory, a log without the upload list', () => {
     expect(run('pseudo-scan')).toEqual({ status: 2, stdout: '', stderr: PSEUDO_SCAN_USAGE });
     const empty = path.join(scratch, 'empty');

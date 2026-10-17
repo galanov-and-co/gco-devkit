@@ -20,7 +20,8 @@ gco-i18n lock import --from <lock> [--into <lock>]
                                  merge one lock's translations into another
 gco-i18n bundle-inputs (--metafile <f> | --record <f>) [--base-dir <dir>] [--outdir <dir> [--max-gzip <bytes>]]
                                  what a Worker script was built from, and its gzip size
-gco-i18n pseudo-scan [--wrangler-log <f>] [--upload-form <f>] [--dir <dir>]…
+gco-i18n pseudo-scan [--wrangler-log <f> [--no-assets]] [--upload-form <f>] [--dir <dir>]…
+                                 (--no-assets requires --wrangler-log and --upload-form)
                                  a pseudo-locale path or text in an upload or an export
         --root <dir>             the product root (default: the current directory)
 gco-i18n [<command>] --help      the usage, the command's own where it has one (also -h); runs nothing
@@ -120,19 +121,22 @@ hashes, so once every component has run, the lock is what one unscoped `sync` wr
 `check` and `preflight` take no `--component` (exit 2): they judge the whole checkout, and a check that skipped a
 component could pass a stale one.
 
-The mobile `intl-data.ts` is built from the tool's own FormatJS install. It names, for each language, the first
-`locale-data` file along the language's chain that the tool's FormatJS has. The app then `require`s those files
-from its own install. Beside the language's own plural file it names the plural file of the locale the language's
+The mobile `intl-data.ts` is built from the app's own FormatJS install, the one Metro bundles: the nearest install of
+each package from the app's directory up, as a bundler resolves it (an install Node reaches only through `NODE_PATH`,
+which pnpm sets for the bins it runs, is not the app's). It names, for each language, the first `locale-data` file
+along the language's chain that this install has. The app then `require`s those files from it. An app that resolves
+no install of some FormatJS package (before its first install, or under a filtered one) is built from the tool's own
+install instead, and `sync` prints one line naming it. Beside the language's own plural file it names the plural file of the locale the language's
 numbers and relative times format as (`ru.js` for `kbd`): FormatJS selects the plural form inside either by that
 locale's rules.
 
 The tool's FormatJS ranges have the same majors as `@galanov-and-co/i18n`'s peer ranges, so both installs are
 releases of the same major. Keep them there.
 
-- If the app's install lacks a file the tool named, the Metro build fails on that `require`. It does not fail
-  silently at runtime.
-- If the app's install has a closer file than the tool's, the app still gets the file the tool named. That is a
-  parent locale's data, which is correct, just less specific.
+- The preflight refuses a language for which that install has no file in a package the app needs it from.
+- Built from the tool's install, a file the app's later install lacks fails the Metro build on its `require`, not
+  silently at runtime; and a closer file in the app's install is not used until the next `sync`. That is a parent
+  locale's data, which is correct, just less specific.
 - Below `@formatjs/intl-datetimeformat` 7.8.0 two languages fail at runtime even though every `require` resolves
   (832 of 832 at 7.5.2). `haw`'s date data throws `TypeError: skeleton.replace is not a function` when
   `loadIntlData('haw')` requires it. `ps`'s registers, but every `new Intl.DateTimeFormat('ps', …)` throws
@@ -148,17 +152,30 @@ releases of the same major. Keep them there.
   a time. `pt-Latn-PT` reads `pt-PT`'s, as create-gco-app's import does. An alias's own file is never on that path:
   `sh` reads `sr`'s, `mo` `ro`'s and `tl` `fil`'s, because FormatJS canonicalizes every request for them.
 
-A web page and a Worker load the FormatJS data `sync` writes, not their own install's. The tool writes that data
-with the FormatJS release `@galanov-and-co/i18n` resolves, and an older runtime may reject it. Measured on the data
-the tool writes today, for all 218 tags:
+A web page and a Worker load the FormatJS data `sync` writes, with their own install's classes. `sync` writes that data
+from the component's own install: the nearest install of each package it gets data for, from its directory up, as a
+bundler resolves it. Data and classes are then one release. That install's `intl-datetimeformat` must be 7.8.0 or
+later when the component gets date data: below it, sync cannot write every language's date data (`ps`'s defaults to
+the Persian calendar, which those releases cannot format), so the Versions row refuses it. A component that resolves no
+install of some package it gets data for (before its first install, or under a filtered install such as the template
+Dockerfile's) gets the data of the FormatJS release `@galanov-and-co/i18n` resolves beside the tool, and `sync` prints
+one line naming it:
+
+```text
+i18n sync: web resolves no FormatJS install of its own; the data came from gco-i18n's.
+```
+
+That release's data may be newer than the component's install, and an older runtime may reject it. Measured on the
+data the tool writes today, for all 218 tags:
 
 - `@formatjs/intl-datetimeformat` 7.5.2, 7.6.0 and 7.6.1 reject every date file 7.8.0 writes; 7.6.2 reads them;
 - `@formatjs/intl-numberformat` 9.3.14 and 9.4.0 reject 9.4.3's number data for languages with their own digits
   (`as`, `bho`, `mni-Mtei`, `mr`, `nqo`, `sat`); 9.4.1 reads it;
 - `relativeTime` and `list` data read on i18n's lowest admitted releases, 12.3.13 and 8.3.13.
 
-So the Versions row refuses a web page or a Worker whose `intl-datetimeformat` or `intl-numberformat` is older than the
-release that wrote the data it gets. It also refuses one that gets a package's data and neither declares that package in
+So for a component that gets the tool's data, the Versions row refuses an installed `intl-datetimeformat` or
+`intl-numberformat` older than the release that wrote it. A component that gets its own install's data is held
+to `intl-datetimeformat` 7.8.0 when it gets date data, and to nothing else. It also refuses one that gets a package's data and neither declares that package in
 its own `dependencies` or `devDependencies` nor installs it, naming it. A declared package passes while it is not
 installed: before the first install, as `create-gco-app` syncs a product before installing it, or under a filtered
 install such as the template Dockerfile's. Once installed, `intl-datetimeformat` and `intl-numberformat` are held to the
@@ -196,11 +213,14 @@ Every command runs it first and acts only when it finds nothing. It reports ever
 file, key or language, the problem and the fix. The rows run in this order:
 
 1. Installed versions. The product must run the gco-i18n it installed. Each installed `@galanov-and-co/i18n` must have
-   the same major as the one the tool compiles with, and no older a minor. A web page or a Worker must resolve an
-   `intl-datetimeformat` and an `intl-numberformat` no older than the release that wrote the data `sync` gives it, and
-   declare or install every FormatJS package whose data it gets. A mobile app that ships `haw` or `ps` must resolve
-   `intl-datetimeformat` 7.8.0 or later, and the tool's FormatJS must have a `locale-data` file for each language it
-   ships, in every package but `intl-pluralrules` for a `plurals: other` language. Every version, the tool's and each
+   the same major as the one the tool compiles with, and no older a minor. A web page or a Worker that resolves no
+   FormatJS install of its own gets the tool's data, and must then resolve an `intl-datetimeformat` and an
+   `intl-numberformat` no older than the release that wrote it, and declare or install every FormatJS package whose
+   data it gets; one on its own install must resolve `intl-datetimeformat` 7.8.0 or later when it gets date data. The
+   tool's own `@galanov-and-co/i18n` must be 3.3.0 or later, whose `writeFormatData` takes the component's install.
+   A mobile app that ships `haw` or `ps` must resolve `intl-datetimeformat` 7.8.0 or later, and its own
+   FormatJS (the tool's, while it has none) must have a `locale-data` file for each language it ships, in every
+   package but `intl-pluralrules` for a `plurals: other` language. Every version, the tool's and each
    component's i18n included, is read from the nearest install up to the filesystem root, as Node and Metro resolve it,
    so a product nested in a workspace takes the workspace's hoisted install. An i18n at the product root is read there
    only; one above it is read only through a component that loads it.
@@ -291,7 +311,9 @@ pnpm exec gco-i18n translate --go-ahead owner-2026-10-01.a --max-calls 40 --max-
 
 It writes every value `check` would report `missing`, `stale` or `unreviewed`. It needs:
 
-- `@galanov-and-co/agent` installed in the project ([The model layer](#the-model-layer));
+- `@galanov-and-co/agent` installed in the project, with the harness package of each provider the run is on:
+  `@galanov-and-co/agent-claude` for `claude`, `@galanov-and-co/agent-codex` for `codex`
+  ([The model layer](#the-model-layer));
 - `claude` or `codex` logged in on a subscription (`claude auth status`, `codex login status`); both, for review on
   the other provider;
 - for a Tier 2–3 language with work to do, the GlotLID model and `uv` (see [Language-ID](#language-id)).
@@ -309,9 +331,12 @@ It writes every value `check` would report `missing`, `stale` or `unreviewed`. I
 | `--issues-dry-run` | print the exclusion issue request instead of sending it |
 | `--root <dir>` | the product root (default: the current directory) |
 
+Every `gco-i18n translate` command the tool prints for you to run (a `check` fix, the merge recovery, a summary line)
+carries the three go-ahead flags as placeholders: fill in the owner's go-ahead id and its caps.
+
 Exit 0: every language written and within the qualification threshold. Exit 1: the run stopped at a cap, refused
-(nothing changed: no provider is logged in, or the project does not install `@galanov-and-co/agent`), left a key
-unwritten or a language over the threshold. Exit 2: a usage error, a `--category` row the agent does not have or
+(nothing changed: no provider is logged in, or the agent is absent, in the setups
+[The model layer](#the-model-layer) names), left a key unwritten or a language over the threshold. Exit 2: a usage error, a `--category` row the agent does not have or
 one with no `claude` or `codex` model, a call that failed, or an agent that is installed and does not load.
 
 A call with no result after 20 minutes fails and stops the run, which saves what it finished. The call's run is
@@ -352,7 +377,7 @@ or where it held none), unchanged (a model's answer, a transliteration or a pseu
 catalog held; a model's keys are named, a transliterated language's and a pseudo-locale's are counted), disputed, not
 written, failing language-ID and retried, and the run's verdict. When a run that judged part of the language
 ([Qualification](#qualification)) leaves another verdict on record, it prints
-`verdict <value> (<reason>) on part of the language: not recorded, the language keeps <value> (gco-i18n translate --redo <tag> judges every key)`.
+`verdict <value> (<reason>) on part of the language: not recorded, the language keeps <value> (gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --redo <tag> judges every key)`.
 Paste the `disputed` lines into the PR as review comments. A `doubt` line is the
 translator's note that the key's English is ambiguous: clarify the English or its `context`.
 
@@ -372,44 +397,65 @@ each other, so one provider with any other `--category` is a usage error.
 
 ### The model layer
 
-`translate` makes its calls through `@galanov-and-co/agent`, an optional peer of this package. `sync`, `check` and
-the preflight never load it, and a project that does not translate does not install it. Where it is absent, a
-`translate` run whose flags are in order prints the install command on one line, changes nothing and exits 1;
-`--help` and a usage error found before the row is read keep their exit codes.
+`translate` makes its calls through `@galanov-and-co/agent`, and reaches each provider through that provider's
+harness package, which brings the vendor's SDK: `@galanov-and-co/agent-claude` for `claude` and
+`@galanov-and-co/agent-codex` for `codex`. The three are peers of this package, each declared optional. `sync`,
+`check` and the preflight never load one.
 
-A project that translates installs it in two steps, in this order.
+| Provider | Harness package | What it brings |
+| -------- | --------------- | -------------- |
+| `claude` | `@galanov-and-co/agent-claude` | `@anthropic-ai/claude-agent-sdk` |
+| `codex` | `@galanov-and-co/agent-codex` | `@openai/codex` |
 
-1. In `pnpm-workspace.yaml`, one line under `allowBuilds`, beside the rulings the project holds:
+A project installs the harness package of each provider it runs `translate` on, and may leave the other out.
+`translate` hands the agent `claude({ auth: 'subscription' })` and `codex({ auth: 'subscription' })` for the
+providers that are logged in and that the run is on (`--providers` narrows them).
 
-   ```yaml
-   allowBuilds:
-     '@google/genai': false
-   ```
+GitHub Packages serves this package without a peer's `optional` flag (gco-devkit#651), so pnpm, which installs
+peers by default (`autoInstallPeers: true`), installs the agent, both harness packages and their trees with this
+tool, in a project that translates or not, and with them `react`, `@types/react` and the `@formatjs/*` peers of
+`@galanov-and-co/i18n`, which that package's README lists. A peer is absent only where the flag holds (another
+registry, or the tool installed from its workspace or a `file:` tarball), or under `autoInstallPeers: false`, where
+pnpm warns of the missing peer and `strictPeerDependencies: true` refuses the install.
 
-2. At the workspace root:
+Where the agent is absent, a `translate` run whose flags are in order prints the install command on one line,
+changes nothing and exits 1; `--help` and a usage error found before the row is read keep their exit codes. The
+command names the agent and both harness packages, each on this package's peer range. Where the agent is installed
+and the harness package of a logged-in provider the run is on is not, the run prints that package's install command
+on one line, changes nothing and exits 1:
+
+```text
+gco-i18n: translate runs on codex through @galanov-and-co/agent-codex, which this project does not install. Run `pnpm add -D -w '@galanov-and-co/agent-codex@^1.0.0'` at the workspace root; nothing was changed
+```
+
+A project installs this tool, or bumps it to 6.x, in two steps, in this order.
+
+1. The install or bump of `@galanov-and-co/i18n-cli`, which brings the agent and the harness packages.
+
+2. At the workspace root, declare the agent and the harness package of each provider the project runs on, which
+   keeps them installed where the flag holds:
 
    ```sh
-   pnpm add -D -w '@galanov-and-co/agent@^0.3.0'
+   pnpm add -D -w '@galanov-and-co/agent@^1.0.0' '@galanov-and-co/agent-claude@^1.0.0' '@galanov-and-co/agent-codex@^1.0.0'
    ```
 
-   The range is this package's peer range, and the refusal prints the command with the range of the installed
-   tool. Without the range pnpm installs the newest agent of all, a version outside the range included, and only
-   warns.
+   A project that runs on one provider leaves the other's harness package out of the command. The ranges are this
+   package's peer ranges, and each refusal prints its command with the ranges of the installed tool. Without a
+   range pnpm installs the newest version of all, one outside the range included, and only warns.
 
-In the other order the command exits 1 with `ERR_PNPM_IGNORED_BUILDS`, having written the dependency and a
-placeholder ruling for `@google/genai`, and every `pnpm exec` then exits 1 until that ruling is set to `false`.
+The agent 1.x and the two harness packages bring no package with an install script, so neither step needs an
+`allowBuilds` line.
 
-- **`esbuild` and `protobufjs`.** The agent's tree brings both and needs neither build script: leave the rulings
-  the project holds.
 - **No override, no gate exemption.** Add no `overrides` entry for the agent or its packages. When pnpm refuses the
   agent or one of the versions it pins as too new for the project's `minimumReleaseAge`
   (`ERR_PNPM_NO_MATURE_MATCHING_VERSION`), wait until the version is old enough; do not add the
   `minimumReleaseAgeExclude` row pnpm's message suggests.
-- **Licences.** The project's licence scan (`scan:osv`) then reports ten packages it holds no ruling for:
-  `@galanov-and-co/agent`, `@anthropic-ai/claude-agent-sdk` and that SDK's eight platform packages. Each takes an
-  entry in the project's `osv-scanner.toml`, a decision its owner records.
+- **Licences.** With any 6.x install of this tool from GitHub Packages (where the flag holds, with the agent's
+  declaration), the project's licence scan (`scan:osv`) reports the packages it holds no ruling for:
+  `@galanov-and-co/agent`, each harness package installed, `@anthropic-ai/claude-agent-sdk` and that SDK's eight
+  platform packages. Each takes an entry in the project's `osv-scanner.toml`, a decision its owner records.
 - **Node.** The agent needs Node 22.19.0 or later.
-- **Subscription logins only.** `translate` declares the agent's `claude` and `codex` harnesses, each on its CLI's
+- **Subscription logins only.** `translate` builds the `claude` and `codex` harnesses, each on its CLI's
   subscription login, and no other access: no API key, and no harness billed by key. A key or token in the
   environment (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and the like) or in the CLI's login is not used; where it is the
   only credential, the call ends with an `auth` error and the run stops. Usage a vendor bills past a subscription's
@@ -426,11 +472,11 @@ placeholder ruling for `@google/genai`, and every `pnpm exec` then exits 1 until
   A record that carries `high-intelligence` or `max-intelligence`, the labels of this package before 5.0.0, is not
   stale and costs no call; `translate` writes `high` and `max`.
 
-For maintainers: the peer range is `peerDependencies` in this package's `package.json`, `workspace:^0.3.0`, which
-`pnpm pack` publishes as `^0.3.0`, and the refusal reads it from there when it is printed. A test fails when the
-workspace agent's version is outside the range. An agent release outside it merges last: first widen the range to
-hold both (`workspace:^0.3.0 || ^0.4.0`, packed as `^0.3.0 || ^0.4.0`) and release this package, then merge the
-agent's release.
+For maintainers: the peer ranges are `peerDependencies` in this package's `package.json`, `workspace:^1.0.0` for the
+agent and for each harness package, which `pnpm pack` publishes as `^1.0.0`, and each refusal reads its range from
+there when it is printed. A test fails when the workspace version of one of the three is outside its range. A release
+of one outside its range merges last: first widen the range to hold both (`workspace:^1.0.0 || ^2.0.0`, packed as
+`^1.0.0 || ^2.0.0`) and release this package, then merge that release.
 
 ### Spend
 
@@ -551,14 +597,14 @@ values current and reviewed, is left out, and the run prints its verdict when it
 
 A run that translates every key a model writes in the language as its own work, writes every one of them and has no
 batch verdict unread records its verdict in place of the one on record: a language's first run, and
-`gco-i18n translate --redo <tag,…>`. Any other run judged part of the language and records the lower of its verdict
+`gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --redo <tag,…>`. Any other run judged part of the language and records the lower of its verdict
 and the one on record (with none on record, its own): it can lower the verdict and never raises it. Such a run
 translates part of the language (a changed key, or `--retry-disputed`'s keys), is stopped by a cap before its last
 batch, leaves a key unwritten, or has a batch verdict unread. A language is over the threshold with at least 5
 failing keys and either 5% failing language-ID or 10% disputed, or with a `cannot` verdict. `check` reads the same
 threshold, so it fails the product until the language is back under it or omitted. For a `cannot` verdict its fix is
-to omit the language, or to reword the English it could not translate and run `gco-i18n translate --redo <tag>`. A
-routine run leaves disputed keys as they are: `gco-i18n translate --only <tag> --retry-disputed` plans them as new
+to omit the language, or to reword the English it could not translate and run `gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --redo <tag>`. A
+routine run leaves disputed keys as they are: `gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --only <tag> --retry-disputed` plans them as new
 work, on the default row with its retry, and a key that then passes is disputed no more. It skips a language whose
 verdict is `cannot` and prints `not retried, verdict "cannot": <tags>` with the fix. Keys failing language-ID are not
 translated again for that failure: a run translates one when it names it with `--keys`, or when the key is work for
@@ -611,7 +657,7 @@ the report's count leaves it out:
 git add -- <each path below that git lists as unmerged>   # only when there is one
 git restore --source=<side> --staged --worktree -- i18n/translate.lock <every file the preflight checks against the lock that git tracks>
 pnpm exec gco-i18n sync
-pnpm exec gco-i18n translate
+pnpm exec gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>
 ```
 
 `git restore` removes a staged file the side does not have, where `git checkout <side> --` refuses the whole command.
@@ -799,7 +845,10 @@ pnpm exec gco-i18n bundle-inputs --metafile /tmp/meta.json --outdir /tmp/out
 **`pseudo-scan`** refuses an upload or an exported app that carries a pseudo-locale (`en-XA`, `ar-XB`): a path
 segment named for one in any case, such a path written in a file (`/en-XA/`, `en-XA.json`), or the pseudo transform's
 sentinel in any file. `--wrangler-log` reads the asset upload list from a `WRANGLER_LOG=debug` dry run's log and scans
-the files wrangler would upload, not those `.assetsignore` keeps back. `--upload-form` reads the script wrangler would
+the files wrangler would upload, not those `.assetsignore` keeps back. A Worker whose config declares no assets
+leaves no upload list, so its log is read with `--no-assets`: the log must be at debug level and show no assets
+directory read, the script is read from `--upload-form` alone (which must hold the part `metadata` names as its main
+module), and the upload counts 0 files. `--upload-form` reads the script wrangler would
 upload from the form the dry run writes to `--outfile`, the body a deploy sends: each part is scanned under its name,
 the `metadata` part included. Each `--dir` scans every file under it.
 
@@ -822,7 +871,7 @@ written in a file is a finding.
 ```sh
 WRANGLER_LOG=debug pnpm exec wrangler deploy --dry-run --env production --outdir /tmp/out --outfile /tmp/upload.form > /tmp/wrangler.log 2>&1
 pnpm exec gco-i18n pseudo-scan --wrangler-log /tmp/wrangler.log --upload-form /tmp/upload.form
-EXPO_PUBLIC_APP_ENV=production pnpm exec expo export --clear --platform ios --output-dir /tmp/ios
+EXPO_PUBLIC_APP_ENV=production EXPO_OFFLINE=1 pnpm exec expo export --clear --no-bytecode --platform ios --output-dir /tmp/ios
 pnpm exec gco-i18n pseudo-scan --dir /tmp/ios
 ```
 
@@ -831,7 +880,11 @@ reusables (the PR scan) and on `gco-frontend-deploy-production` and `gco-workers
 fails the deploy; the Worker's only for `environment: production`). They run the `pseudo-scan` composite action, which
 needs this package among the product's devDependencies. On a dist/ without wrangler's `.wrangler/deploy/config.json`
 pointer, the action dry-runs the Worker config the Astro SSR build wrote, `dist/server/wrangler.json` or, under a
-`base`, `dist/<name>/server/wrangler.json`; it refuses a dist/ holding more than one.
+`base`, `dist/<name>/server/wrangler.json`; it refuses a dist/ holding more than one. It passes `--no-assets` only
+when all three hold: the product's wrangler, through its unstable `unstable_readConfig` and following the
+`.wrangler/deploy` redirect as the dry run does, reads the config as declaring neither assets nor a Workers Sites
+bucket; the dry run wrote an upload form; and the installed gco-i18n has `--no-assets`. Otherwise the flag is not
+passed, and a log without an upload list exits 2.
 
 The action runs the two commands above. Where it cannot read the form it reads the whole outdir with `--dir`, source
 maps included: when the dry run wrote no form, and when the product's `gco-i18n` predates `--upload-form` (the action
