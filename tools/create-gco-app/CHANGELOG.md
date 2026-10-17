@@ -1,5 +1,13 @@
 # Changelog
 
+## [7.0.3](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.0.2...create-gco-app-v7.0.3) (2026-10-17)
+
+
+### Bug Fixes
+
+* **ci:** give the mobile deploy's Sentry release step full history ([#995](https://github.com/galanov-and-co/gco-devkit/issues/995)) ([67a3ee7](https://github.com/galanov-and-co/gco-devkit/commit/67a3ee7b895dcbc307ffe8e33a9be5afa5e1770e))
+* **create-gco-app:** name the Workers modulith rule by its corpus path in the fitness test ([#996](https://github.com/galanov-and-co/gco-devkit/issues/996)) ([60a457b](https://github.com/galanov-and-co/gco-devkit/commit/60a457b85f7c30c9635a14abaeb2aac18c4e5752))
+
 ## [7.0.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.0.1...create-gco-app-v7.0.2) (2026-10-17)
 
 
