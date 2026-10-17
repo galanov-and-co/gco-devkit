@@ -772,10 +772,13 @@ describe('go templates read the bound Postgres database package', () => {
     );
     const up = output.slice(output.indexOf('migrate-up:'), output.indexOf('migrate-down:'));
     const create = up.indexOf('CREATE SCHEMA IF NOT EXISTS $$schema');
-    const goose = up.indexOf('goose -dir $(DB_DIR)/$$schema/migrations -table $$schema.goose_version');
+    const goose = up.indexOf('$(GOOSE) -dir $(DB_DIR)/$$schema/migrations -table $$schema.goose_version');
     expect(create, 'migrate-up creates the schema').toBeGreaterThan(-1);
     expect(goose, 'migrate-up runs goose after creating the schema').toBeGreaterThan(create);
-    expect(output).toContain('goose -dir $(DB_DIR)/$(SCHEMA)/migrations create $(SCHEMA)__$(NAME) sql');
+    expect(output).toContain('GOOSE ?= go run github.com/pressly/goose/v3/cmd/goose@v3.24.0\n');
+    // Every goose call goes through the pin; migrate-new writes its file itself (go-migrate-new.integration.test.ts).
+    expect(output.match(/^\t+goose /gm), 'no target runs an unpinned goose from PATH').toBeNull();
+    expect(output).not.toContain(' create $(SCHEMA)');
     expect(output).not.toContain('data/migrations');
   });
 

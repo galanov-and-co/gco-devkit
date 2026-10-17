@@ -56,6 +56,7 @@ import { COREPACK_VERSION } from './dependencies/toolchain.js';
 import { renderTemplate } from './engine/template.js';
 import type { TemplateContext } from './engine/template.js';
 import { fixtureContext } from './engine/template-fixture.js';
+import { GOOSE_VERSION } from '../../postgres-migrate/src/goose.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = path.resolve(__dirname, '..');
@@ -1048,5 +1049,20 @@ describe('expo-doctor pin — Renovate reachability and lockstep', () => {
         captured.map((c) => `${c.relPath}→${c.version}`).join(', ') +
         ' — the canary must measure the same expo-doctor CI runs',
     ).toHaveLength(1);
+  });
+});
+
+describe('goose CLI pin — one version at every site', () => {
+  it('the Go Makefile, the migration image and postgres-migrate name the same goose', async () => {
+    const pin = /github\.com\/pressly\/goose\/v3\/cmd\/goose@(v[\d.]+)/g;
+    const sites = {
+      'templates/components/go/Makefile.eta': await readFile(path.join(PKG_ROOT, 'templates/components/go/Makefile.eta'), 'utf-8'),
+      'templates/databases/postgres/Dockerfile.eta': await readFile(path.join(PKG_ROOT, 'templates/databases/postgres/Dockerfile.eta'), 'utf-8'),
+    };
+    const found = Object.entries(sites).map(([site, text]) => [site, [...text.matchAll(pin)].map((m) => m[1])] as const);
+    // §6.4 no-op guard: each site carries its pin.
+    for (const [site, versions] of found) expect(versions.length, `${site} pins goose`).toBeGreaterThan(0);
+    const all = new Set([...found.flatMap(([, v]) => v), GOOSE_VERSION]);
+    expect([...all], `one goose CLI version: ${JSON.stringify(Object.fromEntries(found))}, postgres-migrate ${GOOSE_VERSION}`).toEqual([GOOSE_VERSION]);
   });
 });
