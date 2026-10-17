@@ -112,7 +112,7 @@ describe('i18n rule — the maxTier shape', () => {
         message:
           'merge recovery, for each refusal above that follows a merge: take every file the lock records from one side, keeping the merged i18n/en.json.',
         action:
-          `run git restore --source=<side> --staged --worktree -- ${recorded}, then gco-i18n sync and gco-i18n translate, ` +
+          `run git restore --source=<side> --staged --worktree -- ${recorded}, then gco-i18n sync and gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>, ` +
           'where <side> is HEAD^1 for yours or HEAD^2 for theirs once the merge is committed, HEAD or MERGE_HEAD before.',
         severity: 'warn',
       },

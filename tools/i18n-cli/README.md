@@ -331,6 +331,9 @@ It writes every value `check` would report `missing`, `stale` or `unreviewed`. I
 | `--issues-dry-run` | print the exclusion issue request instead of sending it |
 | `--root <dir>` | the product root (default: the current directory) |
 
+Every `gco-i18n translate` command the tool prints for you to run (a `check` fix, the merge recovery, a summary line)
+carries the three go-ahead flags as placeholders: fill in the owner's go-ahead id and its caps.
+
 Exit 0: every language written and within the qualification threshold. Exit 1: the run stopped at a cap, refused
 (nothing changed: no provider is logged in, or the agent is absent, in the setups
 [The model layer](#the-model-layer) names), left a key unwritten or a language over the threshold. Exit 2: a usage error, a `--category` row the agent does not have or
@@ -374,7 +377,7 @@ or where it held none), unchanged (a model's answer, a transliteration or a pseu
 catalog held; a model's keys are named, a transliterated language's and a pseudo-locale's are counted), disputed, not
 written, failing language-ID and retried, and the run's verdict. When a run that judged part of the language
 ([Qualification](#qualification)) leaves another verdict on record, it prints
-`verdict <value> (<reason>) on part of the language: not recorded, the language keeps <value> (gco-i18n translate --redo <tag> judges every key)`.
+`verdict <value> (<reason>) on part of the language: not recorded, the language keeps <value> (gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --redo <tag> judges every key)`.
 Paste the `disputed` lines into the PR as review comments. A `doubt` line is the
 translator's note that the key's English is ambiguous: clarify the English or its `context`.
 
@@ -594,14 +597,14 @@ values current and reviewed, is left out, and the run prints its verdict when it
 
 A run that translates every key a model writes in the language as its own work, writes every one of them and has no
 batch verdict unread records its verdict in place of the one on record: a language's first run, and
-`gco-i18n translate --redo <tag,…>`. Any other run judged part of the language and records the lower of its verdict
+`gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --redo <tag,…>`. Any other run judged part of the language and records the lower of its verdict
 and the one on record (with none on record, its own): it can lower the verdict and never raises it. Such a run
 translates part of the language (a changed key, or `--retry-disputed`'s keys), is stopped by a cap before its last
 batch, leaves a key unwritten, or has a batch verdict unread. A language is over the threshold with at least 5
 failing keys and either 5% failing language-ID or 10% disputed, or with a `cannot` verdict. `check` reads the same
 threshold, so it fails the product until the language is back under it or omitted. For a `cannot` verdict its fix is
-to omit the language, or to reword the English it could not translate and run `gco-i18n translate --redo <tag>`. A
-routine run leaves disputed keys as they are: `gco-i18n translate --only <tag> --retry-disputed` plans them as new
+to omit the language, or to reword the English it could not translate and run `gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --redo <tag>`. A
+routine run leaves disputed keys as they are: `gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --only <tag> --retry-disputed` plans them as new
 work, on the default row with its retry, and a key that then passes is disputed no more. It skips a language whose
 verdict is `cannot` and prints `not retried, verdict "cannot": <tags>` with the fix. Keys failing language-ID are not
 translated again for that failure: a run translates one when it names it with `--keys`, or when the key is work for
@@ -654,7 +657,7 @@ the report's count leaves it out:
 git add -- <each path below that git lists as unmerged>   # only when there is one
 git restore --source=<side> --staged --worktree -- i18n/translate.lock <every file the preflight checks against the lock that git tracks>
 pnpm exec gco-i18n sync
-pnpm exec gco-i18n translate
+pnpm exec gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>
 ```
 
 `git restore` removes a staged file the side does not have, where `git checkout <side> --` refuses the whole command.

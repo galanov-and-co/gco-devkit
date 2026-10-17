@@ -353,7 +353,7 @@ describe('translate: the named keys (--keys)', () => {
     const plain = await run({});
     expect(plain.verdict).toEqual({ ...cell(FABLE), value: 'cannot', reason: 'no written standard' });
     expect(plain.result).toMatchObject({ translated: 5, verdict: { value: 'cannot', reason: 'no written standard' }, over: `a "cannot" verdict from ${RETRY_ROW} (claude fable): no written standard` });
-    expect(plain.check).toEqual([`i18n/fr.json: over the qualification threshold: a "cannot" verdict from ${RETRY_ROW} (claude fable): no written standard. | omit fr in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --redo fr.`]);
+    expect(plain.check).toEqual([`i18n/fr.json: over the qualification threshold: a "cannot" verdict from ${RETRY_ROW} (claude fable): no written standard. | omit fr in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --redo fr.`]);
     expect(plain.callsOfAPlainRunAfter).toBe(0);
     expect(await run({ keys })).toEqual(plain);
   });
@@ -418,7 +418,7 @@ describe('translate: the named keys (--keys)', () => {
   it("the run's verdict is the lowest of its batches holding ordinary work, whichever way round two such batches are judged", async () => {
     const CANNOT: Verdict = { value: 'cannot', reason: 'no written standard' };
     const OVER =
-      `i18n/fr.json: over the qualification threshold: a "cannot" verdict from ${DEFAULT_ROW} (claude opus): no written standard. | omit fr in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --redo fr.`;
+      `i18n/fr.json: over the qualification threshold: a "cannot" verdict from ${DEFAULT_ROW} (claude opus): no written standard. | omit fr in .gco.spec.json, or reword the English it could not translate and run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --redo fr.`;
     // A budget of 1 puts each feature in a batch of its own: `home` first, `seo` last.
     for (const [first, last] of [
       [CANNOT, { value: 'native' }],

@@ -14,6 +14,7 @@ import { compileTranslation } from '@galanov-and-co/i18n/build';
 import type { CompiledSource, SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
 
 import { textOf } from '../check/validate.js';
+import { translateWithGoAhead } from '../command.js';
 
 import { serializeLock } from '../lock/format.js';
 import type { Entry, LanguageRecord, Lock } from '../lock/format.js';
@@ -652,7 +653,7 @@ async function translateAlone(root: string, options: RunOptions): Promise<RunRes
       file: `i18n/${p.tag}.json`,
       language: p.tag,
       problem: 'a Tier 2–3 language is checked by language-ID, and no language identifier was given.',
-      fix: 'run gco-i18n translate, which starts GlotLID, or pass a LanguageId as `lid`.',
+      fix: `run ${translateWithGoAhead()}, which starts GlotLID, or pass a LanguageId as \`lid\`.`,
     }));
     return { problems: refused, ...empty };
   }

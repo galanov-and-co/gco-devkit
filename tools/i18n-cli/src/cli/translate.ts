@@ -32,6 +32,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { wholeRun } from '../check/qualify.js';
+import { translateWithGoAhead } from '../command.js';
 import { readLock } from '../lock/format.js';
 import { productLanguages, resolveSpec } from '../preflight/spec.js';
 import { formatReport } from '../problem.js';
@@ -222,7 +223,7 @@ function summary(result: RunResult): string {
     if (language.recorded !== undefined && language.verdict !== undefined) {
       const { value, reason } = language.verdict;
       const judged = `verdict ${value}${reason === undefined ? '' : ` (${reason})`}`;
-      lines.push(`  ${judged} on part of the language: not recorded, the language keeps ${language.recorded.value} (gco-i18n translate --redo ${tag} judges every key)`);
+      lines.push(`  ${judged} on part of the language: not recorded, the language keeps ${language.recorded.value} (${translateWithGoAhead(`--redo ${tag}`)} judges every key)`);
     }
     if (language.singleProvider === true) lines.push(`  single-provider: reviewed on the translator's provider, the only one logged in or named by --providers (PD-18, PD-129)`);
     lines.push(...listed('disputed', language.disputed), ...listed('not written', language.failed), ...listed('language-ID', language.lid));

@@ -162,7 +162,7 @@ describe('translate: translate, validate, review', () => {
     expect(entries?.['home.title']?.review).toBeUndefined();
     expect(entries?.['home.greeting']?.review).toMatchObject({ result: 'pass' });
     expect(lines(runCheck(root))).toEqual(
-      ['fr', 'ru'].map((tag) => `i18n/${tag}.json home.title: unreviewed: a model translation with no review record. | run gco-i18n translate.`),
+      ['fr', 'ru'].map((tag) => `i18n/${tag}.json home.title: unreviewed: a model translation with no review record. | run gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n>.`),
     );
   });
 });
