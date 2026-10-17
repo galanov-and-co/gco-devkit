@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.5.3](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v3.5.2...gco-doctor-v3.5.3) (2026-10-17)
+
+
+### Bug Fixes
+
+* point i18n citations at the rewritten wiki rule and overview ([#852](https://github.com/galanov-and-co/gco-devkit/issues/852)) ([cc15f11](https://github.com/galanov-and-co/gco-devkit/commit/cc15f11278bdaac91247a6d0e0b79fe06372ae85))
+
 ## [3.5.2](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v3.5.1...gco-doctor-v3.5.2) (2026-10-17)
 
 
