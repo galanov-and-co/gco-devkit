@@ -38,6 +38,9 @@ export function registerAdd(program: Command): void {
           console.log(
             `\nBound ${result.component.type}/${result.component.name} → ${result.db.type}/${result.db.name} in ${result.projectRoot}`,
           );
+          if (result.catalogChange) {
+            console.log(`  ${describePostgresMigrateCatalogChange(result.catalogChange)}`);
+          }
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.error(`Error: ${message}`);
@@ -107,6 +110,9 @@ export function registerAdd(program: Command): void {
 
           console.log(`\nAdded ${verb}/${arg1} to ${result.projectRoot}`);
           console.log(`  Component path: ${result.component.path}`);
+          if (result.catalogChange) {
+            console.log(`  ${describePostgresMigrateCatalogChange(result.catalogChange)}`);
+          }
 
           if (result.scaffoldedFiles.length > 0) {
             console.log(`  Scaffolded ${result.scaffoldedFiles.length} files`);
