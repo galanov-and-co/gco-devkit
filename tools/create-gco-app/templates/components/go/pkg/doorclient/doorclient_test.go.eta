@@ -219,29 +219,33 @@ func TestDo_RetriesATransportError(t *testing.T) {
 	assert.Equal(t, int32(3), tries.Load())
 }
 
-// TestDo_NoTryStartsPastTheDeadline lets every wait run its full backoff, so
-// the last wait ends close to the context's deadline, and records when each
-// try starts at the client's transport, where Do hands it over: every one
-// starts before the deadline. Do answers with the last 503, or with
+// TestDo_RealTimersEndTheScheduleAtTheDeadline runs the schedule on real
+// timers, as a caller does: every wait runs its full backoff, so tries are due
+// at 0, 40, 120, 240, 360 and 480ms of a 500ms context. A timer never fires
+// early, so at most those six tries reach the transport; a seventh means Do
+// waited past the deadline and tried again. The tries are counted at the
+// transport, since net/http refuses a try whose context has expired before
+// the server sees it. Do answers with the last 503, or with
 // context.DeadlineExceeded when the deadline passes during the last wait or
 // the last try.
-func TestDo_NoTryStartsPastTheDeadline(t *testing.T) {
-	var (
-		mu     sync.Mutex
-		starts []time.Time
-	)
-
+//
+// It is a supplement and does not time each try against the deadline: Do
+// checks the clock before it begins a try, and the try then reaches the
+// transport tens of microseconds later, or milliseconds on a loaded machine.
+// The contract bounds where Do begins a try, not where the try reaches the
+// wire. TestDo_StartsNoTryOnceTheClockPassesTheDeadline and
+// TestDo_StartsNoRetryOnceTheClockPassesTheDeadline guard the check itself.
+func TestDo_RealTimersEndTheScheduleAtTheDeadline(t *testing.T) {
 	srv, _ := failingServer(t, 1000)
+
+	var tries atomic.Int32
 
 	client := newClient(t, doorclient.Config{
 		MaxAttempts: 100,
 		BaseDelay:   40 * time.Millisecond,
 		MaxDelay:    120 * time.Millisecond,
 		HTTPClient: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-			mu.Lock()
-			starts = append(starts, time.Now())
-			mu.Unlock()
-
+			tries.Add(1)
 			return http.DefaultTransport.RoundTrip(r)
 		})},
 	})
@@ -249,8 +253,6 @@ func TestDo_NoTryStartsPastTheDeadline(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 	defer cancel()
-
-	deadline, _ := ctx.Deadline()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, http.NoBody)
 	require.NoError(t, err)
@@ -264,39 +266,32 @@ func TestDo_NoTryStartsPastTheDeadline(t *testing.T) {
 		assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
 	}
 
-	mu.Lock()
-	defer mu.Unlock()
-
-	require.Greater(t, len(starts), 1)
-
-	for i, start := range starts {
-		assert.True(t, start.Before(deadline), "try %d started %v past the deadline", i+1, start.Sub(deadline))
-	}
+	assert.Greater(t, tries.Load(), int32(1))
+	assert.LessOrEqual(t, tries.Load(), int32(6), "a try began after the schedule's last before the deadline")
 }
 
 // TestDo_ReturnsTheLastAnswerWhenTheNextWaitEndsPastTheDeadline: a wait that
 // would end past the deadline is not begun, so Do returns the last 503 at once
-// instead of waiting until the deadline.
+// instead of waiting until the deadline. The wait (an hour) and the deadline
+// (a minute) are far enough apart that no load decides the outcome.
 func TestDo_ReturnsTheLastAnswerWhenTheNextWaitEndsPastTheDeadline(t *testing.T) {
 	srv, count := failingServer(t, 1000)
 	client := newClient(t, doorclient.Config{
 		MaxAttempts: 100,
-		BaseDelay:   300 * time.Millisecond,
-		MaxDelay:    300 * time.Millisecond,
+		BaseDelay:   time.Hour,
+		MaxDelay:    time.Hour,
 	})
 	client.SetJitter(func(n time.Duration) time.Duration { return n })
 
-	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-
-	deadline, _ := ctx.Deadline()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, http.NoBody)
 	require.NoError(t, err)
 
 	assert.Equal(t, http.StatusServiceUnavailable, send(t, client, req))
-	assert.True(t, time.Now().Before(deadline), "Do waited until the deadline")
-	assert.Equal(t, int32(2), count.Load())
+	require.NoError(t, ctx.Err(), "Do waited until the deadline")
+	assert.Equal(t, int32(1), count.Load())
 }
 
 // lateContext reports a deadline the clock has passed while its cancellation
@@ -319,6 +314,66 @@ func TestDo_StartsNoTryOnceTheClockPassesTheDeadline(t *testing.T) {
 	_, err = client.Do(req) //nolint:bodyclose // no response comes back
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.Equal(t, int32(0), count.Load())
+}
+
+// armedContext reports a far deadline until arm is called. The next read,
+// the one Do makes to plan the wait, still sees it far; every read after that
+// sees it passed. Err stays nil and Done stays open, as a context.WithTimeout
+// is left for a moment when the wait's timer fires late on a loaded machine.
+type armedContext struct {
+	context.Context
+
+	mu    sync.Mutex
+	reads int // -1 until armed, then the reads since
+}
+
+func newArmedContext(parent context.Context) *armedContext {
+	return &armedContext{Context: parent, reads: -1}
+}
+
+func (c *armedContext) arm() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.reads = 0
+}
+
+func (c *armedContext) Deadline() (time.Time, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.reads < 0 {
+		return time.Now().Add(time.Hour), true
+	}
+
+	c.reads++
+	if c.reads == 1 {
+		return time.Now().Add(time.Hour), true
+	}
+
+	return time.Now().Add(-time.Millisecond), true
+}
+
+// TestDo_StartsNoRetryOnceTheClockPassesTheDeadline: the first try fails, the
+// wait is planned while the deadline is still far, and the clock passes it
+// before the retry is due, with the context not yet cancelled. Do sends no
+// retry and returns context.DeadlineExceeded.
+func TestDo_StartsNoRetryOnceTheClockPassesTheDeadline(t *testing.T) {
+	srv, count := failingServer(t, 1000)
+	client := newClient(t, doorclient.Config{MaxAttempts: 3})
+
+	ctx := newArmedContext(t.Context())
+	client.SetJitter(func(time.Duration) time.Duration {
+		ctx.arm()
+		return 0
+	})
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, http.NoBody)
+	require.NoError(t, err)
+
+	_, err = client.Do(req) //nolint:bodyclose // no response comes back
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.Equal(t, int32(1), count.Load())
 }
 
 func TestDo_CancelledWaitReturnsTheContextError(t *testing.T) {
