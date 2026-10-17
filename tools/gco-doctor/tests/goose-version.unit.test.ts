@@ -74,6 +74,37 @@ describe('goose-version', () => {
     expect(await run(manifest([API, WEB]))).toEqual([]);
   });
 
+  it('reads only require lines and blocks, not a goose line in a replace or exclude block', async () => {
+    write(
+      'server/api/go.mod',
+      [
+        'module github.com/galanov-and-co/demo/server/api',
+        '',
+        'go 1.26',
+        '',
+        'exclude (',
+        '\tgithub.com/pressly/goose/v3 v3.26.0',
+        ')',
+        '',
+        'replace (',
+        '\tgithub.com/pressly/goose/v3 v3.25.0 => ../goose',
+        ')',
+        '',
+        'require (',
+        '\tgithub.com/pressly/goose/v3 v3.27.2',
+        ')',
+        '',
+      ].join('\n'),
+    );
+    installPostgresMigrate('v3.27.2\n');
+    expect(await run(manifest([API]))).toEqual([]);
+
+    write('server/api/go.mod', 'module x\n\ngo 1.26\n\nexclude (\n\tgithub.com/pressly/goose/v3 v3.27.2\n)\n\nrequire (\n\tgithub.com/pressly/goose/v3 v3.29.0\n)\n');
+    const results = await run(manifest([API]));
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ file: 'server/api/go.mod', line: 10 });
+  });
+
   it('fails a go.mod whose goose differs from the pin, at its line, naming both versions and the pin file', async () => {
     write('server/api/go.mod', goMod('v3.27.2'));
     write('server/jobs/go.mod', 'module x\n\ngo 1.26\n\nrequire github.com/pressly/goose/v3 v3.29.0 // indirect\n');
@@ -141,5 +172,44 @@ describe('goose-version', () => {
     write('server/api/go.mod', 'module x\n\ngo 1.26\n');
     expect(await run(manifest([API]))).toEqual([]);
     expect(await run(manifest([WEB, { ...JOBS, path: 'server/missing' }]))).toEqual([]);
+  });
+});
+
+/**
+ * A consuming project's Renovate must not move go.mod's goose on its own: the rule above would fail the
+ * whole gomod group PR. The shared preset disables goose for gomod; devkit re-enables it for the one
+ * go.mod that renders every scaffold's goose.
+ */
+describe("Renovate leaves a project's go.mod goose to this rule", () => {
+  const REPO_ROOT = path.resolve(import.meta.dirname, '../../..');
+  const GOOSE = 'github.com/pressly/goose/v3';
+  interface PackageRule {
+    matchManagers?: string[];
+    matchPackageNames?: string[];
+    matchFileNames?: string[];
+    enabled?: boolean;
+  }
+  const rulesOf = (rel: string): PackageRule[] =>
+    (JSON.parse(fs.readFileSync(path.join(REPO_ROOT, rel), 'utf-8')) as { packageRules: PackageRule[] }).packageRules;
+  const namesGooseForGomod = (r: PackageRule): boolean =>
+    r.matchPackageNames?.includes(GOOSE) === true && r.matchManagers?.includes('gomod') === true;
+
+  it('the shared preset disables goose for gomod in every file, and nothing later in it re-enables it', () => {
+    const preset = rulesOf('configs/renovate/default.json');
+    const at = preset.findIndex((r) => namesGooseForGomod(r) && r.enabled === false);
+    expect(at, 'no preset rule disables goose for the gomod manager').toBeGreaterThanOrEqual(0);
+    expect(preset[at]!.matchFileNames, 'the preset disable must reach every go.mod').toBeUndefined();
+    expect(preset.slice(at + 1).filter((r) => r.matchPackageNames?.includes(GOOSE) && r.enabled === true)).toEqual([]);
+  });
+
+  it("devkit re-enables it only for create-gco-app's template go.mod", () => {
+    const devkit = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'renovate.json'), 'utf-8')) as {
+      extends: string[];
+      packageRules: PackageRule[];
+    };
+    expect(devkit.extends).toContain('local>galanov-and-co/gco-devkit//configs/renovate/default');
+    expect(devkit.packageRules.filter((r) => namesGooseForGomod(r) && r.enabled === true)).toEqual([
+      expect.objectContaining({ matchFileNames: ['tools/create-gco-app/dependencies/go/go.mod'] }),
+    ]);
   });
 });
