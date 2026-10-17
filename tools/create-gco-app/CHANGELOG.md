@@ -1,5 +1,13 @@
 # Changelog
 
+## [7.0.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.0.0...create-gco-app-v7.0.1) (2026-10-17)
+
+
+### Bug Fixes
+
+* **create-gco-app:** declare @sentry/cli so the EAS Sentry upload finds it from the app ([#983](https://github.com/galanov-and-co/gco-devkit/issues/983)) ([0c7d90b](https://github.com/galanov-and-co/gco-devkit/commit/0c7d90b4422e2067558e077f75b346c5fac016eb))
+* **create-gco-app:** refuse a manifest binding of the wrong database type ([#979](https://github.com/galanov-and-co/gco-devkit/issues/979)) ([68559f5](https://github.com/galanov-and-co/gco-devkit/commit/68559f54d7f1e30bf7aad75e2a2d530cc817cb99)), closes [#948](https://github.com/galanov-and-co/gco-devkit/issues/948)
+
 ## [7.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v6.0.2...create-gco-app-v7.0.0) (2026-10-17)
 
 
