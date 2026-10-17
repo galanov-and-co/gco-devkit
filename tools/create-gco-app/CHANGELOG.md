@@ -1,5 +1,13 @@
 # Changelog
 
+## [7.0.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.0.1...create-gco-app-v7.0.2) (2026-10-17)
+
+
+### Bug Fixes
+
+* **create-gco-app:** declare ITSAppUsesNonExemptEncryption in the mobile template ([#989](https://github.com/galanov-and-co/gco-devkit/issues/989)) ([a90d5a0](https://github.com/galanov-and-co/gco-devkit/commit/a90d5a0f48f2e78dc8d534dbb81d13abd9041004))
+* point i18n citations at the rewritten wiki rule and overview ([#852](https://github.com/galanov-and-co/gco-devkit/issues/852)) ([cc15f11](https://github.com/galanov-and-co/gco-devkit/commit/cc15f11278bdaac91247a6d0e0b79fe06372ae85))
+
 ## [7.0.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.0.0...create-gco-app-v7.0.1) (2026-10-17)
 
 
