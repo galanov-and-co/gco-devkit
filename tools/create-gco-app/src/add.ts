@@ -4,6 +4,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { findProjectRoot } from './manifest/find.js';
 import { readManifest } from './manifest/read.js';
+import { assertOnePostgresBinding, bindableDbType, findBoundDatabase } from './manifest/bindings.js';
 import {
   appendComponent,
   appendDatabase,
@@ -134,19 +135,9 @@ async function afterAdd(
 }
 
 /**
- * Map a component type to the DB type it can bind to.
- * Workers bind D1; go services bind postgres; frontends and mobile apps bind
- * nothing (mobile is a pure API consumer via the OpenAPI `calls:` graph).
- */
-function bindableDbType(componentType: ComponentType): DatabaseType | null {
-  if (componentType === 'worker') return 'd1';
-  if (componentType === 'go') return 'postgres';
-  return null;
-}
-
-/**
  * Resolve a component's bound DBs (manifest names → DatabaseResource entries).
- * Throws if a declared binding name doesn't exist in the manifest's databases.
+ * Throws if a declared binding name doesn't exist in the manifest's databases,
+ * or if a Go service binds more than one Postgres database.
  */
 export function resolveComponentDatabases(
   component: Component,
@@ -156,7 +147,7 @@ export function resolveComponentDatabases(
   if (names.length === 0) return [];
   const resolved: DatabaseResource[] = [];
   for (const name of names) {
-    const db = allDatabases.find((d) => d.name === name);
+    const db = findBoundDatabase(component.type, allDatabases, name);
     if (!db) {
       throw new Error(
         `Component "${component.type}/${component.name}" binds database "${name}" which is not declared in the manifest.`,
@@ -164,6 +155,7 @@ export function resolveComponentDatabases(
     }
     resolved.push(db);
   }
+  assertOnePostgresBinding(component, names, allDatabases);
   return resolved;
 }
 
@@ -415,7 +407,9 @@ export async function addComponent(
       );
     }
     for (const dbName of options.databases) {
-      const db = manifest.spec.databases.find((d) => d.name === dbName);
+      const db =
+        findBoundDatabase(type, manifest.spec.databases, dbName) ??
+        manifest.spec.databases.find((d) => d.name === dbName);
       if (!db) {
         throw new Error(
           `Cannot bind component "${type}/${name}" to database "${dbName}": no such database in the manifest.`,
@@ -427,6 +421,7 @@ export async function addComponent(
         );
       }
     }
+    assertOnePostgresBinding({ type, name }, options.databases, manifest.spec.databases);
     bindings = options.databases;
   } else if (dbType) {
     const implicit = inferImplicitBinding(type, manifest.spec.databases);
@@ -831,6 +826,8 @@ export async function addDatabase(
 export interface AddSchemaOptions {
   /** Override the project root (defaults to walking up from cwd) */
   projectRoot?: string;
+  /** The database's type: required when a D1 and a Postgres database share `dbName`. */
+  type?: DatabaseType;
 }
 
 export interface AddSchemaResult {
@@ -893,10 +890,22 @@ export async function addSchema(
 
   const manifest = await readManifest(projectRoot);
 
-  const db = manifest.spec.databases.find((d) => d.name === dbName);
-  if (!db) {
+  const named = manifest.spec.databases.filter((d) => d.name === dbName);
+  if (named.length === 0) {
     throw new Error(
       `Database "${dbName}" not found in manifest. Run "add database <type> ${dbName}" first.`,
+    );
+  }
+  if (options.type === undefined && named.length > 1) {
+    throw new Error(
+      `Database name "${dbName}" is both a ${named.map((d) => d.type).join(' and a ')} database: ` +
+        `name one with --type ${named.map((d) => d.type).join(' or --type ')}.`,
+    );
+  }
+  const db = options.type === undefined ? named[0]! : named.find((d) => d.type === options.type);
+  if (!db) {
+    throw new Error(
+      `No ${options.type!} database "${dbName}" in the manifest: "${dbName}" is ${named.map((d) => d.type).join(' and ')}.`,
     );
   }
 
@@ -959,7 +968,7 @@ export async function addSchema(
   // Cross-cutting hooks (no-op for schemas today; seam exists for future enrollment).
   await afterAdd(projectRoot, 'schema', null);
 
-  await appendSchemaToDatabase(projectRoot, manifest, dbName, schemaName);
+  await appendSchemaToDatabase(projectRoot, manifest, db, schemaName);
 
   return { projectRoot, db, schemaName, scaffoldedFiles, tablesStale, catalogChange };
 }
@@ -1005,7 +1014,9 @@ export async function addBinding(
     );
   }
 
-  const db = manifest.spec.databases.find((d) => d.name === dbName);
+  const db =
+    findBoundDatabase(component.type, manifest.spec.databases, dbName) ??
+    manifest.spec.databases.find((d) => d.name === dbName);
   if (!db) {
     throw new Error(`Database "${dbName}" not found in manifest.`);
   }
@@ -1024,6 +1035,7 @@ export async function addBinding(
   }
 
   const updatedBindings = [...existing, dbName];
+  assertOnePostgresBinding(component, updatedBindings, manifest.spec.databases);
   const updatedManifest = await updateComponentBindings(
     projectRoot,
     manifest,

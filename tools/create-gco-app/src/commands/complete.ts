@@ -91,7 +91,7 @@ async function listDatabaseNames(): Promise<string[]> {
   try {
     const root = await findProjectRoot(process.cwd());
     const manifest = await readManifest(root);
-    return manifest.spec.databases.map((d) => d.name);
+    return [...new Set(manifest.spec.databases.map((d) => d.name))];
   } catch {
     return [];
   }

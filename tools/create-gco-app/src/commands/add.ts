@@ -17,7 +17,16 @@ export function registerAdd(program: Command): void {
   program
     .command('add <verb> <arg1> [arg2]')
     .description('Add a component, database, schema, or binding to an existing project')
-    .action(async (verb: string, arg1: string, arg2?: string) => {
+    .option('--type <d1|postgres>', 'add schema: the database type, when a D1 and a Postgres database share the name')
+    .action(async (verb: string, arg1: string, arg2: string | undefined, options: { type?: string }) => {
+      if (options.type !== undefined && verb !== 'schema') {
+        console.error(`--type applies to add schema alone: add schema <dbName> <schemaName> [--type d1|postgres]`);
+        process.exit(1);
+      }
+      if (options.type !== undefined && !DATABASE_TYPES.includes(options.type as DatabaseType)) {
+        console.error(`--type takes d1 or postgres, not "${options.type}"`);
+        process.exit(1);
+      }
       if (verb === 'binding') {
         if (!arg2) {
           console.error(`Usage: add binding <componentName> <dbName>`);
@@ -61,12 +70,16 @@ export function registerAdd(program: Command): void {
       } else if (verb === 'schema') {
         // arg1 = dbName, arg2 = schemaName
         if (!arg2) {
-          console.error(`Usage: add schema <dbName> <schemaName>`);
+          console.error(`Usage: add schema <dbName> <schemaName> [--type d1|postgres]`);
           process.exit(1);
         }
 
         try {
-          const result = await addSchema(arg1, arg2);
+          const result = await addSchema(
+            arg1,
+            arg2,
+            options.type === undefined ? {} : { type: options.type as DatabaseType },
+          );
 
           console.log(`\nAdded schema "${arg2}" to database "${arg1}" in ${result.projectRoot}`);
           console.log(`  Schema path: ${result.db.path}/${result.schemaName}`);

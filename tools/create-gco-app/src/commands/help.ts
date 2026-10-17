@@ -35,7 +35,8 @@ COMMANDS
       add mobile   <name>                 Expo/React Native app at mobile/<name>/
       add database <d1|postgres> <name>   New database: D1 with a public schema, Postgres with a schema named <name>
       add schema   <db-name> <schema>     New schema in an existing database
-      add binding  <component> <db>       Bind a worker→d1 or go→postgres
+                   [--type d1|postgres]   Which one, when a D1 and a Postgres share the name
+      add binding  <component> <db>       Bind a worker→d1, or a go service to its one postgres
 
   dev use-local-deps
     Point @galanov-and-co/* dependencies at a local gco-devkit checkout.
