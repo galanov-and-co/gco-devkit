@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.0.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v3.5.3...gco-doctor-v4.0.0) (2026-10-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* **gco-doctor:** the new goose-version rule fails a project that passed before. It errors on each Go component whose go.mod requires github.com/pressly/goose/v3 at a version other than the one the Postgres database package's installed @galanov-and-co/postgres-migrate pins in its goose-version file, and on a project whose go.mod requires goose while that database package has no @galanov-and-co/postgres-migrate installed. To align, run pnpm install in the database package, then set the go.mod's goose requirement to the version in <database>/node_modules/@galanov-and-co/postgres-migrate/goose-version.
+
+### Features
+
+* **gco-doctor:** fail a go.mod whose goose is not postgres-migrate's ([#1002](https://github.com/galanov-and-co/gco-devkit/issues/1002)) ([86f84a6](https://github.com/galanov-and-co/gco-devkit/commit/86f84a6962f9720bfd26b24a998af2ebbc12c4fd))
+
 ## [3.5.3](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v3.5.2...gco-doctor-v3.5.3) (2026-10-17)
 
 
