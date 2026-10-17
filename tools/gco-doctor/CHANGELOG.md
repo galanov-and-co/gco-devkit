@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.5.2](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v3.5.1...gco-doctor-v3.5.2) (2026-10-17)
+
+
+### Bug Fixes
+
+* **i18n-cli:** print every translate command with its go-ahead flags ([#984](https://github.com/galanov-and-co/gco-devkit/issues/984)) ([6b1737c](https://github.com/galanov-and-co/gco-devkit/commit/6b1737cd5556caaf87682fce2cfff863660be242))
+
 ## [3.5.1](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v3.5.0...gco-doctor-v3.5.1) (2026-10-07)
 
 
