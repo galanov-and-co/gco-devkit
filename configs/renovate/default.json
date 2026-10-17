@@ -28,11 +28,24 @@
       "groupSlug": "npm-non-major"
     },
     {
+      "description": "Give `@galanov-and-co/postgres-migrate` its own PR, out of 'npm non-major dependencies'. Its release can move the `goose-version` pin, and gco-doctor's goose-version rule then fails every Go service whose go.mod still requires the old goose. In the npm group, that would take every other npm update red with it. A postgres-migrate PR that moves the pin needs the `go get github.com/pressly/goose/v3@<pin> && go mod tidy` gco-doctor names, in each Go service, before it merges. This rule must sit after the npm group rule: later packageRules win.",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["@galanov-and-co/postgres-migrate"],
+      "groupName": "postgres-migrate",
+      "groupSlug": "postgres-migrate"
+    },
+    {
       "description": "Group routine Go module updates",
       "matchManagers": ["gomod"],
       "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
       "groupName": "gomod non-major dependencies",
       "groupSlug": "gomod-non-major"
+    },
+    {
+      "description": "Leave goose's go.mod requirement alone in consuming projects. A project's goose follows the `goose-version` file its database package's installed `@galanov-and-co/postgres-migrate` publishes: the migration image builds that version and the Go `Makefile` runs it, and gco-doctor's goose-version rule fails a go.mod whose `github.com/pressly/goose/v3` differs, naming the version to set. A gomod bump of goose alone would move go.mod past that pin and turn the whole 'gomod non-major dependencies' group red, so this preset disables goose for the gomod manager. It moves when a postgres-migrate update moves the pin, and gco-doctor then names the go.mod line to change. gco-devkit's own renovate.json re-enables it for create-gco-app's template go.mod, which moves with the pin in one PR.",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": ["github.com/pressly/goose/v3"],
+      "enabled": false
     },
     {
       "description": "Group routine GitHub Actions updates",
