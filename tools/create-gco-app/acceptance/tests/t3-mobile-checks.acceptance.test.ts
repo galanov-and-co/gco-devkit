@@ -1243,13 +1243,20 @@ function mobileChecks(
             // `common/setup.ts`), on a tree with no `node_modules`.
             //
             // pnpm 11 installs by itself before `pnpm run` when `node_modules`
-            // is missing (`verify-deps-before-run`), which would let a hook
-            // with no install of its own pass here. Turned off, so the install
-            // this row sees is the one the script runs.
+            // is missing (`verify-deps-before-run`), before the hook writes the
+            // builder's registry credential (gco-devkit#977). The scaffold's
+            // `eas.json` turns it off in every profile, and EAS gives a build
+            // its profile's `env`; the row runs with the preview profile's, so
+            // the install it sees is the one the script runs.
+            const eas = JSON.parse(await readFile(path.join(appDir, 'eas.json'), 'utf-8')) as {
+              build: Record<string, { env?: Record<string, string> }>;
+            };
+            const profileEnv = eas.build['preview']?.env ?? {};
+            expect(profileEnv['pnpm_config_verify_deps_before_run']).toBe('false');
             const hook = await runCommand('pnpm', ['run', 'eas-build-pre-install'], {
               cwd: appDir,
               timeout: 10 * 60_000,
-              env: { pnpm_config_verify_deps_before_run: 'false' },
+              env: profileEnv,
             });
             // Asserted here, before prebuild: with no install there is no
             // `expo` to prebuild with, and the row must fail on the hook.
