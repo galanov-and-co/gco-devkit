@@ -1,5 +1,16 @@
 # Changelog
 
+## [7.0.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v6.0.2...create-gco-app-v7.0.0) (2026-10-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* **create-gco-app:** a project has one Postgres database. create refuses a second --postgres, add database postgres refuses a second database, and every command refuses a .gco.spec.json that declares two until the extra ones are removed by hand. Put a new module in a schema of the one database; put a component that needs its own Postgres database in a second app.
+
+### Bug Fixes
+
+* **create-gco-app:** one Postgres database per project ([#980](https://github.com/galanov-and-co/gco-devkit/issues/980)) ([928eb5f](https://github.com/galanov-and-co/gco-devkit/commit/928eb5f9333ebb3dd68f5ff8a1abc4a13c8f35c2))
+
 ## [6.0.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v6.0.1...create-gco-app-v6.0.2) (2026-10-17)
 
 
