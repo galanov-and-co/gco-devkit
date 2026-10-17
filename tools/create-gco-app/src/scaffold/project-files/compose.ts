@@ -4,6 +4,14 @@ import { existsSync } from 'node:fs';
 import * as yaml from 'yaml';
 import type { Component } from '../../engine/template.js';
 import type { DatabaseResource } from '../../manifest/read.js';
+import {
+  POSTGRES_DEV_PASSWORD,
+  POSTGRES_DEV_USER,
+  POSTGRES_PORT,
+  postgresDevDbName,
+  postgresDevUrl,
+  postgresHostPortVar,
+} from '../../engine/postgres-dev.js';
 
 async function readComposeDoc(filePath: string): Promise<yaml.Document> {
   if (existsSync(filePath)) {
@@ -107,19 +115,14 @@ function serviceKeyFor(component: Component): string {
   return `${component.type}-${component.name}`;
 }
 
-/** The Postgres database's dev DB name. */
-function postgresDevDbName(dbName: string): string {
-  return `${dbName}_dev`;
-}
-
 /** The Postgres database's container service key. */
 function postgresServiceKeyFor(dbName: string): string {
   return `postgres-${dbName}`;
 }
 
 /** The Postgres database's dev DB URL inside the compose network. */
-function postgresDevUrl(dbName: string): string {
-  return `postgres://app:dev_password@${postgresServiceKeyFor(dbName)}:5432/${postgresDevDbName(dbName)}?sslmode=disable`;
+function postgresDevNetworkUrl(dbName: string): string {
+  return postgresDevUrl(dbName, postgresServiceKeyFor(dbName));
 }
 
 /**
@@ -163,7 +166,7 @@ function syncPrimaryDbUrlConfig(
     }
     return;
   }
-  ensureConfigsMap(doc).set(key, toNode({ content: postgresDevUrl(boundPostgres.name) }));
+  ensureConfigsMap(doc).set(key, toNode({ content: postgresDevNetworkUrl(boundPostgres.name) }));
 }
 
 /**
@@ -554,7 +557,7 @@ function buildPostgresSchemasService(db: DatabaseResource): Record<string, unkno
   const statements = db.schemas.map((schema) => `CREATE SCHEMA IF NOT EXISTS ${schema};`).join(' ');
   return {
     image: 'postgres:17-alpine',
-    command: ['psql', postgresDevUrl(db.name), '-v', 'ON_ERROR_STOP=1', '-c', statements],
+    command: ['psql', postgresDevNetworkUrl(db.name), '-v', 'ON_ERROR_STOP=1', '-c', statements],
     depends_on: {
       [postgresServiceKeyFor(db.name)]: { condition: 'service_healthy' },
     },
@@ -594,7 +597,7 @@ function buildPostgresMigrateService(db: DatabaseResource): Record<string, unkno
 function setPostgresSchemaServices(doc: yaml.Document, services: yaml.YAMLMap, db: DatabaseResource): void {
   services.set(postgresSchemasServiceKeyFor(db.name), toNode(buildPostgresSchemasService(db)));
   services.set(postgresMigrateServiceKeyFor(db.name), toNode(buildPostgresMigrateService(db)));
-  ensureConfigsMap(doc).set(migrationDbUrlConfigKey(db.name), toNode({ content: postgresDevUrl(db.name) }));
+  ensureConfigsMap(doc).set(migrationDbUrlConfigKey(db.name), toNode({ content: postgresDevNetworkUrl(db.name) }));
 }
 
 /**
@@ -628,7 +631,7 @@ function ensurePostgresServiceFor(
   const serviceKey = postgresServiceKeyFor(db.name);
   const volumeKey = `pgdata-${db.name}-dev`;
   const dbName = postgresDevDbName(db.name);
-  const portVar = `HOST_POSTGRES_${db.name.toUpperCase()}_PORT`;
+  const portVar = postgresHostPortVar(db.name);
 
   if (!serviceKeyExists(volumes, volumeKey)) {
     volumes.add(new yaml.Pair(new yaml.Scalar(volumeKey), new yaml.Scalar(null)));
@@ -638,15 +641,15 @@ function ensurePostgresServiceFor(
 
   const postgresService = {
     image: 'postgres:17-alpine',
-    ports: [`\${${portVar}:-5432}:5432`],
+    ports: [`\${${portVar}:-${POSTGRES_PORT}}:${POSTGRES_PORT}`],
     environment: {
       POSTGRES_DB: dbName,
-      POSTGRES_USER: 'app',
-      POSTGRES_PASSWORD: 'dev_password',
+      POSTGRES_USER: POSTGRES_DEV_USER,
+      POSTGRES_PASSWORD: POSTGRES_DEV_PASSWORD,
     },
     volumes: [`${volumeKey}:/var/lib/postgresql/data`],
     healthcheck: {
-      test: ['CMD-SHELL', `pg_isready -U app -d ${dbName}`],
+      test: ['CMD-SHELL', `pg_isready -U ${POSTGRES_DEV_USER} -d ${dbName}`],
       interval: '5s',
       timeout: '3s',
       retries: 5,

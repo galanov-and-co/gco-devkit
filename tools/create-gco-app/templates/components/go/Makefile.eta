@@ -3,7 +3,6 @@
        docker-build quality openapi-codegen openapi-codegen-check sqlc-gen sqlc-check
 
 <% const boundPostgres = (it.componentDatabases || []).find((d) => d.type === 'postgres'); -%>
-<% const dbName = boundPostgres ? boundPostgres.name : it.componentName; -%>
 <% if (boundPostgres) { -%>
 # The bound Postgres database package: one directory per schema, each holding schema.sql and
 # migrations/, as postgres-migrate reads it
@@ -11,10 +10,11 @@ DB_DIR := <%= '../'.repeat(it.componentPath.split('/').length) + boundPostgres.p
 SCHEMAS := $(sort $(foreach d,$(patsubst %/migrations,%,$(wildcard $(DB_DIR)/*/migrations)),$(if $(wildcard $(d)/schema.sql),$(notdir $(d)))))
 # The goose CLI, at the version the database package's migration image builds
 GOOSE ?= go run github.com/pressly/goose/v3/cmd/goose@v3.24.0
+# The dev stack's database (pnpm stack:up), on its published host port: set <%= it.postgresDev.hostPortVar(boundPostgres.name) %>
+# in the environment when .env moves it, since make does not read .env. Override DB_URL for any other.
+DB_URL ?= <%= it.postgresDev.hostUrlForMake(boundPostgres.name) %>
 
 <% } -%>
-# Database URL for migrations (override via environment)
-DB_URL ?= postgres://localhost:5432/<%= dbName %>?sslmode=disable
 
 # --- Quality Gates ---
 
