@@ -597,7 +597,7 @@ values current and reviewed, is left out, and the run prints its verdict when it
 
 A run that translates every key a model writes in the language as its own work, writes every one of them and has no
 batch verdict unread records its verdict in place of the one on record: a language's first run, and
-`gco-i18n translate --redo <tag,…>`. Any other run judged part of the language and records the lower of its verdict
+`gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --redo <tag,…>`. Any other run judged part of the language and records the lower of its verdict
 and the one on record (with none on record, its own): it can lower the verdict and never raises it. Such a run
 translates part of the language (a changed key, or `--retry-disputed`'s keys), is stopped by a cap before its last
 batch, leaves a key unwritten, or has a batch verdict unread. A language is over the threshold with at least 5
