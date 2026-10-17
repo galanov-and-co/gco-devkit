@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.0](https://github.com/galanov-and-co/gco-devkit/compare/postgres-migrate-v3.0.0...postgres-migrate-v3.1.0) (2026-10-17)
+
+
+### Features
+
+* one pinned goose, and migration names gco-doctor accepts ([#988](https://github.com/galanov-and-co/gco-devkit/issues/988)) ([9cb2dbb](https://github.com/galanov-and-co/gco-devkit/commit/9cb2dbbf24c67c3937b9e57e6dbd4daede884792))
+
 ## [3.0.0](https://github.com/galanov-and-co/gco-devkit/compare/postgres-migrate-v2.0.1...postgres-migrate-v3.0.0) (2026-10-16)
 
 
