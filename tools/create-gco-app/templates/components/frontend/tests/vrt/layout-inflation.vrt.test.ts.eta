@@ -4,8 +4,12 @@
 import { expect, test } from '@playwright/test';
 import type { Page, TestInfo } from '@playwright/test';
 
-/** The ~35% the `en-XA` pseudo-locale lengthens copy by (`portfolio/overview/i18n.md`, "The pseudo-locale"). */
-const PSEUDO_PADDING_RATIO = 0.35;
+/**
+ * The ratio the `en-XA` pseudo-locale pads a message by (`portfolio/overview/i18n.md`, "The pseudo-locales"):
+ * `pseudoLocalize` in `@galanov-and-co/i18n` (`src/build/pseudo.ts`) pads by 0.3 of the letters it accents, a
+ * ratio the package does not export.
+ */
+const PSEUDO_PADDING_RATIO = 0.3;
 
 /** The unbroken run the second pass appends: 40 characters, no break opportunity (guardrails-audit item 6). */
 const UNBROKEN_TOKEN = 'Donaudampfschifffahrtsgesellschaftskapit';
@@ -24,12 +28,7 @@ const UNBROKEN_TOKEN = 'Donaudampfschifffahrtsgesellschaftskapit';
  * strings are padded there — server-fetched data (a long product name, an
  * address, a username) is untouched, and that is the content most likely to
  * break a card. Inflating every text node covers catalog strings, hardcoded
- * strings and server data alike, needs no locale, no catalog and no filters, and
- * runs on the projects that declare no pseudo-locale at all.
- *
- * **This is binding on the wiring.** This spec is NOT behind the pseudo-locale
- * no-op the catalog gates use. Putting it there would disarm it on exactly the
- * population it exists to cover.
+ * strings and server data alike, and needs no locale, no catalog and no filters.
  *
  * It is also an ASSERTION, not a screenshot: it stores nothing and compares to
  * nothing, so it adds no baseline, leaves the existing `home.png` baselines
@@ -462,10 +461,9 @@ async function runInflation(
   // The remedy travels with the finding. This assertion is the one a developer
   // meets first, and "containers that break under longer text" names the defect
   // without saying what to do about it.
-  // No pointer to the project README's pseudo-locale section here, and that is
-  // deliberate: this gate is locale-INDEPENDENT and grades projects declaring
-  // no pseudo-locale, where the README emits no such section. The remedy is
-  // self-contained for that reason.
+  // No pointer to the project README's pseudo-locale paragraph here, and that is
+  // deliberate: this gate is locale-INDEPENDENT, inflating the page itself, so
+  // the remedy is self-contained.
   expect(result.findings, remedy).toEqual([]);
 }
 

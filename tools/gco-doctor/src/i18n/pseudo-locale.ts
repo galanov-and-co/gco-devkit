@@ -1,6 +1,6 @@
 /**
- * The private-use-region predicate, and the bounds `portfolio/rules/i18n.md` §1 puts
- * on a declared pseudo-locale.
+ * The private-use-region predicate, and the bounds the `locales` shape puts on a
+ * declared pseudo-locale.
  *
  * The `i18n` rule applies it to a `.gco.spec.json` that declares `locales`. A spec
  * that declares `maxTier` gets its languages from the i18n tool, which owns the
@@ -20,7 +20,7 @@
 const PRIVATE_USE_REGION = /^(?:AA|Q[M-Z]|X[A-Z]|ZZ)$/;
 
 /**
- * The one region subtag `portfolio/rules/i18n.md` §1 sanctions for a DECLARED
+ * The one region subtag the `locales` shape sanctions for a DECLARED
  * pseudo-locale. `PRIVATE_USE_REGION` is wider on purpose — it is what
  * RECOGNIZES a pseudo-locale wherever one turns up — while a declaration is
  * held to the single generated one, so `ar-XB`, `fr-QM`, `pt-AA` and `es-ZZ`
@@ -40,7 +40,7 @@ const PSEUDO_LOCALE_DEFAULT = 'en';
  * The one pseudo-locale tag a `locales`-shape scaffold declares.
  *
  * COMPOSED from the two bounds above rather than written out, so a declaration
- * built with it satisfies §1's region bound and its default-locale bound by
+ * built with it satisfies the region bound and the default-locale bound by
  * construction — the alternative is a third literal that can drift from either.
  *
  * The `i18n` rule recognizes `['en', PSEUDO_LOCALE_TAG]` as the declaration such
@@ -66,9 +66,9 @@ export function isPseudoLocale(tag: string): boolean {
 }
 
 /**
- * The declared locales, minus any pseudo-locale — the USER-FACING view
- * `portfolio/rules/i18n.md` §1 makes every reader-, crawler- and OS-visible surface
- * derive from.
+ * The declared locales, minus any pseudo-locale — the USER-FACING view the
+ * `locales` shape makes every reader-, crawler- and OS-visible surface derive
+ * from.
  *
  * The `i18n` rule resolves the mobile surfaces' expected list from it.
  */
@@ -89,7 +89,7 @@ export interface PseudoLocaleViolation {
 }
 
 /**
- * Check a declaration against §1's bounds on a pseudo-locale. Returns every
+ * Check a declaration against the `locales` shape's bounds on a pseudo-locale. Returns every
  * bound it violates; an empty array is a conforming declaration.
  *
  * Each bound exists for a measured reason, not for tidiness:

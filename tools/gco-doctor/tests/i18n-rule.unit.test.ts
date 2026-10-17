@@ -189,7 +189,7 @@ describe('i18n rule — a consistent project', () => {
 
   it('does NOT recognize the scaffold default in the wrong order', async () => {
     // The carve-out is order-sensitive, sharing `checkPseudoLocaleBounds`'
-    // ordering bound: `['en-XA', 'en']` is a declaration §1 REJECTS, so
+    // ordering bound: `['en-XA', 'en']` is a declaration those bounds REJECT, so
     // suppressing unwired reports on it would go quiet on a manifest the doctor
     // faults two lines later. Both facts are asserted — the bound fires AND the
     // suppression does not.
@@ -447,7 +447,7 @@ describe('i18n rule — catalog directory drift', () => {
 // ─── The pseudo-locale exemption, per surface ─────────────────────────────────
 
 /**
- * `portfolio/rules/i18n.md` §1's one sanctioned divergence: the mobile surfaces
+ * The `locales` shape's one sanctioned divergence: the mobile surfaces
  * reconcile against the USER-FACING view, everything else against the whole
  * declared list.
  *
@@ -620,8 +620,8 @@ describe('i18n rule — declaration self-consistency', () => {
 
 // ─── Locale tag well-formedness ───────────────────────────────────────────────
 
-// Hand-editing `.gco.spec.json` is the path `add-a-locale` prescribes, and
-// nothing else validates the tags it writes.
+// A `locales` declaration is edited by hand in `.gco.spec.json`, and nothing
+// else validates the tags it writes.
 // Each case is read from a real spec file, because that is the path that was
 // unguarded.
 describe('i18n rule — declared tags are BCP 47', () => {
@@ -687,7 +687,7 @@ describe('i18n rule — declared tags are BCP 47', () => {
 // ─── The pseudo-locale bounds ─────────────────────────────────────────────────
 
 /**
- * `portfolio/rules/i18n.md` §1 PERMITS a pseudo-locale in `i18n.locales` and bounds
+ * The `locales` shape PERMITS a pseudo-locale in `i18n.locales` and bounds
  * it. This tool is the only validator that reads a HAND-EDITED `.gco.spec.json`,
  * so every case here is written to a real spec file and read back through
  * `readManifest` — the path a user walks, and the one no CLI validation covers.

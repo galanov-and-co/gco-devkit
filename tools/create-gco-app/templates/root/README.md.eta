@@ -118,7 +118,7 @@ pnpm exec gco-i18n check       # the pre-commit hook i18n-check runs it
 the other provider. It uses no API key, and a key or token in the environment is not used. "The model layer" in
 `node_modules/@galanov-and-co/i18n-cli/README.md` has the rest.
 
-Two pseudo-locales are generated from English, never translated: `en-XA` (accented, bracketed, about a third longer)
+Two pseudo-locales are generated from English, never translated: `en-XA` (accented, bracketed, about 30% longer)
 finds text that is not in the catalog and layouts that break under longer text; `ar-XB` does the same right to
 left. They are served outside production only, never listed, indexed or offered, and the production deploy refuses
 an upload that carries one. `devkit/how-to/sync-and-check-locales.md` in the gco-wiki corpus is the procedure.
