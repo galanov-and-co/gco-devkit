@@ -102,8 +102,8 @@ function pluralLocales(tag: string): string[] {
 }
 
 /**
- * Inspect the runtime without throwing. Checks the constructors, and the locale
- * data of each tag in `locales`; on React Native, the active language's tag.
+ * Inspect the runtime without throwing: the constructors, and the locale data the
+ * tags in `locales` need (on React Native, the active language's tag).
  */
 export function detectIntlCapabilities(locales: readonly LocaleTag[] = []): IntlCapabilityReport {
   const missingApis: RequiredIntlApi[] = [];

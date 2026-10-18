@@ -18,8 +18,7 @@ export class I18nError extends Error {
 
 /**
  * A required `Intl` API, or the locale data behind it, is absent from this
- * runtime. Thrown by {@link assertIntlCapabilities}, and by a formatter whose
- * runtime lacks what it needs.
+ * runtime. Thrown by {@link assertIntlCapabilities}.
  */
 export class IntlCapabilityError extends I18nError {
   /** Names of the absent constructors, e.g. `['Intl.ListFormat']`. */
