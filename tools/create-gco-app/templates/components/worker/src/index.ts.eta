@@ -3,7 +3,7 @@ import { HTTPException } from 'hono/http-exception';
 
 import type { AppBindings } from './env.js';
 import { validateEnv } from './env.js';
-import { ApiError, ERROR_STATUS, errorEnvelope } from './errors.js';
+import { ApiError, ERROR_STATUS, codeForStatus, errorEnvelope } from './errors.js';
 import { requestT } from './i18n/request.js';
 
 export function createApp(): Hono<AppBindings> {
@@ -20,11 +20,20 @@ export function createApp(): Hono<AppBindings> {
     return next();
   });
 
-  // An `ApiError` answers with its code's envelope, the message in the request's language; anything else unexpected
-  // is rethrown to the runtime (the hybrid error model).
+  // An `ApiError` answers with its code's envelope, the message in the request's language; so does an
+  // `HTTPException`, with the code for its status, and keeps its status and headers (an auth challenge's
+  // `WWW-Authenticate`). Anything else unexpected is rethrown to the runtime (the hybrid error model).
   app.onError(async (error, c) => {
     if (error instanceof HTTPException) {
-      return error.getResponse();
+      const t = await requestT(c);
+      const response = c.json(
+        errorEnvelope(t, codeForStatus(error.status), error.message || `HTTP ${error.status}`),
+        error.status,
+      );
+      for (const [name, value] of error.getResponse().headers) {
+        if (!/^content-(type|length)$/i.test(name)) response.headers.set(name, value);
+      }
+      return response;
     }
     if (error instanceof ApiError) {
       const t = await requestT(c);

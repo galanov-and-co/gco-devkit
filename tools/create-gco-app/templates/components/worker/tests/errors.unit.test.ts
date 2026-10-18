@@ -2,7 +2,7 @@ import { toLocaleTag } from '@galanov-and-co/i18n';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
-import { ApiError, ERROR_CODES, ERROR_STATUS, errorEnvelope } from '@/errors';
+import { ApiError, ERROR_CODES, ERROR_STATUS, codeForStatus, errorEnvelope } from '@/errors';
 import { catalogFor } from '@/i18n/catalog';
 
 /** The keys of the product's `i18n/en.json`, read at config time (`tests/helpers/product-catalog.ts`). */
@@ -48,5 +48,17 @@ describe('ApiError', () => {
     expect(error.code).toBe('invalid_request');
     expect(error.message).toBe('name is required');
     expect(error.name).toBe('ApiError');
+  });
+});
+
+describe('codeForStatus', () => {
+  it('names an HTTPException by its status, every answer a declared code', () => {
+    expect(codeForStatus(404)).toBe('not_found');
+    for (const status of [400, 401, 403, 405, 413, 415, 422, 429]) {
+      expect(codeForStatus(status), String(status)).toBe('invalid_request');
+    }
+    for (const status of [500, 502, 503]) {
+      expect(codeForStatus(status), String(status)).toBe('internal');
+    }
   });
 });

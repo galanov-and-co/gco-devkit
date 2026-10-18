@@ -1,19 +1,51 @@
+import { toLocaleTag } from '@galanov-and-co/i18n';
+import { env } from 'cloudflare:workers';
 import { Hono } from 'hono';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
+import type { AppBindings } from '../src/env.js';
+import { catalogFor } from '../src/i18n/catalog.js';
+import { DEFAULT_LOCALE } from '../src/i18n/locales.js';
 import { zValidator } from '../src/middleware/openapi-validator.js';
+
+/** The bindings the validator's message is read through: the catalogs `sync` builds, in production mode. */
+const BINDINGS = {
+  ASSETS: env.ASSETS,
+  I18N_MODE: 'production',
+  I18N_REFUSE_UNKEPT_DATES: true,
+} satisfies AppBindings['Bindings'];
+
+/** A Hono app whose requests carry `BINDINGS`, as the Worker's do. */
+function appWith(): {
+  app: Hono<AppBindings>;
+  request: (path: string, init?: RequestInit) => Promise<Response>;
+} {
+  const app = new Hono<AppBindings>();
+  return { app, request: async (path, init) => app.request(path, init, BINDINGS) };
+}
+
+/** `invalid_request`'s message in the default language, the one a request with no `Accept-Language` gets. */
+let message: string;
+
+beforeAll(async () => {
+  const t = await catalogFor(env, toLocaleTag(DEFAULT_LOCALE), {
+    mode: 'production',
+    refuseUnkeptDates: true,
+  });
+  message = t('error.invalid_request');
+});
 
 describe('project OpenAPI validator', () => {
   it('passes valid input and maps invalid input to the 422 envelope', async () => {
-    const app = new Hono();
+    const { app, request } = appWith();
     app.post(
       '/item',
       zValidator('json', z.object({ id: z.string().min(3, 'ID too short') })),
       (c) => c.json(c.req.valid('json')),
     );
 
-    const valid = await app.request('/item', {
+    const valid = await request('/item', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ id: 'abc' }),
@@ -21,22 +53,23 @@ describe('project OpenAPI validator', () => {
     expect(valid.status).toBe(200);
     expect(await valid.json()).toEqual({ id: 'abc' });
 
-    const invalid = await app.request('/item', {
+    const invalid = await request('/item', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ id: 'ab' }),
     });
     expect(invalid.status).toBe(422);
+    expect(invalid.headers.get('Content-Language')).toBe(DEFAULT_LOCALE);
     expect(await invalid.json()).toEqual({
-      code: 'VALIDATION_FAILED',
-      error: 'Validation error',
-      detail: 'Request validation failed',
+      code: 'invalid_request',
+      error: 'Request validation failed',
+      message,
       fields: { id: 'ID too short' },
     });
   });
 
   it('keeps the first issue for each nested, root, numeric, and reserved field path', async () => {
-    const app = new Hono();
+    const { app, request } = appWith();
     const schema = z.object({}).superRefine((_, context) => {
       context.addIssue({ code: 'custom', path: ['profile', 'name'], message: 'first' });
       context.addIssue({ code: 'custom', path: ['profile', 'name'], message: 'second' });
@@ -46,16 +79,16 @@ describe('project OpenAPI validator', () => {
     });
     app.post('/fields', zValidator('json', schema), (c) => c.json(c.req.valid('json')));
 
-    const response = await app.request('/fields', {
+    const response = await request('/fields', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({}),
     });
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({
-      code: 'VALIDATION_FAILED',
-      error: 'Validation error',
-      detail: 'Request validation failed',
+      code: 'invalid_request',
+      error: 'Request validation failed',
+      message,
       fields: {
         'profile.name': 'first',
         'items.0.name': 'item issue',
@@ -66,7 +99,7 @@ describe('project OpenAPI validator', () => {
   });
 
   it('honors an async caller hook and falls back when it returns no response', async () => {
-    const app = new Hono();
+    const { app, request } = appWith();
     const outcomes: boolean[] = [];
     app.post(
       '/hook',
@@ -81,7 +114,7 @@ describe('project OpenAPI validator', () => {
       (c) => c.json(c.req.valid('json')),
     );
 
-    const override = await app.request('/hook', {
+    const override = await request('/hook', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ name: 123 }),
@@ -89,14 +122,14 @@ describe('project OpenAPI validator', () => {
     expect(override.status).toBe(409);
     expect(await override.json()).toEqual({ overridden: true });
 
-    const fallback = await app.request('/hook', {
+    const fallback = await request('/hook', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({}),
     });
     expect(fallback.status).toBe(422);
 
-    const valid = await app.request('/hook', {
+    const valid = await request('/hook', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ name: 'Alice' }),

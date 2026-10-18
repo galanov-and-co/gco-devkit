@@ -40,3 +40,19 @@ export class ApiError extends Error {
 export function errorEnvelope(t: T, code: ErrorCode, error: string): ErrorEnvelope {
   return { code, error, message: t(`error.${code}`) };
 }
+
+/** A request that failed its schema: `invalid_request`, with the first issue of each field (`_root`: the input). */
+export interface ValidationErrorEnvelope extends ErrorEnvelope {
+  /** The schema's issue per field path, English and developer-facing like `error`. */
+  fields: Record<string, string>;
+}
+
+/**
+ * The code for an `HTTPException`'s status, which Hono and its middleware throw (a malformed JSON body, a failed
+ * auth check): `not_found` for 404, `invalid_request` for any other 4xx, `internal` otherwise.
+ */
+export function codeForStatus(status: number): ErrorCode {
+  if (status === 404) return 'not_found';
+  if (status >= 400 && status < 500) return 'invalid_request';
+  return 'internal';
+}

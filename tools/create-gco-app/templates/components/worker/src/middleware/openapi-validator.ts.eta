@@ -1,6 +1,16 @@
 import { zValidator as honoZValidator } from '@hono/zod-validator';
+import type { Context } from 'hono';
 
-/** Keep Hono's schema inference and optional hook API at the generator's fixed import path. */
+import type { AppBindings } from '../env.js';
+import { errorEnvelope } from '../errors.js';
+import type { ValidationErrorEnvelope } from '../errors.js';
+import { requestT } from '../i18n/request.js';
+
+/**
+ * Keep Hono's schema inference and optional hook API at the generator's fixed import path. A failed validation
+ * answers 422 with `invalid_request`'s envelope (portfolio/rules/i18n.md §6), its message in the request's language,
+ * and the first issue of each field.
+ */
 export const zValidator = ((...args: Parameters<typeof honoZValidator>) => {
   const [target, schema, hook, options] = args;
   return honoZValidator(
@@ -16,15 +26,12 @@ export const zValidator = ((...args: Parameters<typeof honoZValidator>) => {
         const field = issue.path.length > 0 ? issue.path.join('.') : '_root';
         if (!fields.has(field)) fields.set(field, issue.message);
       }
-      return c.json(
-        {
-          code: 'VALIDATION_FAILED',
-          error: 'Validation error',
-          detail: 'Request validation failed',
-          fields: Object.fromEntries(fields),
-        },
-        422,
-      );
+      const t = await requestT(c as unknown as Context<AppBindings>);
+      const body: ValidationErrorEnvelope = {
+        ...errorEnvelope(t, 'invalid_request', 'Request validation failed'),
+        fields: Object.fromEntries(fields),
+      };
+      return c.json(body, 422);
     },
     options,
   );

@@ -2,11 +2,14 @@ import { toLocaleTag } from '@galanov-and-co/i18n';
 import type { Mode } from '@galanov-and-co/i18n/registry';
 import { makeTestEnv } from '@tests/helpers/test-env';
 import { env } from 'cloudflare:workers';
+import type { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import { describe, expect, it } from 'vitest';
 
+import type { AppBindings } from '@/env';
 import { catalogFor } from '@/i18n/catalog';
 import { DEFAULT_LOCALE, LOCALES, USER_FACING_LOCALES } from '@/i18n/locales';
-import app from '@/index';
+import app, { createApp } from '@/index';
 
 <% const dbs = it.componentDatabases || []; -%>
 <% if (dbs.length > 0) { -%>
@@ -24,9 +27,14 @@ const PSEUDO = LOCALES.filter((tag) => !(USER_FACING_LOCALES as readonly string[
  * A request in `mode`, with the env `makeTestEnv` makes: date options outside the kept sets throw in every mode, so a
  * response that formats one fails here before production prints a kept set in its place.
  */
-function request(path: string, acceptLanguage: string, mode: Mode): Promise<Response> {
+function request(
+  path: string,
+  acceptLanguage: string,
+  mode: Mode,
+  worker: Hono<AppBindings> = app,
+): Promise<Response> {
   return Promise.resolve(
-    app.request(
+    worker.request(
       `/edge/<%= it.componentName %>${path}`,
       { headers: { 'Accept-Language': acceptLanguage } },
       {
@@ -102,6 +110,32 @@ describe('error envelope integration', () => {
     await expect(res.json()).resolves.toMatchObject({
       code: 'not_found',
       message: t('error.not_found'),
+    });
+  });
+});
+
+describe('HTTPException integration', () => {
+  it('answers with the code for its status and the message in the negotiated language, its headers kept', async () => {
+    const worker = createApp();
+    worker.get('/guarded', () => {
+      throw new HTTPException(401, {
+        message: 'Authentication required',
+        res: new Response('Unauthorized', {
+          status: 401,
+          headers: { 'WWW-Authenticate': 'Bearer realm="api"' },
+        }),
+      });
+    });
+    const res = await request('/guarded', DEFAULT_LOCALE, 'production', worker);
+    const t = await expected(DEFAULT_LOCALE, 'production');
+
+    expect(res.status).toBe(401);
+    expect(res.headers.get('WWW-Authenticate')).toBe('Bearer realm="api"');
+    expect(res.headers.get('Content-Language')).toBe(DEFAULT_LOCALE);
+    await expect(res.json()).resolves.toEqual({
+      code: 'invalid_request',
+      error: 'Authentication required',
+      message: t('error.invalid_request'),
     });
   });
 });
