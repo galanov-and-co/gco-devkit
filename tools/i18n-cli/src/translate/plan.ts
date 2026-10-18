@@ -1,12 +1,6 @@
 /**
- * `plan()`: what a run must do, read from the spec's languages, `en.json`, each catalog and the lock. A key is planned
- * for a language when its value there is stale against its lock entry, looked up by language and key (`stale`): the
- * value is missing or empty, there is no entry, the entry's recorded source hash (of the English, context,
- * placeholders, `maxLength` and tone) no longer matches, its kind is not the one the language's mode writes, a model
- * value has no review, or a transliterated value was derived from another source value or table. The run's options
- * (`--keys`, `--redo`, `--retry-disputed`) plan current keys again; `manual` values and `translate: false` copies
- * follow their own rules (`languagePlan`). It reads only; a product whose every pair is current plans no model unit,
- * so a second run makes no call.
+ * `plan()`: what a run must do, read from the spec's languages, `en.json`, each catalog and the lock. `languagePlan`
+ * decides, per language, which keys a run plans. It reads only.
  */
 import { TRANSLITERATED, transliterationId } from '@galanov-and-co/i18n/build';
 import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';
