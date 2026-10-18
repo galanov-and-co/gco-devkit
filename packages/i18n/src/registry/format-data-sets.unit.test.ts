@@ -35,9 +35,29 @@ describe('formatDataSets', () => {
 
   it('throws I18nError naming a tag outside the registry', () => {
     expect(() => formatDataSets('xx', 'workerd')).toThrow(I18nError);
-    expect(() => formatDataSets('xx', 'workerd')).toThrow('"xx" is not a registry language or pseudo-locale');
+    expect(() => formatDataSets('xx', 'workerd')).toThrow('"xx" has no registry language, so it has no format data');
     expect(() => formatDataSets('hy-AM', 'workerd')).toThrow('"hy-AM"');
-    expect(() => formatDataLanguage('ar-XA')).toThrow('"ar-XA" is not a registry language or pseudo-locale');
+    expect(() => formatDataLanguage('ar-EG')).toThrow('"ar-EG" has no registry language');
+    // Pseudo tags whose language the registry lacks: the message holds for them too.
+    expect(() => formatDataLanguage('zh-XA')).toThrow('"zh-XA" has no registry language');
+    expect(() => formatDataLanguage('xx-XA')).toThrow('"xx-XA" has no registry language');
+  });
+
+  it('tells a pseudo tag by its region, however it is spelt, and takes its own language (portfolio/rules/i18n.md §1)', () => {
+    expect(formatDataLanguage('ar-Arab-XB')).toBe('ar');
+    expect(formatDataLanguage('ar-XA')).toBe('ar');
+    expect(formatDataLanguage('AR-xb')).toBe('ar');
+    expect(formatDataLanguage('ara-XB')).toBe('ar');
+    expect(formatDataLanguage(' ar-XB ')).toBe('ar');
+    expect(formatDataLanguage('sh-XA')).toBe('sr-Latn');
+    expect(formatDataSets('ar-Arab-XB', 'workerd')).toEqual(formatDataSets('ar', 'workerd'));
+  });
+
+  it('falls back to the bare language only when it is written in the tag’s script, as the matcher does', () => {
+    expect(formatDataLanguage('sr-Latn-XA')).toBe('sr-Latn');
+    expect(formatDataLanguage('sr-Cyrl-XB')).toBe('sr');
+    // pa is Gurmukhi, and the matcher answers en for pa-Arab, so pa-Arab-XB has no registry language.
+    expect(() => formatDataLanguage('pa-Arab-XB')).toThrow('"pa-Arab-XB" has no registry language');
   });
 
   it('gives workerd 113 files, 102 of them with dates', () => {

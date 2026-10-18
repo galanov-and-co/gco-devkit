@@ -9,8 +9,9 @@
  * extra languages from inside it.
  *
  * Unknown keys are refused (so `content` is, until long-form lands), and every
- * problem is reported at once. Hand-written rather than zod: the package has no
- * runtime dependency, and this is the only schema it reads.
+ * problem is reported at once. Hand-written rather than zod: this is the only
+ * schema the package reads, and its one runtime dependency is the ICU message
+ * parser.
  */
 import { I18nSpecError } from '../shared/errors.js';
 import { LANGUAGES, PSEUDO_LOCALES, getLanguage, isExcluded } from './languages.js';

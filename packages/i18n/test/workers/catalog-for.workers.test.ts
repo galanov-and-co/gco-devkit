@@ -76,6 +76,14 @@ describe('catalogFor', () => {
     expect(reads).toEqual(['/_i18n/en-XA.json']);
   });
 
+  it('refuses a pseudo tag spelt with a script in production as a pseudo-locale, before any read', async () => {
+    // portfolio/rules/i18n.md §1: the region subtag tells a pseudo-locale, not string equality with `ar-XB`.
+    const refused = await load('ar-Arab-XB', { mode: 'production' }).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(CatalogNotFoundError);
+    expect((refused as CatalogNotFoundError).failure).toEqual({ reason: 'pseudo-in-production' });
+    expect(reads).toEqual([]);
+  });
+
   it('refuses a mode outside production, staging and development before any read', async () => {
     const refused = await load('en', { mode: 'prod' as CatalogForOptions['mode'] }).catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(I18nError);

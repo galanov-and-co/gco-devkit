@@ -1,5 +1,5 @@
 /**
- * The FormatJS fields `shared/format-data.ts` reads and writes that FormatJS does not document, as FormatJS 7.8.0 has
+ * The FormatJS fields `shared/format-data.ts` reads and writes that FormatJS does not document, as FormatJS 7.8.1 has
  * them: the alarm for a FormatJS upgrade. `dropFormatData` frees a language by deleting its keys from each class's
  * static `localeData` and `availableLocales`, and frees `DateTimeFormat`'s module-private `rawLocaleData` and
  * `processedLocales` entries by adding a small entry under the locale, which replaces them and every `localeData` key
