@@ -1,6 +1,6 @@
 /**
  * The bundle-input gate check of the `i18n` rule: a maxTier-shape product whose Worker build does not run
- * `gco-i18n bundle-inputs` is reported; a locales-shape product is not checked for it.
+ * `gco-i18n bundle-inputs` is reported; a block without maxTier is refused alone, with no gate check.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -129,11 +129,11 @@ describe('i18n rule and the gate', () => {
     expect(results.map((r) => `${r.resource} ${r.file}`)).toContain('edge/workers/api package.json');
   });
 
-  it('does not check it on the locales shape', async () => {
+  it('does not check it on a block without maxTier, which the rule refuses alone', async () => {
     const root = product({ defaultLocale: 'en', locales: ['en'] }, {
       'edge/workers/api': { type: 'worker', pkg: { scripts: { build: 'wrangler deploy --dry-run' } } },
     });
     const results = await i18nRule.run(root, await readManifest(root));
-    expect(results.map((r) => r.resource)).not.toContain('edge/workers/api');
+    expect(results.map((r) => `${r.resource} ${r.file}`)).toEqual(['project .gco.spec.json']);
   });
 });

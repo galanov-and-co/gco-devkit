@@ -1,7 +1,6 @@
 /**
- * The `i18n` rule on the two shapes of `.gco.spec.json`'s `i18n` block: the locales shape keeps gco-doctor 3.0.0's
- * checks, its findings byte for byte except the pseudo-locale `action`, reworded when the rule stopped citing
- * `portfolio/rules/i18n.md` §1; the maxTier shape is the i18n tool's preflight, run from the product's own install.
+ * The `i18n` rule on `.gco.spec.json`'s `i18n` block: the maxTier shape is the i18n tool's preflight, run from the
+ * product's own install; any other block, or none, fails with the refusal the tool gives.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -13,7 +12,6 @@ import { readManifest } from '../src/manifest.js';
 import { formatResults } from '../src/output.js';
 import { i18nRule } from '../src/rules/i18n.js';
 
-const FIXTURES = path.join(import.meta.dirname, 'fixtures');
 const TOOL = path.dirname(createRequire(import.meta.url).resolve('@galanov-and-co/i18n-cli/package.json'));
 
 const FORMATJS = ['@formatjs/intl-datetimeformat', '@formatjs/intl-numberformat', '@formatjs/intl-relativetimeformat', '@formatjs/intl-listformat'];
@@ -67,12 +65,64 @@ function newShapeProduct(installed: boolean): string {
   return root;
 }
 
-describe('i18n rule — the locales shape', () => {
-  it('reports what gco-doctor 3.0.0 reports, with the pseudo-locale action reworded', async () => {
-    // Recorded from the rule at gco-doctor-v3.0.0 (tools/gco-doctor/src/rules/i18n.ts blob 021809e1); the two
-    // pseudo-locale `action` strings were reworded since, when the rule stopped citing `portfolio/rules/i18n.md` §1.
-    const expected = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'i18n-old-shape.expected.json'), 'utf-8')) as unknown;
-    expect(await run(path.join(FIXTURES, 'i18n-old-shape'))).toEqual(expected);
+/** A product whose `.gco.spec.json` carries `i18n` (no block when undefined), with the tool installed or not. */
+function blockProduct(i18n: unknown, installed: boolean): string {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gco-doctor-i18n-block-'));
+  roots.push(root);
+  const spec = {
+    name: 'demo',
+    org: 'galanov-and-co',
+    domain: 'demo.dev',
+    ...(i18n === undefined ? {} : { i18n }),
+    components: [{ name: 'web', type: 'frontend', path: 'frontend' }],
+    databases: [],
+  };
+  fs.writeFileSync(path.join(root, '.gco.spec.json'), JSON.stringify(spec));
+  fs.writeFileSync(path.join(root, 'package.json'), '{ "name": "demo", "private": true }\n');
+  // The source catalog and the brief the tool's preflight asks of every product, so the block is all it reports.
+  fs.mkdirSync(path.join(root, 'i18n'));
+  fs.writeFileSync(path.join(root, 'i18n/en.json'), '{}\n');
+  fs.writeFileSync(path.join(root, 'i18n/brief.md'), 'A demo product.\n');
+  if (installed) {
+    fs.mkdirSync(path.join(root, 'node_modules/@galanov-and-co'), { recursive: true });
+    fs.symlinkSync(TOOL, path.join(root, 'node_modules/@galanov-and-co/i18n-cli'));
+  }
+  return root;
+}
+
+/** What `gco-i18n preflight --json` reports for the product, in the doctor's result shape. */
+function toolProblems(root: string): unknown[] {
+  const tool = spawnSync(process.execPath, [path.join(TOOL, 'dist/cli.js'), 'preflight', '--json', '--root', root], {
+    encoding: 'utf-8',
+  });
+  const { problems } = JSON.parse(tool.stdout) as { problems: { file: string; key?: string; problem: string; fix: string }[] };
+  return problems.map((p) => ({
+    resource: 'project',
+    file: p.file,
+    message: p.key === undefined ? p.problem : `${p.key}: ${p.problem}`,
+    action: p.fix,
+  }));
+}
+
+describe('i18n rule — a block without maxTier', () => {
+  const REFUSAL = [
+    {
+      resource: 'project',
+      file: '.gco.spec.json',
+      message: 'i18n: has no maxTier block; gco-i18n reads the registry shape, not a locales list.',
+      action: 'replace i18n with { "defaultLocale": "en", "maxTier": <0-3> } (portfolio/rules/i18n.md).',
+    },
+  ];
+
+  it.each([
+    ['no i18n block', undefined],
+    ['the locales shape', { defaultLocale: 'en', locales: ['en', 'en-XA'] }],
+    ['a locales list beside maxTier', { defaultLocale: 'en', maxTier: 0, locales: ['en'] }],
+    ['a block that is not an object', 'en'],
+  ])('fails %s with the refusal gco-i18n gives, the tool installed or not', async (_, i18n) => {
+    expect(toolProblems(blockProduct(i18n, false))).toEqual(REFUSAL);
+    expect(await run(blockProduct(i18n, true))).toEqual(REFUSAL);
+    expect(await run(blockProduct(i18n, false))).toEqual(REFUSAL);
   });
 });
 
@@ -136,7 +186,7 @@ describe('i18n rule — the maxTier shape', () => {
     },
   ];
 
-  it('names the package when the product has not installed the tool, and runs none of the locales checks', async () => {
+  it('names the package when the product has not installed the tool, and reports nothing else', async () => {
     expect(await run(newShapeProduct(false))).toEqual(NOT_INSTALLED);
   });
 

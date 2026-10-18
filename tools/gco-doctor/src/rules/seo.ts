@@ -130,8 +130,7 @@ function lineOf(content: string, key: string, field: string): number {
 /**
  * The meta description in the English source catalog at the product root: the placeholder as the message of a key,
  * and a written description still flagged `"translate": false`. A missing or malformed catalog reports nothing
- * here. For a spec in the `maxTier` shape the `i18n` rule reports it, through `gco-i18n preflight`; for a spec in the
- * older `locales` shape no rule reads this file.
+ * here: the `i18n` rule reports it, through `gco-i18n preflight`.
  */
 async function checkSourceCatalog(projectRoot: string): Promise<RuleResult[]> {
   const content = await readFile(path.join(projectRoot, SOURCE_CATALOG), 'utf-8').catch(() => '');
