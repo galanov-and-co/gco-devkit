@@ -14,7 +14,7 @@
 import { isPseudoRequest, match } from '@galanov-and-co/i18n/registry';
 import type { Mode } from '@galanov-and-co/i18n/registry';
 
-import { LOCALES } from './locales';
+import { DEFAULT_LOCALE, LOCALES } from './locales';
 import type { Locale } from './locales';
 
 /** The shipped language for a stored choice and the device's tags, most preferred first. */
@@ -29,21 +29,23 @@ export function resolveLanguage(
   return match(asked, LOCALES, { mode }) as Locale;
 }
 
-/** Whether `tag` names English: its first subtag, as the matcher reads a tag (padding and case aside). */
-function namesEnglish(tag: string): boolean {
-  return tag.trim().split('-')[0]?.toLowerCase() === 'en';
-}
-
 /**
  * The language a `<scheme>://language/<tag>` link asks for, or `undefined` when
  * the link must do nothing: a pseudo-locale in production, or a language the
- * app does not ship. `match` answers `en` for such a tag too, and a link that
- * stored it would make English the person's choice, so the app would stop
- * following the device.
+ * app does not ship. `match` answers `en` for the latter, and a link to it is
+ * not a choice of English: kept, it would stop the app following the device.
  */
 export function linkedLanguage(tag: string, mode: Mode): Locale | undefined {
   if (mode === 'production' && isPseudoRequest(tag)) return undefined;
   const locale = match([tag], LOCALES, { mode }) as Locale;
-  if (locale === 'en' && !namesEnglish(tag)) return undefined;
-  return locale;
+  return locale === DEFAULT_LOCALE && !asksForEnglish(tag) ? undefined : locale;
+}
+
+/**
+ * Whether the matcher reads `tag` as English, by its own parsing (case,
+ * aliases, extensions): with `fr` asked after it, `en` wins only when `tag`
+ * is English, and `fr` answers every other tag, a malformed one included.
+ */
+function asksForEnglish(tag: string): boolean {
+  return match([tag, 'fr'], [DEFAULT_LOCALE, 'fr'], { mode: 'production' }) === DEFAULT_LOCALE;
 }

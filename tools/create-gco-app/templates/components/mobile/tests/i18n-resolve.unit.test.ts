@@ -70,9 +70,9 @@ describe('linkedLanguage', () => {
 
   const MODES = ['production', 'staging', 'development'] as const;
   // `match` answers `en` for each of these: stored, it would be a choice of English nobody made.
-  const UNSHIPPED = ['sw', 'sw-KE', 'xx', 'not a tag', ''];
+  const UNSHIPPED = ['sw', 'sw-KE', 'und', 'iw', 'nb', 'xx', 'en_US', 'not a tag', ''];
   // The control: English itself, however it is spelt, is a language the app ships.
-  const ENGLISH = ['en', 'en-GB', ' EN-us '];
+  const ENGLISH = ['en', 'EN', 'en-GB', ' EN-us ', 'en-u-nu-latn', 'en-Latn-US'];
 
   it.each(MODES.flatMap((mode) => UNSHIPPED.map((tag) => [mode, tag] as const)))(
     'does nothing for a language the app does not ship (%s, %j)',
