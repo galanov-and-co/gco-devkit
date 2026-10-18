@@ -216,8 +216,7 @@ file, key or language, the problem and the fix. The rows run in this order:
    the same major as the one the tool compiles with, and no older a minor. A web page or a Worker that resolves no
    FormatJS install of its own gets the tool's data, and must then resolve an `intl-datetimeformat` and an
    `intl-numberformat` no older than the release that wrote it, and declare or install every FormatJS package whose
-   data it gets; one on its own install must resolve `intl-datetimeformat` 7.8.0 or later when it gets date data. The
-   tool's own `@galanov-and-co/i18n` must be 3.3.0 or later, whose `writeFormatData` takes the component's install.
+   data it gets; one on its own install must resolve `intl-datetimeformat` 7.8.0 or later when it gets date data.
    A mobile app that ships `haw` or `ps` must resolve `intl-datetimeformat` 7.8.0 or later, and its own
    FormatJS (the tool's, while it has none) must have a `locale-data` file for each language it ships, in every
    package but `intl-pluralrules` for a `plurals: other` language. Every version, the tool's and each
