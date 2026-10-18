@@ -56,14 +56,12 @@ jobs:
   build:
     name: Build
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # §13, re-derived. Sample: every caller's Build job, nightale `worker-api-ci.yml` and gco-iam
-    #   `workers-iam-ci.yml`, 2026-10-02 to 2026-10-18, all on the fleet (gco-ci), the only class the job ran on.
-    #   Successes: n=106, longest 528s (job 115352209950); n=50, longest 387s. One kill at the 10-minute budget ("The
-    #   job has exceeded the maximum execution time of 10m0s", job 115072614365, after 592s in Install dependencies),
-    #   at least 10m12s with its untried steps at their shortest. The other cancels were runner-less or concurrency
-    #   cancels. Install is the step that grows on a slow fleet: the longest completed install of the same nightale
-    #   workspace is 632s (job 115889902387, the mobile Lint job), and the longest time outside it in a success is 145s (job
-    #   115889760589), so the worst case is 777s (12m57s); doubled and rounded up to 5: 30.
+    # §13, re-derived. Sample: every caller's Build job (nightale `worker-api-ci.yml`, gco-iam `workers-iam-ci.yml`),
+    #   2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=106, longest 528s (job 115352209950); n=50, longest
+    #   387s. One kill at the 10-minute budget (job 115072614365, cut in Install dependencies), measured 669s. Other
+    #   cancels were runner-less or concurrency cancels.
+    #   Basis: worst case = install 632s (job 115889902387) + longest outside install 145s (job 115889760589) = 777s,
+    #   doubled and rounded up to 5: 30; departs from §13's 2 × max because install grows on a slow fleet.
     timeout-minutes: 30
     defaults:
       run:
@@ -124,14 +122,12 @@ jobs:
   unit-tests:
     name: Unit Tests
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # §13, re-derived. Sample: every caller's Unit Tests job, nightale `worker-api-ci.yml` and gco-iam
-    #   `workers-iam-ci.yml`, 2026-10-02 to 2026-10-18, all on the fleet (gco-ci), the only class the job ran on.
-    #   Successes: n=105, longest 677s (job 117573437410); n=42, longest 457s. One kill at the 12-minute budget ("The
-    #   job has exceeded the maximum execution time of 12m0s", job 115889760389), at least 720s. The other cancels
-    #   were runner-less or concurrency cancels. Install is the step that grows on a slow fleet: the longest
-    #   completed install of the same nightale workspace is 632s (job 115889902387, the mobile Lint job), and the
-    #   longest time outside it in a success is 283s (job 117128723960), so the worst case is 915s (15m15s); doubled
-    #   and rounded up to 5: 35.
+    # §13, re-derived. Sample: every caller's Unit Tests job (nightale `worker-api-ci.yml`, gco-iam
+    #   `workers-iam-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=105, longest 677s (job
+    #   117573437410); n=42, longest 457s. One kill at the 12-minute budget (job 115889760389), measured 753s. Other
+    #   cancels were runner-less or concurrency cancels.
+    #   Basis: worst case = install 632s (job 115889902387) + longest outside install 283s (job 117128723960) = 915s,
+    #   doubled and rounded up to 5: 35; departs from §13's 2 × max because install grows on a slow fleet.
     timeout-minutes: 35
     defaults:
       run:
@@ -186,13 +182,11 @@ jobs:
   integration-tests:
     name: Integration Tests
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # §13, re-derived. Sample: every caller's Integration Tests job, nightale `worker-api-ci.yml` and gco-iam
-    #   `workers-iam-ci.yml`, 2026-10-02 to 2026-10-18, all on the fleet (gco-ci), the only class the job ran on.
-    #   Successes: n=108, longest 695s (job 115919188671); n=45, longest 475s. No timeout kills; every cancel was
-    #   runner-less or a concurrency cancel. Install is the step that grows on a slow fleet: the longest completed
-    #   install of the same nightale workspace is 632s (job 115889902387, the mobile Lint job), and the longest time
-    #   outside it in a success is 304s (gco-iam job 115767357369; nightale 142s), so the worst case is 936s
-    #   (15m36s); doubled and rounded up to 5: 35.
+    # §13, re-derived. Sample: every caller's Integration Tests job (nightale `worker-api-ci.yml`, gco-iam
+    #   `workers-iam-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=108, longest 695s (job
+    #   115919188671); n=45, longest 475s. No timeout kills; every cancel was runner-less or a concurrency cancel.
+    #   Basis: worst case = install 632s (job 115889902387) + longest outside install 304s (gco-iam job 115767357369) =
+    #   936s, doubled and rounded up to 5: 35; departs from §13's 2 × max because install grows on a slow fleet.
     timeout-minutes: 35
     defaults:
       run:
@@ -247,14 +241,12 @@ jobs:
   lint:
     name: Lint
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # §13, re-derived. Sample: every caller's Lint job, nightale `worker-api-ci.yml` and gco-iam `workers-iam-ci.yml`,
-    #   2026-10-02 to 2026-10-18, all on the fleet (gco-ci), the only class the job ran on. Successes: n=107, longest
-    #   573s (job 117366092118); n=46, longest 373s. Two kills at the 10-minute budget ("The job has exceeded the
-    #   maximum execution time of 10m0s", jobs 115072614395 and 115889760207, each in Install dependencies), each at
-    #   least 10m30s with its untried steps at their shortest. The other cancels were runner-less or concurrency
-    #   cancels. Install is the step that grows on a slow fleet: the longest completed install of the same nightale
-    #   workspace is 632s (job 115889902387, the mobile Lint job), and the longest time outside it in a success is 196s (job
-    #   117366092118), so the worst case is 828s (13m48s); doubled and rounded up to 5: 30.
+    # §13, re-derived. Sample: every caller's Lint job (nightale `worker-api-ci.yml`, gco-iam `workers-iam-ci.yml`),
+    #   2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=107, longest 573s (job 117366092118); n=46, longest
+    #   373s. Two kills at the 10-minute budget (jobs 115072614395 and 115889760207, each cut in Install dependencies),
+    #   measured 668s and 649s. Other cancels were runner-less or concurrency cancels.
+    #   Basis: worst case = install 632s (job 115889902387) + longest outside install 196s (job 117366092118) = 828s,
+    #   doubled and rounded up to 5: 30; departs from §13's 2 × max because install grows on a slow fleet.
     timeout-minutes: 30
     defaults:
       run:
@@ -310,13 +302,11 @@ jobs:
     name: Bundle Size Check
     needs: build
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    # §13, re-derived. Sample: every caller's Bundle Size Check job, nightale `worker-api-ci.yml` and gco-iam
-    #   `workers-iam-ci.yml`, 2026-10-02 to 2026-10-18, all on the fleet (gco-ci), the only class the job ran on.
-    #   Successes: n=102, longest 453s (job 115694180408); n=48, longest 242s. No timeout kills; every cancel was
-    #   runner-less or a concurrency cancel. Install is the step that grows on a slow fleet: the longest completed
-    #   install of the same nightale workspace is 632s (job 115889902387, the mobile Lint job), and the longest time
-    #   outside it in a success is 105s (job 117654807748), so the worst case is 737s (12m17s); doubled and rounded
-    #   up to 5: 25.
+    # §13, re-derived. Sample: every caller's Bundle Size Check job (nightale `worker-api-ci.yml`, gco-iam
+    #   `workers-iam-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=102, longest 453s (job
+    #   115694180408); n=48, longest 242s. No timeout kills; every cancel was runner-less or a concurrency cancel.
+    #   Basis: worst case = install 632s (job 115889902387) + longest outside install 105s (job 117654807748) = 737s,
+    #   doubled and rounded up to 5: 25; departs from §13's 2 × max because install grows on a slow fleet.
     timeout-minutes: 25
     defaults:
       run:
