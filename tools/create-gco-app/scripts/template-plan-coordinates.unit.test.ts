@@ -25,9 +25,6 @@ const PLAN_COORDINATES: readonly RegExp[] = [
   /\(D[0-9]{2,}\)/,
 ];
 
-/** Generated hashes, not prose: a hash may spell anything. */
-const GENERATED = new Set(['translate.lock']);
-
 /** `file:line: text` for each line of `text` that carries a plan coordinate. */
 function findings(file: string, text: string): string[] {
   return text.split('\n').flatMap((line, index) =>
@@ -48,7 +45,7 @@ async function templateTexts(): Promise<{ file: string; text: string }[]> {
         await walk(abs);
       } else if (entry.isFile()) {
         const bytes = await readFile(abs);
-        if (GENERATED.has(entry.name) || bytes.includes(0)) continue;
+        if (bytes.includes(0)) continue;
         found.push({
           file: path.relative(TEMPLATES, abs).split(path.sep).join('/'),
           text: bytes.toString('utf8'),
