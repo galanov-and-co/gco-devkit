@@ -43,6 +43,10 @@ describe('formatDataSets', () => {
   it('tells a pseudo tag by its region, however it is spelt, and takes its own language (portfolio/rules/i18n.md §1)', () => {
     expect(formatDataLanguage('ar-Arab-XB')).toBe('ar');
     expect(formatDataLanguage('ar-XA')).toBe('ar');
+    expect(formatDataLanguage('AR-xb')).toBe('ar');
+    expect(formatDataLanguage('ara-XB')).toBe('ar');
+    expect(formatDataLanguage(' ar-XB ')).toBe('ar');
+    expect(formatDataLanguage('sh-XA')).toBe('sr-Latn');
     expect(formatDataSets('ar-Arab-XB', 'workerd')).toEqual(formatDataSets('ar', 'workerd'));
   });
 

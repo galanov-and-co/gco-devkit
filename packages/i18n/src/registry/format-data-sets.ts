@@ -1,28 +1,32 @@
 /**
- * Which FormatJS data sets a language loads in an engine (D13, option B;
- * phase-7-cldr-data.md "Design"): the one rule `writeFormatData` writes a
- * Worker file by and `catalogFor` reads one by.
+ * Which FormatJS data sets a language loads in an engine: the one rule
+ * `writeFormatData` writes a Worker file by and `catalogFor` reads one by.
  */
 import { I18nError } from '../shared/errors.js';
+import { LANGUAGE_ALIASES } from './data.generated.js';
 import { resolveFormatLocale } from './format-locale.js';
 import { getLanguage, getPseudoLocale } from './languages.js';
 import { FORMAT_DATA_SETS } from './sets.js';
+import { parseSubtags } from './subtags.js';
 import type { Engine, FormatDataSet } from './sets.js';
 
 export type { FormatDataSet } from './sets.js';
 
 /**
- * The registry language whose format data `tag` loads: `tag` itself, or a pseudo tag's own language, the first
- * registry language along its chain (`ar-XB` → `ar`, `en-XA` → `en`). That is the locale the runtime resolves a
- * pseudo page to, so its data follows the tag, not the pseudo-locale's English `source` (decisions.md PD-108).
- * `I18nError` for any other tag.
+ * The registry language whose format data `tag` loads: `tag` itself, or a pseudo tag's own language. A pseudo tag
+ * is told and read as the matcher reads it (`parseSubtags`, then the alias table): its language with its script, then
+ * its language alone, the first a registry language (`ar-XB`, `AR-xb`, `ara-XB` → `ar`; `sh-XA` → `sr-Latn`). That is
+ * the locale the runtime resolves a pseudo page to, so its data follows the tag, not the pseudo-locale's English
+ * `source`. `I18nError` for any other tag.
  */
 export function formatDataLanguage(tag: string): string {
   if (getLanguage(tag) !== undefined) return tag;
-  if (getPseudoLocale(tag) !== undefined) {
-    for (let cut = tag.lastIndexOf('-'); cut > 0; cut = tag.lastIndexOf('-', cut - 1)) {
-      const code = tag.slice(0, cut);
-      if (getLanguage(code) !== undefined) return code;
+  const subtags = getPseudoLocale(tag) === undefined ? undefined : parseSubtags(tag);
+  if (subtags !== undefined) {
+    const [language = subtags.language, aliasScript] = (LANGUAGE_ALIASES[subtags.language] ?? subtags.language).split('-');
+    const script = subtags.script ?? aliasScript;
+    for (const code of [script === undefined ? undefined : `${language}-${script}`, language]) {
+      if (code !== undefined && getLanguage(code) !== undefined) return code;
     }
   }
   throw new I18nError(`"${tag}" is not a registry language or pseudo-locale, so it has no format data`);

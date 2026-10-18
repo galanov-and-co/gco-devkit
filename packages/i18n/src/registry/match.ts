@@ -83,6 +83,8 @@ function parse(value: string): Parsed | undefined {
  * carries (`portfolio/rules/i18n.md` §1). So it holds in any case, padding, script, variant or extension
  * (`AR-xb`, `ar-Arab-XB`, `ar-XB-u-nu-latn`), all of which `match` reads as the language, and never for a tag `match`
  * skips as malformed. The one comparison for every caller that drops such a request before matching.
+ *
+ * The same check as `isPseudoLocale`, under the name a caller resolving a request reads.
  */
 export function isPseudoRequest(tag: string): boolean {
   return isPseudoLocale(tag);
