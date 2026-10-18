@@ -1,11 +1,11 @@
 # GitHub Actions Storage Cleanup
 #
 # Prevents "Artifact storage quota has been hit" errors by proactively cleaning up
-# expired artifacts and stale branch caches. Artifacts and caches share the same
-# storage quota (500 MB free / 2 GB Pro).
+# expired artifacts and stale branch caches. Artifacts count against the account's
+# Actions storage quota (500 MB Free / 2 GB Team); caches have a separate per-repository limit.
 #
 # Features:
-# - Per-category artifact age thresholds (7/14/30 days based on artifact type)
+# - Per-category artifact age thresholds (1/7/14/30 days based on artifact type)
 # - Emergency purge mode: override all thresholds with a single max-age input
 # - Stale cache cleanup: removes caches from branches that no longer exist
 # - Job summary with cleanup statistics and space reclaimed
@@ -80,7 +80,7 @@ jobs:
             const categories = [
               { patterns: ['-test-artifacts'],                                     maxDays: 7  },
               { patterns: ['-coverage', '-test-reports'],                          maxDays: 7  },
-              { patterns: ['-dist', '-astro-types'],                               maxDays: 7  },
+              { patterns: ['-dist', '-astro-types'],                               maxDays: 1  },
               { patterns: ['-report', '-results', 'compliance-', 'accessibility-', 'lighthouse-', 'performance-'], maxDays: 30 },
               { patterns: ['semgrep-'],                                            maxDays: 30 },
             ];

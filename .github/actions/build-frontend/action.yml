@@ -64,7 +64,8 @@ runs:
         path: ${{ inputs.frontend-path }}/dist
         include-hidden-files: true
         if-no-files-found: error
-        retention-days: 7
+        # Build output feeds later jobs of this same run only; deploys read release assets.
+        retention-days: 1
 
     - name: Upload Astro types artifact
       id: upload-astro-types
@@ -76,4 +77,5 @@ runs:
         path: ${{ inputs.frontend-path }}/.astro
         include-hidden-files: true
         if-no-files-found: error
-        retention-days: 7
+        # Build output feeds later jobs of this same run only; deploys read release assets.
+        retention-days: 1

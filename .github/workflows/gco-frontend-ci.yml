@@ -594,7 +594,8 @@ jobs:
 
       - name: Upload Lighthouse results
         uses: actions/upload-artifact@v7
-        if: always()
+        # Diagnostics for a failed run; a green run's copy is never opened.
+        if: failure()
         with:
           name: lighthouse-results-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/.lighthouseci
@@ -762,7 +763,8 @@ jobs:
 
       - name: Upload VRT HTML Report
         uses: actions/upload-artifact@v7
-        if: always()
+        # Diagnostics for a failed run; a green run's copy is never opened.
+        if: failure()
         with:
           name: vrt-html-report-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/.vrt/html-report/
@@ -772,7 +774,8 @@ jobs:
 
       - name: Upload VRT Test Artifacts
         uses: actions/upload-artifact@v7
-        if: always()
+        # Diagnostics for a failed run; a green run's copy is never opened.
+        if: failure()
         with:
           name: vrt-test-artifacts-${{ needs.setup.outputs.artifact-suffix }}
           path: ${{ inputs.frontend-path }}/.vrt/test-artifacts/
