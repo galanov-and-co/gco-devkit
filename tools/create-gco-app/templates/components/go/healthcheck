@@ -1,5 +1,5 @@
 #!/bin/sh
-# The hub's stack file runs this command in every service's container (D16).
+# The hub's stack file runs this command in every service's container.
 # It asks the service's own /health on the one port it listens on, and exits 0
 # only on a 2xx answer. /health checks the process alone, never a dependency.
 exec wget -q -O /dev/null -T 2 http://127.0.0.1:8080/health

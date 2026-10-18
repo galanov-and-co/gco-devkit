@@ -6,9 +6,8 @@
  * `outDir: 'dist/<name>/'`, so `dist/<name>/<locale>/index.html` answers only
  * `/<name>/<locale>/`.
  *
- * This file was a plain `.cjs` copied verbatim until the base became
- * conditional; it is an `.eta` from Phase 2 of the i18n-by-default plan onward
- * because there is no other way to keep the URL and the output path agreeing.
+ * This file is an `.eta` because the base is conditional, and there is no
+ * other way to keep the URL and the output path agreeing.
  * `performance:lighthouse` is a documented T3 positive-and-no-op exemption with
  * no negative case, so no acceptance row reddens on a wrong URL here — the T1
  * base pairing test is what pins it.

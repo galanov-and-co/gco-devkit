@@ -430,7 +430,7 @@ describe('gco-i18n translate', () => {
     const { injected, out } = deps({ loggedIn: ['codex'] });
     await translateCommand([...FLAGS, '--only', 'fr', '--root', root], injected);
     expect(out[0]).toBe(`${DEFAULT_ROW}: codex gpt-6-sol translates, codex gpt-6-sol reviews; retry ${RETRY_ROW}: codex gpt-6-astra translates, codex gpt-6-astra reviews\n`);
-    expect(out[1]).toContain("\n  single-provider: reviewed on the translator's provider, the only one logged in or named by --providers (PD-18, PD-129)\n");
+    expect(out[1]).toContain("\n  single-provider: reviewed on the translator's provider, the only one logged in or named by --providers\n");
   });
 
   it('--providers claude runs Claude only, each row reviewed by the other Claude model (PD-129); an unknown provider is a usage error', async () => {

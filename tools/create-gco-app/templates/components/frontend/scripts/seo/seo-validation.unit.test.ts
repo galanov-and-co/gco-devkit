@@ -267,7 +267,7 @@ describe('Error Handling', () => {
   });
 });
 
-describe('the length band counts what a reader sees (decisions.md PD-47)', () => {
+describe('the length band counts what a reader sees', () => {
   it("counts an interpolated en title without the argument's isolation marks", async () => {
     const t = await serverT('en');
     const title = t('seo.languages.title', {

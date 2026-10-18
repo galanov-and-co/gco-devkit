@@ -220,7 +220,7 @@ export default defineConfig([
   //    `Intl` constructors, `localeCompare`, digit strips) and bans letter
   //    spacing: iOS spaces Arabic letters apart and breaks their joins, and
   //    any text in the app can be Arabic. It bans a `lineHeight` style too:
-  //    the 1.5 floor (PD-253) judges what Tailwind compiles, and a style
+  //    the 1.5 floor judges what Tailwind compiles, and a style
   //    object never passes through it. A rule given here REPLACES the
   //    shared config's, so the shared entries are spread in, not inherited.
   {
@@ -237,7 +237,7 @@ export default defineConfig([
         {
           selector: "Property[key.name='lineHeight'], Property[key.value='lineHeight']",
           message:
-            'A lineHeight style escapes the 1.5 line-height floor (PD-253, tests/line-height-floor.unit.test.ts): iOS cuts marks and accents above a tight line. Leave line height to the face, or set it with a --leading-* token in src/global.css.',
+            'A lineHeight style escapes the 1.5 line-height floor that tests/line-height-floor.unit.test.ts holds: no text is set below a line height of 1.5, in any script, because iOS cuts marks and accents above a tight line. Leave line height to the face, or set it with a --leading-* token in src/global.css.',
         },
         {
           selector: "JSXAttribute[name.name='className'] Literal[value=/(?:^|\\s|:)tracking-/]",

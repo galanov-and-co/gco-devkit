@@ -62,7 +62,7 @@ export const PLURALS_OTHER: readonly string[] = ["ba","ht","mai","mi","qu","rw",
 /**
  * Per language some probed engine does not claim for `Intl.PluralRules`: a registry language whose CLDR plural rules
  * (cardinal, ordinal, range) are the language's and are usable, by the committed verdicts, in every probed engine;
- * of several, the one of the lowest registry tier, then the first by code (decisions.md PD-140).
+ * of several, the one of the lowest registry tier, then the first by code.
  */
 export const PLURAL_LOCALES: Readonly<Record<string, string>> = {
   "kmr": "af",

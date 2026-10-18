@@ -1,5 +1,5 @@
 /**
- * The SEO length band, checked on English pages only (decisions.md PD-29). Every other language's title and
+ * The SEO length band, checked on English pages only. Every other language's title and
  * description are translations of the English ones, held to the same band by the `maxLength` each `seo.*` key
  * carries in `i18n/en.json`, which the translator and `gco-i18n check` enforce. A test holds the two together.
  */
