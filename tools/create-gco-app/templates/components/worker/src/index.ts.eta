@@ -3,8 +3,27 @@ import { HTTPException } from 'hono/http-exception';
 
 import type { AppBindings } from './env.js';
 import { validateEnv } from './env.js';
-import { ApiError, ERROR_STATUS, codeForStatus, errorEnvelope } from './errors.js';
-import { requestT } from './i18n/request.js';
+import {
+  ApiError,
+  ERROR_STATUS,
+  codeForStatus,
+  errorEnvelope,
+  validationErrorEnvelope,
+} from './errors.js';
+import { mergeVary, requestT } from './i18n/request.js';
+
+/**
+ * Copy an exception response's headers onto the envelope that replaces its body. The headers that describe the body
+ * stay the envelope's own (`Content-Type`, `Content-Length`, and the negotiated `Content-Language`), and `Vary` keeps
+ * both sides' values.
+ */
+function keepHeaders(target: Headers, source: Headers): void {
+  for (const [name, value] of source) {
+    if (/^content-(type|length|language)$/i.test(name)) continue;
+    if (/^vary$/i.test(name)) target.set('Vary', mergeVary(target.get('Vary'), value));
+    else target.set(name, value);
+  }
+}
 
 export function createApp(): Hono<AppBindings> {
   // basePath('/edge/<%= it.componentName %>') matches the Cloudflare route pattern (domain.com/edge/<%= it.componentName %>/*).
@@ -22,17 +41,20 @@ export function createApp(): Hono<AppBindings> {
 
   // An `ApiError` answers with its code's envelope, the message in the request's language; so does an
   // `HTTPException`, with the code for its status, and keeps its status and headers (an auth challenge's
-  // `WWW-Authenticate`). Anything else unexpected is rethrown to the runtime (the hybrid error model).
+  // `WWW-Authenticate`), except that a 422 answers `RequestValidationErrorResponse`
+  // (portfolio/rules/packages/openapi.md §10). Anything else unexpected is rethrown to the runtime (the hybrid error
+  // model).
   app.onError(async (error, c) => {
     if (error instanceof HTTPException) {
-      const t = await requestT(c);
-      const response = c.json(
-        errorEnvelope(t, codeForStatus(error.status), error.message || `HTTP ${error.status}`),
-        error.status,
-      );
-      for (const [name, value] of error.getResponse().headers) {
-        if (!/^content-(type|length)$/i.test(name)) response.headers.set(name, value);
-      }
+      const developerMessage = error.message || `HTTP ${error.status}`;
+      const response =
+        error.status === 422
+          ? c.json(validationErrorEnvelope({ _root: developerMessage }), 422)
+          : c.json(
+              errorEnvelope(await requestT(c), codeForStatus(error.status), developerMessage),
+              error.status,
+            );
+      keepHeaders(response.headers, error.getResponse().headers);
       return response;
     }
     if (error instanceof ApiError) {

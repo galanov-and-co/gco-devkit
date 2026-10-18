@@ -146,3 +146,47 @@ describe('HTTPException integration', () => {
     },
   );
 });
+
+describe('HTTPException headers', () => {
+  it('keeps the negotiated Content-Language and merges Vary with the exception’s own', async () => {
+    const worker = createApp();
+    worker.get('/guarded', () => {
+      throw new HTTPException(403, {
+        res: new Response('plain text', {
+          status: 403,
+          headers: { Vary: 'Origin, cookie', 'Content-Language': 'xx', 'X-Reason': 'role' },
+        }),
+      });
+    });
+    const res = await request('/guarded', DEFAULT_LOCALE, 'production', worker);
+
+    expect(res.status).toBe(403);
+    expect(res.headers.get('Content-Language')).toBe(DEFAULT_LOCALE);
+    expect(res.headers.get('Vary')).toBe('Accept-Language, Cookie, Origin');
+    expect(res.headers.get('X-Reason')).toBe('role');
+  });
+});
+
+describe('HTTPException 422', () => {
+  // portfolio/rules/packages/openapi.md §10: every 422 is `RequestValidationErrorResponse`, so a middleware's 422
+  // answers that envelope, its message under `_root`, never an `ErrorEnvelope` code.
+  it('answers RequestValidationErrorResponse with the exception’s message as the root issue', async () => {
+    const worker = createApp();
+    worker.get('/checked', () => {
+      throw new HTTPException(422, {
+        message: 'the body is not a draft',
+        res: new Response('plain text', { status: 422, headers: { 'X-Trace': 'abc' } }),
+      });
+    });
+    const res = await request('/checked', DEFAULT_LOCALE, 'production', worker);
+
+    expect(res.status).toBe(422);
+    expect(res.headers.get('X-Trace')).toBe('abc');
+    await expect(res.json()).resolves.toStrictEqual({
+      code: 'VALIDATION_FAILED',
+      error: 'Validation error',
+      detail: 'Request validation failed',
+      fields: { _root: 'the body is not a draft' },
+    });
+  });
+});

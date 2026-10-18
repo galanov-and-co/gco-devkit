@@ -45,37 +45,64 @@ paths:
                 properties:
                   id:
                     type: string
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestValidationErrorResponse'
 components:
-  schemas: {}
+  schemas:
+    # portfolio/rules/packages/openapi.md §10, closed so that a field the schema does not declare fails the typecheck.
+    RequestValidationErrorResponse:
+      type: object
+      required: [code, error, fields]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          enum: [VALIDATION_FAILED]
+        error:
+          type: string
+        detail:
+          type: string
+        fields:
+          type: object
+          additionalProperties:
+            type: string
+`.trimStart();
+
+// The bridge `edge.strict.gen.ts` imports for a declared 422. Nothing generates it; a product writes it by hand.
+const EDGE_ERRORS = `
+import type { components } from './edge.types.js';
+
+export type RequestValidationError = components['schemas']['RequestValidationErrorResponse'];
 `.trimStart();
 
 const WORKER_TEST = `
-import { toLocaleTag } from '@galanov-and-co/i18n';
 import { env } from 'cloudflare:workers';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { AppBindings } from '../src/env.js';
-import { catalogFor } from '../src/i18n/catalog.js';
-import { DEFAULT_LOCALE } from '../src/i18n/locales.js';
+import type { RequestValidationError } from '../src/generated/orval/edge.errors.js';
 import { registerEdgeRoutes } from '../src/generated/orval/edge.strict.gen.js';
 import type { EdgeStrictHandlers } from '../src/generated/orval/edge.strict.gen.js';
 import { GetContractItemParams } from '../src/generated/orval/edge.zod.js';
 import { zValidator } from '../src/middleware/openapi-validator.js';
 
-// The bindings the Worker's requests carry: the validator reads its message through ASSETS.
+// The bindings every request to the Worker carries.
 const BINDINGS = {
   ASSETS: env.ASSETS,
   I18N_MODE: 'production',
   I18N_REFUSE_UNKEPT_DATES: true,
 } satisfies AppBindings['Bindings'];
 
-// invalid_request's message in the default language, the one a request with no Accept-Language gets.
-let message: string;
-beforeAll(async () => {
-  const t = await catalogFor(env, toLocaleTag(DEFAULT_LOCALE), { mode: 'production', refuseUnkeptDates: true });
-  message = t('error.invalid_request');
-});
+// The 422 body the spec declares. Typed by the generated schema, which is closed, so a field §10 does not declare
+// fails lint:tsc before the test runs.
+function validationBody(fields: Record<string, string>): RequestValidationError {
+  return { code: 'VALIDATION_FAILED', error: 'Validation error', detail: 'Request validation failed', fields };
+}
 
 describe('generated strict route', () => {
   const app = new Hono<AppBindings>();
@@ -104,12 +131,7 @@ describe('generated strict route', () => {
 
     const response = await app.request('/contract/items/ab', undefined, BINDINGS);
     expect(response.status).toBe(422);
-    expect(await response.json()).toEqual({
-      code: 'invalid_request',
-      error: 'Request validation failed',
-      message,
-      fields: { id: issue },
-    });
+    expect(await response.json()).toStrictEqual(validationBody({ id: String(issue) }));
   });
 });
 
@@ -133,12 +155,7 @@ describe('project validator field paths', () => {
       body: JSON.stringify({ profile: { name: 'Al' } }),
     }, BINDINGS);
     expect(nested.status).toBe(422);
-    expect(await nested.json()).toEqual({
-      code: 'invalid_request',
-      error: 'Request validation failed',
-      message,
-      fields: { 'profile.name': 'Name too short' },
-    });
+    expect(await nested.json()).toStrictEqual(validationBody({ 'profile.name': 'Name too short' }));
 
     const root = await app.request('/root', {
       method: 'POST',
@@ -146,12 +163,7 @@ describe('project validator field paths', () => {
       body: JSON.stringify('wrong'),
     }, BINDINGS);
     expect(root.status).toBe(422);
-    expect(await root.json()).toEqual({
-      code: 'invalid_request',
-      error: 'Request validation failed',
-      message,
-      fields: { _root: 'Expected ready' },
-    });
+    expect(await root.json()).toStrictEqual(validationBody({ _root: 'Expected ready' }));
   });
 
   it('passes valid input to the handler', async () => {
@@ -219,11 +231,13 @@ describe('T3 — installed Worker OpenAPI contract [T3]', () => {
           await writeFile(path.join(projectDir, 'packages/openapi/edge.yaml'), CONTRACT_SPEC);
           await checked('pnpm', ['--filter', '@packages/openapi', 'run', 'build'], projectDir);
           await checked('pnpm', ['run', 'openapi:codegen'], worker);
+          await writeFile(path.join(worker, 'src/generated/orval/edge.errors.ts'), EDGE_ERRORS);
 
           const generatedPath = path.join(worker, 'src/generated/orval/edge.strict.gen.ts');
           const generated = await readFile(generatedPath, 'utf-8');
           expect(generated).toMatch(/app\.get\(['"]\/contract\/items\/:id['"]/);
           expect(generated).toContain("../../middleware/openapi-validator.js");
+          expect(generated).toContain('{ status: 422; body: RequestValidationError }');
 
           await mkdir(path.join(worker, 'tests'), { recursive: true });
           await writeFile(path.join(worker, 'tests/openapi-contract.integration.test.ts'), WORKER_TEST);
