@@ -41,7 +41,8 @@
  * matched like any other tag (`en-XA` takes `en`). A caller that must not take such a request to a real language
  * (a root's negotiation, a Worker's, a deep link) drops it first, by `isPseudoRequest`.
  */
-import { LANGUAGE_ALIASES, LIKELY_SUBTAGS, PARENT_LOCALES } from './data.generated.js';
+import { aliasSubtags } from './alias.js';
+import { LIKELY_SUBTAGS, PARENT_LOCALES } from './data.generated.js';
 import { LANGUAGES, getPseudoLocale } from './languages.js';
 import { assertMode, isPseudoLocale } from './mode.js';
 import type { Mode } from './mode.js';
@@ -66,14 +67,7 @@ interface Parsed {
 function parse(value: string): Parsed | undefined {
   const subtags = parseSubtags(value);
   if (subtags === undefined) return undefined;
-  let { language, script } = subtags;
-  const { region } = subtags;
-  const alias = LANGUAGE_ALIASES[language];
-  if (alias !== undefined) {
-    const [aliasLanguage = language, aliasScript] = alias.split('-');
-    language = aliasLanguage;
-    script ??= aliasScript;
-  }
+  const { language, script, region } = aliasSubtags(subtags);
   const tag = [language, script, region].filter((part) => part !== undefined).join('-');
   return { language, script, region, tag };
 }

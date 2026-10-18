@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { I18nError } from '../shared/errors.js';
+import { LANGUAGE_ALIASES } from './data.generated.js';
 import { formatDataLanguage, formatDataSets } from './format-data-sets.js';
-import { LANGUAGES } from './languages.js';
+import { LANGUAGES, getLanguage } from './languages.js';
+import { match } from './match.js';
 import { ENGINES } from './sets.js';
 
 describe('formatDataSets', () => {
@@ -51,6 +53,30 @@ describe('formatDataSets', () => {
     expect(formatDataLanguage(' ar-XB ')).toBe('ar');
     expect(formatDataLanguage('sh-XA')).toBe('sr-Latn');
     expect(formatDataSets('ar-Arab-XB', 'workerd')).toEqual(formatDataSets('ar', 'workerd'));
+  });
+
+  it('reads an alias value by its shape: a region in it is no script (prs, drw, tnf → fa; swc → sw; cnr → sr)', () => {
+    expect(formatDataLanguage('prs-XA')).toBe('fa');
+    expect(formatDataLanguage('drw-XB')).toBe('fa');
+    expect(formatDataLanguage('tnf-XA')).toBe('fa');
+    expect(formatDataLanguage('swc-XA')).toBe('sw');
+    // cnr is sr-ME, but the pseudo tag's own region wins, so it reads as sr-XA: Cyrillic sr, as the matcher reads it.
+    expect(formatDataLanguage('cnr-XA')).toBe('sr');
+    expect(formatDataLanguage('prs-Arab-XA')).toBe('fa');
+    expect(formatDataSets('prs-XA', 'workerd')).toEqual(formatDataSets('fa', 'workerd'));
+  });
+
+  it('agrees with the matcher on every alias with a pseudo region, or throws for a value outside the registry', () => {
+    const codes = LANGUAGES.map((l) => l.code);
+    for (const [from, to] of Object.entries(LANGUAGE_ALIASES)) {
+      const tag = `${from}-XA`;
+      if (getLanguage(to.split('-')[0] ?? to) === undefined) {
+        // Not maximized, as format data never is: chi is zh, which the registry holds only as zh-Hans and zh-Hant.
+        expect(() => formatDataLanguage(tag), from).toThrow(I18nError);
+      } else {
+        expect(formatDataLanguage(tag), from).toBe(match([tag], codes, { mode: 'production' }));
+      }
+    }
   });
 
   it('falls back to the bare language only when it is written in the tag’s script, as the matcher does', () => {
