@@ -447,7 +447,7 @@ production meets the fallback only for a shape no refusing run exercised. A set 
 ### Time zones on the FormatJS date path
 
 FormatJS's default zone is UTC whatever the engine's is, and it formats a named zone only with its time-zone data.
-So a date set that formats through FormatJS never guesses (decisions.md PD-88):
+So a date set that formats through FormatJS never guesses a zone:
 
 - A date given no `timeZone` is formatted in the engine's own zone, passed explicitly.
 - UTC, its IANA names in any case (`Etc/UTC`, `Etc/GMT`, `GMT`, `Etc/UCT`, `UCT`, `Etc/Zulu`, `Zulu`,
@@ -706,26 +706,24 @@ match(['zh-TW', 'en'], ['en', 'zh-Hans', 'zh-Hant'], { mode: 'production' }); //
 resolveSets(spec, { mode: 'staging' }).components['web']?.shipped; // the component's languages, en-XA and ar-XB included
 ```
 
-**The matcher.** `match(requested, declared, { mode })` returns one of the declared tags, or `en`, by one
-algorithm, decisions.md PD-75 (the orchestrator's decision), whose steps are quoted here; M1-M3 and S1 are the
-findings of the Phase 5 review's third cycle. Maximizing uses a generated likely-subtags table, the same in
-every runtime.
+**The matcher.** `match(requested, declared, { mode })` returns one of the declared tags, or `en`, by the
+four steps below, in order. Maximizing uses a generated likely-subtags table, the same in every runtime.
 
 0. **Normalize.** Every tag, requested, declared or chain entry, goes through the same alias tables (`no → nb`,
    the `ku ↔ kmr` reversal, and so on) and is maximized. Compare **locales**, never spellings: language, script,
-   region after maximization. This fixes M1 (zh-HK = zh-Hant-HK; pt-BR = pt as default content) and S1 (nn's
-   parent `no` becomes `nb`).
+   region after maximization. So zh-HK is zh-Hant-HK, pt-BR is pt as default content, and nn's parent `no`
+   becomes `nb`.
 1. **Pass 1, same language, in the user's order.** For each requested tag in order, consider only declared locales
    with the same language **and** the same script. A script-less request takes the registry's one script for its
-   language; there is no any-script fallback, which fixes M2. Among those, pick by: exact region; else the nearest
+   language; there is no any-script fallback. Among those, pick by: exact region; else the nearest
    on CLDR's parent chain, walked as locales (explicit `parentLocales` entry first, then truncation, `root`
    excluded); else declared order. The first requested tag with any candidate wins.
 2. **Pass 2, cross-language, only when pass 1 found nothing for every requested tag.** Go through the requests
    again in order, following each one's CLDR parent chain into another language (hi-Latn → en-IN, ht → fr),
-   declared-order ties. This fixes M3: a stated preference always beats an inferred parent.
+   declared-order ties. A stated preference always beats an inferred parent.
 3. **Default:** `en`.
 
-The code goes beyond that wording in three places:
+Three details complete those steps:
 
 - Step 1's registry script is given in step 0 to every script-less tag, declared and chain entries too, not to
   requests alone: otherwise a request for `kk-CN` (read as `kk-Cyrl-CN`) would miss a declared `kk-CN` (likely
