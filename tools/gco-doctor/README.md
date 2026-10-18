@@ -59,14 +59,15 @@ frontend's `src/`; and the placeholder theme color in a frontend's
 `public/site.webmanifest`. A missing or malformed `i18n/en.json` reports nothing
 under `seo`.
 
-`i18n` checks a `.gco.spec.json` `i18n` block of the `locales` shape itself. A block
-of the `maxTier` shape belongs to `@galanov-and-co/i18n-cli`: the rule runs the
-project's installed `gco-i18n preflight --json` and reports its problems, or asks
-for the tool to be installed. The doctor does not depend on the tool, whose
-dependencies it would otherwise carry into every project.
+`i18n`: the `.gco.spec.json` `i18n` block belongs to `@galanov-and-co/i18n-cli`.
+The rule runs the project's installed `gco-i18n preflight --json` and reports its
+problems, or asks for the tool to be installed. A block without `maxTier`, a
+`locales` list among them, or no block at all fails with the refusal the tool
+gives. The doctor does not depend on the tool, whose dependencies it would
+otherwise carry into every project.
 
-On the `maxTier` shape the rule also asks for the bundle-input gate in every
-component whose build makes a Worker script: a `worker`, and a `frontend` that
+The rule also asks for the bundle-input gate in every component whose build
+makes a Worker script: a `worker`, and a `frontend` that
 depends on `@astrojs/cloudflare` (SSR mode). Its `build` script, or a script that
 `build` runs by name (`pnpm <script>`, `pnpm run <script>`, `npm run <script>`,
 each with one-token flags such as `--silent`), must run `gco-i18n bundle-inputs`.
@@ -77,7 +78,7 @@ or the gate placed before the build, passes it. A flag whose value is a separate
 token is read as the script name: `pnpm --filter web build` is followed to `web`,
 not `build`, and a filtered call runs another package's script anyway.
 
-On the `maxTier` shape the rule also reports a pseudo-locale gate that is not wired, since each is off until the
+The rule also reports a pseudo-locale gate that is not wired, since each is off until the
 product turns it on and a removed one leaves every job green. A product with a frontend must have the `en-XA` and
 `ar-XB` sweep, `e2e/i18n-sweep.e2e.test.ts`, and a workflow calling gco-devkit's `gco-e2e-ci.yml` on `e2e` (its
 `e2e-path` default), which runs it. Each component must have a workflow calling gco-devkit's reusable with
@@ -88,7 +89,7 @@ directory: a frontend `gco-frontend-ci.yml` and `gco-frontend-deploy-production.
 inputs it passes, never by its own file name; a fork's copy and a job whose `if` is the literal `false` do not count.
 A deploy's path given as an expression, as a deploy chosen at dispatch passes it, covers every component of the type;
 a CI caller's does not. A workflow that does not parse is reported, and while one does not, no caller is reported
-missing, since it may be the one; a directory or broken link with a workflow's name is skipped. The `locales` shape is not checked: its products predate these gates.
+missing, since it may be the one; a directory or broken link with a workflow's name is skipped.
 
 The `project-profile` rule is advisory
 (warn-only): it nudges projects toward the wiki-native model (no local `docs/`,
