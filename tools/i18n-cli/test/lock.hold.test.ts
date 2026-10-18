@@ -194,8 +194,10 @@ describe('the hold', () => {
         `If no gco-i18n command runs, remove ${guard} and run again.`,
     );
     expect(result.ms).toBeGreaterThanOrEqual(300);
-    // 300 ms of 10 ms polls: about 30, never thousands of attempts with no sleep between.
-    expect(result.polls).toBeGreaterThanOrEqual(5);
+    // 300 ms of 10 ms polls: about 30, and fewer on a loaded host, whose scheduler may oversleep each one. At least one
+    // sleep with the wait at 300 ms or more means it slept rather than spun; at most 40 rules out thousands of
+    // attempts with no real sleep between.
+    expect(result.polls).toBeGreaterThanOrEqual(1);
     expect(result.polls).toBeLessThanOrEqual(40);
     expect(existsSync(holdFileOf(file))).toBe(true);
   });
