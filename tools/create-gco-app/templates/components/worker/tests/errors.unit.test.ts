@@ -52,13 +52,26 @@ describe('ApiError', () => {
 });
 
 describe('codeForStatus', () => {
-  it('names an HTTPException by its status, every answer a declared code', () => {
-    expect(codeForStatus(404)).toBe('not_found');
-    for (const status of [400, 401, 403, 405, 413, 415, 422, 429]) {
-      expect(codeForStatus(status), String(status)).toBe('invalid_request');
-    }
-    for (const status of [500, 502, 503]) {
-      expect(codeForStatus(status), String(status)).toBe('internal');
+  it.each([
+    [401, 'unauthorized'],
+    [403, 'forbidden'],
+    [404, 'not_found'],
+    [429, 'rate_limited'],
+    [400, 'invalid_request'],
+    [405, 'invalid_request'],
+    [413, 'invalid_request'],
+    [415, 'invalid_request'],
+    [422, 'invalid_request'],
+    [500, 'internal'],
+    [502, 'internal'],
+    [503, 'internal'],
+  ] as const)('names an HTTPException of status %i %s', (status, code) => {
+    expect(codeForStatus(status)).toBe(code);
+  });
+
+  it('answers each code it names with that code’s own status', () => {
+    for (const status of [401, 403, 404, 429]) {
+      expect(ERROR_STATUS[codeForStatus(status)]).toBe(status);
     }
   });
 });

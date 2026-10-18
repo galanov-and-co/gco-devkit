@@ -115,27 +115,34 @@ describe('error envelope integration', () => {
 });
 
 describe('HTTPException integration', () => {
-  it('answers with the code for its status and the message in the negotiated language, its headers kept', async () => {
-    const worker = createApp();
-    worker.get('/guarded', () => {
-      throw new HTTPException(401, {
-        message: 'Authentication required',
-        res: new Response('Unauthorized', {
-          status: 401,
-          headers: { 'WWW-Authenticate': 'Bearer realm="api"' },
-        }),
+  // A client acts on the code: it asks the person to sign in, says they have no access, or waits, so each status
+  // whose remedy differs has its own code, and its message says that remedy.
+  it.each([
+    { status: 401, code: 'unauthorized', header: ['WWW-Authenticate', 'Bearer realm="api"'] },
+    { status: 403, code: 'forbidden', header: ['X-Reason', 'role'] },
+    { status: 429, code: 'rate_limited', header: ['Retry-After', '30'] },
+    { status: 405, code: 'invalid_request', header: ['Allow', 'GET'] },
+  ] as const)(
+    'answers $status with $code and its message in the negotiated language, its headers kept',
+    async ({ status, code, header: [name, value] }) => {
+      const worker = createApp();
+      worker.get('/guarded', () => {
+        throw new HTTPException(status, {
+          message: `HTTP ${status} from a middleware`,
+          res: new Response('plain text', { status, headers: { [name]: value } }),
+        });
       });
-    });
-    const res = await request('/guarded', DEFAULT_LOCALE, 'production', worker);
-    const t = await expected(DEFAULT_LOCALE, 'production');
+      const res = await request('/guarded', DEFAULT_LOCALE, 'production', worker);
+      const t = await expected(DEFAULT_LOCALE, 'production');
 
-    expect(res.status).toBe(401);
-    expect(res.headers.get('WWW-Authenticate')).toBe('Bearer realm="api"');
-    expect(res.headers.get('Content-Language')).toBe(DEFAULT_LOCALE);
-    await expect(res.json()).resolves.toEqual({
-      code: 'invalid_request',
-      error: 'Authentication required',
-      message: t('error.invalid_request'),
-    });
-  });
+      expect(res.status).toBe(status);
+      expect(res.headers.get(name)).toBe(value);
+      expect(res.headers.get('Content-Language')).toBe(DEFAULT_LOCALE);
+      await expect(res.json()).resolves.toEqual({
+        code,
+        error: `HTTP ${status} from a middleware`,
+        message: t(`error.${code}`),
+      });
+    },
+  );
 });
