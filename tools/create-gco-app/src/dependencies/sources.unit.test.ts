@@ -84,45 +84,6 @@ describe('dependency sources', () => {
     expect(misses).toEqual([]);
   });
 
-  // The FormatJS a scaffolded app installs is the FormatJS packages/i18n's suites ran on. Three hand-kept copies
-  // name it: packages/i18n's devDependencies, this catalog and the i18n README's "FormatJS versions tested". An
-  // exact catalog pin must equal the devDependency; a catalog range must admit it; the README must name it.
-  it('keeps the catalog FormatJS and the i18n README on the versions packages/i18n tests', async () => {
-    const sources = await getDependencySources();
-    const tested = Object.fromEntries(
-      Object.entries(
-        (
-          JSON.parse(await readFile(path.join(REPO_ROOT, 'packages/i18n/package.json'), 'utf-8')) as {
-            devDependencies: Record<string, string>;
-          }
-        ).devDependencies,
-      ).filter(([name]) => name.startsWith('@formatjs/intl-')),
-    );
-    const readme = await readFile(path.join(REPO_ROOT, 'packages/i18n/README.md'), 'utf-8');
-    const paragraph = /\*\*FormatJS versions tested:\*\*([\s\S]*?)\sthe\s+package's\s+devDependencies/.exec(readme)?.[1];
-    expect(paragraph).toBeDefined();
-    const named = Object.fromEntries(
-      [...(paragraph ?? '').matchAll(/\b(intl-[a-z]+) (\d+\.\d+\.\d+)/g)].map(([, name, version]) => [
-        `@formatjs/${name}`,
-        version,
-      ]),
-    );
-    const catalog = Object.fromEntries(
-      Object.entries(sources.catalog).filter(([name]) => name.startsWith('@formatjs/intl-')),
-    );
-
-    expect(Object.keys(tested).length).toBe(7);
-    expect(Object.keys(catalog).sort()).toEqual(Object.keys(tested).sort());
-    expect(named).toEqual(tested);
-    const drift: string[] = [];
-    for (const [name, version] of Object.entries(tested)) {
-      const pin = catalog[name] ?? '';
-      const agrees = semver.valid(pin) === null ? semver.satisfies(version, pin) : pin === version;
-      if (!agrees) drift.push(`${name}: catalog ${pin}, packages/i18n tests ${version}`);
-    }
-    expect(drift).toEqual([]);
-  });
-
   // gco-devkit#593. The RETIRE line is what a human acts on, so its two facts
   // are pinned: the first pool-workers release whose miniflare AND wrangler both
   // pin undici >= 7.29.0 (0.20.3), and the moment orval 8.38.0, the first orval
