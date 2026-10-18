@@ -29,11 +29,21 @@ export function resolveLanguage(
   return match(asked, LOCALES, { mode }) as Locale;
 }
 
+/** Whether `tag` names English: its first subtag, as the matcher reads a tag (padding and case aside). */
+function namesEnglish(tag: string): boolean {
+  return tag.trim().split('-')[0]?.toLowerCase() === 'en';
+}
+
 /**
  * The language a `<scheme>://language/<tag>` link asks for, or `undefined` when
- * the link must do nothing: a pseudo-locale in production.
+ * the link must do nothing: a pseudo-locale in production, or a language the
+ * app does not ship. `match` answers `en` for such a tag too, and a link that
+ * stored it would make English the person's choice, so the app would stop
+ * following the device.
  */
 export function linkedLanguage(tag: string, mode: Mode): Locale | undefined {
   if (mode === 'production' && isPseudoRequest(tag)) return undefined;
-  return match([tag], LOCALES, { mode }) as Locale;
+  const locale = match([tag], LOCALES, { mode }) as Locale;
+  if (locale === 'en' && !namesEnglish(tag)) return undefined;
+  return locale;
 }
