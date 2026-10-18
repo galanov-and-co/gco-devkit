@@ -1,7 +1,7 @@
 /**
- * `plan()`: what a run must do, read from the spec's languages, `en.json`, each catalog and the lock (design §4.4:
- * "computes needed (unit, language) pairs; diffs a lockfile keyed by hash of source + context"). It reads only; a
- * product whose every pair is current plans no model unit, so a second run makes no call.
+ * `plan()`: what a run must do, read from the spec's languages, `en.json`, each catalog and the lock: the (unit,
+ * language) pairs still needed, each found against its lock entry, keyed by the hash of its source and context. It
+ * reads only; a product whose every pair is current plans no model unit, so a second run makes no call.
  */
 import { TRANSLITERATED, transliterationId } from '@galanov-and-co/i18n/build';
 import type { SourceCatalog, TranslationCatalog } from '@galanov-and-co/i18n/build';

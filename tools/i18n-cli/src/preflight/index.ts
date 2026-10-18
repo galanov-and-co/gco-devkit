@@ -1,5 +1,5 @@
 /**
- * The preflight every command runs first (design §4.4): read-only, and it reports every problem it finds at once,
+ * The preflight every command runs first: read-only, and it reports every problem it finds at once,
  * each with its file, key or language, the problem and the fix. A command acts only when it finds none.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -39,7 +39,7 @@ export interface Preflight {
 
 const catalogFile = (tag: string): string => `i18n/${tag}.json`;
 
-/** The optional fields of an `en.json` entry (design §4.3), each with the type it must have. */
+/** The optional fields of an `en.json` entry, each with the type it must have. */
 const OPTIONAL: Readonly<Record<string, readonly [string, (value: unknown) => boolean]>> = {
   maxLength: ['a positive whole number', (v) => typeof v === 'number' && Number.isInteger(v) && v > 0],
   placeholders: [
@@ -154,7 +154,7 @@ function catalogProblems(product: Product): { problems: Problem[]; source?: Comp
 }
 
 /**
- * The rows in the design's order: versions, spec, owned files, catalogs, language files. `components` (`sync
+ * The rows, in the order they are reported: versions, spec, owned files, catalogs, language files. `components` (`sync
  * --component`) narrows the Versions row to the named components: an image's build context holds its own component
  * alone. The other rows judge the whole product (decisions.md PD-114).
  */

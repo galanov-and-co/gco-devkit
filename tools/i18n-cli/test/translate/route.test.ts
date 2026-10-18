@@ -13,7 +13,7 @@ const from = (cells: readonly (readonly [harness: string, id: string, priority?:
     Promise.resolve({ models: () => ({ synthetic: { cells: cells.map(([harness, id, priority = 0]): AgentCell & { priority: number } => ({ harness, id, effort: 'high', priority })) } }) }),
   );
 
-describe("route (D14 option C; the reviewer on the other provider's cell of the row)", () => {
+describe("route (decisions.md PD-27, option C; the reviewer on the other provider's cell of the row)", () => {
   it('the rows are the agent package\'s high and max', () => {
     expect([DEFAULT_ROW, RETRY_ROW]).toEqual(['high', 'max']);
   });

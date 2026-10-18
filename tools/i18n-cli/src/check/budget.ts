@@ -1,5 +1,5 @@
 /**
- * The repository budget (design §5.2, owner 2026-09-26): history is permanent and every checkout carries the tree, so
+ * The repository budget (owner 2026-09-26): history is permanent and every checkout carries the tree, so
  * the tracked files under `i18n/` may total at most 300 MB and 30,000 files, and no directory there may hold more than
  * 2,500 entries (GitHub advises at most 3,000). No one tracked file there may exceed 52,428,800 bytes, GitHub's 50 MiB
  * warning (decisions.md PD-100). The spec raises a limit with a stated reason:

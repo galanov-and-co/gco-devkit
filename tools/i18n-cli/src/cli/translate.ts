@@ -4,7 +4,7 @@
  * gco-i18n translate --go-ahead <id> --max-calls <n> --max-output-tokens <n> --redo <tag,…> [--category <row>] …
  *   [--issues-dry-run] [--root <dir>] (in full: `TRANSLATE_USAGE`)
  *
- * The local runner (design §4.4): the model client on `@galanov-and-co/agent`, routed by the D14 ruling (route.ts:
+ * The local runner: the model client on `@galanov-and-co/agent`, routed by row (decisions.md PD-27, route.ts:
  * `high`, one retry on `max`; `--category` runs every batch on that one row, with no retry), GlotLID for Tiers 2–3,
  * the go-ahead's caps (budget.ts), and the exclusion issue for each language the run leaves over the qualification
  * threshold (issue.ts; `--issues-dry-run` prints the request instead of sending it).

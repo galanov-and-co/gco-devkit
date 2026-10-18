@@ -1,8 +1,8 @@
 /**
- * `translate`'s core (design §4.4): plan, call, validate, write. Per language, per batch: one translate call, then
+ * `translate`'s core: plan, call, validate, write. Per language, per batch: one translate call, then
  * one review call on the reviewer's cell; a correction is validated and reviewed once more, and a key still failing
  * after those two rounds is written with the reviewer's best valid version, disputed with its reason. On Tiers 2–3
- * language-ID follows (lid/). Under D14 option C, a key still disputed or mislabelled, or the whole batch after a
+ * language-ID follows (lid/). Under the retry rule (decisions.md PD-27), a key still disputed or mislabelled, or the whole batch after a
  * `cannot` verdict, is then translated and reviewed once on the retry row (route.ts), and the signals are computed
  * after it. Nothing that fails a validator is written. Each batch is written with its lock entries before the next
  * call, and each call is recorded in the go-ahead's ledger before it is made (budget.ts).

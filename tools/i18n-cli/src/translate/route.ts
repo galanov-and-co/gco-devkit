@@ -1,5 +1,5 @@
 /**
- * The D14 routing (decisions.md PD-27, option C): translation on the `high` row of `@galanov-and-co/agent` by
+ * The routing (decisions.md PD-27, option C): translation on the `high` row of `@galanov-and-co/agent` by
  * default, and one retry on `max` for a key still disputed, a passage still mislabelled or a `cannot` batch before it
  * counts. The tool, not the agent, picks the cells (the owner's reviewer ruling, second review of 2026-09-27): a
  * row's cells come from `rowCells(row)`, the translator is the first logged-in one, and the reviewer is the first

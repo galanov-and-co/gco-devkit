@@ -1,5 +1,5 @@
 /**
- * `gco-i18n check`: deterministic, never calls a model (design §4.4). After the preflight, the classes: missing,
+ * `gco-i18n check`: deterministic, never calls a model. After the preflight, the classes: missing,
  * stale (a transliterated value its source language's value has moved on from included), orphan, empty, context-less
  * (the preflight's Catalogs row), invalid, unreviewed, stale sync output and a shipped language over the qualification
  * threshold; then the repository budget, and scope shrink against `--base`.
