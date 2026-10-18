@@ -42,6 +42,20 @@ const REQUIRED: readonly { name: string; floor: string; because: string; source:
     source: 'packages/i18n/package.json',
   },
   {
+    name: '@galanov-and-co/i18n',
+    floor: '3.4.1',
+    because:
+      'it is the first release tested on the `@formatjs/intl-datetimeformat` 7.8.1 this catalog pins, and its ' +
+      'matcher reads an alias that carries a region',
+    source: 'packages/i18n/package.json',
+  },
+  {
+    name: '@galanov-and-co/i18n-cli',
+    floor: '6.0.3',
+    because: 'it is the released tool the products use',
+    source: 'tools/i18n-cli/package.json',
+  },
+  {
     name: '@galanov-and-co/postgres-migrate',
     floor: '3.0.0',
     because:
