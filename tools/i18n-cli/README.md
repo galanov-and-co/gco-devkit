@@ -791,7 +791,8 @@ commit-msg:
       run: pnpm exec gco-i18n check --class scope-shrink --base origin/main --message-file {1}
 ```
 
-A missing `origin/main` is fetched once. `--message-file` needs `--base`; alone it is a usage error (exit 2).
+A missing `origin/main` is fetched once. `--message-file` needs `--base`; alone it is a usage error (exit 2). Only scope
+shrink reads either, so with another `--class` each is a usage error too.
 
 When the base names a remote's branch that is not here, there may be nothing to compare with:
 

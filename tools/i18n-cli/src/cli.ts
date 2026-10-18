@@ -101,9 +101,12 @@ function run(argv: readonly string[]): number {
   }
   if (command === 'check') {
     const only = values.class as CheckClass | undefined;
-    // --message-file is read only by scope shrink, which runs only with --base; alone it would be ignored in silence.
+    // --base and --message-file are read only by scope shrink, which runs only with --base: --message-file without
+    // --base, or either with another --class, would be ignored in silence.
     const scopeWithoutBase = values.base === undefined && (only === 'scope-shrink' || values['message-file'] !== undefined);
-    if ((only !== undefined && !CHECK_CLASSES.includes(only)) || scopeWithoutBase) {
+    const scopeFlags = values.base !== undefined || values['message-file'] !== undefined;
+    const scopeWithoutShrink = scopeFlags && only !== undefined && only !== 'scope-shrink';
+    if ((only !== undefined && !CHECK_CLASSES.includes(only)) || scopeWithoutBase || scopeWithoutShrink) {
       process.stderr.write(CHECK_USAGE);
       return 2;
     }
