@@ -6,7 +6,7 @@
  * to the platform's own ICU, so their options and locale data differ between
  * iOS and Android; `PluralRules`, `RelativeTimeFormat` and `ListFormat` are
  * absent entirely. A polyfill closes that gap, and this probe is how a build
- * finds out the polyfill did not run — at startup, loudly, instead of shipping
+ * finds out the polyfill did not run — loudly, instead of shipping
  * a subtly wrong date to a market nobody on the team reads.
  *
  * Call it on React Native only. A web page or a Worker formats a set its engine
@@ -102,8 +102,8 @@ function pluralLocales(tag: string): string[] {
 }
 
 /**
- * Inspect the runtime without throwing. `locales` is optional: pass the
- * project's declared locales to check locale data as well as the constructors.
+ * Inspect the runtime without throwing: the constructors, and the locale data the
+ * tags in `locales` need (on React Native, the active language's tag).
  */
 export function detectIntlCapabilities(locales: readonly LocaleTag[] = []): IntlCapabilityReport {
   const missingApis: RequiredIntlApi[] = [];
@@ -134,9 +134,9 @@ export function detectIntlCapabilities(locales: readonly LocaleTag[] = []): Intl
 /**
  * Assert the runtime can format correctly, or throw {@link IntlCapabilityError}.
  *
- * Call this once at application startup, after the polyfill entry and its
- * locale data have been imported. It never degrades silently — a runtime that
- * cannot format is a broken build, not a slightly worse one.
+ * On React Native, call it with the active language's tag when that language
+ * becomes active, after `loadIntlData` (README, "React Native"). It never degrades
+ * silently — a runtime that cannot format is a broken build, not a slightly worse one.
  */
 export function assertIntlCapabilities(locales: readonly LocaleTag[] = []): void {
   const { missingApis, missingLocaleData } = detectIntlCapabilities(locales);

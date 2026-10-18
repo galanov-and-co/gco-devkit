@@ -74,8 +74,8 @@ let pending: Pending[] = [];
 
 /**
  * The instance's formatter: FormatJS's `NumberFormat` with its digit options and notation, which rounds by the same
- * abstract operations, in its resolved locale, so a compact exponent is that language's. The startup assertion requires
- * number data for `resolveFormatLocale` of the declared tag, which is that resolved locale for every registry tag.
+ * abstract operations, in its resolved locale, so a compact exponent is that language's. The assertion requires number
+ * data for `resolveFormatLocale` of the active language's tag, which is that resolved locale for every registry tag.
  * `undefined` while it is not loaded (FormatJS would format in another language's)
  * or the formatter cannot be built: the rule then reads FormatJS's string, as before the repair. That is a state of
  * the imports still running, so it is not cached, and the next count tries again.

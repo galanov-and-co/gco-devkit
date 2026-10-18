@@ -145,8 +145,6 @@ describe('plural rules', () => {
   });
 
   it('are other only for every language whose numbers format with a proxy', () => {
-    // The mobile sync loads plural-rules data at the number set's locale, and the capability probe checks PluralRules
-    // at the tag and skips a plurals: other one: a number-proxied language with rules of its own would fail at start-up.
     const proxied = LANGUAGES.filter((l) => resolveFormatLocale(l.code, 'number') !== l.code);
     expect(proxied.length).toBeGreaterThan(0);
     expect(proxied.filter((l) => !hasOtherOnlyPlurals(l.code)).map((l) => l.code)).toEqual([]);
