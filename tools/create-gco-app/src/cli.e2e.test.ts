@@ -9,7 +9,7 @@ import { mkdir, rm, readFile, stat, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFile } from 'node:child_process';
-import { parse as parseYaml, parseDocument } from 'yaml';
+import { parse as parseYaml } from 'yaml';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -331,42 +331,6 @@ describe('create — wiki seeding resolution and opt-out', () => {
 });
 
 // ─── 6.4 create install test ──────────────────────────────────────────────────
-// The scaffold's @galanov-and-co/agent 0.3.0 installs Pi 1.0.3, which the scaffold's
-// 7-day gate refuses (ERR_PNPM_NO_MATURE_MATCHING_VERSION) until it matures. Until then
-// the test exempts those four exact versions in the generated project, never in the
-// template (owner's waiver: decisions.md PD-224 of the AI-first localization plan).
-// Removed at that plan's step 18.5 (galanov-and-co/gco-devkit#816).
-const PI_PINS_MATURE_AT = Date.parse('2026-10-12T08:33:03Z');
-const PI_PINS = [
-  '@earendil-works/pi-ai@1.0.3',
-  '@earendil-works/pi-durable@1.0.3',
-  '@earendil-works/chord@1.0.3',
-  '@earendil-works/pi-telemetry@1.0.3',
-];
-
-/** `create` the frontend-only project `name` in tmpDir, then install it. */
-async function createAndInstall(name: string): Promise<{ create: CliResult; install?: CliResult }> {
-  const waive = Date.now() < PI_PINS_MATURE_AT;
-  const create = await runCLI(
-    [
-      'create', name,
-      '--org', 'test-org',
-      '--domain', 'test.dev',
-      '--frontend', 'main',
-      '--no-git',
-      ...(waive ? ['--no-install'] : []),
-    ],
-    { cwd: tmpDir, timeout: 180_000 },
-  );
-  if (!waive || create.exitCode !== 0) return { create };
-
-  const workspaceFile = path.join(tmpDir, name, 'pnpm-workspace.yaml');
-  const workspace = parseDocument(await readFile(workspaceFile, 'utf-8'));
-  for (const pin of PI_PINS) workspace.addIn(['minimumReleaseAgeExclude'], pin);
-  await writeFile(workspaceFile, workspace.toString());
-  return { create, install: await runPnpm(path.join(tmpDir, name), ['install']) };
-}
-
 /**
  * Run `pnpm <args>` in `cwd`; never throws, callers assert on exitCode. A pnpm the timeout killed is a failure whose
  * stderr opens with `killedLine`.
@@ -445,12 +409,18 @@ describe('runPnpm', () => {
 describe('6.4 create — pnpm install succeeds', () => {
   it('runs pnpm install and produces node_modules/', async () => {
     // Frontend-only for speed — avoids Go dependency resolution
-    const { create, install } = await createAndInstall('install-test');
+    const create = await runCLI(
+      [
+        'create', 'install-test',
+        '--org', 'test-org',
+        '--domain', 'test.dev',
+        '--frontend', 'main',
+        '--no-git',
+      ],
+      { cwd: tmpDir, timeout: 180_000 },
+    );
 
     expect(create.exitCode, `stderr: ${create.stderr}\nstdout: ${create.stdout}`).toBe(0);
-    if (install) {
-      expect(install.exitCode, `stderr: ${install.stderr}\nstdout: ${install.stdout}`).toBe(0);
-    }
 
     const projectDir = path.join(tmpDir, 'install-test');
     expect(await dirExists(path.join(projectDir, 'node_modules')), 'node_modules should exist').toBe(true);
@@ -464,12 +434,18 @@ describe('6.4 create — pnpm install succeeds', () => {
 describe('6.5 create — pnpm typecheck passes in generated project', () => {
   it('tsc --noEmit passes across all workspaces', async () => {
     // Create and install first
-    const { create, install } = await createAndInstall('typecheck-test');
+    const create = await runCLI(
+      [
+        'create', 'typecheck-test',
+        '--org', 'test-org',
+        '--domain', 'test.dev',
+        '--frontend', 'main',
+        '--no-git',
+      ],
+      { cwd: tmpDir, timeout: 180_000 },
+    );
 
     expect(create.exitCode, `create failed: ${create.stderr}`).toBe(0);
-    if (install) {
-      expect(install.exitCode, `install failed: ${install.stderr}\n${install.stdout}`).toBe(0);
-    }
 
     const projectDir = path.join(tmpDir, 'typecheck-test');
 
