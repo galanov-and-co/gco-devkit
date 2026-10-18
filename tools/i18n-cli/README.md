@@ -421,10 +421,12 @@ Where the agent is absent, a `translate` run whose flags are in order prints the
 changes nothing and exits 1; `--help` and a usage error found before the row is read keep their exit codes. The
 command names the agent and both harness packages, each on this package's peer range. Where the agent is installed
 and the harness package of a logged-in provider the run is on is not, the run prints that package's install command
-on one line, changes nothing and exits 1:
+on one line, changes nothing and exits 1. The line also names `--providers` with the logged-in providers whose
+harness package is installed, which run without it, unless there are none, or there is one and the row has no partner
+row (`--category` other than `high` or `max`), where one provider cannot run alone:
 
 ```text
-gco-i18n: translate runs on codex through @galanov-and-co/agent-codex, which this project does not install. Run `pnpm add -D -w '@galanov-and-co/agent-codex@^1.0.0'` at the workspace root; nothing was changed
+gco-i18n: translate runs on codex through @galanov-and-co/agent-codex, which this project does not install. Run `pnpm add -D -w '@galanov-and-co/agent-codex@^1.0.0'` at the workspace root, or run on claude alone with `--providers claude`; nothing was changed
 ```
 
 A project installs this tool, or bumps it to 6.x, in two steps, in this order.
