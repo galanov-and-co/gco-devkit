@@ -10,7 +10,10 @@ import { shapeOf } from './shape.js';
 import type { MessageShape } from './shape.js';
 import { pluralProblems, shapeProblems, translationProblems } from './validate.js';
 
-/** `i18n/en.json` parsed. Phase 8 defines the optional fields (design §4.3: translate, maxLength, placeholders, tone). */
+/**
+ * `i18n/en.json` parsed. The compiler reads `message`; `gco-i18n` reads the optional fields beside it (`translate`,
+ * `maxLength`, `placeholders`, `tone`).
+ */
 export type SourceCatalog = Readonly<
   Record<string, { readonly message: string; readonly context: string; readonly [field: string]: unknown }>
 >;

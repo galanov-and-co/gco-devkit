@@ -175,8 +175,9 @@ export interface WriteFormatDataOptions {
   readonly sets?: readonly FormatDataSet[];
   /**
    * Browser only: bundle FormatJS's time-zone data (about 126 KB gzip) with a module that formats dates through
-   * FormatJS, so its island formats in a named zone and the visitor's own. Without it such an island refuses every zone
-   * but UTC and offsets (decisions.md PD-88). Default `false`.
+   * FormatJS, so its island formats a named zone with FormatJS's own zone name in the page's language. Without it such
+   * an island formats a named zone split: the engine's wall time, with the engine's offset label (`GMT+7`) for the
+   * zone's name. Default `false`.
    */
   readonly timeZones?: boolean;
   /**

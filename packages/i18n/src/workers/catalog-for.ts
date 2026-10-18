@@ -1,5 +1,5 @@
 /**
- * `catalogFor` (design §5.1; decisions.md PD-01, C1): one language's compiled catalog and format data read through
+ * `catalogFor`: one language's compiled catalog and format data read through
  * `ASSETS`, held in a per-isolate cache of two buckets, and a new `t` per call.
  *
  * - A Tier 0 language (registry `tier: 0`) stays once loaded.

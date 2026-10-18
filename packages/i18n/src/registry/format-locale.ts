@@ -12,8 +12,9 @@
  * This module reads only the compact `format.generated.ts`, so the `.` entry's
  * formatters do not carry the registry.
  *
- * How a runtime that lacks CLDR data it could have gets it is Phase 7's; here a
- * set CLDR has resolves to the language's own tag whatever the engine prints.
+ * Here a set CLDR has resolves to the language's own tag whatever the engine
+ * prints; a runtime that lacks that data loads it as FormatJS data
+ * (`shared/format-data.ts`).
  */
 import { I18nError } from '../shared/errors.js';
 import { FORMAT_PROXIES, PLURAL_LOCALES, PLURALS_OTHER, SCRIPTED_CODES } from './format.generated.js';
