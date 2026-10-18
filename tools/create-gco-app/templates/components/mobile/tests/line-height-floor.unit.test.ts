@@ -190,7 +190,7 @@ function clears(value: string): boolean {
 /** A class only the sentinel file under the test's directory names. */
 const SENTINEL_CLASS = 'leading-[1.625]';
 
-describe('no line height below 1.5 (PD-253)', () => {
+describe('no line height below 1.5, in any script', () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'line-height-floor-'));
   let artifact: string;
   let css: string;

@@ -237,7 +237,7 @@ export default defineConfig([
         {
           selector: "Property[key.name='lineHeight'], Property[key.value='lineHeight']",
           message:
-            'A lineHeight style escapes the 1.5 line-height floor (PD-253, tests/line-height-floor.unit.test.ts): iOS cuts marks and accents above a tight line. Leave line height to the face, or set it with a --leading-* token in src/global.css.',
+            'A lineHeight style escapes the 1.5 line-height floor that tests/line-height-floor.unit.test.ts holds: no text is set below a line height of 1.5, in any script, because iOS cuts marks and accents above a tight line. Leave line height to the face, or set it with a --leading-* token in src/global.css.',
         },
         {
           selector: "JSXAttribute[name.name='className'] Literal[value=/(?:^|\\s|:)tracking-/]",

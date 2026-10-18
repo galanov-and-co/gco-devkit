@@ -41,7 +41,7 @@ describe('the head of every built page', () => {
     expect(new Set(pages.map((page) => pageOf(page).locale))).toEqual(new Set(LOCALES));
   });
 
-  it('carries no isolation mark in the title, the description or a social tag (decisions.md PD-47)', () => {
+  it('carries no isolation mark in the title, the description or a social tag', () => {
     const marked = pages.flatMap((page) =>
       headTexts(builtPage(page))
         .filter((text) => /[⁨⁩]/.test(text))
