@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { I18nError } from '../shared/errors.js';
+import { LANGUAGE_ALIASES } from './data.generated.js';
 import { LANGUAGES, PSEUDO_LOCALES, getPseudoLocale } from './languages.js';
 import { isPseudoRequest, match } from './match.js';
 import type { Mode } from './match.js';
 import { isPseudoLocale } from './mode.js';
+import { parseSubtags } from './subtags.js';
 import { resolveSets } from './spec.js';
 
 /** A product shipping every registry language, and the pseudo-locales outside production. */
@@ -51,6 +53,15 @@ const TABLE: readonly Row[] = [
   [['in'], ALL, 'production', 'id', 'in is id'],
   [['deu'], SMALL, 'production', 'de', 'an overlong code is its two-letter code'],
   [['cmn-TW'], ALL, 'production', 'zh-Hant', 'cmn is zh'],
+  // An alias value's second subtag is read by its shape: prs (Dari), drw and tnf are fa-AF, cnr is sr-ME, swc is sw-CD.
+  [['prs'], ALL, 'production', 'fa', 'prs is fa-AF: AF is a region, not a script'],
+  [['prs'], ['en', 'fa'], 'production', 'fa', 'so an Accept-Language: prs visitor gets a declared fa'],
+  [['prs-IR'], ['en', 'fa'], 'production', 'fa', "the tag's own region wins over the alias value's"],
+  [['prs-XA'], ALL, 'production', 'fa', 'a pseudo region on an aliased tag reads as its language in production'],
+  [['drw'], ALL, 'production', 'fa', 'drw is fa-AF'],
+  [['tnf'], ALL, 'production', 'fa', 'tnf is fa-AF'],
+  [['cnr'], ALL, 'production', 'sr-Latn', 'cnr is sr-ME, which CLDR writes in Latin (sr-Latn-ME)'],
+  [['swc'], ALL, 'production', 'sw', 'swc is sw-CD'],
   // Step 0: a script-less tag of a single-script registry language takes that script (decisions.md PD-75).
   [['mni'], ALL, 'production', 'mni-Mtei', 'a script-less request takes the only registry script'],
   [['mni'], ['en', 'mni-Beng'], 'production', 'en', 'step 1 has no any-script fallback: Meitei is not Bengali'],
@@ -222,6 +233,38 @@ const NOT_PSEUDO: readonly (readonly [label: string, tag: string])[] = [
   ['the wildcard', '*'],
   ['nothing', ''],
 ];
+
+describe('language aliases', () => {
+  const ALIASES = Object.entries(LANGUAGE_ALIASES);
+
+  it('has every alias value well formed, a script only in script shape and never a pseudo region', () => {
+    expect(ALIASES.length).toBeGreaterThan(200);
+    for (const [from, to] of ALIASES) {
+      const value = parseSubtags(to);
+      expect(value, `${from} → ${to}`).toBeDefined();
+      expect(isPseudoLocale(to), `${from} → ${to}`).toBe(false);
+    }
+    // The values that carry more than a language, as of the registry's CLDR: two scripts and five regions.
+    const longer = ALIASES.filter(([, to]) => to.includes('-')).map(([from, to]) => [from, parseSubtags(to)]);
+    expect(Object.fromEntries(longer)).toEqual({
+      cnr: { language: 'sr', script: undefined, region: 'ME' },
+      drw: { language: 'fa', script: undefined, region: 'AF' },
+      hbs: { language: 'sr', script: 'Latn', region: undefined },
+      prs: { language: 'fa', script: undefined, region: 'AF' },
+      sh: { language: 'sr', script: 'Latn', region: undefined },
+      swc: { language: 'sw', script: undefined, region: 'CD' },
+      tnf: { language: 'fa', script: undefined, region: 'AF' },
+    });
+  });
+
+  it.each(ALIASES)('resolves a request for %s exactly as one for its value %s, the tag’s own region first', (from, to) => {
+    expect(match([from], ALL, { mode: 'production' })).toBe(match([to], ALL, { mode: 'production' }));
+    // A region on the tag replaces the value's: cnr-XA is sr-XA, not sr-ME.
+    const { language, script } = parseSubtags(to) ?? { language: to, script: undefined };
+    const ownRegion = [language, script, 'XA'].filter((part) => part !== undefined).join('-');
+    expect(match([`${from}-XA`], ALL, { mode: 'production' })).toBe(match([ownRegion], ALL, { mode: 'production' }));
+  });
+});
 
 describe('isPseudoRequest', () => {
   it('holds for every registry pseudo-locale', () => {

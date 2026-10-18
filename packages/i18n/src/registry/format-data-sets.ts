@@ -3,7 +3,7 @@
  * `writeFormatData` writes a Worker file by and `catalogFor` reads one by.
  */
 import { I18nError } from '../shared/errors.js';
-import { LANGUAGE_ALIASES } from './data.generated.js';
+import { aliasSubtags } from './alias.js';
 import { resolveFormatLocale } from './format-locale.js';
 import { getLanguage, getPseudoLocale } from './languages.js';
 import { FORMAT_DATA_SETS } from './sets.js';
@@ -14,7 +14,7 @@ export type { FormatDataSet } from './sets.js';
 
 /**
  * The registry language whose format data `tag` loads: `tag` itself, or a pseudo tag's own language. A pseudo tag
- * is told and read as the matcher reads it (`parseSubtags`, then the alias table): its language with its script, then
+ * is told and read as the matcher reads it (`parseSubtags`, then `aliasSubtags`): its language with its script, then
  * its language alone when the registry writes it in that script or the tag names none (`ar-XB`, `AR-xb`, `ara-XB` →
  * `ar`; `sh-XA` → `sr-Latn`; `pa-Arab-XB` has none, as `pa` is Gurmukhi). That is the locale the runtime resolves a
  * pseudo page to, so its data follows the tag, not the pseudo-locale's English `source`. `I18nError` for any other
@@ -24,8 +24,7 @@ export function formatDataLanguage(tag: string): string {
   if (getLanguage(tag) !== undefined) return tag;
   const subtags = getPseudoLocale(tag) === undefined ? undefined : parseSubtags(tag);
   if (subtags !== undefined) {
-    const [language = subtags.language, aliasScript] = (LANGUAGE_ALIASES[subtags.language] ?? subtags.language).split('-');
-    const script = subtags.script ?? aliasScript;
+    const { language, script } = aliasSubtags(subtags);
     if (script !== undefined && getLanguage(`${language}-${script}`) !== undefined) return `${language}-${script}`;
     const bare = getLanguage(language);
     if (bare !== undefined && (script === undefined || bare.script === script)) return language;

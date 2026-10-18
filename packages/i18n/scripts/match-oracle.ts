@@ -90,13 +90,14 @@ export function createOracle(): Oracle {
 
   const max = (tag: string, registryScript: boolean): string => {
     const s = split(tag);
-    let { lang, script } = s;
-    const { region } = s;
+    let { lang, script, region } = s;
     const alias = aliases[lang];
     if (alias !== undefined) {
+      // The tag's own script and region win over the alias value's (CLDR: prs is fa-AF, prs-IR stays IR).
       const a = split(alias);
       lang = a.lang;
       script ??= a.script;
+      region ??= a.region;
     }
     const held = scripts.get(lang);
     if (script === undefined && registryScript && held?.size === 1) script = [...held][0];

@@ -109,7 +109,8 @@ dependency, since it has to answer on the runtime whose `Intl` the capability pr
 The registry matcher (`match` from `./registry`, which `./routing` and the scaffolded Worker and mobile app negotiate
 through) rewrites aliases before it compares: the deprecated two-letter codes (`iw` is `he`, `tl` is `fil`, `sh` is
 `sr-Latn`) and the three-letter codes with a two-letter equivalent (`deu` is `de`). A request for `deu` resolves to a
-declared `de`.
+declared `de`. An alias may also carry a region (`prs`, Dari, is `fa-AF`; `cnr` is `sr-ME`), which a region on the tag
+itself overrides: `prs` and `prs-IR` both resolve to a declared `fa`.
 
 ## Messages
 
