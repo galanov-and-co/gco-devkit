@@ -1,5 +1,14 @@
 # Changelog
 
+## [6.0.3](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v6.0.2...i18n-cli-v6.0.3) (2026-10-18)
+
+
+### Bug Fixes
+
+* **i18n-cli:** final review cycle 1 findings (area B) ([#1015](https://github.com/galanov-and-co/gco-devkit/issues/1015)) ([3849e31](https://github.com/galanov-and-co/gco-devkit/commit/3849e3115299b93ed8e4715606cf85839a55ddf6))
+* **i18n:** final review fixes: FormatJS 7.8.1, pseudo-locale by region, stale docs ([#1016](https://github.com/galanov-and-co/gco-devkit/issues/1016)) ([98918f0](https://github.com/galanov-and-co/gco-devkit/commit/98918f02c9360ac4ef0c794c40f13ef259c54e1d))
+* state the rule, not a plan id, in shipped messages ([#1011](https://github.com/galanov-and-co/gco-devkit/issues/1011)) ([6efdc04](https://github.com/galanov-and-co/gco-devkit/commit/6efdc04725ecaec92df93a5d5d46579582e1b41b))
+
 ## [6.0.2](https://github.com/galanov-and-co/gco-devkit/compare/i18n-cli-v6.0.1...i18n-cli-v6.0.2) (2026-10-17)
 
 
