@@ -317,14 +317,16 @@ jobs:
     runs-on: ubuntu-latest
     # §13, no run history: the job has never run (every caller's run of it, in gco-iam and nightale, is skipped).
     #   Derived from the measured durations of the steps it shares with sibling jobs, each at its longest. Install,
-    #   setup and the scan: the four CI jobs that run them before the same scan action (gco-iam fe-ci and
-    #   workers-iam-ci, nightale frontend-nightale-ci and worker-api-ci; n=240 successes, 2026-10-07 to 2026-10-17,
-    #   all on the fleet): checkout 12 s, Setup Node & pnpm 48 s, install 446 s (job 116979980277), scan 21 s. The
-    #   artifact steps and the job's own overhead: the hosted staging and production deploy jobs (n=6 successes,
-    #   2026-10-03 to 2026-10-11): set-up 5 s, runner identity 1 s, download and verify 3 s, extract 0 s, post steps
-    #   10 s. Install and scan have no hosted measurement; the fleet maximum stands in. Derived worst case 546 s
-    #   (9m06s); doubled and rounded up to 5: 20.
-    timeout-minutes: 20
+    #   setup and the scan: the five CI jobs that run them before the same scan action, on the same fleet (gco-iam
+    #   fe-ci and workers-iam-ci, nightale frontend-nightale-ci, worker-api-ci and the mobile-nightale-ci Lint job;
+    #   2026-10-07 to 2026-10-17): checkout 12 s, Setup Node & pnpm 48 s, scan 21 s (n=240 successes of the first
+    #   four), install 632 s (job 115889902387, a Lint job killed at its 12-minute budget after its install step
+    #   completed; §13 counts the kill, and the step's own duration is a full measurement). The artifact steps and
+    #   the job's own overhead: the hosted staging and production deploy jobs (n=6 successes, 2026-10-03 to
+    #   2026-10-11): set-up 5 s, runner identity 1 s, download and verify 3 s, extract 0 s, post steps 10 s. Install
+    #   and scan have no hosted measurement; the fleet maximum stands in. Derived worst case 732 s (12m12s); doubled
+    #   and rounded up to 5: 25.
+    timeout-minutes: 25
     steps:
       - name: Record runner identity
         working-directory: ${{ github.workspace }}
