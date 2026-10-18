@@ -1,5 +1,5 @@
 /**
- * The Spec row: the `.gco.spec.json` `i18n` block validated and resolved by the registry (Phase 5's schema).
+ * The Spec row: the `.gco.spec.json` `i18n` block validated and resolved by the registry.
  */
 import path from 'node:path';
 

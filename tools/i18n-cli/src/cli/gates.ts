@@ -1,5 +1,5 @@
 /**
- * The build gates (phase-10-gates.md): `bundle-inputs` and `pseudo-scan`. Each reads what a build left and never
+ * The build gates: `bundle-inputs` and `pseudo-scan`. Each reads what a build left and never
  * the product's spec, so each runs on any component's output. Exit 0 when it checked something and found nothing,
  * 1 on findings, 2 when it could not check (a missing or empty record, a log without the upload list, nothing to
  * scan): a gate that read nothing never passes.
