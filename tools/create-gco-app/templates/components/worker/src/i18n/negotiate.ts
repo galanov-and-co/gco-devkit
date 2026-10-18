@@ -12,7 +12,7 @@ import { USER_FACING_LOCALES } from './locales.js';
  * (`acceptLanguageTags`): by RFC 9110 quality, then position, with a range whose weight is malformed dropped. A
  * pseudo-locale is never a candidate, in any environment, and a request for one (`isPseudoRequest`: the tag as the
  * matcher parses it) is dropped before matching, so `ar-XB` does not reach `ar` however it is spelt: `sync`'s
- * `.assetsignore` keeps the pseudo catalogs out of every upload (decisions.md PD-106). Pseudo-locale checks belong to
+ * `.assetsignore` keeps the pseudo catalogs out of every upload. Pseudo-locale checks belong to
  * the frontend and mobile.
  */
 export function negotiate(header: string | undefined, mode: Mode): LocaleTag {

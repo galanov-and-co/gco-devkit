@@ -220,7 +220,7 @@ export default defineConfig([
   //    `Intl` constructors, `localeCompare`, digit strips) and bans letter
   //    spacing: iOS spaces Arabic letters apart and breaks their joins, and
   //    any text in the app can be Arabic. It bans a `lineHeight` style too:
-  //    the 1.5 floor (PD-253) judges what Tailwind compiles, and a style
+  //    the 1.5 floor judges what Tailwind compiles, and a style
   //    object never passes through it. A rule given here REPLACES the
   //    shared config's, so the shared entries are spread in, not inherited.
   {

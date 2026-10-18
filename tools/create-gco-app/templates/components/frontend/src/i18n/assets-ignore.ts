@@ -6,9 +6,9 @@ import { fileURLToPath } from 'node:url';
  * Where a static build's `.assetsignore` must end up, or `undefined` when it stays in `outDir`. Wrangler reads the
  * file at the root of `[assets] directory`, which is `dist/` in `wrangler.static.template.toml`. With two or more
  * frontends `outDir` is `dist/<name>/`, so Astro copies `public/.assetsignore` one level too deep, wrangler never
- * reads it, and the pseudo-locale pages and catalogs upload (decisions.md PD-114). Only a build inside `dist/` moves
+ * reads it, and the pseudo-locale pages and catalogs upload. Only a build inside `dist/` moves
  * its file: any other `outDir`, such as a test build into `.integration-builds/<tmp>/`, deploys nothing and keeps
- * its own (decisions.md PD-242).
+ * its own.
  */
 export function assetsIgnoreTarget(root: URL, outDir: URL): URL | undefined {
   const assetsRoot = new URL('dist/', root);
