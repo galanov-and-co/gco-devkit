@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * The build asserts `pnpm build` runs after `astro build` (phase-11-scaffolder.md "Build asserts"). Astro's own
+ * The build asserts `pnpm build` runs after `astro build`. Astro's own
  * `fallback` is refused earlier, by the `noI18nFallback` integration, and a script with no font stack by
  * `assertFontStacks` in `astro.config.ts`; this script checks what only the output shows:
  *

@@ -1,6 +1,6 @@
 /**
- * No tight spacing (`portfolio/rules/i18n.md`): no text is set below a line height of 1.5, in any
- * script. iOS cuts what a glyph sets above the cap height when a line is set
+ * No text is set below a line height of 1.5, in any script
+ * (`portfolio/rules/i18n.md`). iOS cuts what a glyph sets above the cap height when a line is set
  * tighter than its face, and which text that is depends on the glyph, not on
  * the script: Devanagari and Thai marks, and the acute of a capital "É" alike.
  * Text with no line height of its own keeps its face's.

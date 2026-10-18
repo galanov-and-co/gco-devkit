@@ -419,7 +419,7 @@ interface ProbeInput {
 }
 
 /**
- * The S4 probe: per language and set the engine's claim, its formatted output and further output
+ * The engine data probe: per language and set the engine's claim, its formatted output and further output
  * of the same constructor, which shows a set that follows the default locale where the first
  * output happens not to. Self-contained, so it runs in Node and in the page.
  */

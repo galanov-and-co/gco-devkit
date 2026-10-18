@@ -8,7 +8,7 @@ import { localeScript } from './document-locale.ts';
  *
  * Most scripts are covered by the fonts the operating systems ship, named here in order (Apple, Microsoft,
  * Android and Linux's Noto). The four scripts no desktop system covers reliably (N'Ko, Ol Chiki, Tifinagh,
- * Meitei Mayek; scaffolder-audit G11) load a self-hosted Noto subset, which `BaseLayout.astro` links on a page
+ * Meitei Mayek) load a self-hosted Noto subset, which `BaseLayout.astro` links on a page
  * in that script only (`./self-hosted-fonts.ts`).
  */
 /* eslint-disable local/no-hardcoded-user-string -- font family names, never shown to a reader */
