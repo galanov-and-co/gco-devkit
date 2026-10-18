@@ -3,8 +3,9 @@ description: >-
   Fail when a production upload or an exported app carries a pseudo-locale (en-XA, ar-XB), by path or by the pseudo
   transform's sentinel: `gco-i18n pseudo-scan` over a WRANGLER_LOG=debug `wrangler deploy --dry-run` (its asset
   upload list and the parts of its upload form; a source-map part is not read) or over an `expo export --no-bytecode`
-  of one platform (its JavaScript bundle, not Hermes bytecode). The product installs @galanov-and-co/i18n-cli 6 or
-  later; the job has installed the product's dependencies.
+  of one platform (its JavaScript bundle, not Hermes bytecode). The product installs @galanov-and-co/i18n-cli 4.1.0
+  or later, which reads the upload form, and 5.0.1 or later for a Worker that declares no assets; the job has
+  installed the product's dependencies.
 
 inputs:
   working-directory:
