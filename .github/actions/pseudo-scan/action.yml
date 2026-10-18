@@ -3,8 +3,8 @@ description: >-
   Fail when a production upload or an exported app carries a pseudo-locale (en-XA, ar-XB), by path or by the pseudo
   transform's sentinel: `gco-i18n pseudo-scan` over a WRANGLER_LOG=debug `wrangler deploy --dry-run` (its asset
   upload list and the parts of its upload form; a source-map part is not read) or over an `expo export --no-bytecode`
-  of one platform (its JavaScript bundle, not Hermes bytecode). The product installs @galanov-and-co/i18n-cli; the
-  job has installed the product's dependencies.
+  of one platform (its JavaScript bundle, not Hermes bytecode). The product installs @galanov-and-co/i18n-cli 6 or
+  later; the job has installed the product's dependencies.
 
 inputs:
   working-directory:
@@ -137,28 +137,18 @@ runs:
           # but a source map. A map's sourcesContent is source text, comments included, that is never executed and
           # never served to a person; every string of the script it describes is in the script's own part. The
           # outdir is not what a deploy sends (wrangler adds a README.md and, when it bundles, each source map,
-          # uploaded or not), so it is read, whole and source maps included, only where the form cannot be: the
-          # dry run wrote none, or the product's gco-i18n predates --upload-form.
-          usage="$(pnpm exec gco-i18n pseudo-scan --help 2>/dev/null || true)"
+          # uploaded or not), so it is read, whole and source maps included, only where the dry run wrote no form.
           if [[ ! -s "$OUT/upload.form" ]]; then
             echo "The dry run wrote no upload form: reading its whole outdir, source maps included"
-            script=(--dir "$OUT/outdir")
-          elif [[ "$usage" != *--upload-form* ]]; then
-            echo "::notice::The installed gco-i18n has no pseudo-scan --upload-form: reading the whole dry-run outdir, source maps included. Update @galanov-and-co/i18n-cli to scan the upload form instead."
             script=(--dir "$OUT/outdir")
           else
             script=(--upload-form "$OUT/upload.form")
           fi
           # A Worker that declares no assets: the build step wrote "none" only when wrangler's reading of the config
-          # answered so. The script is then read from the form alone. A gco-i18n without --no-assets refuses the
-          # log as before.
+          # answered so. The script is then read from the form alone.
           assets=()
           if [[ "$(cat "$OUT/assets" 2>/dev/null || true)" == none && "${script[0]}" == --upload-form ]]; then
-            if [[ "$usage" == *--no-assets* ]]; then
-              assets=(--no-assets)
-            else
-              echo "::notice::The Worker declares no assets, and the installed gco-i18n has no pseudo-scan --no-assets. Update @galanov-and-co/i18n-cli."
-            fi
+            assets=(--no-assets)
           fi
           pnpm exec gco-i18n pseudo-scan --wrangler-log "$OUT/wrangler.log" ${assets[@]+"${assets[@]}"} "${script[@]}"
         fi

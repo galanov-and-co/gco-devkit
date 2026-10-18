@@ -15,8 +15,8 @@
  * uploaded (a comment spelling `/en-XA/`, kept in such a map's `sourcesContent`, failed gco-iam's scan); a Text module
  * named `*.map` is uploaded as `text/plain`. A source map is not read because its `sourcesContent` is source text,
  * comments included, that is never executed and never served to a person, and every string of the script it describes
- * is in the script's own part. The outdir is read, whole and source maps included, only where the form cannot be:
- * the dry run wrote none, or the product's `gco-i18n` predates `--upload-form`.
+ * is in the script's own part. The outdir is read, whole and source maps included, only where the dry run wrote no
+ * form.
  *
  * For an Expo app the body exports one platform's JavaScript bundle with `--no-bytecode`: hermes-compiler ships no linux
  * arm64 `hermesc`, and gco-mobile-ci runs on arm64 (gco-devkit#895).
@@ -80,24 +80,15 @@ let bin: string;
 let body: string;
 let scan: string;
 
-// Records its arguments. `pnpm exec gco-i18n …` runs this checkout's gco-i18n; with $GCO_I18N_PREDATES_FORM it
-// refuses `--help` as 4.0.0 does, the last release without `--upload-form`; with $GCO_I18N_PREDATES_NO_ASSETS its
-// `--help` is 5.0.0's, without `--no-assets`. `pnpm exec node …` runs node with $FAKE_MODULES on NODE_PATH, so the
-// body's config read reaches a `wrangler` that answers as $FAKE_ASSETS says. `pnpm exec expo …` records the export's
+// Records its arguments. `pnpm exec gco-i18n …` runs this checkout's gco-i18n. `pnpm exec node …` runs node with
+// $FAKE_MODULES on NODE_PATH, so the body's config read reaches a `wrangler` that answers as $FAKE_ASSETS says.
+// `pnpm exec expo …` records the export's
 // EXPO_* variables, one line per call, in $PNPM_CALLS.env, and exits 0. Any other call is the body's
 // `pnpm exec wrangler …`: with $DRY_RUN it leaves that directory's outdir in `--outdir`, its upload.form (if it has
 // one) at `--outfile` and its log on stdout, then exits with $PNPM_EXIT.
 const PNPM_STAND_IN = String.raw`#!/bin/bash
 printf "%s\n" "$*" >> "$PNPM_CALLS"
 if [[ "\${2:-}" == gco-i18n ]]; then
-  if [[ -n "\${GCO_I18N_PREDATES_FORM:-}" && " $* " == *" --help "* ]]; then
-    echo "gco-i18n: Unknown option '--help'" >&2
-    exit 2
-  fi
-  if [[ -n "\${GCO_I18N_PREDATES_NO_ASSETS:-}" && " $* " == *" --help "* ]]; then
-    echo "usage: gco-i18n pseudo-scan [--wrangler-log <WRANGLER_LOG=debug dry-run log>] [--upload-form <dry-run --outfile>] [--dir <dir>]…"
-    exit 0
-  fi
   shift 2
   exec node "$GCO_I18N" "$@"
 fi
@@ -343,17 +334,6 @@ describe('pseudo-scan action: the script is scanned from the upload form, source
     expect(result.stdout).toContain('The dry run wrote no upload form');
     expect(result.stderr).toBe(`  ${result.out}/outdir: index.js.map: path-in-text "/en-XA/"\n`);
   });
-
-  it('a gco-i18n that predates --upload-form: the whole outdir is read, as the action read it before', async () => {
-    const dryRun = { outdir: bundled(CLEAN), form: [METADATA, script(CLEAN)] };
-    const result = await runScan(dryRun, { GCO_I18N_PREDATES_FORM: '1' });
-    expect(result.code, result.stdout).toBe(1);
-    expect(result.calls).toEqual(['exec gco-i18n pseudo-scan --help', `exec gco-i18n pseudo-scan --wrangler-log ${result.out}/wrangler.log --dir ${result.out}/outdir`]);
-    expect(result.stdout).toContain('::notice::The installed gco-i18n has no pseudo-scan --upload-form');
-    expect(result.stderr).toBe(`  ${result.out}/outdir: index.js.map: path-in-text "/en-XA/"\n`);
-    // Control: the same dry run with this checkout's gco-i18n reads the form and passes.
-    expect((await runScan(dryRun)).code).toBe(0);
-  });
 });
 
 describe('pseudo-scan action: a Worker that declares no assets (gco-devkit#896)', () => {
@@ -373,7 +353,6 @@ describe('pseudo-scan action: a Worker that declares no assets (gco-devkit#896)'
     const result = await runScan(dryRun(CLEAN), { FAKE_ASSETS: 'none' });
     expect(result.code, result.stderr).toBe(0);
     expect(result.calls).toEqual([
-      'exec gco-i18n pseudo-scan --help',
       `exec gco-i18n pseudo-scan --wrangler-log ${result.out}/wrangler.log --no-assets --upload-form ${result.out}/upload.form`,
     ]);
     expect(result.stdout).toContain('pseudo-scan: upload: the Worker declares no assets: 0 files');
@@ -392,7 +371,7 @@ describe('pseudo-scan action: a Worker that declares no assets (gco-devkit#896)'
     for (const mode of ['throw', 'gone', 'shape']) {
       const result = await runScan(dryRun(CLEAN), { FAKE_ASSETS: mode });
       expect(result.code, mode).toBe(2);
-      expect(result.calls[1], mode).not.toContain('--no-assets');
+      expect(result.calls[0], mode).not.toContain('--no-assets');
       expect(result.stderr, mode).toMatch(/no "Read N files from the assets directory" line/);
     }
   });
@@ -406,7 +385,7 @@ describe('pseudo-scan action: a Worker that declares no assets (gco-devkit#896)'
   it('a Workers Sites bucket is not "no assets": the bucket is uploaded, so a log without an assets line exits 2', async () => {
     const result = await runScan(dryRun(CLEAN), { FAKE_ASSETS: 'site' });
     expect(result.code).toBe(2);
-    expect(result.calls[1]).not.toContain('--no-assets');
+    expect(result.calls[0]).not.toContain('--no-assets');
   });
 
   it('the dry run writes its debug log file, so the debug-level line the scan keys on is there', async () => {
@@ -420,20 +399,14 @@ describe('pseudo-scan action: a Worker that declares no assets (gco-devkit#896)'
     const result = await runScan({ outdir: { 'index.js': CLEAN }, log: NO_ASSETS_LOG }, { FAKE_ASSETS: 'none' });
     expect(result.code).toBe(2);
     expect(result.stdout).toContain('The dry run wrote no upload form');
-    expect(result.calls[1]).toBe(`exec gco-i18n pseudo-scan --wrangler-log ${result.out}/wrangler.log --dir ${result.out}/outdir`);
+    expect(result.calls[0]).toBe(`exec gco-i18n pseudo-scan --wrangler-log ${result.out}/wrangler.log --dir ${result.out}/outdir`);
     expect(result.stderr).toMatch(/no "Read N files from the assets directory" line/);
   });
 
   it('a Worker that declares assets is not told otherwise: a log without the line exits 2', async () => {
     const result = await runScan(dryRun(CLEAN), { FAKE_ASSETS: 'declared' });
     expect(result.code).toBe(2);
-    expect(result.calls[1]).not.toContain('--no-assets');
-  });
-
-  it('a gco-i18n without --no-assets: the scan exits 2 as before, with a notice to update it', async () => {
-    const result = await runScan(dryRun(CLEAN), { FAKE_ASSETS: 'none', GCO_I18N_PREDATES_NO_ASSETS: '1' });
-    expect(result.code).toBe(2);
-    expect(result.stdout).toContain('::notice::The Worker declares no assets, and the installed gco-i18n has no pseudo-scan --no-assets');
+    expect(result.calls[0]).not.toContain('--no-assets');
   });
 });
 
