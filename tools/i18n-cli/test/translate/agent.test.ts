@@ -158,42 +158,42 @@ describe('harnessesReady: what a project without the harness package of a provid
 
   it('passes where the workspace installs both, and for no provider at all', async () => {
     expect(await harnessesReady(['claude', 'codex'])).toBeUndefined();
-    expect(await harnessesReady([], only())).toBeUndefined();
+    expect(await harnessesReady([], { load: only() })).toBeUndefined();
   });
 
   it('does not ask for the package of a provider the run is not on', async () => {
-    expect(await harnessesReady(['claude'], only('claude'))).toBeUndefined();
-    expect(await harnessesReady(['codex'], only('codex'))).toBeUndefined();
+    expect(await harnessesReady(['claude'], { load: only('claude') })).toBeUndefined();
+    expect(await harnessesReady(['codex'], { load: only('codex') })).toBeUndefined();
   });
 
   it("refuses in one line with the command for the one package absent, on the range of the tool's own manifest", async () => {
-    const text = await harnessesReady(['claude', 'codex'], only('claude'));
+    const text = await harnessesReady(['claude', 'codex'], { load: only('claude') });
     expect(text).toBe(refusal('codex', '@galanov-and-co/agent-codex', "'@galanov-and-co/agent-codex@^1.0.0'", ', or run on claude alone with `--providers claude`'));
     expect(text).not.toContain('\n');
-    expect(await harnessesReady(['claude', 'codex'], only('codex'))).toBe(
+    expect(await harnessesReady(['claude', 'codex'], { load: only('codex') })).toBe(
       refusal('claude', '@galanov-and-co/agent-claude', "'@galanov-and-co/agent-claude@^1.0.0'", ', or run on codex alone with `--providers codex`'),
     );
   });
 
   it('names --providers with the providers whose package loads only where the row lets one run alone, and not for a run on the absent one alone', async () => {
     const codex = refusal('codex', '@galanov-and-co/agent-codex', "'@galanov-and-co/agent-codex@^1.0.0'");
-    expect(await harnessesReady(['claude', 'codex'], only('claude'), undefined, true)).toBe(
+    expect(await harnessesReady(['claude', 'codex'], { load: only('claude'), alone: true })).toBe(
       refusal('codex', '@galanov-and-co/agent-codex', "'@galanov-and-co/agent-codex@^1.0.0'", ', or run on claude alone with `--providers claude`'),
     );
-    expect(await harnessesReady(['claude', 'codex'], only('claude'), undefined, false)).toBe(codex);
-    expect(await harnessesReady(['codex'], only('claude'))).toBe(codex);
+    expect(await harnessesReady(['claude', 'codex'], { load: only('claude'), alone: false })).toBe(codex);
+    expect(await harnessesReady(['codex'], { load: only('claude') })).toBe(codex);
   });
 
   it('names both where both are absent', async () => {
-    expect(await harnessesReady(['claude', 'codex'], only())).toBe(
+    expect(await harnessesReady(['claude', 'codex'], { load: only() })).toBe(
       refusal('claude and codex', '@galanov-and-co/agent-claude and @galanov-and-co/agent-codex', "'@galanov-and-co/agent-claude@^1.0.0' '@galanov-and-co/agent-codex@^1.0.0'"),
     );
   });
 
   it("rethrows a missing dependency of a harness package, and any other failure, as itself", async () => {
     const broken = notFound("Cannot find package '@openai/codex' imported from /product/node_modules/@galanov-and-co/agent-codex/dist/index.js");
-    await expect(harnessesReady(['codex'], () => Promise.reject(broken))).rejects.toBe(broken);
+    await expect(harnessesReady(['codex'], { load: () => Promise.reject(broken) })).rejects.toBe(broken);
     const other = new SyntaxError('Unexpected token');
-    await expect(harnessesReady(['claude'], () => Promise.reject(other))).rejects.toBe(other);
+    await expect(harnessesReady(['claude'], { load: () => Promise.reject(other) })).rejects.toBe(other);
   });
 });

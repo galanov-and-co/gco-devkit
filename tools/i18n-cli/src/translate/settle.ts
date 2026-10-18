@@ -1,5 +1,5 @@
 /**
- * What a language gets without a model (design §4.4): a `translate: false` key's copy of the English, a `manual`
+ * What a language gets without a model: a `translate: false` key's copy of the English, a `manual`
  * value recorded with the English hash the first time the tool sees the flag, and keys English no longer has
  * removed. A `manual` value is not reviewed, but the validators still apply: its problems are returned, not
  * written over, since the value is a person's.

@@ -1,5 +1,5 @@
 /**
- * The qualification signals (design §4.4; decisions.md PD-15): a language's record recomputed from its lockfile
+ * The qualification signals (decisions.md PD-15): a language's record recomputed from its lockfile
  * entries after every write, so the lockfile's signals always describe the translations it records. Keys assessed
  * are the model-written ones; a key fails when language-ID still mislabels its passage (`lid: failed`) or its review
  * is disputed; each signal names the cell behind it, the translator's for language-ID (it wrote the text) and the

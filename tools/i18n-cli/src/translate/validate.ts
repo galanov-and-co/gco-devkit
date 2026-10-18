@@ -1,6 +1,6 @@
 /**
- * The validators a translation passes before it is written, the same `check` runs (design §4.4: "deterministic,
- * shared by translate and check"): the compiler's placeholder, tag, ICU and plural checks, `maxLength`, the
+ * The validators a translation passes before it is written, the same `check` runs, so
+ * both refuse the same values: the compiler's placeholder, tag, ICU and plural checks, `maxLength`, the
  * registry script, identical-to-English and every `keep` term kept.
  */
 import { compileTranslation } from '@galanov-and-co/i18n/build';

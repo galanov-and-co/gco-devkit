@@ -22,7 +22,7 @@ export const isManual = (value: TranslationCatalog[string] | undefined): boolean
 
 /**
  * A catalog's owned-file hash: each key with its value hash, over every value not marked `"manual": true`, so
- * editing a value and marking it manual is the one edit the Owned files row allows (design §4.4). A key given for
+ * editing a value and marking it manual is the one edit the Owned files row allows. A key given for
  * `recorded` counts with the value hash the lock recorded instead: a value translate wrote and a person has since
  * marked manual.
  */

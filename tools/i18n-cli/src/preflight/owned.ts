@@ -2,7 +2,7 @@
  * The Owned files row: every `sync` output whose hash the lock holds must still be what `sync` wrote, and every
  * catalog translate wrote must agree, key by key, with the lock's entries: one the lock's `files` lists, and a shipped
  * language's that holds a key the lock has an entry for. The one allowed edit is a catalog value marked
- * `"manual": true` (design §4.4), and never in a pseudo-locale's catalog: translate writes those from English, so none
+ * `"manual": true`, and never in a pseudo-locale's catalog: translate writes those from English, so none
  * of their values is manual (decisions.md PD-111). The lock is no tamper seal: a value edited together with its entry
  * passes (PD-113). A sync output that differs from its recorded hash but equals what sync would write now is sync's
  * own output, as a merge leaves it, so it passes too; the next sync records its hash.
@@ -31,10 +31,9 @@ const CATALOG = /^i18n\/([^/]+)\.json$/;
  * from English; nor is a key English dropped, which check's orphan fix deletes.
  */
 function editedKeys(
-  catalog: TranslationCatalog,
-  lock: Lock,
   tag: string,
-  english: ReadonlySet<string>,
+  catalog: TranslationCatalog,
+  { lock, english }: { lock: Lock; english: ReadonlySet<string> },
 ): { unrecorded: string[]; edited: string[]; deleted: string[] } {
   const entries = lock.entries[tag] ?? {};
   const unrecorded: string[] = [];
@@ -103,7 +102,7 @@ export function ownedProblems(product: Product, lock: Lock, context: OwnedContex
       if (typeof catalog !== 'object' || shapeless(catalog).length > 0) continue;
       // Decided per key, from the values against the lock's entries; the catalog's own recorded hash is not compared,
       // so a merge that takes one side's hash over both sides' entries is no edit (decisions.md PD-12, PD-113).
-      const { unrecorded, edited, deleted } = editedKeys(catalog, lock, tag, english);
+      const { unrecorded, edited, deleted } = editedKeys(tag, catalog, { lock, english });
       const refuse = (keys: readonly string[], fix: string): void => {
         if (keys.length > 0) problems.push({ file, problem: `edited by hand (${keys.join(', ')}); translate owns this file.`, fix });
       };

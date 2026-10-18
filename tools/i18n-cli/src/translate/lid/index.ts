@@ -1,5 +1,5 @@
 /**
- * Language-ID on Tiers 2–3 (design §4.4): a language's written translations pooled into passages of at least 60
+ * Language-ID on Tiers 2–3: a language's written translations pooled into passages of at least 60
  * characters, each labelled by GlotLID and compared with the language's accepted labels (the registry's
  * `glotlidAccepted`). A language the registry marks `lid: off` is not labelled, nor is Tier 0 or 1.
  */

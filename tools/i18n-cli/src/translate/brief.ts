@@ -1,5 +1,5 @@
 /**
- * The brief every translate call carries (design §4.4's table): the fixed instructions, the product's
+ * The brief every translate call carries: the fixed instructions, the product's
  * `i18n/brief.md`, the language as the registry describes it, the `keep` terms, the language's current catalog,
  * the English of the batch's features for context, each unit with its English, context, `maxLength`, placeholder
  * meanings and tone, and the answer's JSON shape. The review prompt (review.ts) opens with the same brief. A unit a

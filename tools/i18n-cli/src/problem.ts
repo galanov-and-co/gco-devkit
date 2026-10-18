@@ -1,5 +1,5 @@
 /**
- * One problem the tool reports, and the report that lists them all at once (design §4.4): each with its file, key
+ * One problem the tool reports, and the report that lists them all at once: each with its file, key
  * or language, what is wrong and the fix.
  */
 export interface Problem {

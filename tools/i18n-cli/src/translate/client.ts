@@ -1,5 +1,5 @@
 /**
- * The model client `translate` is given (design §4.4: "the LLM client is passed in"): one translate call and one
+ * The model client `translate` is given, passed in rather than built by it: one translate call and one
  * review call, each a prompt on one routing cell. Tests pass `fakeClient`; the CLI passes `agentClient`, which runs
  * each call on `@galanov-and-co/agent` and loads the package only when it is created (agent.ts), so `sync` and `check`
  * never load a vendor SDK.

@@ -1,6 +1,6 @@
 /**
- * Writing (design §4.4: "a failed or interrupted run leaves valid files; the next run translates only what is still
- * missing"). Each file is written whole to a temporary file beside it and renamed over it, so a kill leaves the old
+ * Writing: a failed or interrupted run leaves valid files, and the next run translates only what is still
+ * missing. Each file is written whole to a temporary file beside it and renamed over it, so a kill leaves the old
  * bytes or the new, never a part. A language's catalog and the lock recording its hash change together: both
  * temporaries are written first, then the lock is renamed, then the catalog. The lock alone is written before each
  * call, so the spend of a call that never returns is on disk (budget.ts).
