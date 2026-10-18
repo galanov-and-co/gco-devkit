@@ -15,9 +15,10 @@ export type { FormatDataSet } from './sets.js';
 /**
  * The registry language whose format data `tag` loads: `tag` itself, or a pseudo tag's own language. A pseudo tag
  * is told and read as the matcher reads it (`parseSubtags`, then the alias table): its language with its script, then
- * its language alone, the first a registry language (`ar-XB`, `AR-xb`, `ara-XB` → `ar`; `sh-XA` → `sr-Latn`). That is
- * the locale the runtime resolves a pseudo page to, so its data follows the tag, not the pseudo-locale's English
- * `source`. `I18nError` for any other tag.
+ * its language alone when the registry writes it in that script or the tag names none (`ar-XB`, `AR-xb`, `ara-XB` →
+ * `ar`; `sh-XA` → `sr-Latn`; `pa-Arab-XB` has none, as `pa` is Gurmukhi). That is the locale the runtime resolves a
+ * pseudo page to, so its data follows the tag, not the pseudo-locale's English `source`. `I18nError` for any other
+ * tag.
  */
 export function formatDataLanguage(tag: string): string {
   if (getLanguage(tag) !== undefined) return tag;
@@ -25,11 +26,11 @@ export function formatDataLanguage(tag: string): string {
   if (subtags !== undefined) {
     const [language = subtags.language, aliasScript] = (LANGUAGE_ALIASES[subtags.language] ?? subtags.language).split('-');
     const script = subtags.script ?? aliasScript;
-    for (const code of [script === undefined ? undefined : `${language}-${script}`, language]) {
-      if (code !== undefined && getLanguage(code) !== undefined) return code;
-    }
+    if (script !== undefined && getLanguage(`${language}-${script}`) !== undefined) return `${language}-${script}`;
+    const bare = getLanguage(language);
+    if (bare !== undefined && (script === undefined || bare.script === script)) return language;
   }
-  throw new I18nError(`"${tag}" is not a registry language or pseudo-locale, so it has no format data`);
+  throw new I18nError(`"${tag}" has no registry language, so it has no format data`);
 }
 
 /**
