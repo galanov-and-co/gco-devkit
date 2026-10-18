@@ -4,6 +4,7 @@
  */
 import { I18nError } from '../shared/errors.js';
 import { PSEUDO_ROWS } from './data.generated.js';
+import { parseSubtags } from './subtags.js';
 
 /** Where the product runs. Only `production` hides the pseudo-locales. */
 export type Mode = 'production' | 'staging' | 'development';
@@ -17,7 +18,22 @@ export function assertMode(mode: string): asserts mode is Mode {
   }
 }
 
-/** Whether `code` is a registry pseudo-locale (`en-XA`, `ar-XB`). */
-export function isPseudoLocale(code: string): boolean {
-  return PSEUDO_ROWS.some(([pseudo]) => pseudo === code);
+/** Each registry pseudo-locale's code by its region (`XA` → `en-XA`): private use, so no real locale has one. */
+const PSEUDO_BY_REGION: ReadonlyMap<string, string> = new Map(
+  PSEUDO_ROWS.map(([code]): [string, string] => [code.slice(code.lastIndexOf('-') + 1), code]),
+);
+
+/**
+ * The registry pseudo-locale `tag` names, read off its region subtag as the matcher parses the tag
+ * (`portfolio/rules/i18n.md` §1): `ar-XB` for `ar-XB`, `AR-xb`, `ar-Arab-XB` or `ar-XB-u-nu-latn`. `undefined` for
+ * any other region and for a tag the matcher skips as malformed.
+ */
+export function pseudoLocaleCode(tag: string): string | undefined {
+  const region = parseSubtags(tag)?.region;
+  return region === undefined ? undefined : PSEUDO_BY_REGION.get(region);
+}
+
+/** Whether `tag` names a registry pseudo-locale (`en-XA`, `ar-XB`), told by its region as {@link pseudoLocaleCode}. */
+export function isPseudoLocale(tag: string): boolean {
+  return pseudoLocaleCode(tag) !== undefined;
 }

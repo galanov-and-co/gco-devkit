@@ -42,9 +42,10 @@
  * (a root's negotiation, a Worker's, a deep link) drops it first, by `isPseudoRequest`.
  */
 import { LANGUAGE_ALIASES, LIKELY_SUBTAGS, PARENT_LOCALES } from './data.generated.js';
-import { LANGUAGES, PSEUDO_LOCALES, getPseudoLocale } from './languages.js';
-import { assertMode } from './mode.js';
+import { LANGUAGES, getPseudoLocale } from './languages.js';
+import { assertMode, isPseudoLocale } from './mode.js';
 import type { Mode } from './mode.js';
+import { parseSubtags } from './subtags.js';
 
 export { assertMode };
 export type { Mode };
@@ -63,29 +64,10 @@ interface Parsed {
  * accepted and dropped: no registry language is told apart by them.
  */
 function parse(value: string): Parsed | undefined {
-  const subtags = value.trim().split('-');
-  const first = subtags[0] ?? '';
-  if (!/^[A-Za-z]{2,3}$/.test(first)) return undefined;
-  let language = first.toLowerCase();
-  let script: string | undefined;
-  let region: string | undefined;
-  let i = 1;
-  if (/^[A-Za-z]{4}$/.test(subtags[i] ?? '')) {
-    const s = subtags[i] ?? '';
-    script = s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
-    i += 1;
-  }
-  if (/^(?:[A-Za-z]{2}|\d{3})$/.test(subtags[i] ?? '')) {
-    region = (subtags[i] ?? '').toUpperCase();
-    i += 1;
-  }
-  for (; i < subtags.length; i += 1) {
-    const subtag = subtags[i] ?? '';
-    if (/^[0-9A-Za-z]$/.test(subtag)) break; // an extension or private use: the rest is its payload
-    if (!/^(?:[0-9A-Za-z]{5,8}|\d[0-9A-Za-z]{3})$/.test(subtag)) return undefined;
-  }
-  if (i < subtags.length && subtags.slice(i).some((subtag) => !/^[0-9A-Za-z]{1,8}$/.test(subtag))) return undefined;
-
+  const subtags = parseSubtags(value);
+  if (subtags === undefined) return undefined;
+  let { language, script } = subtags;
+  const { region } = subtags;
   const alias = LANGUAGE_ALIASES[language];
   if (alias !== undefined) {
     const [aliasLanguage = language, aliasScript] = alias.split('-');
@@ -96,9 +78,6 @@ function parse(value: string): Parsed | undefined {
   return { language, script, region, tag };
 }
 
-/** The regions the registry's pseudo-locales carry (`XA`, `XB`): private use, so no real locale has one. */
-const PSEUDO_REGIONS = new Set(PSEUDO_LOCALES.map((pseudo) => pseudo.code.split('-')[1]));
-
 /**
  * Whether a requested tag asks for a pseudo-locale: its region, as the matcher parses the tag, is one a pseudo-locale
  * carries (`portfolio/rules/i18n.md` §1). So it holds in any case, padding, script, variant or extension
@@ -106,8 +85,7 @@ const PSEUDO_REGIONS = new Set(PSEUDO_LOCALES.map((pseudo) => pseudo.code.split(
  * skips as malformed. The one comparison for every caller that drops such a request before matching.
  */
 export function isPseudoRequest(tag: string): boolean {
-  const region = parse(tag)?.region;
-  return region !== undefined && PSEUDO_REGIONS.has(region);
+  return isPseudoLocale(tag);
 }
 
 /** A locale's identity after step 0: language, script and region. */

@@ -37,7 +37,13 @@ describe('formatDataSets', () => {
     expect(() => formatDataSets('xx', 'workerd')).toThrow(I18nError);
     expect(() => formatDataSets('xx', 'workerd')).toThrow('"xx" is not a registry language or pseudo-locale');
     expect(() => formatDataSets('hy-AM', 'workerd')).toThrow('"hy-AM"');
-    expect(() => formatDataLanguage('ar-XA')).toThrow('"ar-XA" is not a registry language or pseudo-locale');
+    expect(() => formatDataLanguage('ar-EG')).toThrow('"ar-EG" is not a registry language or pseudo-locale');
+  });
+
+  it('tells a pseudo tag by its region, however it is spelt, and takes its own language (portfolio/rules/i18n.md §1)', () => {
+    expect(formatDataLanguage('ar-Arab-XB')).toBe('ar');
+    expect(formatDataLanguage('ar-XA')).toBe('ar');
+    expect(formatDataSets('ar-Arab-XB', 'workerd')).toEqual(formatDataSets('ar', 'workerd'));
   });
 
   it('gives workerd 113 files, 102 of them with dates', () => {

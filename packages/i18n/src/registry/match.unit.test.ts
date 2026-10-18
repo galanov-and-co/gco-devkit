@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { I18nError } from '../shared/errors.js';
-import { LANGUAGES, PSEUDO_LOCALES } from './languages.js';
+import { LANGUAGES, PSEUDO_LOCALES, getPseudoLocale } from './languages.js';
 import { isPseudoRequest, match } from './match.js';
 import type { Mode } from './match.js';
+import { isPseudoLocale } from './mode.js';
 import { resolveSets } from './spec.js';
 
 /** A product shipping every registry language, and the pseudo-locales outside production. */
@@ -191,46 +192,50 @@ describe('match', () => {
   });
 });
 
+const PSEUDO_SPELLINGS: readonly (readonly [label: string, tag: string])[] = [
+  ['another case', 'AR-xb'],
+  ['padding the matcher trims', ' ar-XB '],
+  ['a tab and a line feed', '\tar-XB\n'],
+  ['a no-break space', ' ar-XB'],
+  ['a byte order mark', '﻿ar-XB'],
+  ['a script', 'ar-Arab-XB'],
+  ['a script in another case', 'EN-latn-xa'],
+  ['a Unicode extension', 'ar-XB-u-nu-latn'],
+  ['a variant', 'ar-XB-fonipa'],
+  ['a private-use tail', 'en-XA-x-test'],
+  ['an aliased language', 'ara-XB'],
+  ['a pseudo region on another language', 'fr-XA'],
+  ['the other pseudo region', 'en-XB'],
+];
+
+const NOT_PSEUDO: readonly (readonly [label: string, tag: string])[] = [
+  ['a bare language', 'ar'],
+  ['a real region', 'ar-EG'],
+  ['a script alone', 'ar-Arab'],
+  ['an extension alone', 'ar-u-nu-latn'],
+  ['a language subtag spelt like a pseudo region', 'xa-US'],
+  ['a private-use subtag spelt like one, which is no region', 'ar-x-xb'],
+  ['an underscore, which the matcher skips', 'ar_XB'],
+  ['quotes, which the matcher skips', '"ar-XB"'],
+  ['a zero-width space, which the matcher skips', '​ar-XB'],
+  ['two regions, which the matcher skips', 'ar-XB-XA'],
+  ['the wildcard', '*'],
+  ['nothing', ''],
+];
+
 describe('isPseudoRequest', () => {
   it('holds for every registry pseudo-locale', () => {
     expect(PSEUDO_LOCALES.length).toBeGreaterThan(0);
     for (const pseudo of PSEUDO_LOCALES) expect(isPseudoRequest(pseudo.code), pseudo.code).toBe(true);
   });
 
-  it.each([
-    ['another case', 'AR-xb'],
-    ['padding the matcher trims', ' ar-XB '],
-    ['a tab and a line feed', '\tar-XB\n'],
-    ['a no-break space', ' ar-XB'],
-    ['a byte order mark', '﻿ar-XB'],
-    ['a script', 'ar-Arab-XB'],
-    ['a script in another case', 'EN-latn-xa'],
-    ['a Unicode extension', 'ar-XB-u-nu-latn'],
-    ['a variant', 'ar-XB-fonipa'],
-    ['a private-use tail', 'en-XA-x-test'],
-    ['an aliased language', 'ara-XB'],
-    ['a pseudo region on another language', 'fr-XA'],
-    ['the other pseudo region', 'en-XB'],
-  ])('holds for a pseudo region spelt with %s: %j', (_label, tag) => {
+  it.each(PSEUDO_SPELLINGS)('holds for a pseudo region spelt with %s: %j', (_label, tag) => {
     // The matcher reads every one of these as its language (`ar-Arab-XB` takes `ar`), so a caller comparing strings
     // let them through.
     expect(isPseudoRequest(tag)).toBe(true);
   });
 
-  it.each([
-    ['a bare language', 'ar'],
-    ['a real region', 'ar-EG'],
-    ['a script alone', 'ar-Arab'],
-    ['an extension alone', 'ar-u-nu-latn'],
-    ['a language subtag spelt like a pseudo region', 'xa-US'],
-    ['a private-use subtag spelt like one, which is no region', 'ar-x-xb'],
-    ['an underscore, which the matcher skips', 'ar_XB'],
-    ['quotes, which the matcher skips', '"ar-XB"'],
-    ['a zero-width space, which the matcher skips', '​ar-XB'],
-    ['two regions, which the matcher skips', 'ar-XB-XA'],
-    ['the wildcard', '*'],
-    ['nothing', ''],
-  ])('does not hold for %s: %j', (_label, tag) => {
+  it.each(NOT_PSEUDO)('does not hold for %s: %j', (_label, tag) => {
     expect(isPseudoRequest(tag)).toBe(false);
   });
 
@@ -242,6 +247,28 @@ describe('isPseudoRequest', () => {
     }
     for (const tag of ['ar_XB', '"ar-XB"', '​ar-XB', 'ar-XB-XA', '*', '']) {
       expect(match([tag], ['en', 'ar'], { mode: 'production' }), tag).toBe('en');
+    }
+  });
+});
+
+describe('isPseudoLocale and getPseudoLocale', () => {
+  // portfolio/rules/i18n.md §1: a pseudo-locale is told by its region subtag, as isPseudoRequest tells it, never by
+  // string equality with `en-XA` or `ar-XB`.
+  it.each(PSEUDO_SPELLINGS)('agree with isPseudoRequest for a pseudo region spelt with %s: %j', (_label, tag) => {
+    expect(isPseudoLocale(tag)).toBe(true);
+    const region = tag.trim().split('-').find((subtag, i) => i > 0 && /^[A-Za-z]{2}$/.test(subtag))?.toUpperCase();
+    expect(getPseudoLocale(tag)?.code).toBe(PSEUDO_LOCALES.find((pseudo) => pseudo.code.endsWith(`-${region}`))?.code);
+  });
+
+  it.each(NOT_PSEUDO)('agree with isPseudoRequest for %s: %j', (_label, tag) => {
+    expect(isPseudoLocale(tag)).toBe(false);
+    expect(getPseudoLocale(tag)).toBeUndefined();
+  });
+
+  it('give each registry pseudo-locale its own row (control)', () => {
+    for (const pseudo of PSEUDO_LOCALES) {
+      expect(isPseudoLocale(pseudo.code), pseudo.code).toBe(true);
+      expect(getPseudoLocale(pseudo.code), pseudo.code).toBe(pseudo);
     }
   });
 });
