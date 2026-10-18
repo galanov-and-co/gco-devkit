@@ -156,7 +156,9 @@ describe('preflight', () => {
     const HAW = "haw's date data throws when it is registered";
     const PS = "ps's date data defaults to the Persian calendar, which those releases cannot format";
     const loads = (names: string, set: string, pkg: string): string => `${names} the ${set} data sync writes with ${writer(pkg)}, which an older release may reject`;
-    const refusal = (file: string, version: string, clauses: string, pkg = DATE, floor = '7.8.0'): string =>
+    // The floor is the newest a clause needs: the writer's release where a component loads the data sync writes, else
+    // the 7.8.0 haw and ps need.
+    const refusal = (file: string, version: string, clauses: string, pkg = DATE, floor = clauses.includes('data sync writes with') ? writer(pkg) : '7.8.0'): string =>
       `${file} ${pkg}: installed ${version}; ${clauses}. | use ${pkg.slice(10)} ${floor} or later: install ${pkg} ^${floor} there.`;
     const apps = (languages: string, reasons: string): string => `${languages} cannot format dates below 7.8.0: ${reasons}`;
     // Each component type, on its own install: web and Worker for the data sync wrote them, the app for haw and ps.
@@ -211,7 +213,7 @@ describe('preflight', () => {
     ]);
     // The nearest install wins: the app's own over `apps/`'s, and over the root's.
     expect(runPreflight(product(['haw', 'ps'], { 'apps/mobile': '7.8.0', apps: '7.5.2' }, { appPath: 'apps/mobile' }), 'sync')).toEqual([]);
-    const current = { frontend: '7.8.0', 'mobile/app': '7.8.0', 'workers/api': '7.8.0' };
+    const current = { frontend: writer(DATE), 'mobile/app': '7.8.0', 'workers/api': writer(DATE) };
     expect(runPreflight(product(['haw', 'ps'], { ...current, '.': '7.5.2' }), 'sync')).toEqual([]);
     expect(runPreflight(product(['haw'], { 'mobile/app': '7.10.0' }), 'sync')).toEqual([]);
     // An older major is below 7.8.0 whatever its minor.
