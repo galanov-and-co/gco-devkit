@@ -85,8 +85,8 @@ frontend carries the file and imports it nowhere, and its build is the same with
 wrangler reads `.assetsignore` at the root of the assets directory only, and its matcher (the `ignore` package)
 applies the patterns there and under any directory. A frontend built under `base: '/<name>'` keeps `<name>/en-XA/`
 and `<name>/_i18n/en-XA.json` back as well when the file sits at that root, as in an SSR build's `dist/<name>/client/`.
-A static build under a base copies it to `dist/<name>/.assetsignore` instead, where wrangler does not read it, until
-the template moves it to `dist/.assetsignore` (decisions.md PD-114). Releases up to 2.3.0
+A static build under a base copies it to `dist/<name>/.assetsignore` instead, where wrangler does not read it; the
+scaffold's frontend moves it to `dist/.assetsignore` once the build is done. Releases up to 2.3.0
 anchored them at the root (`/en-XA/`), which a based frontend's files never match. The next `sync` rewrites the file:
 the old one still matches its recorded hash, so it is `sync`'s output, not a hand edit.
 
@@ -389,7 +389,7 @@ which is its priority order. The first cell of a logged-in provider translates; 
 in the same row reviews, on both rows. With one provider logged in, review runs on the translator's cell in a new
 session: the lock marks each such review `"single-provider": true`, and the summary says so.
 
-`--providers <claude,codex>` runs on the providers named, as if only they were logged in (PD-129). With one named, each
+`--providers <claude,codex>` runs on the providers named, as if only they were logged in. With one named, each
 row is reviewed by that provider's cell on the other row, so no model reviews its own first-pass translation (round 2
 re-reviews the reviewer's own correction on the same cell): `--providers claude` has Opus translate and Fable review
 on `high`, the reverse on `max`. Those reviews are marked `"single-provider": true` too. Only those two rows partner
@@ -860,7 +860,7 @@ deploy sends: wrangler adds a `README.md` to it and, when it bundles, each sourc
 `no_bundle` Worker's uploaded map is in the form alone. A `--dir` over it reads every file there, source maps included.
 
 A path written in a file is not a finding when the whole quoted string holding it names a file the same dry run
-ignored (decisions.md PD-115). An Astro SSR build lists every `public/` file in its server manifest, the pseudo
+ignored. An Astro SSR build lists every `public/` file in its server manifest, the pseudo
 catalogs among them, and a request for one is a 404. The string is read from the assets root, with one leading `/`
 dropped; a base is not stripped, because Astro writes it into the manifest (`"/main/_i18n/en-XA.json"`) and wrangler
 into the ignored path (`main/_i18n/en-XA.json`) alike. A link to `/en-XA/`, a path inside a longer string, and a path
