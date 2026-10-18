@@ -29,7 +29,14 @@ jobs:
     name: Project Standards Check
     # runner-class: fleet — the job owns its route; callers pass no runner argument.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 10
+    # §13, re-derived. Sample: every caller's Project Standards Check job (nightale with `enable-i18n-check`, gco-iam),
+    #   2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=259, longest 588s (job 115820744549); n=131, longest
+    #   330s. Three kills at the 10-minute budget (jobs 115352468969, 115526999813 cut in Install dependencies,
+    #   117225535937 cut in Project health check), measured 602s, 662s and 626s. Other cancels were runner-less or
+    #   concurrency cancels.
+    #   Basis: worst case = install 632s (job 115889902387) + longest outside install 146s (job 115889900609) = 778s,
+    #   doubled and rounded up to 5: 30; departs from §13's 2 × max because install grows on a slow fleet.
+    timeout-minutes: 30
     steps:
       # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
