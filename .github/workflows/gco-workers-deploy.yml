@@ -242,7 +242,16 @@ jobs:
     #   As `validate` above: every job in this workflow is pinned by `CLOUDFLARE_API_TOKEN` (DA-7).
     #   This job installs the product, so it is a job of its own: the deploy job installs nothing.
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # §13, no run history: the job has never run (every caller's run of it, in gco-iam and nightale, is skipped).
+    #   Derived from the measured durations of the steps it shares with sibling jobs, each at its longest. Install,
+    #   setup and the scan: the four CI jobs that run them before the same scan action (gco-iam fe-ci and
+    #   workers-iam-ci, nightale frontend-nightale-ci and worker-api-ci; n=240 successes, 2026-10-07 to 2026-10-17,
+    #   all on the fleet): checkout 12 s, Setup Node & pnpm 48 s, install 446 s (job 116979980277), scan 21 s. The
+    #   artifact steps and the job's own overhead: the hosted staging and production deploy jobs (n=6 successes,
+    #   2026-10-03 to 2026-10-11): set-up 5 s, runner identity 1 s, download and verify 3 s, extract 0 s, post steps
+    #   10 s. Install and scan have no hosted measurement; the fleet maximum stands in. Derived worst case 546 s
+    #   (9m06s); doubled and rounded up to 5: 20.
+    timeout-minutes: 20
     steps:
       - name: Record runner identity
         working-directory: ${{ github.workspace }}
