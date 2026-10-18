@@ -4,22 +4,22 @@
  * module, so importing both installs the polyfills once.
  *
  * Import this module for its side effects, **before any other application
- * module**, at the very top of the app entry — then the locale data for every
- * locale the project declares, then the capability assertion:
+ * module**, at the very top of the app's root layout, then FormatJS's
+ * time-zone data:
  *
  * ```ts
  * import '@galanov-and-co/i18n/react-native';
- *
- * import '@formatjs/intl-pluralrules/locale-data/en.js';
- * import '@formatjs/intl-numberformat/locale-data/en.js';
- * import '@formatjs/intl-datetimeformat/locale-data/en.js';
- * import '@formatjs/intl-relativetimeformat/locale-data/en.js';
- * import '@formatjs/intl-listformat/locale-data/en.js';
- * // only if the app formats an instant in a named time zone:
  * import '@formatjs/intl-datetimeformat/add-golden-tz.js';
+ * ```
  *
- * import { assertIntlCapabilities, toLocaleTag } from '@galanov-and-co/i18n';
- * assertIntlCapabilities([toLocaleTag('en')]);
+ * Locale data is registered for the active language only, when it becomes
+ * active, by the `loadIntlData` that `gco-i18n sync` writes to
+ * `src/utils/i18n/intl-data.ts`; the capability assertion then checks that one
+ * tag:
+ *
+ * ```ts
+ * loadIntlData(locale);
+ * assertIntlCapabilities([toLocaleTag(locale)]);
  * ```
  *
  * The locale-data imports cannot live in this module: which locales exist is a
