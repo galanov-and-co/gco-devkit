@@ -2,10 +2,10 @@ import type { T } from '@galanov-and-co/i18n';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
 /**
- * Every error code this Worker answers with (portfolio/rules/i18n.md §6). A client branches on `code` and shows
- * `message`, never `error`. Each code has its user-facing message under `error.<code>` in the product's
- * `i18n/en.json`; `tests/errors.unit.test.ts` holds the two together. Add a code when a client behaves differently
- * because of it, not one per failure mode.
+ * Every code an `ErrorEnvelope` carries (portfolio/rules/i18n.md §6); a 422 carries `VALIDATION_FAILED`, below. A
+ * client branches on `code` and shows `message`, never `error`. Each code has its user-facing message under
+ * `error.<code>` in the product's `i18n/en.json`; `tests/errors.unit.test.ts` holds the two together. Add a code when
+ * a client behaves differently because of it, not one per failure mode.
  */
 export const ERROR_CODES = [
   'not_found',
@@ -51,17 +51,40 @@ export function errorEnvelope(t: T, code: ErrorCode, error: string): ErrorEnvelo
   return { code, error, message: t(`error.${code}`) };
 }
 
-/** A request that failed its schema: `invalid_request`, with the first issue of each field (`_root`: the input). */
-export interface ValidationErrorEnvelope extends ErrorEnvelope {
-  /** The schema's issue per field path, English and developer-facing like `error`. */
+/**
+ * The one code a 422 carries: `RequestValidationErrorResponse`'s (portfolio/rules/packages/openapi.md §10). It is not
+ * an `ErrorCode`, since each error schema enumerates only the codes it can carry: a 422 is always this, and an
+ * `ErrorEnvelope` never is.
+ */
+export const VALIDATION_FAILED = 'VALIDATION_FAILED';
+
+/**
+ * The body of every 422, exactly `RequestValidationErrorResponse` (§10): no `message`, since the schema declares
+ * none; a client shows its own copy for `VALIDATION_FAILED` and the fields.
+ */
+export interface ValidationErrorEnvelope {
+  code: typeof VALIDATION_FAILED;
+  /** §10's Workers string; developer-facing, like `ErrorEnvelope.error`. */
+  error: 'Validation error';
+  detail: string;
+  /** The first issue per dot-joined field path, `_root` for the input itself; English and developer-facing. */
   fields: Record<string, string>;
+}
+
+export function validationErrorEnvelope(fields: Record<string, string>): ValidationErrorEnvelope {
+  return {
+    code: VALIDATION_FAILED,
+    error: 'Validation error',
+    detail: 'Request validation failed',
+    fields,
+  };
 }
 
 /**
  * The code for an `HTTPException`'s status, which Hono and its middleware throw: `unauthorized` for 401 (the client
  * asks the person to sign in), `forbidden` for 403 (signed in, no access), `rate_limited` for 429 (the client waits),
  * `not_found` for 404, `invalid_request` for any other 4xx (a malformed body, a method the route does not take),
- * `internal` otherwise.
+ * `internal` otherwise. A 422 never comes here: `onError` answers it with `validationErrorEnvelope`.
  */
 export function codeForStatus(status: number): ErrorCode {
   if (status === 401) return 'unauthorized';

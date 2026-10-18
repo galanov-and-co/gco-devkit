@@ -107,7 +107,13 @@ jobs:
   build_frontend:
     name: Build Frontend
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 15
+    # §13, re-derived. Sample: every caller's Build Frontend job (nightale `frontend-nightale-ci.yml`, gco-iam
+    #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=177, longest 749s (job 115540199540);
+    #   n=70, longest 346s. No timeout kills; every cancel was runner-less or a concurrency cancel. Install is timed
+    #   from each success's log, `pnpm install` inside the `build-frontend` composite (614s in job 115540199540).
+    #   Basis: worst case = install 632s (job 115889902387) + longest outside install 199s (job 115091540212) = 831s,
+    #   doubled and rounded up to 5: 30; departs from §13's 2 × max because install grows on a slow fleet.
+    timeout-minutes: 30
     outputs:
       dist-uploaded: ${{ steps.build.outputs.dist-artifact-id }}
     steps:
@@ -164,7 +170,12 @@ jobs:
     name: Unit Tests
     needs: setup
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 12
+    # §13, re-derived. Sample: every caller's Unit Tests job (nightale `frontend-nightale-ci.yml`, gco-iam `fe-ci.yml`),
+    #   2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=166, longest 584s (job 115200903757); n=65, longest
+    #   352s. No timeout kills; every cancel was runner-less or a concurrency cancel.
+    #   Basis: worst case = install 632s (job 115889902387) + longest outside install 217s (job 115870410572) = 849s,
+    #   doubled and rounded up to 5: 30; departs from §13's 2 × max because install grows on a slow fleet.
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: ${{ inputs.frontend-path }}
@@ -219,7 +230,12 @@ jobs:
     name: Integration Tests
     needs: setup
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 15
+    # §13, re-derived. Sample: every caller's Integration Tests job (nightale `frontend-nightale-ci.yml`, gco-iam
+    #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=161, longest 604s (job 114561154882);
+    #   n=66, longest 328s. No timeout kills; every cancel was runner-less or a concurrency cancel.
+    #   Basis: worst case = install 632s (job 115889902387) + longest outside install 174s (job 114284459416) = 806s,
+    #   doubled and rounded up to 5: 30; departs from §13's 2 × max because install grows on a slow fleet.
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: ${{ inputs.frontend-path }}
@@ -274,7 +290,13 @@ jobs:
     name: Lint
     needs: [build_frontend, setup]
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 10
+    # §13, re-derived. Sample: every caller's Lint job (nightale `frontend-nightale-ci.yml`, gco-iam `fe-ci.yml`),
+    #   2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=154, longest 598s (job 115925379312); n=65, longest
+    #   376s. One kill at the 10-minute budget (job 115194482901, cut in Code lint), at least 10m34s with its untried
+    #   steps at their shortest. Other cancels were runner-less or concurrency cancels.
+    #   Basis: worst case = install 632s (job 115889902387) + longest outside install 273s (job 114286126828) = 905s,
+    #   doubled and rounded up to 5: 35; departs from §13's 2 × max because install grows on a slow fleet.
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: ${{ inputs.frontend-path }}
@@ -370,7 +392,12 @@ jobs:
       inputs.enable-performance &&
       (github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.actor != 'dependabot[bot]'))
-    timeout-minutes: 15
+    # §13, re-derived. Sample: every caller's Page Weight Budgets job (nightale `frontend-nightale-ci.yml`, gco-iam
+    #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=125, longest 465s (job 115617045880);
+    #   n=60, longest 361s. No timeout kills; every cancel was runner-less or a concurrency cancel.
+    #   Basis: worst case = install 632s (job 115889902387) + longest outside install 92s (job 115385973426) = 724s,
+    #   doubled and rounded up to 5: 25; departs from §13's 2 × max because install grows on a slow fleet.
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: ${{ inputs.frontend-path }}
@@ -583,7 +610,12 @@ jobs:
       inputs.enable-a11y &&
       (github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.actor != 'dependabot[bot]'))
-    timeout-minutes: 15
+    # §13, re-derived. Sample: every caller's Accessibility Tests job (nightale `frontend-nightale-ci.yml`, gco-iam
+    #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=124, longest 489s (job 115616997636);
+    #   n=35, longest 329s. No timeout kills; every cancel was runner-less or a concurrency cancel.
+    #   Basis: worst case = install 632s (job 115889902387) + longest outside install 201s (job 111217958947) = 833s,
+    #   doubled and rounded up to 5: 30; departs from §13's 2 × max because install grows on a slow fleet.
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: ${{ inputs.frontend-path }}
@@ -658,7 +690,11 @@ jobs:
       inputs.enable-vrt &&
       (github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.actor != 'dependabot[bot]'))
-    timeout-minutes: 20
+    # §13, re-derived. Sample: every caller's Visual Regression Tests job (nightale `frontend-nightale-ci.yml`, gco-iam
+    #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, `ubuntu-latest` only. Successes: n=127, longest 890s (job
+    #   114945100287); n=60, longest 494s. No timeout kills; every cancel was runner-less or a concurrency cancel.
+    #   Basis: §13's 2 × max, 890s doubled and rounded up to 5: 30; the hosted install (at most 101s) does not grow.
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: ${{ inputs.frontend-path }}
@@ -752,7 +788,14 @@ jobs:
       inputs.enable-seo &&
       (github.ref == 'refs/heads/main' || github.base_ref == 'main') &&
       (github.event_name != 'pull_request' || github.actor != 'dependabot[bot]')
-    timeout-minutes: 5
+    # §13, re-derived. Sample: every caller's SEO Validation job (nightale `frontend-nightale-ci.yml`, gco-iam
+    #   `fe-ci.yml`), 2026-10-02 to 2026-10-18, fleet (gco-ci) only. Successes: n=111, longest 298s (job 114906280264);
+    #   n=62, longest 291s. 47 kills at the 5-minute budget, 46 in nightale (latest job 117647047329, cut in Install
+    #   dependencies) and 1 in gco-iam (job 114555006828); the longest at least 375s (job 117647047329) with its untried
+    #   steps at their shortest. Other cancels were runner-less or concurrency cancels.
+    #   Basis: worst case = install 632s (job 115889902387) + longest outside install 115s (gco-iam job 114367654633) =
+    #   747s, doubled and rounded up to 5: 25; departs from §13's 2 × max because install grows on a slow fleet.
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: ${{ inputs.frontend-path }}

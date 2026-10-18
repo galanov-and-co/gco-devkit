@@ -1,15 +1,26 @@
-import { toLocaleTag } from '@galanov-and-co/i18n';
 import { env } from 'cloudflare:workers';
 import { Hono } from 'hono';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import type { AppBindings } from '../src/env.js';
-import { catalogFor } from '../src/i18n/catalog.js';
-import { DEFAULT_LOCALE } from '../src/i18n/locales.js';
 import { zValidator } from '../src/middleware/openapi-validator.js';
 
-/** The bindings the validator's message is read through: the catalogs `sync` builds, in production mode. */
+/**
+ * A 422 body exactly as `RequestValidationErrorResponse` declares it (portfolio/rules/packages/openapi.md §10): code
+ * `VALIDATION_FAILED`, the Workers `error` string, a `detail`, the `fields`, and nothing else, so a client generated
+ * from a spec whose 422 `$ref`s that schema accepts it.
+ */
+function validationBody(fields: Record<string, string>): Record<string, unknown> {
+  return {
+    code: 'VALIDATION_FAILED',
+    error: 'Validation error',
+    detail: 'Request validation failed',
+    fields,
+  };
+}
+
+/** The bindings every request to the Worker carries. */
 const BINDINGS = {
   ASSETS: env.ASSETS,
   I18N_MODE: 'production',
@@ -24,17 +35,6 @@ function appWith(): {
   const app = new Hono<AppBindings>();
   return { app, request: async (path, init) => app.request(path, init, BINDINGS) };
 }
-
-/** `invalid_request`'s message in the default language, the one a request with no `Accept-Language` gets. */
-let message: string;
-
-beforeAll(async () => {
-  const t = await catalogFor(env, toLocaleTag(DEFAULT_LOCALE), {
-    mode: 'production',
-    refuseUnkeptDates: true,
-  });
-  message = t('error.invalid_request');
-});
 
 describe('project OpenAPI validator', () => {
   it('passes valid input and maps invalid input to the 422 envelope', async () => {
@@ -59,13 +59,7 @@ describe('project OpenAPI validator', () => {
       body: JSON.stringify({ id: 'ab' }),
     });
     expect(invalid.status).toBe(422);
-    expect(invalid.headers.get('Content-Language')).toBe(DEFAULT_LOCALE);
-    expect(await invalid.json()).toEqual({
-      code: 'invalid_request',
-      error: 'Request validation failed',
-      message,
-      fields: { id: 'ID too short' },
-    });
+    expect(await invalid.json()).toEqual(validationBody({ id: 'ID too short' }));
   });
 
   it('keeps the first issue for each nested, root, numeric, and reserved field path', async () => {
@@ -85,17 +79,14 @@ describe('project OpenAPI validator', () => {
       body: JSON.stringify({}),
     });
     expect(response.status).toBe(422);
-    expect(await response.json()).toEqual({
-      code: 'invalid_request',
-      error: 'Request validation failed',
-      message,
-      fields: {
+    expect(await response.json()).toEqual(
+      validationBody({
         'profile.name': 'first',
         'items.0.name': 'item issue',
         constructor: 'reserved field',
         _root: 'root issue',
-      },
-    });
+      }),
+    );
   });
 
   it('honors an async caller hook and falls back when it returns no response', async () => {
@@ -128,6 +119,7 @@ describe('project OpenAPI validator', () => {
       body: JSON.stringify({}),
     });
     expect(fallback.status).toBe(422);
+    expect(await fallback.json()).toEqual(validationBody({ name: expect.any(String) as string }));
 
     const valid = await request('/hook', {
       method: 'POST',

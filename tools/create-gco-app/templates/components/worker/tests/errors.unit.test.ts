@@ -2,7 +2,15 @@ import { toLocaleTag } from '@galanov-and-co/i18n';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
-import { ApiError, ERROR_CODES, ERROR_STATUS, codeForStatus, errorEnvelope } from '@/errors';
+import {
+  ApiError,
+  ERROR_CODES,
+  ERROR_STATUS,
+  VALIDATION_FAILED,
+  codeForStatus,
+  errorEnvelope,
+  validationErrorEnvelope,
+} from '@/errors';
 import { catalogFor } from '@/i18n/catalog';
 
 /** The keys of the product's `i18n/en.json`, read at config time (`tests/helpers/product-catalog.ts`). */
@@ -42,6 +50,25 @@ describe('errorEnvelope', () => {
   });
 });
 
+describe('validationErrorEnvelope', () => {
+  // portfolio/rules/packages/openapi.md §10: every 422 is `RequestValidationErrorResponse`, whose enum is
+  // `VALIDATION_FAILED` alone, and each error schema enumerates only the codes it can carry.
+  it('is RequestValidationErrorResponse: VALIDATION_FAILED, the Workers error string, a detail and the fields', () => {
+    expect(validationErrorEnvelope({ name: 'Required' })).toStrictEqual({
+      code: 'VALIDATION_FAILED',
+      error: 'Validation error',
+      detail: 'Request validation failed',
+      fields: { name: 'Required' },
+    });
+  });
+
+  it('carries a code no ErrorEnvelope carries', () => {
+    expect(VALIDATION_FAILED).toBe('VALIDATION_FAILED');
+    expect(ERROR_CODES as readonly string[]).not.toContain(VALIDATION_FAILED);
+    expect(Object.values(ERROR_STATUS)).not.toContain(422);
+  });
+});
+
 describe('ApiError', () => {
   it('keeps its code and its developer-facing message', () => {
     const error = new ApiError('invalid_request', 'name is required');
@@ -61,7 +88,6 @@ describe('codeForStatus', () => {
     [405, 'invalid_request'],
     [413, 'invalid_request'],
     [415, 'invalid_request'],
-    [422, 'invalid_request'],
     [500, 'internal'],
     [502, 'internal'],
     [503, 'internal'],

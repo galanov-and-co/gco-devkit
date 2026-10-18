@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { AppBindings } from '@/env';
 import { catalogFor } from '@/i18n/catalog';
 import { DEFAULT_LOCALE, LOCALES, USER_FACING_LOCALES } from '@/i18n/locales';
-import { requestT } from '@/i18n/request';
+import { mergeVary, requestT } from '@/i18n/request';
 
 /** The pseudo-locales `sync` resolves: their catalogs never upload, so the Worker must not pick one. */
 const PSEUDO = LOCALES.filter((tag) => !(USER_FACING_LOCALES as readonly string[]).includes(tag));
@@ -68,5 +68,22 @@ describe('requestT', () => {
     });
     expect(res.headers.get('Content-Language')).toBe(other);
     await expect(res.text()).resolves.toBe(expected('error.not_found'));
+  });
+});
+
+describe('mergeVary', () => {
+  it('keeps every header name once, the first spelling and order, over any number of values', () => {
+    expect(mergeVary('Accept-Language, Cookie', 'origin, cookie', 'Accept-Encoding')).toBe(
+      'Accept-Language, Cookie, origin, Accept-Encoding',
+    );
+  });
+
+  it('answers * when any value is *, since the response then varies on everything', () => {
+    expect(mergeVary('Accept-Language, Cookie', '*')).toBe('*');
+  });
+
+  it('skips absent and empty values', () => {
+    expect(mergeVary(null, ' , ', 'Origin', undefined)).toBe('Origin');
+    expect(mergeVary(null)).toBe('');
   });
 });
