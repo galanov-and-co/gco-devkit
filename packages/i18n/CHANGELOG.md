@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.4.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.4.0...i18n-v3.4.1) (2026-10-18)
+
+
+### Bug Fixes
+
+* **i18n:** final review fixes: FormatJS 7.8.1, pseudo-locale by region, stale docs ([#1016](https://github.com/galanov-and-co/gco-devkit/issues/1016)) ([98918f0](https://github.com/galanov-and-co/gco-devkit/commit/98918f02c9360ac4ef0c794c40f13ef259c54e1d))
+* **i18n:** read an alias value's subtags by their shape ([#1023](https://github.com/galanov-and-co/gco-devkit/issues/1023)) ([bbb9c40](https://github.com/galanov-and-co/gco-devkit/commit/bbb9c40bdb959812285488a2a0df0011d1b0984e))
+* state the rule, not a plan id, in shipped messages ([#1011](https://github.com/galanov-and-co/gco-devkit/issues/1011)) ([6efdc04](https://github.com/galanov-and-co/gco-devkit/commit/6efdc04725ecaec92df93a5d5d46579582e1b41b))
+
 ## [3.4.0](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.3.0...i18n-v3.4.0) (2026-10-16)
 
 
