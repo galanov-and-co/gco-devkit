@@ -1,5 +1,15 @@
 # Changelog
 
+## [7.1.3](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.2...create-gco-app-v7.1.3) (2026-10-18)
+
+
+### Bug Fixes
+
+* **ci:** final-review fixes to shared workflows, actions and templates ([#1019](https://github.com/galanov-and-co/gco-devkit/issues/1019)) ([3aa6b14](https://github.com/galanov-and-co/gco-devkit/commit/3aa6b1467e51b62fdc1ee11070790b7f8b43712f))
+* **create-gco-app:** §10 422 envelope, onError headers, CI budgets ([#1028](https://github.com/galanov-and-co/gco-devkit/issues/1028)) ([bdfdeec](https://github.com/galanov-and-co/gco-devkit/commit/bdfdeec2a22324f8ec1e7b83598988723f62e97b))
+* **create-gco-app:** scaffold i18n 3.4.1 and i18n-cli 6.0.3 ([#1031](https://github.com/galanov-and-co/gco-devkit/issues/1031)) ([45d63e2](https://github.com/galanov-and-co/gco-devkit/commit/45d63e23dd7f1cb312d7224707c712200e67eb77))
+* state the rule, not a plan id, in shipped messages ([#1011](https://github.com/galanov-and-co/gco-devkit/issues/1011)) ([6efdc04](https://github.com/galanov-and-co/gco-devkit/commit/6efdc04725ecaec92df93a5d5d46579582e1b41b))
+
 ## [7.1.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.1...create-gco-app-v7.1.2) (2026-10-17)
 
 
