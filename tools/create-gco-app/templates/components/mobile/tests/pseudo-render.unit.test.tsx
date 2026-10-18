@@ -134,7 +134,7 @@ function attempt(make: () => string): string {
   }
 }
 
-/** The S4 probe: formatted output, digits included, never `supportedLocalesOf` alone. */
+/** The engine data probe: formatted output, digits included, never `supportedLocalesOf` alone. */
 function probe(I: typeof NATIVE_INTL, tag: string): Probe {
   return {
     plural: attempt(() => SAMPLES.map((n) => new I.PluralRules(tag).select(n)).join(' ')),

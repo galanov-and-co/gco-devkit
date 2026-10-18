@@ -375,18 +375,18 @@ describe('i18n rule and the pseudo wiring', () => {
     expect(results.map((r) => r.file)).toContain(SWEEP_FILE);
   });
 
-  // gco-iam and nightale on main: the locales shape, no sweep and no pseudo-scan caller.
+  // A block without maxTier, no sweep and no pseudo-scan caller: the rule reports the block alone.
   it.each([
-    ['gco-iam', { defaultLocale: 'en', locales: ['en', 'en-XA'] }, { frontend: 'frontend', 'cloudflare/workers/iam': 'worker' }],
+    ['a frontend and a Worker', { defaultLocale: 'en', locales: ['en', 'en-XA'] }, { frontend: 'frontend', 'cloudflare/workers/iam': 'worker' }],
     [
-      'nightale',
+      'a mobile app, a Worker and a frontend',
       { defaultLocale: 'en', locales: ['en'] },
       { 'mobile/nightale': 'mobile', 'edge/workers/api': 'worker', 'frontend/nightale': 'frontend' },
     ],
-  ])('does not check it on the locales shape (%s)', async (_name, i18n, components) => {
+  ])('does not check it on a block without maxTier (%s)', async (_name, i18n, components) => {
     const root = product({ i18n, components, workflows: {}, sweep: false });
     const results = await i18nRule.run(root, await readManifest(root));
-    expect(results.filter((r) => r.file === SWEEP_FILE || r.file.startsWith('.github/workflows'))).toEqual([]);
+    expect(results.map((r) => r.file)).toEqual(['.gco.spec.json']);
     // The control: the same product on the maxTier shape is reported.
     expect((await wiring(root)).length).toBeGreaterThan(0);
   });

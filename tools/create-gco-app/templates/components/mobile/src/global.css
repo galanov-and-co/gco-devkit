@@ -21,7 +21,7 @@
  * A project replaces the values in its own design pass — the visual values live
  * in the project's `design-direction.md` (styling.md §5), edited here.
  *
- * Line heights: none below 1.5, in any script (PD-253, "No tight spacing").
+ * Line heights: none below 1.5, in any script (`portfolio/rules/i18n.md`).
  * iOS cuts what a glyph sets above the cap height, a Thai mark or the acute of
  * a capital "É", when a line is set tighter than its face. No `--leading-*`
  * token and no `--text-*--line-height` companion goes below 1.5, and text with

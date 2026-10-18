@@ -22,7 +22,7 @@ import type { Locus } from './helpers/i18n-sweep-coverage.js';
  * pseudo-localized text and no word of an English catalog message outside a pseudo-localized run,
  * and must not throw. `<html lang>` is `en-XA`.
  *
- * Coverage, on both pseudo-locales (decisions.md PD-111): every string a reader or a crawler gets
+ * Coverage, on both pseudo-locales: every string a reader or a crawler gets
  * must be pseudo-localized, so once every pseudo-localized run is removed no letter is left. It reads
  * the body's text, the user-facing attributes (`alt`, `aria-label`, `label`, `placeholder`,
  * `title`), `<title>`, the `content` of every copy-bearing `<meta>`, and the string leaves of the
@@ -45,10 +45,10 @@ import type { Locus } from './helpers/i18n-sweep-coverage.js';
  * Counts are printed and asserted: a sweep that found no route, or no pseudo-localized text, has
  * tested nothing. A page without islands is reported as such: a fresh scaffold has none.
  *
- * Probe (S4): the browser's verdict on every set of every language the product ships must agree
- * with the committed registry `capabilities` for this engine, so a browser upgrade that adds or
- * drops data turns this red. A set is usable as the registry judges it (decisions.md PD-139,
- * PD-141), on three conditions. The engine claims the language for the set's constructor
+ * Engine data probe: the browser's verdict on every set of every language the product ships must
+ * agree with the committed registry `capabilities` for this engine, so a browser upgrade that adds
+ * or drops data turns this red. A set is usable as the registry judges it, on three conditions.
+ * The engine claims the language for the set's constructor
  * (`supportedLocalesOf`, `lookup`). It prints the same for the set under two default locales, since
  * an engine formats what it has no data for with its default locale, which follows the host. And
  * its output, digits included, equals Node's own ICU, which the registry measured as CLDR 48's
@@ -419,7 +419,7 @@ interface ProbeInput {
 }
 
 /**
- * The S4 probe: per language and set the engine's claim, its formatted output and further output
+ * The engine data probe: per language and set the engine's claim, its formatted output and further output
  * of the same constructor, which shows a set that follows the default locale where the first
  * output happens not to. Self-contained, so it runs in Node and in the page.
  */

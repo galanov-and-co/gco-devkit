@@ -145,8 +145,8 @@ describe('ready: what a project that does not install the agent is told', () => 
 });
 
 describe('harnessesReady: what a project without the harness package of a provider it runs on is told', () => {
-  const refusal = (providers: string, packages: string, command: string) =>
-    `gco-i18n: translate runs on ${providers} through ${packages}, which this project does not install. Run \`pnpm add -D -w ${command}\` at the workspace root; nothing was changed`;
+  const refusal = (providers: string, packages: string, command: string, around = '') =>
+    `gco-i18n: translate runs on ${providers} through ${packages}, which this project does not install. Run \`pnpm add -D -w ${command}\` at the workspace root${around}; nothing was changed`;
   /** A loader that finds the packages of `installed` and fails for any other as Node does where it is not installed. */
   const only =
     (...installed: string[]) =>
@@ -168,9 +168,20 @@ describe('harnessesReady: what a project without the harness package of a provid
 
   it("refuses in one line with the command for the one package absent, on the range of the tool's own manifest", async () => {
     const text = await harnessesReady(['claude', 'codex'], only('claude'));
-    expect(text).toBe(refusal('codex', '@galanov-and-co/agent-codex', "'@galanov-and-co/agent-codex@^1.0.0'"));
+    expect(text).toBe(refusal('codex', '@galanov-and-co/agent-codex', "'@galanov-and-co/agent-codex@^1.0.0'", ', or run on claude alone with `--providers claude`'));
     expect(text).not.toContain('\n');
-    expect(await harnessesReady(['claude', 'codex'], only('codex'))).toBe(refusal('claude', '@galanov-and-co/agent-claude', "'@galanov-and-co/agent-claude@^1.0.0'"));
+    expect(await harnessesReady(['claude', 'codex'], only('codex'))).toBe(
+      refusal('claude', '@galanov-and-co/agent-claude', "'@galanov-and-co/agent-claude@^1.0.0'", ', or run on codex alone with `--providers codex`'),
+    );
+  });
+
+  it('names --providers with the providers whose package loads only where the row lets one run alone, and not for a run on the absent one alone', async () => {
+    const codex = refusal('codex', '@galanov-and-co/agent-codex', "'@galanov-and-co/agent-codex@^1.0.0'");
+    expect(await harnessesReady(['claude', 'codex'], only('claude'), undefined, true)).toBe(
+      refusal('codex', '@galanov-and-co/agent-codex', "'@galanov-and-co/agent-codex@^1.0.0'", ', or run on claude alone with `--providers claude`'),
+    );
+    expect(await harnessesReady(['claude', 'codex'], only('claude'), undefined, false)).toBe(codex);
+    expect(await harnessesReady(['codex'], only('claude'))).toBe(codex);
   });
 
   it('names both where both are absent', async () => {

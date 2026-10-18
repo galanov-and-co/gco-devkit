@@ -275,7 +275,7 @@ export interface AgentClient extends ModelClient {
 
 /**
  * How long one call may run before it fails: the drill's longest calls took minutes, and a vendor process that stops
- * answering otherwise holds the run for ever (step 9's re-review waited 35 minutes on one, PD-134).
+ * answering otherwise holds the run for ever (a re-review once waited 35 minutes on one, PD-134).
  */
 export const CALL_TIMEOUT_MS = 20 * 60_000;
 

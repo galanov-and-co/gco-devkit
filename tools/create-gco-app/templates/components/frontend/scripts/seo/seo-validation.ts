@@ -304,7 +304,7 @@ export async function validateHTMLFile(
     }
 
     // The length band on English pages only, counted without the isolation marks an interpolated value
-    // carries (decisions.md PD-29, PD-47). Other languages are held to it through the catalog's maxLength.
+    // carries. Other languages are held to it through the catalog's maxLength.
     if (seoData.title && seoData.description && seoData.language === SEO_LENGTH_LANGUAGE) {
       const validation = validateSEOData(
         {

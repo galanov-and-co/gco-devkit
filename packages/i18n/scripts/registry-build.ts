@@ -7,11 +7,11 @@
  *
  * Two modules, so the formatters in `.` carry only what format resolution reads:
  * - `src/registry/data.generated.ts` for `./registry`: every language, the pseudo-locales, the excluded codes,
- *   the probed builds, the browser allowlist (decisions.md PD-44), and the alias, likely-subtags and
+ *   the probed builds, the browser allowlist, and the alias, likely-subtags and
  *   parent-locale tables the matcher reads, limited to the registry's languages;
  * - `src/registry/format.generated.ts` for `.`: the `format_locale` and missing data sets of each language CLDR
  *   lacks a set for, the languages whose plural rules are `other` only, and the plural locale of each language
- *   some probed engine does not claim for `Intl.PluralRules` (decisions.md PD-140).
+ *   some probed engine does not claim for `Intl.PluralRules`.
  *
  * The alias, likely-subtags and parent-locale tables come from the `cldr-core` devDependency, pinned to the CLDR the probe
  * judged against (`registry/probe/cldr.json`); a mismatch is refused. The plural locales come from its plural tables
@@ -99,7 +99,7 @@ const mask = <K extends string>(sets: readonly K[], flags: Readonly<Record<K, bo
 const languageOf = (tag: string): string => tag.split('-')[0] ?? tag;
 
 /**
- * The browser allowlist (decisions.md PD-44): per Tier 0 language, the data sets every browser engine the
+ * The browser allowlist: per Tier 0 language, the data sets every browser engine the
  * probe measured printed CLDR's data for. A language or set not listed loads its FormatJS data on the page.
  */
 export function browserAllowlist(source: RegistrySource): Record<string, DataSet[]> {
@@ -349,8 +349,8 @@ export function pluralSignature(code: string, core: CldrCore): string | undefine
 }
 
 /**
- * The plural locale of each `plurals: cldr` language some probed engine does not claim for `Intl.PluralRules`
- * (decisions.md PD-140): of the registry languages whose plural rules are usable in every probed engine and whose
+ * The plural locale of each `plurals: cldr` language some probed engine does not claim for `Intl.PluralRules`:
+ * of the registry languages whose plural rules are usable in every probed engine and whose
  * `pluralSignature` is the language's, the one of the lowest tier, the first by code among several. A widely
  * shipped language is the one an engine is least likely to drop. `unserved` lists the languages with no such locale.
  */
@@ -405,7 +405,7 @@ export function generateFormatModule(source: RegistrySource, core: CldrCore, cla
     '/**',
     ' * Per language some probed engine does not claim for `Intl.PluralRules`: a registry language whose CLDR plural rules',
     ' * (cardinal, ordinal, range) are the language\'s and are usable, by the committed verdicts, in every probed engine;',
-    ' * of several, the one of the lowest registry tier, then the first by code (decisions.md PD-140).',
+    ' * of several, the one of the lowest registry tier, then the first by code.',
     ' */',
     `export const PLURAL_LOCALES: Readonly<Record<string, string>> = {\n${pluralLocales(source, core, claims)
       .locales.map(([code, locale]) => `  ${json(code)}: ${json(locale)},`)

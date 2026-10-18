@@ -11,7 +11,7 @@ import { TIME_ZONE } from './time-zone.ts';
 
 /**
  * The languages this mode renders pages in. `gco-i18n sync`'s `public/.assetsignore` keeps the pseudo-locales'
- * catalogs out of every upload, so SSR mode serves the user-facing languages only (decisions.md PD-106).
+ * catalogs out of every upload, so SSR mode serves the user-facing languages only.
  */
 export const SERVED_LOCALES: readonly string[] = USER_FACING_LOCALES;
 

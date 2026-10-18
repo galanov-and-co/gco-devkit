@@ -9,7 +9,7 @@
  * lock in a folder named `i18n`, a product's, it is `.i18n.<name>.held` in that folder's parent, the product root,
  * because builds copy `i18n/` and a dev stack rebuilds every image on any change there (decisions.md PD-119), so a run
  * that changes nothing must touch nothing in it. For a lock in any other folder (`lock import --into` takes any path)
- * it is `.<name>.held` beside the lock, as in 2.4.1, so the hold never needs a folder the lock's writer may not own. A
+ * it is `.<name>.held` beside the lock, so the hold never needs a folder the lock's writer may not own. A
  * waiter writes its temporary once and links it on each attempt, so polling leaves nothing behind. A waiter killed
  * while waiting (SIGKILL, or a SIGINT, whose default handler skips `finally`) leaves its temporary,
  * `<hold>.<pid>.<id>.tmp`; the next `takeHold` removes every such temporary whose pid is no longer a process, unless it
@@ -24,10 +24,6 @@
  * cannot be probed, and an unreadable file names no holder to probe: those are waited on, and after `timeoutMs` the run
  * refuses, naming the file to remove. So is a dead holder's file while another waiter's steal of it is in progress. A
  * hold lasts for one read-change-write of the lock, so a live holder never comes near the timeout.
- *
- * 2.4.1 held beside the lock in `i18n/` too (`i18n/.translate.lock.held`). A newer process neither waits on such a
- * hold nor takes it: it removes it only when its holder is dead, by the same rule and under the same steal hold as its
- * own, and leaves a live, unprobeable or unreadable one alone.
  *
  * This module is Node-only. It is reached from the CLI's commands and the library's sync, translate and lock import,
  * never from `@galanov-and-co/i18n`, which the Worker runtime imports.
@@ -82,7 +78,7 @@ const CATALOGS = 'i18n';
 /**
  * The hold file of `file`, from its path alone, never from what is on disk or writable there, so every process on one
  * lock agrees. For a lock in a folder named `i18n` (resolved through symlinks), `.i18n.<name>.held` in that folder's
- * parent, so nothing the hold does touches the folder. For any other lock, `.<name>.held` beside it, as in 2.4.1.
+ * parent, so nothing the hold does touches the folder. For any other lock, `.<name>.held` beside it.
  */
 export function holdFileOf(file: string): string {
   const dir = directoryOf(file);
@@ -90,7 +86,7 @@ export function holdFileOf(file: string): string {
   return path.join(path.dirname(dir), `.${CATALOGS}.${path.basename(file)}.held`);
 }
 
-/** `.<name>.held` beside `file`: every 2.4.1 hold, and a 2.4.2 hold of a lock outside an `i18n` folder. */
+/** `.<name>.held` beside `file`: the hold of a lock outside an `i18n` folder. */
 const beside = (file: string): string => path.join(directoryOf(file), `.${path.basename(file)}.held`);
 
 /** The steal hold of a hold file: `.<name>.steal.held`, so `.*.held` matches it too. */
@@ -206,25 +202,6 @@ export function steal(held: string, dead: Pick<Holder, 'token'>, staged: Staged)
   }
 }
 
-/**
- * Removes what a killed 2.4.1 process left beside `file`: its staged holders, and its hold when the holder is dead, by
- * `steal`, which stages this process's record there for the steal hold. One attempt: a live 2.4.1 stealer finishes the
- * removal itself, and anything left is tried again by the next run.
- */
-function sweepLegacy(file: string, me: Holder): void {
-  const held = beside(file);
-  if (held === holdFileOf(file)) return;
-  sweepStaged(held);
-  const holder = holderOf(held);
-  if (holder === undefined || !isDead(holder)) return;
-  const staged = stageHolder(held, me);
-  try {
-    steal(held, holder, staged);
-  } finally {
-    removeQuietly(staged.path);
-  }
-}
-
 /** How a refusal describes the holder a hold or steal guard names. */
 const described = (holder: Holder | undefined): string =>
   holder === undefined ? 'is present but names no holder it can read' : `is held by pid ${holder.pid} on ${holder.host}`;
@@ -258,7 +235,6 @@ export function takeHold(file: string, options: HoldOptions = {}): Hold {
   const me: Holder = { pid: process.pid, host: hostname(), token: randomUUID() };
   const deadline = Date.now() + (options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   sweepStaged(held);
-  sweepLegacy(file, me);
   const staged = stageHolder(held, me);
   try {
     for (;;) {

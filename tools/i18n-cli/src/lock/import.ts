@@ -1,6 +1,6 @@
 /**
- * `gco-i18n lock import --from <lock> [--into <lock>]`: merges one lock's translations into another (Phase 12 step
- * 10 merges a scaffold's lock into the template's). It reads and writes the two lock files only: no spec, no
+ * `gco-i18n lock import --from <lock> [--into <lock>]`: merges one lock's translations into another (a scaffold's
+ * lock into the template's, for one). It reads and writes the two lock files only: no spec, no
  * preflight, since the template's lock has no spec beside it.
  *
  * Imported, for every language of this tool's registry (so no pseudo-locale, and none the registry excluded since the

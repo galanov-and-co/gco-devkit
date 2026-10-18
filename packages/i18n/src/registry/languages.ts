@@ -11,6 +11,7 @@ import {
   PROBED_ROWS,
   PSEUDO_ROWS,
 } from './data.generated.js';
+import { pseudoLocaleCode } from './mode.js';
 import { CAPABILITY_SETS, DATA_SETS, ENGINES } from './sets.js';
 import type { CapabilitySet, DataSet, Engine } from './sets.js';
 import type {
@@ -85,9 +86,13 @@ export function getLanguage(code: string): RegistryLanguage | undefined {
   return BY_CODE.get(code);
 }
 
-/** The pseudo-locale with exactly this code, or `undefined`. */
-export function getPseudoLocale(code: string): PseudoLocale | undefined {
-  return PSEUDO_BY_CODE.get(code);
+/**
+ * The pseudo-locale `tag` names, told by its region subtag as the matcher parses it (`ar-Arab-XB` is `ar-XB`), or
+ * `undefined`.
+ */
+export function getPseudoLocale(tag: string): PseudoLocale | undefined {
+  const code = pseudoLocaleCode(tag);
+  return code === undefined ? undefined : PSEUDO_BY_CODE.get(code);
 }
 
 /** Whether the owner ruled this code out of the registry. */

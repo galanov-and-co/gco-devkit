@@ -17,7 +17,7 @@ import globals from 'globals';
 import svelteParser from 'svelte-eslint-parser';
 import tseslint from 'typescript-eslint';
 
-// The fourth argument turns on `local/no-physical-direction-class` for web class strings (decisions.md PD-102).
+// The fourth argument turns on `local/no-physical-direction-class` for web class strings.
 const frontendTsConfig = createTsConfig(
   globals.browser,
   import.meta.dirname,

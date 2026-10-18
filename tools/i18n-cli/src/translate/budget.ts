@@ -1,5 +1,5 @@
 /**
- * The spend stop-loss (plan.md Execution Setup rule 4; decisions.md PD-48, PD-49): `--max-calls` and
+ * The spend stop-loss (decisions.md PD-48, PD-49): `--max-calls` and
  * `--max-output-tokens` cap one owner go-ahead, not one run. The lockfile's ledger keeps, per go-ahead id, the calls
  * and output tokens spent and each call's kind, language, row, provider, model and tokens.
  *
@@ -23,7 +23,7 @@ export const GO_AHEAD = /^[A-Za-z0-9._-]+$/;
 
 /** One call as the ledger records it. */
 export interface CallRecord {
-  /** `back-translation`: the drill's arm 2 (phase-12-drill.md "Quality checks"), through this module's caps. */
+  /** `back-translation`: the drill's back-translation check, through this module's caps. */
   readonly kind: Request['kind'] | 'back-translation';
   readonly language: string;
   readonly row: string;

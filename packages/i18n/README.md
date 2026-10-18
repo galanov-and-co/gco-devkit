@@ -21,7 +21,7 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 | `./react-native` | The `Intl` polyfill wiring (`src/react-native/`) | React Native |
 | `./polyfill/react-native` | Alias of `./react-native`, kept for existing imports; it resolves to the same module, so importing both installs the polyfills once | React Native |
 
-Only a `./react` or `./react-native` entry point may import React, and only a `./build` entry point may
+Only the `./react` entry point may import React, and only a `./build` entry point may
 import Node. `test/import-boundary.integration.test.ts` bundles every exported entry point with esbuild
 and fails on any other `node:*`, `react` or `react-native` import, its dependencies' included, and on a free
 reference to Node's `Buffer`, `process`, `global`, `require`, `setImmediate` or `clearImmediate` outside
@@ -68,7 +68,7 @@ Where the flag holds (another registry, or the package installed from its worksp
 ones a project's entry points use need installing, and a web page that formats only what its browser already has, with
 no generated module, needs none.
 
-**FormatJS versions tested:** intl-datetimeformat 7.8.0, intl-numberformat 9.4.3, intl-relativetimeformat 12.3.15,
+**FormatJS versions tested:** intl-datetimeformat 7.8.1, intl-numberformat 9.4.3, intl-relativetimeformat 12.3.15,
 intl-listformat 8.3.15, intl-pluralrules 6.3.15, intl-locale 5.3.11 and intl-getcanonicallocales 3.2.12, the
 package's devDependencies. A peer range starts above its major's first release only where the suites fail there:
 intl-listformat `^8.3.13`, intl-numberformat `^9.3.14` and intl-relativetimeformat `^12.3.13`, because at 8.0.0, 9.0.0
@@ -103,25 +103,13 @@ Accepted shape is `language[-Script][-REGION][-variant...]` with canonical casin
 sequence (`en-US-u-ca-buddhist`) is rejected: a calendar or collation preference is not a market.
 Validation is shape and casing only — it is not a lookup against the IANA subtag registry.
 
-Alias tags are **not** rewritten (`iw` stays `iw`, `deu` stays `deu`), which keeps this module free of
-any `Intl` dependency — it has to answer on the runtime whose `Intl` the capability probe is about to
-test. `create-gco-app` canonicalizes through `Intl.getCanonicalLocales`, so it rewrites two whole
-classes this does not:
+Alias tags are **not** rewritten: `iw` stays `iw` and `deu` stays `deu`. That keeps this module free of any `Intl`
+dependency, since it has to answer on the runtime whose `Intl` the capability probe is about to test.
 
-- **Every ISO 639-2/T three-letter code that has a two-letter equivalent** — `deu`→`de`, `fra`→`fr`,
-  `eng`→`en`, `zho`→`zh`, `spa`→`es`, `por`→`pt`, `nld`→`nl`, `ell`→`el`, and 419 more.
-- **The deprecated two-letter aliases** — `in`→`id`, `iw`→`he`, `ji`→`yi`, `jw`→`jv`, `mo`→`ro`,
-  `sh`→`sr-Latn`, `tl`→`fil`.
-
-That is **434 divergent language subtags** out of the 18,252 two- and three-letter subtags swept, not
-a handful of curiosities: `--locale deu` is a plausible thing for someone to type.
-
-The divergence is nonetheless one-directional and cannot produce a broken project. Of all 18,252
-subtags the scaffolder accepts, **zero** are rejected by `toLocaleTag` — the scaffolder always writes
-the modern tag into `.gco.spec.json`, and every modern tag is valid here. It would surface only where
-an alias arriving from outside the manifest (a stored preference, an `Accept-Language` value) is
-compared against a manifest tag: negotiation would see `deu`, the manifest `de`, miss, and fall back.
-Reconcile the two definitions when they are first wired together.
+The registry matcher (`match` from `./registry`, which `./routing` and the scaffolded Worker and mobile app negotiate
+through) rewrites aliases before it compares: the deprecated two-letter codes (`iw` is `he`, `tl` is `fil`, `sh` is
+`sr-Latn`) and the three-letter codes with a two-letter equivalent (`deu` is `de`). A request for `deu` resolves to a
+declared `de`.
 
 ## Messages
 
@@ -447,7 +435,7 @@ production meets the fallback only for a shape no refusing run exercised. A set 
 ### Time zones on the FormatJS date path
 
 FormatJS's default zone is UTC whatever the engine's is, and it formats a named zone only with its time-zone data.
-So a date set that formats through FormatJS never guesses (decisions.md PD-88):
+So a date set that formats through FormatJS never guesses a zone:
 
 - A date given no `timeZone` is formatted in the engine's own zone, passed explicitly.
 - UTC, its IANA names in any case (`Etc/UTC`, `Etc/GMT`, `GMT`, `Etc/UCT`, `UCT`, `Etc/Zulu`, `Zulu`,
@@ -458,23 +446,27 @@ So a date set that formats through FormatJS never guesses (decisions.md PD-88):
   (`GMT+7`, `GMT-3:30`, `GMT+0`). The wall time follows the engine's zone rules.
 - A zone neither FormatJS nor the engine knows throws `I18nError` naming the language, the `date` set and the zone,
   never FormatJS's bare `RangeError` and never UTC's wall time under another zone's name.
-- A browser page gets FormatJS's golden set (`add-golden-tz`: 812,843 B of JSON, 126,557 B gzip), 247 zones, only
+- A browser page gets FormatJS's golden set (`add-golden-tz`: 808,219 B of JSON, 125,596 B gzip), 247 zones, only
   through `timeZones: true`, which is off by default: pass it only when a product has an explicit requirement for
   translated zone names in add-on languages. Without it a named zone prints the engine's offset label (`GMT+7`) for
-  its name. Node gets its full set (`add-all-tz`: 1,359,688 B of JSON), 453 zones. FormatJS formats a zone in its set
+  its name. Node gets its full set (`add-all-tz`: 1,350,440 B of JSON), 453 zones. FormatJS formats a zone in its set
   itself, with its own names. A zone the set lacks, such as golden's `Europe/Kiev` (resolved as `Europe/Kyiv`),
   formats split.
 - FormatJS resolves `Africa/Accra`, `Atlantic/Reykjavik`, `Africa/Dakar` and ten more to `Africa/Abidjan`, which
   neither set holds, so `readTimeZoneData` adds it with `Africa/Accra`'s rules. They match ICU's from 1890 to 2037,
   labelled `GMT`, for all of them.
-- FormatJS 7.8.0's zone data follows IANA 2026d, which can be newer than an engine's own. Node 26.5.0 (tz 2026b)
-  formats `Africa/Casablanca` and `Africa/El_Aaiun` from 2026-09-20, and `America/Edmonton` (with the full set,
-  `America/Inuvik` too) from 2026-11-01, an hour apart from FormatJS. There, where FormatJS formats the zone itself,
-  a language on the FormatJS path and one on the engine's own print different wall times for one instant; the engine
-  is the stale side.
+- FormatJS 7.8.1's zone data follows IANA 2026e, which can be newer than an engine's own. Node 26.5.0 (tz 2026b)
+  formats `Africa/Casablanca` and `Africa/El_Aaiun` from 2026-09-20, and `America/Edmonton` and `America/Winnipeg`
+  (with the full set, `America/Inuvik` too) from 2026-11-01, an hour apart from FormatJS. A zone name FormatJS links to
+  one of these is off with it, in either set: `America/Yellowknife` (Edmonton) and `America/Rainy_River` (Winnipeg).
+  There, where FormatJS formats the zone itself, a language on the FormatJS path and one on the engine's own print
+  different wall times for one instant; the engine is the stale side.
 - The same holds for two past days that 2026d corrected: FormatJS moves `America/Bogota` to −04:00 at
   1992-05-02T05:00Z and `Asia/Tehran` to +04:30 at 1979-05-25T20:30Z, a day before engines on older data do. An
   instant inside either day formats an hour apart on the two paths, with no error.
+- 2026e corrected a past fortnight the same way: FormatJS ends `Europe/Dublin`'s 1925 summer time at
+  1925-09-20T02:00Z, where engines on older data end it at 1925-10-04T02:00Z. An instant between the two formats an
+  hour apart on the two paths.
 
 Each runtime gets the data one way:
 
@@ -706,26 +698,24 @@ match(['zh-TW', 'en'], ['en', 'zh-Hans', 'zh-Hant'], { mode: 'production' }); //
 resolveSets(spec, { mode: 'staging' }).components['web']?.shipped; // the component's languages, en-XA and ar-XB included
 ```
 
-**The matcher.** `match(requested, declared, { mode })` returns one of the declared tags, or `en`, by one
-algorithm, decisions.md PD-75 (the orchestrator's decision), whose steps are quoted here; M1-M3 and S1 are the
-findings of the Phase 5 review's third cycle. Maximizing uses a generated likely-subtags table, the same in
-every runtime.
+**The matcher.** `match(requested, declared, { mode })` returns one of the declared tags, or `en`, by the
+four steps below, in order. Maximizing uses a generated likely-subtags table, the same in every runtime.
 
 0. **Normalize.** Every tag, requested, declared or chain entry, goes through the same alias tables (`no → nb`,
    the `ku ↔ kmr` reversal, and so on) and is maximized. Compare **locales**, never spellings: language, script,
-   region after maximization. This fixes M1 (zh-HK = zh-Hant-HK; pt-BR = pt as default content) and S1 (nn's
-   parent `no` becomes `nb`).
+   region after maximization. So zh-HK is zh-Hant-HK, pt-BR is pt as default content, and nn's parent `no`
+   becomes `nb`.
 1. **Pass 1, same language, in the user's order.** For each requested tag in order, consider only declared locales
    with the same language **and** the same script. A script-less request takes the registry's one script for its
-   language; there is no any-script fallback, which fixes M2. Among those, pick by: exact region; else the nearest
+   language; there is no any-script fallback. Among those, pick by: exact region; else the nearest
    on CLDR's parent chain, walked as locales (explicit `parentLocales` entry first, then truncation, `root`
    excluded); else declared order. The first requested tag with any candidate wins.
 2. **Pass 2, cross-language, only when pass 1 found nothing for every requested tag.** Go through the requests
    again in order, following each one's CLDR parent chain into another language (hi-Latn → en-IN, ht → fr),
-   declared-order ties. This fixes M3: a stated preference always beats an inferred parent.
+   declared-order ties. A stated preference always beats an inferred parent.
 3. **Default:** `en`.
 
-The code goes beyond that wording in three places:
+Three details complete those steps:
 
 - Step 1's registry script is given in step 0 to every script-less tag, declared and chain entries too, not to
   requests alone: otherwise a request for `kk-CN` (read as `kk-Cyrl-CN`) would miss a declared `kk-CN` (likely
@@ -869,7 +859,7 @@ The package-level tests live in `test/`, type-checked by `test/tsconfig.json` wi
   claiming every language while printing root's or English data is never judged usable.
 - `registry/registry.engines.test.ts`, run by `pnpm test:engines` and not by `pnpm test`, re-probes
   workerd, Chromium and Gecko from `probe-engines/` against their committed verdicts, under their default
-  locale and a German one, checks that
+  locale, a German one and a Czech one, checks that
   Playwright's WebKit is the build `webkit.json` names, and formats `ny`'s and `iu`'s dates inside
   workerd.
 - `correctness/` holds the message runtime's correctness suite (`suite.ts`), which imports only the runtime

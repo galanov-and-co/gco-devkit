@@ -1,5 +1,5 @@
 /**
- * The library behind `gco-i18n`: what the CLI runs, and what Phase 9's `translate` builds on.
+ * The library behind `gco-i18n`: what the CLI runs.
  */
 export { check } from './check/index.js';
 export { overThreshold } from './check/qualify.js';

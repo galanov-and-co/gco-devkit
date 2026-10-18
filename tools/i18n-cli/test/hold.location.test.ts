@@ -1,11 +1,10 @@
 /**
  * Where the lock's hold lives (src/lock/hold.ts): for a product's lock, beside `i18n/`, never in it; for any other,
  * beside the lock. A scaffold's dev stack rebuilds every image on any change in `i18n/` (Compose's `rebuild` watch
- * rule), so a run that changes nothing there must touch nothing there, the hold included (decisions.md PD-119). And the
- * upgrade from 2.4.1, which held inside `i18n/`.
+ * rule), so a run that changes nothing there must touch nothing there, the hold included (decisions.md PD-119).
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, readdirSync, realpathSync, renameSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -13,7 +12,7 @@ import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { check } from '../src/check/index.js';
-import { HoldTimeout, holdFileOf, holding, stealFileOf, takeHold } from '../src/lock/hold.js';
+import { HoldTimeout, holdFileOf, stealFileOf, takeHold } from '../src/lock/hold.js';
 import { importLock } from '../src/lock/import.js';
 import { LOCK_FILE, readProduct } from '../src/product.js';
 import { fakeClient } from '../src/translate/client.js';
@@ -84,7 +83,7 @@ describe('the hold location', () => {
     expect(stealFileOf(holdFileOf(path.join(root, LOCK_FILE)))).toBe(path.join(root, '.i18n.translate.lock.steal.held'));
   });
 
-  it('is beside the lock, as in 2.4.1, for a lock in any other folder', () => {
+  it('is beside the lock for a lock in any other folder', () => {
     const root = realpathSync(copyFixture('web-only'));
     expect(holdFileOf(path.join(root, 'locks', 'translate.lock'))).toBe(path.join(root, 'locks', '.translate.lock.held'));
     expect(holdFileOf(path.join(root, 'translate.lock'))).toBe(path.join(root, '.translate.lock.held'));
@@ -108,7 +107,7 @@ describe('the hold location', () => {
   });
 
   it('is beside the lock, inside the target, for an i18n/ that is a symlink to a folder with another name', () => {
-    // The folder's name is read after the symlink is resolved, so such a product keeps the 2.4.1 location.
+    // The folder's name is read after the symlink is resolved, so such a product's hold sits beside the lock.
     const root = realpathSync(copyFixture('web-only'));
     const target = path.join(root, 'store', 'catalogs');
     mkdirSync(path.dirname(target), { recursive: true });
@@ -207,53 +206,5 @@ describe('a dead holder at the new location', () => {
     writeFileSync(`${held}.${deadPid()}.${UUID}.tmp`, JSON.stringify({ pid: deadPid(), host: hostname(), token: 'dead waiter' }));
     expect(runSync(root).written).toContain(LOCK_FILE);
     expect(readdirSync(root).filter((name) => name.startsWith('.i18n.'))).toEqual([]);
-  });
-});
-
-describe('a hold 2.4.1 left in i18n/', () => {
-  /** The files 2.4.1 kept beside the lock: its hold, a waiter's staged holder and a steal hold. */
-  const legacy = (root: string) => {
-    const held = path.join(root, 'i18n', '.translate.lock.held');
-    return { held, staged: `${held}.${deadPid()}.${UUID}.tmp`, steal: path.join(root, 'i18n', '.translate.lock.steal.held') };
-  };
-
-  it('is removed, with its staged holder, when its holder is dead', () => {
-    const root = copyFixture('web-only');
-    const files = legacy(root);
-    writeFileSync(files.held, `${JSON.stringify({ pid: deadPid(), host: hostname(), token: 'dead 2.4.1' })}\n`);
-    writeFileSync(files.staged, JSON.stringify({ pid: deadPid(), host: hostname(), token: 'dead 2.4.1 waiter' }));
-    expect(holding(path.join(root, LOCK_FILE), () => 'ran', { timeoutMs: 0 })).toBe('ran');
-    expect(readdirSync(path.join(root, 'i18n')).filter((name) => name.startsWith('.translate.lock.'))).toEqual([]);
-  });
-
-  it('is neither waited on nor removed while its holder lives, nor when its holder cannot be probed', () => {
-    const root = copyFixture('web-only');
-    const files = legacy(root);
-    // pid 1 is alive and not ours to signal; another host's pid cannot be probed.
-    for (const holder of [
-      { pid: process.pid, host: hostname(), token: 'live 2.4.1' },
-      { pid: 1, host: hostname(), token: 'another user' },
-      { pid: deadPid(), host: `not-${hostname()}`, token: 'remote' },
-    ]) {
-      const text = `${JSON.stringify(holder)}\n`;
-      writeFileSync(files.held, text);
-      expect(holding(path.join(root, LOCK_FILE), () => 'ran', { timeoutMs: 0 })).toBe('ran');
-      expect(() => runSync(root)).not.toThrow();
-      expect(readFileSync(files.held, 'utf8')).toBe(text);
-    }
-    writeFileSync(files.held, 'not json');
-    expect(holding(path.join(root, LOCK_FILE), () => 'ran', { timeoutMs: 0 })).toBe('ran');
-    expect(readFileSync(files.held, 'utf8')).toBe('not json');
-  });
-
-  it("is left to a live 2.4.1 stealer that is removing it, and its steal hold kept", () => {
-    const root = copyFixture('web-only');
-    const files = legacy(root);
-    writeFileSync(files.held, `${JSON.stringify({ pid: deadPid(), host: hostname(), token: 'dead 2.4.1' })}\n`);
-    const stealer = `${JSON.stringify({ pid: process.pid, host: hostname(), token: 'live 2.4.1 stealer' })}\n`;
-    writeFileSync(files.steal, stealer);
-    expect(holding(path.join(root, LOCK_FILE), () => 'ran', { timeoutMs: 0 })).toBe('ran');
-    expect(existsSync(files.held)).toBe(true);
-    expect(readFileSync(files.steal, 'utf8')).toBe(stealer);
   });
 });

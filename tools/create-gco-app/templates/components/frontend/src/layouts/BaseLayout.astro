@@ -28,7 +28,7 @@ export interface Props {
 
 const { locale, t, meta, ogType = 'website', structuredData = 'WebPage' } = Astro.props;
 
-// Every head tag takes `stripIsolates()` of its text (decisions.md PD-47): `t` wraps each interpolated value in
+// Every head tag takes `stripIsolates()` of its text: `t` wraps each interpolated value in
 // U+2068/U+2069 for the page body, and a search result or link preview would show them as stray marks.
 const title = meta.title === undefined ? siteName : stripIsolates(meta.title(t));
 const description = stripIsolates(meta.description(t));

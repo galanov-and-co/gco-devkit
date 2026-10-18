@@ -61,9 +61,10 @@ export const TRANSLATE_USAGE =
 export interface TranslateDeps {
   /**
    * The refusal, in one line, when the project does not install `@galanov-and-co/agent`; undefined when it does. Given
-   * providers, the same for the harness package of each: `@galanov-and-co/agent-claude`, `@galanov-and-co/agent-codex`.
+   * providers, the same for the harness package of each: `@galanov-and-co/agent-claude`, `@galanov-and-co/agent-codex`;
+   * `alone` says whether the run's row lets one provider run alone, so the refusal may name `--providers` with one.
    */
-  readonly ready: (providers?: readonly Provider[]) => Promise<string | undefined>;
+  readonly ready: (providers?: readonly Provider[], alone?: boolean) => Promise<string | undefined>;
   /** The model client of a run on `providers`, on every logged-in provider when none is named: it builds no other's harness. */
   readonly client: (providers?: readonly Provider[]) => Promise<ModelClient>;
   /** The row's `claude` and `codex` cells in the agent's order (route.ts `rowCells`). @throws on a row the agent does not have, or one with no such cell. */
@@ -225,7 +226,7 @@ function summary(result: RunResult): string {
       const judged = `verdict ${value}${reason === undefined ? '' : ` (${reason})`}`;
       lines.push(`  ${judged} on part of the language: not recorded, the language keeps ${language.recorded.value} (${translateWithGoAhead(`--redo ${tag}`)} judges every key)`);
     }
-    if (language.singleProvider === true) lines.push(`  single-provider: reviewed on the translator's provider, the only one logged in or named by --providers (PD-18, PD-129)`);
+    if (language.singleProvider === true) lines.push(`  single-provider: reviewed on the translator's provider, the only one logged in or named by --providers`);
     lines.push(...listed('disputed', language.disputed), ...listed('not written', language.failed), ...listed('language-ID', language.lid));
     lines.push(...listed('manual', language.manual), ...listed('doubt', language.doubts ?? []));
     if (language.over !== undefined) lines.push(`  over the qualification threshold: ${language.over}`);
@@ -312,9 +313,9 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
   }
   const client = await deps.client(parsed.providers);
   const loggedIn = (await client.loggedIn()).filter((p) => parsed.providers?.includes(p) ?? true);
-  const unbuilt = loggedIn.length === 0 ? undefined : await deps.ready(loggedIn);
-  if (unbuilt !== undefined) {
-    deps.err(`${unbuilt}\n`);
+  const harnessAbsent = loggedIn.length === 0 ? undefined : await deps.ready(loggedIn, partnerRow(row) !== undefined);
+  if (harnessAbsent !== undefined) {
+    deps.err(`${harnessAbsent}\n`);
     return 1;
   }
   const partner = async (of: string): Promise<Partner | undefined> => {
@@ -364,7 +365,7 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
 /** The dependencies of a real run: `@galanov-and-co/agent`, GlotLID, `gh`, the clock and the terminal. */
 export function realDeps(): TranslateDeps {
   return {
-    ready: (providers) => (providers === undefined ? ready() : harnessesReady(providers)),
+    ready: (providers, alone) => (providers === undefined ? ready() : harnessesReady(providers, undefined, undefined, alone)),
     client: async (providers) => (await import('../translate/client.js')).agentClient(providers === undefined ? {} : { providers }),
     models: (row) => rowCells(row),
     lid: async (languages) => {

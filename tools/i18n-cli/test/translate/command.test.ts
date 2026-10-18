@@ -20,7 +20,7 @@ import { DEFAULT_ROW, RETRY_ROW, rowCells } from '../../src/translate/route.js';
 const FLAGS = ['--go-ahead', 'owner-2026-09-30.a', '--max-calls', '20', '--max-output-tokens', '100000'];
 
 /** Fake dependencies: a fake client with `script`, the agent's routing table, a fake language identifier and GitHub. */
-function deps(script: FakeScript & { loggedIn?: Provider[]; label?: boolean; refusal?: string; harnessRefusal?: (providers: readonly Provider[]) => string | undefined } = {}) {
+function deps(script: FakeScript & { loggedIn?: Provider[]; label?: boolean; refusal?: string; harnessRefusal?: (providers: readonly Provider[], alone?: boolean) => string | undefined } = {}) {
   const client = fakeClient({ keep: KEEP, ...script, ...(script.loggedIn === undefined ? {} : { providers: script.loggedIn }) });
   const out: string[] = [];
   const err: string[] = [];
@@ -34,7 +34,7 @@ function deps(script: FakeScript & { loggedIn?: Provider[]; label?: boolean; ref
   };
   const lids: string[][] = [];
   const injected: TranslateDeps = {
-    ready: (providers) => Promise.resolve(providers === undefined ? script.refusal : script.harnessRefusal?.(providers)),
+    ready: (providers, alone) => Promise.resolve(providers === undefined ? script.refusal : script.harnessRefusal?.(providers, alone)),
     client: () => Promise.resolve(client),
     models: (row) => rowCells(row),
     lid: (languages) => {
@@ -430,7 +430,7 @@ describe('gco-i18n translate', () => {
     const { injected, out } = deps({ loggedIn: ['codex'] });
     await translateCommand([...FLAGS, '--only', 'fr', '--root', root], injected);
     expect(out[0]).toBe(`${DEFAULT_ROW}: codex gpt-6-sol translates, codex gpt-6-sol reviews; retry ${RETRY_ROW}: codex gpt-6-astra translates, codex gpt-6-astra reviews\n`);
-    expect(out[1]).toContain("\n  single-provider: reviewed on the translator's provider, the only one logged in or named by --providers (PD-18, PD-129)\n");
+    expect(out[1]).toContain("\n  single-provider: reviewed on the translator's provider, the only one logged in or named by --providers\n");
   });
 
   it('--providers claude runs Claude only, each row reviewed by the other Claude model (PD-129); an unknown provider is a usage error', async () => {
@@ -670,6 +670,20 @@ describe('gco-i18n translate where the project does not install the harness pack
       expect(client.requests).toEqual([]);
       expect(tree(root)).toEqual(before);
       expect(readLock(path.join(root, LOCK_FILE)).ledger).toEqual({});
+    }
+  });
+
+  it('tells the check whether the row lets one provider run alone: on high and max, not on a row with no partner row', async () => {
+    for (const [argv, alone] of [
+      [[], true],
+      [['--category', DEFAULT_ROW], true],
+      [['--category', RETRY_ROW], true],
+      [['--category', 'review'], false],
+    ] as [string[], boolean][]) {
+      const told: (boolean | undefined)[] = [];
+      const { injected } = deps({ loggedIn: ['claude', 'codex'], harnessRefusal: (_providers, given) => (told.push(given), REFUSAL) });
+      expect(await translateCommand([...FLAGS, ...argv, '--root', synced()], injected), argv.join(' ')).toBe(1);
+      expect(told, argv.join(' ')).toEqual([alone]);
     }
   });
 

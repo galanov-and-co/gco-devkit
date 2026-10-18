@@ -161,6 +161,6 @@ function withTz(zone: string, body: () => void): void {
 
 describe('loadFormatData refuses a tag outside the registry', () => {
   it('throws I18nError naming it', async () => {
-    await expect(loadFormatData('xx')).rejects.toThrow('"xx" is not a registry language or pseudo-locale');
+    await expect(loadFormatData('xx')).rejects.toThrow('"xx" has no registry language, so it has no format data');
   });
 });

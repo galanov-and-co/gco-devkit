@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * The build asserts `pnpm build` runs after `astro build` (phase-11-scaffolder.md "Build asserts"). Astro's own
+ * The build asserts `pnpm build` runs after `astro build`. Astro's own
  * `fallback` is refused earlier, by the `noI18nFallback` integration, and a script with no font stack by
  * `assertFontStacks` in `astro.config.ts`; this script checks what only the output shows:
  *
@@ -12,7 +12,7 @@
  * - the output holds fewer than 80,000 files, 80% of the 100,000 a Workers static-assets upload takes;
  * - every sitemap file stays under `SITEMAP_FILE_BYTES`;
  * - the `.assetsignore` wrangler reads, at the root of the assets directory, holds every pattern of
- *   `public/.assetsignore`: anywhere else, the pseudo-locale pages and catalogs upload (decisions.md PD-114). An SSR
+ *   `public/.assetsignore`: anywhere else, the pseudo-locale pages and catalogs upload. An SSR
  *   build's adapter adds its own patterns to the file.
  */
 import {

@@ -33,8 +33,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-// A namespace, not named imports: an i18n without the marker below must load, so preflight can refuse it by name.
-import * as build from '@galanov-and-co/i18n/build';
 import type { FormatDataSet, ResolvedSets } from '@galanov-and-co/i18n/registry';
 
 import { SET_PACKAGES, formatJsFrom, resolveFrom, writes } from '../formatjs.js';
@@ -66,15 +64,6 @@ export const RUNTIME = {
   name: '@galanov-and-co/i18n',
   version: packageVersion(require.resolve('@galanov-and-co/i18n/build'), '@galanov-and-co/i18n'),
 };
-
-/** The first i18n whose `writeFormatData` takes `from`, which sync passes for a component's own install. */
-const TAKES_FROM = '3.3.0';
-
-/**
- * Whether the i18n `entry` (its `./build` namespace) takes `from`. One that does not would ignore it and write the
- * tool's own install's data for every component, with the version check skipped for those on their own install.
- */
-export const takesFrom = (entry: Readonly<Record<string, unknown>>): boolean => entry['WRITE_FORMAT_DATA_TAKES_FROM'] === true;
 
 /** Whether a runtime at `installed` reads what one at `compiled` wrote: semver-compatible, and not older. */
 export function readsCatalogsOf(installed: string, compiled: string): boolean {
@@ -158,14 +147,9 @@ const and = (items: readonly string[]): string =>
 /**
  * The Versions row. `sets` are the resolved spec's, when it resolves: the date-data check needs what each component
  * ships. `resolve` finds the tool's FormatJS `locale-data` files, for an app with no install of its own; tests pass a
- * fixture install's. `entry` is the i18n `./build` the tool loads; tests pass another.
+ * fixture install's.
  */
-export function versionProblems(
-  product: Product,
-  sets?: ResolvedSets,
-  resolve?: Resolve,
-  entry: Readonly<Record<string, unknown>> = build,
-): Problem[] {
+export function versionProblems(product: Product, sets?: ResolvedSets, resolve?: Resolve): Problem[] {
   const problems: Problem[] = [];
   /**
    * The install `from` resolves: the first from that directory up to the filesystem root, as Node and Metro look, so
@@ -185,15 +169,6 @@ export function versionProblems(
       key: TOOL.name,
       problem: `this is gco-i18n ${TOOL.version}; the product resolves ${tool.version}.`,
       fix: 'run the product\'s own tool: pnpm install, then pnpm exec gco-i18n.',
-    });
-  }
-  if (!takesFrom(entry)) {
-    problems.push({
-      file: path.posix.join(tool?.dir ?? '.', 'package.json'),
-      key: RUNTIME.name,
-      problem: `gco-i18n needs ${RUNTIME.name} ${TAKES_FROM} or later; installed ${RUNTIME.version}.`,
-      // `pnpm update -r` moves the components' i18n but not the copy the tool's own lockfile entry holds; dedupe moves it.
-      fix: `install ${RUNTIME.name} ^${TAKES_FROM} there: pnpm update -r ${RUNTIME.name}, then pnpm dedupe.`,
     });
   }
   // The Spec row refuses a component path that leaves the product; walking up from it would read another tree's.

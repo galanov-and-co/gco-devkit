@@ -1,5 +1,5 @@
 /**
- * The GlotLID runtime (phase-3-spikes.md S7): the fastText Python binding in a `uv run` child process, loaded once per
+ * The GlotLID runtime: the fastText Python binding in a `uv run` child process, loaded once per
  * run and spoken to in JSON lines: after loading it prints `{"ready": true}`, then answers each `{"text": …}` line
  * with `{"label": …, "p": …}`, the top label without fastText's `__label__` prefix.
  */

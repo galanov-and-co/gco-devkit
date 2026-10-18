@@ -237,6 +237,20 @@ describe('gco-i18n check --class', () => {
     write(top, 'msg', 'narrow\n\ni18n-scope: ru moves to Phase 2\n');
     expect(run(root, '--message-file', path.join(top, 'msg'))).toMatchObject({ status: 2, stderr: expect.stringMatching(/^usage: gco-i18n check/) });
   });
+
+  it('exits 2 on --base or --message-file with a class other than scope shrink, which would ignore them', () => {
+    const { top, root } = repo();
+    write(top, 'msg', 'narrow\n\ni18n-scope: ru moves to Phase 2\n');
+    const message = path.join(top, 'msg');
+    for (const only of ['budget', 'missing', 'stale-sync']) {
+      for (const args of [['--base', 'main'], ['--base', 'main', '--message-file', message], ['--message-file', message]]) {
+        expect(run(root, '--class', only, ...args), `${only} ${args.join(' ')}`).toMatchObject({ status: 2, stdout: '', stderr: expect.stringMatching(/^usage: gco-i18n check/) });
+      }
+    }
+    // The controls: scope shrink alone, and every class, take both and run.
+    expect(run(root, '--class', 'scope-shrink', '--base', 'main', '--message-file', message)).toMatchObject({ status: 0, stderr: '' });
+    expect(run(root, '--base', 'main', '--message-file', message).stderr).not.toMatch(/usage: gco-i18n check/);
+  });
 });
 
 describe('check --class scope-shrink --base <remote>/<branch> when the base is not here', () => {
