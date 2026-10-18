@@ -19,7 +19,7 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 | `./build` | The catalog compiler and the type generator `gco-i18n sync` runs, the pseudo-locale and transliteration transforms `gco-i18n translate` runs, and the [build gates](#build-gates) (`src/build/`) | Build step (Node) |
 | `./registry` | The language registry, the matcher, format resolution and the `.gco.spec.json` language sets (`src/registry/`) | Everywhere |
 | `./react-native` | The `Intl` polyfill wiring (`src/react-native/`) | React Native |
-| `./polyfill/react-native` | Alias of `./react-native`, kept for existing imports; it resolves to the same module, so importing both installs the polyfills once | React Native |
+| `./polyfill/react-native` | Alias of `./react-native`, the path a React Native root layout imports; it resolves to the same module, so importing both installs the polyfills once | React Native |
 
 Only the `./react` entry point may import React, and only a `./build` entry point may
 import Node. `test/import-boundary.integration.test.ts` bundles every exported entry point with esbuild
@@ -313,7 +313,7 @@ runtime ("The island rule" below).
 | Worker | `writeFormatData(tags, 'workerd', 'public/_i18n/intl')` (`./build`) writes `<tag>.json` exactly for the languages whose `formatDataSets(tag, 'workerd')` is non-empty, its date data kept to the patterns a Worker keeps (see "Dates in a Worker's add-on languages"). `catalogFor` reads it through `ASSETS` with the catalog and registers it. |
 | Node, at build | `await loadFormatData(tag)` (`./build`) before the build formats in `tag`. |
 | Browser | `writeFormatData(tags, 'browser', outDir, { sets })` writes `<tag>.js`, a module the page's island imports. It registers the page's sets that are off the browser allowlist, `browserFormatDataSets(tag)` (`./build`), and is empty when none is. The allowlist holds, per Tier 0 language, the sets every browser engine the registry probed printed CLDR's data for. |
-| React Native | The `./react-native` entry and the locale data it is given (see "React Native"). |
+| React Native | The `./react-native` entry, then the active language's data, registered by the `loadIntlData` that `gco-i18n sync` writes (see "React Native"). |
 
 - **Pseudo-locales.** A pseudo page formats by its own tag, so its data follows that tag's language, not its English
   source: `formatDataLanguage(tag)` (`./registry`) reads `ar-XB` as `ar` and `en-XA` as `en`, on every runtime. An
@@ -532,7 +532,7 @@ assertIntlCapabilities([locale]); // throws IntlCapabilityError, naming what is 
 detectIntlCapabilities([locale]); // the same information, without throwing
 ```
 
-Passing the project's locales checks **locale data** as well as the constructors — the
+Passing a locale checks its **locale data** as well as the constructors — the
 polyfill-installed-but-locale-data-forgotten case, which a `typeof Intl.ListFormat` check misses
 entirely. It never degrades silently: a wrong date in a locale nobody on the team reads is invisible
 until a user reports it.
@@ -554,28 +554,39 @@ Two checks are constructor-only:
 
 ## React Native
 
-Import the `./react-native` entry **first**, then locale data, then assert:
+The app's root layout imports the `./react-native` entry, through its `./polyfill/react-native` alias, **first**,
+before any module that constructs an `Intl` object, then FormatJS's time-zone data:
 
 ```ts
-import '@galanov-and-co/i18n/react-native';
-
-import '@formatjs/intl-pluralrules/locale-data/en.js';
-import '@formatjs/intl-numberformat/locale-data/en.js';
-import '@formatjs/intl-datetimeformat/locale-data/en.js';
-import '@formatjs/intl-relativetimeformat/locale-data/en.js';
-import '@formatjs/intl-listformat/locale-data/en.js';
-// only if the app formats an instant in a named time zone:
+// src/app/_layout.tsx
+import '@galanov-and-co/i18n/polyfill/react-native';
 import '@formatjs/intl-datetimeformat/add-golden-tz.js';
+```
 
+The root layout imports no locale data. `gco-i18n sync` writes `src/utils/i18n/intl-data.ts`, whose
+`loadIntlData(locale)` registers that one language's FormatJS `locale-data` files, as `mobileLocaleData`
+lists them (see "Which data file a locale reads"). The app calls it when a language becomes
+active, then asserts that one tag:
+
+```ts
 import { assertIntlCapabilities, toLocaleTag } from '@galanov-and-co/i18n';
 
-assertIntlCapabilities([toLocaleTag('en')]);
+import { loadIntlData } from './intl-data';
+import type { Locale } from './locales';
+
+export function activate(locale: Locale): void {
+  loadIntlData(locale);
+  assertIntlCapabilities([toLocaleTag(locale)]);
+}
 ```
+
+A language the person switches to later is registered by the same call at the switch. create-gco-app's mobile
+component is wired this way (`src/app/_layout.tsx`, `src/utils/i18n/provider.tsx`).
 
 The entry installs the seven `@formatjs` polyfills in dependency order, forcing each one over
 Hermes's partial native implementation so iOS and Android agree. The order and the reasoning are
-documented in `src/react-native/index.ts`. `@galanov-and-co/i18n/polyfill/react-native`, the path
-earlier releases documented, is an alias of the same module and keeps working.
+documented in `src/react-native/index.ts`. `./polyfill/react-native` is an alias of `./react-native`: both resolve to
+the same module.
 
 `Intl.PluralRules` resolves a locale by lookup unless a caller passes `localeMatcher`: the minimized tag, then the
 tag, each cut back one subtag at a time. FormatJS's default best fit can pick another loaded language's rules
@@ -621,8 +632,8 @@ fractions (`ar`'s 11.5 selects `many`). The list is in
 
 Locale data is **not** imported by that entry, and cannot be: which locales exist is a property of the
 consuming project, and a static list here would either ship every locale's data in every bundle or
-silently ship the wrong one. The assertion above is what turns that split into a startup failure
-instead of a wrong number on a screen.
+silently ship the wrong one. The assertion above is what turns that split into a failure when that
+language becomes active, instead of a wrong number on a screen.
 
 ## Routing
 
