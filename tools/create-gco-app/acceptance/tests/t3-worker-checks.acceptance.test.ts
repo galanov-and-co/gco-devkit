@@ -729,10 +729,11 @@ function workerChecks(
           async (copy) => {
             const file = path.join(copy, workerDir(name), 'src/errors.ts');
             const source = await readFile(file, 'utf-8');
-            const mutated = source
-              .replace("'internal'] as const", "'internal', 'rate_limited'] as const")
-              .replace('  internal: 500,\n', '  internal: 500,\n  rate_limited: 429,\n');
-            expect(mutated, 'the error-code mutation must apply').not.toBe(source);
+            // `conflict` is a code the template does not declare, so `en.json` has no key for it.
+            const withCode = source.replace("  'internal',\n] as const", "  'internal',\n  'conflict',\n] as const");
+            const mutated = withCode.replace('  internal: 500,\n', '  internal: 500,\n  conflict: 409,\n');
+            expect(withCode, 'the code-list mutation must apply').not.toBe(source);
+            expect(mutated, 'the status-map mutation must apply').not.toBe(withCode);
             await writeFile(file, mutated, 'utf-8');
             return runCommand('pnpm', ['run', 'test:unit'], {
               cwd: path.join(copy, workerDir(name)),
@@ -745,7 +746,7 @@ function workerChecks(
           result.exitCode,
           `worker ${name} test:unit must FAIL on a code without a key:\n` + result.output.slice(-2000),
         ).not.toBe(0);
-        expect(result.output).toContain("to include 'error.rate_limited'");
+        expect(result.output).toContain("to include 'error.conflict'");
       },
       12 * 60_000,
     );
