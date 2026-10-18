@@ -457,9 +457,10 @@ So a date set that formats through FormatJS never guesses (decisions.md PD-88):
   labelled `GMT`, for all of them.
 - FormatJS 7.8.1's zone data follows IANA 2026e, which can be newer than an engine's own. Node 26.5.0 (tz 2026b)
   formats `Africa/Casablanca` and `Africa/El_Aaiun` from 2026-09-20, and `America/Edmonton` and `America/Winnipeg`
-  (with the full set, `America/Inuvik` and `America/Rainy_River` too) from 2026-11-01, an hour apart from FormatJS. There, where FormatJS formats the zone itself,
-  a language on the FormatJS path and one on the engine's own print different wall times for one instant; the engine
-  is the stale side.
+  (with the full set, `America/Inuvik` too) from 2026-11-01, an hour apart from FormatJS. A zone name FormatJS links to
+  one of these is off with it, in either set: `America/Yellowknife` (Edmonton) and `America/Rainy_River` (Winnipeg).
+  There, where FormatJS formats the zone itself, a language on the FormatJS path and one on the engine's own print
+  different wall times for one instant; the engine is the stale side.
 - The same holds for two past days that 2026d corrected: FormatJS moves `America/Bogota` to −04:00 at
   1992-05-02T05:00Z and `Asia/Tehran` to +04:30 at 1979-05-25T20:30Z, a day before engines on older data do. An
   instant inside either day formats an hour apart on the two paths, with no error.
