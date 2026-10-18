@@ -274,7 +274,15 @@ jobs:
     name: Lint
     needs: [build_frontend, setup]
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 10
+    # §13, re-derived. Sample: every caller's Lint job, nightale `frontend-nightale-ci.yml` and gco-iam `fe-ci.yml`,
+    #   2026-10-02 to 2026-10-18, all on the fleet (gco-ci), the only class the job ran on. Successes: n=152, longest
+    #   598s (job 115905313430); n=62, longest 376s. One kill at the 10-minute budget ("The job has exceeded the
+    #   maximum execution time of 10m0s", job 115194482901, in Code lint), at least 10m34s with its untried steps at
+    #   their shortest. The other cancels were runner-less or concurrency cancels. Install is the step that grows on a
+    #   slow fleet: the longest completed install of the same nightale workspace is 632s (job 115889902387, the
+    #   mobile Lint job), and the longest time outside it in a success is 273s (job 114286126828), so the worst case is 905s
+    #   (15m5s); doubled and rounded up to 5: 35.
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: ${{ inputs.frontend-path }}

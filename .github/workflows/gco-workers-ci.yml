@@ -56,7 +56,15 @@ jobs:
   build:
     name: Build
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 10
+    # §13, re-derived. Sample: every caller's Build job, nightale `worker-api-ci.yml` and gco-iam
+    #   `workers-iam-ci.yml`, 2026-10-02 to 2026-10-18, all on the fleet (gco-ci), the only class the job ran on.
+    #   Successes: n=105, longest 528s (job 115352209950); n=47, longest 387s. One kill at the 10-minute budget ("The
+    #   job has exceeded the maximum execution time of 10m0s", job 115072614365, after 592s in Install dependencies),
+    #   at least 10m12s with its untried steps at their shortest. The other cancels were runner-less or concurrency
+    #   cancels. Install is the step that grows on a slow fleet: the longest completed install of the same nightale
+    #   workspace is 632s (job 115889902387, the mobile Lint job), and the longest time outside it in a success is 145s (job
+    #   115889760589), so the worst case is 777s (12m57s); doubled and rounded up to 5: 30.
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: ${{ inputs.service-path }}
@@ -224,7 +232,15 @@ jobs:
   lint:
     name: Lint
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 10
+    # §13, re-derived. Sample: every caller's Lint job, nightale `worker-api-ci.yml` and gco-iam `workers-iam-ci.yml`,
+    #   2026-10-02 to 2026-10-18, all on the fleet (gco-ci), the only class the job ran on. Successes: n=106, longest
+    #   573s (job 117366092118); n=43, longest 334s. Two kills at the 10-minute budget ("The job has exceeded the
+    #   maximum execution time of 10m0s", jobs 115072614395 and 115889760207, each in Install dependencies), each at
+    #   least 10m30s with its untried steps at their shortest. The other cancels were runner-less or concurrency
+    #   cancels. Install is the step that grows on a slow fleet: the longest completed install of the same nightale
+    #   workspace is 632s (job 115889902387, the mobile Lint job), and the longest time outside it in a success is 196s (job
+    #   117366092118), so the worst case is 828s (13m48s); doubled and rounded up to 5: 30.
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: ${{ inputs.service-path }}
