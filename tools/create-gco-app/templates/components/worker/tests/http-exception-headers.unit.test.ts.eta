@@ -1,0 +1,83 @@
+import { makeTestEnv } from '@tests/helpers/test-env';
+import { env } from 'cloudflare:workers';
+import type { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
+import { describe, expect, it } from 'vitest';
+
+import type { AppBindings } from '@/env';
+import { DEFAULT_LOCALE } from '@/i18n/locales';
+import { createApp } from '@/index';
+
+<% const dbs = it.componentDatabases || []; -%>
+<% if (dbs.length > 0) { -%>
+function createMockDbBinding(): D1Database {
+  return {
+    withSession: () => ({ _tag: 'D1Session' }) as unknown as D1Database,
+  } as unknown as D1Database;
+}
+
+<% } -%>
+/** A request to `worker` with the env `makeTestEnv` makes. */
+function request(worker: Hono<AppBindings>, path: string): Promise<Response> {
+  return Promise.resolve(
+    worker.request(
+      `/edge/<%= it.componentName %>${path}`,
+      { headers: { 'Accept-Language': DEFAULT_LOCALE } },
+      {
+<% if (dbs.length === 0) { -%>
+        ...makeTestEnv(),
+<% } else { -%>
+        ...makeTestEnv({
+<% for (const d of dbs) { -%>
+          DB_<%= d.name.toUpperCase() %>: createMockDbBinding(),
+<% } -%>
+        }),
+<% } -%>
+        ASSETS: env.ASSETS,
+      },
+    ),
+  );
+}
+
+/** An exception response carrying two cookies and one other header. */
+function cookieResponse(status: number): Response {
+  const headers = new Headers({ 'X-Reason': 'session' });
+  headers.append('Set-Cookie', 'session=; Max-Age=0; Path=/');
+  headers.append('Set-Cookie', 'csrf=; Max-Age=0; Path=/');
+  return new Response('plain text', { status, headers });
+}
+
+describe('HTTPException Set-Cookie headers', () => {
+  // `Headers` yields each `Set-Cookie` as its own entry, so the envelope keeps every one of them, where every other
+  // header keeps the exception's single value.
+  it.each([401, 422])('keeps every Set-Cookie of a %i exception', async (status) => {
+    const worker = createApp();
+    worker.get('/guarded', () => {
+      throw new HTTPException(status as 401 | 422, { res: cookieResponse(status) });
+    });
+    const res = await request(worker, '/guarded');
+
+    expect(res.status).toBe(status);
+    expect(res.headers.getSetCookie()).toEqual([
+      'session=; Max-Age=0; Path=/',
+      'csrf=; Max-Age=0; Path=/',
+    ]);
+    expect(res.headers.get('X-Reason')).toBe('session');
+  });
+
+  it('keeps a cookie set before the exception beside the exception’s own', async () => {
+    const worker = createApp();
+    worker.get('/guarded', (c) => {
+      c.header('Set-Cookie', 'seen=1; Path=/', { append: true });
+      throw new HTTPException(401, { res: cookieResponse(401) });
+    });
+    const res = await request(worker, '/guarded');
+
+    expect(res.status).toBe(401);
+    expect(res.headers.getSetCookie()).toEqual([
+      'seen=1; Path=/',
+      'session=; Max-Age=0; Path=/',
+      'csrf=; Max-Age=0; Path=/',
+    ]);
+  });
+});
