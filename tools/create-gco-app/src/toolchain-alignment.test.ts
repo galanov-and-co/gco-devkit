@@ -1052,6 +1052,53 @@ describe('expo-doctor pin — Renovate reachability and lockstep', () => {
   });
 });
 
+/**
+ * eas-cli pin. `gco-mobile-deploy.yml` installs eas-cli in two lanes, the store
+ * release and the OTA update, through `expo/expo-github-action`'s `eas-version`
+ * input. No lockfile covers that install, so the version is a literal
+ * (`portfolio/rules/devops/cicd.md` §5), and the shared preset's eas-cli manager
+ * is what keeps it current. This guard asserts that manager still captures both
+ * lanes' pins, as exact versions, and that they agree.
+ */
+const EAS_CLI_PIN_PATH = '.github/workflows/gco-mobile-deploy.yml';
+
+describe('eas-cli pin — Renovate reachability and lockstep', () => {
+  it('the preset captures both lanes of gco-mobile-deploy.yml, one exact version', async () => {
+    const managers = await readCustomManagers();
+    const matching = managers.filter((m) => m.depNameTemplate === 'eas-cli');
+    expect(
+      matching.length,
+      'expected exactly one customManager with depNameTemplate "eas-cli": none leaves the pin ' +
+        'invisible to Renovate, a second raises competing PRs',
+    ).toBe(1);
+
+    const manager = matching[0]!;
+    expect(
+      filePatternsOf(manager, 'eas-cli').some((pattern) => pattern.test(EAS_CLI_PIN_PATH)),
+      `no file pattern of the eas-cli manager matches ${EAS_CLI_PIN_PATH}`,
+    ).toBe(true);
+
+    // Real bytes: a reformat of the `with:` line would leave Renovate blind.
+    const contents = await readFile(path.join(DEVKIT_ROOT, EAS_CLI_PIN_PATH), 'utf-8');
+    const versions = (manager.matchStrings ?? []).flatMap((matchString) =>
+      [...contents.matchAll(new RegExp(matchString, 'g'))].map(
+        (match) => match.groups?.['currentValue'],
+      ),
+    );
+    expect(
+      versions,
+      `expected the eas-cli pin of both lanes, the store release and the OTA update, captured ` +
+        `from ${EAS_CLI_PIN_PATH}; got [${versions.join(', ')}]`,
+    ).toHaveLength(2);
+    for (const version of versions) {
+      expect(version, 'the eas-cli manager captured no currentValue').toMatch(/^\d+\.\d+\.\d+$/);
+    }
+    expect(new Set(versions).size, `the two lanes pin different eas-cli versions: ${versions.join(', ')}`).toBe(1);
+    // Every `eas-version:` line is one the manager captures: a lane left at `latest` is not.
+    expect([...contents.matchAll(/^\s*eas-version:/gm)]).toHaveLength(versions.length);
+  });
+});
+
 /** devkit's go.mod goose: the library a scaffold's go.mod requires, for `pkg/testutil`. */
 async function goModGooseVersion(): Promise<string> {
   const goModPath = path.join(PKG_ROOT, 'dependencies/go/go.mod');
