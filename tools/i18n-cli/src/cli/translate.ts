@@ -225,7 +225,7 @@ function summary(result: RunResult): string {
       const judged = `verdict ${value}${reason === undefined ? '' : ` (${reason})`}`;
       lines.push(`  ${judged} on part of the language: not recorded, the language keeps ${language.recorded.value} (${translateWithGoAhead(`--redo ${tag}`)} judges every key)`);
     }
-    if (language.singleProvider === true) lines.push(`  single-provider: reviewed on the translator's provider, the only one logged in or named by --providers (PD-18, PD-129)`);
+    if (language.singleProvider === true) lines.push(`  single-provider: reviewed on the translator's provider, the only one logged in or named by --providers`);
     lines.push(...listed('disputed', language.disputed), ...listed('not written', language.failed), ...listed('language-ID', language.lid));
     lines.push(...listed('manual', language.manual), ...listed('doubt', language.doubts ?? []));
     if (language.over !== undefined) lines.push(`  over the qualification threshold: ${language.over}`);
