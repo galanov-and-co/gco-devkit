@@ -25,7 +25,6 @@ describe('dependency sources', () => {
     // A major's release PR widens the line to `^<new>.0.0 || <old>`, a ` || ` list of such floors.
     const floors = /^\^\d+\.\d+\.0(?: \|\| \^\d+\.\d+\.0)*$/;
     for (const loose of ['2.2.0', '^2.2.1', '^3.0.0 || 2.2.0']) expect(loose).not.toMatch(floors);
-    expect(sources.catalogVersion('@galanov-and-co/i18n')).toMatch(floors);
     expect(sources.catalogVersion('@galanov-and-co/eslint-rules')).toMatch(floors);
   });
 

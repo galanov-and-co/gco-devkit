@@ -9,10 +9,7 @@ const REPO_ROOT = path.resolve(PACKAGE_ROOT, '../..');
 const WORKSPACE_FILE = path.join(PACKAGE_ROOT, 'dependencies/pnpm/pnpm-workspace.yaml');
 const INTERNAL_DIRS = ['packages', 'tools', 'configs'] as const;
 const INTERNAL_SCOPE = '@galanov-and-co/';
-const PUBLISHED_FLOOR_RANGE_PACKAGES = new Set([
-  '@galanov-and-co/eslint-rules',
-  '@galanov-and-co/i18n',
-]);
+const PUBLISHED_FLOOR_RANGE_PACKAGES = new Set(['@galanov-and-co/eslint-rules']);
 
 function internalCatalogRange(name: string, version: string): string {
   if (!PUBLISHED_FLOOR_RANGE_PACKAGES.has(name)) return `^${version}`;
