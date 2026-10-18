@@ -1,4 +1,8 @@
-/** In a production build a pseudo-locale link does nothing. */
+/**
+ * In a production build a pseudo-locale link does nothing, nor does a link to
+ * a language the app does not ship: the language stays the device's, and
+ * nothing is stored.
+ */
 import { render, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
@@ -16,12 +20,14 @@ function Linked({ tag }: { tag: string }) {
   return <Text testID="locale">{locale}</Text>;
 }
 
-it.each(['en-XA', 'ar-XB'])('ignores language/%s', (tag) => {
+beforeEach(() => writeStored.mockClear());
+
+it.each(['en-XA', 'ar-XB', 'xx'])('ignores language/%s', (tag) => {
   render(
     <I18nProvider restart={() => Promise.resolve()}>
       <Linked tag={tag} />
     </I18nProvider>,
   );
   expect(screen.getByTestId('locale')).toHaveTextContent('en');
-  expect(writeStored).not.toHaveBeenCalledWith({ language: tag });
+  expect(writeStored).not.toHaveBeenCalled();
 });

@@ -111,6 +111,14 @@
     },
     {
       "customType": "regex",
+      "description": "eas-cli pin of `gco-mobile-deploy.yml`'s two `Setup EAS` steps (`eas-version:`), the store lane's and the OTA lane's. The steps install eas-cli with npm in a throwaway directory that no lockfile covers, so the version is a literal (`portfolio/rules/devops/cicd.md` §5) and this manager is what keeps it current: Renovate's `github-actions` manager reads `uses:` refs, not an action's `with:` inputs. Both lanes match here, so a bump arrives as one PR moving both, after the preset's 7-day `minimumReleaseAge`. `toolchain-alignment.test.ts` asserts this manager still captures both pins and that they agree.",
+      "fileMatch": ["^\\.github/workflows/gco-mobile-deploy\\.yml$"],
+      "matchStrings": ["eas-version: (?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"],
+      "datasourceTemplate": "npm",
+      "depNameTemplate": "eas-cli"
+    },
+    {
+      "customType": "regex",
       "description": "vrt-runner image reference in templates (.eta) and scaffolded package.json",
       "fileMatch": [
         "templates/components/frontend/package\\.json\\.eta$",

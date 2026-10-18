@@ -34,7 +34,7 @@ describe('T1 — Worker OpenAPI validator create/add output [T1]', () => {
     }));
     expect(sources).toHaveLength(2);
     expect(sources[0]).toBe(sources[1]);
-    expect(sources[0]).toContain('VALIDATION_FAILED');
+    expect(sources[0]).toContain("errorEnvelope(t, 'invalid_request'");
     expect(sources[0]).toContain('_root');
     expect(sources[0]).not.toMatch(/^export \{ zValidator \} from '@hono\/zod-validator';/m);
   });

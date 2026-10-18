@@ -39,7 +39,8 @@ export interface I18n {
   readonly t: T;
   /**
    * Switch to the language `tag` resolves to, and keep it. Returns false, and
-   * changes nothing, when `tag` must be ignored: a pseudo-locale in production.
+   * changes nothing, when `tag` must be ignored: a pseudo-locale in production,
+   * or a language the app does not ship.
    */
   readonly setLanguage: (tag: string) => boolean;
 }

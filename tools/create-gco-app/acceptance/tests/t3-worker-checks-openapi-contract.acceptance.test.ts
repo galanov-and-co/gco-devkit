@@ -50,14 +50,32 @@ components:
 `.trimStart();
 
 const WORKER_TEST = `
+import { toLocaleTag } from '@galanov-and-co/i18n';
+import { env } from 'cloudflare:workers';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { AppBindings } from '../src/env.js';
+import { catalogFor } from '../src/i18n/catalog.js';
+import { DEFAULT_LOCALE } from '../src/i18n/locales.js';
 import { registerEdgeRoutes } from '../src/generated/orval/edge.strict.gen.js';
 import type { EdgeStrictHandlers } from '../src/generated/orval/edge.strict.gen.js';
 import { GetContractItemParams } from '../src/generated/orval/edge.zod.js';
 import { zValidator } from '../src/middleware/openapi-validator.js';
+
+// The bindings the Worker's requests carry: the validator reads its message through ASSETS.
+const BINDINGS = {
+  ASSETS: env.ASSETS,
+  I18N_MODE: 'production',
+  I18N_REFUSE_UNKEPT_DATES: true,
+} satisfies AppBindings['Bindings'];
+
+// invalid_request's message in the default language, the one a request with no Accept-Language gets.
+let message: string;
+beforeAll(async () => {
+  const t = await catalogFor(env, toLocaleTag(DEFAULT_LOCALE), { mode: 'production', refuseUnkeptDates: true });
+  message = t('error.invalid_request');
+});
 
 describe('generated strict route', () => {
   const app = new Hono<AppBindings>();
@@ -71,7 +89,7 @@ describe('generated strict route', () => {
   registerEdgeRoutes(app, handlers);
 
   it('generated route accepts a validated path parameter', async () => {
-    const response = await app.request('/contract/items/abc');
+    const response = await app.request('/contract/items/abc', undefined, BINDINGS);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ id: 'abc' });
     expect(receivedId).toBe('abc');
@@ -81,16 +99,16 @@ describe('generated strict route', () => {
     const parsed = GetContractItemParams.safeParse({ id: 'ab' });
     expect(parsed.success).toBe(false);
     if (parsed.success) throw new Error('path constraint was not generated');
-    const message = parsed.error.issues[0]?.message;
-    expect(message).toBeTruthy();
+    const issue = parsed.error.issues[0]?.message;
+    expect(issue).toBeTruthy();
 
-    const response = await app.request('/contract/items/ab');
+    const response = await app.request('/contract/items/ab', undefined, BINDINGS);
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({
-      code: 'VALIDATION_FAILED',
-      error: 'Validation error',
-      detail: 'Request validation failed',
-      fields: { id: message },
+      code: 'invalid_request',
+      error: 'Request validation failed',
+      message,
+      fields: { id: issue },
     });
   });
 });
@@ -113,12 +131,12 @@ describe('project validator field paths', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ profile: { name: 'Al' } }),
-    });
+    }, BINDINGS);
     expect(nested.status).toBe(422);
     expect(await nested.json()).toEqual({
-      code: 'VALIDATION_FAILED',
-      error: 'Validation error',
-      detail: 'Request validation failed',
+      code: 'invalid_request',
+      error: 'Request validation failed',
+      message,
       fields: { 'profile.name': 'Name too short' },
     });
 
@@ -126,12 +144,12 @@ describe('project validator field paths', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify('wrong'),
-    });
+    }, BINDINGS);
     expect(root.status).toBe(422);
     expect(await root.json()).toEqual({
-      code: 'VALIDATION_FAILED',
-      error: 'Validation error',
-      detail: 'Request validation failed',
+      code: 'invalid_request',
+      error: 'Request validation failed',
+      message,
       fields: { _root: 'Expected ready' },
     });
   });
@@ -141,7 +159,7 @@ describe('project validator field paths', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ profile: { name: 'Alice' } }),
-    });
+    }, BINDINGS);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ profile: { name: 'Alice' } });
   });
@@ -157,13 +175,13 @@ describe('project validator field paths', () => {
 
     const invalid = await hooked.request('/hook', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}),
-    });
+    }, BINDINGS);
     expect(invalid.status).toBe(409);
     expect(await invalid.json()).toEqual({ overridden: true });
 
     const valid = await hooked.request('/hook', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Alice' }),
-    });
+    }, BINDINGS);
     expect(valid.status).toBe(200);
     expect(await valid.json()).toEqual({ name: 'Alice' });
     expect(outcomes).toEqual([false, true]);

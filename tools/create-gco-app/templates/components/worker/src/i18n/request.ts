@@ -18,14 +18,19 @@ export function catalogOptions(
 }
 
 /**
- * This request's `t`: the language negotiated from `Accept-Language`, its compiled catalog and format data read
- * through `ASSETS` by `catalogFor` with `catalogOptions`, in the environment's mode (wrangler.toml `I18N_MODE`). The
- * response names the language it is in and varies by the header it was chosen from.
+ * This request's `t`: the language negotiated from the stored choice (the `locale` cookie) and `Accept-Language`, its
+ * compiled catalog and format data read through `ASSETS` by `catalogFor` with `catalogOptions`, in the environment's
+ * mode (wrangler.toml `I18N_MODE`). The response names the language it is in and varies by the headers it was chosen
+ * from.
  */
 export async function requestT(c: Context<AppBindings>): Promise<T> {
-  const locale = negotiate(c.req.header('Accept-Language'), c.env.I18N_MODE);
+  const locale = negotiate(
+    c.req.header('Accept-Language'),
+    c.env.I18N_MODE,
+    c.req.header('Cookie'),
+  );
   const t = await catalogFor(c.env, locale, catalogOptions(c.env));
   c.header('Content-Language', locale);
-  c.header('Vary', 'Accept-Language', { append: true });
+  c.header('Vary', 'Accept-Language, Cookie', { append: true });
   return t;
 }

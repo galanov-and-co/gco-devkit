@@ -2,11 +2,14 @@ import { toLocaleTag } from '@galanov-and-co/i18n';
 import type { Mode } from '@galanov-and-co/i18n/registry';
 import { makeTestEnv } from '@tests/helpers/test-env';
 import { env } from 'cloudflare:workers';
+import type { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import { describe, expect, it } from 'vitest';
 
+import type { AppBindings } from '@/env';
 import { catalogFor } from '@/i18n/catalog';
 import { DEFAULT_LOCALE, LOCALES, USER_FACING_LOCALES } from '@/i18n/locales';
-import app from '@/index';
+import app, { createApp } from '@/index';
 
 <% const dbs = it.componentDatabases || []; -%>
 <% if (dbs.length > 0) { -%>
@@ -24,9 +27,14 @@ const PSEUDO = LOCALES.filter((tag) => !(USER_FACING_LOCALES as readonly string[
  * A request in `mode`, with the env `makeTestEnv` makes: date options outside the kept sets throw in every mode, so a
  * response that formats one fails here before production prints a kept set in its place.
  */
-function request(path: string, acceptLanguage: string, mode: Mode): Promise<Response> {
+function request(
+  path: string,
+  acceptLanguage: string,
+  mode: Mode,
+  worker: Hono<AppBindings> = app,
+): Promise<Response> {
   return Promise.resolve(
-    app.request(
+    worker.request(
       `/edge/<%= it.componentName %>${path}`,
       { headers: { 'Accept-Language': acceptLanguage } },
       {
@@ -104,4 +112,37 @@ describe('error envelope integration', () => {
       message: t('error.not_found'),
     });
   });
+});
+
+describe('HTTPException integration', () => {
+  // A client acts on the code: it asks the person to sign in, says they have no access, or waits, so each status
+  // whose remedy differs has its own code, and its message says that remedy.
+  it.each([
+    { status: 401, code: 'unauthorized', header: ['WWW-Authenticate', 'Bearer realm="api"'] },
+    { status: 403, code: 'forbidden', header: ['X-Reason', 'role'] },
+    { status: 429, code: 'rate_limited', header: ['Retry-After', '30'] },
+    { status: 405, code: 'invalid_request', header: ['Allow', 'GET'] },
+  ] as const)(
+    'answers $status with $code and its message in the negotiated language, its headers kept',
+    async ({ status, code, header: [name, value] }) => {
+      const worker = createApp();
+      worker.get('/guarded', () => {
+        throw new HTTPException(status, {
+          message: `HTTP ${status} from a middleware`,
+          res: new Response('plain text', { status, headers: { [name]: value } }),
+        });
+      });
+      const res = await request('/guarded', DEFAULT_LOCALE, 'production', worker);
+      const t = await expected(DEFAULT_LOCALE, 'production');
+
+      expect(res.status).toBe(status);
+      expect(res.headers.get(name)).toBe(value);
+      expect(res.headers.get('Content-Language')).toBe(DEFAULT_LOCALE);
+      await expect(res.json()).resolves.toEqual({
+        code,
+        error: `HTTP ${status} from a middleware`,
+        message: t(`error.${code}`),
+      });
+    },
+  );
 });

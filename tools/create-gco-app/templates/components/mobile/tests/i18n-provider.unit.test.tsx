@@ -431,6 +431,17 @@ describe('the device language while the app runs', () => {
     expect(screen.getByTestId('title')).toHaveTextContent('fr ltr fr:Language');
   });
 
+  it('keeps following the device after a link to a language the app does not ship', () => {
+    mockDevice = ['de-DE'];
+    // `xx` is no registry language, so no product ships it, whatever its tier.
+    renderApp(<Link tag="xx" />);
+    expect(screen.getByTestId('title')).toHaveTextContent('de ltr de:Language');
+    expect(writeStored).not.toHaveBeenCalled();
+    mockDevice = ['fr-FR'];
+    foreground();
+    expect(screen.getByTestId('title')).toHaveTextContent('fr ltr fr:Language');
+  });
+
   it('keeps a chosen language over the device', () => {
     mockStored = { language: 'de' };
     renderApp(null);

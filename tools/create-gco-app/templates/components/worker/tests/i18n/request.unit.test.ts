@@ -20,8 +20,14 @@ function probe(): Hono<AppBindings> {
   return app;
 }
 
-async function get(acceptLanguage: string, mode: 'development' | 'production'): Promise<Response> {
-  return probe().request('/', { headers: { 'Accept-Language': acceptLanguage } }, {
+async function get(
+  acceptLanguage: string,
+  mode: 'development' | 'production',
+  cookie?: string,
+): Promise<Response> {
+  const headers: Record<string, string> = { 'Accept-Language': acceptLanguage };
+  if (cookie !== undefined) headers['Cookie'] = cookie;
+  return probe().request('/', { headers }, {
     ASSETS: env.ASSETS,
     I18N_MODE: mode,
     I18N_REFUSE_UNKEPT_DATES: true,
@@ -37,7 +43,7 @@ describe('requestT', () => {
     });
     expect(res.status).toBe(200);
     expect(res.headers.get('Content-Language')).toBe(DEFAULT_LOCALE);
-    expect(res.headers.get('Vary')).toContain('Accept-Language');
+    expect(res.headers.get('Vary')).toBe('Accept-Language, Cookie');
     await expect(res.text()).resolves.toBe(expected('error.not_found'));
   });
 
@@ -50,5 +56,17 @@ describe('requestT', () => {
       expect(res.headers.get('Content-Language'), pseudo).toBe(DEFAULT_LOCALE);
       await expect(res.text()).resolves.toBe(expected('error.not_found'));
     }
+  });
+
+  it('answers in the language the locale cookie stores, over Accept-Language', async () => {
+    const other = USER_FACING_LOCALES.find((tag) => tag !== DEFAULT_LOCALE);
+    expect(other).toBeDefined();
+    const res = await get(DEFAULT_LOCALE, 'production', `locale=${other}`);
+    const expected = await catalogFor(env, toLocaleTag(String(other)), {
+      mode: 'production',
+      refuseUnkeptDates: true,
+    });
+    expect(res.headers.get('Content-Language')).toBe(other);
+    await expect(res.text()).resolves.toBe(expected('error.not_found'));
   });
 });

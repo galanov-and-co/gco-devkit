@@ -59,6 +59,18 @@
     "message": "The request could not be read. Check what was sent and try again.",
     "context": "An API error shown to the user when the data sent is missing a field or has a wrong value."
   },
+  "error.unauthorized": {
+    "message": "Sign in to continue.",
+    "context": "An API error shown to the user when the action needs them to be signed in, or their sign-in has expired."
+  },
+  "error.forbidden": {
+    "message": "You do not have access to this.",
+    "context": "An API error shown to the user when they are signed in but not allowed to see or do this."
+  },
+  "error.rate_limited": {
+    "message": "Too many requests. Wait a moment and try again.",
+    "context": "An API error shown to the user when they sent too many requests in a short time."
+  },
   "error.internal": {
     "message": "Something went wrong on our side. Try again in a moment.",
     "context": "An API error shown to the user when the server fails for a reason that is not theirs."
