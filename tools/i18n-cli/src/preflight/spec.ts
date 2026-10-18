@@ -11,8 +11,8 @@ import { SPEC_FILE } from '../product.js';
 import type { Product } from '../product.js';
 
 /**
- * Whether an `i18n` block has the registry's shape (`maxTier`), which the tool reads. Any other block, a `locales` list
- * among them, is refused, and gco-doctor refuses it with the same words.
+ * Whether an `i18n` block has the registry's shape (`maxTier`), which the tool reads. The old shape (`defaultLocale`
+ * and `locales`, as gco-iam and nightale have today) keeps gco-doctor's own checks (decisions.md PD-35).
  */
 export function isNewShape(i18n: unknown): boolean {
   return typeof i18n === 'object' && i18n !== null && 'maxTier' in i18n && !('locales' in i18n);
