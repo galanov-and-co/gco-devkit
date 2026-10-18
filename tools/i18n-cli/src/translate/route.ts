@@ -55,12 +55,18 @@ export interface Partner {
   readonly cells: readonly RowCell[];
 }
 
+/** Who can run a row: the providers logged in, and the partner row whose cell may review when one provider is usable. */
+export interface Routing {
+  readonly loggedIn: readonly Provider[];
+  readonly partner?: Partner | undefined;
+}
+
 /**
  * `row`'s translator and reviewer from its cells in the row's order; undefined when no provider is logged in. With one
  * provider usable and `partner` given, the reviewer is that provider's partner cell when its model differs, labelled
  * with the partner's row: the cell it runs on.
  */
-export function route(row: string, cells: readonly RowCell[], loggedIn: readonly Provider[], partner?: Partner): Cells | undefined {
+export function route(row: string, cells: readonly RowCell[], { loggedIn, partner }: Routing): Cells | undefined {
   const usable = cells.filter((c) => loggedIn.includes(c.provider)).map((c): Cell => ({ row, provider: c.provider, model: c.model, effort: c.effort }));
   const [translator] = usable;
   if (translator === undefined) return undefined;

@@ -47,7 +47,7 @@ export function received(answer: string | undefined, read: Read): Reviewed {
  * look-alike letters, so that it reads as that text, changed nothing: a pass when that text is valid, and otherwise
  * recorded as what it was. What the `last` round leaves unsettled is disputed.
  */
-export function judge(state: Reviewed, answer: ReviewAnswer['items'][number] | undefined, last: boolean, read: Read): boolean {
+export function judge(state: Reviewed, answer: ReviewAnswer['items'][number] | undefined, { last, read }: { last: boolean; read: Read }): boolean {
   const correction = answer?.result === 'corrected' && answer.message !== undefined ? read(answer.message) : undefined;
   const unchanged = correction?.message === state.current && answer?.message !== state.current;
   if ((answer?.result === 'pass' || unchanged) && state.problems.length === 0) {

@@ -178,7 +178,7 @@ export async function rereview(spender: Spender, language: Step5Language, cells:
       verdict = lower(verdict, { ...answer.verdict, cell });
       const byKey = new Map(answer.items.map((i) => [i.key, i]));
       for (const state of pending) state.reviewer = cell;
-      pending = pending.filter((state) => !judge(state, byKey.get(state.unit.key), round === rounds, readerOf(state.unit)));
+      pending = pending.filter((state) => !judge(state, byKey.get(state.unit.key), { last: round === rounds, read: readerOf(state.unit) }));
     }
     return verdict;
   }
@@ -468,8 +468,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const { route, rowCells, DEFAULT_ROW } = await import('../src/translate/route.js');
   const client = await agentClient();
   const loggedIn = (await client.loggedIn()).filter((p) => p === 'claude');
-  const first = route(DEFAULT_ROW, await rowCells(DEFAULT_ROW), loggedIn, { row: RETRY_ROW, cells: await rowCells(RETRY_ROW) });
-  const retry = route(RETRY_ROW, await rowCells(RETRY_ROW), loggedIn, { row: DEFAULT_ROW, cells: await rowCells(DEFAULT_ROW) });
+  const first = route(DEFAULT_ROW, await rowCells(DEFAULT_ROW), { loggedIn, partner: { row: RETRY_ROW, cells: await rowCells(RETRY_ROW) } });
+  const retry = route(RETRY_ROW, await rowCells(RETRY_ROW), { loggedIn, partner: { row: DEFAULT_ROW, cells: await rowCells(DEFAULT_ROW) } });
   if (first === undefined || retry === undefined) throw new Error('claude is not logged in');
   const line = `${DEFAULT_ROW}: ${first.translator.provider} ${first.translator.model} translates, ${first.reviewer.provider} ${first.reviewer.model} reviews; retry ${RETRY_ROW}: ${retry.translator.provider} ${retry.translator.model} translates, ${retry.reviewer.provider} ${retry.reviewer.model} reviews`;
   process.stdout.write(`${line}\n`);

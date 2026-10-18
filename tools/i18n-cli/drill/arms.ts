@@ -502,8 +502,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const { PLANTS } = await import('./sizes.js');
   const client = await agentClient();
   const loggedIn = await client.loggedIn();
-  const cells = route(DEFAULT_ROW, await rowCells(DEFAULT_ROW), loggedIn);
-  const retry = route(RETRY_ROW, await rowCells(RETRY_ROW), loggedIn);
+  const cells = route(DEFAULT_ROW, await rowCells(DEFAULT_ROW), { loggedIn });
+  const retry = route(RETRY_ROW, await rowCells(RETRY_ROW), { loggedIn });
   if (cells === undefined || retry === undefined) throw new Error('no provider CLI is logged in');
   process.stdout.write(`arms judge on ${cells.reviewer.row}: ${cells.reviewer.provider} ${cells.reviewer.model}; retry ${retry.translator.provider} ${retry.translator.model} translates, ${retry.reviewer.provider} ${retry.reviewer.model} reviews\n`);
   const en = JSON.parse(readFileSync(path.join(root, 'i18n/en.json'), 'utf8')) as SourceCatalog;

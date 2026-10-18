@@ -322,13 +322,13 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
     const name = partnerRow(of);
     return parsed.providers === undefined || name === undefined ? undefined : { row: name, cells: await deps.models(name) };
   };
-  const cells = route(row, ownCells, loggedIn, await partner(row));
+  const cells = route(row, ownCells, { loggedIn, partner: await partner(row) });
   if (cells === undefined) {
     const which = parsed.providers === undefined ? 'no provider CLI' : `no provider in --providers ${parsed.providers.join(',')}`;
     deps.err(`gco-i18n: ${which} is logged in (claude auth status, codex login status); nothing was changed\n`);
     return 1;
   }
-  const retry = parsed.category === undefined ? route(RETRY_ROW, await deps.models(RETRY_ROW), loggedIn, await partner(RETRY_ROW)) : undefined;
+  const retry = parsed.category === undefined ? route(RETRY_ROW, await deps.models(RETRY_ROW), { loggedIn, partner: await partner(RETRY_ROW) }) : undefined;
   const { only, retryDisputed, keys, note, redo } = parsed;
   const work = { ...(only === undefined ? {} : { only }), retryDisputed, ...(keys === undefined ? {} : { keys }), ...(note === undefined ? {} : { note }), ...(redo === undefined ? {} : { redo }) };
   const needs = labelledNeeds(parsed.root, planOptions(work));
@@ -365,7 +365,7 @@ export async function translateCommand(argv: readonly string[], deps: TranslateD
 /** The dependencies of a real run: `@galanov-and-co/agent`, GlotLID, `gh`, the clock and the terminal. */
 export function realDeps(): TranslateDeps {
   return {
-    ready: (providers, alone) => (providers === undefined ? ready() : harnessesReady(providers, undefined, undefined, alone)),
+    ready: (providers, alone) => (providers === undefined ? ready() : harnessesReady(providers, { alone })),
     client: async (providers) => (await import('../translate/client.js')).agentClient(providers === undefined ? {} : { providers }),
     models: (row) => rowCells(row),
     lid: async (languages) => {

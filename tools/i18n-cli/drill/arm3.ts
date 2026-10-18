@@ -123,7 +123,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const { route, rowCells, RETRY_ROW } = await import('../src/translate/route.js');
     const { readLock } = await import('../src/lock/format.js');
     const client = await agentClient();
-    const retry = route(RETRY_ROW, await rowCells(RETRY_ROW), await client.loggedIn());
+    const retry = route(RETRY_ROW, await rowCells(RETRY_ROW), { loggedIn: await client.loggedIn() });
     if (retry === undefined) throw new Error('no provider CLI is logged in');
     process.stdout.write(`arm 3 effect: ${variant}, cutoff ${cutoff}; retry ${retry.translator.provider} ${retry.translator.model} translates, ${retry.reviewer.provider} ${retry.reviewer.model} reviews\n`);
     const product = readFileSync(path.join(root, 'i18n/brief.md'), 'utf8');

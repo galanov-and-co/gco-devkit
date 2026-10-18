@@ -73,16 +73,17 @@ interface Against {
 function languageProblems(tag: string, catalog: TranslationCatalog, { ready, keep, derivedFrom }: Against): Classed[] {
   const file = `i18n/${tag}.json`;
   const problems: Classed[] = [];
-  const add = (key: string, problem: string, fix: string, cls: CheckClass = 'invalid'): void =>
+  /** Records `problem` at `key` with its fix, in class `cls` (default: invalid). */
+  const add = (key: string, problem: string, { fix, cls = 'invalid' }: { fix: string; cls?: CheckClass }): void =>
     void problems.push({ file, key, language: tag, problem, fix, class: cls });
   const pseudo = isPseudo(tag);
   // translate writes a pseudo-locale's catalog from English, so none of its values is corrected by hand (PD-111).
   const fix = pseudo ? RETRANSLATE : `correct it, marking it "manual": true, or ${RETRANSLATE}`;
   const compiled = compileTranslation(catalog, { locale: tag, source: ready.source });
   for (const { key, problem } of compiled.problems) {
-    if (problem === 'has no translation') add(key, 'missing.', RETRANSLATE, 'missing');
-    else if (problem === 'is not in English') add(key, 'is not in i18n/en.json.', `delete it from ${file}.`, 'orphan');
-    else add(key, `invalid: ${problem}.`, fix);
+    if (problem === 'has no translation') add(key, 'missing.', { fix: RETRANSLATE, cls: 'missing' });
+    else if (problem === 'is not in English') add(key, 'is not in i18n/en.json.', { fix: `delete it from ${file}.`, cls: 'orphan' });
+    else add(key, `invalid: ${problem}.`, { fix });
   }
   const entries = ready.lock.entries[tag] ?? {};
   for (const key of Object.keys(catalog)) {
@@ -95,40 +96,40 @@ function languageProblems(tag: string, catalog: TranslationCatalog, { ready, kee
     if (message.trim() === '') {
       // No run writes over a person's value for the current English (plan.ts); a translate: false key is copied whatever it holds.
       const theirs = manual && english['translate'] !== false && (entry === undefined || entry.source === sourceHashOf(english));
-      add(key, 'empty.', theirs ? 'write its message.' : RETRANSLATE, 'empty');
+      add(key, 'empty.', { fix: theirs ? 'write its message.' : RETRANSLATE, cls: 'empty' });
       continue;
     }
     if (entry !== undefined) {
-      if (entry.source !== sourceHashOf(english)) add(key, 'stale: the English, its context or its limits changed.', RETRANSLATE, 'stale');
+      if (entry.source !== sourceHashOf(english)) add(key, 'stale: the English, its context or its limits changed.', { fix: RETRANSLATE, cls: 'stale' });
       else if (!manual && entry.kind === 'model' && entry.review === undefined) {
-        add(key, 'unreviewed: a model translation with no review record.', RETRANSLATE, 'unreviewed');
+        add(key, 'unreviewed: a model translation with no review record.', { fix: RETRANSLATE, cls: 'unreviewed' });
       } else if (entry.kind === 'transliterated' && derivedFrom !== undefined) {
         // What translate would write again (plan.ts `stale`): the source language's value is not the one derived from.
         const source = derivedFrom.catalog[key];
         const text = source === undefined ? '' : messageOf(source);
         if (text.trim() !== '' && entry['derived'] !== derivedHash(tag, text)) {
-          add(key, `stale: its value in i18n/${derivedFrom.from}.json or the transliteration table changed since it was derived.`, RETRANSLATE, 'stale');
+          add(key, `stale: its value in i18n/${derivedFrom.from}.json or the transliteration table changed since it was derived.`, { fix: RETRANSLATE, cls: 'stale' });
         }
       }
-    } else if (!manual) add(key, 'stale: not recorded in translate.lock.', RETRANSLATE, 'stale');
+    } else if (!manual) add(key, 'stale: not recorded in translate.lock.', { fix: RETRANSLATE, cls: 'stale' });
     const kind = manual ? 'manual' : entry?.kind;
     const text = typeof compiled.catalog[key] === 'undefined' ? undefined : textOf(compiled.catalog[key]);
     if (english['translate'] === false) {
-      if (message !== english.message) add(key, 'invalid: translate is false, so it must equal the English.', 'copy the English message.');
+      if (message !== english.message) add(key, 'invalid: translate is false, so it must equal the English.', { fix: 'copy the English message.' });
       continue;
     }
     if (text === undefined || pseudo) continue;
     const limit = english['maxLength'];
     if (typeof limit === 'number' && codePoints(text) > limit) {
-      add(key, `invalid: ${codePoints(text)} code points, over maxLength ${limit}.`, fix);
+      add(key, `invalid: ${codePoints(text)} code points, over maxLength ${limit}.`, { fix });
     }
     const script = scriptProblem(text, tag, keep);
-    if (script !== undefined) add(key, `invalid: ${script}.`, fix);
+    if (script !== undefined) add(key, `invalid: ${script}.`, { fix });
     if (message === english.message && kind !== 'manual' && hasLetters(text)) {
-      add(key, 'invalid: identical to the English.', fix);
+      add(key, 'invalid: identical to the English.', { fix });
     }
     for (const term of keep) {
-      if (english.message.includes(term) && !message.includes(term)) add(key, `invalid: drops the keep term "${term}".`, fix);
+      if (english.message.includes(term) && !message.includes(term)) add(key, `invalid: drops the keep term "${term}".`, { fix });
     }
   }
   return problems;

@@ -143,11 +143,17 @@ function stale(value: TranslationCatalog[string] | undefined, entry: Entry | und
 /** The catalogs a plan reads, by tag; a catalog the preflight let through is an object. */
 export type Catalogs = ReadonlyMap<string, TranslationCatalog | string>;
 
+/** What a language's plan reads: the catalogs and the preflight's result. */
+export interface PlanInput {
+  readonly catalogs: Catalogs;
+  readonly ready: Ready;
+}
+
 /**
  * `tag`'s plan. A transliterated language's units are those whose source value (in `catalogs`) is present and changed
  * since it was derived; `translate` plans it after its source is written.
  */
-export function languagePlan(tag: string, catalogs: Catalogs, ready: Ready, options: Omit<PlanOptions, 'only'> = {}): LanguagePlan {
+export function languagePlan(tag: string, { catalogs, ready }: PlanInput, options: Omit<PlanOptions, 'only'> = {}): LanguagePlan {
   const { mode, from } = modeOf(tag, ready.languages);
   const catalog = catalogs.get(tag) as TranslationCatalog;
   const sources = from === undefined ? undefined : (catalogs.get(from) as TranslationCatalog | undefined);
@@ -232,5 +238,5 @@ export function plan(product: Product, ready: Ready, options: PlanOptions = {}):
   const covered = (tag: string | undefined): boolean => options.only === undefined || (tag !== undefined && options.only.includes(tag));
   return ready.languages
     .filter((tag) => tag !== 'en' && (covered(tag) || covered(modeOf(tag, ready.languages).from)))
-    .map((tag) => languagePlan(tag, product.catalogs, ready, options));
+    .map((tag) => languagePlan(tag, { catalogs: product.catalogs, ready }, options));
 }

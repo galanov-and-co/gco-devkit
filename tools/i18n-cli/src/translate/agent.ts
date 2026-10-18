@@ -114,18 +114,24 @@ export async function ready(load: () => Promise<unknown> = loadAgent, manifest?:
 }
 
 /**
+ * How {@link harnessesReady} loads a provider's harness (default: import it), the manifest whose peer ranges its install
+ * command names, and whether the run may name one provider alone (default: true).
+ */
+export interface HarnessesReadyOptions {
+  readonly load?: (provider: Provider) => Promise<unknown>;
+  readonly manifest?: URL | string;
+  readonly alone?: boolean;
+}
+
+/**
  * Why `translate` cannot run on `providers` here, in one line, when the project does not install the harness package
  * of one of them; undefined when each loads. A provider the run is not on is not asked for. Besides the command that
  * installs what is absent, the refusal names `--providers` with the providers whose package loads, which run without
  * it, when there are any and the run may name them: one provider alone runs only on a row that has a partner row
  * (`alone`). @throws any other failure of an import, as itself.
  */
-export async function harnessesReady(
-  providers: readonly Provider[],
-  load: (provider: Provider) => Promise<unknown> = loadHarness,
-  manifest?: URL | string,
-  alone = true,
-): Promise<string | undefined> {
+export async function harnessesReady(providers: readonly Provider[], options: HarnessesReadyOptions = {}): Promise<string | undefined> {
+  const { load = loadHarness, manifest, alone = true } = options;
   const absent: Provider[] = [];
   const installed: Provider[] = [];
   for (const provider of providers) {
