@@ -19,7 +19,7 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 | `./build` | The catalog compiler and the type generator `gco-i18n sync` runs, the pseudo-locale and transliteration transforms `gco-i18n translate` runs, and the [build gates](#build-gates) (`src/build/`) | Build step (Node) |
 | `./registry` | The language registry, the matcher, format resolution and the `.gco.spec.json` language sets (`src/registry/`) | Everywhere |
 | `./react-native` | The `Intl` polyfill wiring (`src/react-native/`) | React Native |
-| `./polyfill/react-native` | Alias of `./react-native`, kept for existing imports; it resolves to the same module, so importing both installs the polyfills once | React Native |
+| `./polyfill/react-native` | Alias of `./react-native`, the path a React Native root layout imports; it resolves to the same module, so importing both installs the polyfills once | React Native |
 
 Only the `./react` entry point may import React, and only a `./build` entry point may
 import Node. `test/import-boundary.integration.test.ts` bundles every exported entry point with esbuild
@@ -554,12 +554,12 @@ Two checks are constructor-only:
 
 ## React Native
 
-The app's root layout imports the `./react-native` entry **first**, before any module that constructs an `Intl`
-object, then FormatJS's time-zone data:
+The app's root layout imports the `./react-native` entry, through its `./polyfill/react-native` alias, **first**,
+before any module that constructs an `Intl` object, then FormatJS's time-zone data:
 
 ```ts
 // src/app/_layout.tsx
-import '@galanov-and-co/i18n/react-native';
+import '@galanov-and-co/i18n/polyfill/react-native';
 import '@formatjs/intl-datetimeformat/add-golden-tz.js';
 ```
 
@@ -585,8 +585,8 @@ component is wired this way (`src/app/_layout.tsx`, `src/utils/i18n/provider.tsx
 
 The entry installs the seven `@formatjs` polyfills in dependency order, forcing each one over
 Hermes's partial native implementation so iOS and Android agree. The order and the reasoning are
-documented in `src/react-native/index.ts`. `@galanov-and-co/i18n/polyfill/react-native`, the path
-earlier releases documented, is an alias of the same module and keeps working.
+documented in `src/react-native/index.ts`. `./polyfill/react-native` is an alias of `./react-native`: both resolve to
+the same module.
 
 `Intl.PluralRules` resolves a locale by lookup unless a caller passes `localeMatcher`: the minimized tag, then the
 tag, each cut back one subtag at a time. FormatJS's default best fit can pick another loaded language's rules
@@ -632,8 +632,8 @@ fractions (`ar`'s 11.5 selects `many`). The list is in
 
 Locale data is **not** imported by that entry, and cannot be: which locales exist is a property of the
 consuming project, and a static list here would either ship every locale's data in every bundle or
-silently ship the wrong one. The assertion above is what turns that split into a startup failure
-instead of a wrong number on a screen.
+silently ship the wrong one. The assertion above is what turns that split into a failure when that
+language becomes active, instead of a wrong number on a screen.
 
 ## Routing
 

@@ -39,8 +39,9 @@ export class IntlCapabilityError extends I18nError {
     super(
       `This runtime cannot format correctly (${parts.join('; ')}). ` +
         'On React Native, import "@galanov-and-co/i18n/polyfill/react-native" ' +
-        'before any other application module, then the @formatjs locale-data ' +
-        'entry for each locale the project declares.',
+        'before any other application module, and register the active ' +
+        "language's data through loadIntlData (src/utils/i18n/intl-data.ts, " +
+        'written by `gco-i18n sync`; run it again if the file is stale).',
     );
     this.name = 'IntlCapabilityError';
     this.missingApis = missingApis;

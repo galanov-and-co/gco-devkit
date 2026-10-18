@@ -8,7 +8,7 @@
  * time-zone data:
  *
  * ```ts
- * import '@galanov-and-co/i18n/react-native';
+ * import '@galanov-and-co/i18n/polyfill/react-native';
  * import '@formatjs/intl-datetimeformat/add-golden-tz.js';
  * ```
  *
