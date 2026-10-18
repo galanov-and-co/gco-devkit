@@ -21,7 +21,7 @@ One folder under `src/` and one entry point per place the code runs. Every entry
 | `./react-native` | The `Intl` polyfill wiring (`src/react-native/`) | React Native |
 | `./polyfill/react-native` | Alias of `./react-native`, kept for existing imports; it resolves to the same module, so importing both installs the polyfills once | React Native |
 
-Only a `./react` or `./react-native` entry point may import React, and only a `./build` entry point may
+Only the `./react` entry point may import React, and only a `./build` entry point may
 import Node. `test/import-boundary.integration.test.ts` bundles every exported entry point with esbuild
 and fails on any other `node:*`, `react` or `react-native` import, its dependencies' included, and on a free
 reference to Node's `Buffer`, `process`, `global`, `require`, `setImmediate` or `clearImmediate` outside
@@ -860,7 +860,7 @@ The package-level tests live in `test/`, type-checked by `test/tsconfig.json` wi
   claiming every language while printing root's or English data is never judged usable.
 - `registry/registry.engines.test.ts`, run by `pnpm test:engines` and not by `pnpm test`, re-probes
   workerd, Chromium and Gecko from `probe-engines/` against their committed verdicts, under their default
-  locale and a German one, checks that
+  locale, a German one and a Czech one, checks that
   Playwright's WebKit is the build `webkit.json` names, and formats `ny`'s and `iu`'s dates inside
   workerd.
 - `correctness/` holds the message runtime's correctness suite (`suite.ts`), which imports only the runtime

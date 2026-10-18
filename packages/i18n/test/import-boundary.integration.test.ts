@@ -1,7 +1,6 @@
 /**
  * Every runtime entry point stays inside its import boundary (design §4.7): only
- * `./react` and `./react-native` may import React, and only `./build` may import
- * Node. The entry points are read from `package.json` `exports`, so a new one is
+ * `./react` may import React, and only `./build` may import Node. The entry points are read from `package.json` `exports`, so a new one is
  * checked the moment it is exported.
  *
  * The self-check runs the same machinery over fixtures that must be caught; if
@@ -121,11 +120,11 @@ describe('the exports map', () => {
     }
   });
 
-  it('grants React only to ./react and ./react-native, and Node only to ./build', () => {
+  it('grants React only to ./react, and Node only to ./build', () => {
     const grants = Object.entries(ENTRY_POLICY)
       .flatMap(([key, classes]) => classes.map((c) => `${c}:${key}`))
       .sort();
-    expect(grants).toEqual(['node:./build', 'react:./react', 'react:./react-native']);
+    expect(grants).toEqual(['node:./build', 'react:./react']);
   });
 });
 

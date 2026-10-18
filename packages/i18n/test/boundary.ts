@@ -2,8 +2,8 @@
  * The import boundary between this package's entry points.
  *
  * One package serves every place GCO code runs, so each entry point may reach
- * only what its runtime has: only `./react` and `./react-native` may import
- * React, and only `./build` may import Node. Anything else would break a
+ * only what its runtime has: only `./react` may import React, and only
+ * `./build` may import Node. Anything else would break a
  * Cloudflare Worker, a browser island or Hermes at load time, far from the
  * import that caused it.
  *
@@ -34,7 +34,7 @@ export const ENTRY_POLICY: Readonly<Record<string, readonly ImportClass[]>> = {
   './workers/lean': [],
   './routing': [],
   './react': ['react'],
-  './react-native': ['react'],
+  './react-native': [],
   './build': ['node'],
 };
 
