@@ -13,14 +13,20 @@ import { describe, expect, it } from 'vitest';
 const TEMPLATES = path.resolve(fileURLToPath(import.meta.url), '../../templates');
 
 const PLAN_COORDINATES: readonly RegExp[] = [
-  /PD-[0-9]+/,
+  /\bPD-[0-9]+\b/,
   /decisions\.md/,
   /phase-[0-9]+-[a-z]/,
   /\bplan\.md\b/,
   /scaffolder-audit/,
   /\bS4 probe\b/,
   /plan step [0-9]/,
+  /\(S[0-9]+\)/,
+  /\b[Pp]hase [0-9]+\b/,
+  /\(D[0-9]{2,}\)/,
 ];
+
+/** Generated hashes, not prose: a hash may spell anything. */
+const GENERATED = new Set(['translate.lock']);
 
 /** `file:line: text` for each line of `text` that carries a plan coordinate. */
 function findings(file: string, text: string): string[] {
@@ -42,7 +48,7 @@ async function templateTexts(): Promise<{ file: string; text: string }[]> {
         await walk(abs);
       } else if (entry.isFile()) {
         const bytes = await readFile(abs);
-        if (bytes.includes(0)) continue;
+        if (GENERATED.has(entry.name) || bytes.includes(0)) continue;
         found.push({
           file: path.relative(TEMPLATES, abs).split(path.sep).join('/'),
           text: bytes.toString('utf8'),
@@ -64,9 +70,18 @@ describe('templates carry no plan coordinate', () => {
       'scaffolder-audit G11',
       'The S4 probe: per language',
       '(plan step 5.11)',
+      'Probe (S4): the browser',
+      'from Phase 2 of the plan',
+      'the hub runs (D16): `healthcheck`',
     ];
     for (const line of lines) expect(findings('x', line)).toEqual([`x:1: ${line}`]);
-    expect(findings('x', 'no line height below 1.5 (`portfolio/rules/i18n.md`)')).toEqual([]);
+    for (const line of [
+      'no line height below 1.5 (`portfolio/rules/i18n.md`)',
+      '"hash": "xQPD-9aB"',
+      'binds a Cloudflare (D1) database',
+    ]) {
+      expect(findings('x', line)).toEqual([]);
+    }
   });
 
   it('finds none in any template file', async () => {
