@@ -109,7 +109,8 @@ jobs:
           name: ${{ inputs.service-name }}-dist
           path: ${{ inputs.service-path }}/dist/
           if-no-files-found: warn
-          retention-days: 7
+          # Build output; nothing downloads it across runs, deploys read release assets.
+          retention-days: 1
 
       # The production env deploys this build's dist/ unbundled, so its dry run uploads what production would.
       - name: Pseudo-locale scan of the production upload
