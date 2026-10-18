@@ -1,5 +1,5 @@
 /**
- * The exclusion issue (open-questions.md Q3, ruled 2026-09-27; decisions.md PD-26, PD-93): when a run leaves a
+ * The exclusion issue (decisions.md PD-26, PD-93): when a run leaves a
  * shipped language over the qualification threshold, one issue per language in gco-devkit, through the REST API with
  * the operator's `gh` credentials. Title "`<tag>` fails language qualification", label `language-qualification`, the
  * product's evidence as the body; an open issue with that label and title gets the evidence as a comment instead.

@@ -28,7 +28,7 @@ export type { Output } from './output.js';
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 
 /**
- * `.assetsignore`: the pseudo-locales' pages and catalogs never upload (phase-10-gates.md). `**`-anchored, so wrangler's
+ * `.assetsignore`: the pseudo-locales' pages and catalogs never upload. `**`-anchored, so wrangler's
  * matcher ignores them at the assets root and under a frontend's `base` alike (`/<name>/en-XA/`), never a real
  * language's (decisions.md PD-114).
  */

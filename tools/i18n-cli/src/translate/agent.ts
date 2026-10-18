@@ -115,18 +115,23 @@ export async function ready(load: () => Promise<unknown> = loadAgent, manifest?:
 
 /**
  * Why `translate` cannot run on `providers` here, in one line, when the project does not install the harness package
- * of one of them; undefined when each loads. A provider the run is not on is not asked for. @throws any other failure
- * of an import, as itself.
+ * of one of them; undefined when each loads. A provider the run is not on is not asked for. Besides the command that
+ * installs what is absent, the refusal names `--providers` with the providers whose package loads, which run without
+ * it, when there are any and the run may name them: one provider alone runs only on a row that has a partner row
+ * (`alone`). @throws any other failure of an import, as itself.
  */
 export async function harnessesReady(
   providers: readonly Provider[],
   load: (provider: Provider) => Promise<unknown> = loadHarness,
   manifest?: URL | string,
+  alone = true,
 ): Promise<string | undefined> {
   const absent: Provider[] = [];
+  const installed: Provider[] = [];
   for (const provider of providers) {
     try {
       await load(provider);
+      installed.push(provider);
     } catch (error) {
       if (!agentAbsent(error, HARNESS_PACKAGE[provider])) throw error;
       absent.push(provider);
@@ -134,8 +139,10 @@ export async function harnessesReady(
   }
   if (absent.length === 0) return undefined;
   const names = absent.map((provider) => HARNESS_PACKAGE[provider]);
+  const named = installed.length > 1 || (installed.length === 1 && alone);
+  const around = named ? `, or run on ${installed.join(' and ')} alone with \`--providers ${installed.join(',')}\`` : '';
   return (
     `gco-i18n: translate runs on ${absent.join(' and ')} through ${names.join(' and ')}, which this project does not install. ` +
-    `Run \`pnpm add -D -w ${names.map((name) => installing(name, manifest)).join(' ')}\` at the workspace root; nothing was changed`
+    `Run \`pnpm add -D -w ${names.map((name) => installing(name, manifest)).join(' ')}\` at the workspace root${around}; nothing was changed`
   );
 }

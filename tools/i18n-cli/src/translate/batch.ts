@@ -11,9 +11,9 @@ import type { Unit } from './plan.js';
 export const OUTPUT_BUDGET = 8000;
 
 /**
- * Output tokens per UTF-8 byte of English, thinking included, by script: results.md "Model spend", step 3.1's sample
- * of 3,718 bytes (fr 2,022 and gn 2,310 tokens for Latin, ru 1,878, ar 2,202, ja 1,865). A script nothing has
- * measured is priced at three times Latin, the plan's assumption for `hi` (phase-12-drill.md "Pricing").
+ * Output tokens per UTF-8 byte of English, thinking included, by script, measured on a sample of 3,718 bytes (fr
+ * 2,022 and gn 2,310 tokens for Latin, ru 1,878, ar 2,202, ja 1,865). A script nothing has measured is priced at three
+ * times Latin.
  */
 const RATIOS: Readonly<Record<string, number>> = { Latn: 0.62, Cyrl: 0.51, Arab: 0.6, Jpan: 0.51 };
 const UNMEASURED = 1.86;

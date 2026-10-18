@@ -2,8 +2,8 @@
  * `i18n/translate.lock` (decisions.md PD-12): JSON with every key sorted and one record per line, so two branches
  * that translate different keys or languages merge without conflict.
  *
- * Records are open: a field this version does not name is kept, sorted, on read and write. Phase 9 extends the
- * format that way, never by changing a field named here: the `single-provider` marker on a review.
+ * Records are open: a field this version does not name is kept, sorted, on read and write. The format is extended
+ * that way, never by changing a field named here: the `single-provider` marker on a review is such a field.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -53,7 +53,7 @@ export interface LanguageRecord {
   readonly [field: string]: unknown;
 }
 
-/** Spend under one owner go-ahead id (plan.md Execution Setup rule 4). */
+/** Spend under one owner go-ahead id (`--go-ahead`). */
 export interface LedgerRecord {
   readonly calls: number;
   readonly outputTokens: number;

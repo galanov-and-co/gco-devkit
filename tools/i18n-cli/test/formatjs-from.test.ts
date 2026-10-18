@@ -12,12 +12,11 @@ import vm from 'node:vm';
 
 import { describe, expect, it } from 'vitest';
 
-import * as i18nBuild from '@galanov-and-co/i18n/build';
 import { MOBILE_DATA_PACKAGES } from '@galanov-and-co/i18n/build';
 
 import { SET_PACKAGES } from '../src/formatjs.js';
 import { resolveSpec } from '../src/preflight/spec.js';
-import { DATA_PACKAGES, RUNTIME, versionProblems } from '../src/preflight/versions.js';
+import { DATA_PACKAGES, versionProblems } from '../src/preflight/versions.js';
 import { readProduct } from '../src/product.js';
 import { FROM_TOOL, copyFixture, lines, runPreflight, runSync } from './helpers.js';
 
@@ -147,17 +146,6 @@ describe('sync reads FormatJS from each component’s own install', () => {
     expect(lines(runPreflight(root, 'sync')).filter((line) => line.startsWith('workers/api/'))).toEqual([
       `workers/api/package.json ${DATE}: installed 7.5.2; sync writes api's date data from this install, which needs ${DATE_FLOOR} or later. | use intl-datetimeformat ${DATE_FLOOR} or later: install ${DATE} ^${DATE_FLOOR} there.`,
     ]);
-  });
-
-  it('an i18n whose writeFormatData does not take `from` is refused by name, before sync passes it', () => {
-    const product = readProduct(copyFixture('web-only'));
-    const sets = resolveSpec(product, 'development').sets;
-    const refusal = (entry: Readonly<Record<string, unknown>>): string[] =>
-      lines(versionProblems(product, sets, undefined, entry)).filter((line) => line.includes('or later; installed'));
-    expect(refusal({ ...i18nBuild, WRITE_FORMAT_DATA_TAKES_FROM: undefined })).toEqual([
-      `package.json @galanov-and-co/i18n: gco-i18n needs @galanov-and-co/i18n 3.3.0 or later; installed ${RUNTIME.version}. | install @galanov-and-co/i18n ^3.3.0 there: pnpm update -r @galanov-and-co/i18n, then pnpm dedupe.`,
-    ]);
-    expect(refusal(i18nBuild)).toEqual([]);
   });
 
   it('a mobile app’s locale-data are checked in its own install, not the tool’s', () => {

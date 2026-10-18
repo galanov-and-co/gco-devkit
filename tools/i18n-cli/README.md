@@ -216,8 +216,7 @@ file, key or language, the problem and the fix. The rows run in this order:
    the same major as the one the tool compiles with, and no older a minor. A web page or a Worker that resolves no
    FormatJS install of its own gets the tool's data, and must then resolve an `intl-datetimeformat` and an
    `intl-numberformat` no older than the release that wrote it, and declare or install every FormatJS package whose
-   data it gets; one on its own install must resolve `intl-datetimeformat` 7.8.0 or later when it gets date data. The
-   tool's own `@galanov-and-co/i18n` must be 3.3.0 or later, whose `writeFormatData` takes the component's install.
+   data it gets; one on its own install must resolve `intl-datetimeformat` 7.8.0 or later when it gets date data.
    A mobile app that ships `haw` or `ps` must resolve `intl-datetimeformat` 7.8.0 or later, and its own
    FormatJS (the tool's, while it has none) must have a `locale-data` file for each language it ships, in every
    package but `intl-pluralrules` for a `plurals: other` language. Every version, the tool's and each
@@ -422,10 +421,12 @@ Where the agent is absent, a `translate` run whose flags are in order prints the
 changes nothing and exits 1; `--help` and a usage error found before the row is read keep their exit codes. The
 command names the agent and both harness packages, each on this package's peer range. Where the agent is installed
 and the harness package of a logged-in provider the run is on is not, the run prints that package's install command
-on one line, changes nothing and exits 1:
+on one line, changes nothing and exits 1. The line also names `--providers` with the logged-in providers whose
+harness package is installed, which run without it, unless there are none, or there is one and the row has no partner
+row (`--category` other than `high` or `max`), where one provider cannot run alone:
 
 ```text
-gco-i18n: translate runs on codex through @galanov-and-co/agent-codex, which this project does not install. Run `pnpm add -D -w '@galanov-and-co/agent-codex@^1.0.0'` at the workspace root; nothing was changed
+gco-i18n: translate runs on codex through @galanov-and-co/agent-codex, which this project does not install. Run `pnpm add -D -w '@galanov-and-co/agent-codex@^1.0.0'` at the workspace root, or run on claude alone with `--providers claude`; nothing was changed
 ```
 
 A project installs this tool, or bumps it to 6.x, in two steps, in this order.
@@ -739,9 +740,7 @@ once on `.i18n.translate.run.held`, since both would spend on the same keys and 
 Where a hold lives depends on the lock's path alone. For a lock in a folder named `i18n`, as a product's is, the hold
 is `.i18n.<name>.held` in that folder's parent, the product root, never in `i18n/`: a build copies `i18n/` and a dev
 stack rebuilds its images on any change there, so a run that changes nothing leaves `i18n/` untouched. For a lock in
-any other folder (`lock import --into` takes any path) it is `.<name>.held` beside the lock, as in 2.4.1. A hold 2.4.1
-left in `i18n/` (`.translate.lock.held`) is neither waited on nor taken: the next command removes it when its holder
-is dead, as below, and leaves any other alone.
+any other folder (`lock import --into` takes any path) it is `.<name>.held` beside the lock.
 
 A command killed while holding leaves the file. A later command on the same host finds that the process named in it
 is gone and removes it. The check is keyed on the hostname and the pid, so it cannot judge a holder whose host was
@@ -792,7 +791,8 @@ commit-msg:
       run: pnpm exec gco-i18n check --class scope-shrink --base origin/main --message-file {1}
 ```
 
-A missing `origin/main` is fetched once. `--message-file` needs `--base`; alone it is a usage error (exit 2).
+A missing `origin/main` is fetched once. `--message-file` needs `--base`; alone it is a usage error (exit 2). Only scope
+shrink reads either, so with another `--class` each is a usage error too.
 
 When the base names a remote's branch that is not here, there may be nothing to compare with:
 
