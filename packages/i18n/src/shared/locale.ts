@@ -69,27 +69,9 @@ function titleCase(subtag: string): string {
  * fixes.
  *
  * Alias tags are **not** rewritten: `iw` stays `iw` and `deu` stays `deu`,
- * where `Intl.getCanonicalLocales` returns `he` and `de`. That is a deliberate
- * consequence of keeping this module free of `Intl` (see the module comment),
- * and it diverges from `create-gco-app`'s `canonicalizeLocaleTag`, which does
- * use `getCanonicalLocales`. The divergence is two whole classes, not a list:
- *
- * - every ISO 639-2/T three-letter code with a two-letter equivalent —
- *   `deu`->`de`, `fra`->`fr`, `eng`->`en`, `zho`->`zh`, and 423 more;
- * - the deprecated two-letter aliases — `in`->`id`, `iw`->`he`, `ji`->`yi`,
- *   `jw`->`jv`, `mo`->`ro`, `sh`->`sr-Latn`, `tl`->`fil`.
- *
- * 434 divergent subtags in total, measured over the 18,252 two- and
- * three-letter language subtags.
- *
- * It is nonetheless one-directional and cannot produce a broken project: of all
- * 18,252 subtags the scaffolder accepts, zero are rejected by {@link
- * toLocaleTag}. The scaffolder always writes the *modern* tag into
- * `.gco.spec.json`, and every modern tag is valid here. It would bite only
- * where an alias arriving from outside the manifest — a stored preference, an
- * `Accept-Language` value — is compared against a manifest tag: negotiation
- * would see `deu`, the manifest `de`, miss, and fall back. Reconcile the two
- * definitions when they are first wired together.
+ * which keeps this module free of `Intl` (see the module comment). The registry
+ * matcher (`match` in `registry/match.ts`) rewrites aliases before it compares,
+ * so a request for `deu` resolves to a declared `de`.
  */
 export function canonicalizeLocaleTag(value: string): LocaleTag | null {
   const subtags = value.split('-');

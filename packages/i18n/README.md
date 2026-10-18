@@ -103,25 +103,13 @@ Accepted shape is `language[-Script][-REGION][-variant...]` with canonical casin
 sequence (`en-US-u-ca-buddhist`) is rejected: a calendar or collation preference is not a market.
 Validation is shape and casing only — it is not a lookup against the IANA subtag registry.
 
-Alias tags are **not** rewritten (`iw` stays `iw`, `deu` stays `deu`), which keeps this module free of
-any `Intl` dependency — it has to answer on the runtime whose `Intl` the capability probe is about to
-test. `create-gco-app` canonicalizes through `Intl.getCanonicalLocales`, so it rewrites two whole
-classes this does not:
+Alias tags are **not** rewritten: `iw` stays `iw` and `deu` stays `deu`. That keeps this module free of any `Intl`
+dependency, since it has to answer on the runtime whose `Intl` the capability probe is about to test.
 
-- **Every ISO 639-2/T three-letter code that has a two-letter equivalent** — `deu`→`de`, `fra`→`fr`,
-  `eng`→`en`, `zho`→`zh`, `spa`→`es`, `por`→`pt`, `nld`→`nl`, `ell`→`el`, and 419 more.
-- **The deprecated two-letter aliases** — `in`→`id`, `iw`→`he`, `ji`→`yi`, `jw`→`jv`, `mo`→`ro`,
-  `sh`→`sr-Latn`, `tl`→`fil`.
-
-That is **434 divergent language subtags** out of the 18,252 two- and three-letter subtags swept, not
-a handful of curiosities: `--locale deu` is a plausible thing for someone to type.
-
-The divergence is nonetheless one-directional and cannot produce a broken project. Of all 18,252
-subtags the scaffolder accepts, **zero** are rejected by `toLocaleTag` — the scaffolder always writes
-the modern tag into `.gco.spec.json`, and every modern tag is valid here. It would surface only where
-an alias arriving from outside the manifest (a stored preference, an `Accept-Language` value) is
-compared against a manifest tag: negotiation would see `deu`, the manifest `de`, miss, and fall back.
-Reconcile the two definitions when they are first wired together.
+The registry matcher (`match` from `./registry`, which `./routing` and the scaffolded Worker and mobile app negotiate
+through) rewrites aliases before it compares: the deprecated two-letter codes (`iw` is `he`, `tl` is `fil`, `sh` is
+`sr-Latn`) and the three-letter codes with a two-letter equivalent (`deu` is `de`). A request for `deu` resolves to a
+declared `de`.
 
 ## Messages
 
