@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.4.2](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.4.1...i18n-v3.4.2) (2026-10-18)
+
+
+### Bug Fixes
+
+* **i18n:** document per-language Intl data loading on React Native ([#1025](https://github.com/galanov-and-co/gco-devkit/issues/1025)) ([f9aad4b](https://github.com/galanov-and-co/gco-devkit/commit/f9aad4bf6c2b227fb90ee8bf6fdd3244991e75c6))
+
 ## [3.4.1](https://github.com/galanov-and-co/gco-devkit/compare/i18n-v3.4.0...i18n-v3.4.1) (2026-10-18)
 
 
