@@ -45,9 +45,10 @@ import type { Locus } from './helpers/i18n-sweep-coverage.js';
  * Counts are printed and asserted: a sweep that found no route, or no pseudo-localized text, has
  * tested nothing. A page without islands is reported as such: a fresh scaffold has none.
  *
- * Probe (S4): the browser's verdict on every set of every language the product ships must agree
- * with the committed registry `capabilities` for this engine, so a browser upgrade that adds or
- * drops data turns this red. A set is usable as the registry judges it, on three conditions. The engine claims the language for the set's constructor
+ * Engine data probe: the browser's verdict on every set of every language the product ships must
+ * agree with the committed registry `capabilities` for this engine, so a browser upgrade that adds
+ * or drops data turns this red. A set is usable as the registry judges it, on three conditions.
+ * The engine claims the language for the set's constructor
  * (`supportedLocalesOf`, `lookup`). It prints the same for the set under two default locales, since
  * an engine formats what it has no data for with its default locale, which follows the host. And
  * its output, digits included, equals Node's own ICU, which the registry measured as CLDR 48's

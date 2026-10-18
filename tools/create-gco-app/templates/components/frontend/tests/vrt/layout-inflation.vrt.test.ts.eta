@@ -90,7 +90,7 @@ const UNBROKEN_TOKEN = 'Donaudampfschifffahrtsgesellschaftskapit';
  * opt-out attribute exempts a box here as above; dead opt-outs are judged on the
  * padding pass alone.
  *
- * ## WHERE THIS RUNS, AND WHERE IT DOES NOT (plan step 5.11)
+ * ## WHERE THIS RUNS, AND WHERE IT DOES NOT
  *
  * It ships as a TEMPLATE file, so it reaches NEW SCAFFOLDS ONLY — there is no
  * `update` command. It does not travel on the reusable workflow's moving major
