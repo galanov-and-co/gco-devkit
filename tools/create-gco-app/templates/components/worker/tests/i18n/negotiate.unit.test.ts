@@ -1,3 +1,4 @@
+import { localeCookie } from '@galanov-and-co/i18n/routing';
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_LOCALE, LOCALES, USER_FACING_LOCALES } from '@/i18n/locales';
@@ -74,4 +75,33 @@ describe('negotiate', () => {
       expect(negotiate(`${OTHER}-u-nu-latn, xx;q=0.5`, mode)).toBe(OTHER);
     },
   );
+
+  // The frontend's language switcher stores the reader's choice in the `locale` cookie, at `Path=/`, so it reaches the
+  // Worker too; a stored preference outranks `Accept-Language` (portfolio/rules/i18n.md §8).
+  describe('the stored choice', () => {
+    /** The `Cookie` header a browser sends after the switcher stored `tag`, beside another cookie. */
+    const stored = (tag: string): string => `theme=dark; ${localeCookie(tag).split('; ')[0]}`;
+
+    it('outranks Accept-Language', () => {
+      expect(OTHER).toBeDefined();
+      expect(negotiate(DEFAULT_LOCALE, 'production', stored(`${OTHER}`))).toBe(OTHER);
+      expect(negotiate(OTHER, 'production', stored(DEFAULT_LOCALE))).toBe(DEFAULT_LOCALE);
+    });
+
+    it('falls through to Accept-Language when this Worker does not ship it, or it is not a tag', () => {
+      expect(negotiate(OTHER, 'production', stored('xx'))).toBe(OTHER);
+      expect(negotiate(OTHER, 'production', 'locale=%E0%A4%A')).toBe(OTHER);
+      expect(negotiate(OTHER, 'production', 'theme=dark')).toBe(OTHER);
+    });
+
+    it.each(['production', 'staging', 'development'] as const)(
+      'never answers in a stored pseudo-locale in %s',
+      (mode) => {
+        expect(PSEUDO).toBeDefined();
+        for (const tag of [`${PSEUDO}`, `${OTHER}-XB`]) {
+          expect(negotiate(DEFAULT_LOCALE, mode, stored(tag)), tag).toBe(DEFAULT_LOCALE);
+        }
+      },
+    );
+  });
 });

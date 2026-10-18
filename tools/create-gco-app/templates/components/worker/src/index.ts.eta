@@ -56,8 +56,8 @@ export function createApp(): Hono<AppBindings> {
     return c.json({ status: 'healthy', version: 'dev' });
   });
 
-  // A message in the request's language (`Accept-Language`), from the catalogs `gco-i18n sync` builds into
-  // `public/_i18n/`; without a name it answers `invalid_request`.
+  // A message in the request's language (the stored choice, then `Accept-Language`), from the catalogs
+  // `gco-i18n sync` builds into `public/_i18n/`; without a name it answers `invalid_request`.
   app.get('/greeting', async (c) => {
     const name = c.req.query('name');
     if (name === undefined || name.trim() === '') {
