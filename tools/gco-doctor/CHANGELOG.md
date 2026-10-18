@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.0.1](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v4.0.0...gco-doctor-v4.0.1) (2026-10-18)
+
+
+### Bug Fixes
+
+* **gco-doctor:** fail an i18n block without maxTier as gco-i18n does ([#1014](https://github.com/galanov-and-co/gco-devkit/issues/1014)) ([aafb16c](https://github.com/galanov-and-co/gco-devkit/commit/aafb16cd117c2cc6d684ade0d1dabdb8f05d2343))
+
 ## [4.0.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v3.5.3...gco-doctor-v4.0.0) (2026-10-17)
 
 
