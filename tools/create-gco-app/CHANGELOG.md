@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.1.4](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.3...create-gco-app-v7.1.4) (2026-10-18)
+
+
+### Bug Fixes
+
+* **create-gco-app:** keep every Set-Cookie in the Worker onError ([#1034](https://github.com/galanov-and-co/gco-devkit/issues/1034)) ([582eeb9](https://github.com/galanov-and-co/gco-devkit/commit/582eeb9ba6ffff7deabc837f2854d4c21599ef0c))
+
 ## [7.1.3](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.2...create-gco-app-v7.1.3) (2026-10-18)
 
 
