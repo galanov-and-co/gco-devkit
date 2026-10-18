@@ -740,9 +740,7 @@ once on `.i18n.translate.run.held`, since both would spend on the same keys and 
 Where a hold lives depends on the lock's path alone. For a lock in a folder named `i18n`, as a product's is, the hold
 is `.i18n.<name>.held` in that folder's parent, the product root, never in `i18n/`: a build copies `i18n/` and a dev
 stack rebuilds its images on any change there, so a run that changes nothing leaves `i18n/` untouched. For a lock in
-any other folder (`lock import --into` takes any path) it is `.<name>.held` beside the lock, as in 2.4.1. A hold 2.4.1
-left in `i18n/` (`.translate.lock.held`) is neither waited on nor taken: the next command removes it when its holder
-is dead, as below, and leaves any other alone.
+any other folder (`lock import --into` takes any path) it is `.<name>.held` beside the lock.
 
 A command killed while holding leaves the file. A later command on the same host finds that the process named in it
 is gone and removes it. The check is keyed on the hostname and the pid, so it cannot judge a holder whose host was
