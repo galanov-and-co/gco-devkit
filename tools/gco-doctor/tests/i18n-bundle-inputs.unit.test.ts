@@ -1,6 +1,6 @@
 /**
  * The bundle-input gate check of the `i18n` rule: a maxTier-shape product whose Worker build does not run
- * `gco-i18n bundle-inputs` is reported; a locales-shape product is not checked for it.
+ * `gco-i18n bundle-inputs` is reported; a block without maxTier is refused alone, with no gate check.
  */
 import fs from 'node:fs';
 import os from 'node:os';
