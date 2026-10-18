@@ -68,7 +68,7 @@ Where the flag holds (another registry, or the package installed from its worksp
 ones a project's entry points use need installing, and a web page that formats only what its browser already has, with
 no generated module, needs none.
 
-**FormatJS versions tested:** intl-datetimeformat 7.8.0, intl-numberformat 9.4.3, intl-relativetimeformat 12.3.15,
+**FormatJS versions tested:** intl-datetimeformat 7.8.1, intl-numberformat 9.4.3, intl-relativetimeformat 12.3.15,
 intl-listformat 8.3.15, intl-pluralrules 6.3.15, intl-locale 5.3.11 and intl-getcanonicallocales 3.2.12, the
 package's devDependencies. A peer range starts above its major's first release only where the suites fail there:
 intl-listformat `^8.3.13`, intl-numberformat `^9.3.14` and intl-relativetimeformat `^12.3.13`, because at 8.0.0, 9.0.0
@@ -458,23 +458,26 @@ So a date set that formats through FormatJS never guesses (decisions.md PD-88):
   (`GMT+7`, `GMT-3:30`, `GMT+0`). The wall time follows the engine's zone rules.
 - A zone neither FormatJS nor the engine knows throws `I18nError` naming the language, the `date` set and the zone,
   never FormatJS's bare `RangeError` and never UTC's wall time under another zone's name.
-- A browser page gets FormatJS's golden set (`add-golden-tz`: 812,843 B of JSON, 126,557 B gzip), 247 zones, only
+- A browser page gets FormatJS's golden set (`add-golden-tz`: 808,219 B of JSON, 125,596 B gzip), 247 zones, only
   through `timeZones: true`, which is off by default: pass it only when a product has an explicit requirement for
   translated zone names in add-on languages. Without it a named zone prints the engine's offset label (`GMT+7`) for
-  its name. Node gets its full set (`add-all-tz`: 1,359,688 B of JSON), 453 zones. FormatJS formats a zone in its set
+  its name. Node gets its full set (`add-all-tz`: 1,350,440 B of JSON), 453 zones. FormatJS formats a zone in its set
   itself, with its own names. A zone the set lacks, such as golden's `Europe/Kiev` (resolved as `Europe/Kyiv`),
   formats split.
 - FormatJS resolves `Africa/Accra`, `Atlantic/Reykjavik`, `Africa/Dakar` and ten more to `Africa/Abidjan`, which
   neither set holds, so `readTimeZoneData` adds it with `Africa/Accra`'s rules. They match ICU's from 1890 to 2037,
   labelled `GMT`, for all of them.
-- FormatJS 7.8.0's zone data follows IANA 2026d, which can be newer than an engine's own. Node 26.5.0 (tz 2026b)
-  formats `Africa/Casablanca` and `Africa/El_Aaiun` from 2026-09-20, and `America/Edmonton` (with the full set,
-  `America/Inuvik` too) from 2026-11-01, an hour apart from FormatJS. There, where FormatJS formats the zone itself,
+- FormatJS 7.8.1's zone data follows IANA 2026e, which can be newer than an engine's own. Node 26.5.0 (tz 2026b)
+  formats `Africa/Casablanca` and `Africa/El_Aaiun` from 2026-09-20, and `America/Edmonton` and `America/Winnipeg`
+  (with the full set, `America/Inuvik` and `America/Rainy_River` too) from 2026-11-01, an hour apart from FormatJS. There, where FormatJS formats the zone itself,
   a language on the FormatJS path and one on the engine's own print different wall times for one instant; the engine
   is the stale side.
 - The same holds for two past days that 2026d corrected: FormatJS moves `America/Bogota` to −04:00 at
   1992-05-02T05:00Z and `Asia/Tehran` to +04:30 at 1979-05-25T20:30Z, a day before engines on older data do. An
   instant inside either day formats an hour apart on the two paths, with no error.
+- 2026e corrected a past fortnight the same way: FormatJS ends `Europe/Dublin`'s 1925 summer time at
+  1925-09-20T02:00Z, where engines on older data end it at 1925-10-04T02:00Z. An instant between the two formats an
+  hour apart on the two paths.
 
 Each runtime gets the data one way:
 

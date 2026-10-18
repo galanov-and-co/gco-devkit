@@ -178,7 +178,7 @@ export function registerFormatData(tag: string, data: FormatData, classes: Forma
 }
 
 /**
- * What `__addLocaleData` holds for a date locale beside `localeData`: FormatJS 7.8.0 keeps each locale's raw and
+ * What `__addLocaleData` holds for a date locale beside `localeData`: FormatJS 7.8.1 keeps each locale's raw and
  * parsed data in two module-private maps (`rawLocaleData`, `processedLocales`) that no call deletes from. Adding this
  * smallest valid entry under the locale replaces both, and every `localeData` reference to the parsed data.
  */
