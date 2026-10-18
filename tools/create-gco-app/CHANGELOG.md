@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.1.2](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.1...create-gco-app-v7.1.2) (2026-10-17)
+
+
+### Bug Fixes
+
+* **create-gco-app:** raise the postgres-migrate catalog on add go and add binding ([#1008](https://github.com/galanov-and-co/gco-devkit/issues/1008)) ([d58a952](https://github.com/galanov-and-co/gco-devkit/commit/d58a952531d1dd6ced1e3c252df2b621e491493f))
+
 ## [7.1.1](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.0...create-gco-app-v7.1.1) (2026-10-17)
 
 
