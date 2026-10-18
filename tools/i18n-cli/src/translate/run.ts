@@ -2,9 +2,9 @@
  * `translate`'s core: plan, call, validate, write. Per language, per batch: one translate call, then
  * one review call on the reviewer's cell; a correction is validated and reviewed once more, and a key still failing
  * after those two rounds is written with the reviewer's best valid version, disputed with its reason. On Tiers 2–3
- * language-ID follows (lid/). Under the retry rule (decisions.md PD-27), a key still disputed or mislabelled, or the whole batch after a
- * `cannot` verdict, is then translated and reviewed once on the retry row (route.ts), and the signals are computed
- * after it. Nothing that fails a validator is written. Each batch is written with its lock entries before the next
+ * language-ID follows (lid/). Under the retry rule (decisions.md PD-27), a key still disputed or mislabelled, or the
+ * whole batch after a `cannot` verdict, is then translated and reviewed once on the retry row (route.ts), and the
+ * signals are computed after it. Nothing that fails a validator is written. Each batch is written with its lock entries before the next
  * call, and each call is recorded in the go-ahead's ledger before it is made (budget.ts).
  */
 import { existsSync } from 'node:fs';
@@ -119,7 +119,7 @@ export interface LanguageResult {
   readonly unrecorded?: Verdict & { readonly kept?: Verdict['value'] };
   /** Why the language is over the qualification threshold after this run (`overThreshold`); absent when it is not. */
   readonly over?: string;
-  /** Keys translated again on the retry row (option C). */
+  /** Keys translated again on the retry row (decisions.md PD-27, option C). */
   readonly retried: readonly string[];
   /** Look-alike letters of another script written as the language's own in this run's answers (lookalikes.ts); absent when none. */
   readonly folded?: number;

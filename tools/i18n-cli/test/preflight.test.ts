@@ -19,7 +19,7 @@ describe('preflight', () => {
     expect(runPreflight(translatedFixture('web-mobile-worker'))).toEqual([]);
   });
 
-  it("reports the design's example, every problem at once, and nothing is changed", () => {
+  it('reports a hand-edited sync output and a missing brief at once, with the merge recovery line, and nothing is changed', () => {
     const root = translatedFixture('web-mobile-worker');
     const locales = 'mobile/app/src/utils/i18n/locales.ts';
     write(root, locales, `${read(root, locales)}export const EXTRA = 1;\n`);
