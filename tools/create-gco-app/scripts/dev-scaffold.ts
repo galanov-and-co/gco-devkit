@@ -186,12 +186,14 @@ async function runRegeneration(config: DevScaffoldConfig): Promise<void> {
 /**
  * The line that ends a regeneration. The dev app is not a repository and sits inside this checkout, so a plain
  * `pnpm install` there would let lefthook's postinstall overwrite this checkout's shared hooks (gco-devkit#1037):
- * the install it names finds no repository above the dev app.
+ * the install it names finds no repository above the dev app. It runs in a subshell, so the shell stays where the
+ * operator typed it and the next command of the README and wiki recipes runs from there too.
  */
 export function readyMessage(config: Pick<DevScaffoldConfig, 'outDir' | 'published'>): string {
   const install = shellLine(outsideAnyRepository(config.outDir), 'pnpm install');
   const purpose = config.published ? 'install published dependencies' : 'materialize local links';
-  return `Dev scaffold ready. Run \`cd ${path.relative(process.cwd(), config.outDir) || '.'} && ${install}\` to ${purpose}.`;
+  const dir = path.relative(process.cwd(), config.outDir) || '.';
+  return `Dev scaffold ready. Run \`(cd ${dir} && ${install})\` to ${purpose}.`;
 }
 
 async function buildDevkitPackages(): Promise<void> {

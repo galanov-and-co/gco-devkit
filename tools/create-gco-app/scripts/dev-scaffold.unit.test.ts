@@ -1,6 +1,8 @@
+import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { describe, expect, it, afterEach, beforeAll, afterAll } from 'vitest';
 import { outsideAnyRepository, shellLine } from '../src/scaffold/outside-any-repository.js';
 import {
@@ -178,8 +180,21 @@ describe('dev scaffold ready message', () => {
 
     for (const published of [true, false]) {
       const message = readyMessage({ outDir, published });
-      expect(message).toContain(`&& ${install}\``);
+      expect(message).toContain(`\`(cd ${path.relative(process.cwd(), outDir)} && ${install})\``);
       expect(message).not.toMatch(/&& pnpm install/);
     }
+  });
+
+  // The README and wiki recipes run their next command from where this one was typed, so the printed line must
+  // leave the shell where it was.
+  it('names a command that leaves the shell in the directory it was typed in', async () => {
+    const outDir = await mkdtemp(path.join(tmpdir(), 'dev-scaffold-ready-'));
+    generatedDirs.push(outDir);
+    const command = /`([^`]+)`/.exec(readyMessage({ outDir, published: true }))?.[1] ?? '';
+    const probe = command.replace(/ pnpm install\)$/, ' true)');
+    expect(probe).not.toBe(command);
+
+    const { stdout } = await promisify(execFile)('/bin/sh', ['-c', `${probe} && pwd`], { cwd: process.cwd() });
+    expect(stdout.trim()).toBe(process.cwd());
   });
 });
