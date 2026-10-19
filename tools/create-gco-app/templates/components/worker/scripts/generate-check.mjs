@@ -5,17 +5,19 @@
  * (any file type: prettier and orval are not limited to `.ts`), runs `pnpm run openapi:codegen` in place, compares,
  * and then puts the tree back exactly as it found it — on drift, on success, on a codegen failure and on a SIGHUP,
  * SIGINT or SIGTERM the check receives. A check that left the regenerated files behind would read green on its own
- * output the next time it ran. Codegen runs in a process group of its own; the restore waits until nothing is left in
- * that group, so a grandchild such as `pnpm exec orval` cannot write after it. Where pnpm runs the script in a group
- * of its own (11.27.1 and later, with no terminal), that inner group is pnpm's to stop, which it does on a signal.
+ * output the next time it ran. Where there are process groups, codegen runs in a group of its own and the restore waits
+ * until nothing is left in that group, so a grandchild such as `pnpm exec orval` cannot write after it. Where there are
+ * none (Windows), the check signals codegen alone and does not wait for its children, so a grandchild that outlives
+ * codegen can still write after the restore. Where pnpm runs the script in a group of its own (11.27.1 and later, with
+ * no terminal), that inner group is pnpm's to stop, which it does on a signal.
  *
  * Exit codes: 0 no drift; 1 drift, codegen failed, or the check refused to start (a symlink or other non-file entry
  * under a generated root, or a snapshot that could not be read — codegen never ran); 2 the restore itself failed, or a
  * process in codegen's group survived SIGKILL and may write again (the message says which); 129 SIGHUP; 130 SIGINT;
  * 143 SIGTERM. A SIGKILL cannot be caught, so it leaves whatever codegen wrote.
  *
- * Signals. The check forwards a signal it receives to codegen's whole process group, so it does not depend on pnpm
- * relaying it: pnpm 11.1.2 relays to its own child only, and that child (orval-codegen.mjs) has no handlers, so its
+ * Signals. Where there are process groups, the check forwards a signal it receives to codegen's whole group, so it
+ * does not depend on pnpm relaying it: pnpm 11.1.2 relays to its own child only, and that child (orval-codegen.mjs) has no handlers, so its
  * `pnpm exec orval` would outlive it. A SIGHUP goes as SIGTERM, because pnpm 11.27.1 and later, which run a script in
  * a process group of their own when there is no terminal, relay only SIGINT and SIGTERM to it.
  *
