@@ -29,6 +29,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
@@ -54,6 +55,11 @@ exit 97
 
 let scratch: string;
 let bin: string;
+/**
+ * A preload that makes the check see `process.platform === 'win32'`, so the path it takes where process groups do not
+ * exist (no `detached`, no group to signal) runs here without Windows.
+ */
+let asWindows: string;
 /** Codegen pids a test left alive: the defect lets the codegen outlive an interrupted check. */
 const strays: number[] = [];
 
@@ -63,6 +69,12 @@ beforeAll(async () => {
   await mkdir(bin);
   await writeFile(path.join(bin, 'pnpm'), PNPM_STAND_IN, 'utf8');
   await chmod(path.join(bin, 'pnpm'), 0o755);
+  asWindows = path.join(scratch, 'as-windows.mjs');
+  await writeFile(
+    asWindows,
+    "Object.defineProperty(process, 'platform', { value: 'win32' });\n",
+    'utf8',
+  );
 });
 
 afterEach(() => {
@@ -185,9 +197,13 @@ async function check(pkg: string): Promise<Run> {
 /** Starts the check, waits for the codegen to report it is running, then sends `signal` as `target` says. */
 async function interrupted(
   fx: Fixture,
-  { signal, target }: { signal: NodeJS.Signals; target: 'check' | 'group' },
+  {
+    signal,
+    target,
+    nodeArgs = [],
+  }: { signal: NodeJS.Signals; target: 'check' | 'group'; nodeArgs?: string[] },
 ): Promise<Run> {
-  const child = spawn(process.execPath, ['scripts/generate-check.mjs'], {
+  const child = spawn(process.execPath, [...nodeArgs, 'scripts/generate-check.mjs'], {
     cwd: fx.pkg,
     env: env(fx.pkg),
     detached: true,
@@ -431,7 +447,7 @@ describe('worker generate-check', () => {
     15_000,
   );
 
-  it('stops a codegen grandchild left running when codegen fails partway, and the tree stays restored', async () => {
+  it('waits for a codegen grandchild left running when codegen fails partway, and the tree stays restored', async () => {
     const fx = await fixture(nested({ failPartway: true }));
     const before = await tree(fx.pkg);
 
@@ -443,6 +459,21 @@ describe('worker generate-check', () => {
     expect(run.output).toContain('nested codegen started');
     expect(await tree(fx.pkg)).toEqual(before);
   }, 15_000);
+
+  it('forwards a signal to codegen itself where there are no process groups, as on Windows', async () => {
+    const fx = await fixture(SLOW_CODEGEN);
+    const before = await tree(fx.pkg);
+
+    const run = await interrupted(fx, {
+      signal: 'SIGTERM',
+      target: 'check',
+      nodeArgs: ['--import', pathToFileURL(asWindows).href],
+    });
+
+    expect(run.code, run.output).toBe(143);
+    expect(run.afterSignalMs).toBeLessThan(STOPPED_THE_CODEGEN_MS);
+    expect(await tree(fx.pkg)).toEqual(before);
+  });
 
   it('restores the tree and exits 143 on a SIGTERM', async () => {
     const fx = await fixture(SLOW_CODEGEN);

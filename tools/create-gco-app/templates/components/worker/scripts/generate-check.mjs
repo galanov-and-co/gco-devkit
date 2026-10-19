@@ -47,7 +47,10 @@ let codegenGroup;
 
 /** Sends `signal` to every process in codegen's group, or to codegen alone where groups do not exist (Windows). */
 function signalCodegen(signal) {
-  if (codegenGroup === undefined) return;
+  if (codegenGroup === undefined) {
+    codegen?.kill(signal);
+    return;
+  }
   try {
     process.kill(-codegenGroup, signal);
   } catch {
