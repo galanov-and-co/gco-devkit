@@ -6,17 +6,19 @@
  * pass every test, and still be missing from the package a user installs. This
  * suite asserts on the tarball itself, which is the only place that bug is visible.
  *
- * The bug it exists to prevent: **npm strips any file named `.gitignore` from a
- * tarball**, unconditionally, whatever `files` says. The ignore templates therefore
- * ship as `gitignore` and are renamed on copy (`templateDestPath`). If someone
- * "fixes" a template back to `.gitignore`, every repo scaffolded from the published
- * package silently loses its ignore rules — `node_modules` becomes committable and,
- * worse, so does a real `.dev.vars` / `.env` (`portfolio/rules/secrets.md`: runtime
- * secrets are never committed).
+ * The bug it exists to prevent: **npm strips any file named `.gitignore` or `.npmrc`
+ * from a tarball**, unconditionally, whatever `files` says. Those templates therefore
+ * ship as `gitignore` and `npmrc` and are renamed on copy (`templateDestPath`). If
+ * someone "fixes" a template back to `.gitignore`, every repo scaffolded from the
+ * published package silently loses its ignore rules — `node_modules` becomes
+ * committable and, worse, so does a real `.dev.vars` / `.env`
+ * (`portfolio/rules/secrets.md`: runtime secrets are never committed). Back to
+ * `.npmrc`, and the scaffold finds `@galanov-and-co/*` only through the developer's
+ * own `~/.npmrc` (gco-devkit#1013).
  */
 
 import { execFile } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -86,12 +88,28 @@ describe('packaging — the published tarball', () => {
     );
   });
 
-  it('contains no `.gitignore` template — npm would silently drop it', () => {
-    // The failure mode is invisible: the file exists in the repo, the tests pass,
-    // and it is simply absent from what users install. So we assert the source
-    // shape too, not just the tarball.
-    const dotted = files.filter((f) => path.basename(f) === '.gitignore');
-    expect(dotted, 'npm strips these — rename to `gitignore`').toEqual([]);
+  it('ships the root registry template, so a scaffold from npm finds @galanov-and-co packages', () => {
+    // npm strips `.npmrc` exactly as it strips `.gitignore` (gco-devkit#1013): a template named
+    // `.npmrc` is absent from the tarball, and a scaffold from the published package resolves the
+    // scope only through the developer's own `~/.npmrc`. Shipped dotless, renamed on copy.
+    const npmrcs = files.filter((f) => path.basename(f) === 'npmrc');
+    expect(
+      npmrcs,
+      'registry template missing from the tarball — a scaffold from npm would have no .npmrc',
+    ).toEqual(['templates/root/npmrc']);
+  });
+
+  it('keeps no `.npmrc` or `.gitignore` under templates/ — npm would silently drop it', async () => {
+    // The tarball cannot show this: npm drops the file before the report is written, so the
+    // check reads the source tree. An installed `node_modules` is not template source and npm
+    // never packs it; its packages carry their own dotfiles.
+    const dotted = (
+      await readdir(path.join(PKG_ROOT, 'templates'), { recursive: true, withFileTypes: true })
+    )
+      .filter((e) => !e.parentPath.split(path.sep).includes('node_modules'))
+      .filter((e) => e.isFile() && (e.name === '.npmrc' || e.name === '.gitignore'))
+      .map((e) => path.relative(PKG_ROOT, path.join(e.parentPath, e.name)));
+    expect(dotted, 'npm strips these — ship them dotless (`npmrc`, `gitignore`)').toEqual([]);
   });
 
   it('ships the values-free env templates the secrets convention points at', () => {

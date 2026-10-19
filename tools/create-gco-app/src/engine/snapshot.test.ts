@@ -48,10 +48,10 @@ describe('root templates', () => {
   });
 
   it('renders .npmrc with devkit package registry', async () => {
-    const tplPath = path.join(TEMPLATES_DIR, 'root/.npmrc');
+    const tplPath = path.join(TEMPLATES_DIR, 'root/npmrc');
     const output = await renderTemplate(tplPath, fixtureContext);
 
-    assertNoUnprocessedTags(output, 'root/.npmrc');
+    assertNoUnprocessedTags(output, 'root/npmrc');
     expect(output).toContain('@galanov-and-co:registry=https://npm.pkg.github.com');
   });
 
