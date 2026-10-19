@@ -103,6 +103,12 @@ export const NEEDS_THE_GENERATED_PROJECT: Readonly<Record<string, string>> = {
   'templates/components/worker/tests/errors.unit.test.ts':
     'imports `cloudflare:workers` (the vitest-pool-workers runtime) and reads the catalog through ASSETS, ' +
     "which `gco-i18n sync` fills in the generated project",
+  'templates/components/worker/tests/middleware/error-handler.unit.test.ts':
+    'imports `cloudflare:workers` (the vitest-pool-workers runtime) and reads the catalog through ASSETS, ' +
+    "which `gco-i18n sync` fills in the generated project",
+  'templates/components/worker/tests/greeting/routes.unit.test.ts':
+    'imports `cloudflare:workers` (the vitest-pool-workers runtime) and reads the catalog through ASSETS, ' +
+    "which `gco-i18n sync` fills in the generated project",
   'templates/components/worker/tests/i18n/negotiate.unit.test.ts':
     'imports `src/i18n/locales.ts`, which `gco-i18n sync` writes in the generated project, and ' +
     '`@galanov-and-co/i18n`, a generated Worker runtime dependency',

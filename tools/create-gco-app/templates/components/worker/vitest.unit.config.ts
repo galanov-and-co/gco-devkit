@@ -20,7 +20,10 @@ export default defineConfig({
     include: ['**/*.unit.test.ts'],
     reportsDirectory: './.unit-tests',
     coverageThresholds: { branches: 90, functions: 90, lines: 90, statements: 90 },
-    // src/index.ts is a thin composition root (wiring only); src/env.schema.ts
+    // src/index.ts is the composition root (portfolio/rules/workers/modulith.md §12): it
+    // applies the env check (once per app), the error handlers and the routes. Their logic
+    // lives in src/env.ts, src/middleware/error-handler.ts and src/greeting/, all measured
+    // here; /health's constant reply stays inline. src/env.schema.ts
     // is config-only (zod schema + TS types, no runtime branches); src/generated/**
     // is machine-generated output. src/env.ts (where `validateEnv` lives) is
     // INCLUDED in coverage — its branches are exercised by env.unit.test.ts.
