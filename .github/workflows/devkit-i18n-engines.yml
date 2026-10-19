@@ -1,4 +1,4 @@
-# THE I18N REGISTRY'S ENGINE COLUMNS, CHECKED AGAINST THE ENGINES (phase-5-registry.md step 7).
+# THE I18N REGISTRY'S ENGINE COLUMNS, CHECKED AGAINST THE ENGINES.
 #
 # `packages/i18n/registry/languages.yaml` records, per language, which Intl data each engine
 # prints; `registry/probe/<engine>.json` holds the verdicts it was generated from. Build & Test
@@ -7,7 +7,7 @@
 #     verdicts say, both ways, on the build they name;
 #   - WebKit is held to its build: Playwright's WebKit must still be the build `webkit.json`
 #     names. Its verdicts are measured on macOS, because Linux WebKit is another port and prints
-#     differently (the AI-first localization plan's decisions.md PD-70);
+#     differently, and the WebKit our users run is Safari's, on macOS and iOS;
 #   - ny's and iu's dates are formatted inside workerd;
 #   - the correctness suite runs in Chromium, WebKit, Gecko and the probed workerd build;
 #   - a browser page's format data, the compiled number formatter, the plural exceptions and the

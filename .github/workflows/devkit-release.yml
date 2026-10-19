@@ -77,7 +77,7 @@ jobs:
     #   hand-rotated organisation PAT, held precisely BECAUSE it triggers workflows the
     #   built-in token cannot — so a host that reads it can open a release PR that runs
     #   CI everywhere. The workflow-level block also grants `contents: write`,
-    #   `pull-requests: write` and `packages: write` (DE-13); that token expires with the
+    #   `pull-requests: write` and `packages: write`; that token expires with the
     #   job. Either kind alone pins this job.
     # Only `main` releases; see the header. Every later job `needs` this one, so a
     # skipped release-please skips the run.
@@ -110,10 +110,11 @@ jobs:
     # runner-class: credential-bearing (write-scoped built-in token)
     #   No secret of its own, but `permissions:` is declared at WORKFLOW level and there
     #   is no job-level override, so this job's built-in token carries `contents: write`,
-    #   `pull-requests: write` and `packages: write` exactly as `release-please` does
-    #   (DE-13). Classification reads the block the token actually receives, not the
-    #   steps' intent — this job clones the repository's full history and reads files
-    #   at each release commit, runs no build and publishes nothing, and is pinned anyway.
+    #   `pull-requests: write` and `packages: write` exactly as `release-please` does.
+    #   Classification reads the block the token actually receives, not the steps' intent
+    #   (`portfolio/rules/devops/cicd.md` §7) — this job clones the repository's full history
+    #   and reads files at each release commit, runs no build and publishes nothing, and is
+    #   pinned anyway.
     runs-on: ubuntu-latest
     outputs:
       npm: ${{ steps.sort.outputs.npm }}

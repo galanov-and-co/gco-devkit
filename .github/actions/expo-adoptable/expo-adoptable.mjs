@@ -27,24 +27,19 @@
 //
 // IDENTITY IS THE MARKER, AND NOTHING ELSE. The match is made by parsing the HTML
 // marker out of each candidate's body and comparing its `workspace-file` and
-// `catalog-name` against this run's own inputs. A label-only lookup was a defect with
-// three consequences: a human applying the producer label to a real issue would make this
+// `catalog-name` against this run's own inputs. A label-only lookup would have
+// three consequences: a human applying that label to a real issue would make this
 // job exit 2 forever; if that mislabelled issue were the only match, the next run would
-// PATCH a tracked item's title and body out of existence; and it contradicts the
+// PATCH a tracked item's title and body out of existence; and it would contradict the
 // multi-app design, whose subject dimension is (workspace-file, catalog-name). A
 // candidate with NO matching marker is IGNORED — not adopted, and not fatal. Only a
 // duplicate MARKER match exits 2.
 //
-// THE PRODUCER LABEL IS GONE, AND WAS NOT RENAMED. `expo-sdk` existed only to narrow the
-// candidate list, and narrowing on it was never load-bearing: the marker already decided
-// every match, so the label's whole contribution was a smaller list plus a precondition —
-// the label had to pre-exist in the repository, or the job exited 2 before doing anything.
-// Nothing needs it, and a renamed label would re-create a
-// prerequisite the design does not need. What went with it: the `PRODUCER_LABEL` constant,
-// the pre-write probe that asserted the label existed, the `labels:` qualifier on the
-// candidate listing, and the `labels` array on the POST that creates the notice. The cost
-// is that the candidate list is now the repository's WHOLE issue list, paged — see
-// `listCandidates`.
+// NO PRODUCER LABEL. The candidate listing carries no `labels:` qualifier and nothing
+// probes for a label: the marker decides every match, so a label would add only a smaller
+// list and a precondition — it would have to pre-exist in the repository, or the job would
+// exit 2 before doing anything. The cost is that the candidate list is the repository's
+// WHOLE issue list, paged — see `listCandidates`.
 //
 // THE NOTICE THEREFORE CARRIES NO LABEL. That is deliberate and not an oversight: GitHub
 // CREATES a missing label as a side effect of issue creation, so a `labels:` array on the

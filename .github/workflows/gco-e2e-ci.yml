@@ -68,8 +68,9 @@ env:
 # Keyed on `frontend-path` as well as the ref (`devkit/rules/reusable-workflows.md` §8). Inside a
 # called workflow `github.ref` is the CALLER's ref, identical across every `strategy.matrix` leg —
 # and this is a LIVE shape, not a hypothetical: the scaffolder's `common/e2e-ci.yml.eta` emits
-# `strategy.matrix.include` over every frontend component, so a two-frontend project runs this twice
-# in one job, and the ref alone would let the second leg cancel the first.
+# `strategy.matrix.include` over every frontend component, so a two-frontend project calls this twice
+# in one run, one matrix job per frontend, and the ref alone would let the second leg cancel the
+# first.
 concurrency:
   group: e2e-${{ inputs.frontend-path }}-${{ github.ref }}
   cancel-in-progress: true

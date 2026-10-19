@@ -28,14 +28,11 @@ on:
 
   workflow_dispatch: {}
 
-# Auto-cancel superseded runs (portfolio/rules/devops/cicd.md §6). Load-bearing here rather
-# than a formality: the triggers above carry no `paths:` filter, so every push to a PR
-# branch queues a whole-repo scan, and nothing else would cancel the one it supersedes.
-# The sibling scans get this from their reusables (`gco-secret-scan.yml`,
-# `gco-osv-scan.yml` both declare a group); `gco-semgrep.yml` declares none, so this
-# caller must. It is declared here and not there deliberately — `gco-semgrep.yml` is
-# already consumed at `@v1` by other repos, and decision 2 keeps the pre-existing
-# reusables untouched so no edit propagates when `devkit-tag-actions.yml` moves the tag.
+# Auto-cancel superseded runs (portfolio/rules/devops/cicd.md §6): the triggers above carry
+# no `paths:` filter, so every push to a PR branch queues a whole-repo scan.
+# `gco-semgrep.yml` declares its own group, as every reusable must
+# (`devkit/rules/reusable-workflows.md` §8); this one is the caller's, and cancels the
+# superseded run as a whole.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

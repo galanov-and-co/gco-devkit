@@ -33,8 +33,9 @@ env:
 
 # Keyed on `go-version-file` as well as the ref (`devkit/rules/reusable-workflows.md` §8) — that is
 # the input the matrix varies. LIVE shape: `common/openapi-ci.yml.eta` emits
-# `strategy.matrix.include` over every Go component, so a two-component project runs this twice in
-# one job under one caller ref, and the ref alone would cancel the first leg.
+# `strategy.matrix.include` over every Go component, so a two-component project calls this twice in
+# one run, one matrix job per component, under one caller ref, and the ref alone would cancel the
+# first leg.
 concurrency:
   group: openapi-${{ inputs.go-version-file }}-${{ github.ref }}
   cancel-in-progress: true
