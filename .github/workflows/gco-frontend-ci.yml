@@ -357,7 +357,8 @@ jobs:
 
       # Gated on the `svelte` input (default true): Svelte is the primary island
       # provider, so callers run this step by default. A React-only frontend with
-      # no Svelte toolchain opts out by passing `svelte: false` (see decisions.md §9).
+      # no Svelte toolchain opts out by passing `svelte: false`
+      # (portfolio/rules/frontend/tech-stack.md §2: Svelte default, React fallback).
       - name: Svelte lint
         if: inputs.svelte
         run: pnpm run lint:svelte

@@ -67,9 +67,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Before the doctor, so it runs whether or not the doctor would refuse, and a red job's log is its own
-      # (decisions PD-38 of the AI-first localization plan). A shallow checkout lacks the base and the PR's commits,
-      # which scope shrink reads for an `i18n-scope:` trailer: fetch the merge ref's full history, then the base, so
+      # Before the doctor, so it runs whether or not the doctor would refuse, and a red job's log is its own.
+      # A shallow checkout lacks the base and the PR's commits, which scope shrink reads for an `i18n-scope:`
+      # trailer: fetch the merge ref's full history, then the base, so
       # `origin/$BASE..HEAD` holds the PR's own commits and no base commit (tools/i18n-cli README, "Scope shrink in CI").
       - name: i18n check
         if: ${{ inputs.enable-i18n-check }}

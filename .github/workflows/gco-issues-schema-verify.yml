@@ -25,7 +25,7 @@
 # `GCO_APP_ID` is an organization VARIABLE, not a secret: it is public config
 # (`portfolio/rules/secrets.md` §2), so it is read as `vars.*` and never as `secrets.*`.
 #
-# ─── The permission set is measured, not guessed (plan step 3.2) ──────────────────────
+# ─── The permission set is measured, not guessed ──────────────────────────────────────
 #
 # Minted with an explicit permissions body and ablated one permission at a time against the
 # live store on 2026-09-15 (run 35002183923). The API's own snake_case names, and what each
@@ -81,7 +81,8 @@ on:
           `issue-schema.yaml` against the base ref's and treats exactly the objects THIS
           pull request adds as expected-absent. A removal, a changed option or an undeclared
           live object still fails in both modes. Only a `pull_request` caller may pass
-          `pending`, so the tolerance cannot leak onto `main` (D17).
+          `pending`, so the tolerance cannot leak onto `main`: the step "Refuse an illegal
+          mode, and refuse `pending` outside a pull request" fails it on any other event.
         type: string
         required: false
         default: strict
@@ -153,8 +154,8 @@ jobs:
     #
     # Independently, a fleet route is not even available: the `issues` CLI spawns the real
     # `gh` (`packages/issues/src/gh.ts`), and `gh` is not in the `gco-runner` image —
-    # measured on the fleet, not inferred from the Dockerfile (plan step 3.2, run
-    # 35002465480). Either reason alone pins this job hosted.
+    # measured on the fleet, not inferred from the Dockerfile (run 35002465480).
+    # Either reason alone pins this job hosted.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -180,7 +181,7 @@ jobs:
             strict) ;;
             pending)
               if [ "$EVENT" != "pull_request" ] && [ "$EVENT" != "pull_request_target" ]; then
-                echo "::error::mode 'pending' was passed on a '${EVENT}' event. Only a pull_request caller may tolerate its own additions (D17); on main nothing is tolerated."
+                echo "::error::mode 'pending' was passed on a '${EVENT}' event. Only a pull_request caller may tolerate its own additions; on main nothing is tolerated."
                 exit 1
               fi
               ;;
