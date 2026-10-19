@@ -59,6 +59,7 @@
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { generateViaCreate } from './harness/generate.js';
 import { runCommand } from './harness/exec.js';
+import { outsideAnyRepositoryOptions } from './harness/outside-any-repository.js';
 import { pseudoFill } from './harness/pseudo-fill.js';
 import { SHARED_SCAFFOLDS_FIXTURE_PATH as FIXTURE_PATH } from './harness/fixture-path.js';
 import {
@@ -117,6 +118,7 @@ async function buildSharedScaffold(slug: string): Promise<FixtureEntry> {
   const install = await runCommand('pnpm', ['install', '--frozen-lockfile'], {
     cwd: scaffold.projectDir,
     timeout: 20 * 60_000,
+    ...outsideAnyRepositoryOptions(scaffold.projectDir),
   });
   if (install.exitCode !== 0) {
     throw new Error(

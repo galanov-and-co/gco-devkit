@@ -20,8 +20,10 @@ import {
   generateViaCreate,
   getScenario,
   requireCapabilities,
+  outsideAnyRepositoryOptions,
   runCommand,
   type CommandResult,
+  type RunOptions,
   type GeneratedScaffold,
 } from '../harness/index.js';
 import {
@@ -44,8 +46,14 @@ import { pseudoFill } from '../harness/pseudo-fill.js';
 const gate = requireCapabilities('node', 'pnpm');
 const LOCALE = 'en';
 
-async function run(cwd: string, command: string, args: string[], label: string): Promise<CommandResult> {
-  const result = await runCommand(command, args, { cwd, timeout: 15 * 60_000 });
+async function run(
+  cwd: string,
+  command: string,
+  args: string[],
+  label: string,
+  options: Pick<RunOptions, 'env' | 'unsetEnv'> = {},
+): Promise<CommandResult> {
+  const result = await runCommand(command, args, { cwd, timeout: 15 * 60_000, ...options });
   if (result.exitCode !== 0) throw new Error(`${label} failed:\n${result.output.slice(-3000)}`);
   return result;
 }
@@ -76,7 +84,7 @@ describe('T3 — the live-count island’s format data follows the browser allow
     });
     root = path.join(scaffold.projectDir, frontendDir('main'));
     await installLiveCountIsland(root, LOCALE);
-    await run(scaffold.projectDir, 'pnpm', ['install'], 'install');
+    await run(scaffold.projectDir, 'pnpm', ['install'], 'install', outsideAnyRepositoryOptions(scaffold.projectDir));
     // The pseudo-filled fixture: whatever this scaffold's set or fixture keys leave untranslated is filled, since a
     // tree short of a key fails its build closed.
     const fill = await pseudoFill(scaffold.projectDir, scaffold.scenarioDir);

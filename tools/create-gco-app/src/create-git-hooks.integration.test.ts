@@ -1,18 +1,20 @@
 /**
  * Step 11 of `createProject`: a fresh scaffold ends with its git hooks installed.
  *
- * The scaffold's `pnpm install` runs lefthook's postinstall, which installs the hooks only inside a repository, and
- * the install runs before `git init`. So unless step 11 installs them after the initial commit, the scaffold refuses
- * no commit at all: not an incomplete catalog (`i18n-check`, PD-32), not a commit to `main`.
+ * The scaffold's `pnpm install` runs lefthook's postinstall, which installs the hooks in the repository it finds from
+ * the target, and the install runs before `git init`, with no repository discoverable (gco-devkit#1037). So unless
+ * step 11 installs them after the initial commit, the scaffold refuses no commit at all: not an incomplete catalog
+ * (`i18n-check`, PD-32), not a commit to `main`.
  *
  * The registry install is the one thing stood in for. The injected `pnpm` runs, for `install`, lefthook's own
- * postinstall script from this workspace, in the target directory, which is what the real install runs there; and
- * for `exec lefthook install`, the same lefthook binary. `git init`, the commit and lefthook's decisions are real.
+ * postinstall script from this workspace, in the target directory and the environment `createProject` hands it,
+ * which is what the real install runs there; and for `exec lefthook install`, the same lefthook binary. `git init`,
+ * the commit and lefthook's decisions are real.
  */
 
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -20,6 +22,7 @@ import { promisify } from 'node:util';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createProject } from './create.js';
 import type { CommandOutcome } from './scaffold/apply-issue-schema.js';
+import { applyRunEnvironment, type RunEnvironment } from './scaffold/outside-any-repository.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -67,18 +70,21 @@ afterEach(async () => {
 
 /** The `pnpm` stand-in. `fail` names a command that exits non-zero. */
 function pnpmStandIn(fail?: string): {
-  run: (targetDir: string, args: string[]) => Promise<void>;
+  run: (targetDir: string, args: string[], environment?: RunEnvironment) => Promise<void>;
   calls: string[];
 } {
   const calls: string[] = [];
-  const run = async (targetDir: string, args: string[]): Promise<void> => {
+  const run = async (targetDir: string, args: string[], environment?: RunEnvironment): Promise<void> => {
     const command = args.join(' ');
     calls.push(command);
     if (command === fail) throw new Error(`pnpm ${command} exited with code 1`);
     if (command === 'install') {
       await execFileAsync(process.execPath, [LEFTHOOK_POSTINSTALL], {
         cwd: targetDir,
-        env: { ...process.env, INIT_CWD: targetDir },
+        env: {
+          ...(environment === undefined ? process.env : applyRunEnvironment(environment)),
+          INIT_CWD: targetDir,
+        },
       });
     } else if (command === 'exec lefthook install') {
       await execFileAsync(LEFTHOOK_BIN, ['install'], { cwd: targetDir });
@@ -90,9 +96,10 @@ function pnpmStandIn(fail?: string): {
 
 const NO_SCHEMA = (): Promise<CommandOutcome> => Promise.resolve({ exitCode: 0, output: '' });
 
-async function scaffold(options: { install: boolean; git: boolean; fail?: string }) {
-  const targetDir = path.join(tmpdir(), `cga-hooks-${Date.now()}-${Math.random().toString(36).slice(2)}`);
-  tempDirs.push(targetDir);
+async function scaffold(options: { install: boolean; git: boolean; fail?: string; parent?: string }) {
+  const name = `cga-hooks-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const targetDir = path.join(options.parent ?? tmpdir(), name);
+  tempDirs.push(options.parent ?? targetDir);
   const pnpm = pnpmStandIn(options.fail);
   const result = await createProject({
     projectName: 'hooks-probe',
@@ -158,5 +165,53 @@ describe('createProject — step 11, the git hooks', () => {
     expect(calls).toEqual(['install', 'openapi:codegen']);
     expect(existsSync(path.join(targetDir, '.git'))).toBe(false);
     expect(result.gitHooksPending).toBe(false);
+  }, 180_000);
+});
+
+describe('createProject — inside another repository (gco-devkit#1037)', () => {
+  const HOOKS = ['pre-commit', 'commit-msg', 'pre-push'];
+
+  /** A repository with a lefthook config naming `HOOKS`, and a sentinel script for each. */
+  async function enclosingRepository(): Promise<string> {
+    const repo = await mkdtemp(path.join(tmpdir(), 'cga-hooks-enclosing-'));
+    await execFileAsync('git', ['init', '-q'], { cwd: repo });
+    await writeFile(
+      path.join(repo, 'lefthook.yml'),
+      HOOKS.map((name) => `${name}:\n  jobs:\n    - run: 'true'\n`).join(''),
+    );
+    for (const name of HOOKS) {
+      await writeFile(path.join(repo, '.git', 'hooks', name), `#!/bin/sh\n# sentinel ${name}\n`, { mode: 0o755 });
+    }
+    return repo;
+  }
+
+  async function hookFiles(repo: string): Promise<Record<string, string>> {
+    const dir = path.join(repo, '.git', 'hooks');
+    const files: Record<string, string> = {};
+    for (const name of (await readdir(dir)).sort()) files[name] = await readFile(path.join(dir, name), 'utf-8');
+    return files;
+  }
+
+  it("leaves the enclosing repository's hooks unchanged and installs the scaffold's own", async () => {
+    const repo = await enclosingRepository();
+    const before = await hookFiles(repo);
+
+    const { targetDir, result } = await scaffold({ install: true, git: true, parent: repo });
+
+    expect(await hookFiles(repo)).toEqual(before);
+    for (const name of ['pre-commit', 'commit-msg']) {
+      expect(await hook(targetDir, name), `.git/hooks/${name}`).toMatch(/lefthook/);
+    }
+    expect(result.gitHooksPending).toBe(false);
+  }, 180_000);
+
+  it("leaves the enclosing repository's hooks unchanged without git, where the tree never becomes a repository", async () => {
+    const repo = await enclosingRepository();
+    const before = await hookFiles(repo);
+
+    const { targetDir } = await scaffold({ install: true, git: false, parent: repo });
+
+    expect(await hookFiles(repo)).toEqual(before);
+    expect(existsSync(path.join(targetDir, '.git'))).toBe(false);
   }, 180_000);
 });

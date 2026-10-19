@@ -13,7 +13,8 @@
  *    `go mod tidy` internally so `go.sum` is in place by the end.
  * 9. Render GitHub workflows from templates/.github/workflows/, then seed the
  *    project's wiki section when a gco-wiki checkout is reachable
- * 10. pnpm install (if options.install), then `pnpm openapi:codegen` when a worker or go is present
+ * 10. pnpm install (if options.install), then `pnpm openapi:codegen` when a worker or go is present, both with
+ *     no repository discoverable from the tree, so no install script reaches an enclosing one
  * 11. git init + initial commit (if options.git), then the git hooks (if options.install too)
  * 12. Preview the work-tracking schema for the new repository (if options.git) —
  *     ALWAYS a dry run, never `--apply`; the outcome is reported, never thrown
@@ -55,6 +56,11 @@ import { seedProjectWiki } from './scaffold/wiki-seed.js';
 import { templateDestPath } from './scaffold/template-path.js';
 import { assertDatabaseName, firstSchemaFor } from './scaffold/postgres-schemas.js';
 import { applyIssueSchema, type CommandRunner } from './scaffold/apply-issue-schema.js';
+import {
+  applyRunEnvironment,
+  outsideAnyRepository,
+  type RunEnvironment,
+} from './scaffold/outside-any-repository.js';
 import type { ApplyIssueSchemaResult } from './scaffold/apply-issue-schema.js';
 import { namedCatalogsFor } from './dependencies/named-catalogs.js';
 import { getDependencySources, overridesFor } from './dependencies/sources.js';
@@ -108,9 +114,10 @@ export interface CreateOptions {
   runIssueSchemaCommand?: CommandRunner;
   /**
    * Runs one `pnpm` command in the target directory: steps 10 and 11 call it. Injected by tests,
-   * which stand in for the registry install; production passes nothing and spawns `pnpm`.
+   * which stand in for the registry install; production passes nothing and spawns `pnpm`. `environment`, when
+   * given, is applied over the inherited environment: step 10 passes `outsideAnyRepository`.
    */
-  runPnpmCommand?: (targetDir: string, args: string[]) => Promise<void>;
+  runPnpmCommand?: (targetDir: string, args: string[], environment?: RunEnvironment) => Promise<void>;
 }
 
 // ─── File helpers ────────────────────────────────────────────────────────────
@@ -407,12 +414,13 @@ async function writeInitialConfigs(
 
 // ─── pnpm install ─────────────────────────────────────────────────────────────
 
-async function runPnpm(targetDir: string, args: string[]): Promise<void> {
+async function runPnpm(targetDir: string, args: string[], environment?: RunEnvironment): Promise<void> {
   const { spawn } = await import('node:child_process');
 
   await new Promise<void>((resolve, reject) => {
     const child = spawn('pnpm', args, {
       cwd: targetDir,
+      env: environment === undefined ? process.env : applyRunEnvironment(environment),
       stdio: 'inherit',
       shell: false,
     });
@@ -674,10 +682,14 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     );
   }
 
-  // 10. pnpm install
+  // 10. pnpm install. The tree is not a repository yet, so lefthook's postinstall would walk up to the repository
+  // enclosing it, if any, and overwrite that repository's hooks: no repository is discoverable from the tree while
+  // it installs (`outsideAnyRepository`, gco-devkit#1037). The codegen gets the same, because pnpm installs again
+  // before a run whenever it finds the dependencies out of date.
   let openapiCodegenPending = false;
   if (install) {
-    await pnpm(targetDir, ['install']);
+    const noRepository = outsideAnyRepository(targetDir);
+    await pnpm(targetDir, ['install'], noRepository);
     // 10.1 The generated OpenAPI artifacts (the Worker's `src/generated/orval`, each caller's
     // `src/generated/clients`) are committed, and `openapi-codegen-check` refuses any commit that
     // touches the API specs while they are missing, a first commit made through the hooks included
@@ -687,7 +699,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     // machine may lack, and the tree is already written. It is reported instead.
     if (hasOpenapiConsumer(rootContext)) {
       try {
-        await pnpm(targetDir, ['openapi:codegen']);
+        await pnpm(targetDir, ['openapi:codegen'], noRepository);
       } catch {
         openapiCodegenPending = true;
       }
@@ -696,11 +708,12 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
     openapiCodegenPending = hasOpenapiConsumer(rootContext);
   }
 
-  // 11. git init, then the hooks. The install above ran lefthook's postinstall before the tree was
-  // a repository, so it installed nothing, and the scaffold would refuse no commit: not an
-  // incomplete catalog (`i18n-check`), not a commit to `main`. The hooks go in AFTER the initial
-  // commit, which they would refuse: it is made on `main`. A `--no-install` scaffold has no
-  // lefthook yet; its first `pnpm install` runs the postinstall inside the repository.
+  // 11. git init, then the hooks. The install above ran lefthook's postinstall where no repository
+  // was discoverable, so it installed no hooks anywhere, and the scaffold would refuse no commit:
+  // not an incomplete catalog (`i18n-check`), not a commit to `main`. The hooks go in AFTER the
+  // initial commit, which they would refuse: it is made on `main`. A `--no-install` scaffold has no
+  // lefthook yet; its first install, step 12's included (gco-devkit#839), runs the postinstall
+  // inside its own repository.
   let gitHooksPending = false;
   if (git) {
     await runGitInit(targetDir);

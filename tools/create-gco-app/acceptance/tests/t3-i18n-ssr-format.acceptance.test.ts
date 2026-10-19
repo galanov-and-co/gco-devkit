@@ -29,8 +29,10 @@ import {
   generateViaCreate,
   getScenario,
   requireCapabilities,
+  outsideAnyRepositoryOptions,
   runCommand,
   type CommandResult,
+  type RunOptions,
   type GeneratedScaffold,
   type WorkerBootResult,
 } from '../harness/index.js';
@@ -85,9 +87,15 @@ const NATIVE_SERVER_T = [
   '',
 ].join('\n');
 
-async function run(cwd: string, command: string, args: string[], label: string): Promise<CommandResult> {
+async function run(
+  cwd: string,
+  command: string,
+  args: string[],
+  label: string,
+  options: Pick<RunOptions, 'env' | 'unsetEnv'> = {},
+): Promise<CommandResult> {
   const timeout = 15 * 60_000;
-  const result = await runCommand(command, args, { cwd, timeout });
+  const result = await runCommand(command, args, { cwd, timeout, ...options });
   if (result.exitCode !== 0) throw new Error(commandFailureMessage(label, result, timeout));
   return result;
 }
@@ -141,7 +149,7 @@ describe('T3 — the ssr-format hy page served in workerd prints as its static t
     scaffold = await generateViaCreate(getScenario('frontend-only'), { generateLockfile: true });
     frontend = path.join(scaffold.projectDir, frontendDir(FRONTEND));
     await installSsrFormat(scaffold.projectDir, frontend);
-    await run(scaffold.projectDir, 'pnpm', ['install'], 'install');
+    await run(scaffold.projectDir, 'pnpm', ['install'], 'install', outsideAnyRepositoryOptions(scaffold.projectDir));
     console.log(`ssr-format catalogs: ${JSON.stringify(await pseudoFill(scaffold.projectDir, scaffold.scenarioDir))}`);
     console.log(`ssr-format data: ${(await writeSsrFormatData(frontend)).join(' ')}`);
     await build('static build');

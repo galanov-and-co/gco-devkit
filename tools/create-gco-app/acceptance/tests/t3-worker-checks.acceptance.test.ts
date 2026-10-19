@@ -78,6 +78,7 @@ import {
   parseBundleSizeKb,
   requireTier,
   rowGate,
+  outsideAnyRepositoryOptions,
   runCommand,
   Tier,
   withMutatedCopy,
@@ -884,6 +885,7 @@ describe('T3 — a Tier 0 worker builds without the FormatJS classes (single-wor
     const install = await runCommand('pnpm', ['install', '--frozen-lockfile'], {
       cwd: scaffold.projectDir,
       timeout: 20 * 60_000,
+      ...outsideAnyRepositoryOptions(scaffold.projectDir),
     });
     if (install.exitCode !== 0) {
       throw new Error(`Tier 0 worker scaffold install failed:\n${install.output.slice(-3000)}`);

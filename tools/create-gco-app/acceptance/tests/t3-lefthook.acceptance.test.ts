@@ -160,6 +160,7 @@ import {
   mutations,
   requireCapabilities,
   requireTier,
+  outsideAnyRepositoryOptions,
   runCommand,
   stagedContent,
   stagedPaths,
@@ -1227,6 +1228,7 @@ async function installCopy(source: string, label: string): Promise<string> {
   const result = await runCommand('pnpm', ['install', '--frozen-lockfile'], {
     cwd: copy,
     timeout: 12 * 60_000,
+    ...outsideAnyRepositoryOptions(copy),
   });
   if (result.exitCode !== 0) {
     throw new Error(
