@@ -463,7 +463,8 @@ describe('create — inside another repository', () => {
     };
     const enclosing = path.join(tmpDir, 'enclosing');
     await mkdir(enclosing);
-    // Without the variables git exports to hooks and `rebase --exec`, which would aim this `git init` elsewhere.
+    // Without the git variables the guard handles (`INHERITED_GIT_VARIABLES`): an inherited `GIT_DIR` and its kin would
+    // aim this `git init` elsewhere.
     const gitEnv: NodeJS.ProcessEnv = { ...process.env, ...env };
     for (const name of INHERITED_GIT_VARIABLES) delete gitEnv[name];
     await promisify(execFile)('git', ['init', '-q'], { cwd: enclosing, env: gitEnv });
