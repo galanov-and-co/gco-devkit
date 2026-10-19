@@ -22,7 +22,11 @@ import { promisify } from 'node:util';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createProject } from './create.js';
 import type { CommandOutcome } from './scaffold/apply-issue-schema.js';
-import { applyRunEnvironment, type RunEnvironment } from './scaffold/outside-any-repository.js';
+import {
+  applyRunEnvironment,
+  REPOSITORY_VARIABLES,
+  type RunEnvironment,
+} from './scaffold/outside-any-repository.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -34,7 +38,9 @@ const LEFTHOOK_POSTINSTALL = lefthookRequire.resolve('./postinstall.js');
 const LEFTHOOK_BIN = (lefthookRequire('./get-exe.js') as { getExePath: () => string }).getExePath();
 
 // The commit needs an identity, and git must not read this machine's global config: a `core.hooksPath` there would
-// move where lefthook writes. `LEFTHOOK` lets the postinstall run where `CI` is set, as on a developer machine.
+// move where lefthook writes. `LEFTHOOK` lets the postinstall run where `CI` is set, as on a developer machine. The
+// variables git exports to hooks, `!` aliases and `rebase --exec` go, so a `git rebase -x "pnpm test"` cannot point
+// this file's own git calls at the repository being rebased.
 const GLOBAL_CONFIG = path.join(tmpdir(), `cga-hooks-gitconfig-${process.pid}`);
 const ENV_OVERRIDES: Record<string, string | undefined> = {
   GCO_WIKI_PATH: undefined,
@@ -44,6 +50,7 @@ const ENV_OVERRIDES: Record<string, string | undefined> = {
   GIT_COMMITTER_NAME: 'create-gco-app tests',
   GIT_COMMITTER_EMAIL: 'tests@example.invalid',
   LEFTHOOK: '1',
+  ...Object.fromEntries(REPOSITORY_VARIABLES.map((name) => [name, undefined])),
 };
 const SAVED_ENV: Record<string, string | undefined> = {};
 beforeAll(async () => {

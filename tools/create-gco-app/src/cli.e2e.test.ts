@@ -12,6 +12,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { parse as parseYaml } from 'yaml';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { REPOSITORY_VARIABLES } from './scaffold/outside-any-repository.js';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -462,7 +463,10 @@ describe('create — inside another repository', () => {
     };
     const enclosing = path.join(tmpDir, 'enclosing');
     await mkdir(enclosing);
-    await promisify(execFile)('git', ['init', '-q'], { cwd: enclosing, env: { ...process.env, ...env } });
+    // Without the variables git exports to hooks and `rebase --exec`, which would aim this `git init` elsewhere.
+    const gitEnv: NodeJS.ProcessEnv = { ...process.env, ...env };
+    for (const name of REPOSITORY_VARIABLES) delete gitEnv[name];
+    await promisify(execFile)('git', ['init', '-q'], { cwd: enclosing, env: gitEnv });
     // A lefthook config of its own, as gco-devkit and the umbrella have: `lefthook install` run here would
     // overwrite the hooks it names, and with none it writes a config of its own.
     const enclosingConfig = HOOKS.map((name) => `${name}:\n  jobs:\n    - run: 'true'\n`).join('');
