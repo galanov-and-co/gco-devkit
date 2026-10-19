@@ -6,7 +6,8 @@
  * `astro preview` printed `Local http://localhost:4321/` on gco-runner-54-2 and
  * the check still timed out with "port 4321 never accepted a connection". Node
  * resolves `localhost` differently for the two sides: `server.listen(port,
- * 'localhost')` looks it up with no hints and binds the first answer, while
+ * 'localhost')` looks it up with no hints and binds the first address that is
+ * not IPv6 link-local, while
  * `socket.connect(port, 'localhost')` adds `AI_ADDRCONFIG` on every non-Windows
  * platform. glibc's `AI_ADDRCONFIG` returns IPv6 only when a non-loopback IPv6
  * address is configured, so in a container without one the server lands on

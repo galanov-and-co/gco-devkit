@@ -4,13 +4,15 @@ export const PORTS = {
 } as const;
 
 /**
- * The address the preview server binds, the readiness probe connects to, and
- * the checked URLs name — one literal, so nothing resolves `localhost`.
+ * The address a preview server this check starts binds, the readiness probe
+ * connects to, and the checked URLs name — one literal, so nothing resolves
+ * `localhost`.
  *
- * Node resolves `localhost` differently for the two sides: `listen()` takes the
- * first answer of an unhinted lookup, while `connect()` adds `AI_ADDRCONFIG`,
- * which drops `::1` in a container with no non-loopback IPv6 address. The
- * server then sits on `::1` while the probe tries `127.0.0.1` alone
+ * Node resolves `localhost` differently for the two sides: `listen()` runs
+ * `dns.lookup(address, { all: true })` and binds the first address that is not
+ * IPv6 link-local (Node v26.9.0 `lib/net.js`), while `connect()` adds
+ * `AI_ADDRCONFIG`, which drops `::1` in a container with no non-loopback IPv6
+ * address. The server then sits on `::1` while the probe tries `127.0.0.1` alone
  * (galanov-and-co/gco-devkit#1020). IPv4 loopback is the one address every
  * runner container has.
  */

@@ -59,7 +59,7 @@ class FakeChild extends EventEmitter {
   /** Emit the start banner a foreground `astro preview` prints. */
   say(port: number): void {
     this.stdout.emit('data', Buffer.from(`\n astro  v7.1.6 ready in 42 ms\n`));
-    this.stdout.emit('data', Buffer.from(`┃ Local    http://localhost:${port}/\n`));
+    this.stdout.emit('data', Buffer.from(`┃ Local    http://127.0.0.1:${port}/\n`));
   }
 
   /** Behave like a foreground process that daemonized and returned. */
@@ -78,7 +78,7 @@ const lockJson = (overrides: Partial<{ pid: number; port: number; url: string }>
   JSON.stringify({
     pid: DAEMON_PID,
     port: 4321,
-    url: 'http://localhost:4321',
+    url: 'http://127.0.0.1:4321',
     background: true,
     startedAt: '2026-08-07T00:00:00.000Z',
     ...overrides,
@@ -348,7 +348,7 @@ describe('ServerManager', () => {
       expect(info).toEqual({
         pid: DAEMON_PID,
         port: 4321,
-        url: 'http://localhost:4321',
+        url: 'http://127.0.0.1:4321',
         owned: true,
       });
     });
@@ -358,7 +358,7 @@ describe('ServerManager', () => {
       portOpen.mockImplementation(onlyOpenOn(4322));
       mockSpawn.mockImplementation(() => {
         queueMicrotask(() => {
-          mockReadFile.mockResolvedValue(lockJson({ port: 4322, url: 'http://localhost:4322' }));
+          mockReadFile.mockResolvedValue(lockJson({ port: 4322, url: 'http://127.0.0.1:4322' }));
           child.daemonize(0);
         });
         return child;
