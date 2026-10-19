@@ -39,7 +39,7 @@ jobs:
           if [ -z "$PACKAGES_READ_TOKEN" ]; then
             echo "::warning title=Renovate registry read::PACKAGES_READ_TOKEN is empty (missing, misnamed, or not visible to this repository). Renovate will look up @galanov-and-co/* and ghcr.io/galanov-and-co/* anonymously and find no versions."
           else
-            echo "Renovate reads npm.pkg.github.com and ghcr.io with PACKAGES_READ_TOKEN."
+            echo "PACKAGES_READ_TOKEN is set."
           fi
 
       - name: Run Renovate
