@@ -4,9 +4,10 @@ name: Reusable Mobile E2E (Android)
 # Consumed cross-repo by a thin caller (scaffolded from create-gco-app) as
 # galanov-and-co/gco-devkit/.github/workflows/gco-mobile-e2e-android.yml@v1.
 #
-# NON-BLOCKING (not a PR gate) until the suite proves stable (design §5.11).
-# The APK is built on the Linux runner via prebuild + Gradle — no macOS, no EAS
-# quota. iOS E2E is a documented-manual pre-release step (§5.11). The caller owns
+# NON-BLOCKING (not a PR gate) until the suite proves stable: the emulator boot
+# adds minutes and residual flakiness to every run. The APK is built on the
+# Linux runner via prebuild + Gradle — no macOS, no EAS quota. iOS E2E is out of
+# CI scope (portfolio/rules/mobile/testing.md §4). The caller owns
 # the schedule + workflow_dispatch triggers and the concurrency group.
 #
 # THE VARIANT IS RELEASE, AND THAT IS THE WHOLE POINT OF THIS JOB WORKING (#294).

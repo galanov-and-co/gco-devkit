@@ -1,7 +1,7 @@
 name: Reusable Mobile CI
 
 # Quality gates for a mobile (Expo/React Native) component. These Linux jobs do
-# not compile native code (design §5.11). Native builds
+# not compile native code. Native builds
 # and Maestro E2E live in separate per-instance workflows (deploy / e2e-android).
 # Job structure mirrors the workers reusable CI.
 
@@ -109,7 +109,7 @@ jobs:
 
       # Validates Expo SDK dependency alignment (mobile's analog of worker's
       # openapi:codegen:check / astro check / go vet) — catches version drift
-      # that plain JS-level CI misses (design §5.11/§5.15). Run via `pnpm dlx`
+      # that plain JS-level CI misses. Run via `pnpm dlx`
       # (the ecosystem-standard `npx expo-doctor`): expo-doctor is a standalone
       # CLI that is intentionally NOT a project dependency.
       #
