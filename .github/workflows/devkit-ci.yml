@@ -161,7 +161,7 @@ jobs:
 
       # capture-animation → ffmpeg-static downloads an ffmpeg binary from GitHub
       # releases in a postinstall; that download is flaky (transient CDN / rate
-      # limit) and otherwise fails the create-gco-app e2e install (6.4). Warm
+      # limit) and otherwise fails the create-gco-app e2e install. Warm
       # ffmpeg-static's shared on-disk cache here, with retries, so the
       # scaffolder's install resolves the binary from cache instead of the
       # network. This is reliability hardening, not a mute: the e2e test still
@@ -178,10 +178,11 @@ jobs:
           done
           echo "::warning title=ffmpeg-static::Could not pre-warm ffmpeg-static after 5 attempts"
 
-      # The acceptance suite's anchored D7 assertion guards a SCAFFOLDED project's
-      # lefthook.yml. Nothing guarded this repo's own — and a commented-out guard is
-      # not a hypothetical shape: it is exactly how gco-iam's pair sat disabled for
-      # that repo's whole life. `check:guards` asserts both branch guards are declared
+      # The acceptance suite's anchored hook-declaration assertion
+      # (`t3-lefthook.acceptance.test.ts`) guards a SCAFFOLDED project's lefthook.yml.
+      # Nothing guarded this repo's own — and a commented-out guard is not a
+      # hypothetical shape: it is exactly how gco-iam's pair sat disabled for that
+      # repo's whole life. `check:guards` asserts both branch guards are declared
       # on an uncommented line AND carry `files: echo lefthook.yml` and `: {files}`,
       # without which lefthook skips them on an empty file set (gco-portfolio#82), so
       # disabling them here fails a check instead of passing silently.
@@ -230,7 +231,8 @@ jobs:
         run: pnpm -r --workspace-concurrency=1 --if-present run test
 
       # gco-i18n check at 216 languages x 1,000 keys, timed as the pre-commit hook runs it. The development
-      # machine's budget is 3 s; this runner's is its first measurement + 20% (AI-first localization PD-13):
+      # machine's budget is 3 s; this runner's is its first measurement + 20%, because a CI runner is not the
+      # development machine:
       # 11,216 ms, the slowest of five runs on a `gco-ci` box (gco-runner-6, Neoverse-N1, 4 cores), job 109685827903.
       - name: Benchmark gco-i18n check (216 x 1,000)
         env:
@@ -295,7 +297,8 @@ jobs:
     name: expo-doctor semantics canary
     # runner-class: fleet, like Build & Test. It consumes PACKAGES_READ_TOKEN to install
     #   a scaffolded project. It writes nothing: `permissions: contents: read`
-    #   and no write-scoped built-in token, so DE-13's hosted-only rule does not reach it.
+    #   and no write-scoped built-in token, so the hosted-only rule for credential-bearing jobs
+    #   (`portfolio/rules/devops/cicd.md` §7) does not reach it.
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
     permissions:

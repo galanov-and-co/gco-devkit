@@ -3,7 +3,7 @@ description: >-
   Verify a deployed site: status, indexing, the www redirect, which Worker version answers, and
   the project's own scripts/verify-deploy.sh. Every check runs; the step fails at the end if any failed.
 
-# Reusable production deploy plan, D6 and D7. `verify.mjs` holds the checks and their reasons.
+# `verify.mjs` holds the checks and their reasons.
 # wrangler, needed only for the version probe, is resolved from the repository's lockfile
 # exactly as `deploy-workers` does, and its config reader is the one `deploy-workers` installs.
 

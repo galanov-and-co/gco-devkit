@@ -159,7 +159,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).

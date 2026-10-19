@@ -101,10 +101,10 @@ on:
 #   contents: read  — the composite action checks the caller's tree out to read one
 #                     workspace file.
 #   issues:   write — the whole point: open, patch, comment on and close ONE sticky
-#                     issue. This is a DE-13 write scope, which is what pins the job to
+#                     issue. A write scope (Reusable Workflow Rules §10) is what pins the job to
 #                     a hosted runner; see the `runner-class` comment below.
 #   actions:  read  — H2 reads this workflow's own completed scheduled runs. Read-only,
-#                     and deliberately NOT `actions: write`, which would be a DE-13
+#                     and deliberately NOT `actions: write`, which would be a write
 #                     scope in its own right.
 permissions:
   contents: read
@@ -131,11 +131,11 @@ concurrency:
 jobs:
   expo-adoptable:
     name: Expo Adoptable SDK
-    # runner-class: Hosted. Credential-bearing by the DE-13 rule — the workflow-level
-    #   block grants `issues: write`, a write-scoped BUILT-IN token. No organisation
-    #   secret is consumed (there is no `secrets:` block at all), so the credential is
-    #   the built-in token alone: it expires with the job, but while it lives it can
-    #   open, edit and close issues in the calling repository.
+    # runner-class: Hosted. Credential-bearing under `devkit/rules/reusable-workflows.md` §10 — the
+    #   workflow-level block grants `issues: write`, a write-scoped BUILT-IN token. No organisation
+    #   secret is consumed (there is no `secrets:` block at all), so the credential is the built-in
+    #   token alone: it expires with the job, but while it lives it can open, edit and close issues
+    #   in the calling repository.
     runs-on: ubuntu-latest
     # One registry request, at most three GitHub reads and at most two GitHub writes,
     # around a dependency-free script. A required-check-style hang would be pointless
@@ -143,7 +143,7 @@ jobs:
     # daily, so the ceiling stays tight.
     timeout-minutes: 10
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches
       # the job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS:
       # under `bash -e` a failing command exits the block, `tee` still returns 0, and the
       # step reports SUCCESS with the rest of its output missing (observed, run

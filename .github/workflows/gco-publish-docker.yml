@@ -17,9 +17,10 @@ name: Publish Docker image
 #     `ghcr.io/<repository-owner-lowercased>/<basename(path)>` — e.g.
 #     `packages/vrt-runner` → `ghcr.io/galanov-and-co/vrt-runner`. New Docker
 #     packages adopt this convention automatically; no caller-side wiring.
-#   - Tags (R13): `vX.Y.Z-amd64` and `vX.Y.Z-arm64` per platform, the exact
-#     `vX.Y.Z` joining them, refused when any already exists, and the moving
-#     major `vX`, moved onto `vX.Y.Z` only after it is pushed.
+#   - Tags (`portfolio/rules/devops/cicd.md` §11): `vX.Y.Z-amd64` and
+#     `vX.Y.Z-arm64` per platform, the exact `vX.Y.Z` joining them, refused
+#     when any already exists, and the moving major `vX`, moved onto `vX.Y.Z`
+#     only after it is pushed.
 
 on:
   workflow_call:
@@ -38,10 +39,10 @@ permissions:
   contents: read
   packages: write
 
-# Step 5.12b. Keyed per `devkit/rules/reusable-workflows.md` §8 as amended by 5.12a:
-# Keyed on `path`, and this is a LIVE instance rather than a hypothetical:
-# `devkit-release.yml` calls it under `strategy.matrix.path` over every released
-# Docker path, so the ref alone would have each publish cancel the previous one.
+# Keyed on `path` as well as the ref (`devkit/rules/reusable-workflows.md` §8),
+# and this is a LIVE instance rather than a hypothetical: `devkit-release.yml`
+# calls it under `strategy.matrix.path` over every released Docker path, so the
+# ref alone would have each publish cancel the previous one.
 # `cancel-in-progress: false` — a cancelled image push can leave a partial or
 # half-tagged artifact in GHCR, which outlives the run (CI/CD Rules §12's
 # reasoning, which is about durable partial state rather than about deploys).
@@ -53,22 +54,23 @@ jobs:
   publish:
     name: buildx push ${{ inputs.path }}
     # runner-class: credential-bearing (write-scoped built-in token)
-    #   The workflow-level block grants `packages: write` (DE-13): a malicious image under
+    #   The workflow-level block grants `packages: write`: a malicious image under
     #   the organisation's GHCR namespace is pulled and executed by CI and by the VPS.
     #   Built-in token only — it expires with the job; its reach is the block above.
-    #   Also a DA-8 publisher, and it declares `platforms: linux/amd64,linux/arm64` with
-    #   `docker/setup-qemu-action` before buildx, so the declaration is satisfied (5.3a).
+    #   It also publishes a production image, whose platforms must be declared
+    #   (`portfolio/rules/devops/cicd.md` §11): it declares `platforms: linux/amd64,linux/arm64`
+    #   with `docker/setup-qemu-action` before buildx.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
       # So the raw log is the evidence source and the summary append is a convenience that
       # is allowed to fail loudly without failing the job.
       #
-      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # The built-in token's reach is NOT echoed here: the runner already emits it
       # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
       # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
       # declared block and no `github` context property can show. Verified against run
@@ -135,10 +137,11 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # R13 (hub host plan 6.7): the composite refuses an exact tag that already exists, pushes each
-      # platform as `vX.Y.Z-<arch>` with provenance and SBOM off, joins them under `vX.Y.Z`, and only
-      # then moves `vX` onto that index and reads it back. No Actions cache (§11: hosted only, and the
-      # composite cannot tell which route it is on).
+      # As `portfolio/rules/devops/cicd.md` §11 requires, the composite refuses an exact tag that
+      # already exists, pushes each platform as `vX.Y.Z-<arch>` with provenance and SBOM off, joins
+      # them under `vX.Y.Z`, and only then moves `vX` onto that index and reads it back. No Actions
+      # cache (Reusable Workflow Rules §11: hosted only, and the composite cannot tell which route
+      # it is on).
       - name: Publish
         uses: galanov-and-co/gco-devkit/.github/actions/publish-image@v1
         with:

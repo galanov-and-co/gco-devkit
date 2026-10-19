@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Verifies a deployed site (reusable production deploy plan, D6 and D7). Every check runs,
+ * Verifies a deployed site. Every check runs,
  * a table is printed, and the run fails at the end if any check failed.
  *
  * The site URL is an origin, or an origin and a path when several frontends share a host and

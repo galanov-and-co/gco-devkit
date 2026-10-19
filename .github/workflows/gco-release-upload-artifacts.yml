@@ -6,8 +6,9 @@ name: Shared Release - Upload Artifacts
 #                          (tested first: a database package also has a package.json)
 #   go.mod               → Docker image to GHCR as {repo}/<component>
 #   package.json         → archive to GitHub Release
-# Every image is published through the publish-image composite (R13): an exact tag is never pushed
-# twice, and each platform is pushed as <version>-<arch> and joined under <version>.
+# Every image is published through the publish-image composite (`portfolio/rules/devops/cicd.md`
+# §11): an exact tag is never pushed twice, and each platform is pushed as <version>-<arch> and
+# joined under <version>.
 
 on:
   workflow_call:
@@ -42,10 +43,9 @@ permissions:
 env:
   GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
-# Step 5.12b. Keyed per `devkit/rules/reusable-workflows.md` §8 as amended by 5.12a:
-# Keyed on `service-path`: callers matrix this over every released service.
-# `cancel-in-progress: false` — it uploads release assets and pushes an image;
-# a cancelled run leaves a release carrying an incomplete asset set.
+# Keyed on `service-path` as well as the ref (`devkit/rules/reusable-workflows.md` §8): callers
+# matrix this over every released service. `cancel-in-progress: false` — it uploads release assets
+# and pushes an image; a cancelled run leaves a release carrying an incomplete asset set.
 concurrency:
   group: gco-release-upload-artifacts-${{ inputs.service-path }}-${{ github.ref }}
   cancel-in-progress: false
@@ -54,25 +54,26 @@ jobs:
   upload:
     name: Build & Upload (${{ inputs.service-path }})
     # runner-class: credential-bearing (write-scoped built-in token)
-    #   The workflow-level block grants `contents: write` AND `packages: write` (DE-13):
+    #   The workflow-level block grants `contents: write` AND `packages: write`:
     #   rewrite release assets and publish under the organisation's namespace.
-    #   It is ALSO a DA-8 publisher, and it now declares its platforms: the Go branch
+    #   It ALSO publishes a production image, whose platforms must be declared
+    #   (`portfolio/rules/devops/cicd.md` §11), and it declares them: the Go branch
     #   requires the `platforms` input and passes it to `docker/build-push-action`, with
-    #   `docker/setup-qemu-action` before buildx. The literal stands on DE-13 alone.
+    #   `docker/setup-qemu-action` before buildx. The literal stands on the write scopes alone.
     runs-on: ubuntu-latest
     # 30, matching the sibling multi-arch publisher `gco-publish-docker.yml`: the Go
     # branch now builds two architectures, sets up QEMU, and runs the runtime stage's
     # `apk add` emulated on the foreign leg.
     timeout-minutes: 30
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
       # So the raw log is the evidence source and the summary append is a convenience that
       # is allowed to fail loudly without failing the job.
       #
-      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # The built-in token's reach is NOT echoed here: the runner already emits it
       # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
       # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
       # declared block and no `github` context property can show. Verified against run
@@ -96,7 +97,7 @@ jobs:
         env:
           SERVICE_PATH: ${{ inputs.service-path }}
         run: |
-          # A database package first: it has a package.json too (hub host plan 6.6).
+          # A database package first: it has a package.json too, so the node branch would claim it.
           if [[ "$SERVICE_PATH" =~ ^server/postgres/[^/]+$ ]]; then
             if [[ ! -f "$SERVICE_PATH/Dockerfile" ]]; then
               echo "::error::$SERVICE_PATH is a database package with no Dockerfile: its migration image cannot be built"
@@ -274,8 +275,9 @@ jobs:
         if: steps.type.outputs.type == 'go' || steps.type.outputs.type == 'postgres'
         uses: docker/setup-buildx-action@v4
 
-      # R13 (hub host plan 6.7), through the composite both devkit publishers share: provenance and
-      # SBOM off, so every publisher pushes the same manifest shape; an existing exact tag refused.
+      # `portfolio/rules/devops/cicd.md` §11, through the composite both devkit publishers share:
+      # provenance and SBOM off, so every publisher pushes the same manifest shape; an existing
+      # exact tag refused.
       - name: Publish the Go service image
         if: steps.type.outputs.type == 'go'
         uses: galanov-and-co/gco-devkit/.github/actions/publish-image@v1

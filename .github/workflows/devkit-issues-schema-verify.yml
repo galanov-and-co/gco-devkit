@@ -36,7 +36,7 @@
 name: Issues Schema Verify
 
 on:
-  # Daily. This is the gate Phases 4 and 5 lean on: a migration that half-lands surfaces the
+  # Daily. This is the gate a work-tracking migration leans on: one that half-lands surfaces the
   # next morning, red, with a diff, instead of whenever a human next reads a board.
   # 02:00 UTC clears devkit's weekly scanners (secret-scan 03:00, semgrep 04:00,
   # osv-scan 05:00 on Tuesdays), so a Tuesday never contends.
@@ -44,7 +44,7 @@ on:
     - cron: "0 2 * * *" # Daily 09:00 Bangkok
 
   # Pre-merge, in `pending` mode — the branch's own additions are tolerated, everything else
-  # still fails (D17). No `branches:` filter: a schema change is worth checking whatever it
+  # still fails. No `branches:` filter: a schema change is worth checking whatever it
   # targets.
   pull_request:
     paths: ["packages/issues/**"]

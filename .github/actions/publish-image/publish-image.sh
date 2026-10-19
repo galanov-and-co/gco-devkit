@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The registry half of the publish-image composite (CI/CD Rules §11, R13): the builds are
+# The registry half of the publish-image composite (CI/CD Rules §11): the builds are
 # docker/build-push-action steps in action.yml, each pushing its platform by digest with no tag;
 # this script refuses existing exact tags, tags the platforms and joins them under the exact tag,
 # and moves the moving tags onto it.
