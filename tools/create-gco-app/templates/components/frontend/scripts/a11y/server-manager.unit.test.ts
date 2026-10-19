@@ -155,7 +155,16 @@ describe('ServerManager', () => {
       await createManager().startPreviewServer(4399);
 
       expect(spawnArgv()).not.toContain('--');
-      expect(spawnArgv()).toEqual([ASTRO_BIN, 'preview', '--port', '4399', '--root', PROJECT_ROOT]);
+      expect(spawnArgv()).toEqual([
+        ASTRO_BIN,
+        'preview',
+        '--port',
+        '4399',
+        '--host',
+        '127.0.0.1',
+        '--root',
+        PROJECT_ROOT,
+      ]);
       expect(mockSpawn.mock.calls[0]?.[0]).toBe(process.execPath);
     });
 
@@ -226,7 +235,7 @@ describe('ServerManager', () => {
       expect(info).toEqual({
         pid: CHILD_PID,
         port: 4321,
-        url: 'http://localhost:4321',
+        url: 'http://127.0.0.1:4321',
         owned: true,
       });
     });
@@ -247,7 +256,7 @@ describe('ServerManager', () => {
       const info = await createManager().startPreviewServer(4321);
 
       expect(info.port).toBe(4322);
-      expect(info.url).toBe('http://localhost:4322');
+      expect(info.url).toBe('http://127.0.0.1:4322');
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('bound port 4322'));
     });
 

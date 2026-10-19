@@ -47,7 +47,7 @@ import * as net from 'net';
 import { dirname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
 
-import { PORTS, TIMEOUTS, DELAYS, FILES, LIMITS, VALIDATION } from './constants.js';
+import { PORTS, PREVIEW_HOST, TIMEOUTS, DELAYS, FILES, LIMITS, VALIDATION } from './constants.js';
 
 export interface ServerInfo {
   pid: number;
@@ -105,8 +105,10 @@ function isPreviewLock(value: unknown): value is PreviewLock {
  * The port from the first local URL Astro printed, or `null`.
  *
  * The fallback for versions that write no lock file. Astro's start banner is
- * `┃ Local    http://localhost:<port>/<base>`, wrapped in SGR colour codes —
- * hence matching the URL itself rather than the label around it.
+ * `┃ Local    http://<host>:<port>/<base>`, wrapped in SGR colour codes —
+ * hence matching the URL itself rather than the label around it. The host is
+ * {@link PREVIEW_HOST} for a server this script starts, `localhost` for one
+ * started without `--host`.
  */
 export function portFromServerOutput(output: string): number | null {
   const match = /https?:\/\/(?:localhost|127\.0\.0\.1):(\d+)/.exec(output);
@@ -161,7 +163,7 @@ export class ServerManager {
         _resolve(false);
       });
 
-      socket.connect(port, 'localhost');
+      socket.connect(port, PREVIEW_HOST);
     });
   }
 
@@ -183,7 +185,9 @@ export class ServerManager {
     }
 
     if (!(await this.isPortOpen(lock.port))) {
-      console.debug('Stale preview lock file (nothing listening), ignoring it:', lock.port);
+      console.debug(
+        `Preview lock file names port ${lock.port}, but nothing answers on ${PREVIEW_HOST}; ignoring it`,
+      );
       return null;
     }
 
@@ -232,10 +236,21 @@ export class ServerManager {
 
     // No `--` separator, and Astro's own binary rather than `pnpm run preview`:
     // the package-manager hop needs the separator to forward flags, and the
-    // separator is exactly what stops `--port` from reaching Astro.
+    // separator is exactly what stops `--port` from reaching Astro. `--host`
+    // pins the address the probe connects to; left to `localhost`, the server
+    // and the probe can resolve it to different loopbacks.
     const child = spawn(
       process.execPath,
-      [this.astroBin, 'preview', '--port', String(requestedPort), '--root', this.projectRoot],
+      [
+        this.astroBin,
+        'preview',
+        '--port',
+        String(requestedPort),
+        '--host',
+        PREVIEW_HOST,
+        '--root',
+        this.projectRoot,
+      ],
       { cwd: this.projectRoot, stdio: ['ignore', 'pipe', 'pipe'] },
     );
     this.child = child;
@@ -509,7 +524,7 @@ export class ServerManager {
 
     this.stopStrategy = 'signal';
     const port = lock?.pid === childPid ? lock.port : listeningPort;
-    return { pid: childPid, port, url: `http://localhost:${port}` };
+    return { pid: childPid, port, url: `http://${PREVIEW_HOST}:${port}` };
   }
 
   private runAstro(args: string[], timeout: number): Promise<void> {
