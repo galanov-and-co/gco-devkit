@@ -31,7 +31,6 @@ const PLAN_COORDINATES: readonly RegExp[] = [
   /\bplanning\//,
   /\b[Dd]esign [0-9]+\.[0-9]+/,
   /\b[Dd]ecisions? [0-9]+\b/,
-  /\bplanning\//,
   /\bnotes\/[0-9]{4}\//,
   /\(F[0-9]+\)/,
   /\bfindings? F[0-9]+\b/,
