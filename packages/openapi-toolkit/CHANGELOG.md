@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.3](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v2.1.2...openapi-toolkit-v2.1.3) (2026-10-19)
+
+
+### Bug Fixes
+
+* restore the tree after the codegen and build drift checks ([#1048](https://github.com/galanov-and-co/gco-devkit/issues/1048)) ([130dde9](https://github.com/galanov-and-co/gco-devkit/commit/130dde9f6b94af548bceda792756c34e8985f832))
+
 ## [2.1.2](https://github.com/galanov-and-co/gco-devkit/compare/openapi-toolkit-v2.1.1...openapi-toolkit-v2.1.2) (2026-10-01)
 
 
