@@ -15,7 +15,8 @@
 # toolkit requires globally-unique component names.
 #
 # OpenAPI specs are PER-SURFACE, not per-component: every Go service shares
-# `server.yaml` and every Worker shares `edge.yaml` (F11). The toolkit requires
+# `server.yaml` and every Worker shares `edge.yaml`
+# (portfolio/rules/packages/openapi.md §1). The toolkit requires
 # a given `api.openapi` spec to appear on AT MOST ONE component, so the `api:`
 # block is carried by the FIRST component of each type (the surface owner);
 # additional same-type components are listed as bare entries — they implement
@@ -53,7 +54,7 @@ components:
     path: <%= mob.path %>
 <% if (apiIds.length > 0) { -%>
     # Mobile consumes the shared surface via orval's react-query client mode
-    # (design §5.8 / Path B) — TanStack Query hooks over the same generated
+    # (portfolio/rules/mobile/tech-stack.md §3) — TanStack Query hooks over the same generated
     # `customInstance` mutator every fetch consumer uses.
     clientMode: react-query
     calls: [<%= apiIds.join(', ') %>]

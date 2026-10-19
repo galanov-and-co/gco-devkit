@@ -1,5 +1,5 @@
 /**
- * Unit test for Sentry initialization (design §5.16). Proves the guardrail: an
+ * Unit test for Sentry initialization. Proves the guardrail: an
  * unset DSN disables Sentry entirely (`enabled: false` → zero network), and a
  * set DSN enables it. `@sentry/react-native` is mocked so no real SDK loads.
  */

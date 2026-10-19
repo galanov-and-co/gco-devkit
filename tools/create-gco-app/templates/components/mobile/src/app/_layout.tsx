@@ -24,13 +24,13 @@ import { I18nProvider } from '@/utils/i18n';
 import { Sentry, initSentry } from '@/utils/sentry';
 
 // Initialize crash reporting before the app renders. No-op (no network) until a
-// DSN is set via EXPO_PUBLIC_SENTRY_DSN (design §5.16).
+// DSN is set via EXPO_PUBLIC_SENTRY_DSN.
 initSentry();
 
 /**
  * Root layout. Expo Router route files stay a thin composition layer — they
  * wire navigation and import from module barrels (`@/modules/*`) and shared
- * util modules only, never reaching into module internals (design §5.5).
+ * util modules only, never reaching into module internals (mobile/code-quality.md §5).
  *
  * Theming is handled by Uniwind (styling.md §4): screens style with `className`
  * bound to the semantic tokens in `src/global.css`, whose VALUES switch by OS

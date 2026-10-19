@@ -1,7 +1,8 @@
 <%
 // Reverse-DNS identity segments. Each segment must start with a letter (Android
 // package rule; iOS/scheme happier the same way), so a leading digit after
-// sanitizing is prefixed with `a`. Fixed `co.galanov` root (design §5.9); org is
+// sanitizing is prefixed with `a`. Fixed `co.galanov` root, the org's own
+// reverse-DNS namespace (`portfolio/how-to/configure-new-project.md`); org is
 // not part of the identifier.
 const sanitizeSeg = (s) => {
   const cleaned = String(s).replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
@@ -18,7 +19,7 @@ import expoLocales from './expo-locales.json';
 import pkg from './package.json';
 
 // App identity is resolved from scaffold context (project + component).
-// `version` follows package.json (release-please bumps it — design §5.13);
+// `version` follows package.json (release-please bumps it);
 // EAS `autoIncrement` owns per-build iOS buildNumber / Android versionCode.
 //
 // PLACEHOLDER MARKERS (gco-doctor `scaffold` rule flags these until configured):
@@ -43,11 +44,12 @@ const config: ExpoConfig = {
   android: {
     package: '<%= bundleId %>',
   },
-  // OTA (EAS Update, design §5.14): channels map to deploy environments in
+  // OTA (EAS Update): channels map to deploy environments in
   // eas.json; `appVersion` runtime-version policy means an update only reaches
   // binaries whose native layer matches this marketing version — the rail that
   // stops JS calling native code an installed app doesn't have. Store releases
-  // are still the default path (§10.3); OTA is the urgent-JS-fix lane.
+  // are the default path (`portfolio/how-to/mobile/release.md`); OTA is the
+  // urgent-JS-fix lane.
   runtimeVersion: {
     policy: 'appVersion',
   },
@@ -94,7 +96,7 @@ const config: ExpoConfig = {
       },
     ],
     [
-      // Crash reporting (design §5.16). Uploads native + JS source maps during
+      // Crash reporting (`portfolio/rules/mobile/tech-stack.md` §4). Uploads native + JS source maps during
       // EAS Build automatically; the OTA deploy job uploads EAS Update source
       // maps explicitly (that step is NOT automatic). org/project are set on
       // first Sentry setup; the auth token comes from the SENTRY_AUTH_TOKEN

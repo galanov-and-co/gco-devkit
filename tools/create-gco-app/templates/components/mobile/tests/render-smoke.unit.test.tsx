@@ -1,6 +1,6 @@
 /**
  * RNTL render smoke test — proves the jest-expo + React Native Testing Library
- * render pipeline works end to end in a fresh scaffold (design §5.3). Renders a
+ * render pipeline works end to end in a fresh scaffold. Renders a
  * small Uniwind-styled component rather than a route so it needs no navigation
  * context. `className` is inert under jest (Uniwind's styles are computed by the
  * Metro build, not the test runtime); this asserts the component tree renders

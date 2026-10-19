@@ -12,8 +12,8 @@ import { USER_FACING_LOCALES } from '../../src/i18n/locales.ts';
  * class. Latin is represented by Vietnamese where the frontend ships it: its stacked diacritics are
  * the tallest marks Latin text carries.
  *
- * VRT sees regressions only, so a first baseline with clipped marks would stand for good
- * (guardrails-audit item 8). Inspect each first baseline at full resolution, never as a thumbnail,
+ * VRT sees regressions only, so a first baseline with clipped marks would stand for good.
+ * Inspect each first baseline at full resolution, never as a thumbnail,
  * beside `clipping-fixture.png`: the planted fixture below sets Thai and Myanmar at
  * `line-height: 1` in an `overflow: hidden` box, which clips their marks, and the same text at
  * `line-height: 1.5`, which does not. The test proves both by measurement as well, since geometry

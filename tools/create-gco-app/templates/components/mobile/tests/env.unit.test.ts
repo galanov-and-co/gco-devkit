@@ -1,7 +1,7 @@
 /**
  * Unit test for `src/utils/env.ts` — the coverage-gated logic file in the
- * scaffold baseline (design §5.3 scopes coverage to `src/utils/**` +
- * `src/modules/**`). `resolveApiBaseUrl()` reads the env on each call, so both
+ * scaffold baseline (`portfolio/rules/mobile/testing.md` §3 scopes coverage to
+ * `src/utils/**` + `src/modules/**`). `resolveApiBaseUrl()` reads the env on each call, so both
  * branches of the `EXPO_PUBLIC_*` fallback are covered without re-importing.
  */
 import { resolveApiBaseUrl } from '@/utils/env';

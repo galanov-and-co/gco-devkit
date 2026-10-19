@@ -1,5 +1,5 @@
 /**
- * Unit test for the structured log wrapper (design §5.16). Each call must add a
+ * Unit test for the structured log wrapper. Each call must add a
  * Sentry breadcrumb and, in dev, print to the matching console method.
  * `@sentry/react-native` is mocked so no real SDK loads.
  */

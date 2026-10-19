@@ -37,7 +37,7 @@ jobs:
     if: needs.release.outputs.releases_created == 'true'
 <% } else { -%>
     # Mobile apps have no release archive/image — the store binary is built by
-    # EAS on a manual deploy (design §5.12), and they auto-detect as `node`
+    # EAS on a manual deploy, and they auto-detect as `node`
     # here, so they must be excluded from the artifact + staging matrices.
     # A matrix whose excludes remove every entry still runs ONE job with an empty
     # `matrix.path`, so this job runs only when the release names a non-mobile path.

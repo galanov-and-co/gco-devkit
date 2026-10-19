@@ -3,7 +3,7 @@ import { Sentry } from './sentry';
 type LogLevel = 'debug' | 'info' | 'warning' | 'error';
 
 /**
- * Structured log wrapper (design §5.16). In-app logging has no aggregation
+ * Structured log wrapper. In-app logging has no aggregation
  * target, so each call becomes a Sentry breadcrumb (context attached to the
  * next crash) and, in dev, prints to the console. Use this instead of bare
  * `console.*` so production failures carry a trail.

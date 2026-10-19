@@ -8,9 +8,9 @@
  *
  * This file is an `.eta` because the base is conditional, and there is no
  * other way to keep the URL and the output path agreeing.
- * `performance:lighthouse` is a documented T3 positive-and-no-op exemption with
- * no negative case, so no acceptance row reddens on a wrong URL here — the T1
- * base pairing test is what pins it.
+ * No acceptance case runs `performance:lighthouse` against a wrong URL, so none
+ * reddens on one here — `t1-frontend-base.acceptance.test.ts`, which asserts the
+ * URL against the base, is what pins it.
  */ -%>
 <% const frontendCount = it.components.filter((c) => c.type === 'frontend').length; -%>
 <% const basePath = frontendCount === 1 ? '/' : `/${it.componentName}/`; -%>

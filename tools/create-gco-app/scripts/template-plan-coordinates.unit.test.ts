@@ -2,7 +2,10 @@
  * Every file under `templates/` lands in a generated app's own source, whose
  * maintainer has no devkit plan to look a coordinate up in. A decision id, a
  * plan document or a plan label there points at nothing, so none may appear:
- * the comment states the reason, or names the wiki rule.
+ * the comment states the reason, or names the wiki rule
+ * (`portfolio/rules/documentation.md` §6). A standing wiki page (`rules/`,
+ * `how-to/`, `overview/`) is citable; a planning or notes document, its
+ * section numbers, its finding ids and its acceptance tier names are not.
  */
 
 import { readdir, readFile } from 'node:fs/promises';
@@ -23,6 +26,17 @@ const PLAN_COORDINATES: readonly RegExp[] = [
   /\(S[0-9]+\)/,
   /\b[Pp]hase [0-9]+\b/,
   /\(D[0-9]{2,}\)/,
+  /\b[Dd]esign §/,
+  /\bdesign\.md\b/,
+  /\bplanning\//,
+  /\(F[0-9]+\)/,
+  /(?<![\w-])T[0-3](?![\w-])/,
+  /\bowner(?:'s)? rul(?:ing|ed)\b/,
+  /\b[a-z]+-audit\b/,
+  /\baudit §/,
+  /\bPath [A-Z]\b/,
+  // A decimal section with no document named on its line is a plan section.
+  /^(?!.*(?:\.md\b|\bRFC [0-9]+)).*§[0-9]+\.[0-9]+/,
 ];
 
 /** `file:line: text` for each line of `text` that carries a plan coordinate. */
@@ -70,12 +84,33 @@ describe('templates carry no plan coordinate', () => {
       'Probe (S4): the browser',
       'from Phase 2 of the plan',
       'the hub runs (D16): `healthcheck`',
+      'Fixed `co.galanov` root (design §5.9); org is',
+      'is left un-re-registered. Design §5.2.',
+      'see design.md for the options',
+      'devkit/planning/2026/07/x/design.md',
+      'shares `edge.yaml` (F11). The toolkit',
+      '`performance:lighthouse` is a documented T3 exemption',
+      'the T1 base pairing test',
+      'Known limits, by the owner\'s ruling that the test covers',
+      'would stand for good (guardrails-audit item 8).',
+      'coverage gate trips lint (audit §2.3 rec 2a).',
+      '# COMMITTED (design §5.8 / Path B) — like',
+      'the barrel is the fix (§5.5).',
+      'Store releases are the default path (§10.3);',
     ];
     for (const line of lines) expect(findings('x', line)).toEqual([`x:1: ${line}`]);
     for (const line of [
       'no line height below 1.5 (`portfolio/rules/i18n.md`)',
       '"hash": "xQPD-9aB"',
       'binds a Cloudflare (D1) database',
+      'the hash "s8t2uPkAHD-T1-Jj"',
+      'a page per shipped language, some hundreds at tier 3',
+      'the owner of the token, its owner',
+      'nosemgrep: javascript.lang.security.audit.path-traversal',
+      'reads the weight as RFC 9110 §12.4.2 does',
+      'a range (`portfolio/rules/i18n.md` §4.1) here',
+      'the path B takes, or the T10 row',
+      'returns 404 (§5) on miss',
     ]) {
       expect(findings('x', line)).toEqual([]);
     }

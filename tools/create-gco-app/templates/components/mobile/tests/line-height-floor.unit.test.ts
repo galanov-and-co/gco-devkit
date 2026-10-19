@@ -33,8 +33,8 @@
  * component is not compiled here; the `no-restricted-syntax` rule in
  * `eslint.config.mjs` refuses it.
  *
- * Known limits, by the owner's ruling that the test covers the routes a design
- * pass takes (mainstream routes only), not judged here:
+ * Known limits: the test covers the routes a design pass takes, mainstream
+ * routes only. Not judged here:
  * - an `@property` rule's `initial-value`, `--tw-leading`'s included;
  * - a line-height token changed at run time with `Uniwind.updateCSSVariables`;
  * - `leading-(--x)` with `--x` declared nowhere, which only run time can set;

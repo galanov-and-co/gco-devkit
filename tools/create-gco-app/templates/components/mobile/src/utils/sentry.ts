@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/react-native';
 
 /**
- * Initialize Sentry crash reporting (design §5.16). A crashed mobile app writes
+ * Initialize Sentry crash reporting (`portfolio/rules/mobile/tech-stack.md` §4). A crashed mobile app writes
  * no logs anywhere we can see, so this is the mobile analog of the worker's
  * mandatory structured logging.
  *

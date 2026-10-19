@@ -5,7 +5,8 @@ web-build/
 expo-env.d.ts.bak
 
 # Continuous Native Generation output — regenerated from app.config.ts + config
-# plugins, never hand-edited or committed (design §4).
+# plugins, never hand-edited or committed
+# (portfolio/rules/mobile/tech-stack.md §1).
 /ios/
 /android/
 
@@ -37,7 +38,7 @@ yarn-error.*
 .env*.local
 
 # NOTE: the generated OpenAPI react-query client under src/generated/ is
-# COMMITTED (design §5.8 / Path B) — like every other `calls` consumer, it is
+# COMMITTED (portfolio/rules/mobile/tech-stack.md §3) — like every other `calls` consumer, it is
 # produced on the central codegen path and the root `openapi:codegen:check`
 # drift gate diffs the committed output against a fresh regen. It is excluded
 # from lint (eslint.config.mjs) and coverage (jest), not from git.
