@@ -67,3 +67,44 @@ export function uncovered(loci: readonly Locus[], siteName: string): string[] {
     return /\p{L}/u.test(rest) ? [`${locus.where}: ${JSON.stringify(locus.value)}`] : [];
   });
 }
+
+/** `text` with each run of white space one space, trimmed: how a text node and a message are compared. */
+const collapsed = (text: string): string => text.replace(/\s+/gu, ' ').trim();
+
+/** Stands for a simple argument while a message's pattern is built; never in a catalog's text. */
+const ARGUMENT = '\u0000';
+
+/**
+ * Each compiled source message as a pattern a whole text node must match: its literal text, white space collapsed,
+ * with each simple argument (`{name}`) any non-empty run. A message with a plural, select or formatted argument has
+ * no pattern, nor one with no letter, so neither can be recognised (`leakedMessages`).
+ */
+export function messagePatterns(catalog: Readonly<Record<string, unknown>>): RegExp[] {
+  return Object.values(catalog).flatMap((message) => {
+    const parts: unknown[] =
+      typeof message === 'string' ? [message] : Array.isArray(message) ? message : [];
+    let text = '';
+    for (const part of parts) {
+      if (typeof part === 'string') text += part;
+      else if (Array.isArray(part) && part.length === 1 && typeof part[0] === 'string')
+        text += ARGUMENT;
+      else return [];
+    }
+    const literal = collapsed(text);
+    if (!/\p{L}/u.test(literal.replaceAll(ARGUMENT, ''))) return [];
+    const source = literal
+      .split(ARGUMENT)
+      .map((piece) => piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      .join('.+?');
+    return [new RegExp(`^${source}$`, 'u')];
+  });
+}
+
+/**
+ * The texts that are, whole, a source catalog message (`messagePatterns`): copy shown under another language's
+ * `lang`, which the coverage judgement and the English-word check skip. A content text, such as a story's line,
+ * holds words of a message but is not one.
+ */
+export function leakedMessages(texts: readonly string[], patterns: readonly RegExp[]): string[] {
+  return texts.map(collapsed).filter((text) => patterns.some((pattern) => pattern.test(text)));
+}

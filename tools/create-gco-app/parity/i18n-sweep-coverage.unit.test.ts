@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { PSEUDO_SENTINEL, pseudoLocalize } from '@galanov-and-co/i18n/build';
 import { describe, expect, it } from 'vitest';
 
-import { englishOutsidePseudo, uncovered } from '../templates/root/e2e/helpers/i18n-sweep-coverage.js';
+import { englishOutsidePseudo, leakedMessages, messagePatterns, uncovered } from '../templates/root/e2e/helpers/i18n-sweep-coverage.js';
 import type { Locus } from '../templates/root/e2e/helpers/i18n-sweep-coverage.js';
 
 const TOKEN = '__PLACEHOLDER_SITE_DESCRIPTION__';
@@ -101,5 +101,40 @@ describe('englishOutsidePseudo', () => {
 
   it('reports English after an unclosed ar-XB run', () => {
     expect(englishOutsidePseudo(`${PSEUDO_SENTINEL}${RLM}${RLO} minutes${PDF}`, WORDS)).toEqual(['minutes']);
+  });
+});
+
+// Copy under another language's `lang` is skipped by the coverage judgement and the English-word check; a text node
+// that is, whole, a catalog message is still reported there (galanov-and-co/gco-devkit#1055).
+describe('leakedMessages', () => {
+  const leaked = (catalog: Record<string, unknown>, ...texts: string[]): string[] => leakedMessages(texts, messagePatterns(catalog));
+
+  it('reports a text node that is a whole message, white space collapsed', () => {
+    expect(leaked({ 'web.read': 'Read tonight' }, 'Read tonight', '\n  Read\n tonight  ')).toEqual(['Read tonight', 'Read tonight']);
+  });
+
+  it('passes content that holds a message\u2019s words but is not the message', () => {
+    expect(leaked({ 'web.read': 'Read tonight' }, 'They read tonight by the fire.', 'Read tonight!', 'Read')).toEqual([]);
+  });
+
+  it('matches a simple argument as any non-empty run, the isolates `t` adds included', () => {
+    const catalog = { 'api.greeting': ['Hello, ', ['name'], '!'] };
+    expect(leaked(catalog, 'Hello, \u2068Ada\u2069!', 'Hello, Ada Lovelace!')).toHaveLength(2);
+    expect(leaked(catalog, 'Hello, !', 'Hello, Ada')).toEqual([]);
+  });
+
+  it('reads a message\u2019s text literally: a pattern character in it is escaped', () => {
+    expect(leaked({ 'web.price': 'Total (incl. tax)?' }, 'Total (incl. tax)?', 'Total incl. tax')).toEqual(['Total (incl. tax)?']);
+  });
+
+  it('gives no pattern to a message with a plural, select or formatted argument, nor to one without a letter', () => {
+    expect(
+      messagePatterns({
+        plural: [['count', 6, { one: ['# minute'], other: ['# minutes'] }]],
+        formatted: ['Due ', ['day', 4, 'short']],
+        bare: [['site']],
+        mark: ' \u00b7 ',
+      }),
+    ).toEqual([]);
   });
 });
