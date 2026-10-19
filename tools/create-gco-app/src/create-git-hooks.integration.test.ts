@@ -259,22 +259,22 @@ describe('createProject — inside another repository (gco-devkit#1037)', () => 
 
   // Git exports `GIT_DIR` to hooks, `!` aliases and `rebase --exec`, and in a linked worktree it names the
   // worktree's own directory under the main checkout. It names a repository with no walk, so a scaffold made far
-  // from that repository still reached it.
+  // from that repository still reached it. A pre-commit hook gets `GIT_INDEX_FILE` with it.
   it("keeps the commit and the hooks out of the repository an exported GIT_DIR names", async () => {
     const repo = await enclosingRepository();
     const before = await hookFiles(repo);
     const elsewhere = await mkdtemp(path.join(tmpdir(), 'cga-hooks-elsewhere-'));
     tempDirs.push(elsewhere);
 
-    process.env['GIT_DIR'] = path.join(repo, '.git');
-    let made: Awaited<ReturnType<typeof scaffold>>;
-    try {
-      made = await scaffold({ install: true, git: true, parent: elsewhere });
-    } finally {
-      delete process.env['GIT_DIR'];
-    }
+    const index = await readFile(path.join(repo, '.git', 'index'));
+
+    const made = await withExported(
+      { GIT_DIR: path.join(repo, '.git'), GIT_INDEX_FILE: path.join(repo, '.git', 'index') },
+      () => scaffold({ install: true, git: true, parent: elsewhere }),
+    );
 
     expect(await hookFiles(repo)).toEqual(before);
+    expect((await readFile(path.join(repo, '.git', 'index'))).equals(index), 'enclosing index unchanged').toBe(true);
     expect(await lastSubject(repo)).toBe('enclosing');
     const { stdout: count } = await execFileAsync('git', ['rev-list', '--count', 'HEAD'], { cwd: repo });
     expect(count.trim()).toBe('1');
