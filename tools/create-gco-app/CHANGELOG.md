@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.1.5](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.4...create-gco-app-v7.1.5) (2026-10-19)
+
+
+### Bug Fixes
+
+* **create-gco-app:** measure the Worker's error handling in the unit coverage gate ([#1038](https://github.com/galanov-and-co/gco-devkit/issues/1038)) ([d71005c](https://github.com/galanov-and-co/gco-devkit/commit/d71005c7c5037c6e00ccae6d9e796fecd5b1eee7))
+
 ## [7.1.4](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.3...create-gco-app-v7.1.4) (2026-10-18)
 
 
