@@ -16,11 +16,9 @@
 # and every copy would read the SAME workspace-level `catalog:expo` and reconcile the SAME
 # sticky issue — N identical issues, or N racing writers on one.
 #
-# NO MANUAL STEP BEFORE THE FIRST RUN. This job once required an `expo-sdk` label to exist
-# before it would run, and exited 2 rather than creating one, because a label minted by a
-# machine is a vocabulary nobody agreed to. The label was retired with the portfolio's
-# label set: the reusable identifies its notice by a marker in the issue body, applies no
-# label, and so requires none.
+# NO MANUAL STEP BEFORE THE FIRST RUN. The reusable identifies its notice by a marker in
+# the issue body and applies no label, so it requires none to exist. It mints none either:
+# a label minted by a machine is a vocabulary nobody agreed to.
 name: Expo Adoptable
 
 on:

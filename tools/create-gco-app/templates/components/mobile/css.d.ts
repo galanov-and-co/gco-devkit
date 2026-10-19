@@ -2,7 +2,7 @@
 // `verbatimModuleSyntax`. The root layout imports the Uniwind token config
 // (`src/global.css`) to put it in the bundler's module graph
 // (mobile/styling.md §1), and the web target and any `.module.css` import
-// resolve through these too. Required for `tsc --noEmit` — see design §5.1.
+// resolve through these too. Required for `tsc --noEmit`.
 declare module '*.css';
 
 declare module '*.module.css' {

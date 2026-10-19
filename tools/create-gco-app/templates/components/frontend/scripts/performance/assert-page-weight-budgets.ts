@@ -33,8 +33,8 @@
  *                  before-hydration script; neither @astrojs/svelte nor
  *                  @astrojs/react does, so its ABSENCE is the normal case.
  *                  Island JS ships via a runtime `import()` off those attributes
- *                  with no `<script src>` and no modulepreload hint, which is why
- *                  a hydrated page used to report `javascript: 0 B`.
+ *                  with no `<script src>` and no modulepreload hint, so without
+ *                  this step a hydrated page reports `javascript: 0 B`.
  *   4. Import graph  Every JS entry from (1) and (3) is lexed with
  *                  `es-module-lexer` and its import specifiers followed
  *                  transitively through the emitted chunks.  A page that pulls
@@ -228,12 +228,12 @@ const COMPRESSIBLE_EXTENSIONS = new Set([
  * budget with `.png` (100 KB); `.eot` and `.otf` share `fonts` with `.ttf`; and
  * `.webm` `.mov` `.mp3` `.wav` share `other` with `.mp4`. The concrete failure
  * the clamp removes: an external `hero.webp` that is genuinely 15 KB but
- * unreachable at build time (CDN blip, network-restricted CI) used to fail the
- * gate at a fabricated 60 KB against a 40 KB budget, with no real payload behind
+ * unreachable at build time (CDN blip, network-restricted CI) would otherwise fail
+ * the gate at a fabricated 60 KB against a 40 KB budget, with no real payload behind
  * the number and nothing the author could do about it.
  *
  * What the clamp gives up, stated plainly: a genuinely huge unreachable asset —
- * a real 2 MB video — now contributes only its category budget instead of the
+ * a real 2 MB video — contributes only its category budget instead of the
  * 2000 KB guess, so a page carrying one can pass. That is the accepted trade. A
  * build-time checker cannot verify a cross-origin byte count, so the alternative
  * is a failure built on fiction, which is non-actionable; the `~` marker and the
@@ -1991,7 +1991,7 @@ function categorizeAssets(assets: AssetInfo[]): Record<AssetCategory, AssetInfo[
  * large guess. Capping at the category budget is the LARGEST value that cannot
  * breach alone, so it gives up the least possible while removing that class.
  *
- * Scope, precisely: one estimated asset can no longer breach its own category.
+ * Scope, precisely: one estimated asset cannot breach its own category.
  * It still consumes the whole category budget, so any measured asset in the same
  * category pushes the category over; it still counts toward `total`; and two
  * estimated assets in one category still breach it. Measured assets — every file
@@ -2316,7 +2316,7 @@ function prepareCategoryData(analysis: PageAnalysis): CategoryRow[] {
 /**
  * Render one table row's cells
  *
- * The raw column is informational — it is what the budgets used to gate on — so a
+ * The raw column is informational — the budgets gate on transfer size — so a
  * category whose raw figure is incomplete (external assets have no size on disk)
  * is marked rather than silently under-reported.
  */

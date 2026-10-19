@@ -4,9 +4,9 @@ name: Reusable Mobile Deploy
 # by a thin caller (scaffolded from create-gco-app) as
 # galanov-and-co/gco-devkit/.github/workflows/gco-mobile-deploy.yml@v1.
 #
-# Store releases are the DEFAULT path (§10.3); OTA (EAS Update) is an explicit
-# opt-in for urgent JS/asset-only fixes. Binaries build on EAS infrastructure
-# (§5.12) — this workflow needs the EXPO_TOKEN and SENTRY_AUTH_TOKEN secrets.
+# Store releases are the DEFAULT path (portfolio/how-to/mobile/release.md); OTA
+# (EAS Update) is an explicit opt-in for urgent JS/asset-only fixes. Binaries
+# build on EAS infrastructure (portfolio/rules/mobile/tech-stack.md §2) — this workflow needs the EXPO_TOKEN and SENTRY_AUTH_TOKEN secrets.
 # The Sentry org/project are PUBLIC CONFIG (portfolio/rules/secrets.md §2), so they
 # arrive as `sentry-org` / `sentry-project` INPUTS — the caller feeds them from
 # its repo `vars.*` — never as secrets. Production store submission uses EAS
@@ -139,7 +139,7 @@ jobs:
 
       # staging → `preview` profile, internal distribution (TestFlight / Play
       # internal track). production → `production` profile + `--auto-submit` to
-      # both stores (design §5.12). The Sentry Expo plugin uploads native + JS
+      # both stores. The Sentry Expo plugin uploads native + JS
       # source maps during the build automatically.
       - name: EAS build (and submit on production)
         env:
@@ -274,7 +274,7 @@ jobs:
           echo "EXPO_PUBLIC_APP_ENV=$mode exported for the update's bundle."
 
       # OTA only patches JS/assets and must not materially change app behavior
-      # (store-policy constraint, §5.14). The channel maps to the environment.
+      # (store-policy constraint, portfolio/how-to/mobile/release.md). The channel maps to the environment.
       - name: Publish OTA update
         env:
           # `inputs.*` via env (not interpolated inline) — GHA injection hardening.
@@ -283,8 +283,8 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: eas update --channel "$ENVIRONMENT" --message "Deploy $VERSION" --non-interactive
 
-      # EAS Update source maps are NOT uploaded by the build plugin (design
-      # §5.16 gotcha) — upload them here so OTA'd code is symbolicated in Sentry.
+      # EAS Update source maps are NOT uploaded by the build plugin
+      # (portfolio/rules/mobile/tech-stack.md §4) — upload them here so OTA'd code is symbolicated in Sentry.
       # `sentry-expo` is archived; on @sentry/react-native < 8.9.0 the modern
       # path is the bundled `sentry-expo-upload-sourcemaps` bin (the standalone
       # @sentry/expo-upload-sourcemaps package lands in 8.9.0). Run it via

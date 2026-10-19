@@ -3,7 +3,7 @@
  * compose path works end to end in a fresh scaffold: `tva` + `withUniwind` +
  * gluestack-core render `<Button><ButtonText/>` under jest and the text is
  * queryable. This catches a missing/misordered worklets babel plugin or an
- * incomplete jest ESM transform that the structural checks and T3 gates miss.
+ * incomplete jest ESM transform that type-checking and lint miss.
  *
  * Kept install-light on purpose: Button needs no provider (`useStyleContext` has
  * a default) and no `@legendapp/motion`/reanimated — do NOT render the provider

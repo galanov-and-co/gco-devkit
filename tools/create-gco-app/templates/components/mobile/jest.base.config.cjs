@@ -1,5 +1,5 @@
 /**
- * Shared jest-expo base (design principle 5 — thin, leans on the preset).
+ * Shared jest-expo base, kept thin: it leans on the jest-expo preset.
  * `jest.unit.config.js` and `jest.integration.config.js` extend this; the
  * filename convention (`*.unit.test.tsx` / `*.integration.test.ts`) drives
  * discovery, matching the devkit's other component types.

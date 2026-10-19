@@ -2,8 +2,7 @@
  * The catalog boundary — `catalog:expo` holds exactly what the pinned Expo SDK
  * decides, in both directions, with no membership list anywhere.
  *
- * This is the successor to `expo-coupled.ts`, and the reason it is a DERIVATION
- * rather than a list is that its predecessor was a list: a hand-maintained set of
+ * It is a DERIVATION rather than a list: a hand-maintained set of
  * "Expo-coupled" names rots silently, because the SDK's blessed set moves per
  * release with nothing to notice. `expo-eas-client` entered Expo's manifest
  * between 57.0.0 and 57.0.9. The rules are the artefact; the catalog is their

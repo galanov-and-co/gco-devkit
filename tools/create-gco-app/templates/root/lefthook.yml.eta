@@ -62,7 +62,7 @@ pre-commit:
     # `git commit -a` and `git commit <path>` git builds a temporary index and names it
     # through `GIT_INDEX_FILE`; `docker run` forwards no environment, so before
     # gco-devkit#500 the in-container git read the committed `.git/index` and five commit
-    # forms landed credentials. The script now forwards that path — and canonicalises it
+    # forms landed credentials. The script forwards that path — and canonicalises it
     # with `pwd -P` first, because git names the index by `$PWD`: in a checkout reached
     # through a symlink (`~/Code -> /Volumes/…`) the raw spelling exists on the host and
     # not in the container, which turns a CLEAN commit into a refusal.

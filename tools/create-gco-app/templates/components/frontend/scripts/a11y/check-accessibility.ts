@@ -13,10 +13,10 @@ let shuttingDown = false;
 /**
  * Stop the preview server, at most once.
  *
- * This used to live in a `finally` block guarding a `try` that ended in
- * `process.exit()` — which never runs it: `process.exit()` tears the process
- * down where it stands rather than unwinding, so the server survived every
- * single run. Every exit path now awaits this first.
+ * Every exit path awaits this first. A `finally` block guarding a `try` that
+ * ends in `process.exit()` never runs: `process.exit()` tears the process down
+ * where it stands rather than unwinding, so the server would survive every
+ * single run.
  */
 async function shutdown(): Promise<void> {
   if (shuttingDown) {

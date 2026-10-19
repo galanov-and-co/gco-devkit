@@ -1,6 +1,6 @@
 /**
  * Architectural fitness test (Jest flavor, ported from the worker's Vitest one
- * — design §5.5). Enforces the modulith rules over `src/modules/<domain>/`:
+ * — `portfolio/rules/mobile/code-quality.md` §3). Enforces the modulith rules over `src/modules/<domain>/`:
  *   - no deep cross-module imports (use the module barrel `@/modules/<domain>`)
  *   - no circular dependencies between domain modules
  *
@@ -84,7 +84,7 @@ describe('architectural fitness: no deep cross-module imports', () => {
     const violations = crossModuleImports
       .filter((entry) => entry.isDeepImport)
       .map((v) => `${v.sourceFile} deep-imports @/modules/${v.targetModule}/...`);
-    // On failure jest prints the offending list; the barrel is the fix (§5.5).
+    // On failure jest prints the offending list; the barrel is the fix.
     expect(violations).toEqual([]);
   });
 });

@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /**
- * The route guard (reusable production deploy plan, D2, D4, D5).
+ * The route guard: every route declared in the checkable `zone_name` form, no pattern
+ * another Worker holds, and no production route change the dispatch did not declare
+ * (`portfolio/how-to/deploy.md`).
  *
  *   node route-guard.mjs pre    before `wrangler deploy`
  *   node route-guard.mjs post   after it
@@ -45,8 +47,8 @@ const ROUTE_CHANGE_HELP =
   'Zone › Workers Routes › Edit on the zone (the shared org token has it).';
 
 /**
- * The Worker name and routes of one environment, as wrangler's own reader resolves them
- * (D3): top-level routes inherit into an environment that declares none, and an
+ * The Worker name and routes of one environment, as wrangler's own reader resolves them:
+ * top-level routes inherit into an environment that declares none, and an
  * environment's own `routes` replace them.
  */
 export function readRoutes(read, configPath, env) {
@@ -56,7 +58,7 @@ export function readRoutes(read, configPath, env) {
 
 /**
  * Splits declared routes into the checkable `{ pattern, zone_name }` pairs and the reasons
- * the rest are refused. An empty input is itself refused (D4).
+ * the rest are refused. An empty input is itself refused.
  */
 export function checkForms(routes) {
   const ok = [];
@@ -82,7 +84,7 @@ export function checkForms(routes) {
     if (route.custom_domain === true) {
       errors.push(
         `route "${route.pattern}" is a custom domain. Custom domains create DNS records and are ` +
-          'invisible to the zone-route reads, so GCO does not use them (D5). Use a zone route.',
+          'invisible to the zone-route reads, so GCO does not use them. Use a zone route.',
       );
       continue;
     }

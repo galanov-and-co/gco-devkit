@@ -17,7 +17,7 @@
  * That guarantee is ORDER-DEPENDENT — the reset case only means anything after
  * the override case has run — so it carries its own premise guard
  * (`overrideRan`). Run the reset case alone (`-t`) or shuffled ahead of the
- * override and it now FAILS loudly instead of passing while proving nothing.
+ * override and it FAILS loudly rather than passing while proving nothing.
  */
 import { http, HttpResponse } from 'msw';
 

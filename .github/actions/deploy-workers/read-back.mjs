@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The version read-back (reusable production deploy plan, D6; `portfolio/how-to/deploy.md`).
+ * The version read-back (`portfolio/how-to/deploy.md`).
  *
  * 1. Reads the `type: "deploy"` entry wrangler wrote to WRANGLER_OUTPUT_FILE_PATH: the
  *    version it uploaded and the targets it published.

@@ -2,7 +2,7 @@
  * Public runtime configuration.
  *
  * `EXPO_PUBLIC_*` vars are inlined by Metro at build time and shipped in the JS
- * bundle in plaintext — configuration, never secrets (design §5.9). Runtime
+ * bundle in plaintext — configuration, never secrets (`portfolio/rules/mobile/security.md` §2). Runtime
  * secrets belong in expo-secure-store.
  */
 

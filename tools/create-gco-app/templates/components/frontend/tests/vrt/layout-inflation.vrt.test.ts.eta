@@ -11,7 +11,10 @@ import type { Page, TestInfo } from '@playwright/test';
  */
 const PSEUDO_PADDING_RATIO = 0.3;
 
-/** The unbroken run the second pass appends: 40 characters, no break opportunity (guardrails-audit item 6). */
+/**
+ * The unbroken run the second pass appends: 40 characters, no break opportunity. The first pass pads with `' ·'`,
+ * which always breaks, so only this run shows a long word or URL overflowing its box.
+ */
 const UNBROKEN_TOKEN = 'Donaudampfschifffahrtsgesellschaftskapit';
 
 /**
@@ -340,7 +343,7 @@ function inflateAndMeasure({
 
   // The token's own check: text wider than the box that lays it out. A box
   // whose text overflows without clipping keeps its rect, so neither rule
-  // above sees it; its scroll width does (guardrails-audit item 6).
+  // above sees it; its scroll width does.
   const tokenBoxes = new Set<Element>();
   for (const owner of tokenOwners) {
     let box: Element | null = owner;

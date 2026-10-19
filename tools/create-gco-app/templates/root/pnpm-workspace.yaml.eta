@@ -79,7 +79,7 @@ strictPeerDependencies: true
 # parent pins EXACTLY, so no range admits the fix, up to a patched release. This
 # file is the only place pnpm 11 reads overrides from.
 #
-# `pnpm deps:overrides:check` NOW REACHES THESE, and reports one that suppresses
+# `pnpm deps:overrides:check` REACHES THESE, and reports one that suppresses
 # nothing. `check-stale-overrides` reads THIS file — the `overrides` block and
 # the `allowedVersions` entries below — through a YAML document parser, so
 # `--apply` removes a stale entry without destroying the RETIRE comment beside it
@@ -118,8 +118,8 @@ peerDependencyRules:
 
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
-  # THE ONLY PERMITTED ENTRY: the first-party scope. Every Expo / React-Native
-  # glob and exact name that used to sit here is gone — the Expo family is gated
+  # THE ONLY PERMITTED ENTRY: the first-party scope. No Expo / React-Native
+  # glob or exact name belongs here — the Expo family is gated
   # like everything else, and an SDK is adopted only once it is >= 8 days old, at
   # which point its whole blessed closure is mature and needs no exemption.
   #

@@ -5,13 +5,11 @@
  * Asserts that the supply-chain cooldown in `pnpm-workspace.yaml` is armed and
  * that nothing has been exempted from it beyond the first-party scope.
  *
- * WHY THIS EXISTS. The Expo family used to be exempted wholesale, which is what
- * let the dependency tree float to Expo's newest release and drag in packages
- * published hours earlier. That exemption is gone: the app now adopts an Expo
- * SDK only once it is >= 8 days old, at which point its whole blessed closure is
- * mature and needs no exemption at all. Nothing enforced "never widen" once the
- * devkit derivation that used to emit these entries was deleted — re-adding
- * `@expo/*` here would otherwise pass every gate in existence.
+ * WHY THIS EXISTS. Exempting the Expo family wholesale lets the dependency tree
+ * float to Expo's newest release and drag in packages published hours earlier.
+ * The app adopts an Expo SDK only once it is >= 8 days old, at which point its
+ * whole blessed closure is mature and needs no exemption at all. Without this
+ * check, re-adding `@expo/*` here would pass every gate in existence.
  *
  * Widening this list is a security waiver. It is governed by
  * portfolio/rules/mobile/security.md §5, and this check is what makes an

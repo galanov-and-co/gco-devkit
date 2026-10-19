@@ -17,13 +17,14 @@ import globals from 'globals';
 // strict config registers (ESM default import vs expo's normalized object), and
 // ESLint flat config throws "Cannot redefine plugin" when one name maps to two
 // different objects; the shared config is the strict-TS authority, so it is
-// made the SOLE registrant of that namespace. The shared config registers
-// `import-x`, not `import`, so expo's `import` no longer collides; it stays
-// stripped so the project keeps the rule set it has always had. Both the plugin
+// made the SOLE registrant of that namespace
+// (portfolio/rules/mobile/code-quality.md §1). The shared config registers
+// `import-x`, not `import`, so expo's `import` does not collide; it is
+// stripped anyway, so `import-x` is the only import rule set in force. Both the plugin
 // keys AND every rule that references them are stripped from expo's config
 // objects (an orphaned `import/*` rule with no `import` plugin in scope is
 // itself a load error). `react-hooks` is single-instance and expo-only, so it
-// is left un-re-registered. Design §5.2.
+// is left un-re-registered.
 const OWNED_NAMESPACES = ['import', '@typescript-eslint'];
 
 function ruleNamespace(ruleName) {
@@ -147,7 +148,7 @@ export default defineConfig([
   jsxA11y.flatConfigs.recommended,
 
   // 5. Modulith boundary enforcement — barrel-only cross-module imports
-  //    (design §5.5). Scoped to production source, NOT test files. The Jest
+  //    (mobile/code-quality.md §3). Scoped to production source, NOT test files. The Jest
   //    architecture fitness test additionally catches cycles.
   {
     files: ['src/**/*.{ts,tsx}'],
@@ -176,9 +177,9 @@ export default defineConfig([
   //    the generated API client. Forbid-by-PATTERN (not allowlist-everything)
   //    so external framework/styling imports (`uniwind`,
   //    `react-native-safe-area-context`, `expo-*`, `react-native`) are never
-  //    touched and the rule cannot fight the framework. Closes the coverage
-  //    inversion — logic dumped into routes to dodge the `src/modules`+
-  //    `src/utils` coverage gate now trips lint instead (audit §2.3 rec 2a).
+  //    touched and the rule cannot fight the framework. Logic placed in a route
+  //    to dodge the `src/modules` + `src/utils` coverage gate trips lint
+  //    instead.
   //    `no-restricted-imports` is core ESLint (no extra plugin) and matches the
   //    import source with gitignore-style globs, so it fires on the source
   //    string alone — deterministic even when the target does not resolve.
@@ -207,9 +208,9 @@ export default defineConfig([
     },
   },
 
-  // 7. Token-only color discipline (mobile/styling.md §2–§3) — the React Native
-  //    replacement for the Stylelint token enforcement the platform switch
-  //    dropped (audit §2.3 rec 2b). Config-only: core `no-restricted-syntax`
+  // 7. Token-only color discipline (mobile/styling.md §2–§3) — React Native
+  //    styles carry no CSS for Stylelint to check, so token enforcement is an
+  //    ESLint rule here. Config-only: core `no-restricted-syntax`
   //    with esquery selectors, NO extra plugin. Bans hardcoded color literals
   //    (`#hex`, `rgb(`/`rgba(`, `hsl(`/`hsla(`) in `style` object properties AND
   //    Tailwind arbitrary-value color classes (`text-[#…]`, `bg-[rgb(…)]`,
@@ -264,7 +265,7 @@ export default defineConfig([
   },
 
   // 8. Test files: shared config + local test-filename-pattern rule.
-  //    Mobile ships React component tests as `.unit.test.tsx` (design §5.3);
+  //    Mobile ships React component tests as `.unit.test.tsx` (mobile/testing.md §2);
   //    the shared rule's default pattern omits `tsx`, so widen it via the
   //    rule's own `pattern` option (the other shared test rules are preserved).
   {

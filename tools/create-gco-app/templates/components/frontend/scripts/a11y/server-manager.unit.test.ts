@@ -176,9 +176,9 @@ describe('ServerManager', () => {
      * Astro increments past an occupied port rather than failing (it does not
      * set Vite's `strictPort`). So when something is ALREADY listening on the
      * requested port before the spawn, that port answering proves the squatter
-     * is there, not that the server started. A first cut trusted it anyway and
-     * pointed axe at the other process: 0 pages scanned, and on a squatter that
-     * served real HTML it would have scanned the wrong site instead.
+     * is there, not that the server started. Trusting it points axe at the
+     * other process: 0 pages scanned, or, on a squatter that serves real HTML,
+     * the wrong site scanned.
      */
     it('never falls back to the requested port when another process holds it', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -310,8 +310,8 @@ describe('ServerManager', () => {
     /**
      * THE regression. Astro 7.2 forks a detached daemon when it detects an
      * agentic environment, so the foreground process exits 0 the moment the
-     * server is up. The old harness registered `on('exit')` and treated any
-     * exit as fatal, reporting `failed to start (exit code: 0)` against a
+     * server is up. A harness that registers `on('exit')` and treats any
+     * exit as fatal reports `failed to start (exit code: 0)` against a
      * healthy server.
      */
     it('treats an immediate exit 0 as a successful start, not a failure', async () => {
@@ -388,13 +388,11 @@ describe('ServerManager', () => {
     });
 
     /**
-     * The race that a first cut of this file got wrong, and which the scaffold
-     * reproduced on the very first real run: a daemonizing Astro brings the
+     * The race: a daemonizing Astro brings the
      * port up and exits in the SAME tick, so whichever is observed first decides
-     * the classification. Here the port is already open when the child exits,
-     * which is exactly the ordering that previously made the harness record the
-     * dead foreground child as the server and SIGTERM a reaped pid — leaving
-     * the daemon listening.
+     * the classification. Here the port is already open when the child exits;
+     * misread as foreground, the dead child is recorded as the server and a
+     * reaped pid is SIGTERMed — leaving the daemon listening.
      *
      * The lock file's pid is the discriminator, so the ordering cannot matter.
      */

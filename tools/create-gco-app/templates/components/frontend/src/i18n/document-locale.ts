@@ -116,8 +116,8 @@ export function localeScript(locale: string): string | undefined {
  * Open Graph wants `language_TERRITORY` (`en_US`), which is not a BCP 47 tag
  * and cannot be produced by string-munging one: `en` carries no territory at
  * all. `maximizeLocale` supplies the territory CLDR considers most likely, which is
- * exactly the guess `en_US` was hardcoding — only now it tracks the locale the
- * page is actually in.
+ * the same guess a hardcoded `en_US` makes, except that it tracks the locale
+ * the page is actually in.
  *
  * Falls back to the tag's language subtag when no region can be resolved, and
  * to the tag as given when it does not parse.
