@@ -17,9 +17,10 @@
  * 143 SIGTERM. A SIGKILL cannot be caught, so it leaves whatever codegen wrote.
  *
  * Signals. Where there are process groups, the check forwards a signal it receives to codegen's whole group, so it
- * does not depend on pnpm relaying it: pnpm 11.1.2 relays to its own child only, and that child (orval-codegen.mjs) has no handlers, so its
- * `pnpm exec orval` would outlive it. A SIGHUP goes as SIGTERM, because pnpm 11.27.1 and later, which run a script in
- * a process group of their own when there is no terminal, relay only SIGINT and SIGTERM to it.
+ * does not depend on pnpm relaying it: pnpm 11.1.2 relays to its own child only, and that child (orval-codegen.mjs)
+ * has no handlers, so its `pnpm exec orval` would outlive it. A SIGHUP goes as SIGTERM, because pnpm 11.27.1 and
+ * later, which run a script in a process group of their own when there is no terminal, relay only SIGINT and SIGTERM
+ * to it.
  *
  * Run as `pnpm run openapi:codegen:check`, a signal sent to the outer pnpm is pnpm's to relay. pnpm relays SIGINT and
  * SIGTERM, and the check then restores. A SIGHUP that kills pnpm is not relayed: under pnpm 11.1.2 and 11.27.1 the
