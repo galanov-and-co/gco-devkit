@@ -121,22 +121,30 @@ describe('confineGitBelow — the acceptance run’s guard (gco-devkit#1037)', (
     for (const name of INHERITED_GIT_VARIABLES) expect(env[name], name).toBeUndefined();
     expect(env['GIT_CEILING_DIRECTORIES']).toBe(once);
   });
-
 });
 
 describe('the acceptance run, started with git variables exported', () => {
   /**
    * A child vitest that loads the real acceptance config, keeps its pool and setup files, and swaps its global setup
    * and tests for two probes that record what they see: the global setup runs in the process that loaded the config,
-   * the test in a forked worker. `GCO_ACCEPTANCE_ALLOW_SKIPS` keeps the config from probing for capabilities.
+   * the test in a forked worker. `GCO_ACCEPTANCE_ALLOW_SKIPS` keeps the config from probing for capabilities. The run
+   * is started as from a hook in a linked worktree, with a `git -c` hooks path and identity on top.
    */
+  const RECORDED = [
+    'GIT_CEILING_DIRECTORIES',
+    ...INHERITED_GIT_VARIABLES,
+    'GIT_CONFIG_KEY_0',
+    'GIT_CONFIG_VALUE_0',
+    'GIT_CONFIG_KEY_1',
+  ];
+
   async function runProbes(): Promise<Record<'global' | 'worker', Record<string, string | undefined>>> {
     const dir = await mkdtemp(path.join(tmpdir(), 'cga-confine-run-'));
     dirs.push(dir);
     await symlink(path.join(PACKAGE_ROOT, 'node_modules'), path.join(dir, 'node_modules'));
     const record = (file: string) =>
       `writeFileSync(${JSON.stringify(path.join(dir, file))}, JSON.stringify({ pid: String(process.pid), ` +
-      `...Object.fromEntries(${JSON.stringify(['GIT_CEILING_DIRECTORIES', ...INHERITED_GIT_VARIABLES])}` +
+      `...Object.fromEntries(${JSON.stringify(RECORDED)}` +
       `.map((name) => [name, process.env[name]])) }));`;
     await writeFile(
       path.join(dir, 'global.probe.mjs'),
@@ -165,8 +173,7 @@ describe('the acceptance run, started with git variables exported', () => {
       GIT_WORK_TREE: '/elsewhere',
       GIT_COMMON_DIR: '/elsewhere/.git',
       GIT_INDEX_FILE: '/elsewhere/.git/index',
-      GIT_CONFIG_PARAMETERS: "'core.hookspath'='/elsewhere/.git/hooks'",
-      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_PARAMETERS: "'core.hookspath'='/elsewhere/.git/hooks' 'user.name'='Passed On'",
     });
     const vitest = path.join(PACKAGE_ROOT, 'node_modules', 'vitest', 'vitest.mjs');
     // The runner loader resolves the config's `.js` imports to their `.ts` sources, as the acceptance run's own load does.
@@ -180,14 +187,23 @@ describe('the acceptance run, started with git variables exported', () => {
     return { global: await read('global.json'), worker: await read('worker.json') };
   }
 
-  it('holds the guard in its global setup and in every worker', async () => {
+  it('holds the guard in its global setup and in every worker it forks', async () => {
     const seen = await runProbes();
     const ceiling = realpathSync.native(tmpdir());
 
     expect(seen.worker['pid']).not.toBe(seen.global['pid']);
     for (const [where, env] of Object.entries(seen)) {
       expect(env['GIT_CEILING_DIRECTORIES']?.split(path.delimiter) ?? [], where).toContain(ceiling);
-      for (const name of INHERITED_GIT_VARIABLES) expect(env[name], `${where} ${name}`).toBeUndefined();
+      for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_CONFIG_PARAMETERS']) {
+        expect(env[name], `${where} ${name}`).toBeUndefined();
+      }
+      // The hooks path dropped, the identity passed on.
+      expect([env['GIT_CONFIG_COUNT'], env['GIT_CONFIG_KEY_0'], env['GIT_CONFIG_VALUE_0']], where).toEqual([
+        '1',
+        'user.name',
+        'Passed On',
+      ]);
+      expect(env['GIT_CONFIG_KEY_1'], where).toBeUndefined();
     }
   }, 120_000);
 });

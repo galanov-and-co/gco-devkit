@@ -12,15 +12,27 @@
  * `GIT_CEILING_DIRECTORIES` stops the walk before the scaffold's parent: git, and lefthook through it, sees no
  * repository above the scaffold, as when nothing encloses it at all. A repository the scaffold itself is stays found.
  * `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR` and `GIT_INDEX_FILE` name a repository or its index with no walk at
- * all, and git exports them to hooks, `!` aliases and `rebase --exec`, so they are removed. So are
- * `GIT_CONFIG_PARAMETERS`, which `git -c` exports to the same commands, and `GIT_CONFIG_COUNT`, without which git
- * reads no `GIT_CONFIG_KEY_n`/`GIT_CONFIG_VALUE_n`: config passed that way reaches the scaffold's own repository,
- * and a `core.hooksPath` in it sends the initial commit through, and lefthook's install into, the hooks it names.
+ * all, and git exports them to hooks, `!` aliases and `rebase --exec`, so they are removed.
+ *
+ * Config passed to this command by `git -c` (`GIT_CONFIG_PARAMETERS`, which git exports to the same commands) or
+ * through `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_n`/`GIT_CONFIG_VALUE_n` reaches the scaffold's own repository. A
+ * `core.hooksPath` in it would send the initial commit through, and lefthook's install into, the hooks it names, so
+ * that one key is dropped. The rest, an identity the commit needs under `user.useConfigOnly` among it, is passed on.
+ * git itself reads the entries (`git config --list --show-scope -z`, scope `command`), following includes, so an
+ * included file's `core.hooksPath` is dropped too; the include keys are not passed on, their entries are. The rest
+ * goes on as `GIT_CONFIG_COUNT`/`KEY_n`/`VALUE_n`, with `GIT_CONFIG_PARAMETERS` removed. If git cannot read them, all
+ * of it is removed.
+ *
+ * Config from the user's own files, global or system, is theirs and reaches the scaffold as it reaches any of their
+ * repositories, a `core.hooksPath` there included.
+ *
  * The guard holds for every script that finds its repository through git; one that walks the directories for a
  * `.git` of its own is not stopped.
  */
 
+import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
+import { devNull } from 'node:os';
 import path from 'node:path';
 
 /** Variables to set over the inherited environment, and inherited variables to remove. */
@@ -29,32 +41,79 @@ export interface RunEnvironment {
   readonly unset: readonly string[];
 }
 
-/**
- * Inherited git variables a scaffold's commands must not see: those that name a repository, or its index, directly,
- * bypassing discovery, and those that pass config from the command that started this one.
- */
-export const INHERITED_GIT_VARIABLES = [
-  'GIT_DIR',
-  'GIT_WORK_TREE',
-  'GIT_COMMON_DIR',
-  'GIT_INDEX_FILE',
-  'GIT_CONFIG_PARAMETERS',
-  'GIT_CONFIG_COUNT',
-] as const;
+/** Git variables that name a repository, or its index, directly, bypassing discovery. Always removed. */
+const REPOSITORY_VARIABLES = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE'] as const;
 
 /**
- * No repository above `ceiling` is discoverable from below it. `ceiling` must be a real path as the filesystem
- * spells it: git compares it with the working directory byte for byte. Any `GIT_CEILING_DIRECTORIES` already
- * inherited stays, after this one.
+ * Every inherited git variable the guard removes or replaces: those that name a repository or its index, and those
+ * that pass config from the command that started this one.
+ */
+export const INHERITED_GIT_VARIABLES = [...REPOSITORY_VARIABLES, 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT'] as const;
+
+/** Keys of passed config that are not passed on: the hooks path, and the include keys whose entries are. */
+function isDropped(key: string): boolean {
+  const lower = key.toLowerCase();
+  return lower === 'core.hookspath' || lower === 'include.path' || lower.startsWith('includeif.');
+}
+
+/**
+ * The config passed to this command by `git -c` or `GIT_CONFIG_COUNT`, as git reads it, without the dropped keys;
+ * `undefined` when git cannot read it. No git is run when neither variable is set.
+ */
+function passedConfig(cwd: string, inherited: NodeJS.ProcessEnv): [string, string][] | undefined {
+  if (!inherited['GIT_CONFIG_PARAMETERS'] && !inherited['GIT_CONFIG_COUNT']) return [];
+  // Only the `command` scope is kept, so the user's files are not read at all.
+  const env: NodeJS.ProcessEnv = { ...inherited, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: devNull };
+  for (const name of REPOSITORY_VARIABLES) delete env[name];
+  let listing: string;
+  try {
+    listing = execFileSync('git', ['config', '--list', '--show-scope', '-z'], {
+      cwd,
+      env,
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return undefined;
+  }
+  // `<scope>\0<key>\n<value>\0`, or `<scope>\0<key>\0` for a key given with no value, which git reads as true.
+  const fields = listing.split('\0');
+  const entries: [string, string][] = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    if (fields[i] !== 'command') continue;
+    const entry = fields[i + 1] ?? '';
+    const newline = entry.indexOf('\n');
+    const [key, value] = newline === -1 ? [entry, 'true'] : [entry.slice(0, newline), entry.slice(newline + 1)];
+    if (!isDropped(key)) entries.push([key, value]);
+  }
+  return entries;
+}
+
+/**
+ * No repository above `ceiling` is discoverable from below it, and no passed `core.hooksPath` reaches it. `ceiling`
+ * must be an existing real path as the filesystem spells it: git compares it with the working directory byte for
+ * byte. Any `GIT_CEILING_DIRECTORIES` already inherited stays, after this one.
  */
 export function noRepositoryAbove(ceiling: string, inherited: NodeJS.ProcessEnv = process.env): RunEnvironment {
   const existing = inherited['GIT_CEILING_DIRECTORIES'];
+  const passed = passedConfig(ceiling, inherited) ?? [];
   return {
     set: {
       GIT_CEILING_DIRECTORIES:
         existing === undefined || existing === '' ? ceiling : `${ceiling}${path.delimiter}${existing}`,
+      ...(passed.length === 0
+        ? {}
+        : {
+            GIT_CONFIG_COUNT: String(passed.length),
+            ...Object.fromEntries(
+              passed.flatMap(([key, value], n) => [
+                [`GIT_CONFIG_KEY_${n}`, key],
+                [`GIT_CONFIG_VALUE_${n}`, value],
+              ]),
+            ),
+          }),
     },
-    unset: INHERITED_GIT_VARIABLES,
+    unset: [...REPOSITORY_VARIABLES, 'GIT_CONFIG_PARAMETERS', ...(passed.length === 0 ? ['GIT_CONFIG_COUNT'] : [])],
   };
 }
 

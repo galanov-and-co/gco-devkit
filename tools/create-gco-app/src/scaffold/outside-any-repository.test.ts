@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { devNull, tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -15,7 +15,7 @@ import {
 
 const execFileAsync = promisify(execFile);
 
-/** This process's environment without the variables git exports to hooks and `rebase --exec`. */
+/** This process's environment without the git variables the guard handles (`INHERITED_GIT_VARIABLES`). */
 function cleanEnv(): NodeJS.ProcessEnv {
   const env = { ...process.env };
   for (const name of INHERITED_GIT_VARIABLES) delete env[name];
@@ -83,23 +83,70 @@ describe('outsideAnyRepository', () => {
     await expect(gitDir(tree, env)).rejects.toThrow(/not a git repository/);
   });
 
-  it('removes the variables `git -c` and an environment use to pass config, so no hooksPath gets through', async () => {
-    const { repo } = await treeInRepository();
-    const hooksPath = (env: NodeJS.ProcessEnv) =>
-      execFileAsync('git', ['config', 'core.hooksPath'], { cwd: repo, env }).then(
-        ({ stdout }) => stdout.trim(),
+  describe('config passed by `git -c` or GIT_CONFIG_COUNT', () => {
+    // Every value git sees for `key`, the machine's own config files aside.
+    const config = (cwd: string, env: NodeJS.ProcessEnv, key: string) =>
+      execFileAsync('git', ['config', '--get-all', key], {
+        cwd,
+        env: { ...env, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: '1' },
+      }).then(
+        ({ stdout }) => stdout.replace(/\n$/, ''),
         () => undefined,
       );
-    for (const inherited of [
-      { ...cleanEnv(), GIT_CONFIG_PARAMETERS: "'core.hookspath'='/elsewhere/hooks'" },
-      { ...cleanEnv(), GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.hooksPath', GIT_CONFIG_VALUE_0: '/elsewhere/hooks' },
-    ]) {
-      expect(await hooksPath(inherited)).toBe('/elsewhere/hooks');
-      const env = applyRunEnvironment(outsideAnyRepository(repo, inherited), inherited);
-      expect(env['GIT_CONFIG_PARAMETERS']).toBeUndefined();
-      expect(env['GIT_CONFIG_COUNT']).toBeUndefined();
-      expect(await hooksPath(env)).toBeUndefined();
+    const forms = {
+      GIT_CONFIG_PARAMETERS: (entries: [string, string][]) => ({
+        GIT_CONFIG_PARAMETERS: entries.map(([k, v]) => `'${k}'='${v.replaceAll("'", `'\\''`)}'`).join(' '),
+      }),
+      GIT_CONFIG_COUNT: (entries: [string, string][]) => ({
+        GIT_CONFIG_COUNT: String(entries.length),
+        ...Object.fromEntries(
+          entries.flatMap(([k, v], n) => [
+            [`GIT_CONFIG_KEY_${n}`, k],
+            [`GIT_CONFIG_VALUE_${n}`, v],
+          ]),
+        ),
+      }),
+    };
+
+    for (const [form, variables] of Object.entries(forms)) {
+      it(`drops core.hooksPath, whatever its case, and passes the rest on (${form})`, async () => {
+        const { repo } = await treeInRepository();
+        const inherited = {
+          ...cleanEnv(),
+          ...variables([
+            ['CORE.HooksPath', '/elsewhere/hooks'],
+            ['user.name', "O'Brien  Two"],
+            ['user.email', 'obrien@example.invalid'],
+            ['alias.multi', 'line one\nline two'],
+          ]),
+        };
+        expect(await config(repo, inherited, 'core.hooksPath')).toBe('/elsewhere/hooks');
+
+        const env = applyRunEnvironment(outsideAnyRepository(repo, inherited), inherited);
+        expect(env['GIT_CONFIG_PARAMETERS']).toBeUndefined();
+        expect(await config(repo, env, 'core.hooksPath')).toBeUndefined();
+        expect(await config(repo, env, 'user.name')).toBe("O'Brien  Two");
+        expect(await config(repo, env, 'user.email')).toBe('obrien@example.invalid');
+        expect(await config(repo, env, 'alias.multi')).toBe('line one\nline two');
+      });
     }
+
+    it('drops a core.hooksPath an included file sets, and keeps the rest of that file', async () => {
+      const { repo } = await treeInRepository();
+      const included = path.join(repo, 'included.gitconfig');
+      await writeFile(included, '[core]\n\thooksPath = /elsewhere/hooks\n[user]\n\tname = Included\n');
+      const inherited = { ...cleanEnv(), GIT_CONFIG_PARAMETERS: `'include.path'='${included}'` };
+      expect(await config(repo, inherited, 'core.hooksPath')).toBe('/elsewhere/hooks');
+
+      const env = applyRunEnvironment(outsideAnyRepository(repo, inherited), inherited);
+      expect(await config(repo, env, 'core.hooksPath')).toBeUndefined();
+      expect(await config(repo, env, 'user.name')).toBe('Included');
+    });
+
+    it('sets nothing but the ceiling when no config is passed', async () => {
+      const { tree } = await treeInRepository();
+      expect(Object.keys(outsideAnyRepository(tree, cleanEnv()).set)).toEqual(['GIT_CEILING_DIRECTORIES']);
+    });
   });
 
   // git compares the ceiling with the working directory byte for byte. On a case-insensitive volume a caller's

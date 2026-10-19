@@ -9,9 +9,11 @@
  * (`verifyDepsBeforeRun`).
  *
  * The guard is set once on the run's own environment, not per command, so no call site can miss it: the acceptance
- * config applies it when it loads, in the process that runs `global-setup.ts`, and `setup.ts` applies it again in
- * each worker. `GIT_CEILING_DIRECTORIES` holds `$TMPDIR`'s real path, so a repository the suite makes under it is still
- * found; `GIT_DIR` and the other variables git exports to hooks and `rebase --exec` are removed.
+ * config applies it when it loads, in the process that runs `global-setup.ts`, before any worker exists. Every pool
+ * starts its workers from that process, so they inherit it. `GIT_CEILING_DIRECTORIES` holds `$TMPDIR`'s real path, so
+ * a repository the suite makes under it is still found. `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR` and
+ * `GIT_INDEX_FILE` are removed, and a `core.hooksPath` passed as `git -c` or `GIT_CONFIG_COUNT` config is dropped
+ * (`src/scaffold/outside-any-repository.ts`).
  */
 
 import { realpathSync } from 'node:fs';
@@ -25,8 +27,9 @@ export function confineGitBelow(root: string, env: NodeJS.ProcessEnv = process.e
   const existing = env['GIT_CEILING_DIRECTORIES'];
   const { set, unset } = noRepositoryAbove(ceiling, env);
   for (const name of unset) delete env[name];
-  if (existing?.split(path.delimiter).includes(ceiling) === true) return;
-  Object.assign(env, set);
+  const { GIT_CEILING_DIRECTORIES: ceilings, ...config } = set;
+  Object.assign(env, config);
+  if (existing?.split(path.delimiter).includes(ceiling) !== true) env['GIT_CEILING_DIRECTORIES'] = ceilings;
 }
 
 /** The guard for the acceptance run: no repository above `$TMPDIR`. */

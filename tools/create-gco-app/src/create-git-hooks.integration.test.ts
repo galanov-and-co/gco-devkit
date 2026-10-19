@@ -39,8 +39,9 @@ const LEFTHOOK_BIN = (lefthookRequire('./get-exe.js') as { getExePath: () => str
 
 // The commit needs an identity, and git must not read this machine's global config: a `core.hooksPath` there would
 // move where lefthook writes. `LEFTHOOK` lets the postinstall run where `CI` is set, as on a developer machine. The
-// variables git exports to hooks, `!` aliases and `rebase --exec` go, so a `git rebase -x "pnpm test"` cannot point
-// this file's own git calls at the repository being rebased.
+// git variables the guard handles (`INHERITED_GIT_VARIABLES`: the repository ones git exports to hooks, `!` aliases
+// and `rebase --exec`, and the two that pass config) go, so a `git rebase -x "pnpm test"` cannot point this file's
+// own git calls at the repository being rebased.
 const GLOBAL_CONFIG = path.join(tmpdir(), `cga-hooks-gitconfig-${process.pid}`);
 const ENV_OVERRIDES: Record<string, string | undefined> = {
   GCO_WIKI_PATH: undefined,
@@ -115,10 +116,13 @@ const SCHEMA_INSTALLS: CommandRunner = async (command, args, cwd, environment) =
   return { exitCode: 0, output: '' };
 };
 
-/** Runs `fn` with `variables` exported, as a hook or `rebase --exec` exports them, and restores them after. */
-async function withExported<T>(variables: Record<string, string>, fn: () => Promise<T>): Promise<T> {
+/** Runs `fn` with `variables` exported (`undefined` removes one), and restores them after. */
+async function withExported<T>(variables: Record<string, string | undefined>, fn: () => Promise<T>): Promise<T> {
   const saved = Object.fromEntries(Object.keys(variables).map((name) => [name, process.env[name]]));
-  Object.assign(process.env, variables);
+  for (const [name, value] of Object.entries(variables)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
   try {
     return await fn();
   } finally {
@@ -285,32 +289,80 @@ describe('createProject — inside another repository (gco-devkit#1037)', () => 
     }
   }, 180_000);
 
-  // `git -c core.hooksPath=… <!alias>` exports the setting as GIT_CONFIG_PARAMETERS, and an environment can carry it
-  // as GIT_CONFIG_COUNT/KEY_n/VALUE_n. Either reaches the scaffold's own repository: its initial commit runs the
-  // hooks the path names, and lefthook installs into that path instead of the scaffold's `.git/hooks`.
-  for (const [form, variables] of [
-    ['GIT_CONFIG_PARAMETERS', (hooks: string) => ({ GIT_CONFIG_PARAMETERS: `'core.hookspath'='${hooks}'` })],
-    [
-      'GIT_CONFIG_COUNT',
-      (hooks: string) => ({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.hooksPath', GIT_CONFIG_VALUE_0: hooks }),
-    ],
-  ] as const) {
-    it(`keeps the hooks out of a core.hooksPath inherited through ${form}`, async () => {
-      const repo = await enclosingRepository();
-      const before = await hookFiles(repo);
-      const elsewhere = await mkdtemp(path.join(tmpdir(), 'cga-hooks-elsewhere-'));
-      tempDirs.push(elsewhere);
+  // `git -c key=value <!alias>` exports its config as GIT_CONFIG_PARAMETERS, and an environment can carry config as
+  // GIT_CONFIG_COUNT/KEY_n/VALUE_n. All of it reaches the scaffold's own repository. A `core.hooksPath` must not:
+  // the initial commit would run the hooks it names, and lefthook would install into that path instead of the
+  // scaffold's `.git/hooks`. The rest must: an identity given only that way is the one the commit needs when the
+  // user's config sets `user.useConfigOnly`.
+  const FORMS = {
+    GIT_CONFIG_PARAMETERS: (entries: [string, string][]) => ({
+      GIT_CONFIG_PARAMETERS: entries.map(([key, value]) => `'${key}'='${value}'`).join(' '),
+    }),
+    GIT_CONFIG_COUNT: (entries: [string, string][]) => ({
+      GIT_CONFIG_COUNT: String(entries.length),
+      ...Object.fromEntries(
+        entries.flatMap(([key, value], n) => [
+          [`GIT_CONFIG_KEY_${n}`, key],
+          [`GIT_CONFIG_VALUE_${n}`, value],
+        ]),
+      ),
+    }),
+  };
+  const IDENTITY: [string, string][] = [
+    ['user.name', 'Config Only'],
+    ['user.email', 'config-only@example.invalid'],
+  ];
 
-      const made = await withExported(variables(path.join(repo, '.git', 'hooks')), () =>
-        scaffold({ install: true, git: true, parent: elsewhere }),
-      );
+  for (const [form, variables] of Object.entries(FORMS)) {
+    for (const [what, hooksPath, identity] of [
+      ['a core.hooksPath', true, false],
+      ['an identity', false, true],
+      ['a core.hooksPath and an identity', true, true],
+    ] as const) {
+      it(`passes ${what} inherited through ${form} on to the scaffold, all but the hooksPath`, async () => {
+        const repo = await enclosingRepository();
+        const before = await hookFiles(repo);
+        const elsewhere = await mkdtemp(path.join(tmpdir(), 'cga-hooks-elsewhere-'));
+        tempDirs.push(elsewhere);
+        // The user's own config refuses a guessed identity, and the environment names none.
+        const userConfig = path.join(elsewhere, 'user-gitconfig');
+        await writeFile(userConfig, '[user]\n\tuseConfigOnly = true\n');
+        const entries: [string, string][] = [
+          ...(hooksPath ? [['core.hooksPath', path.join(repo, '.git', 'hooks')] as [string, string]] : []),
+          ...(identity ? IDENTITY : []),
+        ];
 
-      expect(await hookFiles(repo)).toEqual(before);
-      expect(await lastSubject(made.targetDir)).toBe('chore: initial scaffold');
-      for (const name of ['pre-commit', 'commit-msg']) {
-        expect(await hook(made.targetDir, name), `.git/hooks/${name}`).toMatch(/lefthook/);
-      }
-    }, 180_000);
+        const made = await withExported(
+          {
+            ...variables(entries),
+            ...(identity
+              ? {
+                  GIT_CONFIG_GLOBAL: userConfig,
+                  GIT_AUTHOR_NAME: undefined,
+                  GIT_AUTHOR_EMAIL: undefined,
+                  GIT_COMMITTER_NAME: undefined,
+                  GIT_COMMITTER_EMAIL: undefined,
+                }
+              : {}),
+          },
+          () => scaffold({ install: true, git: true, parent: elsewhere }),
+        );
+
+        expect(await hookFiles(repo)).toEqual(before);
+        expect(await lastSubject(made.targetDir)).toBe('chore: initial scaffold');
+        for (const name of ['pre-commit', 'commit-msg']) {
+          expect(await hook(made.targetDir, name), `.git/hooks/${name}`).toMatch(/lefthook/);
+        }
+        if (identity) {
+          const { stdout } = await execFileAsync('git', ['log', '-1', '--format=%an <%ae> / %cn <%ce>'], {
+            cwd: made.targetDir,
+          });
+          expect(stdout.trim()).toBe(
+            'Config Only <config-only@example.invalid> / Config Only <config-only@example.invalid>',
+          );
+        }
+      }, 180_000);
+    }
   }
 
   // `--no-install` with git: step 11 installs nothing, and the first install is the one pnpm runs before step 12's
