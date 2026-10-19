@@ -9,6 +9,7 @@ import { mkdir, rm, readFile, readdir, stat, lstat, readlink, writeFile } from '
 import { getFileInfo } from 'prettier';
 import { parse as parseYaml } from 'yaml';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { describe, it, expect, afterEach, beforeAll, afterAll } from 'vitest';
 import { createProject } from './create.js';
@@ -332,6 +333,31 @@ describe('createProject — full create (all component types)', () => {
       Object.hasOwn(renovateSteps[credentialCheck] ?? {}, 'if'),
       'warning step carries no if:',
     ).toBe(false);
+    // The Renovate major (gco-devkit#1051): devkit-ci.yml's `renovate-config` job validates
+    // the shared preset against `renovate@NN`, so the scaffold must run that same major.
+    // Parsed, and read from the validator step's `run:` only, so the file's comments
+    // cannot stand in for the command; a bump there fails this test until the template
+    // follows.
+    const devkitCi = parseYaml(
+      await readText(
+        fileURLToPath(new URL('../../../.github/workflows/devkit-ci.yml', import.meta.url)),
+      ),
+    ) as { jobs?: Record<string, { steps?: { name?: string; run?: string }[] }> };
+    const validateStep = devkitCi.jobs?.['renovate-config']?.steps?.find(
+      (step) => step.name === 'Validate the Renovate configs',
+    );
+    expect(
+      validateStep?.run,
+      "devkit-ci.yml jobs.renovate-config 'Validate the Renovate configs' run:",
+    ).toBeTypeOf('string');
+    const validatedMajors = [
+      ...new Set([...(validateStep?.run ?? '').matchAll(/\brenovate@(\d+)\b/g)].map((m) => m[1])),
+    ];
+    expect(validatedMajors, 'exactly one renovate@NN in the validator step').toHaveLength(1);
+    expect(
+      (runRenovate as { with?: Record<string, unknown> } | undefined)?.with?.['renovate-version'],
+      'Run Renovate renovate-version',
+    ).toBe(validatedMajors[0]);
 
     // The `Issue Reference` caller (gco-devkit#272). Every key that decides the reported
     // context or whether the check re-runs, compared whole: the job id is half the
