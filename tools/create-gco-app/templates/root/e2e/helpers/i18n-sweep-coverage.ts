@@ -67,3 +67,89 @@ export function uncovered(loci: readonly Locus[], siteName: string): string[] {
     return /\p{L}/u.test(rest) ? [`${locus.where}: ${JSON.stringify(locus.value)}`] : [];
   });
 }
+
+/** `text` with each run of white space one space, trimmed: how a text node and a message are compared. */
+const collapsed = (text: string): string => text.replace(/\s+/gu, ' ').trim();
+
+/** Stands for a value while a message's pattern is built; never in a catalog's text. */
+const ARGUMENT = '\u0000';
+
+/**
+ * In a compiled message (`@galanov-and-co/i18n`'s form) `0` is a plural's count, `["name"]` an argument,
+ * `["name", 1 | 2 | 3, branches]` a select, plural or selectordinal, and `["name", 4 | 5 | 6, …]` a number, date or
+ * time; any other list is a tag. A message, and a branch, is a string, `0` or a list of nodes.
+ */
+const POUND = 0;
+const FIRST_FORMAT_TYPE = 4;
+
+/** Every text a message or branch renders, a value as `ARGUMENT`; `undefined` when it renders a tag. */
+function renderings(body: unknown): string[] | undefined {
+  let texts = [''];
+  for (const node of Array.isArray(body) ? (body as unknown[]) : [body]) {
+    const options = nodeRenderings(node);
+    if (options === undefined) return undefined;
+    texts = texts.flatMap((text) => options.map((option) => text + option));
+  }
+  return texts;
+}
+
+/** Every text one node of a message renders, as `renderings`. */
+function nodeRenderings(node: unknown): string[] | undefined {
+  if (typeof node === 'string') return [node];
+  if (node === POUND) return [ARGUMENT];
+  if (!Array.isArray(node) || typeof node[0] !== 'string') return undefined;
+  const type: unknown = node[1];
+  if (node.length === 1 || (typeof type === 'number' && type >= FIRST_FORMAT_TYPE))
+    return [ARGUMENT];
+  const branches: unknown = node[2];
+  if (
+    typeof type !== 'number' ||
+    type === POUND ||
+    branches === null ||
+    typeof branches !== 'object'
+  )
+    return undefined;
+  const texts: string[] = [];
+  for (const branch of Object.values(branches)) {
+    const options = renderings(branch);
+    if (options === undefined) return undefined;
+    texts.push(...options);
+  }
+  return texts;
+}
+
+/**
+ * Each compiled message as the patterns a whole text node must match, one per text it can render: its literal
+ * text, white space collapsed, with each value (an argument, a plural's `#`, a formatted number or date) any
+ * non-empty run, and a select or plural branch each a pattern of its own. A message with a tag has none, since it
+ * renders as more than one text node, nor has a rendering without a letter, so neither is recognised
+ * (`leakedMessages`).
+ */
+export function messagePatterns(catalog: Readonly<Record<string, unknown>>): RegExp[] {
+  const sources = new Set<string>();
+  for (const message of Object.values(catalog)) {
+    for (const text of renderings(message) ?? []) {
+      const literal = collapsed(text);
+      if (!/\p{L}/u.test(literal.replaceAll(ARGUMENT, ''))) continue;
+      sources.add(
+        literal
+          .split(ARGUMENT)
+          .map((piece) => piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+          .join('.+?'),
+      );
+    }
+  }
+  return [...sources].map((source) => new RegExp(`^${source}$`, 'u'));
+}
+
+/**
+ * The texts that are, whole, a source catalog message (`messagePatterns`): copy shown under another language's
+ * `lang`, which the coverage judgement and the English-word check skip. Content in its own language passes when
+ * no text node of it is, whole, a message's text. Two kinds of content are reported all the same: a word or
+ * phrase that inline markup sets apart (`<em>Back</em> they went`) when it is a message's whole text, and a line
+ * that begins and ends with the fixed text of a message with a value (`Hello, {name}!` matches "Hello, moon and
+ * stars!", and `Keep {name}` any line that begins "Keep ").
+ */
+export function leakedMessages(texts: readonly string[], patterns: readonly RegExp[]): string[] {
+  return texts.map(collapsed).filter((text) => patterns.some((pattern) => pattern.test(text)));
+}
