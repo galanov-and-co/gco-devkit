@@ -166,9 +166,18 @@ export async function runCheck(packageDir: string, build: Build): Promise<number
           : snapshotKept
             ? ` — the full copy is kept at ${snapshotDir}`
             : ' — the snapshot is gone too, so the committed copy is only in git';
-      // With no snapshot to keep, the temp dir holds nothing worth recovering.
-      if (!snapshotKept) await fs.rm(tempRoot, { recursive: true, force: true });
       console.error(`could not restore dist/; ${state}${kept}: ${message(error)}`);
+      // With no snapshot to keep, the temp dir holds nothing worth recovering. Removing it is best effort: the exit
+      // stays 2 whatever it does.
+      if (!snapshotKept) {
+        try {
+          await fs.rm(tempRoot, { recursive: true, force: true });
+        } catch (rmError) {
+          console.error(
+            `could not remove the check's temp directory ${tempRoot}: ${message(rmError)}`,
+          );
+        }
+      }
       return 2;
     }
     await fs.rm(tempRoot, { recursive: true, force: true });

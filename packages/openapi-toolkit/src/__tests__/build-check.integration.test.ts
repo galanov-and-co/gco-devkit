@@ -8,8 +8,8 @@
  * - SIGTERM or SIGHUP to the check alone, SIGINT to its process group — the real binary, signalled while the bundle runs, after
  *   the build has already removed dist/;
  * - the build failing partway, and the restore failing because the snapshot is gone or because removing dist/ fails
- *   partway — `runCheck` with a fake build (`fixtures/build-check-driver/driver.mjs`), since a real redocly cannot be
- *   made to reach these on demand.
+ *   partway, with or without the check's own temp directory failing to go too — `runCheck` with a fake build
+ *   (`fixtures/build-check-driver/driver.mjs`), since a real redocly cannot be made to reach these on demand.
  */
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -354,6 +354,20 @@ describe('openapi-build --check restores dist/', () => {
       );
       expect(Object.keys(tree(distDir) ?? {})).toEqual(['new.yaml']);
       expect(snapshotsLeft()).toEqual([]);
+    },
+    BUILD_TIMEOUT_MS,
+  );
+
+  it(
+    'still exits 2 and says why dist/ is not restored when removing its own temp directory fails too',
+    () => {
+      const result = driver('fail-rm-temp-too');
+
+      expect(result.status, result.output).toBe(2);
+      expect(result.output).toContain(
+        'could not restore dist/; dist/ was absent at checkout, and is left as the build wrote it or partly removed: EACCES',
+      );
+      expect(result.output).toMatch(/could not remove the check's temp directory \S+: EACCES/);
     },
     BUILD_TIMEOUT_MS,
   );

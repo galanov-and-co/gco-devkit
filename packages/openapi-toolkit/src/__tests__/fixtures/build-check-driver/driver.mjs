@@ -32,17 +32,24 @@ const BUILDS = {
    * Rewrites dist/, then makes the restore's removal of dist/ fail partway, as a subdirectory the user cannot write
    * does: one file goes, then the removal throws. Injected, because a chmod is no obstacle to a root runner.
    */
-  'fail-rm': async (packageDir) => {
-    const dist = path.join(packageDir, 'dist');
-    await fs.mkdir(dist, { recursive: true });
-    await fs.writeFile(path.join(dist, 'new.yaml'), 'openapi: 3.0.3\n');
-    const rm = fs.rm;
-    fs.rm = async (target, options) => {
-      if (target !== dist) return rm(target, options);
-      await rm(path.join(dist, 'alpha.yaml'), { force: true });
-      throw Object.assign(new Error(`EACCES: permission denied, rmdir '${dist}/locked'`), { code: 'EACCES' });
-    };
-  },
+  'fail-rm': (packageDir) => failRm(packageDir, { tempToo: false }),
+  /** As `fail-rm`, and the removal of the check's own temp directory fails too. */
+  'fail-rm-temp-too': (packageDir) => failRm(packageDir, { tempToo: true }),
 };
+
+async function failRm(packageDir, { tempToo }) {
+  const dist = path.join(packageDir, 'dist');
+  await fs.mkdir(dist, { recursive: true });
+  await fs.writeFile(path.join(dist, 'new.yaml'), 'openapi: 3.0.3\n');
+  const rm = fs.rm;
+  fs.rm = async (target, options) => {
+    if (tempToo && target.startsWith(process.env.TMPDIR)) {
+      throw Object.assign(new Error(`EACCES: permission denied, rmdir '${target}'`), { code: 'EACCES' });
+    }
+    if (target !== dist) return rm(target, options);
+    await rm(path.join(dist, 'alpha.yaml'), { force: true });
+    throw Object.assign(new Error(`EACCES: permission denied, rmdir '${dist}/locked'`), { code: 'EACCES' });
+  };
+}
 
 process.exit(await runCheck(process.argv[2], BUILDS[process.env.FAKE_BUILD]));
