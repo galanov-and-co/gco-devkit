@@ -47,7 +47,7 @@ jobs:
         with:
           # The Renovate major, pinned. gco-devkit's `devkit-ci.yml` validates the shared
           # preset against this same major, so a scaffold on another major would run a
-          # config nobody validated. Major-only, so it floats to the latest 43.x.
+          # config nobody validated.
           renovate-version: "43"
           token: ${{ secrets.RENOVATE_TOKEN }}
         env:

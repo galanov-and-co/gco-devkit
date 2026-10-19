@@ -335,14 +335,25 @@ describe('createProject — full create (all component types)', () => {
     ).toBe(false);
     // The Renovate major (gco-devkit#1051): devkit-ci.yml's `renovate-config` job validates
     // the shared preset against `renovate@NN`, so the scaffold must run that same major.
-    // Read from devkit-ci.yml rather than restated here, so a bump there fails this test
-    // until the template follows.
-    const devkitCi = await readText(
-      fileURLToPath(new URL('../../../.github/workflows/devkit-ci.yml', import.meta.url)),
+    // Parsed, and read from the validator step's `run:` only, so the file's comments
+    // cannot stand in for the command; a bump there fails this test until the template
+    // follows.
+    const devkitCi = parseYaml(
+      await readText(
+        fileURLToPath(new URL('../../../.github/workflows/devkit-ci.yml', import.meta.url)),
+      ),
+    ) as { jobs?: Record<string, { steps?: { name?: string; run?: string }[] }> };
+    const validateStep = devkitCi.jobs?.['renovate-config']?.steps?.find(
+      (step) => step.name === 'Validate the Renovate configs',
     );
-    const validatedMajors = [...devkitCi.matchAll(/\brenovate@(\d+)\b/g)].map((m) => m[1]);
-    expect(validatedMajors.length, 'renovate@NN in devkit-ci.yml').toBeGreaterThan(0);
-    expect(new Set(validatedMajors).size, 'one validated major in devkit-ci.yml').toBe(1);
+    expect(
+      validateStep?.run,
+      "devkit-ci.yml jobs.renovate-config 'Validate the Renovate configs' run:",
+    ).toBeTypeOf('string');
+    const validatedMajors = [
+      ...new Set([...(validateStep?.run ?? '').matchAll(/\brenovate@(\d+)\b/g)].map((m) => m[1])),
+    ];
+    expect(validatedMajors, 'exactly one renovate@NN in the validator step').toHaveLength(1);
     expect(
       (runRenovate as { with?: Record<string, unknown> } | undefined)?.with?.['renovate-version'],
       'Run Renovate renovate-version',
