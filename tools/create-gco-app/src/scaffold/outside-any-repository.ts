@@ -12,8 +12,8 @@
  * `GIT_CEILING_DIRECTORIES` stops the walk before the scaffold's parent: git, and lefthook through it, sees no
  * repository above the scaffold, as when nothing encloses it at all. A repository the scaffold itself is stays found.
  * `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR` and `GIT_INDEX_FILE` name a repository or its index with no walk at
- * all, and git exports them to hooks, `!` aliases and `rebase --exec`, so they are removed. The guard is on git rather
- * than on lefthook, so it holds for any install script that finds a repository.
+ * all, and git exports them to hooks, `!` aliases and `rebase --exec`, so they are removed. The guard holds for every
+ * script that finds its repository through git; one that walks the directories for a `.git` of its own is not stopped.
  */
 
 import { realpathSync } from 'node:fs';
