@@ -29,6 +29,19 @@ jobs:
         run: |
           echo 'RENOVATE_FORCE={"schedule": null}' >> "$GITHUB_ENV"
 
+      # An unset or invisible secret interpolates to the EMPTY STRING. Renovate then looks
+      # up the first-party packages anonymously and reports only `no-result`, so name the
+      # secret here (a public repo, the Free plan, or a repo outside the org lands here).
+      - name: Check the registry read credential
+        env:
+          PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+        run: |
+          if [ -z "$PACKAGES_READ_TOKEN" ]; then
+            echo "::warning title=Renovate registry read::PACKAGES_READ_TOKEN is empty (missing, misnamed, or not visible to this repository). Renovate will look up @galanov-and-co/* and ghcr.io/galanov-and-co/* anonymously and find no versions."
+          else
+            echo "Renovate reads npm.pkg.github.com and ghcr.io with PACKAGES_READ_TOKEN."
+          fi
+
       - name: Run Renovate
         uses: renovatebot/github-action@v46.3.3
         with:
