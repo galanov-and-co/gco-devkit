@@ -2,9 +2,11 @@ import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, afterEach, beforeAll, afterAll } from 'vitest';
+import { outsideAnyRepository, shellLine } from '../src/scaffold/outside-any-repository.js';
 import {
   parseComponents,
   parseDevScaffoldArgs,
+  readyMessage,
   regenerateDevScaffold,
   resolveDevOutDir,
 } from './dev-scaffold.js';
@@ -162,6 +164,22 @@ describe('dev scaffold regeneration', () => {
       expect(await exists(path.join(checkout, 'wiki', 'dev-app'))).toBe(false);
     } finally {
       delete process.env['GCO_WIKI_PATH'];
+    }
+  });
+});
+
+describe('dev scaffold ready message', () => {
+  // The dev app sits inside this checkout and is not a repository: a plain `pnpm install` there would let lefthook's
+  // postinstall overwrite the checkout's shared hooks (gco-devkit#1037).
+  it('names an install that finds no repository above the dev app', async () => {
+    const outDir = await mkdtemp(path.join(tmpdir(), 'dev-scaffold-ready-'));
+    generatedDirs.push(outDir);
+    const install = shellLine(outsideAnyRepository(outDir), 'pnpm install');
+
+    for (const published of [true, false]) {
+      const message = readyMessage({ outDir, published });
+      expect(message).toContain(`&& ${install}\``);
+      expect(message).not.toMatch(/&& pnpm install/);
     }
   });
 });

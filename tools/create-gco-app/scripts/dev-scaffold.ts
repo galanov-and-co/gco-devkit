@@ -10,6 +10,7 @@ import { createProject, OPENAPI_CODEGEN_PENDING_NOTICE } from '../src/create.js'
 import type { CreateOptions } from '../src/create.js';
 import { formatUnboundNotice } from '../src/add.js';
 import { useLocalDeps } from '../src/dev/deps.js';
+import { outsideAnyRepository, shellLine } from '../src/scaffold/outside-any-repository.js';
 
 type ComponentType = keyof CreateOptions['components'];
 type DatabaseType = keyof CreateOptions['databases'];
@@ -179,11 +180,18 @@ async function runRegeneration(config: DevScaffoldConfig): Promise<void> {
     });
     console.log(`Linked ${result.linked.length} @galanov-and-co/* packages to ${REPO_ROOT}.`);
   }
-  console.log(
-    config.published
-      ? 'Dev scaffold ready. Run `cd .scaffolded-dev-app && pnpm install` to install published dependencies.'
-      : 'Dev scaffold ready. Run `cd .scaffolded-dev-app && pnpm install` to materialize local links.',
-  );
+  console.log(readyMessage(config));
+}
+
+/**
+ * The line that ends a regeneration. The dev app is not a repository and sits inside this checkout, so a plain
+ * `pnpm install` there would let lefthook's postinstall overwrite this checkout's shared hooks (gco-devkit#1037):
+ * the install it names finds no repository above the dev app.
+ */
+export function readyMessage(config: Pick<DevScaffoldConfig, 'outDir' | 'published'>): string {
+  const install = shellLine(outsideAnyRepository(config.outDir), 'pnpm install');
+  const purpose = config.published ? 'install published dependencies' : 'materialize local links';
+  return `Dev scaffold ready. Run \`cd ${path.relative(process.cwd(), config.outDir) || '.'} && ${install}\` to ${purpose}.`;
 }
 
 async function buildDevkitPackages(): Promise<void> {

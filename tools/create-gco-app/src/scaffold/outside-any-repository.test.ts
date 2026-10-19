@@ -7,8 +7,10 @@ import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   applyRunEnvironment,
+  noRepositoryAbove,
   outsideAnyRepository,
   REPOSITORY_VARIABLES,
+  shellLine,
 } from './outside-any-repository.js';
 
 const execFileAsync = promisify(execFile);
@@ -106,5 +108,27 @@ describe('outsideAnyRepository', () => {
     expect(outsideAnyRepository(tree, { GIT_CEILING_DIRECTORIES: '/elsewhere' }).set).toEqual({
       GIT_CEILING_DIRECTORIES: `${real}${path.delimiter}/elsewhere`,
     });
+  });
+});
+
+describe('shellLine', () => {
+  it('runs the command in the environment, for an operator to paste', async () => {
+    const { repo, tree } = await treeInRepository();
+    const line = shellLine(
+      outsideAnyRepository(tree, cleanEnv()),
+      'git rev-parse --git-dir',
+    );
+    const shell = (env: NodeJS.ProcessEnv) => execFileAsync('/bin/sh', ['-c', line], { cwd: tree, env });
+
+    await expect(shell(cleanEnv())).rejects.toThrow(/not a git repository/);
+    // An exported GIT_DIR is removed too.
+    await expect(shell({ ...cleanEnv(), GIT_DIR: path.join(repo, '.git') })).rejects.toThrow(/not a git repository/);
+  });
+
+  it('quotes a value the shell would split', () => {
+    expect(shellLine(noRepositoryAbove("/a b/it's", {}), 'pnpm install')).toBe(
+      "env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE GIT_CEILING_DIRECTORIES='/a b/it'\\''s' " +
+        'pnpm install',
+    );
   });
 });

@@ -63,3 +63,15 @@ export function applyRunEnvironment(
   for (const name of environment.unset) delete env[name];
   return env;
 }
+
+/** Quotes `value` for a POSIX shell. */
+function shellQuote(value: string): string {
+  return /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
+}
+
+/** `command` as one POSIX shell line run in `environment`, for an operator to copy: `env -u … NAME=value command`. */
+export function shellLine(environment: RunEnvironment, command: string): string {
+  const unset = environment.unset.map((name) => `-u ${name}`);
+  const set = Object.entries(environment.set).map(([name, value]) => `${name}=${shellQuote(value)}`);
+  return ['env', ...unset, ...set, command].join(' ');
+}
