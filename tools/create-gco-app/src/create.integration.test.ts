@@ -327,6 +327,11 @@ describe('createProject — full create (all component types)', () => {
     expect(credentialCheck, 'warning step precedes Run Renovate').toBeLessThan(
       renovateSteps.indexOf(runRenovate!),
     );
+    // An `if:` would let the check skip itself on exactly the run it exists for.
+    expect(
+      Object.hasOwn(renovateSteps[credentialCheck] ?? {}, 'if'),
+      'warning step carries no if:',
+    ).toBe(false);
 
     // The `Issue Reference` caller (gco-devkit#272). Every key that decides the reported
     // context or whether the check re-runs, compared whole: the job id is half the
