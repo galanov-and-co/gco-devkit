@@ -194,4 +194,19 @@ describe('the cache, bounded by UTF-8 bytes (the buckets: cache-buckets.workers.
     await load('en', bound);
     expect(reads).toEqual(['/_i18n/en.json', '/_i18n/en.json', '/_i18n/fr.json']);
   });
+
+  it('keeps a concurrently missed second-bucket language beside another that fits with it once, past IN_USE_MS: no third read', async () => {
+    // Tier 0 is never dropped, so only a language outside it shows a double count in the reads: counted twice, nl no
+    // longer fits beside sv, and once IN_USE_MS has passed nothing keeps it, so it is dropped and read again.
+    const nl = await size('nl');
+    const sv = await size('sv');
+    const bound = { mode: 'production', maxBytes: nl.bytes + sv.bytes } as const;
+    await Promise.all([load('nl', bound), load('nl', bound)]);
+    expect(reads).toEqual(['/_i18n/nl.json', '/_i18n/nl.json']);
+    later(IN_USE_MS);
+    await load('sv', bound);
+    later(IN_USE_MS);
+    await load('nl', bound);
+    expect(reads).toEqual(['/_i18n/nl.json', '/_i18n/nl.json', '/_i18n/sv.json']);
+  });
 });
