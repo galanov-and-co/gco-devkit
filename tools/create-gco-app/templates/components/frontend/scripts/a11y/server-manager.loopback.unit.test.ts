@@ -20,11 +20,11 @@
  * depend on how the machine running the test resolves `localhost`.
  */
 import dns from 'node:dns';
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import * as net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Fail in seconds rather than after the production 30s readiness budget.
 vi.mock('./constants.js', async (importOriginal) => {
@@ -112,12 +112,22 @@ function resolveLocalhostLikeAnIpv4OnlyContainer(): void {
   }) as typeof dns.lookup);
 }
 
+/**
+ * One directory per run, used as the project root as well as for the fake
+ * binary: the manager reads and may unlink `<root>/.astro/preview.json`, so the
+ * root must be this run's own, never the shared `tmpdir()`.
+ */
+let projectRoot: string;
 let astroBin: string;
 
 beforeAll(async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'a11y-loopback-'));
-  astroBin = join(dir, 'fake-astro.mjs');
+  projectRoot = await mkdtemp(join(tmpdir(), 'a11y-loopback-'));
+  astroBin = join(projectRoot, 'fake-astro.mjs');
   await writeFile(astroBin, FAKE_ASTRO);
+});
+
+afterAll(async () => {
+  await rm(projectRoot, { recursive: true, force: true });
 });
 
 describe('ServerManager — the probe reaches the server it started', () => {
@@ -129,7 +139,7 @@ describe('ServerManager — the probe reaches the server it started', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.spyOn(console, 'debug').mockImplementation(() => undefined);
-    manager = new ServerManager({ projectRoot: tmpdir(), astroBin });
+    manager = new ServerManager({ projectRoot, astroBin });
   });
 
   afterEach(async () => {

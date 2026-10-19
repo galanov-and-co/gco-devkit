@@ -41,6 +41,7 @@
  */
 import type { ChildProcess } from 'child_process';
 import { execFile, spawn } from 'child_process';
+import dns from 'dns';
 import * as fs from 'fs/promises';
 import { createRequire } from 'module';
 import * as net from 'net';
@@ -188,13 +189,15 @@ export class ServerManager {
    * Astro versions that write no lock file have no pre-existing server this can
    * recognise, so the check starts its own.
    *
-   * A server this script did not start may not be on {@link PREVIEW_HOST}: one
-   * started by hand without `--host` binds wherever its `localhost` resolved,
-   * which is `::1` on macOS. So a live lock that 127.0.0.1 does not answer is
-   * probed again at the address its own URL names, and adopted there — with
-   * that URL, which the browser resolves for itself. Only when neither answers
-   * is the lock treated as stale. A start that follows never stops the server
-   * this lock names; see {@link abortStart}.
+   * The lock's server is probed where it listens, never first on
+   * {@link PREVIEW_HOST}. One started by hand without `--host` bound wherever
+   * its `localhost` resolved first — `::1` on macOS — and another project's
+   * check may hold 127.0.0.1 on the same port, since the two binds no longer
+   * collide. So the addresses come from {@link lockAddresses}: the lock URL's
+   * host resolved as `listen()` resolves it, in that order. The first that
+   * answers is adopted, at {@link originOf} it. Only when none answers is the
+   * lock treated as stale. A start that follows never stops the server this
+   * lock names; see {@link abortStart}.
    */
   async checkExistingServer(): Promise<ServerInfo | null> {
     const lock = await this.readLock();
@@ -202,18 +205,18 @@ export class ServerManager {
       return null;
     }
 
-    let url: string;
-    if (await this.isPortOpen(lock.port)) {
-      url = `http://${PREVIEW_HOST}:${lock.port}`;
-    } else {
-      const lockHost = loopbackLiteral(lock.url);
-      if (lockHost === null || !(await this.isPortOpen(lock.port, lockHost))) {
-        console.debug(
-          `Preview lock file names ${lock.url}, but nothing answers on port ${lock.port}; ignoring it`,
-        );
-        return null;
+    let url: string | null = null;
+    for (const address of await lockAddresses(lock.url)) {
+      if (await this.isPortOpen(lock.port, address)) {
+        url = originOf(address, lock.port);
+        break;
       }
-      url = new URL(lock.url).origin;
+    }
+    if (url === null) {
+      console.debug(
+        `Preview lock file names ${lock.url}, but nothing answers on port ${lock.port}; ignoring it`,
+      );
+      return null;
     }
 
     console.log(`Preview server already running for this project at ${url}`);
@@ -253,9 +256,12 @@ export class ServerManager {
      */
     const portIsFree = !(await this.isPortOpen(requestedPort));
 
-    // A live lock already on disk is someone else's server — one
-    // `checkExistingServer` could not reach. Astro will refuse to start beside
-    // it; nothing below may adopt it as this start's daemon, or stop it.
+    // A live lock already on disk names a server this start did not create —
+    // one `checkExistingServer` could not reach. If its pid is an astro
+    // process, Astro refuses beside it: in the foreground it exits 1, and when
+    // it daemonizes it reports that server and exits 0. If the pid is anything
+    // else, Astro replaces the lock with its own. Either way the pid recorded
+    // here is never this start's daemon, so nothing below adopts or stops it.
     const before = await this.readLock();
     this.foreignLockPid = before && this.isProcessAlive(before.pid) ? before.pid : null;
     if (!portIsFree) {
@@ -724,20 +730,44 @@ export class ServerManager {
   }
 }
 
+/** The IPv6 loopback, which a server started without `--host` binds on macOS. */
+const IPV6_LOOPBACK = '::1';
+
 /**
- * The address to probe for a lock file's URL when {@link PREVIEW_HOST} did not
- * answer, or `null` when there is none.
+ * The loopback addresses a lock file's server can be listening on, in the order
+ * `listen()` would have tried its URL's host.
  *
- * Only `localhost` has one: `::1`, the loopback {@link PREVIEW_HOST} does not
- * cover. A URL naming any other host is not one `url-validator.ts` lets the
- * check scan.
+ * Astro records `server.urls.local[0]`: `localhost` for a start without
+ * `--host` and for a wildcard one, the literal for `--host 127.0.0.1` or
+ * `--host ::1`. `listen()` binds the first address `dns.lookup(host, { all:
+ * true })` returns (Node v26.9.0 `lib/net.js`), so resolving the host the same
+ * way, with no hints, puts the address that start bound first. The rest stay
+ * behind it for a wildcard bind, which answers on either loopback. Only the
+ * two loopbacks are kept: they are the hosts the check may scan.
  */
-function loopbackLiteral(url: string): string | null {
+async function lockAddresses(url: string): Promise<string[]> {
+  let host: string;
   try {
-    return new URL(url).hostname === 'localhost' ? '::1' : null;
+    host = new URL(url).hostname.replace(/^\[(.*)\]$/, '$1');
   } catch {
-    return null;
+    return [];
   }
+  const answers = await new Promise<dns.LookupAddress[]>((_resolve) => {
+    dns.lookup(host, { all: true }, (error, addresses) => _resolve(error ? [] : addresses));
+  });
+  const loopbacks = answers
+    .map(({ address }) => address)
+    .filter((address) => address === PREVIEW_HOST || address === IPV6_LOOPBACK);
+  return [...new Set(loopbacks)];
+}
+
+/**
+ * The origin the check scans a server on at `address`. `::1` is named
+ * `localhost`, which the browser resolves for itself: `url-validator.ts` lets
+ * the check scan `localhost` and 127.0.0.1, never `[::1]`.
+ */
+function originOf(address: string, port: number): string {
+  return address === IPV6_LOOPBACK ? `http://localhost:${port}` : `http://${address}:${port}`;
 }
 
 function startupFailure(
