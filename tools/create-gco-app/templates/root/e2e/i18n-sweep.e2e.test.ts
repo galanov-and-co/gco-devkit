@@ -21,7 +21,8 @@ import type { Locus } from './helpers/i18n-sweep-coverage.js';
  * `en-XA`: every route under each frontend's `src/pages/[locale]/` is visited in `en-XA`. Every
  * island on the page (`client:only` included) must hydrate, and each control inside an island
  * (button, tab, summary) is clicked once. Before and after the clicks the page must show
- * pseudo-localized text and no word of an English catalog message outside a pseudo-localized run,
+ * pseudo-localized text and no word of an English message the frontend's pages show (every namespace
+ * but the app's, `APP_NAMESPACES`) outside a pseudo-localized run,
  * and must not throw. `<html lang>` is `en-XA`. The words are looked for in every text the page
  * holds, shown or not, outside an element whose own `lang` differs from the page's (`readCopy`).
  * Inside such an element no text node may be, whole, the text of an English message the frontend's
@@ -138,19 +139,40 @@ function literals(node: unknown): string[] {
  */
 const APP_NAMESPACES: readonly string[] = ['app.', 'native.'];
 
-/** The words of four letters or more in the English catalog the frontend serves. */
-async function englishWords(page: Page, frontend: Frontend): Promise<string[]> {
-  const response = await page.request.get(`${frontend.base}_i18n/en.json`);
-  expect(response.ok(), `${frontend.base}_i18n/en.json`).toBe(true);
-  const catalog = (await response.json()) as Record<string, unknown>;
+/**
+ * The words of four letters or more in a frontend's own messages: every key of the compiled English catalog
+ * but the app's, so a namespace added later is read unless it is named above. No page of the frontend shows
+ * the app's messages, so their words are not the frontend's copy.
+ */
+function siteWords(catalog: Readonly<Record<string, unknown>>): string[] {
   return [
     ...new Set(
-      Object.values(catalog)
-        .flatMap(literals)
+      Object.entries(catalog)
+        .filter(([key]) => !APP_NAMESPACES.some((prefix) => key.startsWith(prefix)))
+        .flatMap(([, message]) => literals(message))
         .flatMap((text) => text.match(/\p{L}{4,}/gu) ?? []),
     ),
   ];
 }
+
+/** The words of four letters or more in the English messages the frontend's pages can show. */
+async function englishWords(page: Page, frontend: Frontend): Promise<string[]> {
+  const response = await page.request.get(`${frontend.base}_i18n/en.json`);
+  expect(response.ok(), `${frontend.base}_i18n/en.json`).toBe(true);
+  return siteWords((await response.json()) as Record<string, unknown>);
+}
+
+// Control: a word of a frontend's message is read, and a word only the app's messages hold is not.
+test('the sweep reads the words of the site\u2019s messages and not the app\u2019s', () => {
+  const catalog = {
+    'web.nav.languages': 'Languages',
+    'app.home.title': 'Welcome',
+    'native.ios.NSPhotoLibraryUsageDescription': 'The app reads the photos you choose.',
+  };
+  expect(siteWords(catalog)).toEqual(['Languages']);
+  expect(englishOutsidePseudo('Welcome', siteWords(catalog))).toEqual([]);
+  expect(englishOutsidePseudo('Languages', siteWords(catalog))).toEqual(['Languages']);
+});
 
 /** The user-facing attributes (portfolio/rules/i18n.md §2), as `local/no-hardcoded-user-string` reads them. */
 const USER_FACING_ATTRIBUTES = ['alt', 'aria-label', 'label', 'placeholder', 'title'];
