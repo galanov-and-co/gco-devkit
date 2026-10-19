@@ -24,15 +24,15 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import * as net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Fail in seconds rather than after the production 30s readiness budget.
 vi.mock('./constants.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./constants.js')>();
+  const actual = await importOriginal<typeof Constants>();
   return { ...actual, TIMEOUTS: { ...actual.TIMEOUTS, SERVER_READY: 3_000 } };
 });
 
+import type * as Constants from './constants.js';
 import { ServerManager } from './server-manager.js';
 
 /**
@@ -62,14 +62,14 @@ const LOOPBACK: Record<Family, string> = { 4: '127.0.0.1', 6: '::1' };
 
 /** A port free on both loopbacks, so either binding can use it. */
 async function freePort(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
+  return new Promise((resolve, reject) => {
     const server = net.createServer();
     server.once('error', reject);
     server.listen(0, '127.0.0.1', () => {
       const address = server.address();
       server.close(() => {
         if (address && typeof address === 'object') {
-          resolvePort(address.port);
+          resolve(address.port);
         } else {
           reject(new Error('no port'));
         }

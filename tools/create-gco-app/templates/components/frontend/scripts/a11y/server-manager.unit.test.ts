@@ -533,9 +533,15 @@ describe('ServerManager', () => {
     const answersOnIpv6Only = (port: number, host?: string): Promise<boolean> =>
       Promise.resolve(port === 4321 && host === '::1');
 
+    let kill: MockInstance<typeof process.kill>;
+
+    /** Any signal other than the signal-0 liveness probe sent to the developer's server. */
+    const stopSignals = (): unknown[][] =>
+      kill.mock.calls.filter(([pid, signal]) => pid === DAEMON_PID && signal !== 0);
+
     beforeEach(() => {
       mockReadFile.mockResolvedValue(lockJson({ url: 'http://localhost:4321' }));
-      vi.spyOn(process, 'kill').mockReturnValue(true);
+      kill = vi.spyOn(process, 'kill').mockReturnValue(true);
       portOpen.mockImplementation(answersOnIpv6Only);
     });
 
@@ -553,8 +559,7 @@ describe('ServerManager', () => {
       });
       expect(mockSpawn).not.toHaveBeenCalled();
       expect(mockExecFile).not.toHaveBeenCalled();
-      expect(process.kill).not.toHaveBeenCalledWith(DAEMON_PID, 'SIGTERM');
-      expect(process.kill).not.toHaveBeenCalledWith(DAEMON_PID, 'SIGKILL');
+      expect(stopSignals()).toEqual([]);
     });
 
     /**
@@ -579,8 +584,7 @@ describe('ServerManager', () => {
       await expect(createManager().startPreviewServer(4321)).rejects.toThrow(/already running/);
 
       expect(mockExecFile).not.toHaveBeenCalled();
-      expect(process.kill).not.toHaveBeenCalledWith(DAEMON_PID, 'SIGTERM');
-      expect(process.kill).not.toHaveBeenCalledWith(DAEMON_PID, 'SIGKILL');
+      expect(stopSignals()).toEqual([]);
     });
   });
 
