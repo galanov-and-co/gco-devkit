@@ -40,11 +40,12 @@ const SCRIPT = path.join(
   'tools/create-gco-app/templates/components/worker/scripts/generate-check.mjs',
 );
 
-// The stand-in `exec`s the fixture codegen, so the check's child IS the codegen and a signal the check forwards lands
-// on it directly. That covers the check's own half: catching the signal, forwarding it, waiting for its child, then
-// restoring. It does not reproduce the real `pnpm run`. Without a terminal, pnpm 11.27.1 and later run the script in
-// a process group of their own and relay only SIGINT and SIGTERM to it, so the check forwards a SIGHUP as SIGTERM; a
-// test below asserts which signal arrives. Whether pnpm then passes it on is pnpm's behaviour, not tested here.
+// The stand-in `exec`s the fixture codegen, so the check's child IS the codegen. That covers the check's own half:
+// catching the signal, forwarding it to codegen's process group, waiting for that group to empty, then restoring. The
+// nested cases below add the level pnpm 11.1.2 has: a codegen with no signal handling that spawns a writer with none
+// either, as orval-codegen.mjs spawns `pnpm exec orval`. The real pnpm is not run; pnpm 11.27.1 and later put the
+// script in a further group of their own and relay only SIGINT and SIGTERM to it, so the check forwards a SIGHUP as
+// SIGTERM, and a test asserts which signal arrives.
 const PNPM_STAND_IN = String.raw`#!/bin/bash
 if [[ "$*" == "run openapi:codegen" ]]; then exec "$NODE" "$CODEGEN"; fi
 echo "pnpm stand-in: unexpected arguments: $*" >&2
@@ -376,6 +377,72 @@ describe('worker generate-check', () => {
     expect(await readFile(`${fx.marker}.received`, 'utf8')).toBe('SIGTERM');
     expect(await tree(fx.pkg)).toEqual(before);
   });
+
+  /**
+   * Codegen two levels down, as pnpm 11.1.2 runs it: the check's child (the stand-in, exec'd into this wrapper) has no
+   * signal handling and spawns a writer that has none either, as orval-codegen.mjs spawns `pnpm exec orval`. A signal
+   * forwarded to the child alone kills the wrapper and leaves the writer to write after the restore.
+   */
+  const NESTED_CODEGEN = `
+    const { spawn } = await import('node:child_process');
+    console.log('nested codegen started');
+    const writer = [
+      "const fs = require('node:fs');",
+      "fs.writeFileSync('src/generated/orval/edge.zod.ts', 'export const zod = 2;\\\\n');",
+      'fs.writeFileSync(process.argv[1], String(process.pid));',
+      "setTimeout(() => fs.writeFileSync('src/generated/orval/edge.late.ts', 'late\\\\n'), WRITE_LATE_MS);",
+    ].join(' ');
+    const child = spawn(process.execPath, ['-e', writer, marker], { stdio: 'inherit' });
+    FAIL_PARTWAY;
+    await new Promise((resolve) => child.on('exit', resolve));
+  `;
+  /** When the nested writer makes its late write, counted from its start. */
+  const WRITE_LATE_MS = 2_000;
+
+  function nested({ failPartway }: { failPartway: boolean }): string {
+    return NESTED_CODEGEN.replace('WRITE_LATE_MS', String(WRITE_LATE_MS)).replace(
+      'FAIL_PARTWAY',
+      failPartway
+        ? 'while (!(await fs.stat(marker).then(() => true, () => false))) await new Promise((resolve) => setTimeout(resolve, 10)); process.exit(3)'
+        : '',
+    );
+  }
+
+  /** Long enough after the check exits for a writer it failed to stop to have made its late write. */
+  const AFTER_THE_LATE_WRITE_MS = WRITE_LATE_MS + 1_000;
+
+  it.each([
+    { signal: 'SIGHUP' as const, code: 129 },
+    { signal: 'SIGINT' as const, code: 130 },
+    { signal: 'SIGTERM' as const, code: 143 },
+  ])(
+    'stops a codegen grandchild with no signal handling on a $signal, and the tree stays restored',
+    async ({ signal, code }) => {
+      const fx = await fixture(nested({ failPartway: false }));
+      const before = await tree(fx.pkg);
+
+      const run = await interrupted(fx, { signal, target: 'check' });
+      await new Promise((resolve) => setTimeout(resolve, AFTER_THE_LATE_WRITE_MS));
+
+      expect(run.code, run.output).toBe(code);
+      expect(run.output).toContain('nested codegen started');
+      expect(await tree(fx.pkg)).toEqual(before);
+    },
+    15_000,
+  );
+
+  it('stops a codegen grandchild left running when codegen fails partway, and the tree stays restored', async () => {
+    const fx = await fixture(nested({ failPartway: true }));
+    const before = await tree(fx.pkg);
+
+    const run = await check(fx.pkg);
+    strays.push(Number(await readFile(fx.marker, 'utf8')));
+    await new Promise((resolve) => setTimeout(resolve, AFTER_THE_LATE_WRITE_MS));
+
+    expect(run.code, run.output).toBe(1);
+    expect(run.output).toContain('nested codegen started');
+    expect(await tree(fx.pkg)).toEqual(before);
+  }, 15_000);
 
   it('restores the tree and exits 143 on a SIGTERM', async () => {
     const fx = await fixture(SLOW_CODEGEN);

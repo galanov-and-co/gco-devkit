@@ -3,20 +3,27 @@
  *
  * Codegen writes to fixed paths under this package, so the check snapshots every entry under the generated roots
  * (any file type: prettier and orval are not limited to `.ts`), runs `pnpm run openapi:codegen` in place, compares,
- * and then puts the tree back exactly as it found it — on drift, on success, on a codegen failure and on SIGHUP,
- * SIGINT or SIGTERM. A check that left the regenerated files behind would read green on its own output the next time
- * it ran.
+ * and then puts the tree back exactly as it found it — on drift, on success, on a codegen failure and on a SIGHUP,
+ * SIGINT or SIGTERM the check receives. A check that left the regenerated files behind would read green on its own
+ * output the next time it ran. Codegen runs in a process group of its own; the restore waits until nothing is left in
+ * that group, so a grandchild such as `pnpm exec orval` cannot write after it. Where pnpm runs the script in a group
+ * of its own (11.27.1 and later, with no terminal), that inner group is pnpm's to stop, which it does on a signal.
  *
  * Exit codes: 0 no drift; 1 drift, codegen failed, or the check refused to start (a symlink or other non-file entry
- * under a generated root, or a snapshot that could not be read — codegen never ran); 2 the restore itself failed (the
- * tree may be left modified, and the message says so); 129 SIGHUP; 130 SIGINT; 143 SIGTERM. A SIGKILL cannot be
- * caught, so it leaves whatever codegen wrote.
+ * under a generated root, or a snapshot that could not be read — codegen never ran); 2 the restore itself failed, or a
+ * process in codegen's group survived SIGKILL and may write again (the message says which); 129 SIGHUP; 130 SIGINT;
+ * 143 SIGTERM. A SIGKILL cannot be caught, so it leaves whatever codegen wrote.
  *
- * Signals: the check restores on the signals it receives itself. Run as `pnpm run openapi:codegen:check`, a signal
- * sent to pnpm alone is pnpm's to relay, and nothing here can change that. Without a terminal, pnpm 11.27.1 and
- * later start the script in a process group of its own and relay only SIGINT and SIGTERM, so a SIGHUP to pnpm never
- * reaches the check; pnpm 11.28.5 also SIGKILLs that group once pnpm has died, which leaves the regenerated files in
- * place. The same holds for the `pnpm run openapi:codegen` this check runs, so it forwards a SIGHUP to it as SIGTERM.
+ * Signals. The check forwards a signal it receives to codegen's whole process group, so it does not depend on pnpm
+ * relaying it: pnpm 11.1.2 relays to its own child only, and that child (orval-codegen.mjs) has no handlers, so its
+ * `pnpm exec orval` would outlive it. A SIGHUP goes as SIGTERM, because pnpm 11.27.1 and later, which run a script in
+ * a process group of their own when there is no terminal, relay only SIGINT and SIGTERM to it.
+ *
+ * Run as `pnpm run openapi:codegen:check`, a signal sent to the outer pnpm is pnpm's to relay. pnpm relays SIGINT and
+ * SIGTERM, and the check then restores. A SIGHUP that kills pnpm is not relayed: under pnpm 11.1.2 and 11.27.1 the
+ * check runs on and restores when codegen ends; under pnpm 11.28.5 and later a watchdog then SIGKILLs the check, and
+ * codegen, in its own group, finishes writing. That is the one case that leaves regenerated files, as a SIGKILL to the
+ * check from anywhere does.
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -35,18 +42,77 @@ const FORWARDED_AS = { SIGHUP: 'SIGTERM', SIGINT: 'SIGINT', SIGTERM: 'SIGTERM' }
 let interruptedBy;
 /** The running codegen, which a signal is forwarded to. */
 let codegen;
+/** The process group codegen leads; it outlives codegen's own exit while a grandchild is still in it. */
+let codegenGroup;
+
+/** Sends `signal` to every process in codegen's group, or to codegen alone where groups do not exist (Windows). */
+function signalCodegen(signal) {
+  if (codegenGroup === undefined) return;
+  try {
+    process.kill(-codegenGroup, signal);
+  } catch {
+    codegen?.kill(signal);
+  }
+}
 
 for (const signal of Object.keys(SIGNAL_EXIT_CODES)) {
   process.on(signal, () => {
     // A second signal changes nothing: the restore that follows the first one must finish.
     interruptedBy ??= signal;
-    codegen?.kill(FORWARDED_AS[signal]);
+    signalCodegen(FORWARDED_AS[signal]);
   });
+}
+
+// An exit on any other path takes codegen's group with it, as a child in the check's own group would have gone.
+process.on('exit', () => signalCodegen('SIGKILL'));
+
+function groupAlive(group) {
+  try {
+    process.kill(-group, 0);
+    return true;
+  } catch (error) {
+    return /** @type {NodeJS.ErrnoException} */ (error).code === 'EPERM';
+  }
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Whether codegen's group emptied before the restore; false means a process in it may still write. */
+let codegenSettled = true;
+
+/**
+ * Waits until no process is left in codegen's group: codegen exiting does not stop a grandchild it left running. One
+ * that stays is sent SIGTERM, then SIGKILL, so the restore never races a writer.
+ */
+async function settleCodegenGroup() {
+  const group = codegenGroup;
+  if (group === undefined) return;
+  for (const [signal, waitMs] of [
+    [undefined, 2_000],
+    ['SIGTERM', 2_000],
+    ['SIGKILL', 2_000],
+  ]) {
+    if (signal !== undefined) signalCodegen(signal);
+    const deadline = Date.now() + waitMs;
+    while (groupAlive(group)) {
+      if (Date.now() > deadline) break;
+      await sleep(20);
+    }
+    if (!groupAlive(group)) break;
+  }
+  codegenSettled = !groupAlive(group);
+  if (codegenSettled) codegenGroup = undefined;
 }
 
 function run(command, args, cwd) {
   return new Promise((resolve, reject) => {
-    codegen = spawn(command, args, { cwd, stdio: 'inherit' });
+    // A group of its own, so a signal reaches every process codegen starts, not only the pnpm the check spawned.
+    codegen = spawn(command, args, {
+      cwd,
+      stdio: 'inherit',
+      detached: process.platform !== 'win32',
+    });
+    codegenGroup = process.platform === 'win32' ? undefined : codegen.pid;
     codegen.on('error', (error) => {
       codegen = undefined;
       reject(new Error(`${command} ${args.join(' ')} could not start: ${error.message}`));
@@ -204,7 +270,13 @@ async function restoreAll(roots) {
 /** Runs codegen and compares; never throws, so the restore always follows. */
 async function regenerate(roots) {
   try {
-    if (interruptedBy === undefined) await run('pnpm', ['run', 'openapi:codegen'], PACKAGE_ROOT);
+    if (interruptedBy === undefined) {
+      try {
+        await run('pnpm', ['run', 'openapi:codegen'], PACKAGE_ROOT);
+      } finally {
+        await settleCodegenGroup();
+      }
+    }
     if (interruptedBy !== undefined) return {};
     const after = await Promise.all(roots.map((root) => readTree(root.dir)));
     return { drift: roots.flatMap((root, i) => drifted(root, after[i])) };
@@ -217,13 +289,15 @@ async function main() {
   const roots = await snapshot();
   const outcome = await regenerate(roots);
   const restored = await restoreAll(roots);
-  const state = restored
-    ? 'the generated artifacts are restored'
-    : 'the generated artifacts are NOT restored';
+  const state = !restored
+    ? 'the generated artifacts are NOT restored'
+    : codegenSettled
+      ? 'the generated artifacts are restored'
+      : `the generated artifacts are restored, but codegen's process group ${String(codegenGroup)} did not exit and may write to them again`;
 
   if (interruptedBy !== undefined) {
     console.error(`openapi:codegen:check interrupted by ${interruptedBy}; ${state}`);
-    process.exit(restored ? SIGNAL_EXIT_CODES[interruptedBy] : 2);
+    process.exit(restored && codegenSettled ? SIGNAL_EXIT_CODES[interruptedBy] : 2);
   }
   if (outcome.error !== undefined) {
     console.error(`${outcome.error}; ${state}`);
@@ -234,7 +308,7 @@ async function main() {
   } else {
     console.log('generated Workers OpenAPI artifacts are up to date');
   }
-  if (!restored) process.exit(2);
+  if (!restored || !codegenSettled) process.exit(2);
   if (outcome.error !== undefined || outcome.drift.length > 0) process.exit(1);
 }
 
