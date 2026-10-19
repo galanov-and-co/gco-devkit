@@ -11,8 +11,10 @@
 # an opaque hash records that someone silenced something, not what or why.
 
 [extend]
-# Inherit the upstream ruleset. The portfolio has no custom rules today; when the first
-# genuinely portfolio-wide rule appears, revisit decision 4 (config distribution).
+# Inherit the upstream ruleset; the portfolio defines no custom rule. Every repository
+# commits its own copy of this file, so a custom rule added to one copy reaches no
+# other: a rule meant for every repository goes into each copy, or the file is
+# distributed another way.
 useDefault = true
 
 # ---------------------------------------------------------------------------------

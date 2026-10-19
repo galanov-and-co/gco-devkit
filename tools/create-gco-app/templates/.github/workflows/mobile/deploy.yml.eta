@@ -5,9 +5,8 @@ name: Mobile - Deploy
 # Thin caller for the shared mobile deploy reusable
 # (galanov-and-co/gco-devkit/.github/workflows/gco-mobile-deploy.yml@v1).
 #
-# Manual-only: production is promoted by a manual dispatch
-# (portfolio/rules/devops/cicd.md §7). Store releases are the DEFAULT path
-# (portfolio/how-to/mobile/release.md); OTA (EAS Update) is an explicit opt-in for urgent
+# Manual-only: releases run through this workflow, dispatched by hand, and store
+# releases are the DEFAULT path (portfolio/how-to/mobile/release.md); OTA (EAS Update) is an explicit opt-in for urgent
 # JS/asset-only fixes. Per-type workflow — one file serves every mobile app in
 # the project (choose via the service-path input), mirroring worker/go deploys.
 #

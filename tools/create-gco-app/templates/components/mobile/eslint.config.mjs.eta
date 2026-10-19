@@ -17,13 +17,14 @@ import globals from 'globals';
 // strict config registers (ESM default import vs expo's normalized object), and
 // ESLint flat config throws "Cannot redefine plugin" when one name maps to two
 // different objects; the shared config is the strict-TS authority, so it is
-// made the SOLE registrant of that namespace. The shared config registers
+// made the SOLE registrant of that namespace
+// (portfolio/rules/mobile/code-quality.md §1). The shared config registers
 // `import-x`, not `import`, so expo's `import` no longer collides; it stays
 // stripped so the project keeps the rule set it has always had. Both the plugin
 // keys AND every rule that references them are stripped from expo's config
 // objects (an orphaned `import/*` rule with no `import` plugin in scope is
 // itself a load error). `react-hooks` is single-instance and expo-only, so it
-// is left un-re-registered (portfolio/rules/mobile/code-quality.md §1).
+// is left un-re-registered.
 const OWNED_NAMESPACES = ['import', '@typescript-eslint'];
 
 function ruleNamespace(ruleName) {

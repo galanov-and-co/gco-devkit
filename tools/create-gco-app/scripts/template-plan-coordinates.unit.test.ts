@@ -29,20 +29,37 @@ const PLAN_COORDINATES: readonly RegExp[] = [
   /\b[Dd]esign §/,
   /\bdesign\.md\b/,
   /\bplanning\//,
+  /\b[Dd]esign [0-9]+\.[0-9]+/,
+  /\b[Dd]ecisions? [0-9]+\b/,
+  /\bplanning\//,
+  /\bnotes\/[0-9]{4}\//,
   /\(F[0-9]+\)/,
-  /(?<![\w-])T[0-3](?![\w-])/,
+  /\bfindings? F[0-9]+\b/,
+  // An acceptance tier name, never a type parameter (`zip<T1, T2>(a: T1[])`).
+  /^(?!.*<T[0-9]).*(?<=^|[\s(])T[0-3](?=$|[\s).,;:/])/,
+  /\bt[0-3] (?:gates?|tiers?|rows?|suites?)\b/,
+  /\bacceptance tier\b/,
   /\bowner(?:'s)? rul(?:ing|ed)\b/,
-  /\b[a-z]+-audit\b/,
-  /\baudit §/,
+  /\bper the owner\b/,
+  /\b(?:scaffolder|guardrails)-audit\b/,
+  /\baudit(?:\.md)?,? (?:§|item [0-9]|rec [0-9])/,
+  /\brec [0-9]+[a-z]?\b/,
   /\bPath [A-Z]\b/,
-  // A decimal section with no document named on its line is a plan section.
-  /^(?!.*(?:\.md\b|\bRFC [0-9]+)).*§[0-9]+\.[0-9]+/,
 ];
+
+/** A standing document a decimal section may belong to: a wiki rule, how-to or overview, or a published standard. */
+const STANDING_DOCUMENT = /\b(?:rules|how-to|overview)\/[\w./-]*\.md\b|\b(?:RFC |ECMA-|ISO[ -]?)[0-9]+/;
+
+/** A decimal section (`§5.12`, `§ 5.5`) belongs to a plan unless its line, or the line it wraps from, names a standing document. */
+function planSection(previous: string, line: string): boolean {
+  return /§ ?[0-9]+\.[0-9]+/.test(line) && !STANDING_DOCUMENT.test(previous) && !STANDING_DOCUMENT.test(line);
+}
 
 /** `file:line: text` for each line of `text` that carries a plan coordinate. */
 function findings(file: string, text: string): string[] {
-  return text.split('\n').flatMap((line, index) =>
-    PLAN_COORDINATES.some((pattern) => pattern.test(line))
+  const lines = text.split('\n');
+  return lines.flatMap((line, index) =>
+    PLAN_COORDINATES.some((pattern) => pattern.test(line)) || planSection(lines[index - 1] ?? '', line)
       ? [`${file}:${index + 1}: ${line.trim()}`]
       : [],
   );
@@ -97,6 +114,18 @@ describe('templates carry no plan coordinate', () => {
       '# COMMITTED (design §5.8 / Path B) — like',
       'the barrel is the fix (§5.5).',
       'Store releases are the default path (§10.3);',
+      'genuinely portfolio-wide rule appears, revisit decision 4 (config distribution).',
+      'measured in results.md §3.1 on scaffold B2',
+      'the contract (rfc.md §2.4) requires it',
+      'see devkit/notes/2026/10/x.md',
+      'the toolkit fix for finding F11',
+      'would stand for good (guardrails audit item 8).',
+      'trips lint instead (rec 2a).',
+      'the barrel is the fix (§ 5.5).',
+      'see design 5.12 for the rationale',
+      'mainstream routes only, per the owner',
+      'the t3 gate covers SSR pages',
+      'proven served by acceptance tier 3',
     ];
     for (const line of lines) expect(findings('x', line)).toEqual([`x:1: ${line}`]);
     for (const line of [
@@ -110,9 +139,22 @@ describe('templates carry no plan coordinate', () => {
       'reads the weight as RFC 9110 §12.4.2 does',
       'a range (`portfolio/rules/i18n.md` §4.1) here',
       'the path B takes, or the T10 row',
-      'returns 404 (§5) on miss',
+      'function zip<T1, T2>(a: T1[], b: T2[]): [T1, T2][] {',
+      '// per ECMA-262 §7.1.4 ToNumber',
+      'jobs: dependency-audit:',
+      'the owner of a lock file, held by the owner process',
     ]) {
       expect(findings('x', line)).toEqual([]);
+    }
+    // A section wrapped onto the line after the document it belongs to.
+    for (const text of [
+      '// reads the weight as RFC 9110\n// §12.4.2 does: a weight that is',
+      '// (`portfolio/rules/i18n.md`\n// §4.1) here',
+      // A bare section that names its document on a nearby line (`split-around-token.ts`).
+      ' * WHY NOT INLINE MARKUP: `portfolio/rules/i18n.md` §3 restricts message syntax to plain\n' +
+        " * order cannot drift — which is the property §2's no-concatenation rule exists",
+    ]) {
+      expect(findings('x', text)).toEqual([]);
     }
   });
 
