@@ -15,7 +15,18 @@
  */
 
 import { execFile, spawn } from 'node:child_process';
-import { chmod, copyFile, lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  copyFile,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  readlink,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -24,9 +35,15 @@ import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 const execFileAsync = promisify(execFile);
 
-const SCRIPT = path.join(DEVKIT_ROOT, 'tools/create-gco-app/templates/components/worker/scripts/generate-check.mjs');
+const SCRIPT = path.join(
+  DEVKIT_ROOT,
+  'tools/create-gco-app/templates/components/worker/scripts/generate-check.mjs',
+);
 
-// `exec` so a signal sent to the codegen reaches the fixture itself, as it reaches node under the real `pnpm run`.
+// The stand-in `exec`s the fixture codegen, so the check's child IS the codegen and a signal the check forwards lands
+// on it directly. That covers the check's own half: catching the signal, forwarding it, waiting for its child, then
+// restoring. It does not reproduce the real `pnpm run`, which (pnpm 11) runs the script in a process group of its own
+// and kills that group; whether pnpm passes a forwarded signal on to the codegen is pnpm's behaviour, not tested here.
 const PNPM_STAND_IN = String.raw`#!/bin/bash
 if [[ "$*" == "run openapi:codegen" ]]; then exec "$NODE" "$CODEGEN"; fi
 echo "pnpm stand-in: unexpected arguments: $*" >&2
@@ -79,7 +96,10 @@ interface Fixture {
  * A fresh package holding the shipped script and `files`, and `codegen` as the fixture `openapi:codegen`. The codegen
  * body runs with `fs` (node:fs/promises) and `marker` in scope, its cwd the package root, as the real one has.
  */
-async function fixture(codegen: string, files: Readonly<Record<string, string>> = COMMITTED): Promise<Fixture> {
+async function fixture(
+  codegen: string,
+  files: Readonly<Record<string, string>> = COMMITTED,
+): Promise<Fixture> {
   const root = await mkdtemp(path.join(scratch, 'case-'));
   const pkg = path.join(root, 'worker');
   await mkdir(path.join(pkg, 'scripts'), { recursive: true });
@@ -136,13 +156,22 @@ interface Run {
 /** `node scripts/generate-check.mjs` in the fixture package. */
 async function check(pkg: string): Promise<Run> {
   try {
-    const { stdout, stderr } = await execFileAsync(process.execPath, ['scripts/generate-check.mjs'], {
-      cwd: pkg,
-      env: env(pkg),
-    });
+    const { stdout, stderr } = await execFileAsync(
+      process.execPath,
+      ['scripts/generate-check.mjs'],
+      {
+        cwd: pkg,
+        env: env(pkg),
+      },
+    );
     return { code: 0, signal: null, output: stdout + stderr };
   } catch (error) {
-    const failure = error as { code?: number; signal?: NodeJS.Signals; stdout?: string; stderr?: string };
+    const failure = error as {
+      code?: number;
+      signal?: NodeJS.Signals;
+      stdout?: string;
+      stderr?: string;
+    };
     return {
       code: typeof failure.code === 'number' ? failure.code : null,
       signal: failure.signal ?? null,
@@ -311,6 +340,17 @@ describe('worker generate-check', () => {
     const run = await interrupted(fx, { signal: 'SIGINT', target: 'group' });
 
     expect(run.code).toBe(130);
+    expect(run.afterSignalMs).toBeLessThan(STOPPED_THE_CODEGEN_MS);
+    expect(await tree(fx.pkg)).toEqual(before);
+  });
+
+  it('restores the tree and exits 129 on a SIGHUP, as a closed terminal or a dropped ssh session sends it', async () => {
+    const fx = await fixture(SLOW_CODEGEN);
+    const before = await tree(fx.pkg);
+
+    const run = await interrupted(fx, { signal: 'SIGHUP', target: 'check' });
+
+    expect(run.code).toBe(129);
     expect(run.afterSignalMs).toBeLessThan(STOPPED_THE_CODEGEN_MS);
     expect(await tree(fx.pkg)).toEqual(before);
   });

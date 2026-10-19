@@ -24,7 +24,10 @@ import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
 const execFileAsync = promisify(execFile);
 
-const MAKEFILE = path.join(DEVKIT_ROOT, 'tools/create-gco-app/templates/components/go/Makefile.eta');
+const MAKEFILE = path.join(
+  DEVKIT_ROOT,
+  'tools/create-gco-app/templates/components/go/Makefile.eta',
+);
 const SPEC = 'openapi: 3.1.0\n';
 
 const OAPI_CODEGEN_STAND_IN = `#!/bin/bash
@@ -71,7 +74,10 @@ interface Fixture {
 }
 
 /** A product root holding the spec and a Go service at `services/svc`; `codegen` is the `oapi-codegen` body (bash). */
-async function fixture(codegen: string, files: Readonly<Record<string, string>> = COMMITTED): Promise<Fixture> {
+async function fixture(
+  codegen: string,
+  files: Readonly<Record<string, string>> = COMMITTED,
+): Promise<Fixture> {
   const root = await mkdtemp(path.join(scratch, 'case-'));
   const svc = path.join(root, 'product/services/svc');
   await mkdir(path.join(root, 'product/packages/openapi/dist'), { recursive: true });
@@ -83,7 +89,11 @@ async function fixture(codegen: string, files: Readonly<Record<string, string>> 
     await writeFile(path.join(svc, file), content, 'utf8');
   }
   const marker = path.join(root, 'codegen-started');
-  await writeFile(path.join(root, 'codegen.sh'), `set -e\nMARKER=${JSON.stringify(marker)}\n${codegen}\n`, 'utf8');
+  await writeFile(
+    path.join(root, 'codegen.sh'),
+    `set -e\nMARKER=${JSON.stringify(marker)}\n${codegen}\n`,
+    'utf8',
+  );
   // The check's own temp directory, so a test can see the check clean up after itself.
   const tmp = path.join(root, 'tmp');
   await mkdir(tmp);
@@ -122,7 +132,10 @@ interface Run {
 
 async function check(fx: Fixture): Promise<Run> {
   try {
-    const { stdout, stderr } = await execFileAsync('make', ['openapi-codegen-check'], { cwd: fx.svc, env: env(fx) });
+    const { stdout, stderr } = await execFileAsync('make', ['openapi-codegen-check'], {
+      cwd: fx.svc,
+      env: env(fx),
+    });
     return { code: 0, output: stdout + stderr };
   } catch (error) {
     const failure = error as { code?: number; stdout?: string; stderr?: string };
@@ -171,8 +184,13 @@ describe('go openapi-codegen-check', () => {
   });
 
   it('removes pkg/api when it was absent and codegen created it', async () => {
-    const committed = Object.fromEntries(Object.entries(COMMITTED).filter(([file]) => !file.startsWith('pkg/')));
-    const fx = await fixture(`mkdir -p pkg/api && printf 'package api\\n' > pkg/api/api.gen.go`, committed);
+    const committed = Object.fromEntries(
+      Object.entries(COMMITTED).filter(([file]) => !file.startsWith('pkg/')),
+    );
+    const fx = await fixture(
+      `mkdir -p pkg/api && printf 'package api\\n' > pkg/api/api.gen.go`,
+      committed,
+    );
     const before = await tree(fx.svc);
 
     const run = await check(fx);
@@ -206,43 +224,52 @@ describe('go openapi-codegen-check', () => {
     expect(await readdir(fx.tmp)).toEqual([]);
   });
 
-  it('restores pkg/api on a SIGINT to the process group, as a terminal sends it', async () => {
-    const fx = await fixture(`
+  it.each([
+    { signal: 'SIGINT' as const, as: 'a terminal sends it on Ctrl-C' },
+    { signal: 'SIGHUP' as const, as: 'a closed terminal or a dropped ssh session sends it' },
+  ])(
+    'restores pkg/api and removes its snapshot on a $signal to the process group, as $as',
+    async ({ signal }) => {
+      const fx = await fixture(`
       printf 'package api\\n\\nvar Changed = 1\\n' > pkg/api/api.gen.go
       printf 'package api\\n' > pkg/api/extra.gen.go
       echo started > "$MARKER"
       sleep 3
       printf 'package api\\n' > pkg/api/late.gen.go
     `);
-    const before = await tree(fx.svc);
+      const before = await tree(fx.svc);
 
-    const child = spawn('make', ['openapi-codegen-check'], {
-      cwd: fx.svc,
-      env: env(fx),
-      detached: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let output = '';
-    child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));
-    child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString()));
-    const exited = new Promise<number | null>((resolve) => child.on('exit', (code) => resolve(code)));
-    const deadline = Date.now() + 20_000;
-    for (;;) {
-      if (Date.now() > deadline) throw new Error(`the fixture codegen never started:\n${output}`);
-      try {
-        await readFile(fx.marker, 'utf8');
-        break;
-      } catch {
-        await new Promise((resolve) => setTimeout(resolve, 25));
+      const child = spawn('make', ['openapi-codegen-check'], {
+        cwd: fx.svc,
+        env: env(fx),
+        detached: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let output = '';
+      child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));
+      child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString()));
+      const exited = new Promise<number | null>((resolve) =>
+        child.on('exit', (code) => resolve(code)),
+      );
+      const deadline = Date.now() + 20_000;
+      for (;;) {
+        if (Date.now() > deadline) throw new Error(`the fixture codegen never started:\n${output}`);
+        try {
+          await readFile(fx.marker, 'utf8');
+          break;
+        } catch {
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
       }
-    }
-    process.kill(-child.pid!, 'SIGINT');
-    const code = await exited;
-    // make returns once its recipe shell has run the trap; give anything still alive the time to write.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+      process.kill(-child.pid!, signal);
+      const code = await exited;
+      // make returns once its recipe shell has run the trap; give anything still alive the time to write.
+      await new Promise((resolve) => setTimeout(resolve, 300));
 
-    expect(code).not.toBe(0);
-    expect(output).toContain('pkg/api is restored');
-    expect(await tree(fx.svc)).toEqual(before);
-  });
+      expect(code).not.toBe(0);
+      expect(output).toContain('pkg/api is restored');
+      expect(await tree(fx.svc)).toEqual(before);
+      expect(await readdir(fx.tmp)).toEqual([]);
+    },
+  );
 });

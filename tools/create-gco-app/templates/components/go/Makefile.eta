@@ -51,21 +51,26 @@ sqlc-check: ## Refuse writes and DDL in any read_replica.sql
 	exit $$status
 
 # Regenerates pkg/api in place, diffs it against a snapshot, and puts the snapshot back whatever happens: on drift,
-# on success, when codegen fails and on SIGINT/SIGTERM. Left regenerated, the next run would diff codegen's output
-# against itself and pass. Exit 1 on drift or a codegen failure, 2 when the snapshot cannot be taken or put back
-# (a failed restore keeps the snapshot and prints its path), 130/143 on SIGINT/SIGTERM. The traps are set only once
-# the snapshot is whole, so an interrupt during it touches nothing. A SIGKILL leaves what codegen wrote.
+# on success, when codegen fails and on SIGHUP/SIGINT/SIGTERM. Left regenerated, the next run would diff codegen's
+# output against itself and pass. The recipe shell exits 1 on drift or a codegen failure, 2 when the snapshot cannot
+# be taken or put back (a failed restore keeps the snapshot and prints its path), 129/130/143 on SIGHUP/SIGINT/SIGTERM.
+# make itself exits 2 for any failing recipe, so those numbers show only as make's "Error N" line. The traps are set
+# only once the snapshot is whole, so a signal during it touches nothing. A SIGKILL leaves what codegen wrote.
 # When sqlc blocks are added to sqlc.yaml, snapshot and diff the sqlc-generated dirs alongside pkg/api.
 openapi-codegen-check: ## Verify generated code is up to date; leaves pkg/api as it found it
 	@snap=$$(mktemp -d "$${TMPDIR:-/tmp}/<%= it.componentName %>-gen-check.XXXXXX") || exit 2; \
 	restore() { rm -rf pkg/api && { [ ! -d "$$snap/api" ] || cp -Rp "$$snap/api" pkg/api; }; }; \
 	finish() { \
-		trap '' INT TERM; \
-		if restore; then rm -rf "$$snap"; else echo "could not restore pkg/api; the snapshot is kept at $$snap/api" >&2; exit 2; fi; \
+		trap '' HUP INT TERM; \
+		if restore; then rm -rf "$$snap"; else \
+			echo "could not restore pkg/api; it may be partly removed — the full copy is kept at $$snap/api" >&2; \
+			exit 2; \
+		fi; \
 	}; \
 	if [ -d pkg/api ] && ! cp -Rp pkg/api "$$snap/api"; then \
 		rm -rf "$$snap"; echo "could not snapshot pkg/api" >&2; exit 2; \
 	fi; \
+	trap 'finish; echo "openapi-codegen-check interrupted; pkg/api is restored" >&2; exit 129' HUP; \
 	trap 'finish; echo "openapi-codegen-check interrupted; pkg/api is restored" >&2; exit 130' INT; \
 	trap 'finish; echo "openapi-codegen-check interrupted; pkg/api is restored" >&2; exit 143' TERM; \
 	if ! $(MAKE) openapi-codegen --no-print-directory >"$$snap/codegen.log" 2>&1; then \

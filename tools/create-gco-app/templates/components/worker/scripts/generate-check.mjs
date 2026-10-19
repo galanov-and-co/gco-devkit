@@ -3,11 +3,14 @@
  *
  * Codegen writes to fixed paths under this package, so the check snapshots every entry under the generated roots
  * (any file type: prettier and orval are not limited to `.ts`), runs `pnpm run openapi:codegen` in place, compares,
- * and then puts the tree back exactly as it found it — on drift, on success, on a codegen failure and on SIGINT or
- * SIGTERM. A check that left the regenerated files behind would read green on its own output the next time it ran.
+ * and then puts the tree back exactly as it found it — on drift, on success, on a codegen failure and on SIGHUP,
+ * SIGINT or SIGTERM. A check that left the regenerated files behind would read green on its own output the next time
+ * it ran.
  *
- * Exit codes: 0 no drift; 1 drift, or codegen failed; 2 the restore itself failed (the tree may be left modified,
- * and the message says so); 130 SIGINT; 143 SIGTERM. A SIGKILL cannot be caught, so it leaves whatever codegen wrote.
+ * Exit codes: 0 no drift; 1 drift, codegen failed, or the check refused to start (a symlink or other non-file entry
+ * under a generated root, or a snapshot that could not be read — codegen never ran); 2 the restore itself failed (the
+ * tree may be left modified, and the message says so); 129 SIGHUP; 130 SIGINT; 143 SIGTERM. A SIGKILL cannot be
+ * caught, so it leaves whatever codegen wrote.
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -18,7 +21,7 @@ const GENERATED_ROOTS = [
   { label: 'orval', dir: path.join(PACKAGE_ROOT, 'src', 'generated', 'orval') },
   { label: 'clients', dir: path.join(PACKAGE_ROOT, 'src', 'generated', 'clients') },
 ];
-const SIGNAL_EXIT_CODES = { SIGINT: 130, SIGTERM: 143 };
+const SIGNAL_EXIT_CODES = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
 
 /** The signal that stopped the check, once one has. */
 let interruptedBy;
