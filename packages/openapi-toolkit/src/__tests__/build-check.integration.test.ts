@@ -5,7 +5,7 @@
  * driven here, asserting the exit code and dist/ byte for byte afterwards:
  *
  * - drift, and dist/ absent at checkout — the real binary and the real redocly;
- * - SIGTERM to the check alone, SIGINT to its process group — the real binary, signalled while the bundle runs, after
+ * - SIGTERM or SIGHUP to the check alone, SIGINT to its process group — the real binary, signalled while the bundle runs, after
  *   the build has already removed dist/;
  * - the build failing partway, and the restore failing because the snapshot is gone — `runCheck` with a fake build
  *   (`fixtures/build-check-driver/driver.mjs`), since a real redocly cannot be made to reach either on demand.
@@ -241,6 +241,20 @@ describe('openapi-build --check restores dist/', () => {
       const run = await interrupted('SIGTERM', 'check');
 
       expect(run.status, run.output).toBe(143);
+      expect(tree(distDir)).toEqual(before);
+      expect(snapshotsLeft()).toEqual([]);
+    },
+    3 * BUILD_TIMEOUT_MS,
+  );
+
+  it(
+    'restores dist/ and exits 129 on a SIGHUP to the check alone, mid-build',
+    async () => {
+      const before = primeDrifted();
+
+      const run = await interrupted('SIGHUP', 'check');
+
+      expect(run.status, run.output).toBe(129);
       expect(tree(distDir)).toEqual(before);
       expect(snapshotsLeft()).toEqual([]);
     },

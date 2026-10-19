@@ -3,7 +3,7 @@
  *
  * The build writes to the fixed path `<packageDir>/dist`, so the check cannot build elsewhere. It snapshots dist/
  * into a fresh directory under the OS temp dir first, and restores it on every path out: no drift, drift, a build
- * that fails partway, and SIGINT/SIGTERM (forwarded to the running redocly, then waited out). A dist/ that was absent
+ * that fails partway, and SIGHUP/SIGINT/SIGTERM (forwarded to the running redocly, then waited out). A dist/ that was absent
  * at checkout is absent again afterwards.
  *
  * Exit codes ({@link runCheck} returns them; the binary exits with them):
@@ -11,7 +11,7 @@
  *   1   drift (every drifted file is named), or the build failed
  *   2   dist/ could not be snapshotted (nothing was touched) or could not be restored (the message says dist/ is NOT
  *       restored; the snapshot, if it still exists, is kept and its path printed)
- *   130 SIGINT, 143 SIGTERM — after the restore
+ *   129 SIGHUP, 130 SIGINT, 143 SIGTERM — after the restore
  * A SIGKILL cannot be caught: it leaves whatever the build wrote, and the snapshot in the temp dir.
  */
 
@@ -23,7 +23,7 @@ import { stopRunning } from './run.js';
 
 export type Build = (packageDir: string) => Promise<void>;
 
-const SIGNAL_EXIT_CODES = { SIGINT: 130, SIGTERM: 143 } as const;
+const SIGNAL_EXIT_CODES = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 } as const;
 type HandledSignal = keyof typeof SIGNAL_EXIT_CODES;
 
 function message(error: unknown): string {
