@@ -194,7 +194,8 @@ export class ServerManager {
    * its `localhost` resolved first — `::1` on macOS — and another project's
    * check may hold 127.0.0.1 on the same port, since the two binds no longer
    * collide. So the addresses come from {@link lockAddresses}: the lock URL's
-   * host resolved as `listen()` resolves it, in that order. The first that
+   * host resolved as the server's `listen()` resolved it, in that order,
+   * whatever order this process resolves in by default. The first that
    * answers is adopted, at {@link originOf} it. Only when none answers is the
    * lock treated as stale. A start that follows never stops the server this
    * lock names; see {@link abortStart}.
@@ -740,10 +741,18 @@ const IPV6_LOOPBACK = '::1';
  * Astro records `server.urls.local[0]`: `localhost` for a start without
  * `--host` and for a wildcard one, the literal for `--host 127.0.0.1` or
  * `--host ::1`. `listen()` binds the first address `dns.lookup(host, { all:
- * true })` returns (Node v26.9.0 `lib/net.js`), so resolving the host the same
- * way, with no hints, puts the address that start bound first. The rest stay
- * behind it for a wildcard bind, which answers on either loopback. Only the
- * two loopbacks are kept: they are the hosts the check may scan.
+ * true })` returns (Node v26.9.0 `lib/net.js`). For a start without `--host`,
+ * Vite names it `localhost` only when that process resolves in the resolver's
+ * own order, and writes the address literal under any other (`resolveHostname`
+ * in vite 8.2.1). So the host is resolved in `verbatim` order, whatever
+ * order this process was started with, which puts the address that start
+ * bound first.
+ *
+ * The other loopback stays behind it for a wildcard start. A `::` bind answers
+ * on both; a `0.0.0.0` one answers on 127.0.0.1 only, so on a machine that
+ * resolves `::1` first it is found second, behind a `::1` that is either free
+ * or another process's. Only the two loopbacks are kept: they are the hosts the
+ * check may scan.
  */
 async function lockAddresses(url: string): Promise<string[]> {
   let host: string;
@@ -753,7 +762,9 @@ async function lockAddresses(url: string): Promise<string[]> {
     return [];
   }
   const answers = await new Promise<dns.LookupAddress[]>((_resolve) => {
-    dns.lookup(host, { all: true }, (error, addresses) => _resolve(error ? [] : addresses));
+    dns.lookup(host, { all: true, order: 'verbatim' }, (error, addresses) =>
+      _resolve(error ? [] : addresses),
+    );
   });
   const loopbacks = answers
     .map(({ address }) => address)

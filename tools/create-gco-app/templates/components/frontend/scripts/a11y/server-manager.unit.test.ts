@@ -96,11 +96,21 @@ const spawnArgv = (call = 0): string[] => mockSpawn.mock.calls[call]?.[1] ?? [];
 const execArgv = (call = 0): string[] => mockExecFile.mock.calls[call]?.[1] ?? [];
 
 /**
- * Make `localhost` resolve, for `dns.lookup(host, { all: true })` with no
- * hints, to `addresses` in that order — the order `listen()` takes its address
- * from. Any other name resolves as it really does.
+ * Make `localhost` resolve, in the resolver's own order, to `addresses` — the
+ * order `dns.lookup(host, { all: true, order: 'verbatim' })` returns and
+ * `listen()` takes its address from when the server's process kept Node's
+ * default. A lookup without `verbatim` order gets the check's own process
+ * default instead: `ipv4first` reorders it, as `--dns-result-order=ipv4first`
+ * does. Any other name resolves as it really does.
  */
 const resolveLocalhostTo = (...addresses: string[]): void => {
+  resolveLocalhostIn('verbatim', ...addresses);
+};
+
+const resolveLocalhostIn = (
+  processOrder: 'verbatim' | 'ipv4first',
+  ...addresses: string[]
+): void => {
   const lookup = dns.lookup.bind(dns) as (...args: unknown[]) => void;
   vi.spyOn(dns, 'lookup').mockImplementation(
     (hostname: string, options: unknown, callback?: (...args: unknown[]) => void) => {
@@ -108,7 +118,12 @@ const resolveLocalhostTo = (...addresses: string[]): void => {
         lookup(hostname, options, callback);
         return;
       }
-      const answers = addresses.map((address) => ({
+      const { order, verbatim } = (options ?? {}) as { order?: string; verbatim?: boolean };
+      const ordered =
+        order === 'verbatim' || verbatim === true || processOrder === 'verbatim'
+          ? addresses
+          : [...addresses].sort((a, b) => Number(a.includes(':')) - Number(b.includes(':')));
+      const answers = ordered.map((address) => ({
         address,
         family: address.includes(':') ? 6 : 4,
       }));
@@ -615,16 +630,37 @@ describe('ServerManager', () => {
       });
     });
 
-    /** Where `localhost` resolves to 127.0.0.1 first, that is where `listen()` bound. */
+    /**
+     * Where `localhost` resolves to 127.0.0.1 first, that is where `listen()`
+     * bound, and a server on `::1` is someone else's.
+     */
     it('is probed in the order `localhost` resolves on the machine', async () => {
       resolveLocalhostTo('127.0.0.1', '::1');
       portOpen.mockImplementation((port, host = PREVIEW_HOST) =>
-        Promise.resolve(port === 4321 && host === '127.0.0.1'),
+        Promise.resolve(port === 4321 && (host === '127.0.0.1' || host === '::1')),
       );
 
       const info = await createManager().checkExistingServer();
 
       expect(info?.url).toBe('http://127.0.0.1:4321');
+    });
+
+    /**
+     * Vite records `localhost` only when its process resolves it in the
+     * resolver's own order; under any other order it records the address
+     * literal (`resolveHostname` in vite 8.2.1). So `localhost` in a lock means
+     * the resolver's order, whatever order the check's own process was started
+     * with.
+     */
+    it('is probed in the resolver order when the check runs with ipv4first', async () => {
+      resolveLocalhostIn('ipv4first', '::1', '127.0.0.1');
+      portOpen.mockImplementation((port, host = PREVIEW_HOST) =>
+        Promise.resolve(port === 4321 && (host === '127.0.0.1' || host === '::1')),
+      );
+
+      const info = await createManager().checkExistingServer();
+
+      expect(info?.url).toBe('http://localhost:4321');
     });
 
     /**
