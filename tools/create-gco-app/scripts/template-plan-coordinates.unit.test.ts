@@ -84,6 +84,9 @@ const REUSABLE_COORDINATES: readonly RegExp[] = [
   // A step number standing alone in parentheses (`ROUTING EVIDENCE (5.9)`), never a
   // measurement (`(1320.5)`) nor a version (`(e.g., 1.0.0)`).
   /(?<![\w.])\([0-9]{1,2}\.[0-9]{1,2}[a-f]?\)/,
+  // A step number in capitals or naming what it built (`STEP 5.5 — RECORD`, `the 5.10 guard`).
+  /\bSTEP [0-9]+\.[0-9]+/,
+  /\bthe [0-9]+\.[0-9]+[a-f]? (?:guard|gate|check|step|rule)\b/,
   // A requirement id, never Cloudflare R2 (`R2`) nor an id inside a word or path.
   /(?<![\w/=#@.:-])R(?!2(?![0-9]))[0-9]{1,3}(?![\w/.-])/,
   // A plan's numbered section, named or by document (`hub host plan 6.6/6.7`,
@@ -351,6 +354,8 @@ describe('templates, reusable workflows and composite actions carry no plan coor
       '# Keyed on `frontend-path` as well as the ref (§8, as amended by 5.12a). Inside a called',
       "      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it",
       '      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the',
+      '      # STEP 5.5 — RECORD the MEASURING MACHINE, not only the measurement.',
+      "      # the 5.10 guard's token rule reads `permissions:` only, so NOTHING gates a fleet-routed job",
       '      #   `docker/setup-qemu-action` before buildx, so the declaration is satisfied (5.3a).',
       '    #   The workflow-level block grants `contents: write` (DE-13). No organisation secret is',
       "      # 5.8a's explicit mapping bounds.",
@@ -394,6 +399,8 @@ describe('templates, reusable workflows and composite actions carry no plan coor
       'linux/amd64,linux/arm64',
       'sha256:4f334c95',
       '# BAND_LO=1200 sits just under the observed min (1320.5) — a floor near the data',
+      '# AGP floor, not a ceiling — RN 0.86 builds with AGP 8.12 (see',
+      "#   the job's other steps 0.5; wrangler reader install 2; route guard 1 per declared",
       "description: 'Released version to deploy (e.g., 1.0.0). Must match an existing GHCR image.'",
       "# Liveness is H1 (a `gco-doctor` conformance rule) plus H2 (this job's own detection)",
     ]) {
