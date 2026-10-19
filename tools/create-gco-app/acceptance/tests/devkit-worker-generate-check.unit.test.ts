@@ -42,8 +42,9 @@ const SCRIPT = path.join(
 
 // The stand-in `exec`s the fixture codegen, so the check's child IS the codegen and a signal the check forwards lands
 // on it directly. That covers the check's own half: catching the signal, forwarding it, waiting for its child, then
-// restoring. It does not reproduce the real `pnpm run`, which (pnpm 11) runs the script in a process group of its own
-// and kills that group; whether pnpm passes a forwarded signal on to the codegen is pnpm's behaviour, not tested here.
+// restoring. It does not reproduce the real `pnpm run`. Without a terminal, pnpm 11.27.1 and later run the script in
+// a process group of their own and relay only SIGINT and SIGTERM to it, so the check forwards a SIGHUP as SIGTERM; a
+// test below asserts which signal arrives. Whether pnpm then passes it on is pnpm's behaviour, not tested here.
 const PNPM_STAND_IN = String.raw`#!/bin/bash
 if [[ "$*" == "run openapi:codegen" ]]; then exec "$NODE" "$CODEGEN"; fi
 echo "pnpm stand-in: unexpected arguments: $*" >&2
@@ -344,7 +345,7 @@ describe('worker generate-check', () => {
     expect(await tree(fx.pkg)).toEqual(before);
   });
 
-  it('restores the tree and exits 129 on a SIGHUP, as a closed terminal or a dropped ssh session sends it', async () => {
+  it('restores the tree and exits 129 on a SIGHUP the check itself receives', async () => {
     const fx = await fixture(SLOW_CODEGEN);
     const before = await tree(fx.pkg);
 
@@ -352,6 +353,27 @@ describe('worker generate-check', () => {
 
     expect(run.code).toBe(129);
     expect(run.afterSignalMs).toBeLessThan(STOPPED_THE_CODEGEN_MS);
+    expect(await tree(fx.pkg)).toEqual(before);
+  });
+
+  it('forwards a SIGHUP to its pnpm run as SIGTERM, the signal pnpm relays to the script', async () => {
+    const fx = await fixture(`
+      for (const name of ['SIGHUP', 'SIGTERM']) {
+        process.on(name, async () => {
+          await fs.writeFile(marker + '.received', name);
+          process.exit(1);
+        });
+      }
+      await fs.writeFile('src/generated/orval/edge.zod.ts', 'export const zod = 2;\\n');
+      await fs.writeFile(marker, String(process.pid));
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+    `);
+    const before = await tree(fx.pkg);
+
+    const run = await interrupted(fx, { signal: 'SIGHUP', target: 'check' });
+
+    expect(run.code).toBe(129);
+    expect(await readFile(`${fx.marker}.received`, 'utf8')).toBe('SIGTERM');
     expect(await tree(fx.pkg)).toEqual(before);
   });
 

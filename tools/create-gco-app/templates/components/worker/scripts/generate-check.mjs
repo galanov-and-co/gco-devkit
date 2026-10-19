@@ -11,6 +11,12 @@
  * under a generated root, or a snapshot that could not be read — codegen never ran); 2 the restore itself failed (the
  * tree may be left modified, and the message says so); 129 SIGHUP; 130 SIGINT; 143 SIGTERM. A SIGKILL cannot be
  * caught, so it leaves whatever codegen wrote.
+ *
+ * Signals: the check restores on the signals it receives itself. Run as `pnpm run openapi:codegen:check`, a signal
+ * sent to pnpm alone is pnpm's to relay, and nothing here can change that. Without a terminal, pnpm 11.27.1 and
+ * later start the script in a process group of its own and relay only SIGINT and SIGTERM, so a SIGHUP to pnpm never
+ * reaches the check; pnpm 11.28.5 also SIGKILLs that group once pnpm has died, which leaves the regenerated files in
+ * place. The same holds for the `pnpm run openapi:codegen` this check runs, so it forwards a SIGHUP to it as SIGTERM.
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -22,6 +28,8 @@ const GENERATED_ROOTS = [
   { label: 'clients', dir: path.join(PACKAGE_ROOT, 'src', 'generated', 'clients') },
 ];
 const SIGNAL_EXIT_CODES = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
+/** What a signal is forwarded to codegen as: its `pnpm run` relays SIGINT and SIGTERM to the script, not SIGHUP. */
+const FORWARDED_AS = { SIGHUP: 'SIGTERM', SIGINT: 'SIGINT', SIGTERM: 'SIGTERM' };
 
 /** The signal that stopped the check, once one has. */
 let interruptedBy;
@@ -32,7 +40,7 @@ for (const signal of Object.keys(SIGNAL_EXIT_CODES)) {
   process.on(signal, () => {
     // A second signal changes nothing: the restore that follows the first one must finish.
     interruptedBy ??= signal;
-    codegen?.kill(signal);
+    codegen?.kill(FORWARDED_AS[signal]);
   });
 }
 
