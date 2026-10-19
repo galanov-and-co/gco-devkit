@@ -35,6 +35,13 @@
       "groupSlug": "postgres-migrate"
     },
     {
+      "description": "Give `@playwright/test` and `playwright-core` their own PR, out of 'npm non-major dependencies'. These two keys move only after the runner images (gco-infra's `gco-runner` `ARG PLAYWRIGHT_VERSION`, and `vrt-runner`) carry their browser revisions, which `setup-browser-cache`'s `assert-baked-browsers` enforces: a Playwright ahead of the image fails every browser job with `PLAYWRIGHT / RUNNER-IMAGE SKEW`, and in the npm group that took every other npm update red with it. No `matchUpdateTypes`, so no Playwright update of any type joins the npm group. `@playwright/cli` is not here: it carries its own nested `playwright-core`, and the `playwright` binary the guard runs comes from `@playwright/test`. This rule must sit after the npm group rule: later packageRules win.",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["@playwright/test", "playwright-core"],
+      "groupName": "playwright",
+      "groupSlug": "playwright"
+    },
+    {
       "description": "Group routine Go module updates",
       "matchManagers": ["gomod"],
       "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
