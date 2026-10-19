@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { describe, expect, it, afterEach, beforeAll, afterAll } from 'vitest';
+import { describe, expect, it, afterEach, beforeAll, afterAll, vi } from 'vitest';
 import { outsideAnyRepository, shellLine } from '../src/scaffold/outside-any-repository.js';
 import {
   parseComponents,
@@ -182,6 +182,23 @@ describe('dev scaffold ready message', () => {
       const message = readyMessage({ outDir, published });
       expect(message).toContain(`\`(cd ${path.relative(process.cwd(), outDir)} && ${install})\``);
       expect(message).not.toMatch(/&& pnpm install/);
+    }
+  });
+
+  // The line is typed later, in a shell of its own; a value passed to this process, such as an `http.extraheader`
+  // token, must not be printed.
+  it('prints none of the config passed to the scaffold', async () => {
+    const outDir = await mkdtemp(path.join(tmpdir(), 'dev-scaffold-ready-'));
+    generatedDirs.push(outDir);
+    try {
+      vi.stubEnv('GIT_CONFIG_PARAMETERS', "'http.extraheader'='AUTHORIZATION: bearer passed-secret'");
+      vi.stubEnv('GIT_CONFIG_COUNT', undefined);
+      const message = readyMessage({ outDir, published: true });
+      expect(message).not.toContain('passed-secret');
+      expect(message).not.toContain('http.extraheader');
+      expect(message).toContain('-u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT GIT_CEILING_DIRECTORIES=');
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 
