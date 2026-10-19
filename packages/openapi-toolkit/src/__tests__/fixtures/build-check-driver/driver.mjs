@@ -34,11 +34,12 @@ const BUILDS = {
    */
   'fail-rm': async (packageDir) => {
     const dist = path.join(packageDir, 'dist');
+    await fs.mkdir(dist, { recursive: true });
     await fs.writeFile(path.join(dist, 'new.yaml'), 'openapi: 3.0.3\n');
     const rm = fs.rm;
     fs.rm = async (target, options) => {
       if (target !== dist) return rm(target, options);
-      await rm(path.join(dist, 'alpha.yaml'));
+      await rm(path.join(dist, 'alpha.yaml'), { force: true });
       throw Object.assign(new Error(`EACCES: permission denied, rmdir '${dist}/locked'`), { code: 'EACCES' });
     };
   },

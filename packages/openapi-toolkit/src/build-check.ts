@@ -157,14 +157,17 @@ export async function runCheck(packageDir: string, build: Build): Promise<number
     } catch (error) {
       const state =
         snapshotDir === null
-          ? 'dist/ was absent at checkout and may be left partly removed'
+          ? 'dist/ was absent at checkout, and is left as the build wrote it or partly removed'
           : 'dist/ may be left as the build wrote it, partly removed or partly restored';
+      const snapshotKept = snapshotDir !== null && (await exists(snapshotDir));
       const kept =
         snapshotDir === null
           ? ''
-          : (await exists(snapshotDir))
+          : snapshotKept
             ? ` — the full copy is kept at ${snapshotDir}`
             : ' — the snapshot is gone too, so the committed copy is only in git';
+      // With no snapshot to keep, the temp dir holds nothing worth recovering.
+      if (!snapshotKept) await fs.rm(tempRoot, { recursive: true, force: true });
       console.error(`could not restore dist/; ${state}${kept}: ${message(error)}`);
       return 2;
     }

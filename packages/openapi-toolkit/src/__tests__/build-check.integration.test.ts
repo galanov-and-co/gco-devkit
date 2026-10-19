@@ -308,15 +308,18 @@ describe('openapi-build --check restores dist/', () => {
   );
 
   it(
-    'exits 2 and says dist/ is not restored when the snapshot is gone, leaving dist/ as the build wrote it',
+    'exits 2 and says the snapshot is gone too when it is, leaving dist/ as the build wrote it',
     () => {
       primeDrifted();
 
       const result = driver('lose-snapshot');
 
       expect(result.status, result.output).toBe(2);
-      expect(result.output).toContain('could not restore dist/');
+      expect(result.output).toMatch(
+        /could not restore dist\/; dist\/ may be left as the build wrote it, partly removed or partly restored — the snapshot is gone too, so the committed copy is only in git: the snapshot \S+ is gone/,
+      );
       expect(fs.existsSync(path.join(distDir, 'new.yaml'))).toBe(true);
+      expect(snapshotsLeft()).toEqual([]);
     },
     2 * BUILD_TIMEOUT_MS,
   );
@@ -338,5 +341,20 @@ describe('openapi-build --check restores dist/', () => {
       expect(fs.existsSync(path.join(distDir, 'alpha.yaml'))).toBe(false);
     },
     2 * BUILD_TIMEOUT_MS,
+  );
+
+  it(
+    'exits 2 and says dist/ was absent at checkout when removing the dist/ the build wrote fails',
+    () => {
+      const result = driver('fail-rm');
+
+      expect(result.status, result.output).toBe(2);
+      expect(result.output).toContain(
+        'could not restore dist/; dist/ was absent at checkout, and is left as the build wrote it or partly removed: EACCES',
+      );
+      expect(Object.keys(tree(distDir) ?? {})).toEqual(['new.yaml']);
+      expect(snapshotsLeft()).toEqual([]);
+    },
+    BUILD_TIMEOUT_MS,
   );
 });
