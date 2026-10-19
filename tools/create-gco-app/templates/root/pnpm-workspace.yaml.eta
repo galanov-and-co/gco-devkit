@@ -79,7 +79,7 @@ strictPeerDependencies: true
 # parent pins EXACTLY, so no range admits the fix, up to a patched release. This
 # file is the only place pnpm 11 reads overrides from.
 #
-# `pnpm deps:overrides:check` NOW REACHES THESE, and reports one that suppresses
+# `pnpm deps:overrides:check` REACHES THESE, and reports one that suppresses
 # nothing. `check-stale-overrides` reads THIS file — the `overrides` block and
 # the `allowedVersions` entries below — through a YAML document parser, so
 # `--apply` removes a stale entry without destroying the RETIRE comment beside it

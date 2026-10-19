@@ -6,7 +6,8 @@ name: <%= it.componentName %> - Mobile E2E (Android)
 # Nightly + manual Android E2E via Maestro. NON-BLOCKING (not a PR gate) until
 # the suite proves stable: the emulator boot adds minutes and residual
 # flakiness to every run. The APK is built on the Linux runner via prebuild +
-# Gradle — no macOS, no EAS quota. iOS E2E is out of CI scope
+# Gradle — no macOS, no EAS quota. iOS E2E is a manual pre-release step, run
+# with `pnpm test:e2e` against an installed iOS build; CI runs Android only
 # (portfolio/rules/mobile/testing.md §4).
 
 on:

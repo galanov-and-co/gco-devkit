@@ -17,7 +17,7 @@
  * two bundles never share an instance.
  *
  * WHY THE EXCLUSION LIST IS NOT EMPTY. Deriving the set makes this tree red on
- * arrival, in four directions rather than the one the design predicted. TWO OF
+ * arrival, in four directions. TWO OF
  * THE FOUR ARE IMPOSSIBLE AND TWO ARE TRADED JUDGEMENTS, and the difference
  * matters: `@react-native/normalize-colors` and `pretty-format` are upstream
  * packages asking for ranges that DO NOT INTERSECT, so there is no version to

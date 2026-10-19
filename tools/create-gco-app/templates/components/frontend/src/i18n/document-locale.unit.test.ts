@@ -10,7 +10,7 @@
  * `inverts` below is the assertion that can only pass on a real derivation: it
  * compares two locales' answers to each other rather than to a constant.
  *
- * The same holds for `openGraphLocale`, which derives what a hardcoded `'en_US'` would fix.
+ * The same holds for `openGraphLocale`, which derives the territory rather than hardcoding `'en_US'`.
  */
 import { describe, expect, it } from 'vitest';
 
