@@ -1,3 +1,4 @@
+import dns from 'dns';
 import { EventEmitter } from 'events';
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 
@@ -28,7 +29,7 @@ vi.mock('fs/promises', () => {
   return { readFile, unlink, default: { readFile, unlink } };
 });
 
-import { TIMEOUTS } from './constants.js';
+import { PREVIEW_HOST, TIMEOUTS } from './constants.js';
 import { ServerManager, portFromServerOutput } from './server-manager.js';
 
 const PROJECT_ROOT = '/tmp/project';
@@ -59,7 +60,7 @@ class FakeChild extends EventEmitter {
   /** Emit the start banner a foreground `astro preview` prints. */
   say(port: number): void {
     this.stdout.emit('data', Buffer.from(`\n astro  v7.1.6 ready in 42 ms\n`));
-    this.stdout.emit('data', Buffer.from(`┃ Local    http://localhost:${port}/\n`));
+    this.stdout.emit('data', Buffer.from(`┃ Local    http://127.0.0.1:${port}/\n`));
   }
 
   /** Behave like a foreground process that daemonized and returned. */
@@ -78,7 +79,7 @@ const lockJson = (overrides: Partial<{ pid: number; port: number; url: string }>
   JSON.stringify({
     pid: DAEMON_PID,
     port: 4321,
-    url: 'http://localhost:4321',
+    url: 'http://127.0.0.1:4321',
     background: true,
     startedAt: '2026-08-07T00:00:00.000Z',
     ...overrides,
@@ -93,6 +94,43 @@ const spawnArgv = (call = 0): string[] => mockSpawn.mock.calls[call]?.[1] ?? [];
 
 /** The argv of the Nth `execFile` call (0-indexed). */
 const execArgv = (call = 0): string[] => mockExecFile.mock.calls[call]?.[1] ?? [];
+
+/**
+ * Make `localhost` resolve, in the resolver's own order, to `addresses` — the
+ * order `dns.lookup(host, { all: true, order: 'verbatim' })` returns and
+ * `listen()` takes its address from when the server's process kept Node's
+ * default. A lookup without `verbatim` order gets the check's own process
+ * default instead: `ipv4first` reorders it, as `--dns-result-order=ipv4first`
+ * does. Any other name resolves as it really does.
+ */
+const resolveLocalhostTo = (...addresses: string[]): void => {
+  resolveLocalhostIn('verbatim', ...addresses);
+};
+
+const resolveLocalhostIn = (
+  processOrder: 'verbatim' | 'ipv4first',
+  ...addresses: string[]
+): void => {
+  const lookup = dns.lookup.bind(dns) as (...args: unknown[]) => void;
+  vi.spyOn(dns, 'lookup').mockImplementation(
+    (hostname: string, options: unknown, callback?: (...args: unknown[]) => void) => {
+      if (hostname !== 'localhost' || typeof callback !== 'function') {
+        lookup(hostname, options, callback);
+        return;
+      }
+      const { order, verbatim } = (options ?? {}) as { order?: string; verbatim?: boolean };
+      const ordered =
+        order === 'verbatim' || verbatim === true || processOrder === 'verbatim'
+          ? addresses
+          : [...addresses].sort((a, b) => Number(a.includes(':')) - Number(b.includes(':')));
+      const answers = ordered.map((address) => ({
+        address,
+        family: address.includes(':') ? 6 : 4,
+      }));
+      queueMicrotask(() => callback(null, answers));
+    },
+  );
+};
 
 /** `isPortOpen` answering `open` for exactly the given ports. */
 const onlyOpenOn =
@@ -116,7 +154,7 @@ describe('portFromServerOutput', () => {
 });
 
 describe('ServerManager', () => {
-  let portOpen: MockInstance<(port: number) => Promise<boolean>>;
+  let portOpen: MockInstance<(port: number, host?: string) => Promise<boolean>>;
 
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -137,6 +175,8 @@ describe('ServerManager', () => {
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
     vi.spyOn(console, 'debug').mockImplementation(() => undefined);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    // macOS's order: a server started by hand without `--host` is on `::1`.
+    resolveLocalhostTo('::1', '127.0.0.1');
   });
 
   afterEach(() => {
@@ -155,7 +195,16 @@ describe('ServerManager', () => {
       await createManager().startPreviewServer(4399);
 
       expect(spawnArgv()).not.toContain('--');
-      expect(spawnArgv()).toEqual([ASTRO_BIN, 'preview', '--port', '4399', '--root', PROJECT_ROOT]);
+      expect(spawnArgv()).toEqual([
+        ASTRO_BIN,
+        'preview',
+        '--port',
+        '4399',
+        '--host',
+        '127.0.0.1',
+        '--root',
+        PROJECT_ROOT,
+      ]);
       expect(mockSpawn.mock.calls[0]?.[0]).toBe(process.execPath);
     });
 
@@ -226,7 +275,7 @@ describe('ServerManager', () => {
       expect(info).toEqual({
         pid: CHILD_PID,
         port: 4321,
-        url: 'http://localhost:4321',
+        url: 'http://127.0.0.1:4321',
         owned: true,
       });
     });
@@ -247,7 +296,7 @@ describe('ServerManager', () => {
       const info = await createManager().startPreviewServer(4321);
 
       expect(info.port).toBe(4322);
-      expect(info.url).toBe('http://localhost:4322');
+      expect(info.url).toBe('http://127.0.0.1:4322');
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('bound port 4322'));
     });
 
@@ -279,11 +328,15 @@ describe('ServerManager', () => {
      * Astro may already have forked one before whatever went wrong. Throwing
      * without tearing that down would hand the next run a server to adopt.
      */
-    it('kills the child and stops any daemon when the start fails', async () => {
+    it('kills the child and stops the daemon it forked when the start fails', async () => {
       vi.useFakeTimers();
       portOpen.mockResolvedValue(false);
-      mockReadFile.mockResolvedValue(lockJson());
       vi.spyOn(process, 'kill').mockReturnValue(true);
+      // The lock appears only once astro has been spawned: the daemon is this start's own.
+      mockSpawn.mockImplementation(() => {
+        mockReadFile.mockResolvedValue(lockJson());
+        return child;
+      });
 
       const started = createManager().startPreviewServer(4321);
       const assertion = expect(started).rejects.toThrow();
@@ -335,7 +388,7 @@ describe('ServerManager', () => {
       expect(info).toEqual({
         pid: DAEMON_PID,
         port: 4321,
-        url: 'http://localhost:4321',
+        url: 'http://127.0.0.1:4321',
         owned: true,
       });
     });
@@ -345,7 +398,7 @@ describe('ServerManager', () => {
       portOpen.mockImplementation(onlyOpenOn(4322));
       mockSpawn.mockImplementation(() => {
         queueMicrotask(() => {
-          mockReadFile.mockResolvedValue(lockJson({ port: 4322, url: 'http://localhost:4322' }));
+          mockReadFile.mockResolvedValue(lockJson({ port: 4322, url: 'http://127.0.0.1:4322' }));
           child.daemonize(0);
         });
         return child;
@@ -397,8 +450,12 @@ describe('ServerManager', () => {
      * The lock file's pid is the discriminator, so the ordering cannot matter.
      */
     it('identifies the daemon even when the port opens before the child is reaped', async () => {
-      mockReadFile.mockResolvedValue(lockJson());
-      portOpen.mockResolvedValue(true);
+      // Lock and port both appear with the spawn (the default world opens the
+      // port then): a lock already live beforehand would be someone else's.
+      mockSpawn.mockImplementation(() => {
+        mockReadFile.mockResolvedValue(lockJson());
+        return child;
+      });
       vi.spyOn(process, 'kill').mockReturnValue(true);
       // The child is still un-reaped: `exitCode`/`signalCode` are null and no
       // `exit` event has fired, yet the daemon is already serving.
@@ -465,7 +522,7 @@ describe('ServerManager', () => {
       expect(info).toEqual({
         pid: DAEMON_PID,
         port: 4321,
-        url: 'http://localhost:4321',
+        url: 'http://127.0.0.1:4321',
         owned: false,
       });
       expect(mockReadFile).toHaveBeenCalledWith('/tmp/project/.astro/preview.json', 'utf8');
@@ -501,6 +558,180 @@ describe('ServerManager', () => {
       portOpen.mockResolvedValue(false);
 
       expect(await createManager().checkExistingServer()).toBeNull();
+    });
+  });
+
+  /**
+   * A preview server the developer started by hand, without `--host`, binds
+   * wherever its `localhost` resolved — `[::1]:4321` on macOS — and records
+   * `http://localhost:4321` in the lock. 127.0.0.1 does not answer it.
+   * The check must adopt it or leave it alone; it must never stop it.
+   */
+  describe('a server someone else started on ::1', () => {
+    const answersOnIpv6Only = (port: number, host?: string): Promise<boolean> =>
+      Promise.resolve(port === 4321 && host === '::1');
+
+    let kill: MockInstance<typeof process.kill>;
+
+    /** Any signal other than the signal-0 liveness probe sent to the developer's server. */
+    const stopSignals = (): unknown[][] =>
+      kill.mock.calls.filter(([pid, signal]) => pid === DAEMON_PID && signal !== 0);
+
+    beforeEach(() => {
+      mockReadFile.mockResolvedValue(lockJson({ url: 'http://localhost:4321' }));
+      kill = vi.spyOn(process, 'kill').mockReturnValue(true);
+      portOpen.mockImplementation(answersOnIpv6Only);
+    });
+
+    it('is adopted at the URL its lock records, and left running', async () => {
+      const manager = createManager();
+
+      const info = await manager.checkExistingServer();
+      await manager.cleanup();
+
+      expect(info).toEqual({
+        pid: DAEMON_PID,
+        port: 4321,
+        url: 'http://localhost:4321',
+        owned: false,
+      });
+      expect(mockSpawn).not.toHaveBeenCalled();
+      expect(mockExecFile).not.toHaveBeenCalled();
+      expect(stopSignals()).toEqual([]);
+    });
+
+    /**
+     * Two projects, one port. Project A's server was started by hand without
+     * `--host`, so it bound where `localhost` resolved first — `::1` — and its
+     * lock says `http://localhost:4321`. Project B's check then bound
+     * 127.0.0.1:4321, which no longer collides with it. A's check must reach
+     * A's own server, not B's: scanning B's is a pass against another
+     * directory's `dist/`.
+     */
+    it('is adopted at its own address while another project serves 127.0.0.1', async () => {
+      const servers: Record<string, string> = {
+        '::1': `project A (pid ${DAEMON_PID}, the lock owner)`,
+        '127.0.0.1': 'project B (pid 7777, its own a11y check)',
+      };
+      // `isPortOpen` without a host probes PREVIEW_HOST, as the real one does.
+      portOpen.mockImplementation((port, host = PREVIEW_HOST) =>
+        Promise.resolve(port === 4321 && host in servers),
+      );
+
+      const info = await createManager().checkExistingServer();
+
+      expect(info).toEqual({
+        pid: DAEMON_PID,
+        port: 4321,
+        url: 'http://localhost:4321',
+        owned: false,
+      });
+    });
+
+    /**
+     * Where `localhost` resolves to 127.0.0.1 first, that is where `listen()`
+     * bound, and a server on `::1` is someone else's.
+     */
+    it('is probed in the order `localhost` resolves on the machine', async () => {
+      resolveLocalhostTo('127.0.0.1', '::1');
+      portOpen.mockImplementation((port, host = PREVIEW_HOST) =>
+        Promise.resolve(port === 4321 && (host === '127.0.0.1' || host === '::1')),
+      );
+
+      const info = await createManager().checkExistingServer();
+
+      expect(info?.url).toBe('http://127.0.0.1:4321');
+    });
+
+    /**
+     * Vite records `localhost` only when its process resolves it in the
+     * resolver's own order; under any other order it records the address
+     * literal (`resolveHostname` in vite 8.2.1). So `localhost` in a lock means
+     * the resolver's order, whatever order the check's own process was started
+     * with.
+     */
+    it('is probed in the resolver order when the check runs with ipv4first', async () => {
+      resolveLocalhostIn('ipv4first', '::1', '127.0.0.1');
+      portOpen.mockImplementation((port, host = PREVIEW_HOST) =>
+        Promise.resolve(port === 4321 && (host === '127.0.0.1' || host === '::1')),
+      );
+
+      const info = await createManager().checkExistingServer();
+
+      expect(info?.url).toBe('http://localhost:4321');
+    });
+
+    /**
+     * `astro preview --host ::1` records `http://[::1]:4321`. That server is
+     * live and this project's, so it is adopted — at `localhost`, the name
+     * `url-validator.ts` lets the check scan — rather than ignored, which would
+     * leave the start that follows to be refused by Astro.
+     */
+    it('is adopted at localhost when its lock names [::1]', async () => {
+      mockReadFile.mockResolvedValue(lockJson({ url: 'http://[::1]:4321' }));
+
+      const info = await createManager().checkExistingServer();
+
+      expect(info).toEqual({
+        pid: DAEMON_PID,
+        port: 4321,
+        url: 'http://localhost:4321',
+        owned: false,
+      });
+    });
+
+    /**
+     * Astro 7.2+ under an agent runs `background()`: it sees the live lock,
+     * prints where that server is and exits 0 (`cli/server.js` in 7.3.3). The
+     * start then has no server of its own — and its teardown must not take the
+     * one the lock names for its daemon.
+     */
+    it('is not stopped by a daemonizing start that reports it and exits 0', async () => {
+      portOpen.mockResolvedValue(false);
+      mockSpawn.mockImplementation(() => {
+        queueMicrotask(() => {
+          child.stdout.emit(
+            'data',
+            Buffer.from(
+              `Preview server already running at http://localhost:4321 (pid ${DAEMON_PID})\n`,
+            ),
+          );
+          child.daemonize(0);
+        });
+        return child;
+      });
+
+      await expect(createManager().startPreviewServer(4321)).rejects.toThrow(
+        /exited 0 without leaving a running server/,
+      );
+
+      expect(mockExecFile).not.toHaveBeenCalled();
+      expect(stopSignals()).toEqual([]);
+    });
+
+    /**
+     * Astro refuses to start beside a live lock and exits 1. The failed start
+     * then tears down what it left behind — which must not include the server
+     * the refusal was about.
+     */
+    it('is not stopped by a start that Astro refuses', async () => {
+      portOpen.mockResolvedValue(false);
+      mockSpawn.mockImplementation(() => {
+        queueMicrotask(() => {
+          child.stderr.emit(
+            'data',
+            Buffer.from('Another astro preview server is already running.'),
+          );
+          child.exitCode = 1;
+          child.emit('exit', 1, null);
+        });
+        return child;
+      });
+
+      await expect(createManager().startPreviewServer(4321)).rejects.toThrow(/already running/);
+
+      expect(mockExecFile).not.toHaveBeenCalled();
+      expect(stopSignals()).toEqual([]);
     });
   });
 

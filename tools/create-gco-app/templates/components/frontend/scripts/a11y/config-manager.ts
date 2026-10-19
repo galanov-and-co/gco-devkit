@@ -136,13 +136,20 @@ export class ConfigManager {
     return outputDir;
   }
 
-  getTestUrls(port: number): string[] {
+  /**
+   * The pages to check, on the server's own origin.
+   *
+   * @param origin - where the preview server answers, from `ServerInfo.url`:
+   *   `http://127.0.0.1:<port>` for a server this check started, or the URL
+   *   recorded by one it adopted.
+   */
+  getTestUrls(origin: string): string[] {
+    const baseUrl = new URL(origin).origin;
     if (this.config?.urls?.length && this.config.urls.length > 0) {
-      const baseUrl = `http://localhost:${port}`;
       return this.config.urls.map((page) => `${baseUrl}${page.path}`);
     }
 
     console.warn('No URLs configured, falling back to homepage only');
-    return [`http://localhost:${port}`];
+    return [baseUrl];
   }
 }

@@ -163,3 +163,54 @@ describe('ConfigManager.loadConfig()', () => {
     );
   });
 });
+
+/**
+ * The checked URLs are built on the origin the server answers — 127.0.0.1 for
+ * one the check started, the recorded URL for one it adopted — never on a
+ * hard-coded `localhost` (galanov-and-co/gco-devkit#1020).
+ */
+describe('ConfigManager.getTestUrls()', () => {
+  let root: string;
+  let manager: ConfigManager;
+
+  beforeEach(async () => {
+    root = await fs.mkdtemp(join(tmpdir(), 'axe-urls-'));
+    await fs.mkdir(join(root, 'scripts', 'a11y'), { recursive: true });
+    manager = new ConfigManager(pathToFileURL(join(root, 'scripts', 'a11y', 'check.ts')).href);
+    vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  it('builds each configured page on the origin it is given', async () => {
+    await fs.writeFile(
+      join(root, '.axe.json'),
+      JSON.stringify({
+        urls: [
+          { path: '/en/', name: 'Home' },
+          { path: '/en/about/', name: 'About' },
+        ],
+      }),
+      'utf8',
+    );
+    await manager.loadConfig();
+
+    expect(manager.getTestUrls('http://127.0.0.1:4322')).toEqual([
+      'http://127.0.0.1:4322/en/',
+      'http://127.0.0.1:4322/en/about/',
+    ]);
+    expect(manager.getTestUrls('http://localhost:4321/')).toEqual([
+      'http://localhost:4321/en/',
+      'http://localhost:4321/en/about/',
+    ]);
+  });
+
+  it('falls back to the homepage on that origin when no URL is configured', () => {
+    expect(manager.getTestUrls('http://127.0.0.1:4321')).toEqual(['http://127.0.0.1:4321']);
+  });
+});
