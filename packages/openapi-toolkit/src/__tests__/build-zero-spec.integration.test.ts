@@ -9,7 +9,7 @@
  * Before the fix, `build` left no dist/ at all and `--check` exited 1 with
  * `ENOENT ... scandir '.../dist'`. The contract now: `build` writes an empty
  * dist/, and `--check` accepts empty == empty (exit 0), regardless of whether
- * dist/ exists at checkout.
+ * dist/ exists at checkout — and leaves dist/ absent when it was absent.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -130,7 +130,7 @@ describe.each([
     2 * BUILD_TIMEOUT_MS,
   );
 
-  it('--check exits 0 when dist/ is absent at checkout', () => {
+  it('--check exits 0 when dist/ is absent at checkout, and leaves it absent', () => {
     writeConfig(config);
     // No prior build: dist/ does not exist — the original ENOENT trigger.
     expect(fs.existsSync(path.join(fixtureDir, 'dist'))).toBe(false);
@@ -138,6 +138,7 @@ describe.each([
     const result = runBuild(true);
 
     expect(result.status, result.output).toBe(0);
-    expect(distEntries()).toEqual([]);
+    // The check leaves the tree as it found it (gco-devkit#1044): the empty dist/ the rebuild wrote is removed.
+    expect(fs.existsSync(path.join(fixtureDir, 'dist'))).toBe(false);
   });
 });

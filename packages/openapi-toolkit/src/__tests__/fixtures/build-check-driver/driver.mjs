@@ -1,0 +1,33 @@
+/**
+ * Runs `runCheck` (src/build-check.ts) on `process.argv[2]` with a fake build chosen by `$FAKE_BUILD`, and exits with
+ * the code it returns — the states of `openapi-build --check` a real redocly cannot be made to reach on demand.
+ */
+import fs from 'node:fs/promises';
+import path from 'node:path';
+
+import { register } from 'tsx/esm/api';
+
+register();
+
+const { runCheck } = await import('../../../build-check.ts');
+
+const BUILDS = {
+  /** Rewrites dist/ the way the real build starts (clean, then bundle), then fails partway. */
+  'fail-partway': async (packageDir) => {
+    const dist = path.join(packageDir, 'dist');
+    await fs.rm(dist, { recursive: true, force: true });
+    await fs.mkdir(path.join(dist, 'nested'), { recursive: true });
+    await fs.writeFile(path.join(dist, 'nested', 'half.yaml'), 'openapi: 3.0.3\n');
+    throw new Error('fake bundle failed');
+  },
+  /** Rewrites dist/, and empties the temp directory the snapshot lives in, as a TMPDIR reaper does. */
+  'lose-snapshot': async (packageDir) => {
+    const dist = path.join(packageDir, 'dist');
+    await fs.writeFile(path.join(dist, 'new.yaml'), 'openapi: 3.0.3\n');
+    for (const entry of await fs.readdir(process.env.TMPDIR)) {
+      await fs.rm(path.join(process.env.TMPDIR, entry), { recursive: true, force: true });
+    }
+  },
+};
+
+process.exit(await runCheck(process.argv[2], BUILDS[process.env.FAKE_BUILD]));
