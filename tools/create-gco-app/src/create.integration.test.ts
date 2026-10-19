@@ -289,14 +289,31 @@ describe('createProject — full create (all component types)', () => {
     expect(renovateWorkflow).toContain('RENOVATE_FORCE={"schedule": null}');
     expect(renovateWorkflow).toContain('RENOVATE_REPORT_TYPE: logging');
     // Registry read for first-party packages (gco-devkit#1042): without both host rules
-    // Renovate finds no versions of `@galanov-and-co/*` or the vrt-runner image.
-    expect(renovateWorkflow).toContain('RENOVATE_HOST_RULES: |');
-    expect(renovateWorkflow).toContain(
-      '{"matchHost":"npm.pkg.github.com","hostType":"npm","username":"x-access-token","token":"${{ secrets.PACKAGES_READ_TOKEN }}"}',
-    );
-    expect(renovateWorkflow).toContain(
-      '{"matchHost":"ghcr.io","hostType":"docker","username":"x-access-token","password":"${{ secrets.PACKAGES_READ_TOKEN }}"}',
-    );
+    // Renovate finds no versions of `@galanov-and-co/*` or the vrt-runner image. Parsed and
+    // compared whole, so a rule that is malformed JSON or missing a field fails here.
+    const renovateSteps = (
+      parseYaml(renovateWorkflow) as {
+        jobs: { renovate: { steps: { name?: string; env?: Record<string, string> }[] } };
+      }
+    ).jobs.renovate.steps;
+    const runRenovate = renovateSteps.find((step) => step.name === 'Run Renovate');
+    expect(runRenovate, 'Run Renovate step').toBeDefined();
+    const hostRules = runRenovate?.env?.['RENOVATE_HOST_RULES'];
+    expect(hostRules, 'RENOVATE_HOST_RULES').toBeTypeOf('string');
+    expect(JSON.parse(hostRules ?? '')).toEqual([
+      {
+        matchHost: 'npm.pkg.github.com',
+        hostType: 'npm',
+        username: 'x-access-token',
+        token: '${{ secrets.PACKAGES_READ_TOKEN }}',
+      },
+      {
+        matchHost: 'ghcr.io',
+        hostType: 'docker',
+        username: 'x-access-token',
+        password: '${{ secrets.PACKAGES_READ_TOKEN }}',
+      },
+    ]);
 
     // The `Issue Reference` caller (gco-devkit#272). Every key that decides the reported
     // context or whether the check re-runs, compared whole: the job id is half the
