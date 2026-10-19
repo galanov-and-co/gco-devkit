@@ -21,7 +21,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createProject } from './create.js';
-import type { CommandOutcome } from './scaffold/apply-issue-schema.js';
+import type { CommandOutcome, CommandRunner } from './scaffold/apply-issue-schema.js';
 import {
   applyRunEnvironment,
   REPOSITORY_VARIABLES,
@@ -100,7 +100,42 @@ function pnpmStandIn(fail?: string): {
 
 const NO_SCHEMA = (): Promise<CommandOutcome> => Promise.resolve({ exitCode: 0, output: '' });
 
-async function scaffold(options: { install: boolean; git: boolean; fail?: string; parent?: string }) {
+/**
+ * Step 12's runner, standing in for what its `pnpm exec issues schema apply` does first in a tree with no
+ * `node_modules`: pnpm installs (`verifyDepsBeforeRun`), and the install runs lefthook's postinstall in the
+ * environment step 12 hands its runner. `gh auth status` succeeds.
+ */
+const SCHEMA_INSTALLS: CommandRunner = async (command, args, cwd, environment) => {
+  if (command === 'pnpm' && args[0] === 'exec') {
+    await execFileAsync(process.execPath, [LEFTHOOK_POSTINSTALL], {
+      cwd,
+      env: { ...applyRunEnvironment(environment ?? { set: {}, unset: [] }), INIT_CWD: cwd },
+    });
+  }
+  return { exitCode: 0, output: '' };
+};
+
+/** Runs `fn` with `variables` exported, as a hook or `rebase --exec` exports them, and restores them after. */
+async function withExported<T>(variables: Record<string, string>, fn: () => Promise<T>): Promise<T> {
+  const saved = Object.fromEntries(Object.keys(variables).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, variables);
+  try {
+    return await fn();
+  } finally {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+}
+
+async function scaffold(options: {
+  install: boolean;
+  git: boolean;
+  fail?: string;
+  parent?: string;
+  runIssueSchemaCommand?: CommandRunner;
+}) {
   const name = `cga-hooks-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const targetDir = path.join(options.parent ?? tmpdir(), name);
   tempDirs.push(options.parent ?? targetDir);
@@ -115,7 +150,7 @@ async function scaffold(options: { install: boolean; git: boolean; fail?: string
     install: options.install,
     git: options.git,
     seedWiki: false,
-    runIssueSchemaCommand: NO_SCHEMA,
+    runIssueSchemaCommand: options.runIssueSchemaCommand ?? NO_SCHEMA,
     runPnpmCommand: pnpm.run,
   });
   return { targetDir, result, calls: pnpm.calls };
@@ -245,6 +280,27 @@ describe('createProject — inside another repository (gco-devkit#1037)', () => 
     expect(count.trim()).toBe('1');
     expect(existsSync(path.join(made.targetDir, '.git'))).toBe(true);
     expect(await lastSubject(made.targetDir)).toBe('chore: initial scaffold');
+    for (const name of ['pre-commit', 'commit-msg']) {
+      expect(await hook(made.targetDir, name), `.git/hooks/${name}`).toMatch(/lefthook/);
+    }
+  }, 180_000);
+
+  // `--no-install` with git: step 11 installs nothing, and the first install is the one pnpm runs before step 12's
+  // `pnpm exec issues schema apply`. Its postinstall must reach only the scaffold's own repository, whatever a
+  // pre-commit hook exported.
+  it("keeps step 12's install out of the repository an exported GIT_DIR names", async () => {
+    const repo = await enclosingRepository();
+    const before = await hookFiles(repo);
+    const elsewhere = await mkdtemp(path.join(tmpdir(), 'cga-hooks-elsewhere-'));
+    tempDirs.push(elsewhere);
+
+    const made = await withExported(
+      { GIT_DIR: path.join(repo, '.git'), GIT_INDEX_FILE: path.join(repo, '.git', 'index') },
+      () => scaffold({ install: false, git: true, parent: elsewhere, runIssueSchemaCommand: SCHEMA_INSTALLS }),
+    );
+
+    expect(made.result.issueSchema?.ran).toBe(true);
+    expect(await hookFiles(repo)).toEqual(before);
     for (const name of ['pre-commit', 'commit-msg']) {
       expect(await hook(made.targetDir, name), `.git/hooks/${name}`).toMatch(/lefthook/);
     }
