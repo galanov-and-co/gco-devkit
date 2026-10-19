@@ -188,6 +188,13 @@ function clears(value: string): boolean {
   return read >= LINE_HEIGHT_FLOOR && read < 6;
 }
 
+/**
+ * The setup's budget: it loads Uniwind, Tailwind's node compiler and oxide, and
+ * compiles and scans `src/`. Under a parallel CI run that took past Jest's
+ * 5-second hook default, which then tore the environment down under the setup.
+ */
+const COMPILE_TIMEOUT_MS = 60_000;
+
 /** A class only the sentinel file under the test's directory names. */
 const SENTINEL_CLASS = 'leading-[1.625]';
 
@@ -216,7 +223,7 @@ describe('no line height below 1.5, in any script', () => {
         );
       throw error;
     }
-  });
+  }, COMPILE_TIMEOUT_MS);
   afterAll(() => {
     rmSync(dir, { recursive: true, force: true });
   });
