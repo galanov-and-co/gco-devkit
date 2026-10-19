@@ -6,13 +6,15 @@
  * pass every test, and still be missing from the package a user installs. This
  * suite asserts on the tarball itself, which is the only place that bug is visible.
  *
- * The bug it exists to prevent: **npm strips any file named `.gitignore` from a
- * tarball**, unconditionally, whatever `files` says. The ignore templates therefore
- * ship as `gitignore` and are renamed on copy (`templateDestPath`). If someone
- * "fixes" a template back to `.gitignore`, every repo scaffolded from the published
- * package silently loses its ignore rules — `node_modules` becomes committable and,
- * worse, so does a real `.dev.vars` / `.env` (`portfolio/rules/secrets.md`: runtime
- * secrets are never committed).
+ * The bug it exists to prevent: **npm strips any file named `.gitignore` or `.npmrc`
+ * from a tarball**, unconditionally, whatever `files` says. Those templates therefore
+ * ship as `gitignore` and `npmrc` and are renamed on copy (`templateDestPath`). If
+ * someone "fixes" a template back to `.gitignore`, every repo scaffolded from the
+ * published package silently loses its ignore rules — `node_modules` becomes
+ * committable and, worse, so does a real `.dev.vars` / `.env`
+ * (`portfolio/rules/secrets.md`: runtime secrets are never committed). Back to
+ * `.npmrc`, and the scaffold finds `@galanov-and-co/*` only through the developer's
+ * own `~/.npmrc` (gco-devkit#1013).
  */
 
 import { execFile } from 'node:child_process';
@@ -51,14 +53,29 @@ function parsePackReport(stdout: string): PackResult {
   return result;
 }
 
-/** Every path npm would actually publish. */
+/**
+ * Every path npm would actually publish.
+ *
+ * `--ignore-scripts`: the file list does not depend on `prepare` (`pnpm lint:tsc`), and running
+ * it in a checkout with nothing installed starts a full `pnpm install`, whose lefthook
+ * postinstall rewrites the enclosing repository's git hooks (gco-devkit#1037).
+ */
 async function packedFiles(): Promise<string[]> {
   const { stdout } = await execFileAsync(
     'npm',
-    ['pack', '--dry-run', '--json'],
+    ['pack', '--dry-run', '--json', '--ignore-scripts'],
     { cwd: PKG_ROOT, maxBuffer: 10 * 1024 * 1024 },
   );
   return parsePackReport(stdout).files.map((f) => f.path);
+}
+
+/** Every file git tracks under `templates/`, relative to the package root. */
+async function trackedTemplateFiles(): Promise<string[]> {
+  const { stdout } = await execFileAsync('git', ['ls-files', '-z', '--', 'templates'], {
+    cwd: PKG_ROOT,
+    maxBuffer: 10 * 1024 * 1024,
+  });
+  return stdout.split('\0').filter(Boolean);
 }
 
 describe('packaging — the published tarball', () => {
@@ -86,12 +103,33 @@ describe('packaging — the published tarball', () => {
     );
   });
 
-  it('contains no `.gitignore` template — npm would silently drop it', () => {
-    // The failure mode is invisible: the file exists in the repo, the tests pass,
-    // and it is simply absent from what users install. So we assert the source
-    // shape too, not just the tarball.
-    const dotted = files.filter((f) => path.basename(f) === '.gitignore');
-    expect(dotted, 'npm strips these — rename to `gitignore`').toEqual([]);
+  it('ships the root registry template, so a scaffold from npm finds @galanov-and-co packages', () => {
+    // npm strips `.npmrc` exactly as it strips `.gitignore` (gco-devkit#1013): a template named
+    // `.npmrc` is absent from the tarball, and a scaffold from the published package resolves the
+    // scope only through the developer's own `~/.npmrc`. Shipped dotless, renamed on copy.
+    const npmrcs = files.filter((f) => path.basename(f) === 'npmrc');
+    expect(
+      npmrcs,
+      'registry template missing from the tarball — a scaffold from npm would have no .npmrc',
+    ).toEqual(['templates/root/npmrc']);
+  });
+
+  it('ships every template git tracks — npm drops some names silently', async () => {
+    // npm strips `.gitignore` and `.npmrc` whatever `files` says, and the tarball report cannot
+    // show a file it never packed. So the check runs the other way: every committed template must
+    // appear in the pack list. A template npm drops ships dotless instead (`gitignore`, `npmrc`)
+    // and `templateDestPath` restores the dot on copy.
+    const tracked = await trackedTemplateFiles();
+    expect(tracked.length, 'git ls-files listed no templates — the check would pass vacuously')
+      .toBeGreaterThan(100);
+
+    const packed = new Set(files);
+    const missing = tracked.filter((f) => !packed.has(f));
+    expect(
+      missing,
+      'committed templates missing from the tarball — npm strips some names; ship them dotless ' +
+        '(`gitignore`, `npmrc`) and map the name in templateDestPath',
+    ).toEqual([]);
   });
 
   it('ships the values-free env templates the secrets convention points at', () => {
