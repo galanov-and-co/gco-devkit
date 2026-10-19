@@ -24,7 +24,7 @@
  * The include keys are not passed on, their entries are: git evaluates an `includeIf` where it reads, and the
  * scaffold's own git would match a `gitdir:` that the read did not. The rest goes on as
  * `GIT_CONFIG_COUNT`/`KEY_n`/`VALUE_n`, with `GIT_CONFIG_PARAMETERS` removed. If git cannot read the passed config,
- * all of it is removed.
+ * or no directory for the read can be made, all of it is removed.
  *
  * Config from the user's own files, global or system, is theirs and reaches the scaffold as it reaches any of their
  * repositories, a `core.hooksPath` there included.
@@ -65,18 +65,20 @@ function isDropped(key: string): boolean {
  */
 function passedConfig(inherited: NodeJS.ProcessEnv): [string, string][] | undefined {
   if (!inherited['GIT_CONFIG_PARAMETERS'] && !inherited['GIT_CONFIG_COUNT']) return [];
-  // An empty directory with its parent as the ceiling: git finds no repository, so it reads no repository's config.
-  const cwd = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'cga-passed-config-')));
-  // Only the `command` scope is kept, so the user's files are not read at all.
-  const env: NodeJS.ProcessEnv = {
-    ...inherited,
-    GIT_CONFIG_NOSYSTEM: '1',
-    GIT_CONFIG_GLOBAL: devNull,
-    GIT_CEILING_DIRECTORIES: path.dirname(cwd),
-  };
-  for (const name of REPOSITORY_VARIABLES) delete env[name];
+  let cwd: string | undefined;
   let listing: string;
   try {
+    // An empty directory with its parent as the ceiling: git finds no repository, so it reads no repository's config.
+    // One that cannot be made, `$TMPDIR` missing or unwritable, is a read that failed.
+    cwd = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'cga-passed-config-')));
+    // Only the `command` scope is kept, so the user's files are not read at all.
+    const env: NodeJS.ProcessEnv = {
+      ...inherited,
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_CONFIG_GLOBAL: devNull,
+      GIT_CEILING_DIRECTORIES: path.dirname(cwd),
+    };
+    for (const name of REPOSITORY_VARIABLES) delete env[name];
     listing = execFileSync('git', ['config', '--list', '--show-scope', '-z'], {
       cwd,
       env,
@@ -86,7 +88,14 @@ function passedConfig(inherited: NodeJS.ProcessEnv): [string, string][] | undefi
   } catch {
     return undefined;
   } finally {
-    rmSync(cwd, { recursive: true, force: true });
+    // A directory left behind costs nothing; a removal error must not replace the result.
+    if (cwd !== undefined) {
+      try {
+        rmSync(cwd, { recursive: true, force: true });
+      } catch {
+        // Left in `$TMPDIR`.
+      }
+    }
   }
   // `<scope>\0<key>\n<value>\0`, or `<scope>\0<key>\0` for a key given with no value, which git reads as true.
   const fields = listing.split('\0');

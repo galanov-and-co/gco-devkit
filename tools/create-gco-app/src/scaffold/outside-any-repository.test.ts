@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { devNull, tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   applyRunEnvironment,
   noRepositoryAbove,
@@ -192,6 +192,41 @@ describe('outsideAnyRepository', () => {
         expect(await config(tree, env, 'core.hooksPath')).toBeUndefined();
       });
     }
+
+    // The read makes its directory under `$TMPDIR`. One that cannot be made is a read that failed: nothing passed on.
+    it('removes passed config when no directory for the read can be made', async () => {
+      const { repo, tree } = await treeInRepository();
+      const inherited = { ...cleanEnv(), GIT_CONFIG_PARAMETERS: "'core.hookspath'='/elsewhere/hooks'" };
+      vi.stubEnv('TMPDIR', path.join(repo, 'missing'));
+      let environment;
+      try {
+        environment = outsideAnyRepository(tree, inherited);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+      const env = applyRunEnvironment(environment, inherited);
+      expect(env['GIT_CONFIG_PARAMETERS']).toBeUndefined();
+      expect(env['GIT_CONFIG_COUNT']).toBeUndefined();
+    });
+
+    // `$TMPDIR` may sit inside a checkout; the ceiling keeps the read from finding it, so that checkout's config,
+    // readable or not, has no part in it.
+    it('passes config on when $TMPDIR sits in a repository whose config cannot be read', async () => {
+      const { repo, tree } = await treeInRepository();
+      await execFileAsync('git', ['init', '-q'], { cwd: tree, env: cleanEnv() });
+      await writeFile(path.join(repo, '.git', 'config'), '[core\n broken\n');
+      const inside = path.join(repo, 'tmp');
+      await mkdir(inside);
+      const inherited = { ...cleanEnv(), GIT_CONFIG_PARAMETERS: "'user.name'='Passed On'" };
+      vi.stubEnv('TMPDIR', inside);
+      let environment;
+      try {
+        environment = outsideAnyRepository(tree, inherited);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+      expect(await config(tree, applyRunEnvironment(environment, inherited), 'user.name')).toBe('Passed On');
+    });
 
     it('sets nothing but the ceiling when no config is passed', async () => {
       const { tree } = await treeInRepository();
