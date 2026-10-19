@@ -24,9 +24,12 @@ import type { Locus } from './helpers/i18n-sweep-coverage.js';
  * pseudo-localized text and no word of an English catalog message outside a pseudo-localized run,
  * and must not throw. `<html lang>` is `en-XA`. The words are looked for in every text the page
  * holds, shown or not, outside an element whose own `lang` differs from the page's (`readCopy`).
- * Inside such an element no text node may be, whole, an English catalog message: content in its
- * own language holds a message's words but is not one, and copy leaked under a wrong `lang` is
- * (`leakedMessages`; a message with a plural, select or formatted argument is not recognised).
+ * Inside such an element no text node may be, whole, the text of an English message the frontend's
+ * pages show, every namespace but the app's (`APP_NAMESPACES`): copy leaked under a wrong `lang` is
+ * one (`leakedMessages`; a message with a tag is not recognised). Content in its own language is
+ * reported only where a text node of it is a message's whole text: a word inline markup sets apart
+ * that is a message, or a line that begins and ends with the fixed text of a message with a value.
+ * Language tags are compared without regard to case.
  *
  * Coverage, on both pseudo-locales: every string a reader or a crawler gets
  * must be pseudo-localized, so once every pseudo-localized run is removed no letter is left. It reads
@@ -129,6 +132,12 @@ function literals(node: unknown): string[] {
   return [];
 }
 
+/**
+ * The key prefixes of the mobile app's messages. The repository has one catalog, so the catalog a frontend
+ * serves holds them too, and no page of a frontend shows them.
+ */
+const APP_NAMESPACES: readonly string[] = ['app.', 'native.'];
+
 /** The words of four letters or more in the English catalog the frontend serves. */
 async function englishWords(page: Page, frontend: Frontend): Promise<string[]> {
   const response = await page.request.get(`${frontend.base}_i18n/en.json`);
@@ -198,10 +207,10 @@ function readSurfaces(lists: {
 }): Surfaces {
   const loci: Locus[] = [];
   const unclassified: string[] = [];
-  const pageLang = document.documentElement.lang;
+  const pageLang = document.documentElement.lang.toLowerCase();
   const skipped = (element: Element): boolean =>
     element.closest('[hidden], [aria-hidden="true"]') !== null ||
-    (element.closest('[lang]')?.getAttribute('lang') ?? pageLang) !== pageLang;
+    (element.closest('[lang]')?.getAttribute('lang') ?? pageLang).toLowerCase() !== pageLang;
   const push = (kind: Locus['kind'], where: string, value: string): void => {
     if (value.trim() !== '') loci.push({ kind, where, value });
   };
@@ -272,7 +281,7 @@ const SURFACE_LISTS = {
  * interaction is judged on every run. Self-contained: it runs in the page.
  */
 function readCopy(): { copy: string; foreign: string[] } {
-  const pageLang = document.documentElement.lang;
+  const pageLang = document.documentElement.lang.toLowerCase();
   const copy: string[] = [];
   const foreign: string[] = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -280,32 +289,50 @@ function readCopy(): { copy: string; foreign: string[] } {
     const parent = node.parentElement;
     if (parent === null) continue;
     if (parent.closest('script, style, template, noscript') !== null) continue;
-    const own = (parent.closest('[lang]')?.getAttribute('lang') ?? pageLang) === pageLang;
+    const own =
+      (parent.closest('[lang]')?.getAttribute('lang') ?? pageLang).toLowerCase() === pageLang;
     (own ? copy : foreign).push(node.textContent ?? '');
   }
   return { copy: copy.join('\n'), foreign };
 }
 
-/** The frontend's English catalog messages, each as the pattern a whole text node must match (`messagePatterns`). */
+/**
+ * The English messages the frontend's pages show, every namespace but the app's (`APP_NAMESPACES`), each as the
+ * patterns a whole text node must match (`messagePatterns`).
+ */
 async function sourceMessages(page: Page, frontend: Frontend): Promise<RegExp[]> {
   const response = await page.request.get(`${frontend.base}_i18n/en.json`);
   expect(response.ok(), `${frontend.base}_i18n/en.json`).toBe(true);
-  return messagePatterns((await response.json()) as Record<string, unknown>);
+  const catalog = (await response.json()) as Record<string, unknown>;
+  return messagePatterns(
+    Object.fromEntries(
+      Object.entries(catalog).filter(
+        ([key]) => !APP_NAMESPACES.some((prefix) => key.startsWith(prefix)),
+      ),
+    ),
+  );
 }
 
 // Control: the English-word check reads text that is not shown and skips text in another language,
-// and a catalog message under another language is reported where content in it is not.
+// a language tag differing only in case is the page's own, and a catalog message under another
+// language is reported where content in it is not.
 test('the copy the sweep reads holds hidden text and no text of another language', async ({
   page,
 }) => {
   await page.setContent(
     '<html lang="en-XA"><body><p lang="en">Marked</p><p style="display:none">Styled</p>' +
-      '<p hidden>Hidden</p><p>Shown</p><div lang="en"><a> Open the  door </a>' +
+      '<p hidden>Hidden</p><p>Shown</p><p lang="en-xa">Cased</p><div lang="en"><a> Open the  door </a>' +
       '<p>They open the door to the garden.</p></div></body></html>',
   );
-  const words = ['Marked', 'Styled', 'Hidden', 'Shown'];
+  const words = ['Marked', 'Styled', 'Hidden', 'Shown', 'Cased'];
   const { copy, foreign } = await page.evaluate(readCopy);
-  expect(englishOutsidePseudo(copy, words)).toEqual(['Styled', 'Hidden', 'Shown']);
+  expect(englishOutsidePseudo(copy, words)).toEqual(['Styled', 'Hidden', 'Shown', 'Cased']);
+  const { loci } = await page.evaluate(readSurfaces, SURFACE_LISTS);
+  expect(loci.filter(({ kind }) => kind === 'text').map(({ value }) => value)).toEqual([
+    'Styled',
+    'Shown',
+    'Cased',
+  ]);
   expect(leakedMessages(foreign, messagePatterns({ 'web.door': 'Open the door' }))).toEqual([
     'Open the door',
   ]);

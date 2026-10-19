@@ -113,8 +113,17 @@ describe('leakedMessages', () => {
     expect(leaked({ 'web.read': 'Read tonight' }, 'Read tonight', '\n  Read\n tonight  ')).toEqual(['Read tonight', 'Read tonight']);
   });
 
-  it('passes content that holds a message\u2019s words but is not the message', () => {
+  it('passes content in which no text node is, whole, a message\u2019s text', () => {
     expect(leaked({ 'web.read': 'Read tonight' }, 'They read tonight by the fire.', 'Read tonight!', 'Read')).toEqual([]);
+  });
+
+  it('anchors a pattern at both ends of the text node', () => {
+    expect(leaked({ 'web.read': 'Read tonight' }, 'Then Read tonight', 'Read tonight then')).toEqual([]);
+  });
+
+  it('reports content whose text node is, whole, a message\u2019s text: the false reds it cannot tell apart', () => {
+    expect(leaked({ 'web.back': 'Back' }, 'Back', ' they went home.')).toEqual(['Back']);
+    expect(leaked({ 'web.keep': ['Keep ', ['name']] }, 'Keep the porridge warm, said Mother Bear.')).toHaveLength(1);
   });
 
   it('matches a simple argument as any non-empty run, the isolates `t` adds included', () => {
@@ -123,16 +132,32 @@ describe('leakedMessages', () => {
     expect(leaked(catalog, 'Hello, !', 'Hello, Ada')).toEqual([]);
   });
 
+  it('matches each branch of a plural, its count any run and an exact branch literal', () => {
+    const catalog = { 'web.minutes': [['count', 2, { '=0': 'No time at all', one: [0, ' minute'], other: [0, ' minutes'] }]] };
+    expect(leaked(catalog, '5 minutes', '\u20681\u2069 minute', 'No time at all')).toHaveLength(3);
+    expect(leaked(catalog, 'They waited 5 minutes or so.', 'minutes')).toEqual([]);
+  });
+
+  it('matches each branch of a select, an argument inside a branch included', () => {
+    const catalog = { 'web.ready': [['who', 1, { one: 'She is ready', other: [['names'], ' are ready'] }]] };
+    expect(leaked(catalog, 'She is ready', 'Ada and Bo are ready')).toHaveLength(2);
+    expect(leaked(catalog, 'She is ready now.')).toEqual([]);
+  });
+
+  it('matches a formatted number, date or time as any non-empty run', () => {
+    expect(leaked({ 'web.due': ['Due ', ['day', 5, 'short']] }, 'Due 5 May', 'Due')).toEqual(['Due 5 May']);
+  });
+
   it('reads a message\u2019s text literally: a pattern character in it is escaped', () => {
     expect(leaked({ 'web.price': 'Total (incl. tax)?' }, 'Total (incl. tax)?', 'Total incl. tax')).toEqual(['Total (incl. tax)?']);
   });
 
-  it('gives no pattern to a message with a plural, select or formatted argument, nor to one without a letter', () => {
+  it('gives no pattern to a message with a tag, nor to a rendering without a letter', () => {
     expect(
       messagePatterns({
-        plural: [['count', 6, { one: ['# minute'], other: ['# minutes'] }]],
-        formatted: ['Due ', ['day', 4, 'short']],
+        tagged: [['b', 'Bold'], ' text'],
         bare: [['site']],
+        count: [['n', 2, { other: [0] }]],
         mark: ' \u00b7 ',
       }),
     ).toEqual([]);
