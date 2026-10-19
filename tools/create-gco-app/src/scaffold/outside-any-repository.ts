@@ -19,9 +19,12 @@
  * `core.hooksPath` in it would send the initial commit through, and lefthook's install into, the hooks it names, so
  * that one key is dropped. The rest, an identity the commit needs under `user.useConfigOnly` among it, is passed on.
  * git itself reads the entries (`git config --list --show-scope -z`, scope `command`), following includes, so an
- * included file's `core.hooksPath` is dropped too; the include keys are not passed on, their entries are. The rest
- * goes on as `GIT_CONFIG_COUNT`/`KEY_n`/`VALUE_n`, with `GIT_CONFIG_PARAMETERS` removed. If git cannot read them, all
- * of it is removed.
+ * included file's `core.hooksPath` is dropped too. It reads them in an empty directory of its own with no repository
+ * above it discoverable, so what it reads is the passed config alone, whatever repository encloses the scaffold.
+ * The include keys are not passed on, their entries are: git evaluates an `includeIf` where it reads, and the
+ * scaffold's own git would match a `gitdir:` that the read did not. The rest goes on as
+ * `GIT_CONFIG_COUNT`/`KEY_n`/`VALUE_n`, with `GIT_CONFIG_PARAMETERS` removed. If git cannot read the passed config,
+ * all of it is removed.
  *
  * Config from the user's own files, global or system, is theirs and reaches the scaffold as it reaches any of their
  * repositories, a `core.hooksPath` there included.
@@ -31,8 +34,8 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
-import { devNull } from 'node:os';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { devNull, tmpdir } from 'node:os';
 import path from 'node:path';
 
 /** Variables to set over the inherited environment, and inherited variables to remove. */
@@ -60,10 +63,17 @@ function isDropped(key: string): boolean {
  * The config passed to this command by `git -c` or `GIT_CONFIG_COUNT`, as git reads it, without the dropped keys;
  * `undefined` when git cannot read it. No git is run when neither variable is set.
  */
-function passedConfig(cwd: string, inherited: NodeJS.ProcessEnv): [string, string][] | undefined {
+function passedConfig(inherited: NodeJS.ProcessEnv): [string, string][] | undefined {
   if (!inherited['GIT_CONFIG_PARAMETERS'] && !inherited['GIT_CONFIG_COUNT']) return [];
+  // An empty directory with its parent as the ceiling: git finds no repository, so it reads no repository's config.
+  const cwd = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'cga-passed-config-')));
   // Only the `command` scope is kept, so the user's files are not read at all.
-  const env: NodeJS.ProcessEnv = { ...inherited, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: devNull };
+  const env: NodeJS.ProcessEnv = {
+    ...inherited,
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_GLOBAL: devNull,
+    GIT_CEILING_DIRECTORIES: path.dirname(cwd),
+  };
   for (const name of REPOSITORY_VARIABLES) delete env[name];
   let listing: string;
   try {
@@ -75,6 +85,8 @@ function passedConfig(cwd: string, inherited: NodeJS.ProcessEnv): [string, strin
     });
   } catch {
     return undefined;
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
   }
   // `<scope>\0<key>\n<value>\0`, or `<scope>\0<key>\0` for a key given with no value, which git reads as true.
   const fields = listing.split('\0');
@@ -96,7 +108,7 @@ function passedConfig(cwd: string, inherited: NodeJS.ProcessEnv): [string, strin
  */
 export function noRepositoryAbove(ceiling: string, inherited: NodeJS.ProcessEnv = process.env): RunEnvironment {
   const existing = inherited['GIT_CEILING_DIRECTORIES'];
-  const passed = passedConfig(ceiling, inherited) ?? [];
+  const passed = passedConfig(inherited) ?? [];
   return {
     set: {
       GIT_CEILING_DIRECTORIES:
@@ -142,9 +154,18 @@ function shellQuote(value: string): string {
   return /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
-/** `command` as one POSIX shell line run in `environment`, for an operator to copy: `env -u … NAME=value command`. */
+/**
+ * `command` as one POSIX shell line run in `environment`, for an operator to copy: `env -u … NAME=value command`.
+ * The config passed to this process is left out, both variables removed instead: the line is typed later, in a shell
+ * of its own, and the install it names needs none of it (lefthook's postinstall finds no repository there). Printed,
+ * a value such as an `http.extraheader` token would sit in the terminal.
+ */
 export function shellLine(environment: RunEnvironment, command: string): string {
-  const unset = environment.unset.map((name) => `-u ${name}`);
-  const set = Object.entries(environment.set).map(([name, value]) => `${name}=${shellQuote(value)}`);
+  const unset = [...new Set([...environment.unset, 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT'])].map(
+    (name) => `-u ${name}`,
+  );
+  const set = Object.entries(environment.set)
+    .filter(([name]) => !name.startsWith('GIT_CONFIG_'))
+    .map(([name, value]) => `${name}=${shellQuote(value)}`);
   return ['env', ...unset, ...set, command].join(' ');
 }

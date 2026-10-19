@@ -143,6 +143,56 @@ describe('outsideAnyRepository', () => {
       expect(await config(repo, env, 'user.name')).toBe('Included');
     });
 
+    // git evaluates an `includeIf` where it reads the config. The scaffold's own git, in the scaffold, matches a
+    // `gitdir:` naming it; a read anywhere else does not see the included file, so only dropping the key stops it.
+    it('drops an includeIf whose included file sets core.hooksPath where the scaffold reads it', async () => {
+      const { repo, tree } = await treeInRepository();
+      await execFileAsync('git', ['init', '-q'], { cwd: tree, env: cleanEnv() });
+      const included = path.join(repo, 'included.gitconfig');
+      await writeFile(included, '[core]\n\thooksPath = /elsewhere/hooks\n');
+      const inherited = {
+        ...cleanEnv(),
+        GIT_CONFIG_PARAMETERS: `'includeIf.gitdir:${await realpath(tree)}/.path'='${included}'`,
+      };
+      expect(await config(tree, inherited, 'core.hooksPath')).toBe('/elsewhere/hooks');
+
+      const env = applyRunEnvironment(outsideAnyRepository(tree, inherited), inherited);
+      expect(await config(tree, env, 'core.hooksPath')).toBeUndefined();
+    });
+
+    // What the guard reads is the passed config alone: an enclosing repository's own config, readable or not, has no
+    // part in it.
+    it(`passes config on when the enclosing repository's own config cannot be read`, async () => {
+      const { repo, tree } = await treeInRepository();
+      await execFileAsync('git', ['init', '-q'], { cwd: tree, env: cleanEnv() });
+      await writeFile(path.join(repo, '.git', 'config'), '[core\n broken\n');
+      const inherited = { ...cleanEnv(), GIT_CONFIG_PARAMETERS: "'user.name'='Passed On'" };
+
+      const env = applyRunEnvironment(outsideAnyRepository(tree, inherited), inherited);
+      expect(await config(tree, env, 'user.name')).toBe('Passed On');
+    });
+
+    // Fail closed: passed config git cannot read is not passed on at all, so no hooks path in it gets through.
+    for (const [form, variables] of Object.entries({
+      GIT_CONFIG_PARAMETERS: { GIT_CONFIG_PARAMETERS: "'core.hookspath'='/elsewhere/hooks' 'unterminated" },
+      GIT_CONFIG_COUNT: {
+        GIT_CONFIG_COUNT: '2',
+        GIT_CONFIG_KEY_0: 'core.hooksPath',
+        GIT_CONFIG_VALUE_0: '/elsewhere/hooks',
+      },
+    })) {
+      it(`removes passed config git cannot read (${form})`, async () => {
+        const { tree } = await treeInRepository();
+        await execFileAsync('git', ['init', '-q'], { cwd: tree, env: cleanEnv() });
+        const inherited = { ...cleanEnv(), ...variables };
+
+        const env = applyRunEnvironment(outsideAnyRepository(tree, inherited), inherited);
+        expect(env['GIT_CONFIG_PARAMETERS']).toBeUndefined();
+        expect(env['GIT_CONFIG_COUNT']).toBeUndefined();
+        expect(await config(tree, env, 'core.hooksPath')).toBeUndefined();
+      });
+    }
+
     it('sets nothing but the ceiling when no config is passed', async () => {
       const { tree } = await treeInRepository();
       expect(Object.keys(outsideAnyRepository(tree, cleanEnv()).set)).toEqual(['GIT_CEILING_DIRECTORIES']);
@@ -189,6 +239,21 @@ describe('shellLine', () => {
     await expect(shell(cleanEnv())).rejects.toThrow(/not a git repository/);
     // An exported GIT_DIR is removed too.
     await expect(shell({ ...cleanEnv(), GIT_DIR: path.join(repo, '.git') })).rejects.toThrow(/not a git repository/);
+  });
+
+  // The line is typed later, in a shell of its own, and the install it runs needs none of the config passed to this
+  // process; printed, a value such as an `http.extraheader` token would sit in the terminal.
+  it('prints none of the config passed to this process', async () => {
+    const { tree } = await treeInRepository();
+    const inherited = {
+      ...cleanEnv(),
+      GIT_CONFIG_PARAMETERS: "'http.extraheader'='AUTHORIZATION: bearer passed-secret' 'user.name'='Passed On'",
+    };
+    expect(outsideAnyRepository(tree, inherited).set['GIT_CONFIG_COUNT']).toBe('2');
+
+    expect(shellLine(outsideAnyRepository(tree, inherited), 'pnpm install')).toBe(
+      shellLine(outsideAnyRepository(tree, cleanEnv()), 'pnpm install'),
+    );
   });
 
   it('quotes a value the shell would split', () => {
