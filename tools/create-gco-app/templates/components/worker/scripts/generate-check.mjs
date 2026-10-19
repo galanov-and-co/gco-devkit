@@ -1,91 +1,230 @@
+/**
+ * `openapi:codegen:check`: fail when the committed generated OpenAPI artifacts differ from what codegen writes now.
+ *
+ * Codegen writes to fixed paths under this package, so the check snapshots every entry under the generated roots
+ * (any file type: prettier and orval are not limited to `.ts`), runs `pnpm run openapi:codegen` in place, compares,
+ * and then puts the tree back exactly as it found it — on drift, on success, on a codegen failure and on SIGINT or
+ * SIGTERM. A check that left the regenerated files behind would read green on its own output the next time it ran.
+ *
+ * Exit codes: 0 no drift; 1 drift, or codegen failed; 2 the restore itself failed (the tree may be left modified,
+ * and the message says so); 130 SIGINT; 143 SIGTERM. A SIGKILL cannot be caught, so it leaves whatever codegen wrote.
+ */
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..');
-const ORVAL_GEN_DIR = path.join(PACKAGE_ROOT, 'src', 'generated', 'orval');
-const CLIENTS_GEN_DIR = path.join(PACKAGE_ROOT, 'src', 'generated', 'clients');
+const GENERATED_ROOTS = [
+  { label: 'orval', dir: path.join(PACKAGE_ROOT, 'src', 'generated', 'orval') },
+  { label: 'clients', dir: path.join(PACKAGE_ROOT, 'src', 'generated', 'clients') },
+];
+const SIGNAL_EXIT_CODES = { SIGINT: 130, SIGTERM: 143 };
+
+/** The signal that stopped the check, once one has. */
+let interruptedBy;
+/** The running codegen, which a signal is forwarded to. */
+let codegen;
+
+for (const signal of Object.keys(SIGNAL_EXIT_CODES)) {
+  process.on(signal, () => {
+    // A second signal changes nothing: the restore that follows the first one must finish.
+    interruptedBy ??= signal;
+    codegen?.kill(signal);
+  });
+}
 
 function run(command, args, cwd) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
-      cwd,
-      stdio: 'inherit',
+    codegen = spawn(command, args, { cwd, stdio: 'inherit' });
+    codegen.on('error', (error) => {
+      codegen = undefined;
+      reject(new Error(`${command} ${args.join(' ')} could not start: ${error.message}`));
     });
-
-    child.on('exit', (code) => {
+    codegen.on('exit', (code, signal) => {
+      codegen = undefined;
       if (code === 0) {
         resolve();
         return;
       }
-      reject(new Error(`${command} ${args.join(' ')} failed with code ${String(code)}`));
+      const how = signal === null ? `code ${String(code)}` : `signal ${signal}`;
+      reject(new Error(`${command} ${args.join(' ')} failed with ${how}`));
     });
   });
 }
 
-/**
- * Snapshot all .ts files under `dir` (recursively).
- *
- * Returns a Map from relative file path to file content. If the directory does
- * not exist, an empty Map is returned — this is valid when no clients have been
- * generated yet.
- */
-async function readDirSnapshot(dir) {
-  let entries;
+function isENOENT(error) {
+  return /** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT';
+}
+
+async function exists(target) {
   try {
-    entries = await fs.readdir(dir, { recursive: true });
-  } catch (err) {
-    if (/** @type {NodeJS.ErrnoException} */ (err).code === 'ENOENT') {
-      return new Map();
-    }
-    throw err;
+    await fs.lstat(target);
+    return true;
+  } catch (error) {
+    if (isENOENT(error)) return false;
+    throw error;
   }
-  const tsFiles = entries.filter((f) => f.endsWith('.ts')).sort();
-  const snapshot = new Map();
-  for (const file of tsFiles) {
-    const content = await fs.readFile(path.join(dir, file), 'utf8');
-    snapshot.set(file, content);
-  }
-  return snapshot;
 }
 
 /**
- * Compute the set of drifted file keys between two snapshots.
- * Includes files that were removed, added, or changed.
+ * Every entry under `dir`, keyed by path relative to it (`dir` itself under ''): files with their bytes and mode,
+ * directories with their mode, anything else (a symlink, a socket) as `other`. `null` when `dir` does not exist.
  */
-function diffSnapshots(before, after) {
-  const beforeKeys = [...before.keys()];
-  const afterKeys = [...after.keys()];
-  const missingFiles = beforeKeys.filter((k) => !after.has(k));
-  const newFiles = afterKeys.filter((k) => !before.has(k));
-  const changedFiles = beforeKeys.filter((k) => after.has(k) && before.get(k) !== after.get(k));
-  return [...missingFiles, ...newFiles, ...changedFiles];
+async function readTree(dir) {
+  if (!(await exists(dir))) return null;
+  const entries = new Map([['', { kind: 'dir', mode: (await fs.lstat(dir)).mode }]]);
+  async function walk(current) {
+    for (const entry of await fs.readdir(current, { withFileTypes: true })) {
+      const full = path.join(current, entry.name);
+      const key = path.relative(dir, full);
+      const stat = await fs.lstat(full);
+      if (stat.isDirectory()) {
+        entries.set(key, { kind: 'dir', mode: stat.mode });
+        await walk(full);
+      } else if (stat.isFile()) {
+        entries.set(key, { kind: 'file', mode: stat.mode, content: await fs.readFile(full) });
+      } else {
+        entries.set(key, { kind: 'other' });
+      }
+    }
+  }
+  await walk(dir);
+  return entries;
+}
+
+/** The highest directory on the path to `dir` that does not exist yet, which is what codegen would create. */
+async function firstMissingAncestor(dir) {
+  let missing = null;
+  for (let current = dir; current !== PACKAGE_ROOT; current = path.dirname(current)) {
+    if (await exists(current)) break;
+    missing = current;
+  }
+  return missing;
+}
+
+/**
+ * The generated roots as they are before codegen runs. Codegen writes no symlink or special file, and the restore
+ * could not put one back faithfully, so a tree holding one is refused before anything is written.
+ */
+async function snapshot() {
+  const roots = await Promise.all(
+    GENERATED_ROOTS.map(async (root) => ({
+      ...root,
+      before: await readTree(root.dir),
+      createdFrom: await firstMissingAncestor(root.dir),
+    })),
+  );
+  for (const root of roots) {
+    for (const [key, entry] of root.before ?? []) {
+      if (entry.kind === 'other') {
+        throw new Error(
+          `${root.label}/${key} is neither a file nor a directory; refusing to check`,
+        );
+      }
+    }
+  }
+  return roots;
+}
+
+function sameEntry(a, b) {
+  if (a === undefined || b === undefined || a.kind !== b.kind || a.kind === 'other') return false;
+  return a.kind === 'dir' || a.content.equals(b.content);
+}
+
+/**
+ * Files (and anything else that is not a directory) that were removed, added or changed, as `<label>/<path>`.
+ * Directories carry no content of their own, and git tracks none, so a created or removed empty one is not drift.
+ */
+function drifted(root, after) {
+  const before = root.before ?? new Map();
+  const now = after ?? new Map();
+  const files = (tree) => [...tree].filter(([, entry]) => entry.kind !== 'dir').map(([key]) => key);
+  const names = new Set([...files(before), ...files(now)]);
+  return [...names]
+    .filter((key) => !sameEntry(before.get(key), now.get(key)))
+    .sort()
+    .map((key) => `${root.label}/${key}`);
+}
+
+/** Put `root` back as the snapshot found it, touching only the entries that differ. */
+async function restore(root) {
+  if (root.before === null) {
+    if (root.createdFrom !== null) await fs.rm(root.createdFrom, { recursive: true, force: true });
+    return;
+  }
+  const now = (await readTree(root.dir)) ?? new Map();
+  for (const [key, entry] of now) {
+    const was = root.before.get(key);
+    if (was === undefined || was.kind !== entry.kind) {
+      await fs.rm(path.join(root.dir, key), { recursive: true, force: true });
+      now.delete(key);
+    }
+  }
+  // Parents before children: a key sorts after every key that is a prefix of it.
+  for (const [key, was] of [...root.before].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const target = path.join(root.dir, key);
+    const current = now.get(key);
+    if (was.kind === 'dir') {
+      await fs.mkdir(target, { recursive: true });
+    } else if (!sameEntry(was, current)) {
+      await fs.writeFile(target, was.content);
+    }
+    if (current?.mode !== was.mode) await fs.chmod(target, was.mode);
+  }
+}
+
+/** Restores every root; returns false, having said why, when any restore failed. */
+async function restoreAll(roots) {
+  let restored = true;
+  for (const root of roots) {
+    try {
+      await restore(root);
+    } catch (error) {
+      restored = false;
+      console.error(
+        `could not restore src/generated/${root.label}/; it may be left as codegen wrote it — check \`git status\`: ` +
+          (error instanceof Error ? error.message : String(error)),
+      );
+    }
+  }
+  return restored;
+}
+
+/** Runs codegen and compares; never throws, so the restore always follows. */
+async function regenerate(roots) {
+  try {
+    if (interruptedBy === undefined) await run('pnpm', ['run', 'openapi:codegen'], PACKAGE_ROOT);
+    if (interruptedBy !== undefined) return {};
+    const after = await Promise.all(roots.map((root) => readTree(root.dir)));
+    return { drift: roots.flatMap((root, i) => drifted(root, after[i])) };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 async function main() {
-  const [orvalBefore, clientsBefore] = await Promise.all([
-    readDirSnapshot(ORVAL_GEN_DIR),
-    readDirSnapshot(CLIENTS_GEN_DIR),
-  ]);
+  const roots = await snapshot();
+  const outcome = await regenerate(roots);
+  const restored = await restoreAll(roots);
+  const state = restored
+    ? 'the generated artifacts are restored'
+    : 'the generated artifacts are NOT restored';
 
-  await run('pnpm', ['run', 'openapi:codegen'], PACKAGE_ROOT);
-
-  const [orvalAfter, clientsAfter] = await Promise.all([
-    readDirSnapshot(ORVAL_GEN_DIR),
-    readDirSnapshot(CLIENTS_GEN_DIR),
-  ]);
-
-  const orvalDrift = diffSnapshots(orvalBefore, orvalAfter).map((f) => `orval/${f}`);
-  const clientsDrift = diffSnapshots(clientsBefore, clientsAfter).map((f) => `clients/${f}`);
-  const driftedFiles = [...orvalDrift, ...clientsDrift];
-
-  if (driftedFiles.length > 0) {
-    throw new Error(
-      `generated Workers OpenAPI artifacts are out of date (${driftedFiles.join(', ')}) — run \`pnpm openapi:codegen\``,
-    );
+  if (interruptedBy !== undefined) {
+    console.error(`openapi:codegen:check interrupted by ${interruptedBy}; ${state}`);
+    process.exit(restored ? SIGNAL_EXIT_CODES[interruptedBy] : 2);
   }
-
-  console.log('generated Workers OpenAPI artifacts are up to date');
+  if (outcome.error !== undefined) {
+    console.error(`${outcome.error}; ${state}`);
+  } else if (outcome.drift.length > 0) {
+    console.error(
+      `generated Workers OpenAPI artifacts are out of date (${outcome.drift.join(', ')}) — run \`pnpm openapi:codegen\``,
+    );
+  } else {
+    console.log('generated Workers OpenAPI artifacts are up to date');
+  }
+  if (!restored) process.exit(2);
+  if (outcome.error !== undefined || outcome.drift.length > 0) process.exit(1);
 }
 
 main().catch((error) => {
