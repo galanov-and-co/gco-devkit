@@ -8,10 +8,12 @@
  */
 
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { realpathSync } from 'node:fs';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 import { INHERITED_GIT_VARIABLES } from '../../src/scaffold/outside-any-repository.js';
@@ -120,11 +122,72 @@ describe('confineGitBelow — the acceptance run’s guard (gco-devkit#1037)', (
     expect(env['GIT_CEILING_DIRECTORIES']).toBe(once);
   });
 
-  // Applied once on the run's own environment, so no call site can miss it.
-  it('is applied by the acceptance config and by every worker’s setup file', async () => {
-    for (const file of ['vitest.acceptance.config.ts', 'acceptance/harness/setup.ts']) {
-      const source = await readFile(path.join(PACKAGE_ROOT, file), 'utf-8');
-      expect(source, file).toMatch(/^confineGitBelowTmpdir\(\);$/m);
+});
+
+describe('the acceptance run, started with git variables exported', () => {
+  /**
+   * A child vitest that loads the real acceptance config, keeps its pool and setup files, and swaps its global setup
+   * and tests for two probes that record what they see: the global setup runs in the process that loaded the config,
+   * the test in a forked worker. `GCO_ACCEPTANCE_ALLOW_SKIPS` keeps the config from probing for capabilities.
+   */
+  async function runProbes(): Promise<Record<'global' | 'worker', Record<string, string | undefined>>> {
+    const dir = await mkdtemp(path.join(tmpdir(), 'cga-confine-run-'));
+    dirs.push(dir);
+    await symlink(path.join(PACKAGE_ROOT, 'node_modules'), path.join(dir, 'node_modules'));
+    const record = (file: string) =>
+      `writeFileSync(${JSON.stringify(path.join(dir, file))}, JSON.stringify({ pid: String(process.pid), ` +
+      `...Object.fromEntries(${JSON.stringify(['GIT_CEILING_DIRECTORIES', ...INHERITED_GIT_VARIABLES])}` +
+      `.map((name) => [name, process.env[name]])) }));`;
+    await writeFile(
+      path.join(dir, 'global.probe.mjs'),
+      `import { writeFileSync } from 'node:fs';\nexport default function () { ${record('global.json')} }\n`,
+    );
+    await writeFile(
+      path.join(dir, 'env.probe.test.mjs'),
+      `import { writeFileSync } from 'node:fs';\nimport { it } from 'vitest';\n` +
+        `it('records the worker environment', () => { ${record('worker.json')} });\n`,
+    );
+    const config = pathToFileURL(path.join(PACKAGE_ROOT, 'vitest.acceptance.config.ts')).href;
+    await writeFile(
+      path.join(dir, 'probe.config.mts'),
+      `import base from ${JSON.stringify(config)};\n` +
+        `const t = base.test;\n` +
+        `export default { root: ${JSON.stringify(dir)}, test: { environment: t.environment, pool: t.pool, ` +
+        `fileParallelism: t.fileParallelism, maxWorkers: t.maxWorkers, ` +
+        `setupFiles: t.setupFiles.map((f) => ${JSON.stringify(PACKAGE_ROOT)} + '/' + f), ` +
+        `globalSetup: ['./global.probe.mjs'], include: ['*.probe.test.mjs'], reporters: ['default'] } };\n`,
+    );
+
+    const env: NodeJS.ProcessEnv = { ...baseEnv(), GCO_ACCEPTANCE_ALLOW_SKIPS: '1' };
+    for (const name of Object.keys(env)) if (name.startsWith('VITEST')) delete env[name];
+    Object.assign(env, {
+      GIT_DIR: '/elsewhere/.git',
+      GIT_WORK_TREE: '/elsewhere',
+      GIT_COMMON_DIR: '/elsewhere/.git',
+      GIT_INDEX_FILE: '/elsewhere/.git/index',
+      GIT_CONFIG_PARAMETERS: "'core.hookspath'='/elsewhere/.git/hooks'",
+      GIT_CONFIG_COUNT: '1',
+    });
+    const vitest = path.join(PACKAGE_ROOT, 'node_modules', 'vitest', 'vitest.mjs');
+    // The runner loader resolves the config's `.js` imports to their `.ts` sources, as the acceptance run's own load does.
+    await execFileAsync(process.execPath, [vitest, 'run', '--config', 'probe.config.mts', '--configLoader', 'runner'], {
+      cwd: dir,
+      env,
+    });
+
+    const read = async (file: string) =>
+      JSON.parse(await readFile(path.join(dir, file), 'utf-8')) as Record<string, string | undefined>;
+    return { global: await read('global.json'), worker: await read('worker.json') };
+  }
+
+  it('holds the guard in its global setup and in every worker', async () => {
+    const seen = await runProbes();
+    const ceiling = realpathSync.native(tmpdir());
+
+    expect(seen.worker['pid']).not.toBe(seen.global['pid']);
+    for (const [where, env] of Object.entries(seen)) {
+      expect(env['GIT_CEILING_DIRECTORIES']?.split(path.delimiter) ?? [], where).toContain(ceiling);
+      for (const name of INHERITED_GIT_VARIABLES) expect(env[name], `${where} ${name}`).toBeUndefined();
     }
-  });
+  }, 120_000);
 });
