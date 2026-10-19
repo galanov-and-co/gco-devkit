@@ -10,8 +10,8 @@
  * process **exits 0 immediately**. Older 7.x has none of this: `astro preview`
  * runs in the foreground and never exits on its own.
  *
- * Both are live. A project held back by a release-age gate is still on 7.1.x
- * today and will roll onto 7.2.x without anyone editing this file, and even on
+ * Both are live. A project held back by a release-age gate can resolve 7.1.x
+ * and roll onto 7.2.x without anyone editing this file, and even on
  * 7.2.x the branch taken depends on who runs the command — an agent-driven run
  * daemonizes where the same command in CI does not.
  *
@@ -23,18 +23,18 @@
  *                                        daemon, and `astro preview stop` ends it
  *  - the port opens, child still alive → foreground; this process owns it
  *
- * The harness this replaced registered `server.on('exit', …)` and treated any
- * exit as a startup failure, so every agent-driven run reported
- * `Astro preview server failed to start (exit code: 0)` against a server that
- * had started perfectly well — and then left it running.
+ * A harness that registers `server.on('exit', …)` and treats any exit as a
+ * startup failure reports `Astro preview server failed to start (exit code: 0)`
+ * on every agent-driven run, against a server that started perfectly well —
+ * and then leaves it running.
  *
  * ## Why the port is read back rather than assumed
  *
  * Astro takes the preview port from the listening socket and does not set
  * Vite's `strictPort`, so a port already in use is silently incremented. On top
- * of that, the old invocation — `pnpm run preview -- --port <n>` — could not set
- * the port at all: everything after a bare `--` lands in yargs-parser's `_`, so
- * `flags.port` was never defined and the server always bound 4321 whatever was
+ * of that, the invocation `pnpm run preview -- --port <n>` cannot set the port
+ * at all: everything after a bare `--` lands in yargs-parser's `_`, so
+ * `flags.port` is never defined and the server always binds 4321 whatever is
  * asked for. Hence: invoke Astro's binary directly with no `--` separator, and
  * take the bound port from the lock file or, on versions that write none, from
  * the URL the server prints.

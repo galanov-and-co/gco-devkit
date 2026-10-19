@@ -388,13 +388,11 @@ describe('ServerManager', () => {
     });
 
     /**
-     * The race that a first cut of this file got wrong, and which the scaffold
-     * reproduced on the very first real run: a daemonizing Astro brings the
+     * The race: a daemonizing Astro brings the
      * port up and exits in the SAME tick, so whichever is observed first decides
-     * the classification. Here the port is already open when the child exits,
-     * which is exactly the ordering that previously made the harness record the
-     * dead foreground child as the server and SIGTERM a reaped pid — leaving
-     * the daemon listening.
+     * the classification. Here the port is already open when the child exits;
+     * misread as foreground, the dead child is recorded as the server and a
+     * reaped pid is SIGTERMed — leaving the daemon listening.
      *
      * The lock file's pid is the discriminator, so the ordering cannot matter.
      */

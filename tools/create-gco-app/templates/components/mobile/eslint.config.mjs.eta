@@ -19,8 +19,8 @@ import globals from 'globals';
 // different objects; the shared config is the strict-TS authority, so it is
 // made the SOLE registrant of that namespace
 // (portfolio/rules/mobile/code-quality.md §1). The shared config registers
-// `import-x`, not `import`, so expo's `import` no longer collides; it stays
-// stripped so the project keeps the rule set it has always had. Both the plugin
+// `import-x`, not `import`, so expo's `import` does not collide; it is
+// stripped anyway, so `import-x` is the only import rule set in force. Both the plugin
 // keys AND every rule that references them are stripped from expo's config
 // objects (an orphaned `import/*` rule with no `import` plugin in scope is
 // itself a load error). `react-hooks` is single-instance and expo-only, so it

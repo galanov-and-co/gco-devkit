@@ -28,7 +28,7 @@
  * decided explicitly before this gate was wired in, with its reason and its
  * expiry recorded beside it, and the staleness check below retires each of them
  * automatically. A gate that ships red with no decision recorded is a gate
- * someone mutes, which is exactly the failure mode its predecessor died of.
+ * someone mutes.
  *
  * WHY ONE ENTRY CARRIES A WORKSPACE PRECONDITION. This file ships into every
  * project shape, and `react-refresh` duplicates only where a frontend importer

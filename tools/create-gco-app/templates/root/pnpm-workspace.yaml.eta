@@ -118,8 +118,8 @@ peerDependencyRules:
 
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
-  # THE ONLY PERMITTED ENTRY: the first-party scope. Every Expo / React-Native
-  # glob and exact name that used to sit here is gone — the Expo family is gated
+  # THE ONLY PERMITTED ENTRY: the first-party scope. No Expo / React-Native
+  # glob or exact name belongs here — the Expo family is gated
   # like everything else, and an SDK is adopted only once it is >= 8 days old, at
   # which point its whole blessed closure is mature and needs no exemption.
   #

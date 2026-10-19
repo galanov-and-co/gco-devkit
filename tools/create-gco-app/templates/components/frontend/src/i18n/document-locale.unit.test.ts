@@ -10,7 +10,7 @@
  * `inverts` below is the assertion that can only pass on a real derivation: it
  * compares two locales' answers to each other rather than to a constant.
  *
- * The same holds for `openGraphLocale`, which replaced a hardcoded `'en_US'`.
+ * The same holds for `openGraphLocale`, which derives what a hardcoded `'en_US'` would fix.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -20,8 +20,8 @@ import { localeScript, openGraphLocale, textDirection } from './document-locale.
  * ONE ROW PER ENTRY IN `RTL_SCRIPTS`. Do not add an entry there without adding
  * a locale here that reaches it.
  *
- * This file used to exercise `Arab` and `Hebr` only, which left ten of the
- * twelve entries asserted by nothing at all: deleting `'Thaa'` from the set was
+ * Exercising `Arab` and `Hebr` only leaves ten of the twelve entries asserted
+ * by nothing at all: with that coverage, deleting `'Thaa'` from the set was
  * measured to leave all 64 tests across this file and `snapshot.test.ts` green,
  * while a scaffold declaring `dv` shipped `dir="ltr"` on every page.
  *

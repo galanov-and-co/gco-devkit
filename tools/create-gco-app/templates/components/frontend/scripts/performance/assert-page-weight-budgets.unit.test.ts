@@ -642,9 +642,9 @@ describe('computeViolations()', () => {
 
   it('fails a page whose HTML document breaches the document budget', () => {
     // The document is page weight like any other byte on the wire, and it is
-    // the row that carries the inlined `astro-island` runtime. `budget.html`
-    // used to be printed in the table but never checked, so the status column
-    // could show a breach while the process exited 0.
+    // the row that carries the inlined `astro-island` runtime. A `budget.html`
+    // printed in the table but never checked lets the status column show a
+    // breach while the process exits 0.
     const assets = pageWithStylesheet(10 * KB, 4 * KB);
     assets.html = {
       rawSize: 90 * KB,

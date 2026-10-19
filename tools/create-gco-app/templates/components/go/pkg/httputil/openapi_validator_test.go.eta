@@ -149,18 +149,18 @@ func TestOpenAPIValidation_RequestValidationFiresForMalformedBody(t *testing.T) 
 }
 
 // TestOpenAPIValidation_ResponsePassedThroughUnmodified asserts that the middleware
-// no longer buffers or validates the response — the handler's response reaches
-// the original ResponseWriter directly. An incomplete response body that would
-// previously have triggered a 500 now passes through unchanged.
+// neither buffers nor validates the response — the handler's response reaches
+// the original ResponseWriter directly, so an incomplete response body passes
+// through unchanged rather than becoming a 500.
 func TestOpenAPIValidation_ResponsePassedThroughUnmodified(t *testing.T) {
 	spec := loadHealthSpec(t)
 
 	mw, err := httputil.OpenAPIValidation(spec)
 	require.NoError(t, err)
 
-	// Return a response body that is missing required fields — if response
-	// validation were still active this would produce a 500. With it removed,
-	// the handler's own 200 must reach the recorder unmodified.
+	// Return a response body that is missing required fields — response
+	// validation would turn it into a 500. The middleware validates requests
+	// only, so the handler's own 200 must reach the recorder unmodified.
 	handler := mw(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		httputil.WriteJSON(w, http.StatusOK, map[string]string{
 			"status": "healthy",

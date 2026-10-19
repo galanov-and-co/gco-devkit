@@ -49,8 +49,8 @@ on:
   # Scan on-demand through the GitHub Actions interface
   workflow_dispatch: {}
 
-# Auto-cancel superseded runs (portfolio/rules/devops/cicd.md §6). Load-bearing rather than
-# a formality now that the triggers carry no `paths:` filter: every push to a PR branch
+# Auto-cancel superseded runs (portfolio/rules/devops/cicd.md §6). Load-bearing, because
+# the triggers carry no `paths:` filter: every push to a PR branch
 # queues a whole-project scan, and nothing else would cancel the one it supersedes. The
 # sibling scans inherit a group from their reusables (`gco-secret-scan.yml`,
 # `gco-osv-scan.yml` each declare one); `gco-semgrep.yml` declares none, so the caller

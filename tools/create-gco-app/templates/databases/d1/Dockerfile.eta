@@ -10,7 +10,7 @@ ENV PATH="$PNPM_HOME:$PATH"
 # `node`, which cannot write /app, and the container would exit. A dependency change takes an image rebuild.
 ENV pnpm_config_verify_deps_before_run=false
 
-# Node >= 25 no longer bundles corepack, so install it explicitly. corepack rather than
+# Node >= 25 does not bundle corepack, so install it explicitly. corepack rather than
 # `npm i -g pnpm@<version>` is deliberate: it resolves pnpm from THIS project's
 # `packageManager` field and verifies its sha512, so the image and `pnpm/action-setup` in
 # CI install the identical pnpm from one source of truth. The version is pinned and

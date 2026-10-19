@@ -5,8 +5,8 @@
  * It lives in `tools/` because that is where this package keeps host-side Node
  * scripts (see `eslint.config.mjs`) — it never enters the app bundle.
  *
- * IT REPLACES A LIST. Its predecessor in the scaffolder was a hand-maintained set
- * of "Expo-coupled" package names, and a list rots silently: the SDK's blessed
+ * IT IS A DERIVATION, NOT A LIST. A hand-maintained set of "Expo-coupled"
+ * package names rots silently: the SDK's blessed
  * set moves every release with nothing to notice (`expo-eas-client` entered
  * Expo's manifest between 57.0.0 and 57.0.9). The rules are the artefact; the
  * catalog is their output.
@@ -585,7 +585,7 @@ export const SINGLETON_EXCLUSIONS = [
       'module with no registry and no shared state.',
     expiry:
       'retire when `react-native-web` widens its `@react-native/normalize-colors` range onto ' +
-      'the `react-native` line catalog:expo carries (today 0.86.x).',
+      'the `react-native` line catalog:expo carries.',
   },
   {
     name: 'babel-plugin-syntax-hermes-parser',
