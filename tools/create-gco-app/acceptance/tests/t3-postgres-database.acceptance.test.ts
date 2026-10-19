@@ -34,7 +34,6 @@ import {
   prepareLiveStack,
   requireCapabilities,
   requireTier,
-  outsideAnyRepositoryOptions,
   runCommand,
   stopLiveStack,
   Tier,
@@ -123,7 +122,6 @@ describe('T3 — a Postgres database package with two schemas [T3]', () => {
     const install = await runCommand('pnpm', ['install', '--frozen-lockfile'], {
       cwd: projectDir(),
       timeout: 15 * 60_000,
-      ...outsideAnyRepositoryOptions(projectDir()),
     });
     if (install.exitCode !== 0) throw new Error(`pnpm install:\n${install.output.slice(-4000)}`);
     await writeMigration('main', 'notes', '20260101000000');

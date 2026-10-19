@@ -33,6 +33,11 @@ import {
   skipAllowList,
   undeclaredMissingCapabilities,
 } from './acceptance/harness/capabilities.js';
+import { confineGitBelowTmpdir } from './acceptance/harness/outside-any-repository.js';
+
+// Before anything spawns: no repository above `$TMPDIR` is discoverable for the rest of the run, `global-setup.ts`
+// and the workers forked from this process included (gco-devkit#1037).
+confineGitBelowTmpdir();
 
 /**
  * `-t`-filtered proof runs report every filtered-OUT test as skipped, so the

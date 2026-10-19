@@ -22,11 +22,9 @@ import {
   generateViaCreate,
   getScenario,
   requireCapabilities,
-  outsideAnyRepositoryOptions,
   runCommand,
   workerDir,
   type CommandResult,
-  type RunOptions,
   type GeneratedScaffold,
 } from '../harness/index.js';
 import { HY_E2E_COMPILED_MODULE, installHyE2e, writeHyE2eData } from '../harness/hy-e2e.js';
@@ -38,15 +36,9 @@ const PAGE = `/${LOCALE}/hy-e2e/`;
 /** `t` wraps each interpolated value in FSI…PDI. */
 const stripIsolates = (text: string): string => text.replace(/[⁨⁩]/g, '');
 
-async function run(
-  cwd: string,
-  command: string,
-  args: string[],
-  label: string,
-  options: Pick<RunOptions, 'env' | 'unsetEnv'> = {},
-): Promise<CommandResult> {
+async function run(cwd: string, command: string, args: string[], label: string): Promise<CommandResult> {
   const timeout = 15 * 60_000;
-  const result = await runCommand(command, args, { cwd, timeout, ...options });
+  const result = await runCommand(command, args, { cwd, timeout });
   if (result.exitCode !== 0) throw new Error(commandFailureMessage(label, result, timeout));
   return result;
 }
@@ -74,7 +66,7 @@ describe('T3 — hy end to end: the Worker, a page as props and a runtime island
     frontend = path.join(scaffold.projectDir, frontendDir('main'));
     worker = path.join(scaffold.projectDir, workerDir('api'));
     await installHyE2e(frontend, worker, LOCALE);
-    await run(scaffold.projectDir, 'pnpm', ['install'], 'install', outsideAnyRepositoryOptions(scaffold.projectDir));
+    await run(scaffold.projectDir, 'pnpm', ['install'], 'install');
     // The pseudo-filled fixture: whatever this scaffold's set or fixture keys leave untranslated is filled, since a
     // tree short of a key fails its build closed.
     const fill = await pseudoFill(scaffold.projectDir, scaffold.scenarioDir);

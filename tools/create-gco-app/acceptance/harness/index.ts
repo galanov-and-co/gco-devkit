@@ -142,7 +142,6 @@ export {
   type CommandResult,
   type RunOptions,
 } from './exec.js';
-export { outsideAnyRepositoryOptions } from './outside-any-repository.js';
 
 // Three-phase wrappers (§6.1).
 export {
