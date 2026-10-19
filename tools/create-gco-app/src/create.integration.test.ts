@@ -9,6 +9,7 @@ import { mkdir, rm, readFile, readdir, stat, lstat, readlink, writeFile } from '
 import { getFileInfo } from 'prettier';
 import { parse as parseYaml } from 'yaml';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { describe, it, expect, afterEach, beforeAll, afterAll } from 'vitest';
 import { createProject } from './create.js';
@@ -332,6 +333,20 @@ describe('createProject — full create (all component types)', () => {
       Object.hasOwn(renovateSteps[credentialCheck] ?? {}, 'if'),
       'warning step carries no if:',
     ).toBe(false);
+    // The Renovate major (gco-devkit#1051): devkit-ci.yml's `renovate-config` job validates
+    // the shared preset against `renovate@NN`, so the scaffold must run that same major.
+    // Read from devkit-ci.yml rather than restated here, so a bump there fails this test
+    // until the template follows.
+    const devkitCi = await readText(
+      fileURLToPath(new URL('../../../.github/workflows/devkit-ci.yml', import.meta.url)),
+    );
+    const validatedMajors = [...devkitCi.matchAll(/\brenovate@(\d+)\b/g)].map((m) => m[1]);
+    expect(validatedMajors.length, 'renovate@NN in devkit-ci.yml').toBeGreaterThan(0);
+    expect(new Set(validatedMajors).size, 'one validated major in devkit-ci.yml').toBe(1);
+    expect(
+      (runRenovate as { with?: Record<string, unknown> } | undefined)?.with?.['renovate-version'],
+      'Run Renovate renovate-version',
+    ).toBe(validatedMajors[0]);
 
     // The `Issue Reference` caller (gco-devkit#272). Every key that decides the reported
     // context or whether the check re-runs, compared whole: the job id is half the
