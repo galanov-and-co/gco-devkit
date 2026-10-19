@@ -10,8 +10,8 @@
  * All metadata is scanned at vitest config time (Node.js context) via
  * `tests/helpers/architecture.ts` and injected through Vite `define`.
  *
- * Tests are designed to pass with zero domain modules (template baseline) and
- * activate enforcement automatically as modules are added.
+ * The template ships one domain module, `greeting`, and the tests pass with any
+ * number of modules, zero included: each check covers every module present.
  */
 import { describe, expect, it } from 'vitest';
 
