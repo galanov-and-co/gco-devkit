@@ -25,14 +25,12 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DEVKIT_ROOT } from '../harness/devkit-root.js';
 
-interface PackageRule {
+type PackageRule = Record<string, unknown> & {
   matchManagers?: string[];
   matchPackageNames?: string[];
-  matchUpdateTypes?: string[];
   groupName?: string;
   groupSlug?: string;
-  enabled?: boolean;
-}
+};
 
 const COUPLED = ['@playwright/test', 'playwright-core'];
 const NPM_GROUP = 'npm non-major dependencies';
@@ -41,27 +39,48 @@ const preset = JSON.parse(readFileSync(path.join(DEVKIT_ROOT, 'configs/renovate/
   packageRules: PackageRule[];
 };
 const rules = preset.packageRules;
+const own = rules.findIndex(
+  (r) => COUPLED.every((name) => r.matchPackageNames?.includes(name) === true) && r.groupName !== undefined,
+);
+const setsGroup = (r: PackageRule): boolean => r.groupName !== undefined || r.groupSlug !== undefined;
 
 describe('shared Renovate preset: Playwright group', () => {
   it('groups both browser-coupled keys on their own, after the npm non-major rule it must override', () => {
     const npmGroup = rules.findIndex((r) => r.groupName === NPM_GROUP);
-    const own = rules.findIndex(
-      (r) => COUPLED.every((name) => r.matchPackageNames?.includes(name) === true) && r.groupName !== undefined,
-    );
     expect(npmGroup, "the preset's npm group rule").toBeGreaterThanOrEqual(0);
     expect(own, 'no preset rule groups @playwright/test and playwright-core together').toBeGreaterThan(npmGroup);
-    expect(rules[own]).toMatchObject({ matchManagers: ['npm'], matchPackageNames: COUPLED });
-    expect(rules[own]!.groupName).not.toBe(NPM_GROUP);
-    // Any update type the npm group could take must leave it, so the rule may not narrow by type.
-    expect(rules[own]!.matchUpdateTypes).toBeUndefined();
   });
 
-  it('no later rule regroups either key', () => {
-    const own = rules.findIndex((r) => COUPLED.every((name) => r.matchPackageNames?.includes(name) === true));
-    const later = rules
-      .slice(own + 1)
-      .filter((r) => r.groupName !== undefined && COUPLED.some((name) => r.matchPackageNames?.includes(name) === true));
+  it('has exactly this shape, so no added matcher can narrow which Playwright updates leave the npm group', () => {
+    // Every key but `description`. A `matchUpdateTypes`, `matchDepTypes`, `matchFileNames`,
+    // `matchCurrentVersion` or any other key added here would let some Playwright update
+    // fall back into the npm group.
+    const { description, ...shape } = rules[own] ?? {};
+    expect(typeof description, 'the rule states why it exists').toBe('string');
+    expect(shape).toStrictEqual({
+      matchManagers: ['npm'],
+      matchPackageNames: COUPLED,
+      groupName: 'playwright',
+      groupSlug: 'playwright',
+    });
+  });
+
+  it('no later rule that sets a group can match an npm dependency', () => {
+    // Later rules win. A later group-assigning rule is sound only when its `matchManagers`
+    // is a non-empty list of literal manager names without `npm`: Renovate requires every
+    // matcher of a rule to match, so such a rule cannot reach the Playwright keys whatever
+    // else it matches on. A rule with no `matchManagers`, or a negated or pattern entry,
+    // could regroup them through a glob, a regex, a dep type or a source URL.
     expect(own).toBeGreaterThanOrEqual(0);
-    expect(later).toEqual([]);
+    const unsound = rules
+      .slice(own + 1)
+      .filter(setsGroup)
+      .filter(
+        (r) =>
+          !Array.isArray(r.matchManagers) ||
+          r.matchManagers.length === 0 ||
+          r.matchManagers.some((m) => m === 'npm' || !/^[a-z0-9-]+$/.test(m)),
+      );
+    expect(unsound.map((r) => r.groupName ?? r.groupSlug)).toEqual([]);
   });
 });
