@@ -4,13 +4,12 @@
  * The check snapshots dist/, rebuilds it in place (lint → clean → bundle) and diffs. Each state it can end in is
  * driven here, asserting the exit code and dist/ byte for byte afterwards:
  *
- * - drift, and dist/ absent at checkout — the real binary and the real redocly;
+ * - no drift on a built dist/, drift, and dist/ absent at checkout — the real binary and the real redocly;
  * - SIGTERM or SIGHUP to the check alone, SIGINT to its process group — the real binary, signalled while the bundle runs, after
  *   the build has already removed dist/;
- * - the build failing partway, and the restore failing because the snapshot is gone — `runCheck` with a fake build
- *   (`fixtures/build-check-driver/driver.mjs`), since a real redocly cannot be made to reach either on demand.
- *
- * No drift is covered by `build-zero-spec.integration.test.ts` and the priming builds below.
+ * - the build failing partway, and the restore failing because the snapshot is gone or because removing dist/ fails
+ *   partway — `runCheck` with a fake build (`fixtures/build-check-driver/driver.mjs`), since a real redocly cannot be
+ *   made to reach these on demand.
  */
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -169,6 +168,24 @@ function primeDrifted(): Record<string, string> {
 
 describe('openapi-build --check restores dist/', () => {
   it(
+    'passes on an up-to-date dist/, leaving it byte for byte and removing its snapshot',
+    () => {
+      const primed = build(false);
+      expect(primed.status, primed.output).toBe(0);
+      const before = tree(distDir);
+      for (const name of SPECS) expect(Object.keys(before ?? {})).toContain(`${name}.yaml`);
+
+      const result = build(true);
+
+      expect(result.status, result.output).toBe(0);
+      expect(verdict(result.output)).toBe('generated OpenAPI artifacts are up to date');
+      expect(tree(distDir)).toEqual(before);
+      expect(snapshotsLeft()).toEqual([]);
+    },
+    2 * BUILD_TIMEOUT_MS,
+  );
+
+  it(
     'fails on drift, names every drifted file, and leaves dist/ as committed',
     () => {
       const before = primeDrifted();
@@ -300,6 +317,25 @@ describe('openapi-build --check restores dist/', () => {
       expect(result.status, result.output).toBe(2);
       expect(result.output).toContain('could not restore dist/');
       expect(fs.existsSync(path.join(distDir, 'new.yaml'))).toBe(true);
+    },
+    2 * BUILD_TIMEOUT_MS,
+  );
+
+  it(
+    'exits 2, says dist/ may be partly removed and where the full copy is, when removing dist/ fails partway',
+    () => {
+      const before = primeDrifted();
+
+      const result = driver('fail-rm');
+
+      expect(result.status, result.output).toBe(2);
+      expect(result.output).toContain('partly removed');
+      const [snapshot, ...more] = snapshotsLeft();
+      expect(more).toEqual([]);
+      const kept = path.join(tmpDir, snapshot!, 'dist-snapshot');
+      expect(result.output).toContain(`the full copy is kept at ${kept}`);
+      expect(tree(kept)).toEqual(before);
+      expect(fs.existsSync(path.join(distDir, 'alpha.yaml'))).toBe(false);
     },
     2 * BUILD_TIMEOUT_MS,
   );

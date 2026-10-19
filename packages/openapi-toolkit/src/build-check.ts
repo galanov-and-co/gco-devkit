@@ -9,10 +9,17 @@
  * Exit codes ({@link runCheck} returns them; the binary exits with them):
  *   0   up to date
  *   1   drift (every drifted file is named), or the build failed
- *   2   dist/ could not be snapshotted (nothing was touched) or could not be restored (the message says dist/ is NOT
- *       restored; the snapshot, if it still exists, is kept and its path printed)
+ *   2   dist/ could not be snapshotted (nothing was touched) or could not be restored (dist/ may then be as the build
+ *       wrote it, partly removed or partly restored; the snapshot, if it still exists, is kept and its path printed)
  *   129 SIGHUP, 130 SIGINT, 143 SIGTERM — after the restore
  * A SIGKILL cannot be caught: it leaves whatever the build wrote, and the snapshot in the temp dir.
+ *
+ * The check restores on the signals it receives itself. Run as `pnpm run build:check`, a signal sent to pnpm alone is
+ * pnpm's to relay, and nothing here can change that. Without a terminal, pnpm 11.27.1 and later start the script in a
+ * process group of its own and relay only SIGINT and SIGTERM, so a SIGHUP to pnpm never reaches the check. pnpm
+ * 11.28.5 also SIGKILLs that group once pnpm has died, which leaves dist/ as the build had it (possibly empty) and the
+ * snapshot in the temp dir. Earlier pnpm 11 releases run the script in pnpm's own group, so a check orphaned by a
+ * signal to pnpm alone runs on to completion and restores.
  */
 
 import fs from 'node:fs/promises';
@@ -79,8 +86,9 @@ function drifted(before: Map<string, Buffer>, after: Map<string, Buffer>): strin
 }
 
 /**
- * Puts dist/ back. The snapshot is confirmed present BEFORE dist/ is removed, so a snapshot lost meanwhile (a temp
- * dir reaper) leaves dist/ as the build wrote it rather than deleting it; either way the caller reports the failure.
+ * Puts dist/ back. The snapshot is confirmed present BEFORE dist/ is removed, so a snapshot already lost (a temp dir
+ * reaper) leaves dist/ as the build wrote it rather than deleting it. A removal or copy that fails partway leaves
+ * dist/ partly removed or partly restored; either way the caller reports the failure.
  */
 async function restore(distDir: string, snapshotDir: string | null): Promise<void> {
   if (snapshotDir !== null && !(await exists(snapshotDir))) {
@@ -147,13 +155,17 @@ export async function runCheck(packageDir: string, build: Build): Promise<number
     try {
       await restore(distDir, snapshotDir);
     } catch (error) {
+      const state =
+        snapshotDir === null
+          ? 'dist/ was absent at checkout and may be left partly removed'
+          : 'dist/ may be left as the build wrote it, partly removed or partly restored';
       const kept =
-        snapshotDir !== null && (await exists(snapshotDir))
-          ? `; the snapshot is kept at ${snapshotDir}`
-          : '';
-      console.error(
-        `could not restore dist/; dist/ is NOT restored and may be left as the build wrote it${kept}: ${message(error)}`,
-      );
+        snapshotDir === null
+          ? ''
+          : (await exists(snapshotDir))
+            ? ` — the full copy is kept at ${snapshotDir}`
+            : ' — the snapshot is gone too, so the committed copy is only in git';
+      console.error(`could not restore dist/; ${state}${kept}: ${message(error)}`);
       return 2;
     }
     await fs.rm(tempRoot, { recursive: true, force: true });
