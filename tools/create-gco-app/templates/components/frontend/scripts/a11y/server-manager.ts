@@ -742,11 +742,13 @@ const IPV6_LOOPBACK = '::1';
  * `--host` and for a wildcard one, the literal for `--host 127.0.0.1` or
  * `--host ::1`. `listen()` binds the first address `dns.lookup(host, { all:
  * true })` returns (Node v26.9.0 `lib/net.js`). For a start without `--host`,
- * Vite names it `localhost` only when that process resolves in the resolver's
- * own order, and writes the address literal under any other (`resolveHostname`
- * in vite 8.2.1). So the host is resolved in `verbatim` order, whatever
- * order this process was started with, which puts the address that start
- * bound first.
+ * Vite's `getLocalhostAddressIfDiffersFromDNS` (vite 8.2.1) compares the
+ * server process's first answer for `localhost` with the resolver's own first
+ * answer (a `verbatim` lookup). When they are equal the lock says `localhost`;
+ * otherwise it says the server process's address literal. Either way, the
+ * first address a `verbatim` lookup of the lock's host returns is the one that
+ * start bound, so the host is resolved in `verbatim` order, whatever order this
+ * process was started with.
  *
  * The other loopback stays behind it for a wildcard start. A `::` bind answers
  * on both; a `0.0.0.0` one answers on 127.0.0.1 only, so on a machine that
