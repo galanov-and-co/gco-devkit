@@ -1,10 +1,14 @@
+import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it, afterEach, beforeAll, afterAll } from 'vitest';
+import { promisify } from 'node:util';
+import { describe, expect, it, afterEach, beforeAll, afterAll, vi } from 'vitest';
+import { outsideAnyRepository, shellLine } from '../src/scaffold/outside-any-repository.js';
 import {
   parseComponents,
   parseDevScaffoldArgs,
+  readyMessage,
   regenerateDevScaffold,
   resolveDevOutDir,
 } from './dev-scaffold.js';
@@ -163,5 +167,51 @@ describe('dev scaffold regeneration', () => {
     } finally {
       delete process.env['GCO_WIKI_PATH'];
     }
+  });
+});
+
+describe('dev scaffold ready message', () => {
+  // The dev app sits inside this checkout and is not a repository: a plain `pnpm install` there would let lefthook's
+  // postinstall overwrite the checkout's shared hooks (gco-devkit#1037).
+  it('names an install that finds no repository above the dev app', async () => {
+    const outDir = await mkdtemp(path.join(tmpdir(), 'dev-scaffold-ready-'));
+    generatedDirs.push(outDir);
+    const install = shellLine(outsideAnyRepository(outDir), 'pnpm install');
+
+    for (const published of [true, false]) {
+      const message = readyMessage({ outDir, published });
+      expect(message).toContain(`\`(cd ${path.relative(process.cwd(), outDir)} && ${install})\``);
+      expect(message).not.toMatch(/&& pnpm install/);
+    }
+  });
+
+  // The line is typed later, in a shell of its own; a value passed to this process, such as an `http.extraheader`
+  // token, must not be printed.
+  it('prints none of the config passed to the scaffold', async () => {
+    const outDir = await mkdtemp(path.join(tmpdir(), 'dev-scaffold-ready-'));
+    generatedDirs.push(outDir);
+    try {
+      vi.stubEnv('GIT_CONFIG_PARAMETERS', "'http.extraheader'='AUTHORIZATION: bearer passed-secret'");
+      vi.stubEnv('GIT_CONFIG_COUNT', undefined);
+      const message = readyMessage({ outDir, published: true });
+      expect(message).not.toContain('passed-secret');
+      expect(message).not.toContain('http.extraheader');
+      expect(message).toContain('-u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT GIT_CEILING_DIRECTORIES=');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  // The README and wiki recipes run their next command from where this one was typed, so the printed line must
+  // leave the shell where it was.
+  it('names a command that leaves the shell in the directory it was typed in', async () => {
+    const outDir = await mkdtemp(path.join(tmpdir(), 'dev-scaffold-ready-'));
+    generatedDirs.push(outDir);
+    const command = /`([^`]+)`/.exec(readyMessage({ outDir, published: true }))?.[1] ?? '';
+    const probe = command.replace(/ pnpm install\)$/, ' true)');
+    expect(probe).not.toBe(command);
+
+    const { stdout } = await promisify(execFile)('/bin/sh', ['-c', `${probe} && pwd`], { cwd: process.cwd() });
+    expect(stdout.trim()).toBe(process.cwd());
   });
 });

@@ -9,8 +9,10 @@ import { mkdir, rm, readFile, stat, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { parse as parseYaml } from 'yaml';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { INHERITED_GIT_VARIABLES } from './scaffold/outside-any-repository.js';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -426,6 +428,98 @@ describe('6.4 create — pnpm install succeeds', () => {
     expect(await dirExists(path.join(projectDir, 'node_modules')), 'node_modules should exist').toBe(true);
     expect(await isDirEmpty(path.join(projectDir, 'node_modules'))).toBe(false);
   }, 300_000);
+});
+
+// ─── create inside another repository (gco-devkit#1037) ──────────────────────
+// Installs from the registry as 6.4 does. lefthook's npm postinstall runs `lefthook install` in the directory the
+// install was started from (2.1.x passes `-f`; 2.2.x passes nothing and overwrites the hooks all the same), and
+// returns early only when `CI` is set and `LEFTHOOK` is not; `LEFTHOOK=1` makes it run here in CI too, as it does on
+// a developer machine.
+
+describe('create — inside another repository', () => {
+  const HOOKS = ['pre-commit', 'commit-msg', 'pre-push'];
+
+  /** Every file in `.git/hooks`, name to content. */
+  async function hookFiles(repo: string): Promise<Record<string, string>> {
+    const dir = path.join(repo, '.git', 'hooks');
+    const files: Record<string, string> = {};
+    for (const name of (await readdir(dir)).sort()) files[name] = await readText(path.join(dir, name));
+    return files;
+  }
+
+  it("leaves the enclosing repository's hooks unchanged and installs the scaffold's own", async () => {
+    // The commit needs an identity, and git must not read this machine's config: a `core.hooksPath` there would
+    // move where any hook is written.
+    const globalConfig = path.join(tmpDir, 'gitconfig');
+    await writeFile(globalConfig, '');
+    const env = {
+      GIT_CONFIG_GLOBAL: globalConfig,
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_NAME: 'create-gco-app tests',
+      GIT_AUTHOR_EMAIL: 'tests@example.invalid',
+      GIT_COMMITTER_NAME: 'create-gco-app tests',
+      GIT_COMMITTER_EMAIL: 'tests@example.invalid',
+      LEFTHOOK: '1',
+    };
+    const enclosing = path.join(tmpDir, 'enclosing');
+    await mkdir(enclosing);
+    // Without the git variables the guard handles (`INHERITED_GIT_VARIABLES`): an inherited `GIT_DIR` and its kin would
+    // aim this `git init` elsewhere.
+    const gitEnv: NodeJS.ProcessEnv = { ...process.env, ...env };
+    for (const name of INHERITED_GIT_VARIABLES) delete gitEnv[name];
+    await promisify(execFile)('git', ['init', '-q'], { cwd: enclosing, env: gitEnv });
+    // A lefthook config of its own, as gco-devkit and the umbrella have: `lefthook install` run here would
+    // overwrite the hooks it names, and with none it writes a config of its own.
+    const enclosingConfig = HOOKS.map((name) => `${name}:\n  jobs:\n    - run: 'true'\n`).join('');
+    await writeFile(path.join(enclosing, 'lefthook.yml'), enclosingConfig);
+    for (const name of HOOKS) {
+      await writeFile(path.join(enclosing, '.git', 'hooks', name), `#!/bin/sh\n# sentinel ${name}\n`, {
+        mode: 0o755,
+      });
+    }
+    const before = await hookFiles(enclosing);
+
+    const create = await runCLI(
+      [
+        'create', 'nested-app',
+        '--org', 'test-org',
+        '--domain', 'test.dev',
+        '--frontend', 'main',
+        '--no-seed-wiki',
+      ],
+      { cwd: enclosing, timeout: 240_000, env },
+    );
+    expect(create.exitCode, `stderr: ${create.stderr}\nstdout: ${create.stdout}`).toBe(0);
+
+    expect(await hookFiles(enclosing)).toEqual(before);
+    expect((await readdir(enclosing)).sort()).toEqual(['.git', 'lefthook.yml', 'nested-app']);
+    expect(await readText(path.join(enclosing, 'lefthook.yml'))).toBe(enclosingConfig);
+    const own = await hookFiles(path.join(enclosing, 'nested-app'));
+    for (const name of HOOKS) expect(own[name], `nested-app/.git/hooks/${name}`).toMatch(/lefthook/);
+  }, 300_000);
+});
+
+describe('create --no-install --no-git', () => {
+  // The tree never becomes a repository, so the operator's first install there reaches any repository enclosing it.
+  it('names an install that finds no repository above the project', async () => {
+    const { exitCode, stdout, stderr } = await runCLI(
+      [
+        'create', 'later-install',
+        '--org', 'test-org',
+        '--domain', 'test.dev',
+        '--frontend', 'main',
+        '--no-install', '--no-git', '--no-seed-wiki',
+      ],
+      { cwd: tmpDir },
+    );
+    expect(exitCode, `stderr: ${stderr}`).toBe(0);
+
+    const flat = stdout.replace(/\s+/g, ' ');
+    expect(flat).toContain(
+      'env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT',
+    );
+    expect(flat).toMatch(/GIT_CEILING_DIRECTORIES=\S+ pnpm install/);
+  });
 });
 
 // ─── 6.5 create typecheck test ────────────────────────────────────────────────

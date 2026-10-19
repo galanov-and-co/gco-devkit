@@ -106,9 +106,17 @@ catalog, whatever a project installs), which is what makes the `add` path safe.
 Run from `tools/create-gco-app`. `--published` is load-bearing: osv-scanner skips
 `link:`-resolved packages, so a default `scaffold:dev` proves nothing here.
 
+Install with the command `scaffold:dev` prints last, not a plain `pnpm install`.
+The dev app is not a repository and sits inside this checkout, so a plain install
+lets lefthook's postinstall overwrite the checkout's hooks (gco-devkit#1037). The
+printed command runs the install with no repository above the dev app
+discoverable; it is computed from the same guard the scaffold uses, so it stays
+right when that guard changes.
+
 ```bash
 pnpm scaffold:dev --published
-(cd .scaffolded-dev-app && pnpm install && pnpm scan:osv) 2>&1 | tee /tmp/scan.log
+# Run the install command it printed, then:
+(cd .scaffolded-dev-app && pnpm scan:osv) 2>&1 | tee /tmp/scan.log
 
 npx tsx scripts/check-override-firing.ts \
   --config .scaffolded-dev-app/osv-scanner.toml \

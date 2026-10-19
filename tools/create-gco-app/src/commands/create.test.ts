@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_I18N } from '../manifest/read.js';
-import { resolveMaxTier, validateComponentNames } from './create.js';
+import { installOutsideAnyRepositoryNotice, resolveMaxTier, validateComponentNames } from './create.js';
 
 describe('--max-tier', () => {
   it.each(['0', '1', '2', '3'])('resolves %s to that tier, the rest of the block as the default', (value) => {
@@ -44,5 +47,24 @@ describe('the interactive name prompt', () => {
   it('takes several names for every other type', () => {
     expect(validateComponentNames('d1', 'main, audit')).toBeUndefined();
     expect(validateComponentNames('go', 'api, billing')).toBeUndefined();
+  });
+});
+
+describe('the --no-install --no-git notice', () => {
+  // The install it names is typed later, in a shell of its own; a value passed to this process, such as an
+  // `http.extraheader` token, must not be printed.
+  it('prints none of the config passed to create', async () => {
+    const target = await mkdtemp(path.join(tmpdir(), 'cga-notice-'));
+    try {
+      vi.stubEnv('GIT_CONFIG_PARAMETERS', "'http.extraheader'='AUTHORIZATION: bearer passed-secret'");
+      vi.stubEnv('GIT_CONFIG_COUNT', undefined);
+      const notice = installOutsideAnyRepositoryNotice(target);
+      expect(notice).not.toContain('passed-secret');
+      expect(notice).not.toContain('http.extraheader');
+      expect(notice).toContain('-u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT GIT_CEILING_DIRECTORIES=');
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(target, { recursive: true, force: true });
+    }
   });
 });
