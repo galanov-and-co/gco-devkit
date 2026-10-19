@@ -494,6 +494,27 @@ describe('create — inside another repository', () => {
   }, 300_000);
 });
 
+describe('create --no-install --no-git', () => {
+  // The tree never becomes a repository, so the operator's first install there reaches any repository enclosing it.
+  it('names an install that finds no repository above the project', async () => {
+    const { exitCode, stdout, stderr } = await runCLI(
+      [
+        'create', 'later-install',
+        '--org', 'test-org',
+        '--domain', 'test.dev',
+        '--frontend', 'main',
+        '--no-install', '--no-git', '--no-seed-wiki',
+      ],
+      { cwd: tmpDir },
+    );
+    expect(exitCode, `stderr: ${stderr}`).toBe(0);
+
+    const flat = stdout.replace(/\s+/g, ' ');
+    expect(flat).toContain('env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE');
+    expect(flat).toMatch(/GIT_CEILING_DIRECTORIES=\S+ pnpm install/);
+  });
+});
+
 // ─── 6.5 create typecheck test ────────────────────────────────────────────────
 // Installs @galanov-and-co/* from the GitHub Packages registry (see 6.4).
 

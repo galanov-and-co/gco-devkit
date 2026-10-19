@@ -10,6 +10,7 @@ import { formatUnboundNotice } from '../add.js';
 import { DEFAULT_I18N } from '../manifest/read.js';
 import type { I18nBlock } from '../manifest/read.js';
 import { reportFor } from '../scaffold/apply-issue-schema.js';
+import { outsideAnyRepository, shellLine } from '../scaffold/outside-any-repository.js';
 
 export function registerCreate(program: Command): void {
   program
@@ -234,6 +235,9 @@ export function registerCreate(program: Command): void {
         // in the machine, not in the store, and stays a warning. Either way the outro
         // says so, rather than claiming a clean finish.
         if (result.issueSchema === undefined) {
+          // `--no-git`: the tree never becomes a repository, so its first install would let lefthook's postinstall
+          // overwrite the hooks of a repository enclosing it (gco-devkit#1037). Name one that finds none.
+          if (opts.install === false) p.log.info(installOutsideAnyRepositoryNotice(targetDir));
           p.outro(`Done! Run: cd ${projectName}`);
         } else {
           const report = reportFor(result.issueSchema, projectName);
@@ -246,6 +250,14 @@ export function registerCreate(program: Command): void {
         process.exit(1);
       }
     });
+}
+
+/** Printed by `create --no-install --no-git`: the install to run, in the tree, so no enclosing repository is reached. */
+export function installOutsideAnyRepositoryNotice(targetDir: string): string {
+  return (
+    'Install from inside the project with no repository above it discoverable, or lefthook\'s postinstall ' +
+    `overwrites the hooks of a repository enclosing it: ${shellLine(outsideAnyRepository(targetDir), 'pnpm install')}`
+  );
 }
 
 /** The spec's `i18n` block for `--max-tier`: `DEFAULT_I18N` when it is omitted. */
