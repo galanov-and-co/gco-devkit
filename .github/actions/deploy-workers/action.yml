@@ -132,8 +132,8 @@ runs:
         tool: wrangler
         importer: ${{ inputs.service-path }}
 
-    # wrangler's config reader, for the route guard (D3). Installed in $RUNNER_TEMP from
-    # the same resolved spec, never in the checkout.
+    # wrangler's config reader, so the route guard reads routes as wrangler resolves them.
+    # Installed in $RUNNER_TEMP from the same resolved spec, never in the checkout.
     - name: Install the wrangler config reader
       id: reader
       if: inputs.dry-run != 'true'
@@ -144,7 +144,7 @@ runs:
 
     # Fails before anything uploads on a config with no route, a custom domain, a zone_id
     # or bare-string route, a pattern another Worker holds, or a production route change
-    # the dispatch did not declare with `route-change` (D2, D4, D5).
+    # the dispatch did not declare with `route-change`.
     - name: Check routes before the deploy
       if: inputs.dry-run != 'true'
       shell: bash

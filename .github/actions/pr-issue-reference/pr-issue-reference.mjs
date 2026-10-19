@@ -14,8 +14,8 @@
 //   Closes #N / Closes owner/repo#N   the merge resolves the issue — the common case
 //   Refs owner/repo#N                 the issue is named but must stay OPEN past the
 //                                     merge. A mid-plan merge is the worked instance:
-//                                     a plan's tracking issue cannot close at phase 6
-//                                     of 8, because the closure workflow moves it to
+//                                     a plan's tracking issue cannot close before its
+//                                     last phase, because the closure workflow moves it to
 //                                     `Done` within a second and later phases read
 //                                     their preconditions from that plan
 //   `no-issue` label                  the change has no tracked issue at all, mirroring
