@@ -599,7 +599,8 @@ describe('go component templates', () => {
     assertNoUnprocessedTags(output, 'components/go/Makefile.eta');
     expect(output).toContain('go build -o bin/api ./cmd/...');
     expect(output).toContain('docker build -t api .');
-    expect(output).toContain('/tmp/api-gen-check');
+    // openapi-codegen-check's snapshot: a fresh mktemp directory under $TMPDIR, named for the component.
+    expect(output).toContain('mktemp -d "$${TMPDIR:-/tmp}/api-gen-check.XXXXXX"');
   });
 
   it('renders .golangci.yml.eta with go version', async () => {
