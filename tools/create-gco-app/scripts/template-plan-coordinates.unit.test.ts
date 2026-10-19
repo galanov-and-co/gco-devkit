@@ -11,6 +11,9 @@
  * The same holds for devkit's reusable workflows (`.github/workflows/gco-*.yml`)
  * and composite actions (`.github/actions/**`): every product executes them
  * through the moving `v1` tag, and their reader is that product's maintainer.
+ * devkit's own workflows (`.github/workflows/devkit-*.yml`) sit beside them and
+ * are read by whoever copies a reusable's pattern from one, so they are held to
+ * the same rule.
  */
 
 import { readdir, readFile } from 'node:fs/promises';
@@ -31,7 +34,7 @@ const PLAN_COORDINATES: readonly RegExp[] = [
   /\b[Ss]tep [0-9]+\.[0-9]+/,
   // A probe id, never the AWS service (`(S3)`).
   /\((?!S3\))S[0-9]+(?:, ?S[0-9]+)*\)/,
-  /\b[Pp]hase [0-9]+\b/,
+  /\b[Pp]hases? [0-9]+\b/,
   // A decision id, never the Cloudflare database (`(D1)`).
   /\((?!D1\))D[0-9]+(?:[–-]D?[0-9]+)?(?:, ?D[0-9]+)*\)/,
   // A bare decision id (`as D5 requires`, `D2–D5`, `plan, D6`, `D6: …`), never the
@@ -64,31 +67,19 @@ const PLAN_COORDINATES: readonly RegExp[] = [
 ];
 
 /**
- * A document whose decimal sections are citable: a member's standing wiki page
- * (`portfolio/rules/i18n.md`, never a plan-relative `../overview/arch.md`) or a
- * published standard.
+ * Shapes that hold in every scanned tree, templates included.
  */
-/**
- * Shapes the reusables and composite actions carried. Templates are scanned
- * without them: a template's own rule table names its rows `R1`–`R5`
- * (`components/mobile/tools/expo-catalog.mjs`), which no pattern can tell from a
- * plan's requirement id.
- */
-const REUSABLE_COORDINATES: readonly RegExp[] = [
+const TEMPLATE_COORDINATES: readonly RegExp[] = [
   ...PLAN_COORDINATES,
-  // A decision id with a hyphen (`(DA-3)`, `DA-1:`, `DA-7's`, `(A-4)`).
-  /(?<![\w/=#@.:-])[A-Z]{1,2}-[0-9]{1,3}(?![\w/.-])/,
+  // A decision id with a hyphen (`(DA-3)`, `DA-1:`, `DA-7's`, `(A-4)`, `DE-13`), never
+  // an elliptic curve (`P-256`).
+  /(?<![\w/=#@.:-])(?!P-(?:224|256|384|521)\b)[A-Z]{1,2}-[0-9]{1,3}(?![\w/.-])/,
   // A lettered step (`5.12a`, `(5.9b)`, `5.8a's`), never a semver (`5.12.0`) nor a
   // ratio or unit (`1.5x`, `2.5s`, `0.5ms`).
   /(?<![\w./-])[0-9]+\.[0-9]+[a-f](?![\w.-])/,
-  // A step number standing alone in parentheses (`ROUTING EVIDENCE (5.9)`), never a
-  // measurement (`(1320.5)`) nor a version (`(e.g., 1.0.0)`).
-  /(?<![\w.])\([0-9]{1,2}\.[0-9]{1,2}[a-f]?\)/,
   // A step number in capitals or naming what it built (`STEP 5.5 — RECORD`, `the 5.10 guard`).
   /\bSTEP [0-9]+\.[0-9]+/,
   /\bthe [0-9]+\.[0-9]+[a-f]? (?:guard|gate|check|step|rule)\b/,
-  // A requirement id, never Cloudflare R2 (`R2`) nor an id inside a word or path.
-  /(?<![\w/=#@.:-])R(?!2(?![0-9]))[0-9]{1,3}(?![\w/.-])/,
   // A plan's numbered section, named or by document (`hub host plan 6.6/6.7`,
   // `the plan's §5`, `design doc's §5`, `rfc.md §5`).
   /\bplan [0-9]+\.[0-9]+/,
@@ -103,6 +94,30 @@ const REUSABLE_COORDINATES: readonly RegExp[] = [
   /\bphase (?:retired|replaced|removed|renamed|added|introduced)\b/,
 ];
 
+/**
+ * Every workflow and composite action adds two shapes that templates are
+ * scanned without, because the template tree holds what they cannot tell from a
+ * coordinate: a requirement id collides with the rule table that names its rows
+ * `R1`–`R5` (`components/mobile/tools/expo-catalog.mjs` and its tests), and a
+ * step number in parentheses with a Go version (`(1.26)` in
+ * `databases/postgres/Dockerfile.eta`).
+ */
+const REUSABLE_COORDINATES: readonly RegExp[] = [
+  ...TEMPLATE_COORDINATES,
+  // A requirement id, never Cloudflare R2 (`R2`), Android's shrinker (`R8`) nor an id
+  // inside a word or path.
+  /(?<![\w/=#@.:-])R(?![28](?![0-9]))[0-9]{1,3}(?![\w/.-])/,
+  // A step number standing alone in parentheses (`ROUTING EVIDENCE (5.9)`), never a
+  // measurement (`(1320.5)`) nor a three-part version (`(e.g., 1.0.0)`). A two-part
+  // version (`(1.26)`) has the same shape and is caught.
+  /(?<![\w.])\([0-9]{1,2}\.[0-9]{1,2}[a-f]?\)/,
+];
+
+/**
+ * A document whose decimal sections are citable: a member's standing wiki page
+ * (`portfolio/rules/i18n.md`, never a plan-relative `../overview/arch.md`) or a
+ * published standard.
+ */
 const STANDING_DOCUMENT = new RegExp(
   [
     String.raw`(?<![\w./-])[a-z][\w-]*/(?:rules|how-to|overview)/[\w./-]*\.md`,
@@ -157,14 +172,10 @@ interface Text {
 }
 
 /**
- * Every text file under `root` whose basename `keep` accepts, POSIX-relative to
- * `base`; a file holding a NUL byte is binary and skipped.
+ * Every text file under `root`, POSIX-relative to `base`; a file holding a NUL
+ * byte is binary and skipped.
  */
-async function textsUnder(
-  root: string,
-  base: string,
-  keep: (name: string) => boolean = () => true,
-): Promise<Text[]> {
+async function textsUnder(root: string, base: string): Promise<Text[]> {
   const found: Text[] = [];
   async function walk(dir: string): Promise<void> {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -172,7 +183,7 @@ async function textsUnder(
       if (entry.isDirectory()) {
         if (entry.name === 'node_modules') continue;
         await walk(abs);
-      } else if (entry.isFile() && keep(entry.name)) {
+      } else if (entry.isFile()) {
         const bytes = await readFile(abs);
         if (bytes.includes(0)) continue;
         found.push({
@@ -192,13 +203,14 @@ function templateTexts(): Promise<Text[]> {
 }
 
 /**
- * The flat `gco-*` reusables (subdirectories are not permitted) and every file
- * of every composite action, relative to the repository root.
+ * Every flat workflow, reusable or devkit's own (subdirectories are not
+ * permitted), and every file of every composite action, relative to the
+ * repository root.
  */
 async function reusableTexts(): Promise<Text[]> {
   const workflows = path.join(REPOSITORY, '.github/workflows');
   const flat = (await readdir(workflows, { withFileTypes: true })).filter(
-    (entry) => entry.isFile() && /^gco-.*\.yml$/.test(entry.name),
+    (entry) => entry.isFile() && entry.name.endsWith('.yml'),
   );
   const reusables = await Promise.all(
     flat.map(async (entry) => ({
@@ -224,6 +236,7 @@ describe('templates, reusable workflows and composite actions carry no plan coor
       '(plan step 5.11)',
       'Probe (S4): the browser',
       'from Phase 2 of the plan',
+      '  # Daily. This is the gate Phases 4 and 5 lean on: a migration that half-lands surfaces the',
       'the hub runs (D16): `healthcheck`',
       'Fixed `co.galanov` root (design §5.9); org is',
       'is left un-re-registered. Design §5.2.',
@@ -403,22 +416,47 @@ describe('templates, reusable workflows and composite actions carry no plan coor
       "#   the job's other steps 0.5; wrangler reader install 2; route guard 1 per declared",
       "description: 'Released version to deploy (e.g., 1.0.0). Must match an existing GHCR image.'",
       "# Liveness is H1 (a `gco-doctor` conformance rule) plus H2 (this job's own detection)",
+      'minified by R8 in a release build',
+      'R8 full mode strips the unused classes',
+      'an ECDSA P-256 key, or P-384',
+      'signed with ES256 over P-521',
     ]) {
       expect(findings('x', line, REUSABLE_COORDINATES)).toEqual([]);
     }
+    // The shapes templates are scanned without, on the template lines they collide with.
+    for (const line of [
+      "    rule: 'R1',",
+      "# Same Go toolchain as the go component's Dockerfile and dependencies/go/go.mod (1.26),",
+    ]) {
+      expect(findings('x', line, TEMPLATE_COORDINATES)).toEqual([]);
+      expect(findings('x', line, REUSABLE_COORDINATES)).toEqual([`x:1: ${line.trim()}`]);
+    }
+    // The shapes templates share, on the template line they carried.
+    expect(
+      findings(
+        'x',
+        '    #   block above would pin this job under DE-13 in any case.',
+        TEMPLATE_COORDINATES,
+      ),
+    ).toEqual(['x:1: #   block above would pin this job under DE-13 in any case.']);
   });
 
   it('finds none in any template file', async () => {
     const texts = await templateTexts();
     expect(texts.length).toBeGreaterThan(100);
-    expect(texts.flatMap(({ file, text }) => findings(file, text))).toEqual([]);
+    expect(texts.flatMap(({ file, text }) => findings(file, text, TEMPLATE_COORDINATES))).toEqual(
+      [],
+    );
   });
 
-  it('finds none in any reusable workflow or composite action', async () => {
+  it('finds none in any workflow or composite action', async () => {
     const texts = await reusableTexts();
     expect(
-      texts.filter(({ file }) => file.startsWith('.github/workflows/')).length,
+      texts.filter(({ file }) => file.startsWith('.github/workflows/gco-')).length,
     ).toBeGreaterThan(20);
+    expect(
+      texts.filter(({ file }) => file.startsWith('.github/workflows/devkit-')).length,
+    ).toBeGreaterThan(5);
     expect(texts.filter(({ file }) => file.startsWith('.github/actions/')).length).toBeGreaterThan(
       20,
     );
