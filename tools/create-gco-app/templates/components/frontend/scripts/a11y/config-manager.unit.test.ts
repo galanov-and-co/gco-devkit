@@ -165,9 +165,9 @@ describe('ConfigManager.loadConfig()', () => {
 });
 
 /**
- * The checked URLs name the address the preview server is bound to, never
- * `localhost` — the browser would otherwise resolve it for itself
- * (galanov-and-co/gco-devkit#1020).
+ * The checked URLs are built on the origin the server answers — 127.0.0.1 for
+ * one the check started, the recorded URL for one it adopted — never on a
+ * hard-coded `localhost` (galanov-and-co/gco-devkit#1020).
  */
 describe('ConfigManager.getTestUrls()', () => {
   let root: string;
@@ -187,7 +187,7 @@ describe('ConfigManager.getTestUrls()', () => {
     await fs.rm(root, { recursive: true, force: true });
   });
 
-  it('builds each configured page on 127.0.0.1 and the bound port', async () => {
+  it('builds each configured page on the origin it is given', async () => {
     await fs.writeFile(
       join(root, '.axe.json'),
       JSON.stringify({
@@ -200,13 +200,17 @@ describe('ConfigManager.getTestUrls()', () => {
     );
     await manager.loadConfig();
 
-    expect(manager.getTestUrls(4322)).toEqual([
+    expect(manager.getTestUrls('http://127.0.0.1:4322')).toEqual([
       'http://127.0.0.1:4322/en/',
       'http://127.0.0.1:4322/en/about/',
     ]);
+    expect(manager.getTestUrls('http://localhost:4321/')).toEqual([
+      'http://localhost:4321/en/',
+      'http://localhost:4321/en/about/',
+    ]);
   });
 
-  it('falls back to the homepage on 127.0.0.1 when no URL is configured', () => {
-    expect(manager.getTestUrls(4321)).toEqual(['http://127.0.0.1:4321']);
+  it('falls back to the homepage on that origin when no URL is configured', () => {
+    expect(manager.getTestUrls('http://127.0.0.1:4321')).toEqual(['http://127.0.0.1:4321']);
   });
 });

@@ -116,7 +116,7 @@ describe('portFromServerOutput', () => {
 });
 
 describe('ServerManager', () => {
-  let portOpen: MockInstance<(port: number) => Promise<boolean>>;
+  let portOpen: MockInstance<(port: number, host?: string) => Promise<boolean>>;
 
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -288,11 +288,15 @@ describe('ServerManager', () => {
      * Astro may already have forked one before whatever went wrong. Throwing
      * without tearing that down would hand the next run a server to adopt.
      */
-    it('kills the child and stops any daemon when the start fails', async () => {
+    it('kills the child and stops the daemon it forked when the start fails', async () => {
       vi.useFakeTimers();
       portOpen.mockResolvedValue(false);
-      mockReadFile.mockResolvedValue(lockJson());
       vi.spyOn(process, 'kill').mockReturnValue(true);
+      // The lock appears only once astro has been spawned: the daemon is this start's own.
+      mockSpawn.mockImplementation(() => {
+        mockReadFile.mockResolvedValue(lockJson());
+        return child;
+      });
 
       const started = createManager().startPreviewServer(4321);
       const assertion = expect(started).rejects.toThrow();
@@ -408,8 +412,12 @@ describe('ServerManager', () => {
      * The lock file's pid is the discriminator, so the ordering cannot matter.
      */
     it('identifies the daemon even when the port opens before the child is reaped', async () => {
-      mockReadFile.mockResolvedValue(lockJson());
-      portOpen.mockResolvedValue(true);
+      // Lock and port both appear with the spawn (the default world opens the
+      // port then): a lock already live beforehand would be someone else's.
+      mockSpawn.mockImplementation(() => {
+        mockReadFile.mockResolvedValue(lockJson());
+        return child;
+      });
       vi.spyOn(process, 'kill').mockReturnValue(true);
       // The child is still un-reaped: `exitCode`/`signalCode` are null and no
       // `exit` event has fired, yet the daemon is already serving.
@@ -476,7 +484,7 @@ describe('ServerManager', () => {
       expect(info).toEqual({
         pid: DAEMON_PID,
         port: 4321,
-        url: 'http://localhost:4321',
+        url: 'http://127.0.0.1:4321',
         owned: false,
       });
       expect(mockReadFile).toHaveBeenCalledWith('/tmp/project/.astro/preview.json', 'utf8');
@@ -512,6 +520,67 @@ describe('ServerManager', () => {
       portOpen.mockResolvedValue(false);
 
       expect(await createManager().checkExistingServer()).toBeNull();
+    });
+  });
+
+  /**
+   * A preview server the developer started by hand, without `--host`, binds
+   * wherever its `localhost` resolved — `[::1]:4321` on macOS — and records
+   * `http://localhost:4321` in the lock. 127.0.0.1 does not answer it.
+   * The check must adopt it or leave it alone; it must never stop it.
+   */
+  describe('a server someone else started on ::1', () => {
+    const answersOnIpv6Only = (port: number, host?: string): Promise<boolean> =>
+      Promise.resolve(port === 4321 && host === '::1');
+
+    beforeEach(() => {
+      mockReadFile.mockResolvedValue(lockJson({ url: 'http://localhost:4321' }));
+      vi.spyOn(process, 'kill').mockReturnValue(true);
+      portOpen.mockImplementation(answersOnIpv6Only);
+    });
+
+    it('is adopted at the URL its lock records, and left running', async () => {
+      const manager = createManager();
+
+      const info = await manager.checkExistingServer();
+      await manager.cleanup();
+
+      expect(info).toEqual({
+        pid: DAEMON_PID,
+        port: 4321,
+        url: 'http://localhost:4321',
+        owned: false,
+      });
+      expect(mockSpawn).not.toHaveBeenCalled();
+      expect(mockExecFile).not.toHaveBeenCalled();
+      expect(process.kill).not.toHaveBeenCalledWith(DAEMON_PID, 'SIGTERM');
+      expect(process.kill).not.toHaveBeenCalledWith(DAEMON_PID, 'SIGKILL');
+    });
+
+    /**
+     * Astro refuses to start beside a live lock and exits 1. The failed start
+     * then tears down what it left behind — which must not include the server
+     * the refusal was about.
+     */
+    it('is not stopped by a start that Astro refuses', async () => {
+      portOpen.mockResolvedValue(false);
+      mockSpawn.mockImplementation(() => {
+        queueMicrotask(() => {
+          child.stderr.emit(
+            'data',
+            Buffer.from('Another astro preview server is already running.'),
+          );
+          child.exitCode = 1;
+          child.emit('exit', 1, null);
+        });
+        return child;
+      });
+
+      await expect(createManager().startPreviewServer(4321)).rejects.toThrow(/already running/);
+
+      expect(mockExecFile).not.toHaveBeenCalled();
+      expect(process.kill).not.toHaveBeenCalledWith(DAEMON_PID, 'SIGTERM');
+      expect(process.kill).not.toHaveBeenCalledWith(DAEMON_PID, 'SIGKILL');
     });
   });
 

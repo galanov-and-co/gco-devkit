@@ -1,7 +1,8 @@
 <% /*
- * `path` is appended to `http://localhost:<preview port>` and must resolve to a
- * real page: `scripts/a11y/accessibility-tester.ts` aborts the run on any
- * non-2xx response rather than reporting zero violations against a 404 body.
+ * `path` is appended to the preview server's origin — `http://127.0.0.1:<preview
+ * port>` for the server the check starts — and must resolve to a real page:
+ * `scripts/a11y/accessibility-tester.ts` aborts the run on any non-2xx
+ * response rather than reporting zero violations against a 404 body.
  * It therefore follows the Astro `base` AND the default locale — see
  * astro.config.ts.eta. Under `prefixDefaultLocale: true`, the base root is a
  * redirect stub, not the authored home page.

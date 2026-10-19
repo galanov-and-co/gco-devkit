@@ -54,8 +54,8 @@ async function run(): Promise<number> {
   const serverInfo =
     (await serverManager.checkExistingServer()) ?? (await serverManager.startPreviewServer());
 
-  // Get URLs to test — from the port the server ACTUALLY bound, not the one asked for
-  const urls = configManager.getTestUrls(serverInfo.port);
+  // Get URLs to test — on the origin the server ACTUALLY answers, not the port asked for
+  const urls = configManager.getTestUrls(serverInfo.url);
   console.info('Test URLs configured', { count: urls.length, urls });
 
   // Run accessibility checks

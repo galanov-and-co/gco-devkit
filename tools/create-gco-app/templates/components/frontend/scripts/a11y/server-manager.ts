@@ -133,6 +133,8 @@ export class ServerManager {
   private readonly projectRoot: string;
   private readonly astroBinOverride: string | undefined;
   private astroBinCache: string | null = null;
+  /** Pid of a live lock that predates the current start, which this script must never stop. */
+  private foreignLockPid: number | null = null;
 
   constructor(options: ServerManagerOptions = {}) {
     this.projectRoot =
@@ -140,7 +142,15 @@ export class ServerManager {
     this.astroBinOverride = options.astroBin;
   }
 
-  async isPortOpen(port: number): Promise<boolean> {
+  /**
+   * Whether `host` accepts a TCP connection on `port`.
+   *
+   * `host` defaults to {@link PREVIEW_HOST}, the address a server this script
+   * starts is bound to. Pass an IP literal rather than a name: Node resolves a
+   * name for `connect()` with `AI_ADDRCONFIG`, which can leave out the address
+   * the server is listening on.
+   */
+  async isPortOpen(port: number, host: string = PREVIEW_HOST): Promise<boolean> {
     if (!Number.isInteger(port) || port < VALIDATION.PORT_MIN || port > VALIDATION.PORT_MAX) {
       return false;
     }
@@ -163,7 +173,7 @@ export class ServerManager {
         _resolve(false);
       });
 
-      socket.connect(port, PREVIEW_HOST);
+      socket.connect(port, host);
     });
   }
 
@@ -177,6 +187,14 @@ export class ServerManager {
    *
    * Astro versions that write no lock file have no pre-existing server this can
    * recognise, so the check starts its own.
+   *
+   * A server this script did not start may not be on {@link PREVIEW_HOST}: one
+   * started by hand without `--host` binds wherever its `localhost` resolved,
+   * which is `::1` on macOS. So a live lock that 127.0.0.1 does not answer is
+   * probed again at the address its own URL names, and adopted there — with
+   * that URL, which the browser resolves for itself. Only when neither answers
+   * is the lock treated as stale. A start that follows never stops the server
+   * this lock names; see {@link abortStart}.
    */
   async checkExistingServer(): Promise<ServerInfo | null> {
     const lock = await this.readLock();
@@ -184,15 +202,22 @@ export class ServerManager {
       return null;
     }
 
-    if (!(await this.isPortOpen(lock.port))) {
-      console.debug(
-        `Preview lock file names port ${lock.port}, but nothing answers on ${PREVIEW_HOST}; ignoring it`,
-      );
-      return null;
+    let url: string;
+    if (await this.isPortOpen(lock.port)) {
+      url = `http://${PREVIEW_HOST}:${lock.port}`;
+    } else {
+      const lockHost = loopbackLiteral(lock.url);
+      if (lockHost === null || !(await this.isPortOpen(lock.port, lockHost))) {
+        console.debug(
+          `Preview lock file names ${lock.url}, but nothing answers on port ${lock.port}; ignoring it`,
+        );
+        return null;
+      }
+      url = new URL(lock.url).origin;
     }
 
-    console.log(`Preview server already running for this project on port ${lock.port}`);
-    this.serverInfo = { ...lock, owned: false };
+    console.log(`Preview server already running for this project at ${url}`);
+    this.serverInfo = { pid: lock.pid, port: lock.port, url, owned: false };
     return this.serverInfo;
   }
 
@@ -227,6 +252,12 @@ export class ServerManager {
      * whatever else is listening.
      */
     const portIsFree = !(await this.isPortOpen(requestedPort));
+
+    // A live lock already on disk is someone else's server — one
+    // `checkExistingServer` could not reach. Astro will refuse to start beside
+    // it; nothing below may adopt it as this start's daemon, or stop it.
+    const before = await this.readLock();
+    this.foreignLockPid = before && this.isProcessAlive(before.pid) ? before.pid : null;
     if (!portIsFree) {
       console.warn(
         `Port ${requestedPort} is already in use by another process; Astro will ` +
@@ -470,8 +501,14 @@ export class ServerManager {
 
   /** The port from a lock file describing a live server for this project. */
   private async livePortFromLock(): Promise<number | null> {
+    const lock = await this.ownLock();
+    return lock ? lock.port : null;
+  }
+
+  /** The lock file when it names a live process this start created, else `null`. */
+  private async ownLock(): Promise<PreviewLock | null> {
     const lock = await this.readLock();
-    return lock && this.isProcessAlive(lock.pid) ? lock.port : null;
+    return lock && this.isProcessAlive(lock.pid) && lock.pid !== this.foreignLockPid ? lock : null;
   }
 
   /**
@@ -493,11 +530,11 @@ export class ServerManager {
     child: ChildProcess,
     listeningPort: number,
   ): Promise<{ pid: number; port: number; url: string }> {
-    const lock = await this.readLock();
+    const lock = await this.ownLock();
     const childPid = child.pid ?? -1;
     const childRunning = child.exitCode === null && child.signalCode === null;
 
-    if (lock && this.isProcessAlive(lock.pid) && lock.pid !== childPid) {
+    if (lock && lock.pid !== childPid) {
       // A detached daemon owns the server. Astro's own `stop` is the only
       // handle on it.
       if (childRunning) {
@@ -555,10 +592,13 @@ export class ServerManager {
    * Best-effort teardown for a start that failed partway.
    *
    * Kills the foreground child if it is still up, and — because it may already
-   * have forked a daemon this run never got as far as adopting — stops any
-   * daemon recorded for this project. Failures here are swallowed: the caller
-   * is about to throw the real reason, and burying it under a cleanup error
-   * would be worse than leaving a note in the log.
+   * have forked a daemon this run never got as far as adopting — stops the
+   * daemon recorded for this project, but only one this start created. A lock
+   * that was live before the spawn names somebody else's server: Astro refused
+   * to start beside it, and stopping it would take it from whoever started it.
+   * Failures here are swallowed: the caller is about to throw the real reason,
+   * and burying it under a cleanup error would be worse than leaving a note in
+   * the log.
    */
   private async abortStart(child: ChildProcess): Promise<void> {
     this.child = null;
@@ -568,8 +608,7 @@ export class ServerManager {
       child.kill('SIGKILL');
     }
 
-    const lock = await this.readLock();
-    if (lock && this.isProcessAlive(lock.pid)) {
+    if (await this.ownLock()) {
       try {
         await this.runAstro(['stop'], TIMEOUTS.SERVER_STOP_COMMAND);
       } catch (error) {
@@ -682,6 +721,22 @@ export class ServerManager {
 
   private sleep(ms: number): Promise<void> {
     return new Promise((_resolve) => setTimeout(_resolve, ms));
+  }
+}
+
+/**
+ * The address to probe for a lock file's URL when {@link PREVIEW_HOST} did not
+ * answer, or `null` when there is none.
+ *
+ * Only `localhost` has one: `::1`, the loopback {@link PREVIEW_HOST} does not
+ * cover. A URL naming any other host is not one `url-validator.ts` lets the
+ * check scan.
+ */
+function loopbackLiteral(url: string): string | null {
+  try {
+    return new URL(url).hostname === 'localhost' ? '::1' : null;
+  } catch {
+    return null;
   }
 }
 

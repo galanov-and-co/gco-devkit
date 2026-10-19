@@ -3,7 +3,7 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { z } from 'zod';
 
-import { FILES, PREVIEW_HOST, VALIDATION } from './constants.js';
+import { FILES, VALIDATION } from './constants.js';
 
 // Zod schemas for validation. Every object is strict: zod's default strips an
 // unknown key, which turns a misspelt one (`check` for `checks`, `rule` for
@@ -136,13 +136,20 @@ export class ConfigManager {
     return outputDir;
   }
 
-  getTestUrls(port: number): string[] {
+  /**
+   * The pages to check, on the server's own origin.
+   *
+   * @param origin - where the preview server answers, from `ServerInfo.url`:
+   *   `http://127.0.0.1:<port>` for a server this check started, or the URL
+   *   recorded by one it adopted.
+   */
+  getTestUrls(origin: string): string[] {
+    const baseUrl = new URL(origin).origin;
     if (this.config?.urls?.length && this.config.urls.length > 0) {
-      const baseUrl = `http://${PREVIEW_HOST}:${port}`;
       return this.config.urls.map((page) => `${baseUrl}${page.path}`);
     }
 
     console.warn('No URLs configured, falling back to homepage only');
-    return [`http://${PREVIEW_HOST}:${port}`];
+    return [baseUrl];
   }
 }
