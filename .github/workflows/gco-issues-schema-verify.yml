@@ -239,7 +239,7 @@ jobs:
           printf '//npm.pkg.github.com/:_authToken=%s\n' "$GH_PACKAGES_TOKEN" >> "$NPMRC_PATH"
           echo "NPM_CONFIG_USERCONFIG=${NPMRC_PATH}" >> "$GITHUB_ENV"
 
-      # Narrowed to what step 3.2 measured. `permission-*` inputs are the action's kebab-case
+      # Narrowed to the permission set measured above. `permission-*` inputs are the action's kebab-case
       # spelling of the API's snake_case names; `metadata` is auto-granted and has no input.
       # `owner` with no `repositories` scopes the token to the whole organization installation,
       # which is what a check covering every repository needs — a token scoped to fewer
@@ -254,7 +254,7 @@ jobs:
       # environment, so both are sent. Measured, with a control: without `issue_fields` the
       # CLI exits 2 naming it ("organization … returned no issue fields or issue types"), and
       # this job exits 0 — which it could not do unless the permission arrived
-      # (run 35002782122, step 3.2's ablation run 35002183923 for the control). If the action
+      # (run 35002782122, with the ablation run 35002183923 above as the control). If the action
       # ever starts filtering unknown inputs the job goes RED with that same message, never
       # silently green.
       - name: Mint the GCO App installation token

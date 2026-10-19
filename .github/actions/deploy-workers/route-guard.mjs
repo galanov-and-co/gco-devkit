@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /**
- * The route guard (reusable production deploy plan, D2, D4, D5).
+ * The route guard: every route declared in the checkable `zone_name` form, no pattern
+ * another Worker holds, and no production route change the dispatch did not declare
+ * (`portfolio/how-to/deploy.md`).
  *
  *   node route-guard.mjs pre    before `wrangler deploy`
  *   node route-guard.mjs post   after it

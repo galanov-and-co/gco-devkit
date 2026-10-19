@@ -2,7 +2,7 @@
  * Reads a Worker's effective configuration for one environment with wrangler's own
  * reader (`unstable_readConfig`), at the wrangler version the repository's lockfile pins.
  *
- * Why wrangler and not a TOML parser (reusable production deploy plan, D3): `routes`
+ * Why wrangler and not a TOML parser: `routes`
  * inherit from the top level into a named environment, and an `[env.X]` value replaces
  * rather than merges. A second implementation of those rules would drift from the one
  * that deploys.

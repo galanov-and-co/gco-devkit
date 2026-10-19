@@ -195,7 +195,7 @@ runs:
           exit "$status"
         fi
 
-    # D6: the version wrangler uploaded must be the one the deployment routes at 100%.
+    # The version wrangler uploaded must be the one the deployment routes at 100%.
     - name: Read back the deployed version
       id: read-back
       if: inputs.dry-run != 'true'
