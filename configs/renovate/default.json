@@ -14,6 +14,10 @@
   "automerge": false,
   "labels": ["dependencies", "bot"],
   "commitMessagePrefix": "chore(deps):",
+  "toolSettings": {
+    "description": "The default heap of a pnpm child on the 8 GB private-repository ubuntu-latest runner is about 1.9 GB; nightale's catalog-major lockfile update needs about 2.0 GB live (measured 2006 MB).",
+    "nodeMaxMemory": 3072
+  },
   "packageRules": [
     {
       "description": "Internal @galanov-and-co packages: skip release-age delay (we trust our own scope)",
