@@ -113,8 +113,8 @@ jobs:
   android-e2e:
     name: Android E2E (Maestro)
     # runner-class: architecture-bound
-    #   Google publishes no Linux/aarch64 Android emulator, so this is the only entry in
-    #   DA-3 with no path off `ubuntu-latest` at any price. Not a cost decision.
+    #   Google publishes no Linux/aarch64 Android emulator, so this job has no path off
+    #   `ubuntu-latest` at any price. Not a cost decision.
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -175,14 +175,14 @@ jobs:
       # Where Maestro's own failure evidence is staged for upload — see the collect step.
       MAESTRO_DEBUG_DIR: ${{ github.workspace }}/maestro-debug
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
       # So the raw log is the evidence source and the summary append is a convenience that
       # is allowed to fail loudly without failing the job.
       #
-      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # The built-in token's reach is NOT echoed here: the runner already emits it
       # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
       # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
       # declared block and no `github` context property can show. Verified against run

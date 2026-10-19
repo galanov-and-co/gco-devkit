@@ -67,14 +67,14 @@ jobs:
       # Slash-free suffix for artifact names (artifact names cannot contain '/').
       artifact-suffix: ${{ steps.suffix.outputs.value }}
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
       # So the raw log is the evidence source and the summary append is a convenience that
       # is allowed to fail loudly without failing the job.
       #
-      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # The built-in token's reach is NOT echoed here: the runner already emits it
       # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
       # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
       # declared block and no `github` context property can show. Verified against run
@@ -117,14 +117,14 @@ jobs:
     outputs:
       dist-uploaded: ${{ steps.build.outputs.dist-artifact-id }}
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
       # So the raw log is the evidence source and the summary append is a convenience that
       # is allowed to fail loudly without failing the job.
       #
-      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # The built-in token's reach is NOT echoed here: the runner already emits it
       # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
       # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
       # declared block and no `github` context property can show. Verified against run
@@ -180,14 +180,14 @@ jobs:
       run:
         working-directory: ${{ inputs.frontend-path }}
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
       # So the raw log is the evidence source and the summary append is a convenience that
       # is allowed to fail loudly without failing the job.
       #
-      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # The built-in token's reach is NOT echoed here: the runner already emits it
       # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
       # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
       # declared block and no `github` context property can show. Verified against run
@@ -240,14 +240,14 @@ jobs:
       run:
         working-directory: ${{ inputs.frontend-path }}
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
       # So the raw log is the evidence source and the summary append is a convenience that
       # is allowed to fail loudly without failing the job.
       #
-      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # The built-in token's reach is NOT echoed here: the runner already emits it
       # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
       # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
       # declared block and no `github` context property can show. Verified against run
@@ -301,14 +301,14 @@ jobs:
       run:
         working-directory: ${{ inputs.frontend-path }}
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
       # So the raw log is the evidence source and the summary append is a convenience that
       # is allowed to fail loudly without failing the job.
       #
-      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # The built-in token's reach is NOT echoed here: the runner already emits it
       # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
       # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
       # declared block and no `github` context property can show. Verified against run
@@ -403,14 +403,14 @@ jobs:
       run:
         working-directory: ${{ inputs.frontend-path }}
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
       # So the raw log is the evidence source and the summary append is a convenience that
       # is allowed to fail loudly without failing the job.
       #
-      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # The built-in token's reach is NOT echoed here: the runner already emits it
       # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
       # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
       # declared block and no `github` context property can show. Verified against run
@@ -461,7 +461,7 @@ jobs:
     # runner-class: calibrated
     #   Lighthouse thresholds are calibrated against the observed `ubuntu-latest` spread, and
     #   the Oracle free tier is burstable and shared — variance is what flips a threshold
-    #   intermittently (DA-3). Revisitable once the `benchmarkIndex` band assertion below has
+    #   intermittently. Revisitable once the `benchmarkIndex` band assertion below has
     #   a recorded band from a real host change; until then the pin stands.
     runs-on: ubuntu-latest
     if: >-
@@ -473,14 +473,14 @@ jobs:
       run:
         working-directory: ${{ inputs.frontend-path }}
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
       # So the raw log is the evidence source and the summary append is a convenience that
       # is allowed to fail loudly without failing the job.
       #
-      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # The built-in token's reach is NOT echoed here: the runner already emits it
       # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
       # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
       # declared block and no `github` context property can show. Verified against run
@@ -518,7 +518,7 @@ jobs:
           LHCI_GITHUB_APP_TOKEN: ${{ secrets.LHCI_GITHUB_APP_TOKEN }}
         run: pnpm run performance:lighthouse
 
-      # STEP 5.5 — RECORD the MEASURING MACHINE, not only the measurement.
+      # RECORD the MEASURING MACHINE, not only the measurement.
       #
       # Pinning to `ubuntu-latest` is not a stability guarantee: GitHub changes hosted-runner
       # hardware without notice, so these thresholds are already exposed to a silent host
@@ -622,14 +622,14 @@ jobs:
       run:
         working-directory: ${{ inputs.frontend-path }}
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
       # So the raw log is the evidence source and the summary append is a convenience that
       # is allowed to fail loudly without failing the job.
       #
-      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # The built-in token's reach is NOT echoed here: the runner already emits it
       # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
       # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
       # declared block and no `github` context property can show. Verified against run
@@ -683,10 +683,11 @@ jobs:
     name: Visual Regression Tests
     needs: [build_frontend, setup]
     # runner-class: slot-expensive
-    #   Runs the amd64 `vrt-runner` image DA-1 pins, so an arm64 host means QEMU at 5-20x.
-    #   On a two-slot fleet that monopolises half the capacity for the length of the run
-    #   (DA-2). The baseline generator in `gco-frontend-vrt-baselines.yml` carries the same
-    #   pin for the same reason — a producer and consumer must not render on different hosts.
+    #   Runs the `vrt-runner` image pinned to amd64 — Playwright names a snapshot by OS, not
+    #   architecture, so one baseline set fits one architecture — and an arm64 host means QEMU at
+    #   5-20x, holding a fleet slot for the length of the run. The baseline generator in
+    #   `gco-frontend-vrt-baselines.yml` carries the same pin for the same reason — a producer and
+    #   consumer must not render on different hosts.
     runs-on: ubuntu-latest
     if: >-
       inputs.enable-vrt &&
@@ -701,14 +702,14 @@ jobs:
       run:
         working-directory: ${{ inputs.frontend-path }}
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
       # So the raw log is the evidence source and the summary append is a convenience that
       # is allowed to fail loudly without failing the job.
       #
-      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # The built-in token's reach is NOT echoed here: the runner already emits it
       # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
       # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
       # declared block and no `github` context property can show. Verified against run
@@ -804,14 +805,14 @@ jobs:
       run:
         working-directory: ${{ inputs.frontend-path }}
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
       # So the raw log is the evidence source and the summary append is a convenience that
       # is allowed to fail loudly without failing the job.
       #
-      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # The built-in token's reach is NOT echoed here: the runner already emits it
       # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
       # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
       # declared block and no `github` context property can show. Verified against run
@@ -883,14 +884,14 @@ jobs:
     env:
       GH_PACKAGES_TOKEN: ''
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
       # So the raw log is the evidence source and the summary append is a convenience that
       # is allowed to fail loudly without failing the job.
       #
-      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # The built-in token's reach is NOT echoed here: the runner already emits it
       # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
       # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
       # declared block and no `github` context property can show. Verified against run

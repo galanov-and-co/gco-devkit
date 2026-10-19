@@ -55,10 +55,9 @@ permissions:
   contents: read
   packages: write
 
-# Step 5.12b. Keyed per `devkit/rules/reusable-workflows.md` §8 as amended by 5.12a:
-# Keyed on `path`, and LIVE: `devkit-release.yml` matrixes this over every
-# released npm path. `cancel-in-progress: false` — a version published to the
-# registry cannot be unpublished, so a cancelled run leaves durable state.
+# Keyed on `path` as well as the ref (`devkit/rules/reusable-workflows.md` §8), and LIVE:
+# `devkit-release.yml` matrixes this over every released npm path. `cancel-in-progress: false` — a
+# version published to the registry cannot be unpublished, so a cancelled run leaves durable state.
 concurrency:
   group: gco-publish-npm-${{ inputs.path }}-${{ github.ref }}
   cancel-in-progress: false
@@ -67,7 +66,7 @@ jobs:
   publish:
     name: npm publish ${{ inputs.path }}
     # runner-class: credential-bearing (write-scoped built-in token)
-    #   The workflow-level block grants `packages: write` (DE-13). A malicious
+    #   The workflow-level block grants `packages: write`. A malicious
     #   `@galanov-and-co/*` version is installed — and its lifecycle scripts executed — by
     #   every repository's CI and every developer machine. Renovate's 7-day
     #   `minimumReleaseAge` guards a NEWLY published version and nothing at all against a
@@ -78,14 +77,14 @@ jobs:
     # cancel leaves as durable state; hosted, so a wedge holds no fleet slot (reusable-workflows §13).
     timeout-minutes: 10
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
       # So the raw log is the evidence source and the summary append is a convenience that
       # is allowed to fail loudly without failing the job.
       #
-      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # The built-in token's reach is NOT echoed here: the runner already emits it
       # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
       # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
       # declared block and no `github` context property can show. Verified against run

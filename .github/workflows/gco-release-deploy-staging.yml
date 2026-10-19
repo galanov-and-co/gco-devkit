@@ -60,7 +60,7 @@ jobs:
     name: Deploy (${{ inputs.service-path }} -> ${{ inputs.environment }})
     # runner-class: credential-bearing (write-capable organisation secret)
     #   Consumes `CLOUDFLARE_API_TOKEN` (required) and `DEPLOY_SSH_KEY` (optional) — both
-    #   write-capable to production infrastructure (DA-7), both hand-rotated.
+    #   write-capable to production infrastructure, both hand-rotated.
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     # §13, derived. Measured with the guard, read-back and verify steps: one run, 56 s (nightale staging, run
@@ -77,14 +77,14 @@ jobs:
     #   zones); doubled and rounded up to 5: 30.
     timeout-minutes: 30
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
       # So the raw log is the evidence source and the summary append is a convenience that
       # is allowed to fail loudly without failing the job.
       #
-      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # The built-in token's reach is NOT echoed here: the runner already emits it
       # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
       # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
       # declared block and no `github` context property can show. Verified against run

@@ -39,7 +39,7 @@
 // candidate list, and narrowing on it was never load-bearing: the marker already decided
 // every match, so the label's whole contribution was a smaller list plus a precondition —
 // the label had to pre-exist in the repository, or the job exited 2 before doing anything.
-// The label-consolidation phase retired it, and renaming it would have re-created a
+// Nothing needs it, and a renamed label would re-create a
 // prerequisite the design does not need. What went with it: the `PRODUCER_LABEL` constant,
 // the pre-write probe that asserted the label existed, the `labels:` qualifier on the
 // candidate listing, and the `labels` array on the POST that creates the notice. The cost

@@ -79,7 +79,7 @@ jobs:
     name: Validate Release (${{ inputs.service-path }} v${{ inputs.version }})
     # runner-class: credential-bearing (write-capable organisation secret)
     #   Every job in this workflow is pinned: `CLOUDFLARE_API_TOKEN` is declared at
-    #   workflow-call level and deploys arbitrary code to production Workers (DA-7).
+    #   workflow-call level and deploys arbitrary code to production Workers.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -87,14 +87,14 @@ jobs:
       component: ${{ steps.meta.outputs.component }}
       tag: ${{ steps.meta.outputs.tag }}
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
       # So the raw log is the evidence source and the summary append is a convenience that
       # is allowed to fail loudly without failing the job.
       #
-      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # The built-in token's reach is NOT echoed here: the runner already emits it
       # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
       # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
       # declared block and no `github` context property can show. Verified against run
@@ -176,10 +176,11 @@ jobs:
       !cancelled() && needs.validate.result == 'success' && inputs.migrations-path != '' &&
       (needs.pseudo-scan.result == 'success' || needs.pseudo-scan.result == 'skipped')
     # runner-class: credential-bearing (write-capable organisation secret)
-    #   Consumes `CLOUDFLARE_API_TOKEN` (DA-7) and applies migrations to a production D1
+    #   Consumes `CLOUDFLARE_API_TOKEN` and applies migrations to a production D1
     #   database.
     runs-on: ubuntu-latest
-    # An environment declaration with no protection rules (reusable production deploy plan, D9).
+    # An environment with no protection rules: the deployment is recorded per environment, and a
+    # later per-environment token is a secrets-only change.
     environment: ${{ inputs.environment }}
     # §13, derived. Measured with the route check: one run, 79 s (gco-iam staging, run 37125932557, 2026-10-03);
     #   before it, the longest was 65 s (n=4 gco-iam runs, 2026-08-13 to 2026-08-28). Departs from 2 x measured (5):
@@ -189,14 +190,14 @@ jobs:
     #   doubled and rounded up to 5: 10.
     timeout-minutes: 10
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
       # So the raw log is the evidence source and the summary append is a convenience that
       # is allowed to fail loudly without failing the job.
       #
-      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # The built-in token's reach is NOT echoed here: the runner already emits it
       # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
       # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
       # declared block and no `github` context property can show. Verified against run
@@ -239,7 +240,7 @@ jobs:
     needs: validate
     if: inputs.enable-pseudo-scan && inputs.environment == 'production'
     # runner-class: credential-bearing (write-capable organisation secret)
-    #   As `validate` above: every job in this workflow is pinned by `CLOUDFLARE_API_TOKEN` (DA-7).
+    #   As `validate` above: every job in this workflow is pinned by `CLOUDFLARE_API_TOKEN`.
     #   This job installs the product, so it is a job of its own: the deploy job installs nothing.
     runs-on: ubuntu-latest
     # §13, no run history: the job has never run (every caller's run of it, in gco-iam and nightale, is skipped).
@@ -308,9 +309,10 @@ jobs:
       (needs.migrate-d1.result == 'success' || needs.migrate-d1.result == 'skipped') &&
       (needs.pseudo-scan.result == 'success' || needs.pseudo-scan.result == 'skipped')
     # runner-class: credential-bearing (write-capable organisation secret)
-    #   Consumes `CLOUDFLARE_API_TOKEN` directly (DA-7).
+    #   Consumes `CLOUDFLARE_API_TOKEN` directly.
     runs-on: ubuntu-latest
-    # An environment declaration with no protection rules (reusable production deploy plan, D9).
+    # An environment with no protection rules: the deployment is recorded per environment, and a
+    # later per-environment token is a secrets-only change.
     environment: ${{ inputs.environment }}
     # §13, derived. Measured with the guard and read-back steps: one run, 42 s (gco-iam staging, run 37125932557,
     #   2026-10-03); before them, the longest was 46 s (n=11 successful Cloudflare deploy jobs in nightale and
@@ -321,14 +323,14 @@ jobs:
     #   with two zones; doubled and rounded up to 5: 20.
     timeout-minutes: 20
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
       # So the raw log is the evidence source and the summary append is a convenience that
       # is allowed to fail loudly without failing the job.
       #
-      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # The built-in token's reach is NOT echoed here: the runner already emits it
       # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
       # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
       # declared block and no `github` context property can show. Verified against run

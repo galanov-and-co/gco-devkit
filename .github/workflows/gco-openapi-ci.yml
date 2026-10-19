@@ -31,10 +31,10 @@ permissions:
 env:
   GH_PACKAGES_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
 
-# Keyed on `go-version-file` as well as the ref (§8, as amended by 5.12a) — that is the
-# input the matrix varies. LIVE shape: `common/openapi-ci.yml.eta` emits
-# `strategy.matrix.include` over every Go component, so a two-component project ran this
-# twice in one job under one caller ref and the second leg cancelled the first.
+# Keyed on `go-version-file` as well as the ref (`devkit/rules/reusable-workflows.md` §8) — that is
+# the input the matrix varies. LIVE shape: `common/openapi-ci.yml.eta` emits
+# `strategy.matrix.include` over every Go component, so a two-component project runs this twice in
+# one job under one caller ref, and the ref alone would cancel the first leg.
 concurrency:
   group: openapi-${{ inputs.go-version-file }}-${{ github.ref }}
   cancel-in-progress: true
@@ -49,14 +49,14 @@ jobs:
       run:
         working-directory: packages/openapi
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
       # So the raw log is the evidence source and the summary append is a convenience that
       # is allowed to fail loudly without failing the job.
       #
-      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # The built-in token's reach is NOT echoed here: the runner already emits it
       # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
       # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
       # declared block and no `github` context property can show. Verified against run
@@ -92,14 +92,14 @@ jobs:
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 15
     steps:
-      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the
+      # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
       # `bash -e` a failing command exits the block, `tee` still returns 0, and the step
       # reports SUCCESS with the rest of its output missing (observed, run 30641578052).
       # So the raw log is the evidence source and the summary append is a convenience that
       # is allowed to fail loudly without failing the job.
       #
-      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it
+      # The built-in token's reach is NOT echoed here: the runner already emits it
       # itself, unconditionally, as the `GITHUB_TOKEN Permissions` group in "Set up job" —
       # and it emits the EFFECTIVE scopes, after intersection with the caller, which no
       # declared block and no `github` context property can show. Verified against run
