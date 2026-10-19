@@ -1,15 +1,19 @@
 /**
- * The environment for a command run in a scaffold that is not a git repository yet (gco-devkit#1037).
+ * The environment for a command run in a scaffold that is not a git repository yet, or that must reach only its own
+ * repository (gco-devkit#1037).
  *
  * A scaffold's `pnpm install` runs lefthook's npm postinstall, which runs `lefthook install` in the directory the
  * install started in (`INIT_CWD`) and skips only when `CI` is set and `LEFTHOOK` is not. lefthook finds its repository
- * the way git does, walking up from that directory. With the scaffold not a repository yet, the walk reaches whatever
+ * through git, which walks up from that directory. With the scaffold not a repository yet, the walk reaches whatever
  * repository encloses it, the umbrella checkout or a devkit worktree, and lefthook overwrites that repository's
- * hooks with ones that run the scaffold's binary.
+ * hooks with ones that run the scaffold's binary. pnpm 11 also installs before a `pnpm run` or `pnpm exec` whenever
+ * it finds the dependencies out of date (`verifyDepsBeforeRun`), so any pnpm command can reach the postinstall.
  *
- * `GIT_CEILING_DIRECTORIES` stops the walk at the scaffold: git, and lefthook through it, sees no repository, as when
- * nothing encloses the scaffold at all. `GIT_DIR` and `GIT_WORK_TREE` name a repository without any walk, so they are
- * removed. The guard is on git rather than on lefthook, so it holds for any install script that finds a repository.
+ * `GIT_CEILING_DIRECTORIES` stops the walk before the scaffold's parent: git, and lefthook through it, sees no
+ * repository above the scaffold, as when nothing encloses it at all. A repository the scaffold itself is stays found.
+ * `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR` and `GIT_INDEX_FILE` name a repository or its index with no walk at
+ * all, and git exports them to hooks, `!` aliases and `rebase --exec`, so they are removed. The guard is on git rather
+ * than on lefthook, so it holds for any install script that finds a repository.
  */
 
 import { realpathSync } from 'node:fs';
@@ -21,15 +25,15 @@ export interface RunEnvironment {
   readonly unset: readonly string[];
 }
 
-/** Git variables that name a repository directly, bypassing discovery. */
-const REPOSITORY_VARIABLES = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR'] as const;
+/** Git variables that name a repository, or its index, directly, bypassing discovery. */
+export const REPOSITORY_VARIABLES = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE'] as const;
 
-/** `dir` must exist. Any `GIT_CEILING_DIRECTORIES` already inherited stays, after this one. */
-export function outsideAnyRepository(
-  dir: string,
-  inherited: NodeJS.ProcessEnv = process.env,
-): RunEnvironment {
-  const ceiling = path.dirname(realpathSync(dir));
+/**
+ * No repository above `ceiling` is discoverable from below it. `ceiling` must be a real path as the filesystem
+ * spells it: git compares it with the working directory byte for byte. Any `GIT_CEILING_DIRECTORIES` already
+ * inherited stays, after this one.
+ */
+export function noRepositoryAbove(ceiling: string, inherited: NodeJS.ProcessEnv = process.env): RunEnvironment {
   const existing = inherited['GIT_CEILING_DIRECTORIES'];
   return {
     set: {
@@ -38,6 +42,16 @@ export function outsideAnyRepository(
     },
     unset: REPOSITORY_VARIABLES,
   };
+}
+
+/**
+ * No repository but `dir` itself is discoverable from `dir`. `dir` must exist. The real path comes from the
+ * filesystem (`realpathSync.native`), so a caller's spelling in another letter case still names the ceiling git
+ * compares with: on a case-insensitive volume `/users/x` opens `/Users/x`, and git would walk past a ceiling spelt
+ * the caller's way.
+ */
+export function outsideAnyRepository(dir: string, inherited: NodeJS.ProcessEnv = process.env): RunEnvironment {
+  return noRepositoryAbove(path.dirname(realpathSync.native(dir)), inherited);
 }
 
 /** `inherited` with `environment` applied. */

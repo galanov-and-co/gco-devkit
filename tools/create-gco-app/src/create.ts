@@ -13,8 +13,8 @@
  *    `go mod tidy` internally so `go.sum` is in place by the end.
  * 9. Render GitHub workflows from templates/.github/workflows/, then seed the
  *    project's wiki section when a gco-wiki checkout is reachable
- * 10. pnpm install (if options.install), then `pnpm openapi:codegen` when a worker or go is present, both with
- *     no repository discoverable from the tree, so no install script reaches an enclosing one
+ * 10. pnpm install (if options.install), then `pnpm openapi:codegen` when a worker or go is present. From here on
+ *     every command runs where no repository but the tree itself is discoverable, so none reaches an enclosing one
  * 11. git init + initial commit (if options.git), then the git hooks (if options.install too)
  * 12. Preview the work-tracking schema for the new repository (if options.git) —
  *     ALWAYS a dry run, never `--apply`; the outcome is reported, never thrown
@@ -114,10 +114,10 @@ export interface CreateOptions {
   runIssueSchemaCommand?: CommandRunner;
   /**
    * Runs one `pnpm` command in the target directory: steps 10 and 11 call it. Injected by tests,
-   * which stand in for the registry install; production passes nothing and spawns `pnpm`. `environment`, when
-   * given, is applied over the inherited environment: step 10 passes `outsideAnyRepository`.
+   * which stand in for the registry install; production passes nothing and spawns `pnpm`. `environment` is applied
+   * over the inherited environment: every call passes `outsideAnyRepository`.
    */
-  runPnpmCommand?: (targetDir: string, args: string[], environment?: RunEnvironment) => Promise<void>;
+  runPnpmCommand?: (targetDir: string, args: string[], environment: RunEnvironment) => Promise<void>;
 }
 
 // ─── File helpers ────────────────────────────────────────────────────────────
@@ -414,13 +414,13 @@ async function writeInitialConfigs(
 
 // ─── pnpm install ─────────────────────────────────────────────────────────────
 
-async function runPnpm(targetDir: string, args: string[], environment?: RunEnvironment): Promise<void> {
+async function runPnpm(targetDir: string, args: string[], environment: RunEnvironment): Promise<void> {
   const { spawn } = await import('node:child_process');
 
   await new Promise<void>((resolve, reject) => {
     const child = spawn('pnpm', args, {
       cwd: targetDir,
-      env: environment === undefined ? process.env : applyRunEnvironment(environment),
+      env: applyRunEnvironment(environment),
       stdio: 'inherit',
       shell: false,
     });
@@ -437,13 +437,15 @@ async function runPnpm(targetDir: string, args: string[], environment?: RunEnvir
 
 // ─── git init ────────────────────────────────────────────────────────────────
 
-async function runGitInit(targetDir: string): Promise<void> {
-  await execFileAsync('git', ['init'], { cwd: targetDir });
-  await execFileAsync('git', ['add', '-A'], { cwd: targetDir });
+/** `environment` keeps an inherited `GIT_DIR` (or `GIT_WORK_TREE`, `GIT_INDEX_FILE`) from naming another repository. */
+async function runGitInit(targetDir: string, environment: RunEnvironment): Promise<void> {
+  const env = applyRunEnvironment(environment);
+  await execFileAsync('git', ['init'], { cwd: targetDir, env });
+  await execFileAsync('git', ['add', '-A'], { cwd: targetDir, env });
   await execFileAsync(
     'git',
     ['commit', '-m', 'chore: initial scaffold'],
-    { cwd: targetDir },
+    { cwd: targetDir, env },
   );
 }
 
@@ -683,12 +685,13 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   }
 
   // 10. pnpm install. The tree is not a repository yet, so lefthook's postinstall would walk up to the repository
-  // enclosing it, if any, and overwrite that repository's hooks: no repository is discoverable from the tree while
-  // it installs (`outsideAnyRepository`, gco-devkit#1037). The codegen gets the same, because pnpm installs again
-  // before a run whenever it finds the dependencies out of date.
+  // enclosing it, if any, and overwrite that repository's hooks, and an inherited `GIT_DIR` names one with no walk
+  // (git exports it to hooks, `!` aliases and `rebase --exec`). Every command from here to the end runs where no
+  // repository but the tree itself is discoverable (`outsideAnyRepository`, gco-devkit#1037): the codegen too, since
+  // pnpm installs again before a run whenever it finds the dependencies out of date, and steps 11 and 12.
+  const noRepository = outsideAnyRepository(targetDir);
   let openapiCodegenPending = false;
   if (install) {
-    const noRepository = outsideAnyRepository(targetDir);
     await pnpm(targetDir, ['install'], noRepository);
     // 10.1 The generated OpenAPI artifacts (the Worker's `src/generated/orval`, each caller's
     // `src/generated/clients`) are committed, and `openapi-codegen-check` refuses any commit that
@@ -713,13 +716,14 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   // not an incomplete catalog (`i18n-check`), not a commit to `main`. The hooks go in AFTER the
   // initial commit, which they would refuse: it is made on `main`. A `--no-install` scaffold has no
   // lefthook yet; its first install, step 12's included (gco-devkit#839), runs the postinstall
-  // inside its own repository.
+  // inside its own repository. `git init`, the commit and the hooks reach only the tree's own
+  // repository, whatever `GIT_DIR` the caller exported.
   let gitHooksPending = false;
   if (git) {
-    await runGitInit(targetDir);
+    await runGitInit(targetDir, noRepository);
     if (install) {
       try {
-        await pnpm(targetDir, ['exec', 'lefthook', 'install']);
+        await pnpm(targetDir, ['exec', 'lefthook', 'install'], noRepository);
       } catch {
         gitHooksPending = true;
       }
@@ -735,6 +739,7 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
   const issueSchema = git
     ? await applyIssueSchema({
         projectRoot: targetDir,
+        environment: noRepository,
         ...(options.runIssueSchemaCommand === undefined
           ? {}
           : { run: options.runIssueSchemaCommand }),

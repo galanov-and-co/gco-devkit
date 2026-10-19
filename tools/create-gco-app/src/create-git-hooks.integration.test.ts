@@ -70,24 +70,21 @@ afterEach(async () => {
 
 /** The `pnpm` stand-in. `fail` names a command that exits non-zero. */
 function pnpmStandIn(fail?: string): {
-  run: (targetDir: string, args: string[], environment?: RunEnvironment) => Promise<void>;
+  run: (targetDir: string, args: string[], environment: RunEnvironment) => Promise<void>;
   calls: string[];
 } {
   const calls: string[] = [];
-  const run = async (targetDir: string, args: string[], environment?: RunEnvironment): Promise<void> => {
+  const run = async (targetDir: string, args: string[], environment: RunEnvironment): Promise<void> => {
     const command = args.join(' ');
     calls.push(command);
     if (command === fail) throw new Error(`pnpm ${command} exited with code 1`);
     if (command === 'install') {
       await execFileAsync(process.execPath, [LEFTHOOK_POSTINSTALL], {
         cwd: targetDir,
-        env: {
-          ...(environment === undefined ? process.env : applyRunEnvironment(environment)),
-          INIT_CWD: targetDir,
-        },
+        env: { ...applyRunEnvironment(environment), INIT_CWD: targetDir },
       });
     } else if (command === 'exec lefthook install') {
-      await execFileAsync(LEFTHOOK_BIN, ['install'], { cwd: targetDir });
+      await execFileAsync(LEFTHOOK_BIN, ['install'], { cwd: targetDir, env: applyRunEnvironment(environment) });
     }
     // `openapi:codegen` writes generated sources this test does not read.
   };
@@ -174,6 +171,7 @@ describe('createProject — inside another repository (gco-devkit#1037)', () => 
   /** A repository with a lefthook config naming `HOOKS`, and a sentinel script for each. */
   async function enclosingRepository(): Promise<string> {
     const repo = await mkdtemp(path.join(tmpdir(), 'cga-hooks-enclosing-'));
+    tempDirs.push(repo);
     await execFileAsync('git', ['init', '-q'], { cwd: repo });
     await writeFile(
       path.join(repo, 'lefthook.yml'),
@@ -182,6 +180,8 @@ describe('createProject — inside another repository (gco-devkit#1037)', () => 
     for (const name of HOOKS) {
       await writeFile(path.join(repo, '.git', 'hooks', name), `#!/bin/sh\n# sentinel ${name}\n`, { mode: 0o755 });
     }
+    await execFileAsync('git', ['add', 'lefthook.yml'], { cwd: repo });
+    await execFileAsync('git', ['commit', '-q', '-m', 'enclosing'], { cwd: repo });
     return repo;
   }
 
@@ -213,5 +213,33 @@ describe('createProject — inside another repository (gco-devkit#1037)', () => 
 
     expect(await hookFiles(repo)).toEqual(before);
     expect(existsSync(path.join(targetDir, '.git'))).toBe(false);
+  }, 180_000);
+
+  // Git exports `GIT_DIR` to hooks, `!` aliases and `rebase --exec`, and in a linked worktree it names the
+  // worktree's own directory under the main checkout. It names a repository with no walk, so a scaffold made far
+  // from that repository still reached it.
+  it("keeps the commit and the hooks out of the repository an exported GIT_DIR names", async () => {
+    const repo = await enclosingRepository();
+    const before = await hookFiles(repo);
+    const elsewhere = await mkdtemp(path.join(tmpdir(), 'cga-hooks-elsewhere-'));
+    tempDirs.push(elsewhere);
+
+    process.env['GIT_DIR'] = path.join(repo, '.git');
+    let made: Awaited<ReturnType<typeof scaffold>>;
+    try {
+      made = await scaffold({ install: true, git: true, parent: elsewhere });
+    } finally {
+      delete process.env['GIT_DIR'];
+    }
+
+    expect(await hookFiles(repo)).toEqual(before);
+    expect(await lastSubject(repo)).toBe('enclosing');
+    const { stdout: count } = await execFileAsync('git', ['rev-list', '--count', 'HEAD'], { cwd: repo });
+    expect(count.trim()).toBe('1');
+    expect(existsSync(path.join(made.targetDir, '.git'))).toBe(true);
+    expect(await lastSubject(made.targetDir)).toBe('chore: initial scaffold');
+    for (const name of ['pre-commit', 'commit-msg']) {
+      expect(await hook(made.targetDir, name), `.git/hooks/${name}`).toMatch(/lefthook/);
+    }
   }, 180_000);
 });

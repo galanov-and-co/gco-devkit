@@ -37,6 +37,7 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { applyRunEnvironment, type RunEnvironment } from './outside-any-repository.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -55,11 +56,13 @@ export type CommandRunner = (
   file: string,
   args: readonly string[],
   cwd: string,
+  environment?: RunEnvironment,
 ) => Promise<CommandOutcome>;
 
-const defaultRunner: CommandRunner = async (file, args, cwd) => {
+const defaultRunner: CommandRunner = async (file, args, cwd, environment) => {
   try {
-    const { stdout, stderr } = await execFileAsync(file, [...args], { cwd });
+    const env = environment === undefined ? process.env : applyRunEnvironment(environment);
+    const { stdout, stderr } = await execFileAsync(file, [...args], { cwd, env });
     return { exitCode: 0, output: `${stdout}${stderr}` };
   } catch (error) {
     const failure = error as { code?: number; stdout?: string; stderr?: string; message?: string };
@@ -83,6 +86,11 @@ export interface ApplyIssueSchemaOptions {
   readonly projectRoot: string;
   /** Injected in tests; defaults to a real `execFile`. */
   readonly run?: CommandRunner;
+  /**
+   * Applied over the inherited environment for both commands. `pnpm exec` installs first when the dependencies
+   * are out of date, so lefthook's postinstall can run here (gco-devkit#839).
+   */
+  readonly environment?: RunEnvironment;
 }
 
 /**
@@ -96,7 +104,8 @@ export async function applyIssueSchema(
   const { projectRoot } = options;
   const run = options.run ?? defaultRunner;
 
-  const auth = await run('gh', ['auth', 'status'], projectRoot);
+  const { environment } = options;
+  const auth = await run('gh', ['auth', 'status'], projectRoot, environment);
   if (auth.exitCode !== 0) {
     return {
       ran: false,
@@ -107,7 +116,7 @@ export async function applyIssueSchema(
     };
   }
 
-  const result = await run('pnpm', ['exec', 'issues', 'schema', 'apply'], projectRoot);
+  const result = await run('pnpm', ['exec', 'issues', 'schema', 'apply'], projectRoot, environment);
 
   if (result.exitCode !== 0) {
     return {

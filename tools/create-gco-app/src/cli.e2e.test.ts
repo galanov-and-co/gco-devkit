@@ -430,9 +430,10 @@ describe('6.4 create — pnpm install succeeds', () => {
 });
 
 // ─── create inside another repository (gco-devkit#1037) ──────────────────────
-// Installs from the registry as 6.4 does. lefthook's npm postinstall runs `lefthook install -f` in the directory
-// the install was started from, and returns early only when `CI` is set and `LEFTHOOK` is not; `LEFTHOOK=1` makes
-// it run here in CI too, as it does on a developer machine.
+// Installs from the registry as 6.4 does. lefthook's npm postinstall runs `lefthook install` in the directory the
+// install was started from (2.1.x passes `-f`; 2.2.x passes nothing and overwrites the hooks all the same), and
+// returns early only when `CI` is set and `LEFTHOOK` is not; `LEFTHOOK=1` makes it run here in CI too, as it does on
+// a developer machine.
 
 describe('create — inside another repository', () => {
   const HOOKS = ['pre-commit', 'commit-msg', 'pre-push'];
@@ -462,7 +463,7 @@ describe('create — inside another repository', () => {
     const enclosing = path.join(tmpDir, 'enclosing');
     await mkdir(enclosing);
     await promisify(execFile)('git', ['init', '-q'], { cwd: enclosing, env: { ...process.env, ...env } });
-    // A lefthook config of its own, as gco-devkit and the umbrella have: `lefthook install -f` run here would
+    // A lefthook config of its own, as gco-devkit and the umbrella have: `lefthook install` run here would
     // overwrite the hooks it names, and with none it writes a config of its own.
     const enclosingConfig = HOOKS.map((name) => `${name}:\n  jobs:\n    - run: 'true'\n`).join('');
     await writeFile(path.join(enclosing, 'lefthook.yml'), enclosingConfig);
