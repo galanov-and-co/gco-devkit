@@ -12,7 +12,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { parse as parseYaml } from 'yaml';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { REPOSITORY_VARIABLES } from './scaffold/outside-any-repository.js';
+import { INHERITED_GIT_VARIABLES } from './scaffold/outside-any-repository.js';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -465,7 +465,7 @@ describe('create — inside another repository', () => {
     await mkdir(enclosing);
     // Without the variables git exports to hooks and `rebase --exec`, which would aim this `git init` elsewhere.
     const gitEnv: NodeJS.ProcessEnv = { ...process.env, ...env };
-    for (const name of REPOSITORY_VARIABLES) delete gitEnv[name];
+    for (const name of INHERITED_GIT_VARIABLES) delete gitEnv[name];
     await promisify(execFile)('git', ['init', '-q'], { cwd: enclosing, env: gitEnv });
     // A lefthook config of its own, as gco-devkit and the umbrella have: `lefthook install` run here would
     // overwrite the hooks it names, and with none it writes a config of its own.
@@ -514,7 +514,9 @@ describe('create --no-install --no-git', () => {
     expect(exitCode, `stderr: ${stderr}`).toBe(0);
 
     const flat = stdout.replace(/\s+/g, ' ');
-    expect(flat).toContain('env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE');
+    expect(flat).toContain(
+      'env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT',
+    );
     expect(flat).toMatch(/GIT_CEILING_DIRECTORIES=\S+ pnpm install/);
   });
 });

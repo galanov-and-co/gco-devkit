@@ -437,7 +437,7 @@ async function runPnpm(targetDir: string, args: string[], environment: RunEnviro
 
 // ─── git init ────────────────────────────────────────────────────────────────
 
-/** `environment` keeps an inherited `GIT_DIR` (or `GIT_WORK_TREE`, `GIT_INDEX_FILE`) from naming another repository. */
+/** `environment` keeps an inherited `GIT_DIR`, `GIT_INDEX_FILE` or `git -c` config from reaching another repository. */
 async function runGitInit(targetDir: string, environment: RunEnvironment): Promise<void> {
   const env = applyRunEnvironment(environment);
   await execFileAsync('git', ['init'], { cwd: targetDir, env });

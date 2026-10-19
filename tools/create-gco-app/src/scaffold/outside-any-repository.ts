@@ -12,8 +12,12 @@
  * `GIT_CEILING_DIRECTORIES` stops the walk before the scaffold's parent: git, and lefthook through it, sees no
  * repository above the scaffold, as when nothing encloses it at all. A repository the scaffold itself is stays found.
  * `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR` and `GIT_INDEX_FILE` name a repository or its index with no walk at
- * all, and git exports them to hooks, `!` aliases and `rebase --exec`, so they are removed. The guard holds for every
- * script that finds its repository through git; one that walks the directories for a `.git` of its own is not stopped.
+ * all, and git exports them to hooks, `!` aliases and `rebase --exec`, so they are removed. So are
+ * `GIT_CONFIG_PARAMETERS`, which `git -c` exports to the same commands, and `GIT_CONFIG_COUNT`, without which git
+ * reads no `GIT_CONFIG_KEY_n`/`GIT_CONFIG_VALUE_n`: config passed that way reaches the scaffold's own repository,
+ * and a `core.hooksPath` in it sends the initial commit through, and lefthook's install into, the hooks it names.
+ * The guard holds for every script that finds its repository through git; one that walks the directories for a
+ * `.git` of its own is not stopped.
  */
 
 import { realpathSync } from 'node:fs';
@@ -25,8 +29,18 @@ export interface RunEnvironment {
   readonly unset: readonly string[];
 }
 
-/** Git variables that name a repository, or its index, directly, bypassing discovery. */
-export const REPOSITORY_VARIABLES = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE'] as const;
+/**
+ * Inherited git variables a scaffold's commands must not see: those that name a repository, or its index, directly,
+ * bypassing discovery, and those that pass config from the command that started this one.
+ */
+export const INHERITED_GIT_VARIABLES = [
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_COMMON_DIR',
+  'GIT_INDEX_FILE',
+  'GIT_CONFIG_PARAMETERS',
+  'GIT_CONFIG_COUNT',
+] as const;
 
 /**
  * No repository above `ceiling` is discoverable from below it. `ceiling` must be a real path as the filesystem
@@ -40,7 +54,7 @@ export function noRepositoryAbove(ceiling: string, inherited: NodeJS.ProcessEnv 
       GIT_CEILING_DIRECTORIES:
         existing === undefined || existing === '' ? ceiling : `${ceiling}${path.delimiter}${existing}`,
     },
-    unset: REPOSITORY_VARIABLES,
+    unset: INHERITED_GIT_VARIABLES,
   };
 }
 

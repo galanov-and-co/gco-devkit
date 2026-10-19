@@ -9,7 +9,7 @@ import {
   applyRunEnvironment,
   noRepositoryAbove,
   outsideAnyRepository,
-  REPOSITORY_VARIABLES,
+  INHERITED_GIT_VARIABLES,
   shellLine,
 } from './outside-any-repository.js';
 
@@ -18,7 +18,7 @@ const execFileAsync = promisify(execFile);
 /** This process's environment without the variables git exports to hooks and `rebase --exec`. */
 function cleanEnv(): NodeJS.ProcessEnv {
   const env = { ...process.env };
-  for (const name of REPOSITORY_VARIABLES) delete env[name];
+  for (const name of INHERITED_GIT_VARIABLES) delete env[name];
   delete env['GIT_CEILING_DIRECTORIES'];
   return env;
 }
@@ -83,6 +83,25 @@ describe('outsideAnyRepository', () => {
     await expect(gitDir(tree, env)).rejects.toThrow(/not a git repository/);
   });
 
+  it('removes the variables `git -c` and an environment use to pass config, so no hooksPath gets through', async () => {
+    const { repo } = await treeInRepository();
+    const hooksPath = (env: NodeJS.ProcessEnv) =>
+      execFileAsync('git', ['config', 'core.hooksPath'], { cwd: repo, env }).then(
+        ({ stdout }) => stdout.trim(),
+        () => undefined,
+      );
+    for (const inherited of [
+      { ...cleanEnv(), GIT_CONFIG_PARAMETERS: "'core.hookspath'='/elsewhere/hooks'" },
+      { ...cleanEnv(), GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.hooksPath', GIT_CONFIG_VALUE_0: '/elsewhere/hooks' },
+    ]) {
+      expect(await hooksPath(inherited)).toBe('/elsewhere/hooks');
+      const env = applyRunEnvironment(outsideAnyRepository(repo, inherited), inherited);
+      expect(env['GIT_CONFIG_PARAMETERS']).toBeUndefined();
+      expect(env['GIT_CONFIG_COUNT']).toBeUndefined();
+      expect(await hooksPath(env)).toBeUndefined();
+    }
+  });
+
   // git compares the ceiling with the working directory byte for byte. On a case-insensitive volume a caller's
   // `/users/x` opens `/Users/x`, so a ceiling kept in the caller's case is passed straight by. On a case-sensitive
   // volume no other spelling opens the tree, and the cell checks the tree's own spelling.
@@ -127,7 +146,8 @@ describe('shellLine', () => {
 
   it('quotes a value the shell would split', () => {
     expect(shellLine(noRepositoryAbove("/a b/it's", {}), 'pnpm install')).toBe(
-      "env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE GIT_CEILING_DIRECTORIES='/a b/it'\\''s' " +
+      'env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT ' +
+        "GIT_CEILING_DIRECTORIES='/a b/it'\\''s' " +
         'pnpm install',
     );
   });

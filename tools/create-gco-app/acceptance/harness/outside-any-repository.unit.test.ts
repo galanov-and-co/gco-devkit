@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
-import { REPOSITORY_VARIABLES } from '../../src/scaffold/outside-any-repository.js';
+import { INHERITED_GIT_VARIABLES } from '../../src/scaffold/outside-any-repository.js';
 import { confineGitBelow } from './outside-any-repository.js';
 
 const execFileAsync = promisify(execFile);
@@ -36,7 +36,7 @@ afterEach(async () => {
  */
 function baseEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, LEFTHOOK: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
-  for (const name of REPOSITORY_VARIABLES) delete env[name];
+  for (const name of INHERITED_GIT_VARIABLES) delete env[name];
   delete env['GIT_CEILING_DIRECTORIES'];
   return env;
 }
@@ -116,7 +116,7 @@ describe('confineGitBelow — the acceptance run’s guard (gco-devkit#1037)', (
     const once = env['GIT_CEILING_DIRECTORIES'];
     confineGitBelow(root, env);
 
-    for (const name of REPOSITORY_VARIABLES) expect(env[name], name).toBeUndefined();
+    for (const name of INHERITED_GIT_VARIABLES) expect(env[name], name).toBeUndefined();
     expect(env['GIT_CEILING_DIRECTORIES']).toBe(once);
   });
 

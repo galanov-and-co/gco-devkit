@@ -24,7 +24,7 @@ import { createProject } from './create.js';
 import type { CommandOutcome, CommandRunner } from './scaffold/apply-issue-schema.js';
 import {
   applyRunEnvironment,
-  REPOSITORY_VARIABLES,
+  INHERITED_GIT_VARIABLES,
   type RunEnvironment,
 } from './scaffold/outside-any-repository.js';
 
@@ -50,7 +50,7 @@ const ENV_OVERRIDES: Record<string, string | undefined> = {
   GIT_COMMITTER_NAME: 'create-gco-app tests',
   GIT_COMMITTER_EMAIL: 'tests@example.invalid',
   LEFTHOOK: '1',
-  ...Object.fromEntries(REPOSITORY_VARIABLES.map((name) => [name, undefined])),
+  ...Object.fromEntries(INHERITED_GIT_VARIABLES.map((name) => [name, undefined])),
 };
 const SAVED_ENV: Record<string, string | undefined> = {};
 beforeAll(async () => {
@@ -284,6 +284,34 @@ describe('createProject — inside another repository (gco-devkit#1037)', () => 
       expect(await hook(made.targetDir, name), `.git/hooks/${name}`).toMatch(/lefthook/);
     }
   }, 180_000);
+
+  // `git -c core.hooksPath=… <!alias>` exports the setting as GIT_CONFIG_PARAMETERS, and an environment can carry it
+  // as GIT_CONFIG_COUNT/KEY_n/VALUE_n. Either reaches the scaffold's own repository: its initial commit runs the
+  // hooks the path names, and lefthook installs into that path instead of the scaffold's `.git/hooks`.
+  for (const [form, variables] of [
+    ['GIT_CONFIG_PARAMETERS', (hooks: string) => ({ GIT_CONFIG_PARAMETERS: `'core.hookspath'='${hooks}'` })],
+    [
+      'GIT_CONFIG_COUNT',
+      (hooks: string) => ({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.hooksPath', GIT_CONFIG_VALUE_0: hooks }),
+    ],
+  ] as const) {
+    it(`keeps the hooks out of a core.hooksPath inherited through ${form}`, async () => {
+      const repo = await enclosingRepository();
+      const before = await hookFiles(repo);
+      const elsewhere = await mkdtemp(path.join(tmpdir(), 'cga-hooks-elsewhere-'));
+      tempDirs.push(elsewhere);
+
+      const made = await withExported(variables(path.join(repo, '.git', 'hooks')), () =>
+        scaffold({ install: true, git: true, parent: elsewhere }),
+      );
+
+      expect(await hookFiles(repo)).toEqual(before);
+      expect(await lastSubject(made.targetDir)).toBe('chore: initial scaffold');
+      for (const name of ['pre-commit', 'commit-msg']) {
+        expect(await hook(made.targetDir, name), `.git/hooks/${name}`).toMatch(/lefthook/);
+      }
+    }, 180_000);
+  }
 
   // `--no-install` with git: step 11 installs nothing, and the first install is the one pnpm runs before step 12's
   // `pnpm exec issues schema apply`. Its postinstall must reach only the scaffold's own repository, whatever a
