@@ -7,6 +7,10 @@
  * `how-to/`, `overview/`) or a published standard is citable; a planning or
  * notes document, its section numbers, its decision, finding and step ids and
  * its acceptance tier names are not.
+ *
+ * The same holds for devkit's reusable workflows (`.github/workflows/gco-*.yml`)
+ * and composite actions (`.github/actions/**`): every product executes them
+ * through the moving `v1` tag, and their reader is that product's maintainer.
  */
 
 import { readdir, readFile } from 'node:fs/promises';
@@ -15,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const TEMPLATES = path.resolve(fileURLToPath(import.meta.url), '../../templates');
+const REPOSITORY = path.resolve(fileURLToPath(import.meta.url), '../../../..');
 
 const PLAN_COORDINATES: readonly RegExp[] = [
   /\bPD-[0-9]+\b/,
@@ -45,7 +50,7 @@ const PLAN_COORDINATES: readonly RegExp[] = [
   // `by T3.`, `the T1` at a line's end, `tiers T0–T3`) or in parentheses. A type
   // parameter or a local (`a: T1): T1`, `const T0 =`, `| T1 |`) follows punctuation,
   // a declaration keyword or an operator instead.
-  /(?<=\b(?!(?:const|let|var|type|extends|keyof|typeof|infer|new|as|is)\b)[a-z]+ )T[0-3](?![\w-])(?!\s*[=:<[(])(?! (?:type|parameter)\b)/,
+  /(?<=\b(?!(?:const|let|var|type|extends|keyof|typeof|infer|new|as|is|template)\b)[a-z]+ )T[0-3](?![\w-])(?!\s*[=:<[(])(?! (?:type|parameter)\b)/,
   /\((?:see )?T[0-3](?:[,/–-] ?T[0-3])*\)/,
   /(?<![\w-])T[0-3]-only\b/,
   /(?<![\w-])[Tt][0-3] (?:exemptions?|base|gates?|tiers?|rows?|suites?|tests?|checks?)\b/,
@@ -63,6 +68,38 @@ const PLAN_COORDINATES: readonly RegExp[] = [
  * (`portfolio/rules/i18n.md`, never a plan-relative `../overview/arch.md`) or a
  * published standard.
  */
+/**
+ * Shapes the reusables and composite actions carried. Templates are scanned
+ * without them: a template's own rule table names its rows `R1`–`R5`
+ * (`components/mobile/tools/expo-catalog.mjs`), which no pattern can tell from a
+ * plan's requirement id.
+ */
+const REUSABLE_COORDINATES: readonly RegExp[] = [
+  ...PLAN_COORDINATES,
+  // A decision id with a hyphen (`(DA-3)`, `DA-1:`, `DA-7's`, `(A-4)`).
+  /(?<![\w/=#@.:-])[A-Z]{1,2}-[0-9]{1,3}(?![\w/.-])/,
+  // A lettered step (`5.12a`, `(5.9b)`, `5.8a's`), never a semver (`5.12.0`) nor a
+  // ratio or unit (`1.5x`, `2.5s`, `0.5ms`).
+  /(?<![\w./-])[0-9]+\.[0-9]+[a-f](?![\w.-])/,
+  // A step number standing alone in parentheses (`ROUTING EVIDENCE (5.9)`), never a
+  // measurement (`(1320.5)`) nor a version (`(e.g., 1.0.0)`).
+  /(?<![\w.])\([0-9]{1,2}\.[0-9]{1,2}[a-f]?\)/,
+  // A requirement id, never Cloudflare R2 (`R2`) nor an id inside a word or path.
+  /(?<![\w/=#@.:-])R(?!2(?![0-9]))[0-9]{1,3}(?![\w/.-])/,
+  // A plan's numbered section, named or by document (`hub host plan 6.6/6.7`,
+  // `the plan's §5`, `design doc's §5`, `rfc.md §5`).
+  /\bplan [0-9]+\.[0-9]+/,
+  /\b(?:plan|design doc)(?:'s)? §/,
+  /\brfc\.md\b/,
+  // A bare finding, gap or tier id that does the arguing (`F11 says`, `T3 covers it`).
+  /(?<![\w-])[FGT][0-9]+ (?:says|covers|requires|holds|decides|decided)\b/,
+  /\(G[0-9]+(?:, ?G[0-9]+)*\)/,
+  /\bowner decided\b/,
+  /\b(?:PARK|STATE)\.md\b/,
+  // Transition narration naming a plan phase (`The label-consolidation phase retired it`).
+  /\bphase (?:retired|replaced|removed|renamed|added|introduced)\b/,
+];
+
 const STANDING_DOCUMENT = new RegExp(
   [
     String.raw`(?<![\w./-])[a-z][\w-]*/(?:rules|how-to|overview)/[\w./-]*\.md`,
@@ -98,39 +135,81 @@ function planSection(previous: string, line: string): boolean {
 }
 
 /** `file:line: text` for each line of `text` that carries a plan coordinate. */
-function findings(file: string, text: string): string[] {
+function findings(
+  file: string,
+  text: string,
+  patterns: readonly RegExp[] = PLAN_COORDINATES,
+): string[] {
   const lines = text.split('\n');
   return lines.flatMap((line, index) =>
-    PLAN_COORDINATES.some((pattern) => pattern.test(line)) || planSection(lines[index - 1] ?? '', line)
+    patterns.some((pattern) => pattern.test(line)) || planSection(lines[index - 1] ?? '', line)
       ? [`${file}:${index + 1}: ${line.trim()}`]
       : [],
   );
 }
 
-/** Every text file under `templates/`, POSIX-relative to it; a file holding a NUL byte is binary and skipped. */
-async function templateTexts(): Promise<{ file: string; text: string }[]> {
-  const found: { file: string; text: string }[] = [];
+interface Text {
+  file: string;
+  text: string;
+}
+
+/**
+ * Every text file under `root` whose basename `keep` accepts, POSIX-relative to
+ * `base`; a file holding a NUL byte is binary and skipped.
+ */
+async function textsUnder(
+  root: string,
+  base: string,
+  keep: (name: string) => boolean = () => true,
+): Promise<Text[]> {
+  const found: Text[] = [];
   async function walk(dir: string): Promise<void> {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
       const abs = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         if (entry.name === 'node_modules') continue;
         await walk(abs);
-      } else if (entry.isFile()) {
+      } else if (entry.isFile() && keep(entry.name)) {
         const bytes = await readFile(abs);
         if (bytes.includes(0)) continue;
         found.push({
-          file: path.relative(TEMPLATES, abs).split(path.sep).join('/'),
+          file: path.relative(base, abs).split(path.sep).join('/'),
           text: bytes.toString('utf8'),
         });
       }
     }
   }
-  await walk(TEMPLATES);
+  await walk(root);
   return found;
 }
 
-describe('templates carry no plan coordinate', () => {
+/** Every text file under `templates/`, relative to it. */
+function templateTexts(): Promise<Text[]> {
+  return textsUnder(TEMPLATES, TEMPLATES);
+}
+
+/**
+ * The flat `gco-*` reusables (subdirectories are not permitted) and every file
+ * of every composite action, relative to the repository root.
+ */
+async function reusableTexts(): Promise<Text[]> {
+  const workflows = path.join(REPOSITORY, '.github/workflows');
+  const flat = (await readdir(workflows, { withFileTypes: true })).filter(
+    (entry) => entry.isFile() && /^gco-.*\.yml$/.test(entry.name),
+  );
+  const reusables = await Promise.all(
+    flat.map(async (entry) => ({
+      file: `.github/workflows/${entry.name}`,
+      text: await readFile(path.join(workflows, entry.name), 'utf8'),
+    })),
+  );
+  return [
+    ...reusables,
+    ...(await textsUnder(path.join(REPOSITORY, '.github/actions'), REPOSITORY)),
+  ];
+}
+
+describe('templates, reusable workflows and composite actions carry no plan coordinate', () => {
   it('finds each coordinate shape in a line that holds it', () => {
     const lines = [
       'a floor (PD-253) here',
@@ -188,7 +267,7 @@ describe('templates carry no plan coordinate', () => {
       '(T0–T3)',
       'tiers T0–T3',
       'the T3-only exemption',
-      '      # Narrowed to what step 3.2 measured. `permission-*` inputs are the action\'s kebab-case',
+      "      # Narrowed to what step 3.2 measured. `permission-*` inputs are the action's kebab-case",
       ' * The route guard (reusable production deploy plan, D2, D4, D5).',
       '    # D6: the version wrangler uploaded must be the one the deployment routes at 100%.',
       'as D5 requires, refuse custom domains',
@@ -232,6 +311,7 @@ describe('templates carry no plan coordinate', () => {
       'the S3 bucket (S3)',
       'a D1 database binding (D1)',
       'the T1 type parameter',
+      ' * @template T1 the left element',
     ]) {
       expect(findings('x', line)).toEqual([]);
     }
@@ -253,16 +333,90 @@ describe('templates carry no plan coordinate', () => {
         ' * no negative case, so no acceptance row reddens on a wrong URL here — the T1\n' +
           ' * base pairing test',
       ),
-    ).toEqual(['x:1: * no negative case, so no acceptance row reddens on a wrong URL here — the T1']);
-    // A plan section on the line after a standing document is still a plan's.
-    expect(findings('x', '// (`portfolio/rules/i18n.md`.\n// The barrel is the fix (§5.5).')).toEqual([
-      'x:2: // The barrel is the fix (§5.5).',
+    ).toEqual([
+      'x:1: * no negative case, so no acceptance row reddens on a wrong URL here — the T1',
     ]);
+    // A plan section on the line after a standing document is still a plan's.
+    expect(
+      findings('x', '// (`portfolio/rules/i18n.md`.\n// The barrel is the fix (§5.5).'),
+    ).toEqual(['x:2: // The barrel is the fix (§5.5).']);
+  });
+
+  it('finds the shapes the reusables carried, and none of their neighbours', () => {
+    for (const line of [
+      '    #   intermittently (DA-3). Revisitable once the band assertion below has',
+      'DA-1: the image is pinned',
+      "      # DA-7's criterion is the credential's write reach",
+      '# Step 5.12b. Keyed per `devkit/rules/reusable-workflows.md` §8 as amended by 5.12a:',
+      '# Keyed on `frontend-path` as well as the ref (§8, as amended by 5.12a). Inside a called',
+      "      # The built-in token's reach is NOT echoed here (5.9b): the runner already emits it",
+      '      # ROUTING EVIDENCE (5.9) — first step, and it prints to the LOG before it touches the',
+      '      #   `docker/setup-qemu-action` before buildx, so the declaration is satisfied (5.3a).',
+      '    #   The workflow-level block grants `contents: write` (DE-13). No organisation secret is',
+      "      # 5.8a's explicit mapping bounds.",
+      '#   - Tags (R13): `vX.Y.Z-amd64` and `vX.Y.Z-arm64` per platform, the exact',
+      '  Push one image to GHCR under R13: refuse an exact tag that already exists',
+      '          # A database package first: it has a package.json too (hub host plan 6.6).',
+      '      # R13 (hub host plan 6.7): the composite refuses an exact tag',
+      '      # `threat-model.md` §9 (A-4) lists this key among the secrets',
+      '    # An environment declaration with no protection rules (reusable production deploy plan, D9).',
+      ' * Verifies a deployed site (reusable production deploy plan, D6 and D7). Every check runs,',
+      '# Reusable production deploy plan, D2, D4, D5. `deploy-workers` runs the same check',
+      '      # D7: production always verifies, so a deploy with no site to verify is refused here,',
+      'the contract is in rfc.md §5',
+      "as the plan's §5 says",
+      "the design doc's §5 settles it",
+      'F11 says the edge owns it',
+      'the gap closes (G11) here',
+      'T3 covers it',
+      'the owner decided to keep it',
+      'recorded in PARK.md',
+      'see STATE.md for the queue',
+      '// The label-consolidation phase retired it, and renaming it would have re-created a',
+    ]) {
+      expect(findings('x', line, REUSABLE_COORDINATES)).toEqual([`x:1: ${line.trim()}`]);
+    }
+    for (const line of [
+      ' * @template T1 the left element',
+      '# Keyed per `devkit/rules/reusable-workflows.md` §8: a caller makes one call per app',
+      '        uses: pnpm/action-setup@v5.12.0',
+      'version: 5.12.0',
+      '# QEMU at 5-20x, or 1.5x under Rosetta',
+      'timeout of 2.5s, or 0.5ms per call',
+      'binds a Cloudflare R2 bucket',
+      'uploads to R2: the bucket is private',
+      'the plan step runs `pnpm exec playwright install --dry-run`',
+      '        id: plan',
+      "      if: steps.plan.outputs.amd64 == 'true'",
+      'utf-8 text, UTF-8 output',
+      'the build phase runs first',
+      'the owner of the token decides',
+      'linux/amd64,linux/arm64',
+      'sha256:4f334c95',
+      '# BAND_LO=1200 sits just under the observed min (1320.5) — a floor near the data',
+      "description: 'Released version to deploy (e.g., 1.0.0). Must match an existing GHCR image.'",
+      "# Liveness is H1 (a `gco-doctor` conformance rule) plus H2 (this job's own detection)",
+    ]) {
+      expect(findings('x', line, REUSABLE_COORDINATES)).toEqual([]);
+    }
   });
 
   it('finds none in any template file', async () => {
     const texts = await templateTexts();
     expect(texts.length).toBeGreaterThan(100);
     expect(texts.flatMap(({ file, text }) => findings(file, text))).toEqual([]);
+  });
+
+  it('finds none in any reusable workflow or composite action', async () => {
+    const texts = await reusableTexts();
+    expect(
+      texts.filter(({ file }) => file.startsWith('.github/workflows/')).length,
+    ).toBeGreaterThan(20);
+    expect(texts.filter(({ file }) => file.startsWith('.github/actions/')).length).toBeGreaterThan(
+      20,
+    );
+    expect(texts.flatMap(({ file, text }) => findings(file, text, REUSABLE_COORDINATES))).toEqual(
+      [],
+    );
   });
 });
