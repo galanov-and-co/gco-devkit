@@ -288,6 +288,15 @@ describe('createProject — full create (all component types)', () => {
     expect(renovateWorkflow).toContain("if: github.event_name == 'workflow_dispatch'");
     expect(renovateWorkflow).toContain('RENOVATE_FORCE={"schedule": null}');
     expect(renovateWorkflow).toContain('RENOVATE_REPORT_TYPE: logging');
+    // Registry read for first-party packages (gco-devkit#1042): without both host rules
+    // Renovate finds no versions of `@galanov-and-co/*` or the vrt-runner image.
+    expect(renovateWorkflow).toContain('RENOVATE_HOST_RULES: |');
+    expect(renovateWorkflow).toContain(
+      '{"matchHost":"npm.pkg.github.com","hostType":"npm","username":"x-access-token","token":"${{ secrets.PACKAGES_READ_TOKEN }}"}',
+    );
+    expect(renovateWorkflow).toContain(
+      '{"matchHost":"ghcr.io","hostType":"docker","username":"x-access-token","password":"${{ secrets.PACKAGES_READ_TOKEN }}"}',
+    );
 
     // The `Issue Reference` caller (gco-devkit#272). Every key that decides the reported
     // context or whether the check re-runs, compared whole: the job id is half the
