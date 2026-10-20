@@ -1,5 +1,22 @@
 # Changelog
 
+## [7.1.6](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.5...create-gco-app-v7.1.6) (2026-10-19)
+
+
+### Bug Fixes
+
+* **create-gco-app:** bind astro preview and its readiness probe to 127.0.0.1 ([#1047](https://github.com/galanov-and-co/gco-devkit/issues/1047)) ([12ab51e](https://github.com/galanov-and-co/gco-devkit/commit/12ab51e3bbf646207c95d9af131480195463bf3c))
+* **create-gco-app:** give the mobile line-height floor's setup its own timeout ([#1063](https://github.com/galanov-and-co/gco-devkit/issues/1063)) ([87cb7c3](https://github.com/galanov-and-co/gco-devkit/commit/87cb7c3c56440266a0d7b6b9d74b2051581f9f20))
+* **create-gco-app:** give the scaffolded Renovate workflow its registry read ([#1043](https://github.com/galanov-and-co/gco-devkit/issues/1043)) ([3c9ae33](https://github.com/galanov-and-co/gco-devkit/commit/3c9ae3379ef1a87119453843c2eb0cbc8f66dfec))
+* **create-gco-app:** judge the sweep's copy by lang, not by what is shown ([#1057](https://github.com/galanov-and-co/gco-devkit/issues/1057)) ([6e8123c](https://github.com/galanov-and-co/gco-devkit/commit/6e8123c90ed869612aa9cd17f68cf263fa33d515))
+* **create-gco-app:** keep the scaffold install out of an enclosing repository's hooks ([#1049](https://github.com/galanov-and-co/gco-devkit/issues/1049)) ([0da0c3b](https://github.com/galanov-and-co/gco-devkit/commit/0da0c3b565932570640d9c4ee46353dc43a5fc17))
+* **create-gco-app:** pin the scaffolded Renovate workflow to the validated major ([#1053](https://github.com/galanov-and-co/gco-devkit/issues/1053)) ([a2681b6](https://github.com/galanov-and-co/gco-devkit/commit/a2681b6626b30c4b6c54e98676ac93658650d9f8))
+* **create-gco-app:** ship the root .npmrc template dotless so npm packs it ([#1046](https://github.com/galanov-and-co/gco-devkit/issues/1046)) ([38dc18a](https://github.com/galanov-and-co/gco-devkit/commit/38dc18a7ab6911d80968372d947b8a347a18cc29))
+* **create-gco-app:** state reasons, not plan coordinates, in templates ([#1045](https://github.com/galanov-and-co/gco-devkit/issues/1045)) ([2fae5ca](https://github.com/galanov-and-co/gco-devkit/commit/2fae5ca0d005d29b15677ee597754e1540072d7a))
+* **create-gco-app:** state reasons, not plan coordinates, in templates, workflows and actions ([#1061](https://github.com/galanov-and-co/gco-devkit/issues/1061)) ([d8805d9](https://github.com/galanov-and-co/gco-devkit/commit/d8805d9614db33fd5f9219325313204abc5d5b7e))
+* **renovate:** cap the heap of Renovate's Node child processes ([#1059](https://github.com/galanov-and-co/gco-devkit/issues/1059)) ([96b9b96](https://github.com/galanov-and-co/gco-devkit/commit/96b9b9622f734be70010f3caa0311ddcd09ff997))
+* restore the tree after the codegen and build drift checks ([#1048](https://github.com/galanov-and-co/gco-devkit/issues/1048)) ([130dde9](https://github.com/galanov-and-co/gco-devkit/commit/130dde9f6b94af548bceda792756c34e8985f832))
+
 ## [7.1.5](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.4...create-gco-app-v7.1.5) (2026-10-19)
 
 
