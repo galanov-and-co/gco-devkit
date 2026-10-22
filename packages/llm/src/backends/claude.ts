@@ -87,11 +87,12 @@
  * `peerDependencies` this package's `package.json` does not — `zod: ^4.0.0`
  * and `@anthropic-ai/sdk: >=0.93.0` (`@modelcontextprotocol/sdk` is already
  * covered, `^1.32.1` here against the SDK's `^1.29.0`). The workspace
- * resolves `zod@4.4.3` and `@anthropic-ai/sdk@0.129.0`, inside both ranges.
- * They stay undeclared because this file never imports `zod` itself — the module doc
- * comment above is exactly why (bypassing `tool()`/`createSdkMcpServer`
- * avoids every zod-shaped code path). If a future change starts calling
- * into a zod-shaped SDK surface, resolve the peer range first.
+ * resolves both peers inside those ranges (see `pnpm-lock.yaml`). They
+ * stay undeclared because this file never imports `zod` or
+ * `@anthropic-ai/sdk` — the module doc comment above is exactly why
+ * (bypassing `tool()`/`createSdkMcpServer` avoids every zod-shaped code
+ * path). If a future change starts calling into a zod-shaped SDK surface,
+ * resolve the peer range first.
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
