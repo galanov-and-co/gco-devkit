@@ -111,8 +111,8 @@ importers:
         specifier: workspace:*
         version: link:../vitest-no-skips
       '@modelcontextprotocol/sdk':
-        specifier: 1.31.0
-        version: 1.31.0(zod@4.4.3)
+        specifier: 1.32.1
+        version: 1.32.1(zod@4.4.3)
       '@types/node':
         specifier: 'catalog:'
         version: 26.1.1
@@ -237,10 +237,10 @@ importers:
         version: 1.0.3
       '@earendil-works/pi-ai':
         specifier: 1.0.3
-        version: 1.0.3(@aws-sdk/credential-provider-node@3.972.84)(@modelcontextprotocol/sdk@1.31.0(zod@4.4.3))(@smithy/signature-v4@5.7.4)(undici@7.29.1)(ws@8.21.1)(zod@4.4.3)
+        version: 1.0.3(@aws-sdk/credential-provider-node@3.972.84)(@modelcontextprotocol/sdk@1.32.1(zod@4.4.3))(@smithy/signature-v4@5.7.4)(undici@7.29.1)(ws@8.21.1)(zod@4.4.3)
       '@earendil-works/pi-durable':
         specifier: 1.0.3
-        version: 1.0.3(@aws-sdk/credential-provider-node@3.972.84)(@modelcontextprotocol/sdk@1.31.0(zod@4.4.3))(@smithy/signature-v4@5.7.4)(undici@7.29.1)(ws@8.21.1)(zod@4.4.3)
+        version: 1.0.3(@aws-sdk/credential-provider-node@3.972.84)(@modelcontextprotocol/sdk@1.32.1(zod@4.4.3))(@smithy/signature-v4@5.7.4)(undici@7.29.1)(ws@8.21.1)(zod@4.4.3)
     devDependencies:
       '@cloudflare/vitest-pool-workers':
         specifier: ^0.22.0
@@ -494,7 +494,7 @@ importers:
         version: 5.4.2
       orval:
         specifier: ^8.33.0
-        version: 8.33.0(@modelcontextprotocol/sdk@1.31.0(zod@4.4.3))(prettier@3.9.6)(typescript@6.0.3)(zod@4.4.3)
+        version: 8.33.0(@modelcontextprotocol/sdk@1.32.1(zod@4.4.3))(prettier@3.9.6)(typescript@6.0.3)(zod@4.4.3)
       tsx:
         specifier: ^4.21.0
         version: 4.23.12
@@ -2907,6 +2907,16 @@ packages:
 
   '@modelcontextprotocol/sdk@1.31.0':
     resolution: {integrity: sha512-UvTMgnNlnIBO/22ob2RcVGDlcvOslQs8T59+FTGdA0L27a39fdGF/EDETNtDVK4DZGpwomlsYpRdA8UXcVL/pw==}
+    engines: {node: '>=18'}
+    peerDependencies:
+      '@cfworker/json-schema': ^4.1.1
+      zod: ^3.25 || ^4.0
+    peerDependenciesMeta:
+      '@cfworker/json-schema':
+        optional: true
+
+  '@modelcontextprotocol/sdk@1.32.1':
+    resolution: {integrity: sha512-2DdE+SJDtzLEEWzY1ZjY7Q+VcPhcV1KisD3zI4u0XZyktsjHum1mwbMI+JaulUBi2OZk+KJAi2uPXzxichPkdw==}
     engines: {node: '>=18'}
     peerDependencies:
       '@cfworker/json-schema': ^4.1.1
@@ -7730,12 +7740,12 @@ snapshots:
     dependencies:
       esbuild: 0.28.2
 
-  '@earendil-works/pi-ai@1.0.3(@aws-sdk/credential-provider-node@3.972.84)(@modelcontextprotocol/sdk@1.31.0(zod@4.4.3))(@smithy/signature-v4@5.7.4)(undici@7.29.1)(ws@8.21.1)(zod@4.4.3)':
+  '@earendil-works/pi-ai@1.0.3(@aws-sdk/credential-provider-node@3.972.84)(@modelcontextprotocol/sdk@1.32.1(zod@4.4.3))(@smithy/signature-v4@5.7.4)(undici@7.29.1)(ws@8.21.1)(zod@4.4.3)':
     dependencies:
       '@anthropic-ai/sdk': 0.129.0(zod@4.4.3)
       '@aws-sdk/client-bedrock-runtime': 3.1127.0
       '@earendil-works/pi-telemetry': 1.0.3
-      '@google/genai': 2.21.0(@modelcontextprotocol/sdk@1.31.0(zod@4.4.3))
+      '@google/genai': 2.21.0(@modelcontextprotocol/sdk@1.32.1(zod@4.4.3))
       '@smithy/node-http-handler': 4.12.1
       http-proxy-agent: 9.1.0
       https-proxy-agent: 9.1.0
@@ -7755,10 +7765,10 @@ snapshots:
       - ws
       - zod
 
-  '@earendil-works/pi-durable@1.0.3(@aws-sdk/credential-provider-node@3.972.84)(@modelcontextprotocol/sdk@1.31.0(zod@4.4.3))(@smithy/signature-v4@5.7.4)(undici@7.29.1)(ws@8.21.1)(zod@4.4.3)':
+  '@earendil-works/pi-durable@1.0.3(@aws-sdk/credential-provider-node@3.972.84)(@modelcontextprotocol/sdk@1.32.1(zod@4.4.3))(@smithy/signature-v4@5.7.4)(undici@7.29.1)(ws@8.21.1)(zod@4.4.3)':
     dependencies:
       '@earendil-works/chord': 1.0.3
-      '@earendil-works/pi-ai': 1.0.3(@aws-sdk/credential-provider-node@3.972.84)(@modelcontextprotocol/sdk@1.31.0(zod@4.4.3))(@smithy/signature-v4@5.7.4)(undici@7.29.1)(ws@8.21.1)(zod@4.4.3)
+      '@earendil-works/pi-ai': 1.0.3(@aws-sdk/credential-provider-node@3.972.84)(@modelcontextprotocol/sdk@1.32.1(zod@4.4.3))(@smithy/signature-v4@5.7.4)(undici@7.29.1)(ws@8.21.1)(zod@4.4.3)
       diff: 8.0.4
       typebox: 1.3.27
     transitivePeerDependencies:
@@ -8571,14 +8581,14 @@ snapshots:
       '@shikijs/types': 3.23.0
       '@shikijs/vscode-textmate': 10.0.2
 
-  '@google/genai@2.21.0(@modelcontextprotocol/sdk@1.31.0(zod@4.4.3))':
+  '@google/genai@2.21.0(@modelcontextprotocol/sdk@1.32.1(zod@4.4.3))':
     dependencies:
       google-auth-library: 10.9.1
       p-retry: 4.6.2
       protobufjs: 7.6.6
       ws: 8.21.1
     optionalDependencies:
-      '@modelcontextprotocol/sdk': 1.31.0(zod@4.4.3)
+      '@modelcontextprotocol/sdk': 1.32.1(zod@4.4.3)
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -8778,6 +8788,28 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  '@modelcontextprotocol/sdk@1.32.1(zod@4.4.3)':
+    dependencies:
+      '@hono/node-server': 2.1.1(hono@4.13.7)
+      ajv: 8.20.0
+      ajv-formats: 3.0.1(ajv@8.20.0)
+      content-type: 1.0.5
+      cors: 2.8.6
+      cross-spawn: 7.0.6
+      eventsource: 3.0.7
+      eventsource-parser: 3.1.1
+      express: 5.2.1
+      express-rate-limit: 8.7.0(express@5.2.1)
+      hono: 4.13.7
+      jose: 6.2.12
+      json-schema-typed: 8.0.2
+      pkce-challenge: 5.0.1
+      raw-body: 3.0.2
+      zod: 4.4.3
+      zod-to-json-schema: 3.25.2(zod@4.4.3)
+    transitivePeerDependencies:
+      - supports-color
+
   '@msgpack/msgpack@3.1.3': {}
 
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
@@ -8887,13 +8919,13 @@ snapshots:
       - supports-color
       - zod
 
-  '@orval/mcp@8.33.0(@modelcontextprotocol/sdk@1.31.0(zod@4.4.3))(typescript@6.0.3)(zod@4.4.3)':
+  '@orval/mcp@8.33.0(@modelcontextprotocol/sdk@1.32.1(zod@4.4.3))(typescript@6.0.3)(zod@4.4.3)':
     dependencies:
       '@orval/core': 8.33.0(typescript@6.0.3)
       '@orval/fetch': 8.33.0(typescript@6.0.3)
       '@orval/zod': 8.33.0(typescript@6.0.3)(zod@4.4.3)
     optionalDependencies:
-      '@modelcontextprotocol/sdk': 1.31.0(zod@4.4.3)
+      '@modelcontextprotocol/sdk': 1.32.1(zod@4.4.3)
     transitivePeerDependencies:
       - '@faker-js/faker'
       - supports-color
@@ -11598,7 +11630,7 @@ snapshots:
       strip-ansi: 5.2.0
       wcwidth: 1.0.1
 
-  orval@8.33.0(@modelcontextprotocol/sdk@1.31.0(zod@4.4.3))(prettier@3.9.6)(typescript@6.0.3)(zod@4.4.3):
+  orval@8.33.0(@modelcontextprotocol/sdk@1.32.1(zod@4.4.3))(prettier@3.9.6)(typescript@6.0.3)(zod@4.4.3):
     dependencies:
       '@commander-js/extra-typings': 15.0.0(commander@15.0.0)
       '@orval/angular': 8.33.0(typescript@6.0.3)
@@ -11607,7 +11639,7 @@ snapshots:
       '@orval/effect': 8.33.0(typescript@6.0.3)
       '@orval/fetch': 8.33.0(typescript@6.0.3)
       '@orval/hono': 8.33.0(typescript@6.0.3)(zod@4.4.3)
-      '@orval/mcp': 8.33.0(@modelcontextprotocol/sdk@1.31.0(zod@4.4.3))(typescript@6.0.3)(zod@4.4.3)
+      '@orval/mcp': 8.33.0(@modelcontextprotocol/sdk@1.32.1(zod@4.4.3))(typescript@6.0.3)(zod@4.4.3)
       '@orval/mock': 8.33.0(typescript@6.0.3)
       '@orval/pinia-colada': 8.33.0(typescript@6.0.3)
       '@orval/query': 8.33.0(typescript@6.0.3)
