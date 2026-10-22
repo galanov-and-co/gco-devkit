@@ -87,11 +87,8 @@
  * `peerDependencies` this package's `package.json` does not — `zod: ^4.0.0`
  * and `@anthropic-ai/sdk: >=0.93.0` (`@modelcontextprotocol/sdk` is already
  * covered, `^1.32.1` here against the SDK's `^1.29.0`). The workspace
- * currently resolves `zod@3.25.76`, outside that peer's range. Not declared
- * here rather than fixed, because the fix (bumping the workspace's `zod`
- * resolution to satisfy `^4`) is a cross-package change this phase's scope
- * does not cover and could affect other consumers of the same catalog
- * entry; and because this file never imports `zod` itself — the module doc
+ * resolves `zod@4.4.3` and `@anthropic-ai/sdk@0.129.0`, inside both ranges.
+ * They stay undeclared because this file never imports `zod` itself — the module doc
  * comment above is exactly why (bypassing `tool()`/`createSdkMcpServer`
  * avoids every zod-shaped code path). If a future change starts calling
  * into a zod-shaped SDK surface, resolve the peer range first.
