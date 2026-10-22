@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.3](https://github.com/galanov-and-co/gco-devkit/compare/llm-v0.3.2...llm-v0.3.3) (2026-10-22)
+
+
+### Bug Fixes
+
+* **agent-claude,llm:** move the MCP SDK to 1.32.1 ([#1069](https://github.com/galanov-and-co/gco-devkit/issues/1069)) ([2a8abbe](https://github.com/galanov-and-co/gco-devkit/commit/2a8abbe63ec2e7aac4e7fa507fe5155592129608))
+
 ## [0.3.2](https://github.com/galanov-and-co/gco-devkit/compare/llm-v0.3.1...llm-v0.3.2) (2026-10-04)
 
 
