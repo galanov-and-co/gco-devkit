@@ -86,7 +86,7 @@
  * Documented residual: the installed SDK's own `package.json` declares
  * `peerDependencies` this package's `package.json` does not — `zod: ^4.0.0`
  * and `@anthropic-ai/sdk: >=0.93.0` (`@modelcontextprotocol/sdk` is already
- * covered, `^1.30.0` here against the SDK's `^1.29.0`). The workspace
+ * covered, `^1.32.1` here against the SDK's `^1.29.0`). The workspace
  * currently resolves `zod@3.25.76`, outside that peer's range. Not declared
  * here rather than fixed, because the fix (bumping the workspace's `zod`
  * resolution to satisfy `^4`) is a cross-package change this phase's scope
