@@ -496,6 +496,27 @@ describe('schema apply', () => {
     expect(mutations(calls)[0]?.query).toContain('o0: createIssueField(input: { ownerId: "O_org", name: "Groomed", dataType: DATE })');
   });
 
+  it.each([
+    ['single_select', 'SINGLE_SELECT'],
+    ['text', 'TEXT'],
+    ['number', 'NUMBER'],
+  ] as const)('reads back a created %s issue field before reporting it done', async (type, dataType) => {
+    const file = schemaFile(schemaText((raw) => {
+      raw.fields.push({
+        name: 'Severity',
+        key: 'severity',
+        location: 'issue_field',
+        type,
+        verify: type === 'single_select' ? 'exact' : 'exists',
+        ...(type === 'single_select' ? { options: [{ name: 'High', key: 'high' }] } : {}),
+      });
+    }));
+    const { code, text, calls } = await runSchema(['schema', 'apply', '--apply', '--schema', file], cleanStore());
+    expect(code).toBe(EXIT_OK);
+    expect(mutations(calls)[0]?.query).toContain(`name: "Severity", dataType: ${dataType}`);
+    expect(text).toContain('done: create organization issue field `Severity`');
+  });
+
   it('an undeclared object alone produces a report line, no mutation, and exit 1', async () => {
     const store = cleanStore();
     store.issueFields.push({ __typename: 'IssueFieldText', id: 'IF_x', name: 'Customer', dataType: 'TEXT' });
@@ -515,6 +536,51 @@ describe('schema apply', () => {
     // failLoud's partial-write footer: what landed, then what did not.
     expect(text).toContain('Some of this WAS written, and nothing was saved locally:\n  - create label `autorelease: pending` in gco-wiki');
     expect(text).toMatch(/for reference:\n\n {2}create label `needs-triage` in gco-devkit$/);
+  });
+
+  it('exits 2 when GitHub accepts a creation but returns no created object — the 2026-09-16 Priority answer', async () => {
+    const store = driftingStore();
+    store.createdAs = (segment) => (segment.includes('needs-triage') ? { clientMutationId: null } : undefined);
+    const { code, text } = await runSchema(['schema', 'apply', '--apply'], store);
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(text).toContain('FAILED: create label `needs-triage` in gco-devkit — GitHub answered without the created label');
+    expect(text).not.toContain('done: create label `needs-triage`');
+    expect(text).toContain('1 of 2 landed; 0 not sent.');
+  });
+
+  it("keeps GitHub's own error when a creation comes back without its object", async () => {
+    const store = driftingStore();
+    store.createdAs = (segment) => (segment.includes('needs-triage') ? { label: null } : undefined);
+    store.createError = (segment) => (segment.includes('needs-triage') ? 'Resource not accessible by integration' : undefined);
+    const { code, text } = await runSchema(['schema', 'apply', '--apply'], store);
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(text).toContain(
+      'FAILED: create label `needs-triage` in gco-devkit — GitHub answered without the created label; Resource not accessible by integration',
+    );
+  });
+
+  it('exits 2 when the object GitHub returns is not the one apply asked for', async () => {
+    const store = driftingStore();
+    store.createdAs = (segment) => (segment.includes('needs-triage') ? { label: { id: 'LA_other', name: 'needs-human' } } : undefined);
+    const { code, text } = await runSchema(['schema', 'apply', '--apply'], store);
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(text).toContain('FAILED: create label `needs-triage` in gco-devkit — GitHub returned label `needs-human`, not `needs-triage`');
+  });
+
+  it('exits 2 when an issue-field creation comes back with a null field', async () => {
+    const store = cleanStore();
+    store.issueFields = store.issueFields.filter((field) => field.name !== 'Groomed');
+    store.createdAs = () => ({ clientMutationId: null, issueField: null });
+    const { code, text } = await runSchema(['schema', 'apply', '--apply'], store);
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(text).toMatch(/FAILED: create .*`Groomed`.* — GitHub answered without the created issue field/);
+  });
+
+  it('asks GitHub for the created object, not only clientMutationId', async () => {
+    const { calls } = await runSchema(['schema', 'apply', '--apply'], driftingStore());
+    const query = mutations(calls)[0]?.query ?? '';
+    expect(query).toContain('{ label { id name } }');
+    expect(query).not.toContain('clientMutationId');
   });
 
   it('exits 2 with a footer for creations, not issue text, when every creation fails', async () => {

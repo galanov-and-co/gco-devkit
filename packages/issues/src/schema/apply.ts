@@ -165,7 +165,7 @@ export function actionCall(action: ApplyAction): string {
     return (
       `createLabel(input: { repositoryId: ${graphqlString(action.repositoryId)}, ` +
       `name: ${graphqlString(action.label.name)}, color: ${graphqlString(action.label.color)}${description} }) ` +
-      '{ clientMutationId }'
+      '{ label { id name } }'
     );
   }
   const { field } = action;
@@ -182,8 +182,28 @@ export function actionCall(action: ApplyAction): string {
   const description = field.description === undefined ? '' : `, description: ${graphqlString(field.description)}`;
   return (
     `createIssueField(input: { ownerId: ${graphqlString(action.organizationId)}, name: ${graphqlString(field.name)}, ` +
-    `dataType: ${ISSUE_FIELD_DATA_TYPES[field.type]}${description}${options} }) { clientMutationId }`
+    `dataType: ${ISSUE_FIELD_DATA_TYPES[field.type]}${description}${options} }) { issueField { ${CREATED_ISSUE_FIELD} } }`
   );
+}
+
+/** `issueField` is a union; one fragment per type apply can create. */
+const CREATED_ISSUE_FIELD = ['IssueFieldDate', 'IssueFieldText', 'IssueFieldNumber', 'IssueFieldSingleSelect']
+  .map((type) => `... on ${type} { id name }`)
+  .join(' ');
+
+/**
+ * Why an answered creation did not land, or `undefined` when it did. A non-null payload says only
+ * that GitHub answered: on 2026-09-16 it answered `{ clientMutationId: null }` for a Priority field
+ * it never created (gco-devkit#400). The created object, with an id and the name asked for, is the
+ * evidence.
+ */
+function unlandedReason(action: ApplyAction, payload: unknown): string | undefined {
+  const [key, noun, wanted] =
+    action.kind === 'create_label' ? (['label', 'label', action.label.name] as const) : (['issueField', 'issue field', action.field.name] as const);
+  const created = (payload as Record<string, unknown>)[key] as { id?: unknown; name?: unknown } | null | undefined;
+  if (typeof created?.id !== 'string' || created.id === '') return `GitHub answered without the created ${noun}`;
+  if (created.name !== wanted) return `GitHub returned ${noun} \`${String(created.name)}\`, not \`${wanted}\``;
+  return undefined;
 }
 
 export function buildApplyBatch(actions: readonly ApplyAction[]): string {
@@ -213,11 +233,14 @@ export async function executeApply({
     const data = answered.ok ? answered.data : {};
     for (const [index, action] of batch.entries()) {
       const alias = batchAlias(index);
-      if (data[alias] !== null && data[alias] !== undefined) {
-        result.landed.push(action);
+      const payload = data[alias];
+      const messages = answered.errors.filter((error) => error.field === alias).map((error) => error.message);
+      if (payload !== null && payload !== undefined) {
+        const unlanded = unlandedReason(action, payload);
+        if (unlanded === undefined) result.landed.push(action);
+        else result.failed.push({ action, reason: [unlanded, ...messages].join('; ') });
         continue;
       }
-      const messages = answered.errors.filter((error) => error.field === alias).map((error) => error.message);
       result.failed.push({
         action,
         reason: messages.length > 0 ? messages.join('; ') : answered.ok ? 'GitHub gave no reason' : (answered.message[0] ?? 'the request failed'),
