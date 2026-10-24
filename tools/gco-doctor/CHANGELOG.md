@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.0.2](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v4.0.1...gco-doctor-v4.0.2) (2026-10-24)
+
+
+### Bug Fixes
+
+* **gco-doctor:** timebox Nightale maturity exceptions ([#1076](https://github.com/galanov-and-co/gco-devkit/issues/1076)) ([61c1634](https://github.com/galanov-and-co/gco-devkit/commit/61c1634d5b5041561ca289f0730d53be3edcff27))
+
 ## [4.0.1](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v4.0.0...gco-doctor-v4.0.1) (2026-10-18)
 
 
