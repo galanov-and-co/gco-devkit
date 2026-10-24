@@ -38,7 +38,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -162,6 +162,7 @@ importers:
  * wasted on every local `pnpm test` after the first. A change to either file
  * changes the key, so a Renovate bump always installs fresh.
  */
+const INSTALL_SENTINEL = '.npm-ci-completed';
 let installDir = '';
 let workspaceRoot = '';
 let legacyWorkspaceRoot = '';
@@ -184,27 +185,67 @@ function resolveTool(env: Record<string, string>): RunResult {
   return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
 }
 
+/**
+ * Whether a cached install is whole. Not a directory test: macOS's periodic
+ * `/var/folders` reaper deletes FILES by age and leaves the directory tree
+ * standing, so a skeleton passed `existsSync(node_modules/<reader>)` and failed
+ * this file's resolver cases on every later run with that key (gco-devkit#460).
+ * Only a whole install has both the sentinel written after `npm ci` returned 0
+ * and a reader that imports from here — the resolution `resolve.mjs` performs.
+ */
+function cachedInstallIsWhole(dir: string): boolean {
+  if (!existsSync(path.join(dir, INSTALL_SENTINEL))) return false;
+  const probe = spawnSync(
+    process.execPath,
+    ['--input-type=module', '--eval', `await import(${JSON.stringify(READER_PACKAGE)});`],
+    { cwd: dir, encoding: 'utf-8', env: { PATH: process.env['PATH'] ?? '' } },
+  );
+  return probe.status === 0;
+}
+
+/**
+ * `npm ci` into a staging directory beside the cache, then rename it into place,
+ * so a concurrent run sharing the key never reads a half-built tree.
+ */
+async function installResolverDependencies(): Promise<void> {
+  const staging = await mkdtemp(`${installDir}-staging-`);
+  await copyFile(RESOLVER_MANIFEST, path.join(staging, 'package.json'));
+  await copyFile(RESOLVER_LOCKFILE, path.join(staging, 'package-lock.json'));
+  const install = spawnSync('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], {
+    cwd: staging,
+    encoding: 'utf-8',
+  });
+  if (install.status !== 0) await rm(staging, { recursive: true, force: true });
+  expect(
+    install.status,
+    `npm ci from ${RESOLVER_LOCKFILE} failed — the committed manifest and lockfile ` +
+      `disagree, or the reader no longer installs:\n${install.stdout}\n${install.stderr}`,
+  ).toBe(0);
+  await writeFile(path.join(staging, INSTALL_SENTINEL), '', 'utf-8');
+
+  // A concurrent run may have put a whole install in place while this one ran
+  // `npm ci`; it may be reading it now, so keep it rather than delete it.
+  if (cachedInstallIsWhole(installDir)) {
+    await rm(staging, { recursive: true, force: true });
+    return;
+  }
+  await rm(installDir, { recursive: true, force: true });
+  try {
+    await rename(staging, installDir);
+  } catch (error) {
+    // Lost the rename to a concurrent run: use its install if it is whole.
+    await rm(staging, { recursive: true, force: true });
+    if (!cachedInstallIsWhole(installDir)) throw error;
+  }
+}
+
 beforeAll(async () => {
   const manifest = await readFile(RESOLVER_MANIFEST, 'utf-8');
   const lockfile = await readFile(RESOLVER_LOCKFILE, 'utf-8');
   const key = createHash('sha256').update(manifest).update(lockfile).digest('hex').slice(0, 16);
   installDir = path.join(tmpdir(), `gco-resolve-locked-tool-${key}`);
 
-  if (!existsSync(path.join(installDir, 'node_modules', READER_PACKAGE))) {
-    await rm(installDir, { recursive: true, force: true });
-    await mkdir(installDir, { recursive: true });
-    await copyFile(RESOLVER_MANIFEST, path.join(installDir, 'package.json'));
-    await copyFile(RESOLVER_LOCKFILE, path.join(installDir, 'package-lock.json'));
-    const install = spawnSync('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], {
-      cwd: installDir,
-      encoding: 'utf-8',
-    });
-    expect(
-      install.status,
-      `npm ci from ${RESOLVER_LOCKFILE} failed — the committed manifest and lockfile ` +
-        `disagree, or the reader no longer installs:\n${install.stdout}\n${install.stderr}`,
-    ).toBe(0);
-  }
+  if (!cachedInstallIsWhole(installDir)) await installResolverDependencies();
   // Always the CURRENT script: only the dependency install is cached.
   await copyFile(RESOLVER_SCRIPT, path.join(installDir, 'resolve.mjs'));
 
@@ -411,6 +452,7 @@ describe('resolve-locked-tool — resolving a version from a pnpm lockfile', () 
     // so notice it here rather than in a deploy.
     const modulesRoot = path.join(installDir, 'node_modules');
     const found: string[] = [];
+    let manifestsRead = 0;
     async function walk(dir: string): Promise<void> {
       for (const entry of await readdir(dir, { withFileTypes: true })) {
         if (!entry.isDirectory()) continue;
@@ -422,6 +464,7 @@ describe('resolve-locked-tool — resolving a version from a pnpm lockfile', () 
         if (entry.name === '.bin' || entry.name === '.package-lock.json') continue;
         const manifestPath = path.join(child, 'package.json');
         if (!existsSync(manifestPath)) continue;
+        manifestsRead += 1;
         const scripts = (JSON.parse(await readFile(manifestPath, 'utf-8')) as {
           name?: string;
           scripts?: Record<string, string>;
@@ -431,6 +474,7 @@ describe('resolve-locked-tool — resolving a version from a pnpm lockfile', () 
       }
     }
     await walk(modulesRoot);
+    expect(manifestsRead, `read no package.json under ${modulesRoot}, so no hook could be seen`).toBeGreaterThan(0);
     expect(
       found,
       `these packages in the ${READER_PACKAGE} tree declare install hooks, which ` +
