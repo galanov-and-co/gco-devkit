@@ -617,6 +617,9 @@ function checkAllowedVersions(
 
     const outcome = io.resolve(root, true);
     const failureDiagnostic = outcome.ok ? '' : diagnosticLine(outcome.stderr);
+    const errorCodes = outcome.ok
+      ? []
+      : [...new Set(outcome.stderr.match(/\bERR_PNPM_[A-Z0-9_]+\b/g) ?? [])];
     if (outcome.ok) {
       // pnpm can exit 0 after a no-op with populated node_modules. Some minors
       // write a lockfile from that state anyway, without checking peers. Since
@@ -640,7 +643,7 @@ function checkAllowedVersions(
         detail: 'a scrubbed resolution without this allowance succeeds — it suppresses nothing',
       });
       report.removable.allowedVersions.push(key);
-    } else if (/\bERR_PNPM_PEER_DEP_ISSUES\b/.test(failureDiagnostic)) {
+    } else if (errorCodes.length === 1 && errorCodes[0] === 'ERR_PNPM_PEER_DEP_ISSUES') {
       results.push({
         key,
         specifier,
@@ -649,8 +652,8 @@ function checkAllowedVersions(
       });
     } else {
       throw new FailClosed(
-        `failed to re-resolve without peer allowance ${key}; no peer failure was proven: ` +
-          failureDiagnostic,
+        `failed to re-resolve without peer allowance ${key}; no isolated peer failure was proven: ` +
+          (errorCodes.join(', ') || failureDiagnostic),
       );
     }
   }

@@ -259,6 +259,33 @@ describe('an allowance probe requires evidence of a peer verdict', () => {
       expect(io.read('pnpm-lock.yaml')).toBe(LOCKFILE_WITH_OVERRIDES);
       expect([...io.files.keys()].filter((f) => f.endsWith('.override-check-backup'))).toEqual([]);
     });
+
+    it(`fails closed when stdout reports a peer error before stderr reports a fetch error (--apply=${apply})`, () => {
+      const io = new FakeIo(ROOT, (yaml, fake) => {
+        if (yaml.includes('overrides:') && !yaml.includes('react-native-css-interop>tailwindcss')) {
+          return {
+            ok: false,
+            stderr:
+              'ERR_PNPM_PEER_DEP_ISSUES Unmet peer dependencies\n' +
+              'ERR_PNPM_FETCH_401 Unauthorized',
+          } as const;
+        }
+        return pnpmLike(yaml, fake);
+      })
+        .seed('pnpm-workspace.yaml', WORKSPACE)
+        .seed('package.json', '{"name":"app"}')
+        .seed('pnpm-lock.yaml', LOCKFILE_WITH_OVERRIDES);
+
+      const { outcome, byKey } = entriesOf(io, { apply, skipRegistry: true });
+
+      expect(outcome.exitCode).toBe(2);
+      expect(outcome.report.errors.join('\n')).toContain('ERR_PNPM_FETCH_401');
+      expect(byKey.get('react-native-css-interop>tailwindcss')?.verdict).not.toBe('NEEDED');
+      expect(outcome.report.removable.allowedVersions).toEqual([]);
+      expect(io.read('pnpm-workspace.yaml')).toBe(WORKSPACE);
+      expect(io.read('pnpm-lock.yaml')).toBe(LOCKFILE_WITH_OVERRIDES);
+      expect([...io.files.keys()].filter((f) => f.endsWith('.override-check-backup'))).toEqual([]);
+    });
   }
 
   it('does not treat an incidental peer code after a registry failure as the cause', () => {

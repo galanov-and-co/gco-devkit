@@ -29,8 +29,9 @@ For a checked allowance, the scrubbed probe uses a fresh temporary modules path.
 A successful process must produce a lockfile **and** report resolution progress
 before the entry can be graded `STALE`. `Already up to date` is inconclusive,
 even if a pnpm minor writes a lockfile. A failed probe is `NEEDED` only when pnpm
-reports `ERR_PNPM_PEER_DEP_ISSUES`. An unrelated failure or an inconclusive
-success exits `2` and leaves the allowance untouched, including with `--apply`.
+reports `ERR_PNPM_PEER_DEP_ISSUES` without another pnpm error code. An unrelated
+or mixed failure, or an inconclusive success, exits `2` and leaves the allowance
+untouched, including with `--apply`.
 
 **Not in scope, and never could be:** the catalog-boundary test's exclusion list.
 It lives inside a TypeScript test file, which this tool neither reads nor could
