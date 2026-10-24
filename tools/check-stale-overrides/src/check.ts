@@ -19,7 +19,8 @@
  *  - `1` — stale entries found; `--apply` can remove them.
  *  - `2` — the checker could not do its job: a missing, unreadable or
  *    unparseable input; a `pnpm` block in the root `package.json`, which pnpm 11
- *    ignores; a probe that failed to resolve; a registry lookup that failed; or
+ *    ignores; a probe with no lockfile or no proven peer verdict; a registry
+ *    lookup that failed; or
  *    a run in which nothing was judged AND some source was skipped rather than
  *    empty. A vacuous pass is not a pass.
  */
@@ -615,7 +616,17 @@ function checkAllowedVersions(
     for (const lockfile of lockCandidates) io.removeFile(lockfile);
 
     const outcome = io.resolve(root);
+    const failureDiagnostic = outcome.ok ? '' : diagnosticLine(outcome.stderr);
     if (outcome.ok) {
+      // pnpm can exit 0 without writing a lockfile when node_modules is already
+      // populated. Since every candidate was removed above, only a lockfile
+      // produced by this probe proves that resolution actually happened.
+      if (!lockCandidates.some((f) => io.exists(f))) {
+        throw new FailClosed(
+          `re-resolving without peer allowance ${key} produced no pnpm lockfile — ` +
+            'there is no evidence that the peer check ran',
+        );
+      }
       results.push({
         key,
         specifier,
@@ -623,13 +634,18 @@ function checkAllowedVersions(
         detail: 'a scrubbed resolution without this allowance succeeds — it suppresses nothing',
       });
       report.removable.allowedVersions.push(key);
-    } else {
+    } else if (/\bERR_PNPM_PEER_DEP_ISSUES\b/.test(failureDiagnostic)) {
       results.push({
         key,
         specifier,
         verdict: 'NEEDED',
-        detail: `a scrubbed resolution without this allowance fails: ${diagnosticLine(outcome.stderr)}`,
+        detail: `a scrubbed resolution without this allowance fails: ${failureDiagnostic}`,
       });
+    } else {
+      throw new FailClosed(
+        `failed to re-resolve without peer allowance ${key}; no peer failure was proven: ` +
+          failureDiagnostic,
+      );
     }
   }
 
