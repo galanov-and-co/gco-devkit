@@ -1267,15 +1267,26 @@ describe('a concurrent append (contract §6)', () => {
    * test couples it to type errors elsewhere in `src/` and races the other
    * executors' `prebuild`, which is `rm -rf dist`.
    */
-  it('leaves every line individually parseable', async () => {
+  /**
+   * The race can be invited but not compelled: a loaded runner may legitimately
+   * hand four short-lived processes the file in turn, and four contiguous blocks
+   * of 30 are then a true account of a real run, not a defect (gco-devkit#415).
+   * So the scenario runs up to this many times, each in a fresh study dir, and
+   * the test fails only when NONE of them interleaved. Parseability is asserted
+   * on every attempt; only the anti-vacuity control is retried.
+   */
+  const MAX_ATTEMPTS = 3;
+
+  /** One run of the scenario in `dir`, its hard assertions applied; returns the records in file order. */
+  async function appendConcurrently(dir: string): Promise<ManifestRecord[]> {
     const runId = RUN_A;
-    mkdirSync(path.dirname(manifestPath({ studyDir, runId })), { recursive: true });
+    mkdirSync(path.dirname(manifestPath({ studyDir: dir, runId })), { recursive: true });
 
     // Each child waits on a start file before writing, so the four are already
     // running when the first byte is appended — `spawn` plus a barrier, never
     // `execFileSync`, which would serialise the writers and make the assertion
     // pass against any implementation at all.
-    const barrier = path.join(studyDir, 'go');
+    const barrier = path.join(dir, 'go');
     const script = `
 import { existsSync, writeFileSync } from 'node:fs';
 const { appendManifestRecord } = await import(${JSON.stringify(pathToFileURL(SOURCE).href)});
@@ -1292,7 +1303,7 @@ for (let i = 0; i < 30; i += 1) {
   });
 }
 `;
-    const scriptFile = path.join(studyDir, 'append.mjs');
+    const scriptFile = path.join(dir, 'append.mjs');
     writeFileSync(scriptFile, script, 'utf8');
 
     const children = [0, 1, 2, 3].map(
@@ -1300,7 +1311,7 @@ for (let i = 0; i < 30; i += 1) {
         new Promise<number>((resolve, reject) => {
           const child = spawn(
             process.execPath,
-            ['--import', 'tsx', scriptFile, studyDir, runId, String(writer), barrier],
+            ['--import', 'tsx', scriptFile, dir, runId, String(writer), barrier],
             { cwd: PACKAGE_ROOT, stdio: 'pipe' },
           );
           child.on('error', reject);
@@ -1317,25 +1328,37 @@ for (let i = 0; i < 30; i += 1) {
     writeFileSync(barrier, '', 'utf8');
     expect(await Promise.all(children)).toStrictEqual([0, 0, 0, 0]);
 
-    const lines = readFileSync(manifestPath({ studyDir, runId }), 'utf8')
+    const lines = readFileSync(manifestPath({ studyDir: dir, runId }), 'utf8')
       .split('\n')
       .filter((line) => line !== '');
     expect(lines).toHaveLength(120);
     for (const line of lines) expect(() => JSON.parse(line)).not.toThrow();
 
     const { sink, seen } = warnings();
-    const records = readManifest(studyDir, runId, { warn: sink });
+    const records = readManifest(dir, runId, { warn: sink });
     expect(records).toHaveLength(120);
     expect(seen).toStrictEqual([]);
+    return records;
+  }
 
+  it('leaves every line individually parseable', async () => {
     // The writes actually overlapped, rather than the OS having handed each
     // child the file in turn: four contiguous blocks of 30 would mean the
     // barrier released them but nothing ever raced, and the property under test
     // would be untested. The first character of each key is the writer id.
-    const writers = records.map((r) => String(r.requestKey).charAt(0));
-    const blocks = writers.filter((writer, index) => writer !== writers[index - 1]).length;
-    expect(blocks).toBeGreaterThan(4);
-  }, 180_000);
+    const blocksPerAttempt: number[] = [];
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+      const dir = path.join(studyDir, `attempt-${String(attempt)}`);
+      const writers = (await appendConcurrently(dir)).map((r) => String(r.requestKey).charAt(0));
+      const blocks = writers.filter((writer, index) => writer !== writers[index - 1]).length;
+      blocksPerAttempt.push(blocks);
+      if (blocks > 4) break;
+    }
+    expect(
+      blocksPerAttempt.some((blocks) => blocks > 4),
+      `blocks per attempt: ${blocksPerAttempt.join(', ')}`,
+    ).toBe(true);
+  }, 180_000 * MAX_ATTEMPTS);
 });
 
 // ---------------------------------------------------------------------------
