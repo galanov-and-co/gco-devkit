@@ -234,13 +234,13 @@ export async function executeApply({
     for (const [index, action] of batch.entries()) {
       const alias = batchAlias(index);
       const payload = data[alias];
+      const messages = answered.errors.filter((error) => error.field === alias).map((error) => error.message);
       if (payload !== null && payload !== undefined) {
         const unlanded = unlandedReason(action, payload);
         if (unlanded === undefined) result.landed.push(action);
-        else result.failed.push({ action, reason: unlanded });
+        else result.failed.push({ action, reason: [unlanded, ...messages].join('; ') });
         continue;
       }
-      const messages = answered.errors.filter((error) => error.field === alias).map((error) => error.message);
       result.failed.push({
         action,
         reason: messages.length > 0 ? messages.join('; ') : answered.ok ? 'GitHub gave no reason' : (answered.message[0] ?? 'the request failed'),

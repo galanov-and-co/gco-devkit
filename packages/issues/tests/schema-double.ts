@@ -101,6 +101,8 @@ export interface Store {
    * keeps the default. `{ clientMutationId: null }` is the 2026-09-16 answer that created nothing.
    */
   createdAs?: (call: string) => unknown;
+  /** An error GitHub reports against an accepted creation's alias, beside its non-null payload. */
+  createError?: (call: string) => string | undefined;
   /**
    * Refuse any request selecting the project's `workflows` with this message, in GitHub's own
    * shape (run 36104789964, an App token holding Projects: read): `ProjectV2.workflows` is
@@ -181,12 +183,23 @@ function totalCount(override: number | null | undefined, length: number): { tota
 const ALIAS_CALL = /(o\d+): (createLabel|createIssueField)\(/g;
 const HISTORY_ALIAS = /(i\d+): repository\(owner: "([^"]+)", name: "([^"]+)"\) \{ issue\(number: (\d+)\)/g;
 
-/** GitHub's payload for an accepted creation: the created object, named as the input named it. */
+const CREATED_FIELD_TYPES: Record<string, string> = {
+  DATE: 'IssueFieldDate',
+  TEXT: 'IssueFieldText',
+  NUMBER: 'IssueFieldNumber',
+  SINGLE_SELECT: 'IssueFieldSingleSelect',
+};
+
+/**
+ * GitHub's payload for an accepted creation: the created object, named as the input named it — but
+ * only what the call selects, so a dropped selection or a missing union fragment reads back empty.
+ */
 function createdPayload(mutation: string, segment: string): unknown {
   const name = /name: "([^"]+)"/.exec(segment)?.[1] ?? '';
-  return mutation === 'createLabel'
-    ? { label: { id: `LA_${name}`, name } }
-    : { issueField: { __typename: 'IssueFieldText', id: `IF_${name}`, name } };
+  if (mutation === 'createLabel') return segment.includes('{ label { id name } }') ? { label: { id: `LA_${name}`, name } } : {};
+  if (!segment.includes('{ issueField {')) return {};
+  const type = CREATED_FIELD_TYPES[/dataType: (\w+)/.exec(segment)?.[1] ?? ''] ?? '';
+  return { issueField: segment.includes(`... on ${type} { id name }`) ? { id: `IF_${name}`, name } : {} };
 }
 
 function answer(call: Call, store: Store): Partial<GhResult> {
@@ -201,6 +214,8 @@ function answer(call: Call, store: Store): Partial<GhResult> {
         refused.push({ path: alias, message: `Name has already been taken (${alias})` });
       } else {
         data[alias] = store.createdAs?.(segment) ?? createdPayload(name, segment);
+        const message = store.createError?.(segment);
+        if (message !== undefined) refused.push({ path: alias, message });
       }
     }
     if (Object.keys(data).length === 0) return { code: 1, stderr: `unstubbed mutation: ${query}` };

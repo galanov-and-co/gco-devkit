@@ -527,6 +527,17 @@ describe('schema apply', () => {
     expect(text).toContain('1 of 2 landed; 0 not sent.');
   });
 
+  it("keeps GitHub's own error when a creation comes back without its object", async () => {
+    const store = driftingStore();
+    store.createdAs = (segment) => (segment.includes('needs-triage') ? { label: null } : undefined);
+    store.createError = (segment) => (segment.includes('needs-triage') ? 'Resource not accessible by integration' : undefined);
+    const { code, text } = await runSchema(['schema', 'apply', '--apply'], store);
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(text).toContain(
+      'FAILED: create label `needs-triage` in gco-devkit — GitHub answered without the created label; Resource not accessible by integration',
+    );
+  });
+
   it('exits 2 when the object GitHub returns is not the one apply asked for', async () => {
     const store = driftingStore();
     store.createdAs = (segment) => (segment.includes('needs-triage') ? { label: { id: 'LA_other', name: 'needs-human' } } : undefined);
