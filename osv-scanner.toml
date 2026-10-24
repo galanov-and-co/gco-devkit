@@ -444,39 +444,20 @@ id = "GHSA-w5hq-g745-h8pq"
 ignoreUntil = 2027-02-01T00:00:00Z
 reason = "uuid@7.0.3 via expo -> @expo/config-plugins -> xcode@3.0.1, a devkit-only devDependency that is never published and never resolved by a scaffolded project. The advisory affects the v3/v5/v6 API methods when given a caller-supplied output buffer; xcode calls uuid.v4() exclusively, which validates bounds and throws, so the vulnerable path is unreachable here."
 
-# braces@3.0.3, reached only through `micromatch@4.0.8`, from
-# `@expo/metro-file-map@57.0.3` and `metro-file-map@0.84.5` — the file watchers
-# of the `expo@57.0.20` and `react-native@0.86.3` devDependencies of
-# `tools/create-gco-app` (`pnpm why -r braces`: one version, no other root). Same
-# devDependency chain as the uuid and node-forge entries above: unpublished, and
-# this repo never runs Metro over its own graph.
-#
-# THERE IS NO UPGRADE THAT CLEARS THIS. The advisory affects every version
-# through 3.0.3 and lists no patched version; 3.0.3 (2024-05-21) is the latest
-# braces on the registry, and micromatch 4.0.8 is the latest micromatch. The fix
-# is pending upstream as micromatch/braces#72, open and unmerged.
-#
-# Impact class: CWE-674 — a deeply nested brace PATTERN overflows braces'
-# recursive parse/compile/expand walkers and kills the process.
-#
-# braces IS LOADED BUT NEVER CALLED ON THIS PATH. The only callers, the
-# `watchers/common.js` of both file-map packages, use `micromatch.some` alone.
-# In micromatch 4.0.8 `some` compiles through picomatch only. braces is called
-# solely from `.parse`, `.braces` and `.braceExpand` (index.js:427, :456,
-# :465), and nothing on this chain calls those. A probe with braces' export
-# replaced by a counting Proxy recorded 0 braces calls for Metro's glob set and
-# 0 for a 20,000-deep pattern through `some`, and 1 for `micromatch.braces`
-# itself, the positive control. Those globs are Metro config the developer
-# writes, never request data. The bundled app carries neither Metro nor braces.
-#
-# A short review date, not a long one: the upstream fix exists as an open pull
-# request, so a patched release is plausible soon. Re-derive on the date — a
-# braces release above 3.0.3 that the graph resolves retires the entry;
-# otherwise re-check that every micromatch caller above still uses `some` (or
-# another picomatch-only entry point) and never `parse`, `braces` or
-# `braceExpand`.
+# The old GHSA-vfj7-8cjw-p6xm (braces) entry was removed during gco-devkit#1070:
+# the pinned baseline and patched scans both reported it as unused. If OSV
+# reports that advisory again, assess the then-current graph and reachability.
 
+# GHSA-mrhx-c7xc-m3w5 affects Zod 3.25.76 and Zod 4 before 4.6.6. Every Zod 4
+# resolution in this lockfile is now >=4.6.6, and check-zod4-lockfile.mjs runs
+# before install in devkit CI and in root quality so this advisory-ID-wide ignore
+# cannot hide a vulnerable Zod 4. The remaining Zod 3 path is solely
+# tools/create-gco-app's Expo 57 development dependency -> @expo/cli: Expo is
+# absent from that published CLI's runtime dependency list. Generated mobile
+# apps resolve their own Expo graph and need their own review (nightale#389).
+# No patched Zod 3 exists. Reassess before 2026-11-01; gco-portfolio#170 owns
+# retirement or a fresh reviewed reachability decision.
 [[IgnoredVulns]]
-id = "GHSA-vfj7-8cjw-p6xm"
+id = "GHSA-mrhx-c7xc-m3w5"
 ignoreUntil = 2026-11-01T00:00:00Z
-reason = "braces@3.0.3 via micromatch@4.0.8 from metro-file-map and @expo/metro-file-map, under the expo and react-native devDependencies of tools/create-gco-app; never published. No patched version exists (all versions through 3.0.3, the latest release). braces is loaded but never called on this path: both file-map packages call only micromatch.some, which compiles through picomatch; micromatch calls braces only from parse, braces and braceExpand. Review 2026-11-01."
+reason = "zod@3.25.76 is reachable only via tools/create-gco-app's Expo 57 development dependency -> @expo/cli, absent from the published CLI runtime graph; generated apps resolve their own graph. No patched Zod 3 exists. Every Zod 4 resolution is >=4.6.6 and an independent pre-install CI guard enforces that floor despite this advisory-ID-wide ignore. Reassess 2026-11-01 under gco-portfolio#170."
