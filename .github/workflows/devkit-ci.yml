@@ -209,6 +209,12 @@ jobs:
       - name: Build packages (if build scripts exist)
         run: pnpm -r --if-present run build
 
+      # `build` runs tsc for the packages that have one, and create-gco-app's `prepare` runs its `lint:tsc` at install.
+      # A package with neither is type-checked by nothing above, so it declares `type-check` and runs it here
+      # (packages/openapi-toolkit, gco-devkit#239).
+      - name: Type-check packages (if type-check scripts exist)
+        run: pnpm -r --if-present run type-check
+
       # The tests of packages/agent and of its harness packages read process start times with `ps`. The fleet image is
       # bookworm-slim, which ships no procps until gco-infra#474; the hosted fallback has it.
       - name: Install procps (if ps is absent)

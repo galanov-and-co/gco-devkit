@@ -10,7 +10,8 @@
  * flag removed, T3 bans the worker-count levers that would undo the cap or
  * parallelise the serial integration suites, and T4 holds the negative controls, one
  * per shape that once slipped past the guard (gco-devkit#656 added the prefix,
- * wrapper, exec, repeated-flag, substitution and other-workflow shapes).
+ * wrapper, exec, repeated-flag, substitution and other-workflow shapes). T5 holds the
+ * same job's recursive `type-check` step after its build (gco-devkit#239).
  *
  * T3a flags any line that names `VITEST_MAX_WORKERS` without setting it to 1, so a
  * line that only reads it is flagged too: a false alarm on the safe side.
@@ -126,6 +127,31 @@ describe('Build & Test — the recursive test run is capped (gco-devkit#638)', (
     // Non-vacuity: the scan read real test scripts, not an empty set.
     expect(scripts).toBeGreaterThan(10);
     expect(found).toEqual([]);
+  });
+});
+
+/** The `ci` job's steps, in order, as `{ name, run }`. */
+function ciSteps(doc: unknown): { name?: string; run?: string }[] {
+  const steps = (doc as { jobs?: { ci?: { steps?: unknown } } }).jobs?.ci?.steps;
+  return Array.isArray(steps) ? (steps as { name?: string; run?: string }[]) : [];
+}
+
+const TYPE_CHECK_RUN = 'pnpm -r --if-present run type-check';
+
+/**
+ * A package with no `build` (packages/openapi-toolkit) is type-checked in CI by
+ * this step alone, so its removal, or a move before the build its imports need,
+ * leaves the package's type errors unreported (gco-devkit#239).
+ */
+describe('Build & Test — every package type-check runs after the build (gco-devkit#239)', () => {
+  it('T5: devkit-ci.yml runs the recursive type-check after "Build packages"', async () => {
+    const steps = ciSteps(parseYamlDocument(await read(CI)));
+    const build = steps.findIndex((s) => s.run?.trim() === 'pnpm -r --if-present run build');
+    const typeCheck = steps.findIndex((s) => s.run?.trim() === TYPE_CHECK_RUN);
+    // Non-vacuity: the build step this one must follow is still there.
+    expect(build).toBeGreaterThanOrEqual(0);
+    expect(typeCheck).toBeGreaterThan(build);
+    expect(steps[typeCheck]?.name).toBe('Type-check packages (if type-check scripts exist)');
   });
 });
 

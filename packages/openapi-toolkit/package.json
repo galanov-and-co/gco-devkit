@@ -29,9 +29,9 @@
     "access": "restricted"
   },
   "scripts": {
-    "test": "vitest run",
+    "test": "pnpm test:all",
     "test:watch": "vitest",
-    "test:unit": "vitest run --config vitest.unit.config.ts",
+    "test:unit": "vitest run --config vitest.unit.config.ts --coverage",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:all": "pnpm test:unit && pnpm test:integration",
     "quality:local": "pnpm run type-check && pnpm run lint && pnpm run format:check && pnpm run test:all",

@@ -3,12 +3,15 @@ import { defineConfig } from 'vitest/config';
 
 import { ALLOWED_SKIPS } from './vitest.skip-allowlist.js';
 
-// The config a bare `vitest` reaches: the `test` script CI runs
+// The config a bare `vitest` reaches: `test:watch`, and any `vitest run` given
+// no `--config`. The `test` script CI runs
 // (`pnpm -r --workspace-concurrency=1 --if-present run test`, devkit-ci.yml's
-// "Run tests (if test scripts exist)" step) and `test:watch`.
+// "Run tests (if test scripts exist)" step) is `pnpm test:all`, which loads the
+// two scoped configs as ROOT configs, because only a root config can enforce the
+// unit scope's coverage thresholds (gco-devkit#239).
 //
 // It delegates to the SAME two scoped configs `test:all` — and therefore
-// `quality:local` — runs, so every budget on the CI path has exactly one source.
+// `test` and `quality:local` — runs, so every budget has exactly one source.
 // Before this delegation this config set no budget at all, so CI ran the
 // `*.integration.test.ts` files at vitest's 5000 ms default, file-parallel, while
 // `quality:local` ran them at 60 s serial (gco-devkit#590).
@@ -54,7 +57,7 @@ import { ALLOWED_SKIPS } from './vitest.skip-allowlist.js';
 // once they are projects, which made `vitest run --coverage` here die on a
 // missing `@vitest/coverage-v8` instead of measuring anything. The provider is
 // declared below for that path; the 90 % thresholds stay in
-// `vitest.unit.config.ts`, where `pnpm test:unit --coverage` enforces them
+// `vitest.unit.config.ts`, where `pnpm test:unit` enforces them
 // against the unit scope alone — a whole-run number would count files the
 // integration suite exercises through a spawned process, which istanbul cannot
 // see.
