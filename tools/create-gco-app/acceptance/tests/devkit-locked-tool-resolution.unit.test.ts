@@ -38,7 +38,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { copyFile, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -223,8 +223,15 @@ async function installResolverDependencies(): Promise<void> {
   ).toBe(0);
   await writeFile(path.join(staging, INSTALL_SENTINEL), '', 'utf-8');
 
-  // A concurrent run may have put a whole install in place while this one ran
-  // `npm ci`; it may be reading it now, so keep it rather than delete it.
+  // Rename first: onto an absent directory it is atomic, so a cold start never
+  // deletes anything. It fails only when a cache directory already stands there.
+  try {
+    await rename(staging, installDir);
+    return;
+  } catch {
+    // A directory is there: a reaped skeleton, or a concurrent run's install.
+  }
+  // A whole one may be another run's, possibly being read now — keep it.
   if (cachedInstallIsWhole(installDir)) {
     await rm(staging, { recursive: true, force: true });
     return;
@@ -236,6 +243,14 @@ async function installResolverDependencies(): Promise<void> {
     // Lost the rename to a concurrent run: use its install if it is whole.
     await rm(staging, { recursive: true, force: true });
     if (!cachedInstallIsWhole(installDir)) throw error;
+  }
+}
+
+/** Recreate `from`'s directory tree under `to` with no files in it — what the reaper leaves. */
+async function copyDirectoriesOnly(from: string, to: string): Promise<void> {
+  await mkdir(to, { recursive: true });
+  for (const entry of await readdir(from, { withFileTypes: true })) {
+    if (entry.isDirectory()) await copyDirectoriesOnly(path.join(from, entry.name), path.join(to, entry.name));
   }
 }
 
@@ -480,6 +495,22 @@ describe('resolve-locked-tool — resolving a version from a pnpm lockfile', () 
       `these packages in the ${READER_PACKAGE} tree declare install hooks, which ` +
         '`npm ci --ignore-scripts` in `resolve-locked-tool/action.yml` will not run',
     ).toEqual([]);
+  });
+});
+
+describe('resolve-locked-tool — the reused install cache', () => {
+  it('treats a reaped cache — directories standing, files gone, sentinel kept — as a miss', async () => {
+    // gco-devkit#460: the reaper left this exact shape, and a directory test reused it.
+    const hollow = await mkdtemp(path.join(tmpdir(), 'gco-locked-tool-hollow-'));
+    try {
+      await copyDirectoriesOnly(path.join(installDir, 'node_modules'), path.join(hollow, 'node_modules'));
+      await writeFile(path.join(hollow, INSTALL_SENTINEL), '', 'utf-8');
+      expect(existsSync(path.join(hollow, 'node_modules', READER_PACKAGE)), 'the hollow copy lost the reader directory').toBe(true);
+      expect(cachedInstallIsWhole(hollow)).toBe(false);
+      expect(cachedInstallIsWhole(installDir), 'the install beforeAll left in place is not whole').toBe(true);
+    } finally {
+      await rm(hollow, { recursive: true, force: true });
+    }
   });
 });
 
