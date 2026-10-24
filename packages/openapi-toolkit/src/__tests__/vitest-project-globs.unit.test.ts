@@ -2,8 +2,8 @@
  * Guard for the wiring gco-devkit#590 turned on, and for the narrowing it brought.
  *
  * `vitest.config.ts` no longer runs vitest's default glob: it delegates to two
- * include-scoped projects. That buys the CI path the integration budgets and
- * costs it breadth — a filename matching neither project's glob is collected by
+ * include-scoped projects. That buys the default config (`test:watch`, a bare
+ * `vitest`) the integration budgets and costs it breadth — a filename matching neither project's glob is collected by
  * NOTHING, and vitest reports a project that collects nothing as PASSING
  * (measured on 4.1.11, whatever `passWithNoTests` says). So nothing in a vitest
  * run can raise that alarm; this test is what raises it.
@@ -42,7 +42,7 @@ function declaredProjects(): Project[] {
   const projects = rootConfig.test?.projects;
   if (!Array.isArray(projects)) {
     throw new Error(
-      'vitest.config.ts declares no `test.projects` array — the delegation that gives the CI path the integration budgets is gone (gco-devkit#590)',
+      'vitest.config.ts declares no `test.projects` array — the delegation that gives the default config the integration budgets is gone (gco-devkit#590)',
     );
   }
   return projects.map((entry, i) => {
@@ -152,7 +152,7 @@ function matchingProjects(filename: string, projects: Project[]): string[] {
 }
 
 describe('vitest.config.ts project wiring', () => {
-  it('delegates to both scoped configs, so the CI path carries their budgets', () => {
+  it('delegates to both scoped configs, so the default config carries their budgets', () => {
     const projects = declaredProjects();
 
     expect(projects.map((p) => `${p.name} -> ${p.extends}`)).toEqual([

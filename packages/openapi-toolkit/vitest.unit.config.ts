@@ -23,9 +23,10 @@ import { defineConfig } from 'vitest/config';
 // `coverage` is enforced from HERE, by `pnpm test:unit`, which passes
 // `--coverage` and loads this file as the root config — and so by `test`,
 // `test:all` and `quality:local`, which all run it (gco-devkit#239). `coverage`
-// is a root-only option, so these keys are inert while this file is an `extends`-ed project — see `vitest.config.ts`,
-// which declares the provider at its own root so `vitest run --coverage` on the
-// delegating config is not a missing-dependency crash.
+// is a root-only option, so these keys are inert while this file is an
+// `extends`-ed project — see `vitest.config.ts`, which declares the provider at
+// its own root so `vitest run --coverage` on the delegating config is not a
+// missing-dependency crash.
 export default defineConfig({
   test: {
     include: ['**/*.unit.test.{ts,js}'],
