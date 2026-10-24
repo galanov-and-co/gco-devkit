@@ -77,6 +77,7 @@ describe('the artifact suffix the composite uploads by and the workflow download
       .filter((step) => (step.uses ?? '').includes('/.github/actions/build-frontend@'));
     expect(calls).toHaveLength(1);
     const derivation = stepWithId(jobs['setup']?.steps ?? [], 'suffix');
+    expect(derivation.env?.['FRONTEND_PATH']).toBe('${{ inputs.frontend-path }}');
     expect(calls[0]?.with?.['frontend-path']).toBe(derivation.env?.['FRONTEND_PATH']);
   });
 
@@ -137,7 +138,7 @@ describe('the artifact suffix the composite uploads by and the workflow download
     // Without `needs: setup`, `needs.setup.outputs.artifact-suffix` evaluates empty, and the job
     // reads or writes an artifact whose name has no suffix at all.
     const readers = Object.entries(await workflowJobs()).filter(([, job]) =>
-      JSON.stringify(job.steps ?? []).includes('needs.setup.outputs.'),
+      JSON.stringify(job).includes('needs.setup.outputs.'),
     );
     expect(readers.length).toBeGreaterThan(0);
     for (const [name, job] of readers) {
