@@ -93,6 +93,7 @@ interface Verdict {
   readonly kind: Kind;
   readonly matches: string[];
   readonly botLabelOffBotBranch?: true;
+  readonly headRefUnread?: true;
 }
 interface CheckModule {
   readonly EXIT_REFUSED: number;
@@ -327,12 +328,14 @@ describe('classify — the bot label is corroborated by the head ref', () => {
     expect(verdict.ok).toBe(false);
     expect(verdict.kind).toBe('none');
     expect(verdict.botLabelOffBotBranch).toBe(true);
+    expect(verdict.headRefUnread).toBe(headRef === '' ? true : undefined);
   });
 
   it('fails closed when the head ref is missing', () => {
     const verdict = classify({ body: '', labels: [BOT_LABEL] });
     expect(verdict.ok).toBe(false);
     expect(verdict.botLabelOffBotBranch).toBe(true);
+    expect(verdict.headRefUnread).toBe(true);
   });
 
   it('still lets a body reference win on a hand-pushed branch', () => {
@@ -355,7 +358,33 @@ describe('classify — the bot label is corroborated by the head ref', () => {
     }).join('\n');
     expect(text).toContain('names no issue');
     expect(text).toContain('a branch no bot pushes');
+    expect(text).not.toContain('could not be read');
     for (const prefix of BOT_BRANCH_PREFIXES) expect(text).toContain(`\`${prefix}\``);
+  });
+
+  it('says the head ref could not be read, not that it is a branch no bot pushes', () => {
+    const text = report({
+      verdict: classify({ body: '', labels: [BOT_LABEL] }),
+      baseRef: 'main',
+      defaultBranch: 'main',
+    }).join('\n');
+    expect(text).toContain("the pull request's head ref could not be read");
+    expect(text).not.toContain('a branch no bot pushes');
+  });
+
+  it('states the prefix condition wherever the refusal says the bot label exempts', () => {
+    const prefixes = BOT_BRANCH_PREFIXES.map((prefix) => `\`${prefix}\``).join(', ');
+    for (const labels of [[], [BOT_LABEL]]) {
+      const text = report({
+        verdict: classify({ body: '', labels, headRef: 'fix/x' }),
+        baseRef: 'main',
+        defaultBranch: 'main',
+      }).join('\n');
+      expect(text).toContain(
+        `label also exempts, but only when the head ref starts with\n${prefixes}`,
+      );
+      expect(text).not.toMatch(/label also exempts, and/);
+    }
   });
 
   it('does not mention the branch when no bot label was applied', () => {
@@ -664,7 +693,11 @@ describe('main', () => {
   });
 
   it('fails closed on a bot label when the API reports no head ref', async () => {
-    expect(await run({ body: '', labels: [{ name: 'bot' }], head: null })).toBe(EXIT_REFUSED);
+    const log = makeLog();
+    const code = await run({ body: '', labels: [{ name: 'bot' }], head: null }, log.log);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(log.text()).toContain("the pull request's head ref could not be read");
+    expect(log.text()).not.toContain('a branch no bot pushes');
   });
 
   it('fails closed when labels is not an array', async () => {

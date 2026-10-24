@@ -241,11 +241,12 @@ export function stripNonProse(body) {
  *
  * `bot` counts only when `headRef` is a bot branch ({@link isBotBranch}). Otherwise the
  * label is ignored, and a refusal carries `botLabelOffBotBranch: true` so the report can say
- * why the label did not exempt.
+ * why the label did not exempt — plus `headRefUnread: true` when there was no head ref to
+ * test, so the report does not claim a branch it never saw.
  *
  * @param {{ body?: string, labels?: string[], headRef?: string }} pull
  * @returns {{ ok: boolean, kind: 'closes'|'refs'|'bot'|'no-issue'|'none', matches: string[],
- *   botLabelOffBotBranch?: true }}
+ *   botLabelOffBotBranch?: true, headRefUnread?: true }}
  */
 export function classify({ body, labels, headRef } = {}) {
   const applied = (Array.isArray(labels) ? labels : []).map((label) =>
@@ -266,7 +267,11 @@ export function classify({ body, labels, headRef } = {}) {
 
   if (applied.includes(NO_ISSUE_LABEL)) return { ok: true, kind: 'no-issue', matches: [] };
 
-  if (botLabel) return { ok: false, kind: 'none', matches: [], botLabelOffBotBranch: true };
+  if (botLabel) {
+    const refused = { ok: false, kind: 'none', matches: [], botLabelOffBotBranch: true };
+    if (typeof headRef !== 'string' || headRef === '') refused.headRefUnread = true;
+    return refused;
+  }
   return { ok: false, kind: 'none', matches: [] };
 }
 
@@ -281,10 +286,13 @@ export function classify({ body, labels, headRef } = {}) {
 export function report({ verdict, baseRef, defaultBranch }) {
   if (!verdict.ok) {
     const prefixes = BOT_BRANCH_PREFIXES.map((prefix) => `\`${prefix}\``).join(', ');
+    const why = verdict.headRefUnread
+      ? "the pull request's head ref could not be read."
+      : 'it sits on a branch no bot pushes.';
     const offBranch = verdict.botLabelOffBotBranch
       ? [
-          `The \`${BOT_LABEL}\` label is ignored here: it sits on a branch no bot pushes. It`,
-          `exempts only a head ref starting with ${prefixes}.`,
+          `The \`${BOT_LABEL}\` label is ignored here: ${why}`,
+          `It exempts only a head ref starting with ${prefixes}.`,
           '',
         ]
       : [];
@@ -302,11 +310,12 @@ export function report({ verdict, baseRef, defaultBranch }) {
       `Or label the pull request \`${NO_ISSUE_LABEL}\` if the change genuinely has no tracked`,
       'issue. Never use that label to route around an issue that exists.',
       '',
-      `The \`${BOT_LABEL}\` label also exempts, and it belongs to machine-authored pull`,
-      'requests only — Renovate, Dependabot, release-please, which apply it themselves at',
-      'creation. Apply it by hand only to backfill a machine-authored pull request opened',
-      'before its bot was configured to. On a pull request you wrote yourself, it is not',
-      'the label you want: name the issue instead.',
+      `The \`${BOT_LABEL}\` label also exempts, but only when the head ref starts with`,
+      `${prefixes} — the branches Renovate, Dependabot and release-please push to.`,
+      'It belongs to machine-authored pull requests only; those bots apply it themselves',
+      'at creation. Apply it by hand only to backfill a machine-authored pull request',
+      'opened before its bot was configured to. On a pull request you wrote yourself, it',
+      'is not the label you want: name the issue instead.',
       '',
       'Forms and constraints: portfolio/rules/work-tracking.md §6.',
     ];
