@@ -224,25 +224,32 @@ async function installResolverDependencies(): Promise<void> {
   await writeFile(path.join(staging, INSTALL_SENTINEL), '', 'utf-8');
 
   // Rename first: onto an absent directory it is atomic, so a cold start never
-  // deletes anything. It fails only when a cache directory already stands there.
+  // deletes anything. It fails when a cache directory already stands there.
+  const stale = `${staging}-stale`;
   try {
     await rename(staging, installDir);
     return;
   } catch {
     // A directory is there: a reaped skeleton, or a concurrent run's install.
   }
-  // A whole one may be another run's, possibly being read now — keep it.
-  if (cachedInstallIsWhole(installDir)) {
-    await rm(staging, { recursive: true, force: true });
-    return;
-  }
-  await rm(installDir, { recursive: true, force: true });
   try {
-    await rename(staging, installDir);
-  } catch (error) {
-    // Lost the rename to a concurrent run: use its install if it is whole.
+    // A whole one may be another run's, possibly being read now — keep it.
+    if (cachedInstallIsWhole(installDir)) return;
+    // Never delete the shared path in place: a concurrent run may rename its
+    // install there mid-delete. Move the skeleton aside to a name only this run
+    // holds, then delete that.
+    await rename(installDir, stale).catch(() => {
+      // Already moved aside by a concurrent run.
+    });
+    try {
+      await rename(staging, installDir);
+    } catch (error) {
+      // Lost the rename to a concurrent run: use its install if it is whole.
+      if (!cachedInstallIsWhole(installDir)) throw error;
+    }
+  } finally {
     await rm(staging, { recursive: true, force: true });
-    if (!cachedInstallIsWhole(installDir)) throw error;
+    await rm(stale, { recursive: true, force: true });
   }
 }
 
