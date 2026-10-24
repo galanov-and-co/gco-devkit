@@ -28,8 +28,9 @@ import { expoBearingCatalogs } from './expo-notifier.js';
  *   |                                                | fails first and the CLI exits
  *
  * ASSERTION 4 IS MOBILE-SCOPED, AND THAT SCOPING IS LOAD-BEARING. The strict
- * exclude-contents check enforces `portfolio/rules/mobile/security.md` §5 — *the exclude
- * carries exactly one entry* — which does not reach a non-mobile repository;
+ * exclude-contents check enforces `portfolio/rules/mobile/security.md` §5 — normally
+ * only the first-party scope, with one incident's exact dated Nightale fixes below —
+ * which does not reach a non-mobile repository;
  * `portfolio/rules/tech-stack.md` §4, the portfolio-wide rule that DOES reach it, states
  * no such constraint. Worse, `checks / Project Standards Check` is required in gco-iam
  * with no bypass actors, and the sanctioned emergency-security exemption
@@ -54,8 +55,20 @@ import { expoBearingCatalogs } from './expo-notifier.js';
  * message for message, with a `.mjs` script that has none.
  */
 
-/** The only entry permitted in `minimumReleaseAgeExclude` (mobile/security.md §5). */
+/** The standing entry permitted in `minimumReleaseAgeExclude` (mobile/security.md §5). */
 export const PERMITTED = ['@galanov-and-co/*'];
+
+/**
+ * One incident's exact, temporary Nightale security fixes (gco-devkit#1075).
+ * Each entry stops being accepted at the seven-day maturity instant. The bounded
+ * exception and its removal are tracked by gco-portfolio#170; no package glob or
+ * range is permitted here. A copied manifest identity cannot widen these entries.
+ */
+const NIGHTALE_TEMPORARY = new Map([
+  ['fast-uri@3.1.9', '2026-10-26T23:05:26Z'],
+  ['body-parser@1.20.9', '2026-10-29T11:38:27Z'],
+  ['body-parser@2.4.0', '2026-10-29T11:39:38Z'],
+]);
 
 /** 7 days, in minutes — the portfolio-wide cooldown floor (tech-stack.md §4). */
 export const MINIMUM_RELEASE_AGE = 10080;
@@ -331,10 +344,11 @@ function readExclude(source: string, matches: RegExpMatchArray[]): ExcludeRead {
  * project?" with ONE detector — {@link expoBearingCatalogs}, imported rather than
  * re-implemented — so they cannot drift apart again.
  */
-function grade(source: string, hasMobile: boolean): RuleResult[] {
+function grade(source: string, manifest: ProjectManifest, hasMobile: boolean): RuleResult[] {
   // A named catalog pinning `expo` is a stronger signal than the manifest, because it is
   // the file the exemption actually lives in.
-  const policesExclude = hasMobile || expoBearingCatalogs(source).length > 0;
+  const hasExpoCatalog = expoBearingCatalogs(source).length > 0;
+  const policesExclude = hasMobile || hasExpoCatalog;
   // `minimumReleaseAge: <value>` — a top-level scalar. Match the KEY generally and
   // validate the VALUE separately: a value-shaped regex cannot tell "absent" from
   // "present but wrong", and those need different messages and different fixes. It is
@@ -468,7 +482,28 @@ function grade(source: string, hasMobile: boolean): RuleResult[] {
   if (!read.ok) return [read.problem];
   const { entries } = read;
 
-  const extra = entries.filter((entry) => !PERMITTED.includes(entry));
+  if (new Set(entries).size !== entries.length) {
+    return [
+      issue(
+        'minimumReleaseAgeExclude contains duplicate entries',
+        'Remove repeated entries so each exemption is declared once.',
+        lineAt(source, offsetOf(excludeMatches[0] as RegExpMatchArray)),
+      ),
+    ];
+  }
+
+  // Both manifest fields are self-declared, so they scope this one incident but
+  // do not authenticate a repository. Exact names, versions and UTC expiry are
+  // the security boundary even if another project copies the manifest identity.
+  const temporary =
+    hasMobile &&
+    hasExpoCatalog &&
+    manifest.name === 'nightale' &&
+    manifest.spec.org === 'galanov-and-co'
+      ? NIGHTALE_TEMPORARY
+      : new Map<string, string>();
+
+  const extra = entries.filter((entry) => !PERMITTED.includes(entry) && !temporary.has(entry));
   const missing = PERMITTED.filter((entry) => !entries.includes(entry));
 
   if (extra.length > 0) {
@@ -493,6 +528,23 @@ function grade(source: string, hasMobile: boolean): RuleResult[] {
         `minimumReleaseAgeExclude is missing the first-party scope: ${missing.join(', ')}`,
         'First-party packages publish to a private registry and are consumed the day they are ' +
           `cut — gating them would gate the very releases this repository upgrades to. Add ${missing.join(', ')}.`,
+        lineAt(source, offsetOf(excludeMatches[0] as RegExpMatchArray)),
+      ),
+    ];
+  }
+
+  const now = Date.now();
+  const matured = entries.filter((entry) => {
+    const expiry = temporary.get(entry);
+    return expiry !== undefined && now >= Date.parse(expiry);
+  });
+  if (matured.length > 0) {
+    return [
+      issue(
+        'minimumReleaseAgeExclude retains matured temporary security fixes: ' +
+          matured.map((entry) => `\`${entry}\` (mature since ${temporary.get(entry)})`).join(', '),
+        'Remove the matured entries; their patched releases now satisfy the seven-day ' +
+          'gate. Track retirement in gco-portfolio#170.',
         lineAt(source, offsetOf(excludeMatches[0] as RegExpMatchArray)),
       ),
     ];
@@ -539,6 +591,6 @@ export const supplyChainGateRule: Rule = {
     // checkout a perfectly valid `  - '@galanov-and-co/*'` would read as unparseable — a
     // could-not-run on a file that is not merely readable but correct. `\r` carries no
     // YAML meaning, so refusing it is refusing a spelling, not refusing an ambiguity.
-    return grade(source.replace(/\r\n/g, '\n'), hasMobile);
+    return grade(source.replace(/\r\n/g, '\n'), manifest, hasMobile);
   },
 };

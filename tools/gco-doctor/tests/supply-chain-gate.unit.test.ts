@@ -51,6 +51,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   fs.rmSync(root, { recursive: true, force: true });
 });
@@ -70,6 +71,7 @@ function manifest(components: ProjectManifest['spec']['components']): ProjectMan
 
 const MOBILE = manifest([{ name: 'app', type: 'mobile', path: 'mobile/app' }]);
 const NOT_MOBILE = manifest([{ name: 'api', type: 'worker', path: 'cloudflare/workers/api' }]);
+const NIGHTALE: ProjectManifest = { ...MOBILE, name: 'nightale' };
 
 function write(...lines: string[]): void {
   fs.writeFileSync(path.join(root, 'pnpm-workspace.yaml'), `${lines.join('\n')}\n`);
@@ -87,6 +89,17 @@ const COMPLIANT = [
 
 function messages(results: RuleResult[]): string {
   return results.map((r) => `${r.message} ${r.action}`).join('\n');
+}
+
+function writeNightale(...entries: string[]): void {
+  write(
+    'minimumReleaseAge: 10080',
+    'minimumReleaseAgeExclude:',
+    ...entries.map((entry) => `  - '${entry}'`),
+    'catalogs:',
+    '  expo:',
+    "    expo: '57.0.12'",
+  );
 }
 
 describe('applicability — three states, so the rule ships zero new failures', () => {
@@ -487,6 +500,110 @@ describe('assertion 5 — positive evidence, named and not counted', () => {
     await supplyChainGateRule.run(root, MOBILE);
 
     expect(logged).toEqual([]);
+  });
+});
+
+describe('Nightale security-fix maturity exceptions', () => {
+  const firstParty = '@galanov-and-co/*';
+  const temporary = [
+    ['fast-uri@3.1.9', '2026-10-26T23:05:26Z'],
+    ['body-parser@1.20.9', '2026-10-29T11:38:27Z'],
+    ['body-parser@2.4.0', '2026-10-29T11:39:38Z'],
+  ] as const;
+
+  it('accepts only the three exact entries before maturity and names each in positive evidence', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-24T00:00:00Z'));
+    writeNightale(firstParty, ...temporary.map(([entry]) => entry));
+
+    expect(await supplyChainGateRule.run(root, NIGHTALE)).toEqual([]);
+    const evidence = logged.join('\n');
+    for (const entry of [firstParty, ...temporary.map(([name]) => name)]) {
+      expect(evidence).toContain(entry);
+    }
+  });
+
+  it.each(temporary)(
+    'rejects %s at its exact UTC maturity boundary, then passes when removed',
+    async (entry, expiry) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      writeNightale(firstParty, entry);
+
+      vi.setSystemTime(new Date(Date.parse(expiry) - 1));
+      expect(await supplyChainGateRule.run(root, NIGHTALE)).toEqual([]);
+
+      vi.setSystemTime(new Date(expiry));
+      const expired = await supplyChainGateRule.run(root, NIGHTALE);
+      expect(expired).toHaveLength(1);
+      expect(messages(expired)).toContain(entry);
+      expect(messages(expired)).toContain(expiry);
+
+      writeNightale(firstParty);
+      expect(await supplyChainGateRule.run(root, NIGHTALE)).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['another project', { ...NIGHTALE, name: 'other' }],
+    ['another org', { ...NIGHTALE, spec: { ...NIGHTALE.spec, org: 'other' } }],
+    ['no mobile component', { ...NIGHTALE, spec: { ...NIGHTALE.spec, components: [] } }],
+  ])('rejects temporary entries for %s', async (_label, project) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-24T00:00:00Z'));
+    writeNightale(firstParty, temporary[0][0]);
+
+    const results = await supplyChainGateRule.run(root, project);
+    expect(messages(results)).toContain(temporary[0][0]);
+  });
+
+  it('requires an Expo-bearing catalog as well as Nightale mobile identity', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-24T00:00:00Z'));
+    write(
+      'minimumReleaseAge: 10080',
+      'minimumReleaseAgeExclude:',
+      `  - '${firstParty}'`,
+      `  - '${temporary[0][0]}'`,
+    );
+
+    expect(messages(await supplyChainGateRule.run(root, NIGHTALE))).toContain(temporary[0][0]);
+  });
+
+  it.each(['fast-uri@3.1.8', 'fast-uri@3.1.10', 'fast-uri@^3.1.9', 'fast-uri@*', '@expo/*'])(
+    'rejects unauthorized name, version, range or glob %s',
+    async (entry) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-10-24T00:00:00Z'));
+      writeNightale(firstParty, entry);
+
+      expect(messages(await supplyChainGateRule.run(root, NIGHTALE))).toContain(entry);
+    },
+  );
+
+  it('still requires the first-party scope and rejects a duplicate approved entry', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-24T00:00:00Z'));
+    writeNightale(temporary[0][0]);
+    expect(messages(await supplyChainGateRule.run(root, NIGHTALE))).toContain(
+      'missing the first-party scope',
+    );
+
+    writeNightale(firstParty, temporary[0][0], temporary[0][0]);
+    expect(messages(await supplyChainGateRule.run(root, NIGHTALE))).toContain('duplicate');
+  });
+
+  it('refuses malformed or duplicated YAML before grading the exception', async () => {
+    write(
+      'minimumReleaseAge: 10080',
+      'minimumReleaseAgeExclude:',
+      `  - '${firstParty}'`,
+      "  - 'fast-uri@3.1.9",
+    );
+    expect(messages(await supplyChainGateRule.run(root, NIGHTALE))).toContain('DID NOT RUN');
+
+    writeNightale(firstParty, temporary[0][0]);
+    fs.appendFileSync(path.join(root, 'pnpm-workspace.yaml'), "minimumReleaseAgeExclude: ['@expo/*']\n");
+    expect(messages(await supplyChainGateRule.run(root, NIGHTALE))).toContain('DID NOT RUN');
   });
 });
 
