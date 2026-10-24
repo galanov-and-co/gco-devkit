@@ -122,7 +122,8 @@ if (ageMatches.length === 0) {
 // A duplicated key is not a style problem, and it is not a last-wins ambiguity
 // either. Two earlier versions of this comment got that wrong in different ways,
 // so what follows is only what was measured. `pnpm install` on a workspace
-// carrying a duplicated key REFUSES THE FILE — pnpm 11.15.1 exits 1 printing
+// carrying a duplicated key REFUSES THE FILE — pnpm 11.1.2, the version this
+// template pins, exits 1 printing
 //
 //   [ERROR] duplicated mapping key (8:1)
 //
