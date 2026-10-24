@@ -54,14 +54,15 @@ export function validateWorkspace(source, now = Date.now()) {
   if (new Set(entries).size !== entries.length) {
     throw new GuardError('minimumReleaseAgeExclude contains duplicates');
   }
-  const expected = new Set(['@galanov-and-co/*']);
+  const required = '@galanov-and-co/*';
+  const allowed = new Set([required]);
   for (const [name, maturity] of temporary) {
-    if (now < maturity) expected.add(name);
+    if (now < maturity) allowed.add(name);
     else if (entries.includes(name))
       throw new GuardError(`${name} matured and must be removed (gco-portfolio#170)`);
   }
-  const extra = entries.filter((entry) => !expected.has(entry));
-  const missing = [...expected].filter((entry) => !entries.includes(entry));
+  const extra = entries.filter((entry) => !allowed.has(entry));
+  const missing = entries.includes(required) ? [] : [required];
   if (extra.length || missing.length) {
     throw new GuardError(
       `unexpected maturity exemptions: extra [${extra.join(', ')}], missing [${missing.join(', ')}]`,

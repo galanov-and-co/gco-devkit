@@ -10,6 +10,18 @@ const baseEntries = ['@galanov-and-co/*', 'fast-uri@3.1.9', 'body-parser@2.4.0']
 const lockfile = (versions) =>
   `lockfileVersion: '9.0'\npackages:\n${versions.map((v) => `  zod@${v}:\n    resolution: {integrity: fixture}`).join('\n')}\nsnapshots:\n`;
 
+test('maturity guard permits early removal of either temporary exception', () => {
+  const beforeMaturity = Date.parse('2026-10-24T00:00:00Z');
+  for (const entries of [
+    ['@galanov-and-co/*'],
+    ['@galanov-and-co/*', 'fast-uri@3.1.9'],
+    ['@galanov-and-co/*', 'body-parser@2.4.0'],
+    baseEntries,
+  ]) {
+    assert.deepEqual(validateWorkspace(workspace(entries), beforeMaturity), entries);
+  }
+});
+
 test('maturity guard accepts only the reviewed exact entries before maturity', () => {
   assert.deepEqual(
     validateWorkspace(workspace(baseEntries), Date.parse('2026-10-24T00:00:00Z')),
