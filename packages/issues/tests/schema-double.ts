@@ -97,6 +97,11 @@ export interface Store {
   /** Aliases of creation mutations GitHub refuses. */
   refuseCreate?: (call: string) => boolean;
   /**
+   * The payload GitHub answers an accepted creation with, in place of the created object — `undefined`
+   * keeps the default. `{ clientMutationId: null }` is the 2026-09-16 answer that created nothing.
+   */
+  createdAs?: (call: string) => unknown;
+  /**
    * Refuse any request selecting the project's `workflows` with this message, in GitHub's own
    * shape (run 36104789964, an App token holding Projects: read): `ProjectV2.workflows` is
    * NON_NULL, so the refusal nulls the WHOLE `projectV2` node — its `fields` too, when the same
@@ -176,6 +181,14 @@ function totalCount(override: number | null | undefined, length: number): { tota
 const ALIAS_CALL = /(o\d+): (createLabel|createIssueField)\(/g;
 const HISTORY_ALIAS = /(i\d+): repository\(owner: "([^"]+)", name: "([^"]+)"\) \{ issue\(number: (\d+)\)/g;
 
+/** GitHub's payload for an accepted creation: the created object, named as the input named it. */
+function createdPayload(mutation: string, segment: string): unknown {
+  const name = /name: "([^"]+)"/.exec(segment)?.[1] ?? '';
+  return mutation === 'createLabel'
+    ? { label: { id: `LA_${name}`, name } }
+    : { issueField: { __typename: 'IssueFieldText', id: `IF_${name}`, name } };
+}
+
 function answer(call: Call, store: Store): Partial<GhResult> {
   const { query } = call;
   if (query.startsWith('mutation')) {
@@ -187,7 +200,7 @@ function answer(call: Call, store: Store): Partial<GhResult> {
         data[alias] = null;
         refused.push({ path: alias, message: `Name has already been taken (${alias})` });
       } else {
-        data[alias] = { clientMutationId: null };
+        data[alias] = store.createdAs?.(segment) ?? createdPayload(name, segment);
       }
     }
     if (Object.keys(data).length === 0) return { code: 1, stderr: `unstubbed mutation: ${query}` };

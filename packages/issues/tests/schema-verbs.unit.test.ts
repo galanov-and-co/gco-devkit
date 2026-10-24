@@ -517,6 +517,40 @@ describe('schema apply', () => {
     expect(text).toMatch(/for reference:\n\n {2}create label `needs-triage` in gco-devkit$/);
   });
 
+  it('exits 2 when GitHub accepts a creation but returns no created object — the 2026-09-16 Priority answer', async () => {
+    const store = driftingStore();
+    store.createdAs = (segment) => (segment.includes('needs-triage') ? { clientMutationId: null } : undefined);
+    const { code, text } = await runSchema(['schema', 'apply', '--apply'], store);
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(text).toContain('FAILED: create label `needs-triage` in gco-devkit — GitHub answered without the created label');
+    expect(text).not.toContain('done: create label `needs-triage`');
+    expect(text).toContain('1 of 2 landed; 0 not sent.');
+  });
+
+  it('exits 2 when the object GitHub returns is not the one apply asked for', async () => {
+    const store = driftingStore();
+    store.createdAs = (segment) => (segment.includes('needs-triage') ? { label: { id: 'LA_other', name: 'needs-human' } } : undefined);
+    const { code, text } = await runSchema(['schema', 'apply', '--apply'], store);
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(text).toContain('FAILED: create label `needs-triage` in gco-devkit — GitHub returned label `needs-human`, not `needs-triage`');
+  });
+
+  it('exits 2 when an issue-field creation comes back with a null field', async () => {
+    const store = cleanStore();
+    store.issueFields = store.issueFields.filter((field) => field.name !== 'Groomed');
+    store.createdAs = () => ({ clientMutationId: null, issueField: null });
+    const { code, text } = await runSchema(['schema', 'apply', '--apply'], store);
+    expect(code).toBe(EXIT_CANNOT_RUN);
+    expect(text).toMatch(/FAILED: create .*`Groomed`.* — GitHub answered without the created issue field/);
+  });
+
+  it('asks GitHub for the created object, not only clientMutationId', async () => {
+    const { calls } = await runSchema(['schema', 'apply', '--apply'], driftingStore());
+    const query = mutations(calls)[0]?.query ?? '';
+    expect(query).toContain('{ label { id name } }');
+    expect(query).not.toContain('clientMutationId');
+  });
+
   it('exits 2 with a footer for creations, not issue text, when every creation fails', async () => {
     const store = driftingStore();
     store.refuseCreate = () => true;
