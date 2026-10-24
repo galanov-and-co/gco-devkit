@@ -26,8 +26,8 @@
     "prebuild": "rm -rf dist",
     "prepare": "pnpm build",
     "test": "vitest run --config vitest.config.ts",
-    "lint:tsc": "tsc --noEmit",
-    "quality:local": "pnpm lint:tsc && pnpm build && pnpm test"
+    "lint:tsc": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
+    "quality:local": "pnpm build && pnpm lint:tsc && pnpm test"
   },
   "devDependencies": {
     "@galanov-and-co/config-typescript": "workspace:*",

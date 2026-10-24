@@ -149,7 +149,7 @@ describe('findOffenders', () => {
     const mod = makeScenario(FILE, [
       { fullName: 'suite > body never ran', mode: 'run' },
     ]);
-    expect(findOffenders([mod], [])[0].involuntary).toBe(true);
+    expect(findOffenders([mod], [])[0]?.involuntary).toBe(true);
   });
 
   it('flags a skip under a FAILED ancestor suite, classified involuntary', () => {
@@ -164,12 +164,12 @@ describe('findOffenders', () => {
         parent: failedSuite,
       },
     ];
-    expect(findOffenders([mod], [])[0].involuntary).toBe(true);
+    expect(findOffenders([mod], [])[0]?.involuntary).toBe(true);
   });
 
   it('flags a skip in a FAILED module, classified involuntary', () => {
     const mod = makeScenario(FILE, [{ fullName: 'm > t', mode: 'skip' }], 'failed');
-    expect(findOffenders([mod], [])[0].involuntary).toBe(true);
+    expect(findOffenders([mod], [])[0]?.involuntary).toBe(true);
   });
 
   it('classifies it.todo (mode:"todo") as an authored offender', () => {
@@ -178,7 +178,7 @@ describe('findOffenders', () => {
     ]);
     const offenders = findOffenders([mod], []);
     expect(offenders).toHaveLength(1);
-    expect(offenders[0].involuntary).toBe(false);
+    expect(offenders[0]?.involuntary).toBe(false);
   });
 
   it('does NOT flag a skip when BOTH file and fullName globs match', () => {
@@ -209,7 +209,7 @@ describe('findOffenders', () => {
     ]);
     const offenders = findOffenders([mod], OPENAPI_ALLOW);
     expect(offenders).toHaveLength(1);
-    expect(offenders[0].fullName).toBe('some other describe > sneaky skip');
+    expect(offenders[0]?.fullName).toBe('some other describe > sneaky skip');
   });
 });
 
@@ -225,7 +225,7 @@ describe('NoUnexpectedSkips.onTestRunEnd', () => {
       reporter.onTestRunEnd([mod]);
       expect(process.exitCode).toBe(1);
       expect(spy).toHaveBeenCalledOnce();
-      expect(spy.mock.calls[0][0]).toContain('s > unexpected');
+      expect(spy.mock.calls[0]?.[0]).toContain('s > unexpected');
     } finally {
       spy.mockRestore();
       process.exitCode = prev;
