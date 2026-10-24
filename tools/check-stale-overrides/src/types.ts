@@ -9,7 +9,9 @@
  */
 
 /** Outcome of a `pnpm install --lockfile-only` probe. */
-export type ResolveOutcome = { ok: true } | { ok: false; stderr: string };
+export type ResolveOutcome =
+  | { ok: true; resolutionPerformed: boolean }
+  | { ok: false; stderr: string };
 
 /**
  * Every side effect, in one injectable seam.
@@ -24,8 +26,8 @@ export interface Io {
   writeFile(filePath: string, content: string): void;
   copyFile(from: string, to: string): void;
   removeFile(filePath: string): void;
-  /** Re-resolve the workspace in `cwd` with `pnpm install --lockfile-only`. */
-  resolve(cwd: string): ResolveOutcome;
+  /** Re-resolve the workspace; isolate modules for a scrubbed peer probe. */
+  resolve(cwd: string, peerProbe?: boolean): ResolveOutcome;
   /** Every version the registry has published for `packageName`. */
   publishedVersions(packageName: string): string[];
   log(line: string): void;

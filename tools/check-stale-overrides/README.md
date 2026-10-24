@@ -25,11 +25,12 @@ removing an allowance can never fail resolution and every entry would report
 stale. The unchecked half prints as `SKIPPED`, with its reason and every unjudged
 entry — it is never silent.
 
-For a checked allowance, a successful scrubbed probe must produce a lockfile
-before the entry can be graded `STALE`. A failed probe is `NEEDED` only when pnpm
-reports `ERR_PNPM_PEER_DEP_ISSUES`. An unrelated resolution failure, or a
-successful process that wrote no lockfile, exits `2` and leaves the allowance
-untouched, including with `--apply`.
+For a checked allowance, the scrubbed probe uses a fresh temporary modules path.
+A successful process must produce a lockfile **and** report resolution progress
+before the entry can be graded `STALE`. `Already up to date` is inconclusive,
+even if a pnpm minor writes a lockfile. A failed probe is `NEEDED` only when pnpm
+reports `ERR_PNPM_PEER_DEP_ISSUES`. An unrelated failure or an inconclusive
+success exits `2` and leaves the allowance untouched, including with `--apply`.
 
 **Not in scope, and never could be:** the catalog-boundary test's exclusion list.
 It lives inside a TypeScript test file, which this tool neither reads nor could
@@ -175,7 +176,7 @@ Exit `2` covers every fail-closed condition: a missing, unreadable or unparseabl
 `pnpm-workspace.yaml` or `package.json`; a `pnpm.overrides` / `pnpm.peerDependencyRules`
 block in the root `package.json`, which **pnpm 11 ignores entirely** so that whatever
 it holds resolves nothing while reading as active mitigation; a probe whose failure
-does not prove a peer issue; a probe that produced no lockfile to judge against;
+does not prove a peer issue; a probe without a lockfile or resolution progress;
 **a baseline resolution — the one taken with the overrides still in place — that
 failed or produced no lockfile**; a registry lookup that failed; and a run in which
 nothing was judged

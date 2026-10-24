@@ -615,16 +615,22 @@ function checkAllowedVersions(
     io.writeFile(join(root, 'pnpm-workspace.yaml'), serializeWorkspaceFile(probe.doc));
     for (const lockfile of lockCandidates) io.removeFile(lockfile);
 
-    const outcome = io.resolve(root);
+    const outcome = io.resolve(root, true);
     const failureDiagnostic = outcome.ok ? '' : diagnosticLine(outcome.stderr);
     if (outcome.ok) {
-      // pnpm can exit 0 without writing a lockfile when node_modules is already
-      // populated. Since every candidate was removed above, only a lockfile
-      // produced by this probe proves that resolution actually happened.
+      // pnpm can exit 0 after a no-op with populated node_modules. Some minors
+      // write a lockfile from that state anyway, without checking peers. Since
+      // every candidate was removed above, require both a newly written
+      // lockfile and resolver progress before grading the allowance stale.
       if (!lockCandidates.some((f) => io.exists(f))) {
         throw new FailClosed(
           `re-resolving without peer allowance ${key} produced no pnpm lockfile — ` +
             'there is no evidence that the peer check ran',
+        );
+      }
+      if (!outcome.resolutionPerformed) {
+        throw new FailClosed(
+          `re-resolving without peer allowance ${key} produced a lockfile but no evidence that peer resolution ran`,
         );
       }
       results.push({

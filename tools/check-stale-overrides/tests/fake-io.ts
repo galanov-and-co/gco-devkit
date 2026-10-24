@@ -24,6 +24,7 @@ export class FakeIo implements Io {
     private readonly root: string,
     private readonly resolveImpl: (workspaceYaml: string, io: FakeIo) => ResolveOutcome = () => ({
       ok: true,
+      resolutionPerformed: true,
     }),
   ) {}
 
