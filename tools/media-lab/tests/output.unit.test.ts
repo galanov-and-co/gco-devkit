@@ -1254,6 +1254,16 @@ describe('a concurrent append (contract §6)', () => {
   const SOURCE = path.join(PACKAGE_ROOT, 'src', 'output.ts');
 
   /**
+   * The race can be invited but not compelled: a loaded runner may legitimately
+   * hand four short-lived processes the file in turn, and four contiguous blocks
+   * of 30 are then a true account of a real run, not a defect (gco-devkit#415).
+   * So the scenario runs up to this many times, each in a fresh study dir, and
+   * the test fails only when NONE of them interleaved. Parseability is asserted
+   * on every attempt; only the anti-vacuity control is retried.
+   */
+  const MAX_ATTEMPTS = 3;
+
+  /**
    * Four **real** processes appending to one manifest at once. Not four
    * sequential calls dressed up: a single-threaded interleaving would pass
    * against any implementation, including one that read-modify-writes the whole
@@ -1266,18 +1276,10 @@ describe('a concurrent append (contract §6)', () => {
    * pass on a **stale** `dist/output.js`, and compiling one from inside a unit
    * test couples it to type errors elsewhere in `src/` and races the other
    * executors' `prebuild`, which is `rm -rf dist`.
+   *
+   * One run of the scenario in `dir`, its hard assertions applied; returns the
+   * records in file order.
    */
-  /**
-   * The race can be invited but not compelled: a loaded runner may legitimately
-   * hand four short-lived processes the file in turn, and four contiguous blocks
-   * of 30 are then a true account of a real run, not a defect (gco-devkit#415).
-   * So the scenario runs up to this many times, each in a fresh study dir, and
-   * the test fails only when NONE of them interleaved. Parseability is asserted
-   * on every attempt; only the anti-vacuity control is retried.
-   */
-  const MAX_ATTEMPTS = 3;
-
-  /** One run of the scenario in `dir`, its hard assertions applied; returns the records in file order. */
   async function appendConcurrently(dir: string): Promise<ManifestRecord[]> {
     const runId = RUN_A;
     mkdirSync(path.dirname(manifestPath({ studyDir: dir, runId })), { recursive: true });
@@ -1358,7 +1360,7 @@ for (let i = 0; i < 30; i += 1) {
       blocksPerAttempt.some((blocks) => blocks > 4),
       `blocks per attempt: ${blocksPerAttempt.join(', ')}`,
     ).toBe(true);
-  }, 180_000 * MAX_ATTEMPTS);
+  }, 180_000);
 });
 
 // ---------------------------------------------------------------------------
