@@ -21,8 +21,11 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { runCheck } from './check.js';
+import { resolutionPerformed } from './pnpm-output.js';
 import { printReport } from './report.js';
 import { installSignalHandlers } from './rollback.js';
 import type { Io } from './types.js';
@@ -39,14 +42,26 @@ const nodeIo: Io = {
   removeFile: (filePath) => {
     rmSync(filePath, { force: true });
   },
-  resolve: (cwd) => {
+  resolve: (cwd, peerProbe = false) => {
+    let probeDir: string | undefined;
     try {
-      execFileSync('pnpm', ['install', '--lockfile-only'], {
+      const args = ['install', '--lockfile-only', '--reporter', 'append-only'];
+      if (peerProbe) {
+        // A fresh, uncreated modules path avoids pnpm's populated-node_modules
+        // shortcut on minors that can write a lockfile without checking peers.
+        probeDir = mkdtempSync(join(tmpdir(), 'gco-peer-probe-'));
+        args.push('--modules-dir', join(probeDir, 'node_modules'));
+      }
+      const output = execFileSync('pnpm', args, {
         cwd,
         stdio: 'pipe',
+        encoding: 'utf-8',
         timeout: 300_000,
       });
-      return { ok: true };
+      return {
+        ok: true,
+        resolutionPerformed: resolutionPerformed(output),
+      };
     } catch (error) {
       // pnpm prints ERR_PNPM_PEER_DEP_ISSUES on STDOUT, so stderr alone loses the
       // very line that says why the allowance is load-bearing.
@@ -59,6 +74,8 @@ const nodeIo: Io = {
         )
         .filter((text) => text.trim().length > 0);
       return { ok: false, stderr: captured.length > 0 ? captured.join('\n') : String(error) };
+    } finally {
+      if (probeDir !== undefined) rmSync(probeDir, { recursive: true, force: true });
     }
   },
   publishedVersions: (packageName) => {

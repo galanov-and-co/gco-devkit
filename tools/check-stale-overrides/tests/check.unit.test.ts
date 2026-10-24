@@ -92,7 +92,7 @@ const OPTIONS: CheckOptions = { apply: false, skipRegistry: true };
 function pnpmLike(yaml: string, io: FakeIo) {
   if (!yaml.includes('overrides:')) {
     io.seed('pnpm-lock.yaml', LOCKFILE_WITHOUT_OVERRIDES);
-    return { ok: true } as const;
+    return { ok: true, resolutionPerformed: true } as const;
   }
   // A real `pnpm install --lockfile-only` ALWAYS writes a lockfile, including
   // on the baseline pass and including in a tree that had none. Modelling that
@@ -106,7 +106,7 @@ function pnpmLike(yaml: string, io: FakeIo) {
         '  unmet peer tailwindcss@~3: found 4.1.18',
     } as const;
   }
-  return { ok: true } as const;
+  return { ok: true, resolutionPerformed: true } as const;
 }
 
 function makeIo(workspace = WORKSPACE, packageJson = '{"name":"app"}'): FakeIo {
@@ -188,6 +188,125 @@ describe('verdict path (d) — a still-needed allowedVersions entry is not repor
     // stops a future reorder from passing this test silently.
     expect(io.resolveCalls[0]).toBe(WORKSPACE);
     expect(io.resolveCalls[1]).not.toContain("'js-yaml@4.3.0'");
+  });
+});
+
+describe('an allowance probe requires evidence of a peer verdict', () => {
+  for (const apply of [false, true]) {
+    it(`fails closed when pnpm exits 0 without writing a scrubbed lockfile (--apply=${apply})`, () => {
+      const io = new FakeIo(ROOT, (yaml, fake) => {
+        if (yaml.includes('overrides:') && !yaml.includes('react-native-css-interop>tailwindcss')) {
+          return { ok: true, resolutionPerformed: true } as const;
+        }
+        return pnpmLike(yaml, fake);
+      })
+        .seed('pnpm-workspace.yaml', WORKSPACE)
+        .seed('package.json', '{"name":"app"}')
+        .seed('pnpm-lock.yaml', LOCKFILE_WITH_OVERRIDES);
+
+      const { outcome, byKey } = entriesOf(io, { apply, skipRegistry: true });
+
+      expect(outcome.exitCode).toBe(2);
+      expect(outcome.report.errors.join('\n')).toContain('produced no pnpm lockfile');
+      expect(byKey.get('react-native-css-interop>tailwindcss')?.verdict).not.toBe('STALE');
+      expect(outcome.report.removable.allowedVersions).toEqual([]);
+      expect(io.read('pnpm-workspace.yaml')).toBe(WORKSPACE);
+      expect(io.read('pnpm-lock.yaml')).toBe(LOCKFILE_WITH_OVERRIDES);
+      expect([...io.files.keys()].filter((f) => f.endsWith('.override-check-backup'))).toEqual([]);
+    });
+
+    it(`fails closed when a no-op writes a lockfile without checking peers (--apply=${apply})`, () => {
+      const io = new FakeIo(ROOT, (yaml, fake) => {
+        if (yaml.includes('overrides:') && !yaml.includes('react-native-css-interop>tailwindcss')) {
+          fake.seed('pnpm-lock.yaml', LOCKFILE_WITHOUT_OVERRIDES);
+          return { ok: true, resolutionPerformed: false } as const;
+        }
+        return pnpmLike(yaml, fake);
+      })
+        .seed('pnpm-workspace.yaml', WORKSPACE)
+        .seed('package.json', '{"name":"app"}')
+        .seed('pnpm-lock.yaml', LOCKFILE_WITH_OVERRIDES);
+
+      const { outcome, byKey } = entriesOf(io, { apply, skipRegistry: true });
+
+      expect(outcome.exitCode).toBe(2);
+      expect(outcome.report.errors.join('\n')).toContain('no evidence that peer resolution ran');
+      expect(byKey.get('react-native-css-interop>tailwindcss')?.verdict).not.toBe('STALE');
+      expect(outcome.report.removable.allowedVersions).toEqual([]);
+      expect(io.read('pnpm-workspace.yaml')).toBe(WORKSPACE);
+      expect(io.read('pnpm-lock.yaml')).toBe(LOCKFILE_WITH_OVERRIDES);
+      expect([...io.files.keys()].filter((f) => f.endsWith('.override-check-backup'))).toEqual([]);
+    });
+
+    it(`fails closed on a non-peer resolver failure (--apply=${apply})`, () => {
+      const io = new FakeIo(ROOT, (yaml, fake) => {
+        if (yaml.includes('overrides:') && !yaml.includes('react-native-css-interop>tailwindcss')) {
+          return { ok: false, stderr: 'ERR_PNPM_FETCH_401 Unauthorized' } as const;
+        }
+        return pnpmLike(yaml, fake);
+      })
+        .seed('pnpm-workspace.yaml', WORKSPACE)
+        .seed('package.json', '{"name":"app"}')
+        .seed('pnpm-lock.yaml', LOCKFILE_WITH_OVERRIDES);
+
+      const { outcome, byKey } = entriesOf(io, { apply, skipRegistry: true });
+
+      expect(outcome.exitCode).toBe(2);
+      expect(outcome.report.errors.join('\n')).toContain('ERR_PNPM_FETCH_401');
+      expect(byKey.get('react-native-css-interop>tailwindcss')?.verdict).not.toBe('NEEDED');
+      expect(outcome.report.removable.allowedVersions).toEqual([]);
+      expect(io.read('pnpm-workspace.yaml')).toBe(WORKSPACE);
+      expect(io.read('pnpm-lock.yaml')).toBe(LOCKFILE_WITH_OVERRIDES);
+      expect([...io.files.keys()].filter((f) => f.endsWith('.override-check-backup'))).toEqual([]);
+    });
+
+    it(`fails closed when stdout reports a peer error before stderr reports a fetch error (--apply=${apply})`, () => {
+      const io = new FakeIo(ROOT, (yaml, fake) => {
+        if (yaml.includes('overrides:') && !yaml.includes('react-native-css-interop>tailwindcss')) {
+          return {
+            ok: false,
+            stderr:
+              'ERR_PNPM_PEER_DEP_ISSUES Unmet peer dependencies\n' +
+              'ERR_PNPM_FETCH_401 Unauthorized',
+          } as const;
+        }
+        return pnpmLike(yaml, fake);
+      })
+        .seed('pnpm-workspace.yaml', WORKSPACE)
+        .seed('package.json', '{"name":"app"}')
+        .seed('pnpm-lock.yaml', LOCKFILE_WITH_OVERRIDES);
+
+      const { outcome, byKey } = entriesOf(io, { apply, skipRegistry: true });
+
+      expect(outcome.exitCode).toBe(2);
+      expect(outcome.report.errors.join('\n')).toContain('ERR_PNPM_FETCH_401');
+      expect(byKey.get('react-native-css-interop>tailwindcss')?.verdict).not.toBe('NEEDED');
+      expect(outcome.report.removable.allowedVersions).toEqual([]);
+      expect(io.read('pnpm-workspace.yaml')).toBe(WORKSPACE);
+      expect(io.read('pnpm-lock.yaml')).toBe(LOCKFILE_WITH_OVERRIDES);
+      expect([...io.files.keys()].filter((f) => f.endsWith('.override-check-backup'))).toEqual([]);
+    });
+  }
+
+  it('does not treat an incidental peer code after a registry failure as the cause', () => {
+    const io = new FakeIo(ROOT, (yaml, fake) => {
+      if (yaml.includes('overrides:') && !yaml.includes('react-native-css-interop>tailwindcss')) {
+        return {
+          ok: false,
+          stderr: 'ERR_PNPM_FETCH_401 Unauthorized\nERR_PNPM_PEER_DEP_ISSUES earlier diagnostic',
+        } as const;
+      }
+      return pnpmLike(yaml, fake);
+    })
+      .seed('pnpm-workspace.yaml', WORKSPACE)
+      .seed('package.json', '{"name":"app"}')
+      .seed('pnpm-lock.yaml', LOCKFILE_WITH_OVERRIDES);
+
+    const { outcome } = entriesOf(io);
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.report.errors.join('\n')).toContain('ERR_PNPM_FETCH_401');
+    expect(outcome.report.removable.allowedVersions).toEqual([]);
+    expect(io.read('pnpm-workspace.yaml')).toBe(WORKSPACE);
   });
 });
 
@@ -333,7 +452,7 @@ describe('the lockfile is re-discovered after the probe, not frozen before it', 
   });
 
   it('fails closed when the probe produces no lockfile at all', () => {
-    const io = new FakeIo(ROOT, () => ({ ok: true }))
+    const io = new FakeIo(ROOT, () => ({ ok: true, resolutionPerformed: true }))
       .seed('pnpm-workspace.yaml', WORKSPACE)
       .seed('package.json', '{"name":"app"}');
     const outcome = runCheck(ROOT, OPTIONS, io);
@@ -467,7 +586,7 @@ describe('an interrupt during the probe restores the tree instead of leaving it 
           f.endsWith('.override-check-backup'),
         );
       }
-      return { ok: true };
+      return { ok: true, resolutionPerformed: true };
     })
       .seed('pnpm-workspace.yaml', WORKSPACE)
       .seed('package.json', '{"name":"app"}')
@@ -696,7 +815,7 @@ function gradeKey(key: string, lockfile = TICKET_LOCKFILE, specifier = '4.3.1') 
 
   const io = new FakeIo(ROOT, (yaml, fake) => {
     if (!yaml.includes('overrides:')) fake.seed('pnpm-lock.yaml', lockfile);
-    return { ok: true } as const;
+    return { ok: true, resolutionPerformed: true } as const;
   })
     .seed('pnpm-workspace.yaml', workspace)
     .seed('package.json', '{"name":"app"}')
@@ -891,7 +1010,7 @@ describe('gco-devkit#342 — `checked` is "an entry reached a verdict", not "the
     ].join('\n');
     const io = new FakeIo(ROOT, (yaml, fake) => {
       if (!yaml.includes('overrides:')) fake.seed('pnpm-lock.yaml', TICKET_LOCKFILE);
-      return { ok: true } as const;
+      return { ok: true, resolutionPerformed: true } as const;
     })
       .seed('pnpm-workspace.yaml', workspace)
       .seed('package.json', '{"name":"app"}')
@@ -917,7 +1036,7 @@ describe('gco-devkit#342 — `checked` is "an entry reached a verdict", not "the
     const lockfile = `${TICKET_LOCKFILE}\n  minimist@1.2.8:\n`;
     const io = new FakeIo(ROOT, (yaml, fake) => {
       if (!yaml.includes('overrides:')) fake.seed('pnpm-lock.yaml', lockfile);
-      return { ok: true } as const;
+      return { ok: true, resolutionPerformed: true } as const;
     })
       .seed('pnpm-workspace.yaml', workspace)
       .seed('package.json', '{"name":"app"}')
@@ -1146,7 +1265,7 @@ function lockOf(...keys: string[]): string {
 function capIo(workspace: string, withOverrides: string, withoutOverrides: string): FakeIo {
   return new FakeIo(ROOT, (yaml, io) => {
     io.seed('pnpm-lock.yaml', yaml.includes('overrides:') ? withOverrides : withoutOverrides);
-    return { ok: true };
+    return { ok: true, resolutionPerformed: true };
   })
     .seed('pnpm-workspace.yaml', workspace)
     .seed('package.json', '{"name":"app"}')
@@ -1236,7 +1355,7 @@ describe('gco-devkit#488 — a cap or hold-down override is never offered to --a
         'frontend/pnpm-lock.yaml',
         lockOf(withOverrides ? 'js-yaml@3.15.2' : 'js-yaml@4.3.2'),
       );
-      return { ok: true };
+      return { ok: true, resolutionPerformed: true };
     })
       .seed('pnpm-workspace.yaml', workspace)
       .seed('package.json', '{"name":"app"}')
@@ -1411,7 +1530,7 @@ describe('gco-devkit#488 — the baseline resolution fails closed', () => {
     const io = new FakeIo(ROOT, (yaml) =>
       yaml.includes('overrides:')
         ? { ok: false, stderr: 'ERR_PNPM_NO_MATCHING_VERSION  No matching version found' }
-        : { ok: true },
+        : { ok: true, resolutionPerformed: true },
     )
       .seed('pnpm-workspace.yaml', capWorkspace('js-yaml', '4.3.2'))
       .seed('package.json', '{"name":"app"}')
@@ -1428,7 +1547,7 @@ describe('gco-devkit#488 — the baseline resolution fails closed', () => {
   it('row 15 — a baseline resolution leaving no lockfile exits 2 rather than grading', () => {
     const io = new FakeIo(ROOT, (yaml, fake) => {
       if (!yaml.includes('overrides:')) fake.seed('pnpm-lock.yaml', lockOf('js-yaml@4.3.2'));
-      return { ok: true };
+      return { ok: true, resolutionPerformed: true };
     })
       .seed('pnpm-workspace.yaml', capWorkspace('js-yaml', '4.3.2'))
       .seed('package.json', '{"name":"app"}');
@@ -1445,7 +1564,7 @@ describe('gco-devkit#488 — the baseline resolution fails closed', () => {
   it('the tree is restored and no backup is left behind when the baseline fails', () => {
     const workspace = capWorkspace('js-yaml', '4.3.2');
     const io = new FakeIo(ROOT, (yaml) =>
-      yaml.includes('overrides:') ? { ok: false, stderr: 'boom' } : { ok: true },
+      yaml.includes('overrides:') ? { ok: false, stderr: 'boom' } : { ok: true, resolutionPerformed: true },
     )
       .seed('pnpm-workspace.yaml', workspace)
       .seed('package.json', '{"name":"app"}')

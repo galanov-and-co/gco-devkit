@@ -19,7 +19,8 @@
  *  - `1` — stale entries found; `--apply` can remove them.
  *  - `2` — the checker could not do its job: a missing, unreadable or
  *    unparseable input; a `pnpm` block in the root `package.json`, which pnpm 11
- *    ignores; a probe that failed to resolve; a registry lookup that failed; or
+ *    ignores; a probe with no lockfile or no proven peer verdict; a registry
+ *    lookup that failed; or
  *    a run in which nothing was judged AND some source was skipped rather than
  *    empty. A vacuous pass is not a pass.
  */
@@ -614,8 +615,27 @@ function checkAllowedVersions(
     io.writeFile(join(root, 'pnpm-workspace.yaml'), serializeWorkspaceFile(probe.doc));
     for (const lockfile of lockCandidates) io.removeFile(lockfile);
 
-    const outcome = io.resolve(root);
+    const outcome = io.resolve(root, true);
+    const failureDiagnostic = outcome.ok ? '' : diagnosticLine(outcome.stderr);
+    const errorCodes = outcome.ok
+      ? []
+      : [...new Set(outcome.stderr.match(/\bERR_PNPM_[A-Z0-9_]+\b/g) ?? [])];
     if (outcome.ok) {
+      // pnpm can exit 0 after a no-op with populated node_modules. Some minors
+      // write a lockfile from that state anyway, without checking peers. Since
+      // every candidate was removed above, require both a newly written
+      // lockfile and resolver progress before grading the allowance stale.
+      if (!lockCandidates.some((f) => io.exists(f))) {
+        throw new FailClosed(
+          `re-resolving without peer allowance ${key} produced no pnpm lockfile — ` +
+            'there is no evidence that the peer check ran',
+        );
+      }
+      if (!outcome.resolutionPerformed) {
+        throw new FailClosed(
+          `re-resolving without peer allowance ${key} produced a lockfile but no evidence that peer resolution ran`,
+        );
+      }
       results.push({
         key,
         specifier,
@@ -623,13 +643,18 @@ function checkAllowedVersions(
         detail: 'a scrubbed resolution without this allowance succeeds — it suppresses nothing',
       });
       report.removable.allowedVersions.push(key);
-    } else {
+    } else if (errorCodes.length === 1 && errorCodes[0] === 'ERR_PNPM_PEER_DEP_ISSUES') {
       results.push({
         key,
         specifier,
         verdict: 'NEEDED',
-        detail: `a scrubbed resolution without this allowance fails: ${diagnosticLine(outcome.stderr)}`,
+        detail: `a scrubbed resolution without this allowance fails: ${failureDiagnostic}`,
       });
+    } else {
+      throw new FailClosed(
+        `failed to re-resolve without peer allowance ${key}; no isolated peer failure was proven: ` +
+          (errorCodes.join(', ') || failureDiagnostic),
+      );
     }
   }
 
