@@ -496,6 +496,27 @@ describe('schema apply', () => {
     expect(mutations(calls)[0]?.query).toContain('o0: createIssueField(input: { ownerId: "O_org", name: "Groomed", dataType: DATE })');
   });
 
+  it.each([
+    ['single_select', 'SINGLE_SELECT'],
+    ['text', 'TEXT'],
+    ['number', 'NUMBER'],
+  ] as const)('reads back a created %s issue field before reporting it done', async (type, dataType) => {
+    const file = schemaFile(schemaText((raw) => {
+      raw.fields.push({
+        name: 'Severity',
+        key: 'severity',
+        location: 'issue_field',
+        type,
+        verify: type === 'single_select' ? 'exact' : 'exists',
+        ...(type === 'single_select' ? { options: [{ name: 'High', key: 'high' }] } : {}),
+      });
+    }));
+    const { code, text, calls } = await runSchema(['schema', 'apply', '--apply', '--schema', file], cleanStore());
+    expect(code).toBe(EXIT_OK);
+    expect(mutations(calls)[0]?.query).toContain(`name: "Severity", dataType: ${dataType}`);
+    expect(text).toContain('done: create organization issue field `Severity`');
+  });
+
   it('an undeclared object alone produces a report line, no mutation, and exit 1', async () => {
     const store = cleanStore();
     store.issueFields.push({ __typename: 'IssueFieldText', id: 'IF_x', name: 'Customer', dataType: 'TEXT' });
