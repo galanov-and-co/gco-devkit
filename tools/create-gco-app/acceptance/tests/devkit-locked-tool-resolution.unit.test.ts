@@ -222,6 +222,8 @@ async function installResolverDependencies(): Promise<void> {
       `disagree, or the reader no longer installs:\n${install.stdout}\n${install.stderr}`,
   ).toBe(0);
   await writeFile(path.join(staging, INSTALL_SENTINEL), '', 'utf-8');
+  // Ship the script with the install, so no install lands at `installDir` without it.
+  await copyFile(RESOLVER_SCRIPT, path.join(staging, 'resolve.mjs'));
 
   // Rename first: onto an absent directory it is atomic, so a cold start never
   // deletes anything. It fails when a cache directory already stands there.
