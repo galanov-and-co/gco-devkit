@@ -10,7 +10,8 @@
  * workflow's integration job never had an upload.
  *
  * The second block pins the premise. If a template's `test:integration` gains
- * `--coverage`, the directory gets written and an upload earns its place again.
+ * `--coverage`, or its integration config or vitest helper sets `coverage.enabled`, the
+ * directory gets written and an upload earns its place again.
  */
 
 import { readFile } from 'node:fs/promises';
@@ -60,6 +61,17 @@ describe('integration report uploads (gco-devkit#269)', () => {
       const script = /"test:integration":\s*"([^"]*)"/.exec(await readFile(file, 'utf8'))?.[1];
       expect(script, `${component} declares test:integration`).toBeDefined();
       expect(script).not.toMatch(/--coverage/);
+    });
+
+    it(`the ${component} template configs never switch coverage on`, async () => {
+      const files = ['vitest.integration.config.ts', 'tests/helpers/vitest-helpers.ts'];
+      for (const file of files) {
+        const text = await readFile(
+          path.join(PACKAGE_ROOT, 'templates/components', component, file),
+          'utf8',
+        );
+        expect(text, `${component}/${file}`).not.toMatch(/\benabled\s*:/);
+      }
     });
   }
 });
