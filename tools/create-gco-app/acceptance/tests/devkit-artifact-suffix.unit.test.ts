@@ -28,7 +28,13 @@ interface Step {
   uses?: string;
   run?: string;
   env?: Record<string, string>;
-  with?: { name?: string };
+  with?: { name?: string; 'frontend-path'?: string };
+}
+
+interface Job {
+  needs?: string | string[];
+  outputs?: Record<string, string>;
+  steps?: Step[];
 }
 
 async function compositeSteps(): Promise<Step[]> {
@@ -36,12 +42,8 @@ async function compositeSteps(): Promise<Step[]> {
   return doc.runs.steps;
 }
 
-async function workflowJobs(): Promise<
-  Record<string, { outputs?: Record<string, string>; steps?: Step[] }>
-> {
-  const doc = parseYaml(await readFile(WORKFLOW, 'utf-8')) as {
-    jobs: Record<string, { outputs?: Record<string, string>; steps?: Step[] }>;
-  };
+async function workflowJobs(): Promise<Record<string, Job>> {
+  const doc = parseYaml(await readFile(WORKFLOW, 'utf-8')) as { jobs: Record<string, Job> };
   return doc.jobs;
 }
 
@@ -63,6 +65,19 @@ describe('the artifact suffix the composite uploads by and the workflow download
     expect(workflow.env).toEqual(composite.env);
     // The setup job exports that step's value, under the name every download reads.
     expect(setup?.outputs?.['artifact-suffix']).toBe('${{ steps.suffix.outputs.value }}');
+  });
+
+  it('feeds both derivations the same frontend path', async () => {
+    // The identical `env` reads `inputs.frontend-path` in two contexts: the workflow's inputs in
+    // `setup`, the composite's own (defaulting to `frontend`) inside it. They agree only if the
+    // workflow hands its input to the composite unchanged.
+    const jobs = await workflowJobs();
+    const calls = Object.values(jobs)
+      .flatMap((job) => job.steps ?? [])
+      .filter((step) => (step.uses ?? '').includes('/.github/actions/build-frontend@'));
+    expect(calls).toHaveLength(1);
+    const derivation = stepWithId(jobs['setup']?.steps ?? [], 'suffix');
+    expect(calls[0]?.with?.['frontend-path']).toBe(derivation.env?.['FRONTEND_PATH']);
   });
 
   it('turns the frontend path into a slash-free name', async () => {
@@ -106,6 +121,27 @@ describe('the artifact suffix the composite uploads by and the workflow download
       const reads = downloaded.filter((candidate) => candidate.startsWith(prefix));
       expect(reads.length, `no job downloads \`${prefix}*\``).toBeGreaterThan(0);
       expect(new Set(reads)).toEqual(new Set([`${prefix}${DOWNLOADED_SUFFIX}`]));
+    }
+
+    // And the other way: a download whose prefix matches no upload is a missing artifact too.
+    const prefixes = uploaded.map((name) => name.slice(0, -UPLOADED_SUFFIX.length));
+    for (const name of downloaded) {
+      expect(name.endsWith(DOWNLOADED_SUFFIX), name).toBe(true);
+      expect(prefixes, `\`${name}\` downloads nothing the composite uploads`).toContain(
+        name.slice(0, -DOWNLOADED_SUFFIX.length),
+      );
+    }
+  });
+
+  it('runs every job that reads the suffix after setup', async () => {
+    // Without `needs: setup`, `needs.setup.outputs.artifact-suffix` evaluates empty, and the job
+    // reads or writes an artifact whose name has no suffix at all.
+    const readers = Object.entries(await workflowJobs()).filter(([, job]) =>
+      JSON.stringify(job.steps ?? []).includes('needs.setup.outputs.'),
+    );
+    expect(readers.length).toBeGreaterThan(0);
+    for (const [name, job] of readers) {
+      expect([job.needs ?? []].flat(), `job \`${name}\``).toContain('setup');
     }
   });
 });
