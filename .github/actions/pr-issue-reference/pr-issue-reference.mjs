@@ -26,7 +26,9 @@
 //   `bot` label                       the pull request was authored by a machine —
 //                                     Renovate, Dependabot, release-please — none of which
 //                                     can name an issue, because none of them is doing
-//                                     tracked work. Each bot applies the label ITSELF at
+//                                     tracked work. Honoured only on a head ref with a bot
+//                                     branch prefix; see THE LABEL IS CORROBORATED BY THE
+//                                     HEAD REF below. Each bot applies the label ITSELF at
 //                                     creation (Renovate's `labels` in the shared preset,
 //                                     Dependabot's `labels:`, release-please's
 //                                     `extra-label`). "At creation" is not "before the
@@ -66,6 +68,16 @@
 // the built-in token triggers no workflows, and a release pull request that cannot report
 // a required check can never merge. Only Dependabot is `type: Bot`. So a rule keyed on the
 // author would cover one bot of three while looking like it covered all of them.
+//
+// THE LABEL IS CORROBORATED BY THE HEAD REF (gco-devkit#277). A label is applied by anyone
+// with write access, so on its own `bot` lets an author — an autonomous agent included —
+// exempt their own pull request. Every bot here pushes to a fixed, machine-owned branch
+// prefix ({@link BOT_BRANCH_PREFIXES}), and no hand-pushed branch wears one by accident, so
+// `bot` exempts only a pull request whose head ref starts with one. On any other head ref —
+// or one the API did not report — the label is ignored and the `no-issue` and reference
+// rules decide. This raises the bar from applying a label to deliberately naming a branch
+// like a bot's, which stays a review finding. A new bot's prefix must be added here; until
+// it is, that bot's first pull request is refused with the remedy printed.
 //
 // WHAT THE CHECK CAN AND CANNOT ASSERT. It asserts the FORM of a reference and nothing
 // else. It reads the pull request from GitHub but never looks the issue up, so it does
@@ -137,14 +149,34 @@ export const NO_ISSUE_LABEL = 'no-issue';
 /**
  * Exempts a machine-authored pull request. Normally applied by the bot itself at creation,
  * from the bot's own configuration; a human applies it only to backfill a pull request
- * opened before that configuration existed. This check cannot tell the two apart — it reads
- * the label and not its author — so misuse is caught in review, not here.
- * `portfolio/rules/work-tracking.md` §6 is the authority on both.
+ * opened before that configuration existed. This check does not read who applied the label;
+ * it honours the label only on a head ref starting with one of {@link BOT_BRANCH_PREFIXES},
+ * so `bot` on a hand-pushed branch exempts nothing. `portfolio/rules/work-tracking.md` §6 is
+ * the authority on the label.
  *
  * Distinct from {@link NO_ISSUE_LABEL} on purpose: the two record different facts and must
  * stay countable apart.
  */
 export const BOT_LABEL = 'bot';
+
+/**
+ * The head-ref prefixes the portfolio's bots push to: Renovate's default `branchPrefix`
+ * (no preset overrides it), Dependabot's `dependabot/<ecosystem>/…`, and release-please's
+ * `release-please--branches--<base>…`. Measured 2026-10-25 against every `bot`-labelled pull
+ * request in the organisation's repositories: each head ref starts with one of these.
+ */
+export const BOT_BRANCH_PREFIXES = Object.freeze(['renovate/', 'dependabot/', 'release-please--']);
+
+/**
+ * Whether a head ref is one a bot pushes. A missing ref is not one: the exemption fails closed.
+ *
+ * @param {unknown} headRef
+ * @returns {boolean}
+ */
+export function isBotBranch(headRef) {
+  const ref = typeof headRef === 'string' ? headRef : '';
+  return BOT_BRANCH_PREFIXES.some((prefix) => ref.startsWith(prefix));
+}
 
 /**
  * The closing keywords GitHub itself honours. Spelled out rather than abbreviated to a
@@ -207,10 +239,16 @@ export function stripNonProse(body) {
  * cannot have made the judgement `no-issue` records, so when both are present the machine
  * authorship is the true reason the pull request is exempt.
  *
- * @param {{ body?: string, labels?: string[] }} pull
- * @returns {{ ok: boolean, kind: 'closes'|'refs'|'bot'|'no-issue'|'none', matches: string[] }}
+ * `bot` counts only when `headRef` is a bot branch ({@link isBotBranch}). Otherwise the
+ * label is ignored, and a refusal carries `botLabelOffBotBranch: true` so the report can say
+ * why the label did not exempt — plus `headRefUnread: true` when there was no head ref to
+ * test, so the report does not claim a branch it never saw.
+ *
+ * @param {{ body?: string, labels?: string[], headRef?: string }} pull
+ * @returns {{ ok: boolean, kind: 'closes'|'refs'|'bot'|'no-issue'|'none', matches: string[],
+ *   botLabelOffBotBranch?: true, headRefUnread?: true }}
  */
-export function classify({ body, labels } = {}) {
+export function classify({ body, labels, headRef } = {}) {
   const applied = (Array.isArray(labels) ? labels : []).map((label) =>
     String(label ?? '')
       .trim()
@@ -224,10 +262,16 @@ export function classify({ body, labels } = {}) {
   const refs = prose.match(REFS_PATTERN) ?? [];
   if (refs.length > 0) return { ok: true, kind: 'refs', matches: refs };
 
-  if (applied.includes(BOT_LABEL)) return { ok: true, kind: 'bot', matches: [] };
+  const botLabel = applied.includes(BOT_LABEL);
+  if (botLabel && isBotBranch(headRef)) return { ok: true, kind: 'bot', matches: [] };
 
   if (applied.includes(NO_ISSUE_LABEL)) return { ok: true, kind: 'no-issue', matches: [] };
 
+  if (botLabel) {
+    const refused = { ok: false, kind: 'none', matches: [], botLabelOffBotBranch: true };
+    if (typeof headRef !== 'string' || headRef === '') refused.headRefUnread = true;
+    return refused;
+  }
   return { ok: false, kind: 'none', matches: [] };
 }
 
@@ -241,9 +285,21 @@ export function classify({ body, labels } = {}) {
  */
 export function report({ verdict, baseRef, defaultBranch }) {
   if (!verdict.ok) {
+    const prefixes = BOT_BRANCH_PREFIXES.map((prefix) => `\`${prefix}\``).join(', ');
+    const why = verdict.headRefUnread
+      ? "the pull request's head ref could not be read."
+      : 'it sits on a branch no bot pushes.';
+    const offBranch = verdict.botLabelOffBotBranch
+      ? [
+          `The \`${BOT_LABEL}\` label is ignored here: ${why}`,
+          `It exempts only a head ref starting with ${prefixes}.`,
+          '',
+        ]
+      : [];
     return [
       'This pull request names no issue.',
       '',
+      ...offBranch,
       'Add one of the following to the pull request body:',
       '',
       '  Closes #N                     the issue is in this repository',
@@ -254,11 +310,12 @@ export function report({ verdict, baseRef, defaultBranch }) {
       `Or label the pull request \`${NO_ISSUE_LABEL}\` if the change genuinely has no tracked`,
       'issue. Never use that label to route around an issue that exists.',
       '',
-      `The \`${BOT_LABEL}\` label also exempts, and it belongs to machine-authored pull`,
-      'requests only — Renovate, Dependabot, release-please, which apply it themselves at',
-      'creation. Apply it by hand only to backfill a machine-authored pull request opened',
-      'before its bot was configured to. On a pull request you wrote yourself, it is not',
-      'the label you want: name the issue instead.',
+      `The \`${BOT_LABEL}\` label also exempts, but only when the head ref starts with`,
+      `${prefixes} — the branches Renovate, Dependabot and release-please push to.`,
+      'It belongs to machine-authored pull requests only; those bots apply it themselves',
+      'at creation. Apply it by hand only to backfill a machine-authored pull request',
+      'opened before its bot was configured to. On a pull request you wrote yourself, it',
+      'is not the label you want: name the issue instead.',
       '',
       'Forms and constraints: portfolio/rules/work-tracking.md §6.',
     ];
@@ -304,7 +361,8 @@ export function report({ verdict, baseRef, defaultBranch }) {
  * never that the body was malformed.
  *
  * @param {{ env: object, fetch: Function, timeoutMs?: number }} options
- * @returns {Promise<{ body: string, labels: string[], baseRef: string, defaultBranch: string } | { error: string }>}
+ * @returns {Promise<{ body: string, labels: string[], headRef: string, baseRef: string,
+ *   defaultBranch: string } | { error: string }>}
  */
 export async function readPullRequest({ env, fetch, timeoutMs = READ_TIMEOUT_MS }) {
   const number = String(env.PR_NUMBER ?? '').trim();
@@ -361,6 +419,7 @@ export async function readPullRequest({ env, fetch, timeoutMs = READ_TIMEOUT_MS 
   return {
     body: typeof pull.body === 'string' ? pull.body : '',
     labels: pull.labels.map((label) => (typeof label === 'string' ? label : (label?.name ?? ''))),
+    headRef: typeof pull.head?.ref === 'string' ? pull.head.ref : '',
     baseRef: String(pull.base?.ref ?? ''),
     defaultBranch: String(pull.base?.repo?.default_branch ?? env.DEFAULT_BRANCH ?? 'main'),
   };
@@ -396,7 +455,7 @@ export async function main({
     return EXIT_UNREADABLE;
   }
 
-  const verdict = classify({ body: pull.body, labels: pull.labels });
+  const verdict = classify({ body: pull.body, labels: pull.labels, headRef: pull.headRef });
   for (const line of report({
     verdict,
     baseRef: pull.baseRef,

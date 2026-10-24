@@ -92,13 +92,16 @@ interface Verdict {
   readonly ok: boolean;
   readonly kind: Kind;
   readonly matches: string[];
+  readonly botLabelOffBotBranch?: true;
+  readonly headRefUnread?: true;
 }
 interface CheckModule {
   readonly EXIT_REFUSED: number;
   readonly NO_ISSUE_LABEL: string;
   readonly BOT_LABEL: string;
+  readonly BOT_BRANCH_PREFIXES: readonly string[];
   readonly stripNonProse: (body?: unknown) => string;
-  readonly classify: (pull?: { body?: string; labels?: unknown }) => Verdict;
+  readonly classify: (pull?: { body?: string; labels?: unknown; headRef?: unknown }) => Verdict;
   readonly report: (options: {
     verdict: Verdict;
     baseRef: string;
@@ -127,8 +130,12 @@ const {
   EXIT_UNREADABLE,
   NO_ISSUE_LABEL,
   BOT_LABEL,
+  BOT_BRANCH_PREFIXES,
   escapeCommandData,
 } = check;
+
+/** A head ref a bot pushes — the measured shape of a Renovate branch. */
+const BOT_REF = 'renovate/vitest-4.x';
 
 describe('classify — closing references', () => {
   it.each([
@@ -227,22 +234,29 @@ describe('classify — the bot label', () => {
     const verdict = classify({
       body: 'This PR contains the following updates:\n\n| Package | Type | Update |',
       labels: ['dependencies', BOT_LABEL],
+      headRef: BOT_REF,
     });
     expect(verdict.ok).toBe(true);
     expect(verdict.kind).toBe('bot');
   });
 
   it('reports `bot`, not `no-issue` — the verdict must tell the two apart', () => {
-    expect(classify({ body: '', labels: [BOT_LABEL] }).kind).toBe('bot');
-    expect(classify({ body: '', labels: [NO_ISSUE_LABEL] }).kind).toBe('no-issue');
+    expect(classify({ body: '', labels: [BOT_LABEL], headRef: BOT_REF }).kind).toBe('bot');
+    expect(classify({ body: '', labels: [NO_ISSUE_LABEL], headRef: BOT_REF }).kind).toBe(
+      'no-issue',
+    );
   });
 
   it('prefers `bot` over `no-issue` when a pull request somehow wears both', () => {
-    expect(classify({ body: '', labels: [NO_ISSUE_LABEL, BOT_LABEL] }).kind).toBe('bot');
+    expect(classify({ body: '', labels: [NO_ISSUE_LABEL, BOT_LABEL], headRef: BOT_REF }).kind).toBe(
+      'bot',
+    );
   });
 
   it('still prefers a real reference in the body over the label', () => {
-    expect(classify({ body: 'Closes #12', labels: [BOT_LABEL] }).kind).toBe('closes');
+    expect(classify({ body: 'Closes #12', labels: [BOT_LABEL], headRef: BOT_REF }).kind).toBe(
+      'closes',
+    );
   });
 
   // The case above puts the body reference against `BOT_LABEL` alone, so it cannot tell
@@ -253,13 +267,17 @@ describe('classify — the bot label', () => {
   // `closes`/`refs` unconditionally before it ever looks at either label — so this is what
   // would notice a later edit that moved a label check above the body check.
   it('prefers a real reference in the body over both labels at once', () => {
-    const verdict = classify({ body: 'Closes #12', labels: [NO_ISSUE_LABEL, BOT_LABEL] });
+    const verdict = classify({
+      body: 'Closes #12',
+      labels: [NO_ISSUE_LABEL, BOT_LABEL],
+      headRef: BOT_REF,
+    });
     expect(verdict.kind).toBe('closes');
     expect(verdict.matches).toEqual(['Closes #12']);
   });
 
   it('matches the label case-insensitively and ignores surrounding space', () => {
-    expect(classify({ body: '', labels: ['  Bot '] }).ok).toBe(true);
+    expect(classify({ body: '', labels: ['  Bot '], headRef: BOT_REF }).ok).toBe(true);
   });
 
   it.each([
@@ -272,9 +290,110 @@ describe('classify — the bot label', () => {
     const verdict = classify({
       body: 'This PR contains the following updates.',
       labels,
+      headRef: BOT_REF,
     });
     expect(verdict.ok).toBe(false);
     expect(verdict.kind).toBe('none');
+  });
+});
+
+/**
+ * gco-devkit#277. A label is applied by anyone with write access, so `bot` alone let an
+ * author — an autonomous agent included — exempt their own pull request. The label now
+ * counts only on a head ref a bot pushes.
+ */
+describe('classify — the bot label is corroborated by the head ref', () => {
+  it('pins the prefixes the portfolio’s bots push to', () => {
+    expect([...BOT_BRANCH_PREFIXES]).toEqual(['renovate/', 'dependabot/', 'release-please--']);
+  });
+
+  it.each([
+    ['Renovate', 'renovate/vitest-4.x'],
+    ['Dependabot', 'dependabot/npm_and_yarn/packages/web/vite-7.1.2'],
+    ['release-please', 'release-please--branches--main--components--gco-devkit'],
+  ])('exempts a %s head ref', (_bot, headRef) => {
+    const verdict = classify({ body: '', labels: [BOT_LABEL], headRef });
+    expect(verdict.ok).toBe(true);
+    expect(verdict.kind).toBe('bot');
+  });
+
+  it.each([
+    ['a hand-pushed branch', 'fix/x'],
+    ['a prefix without its separator', 'renovate-x'],
+    ['a prefix in the middle of the ref', 'fix/renovate/x'],
+    ['a case-changed prefix', 'Renovate/x'],
+    ['an empty ref', ''],
+  ])('refuses the bot label on %s', (_name, headRef) => {
+    const verdict = classify({ body: '', labels: [BOT_LABEL], headRef });
+    expect(verdict.ok).toBe(false);
+    expect(verdict.kind).toBe('none');
+    expect(verdict.botLabelOffBotBranch).toBe(true);
+    expect(verdict.headRefUnread).toBe(headRef === '' ? true : undefined);
+  });
+
+  it('fails closed when the head ref is missing', () => {
+    const verdict = classify({ body: '', labels: [BOT_LABEL] });
+    expect(verdict.ok).toBe(false);
+    expect(verdict.botLabelOffBotBranch).toBe(true);
+    expect(verdict.headRefUnread).toBe(true);
+  });
+
+  it('still lets a body reference win on a hand-pushed branch', () => {
+    const verdict = classify({ body: 'Closes #12', labels: [BOT_LABEL], headRef: 'fix/x' });
+    expect(verdict.ok).toBe(true);
+    expect(verdict.kind).toBe('closes');
+  });
+
+  it('falls through to no-issue when both labels sit on a hand-pushed branch', () => {
+    const verdict = classify({ body: '', labels: [BOT_LABEL, NO_ISSUE_LABEL], headRef: 'fix/x' });
+    expect(verdict.ok).toBe(true);
+    expect(verdict.kind).toBe('no-issue');
+  });
+
+  it('says why the label did not exempt', () => {
+    const text = report({
+      verdict: classify({ body: '', labels: [BOT_LABEL], headRef: 'fix/x' }),
+      baseRef: 'main',
+      defaultBranch: 'main',
+    }).join('\n');
+    expect(text).toContain('names no issue');
+    expect(text).toContain('a branch no bot pushes');
+    expect(text).not.toContain('could not be read');
+    for (const prefix of BOT_BRANCH_PREFIXES) expect(text).toContain(`\`${prefix}\``);
+  });
+
+  it('says the head ref could not be read, not that it is a branch no bot pushes', () => {
+    const text = report({
+      verdict: classify({ body: '', labels: [BOT_LABEL] }),
+      baseRef: 'main',
+      defaultBranch: 'main',
+    }).join('\n');
+    expect(text).toContain("the pull request's head ref could not be read");
+    expect(text).not.toContain('a branch no bot pushes');
+  });
+
+  it('states the prefix condition wherever the refusal says the bot label exempts', () => {
+    const prefixes = BOT_BRANCH_PREFIXES.map((prefix) => `\`${prefix}\``).join(', ');
+    for (const labels of [[], [BOT_LABEL]]) {
+      const text = report({
+        verdict: classify({ body: '', labels, headRef: 'fix/x' }),
+        baseRef: 'main',
+        defaultBranch: 'main',
+      }).join('\n');
+      expect(text).toContain(
+        `label also exempts, but only when the head ref starts with\n${prefixes}`,
+      );
+      expect(text).not.toMatch(/label also exempts, and/);
+    }
+  });
+
+  it('does not mention the branch when no bot label was applied', () => {
+    const text = report({
+      verdict: classify({ body: '', labels: [], headRef: 'fix/x' }),
+      baseRef: 'main',
+      defaultBranch: 'main',
+    }).join('\n');
+    expect(text).not.toContain('a branch no bot pushes');
   });
 });
 
@@ -495,14 +614,21 @@ describe('main', () => {
    * Every run reads the pull request from the API (gco-devkit#958), so these rows feed it
    * through `fetch`. `labels` is passed through verbatim so a row can choose its shape.
    */
-  function run(pull: { body?: unknown; labels?: unknown }, log = silent): Promise<number> {
+  function run(
+    pull: { body?: unknown; labels?: unknown; head?: unknown },
+    log = silent,
+  ): Promise<number> {
     return main({
       env: { PR_NUMBER: '7', GITHUB_REPOSITORY: 'o/r', GITHUB_TOKEN: 't' },
       log,
       fetch: () =>
         Promise.resolve(
           new Response(
-            JSON.stringify({ ...pull, base: { ref: 'main', repo: { default_branch: 'main' } } }),
+            JSON.stringify({
+              head: { ref: BOT_REF },
+              ...pull,
+              base: { ref: 'main', repo: { default_branch: 'main' } },
+            }),
             { status: 200 },
           ),
         ),
@@ -556,6 +682,24 @@ describe('main', () => {
     expect(log.text()).toContain('names no issue');
   });
 
+  it('refuses a bot-labelled pull request on a hand-pushed head ref', async () => {
+    const log = makeLog();
+    const code = await run(
+      { body: '', labels: [{ name: 'bot' }], head: { ref: 'fix/bot-label-head-ref' } },
+      log.log,
+    );
+    expect(code).toBe(EXIT_REFUSED);
+    expect(log.text()).toContain('a branch no bot pushes');
+  });
+
+  it('fails closed on a bot label when the API reports no head ref', async () => {
+    const log = makeLog();
+    const code = await run({ body: '', labels: [{ name: 'bot' }], head: null }, log.log);
+    expect(code).toBe(EXIT_REFUSED);
+    expect(log.text()).toContain("the pull request's head ref could not be read");
+    expect(log.text()).not.toContain('a branch no bot pushes');
+  });
+
   it('fails closed when labels is not an array', async () => {
     expect(await run({ body: '', labels: { a: 1 } })).toBe(EXIT_UNREADABLE);
   });
@@ -605,6 +749,7 @@ describe('main — judges the pull request as it is now, not as the payload froz
         number: 952,
         body,
         labels: labels.map((name) => ({ name })),
+        head: { ref: 'release-please--branches--main--components--gco-devkit' },
         base: { ref: 'main', repo: { default_branch: 'main' } },
       };
       return Promise.resolve(new Response(JSON.stringify(pull), { status: 200 }));
