@@ -58,9 +58,8 @@
  * without it, and an entry that changes nothing is stale and fails the gate by
  * name. That check cannot drift from the rule it polices, because the authority
  * is the derivation itself rather than a second parser of a foreign format:
- * `check-stale-overrides` judges only `pnpm-workspace.yaml`'s `overrides` and
- * `peerDependencyRules.allowedVersions` — it never opens this file — so it
- * could not police these lists whatever their format.
+ * `check-stale-overrides` never opens this file, so it could not police these
+ * lists whatever their format.
  */
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
