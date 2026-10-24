@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.1](https://github.com/galanov-and-co/gco-devkit/compare/issues-v3.2.0...issues-v3.2.1) (2026-10-24)
+
+
+### Bug Fixes
+
+* **issues:** report a schema creation as done only when GitHub returns it ([#1081](https://github.com/galanov-and-co/gco-devkit/issues/1081)) ([58c8ac9](https://github.com/galanov-and-co/gco-devkit/commit/58c8ac969aaa02f6bb9ca652f0fa949ba509e43d)), closes [#400](https://github.com/galanov-and-co/gco-devkit/issues/400)
+
 ## [3.2.0](https://github.com/galanov-and-co/gco-devkit/compare/issues-v3.1.3...issues-v3.2.0) (2026-10-01)
 
 
