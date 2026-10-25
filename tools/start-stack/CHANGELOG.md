@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.2](https://github.com/galanov-and-co/gco-devkit/compare/start-stack-v2.1.1...start-stack-v2.1.2) (2026-10-25)
+
+
+### Bug Fixes
+
+* **start-stack:** disable bake fs entitlements on Compose 5.6.x ([#1106](https://github.com/galanov-and-co/gco-devkit/issues/1106)) ([9ab2b8b](https://github.com/galanov-and-co/gco-devkit/commit/9ab2b8b2d8d82380b4f2b38b7deee0ac333c3fa1)), closes [#1100](https://github.com/galanov-and-co/gco-devkit/issues/1100)
+
 ## [2.1.1](https://github.com/galanov-and-co/gco-devkit/compare/start-stack-v2.1.0...start-stack-v2.1.1) (2026-10-13)
 
 
