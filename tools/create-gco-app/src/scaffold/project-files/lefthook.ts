@@ -9,12 +9,20 @@ import type { Component } from '../../engine/template.js';
  *
  * It runs only the unit tests that import a staged file, so commit time scales
  * with the change rather than with the suite. Measured in nightale: 46 s per commit
- * for the whole suite, 1.5 s for the related run. Each component's
- * `test:unit:related` script keeps the `i18n:sync` prefix, because the tests import
- * the generated catalogs. It drops `--coverage`, because a partial run cannot meet
- * a whole-suite threshold. It passes `--passWithNoTests`, because a staged file
- * no test imports must not block the commit. The full suite, which fails when it
- * collects no test file, still runs in CI and in `quality:local`.
+ * for the whole suite, 1.5 s for the related run.
+ *
+ * Each component's `test:unit:related` script keeps the `i18n:sync` prefix,
+ * because the tests import the generated catalogs. It drops `--coverage`, because
+ * a partial run cannot meet a whole-suite threshold.
+ *
+ * It also names the component's architecture test, which reads the source tree
+ * from disk and imports none of it, so no staged file is ever related to it. It is
+ * the component's only check for cycles between domain modules (the ESLint boundary
+ * rule detects none), so it keeps running on every commit. Because of it the run never collects zero tests, so the script needs no
+ * `--passWithNoTests`.
+ *
+ * Every other unit test runs only when a staged file is related to it, and in full
+ * through `test:unit` in CI and `quality:local`.
  */
 const UNIT_RELATED_RUN = 'pnpm test:unit:related {staged_files}';
 

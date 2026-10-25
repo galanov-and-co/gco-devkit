@@ -35,7 +35,7 @@
     "performance:psi": "dotenv -- tsx scripts/performance/pagespeed-insights.ts",
     "performance:all": "pnpm performance:lighthouse && pnpm performance:page-weight && pnpm performance:psi",
     "test:unit": "pnpm i18n:sync && vitest run --coverage --config vitest.unit.config.ts",
-    "test:unit:related": "pnpm i18n:sync && vitest related --run --config vitest.unit.config.ts --passWithNoTests",
+    "test:unit:related": "pnpm i18n:sync && vitest related --run --config vitest.unit.config.ts src/architecture.unit.test.ts",
     "test:unit:watch": "vitest --config vitest.unit.config.ts",
     "test:integration": "pnpm i18n:sync && vitest run --config vitest.integration.config.ts",
     "test:integration:watch": "vitest --config vitest.integration.config.ts",

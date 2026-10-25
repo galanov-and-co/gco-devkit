@@ -371,8 +371,8 @@ interface HookSpec {
   /**
    * For the `-test-unit` hooks, which run only the tests related to the staged
    * files (gco-devkit#240). FIRES and BLOCKS stage a test file itself, which a
-   * whole-suite hook passes just as well, so these fixtures drive the two legs
-   * that only an import-scoped run passes — see `registerRelatedUnitTests`.
+   * whole-suite hook passes just as well, so these fixtures drive two legs that
+   * stage a source file instead — see `registerRelatedUnitTests`.
    */
   readonly relatedUnit?: RelatedUnitFixture;
   /**
@@ -1685,6 +1685,14 @@ function registerGlobbedHookTests(
         result.exitCode,
         `clean staged file should not have BLOCKED ${spec.name}:\n${result.output.slice(-2000)}`,
       ).toBe(0);
+      // A related run exits 0 whatever it collects, so for the `-test-unit`
+      // hooks the probe's own pass line is the proof that it ran.
+      if (spec.relatedUnit) {
+        expect(
+          runnerReported(result.output, 'pass', path.basename(fixture.matching)),
+          `${spec.name} exited 0 without running the staged probe:\n${result.output.slice(-2000)}`,
+        ).toBe(true);
+      }
     },
     12 * 60_000,
   );
@@ -1899,6 +1907,22 @@ function registerGlobbedHookTests(
   }
 }
 
+/** The architecture test every TS component's related run names explicitly. */
+const ARCHITECTURE_TEST = 'architecture.unit.test.ts';
+
+/**
+ * Whether the runner's per-file result line reports `file` as passed or failed:
+ * vitest prints `✓ <path>` / `FAIL <path>`, Jest `PASS <project> <path>` /
+ * `FAIL <project> <path>`. A bare file-name check proves nothing here, because
+ * lefthook's `--verbose` echoes `git status` and pnpm echoes the script, and
+ * between them they name every probe and the architecture test.
+ */
+function runnerReported(output: string, status: 'pass' | 'fail', file: string): boolean {
+  const marker = status === 'pass' ? '(?:✓|PASS)' : 'FAIL';
+  const name = file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`${marker}[^\\n]*${name}`).test(output);
+}
+
 /**
  * RELATED-BLOCKS + UNRELATED-PASSES for the `-test-unit` hooks (gco-devkit#240).
  *
@@ -1909,9 +1933,10 @@ function registerGlobbedHookTests(
  *    run collects it and the hook blocks. A hook that ran no tests at all would
  *    pass here.
  *  - UNRELATED-PASSES: the failing test imports nothing, and no test imports the
- *    staged file, so the hook passes. The old whole-suite hook fails this leg on
- *    the unrelated test, and a related run without `--passWithNoTests` fails it
- *    on collecting zero tests.
+ *    staged file, so the hook passes, having run the architecture test the
+ *    script names. The old whole-suite hook fails this leg on the unrelated test,
+ *    and a script that lost the architecture test fails it on the missing pass
+ *    line.
  *
  * lefthook hides only the unstaged edits of partially staged files, so the
  * untracked tests stay on disk where the runner looks for them.
@@ -1935,10 +1960,13 @@ function registerRelatedUnitTests(
         result.exitCode,
         `${spec.name} should have run the failing test that imports the staged file:\n${result.output.slice(-2000)}`,
       ).not.toBe(0);
-      // Both runners print `FAIL <path>` per failing file; the path proves the
-      // block came from the related test and not from a runner error.
-      expect(result.output).toContain('FAIL');
-      expect(result.output).toContain(path.basename(related.relatedTest));
+      for (const needle of ['ERR_PNPM_NO_SCRIPT', 'Command "', '" not found.']) {
+        expect(result.output).not.toContain(needle);
+      }
+      expect(
+        runnerReported(result.output, 'fail', path.basename(related.relatedTest)),
+        `${spec.name} blocked, but not on the related test:\n${result.output.slice(-2000)}`,
+      ).toBe(true);
     },
     12 * 60_000,
   );
@@ -1952,17 +1980,15 @@ function registerRelatedUnitTests(
       await gitStage(worktree, [related.source]);
 
       const result = await lefthookRunForced(worktree, spec.kind, spec.name);
-      // pnpm echoes the script it runs, so this proves the hook reached the
-      // related script rather than skipping to a trivial exit 0.
-      expect(
-        result.output,
-        `${spec.name} did not run test:unit:related:\n${result.output.slice(-1500)}`,
-      ).toContain('test:unit:related');
       expect(
         result.exitCode,
         `${spec.name} should not run a test unrelated to the staged file:\n${result.output.slice(-2000)}`,
       ).toBe(0);
-      expect(result.output).not.toContain(path.basename(related.unrelatedTest));
+      expect(
+        runnerReported(result.output, 'pass', ARCHITECTURE_TEST),
+        `${spec.name} did not run the architecture test:\n${result.output.slice(-2000)}`,
+      ).toBe(true);
+      expect(runnerReported(result.output, 'fail', path.basename(related.unrelatedTest))).toBe(false);
     },
     12 * 60_000,
   );
