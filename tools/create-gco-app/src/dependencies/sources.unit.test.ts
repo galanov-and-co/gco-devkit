@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import semver from 'semver';
 import { describe, expect, it } from 'vitest';
-import { DEPENDENCY_OVERRIDES, getDependencySources } from './sources.js';
+import { DEPENDENCY_OVERRIDES, PEER_ALLOWANCES, getDependencySources } from './sources.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATES_DIR = path.resolve(__dirname, '../../templates');
@@ -142,6 +142,46 @@ describe('dependency sources', () => {
     ).toEqual([
       { selector: 'undici@7', floor: '^7.29.0', facts: ['^0.20.3', '2026-10-03T20:44Z'] },
     ]);
+  });
+
+  // gco-devkit#1098. Every @opentelemetry 2.x SDK package caps its api peer
+  // below 1.10, and the 2.x line is what @sentry/node 10 (lighthouse's
+  // dependency) peers on, so once api 1.10.0 clears the gate a fresh resolve
+  // pairs it with core 2.12.0 and `strictPeerDependencies` fails the install.
+  // The ranges below were copied by hand from the core, resources, sdk-trace and
+  // sdk-trace-base 2.12.0 manifests on 2026-10-25 (the same across the 2.x
+  // line), so this test cannot see a new release change them. The registry
+  // guard is acceptance global setup at GCO_ACCEPTANCE_MINIMUM_RELEASE_AGE=0,
+  // which resolves the real tree under strictPeerDependencies. Each consumer needs
+  // its own allowance: pnpm matches `<consumer>><peer>`, and removing any one
+  // of the four alone fails resolution again (measured on a full-multi-stack
+  // scaffold, 2026-10-25).
+  it('admits @opentelemetry/api 1.10 for every OpenTelemetry 2.x package that caps it', () => {
+    const capped: Record<string, string> = {
+      '@opentelemetry/core': '>=1.0.0 <1.10.0',
+      '@opentelemetry/resources': '>=1.3.0 <1.10.0',
+      '@opentelemetry/sdk-trace': '>=1.3.0 <1.10.0',
+      '@opentelemetry/sdk-trace-base': '>=1.3.0 <1.10.0',
+    };
+    const misses: string[] = [];
+    for (const [consumer, range] of Object.entries(capped)) {
+      const selector = `${consumer}>@opentelemetry/api`;
+      const allowance = PEER_ALLOWANCES.find((a) => a.selector === selector);
+      // Non-vacuity: without an allowance the peer range really rejects 1.10.0.
+      expect(semver.satisfies('1.10.0', range)).toBe(false);
+      if (!allowance) {
+        misses.push(`${selector}: no allowance`);
+        continue;
+      }
+      if (!semver.satisfies('1.10.0', `${range} || ${allowance.allowed}`)) {
+        misses.push(`${selector}: '${allowance.allowed}' does not admit 1.10.0`);
+      }
+      // Narrow: the allowance admits the 1.10 line only, not the next minor.
+      if (semver.satisfies('1.11.0', allowance.allowed)) {
+        misses.push(`${selector}: '${allowance.allowed}' also admits 1.11.0`);
+      }
+    }
+    expect(misses).toEqual([]);
   });
 
   it('loads backend go version and require entries', async () => {

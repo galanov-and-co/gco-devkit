@@ -144,6 +144,10 @@ describe('T1 — workspace maturity gate (mobile-only, create + add) [T1]', () =
         // the documented one — a new entry is then a deliberate act with a
         // review attached rather than a line added to turn an install green.
         expect(Object.keys(allowances).sort()).toEqual([
+          '@opentelemetry/core>@opentelemetry/api',
+          '@opentelemetry/resources>@opentelemetry/api',
+          '@opentelemetry/sdk-trace-base>@opentelemetry/api',
+          '@opentelemetry/sdk-trace>@opentelemetry/api',
           'eslint-plugin-jsx-a11y>eslint',
           'eslint-plugin-react>eslint',
           'openapi-typescript>typescript',
