@@ -76,7 +76,7 @@ beforeEach(async () => {
   vi.stubEnv('FAKE_DOCKER_FAIL', '');
   vi.stubEnv('FAKE_DOCKER_HANG', '');
   vi.stubEnv('FAKE_DOCKER_ENV_LOG', path.join(dir, 'env.log'));
-  vi.stubEnv('FAKE_COMPOSE_VERSION', '5.3.1');
+  vi.stubEnv('FAKE_COMPOSE_VERSION', '5.7.0');
   vi.stubEnv('BUILDX_BAKE_ENTITLEMENTS_FS', undefined);
   vi.stubEnv('HOST_PORT', String((server.address() as AddressInfo).port));
   vi.stubEnv('GCO_ACCEPTANCE_LIVE_STACK_BUILD_CONCURRENCY', '1');
@@ -109,11 +109,11 @@ describe('startLiveStack builds before it starts', () => {
     ]);
   });
 
-  // TEMPORARY with the workaround (gco-devkit#1100): remove once a Compose release carrying
-  // docker/compose#14325 ships.
+  // TEMPORARY with the workaround (gco-devkit#1100), retired by gco-devkit#1109.
   it.each([
     ['5.6.1', '0'],
-    ['5.3.1', '<unset>'],
+    ['5.3.1', '0'],
+    ['5.7.0', '<unset>'],
   ])('on Compose %s every build sees BUILDX_BAKE_ENTITLEMENTS_FS=%s', async (version, seen) => {
     vi.stubEnv('FAKE_COMPOSE_VERSION', version);
     await startLiveStack(projectDir, { timeoutMs: 30_000, routeTimeoutMs: 5_000 });

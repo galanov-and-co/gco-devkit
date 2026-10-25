@@ -10,17 +10,30 @@ import {
 } from '../src/compose-bake-workaround.js';
 import { main } from '../src/index.js';
 
-// gco-devkit#1100: Compose 5.6.x (and 2.38.x, per devcontainers/cli#1335) lacks docker/compose#14325,
-// so its bake builds refuse the file-sourced npmrc secret unless BUILDX_BAKE_ENTITLEMENTS_FS=0 is in
-// the process environment. These tests pin which versions get it and that start-stack hands it to
-// `docker compose up` only then.
+// gco-devkit#1100: every Compose before docker/compose#14325 (provisionally 5.7.0) refuses the
+// file-sourced npmrc secret under Buildx >= 0.37.2 unless BUILDX_BAKE_ENTITLEMENTS_FS=0 is in the
+// process environment. These tests pin which versions get it and that start-stack hands it to
+// `docker compose up` only then. TEMPORARY: retired with the workaround (gco-devkit#1109).
 
 describe('needsBakeFsEntitlementWorkaround', () => {
-  it.each(['5.6.0', '5.6.1', 'v5.6.1', '5.6.12', '2.38.2', ' 5.6.1\n'])('enables it for %j', (version) => {
+  it.each([
+    '5.6.0',
+    '5.6.1',
+    'v5.6.1',
+    '5.6.12',
+    '5.5.1',
+    '5.3.1',
+    '2.39.0',
+    '2.38.2',
+    '2.22.0',
+    ' 5.6.1\n',
+    '5.6.1-rc.1',
+    '2.38.2-desktop.1',
+  ])('enables it for %j', (version) => {
     expect(needsBakeFsEntitlementWorkaround(version)).toBe(true);
   });
 
-  it.each(['5.5.1', '5.7.0', '5.6.1-rc.1', '2.39.0', '2.38.2-desktop.1', 'dev', '5.6', '15.6.1', ''])(
+  it.each(['5.7.0', 'v5.7.0', '5.7.0-rc.1', '5.8.0', '6.0.0', '15.6.1', '2.21.0', 'dev', '5.6', 'v5.6.1 extra', ''])(
     'leaves %j alone',
     (version) => {
       expect(needsBakeFsEntitlementWorkaround(version)).toBe(false);
@@ -135,13 +148,13 @@ describe('readComposeShortVersion', () => {
 });
 
 describe('start-stack hands BUILDX_BAKE_ENTITLEMENTS_FS to docker compose up', () => {
-  it.each(['5.6.1', 'v5.6.1', '5.6.0', '2.38.2'])('sets it to 0 on Compose %s', async (version) => {
+  it.each(['5.6.1', 'v5.6.1', '5.5.1', '5.3.1', '2.38.2', '5.6.1-rc.1'])('sets it to 0 on Compose %s', async (version) => {
     process.env['FAKE_COMPOSE_VERSION'] = version;
     await main(['-d']);
     expect(upCallVariable()).toBe('0');
   });
 
-  it.each(['5.7.0', '5.5.1', '5.6.1-rc.1', '2.39.0'])('leaves it unset on Compose %s', async (version) => {
+  it.each(['5.7.0', '5.7.0-rc.1', '6.0.0'])('leaves it unset on Compose %s', async (version) => {
     process.env['FAKE_COMPOSE_VERSION'] = version;
     await main(['-d']);
     expect(upCallVariable()).toBe('<unset>');

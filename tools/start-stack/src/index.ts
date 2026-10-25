@@ -703,7 +703,8 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
 
   // Check Docker Compose version (v2.22+ required for --watch)
   const composeVersion = checkComposeVersion();
-  // TEMPORARY (gco-devkit#1100): remove once a Compose release carrying docker/compose#14325 ships.
+  // TEMPORARY (gco-devkit#1100, retired by gco-devkit#1109): remove once a Compose release carrying
+  // docker/compose#14325 ships.
   const upEnv = bakeWorkaroundEnv(composeVersion);
   if (Object.keys(upEnv).length > 0) {
     console.warn(
