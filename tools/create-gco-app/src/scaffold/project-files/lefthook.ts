@@ -5,6 +5,20 @@ import * as yaml from 'yaml';
 import type { Component } from '../../engine/template.js';
 
 /**
+ * The `-test-unit` pre-commit command for every TS component (gco-devkit#240).
+ *
+ * It runs only the unit tests that import a staged file, so commit time scales
+ * with the change rather than with the suite. Measured in nightale: 46 s per commit
+ * for the whole suite, 1.5 s for the related run. Each component's
+ * `test:unit:related` script keeps the `i18n:sync` prefix, because the tests import
+ * the generated catalogs. It drops `--coverage`, because a partial run cannot meet
+ * a whole-suite threshold. It passes `--passWithNoTests`, because a staged file
+ * no test imports must not block the commit. The full suite, which fails when it
+ * collects no test file, still runs in CI and in `quality:local`.
+ */
+const UNIT_RELATED_RUN = 'pnpm test:unit:related {staged_files}';
+
+/**
  * Build the pre-commit hook commands for a frontend component.
  */
 function buildFrontendHooks(component: Component): Record<string, unknown> {
@@ -32,7 +46,7 @@ function buildFrontendHooks(component: Component): Record<string, unknown> {
     [`${n}-test-unit`]: {
       root: p,
       glob: `${p}/src/*.{js,ts,jsx,tsx,astro,svelte}`,
-      run: 'pnpm test:unit',
+      run: UNIT_RELATED_RUN,
     },
     [`${n}-lint-tsc`]: {
       root: p,
@@ -75,7 +89,7 @@ function buildWorkerHooks(component: Component): Record<string, unknown> {
     [`${n}-test-unit`]: {
       root: p,
       glob: `${p}/src/*.ts`,
-      run: 'pnpm test:unit',
+      run: UNIT_RELATED_RUN,
     },
     [`${n}-lint-tsc`]: {
       root: p,
@@ -133,7 +147,7 @@ function buildMobileHooks(component: Component): Record<string, unknown> {
     [`${n}-test-unit`]: {
       root: p,
       glob: `${p}/*.{ts,tsx}`,
-      run: 'pnpm test:unit',
+      run: UNIT_RELATED_RUN,
     },
   };
 }

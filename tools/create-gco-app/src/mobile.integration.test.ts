@@ -1268,7 +1268,7 @@ describe('lefthook — mobile pre-commit hooks', () => {
     expect(commands['app-format']?.stage_fixed).toBe(true);
     expect(commands['app-lint-code']?.stage_fixed).toBe(true);
     expect(commands['app-lint-tsc']?.run).toBe('pnpm lint:tsc');
-    expect(commands['app-test-unit']?.run).toBe('pnpm test:unit');
+    expect(commands['app-test-unit']?.run).toBe('pnpm test:unit:related {staged_files}');
     // No mobile pre-push hooks (native builds / Maestro are too heavy — §5.10).
     const prePush = doc['pre-push']?.commands ?? {};
     expect(Object.keys(prePush).filter((k) => k.startsWith('app-'))).toEqual([]);

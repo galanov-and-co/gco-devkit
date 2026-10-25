@@ -369,6 +369,13 @@ interface HookSpec {
    */
   readonly languageGate?: 'check' | 'scope';
   /**
+   * For the `-test-unit` hooks, which run only the tests related to the staged
+   * files (gco-devkit#240). FIRES and BLOCKS stage a test file itself, which a
+   * whole-suite hook passes just as well, so these fixtures drive the two legs
+   * that only an import-scoped run passes — see `registerRelatedUnitTests`.
+   */
+  readonly relatedUnit?: RelatedUnitFixture;
+  /**
    * §6.5 anti-vacuity: per-spec substring assertions applied to the BLOCKS
    * test's command output. Pre `68d9211`, the add-mode root `package.json`
    * lacked `openapi:codegen:check`, so pnpm exited 1 with `Command
@@ -552,6 +559,54 @@ const FAILING_UNIT_TEST_JEST = [
   '});',
   '',
 ].join('\n');
+
+/** The `relatedUnit` fixtures, as worktree-relative paths and their payloads. */
+interface RelatedUnitFixture {
+  /** A source file no scaffold test imports. Staged on both legs. */
+  readonly source: string;
+  /** A failing test that imports `source`. Written to disk, never staged. */
+  readonly relatedTest: string;
+  readonly relatedTestContent: string;
+  /** A failing test that imports nothing. Written to disk, never staged. */
+  readonly unrelatedTest: string;
+  readonly unrelatedTestContent: string;
+}
+
+const RELATED_SOURCE = 'export const relatedProbe = 1;\n';
+
+/** A failing vitest test that imports the co-located `t3-related-probe.ts`. */
+const FAILING_RELATED_TEST = [
+  "import { describe, expect, it } from 'vitest';",
+  "import { relatedProbe } from './t3-related-probe';",
+  "describe('T3 lefthook related', () => {",
+  "  it('fails whenever the staged probe is related', () => {",
+  '    expect(relatedProbe).toBe(2);',
+  '  });',
+  '});',
+  '',
+].join('\n');
+
+/** The Jest flavour of `FAILING_RELATED_TEST` (ambient globals). */
+const FAILING_RELATED_TEST_JEST = [
+  "import { relatedProbe } from './t3-related-probe';",
+  "describe('T3 lefthook related (mobile)', () => {",
+  "  it('fails whenever the staged probe is related', () => {",
+  '    expect(relatedProbe).toBe(2);',
+  '  });',
+  '});',
+  '',
+].join('\n');
+
+/** The `relatedUnit` fixture for a component whose sources live under `srcDir`. */
+function relatedUnitFixture(srcDir: string, jest: boolean): RelatedUnitFixture {
+  return {
+    source: `${srcDir}/t3-related-probe.ts`,
+    relatedTest: `${srcDir}/t3-related-probe.unit.test.ts`,
+    relatedTestContent: jest ? FAILING_RELATED_TEST_JEST : FAILING_RELATED_TEST,
+    unrelatedTest: `${srcDir}/t3-unrelated-probe.unit.test.ts`,
+    unrelatedTestContent: jest ? FAILING_UNIT_TEST_JEST : FAILING_UNIT_TEST,
+  };
+}
 
 /**
  * A clean Go file. MUST be a `_test.go` file with a Test* that uses every
@@ -811,15 +866,15 @@ const HOOKS: readonly HookSpec[] = [
     kind: 'pre-commit',
     description: 'frontend vitest (related)',
     fixture: {
-      // `pnpm test:unit` runs ALL unit tests; adding a failing test file makes
-      // the run fail regardless of related-files logic. Use the `.unit.test.ts`
-      // naming so the runner picks it up.
+      // A staged test file is related to itself, so the related run picks it
+      // up. Use the `.unit.test.ts` naming so the runner collects it.
       matching: 'frontend/main/src/t3-unit-probe.unit.test.ts',
       cleanContent: PASSING_UNIT_TEST,
       violatingContent: FAILING_UNIT_TEST,
       nonMatching: 'docs/t3-unit-noop.md',
       nonMatchingContent: '# t3 unit no-op\n',
     },
+    relatedUnit: relatedUnitFixture('frontend/main/src', false),
     // Vitest prints `FAIL <path>` on every failing test file; presence
     // proves vitest actually ran a test that failed (rather than the runner
     // failing to spawn).
@@ -885,6 +940,7 @@ const HOOKS: readonly HookSpec[] = [
       nonMatching: 'docs/t3-worker-unit-noop.md',
       nonMatchingContent: '# t3 worker unit no-op\n',
     },
+    relatedUnit: relatedUnitFixture('edge/workers/api/src', false),
     blocksOutputAssert: { mustContain: ['FAIL'] },
   },
   // ── Project-wide pre-commit ────────────────────────────────────────────────
@@ -1036,8 +1092,9 @@ const HOOKS: readonly HookSpec[] = [
  * Glob is `mobile/app/*.{ts,tsx}` — one `*`, which under `glob_matcher: gobwas`
  * matches any depth INCLUDING the facet root (gco-devkit#485);
  * `-format`/`-lint-code` are
- * the two `stage_fixed: true` autofix hooks, `-lint-tsc`/`-test-unit` run the
- * whole-project `pnpm lint:tsc` / `pnpm test:unit`. The project-wide `gco-doctor`
+ * the two `stage_fixed: true` autofix hooks, `-lint-tsc` runs the
+ * whole-project `pnpm lint:tsc`, and `-test-unit` the tests related to the
+ * staged files. The project-wide `gco-doctor`
  * (pre-push) + `commitlint` (commit-msg) hooks are already covered by the
  * full-stack `HOOKS` table above; here we exercise only the mobile-specific set.
  */
@@ -1091,17 +1148,18 @@ const MOBILE_HOOKS: readonly HookSpec[] = [
   {
     name: 'app-test-unit',
     kind: 'pre-commit',
-    description: 'mobile jest (test:unit)',
+    description: 'mobile jest (related)',
     fixture: {
-      // `pnpm test:unit` runs Jest over `*.unit.test.{ts,tsx}`; a failing test
-      // file makes the run fail. The glob (`mobile/app/*.{ts,tsx}`) matches
-      // under `tests/` — gobwas `*` crosses separators.
+      // Jest's related run includes a staged test file itself; a failing one
+      // blocks. The glob (`mobile/app/*.{ts,tsx}`) matches under `tests/` —
+      // gobwas `*` crosses separators.
       matching: 'mobile/app/tests/t3-unit-probe.unit.test.ts',
       cleanContent: PASSING_UNIT_TEST_JEST,
       violatingContent: FAILING_UNIT_TEST_JEST,
       nonMatching: 'docs/t3-mobile-unit-noop.md',
       nonMatchingContent: '# t3 mobile unit no-op\n',
     },
+    relatedUnit: relatedUnitFixture('mobile/app/src', true),
     // Jest prints `FAIL <path>` for every failing test file — presence proves
     // Jest actually ran a test that failed (not a runner spawn error).
     blocksOutputAssert: { mustContain: ['FAIL'] },
@@ -1154,6 +1212,7 @@ function hooksFor(
  * - commit-msg (commitlint): COMMIT-MSG (bad fail / good pass / bad MERGE — 3)
  * - language gates: i18n-check CLEAN-PASSES + BLOCKS; i18n-scope BLOCKS +
  *   TRAILER-PASSES
+ * - `-test-unit` hooks additionally: RELATED-BLOCKS + UNRELATED-PASSES
  */
 function dimensionsFor(spec: HookSpec): readonly string[] {
   if (spec.languageGate === 'check') return ['clean-passes', 'blocks'];
@@ -1167,6 +1226,7 @@ function dimensionsFor(spec: HookSpec): readonly string[] {
   const dims = ['fires', 'blocks', 'no-op-safe'];
   if (spec.kind === 'pre-push') dims.push('no-op-safe-control');
   if (spec.stageFixed) dims.push('stage_fixed');
+  if (spec.relatedUnit) dims.push('related-blocks', 'unrelated-passes');
   return dims;
 }
 
@@ -1447,6 +1507,9 @@ function hookProtocol(mode: GenerationMode): void {
             spec,
             spec.fixture,
           );
+          if (spec.relatedUnit) {
+            registerRelatedUnitTests(() => worktree, spec, spec.relatedUnit);
+          }
         } else {
           // A spec matching NO branch registered ZERO tests while still counting
           // toward `totalDimensions` below — so the meta-assertion could not see
@@ -1478,8 +1541,9 @@ function hookProtocol(mode: GenerationMode): void {
     // itself. The table is a single module-level constant, so asserting its
     // shape once per file is all the guard is worth.
     //
-    // The floors are PINNED TO THE MEASURED TABLE — 21 hooks / 63 dimensions
-    // since the two language gates joined (19 / 59 before them), read off the
+    // The floors are PINNED TO THE MEASURED TABLE — 21 hooks / 67 dimensions
+    // since the two related-tests legs joined the two `-test-unit` hooks
+    // (gco-devkit#240; 63 before them, 59 before the language gates), read off the
     // table, not off the merge (57 until the two pre-push NO-OP-SAFE controls
     // joined, gco-devkit#557). `origin/main` carried
     // `>= 16` / `>= 44` against the same 19/57 table, and `dimensionsFor`
@@ -1506,7 +1570,7 @@ function hookProtocol(mode: GenerationMode): void {
           // (removing a hook, forgetting `stageFixed`) shows up as a test-name
           // diff, not a silently-shrunk suite.
           expect(HOOKS.length).toBeGreaterThanOrEqual(21);
-          expect(totalDimensions).toBeGreaterThanOrEqual(63);
+          expect(totalDimensions).toBeGreaterThanOrEqual(67);
         },
       );
     }
@@ -1833,6 +1897,75 @@ function registerGlobbedHookTests(
       10 * 60_000,
     );
   }
+}
+
+/**
+ * RELATED-BLOCKS + UNRELATED-PASSES for the `-test-unit` hooks (gco-devkit#240).
+ *
+ * Each leg stages a SOURCE file and leaves a failing test untracked on disk, so
+ * only the runner's import graph decides the outcome:
+ *
+ *  - RELATED-BLOCKS: the failing test imports the staged file, so the related
+ *    run collects it and the hook blocks. A hook that ran no tests at all would
+ *    pass here.
+ *  - UNRELATED-PASSES: the failing test imports nothing, and no test imports the
+ *    staged file, so the hook passes. The old whole-suite hook fails this leg on
+ *    the unrelated test, and a related run without `--passWithNoTests` fails it
+ *    on collecting zero tests.
+ *
+ * lefthook hides only the unstaged edits of partially staged files, so the
+ * untracked tests stay on disk where the runner looks for them.
+ */
+function registerRelatedUnitTests(
+  getWorktree: () => string,
+  spec: HookSpec,
+  related: RelatedUnitFixture,
+  hookGate: { readonly skip: boolean } = gate,
+): void {
+  it.skipIf(hookGate.skip)(
+    'RELATED-BLOCKS when a failing test imports the staged file',
+    async () => {
+      const worktree = getWorktree();
+      await writeWorktreeFile(worktree, related.source, RELATED_SOURCE);
+      await writeWorktreeFile(worktree, related.relatedTest, related.relatedTestContent);
+      await gitStage(worktree, [related.source]);
+
+      const result = await lefthookRunForced(worktree, spec.kind, spec.name);
+      expect(
+        result.exitCode,
+        `${spec.name} should have run the failing test that imports the staged file:\n${result.output.slice(-2000)}`,
+      ).not.toBe(0);
+      // Both runners print `FAIL <path>` per failing file; the path proves the
+      // block came from the related test and not from a runner error.
+      expect(result.output).toContain('FAIL');
+      expect(result.output).toContain(path.basename(related.relatedTest));
+    },
+    12 * 60_000,
+  );
+
+  it.skipIf(hookGate.skip)(
+    'UNRELATED-PASSES when no test imports the staged file',
+    async () => {
+      const worktree = getWorktree();
+      await writeWorktreeFile(worktree, related.source, RELATED_SOURCE);
+      await writeWorktreeFile(worktree, related.unrelatedTest, related.unrelatedTestContent);
+      await gitStage(worktree, [related.source]);
+
+      const result = await lefthookRunForced(worktree, spec.kind, spec.name);
+      // pnpm echoes the script it runs, so this proves the hook reached the
+      // related script rather than skipping to a trivial exit 0.
+      expect(
+        result.output,
+        `${spec.name} did not run test:unit:related:\n${result.output.slice(-1500)}`,
+      ).toContain('test:unit:related');
+      expect(
+        result.exitCode,
+        `${spec.name} should not run a test unrelated to the staged file:\n${result.output.slice(-2000)}`,
+      ).toBe(0);
+      expect(result.output).not.toContain(path.basename(related.unrelatedTest));
+    },
+    12 * 60_000,
+  );
 }
 
 /**
@@ -3187,6 +3320,14 @@ function mobileHookProtocol(mode: GenerationMode): void {
             mobileHookGate,
           );
         }
+        if (spec.relatedUnit) {
+          registerRelatedUnitTests(
+            () => worktree,
+            spec,
+            spec.relatedUnit,
+            mobileHookGate,
+          );
+        }
       });
     }
 
@@ -3202,8 +3343,9 @@ function mobileHookProtocol(mode: GenerationMode): void {
         `mobile dimensions table covers ${String(totalDimensions)} §6.5 assertions across ${String(MOBILE_HOOKS.length)} hooks`,
         () => {
           expect(MOBILE_HOOKS.length).toBe(4);
-          // 14, the measured table — `>= 12` passed with two dimensions gone.
-          expect(totalDimensions).toBeGreaterThanOrEqual(14);
+          // 16, the measured table (14 before gco-devkit#240's two related
+          // legs) — `>= 12` passed with two dimensions gone.
+          expect(totalDimensions).toBeGreaterThanOrEqual(16);
         },
       );
     }
