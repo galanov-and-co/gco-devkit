@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.1.9](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.8...create-gco-app-v7.1.9) (2026-10-25)
+
+
+### Bug Fixes
+
+* **start-stack:** disable bake fs entitlements on Compose 5.6.x ([#1106](https://github.com/galanov-and-co/gco-devkit/issues/1106)) ([9ab2b8b](https://github.com/galanov-and-co/gco-devkit/commit/9ab2b8b2d8d82380b4f2b38b7deee0ac333c3fa1)), closes [#1100](https://github.com/galanov-and-co/gco-devkit/issues/1100)
+
 ## [7.1.8](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.7...create-gco-app-v7.1.8) (2026-10-25)
 
 
