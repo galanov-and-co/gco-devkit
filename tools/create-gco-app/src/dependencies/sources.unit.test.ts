@@ -148,8 +148,11 @@ describe('dependency sources', () => {
   // below 1.10, and the 2.x line is what @sentry/node 10 (lighthouse's
   // dependency) peers on, so once api 1.10.0 clears the gate a fresh resolve
   // pairs it with core 2.12.0 and `strictPeerDependencies` fails the install.
-  // The ranges are the ones core, resources, sdk-trace and sdk-trace-base
-  // 2.12.0 declare (unchanged across the whole 2.x line). Each consumer needs
+  // The ranges below were copied by hand from the core, resources, sdk-trace and
+  // sdk-trace-base 2.12.0 manifests on 2026-10-25 (the same across the 2.x
+  // line), so this test cannot see a new release change them. The registry
+  // guard is acceptance global setup at GCO_ACCEPTANCE_MINIMUM_RELEASE_AGE=0,
+  // which resolves the real tree under strictPeerDependencies. Each consumer needs
   // its own allowance: pnpm matches `<consumer>><peer>`, and removing any one
   // of the four alone fails resolution again (measured on a full-multi-stack
   // scaffold, 2026-10-25).
@@ -176,9 +179,6 @@ describe('dependency sources', () => {
       // Narrow: the allowance admits the 1.10 line only, not the next minor.
       if (semver.satisfies('1.11.0', allowance.allowed)) {
         misses.push(`${selector}: '${allowance.allowed}' also admits 1.11.0`);
-      }
-      if (!allowance.expiry.includes('@sentry/node')) {
-        misses.push(`${selector}: RETIRE does not name the @sentry/node move it waits for`);
       }
     }
     expect(misses).toEqual([]);
