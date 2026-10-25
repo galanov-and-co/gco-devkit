@@ -15,10 +15,10 @@ import {
   readComposeShortVersion,
 } from '../../../start-stack/src/compose-bake-workaround.js';
 
-let cached: Readonly<Record<string, string>> | undefined;
-
-/** Read once per process: `docker compose version` is the same for every call in a run. */
-export function composeBuildEnv(): Readonly<Record<string, string>> {
-  cached ??= bakeWorkaroundEnv(readComposeShortVersion());
-  return cached;
+/**
+ * Asks `docker compose version` on every call: a few dozen milliseconds beside a build that takes
+ * minutes, and no per-process state for a test to reset.
+ */
+export function composeBuildEnv(): Record<string, string> {
+  return bakeWorkaroundEnv(readComposeShortVersion());
 }

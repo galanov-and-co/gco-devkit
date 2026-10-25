@@ -8,10 +8,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { liveStackProjectName, publishedPeerRange, startLiveStack } from './live-stack.js';
 
 // A `docker` on PATH that logs each call and answers it from the environment:
+// `version --short` prints FAKE_COMPOSE_VERSION and is not logged,
 // `config` prints the services, a `build` naming FAKE_DOCKER_FAIL fails, one
 // naming FAKE_DOCKER_HANG sleeps until the harness kills it, the rest succeed.
+// Every build also logs BUILDX_BAKE_ENTITLEMENTS_FS as it saw it (gco-devkit#1100).
 const FAKE_DOCKER = `#!/bin/sh
+if [ "$*" = "compose version --short" ]; then
+  echo "$FAKE_COMPOSE_VERSION"
+  exit 0
+fi
 printf '%s\\n' "$*" >> "$FAKE_DOCKER_LOG"
+case " $* " in
+  *" build "*) printf '%s | %s\\n' "$*" "\${BUILDX_BAKE_ENTITLEMENTS_FS-<unset>}" >> "$FAKE_DOCKER_ENV_LOG" ;;
+esac
 case " $* " in
   *" config "*) cat "$FAKE_DOCKER_CONFIG" ;;
   *" build "*)
@@ -66,6 +75,9 @@ beforeEach(async () => {
   vi.stubEnv('FAKE_DOCKER_CONFIG', path.join(dir, 'config.json'));
   vi.stubEnv('FAKE_DOCKER_FAIL', '');
   vi.stubEnv('FAKE_DOCKER_HANG', '');
+  vi.stubEnv('FAKE_DOCKER_ENV_LOG', path.join(dir, 'env.log'));
+  vi.stubEnv('FAKE_COMPOSE_VERSION', '5.3.1');
+  vi.stubEnv('BUILDX_BAKE_ENTITLEMENTS_FS', undefined);
   vi.stubEnv('HOST_PORT', String((server.address() as AddressInfo).port));
   vi.stubEnv('GCO_ACCEPTANCE_LIVE_STACK_BUILD_CONCURRENCY', '1');
 });
@@ -95,6 +107,19 @@ describe('startLiveStack builds before it starts', () => {
       'build go-server',
       'up -d --wait --no-build',
     ]);
+  });
+
+  // TEMPORARY with the workaround (gco-devkit#1100): remove once a Compose release carrying
+  // docker/compose#14325 ships.
+  it.each([
+    ['5.6.1', '0'],
+    ['5.3.1', '<unset>'],
+  ])('on Compose %s every build sees BUILDX_BAKE_ENTITLEMENTS_FS=%s', async (version, seen) => {
+    vi.stubEnv('FAKE_COMPOSE_VERSION', version);
+    await startLiveStack(projectDir, { timeoutMs: 30_000, routeTimeoutMs: 5_000 });
+    const envLog = (await readFile(path.join(dir, 'env.log'), 'utf-8')).trim().split('\n');
+    expect(envLog).toHaveLength(3);
+    for (const line of envLog) expect(line.endsWith(` | ${seen}`), line).toBe(true);
   });
 
   it('builds in batches of the configured concurrency', async () => {
