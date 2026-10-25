@@ -1686,12 +1686,13 @@ function registerGlobbedHookTests(
         `clean staged file should not have BLOCKED ${spec.name}:\n${result.output.slice(-2000)}`,
       ).toBe(0);
       // A related run exits 0 whatever it collects, so for the `-test-unit`
-      // hooks the probe's own pass line is the proof that it ran.
+      // hooks two passed files — the staged probe and the architecture test —
+      // are the proof that the probe ran.
       if (spec.relatedUnit) {
         expect(
-          runnerReported(result.output, 'pass', path.basename(fixture.matching)),
-          `${spec.name} exited 0 without running the staged probe:\n${result.output.slice(-2000)}`,
-        ).toBe(true);
+          collectedTestFiles(result.output),
+          `${spec.name} should run the staged probe and the architecture test:\n${result.output.slice(-2000)}`,
+        ).toEqual({ passed: 2, total: 2 });
       }
     },
     12 * 60_000,
@@ -1907,20 +1908,28 @@ function registerGlobbedHookTests(
   }
 }
 
-/** The architecture test every TS component's related run names explicitly. */
-const ARCHITECTURE_TEST = 'architecture.unit.test.ts';
+/**
+ * Whether the runner reported `file` as failed on its own result line: vitest's
+ * `FAIL <path>`, Jest's `FAIL <project> <path>`. A bare file-name check proves
+ * nothing here, because lefthook's `--verbose` echoes `git status` and pnpm
+ * echoes the script, and between them they name every probe.
+ */
+function runnerReportedFailure(output: string, file: string): boolean {
+  const name = file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`FAIL[^\\n]*${name}`).test(output);
+}
 
 /**
- * Whether the runner's per-file result line reports `file` as passed or failed:
- * vitest prints `✓ <path>` / `FAIL <path>`, Jest `PASS <project> <path>` /
- * `FAIL <project> <path>`. A bare file-name check proves nothing here, because
- * lefthook's `--verbose` echoes `git status` and pnpm echoes the script, and
- * between them they name every probe and the architecture test.
+ * The test files the runner collected, from its summary line: vitest's
+ * `Test Files  2 passed (2)`, Jest's `Test Suites: 2 passed, 2 total`. vitest's
+ * non-TTY reporter prints no per-file pass line, so the count is the evidence
+ * of WHICH tests ran. `undefined` when no summary was printed (nothing collected).
  */
-function runnerReported(output: string, status: 'pass' | 'fail', file: string): boolean {
-  const marker = status === 'pass' ? '(?:✓|PASS)' : 'FAIL';
-  const name = file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`${marker}[^\\n]*${name}`).test(output);
+function collectedTestFiles(output: string): { passed: number; total: number } | undefined {
+  const vitest = /Test Files\s+(\d+) passed \((\d+)\)/.exec(output);
+  const jest = /Test Suites:\s+(\d+) passed, (\d+) total/.exec(output);
+  const match = vitest ?? jest;
+  return match ? { passed: Number(match[1]), total: Number(match[2]) } : undefined;
 }
 
 /**
@@ -1935,8 +1944,7 @@ function runnerReported(output: string, status: 'pass' | 'fail', file: string): 
  *  - UNRELATED-PASSES: the failing test imports nothing, and no test imports the
  *    staged file, so the hook passes, having run the architecture test the
  *    script names. The old whole-suite hook fails this leg on the unrelated test,
- *    and a script that lost the architecture test fails it on the missing pass
- *    line.
+ *    and a script that lost the architecture test fails it on the file count.
  *
  * lefthook hides only the unstaged edits of partially staged files, so the
  * untracked tests stay on disk where the runner looks for them.
@@ -1964,7 +1972,7 @@ function registerRelatedUnitTests(
         expect(result.output).not.toContain(needle);
       }
       expect(
-        runnerReported(result.output, 'fail', path.basename(related.relatedTest)),
+        runnerReportedFailure(result.output, path.basename(related.relatedTest)),
         `${spec.name} blocked, but not on the related test:\n${result.output.slice(-2000)}`,
       ).toBe(true);
     },
@@ -1984,11 +1992,12 @@ function registerRelatedUnitTests(
         result.exitCode,
         `${spec.name} should not run a test unrelated to the staged file:\n${result.output.slice(-2000)}`,
       ).toBe(0);
+      // Exactly one file, and it passed: the architecture test the script names.
+      // Zero means the script lost it; more means the unrelated test ran too.
       expect(
-        runnerReported(result.output, 'pass', ARCHITECTURE_TEST),
-        `${spec.name} did not run the architecture test:\n${result.output.slice(-2000)}`,
-      ).toBe(true);
-      expect(runnerReported(result.output, 'fail', path.basename(related.unrelatedTest))).toBe(false);
+        collectedTestFiles(result.output),
+        `${spec.name} should run the architecture test and nothing else:\n${result.output.slice(-2000)}`,
+      ).toEqual({ passed: 1, total: 1 });
     },
     12 * 60_000,
   );
