@@ -36,8 +36,10 @@ export interface GoRequire {
  * workspace.
  *
  * `strictPeerDependencies: true` turns a peer skew into a failed install, which
- * is the point — but four peer conflicts already exist in the default catalog
- * before any component is chosen, and a fifth arrives with the mobile component.
+ * is the point — but three peer conflicts already exist in the default catalog
+ * before any component is chosen, the frontend component brings four more (the
+ * OpenTelemetry 2.x SDK against api 1.10, one per capping package), and one
+ * arrives with the mobile component.
  * Without a waiver each is a scaffold that cannot install at all, so these are
  * emitted rather than discovered by whoever runs `pnpm install` first.
  *
@@ -71,7 +73,7 @@ export interface GoRequire {
  * document instead of re-running this template. The file's `allowBuilds` block
  * already resolves the same problem the same way, listing the React Native
  * native builds unconditionally and saying they are harmless without a mobile
- * app. So all four allowances ship into every project, mobile or not: emitting
+ * app. So every allowance ships into every project, mobile or not: emitting
  * the mobile one everywhere is inert (`allowedVersions` matches on
  * `<consumer>><peer>`, and `react-native-css-interop` is absent from a project
  * with no mobile app), while emitting it conditionally would put the same data
@@ -90,6 +92,17 @@ export interface PeerAllowance {
   /** The external fact whose change retires this entry. */
   expiry: string;
 }
+
+/**
+ * The OpenTelemetry 2.x SDK packages whose `@opentelemetry/api` peer stops below
+ * 1.10 — each one its own `<consumer>><peer>` allowance below (gco-devkit#1098).
+ */
+const OTEL_2X_API_CONSUMERS = [
+  '@opentelemetry/core',
+  '@opentelemetry/resources',
+  '@opentelemetry/sdk-trace',
+  '@opentelemetry/sdk-trace-base',
+] as const;
 
 /**
  * The waivers, in emission order. Measured on a scrubbed resolution with the
@@ -134,6 +147,23 @@ export const PEER_ALLOWANCES: readonly PeerAllowance[] = [
       'retire when react-native-css-interop publishes a release whose tailwindcss peer ' +
       'admits 4, or when uniwind stops depending on it.',
   },
+  ...OTEL_2X_API_CONSUMERS.map(
+    (consumer): PeerAllowance => ({
+      selector: `${consumer}>@opentelemetry/api`,
+      allowed: '1.10',
+      mobileOnly: false,
+      reason:
+        `${consumer} 2.x caps its @opentelemetry/api peer below 1.10 (only the 3.x line takes ` +
+        'api 1.10), and @sentry/node 10 depends on the 2.x line; the frontends reach it ' +
+        'through lighthouse -> @sentry/node, which lighthouse imports only when error reporting ' +
+        'is enabled. api 1.10 adds to the API and SDK 2.x drops the new complex attribute values ' +
+        'with a warning, so the pair runs (gco-devkit#1098).',
+      expiry:
+        `retire when ${consumer} publishes a 2.x release whose api peer admits 1.10, or when ` +
+        'nothing in a fresh scaffold resolves its 2.x line (lighthouse moves to @sentry/node 11, ' +
+        'which no longer depends on the OpenTelemetry SDK).',
+    }),
+  ),
 ];
 
 /**
