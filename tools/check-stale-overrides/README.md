@@ -25,6 +25,13 @@ removing an allowance can never fail resolution and every entry would report
 stale. The unchecked half prints as `SKIPPED`, with its reason and every unjudged
 entry — it is never silent.
 
+Every resolution the checker runs passes `--no-optimistic-repeat-install`. That
+pnpm fast path compares `node_modules/.pnpm-workspace-state-v1.json` with the
+manifests and a fixed set of settings, which leaves out `peerDependencyRules` and
+whether a lockfile exists. After any full install, such as a fresh scaffold's, it
+answered every allowance probe with `Already up to date` and wrote no lockfile
+(gco-devkit#1099).
+
 For a checked allowance, the scrubbed probe uses a fresh temporary modules path.
 A successful process must produce a lockfile **and** report resolution progress
 before the entry can be graded `STALE`. `Already up to date` is inconclusive,
