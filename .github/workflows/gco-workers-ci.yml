@@ -228,16 +228,6 @@ jobs:
       - name: Run integration tests
         run: pnpm run test:integration
 
-      - name: Upload integration test reports
-        uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: ${{ inputs.service-name }}-integration-test-reports
-          path: ${{ inputs.service-path }}/.integration-tests/
-          if-no-files-found: warn
-          include-hidden-files: true
-          retention-days: 7
-
   lint:
     name: Lint
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
