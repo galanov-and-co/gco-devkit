@@ -28,6 +28,9 @@ node_modules/
 
 # Build artifacts and reports
 dist/
+# Except the bundled OpenAPI specs: `portfolio/rules/packages/openapi.md` §3 requires them committed, and a
+# component's own `openapi:codegen:check` reads them without building the package first (gco-devkit#289).
+!packages/openapi/dist/
 
 # Scanner report artifacts, written at the repo root and read by the gco-* reusables
 # (for the Job Summary, the PR comment and the uploaded artifact). `gitleaks.json` and
