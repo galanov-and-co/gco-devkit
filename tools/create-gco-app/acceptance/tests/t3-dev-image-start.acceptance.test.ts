@@ -27,6 +27,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  composeBuildEnv,
   cleanupDir,
   copyScaffold,
   liveStackProjectName,
@@ -67,7 +68,7 @@ describe('T3 — dev images start after a warm rebuild with a newer package.json
     runCommand('docker', ['compose', '-p', project!, '-f', 'compose.yaml', '-f', 'compose.acceptance.yaml', ...args], {
       cwd: projectDir,
       timeout,
-      env: { COMPOSE_BAKE: 'false' },
+      env: { COMPOSE_BAKE: 'false', ...composeBuildEnv() },
     });
 
   const build = async (service: string): Promise<void> => {

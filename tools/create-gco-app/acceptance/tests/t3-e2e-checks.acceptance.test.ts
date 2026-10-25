@@ -45,6 +45,7 @@ import {
   ACCEPTANCE_LIVE_STACK_HOOK_GRACE_MS,
   acceptanceLiveStackTimeoutMs,
   cleanupDir,
+  composeBuildEnv,
   copyScaffold,
   countEslintFiles,
   countPlaywrightTests,
@@ -520,7 +521,7 @@ describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
             const result = await runCommand(
               'docker',
               [...compose, 'run', '--rm', '--no-deps', '-T', '--build', LIVE_FRONTEND_SERVICE],
-              { cwd: copy, timeout: 12 * 60_000 },
+              { cwd: copy, timeout: 12 * 60_000, env: composeBuildEnv() },
             );
             return { overlay: overlayText, run: result };
           } finally {
@@ -566,6 +567,7 @@ describe('T3 — e2e live smoke run (full-multi-stack, Docker) [T3]', () => {
         {
           cwd: scaffold.projectDir,
           timeout: 8 * 60_000,
+          env: composeBuildEnv(),
         },
       );
       expect(

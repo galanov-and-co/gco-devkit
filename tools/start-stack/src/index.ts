@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import semver from 'semver';
+import { bakeWorkaroundEnv, readComposeShortVersion } from './compose-bake-workaround.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -640,20 +641,24 @@ function isComposeRunning(projectRoot: string): boolean {
 }
 
 /**
- * Checks Docker Compose version by running `docker compose version`.
+ * Checks Docker Compose version by running `docker compose version --short`, and returns the
+ * version string as printed.
  */
-function checkComposeVersion(): void {
-  const result = spawnSync('docker', ['compose', 'version'], {
-    encoding: 'utf8',
-  });
-  const stdout = result.stdout ?? '';
-  parseComposeVersion(stdout);
+function checkComposeVersion(): string {
+  const version = readComposeShortVersion();
+  parseComposeVersion(version ?? '');
+  return version ?? '';
 }
 
-function execComposeUp(projectRoot: string, args: string[]): void {
+/**
+ * Runs `docker compose up`. `extraEnv` is added to the inherited environment — the only way to
+ * hand Buildx a variable, which it never reads from `.env`.
+ */
+function execComposeUp(projectRoot: string, args: string[], extraEnv: Record<string, string>): void {
   const result = spawnSync('docker', ['compose', 'up', ...args], {
     cwd: projectRoot,
     stdio: 'inherit',
+    env: { ...process.env, ...extraEnv },
   });
   if (result.status !== null && result.status !== 0) {
     process.exit(result.status);
@@ -667,9 +672,10 @@ function execComposeUp(projectRoot: string, args: string[]): void {
 // Main
 // ---------------------------------------------------------------------------
 
-async function main(): Promise<void> {
+/** Exported for tests; `argv` is the arguments after the script path. */
+export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   // Strip pnpm's '--' separator (pnpm stack:up -- -d passes ['--', '-d'])
-  const extraArgs = process.argv.slice(2).filter((arg) => arg !== '--');
+  const extraArgs = argv.filter((arg) => arg !== '--');
   const projectRoot = findProjectRoot();
   const envPath = path.join(projectRoot, '.env');
 
@@ -696,7 +702,16 @@ async function main(): Promise<void> {
   }
 
   // Check Docker Compose version (v2.22+ required for --watch)
-  checkComposeVersion();
+  const composeVersion = checkComposeVersion();
+  // TEMPORARY (gco-devkit#1100, retired by gco-devkit#1109): remove once a Compose release carrying
+  // docker/compose#14325 ships.
+  const upEnv = bakeWorkaroundEnv(composeVersion);
+  if (Object.keys(upEnv).length > 0) {
+    console.warn(
+      `Compose ${composeVersion}: setting BUILDX_BAKE_ENTITLEMENTS_FS=0 for this run, which switches off ` +
+        "bake's filesystem entitlement checks, until a Compose release carries docker/compose#14325.",
+    );
+  }
 
   // Auto-discover ports from compose YAML
   const yamlContent = readComposeYaml(projectRoot);
@@ -711,7 +726,7 @@ async function main(): Promise<void> {
       console.log(line);
     }
     console.log('\n');
-    execComposeUp(projectRoot, buildComposeArgs(extraArgs));
+    execComposeUp(projectRoot, buildComposeArgs(extraArgs), upEnv);
     return;
   }
 
@@ -724,7 +739,7 @@ async function main(): Promise<void> {
     }
     console.log('\n');
 
-    execComposeUp(projectRoot, buildComposeArgs(extraArgs));
+    execComposeUp(projectRoot, buildComposeArgs(extraArgs), upEnv);
     return;
   }
 
@@ -742,7 +757,7 @@ async function main(): Promise<void> {
   }
   console.log(`Written to ${envPath}`);
 
-  execComposeUp(projectRoot, buildComposeArgs(extraArgs));
+  execComposeUp(projectRoot, buildComposeArgs(extraArgs), upEnv);
 }
 
 // Only run when executed directly (not when imported by tests).

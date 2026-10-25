@@ -316,6 +316,8 @@ export {
   type StartedLiveStack,
 } from './live-stack.js';
 
+export { composeBuildEnv } from './compose-build-env.js';
+
 export {
   routedHealthPaths,
   waitForRoutedHealth,
