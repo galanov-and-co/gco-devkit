@@ -324,7 +324,15 @@ jobs:
   unit-tests:
     name: Unit Tests
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 12
+    # §13, re-derived after timeout kills (gco-devkit#514). Sample: nightale `mobile-nightale-ci.yml` Unit Tests jobs
+    #   started 2026-10-13 to 2026-10-24 UTC, every attempt, with a success carried into a re-run attempt counted once,
+    #   all on the fleet (gco-ci), the only class the job ran on: n=117 successes, longest 12m00s (job 115452723653);
+    #   n=5 kills at the 12-minute budget ("The job has exceeded the maximum execution time of 12m0s"), measured
+    #   `completed_at - started_at`: 115527000877 12m38s, 115752946867 12m17s, 115847907006 12m38s, 118136782894
+    #   14m41s, 118361212819 12m33s. Three were cut in the test step, so none has an untried step to add; in the other
+    #   two (115752946867, 118136782894) every step had finished and the kill landed in runner teardown. Longest
+    #   measured: 14m41s; doubled and rounded up to 5: 30.
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: ${{ inputs.service-path }}
@@ -378,7 +386,13 @@ jobs:
   integration-tests:
     name: Integration Tests
     runs-on: ${{ vars.GCO_RUNNER || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 12
+    # §13, re-derived after a timeout kill (gco-devkit#514). Sample: nightale `mobile-nightale-ci.yml` Integration
+    #   Tests jobs started 2026-10-13 to 2026-10-24 UTC, every attempt, with a success carried into a re-run attempt
+    #   counted once, all on the fleet (gco-ci), the only class the job ran on: n=123 successes, longest 10m39s (job
+    #   118241506145); n=1 kill at the 12-minute budget ("The job has exceeded the maximum execution time of 12m0s"),
+    #   job 120792112736, measured `completed_at - started_at` 13m15s, after a 612s install; every step had finished
+    #   and the kill landed in runner teardown. Longest measured: 13m15s; doubled and rounded up to 5: 30.
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: ${{ inputs.service-path }}
