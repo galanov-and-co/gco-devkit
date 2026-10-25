@@ -131,6 +131,10 @@ pnpm run stack:down     # Stop the dev stack
 pnpm run stack:logs     # Tail compose logs
 ```
 
+On Docker Compose 5.6.x a bare `docker compose build` needs `BUILDX_BAKE_ENTITLEMENTS_FS=0` exported until a Compose
+release ships docker/compose#14325, because bake otherwise refuses the npmrc build secret; `stack:up` sets it for you.
+It switches off bake's filesystem entitlement checks for that run, and Buildx reads it from the environment, not `.env`.
+
 ## Quality
 
 ```bash

@@ -26,6 +26,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  composeBuildEnv,
   addSchemaTo,
   cleanupDir,
   copyScaffold,
@@ -87,7 +88,7 @@ describe('T3 — a Postgres database package with two schemas [T3]', () => {
     runCommand('docker', ['compose', '-p', project!, '-f', 'compose.yaml', '-f', 'compose.acceptance.yaml', ...args], {
       cwd: liveDir!,
       timeout,
-      env: { COMPOSE_BAKE: 'false' },
+      env: { COMPOSE_BAKE: 'false', ...composeBuildEnv() },
     });
 
   /** One psql statement against the dev database as its superuser `app`; returns the unaligned rows. */

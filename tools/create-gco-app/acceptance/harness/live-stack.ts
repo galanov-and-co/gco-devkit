@@ -37,6 +37,7 @@ import {
   acceptanceLiveStackBuildConcurrency,
   acceptanceLiveStackTimeoutMs,
 } from './live-stack-timeout.js';
+import { composeBuildEnv } from './compose-build-env.js';
 
 /** Stat-or-undefined: returns `undefined` on any error (file missing, …). */
 async function statOrUndefined(target: string): Promise<Awaited<ReturnType<typeof stat>> | undefined> {
@@ -635,6 +636,7 @@ async function buildLiveStackImages(
     const result = await runCapture('docker', [...compose, 'build', ...batch], {
       cwd: projectDir,
       timeoutMs: Math.max(deadline - Date.now(), 1),
+      env: composeBuildEnv(),
     });
     if (result.exitCode !== 0) {
       throw new Error(
