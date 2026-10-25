@@ -24,6 +24,7 @@
     "openapi:codegen": "node scripts/orval-codegen.mjs",
     "openapi:codegen:check": "node scripts/generate-check.mjs",
     "test:unit": "pnpm run i18n:sync && vitest run --config vitest.unit.config.ts --coverage",
+    "test:unit:related": "pnpm run i18n:sync && vitest related --run --config vitest.unit.config.ts tests/architecture.unit.test.ts",
     "test:unit:watch": "vitest --config vitest.unit.config.ts",
     "test:integration": "pnpm run i18n:sync && vitest run --config vitest.integration.config.ts --passWithNoTests",
     "test:all": "pnpm test:unit && pnpm test:integration",

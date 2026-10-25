@@ -17,6 +17,7 @@
     "lint:fix": "eslint . --fix",
     "lint:tsc": "pnpm i18n:sync && tsc --noEmit",
     "test:unit": "pnpm i18n:sync && jest --config jest.unit.config.js --coverage",
+    "test:unit:related": "pnpm i18n:sync && jest --config jest.unit.config.js --findRelatedTests tests/architecture.unit.test.ts",
     "test:integration": "pnpm i18n:sync && jest --config jest.integration.config.js --passWithNoTests",
     "test:e2e": "maestro test .maestro",
     "deps:expo-catalog:check": "node tools/expo-catalog.mjs",
