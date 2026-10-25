@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.0.2](https://github.com/galanov-and-co/gco-devkit/compare/check-stale-overrides-v3.0.1...check-stale-overrides-v3.0.2) (2026-10-25)
+
+
+### Bug Fixes
+
+* **check-stale-overrides:** disable pnpm's optimistic repeat install in probes ([#1104](https://github.com/galanov-and-co/gco-devkit/issues/1104)) ([bb05ab8](https://github.com/galanov-and-co/gco-devkit/commit/bb05ab88f84ecf4099a929a128af914ef5ef366f)), closes [#1099](https://github.com/galanov-and-co/gco-devkit/issues/1099)
+* **check-stale-overrides:** fail closed on inconclusive peer probes ([#1079](https://github.com/galanov-and-co/gco-devkit/issues/1079)) ([a1e59f0](https://github.com/galanov-and-co/gco-devkit/commit/a1e59f05fe9169d2452548432dd0c1360ec4cd4d)), closes [#343](https://github.com/galanov-and-co/gco-devkit/issues/343)
+
 ## [3.0.1](https://github.com/galanov-and-co/gco-devkit/compare/check-stale-overrides-v3.0.0...check-stale-overrides-v3.0.1) (2026-10-03)
 
 
