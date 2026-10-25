@@ -1,5 +1,19 @@
 # Changelog
 
+## [7.1.7](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.6...create-gco-app-v7.1.7) (2026-10-25)
+
+
+### Bug Fixes
+
+* **ci:** corroborate the bot label against the PR head ref ([#1091](https://github.com/galanov-and-co/gco-devkit/issues/1091)) ([d4f6ace](https://github.com/galanov-and-co/gco-devkit/commit/d4f6ace2aafe26495280753640678019cf867673)), closes [#277](https://github.com/galanov-and-co/gco-devkit/issues/277)
+* **ci:** drop the integration report uploads that never had a file ([#1092](https://github.com/galanov-and-co/gco-devkit/issues/1092)) ([5d7b00d](https://github.com/galanov-and-co/gco-devkit/commit/5d7b00d8c36e68660317b47d5e9dae743a41c00b)), closes [#269](https://github.com/galanov-and-co/gco-devkit/issues/269)
+* **create-gco-app:** keep the bundled OpenAPI specs out of the dist/ ignore ([#1101](https://github.com/galanov-and-co/gco-devkit/issues/1101)) ([8f2c2d5](https://github.com/galanov-and-co/gco-devkit/commit/8f2c2d543bef58d05e256d3b68f4ee889a8853a6)), closes [#289](https://github.com/galanov-and-co/gco-devkit/issues/289)
+
+
+### Performance Improvements
+
+* **create-gco-app:** run only the related unit tests at pre-commit ([#1102](https://github.com/galanov-and-co/gco-devkit/issues/1102)) ([26a3393](https://github.com/galanov-and-co/gco-devkit/commit/26a339332ab6d60e8e6b911d0231d3908244e827)), closes [#240](https://github.com/galanov-and-co/gco-devkit/issues/240)
+
 ## [7.1.6](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.5...create-gco-app-v7.1.6) (2026-10-19)
 
 
