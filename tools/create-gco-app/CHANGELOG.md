@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.1.8](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.7...create-gco-app-v7.1.8) (2026-10-25)
+
+
+### Bug Fixes
+
+* **create-gco-app:** admit @opentelemetry/api 1.10 for OTel 2.x peers ([#1103](https://github.com/galanov-and-co/gco-devkit/issues/1103)) ([046b6a8](https://github.com/galanov-and-co/gco-devkit/commit/046b6a80d48c149420b48fcf3439c75b82cfa4ae)), closes [#1098](https://github.com/galanov-and-co/gco-devkit/issues/1098)
+
 ## [7.1.7](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.6...create-gco-app-v7.1.7) (2026-10-25)
 
 
