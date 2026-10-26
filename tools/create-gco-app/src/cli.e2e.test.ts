@@ -5,19 +5,45 @@
  * on the resulting file tree and config file contents — mimicking `npx create-gco-app`.
  */
 
+import { existsSync } from 'node:fs';
 import { mkdir, rm, readFile, stat, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { parse as parseYaml } from 'yaml';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished } from 'vitest';
+import {
+  killProcessGroup,
+  reapChildProcessGroups,
+  trackProcessGroup,
+  untrackProcessGroup,
+} from '../acceptance/harness/exec.js';
 import { INHERITED_GIT_VARIABLES } from './scaffold/outside-any-repository.js';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const ENTRYPOINT_PATH = path.join(import.meta.dirname, 'index.ts');
 const TSX_BIN = path.join(import.meta.dirname, '../node_modules/.bin/tsx');
+
+/**
+ * The budget of one `create` that installs from the registry (6.4, 6.5, inside another repository).
+ * Measured from the fleet's Build & Test jobs 2026-10-24/25 (48 jobs that reached this file, 8 runner slots on 3 boxes;
+ * vitest's test duration, hooks included): 6.4 passed 41 times, median 78.7 s, max 185.2 s (run 40118543865 attempt 3),
+ * and was killed at the previous 180 s budget 7 times, so those creates took at least 180 s. Budget: 2 x 185.2 s,
+ * rounded up to the next 30 s.
+ */
+const CREATE_INSTALL_TIMEOUT = 390_000;
+/**
+ * A test's own budget above the commands it awaits: what runs between them (stat, readdir, `git init`) takes
+ * milliseconds. The three registry-install tests (6.4, 6.5, inside another repository) set their budget to the sum of
+ * their command budgets plus this, so a slow create fails first, with `killedLine`. Elsewhere a command fails first only
+ * where its budget plus the kill and settle fits well inside the test's: the `runCLI` and `runPnpm` timeout rows and
+ * the two 8 s `runTree` timeout rows. Every other test either sets no budget and keeps vitest's 60 s `testTimeout`,
+ * which fires before `runCLI`'s own 60 s default, started later, or gives its commands a budget at or above its own;
+ * there a slow command ends in "Test timed out" and `afterEach`'s `settleChildren` kills its tree.
+ */
+const TEST_SLACK = 30_000;
 
 // ─── Test harness ─────────────────────────────────────────────────────────────
 
@@ -41,9 +67,8 @@ interface RunCliOptions {
 }
 
 /**
- * The line a result's stderr opens with when the timeout killed the child. `execFile` reports that kill as an error
- * with no exit code and no output, and as no error at all when the child leaves with code 0 on the signal, so both
- * runners below read the kill from the child, never from the code, and say it here.
+ * The line a result's stderr opens with when the timeout killed the child. A killed child leaves no exit code and
+ * may leave no output, so `runTree` reads the kill from its own timer, never from the code, and says it here.
  */
 function killedLine(command: string, signal: string, elapsedMs: number, timeout: number): string {
   return `${command} was killed (${signal}) after ${elapsedMs} ms: it outlived the ${timeout} ms timeout.\n`;
@@ -65,34 +90,121 @@ async function runCLI(args: string[], opts: RunCliOptions = {}): Promise<CliResu
   const childEnv = { ...process.env, ...(env ?? {}) };
   if (env?.['GCO_WIKI_PATH'] === undefined) delete childEnv['GCO_WIKI_PATH'];
 
-  return new Promise((resolve) => {
-    let resolvedExitCode: number | null = null;
-    const startedAt = Date.now();
+  return runTree(TSX_BIN, [ENTRYPOINT_PATH, ...args], {
+    display: `create-gco-app ${args.join(' ')}`,
+    cwd,
+    timeout,
+    env: childEnv,
+  });
+}
 
-    const child = execFile(
-      TSX_BIN,
-      [ENTRYPOINT_PATH, ...args],
-      { cwd, timeout, env: childEnv },
-      (error, stdout, stderr) => {
-        // Prefer the exit code captured from 'close', fall back to error.code
-        const exitCodeFromError = typeof (error as { code?: unknown })?.code === 'number'
-          ? (error as { code: number }).code
-          : error != null ? 1 : 0;
-        const exitCode = resolvedExitCode ?? exitCodeFromError;
-        if (child.killed || error?.killed === true) {
-          const signal = error?.signal ?? child.signalCode ?? 'SIGTERM';
-          const killed = killedLine(`create-gco-app ${args.join(' ')}`, signal, Date.now() - startedAt, timeout);
-          resolve({ stdout, stderr: killed + stderr, exitCode: exitCode === 0 ? 1 : exitCode });
-          return;
-        }
-        resolve({ stdout, stderr, exitCode });
-      },
-    );
+interface RunTreeOptions {
+  /** The command as `killedLine` and the other added lines name it. */
+  display: string;
+  cwd: string;
+  timeout: number;
+  env?: NodeJS.ProcessEnv;
+}
+
+/** Runs not yet settled, so `settleChildren` can wait for them. */
+const inFlight = new Set<Promise<CliResult>>();
+
+/**
+ * Run `file` as the leader of a process group of its own and resolve once nothing of that group is left. Never
+ * throws; callers assert on exitCode.
+ *
+ * The group is what makes tmpDir safe to remove (gco-devkit#961). `create` runs `pnpm install` as a child of its own,
+ * so the old `execFile` timeout, which signals the direct child only, killed `tsx` and left the install writing into
+ * tmpDir, and `afterEach` then removed tmpDir under it: ENOTEMPTY under `node_modules/.pnpm`. Here the timeout kills
+ * the whole group, and once the leader has closed, whatever of the group is still running is killed and waited for,
+ * whether the run timed out or ended. The groups are enrolled with the acceptance harness's reapers, which also kill
+ * them on a SIGINT, a SIGTERM or the worker's exit, since a group of its own no longer gets the terminal's Ctrl-C.
+ */
+function runTree(file: string, args: string[], { display, cwd, timeout, env }: RunTreeOptions): Promise<CliResult> {
+  const run = new Promise<CliResult>((resolve) => {
+    const startedAt = Date.now();
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    let settled = false;
+
+    const child = spawn(file, args, { cwd, env, detached: true });
+    const { pid } = child;
+    if (pid !== undefined) trackProcessGroup(pid);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      if (pid === undefined) child.kill('SIGKILL');
+      else killProcessGroup(pid);
+    }, timeout);
+    child.stdout.setEncoding('utf-8').on('data', (text: string) => (stdout += text));
+    child.stderr.setEncoding('utf-8').on('data', (text: string) => (stderr += text));
+
+    child.on('error', (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (pid !== undefined) untrackProcessGroup(pid);
+      resolve({ exitCode: 1, stdout, stderr: `${display} did not start: ${error.message}\n${stderr}` });
+    });
 
     child.on('close', (code) => {
-      resolvedExitCode = code ?? 1;
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      const elapsedMs = Date.now() - startedAt;
+      void (async () => {
+        // A process of the tree that outlived its leader, such as an install whose parent was killed, writes into
+        // cwd until it is stopped.
+        const lingered = pid !== undefined && killProcessGroup(pid);
+        if (pid !== undefined) {
+          await groupGone(pid);
+          untrackProcessGroup(pid);
+        }
+        if (timedOut) {
+          // A SIGKILL leaves no exit code; a 0 here would be a leader that ended as the timeout fired.
+          const exitCode = code === null || code === 0 ? 1 : code;
+          resolve({ exitCode, stdout, stderr: killedLine(display, 'SIGKILL', elapsedMs, timeout) + stderr });
+          return;
+        }
+        const leftover = lingered ? `${display} exited and left processes of its tree running; they were killed.\n` : '';
+        resolve({ exitCode: code ?? 1, stdout, stderr: leftover + stderr });
+      })();
     });
   });
+  inFlight.add(run);
+  void run.finally(() => inFlight.delete(run));
+  return run;
+}
+
+/**
+ * Wait until the process group `pid` leads has no member left, for at most 5 s. A SIGKILLed process is gone within
+ * milliseconds; the bound is for a zombie, which writes nothing but keeps the group alive until its new parent reaps
+ * it, and a container whose init reaps nothing never does.
+ */
+async function groupGone(pid: number): Promise<void> {
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    try {
+      process.kill(-pid, 0);
+    } catch {
+      return; // ESRCH: the group is gone.
+    }
+    await new Promise((done) => setTimeout(done, 20));
+  }
+}
+
+/**
+ * Kill every run still in flight and wait for each to settle. `afterEach` runs this before it removes tmpDir: a test
+ * vitest timed out, or one that failed before it awaited a run, leaves that run's tree writing into tmpDir.
+ *
+ * It loops until the set is empty. A test vitest timed out is not stopped: once the kill settles the run it awaited,
+ * the test resumes before the wait below resolves, and a run it starts then is one this round never saw.
+ */
+async function settleChildren(): Promise<void> {
+  while (inFlight.size > 0) {
+    reapChildProcessGroups();
+    await Promise.all(inFlight);
+  }
 }
 
 // ─── File helpers ─────────────────────────────────────────────────────────────
@@ -150,6 +262,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  await settleChildren();
   await rm(tmpDir, { recursive: true, force: true });
 });
 
@@ -338,19 +451,7 @@ describe('create — wiki seeding resolution and opt-out', () => {
  * stderr opens with `killedLine`.
  */
 function runPnpm(cwd: string, args: string[], timeout = 180_000): Promise<CliResult> {
-  return new Promise((resolve) => {
-    const startedAt = Date.now();
-    const child = execFile('pnpm', args, { cwd, timeout }, (error, stdout, stderr) => {
-      const code = (error as { code?: unknown } | null)?.code;
-      if (child.killed || error?.killed === true) {
-        const signal = error?.signal ?? child.signalCode ?? 'SIGTERM';
-        const killed = killedLine(`pnpm ${args.join(' ')}`, signal, Date.now() - startedAt, timeout);
-        resolve({ exitCode: typeof code === 'number' && code !== 0 ? code : 1, stdout, stderr: killed + stderr });
-        return;
-      }
-      resolve({ exitCode: error ? (typeof code === 'number' ? code : 1) : 0, stdout, stderr });
-    });
-  });
+  return runTree('pnpm', args, { display: `pnpm ${args.join(' ')}`, cwd, timeout, env: process.env });
 }
 
 describe('runCLI', () => {
@@ -369,7 +470,7 @@ describe('runCLI', () => {
   it('adds no such line to a CLI that ran to its end', async () => {
     const result = await runCLI(['--help'], { cwd: tmpDir });
     expect(result.exitCode, `stderr: ${result.stderr}`).toBe(0);
-    expect(result.stderr).not.toContain('was killed');
+    expect(result.stderr).not.toMatch(/was killed|were killed/);
   });
 });
 
@@ -388,16 +489,138 @@ describe('runPnpm', () => {
     );
     expect(line, `stderr: ${result.stderr}`).not.toBeNull();
     expect(Number(line?.[2])).toBeGreaterThanOrEqual(1_500);
+    // pnpm 11 runs the exec'd node as a child holding the pipes, so a kill of the leader alone settles only when that
+    // child's 5 s sleep ends: the group kill is what settles it inside the sleep.
+    expect(Number(line?.[2])).toBeLessThan(5_000);
   }, 30_000);
 
   it('reports the exit code of a pnpm that ran to its end, with no such line', async () => {
     const passed = await runPnpm(tmpDir, ['exec', 'node', '-e', 'process.exit(0)']);
     expect(passed.exitCode, `stderr: ${passed.stderr}`).toBe(0);
-    expect(passed.stderr).not.toContain('was killed');
+    expect(passed.stderr).not.toMatch(/was killed|were killed/);
 
     const failed = await runPnpm(tmpDir, ['exec', 'node', '-e', 'process.exit(3)']);
     expect(failed.exitCode, `stderr: ${failed.stderr}`).toBe(3);
-    expect(failed.stderr).not.toContain('was killed');
+    expect(failed.stderr).not.toMatch(/was killed|were killed/);
+  }, 30_000);
+});
+
+describe('runTree', () => {
+  // The shape of the ENOTEMPTY teardowns (gco-devkit#961): the timeout killed the direct child, the `pnpm install`
+  // under it kept writing into tmpDir, and `afterEach` removed tmpDir under it. Here the leader is `node` itself, not
+  // `pnpm exec`, because pnpm 12 runs an exec'd command in a process group of its own (pnpm 11, which the scaffold pins,
+  // does not); a grandchild writes a tick file every 100 ms. With `stdio: 'inherit'` it holds the leader's pipes, as
+  // `create`'s `pnpm install` does (`src/create.ts` `runPnpm`), so `close` fires only once the group kill has taken
+  // it: the reported cell. With `stdio: 'ignore'` it holds nothing. Past the budget the timer's group kill stops it and
+  // the post-close sweep is only the backup; in a run that ended, `close` fires when the leader ends and only the sweep
+  // stops it.
+  const WRITER = [
+    "const fs = require('node:fs'), path = require('node:path');",
+    'let n = 0;',
+    "const tick = () => fs.writeFileSync(path.join(process.argv[1], 'tick-' + n++), '');",
+    'tick();',
+    'setInterval(tick, 100);',
+    // Outlives `groupGone`'s 5 s bound after the 8 s kill below, and ends on its own if a row fails.
+    'setTimeout(() => process.exit(0), 20_000);',
+  ].join(' ');
+  /** Start the writer with `stdio`, wait for its first tick, then `then` (a statement). */
+  const parentOfWriter = (then: string, stdio: 'ignore' | 'inherit' = 'ignore'): string =>
+    [
+      "const { spawn } = require('node:child_process'), fs = require('node:fs');",
+      `spawn(process.execPath, ['-e', ${JSON.stringify(WRITER)}, process.cwd()], { stdio: '${stdio}' });`,
+      "const wait = setInterval(() => { if (fs.existsSync('tick-0')) { clearInterval(wait); " + then + ' } }, 20);',
+    ].join(' ');
+  const ticks = async (): Promise<number> => (await readdir(tmpDir)).filter((name) => name.startsWith('tick-')).length;
+  const run = (script: string, timeout = 30_000): Promise<CliResult> =>
+    runTree(process.execPath, ['-e', script], { display: `node -e ${script}`, cwd: tmpDir, timeout, env: process.env });
+  /** Ticks written after the call, over a second: zero when nothing of the tree outlived it. */
+  async function ticksAfter(): Promise<number> {
+    const before = await ticks();
+    await new Promise((done) => setTimeout(done, 1_000));
+    return (await ticks()) - before;
+  }
+
+  it('kills the whole tree a timeout killed, a writer that holds no pipes included, so nothing of it writes afterwards', async () => {
+    const result = await run(parentOfWriter('setTimeout(() => {}, 30_000);'), 8_000);
+
+    expect(result.stderr).toMatch(/^node -e .* was killed \(\w+\) after \d+ ms: it outlived the 8000 ms timeout\.\n/);
+    expect(await ticks(), 'the writer never ran, so this row proves nothing').toBeGreaterThan(0);
+    expect(await ticksAfter()).toBe(0);
+  }, 30_000);
+
+  it('kills a tree whose writer holds the pipes, so the run settles at its budget, not when the writer ends', async () => {
+    const startedAt = Date.now();
+    const result = await run(parentOfWriter('setTimeout(() => {}, 30_000);', 'inherit'), 8_000);
+    const settledAfter = Date.now() - startedAt;
+
+    expect(result.stderr).toMatch(/^node -e .* was killed \(\w+\) after \d+ ms: it outlived the 8000 ms timeout\.\n/);
+    expect(await ticks(), 'the writer never ran, so this row proves nothing').toBeGreaterThan(0);
+    // A kill of the leader alone leaves the pipes open until the writer exits on its own, 20 s after it started.
+    expect(settledAfter).toBeLessThan(12_000);
+    expect(await ticksAfter()).toBe(0);
+  }, 30_000);
+
+  it('kills what a run that ended left running in its tree, and says so', async () => {
+    const result = await run(parentOfWriter('process.exit(0);'));
+
+    expect(result.exitCode, `stderr: ${result.stderr}`).toBe(0);
+    expect(result.stderr).toMatch(/^node -e .* exited and left processes of its tree running; they were killed\.\n/);
+    expect(await ticksAfter()).toBe(0);
+  }, 30_000);
+
+  it('settleChildren waits for the run it ends, not only reaps it', async () => {
+    const running = run(parentOfWriter('setTimeout(() => {}, 30_000);'), 60_000);
+    while ((await ticks()) === 0) await new Promise((done) => setTimeout(done, 50));
+    let settledFirst = false;
+    void running.then(() => (settledFirst = true));
+
+    await settleChildren();
+
+    // afterEach removes tmpDir as soon as settleChildren returns, so it must wait for the run, not only reap it.
+    expect(settledFirst, 'settleChildren returned before the run settled').toBe(true);
+    expect((await running).exitCode).not.toBe(0);
+    expect(await ticksAfter()).toBe(0);
+  }, 30_000);
+
+  it('afterEach settles a run the test left in flight before it removes tmpDir', async () => {
+    const dir = tmpDir;
+    let settled = false;
+    let dirAtSettle: boolean | undefined;
+    void run(parentOfWriter('setTimeout(() => {}, 30_000);'), 60_000).then(() => {
+      settled = true;
+      dirAtSettle = existsSync(dir);
+    });
+    while ((await ticks()) === 0) await new Promise((done) => setTimeout(done, 50));
+
+    // onTestFinished hooks run once the afterEach hooks have finished (@vitest/runner 4.1.12 `runTest`), and a failure
+    // here fails this test. The run's own budget is 60 s, so only afterEach's settleChildren can have settled it. That
+    // alone holds whatever the order of afterEach's two lines, so the run also records whether tmpDir still existed
+    // when it settled: false means afterEach removed tmpDir first.
+    onTestFinished(() => {
+      expect(settled, 'afterEach never settled the run the test left in flight').toBe(true);
+      expect(dirAtSettle, 'afterEach removed tmpDir before the run settled').toBe(true);
+    });
+  }, 30_000);
+
+  it('afterEach also settles a run started by a test that resumes once afterEach killed the run it awaited', () => {
+    // A test vitest timed out keeps running: once afterEach's kill settles the run it awaited, its next statement runs
+    // before settleChildren's wait over the runs it saw resolves, and a `runCLI` there (6.7 and 6.8 await a `create`
+    // they never assert on, then run `add`) starts a tree settleChildren never saw. The `.then` stands in for that
+    // resumed test, registered on the run before settleChildren's own wait, as the test's `await` is.
+    const dir = tmpDir;
+    let secondSettled = false;
+    let dirAtSecond: boolean | undefined;
+    void run('setTimeout(() => {}, 30_000);', 60_000).then(() => {
+      void run('setTimeout(() => {}, 30_000);', 60_000).then(() => {
+        secondSettled = true;
+        dirAtSecond = existsSync(dir);
+      });
+    });
+
+    onTestFinished(() => {
+      expect(secondSettled, 'afterEach never settled the run started after its kill').toBe(true);
+      expect(dirAtSecond, 'afterEach removed tmpDir before the run started after its kill settled').toBe(true);
+    });
   }, 30_000);
 });
 
@@ -419,7 +642,7 @@ describe('6.4 create — pnpm install succeeds', () => {
         '--frontend', 'main',
         '--no-git',
       ],
-      { cwd: tmpDir, timeout: 180_000 },
+      { cwd: tmpDir, timeout: CREATE_INSTALL_TIMEOUT },
     );
 
     expect(create.exitCode, `stderr: ${create.stderr}\nstdout: ${create.stdout}`).toBe(0);
@@ -427,7 +650,7 @@ describe('6.4 create — pnpm install succeeds', () => {
     const projectDir = path.join(tmpDir, 'install-test');
     expect(await dirExists(path.join(projectDir, 'node_modules')), 'node_modules should exist').toBe(true);
     expect(await isDirEmpty(path.join(projectDir, 'node_modules'))).toBe(false);
-  }, 300_000);
+  }, CREATE_INSTALL_TIMEOUT + TEST_SLACK);
 });
 
 // ─── create inside another repository (gco-devkit#1037) ──────────────────────
@@ -487,7 +710,7 @@ describe('create — inside another repository', () => {
         '--frontend', 'main',
         '--no-seed-wiki',
       ],
-      { cwd: enclosing, timeout: 240_000, env },
+      { cwd: enclosing, timeout: CREATE_INSTALL_TIMEOUT, env },
     );
     expect(create.exitCode, `stderr: ${create.stderr}\nstdout: ${create.stdout}`).toBe(0);
 
@@ -496,7 +719,7 @@ describe('create — inside another repository', () => {
     expect(await readText(path.join(enclosing, 'lefthook.yml'))).toBe(enclosingConfig);
     const own = await hookFiles(path.join(enclosing, 'nested-app'));
     for (const name of HOOKS) expect(own[name], `nested-app/.git/hooks/${name}`).toMatch(/lefthook/);
-  }, 300_000);
+  }, CREATE_INSTALL_TIMEOUT + TEST_SLACK);
 });
 
 describe('create --no-install --no-git', () => {
@@ -525,6 +748,10 @@ describe('create --no-install --no-git', () => {
 // ─── 6.5 create typecheck test ────────────────────────────────────────────────
 // Installs @galanov-and-co/* from the GitHub Packages registry (see 6.4).
 
+// Unchanged from runPnpm's default. The logs time 6.5 whole, not its tsc: in the CREATE_INSTALL_TIMEOUT sample it
+// passed all 48 times, max 208.9 s for create, tsc and teardown together, and tsc never failed it.
+const TSC_TIMEOUT = 180_000;
+
 describe('6.5 create — pnpm typecheck passes in generated project', () => {
   it('tsc --noEmit passes across all workspaces', async () => {
     // Create and install first
@@ -536,7 +763,7 @@ describe('6.5 create — pnpm typecheck passes in generated project', () => {
         '--frontend', 'main',
         '--no-git',
       ],
-      { cwd: tmpDir, timeout: 180_000 },
+      { cwd: tmpDir, timeout: CREATE_INSTALL_TIMEOUT },
     );
 
     expect(create.exitCode, `create failed: ${create.stderr}`).toBe(0);
@@ -544,10 +771,10 @@ describe('6.5 create — pnpm typecheck passes in generated project', () => {
     const projectDir = path.join(tmpDir, 'typecheck-test');
 
     // Run tsc across all workspaces
-    const tscResult = await runPnpm(projectDir, ['-r', 'exec', 'tsc', '--noEmit']);
+    const tscResult = await runPnpm(projectDir, ['-r', 'exec', 'tsc', '--noEmit'], TSC_TIMEOUT);
 
     expect(tscResult.exitCode, `tsc failed:\nstdout: ${tscResult.stdout}\nstderr: ${tscResult.stderr}`).toBe(0);
-  }, 300_000);
+  }, CREATE_INSTALL_TIMEOUT + TSC_TIMEOUT + TEST_SLACK);
 });
 
 // ─── 6.6 add test ─────────────────────────────────────────────────────────────
