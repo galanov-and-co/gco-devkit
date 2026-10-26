@@ -560,9 +560,13 @@ describe('runTree', () => {
   it('settleChildren, which afterEach runs first, ends a run still in flight before tmpDir is removed', async () => {
     const running = run(parentOfWriter('setTimeout(() => {}, 30_000);'), 60_000);
     while ((await ticks()) === 0) await new Promise((done) => setTimeout(done, 50));
+    let settledFirst = false;
+    void running.then(() => (settledFirst = true));
 
     await settleChildren();
 
+    // afterEach removes tmpDir as soon as settleChildren returns, so it must wait for the run, not only reap it.
+    expect(settledFirst, 'settleChildren returned before the run settled').toBe(true);
     expect((await running).exitCode).not.toBe(0);
     expect(await ticksAfter()).toBe(0);
   }, 30_000);
