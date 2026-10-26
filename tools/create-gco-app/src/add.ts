@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
+import { overridesFor } from './dependencies/sources.js';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { findProjectRoot } from './manifest/find.js';
 import { readManifest } from './manifest/read.js';
@@ -834,12 +835,12 @@ export async function addDatabase(
     },
   };
 
-  // Only a D1 database brings the dependency floors (gco-devkit#637): it alone
-  // resolves undici 7 below them, and a Postgres database resolves none, so a
-  // Postgres add never reads or writes `overrides`. Refuse now, before the
-  // database's directory is on disk: the overrides amendment below is the one
-  // workspace step that can refuse on the project's own file.
-  const bringsOverrides = db.type === 'd1';
+  // Only a database that brings the dependency floors on its own reads or
+  // writes `overrides` (gco-devkit#637), as `overridesFor` decides: today a D1,
+  // never a Postgres one. Refuse now, before the database's directory is on
+  // disk: the overrides amendment below is the one workspace step that can
+  // refuse on the project's own file.
+  const bringsOverrides = overridesFor([], [db]).length > 0;
   if (bringsOverrides) {
     await assertDependencyOverridesWritable(
       projectRoot,
@@ -851,7 +852,7 @@ export async function addDatabase(
   const { files } = await scaffoldDatabaseResource(projectRoot, db, context);
 
   await updateWorkspaceForDatabase(projectRoot, db);
-  // A D1 add inserts any floor the project lacks, as `create` would have
+  // Such an add inserts any floor the project lacks, as `create` would have
   // rendered it; a no-op once present.
   if (bringsOverrides) {
     await ensureDependencyOverrides(projectRoot, manifest.spec.components, databasesAfterAdd);

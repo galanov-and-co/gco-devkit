@@ -175,8 +175,8 @@ export const PEER_ALLOWANCES: readonly PeerAllowance[] = [
  * EMITTED ONCE THE PROJECT HAS A COMPONENT OR A D1 DATABASE, NOT
  * UNCONDITIONALLY — see {@link overridesFor}, the one place that decides it.
  * `create` renders the entries when it is asked for either; `add` inserts any
- * that are missing on every component or database it adds
- * (`ensureDependencyOverrides`), because
+ * that are missing on every component and every database that brings them
+ * (today: a D1) (`ensureDependencyOverrides`), because
  * `pnpm-workspace.yaml` is rendered once and later amended, never re-rendered.
  *
  * RETIREMENT IS BY HAND, HERE. The scaffold's weekly `check-overrides.yml` job
