@@ -5,6 +5,7 @@
  * on the resulting file tree and config file contents — mimicking `npx create-gco-app`.
  */
 
+import { existsSync } from 'node:fs';
 import { mkdir, rm, readFile, stat, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -573,14 +574,22 @@ describe('runTree', () => {
   }, 30_000);
 
   it('afterEach settles a run the test left in flight before it removes tmpDir', async () => {
+    const dir = tmpDir;
     let settled = false;
-    void run(parentOfWriter('setTimeout(() => {}, 30_000);'), 60_000).then(() => (settled = true));
+    let dirAtSettle: boolean | undefined;
+    void run(parentOfWriter('setTimeout(() => {}, 30_000);'), 60_000).then(() => {
+      settled = true;
+      dirAtSettle = existsSync(dir);
+    });
     while ((await ticks()) === 0) await new Promise((done) => setTimeout(done, 50));
 
     // onTestFinished hooks run once the afterEach hooks have finished (@vitest/runner 4.1.12 `runTest`), and a failure
-    // here fails this test. The run's own budget is 60 s, so only afterEach's settleChildren can have settled it.
+    // here fails this test. The run's own budget is 60 s, so only afterEach's settleChildren can have settled it. That
+    // alone holds whatever the order of afterEach's two lines, so the run also records whether tmpDir still existed
+    // when it settled: false means afterEach removed tmpDir first.
     onTestFinished(() => {
-      expect(settled, 'afterEach removed tmpDir with the run still in flight').toBe(true);
+      expect(settled, 'afterEach never settled the run the test left in flight').toBe(true);
+      expect(dirAtSettle, 'afterEach removed tmpDir before the run settled').toBe(true);
     });
   }, 30_000);
 });
