@@ -5,14 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
-	"slices"
-	"strings"
+	"regexp"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
-	"github.com/getkin/kin-openapi/routers/gorillamux"
 
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/apperr"
 )
@@ -53,145 +50,87 @@ func refuseAll(context.Context, *openapi3filter.AuthenticationInput) error {
 // Response conformance is verified by the CI contract suite, not at runtime.
 //
 // The handler it wraps must serve spec operations only (the generated strict
-// handler). A request that names no operation is refused here, as the mux
-// would answer it — 404, or 405 with Allow — and never passed on: a route the
-// mux serves but the spec's router cannot see would skip the security check.
-// The operation is looked up as the mux will serve the request: HEAD as the
-// GET it is served by, the path in canonical escaping, and the spec's
-// `servers` ignored, since the request arrives with its mount prefix stripped.
+// handler). The operation is picked by an http.ServeMux holding the patterns
+// oapi-codegen registers, one "<METHOD> <path>" per operation, so it is the
+// one the mux behind the middleware serves: the same precedence, HEAD from
+// GET, decoded path segments, and path parameters as the handler gets them.
+// A request that names no operation gets that mux's own answer — 404, 405
+// with Allow, or a redirect — and is never passed on: a route the mux serves
+// but the spec does not declare would skip the security check. The spec's
+// `servers` play no part, since the request arrives with its mount prefix
+// stripped.
 func OpenAPIValidation(doc *openapi3.T, opts OpenAPIValidationOptions) (Middleware, error) {
-	router, err := gorillamux.NewRouter(withoutServers(doc))
-	if err != nil {
-		return nil, fmt.Errorf("building OpenAPI router: %w", err)
-	}
-
 	authenticate := opts.Authenticate
 	if authenticate == nil {
 		authenticate = refuseAll
 	}
 
+	operations := http.NewServeMux()
+	for path, item := range doc.Paths.Map() {
+		for method, operation := range item.Operations() {
+			route := &routers.Route{Spec: doc, Path: path, PathItem: item, Method: method, Operation: operation}
+			if err := handleOperation(operations, route, authenticate); err != nil {
+				return nil, err
+			}
+		}
+	}
+
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			route, pathParams, err := findRoute(router, r)
-			if err != nil {
-				refuseUnrouted(w, r, router, err)
-				return
-			}
-
-			requestInput := &openapi3filter.RequestValidationInput{
-				Request:    r,
-				PathParams: pathParams,
-				Route:      route,
-				Options: &openapi3filter.Options{
-					AuthenticationFunc: authenticate,
-				},
-			}
-
-			if err := openapi3filter.ValidateRequest(r.Context(), requestInput); err != nil {
-				WriteError(w, r, mapOpenAPIValidationError(err))
-				return
-			}
-
-			next.ServeHTTP(w, r)
+			operations.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), nextKey{}, next)))
 		})
 	}, nil
 }
 
-// operationMethods are the methods an OpenAPI path item can declare.
-var operationMethods = []string{
-	http.MethodConnect, http.MethodDelete, http.MethodGet, http.MethodHead, http.MethodOptions,
-	http.MethodPatch, http.MethodPost, http.MethodPut, http.MethodTrace,
-}
+// nextKey carries, in the request context, the handler the middleware wraps
+// to the operation handler the mux picked.
+type nextKey struct{}
 
-// withoutServers copies doc with no `servers`, at the document or on a path.
-// The request reaches the middleware with its mount prefix stripped, on
-// whatever host it was sent to, so a server URL's base path or host would hide
-// an operation the mux behind the middleware still serves.
-func withoutServers(doc *openapi3.T) *openapi3.T {
-	stripped := *doc
-	stripped.Servers = nil
-	stripped.Paths = openapi3.NewPaths()
+// pathParamName matches one `{name}` template expression in a spec path.
+var pathParamName = regexp.MustCompile(`\{([^{}]+)\}`)
 
-	for path, item := range doc.Paths.Map() {
-		copied := *item
-		copied.Servers = nil
-		stripped.Paths.Set(path, &copied)
+// handleOperation registers route on operations as oapi-codegen registers it,
+// with a handler that validates the request against it and then serves next.
+// A path http.ServeMux cannot hold, or two that collide, is an error here,
+// as it would be a panic when the generated handler registers it.
+func handleOperation(operations *http.ServeMux, route *routers.Route, authenticate openapi3filter.AuthenticationFunc) (err error) {
+	pattern := route.Method + " " + route.Path
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("registering operation %q: %v", pattern, recovered)
+		}
+	}()
+
+	var names []string
+	for _, match := range pathParamName.FindAllStringSubmatch(route.Path, -1) {
+		names = append(names, match[1])
 	}
 
-	return &stripped
-}
-
-// findRoute finds the operation the mux will serve r with. http.ServeMux
-// serves HEAD from a GET pattern when no HEAD one exists, so HEAD falls back
-// to the GET operation, security included.
-func findRoute(router routers.Router, r *http.Request) (*routers.Route, map[string]string, error) {
-	route, pathParams, err := router.FindRoute(lookupRequest(r, r.Method))
-	if r.Method == http.MethodHead && errors.Is(err, routers.ErrMethodNotAllowed) {
-		route, pathParams, err = router.FindRoute(lookupRequest(r, http.MethodGet))
-	}
-
-	if err != nil {
-		return nil, nil, fmt.Errorf("finding the operation: %w", err)
-	}
-
-	return route, pathParams, nil
-}
-
-// lookupRequest is r as the router is asked to match it: the given method and
-// the path in canonical escaping. It is used for the lookup only; validation
-// reads r itself, so the body the handler gets is the one validation buffered.
-func lookupRequest(r *http.Request, method string) *http.Request {
-	u := *r.URL
-	u.RawPath = canonicalEscapedPath(r.URL)
-
-	lookup := r.WithContext(r.Context())
-	lookup.Method = method
-	lookup.URL = &u
-
-	return lookup
-}
-
-// canonicalEscapedPath re-escapes u's path one segment at a time in Go's
-// default encoding, keeping an escaped slash escaped. The router matches the
-// escaped path and http.ServeMux the decoded segments; this makes the two
-// agree: /bear%65r is /bearer to both, and a%2Fb stays one segment for both.
-func canonicalEscapedPath(u *url.URL) string {
-	segments := strings.Split(u.EscapedPath(), "/")
-	for i, segment := range segments {
-		decoded, err := url.PathUnescape(segment)
-		if err != nil {
-			// EscapedPath is always validly escaped; keep it if not.
-			return u.EscapedPath()
+	operations.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		pathParams := make(map[string]string, len(names))
+		for _, name := range names {
+			pathParams[name] = r.PathValue(name)
 		}
 
-		segments[i] = strings.ReplaceAll((&url.URL{Path: decoded}).EscapedPath(), "/", "%2F")
-	}
-
-	return strings.Join(segments, "/")
-}
-
-// refuseUnrouted answers a request that names no spec operation the way
-// http.ServeMux answers one with no route: 404, or 405 with Allow when the
-// path exists and the method does not.
-func refuseUnrouted(w http.ResponseWriter, r *http.Request, router routers.Router, err error) {
-	if !errors.Is(err, routers.ErrMethodNotAllowed) {
-		http.NotFound(w, r)
-		return
-	}
-
-	var allowed []string
-	for _, method := range operationMethods {
-		if _, _, err := router.FindRoute(lookupRequest(r, method)); err == nil {
-			allowed = append(allowed, method)
-			if method == http.MethodGet {
-				allowed = append(allowed, http.MethodHead)
-			}
+		requestInput := &openapi3filter.RequestValidationInput{
+			Request:    r,
+			PathParams: pathParams,
+			Route:      route,
+			Options: &openapi3filter.Options{
+				AuthenticationFunc: authenticate,
+			},
 		}
-	}
 
-	slices.Sort(allowed)
-	w.Header().Set("Allow", strings.Join(slices.Compact(allowed), ", "))
-	http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+		if err := openapi3filter.ValidateRequest(r.Context(), requestInput); err != nil {
+			WriteError(w, r, mapOpenAPIValidationError(err))
+			return
+		}
+
+		next, _ := r.Context().Value(nextKey{}).(http.Handler)
+		next.ServeHTTP(w, r)
+	})
+
+	return nil
 }
 
 // mapOpenAPIValidationError maps a ValidateRequest failure to a domain error.
