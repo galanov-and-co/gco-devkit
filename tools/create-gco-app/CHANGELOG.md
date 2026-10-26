@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.1.11](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.10...create-gco-app-v7.1.11) (2026-10-26)
+
+
+### Bug Fixes
+
+* **create-gco-app:** fail closed on spec security in the Go validator ([#1112](https://github.com/galanov-and-co/gco-devkit/issues/1112)) ([48ee924](https://github.com/galanov-and-co/gco-devkit/commit/48ee924ce13c7b799637c3ad8f78a3f1db331b21))
+
 ## [7.1.10](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.9...create-gco-app-v7.1.10) (2026-10-26)
 
 
