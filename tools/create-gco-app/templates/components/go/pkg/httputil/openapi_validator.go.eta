@@ -51,7 +51,8 @@ func refuseAll(context.Context, *openapi3filter.AuthenticationInput) error {
 //
 // The handler it wraps must serve spec operations only (the generated strict
 // handler). The operation is picked by an http.ServeMux holding the patterns
-// oapi-codegen registers, one "<METHOD> <path>" per operation, so it is the
+// oapi-codegen registers, one "<METHOD> <path>" per operation with the path
+// as its stdhttp template rewrites it (see muxPath), so it is the
 // one the mux behind the middleware serves: the same precedence, HEAD from
 // GET, decoded path segments, and path parameters as the handler gets them.
 // A request that names no operation gets that mux's own answer — 404, 405
@@ -86,15 +87,28 @@ func OpenAPIValidation(doc *openapi3.T, opts OpenAPIValidationOptions) (Middlewa
 // to the operation handler the mux picked.
 type nextKey struct{}
 
-// pathParamName matches one `{name}` template expression in a spec path.
-var pathParamName = regexp.MustCompile(`\{([^{}]+)\}`)
+// pathParam matches one template expression in a spec path, capturing its
+// name without the `.`, `;` or `?` prefix and `*` suffix it may carry. It is
+// oapi-codegen v2's pathParamRE (pkg/codegen/utils.go).
+var pathParam = regexp.MustCompile(`\{[.;?]?([^{}*]+)\*?\}`)
+
+// muxPath is the ServeMux path oapi-codegen v2's stdhttp template registers for
+// a spec path, its SwaggerUriToStdHttpUri: "/" becomes "/{$}", since "/"
+// would match every path, and each parameter becomes a plain `{name}`.
+func muxPath(specPath string) string {
+	if specPath == "/" {
+		return "/{$}"
+	}
+
+	return pathParam.ReplaceAllString(specPath, "{$1}")
+}
 
 // handleOperation registers route on operations as oapi-codegen registers it,
 // with a handler that validates the request against it and then serves next.
 // A path http.ServeMux cannot hold, or two that collide, is an error here,
 // as it would be a panic when the generated handler registers it.
 func handleOperation(operations *http.ServeMux, route *routers.Route, authenticate openapi3filter.AuthenticationFunc) (err error) {
-	pattern := route.Method + " " + route.Path
+	pattern := route.Method + " " + muxPath(route.Path)
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			err = fmt.Errorf("registering operation %q: %v", pattern, recovered)
@@ -102,7 +116,7 @@ func handleOperation(operations *http.ServeMux, route *routers.Route, authentica
 	}()
 
 	var names []string
-	for _, match := range pathParamName.FindAllStringSubmatch(route.Path, -1) {
+	for _, match := range pathParam.FindAllStringSubmatch(route.Path, -1) {
 		names = append(names, match[1])
 	}
 
