@@ -36,10 +36,12 @@ const TSX_BIN = path.join(import.meta.dirname, '../node_modules/.bin/tsx');
 const CREATE_INSTALL_TIMEOUT = 390_000;
 /**
  * A test's own budget above the commands it awaits: what runs between them (stat, readdir, `git init`) takes
- * milliseconds. Each test that sets its own budget sets it to the sum of its command budgets plus this, so a slow
- * command fails first, with `killedLine`. A test that sets none keeps vitest's 60 s `testTimeout`, which fires before
- * `runCLI`'s own 60 s default, started later; there a slow command ends in "Test timed out" and `afterEach`'s
- * `settleChildren` kills its tree.
+ * milliseconds. The three registry-install tests (6.4, 6.5, inside another repository) set their budget to the sum of
+ * their command budgets plus this, so a slow create fails first, with `killedLine`. Elsewhere a command fails first only
+ * where its budget plus the kill and settle fits well inside the test's: the `runCLI` and `runPnpm` timeout rows and
+ * the two 8 s `runTree` timeout rows. Every other test either sets no budget and keeps vitest's 60 s `testTimeout`,
+ * which fires before `runCLI`'s own 60 s default, started later, or gives its commands a budget at or above its own;
+ * there a slow command ends in "Test timed out" and `afterEach`'s `settleChildren` kills its tree.
  */
 const TEST_SLACK = 30_000;
 
