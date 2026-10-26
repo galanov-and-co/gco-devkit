@@ -224,18 +224,22 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
  * The overrides a project with these components and databases carries: all of
  * them once it has any component or a D1 database, none before.
  *
- * Measured per shape on a fresh, gated resolution (gco-devkit#593 cycle 1;
- * re-measured for gco-devkit#637 on 2026-10-26): a frontend, a mobile app, a
- * worker and a go service each resolve undici 7 below the floor on their own —
- * frontend and mobile through their own orval and openapi-toolkit (7.29.1),
- * worker through the same plus vitest-pool-workers (7.28.0) and wrangler
- * (7.29.1), go through the root's openapi-toolkit — and so does a D1 database
- * alone, through its wrangler's miniflare 5 (7.29.1). The checker grades the
- * floor NEEDED in every one. A root-only project and a Postgres database resolve
- * no undici 7: there the floor grades NOT USED, the weekly
- * `check-overrides.yml --apply` strips it, and a later `add` would then bring the
- * vulnerable parents back with no floor. So the floor arrives with the first
- * component or D1 database instead. A Postgres database does not count.
+ * Measured per shape on a gated, published scaffold (gco-devkit#593, cycle 1):
+ * a frontend, a mobile app, a worker and a go service each resolve undici 7
+ * below the floor on their own — frontend and mobile through their own orval
+ * and openapi-toolkit, worker through the same plus vitest-pool-workers, go
+ * through the root's openapi-toolkit — and the checker grades the floor NEEDED
+ * in every one. Re-measured for gco-devkit#637 on 2026-10-26 by a gated
+ * (7-day), lockfile-only resolution of the parents at their catalog ranges:
+ * orval resolves undici 7.29.1, pool-workers 7.28.0, and wrangler — the one
+ * undici parent a D1 database carries — 7.29.1, so a D1 database is held up as
+ * well. A
+ * root-only project resolves no undici, and the Postgres migrator's own
+ * dependencies none either: there the floor would grade NOT USED, the weekly
+ * `check-overrides.yml --apply` would strip it, and a later `add` would then
+ * bring the vulnerable parents back with no floor. So the floor arrives with
+ * the first component or D1 database instead. A Postgres database does not
+ * count.
  */
 export function overridesFor(
   components: readonly { type: string }[],
