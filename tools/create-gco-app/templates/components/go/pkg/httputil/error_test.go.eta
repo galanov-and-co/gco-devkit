@@ -46,6 +46,50 @@ func TestWriteError_Validation(t *testing.T) {
 	assert.JSONEq(t, `{"code":"VALIDATION_FAILED","error":"Unprocessable Entity","detail":"validation failed","fields":{"name":"required"}}`, w.Body.String())
 }
 
+// TestWriteError_Unauthorized: a 401 carries the RFC 9110 §15.5.2 challenge
+// and renders the generic message, never the cause — the cause names the
+// authentication machinery and is logged instead.
+func TestWriteError_Unauthorized(t *testing.T) {
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+
+	httputil.WriteError(w, r, apperr.Unauthorized("authentication required", fmt.Errorf("missing AuthenticationFunc")))
+
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
+	assert.Equal(t, httputil.DefaultAuthChallenge, w.Header().Get("WWW-Authenticate"))
+	assert.JSONEq(t, `{"code":"UNAUTHORIZED","error":"Unauthorized","detail":"authentication required"}`, w.Body.String())
+}
+
+// TestWriteError_Unauthorized_KeepsAChallengeAlreadySet: a service whose scheme
+// is not Bearer sets its own challenge before WriteError; the default must not
+// overwrite it.
+func TestWriteError_Unauthorized_KeepsAChallengeAlreadySet(t *testing.T) {
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+	w.Header().Set("WWW-Authenticate", `Basic realm="api"`)
+
+	httputil.WriteError(w, r, apperr.Unauthorized("authentication required", nil))
+
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
+	assert.Equal(t, []string{`Basic realm="api"`}, w.Header().Values("WWW-Authenticate"))
+}
+
+// TestWriteError_OnlyA401Challenges: no other status carries WWW-Authenticate.
+func TestWriteError_OnlyA401Challenges(t *testing.T) {
+	for name, err := range map[string]error{
+		"forbidden":  apperr.Forbidden("not allowed"),
+		"not found":  apperr.NotFound("missing", nil),
+		"validation": apperr.Validation(map[string]string{"name": "required"}),
+		"unknown":    fmt.Errorf("boom"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			httputil.WriteError(w, httptest.NewRequest(http.MethodGet, "/", http.NoBody), err)
+			assert.Empty(t, w.Header().Values("WWW-Authenticate"))
+		})
+	}
+}
+
 func TestWriteError_Forbidden(t *testing.T) {
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
@@ -105,6 +149,10 @@ func TestWriteError_CodeIsAlwaysPopulated(t *testing.T) {
 	}{
 		"domain error": {
 			inputErr: apperr.NotFound("project not found", nil),
+			declared: func(code string) bool { return api.ErrorResponseCode(code).Valid() },
+		},
+		"unauthorized error": {
+			inputErr: apperr.Unauthorized("authentication required", nil),
 			declared: func(code string) bool { return api.ErrorResponseCode(code).Valid() },
 		},
 		"unavailable error": {

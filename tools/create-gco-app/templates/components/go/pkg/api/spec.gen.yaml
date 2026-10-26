@@ -50,6 +50,7 @@ components:
           enum:
             - NOT_FOUND
             - CONFLICT
+            - UNAUTHORIZED
             - FORBIDDEN
             - INTERNAL_ERROR
             - UNAVAILABLE

@@ -47,6 +47,17 @@ func TestValidation(t *testing.T) {
 	assert.NoError(t, appErr.Unwrap())
 }
 
+func TestUnauthorized(t *testing.T) {
+	cause := fmt.Errorf("missing AuthenticationFunc")
+	err := apperr.Unauthorized("authentication required", cause)
+
+	var appErr *apperr.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, apperr.KindUnauthorized, appErr.Kind)
+	assert.Equal(t, "authentication required", appErr.Error())
+	assert.ErrorIs(t, err, cause)
+}
+
 func TestForbidden(t *testing.T) {
 	err := apperr.Forbidden("not allowed")
 

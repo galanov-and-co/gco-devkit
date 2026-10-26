@@ -6,12 +6,13 @@ package apperr
 type Kind int
 
 const (
-	KindNotFound    Kind = iota + 1 // 404
-	KindConflict                    // 409
-	KindValidation                  // 422
-	KindForbidden                   // 403
-	KindInternal                    // 500
-	KindUnavailable                 // 503
+	KindNotFound     Kind = iota + 1 // 404
+	KindConflict                     // 409
+	KindValidation                   // 422
+	KindForbidden                    // 403
+	KindInternal                     // 500
+	KindUnavailable                  // 503
+	KindUnauthorized                 // 401
 )
 
 // Error is the domain error type carrying a Kind, user-facing message,
@@ -58,4 +59,10 @@ func Internal(msg string, err error) error {
 // and the caller may retry (a full request cap, no database connection in time).
 func Unavailable(msg string, err error) error {
 	return &Error{Kind: KindUnavailable, Message: msg, Err: err}
+}
+
+// Unauthorized creates a KindUnauthorized error: the request carries no
+// credentials the service accepts. err is the cause, logged and never rendered.
+func Unauthorized(msg string, err error) error {
+	return &Error{Kind: KindUnauthorized, Message: msg, Err: err}
 }

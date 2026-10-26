@@ -20,6 +20,9 @@ import (
 // Add a code when a client behaves differently because of it, not one per
 // failure mode.
 const (
+	// CodeUnauthorized marks a request that carries no credentials the
+	// service accepts; the caller may retry it after authenticating.
+	CodeUnauthorized = api.UNAUTHORIZED
 	// CodeForbidden marks a request the caller is not permitted to make.
 	CodeForbidden = api.FORBIDDEN
 	// CodeNotFound marks a request for a resource that does not exist.
@@ -39,6 +42,13 @@ const (
 
 // RetryAfterSeconds is the Retry-After every 503 carries.
 const RetryAfterSeconds = "1"
+
+// DefaultAuthChallenge is the WWW-Authenticate every 401 carries unless the
+// code that refused the request set its own first (RFC 9110 §15.5.2 requires
+// at least one challenge on a 401). Bearer, because the portfolio's Go services
+// authenticate with JWT bearer tokens; a service using another scheme sets its
+// challenge on the ResponseWriter before calling WriteError.
+const DefaultAuthChallenge = `Bearer realm="api"`
 
 // ErrorResponse is the JSON error body for general (non-validation) errors.
 // Code is the stable, machine-readable discriminator; Error is the English
@@ -72,6 +82,10 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 
 		if rendering.status == http.StatusServiceUnavailable {
 			w.Header().Set("Retry-After", RetryAfterSeconds)
+		}
+
+		if rendering.status == http.StatusUnauthorized && w.Header().Get("WWW-Authenticate") == "" {
+			w.Header().Set("WWW-Authenticate", DefaultAuthChallenge)
 		}
 
 		if rendering.validation {
@@ -143,6 +157,8 @@ func renderingFor(k apperr.Kind) rendering {
 		return generalBody(http.StatusConflict, CodeConflict)
 	case apperr.KindValidation:
 		return validationBody(http.StatusUnprocessableEntity)
+	case apperr.KindUnauthorized:
+		return generalBody(http.StatusUnauthorized, CodeUnauthorized)
 	case apperr.KindForbidden:
 		return generalBody(http.StatusForbidden, CodeForbidden)
 	case apperr.KindUnavailable:

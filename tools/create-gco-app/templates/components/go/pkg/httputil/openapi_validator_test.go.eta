@@ -2,11 +2,15 @@ package httputil_test
 
 import (
 	"bytes"
+	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -90,7 +94,7 @@ func loadBodyValidationSpec(t *testing.T) *openapi3.T {
 func TestOpenAPIValidation_ValidRequest_PassesThrough(t *testing.T) {
 	spec := loadHealthSpec(t)
 
-	mw, err := httputil.OpenAPIValidation(spec)
+	mw, err := httputil.OpenAPIValidation(spec, httputil.OpenAPIValidationOptions{})
 	require.NoError(t, err)
 
 	handler := mw(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -111,7 +115,7 @@ func TestOpenAPIValidation_ValidRequest_PassesThrough(t *testing.T) {
 func TestOpenAPIValidation_UnknownRoute_PassesThrough(t *testing.T) {
 	spec := loadHealthSpec(t)
 
-	mw, err := httputil.OpenAPIValidation(spec)
+	mw, err := httputil.OpenAPIValidation(spec, httputil.OpenAPIValidationOptions{})
 	require.NoError(t, err)
 
 	handler := mw(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -128,7 +132,7 @@ func TestOpenAPIValidation_UnknownRoute_PassesThrough(t *testing.T) {
 func TestOpenAPIValidation_RequestValidationFiresForMalformedBody(t *testing.T) {
 	spec := loadBodyValidationSpec(t)
 
-	mw, err := httputil.OpenAPIValidation(spec)
+	mw, err := httputil.OpenAPIValidation(spec, httputil.OpenAPIValidationOptions{})
 	require.NoError(t, err)
 
 	calledNext := false
@@ -155,7 +159,7 @@ func TestOpenAPIValidation_RequestValidationFiresForMalformedBody(t *testing.T) 
 func TestOpenAPIValidation_ResponsePassedThroughUnmodified(t *testing.T) {
 	spec := loadHealthSpec(t)
 
-	mw, err := httputil.OpenAPIValidation(spec)
+	mw, err := httputil.OpenAPIValidation(spec, httputil.OpenAPIValidationOptions{})
 	require.NoError(t, err)
 
 	// Return a response body that is missing required fields — response
@@ -174,4 +178,285 @@ func TestOpenAPIValidation_ResponsePassedThroughUnmodified(t *testing.T) {
 	// Middleware must not intercept or replace the response — 200 passes through.
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.JSONEq(t, `{"status":"healthy"}`, rec.Body.String())
+}
+
+// loadSecuritySpec declares one operation per security shape the middleware
+// must tell apart:
+//
+//	GET  /open      no security at all
+//	GET  /bearer    bearerAuth required
+//	GET  /optional  bearerAuth, or anonymous (`{}` among the alternatives)
+//	GET  /either    bearerAuth OR apiKeyAuth
+//	GET  /global    no operation security: the document-level bearerAuth applies
+//	GET  /public    `security: []` — opts out of the document-level requirement
+//	POST /bearer    bearerAuth required, plus a required JSON body
+func loadSecuritySpec(t *testing.T) *openapi3.T {
+	t.Helper()
+
+	ok := func() *openapi3.Responses {
+		return openapi3.NewResponses(
+			openapi3.WithStatus(200, &openapi3.ResponseRef{Value: &openapi3.Response{Description: ptr("OK")}}),
+		)
+	}
+	bearer := openapi3.SecurityRequirement{"bearerAuth": []string{}}
+	apiKey := openapi3.SecurityRequirement{"apiKeyAuth": []string{}}
+	anonymous := openapi3.SecurityRequirement{}
+	reqs := func(rs ...openapi3.SecurityRequirement) *openapi3.SecurityRequirements {
+		srs := openapi3.SecurityRequirements(rs)
+		return &srs
+	}
+	bodySchema := openapi3.NewObjectSchema().
+		WithProperty("name", openapi3.NewStringSchema()).
+		WithRequired([]string{"name"})
+
+	spec := &openapi3.T{
+		OpenAPI: "3.0.3",
+		Info:    &openapi3.Info{Title: "Security Test", Version: "1.0"},
+		Paths:   openapi3.NewPaths(),
+		// Document-level requirement: applies to /global only, since every
+		// other operation states its own (an empty list included).
+		Security: openapi3.SecurityRequirements{bearer},
+		Components: &openapi3.Components{
+			SecuritySchemes: openapi3.SecuritySchemes{
+				"bearerAuth": &openapi3.SecuritySchemeRef{Value: openapi3.NewJWTSecurityScheme()},
+				"apiKeyAuth": &openapi3.SecuritySchemeRef{
+					Value: openapi3.NewSecurityScheme().WithType("apiKey").WithIn("header").WithName("X-API-Key"),
+				},
+			},
+		},
+	}
+	spec.Paths.Set("/open", &openapi3.PathItem{Get: &openapi3.Operation{OperationID: "open", Security: reqs(), Responses: ok()}})
+	spec.Paths.Set("/bearer", &openapi3.PathItem{
+		Get: &openapi3.Operation{OperationID: "bearer", Security: reqs(bearer), Responses: ok()},
+		Post: &openapi3.Operation{
+			OperationID: "bearerEcho",
+			Security:    reqs(bearer),
+			RequestBody: &openapi3.RequestBodyRef{
+				Value: openapi3.NewRequestBody().WithRequired(true).WithJSONSchema(bodySchema),
+			},
+			Responses: ok(),
+		},
+	})
+	spec.Paths.Set("/optional", &openapi3.PathItem{Get: &openapi3.Operation{OperationID: "optional", Security: reqs(bearer, anonymous), Responses: ok()}})
+	spec.Paths.Set("/either", &openapi3.PathItem{Get: &openapi3.Operation{OperationID: "either", Security: reqs(bearer, apiKey), Responses: ok()}})
+	spec.Paths.Set("/global", &openapi3.PathItem{Get: &openapi3.Operation{OperationID: "global", Responses: ok()}})
+	spec.Paths.Set("/public", &openapi3.PathItem{Get: &openapi3.Operation{OperationID: "public", Security: reqs(), Responses: ok()}})
+
+	require.NoError(t, spec.Validate(t.Context()))
+
+	return spec
+}
+
+var errBadCredentials = errors.New("bad credentials")
+
+// testAuthenticate stands in for a service's real check: bearerAuth accepts
+// `Authorization: Bearer good`, apiKeyAuth accepts `X-API-Key: good`.
+func testAuthenticate(_ context.Context, in *openapi3filter.AuthenticationInput) error {
+	r := in.RequestValidationInput.Request
+	switch in.SecuritySchemeName {
+	case "bearerAuth":
+		if r.Header.Get("Authorization") == "Bearer good" {
+			return nil
+		}
+	case "apiKeyAuth":
+		if r.Header.Get("X-API-Key") == "good" {
+			return nil
+		}
+	}
+
+	return fmt.Errorf("scheme %s: %w", in.SecuritySchemeName, errBadCredentials)
+}
+
+type securityResult struct {
+	status     int
+	calledNext bool
+	body       string
+	challenge  []string
+}
+
+func serveSecured(t *testing.T, opts httputil.OpenAPIValidationOptions, req *http.Request) securityResult {
+	t.Helper()
+
+	mw, err := httputil.OpenAPIValidation(loadSecuritySpec(t), opts)
+	require.NoError(t, err)
+
+	calledNext := false
+	handler := mw(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calledNext = true
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	return securityResult{
+		status:     rec.Code,
+		calledNext: calledNext,
+		body:       rec.Body.String(),
+		challenge:  rec.Header().Values("WWW-Authenticate"),
+	}
+}
+
+func get(path string, headers ...string) *http.Request {
+	req := httptest.NewRequest(http.MethodGet, path, http.NoBody)
+	for i := 0; i+1 < len(headers); i += 2 {
+		req.Header.Set(headers[i], headers[i+1])
+	}
+
+	return req
+}
+
+// assertPasses: the request reached the handler.
+func assertPasses(t *testing.T, res securityResult) {
+	t.Helper()
+	assert.True(t, res.calledNext, "handler not reached; status %d body %s", res.status, res.body)
+	assert.Equal(t, http.StatusOK, res.status)
+	assert.Empty(t, res.challenge)
+}
+
+// assertUnauthorized: the request was refused with the 401 envelope and a
+// challenge, and the body names nothing about the authentication machinery.
+func assertUnauthorized(t *testing.T, res securityResult) {
+	t.Helper()
+	assert.False(t, res.calledNext, "handler reached on a request that must be refused")
+	assert.Equal(t, http.StatusUnauthorized, res.status)
+	assert.JSONEq(t, `{"code":"UNAUTHORIZED","error":"Unauthorized","detail":"authentication required"}`, res.body)
+	assert.Equal(t, []string{httputil.DefaultAuthChallenge}, res.challenge)
+}
+
+// Fail closed: with no Authenticate plugged in, every operation that declares a
+// security requirement is refused — whatever credentials the request carries —
+// and every operation that declares none, or allows anonymous, still passes.
+func TestOpenAPIValidation_NoAuthenticate_FailsClosed(t *testing.T) {
+	none := httputil.OpenAPIValidationOptions{}
+
+	t.Run("no security passes", func(t *testing.T) { assertPasses(t, serveSecured(t, none, get("/open"))) })
+	t.Run("security: [] overriding the document passes", func(t *testing.T) {
+		assertPasses(t, serveSecured(t, none, get("/public")))
+	})
+	t.Run("optional security passes anonymously", func(t *testing.T) {
+		assertPasses(t, serveSecured(t, none, get("/optional")))
+	})
+	t.Run("required security is refused without credentials", func(t *testing.T) {
+		assertUnauthorized(t, serveSecured(t, none, get("/bearer")))
+	})
+	t.Run("required security is refused even with credentials", func(t *testing.T) {
+		assertUnauthorized(t, serveSecured(t, none, get("/bearer", "Authorization", "Bearer good")))
+	})
+	t.Run("alternatives are all refused", func(t *testing.T) {
+		assertUnauthorized(t, serveSecured(t, none, get("/either", "X-API-Key", "good")))
+	})
+	t.Run("document-level security is refused", func(t *testing.T) {
+		assertUnauthorized(t, serveSecured(t, none, get("/global")))
+	})
+}
+
+func TestOpenAPIValidation_Authenticate(t *testing.T) {
+	opts := httputil.OpenAPIValidationOptions{Authenticate: testAuthenticate}
+
+	t.Run("accepts", func(t *testing.T) {
+		assertPasses(t, serveSecured(t, opts, get("/bearer", "Authorization", "Bearer good")))
+	})
+	t.Run("rejects", func(t *testing.T) {
+		assertUnauthorized(t, serveSecured(t, opts, get("/bearer", "Authorization", "Bearer bad")))
+	})
+	t.Run("rejects a request with no credentials", func(t *testing.T) {
+		assertUnauthorized(t, serveSecured(t, opts, get("/bearer")))
+	})
+	t.Run("document-level security accepts", func(t *testing.T) {
+		assertPasses(t, serveSecured(t, opts, get("/global", "Authorization", "Bearer good")))
+	})
+	t.Run("document-level security rejects", func(t *testing.T) {
+		assertUnauthorized(t, serveSecured(t, opts, get("/global")))
+	})
+	t.Run("no security never calls it", func(t *testing.T) {
+		never := httputil.OpenAPIValidationOptions{
+			Authenticate: func(context.Context, *openapi3filter.AuthenticationInput) error {
+				t.Error("Authenticate called on an operation with no security")
+				return fmt.Errorf("unexpected call: %w", errBadCredentials)
+			},
+		}
+		assertPasses(t, serveSecured(t, never, get("/open")))
+	})
+	t.Run("optional security passes when the check rejects", func(t *testing.T) {
+		assertPasses(t, serveSecured(t, opts, get("/optional", "Authorization", "Bearer bad")))
+	})
+	t.Run("optional security passes when the check accepts", func(t *testing.T) {
+		assertPasses(t, serveSecured(t, opts, get("/optional", "Authorization", "Bearer good")))
+	})
+	t.Run("second alternative passes", func(t *testing.T) {
+		assertPasses(t, serveSecured(t, opts, get("/either", "X-API-Key", "good")))
+	})
+	t.Run("first alternative passes", func(t *testing.T) {
+		assertPasses(t, serveSecured(t, opts, get("/either", "Authorization", "Bearer good")))
+	})
+	t.Run("every alternative failing is refused", func(t *testing.T) {
+		assertUnauthorized(t, serveSecured(t, opts, get("/either", "X-API-Key", "bad")))
+	})
+}
+
+// A request that fails BOTH authentication and body validation answers 401,
+// not 422: kin-openapi checks security before parameters and body and, with
+// MultiError off, returns the first failure. That order is also the right one —
+// an unauthenticated caller learns nothing about the operation's schema.
+func TestOpenAPIValidation_SecurityFailureWinsOverValidation(t *testing.T) {
+	for name, opts := range map[string]httputil.OpenAPIValidationOptions{
+		"no Authenticate":        {},
+		"Authenticate rejecting": {Authenticate: testAuthenticate},
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/bearer", bytes.NewBufferString(`{}`))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer bad")
+
+			assertUnauthorized(t, serveSecured(t, opts, req))
+		})
+	}
+}
+
+// Once authenticated, a body that breaks the schema is still the 422 it was.
+func TestOpenAPIValidation_AuthenticatedInvalidBodyIsStillValidation(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/bearer", bytes.NewBufferString(`{}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer good")
+
+	res := serveSecured(t, httputil.OpenAPIValidationOptions{Authenticate: testAuthenticate}, req)
+
+	assert.False(t, res.calledNext)
+	assert.Equal(t, http.StatusUnprocessableEntity, res.status)
+	assert.Contains(t, res.body, `"code":"VALIDATION_FAILED"`)
+	assert.Contains(t, res.body, `"fields"`)
+	assert.Empty(t, res.challenge)
+}
+
+// The security check reads the body; the handler must still receive it whole.
+func TestOpenAPIValidation_AuthenticatedValidBodyReachesHandler(t *testing.T) {
+	mw, err := httputil.OpenAPIValidation(loadSecuritySpec(t), httputil.OpenAPIValidationOptions{Authenticate: testAuthenticate})
+	require.NoError(t, err)
+
+	var got string
+	handler := mw(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		buf := new(bytes.Buffer)
+		_, _ = buf.ReadFrom(r.Body)
+		got = buf.String()
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest(http.MethodPost, "/bearer", bytes.NewBufferString(`{"name":"x"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer good")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.JSONEq(t, `{"name":"x"}`, got)
+}
+
+// A route the spec does not declare still passes through untouched, whatever
+// the document-level security says: the mux answers it (often 404).
+func TestOpenAPIValidation_UnknownRouteIgnoresSecurity(t *testing.T) {
+	res := serveSecured(t, httputil.OpenAPIValidationOptions{}, get("/not-in-spec"))
+
+	assert.True(t, res.calledNext)
+	assert.Empty(t, res.challenge)
 }

@@ -1,6 +1,8 @@
 package httputil
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -11,13 +13,49 @@ import (
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/apperr"
 )
 
+// OpenAPIValidationOptions configures OpenAPIValidation.
+type OpenAPIValidationOptions struct {
+	// Authenticate checks one security scheme of one requirement an operation
+	// declares in the spec (`security`), and returns nil to accept it. It is
+	// called once per scheme; a requirement passes when every scheme in it
+	// passes, and the request passes when any requirement does.
+	//
+	// Nil fails closed: every operation whose spec declares a security
+	// requirement answers 401, whatever the request carries. Operations with
+	// no requirement, and requirements that allow anonymous access (`{}` among
+	// the alternatives), still pass. Plug a real check in here before the spec
+	// guards a route.
+	Authenticate openapi3filter.AuthenticationFunc
+}
+
+// errNoAuthenticate is the cause logged when an operation declares security
+// and no Authenticate is configured.
+var errNoAuthenticate = fmt.Errorf("OpenAPIValidationOptions.Authenticate is not set: %w",
+	openapi3filter.ErrAuthenticationServiceMissing)
+
+// refuseAll is the Authenticate used when none is configured. It is a function
+// rather than nil on purpose: kin-openapi refuses a nil AuthenticationFunc
+// before it looks at the requirement, so nil would refuse an anonymous `{}`
+// alternative too. This refuses each scheme instead, so `{}` — which names
+// no scheme — still passes.
+func refuseAll(context.Context, *openapi3filter.AuthenticationInput) error {
+	return errNoAuthenticate
+}
+
 // OpenAPIValidation returns middleware that validates incoming requests against
-// the provided OpenAPI spec. Invalid requests are rejected with 422.
+// the provided OpenAPI spec. A request that fails an operation's security
+// requirement is rejected with 401; any other invalid request with 422.
+// Security is checked first, so a request failing both answers 401.
 // Response conformance is verified by the CI contract suite, not at runtime.
-func OpenAPIValidation(doc *openapi3.T) (Middleware, error) {
+func OpenAPIValidation(doc *openapi3.T, opts OpenAPIValidationOptions) (Middleware, error) {
 	router, err := gorillamux.NewRouter(doc)
 	if err != nil {
 		return nil, fmt.Errorf("building OpenAPI router: %w", err)
+	}
+
+	authenticate := opts.Authenticate
+	if authenticate == nil {
+		authenticate = refuseAll
 	}
 
 	return func(next http.Handler) http.Handler {
@@ -34,7 +72,7 @@ func OpenAPIValidation(doc *openapi3.T) (Middleware, error) {
 				PathParams: pathParams,
 				Route:      route,
 				Options: &openapi3filter.Options{
-					AuthenticationFunc: openapi3filter.NoopAuthenticationFunc,
+					AuthenticationFunc: authenticate,
 				},
 			}
 
@@ -48,7 +86,16 @@ func OpenAPIValidation(doc *openapi3.T) (Middleware, error) {
 	}, nil
 }
 
+// mapOpenAPIValidationError maps a ValidateRequest failure to a domain error.
+// A failed security requirement is 401 with a generic message: the cause names
+// the schemes and the check's own errors, so it is logged, not rendered.
+// Everything else is a 422.
 func mapOpenAPIValidationError(err error) error {
+	var securityErr *openapi3filter.SecurityRequirementsError
+	if errors.As(err, &securityErr) {
+		return apperr.Unauthorized("authentication required", err)
+	}
+
 	fields := map[string]string{
 		"request": err.Error(),
 	}
