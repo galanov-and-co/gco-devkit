@@ -294,13 +294,17 @@ type securityResult struct {
 func serveSecured(t *testing.T, opts httputil.OpenAPIValidationOptions, req *http.Request) securityResult {
 	t.Helper()
 
-	return serveSpec(t, loadSecuritySpec(t), opts, req)
+	return specMiddleware{loadSecuritySpec(t)}.serve(t, opts, req)
 }
 
-func serveSpec(t *testing.T, spec *openapi3.T, opts httputil.OpenAPIValidationOptions, req *http.Request) securityResult {
+// specMiddleware serves requests through the middleware built from spec alone,
+// with no mux behind it.
+type specMiddleware struct{ spec *openapi3.T }
+
+func (m specMiddleware) serve(t *testing.T, opts httputil.OpenAPIValidationOptions, req *http.Request) securityResult {
 	t.Helper()
 
-	mw, err := httputil.OpenAPIValidation(spec, opts)
+	mw, err := httputil.OpenAPIValidation(m.spec, opts)
 	require.NoError(t, err)
 
 	calledNext := false
@@ -354,7 +358,7 @@ func TestOpenAPIValidation_NoAuthenticate_FailsClosed(t *testing.T) {
 	none := httputil.OpenAPIValidationOptions{}
 
 	t.Run("no security at all passes", func(t *testing.T) {
-		assertPasses(t, serveSpec(t, loadHealthSpec(t), none, get("/health")))
+		assertPasses(t, specMiddleware{loadHealthSpec(t)}.serve(t, none, get("/health")))
 	})
 	t.Run("security: [] overriding the document passes", func(t *testing.T) {
 		assertPasses(t, serveSecured(t, none, get("/public")))
@@ -401,7 +405,7 @@ func TestOpenAPIValidation_Authenticate(t *testing.T) {
 				return fmt.Errorf("unexpected call: %w", errBadCredentials)
 			},
 		}
-		assertPasses(t, serveSpec(t, loadHealthSpec(t), never, get("/health")))
+		assertPasses(t, specMiddleware{loadHealthSpec(t)}.serve(t, never, get("/health")))
 		assertPasses(t, serveSecured(t, never, get("/public")))
 	})
 	t.Run("optional security passes when the check rejects", func(t *testing.T) {
@@ -484,7 +488,7 @@ func TestOpenAPIValidation_AuthenticatedValidBodyReachesHandler(t *testing.T) {
 // the rest (see TestOpenAPIValidation_RootPathIsCheckedAsTheMuxServesIt), so
 // a spec holding one is refused here rather than given a pattern the
 // generated handler would never register. Such specs list their patterns by
-// hand through serveThroughPatterns.
+// hand as an apiMux.
 func specPatterns(t *testing.T, spec *openapi3.T) []string {
 	t.Helper()
 
@@ -503,30 +507,35 @@ func specPatterns(t *testing.T, spec *openapi3.T) []string {
 // notInSpec is a route the API mux serves that the spec does not declare.
 const notInSpec = "GET /not-in-spec"
 
-// serveThroughMux serves req the way cmd/main.go's buildHandler does: a root
-// mux mounts the API under /api with http.StripPrefix, and the middleware
-// wraps an http.ServeMux holding spec's operation patterns plus notInSpec.
-// The mux, not the middleware, picks the handler, so these tests catch any
-// request the mux would serve that the middleware does not recognise as the
-// same operation.
-func serveThroughMux(t *testing.T, spec *openapi3.T, opts httputil.OpenAPIValidationOptions, req *http.Request) securityResult {
-	t.Helper()
-
-	return serveThroughPatterns(t, spec, append(specPatterns(t, spec), notInSpec), opts, req)
+// apiMux is the API behind the middleware built from spec: an http.ServeMux
+// holding patterns, written as oapi-codegen generates them.
+type apiMux struct {
+	spec     *openapi3.T
+	patterns []string
 }
 
-// serveThroughPatterns is serveThroughMux with the API mux's patterns given
-// by the caller, written as oapi-codegen generates them.
-func serveThroughPatterns(t *testing.T, spec *openapi3.T, patterns []string, opts httputil.OpenAPIValidationOptions, req *http.Request) securityResult {
+// muxFor is the apiMux holding spec's operation patterns plus notInSpec.
+func muxFor(t *testing.T, spec *openapi3.T) apiMux {
 	t.Helper()
 
-	mw, err := httputil.OpenAPIValidation(spec, opts)
+	return apiMux{spec: spec, patterns: append(specPatterns(t, spec), notInSpec)}
+}
+
+// serve serves req the way cmd/main.go's buildHandler does: a root mux mounts
+// the API under /api with http.StripPrefix, and the middleware wraps the API
+// mux. The mux, not the middleware, picks the handler, so these tests catch
+// any request the mux would serve that the middleware does not recognise as
+// the same operation.
+func (m apiMux) serve(t *testing.T, opts httputil.OpenAPIValidationOptions, req *http.Request) securityResult {
+	t.Helper()
+
+	mw, err := httputil.OpenAPIValidation(m.spec, opts)
 	require.NoError(t, err)
 
 	calledNext := false
 	itemID := ""
 	api := http.NewServeMux()
-	for _, pattern := range patterns {
+	for _, pattern := range m.patterns {
 		api.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			calledNext = true
 			itemID = r.PathValue("id")
@@ -575,18 +584,18 @@ func TestOpenAPIValidation_HeadIsCheckedAsItsGet(t *testing.T) {
 	opts := httputil.OpenAPIValidationOptions{Authenticate: testAuthenticate}
 
 	t.Run("guarded GET refuses HEAD", func(t *testing.T) {
-		assertUnauthorized(t, serveThroughMux(t, loadSecuritySpec(t), none, request(http.MethodHead, "/api/bearer")))
+		assertUnauthorized(t, muxFor(t, loadSecuritySpec(t)).serve(t, none, request(http.MethodHead, "/api/bearer")))
 	})
 	t.Run("guarded GET refuses HEAD with bad credentials", func(t *testing.T) {
-		assertUnauthorized(t, serveThroughMux(t, loadSecuritySpec(t), opts,
+		assertUnauthorized(t, muxFor(t, loadSecuritySpec(t)).serve(t, opts,
 			request(http.MethodHead, "/api/bearer", "Authorization", "Bearer bad")))
 	})
 	t.Run("guarded GET accepts HEAD with good credentials", func(t *testing.T) {
-		assertPasses(t, serveThroughMux(t, loadSecuritySpec(t), opts,
+		assertPasses(t, muxFor(t, loadSecuritySpec(t)).serve(t, opts,
 			request(http.MethodHead, "/api/bearer", "Authorization", "Bearer good")))
 	})
 	t.Run("open GET serves HEAD", func(t *testing.T) {
-		assertPasses(t, serveThroughMux(t, loadSecuritySpec(t), none, request(http.MethodHead, "/api/public")))
+		assertPasses(t, muxFor(t, loadSecuritySpec(t)).serve(t, none, request(http.MethodHead, "/api/public")))
 	})
 }
 
@@ -598,10 +607,10 @@ func TestOpenAPIValidation_EncodedPathIsCheckedAsTheMuxServesIt(t *testing.T) {
 
 	for _, target := range []string{"/api/%62earer", "/api/bear%65r", "/api/%62%65%61%72%65%72"} {
 		t.Run(target+" is refused", func(t *testing.T) {
-			assertUnauthorized(t, serveThroughMux(t, loadSecuritySpec(t), none, request(http.MethodGet, target)))
+			assertUnauthorized(t, muxFor(t, loadSecuritySpec(t)).serve(t, none, request(http.MethodGet, target)))
 		})
 		t.Run(target+" accepts good credentials", func(t *testing.T) {
-			assertPasses(t, serveThroughMux(t, loadSecuritySpec(t), opts,
+			assertPasses(t, muxFor(t, loadSecuritySpec(t)).serve(t, opts,
 				request(http.MethodGet, target, "Authorization", "Bearer good")))
 		})
 	}
@@ -609,16 +618,16 @@ func TestOpenAPIValidation_EncodedPathIsCheckedAsTheMuxServesIt(t *testing.T) {
 	// %2F stays inside one segment for the mux, which serves /items/{id} with
 	// id "a/b"; it must be that operation's security that is checked.
 	t.Run("an encoded slash in a path parameter is refused", func(t *testing.T) {
-		assertUnauthorized(t, serveThroughMux(t, loadSecuritySpec(t), none, request(http.MethodGet, "/api/items/a%2Fb")))
+		assertUnauthorized(t, muxFor(t, loadSecuritySpec(t)).serve(t, none, request(http.MethodGet, "/api/items/a%2Fb")))
 	})
 	t.Run("an encoded slash in a path parameter reaches the handler decoded", func(t *testing.T) {
-		res := serveThroughMux(t, loadSecuritySpec(t), opts,
+		res := muxFor(t, loadSecuritySpec(t)).serve(t, opts,
 			request(http.MethodGet, "/api/items/a%2Fb", "Authorization", "Bearer good"))
 		assertPasses(t, res)
 		assert.Equal(t, "a/b", res.itemID)
 	})
 	t.Run("a double-encoded path is no route", func(t *testing.T) {
-		assertRefusedAsNoRoute(t, serveThroughMux(t, loadSecuritySpec(t), none, request(http.MethodGet, "/api/%2562earer")))
+		assertRefusedAsNoRoute(t, muxFor(t, loadSecuritySpec(t)).serve(t, none, request(http.MethodGet, "/api/%2562earer")))
 	})
 }
 
@@ -634,17 +643,17 @@ func TestOpenAPIValidation_ServersDoNotHideAnOperation(t *testing.T) {
 			spec.Servers = openapi3.Servers{{URL: serverURL}}
 			require.NoError(t, spec.Validate(t.Context()))
 
-			assertUnauthorized(t, serveThroughMux(t, spec, none, request(http.MethodGet, "/api/bearer")))
-			assertPasses(t, serveThroughMux(t, spec, none, request(http.MethodGet, "/api/public")))
+			assertUnauthorized(t, muxFor(t, spec).serve(t, none, request(http.MethodGet, "/api/bearer")))
+			assertPasses(t, muxFor(t, spec).serve(t, none, request(http.MethodGet, "/api/public")))
 		})
 		t.Run("path servers "+serverURL, func(t *testing.T) {
 			spec := loadSecuritySpec(t)
 			spec.Paths.Value("/bearer").Servers = openapi3.Servers{{URL: serverURL}}
 			require.NoError(t, spec.Validate(t.Context()))
 
-			assertUnauthorized(t, serveThroughMux(t, spec, none, request(http.MethodGet, "/api/bearer")))
-			assertUnauthorized(t, serveThroughMux(t, spec, none, request(http.MethodGet, "/api/global")))
-			assertPasses(t, serveThroughMux(t, spec, none, request(http.MethodGet, "/api/public")))
+			assertUnauthorized(t, muxFor(t, spec).serve(t, none, request(http.MethodGet, "/api/bearer")))
+			assertUnauthorized(t, muxFor(t, spec).serve(t, none, request(http.MethodGet, "/api/global")))
+			assertPasses(t, muxFor(t, spec).serve(t, none, request(http.MethodGet, "/api/public")))
 		})
 	}
 }
@@ -658,14 +667,14 @@ func TestOpenAPIValidation_NoSpecOperationIsRefused(t *testing.T) {
 		"Authenticate":    {Authenticate: testAuthenticate},
 	} {
 		t.Run(name+": a route the mux serves but the spec does not declare", func(t *testing.T) {
-			assertRefusedAsNoRoute(t, serveThroughMux(t, loadSecuritySpec(t), opts,
+			assertRefusedAsNoRoute(t, muxFor(t, loadSecuritySpec(t)).serve(t, opts,
 				request(http.MethodGet, "/api/not-in-spec", "Authorization", "Bearer good")))
 		})
 		t.Run(name+": a path nothing serves", func(t *testing.T) {
-			assertRefusedAsNoRoute(t, serveThroughMux(t, loadSecuritySpec(t), opts, request(http.MethodGet, "/api/nowhere")))
+			assertRefusedAsNoRoute(t, muxFor(t, loadSecuritySpec(t)).serve(t, opts, request(http.MethodGet, "/api/nowhere")))
 		})
 		t.Run(name+": a method the spec does not declare", func(t *testing.T) {
-			res := serveThroughMux(t, loadSecuritySpec(t), opts, request(http.MethodDelete, "/api/bearer"))
+			res := muxFor(t, loadSecuritySpec(t)).serve(t, opts, request(http.MethodDelete, "/api/bearer"))
 			assert.False(t, res.calledNext)
 			assert.Equal(t, http.StatusMethodNotAllowed, res.status)
 			assert.Equal(t, "GET, HEAD, POST", res.allow)
@@ -752,26 +761,26 @@ func TestOpenAPIValidation_OverlappingPathsAreCheckedAsTheMuxServesThem(t *testi
 	for _, c := range served {
 		name := c.method + " " + c.target
 		t.Run(name+" unguarded is served", func(t *testing.T) {
-			res := serveThroughMux(t, loadOverlapSpec(t, false), none, request(c.method, c.target))
+			res := muxFor(t, loadOverlapSpec(t, false)).serve(t, none, request(c.method, c.target))
 			assertPasses(t, res)
 			assert.Equal(t, c.id, res.itemID)
 		})
 		t.Run(name+" guarded is refused", func(t *testing.T) {
-			assertUnauthorized(t, serveThroughMux(t, loadOverlapSpec(t, true), none, request(c.method, c.target)))
+			assertUnauthorized(t, muxFor(t, loadOverlapSpec(t, true)).serve(t, none, request(c.method, c.target)))
 		})
 		t.Run(name+" guarded is refused with bad credentials", func(t *testing.T) {
-			assertUnauthorized(t, serveThroughMux(t, loadOverlapSpec(t, true), opts,
+			assertUnauthorized(t, muxFor(t, loadOverlapSpec(t, true)).serve(t, opts,
 				request(c.method, c.target, "Authorization", "Bearer bad")))
 		})
 		t.Run(name+" guarded accepts good credentials", func(t *testing.T) {
-			assertPasses(t, serveThroughMux(t, loadOverlapSpec(t, true), opts,
+			assertPasses(t, muxFor(t, loadOverlapSpec(t, true)).serve(t, opts,
 				request(c.method, c.target, "Authorization", "Bearer good")))
 		})
 	}
 
 	for _, guarded := range []bool{false, true} {
 		t.Run(fmt.Sprintf("guarded=%v: a method no matching pattern serves is 405", guarded), func(t *testing.T) {
-			res := serveThroughMux(t, loadOverlapSpec(t, guarded), opts, request(http.MethodPut, "/api/items/search"))
+			res := muxFor(t, loadOverlapSpec(t, guarded)).serve(t, opts, request(http.MethodPut, "/api/items/search"))
 			assert.False(t, res.calledNext)
 			assert.Equal(t, http.StatusMethodNotAllowed, res.status)
 			assert.Equal(t, "DELETE, GET, HEAD, POST", res.allow)
@@ -789,12 +798,12 @@ func TestOpenAPIValidation_PathParametersAreValidatedDecoded(t *testing.T) {
 	opts := httputil.OpenAPIValidationOptions{Authenticate: testAuthenticate}
 
 	t.Run("an escaped value within the limit once decoded passes", func(t *testing.T) {
-		res := serveThroughMux(t, spec, opts, request(http.MethodGet, "/api/items/a%20b", "Authorization", "Bearer good"))
+		res := muxFor(t, spec).serve(t, opts, request(http.MethodGet, "/api/items/a%20b", "Authorization", "Bearer good"))
 		assertPasses(t, res)
 		assert.Equal(t, "a b", res.itemID)
 	})
 	t.Run("a value over the limit once decoded is 422", func(t *testing.T) {
-		res := serveThroughMux(t, spec, opts, request(http.MethodGet, "/api/items/a%20bc", "Authorization", "Bearer good"))
+		res := muxFor(t, spec).serve(t, opts, request(http.MethodGet, "/api/items/a%20bc", "Authorization", "Bearer good"))
 		assert.False(t, res.calledNext)
 		assert.Equal(t, http.StatusUnprocessableEntity, res.status)
 	})
@@ -873,7 +882,7 @@ func TestOpenAPIValidation_RootPathIsCheckedAsTheMuxServesIt(t *testing.T) {
 		prefix := fmt.Sprintf("guarded=%v: ", guarded)
 		serve := func(t *testing.T, opts httputil.OpenAPIValidationOptions, req *http.Request) securityResult {
 			t.Helper()
-			return serveThroughPatterns(t, loadRootSpec(t, guarded), rootPatterns, opts, req)
+			return apiMux{spec: loadRootSpec(t, guarded), patterns: rootPatterns}.serve(t, opts, req)
 		}
 
 		for _, c := range []struct {
@@ -949,13 +958,13 @@ func TestOpenAPIValidation_DecoratedPathParameterMatchesAsThePlainOne(t *testing
 				),
 			}})
 			require.NoError(t, spec.Validate(t.Context()))
-			patterns := []string{"GET /health", c.pattern}
+			api := apiMux{spec: spec, patterns: []string{"GET /health", c.pattern}}
 
-			res := serveThroughPatterns(t, spec, patterns, httputil.OpenAPIValidationOptions{}, request(http.MethodGet, "/api/files/abc"))
+			res := api.serve(t, httputil.OpenAPIValidationOptions{}, request(http.MethodGet, "/api/files/abc"))
 			assertPasses(t, res)
 			assert.Equal(t, "abc", res.itemID)
 
-			res = serveThroughPatterns(t, spec, patterns, httputil.OpenAPIValidationOptions{}, request(http.MethodGet, "/api/files/abcd"))
+			res = api.serve(t, httputil.OpenAPIValidationOptions{}, request(http.MethodGet, "/api/files/abcd"))
 			assert.False(t, res.calledNext)
 			assert.Equal(t, http.StatusUnprocessableEntity, res.status)
 		})
