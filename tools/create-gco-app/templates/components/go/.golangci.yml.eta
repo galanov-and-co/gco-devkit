@@ -79,6 +79,7 @@ linters-settings:
       - "apperr.Conflict("
       - "apperr.Validation("
       - "apperr.Forbidden("
+      - "apperr.Unauthorized("
       - "apperr.Unavailable("
       - "fmt.Errorf("
   gocritic:

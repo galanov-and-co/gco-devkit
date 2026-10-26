@@ -1,54 +1,162 @@
 package httputil
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
-	"github.com/getkin/kin-openapi/routers/gorillamux"
+	"github.com/getkin/kin-openapi/routers"
 
 	"github.com/<%= it.orgRepo %>/<%= it.componentPath %>/pkg/apperr"
 )
 
+// OpenAPIValidationOptions configures OpenAPIValidation.
+type OpenAPIValidationOptions struct {
+	// Authenticate checks one security scheme of one requirement an operation
+	// declares in the spec (`security`), and returns nil to accept it. It is
+	// called once per scheme; a requirement passes when every scheme in it
+	// passes, and the request passes when any requirement does.
+	//
+	// Nil fails closed: every operation whose spec declares a security
+	// requirement answers 401, whatever the request carries. Operations with
+	// no requirement, and requirements that allow anonymous access (`{}` among
+	// the alternatives), still pass. Plug a real check in here before the spec
+	// guards a route.
+	Authenticate openapi3filter.AuthenticationFunc
+}
+
+// errNoAuthenticate is the cause logged when an operation declares security
+// and no Authenticate is configured.
+var errNoAuthenticate = fmt.Errorf("OpenAPIValidationOptions.Authenticate is not set: %w",
+	openapi3filter.ErrAuthenticationServiceMissing)
+
+// refuseAll is the Authenticate used when none is configured. It is a function
+// rather than nil on purpose: kin-openapi refuses a nil AuthenticationFunc
+// before it looks at the requirement, so nil would refuse an anonymous `{}`
+// alternative too. This refuses each scheme instead, so `{}` — which names
+// no scheme — still passes.
+func refuseAll(context.Context, *openapi3filter.AuthenticationInput) error {
+	return errNoAuthenticate
+}
+
 // OpenAPIValidation returns middleware that validates incoming requests against
-// the provided OpenAPI spec. Invalid requests are rejected with 422.
+// the provided OpenAPI spec. A request that fails an operation's security
+// requirement is rejected with 401; any other invalid request with 422.
+// Security is checked first, so a request failing both answers 401.
 // Response conformance is verified by the CI contract suite, not at runtime.
-func OpenAPIValidation(doc *openapi3.T) (Middleware, error) {
-	router, err := gorillamux.NewRouter(doc)
-	if err != nil {
-		return nil, fmt.Errorf("building OpenAPI router: %w", err)
+//
+// The handler it wraps must serve spec operations only (the generated strict
+// handler). The operation is picked by an http.ServeMux holding the patterns
+// oapi-codegen registers, one "<METHOD> <path>" per operation with the path
+// as its stdhttp template rewrites it (see muxPath), so it is the
+// one the mux behind the middleware serves: the same precedence, HEAD from
+// GET, decoded path segments, and path parameters as the handler gets them.
+// A request that names no operation gets that mux's own answer — 404, 405
+// with Allow, or a redirect — and is never passed on: a route the mux serves
+// but the spec does not declare would skip the security check. The spec's
+// `servers` play no part, since the request arrives with its mount prefix
+// stripped.
+func OpenAPIValidation(doc *openapi3.T, opts OpenAPIValidationOptions) (Middleware, error) {
+	authenticate := opts.Authenticate
+	if authenticate == nil {
+		authenticate = refuseAll
+	}
+
+	operations := http.NewServeMux()
+	for path, item := range doc.Paths.Map() {
+		for method, operation := range item.Operations() {
+			route := &routers.Route{Spec: doc, Path: path, PathItem: item, Method: method, Operation: operation}
+			if err := handleOperation(operations, route, authenticate); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			route, pathParams, err := router.FindRoute(r)
-			if err != nil {
-				// Route not in spec — let it pass through to the mux (may be 404).
-				next.ServeHTTP(w, r)
-				return
-			}
-
-			requestInput := &openapi3filter.RequestValidationInput{
-				Request:    r,
-				PathParams: pathParams,
-				Route:      route,
-				Options: &openapi3filter.Options{
-					AuthenticationFunc: openapi3filter.NoopAuthenticationFunc,
-				},
-			}
-
-			if err := openapi3filter.ValidateRequest(r.Context(), requestInput); err != nil {
-				WriteError(w, r, mapOpenAPIValidationError(err))
-				return
-			}
-
-			next.ServeHTTP(w, r)
+			operations.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), nextKey{}, next)))
 		})
 	}, nil
 }
 
+// nextKey carries, in the request context, the handler the middleware wraps
+// to the operation handler the mux picked.
+type nextKey struct{}
+
+// pathParam matches one template expression in a spec path, capturing its
+// name without the `.`, `;` or `?` prefix and `*` suffix it may carry. It is
+// oapi-codegen v2's pathParamRE (pkg/codegen/utils.go).
+var pathParam = regexp.MustCompile(`\{[.;?]?([^{}*]+)\*?\}`)
+
+// muxPath is the ServeMux path oapi-codegen v2's stdhttp template registers for
+// a spec path, its SwaggerUriToStdHttpUri: "/" becomes "/{$}", since "/"
+// would match every path, and each parameter becomes a plain `{name}`.
+func muxPath(specPath string) string {
+	if specPath == "/" {
+		return "/{$}"
+	}
+
+	return pathParam.ReplaceAllString(specPath, "{$1}")
+}
+
+// handleOperation registers route on operations as oapi-codegen registers it,
+// with a handler that validates the request against it and then serves next.
+// A path http.ServeMux cannot hold, or two that collide, is an error here,
+// as it would be a panic when the generated handler registers it.
+func handleOperation(operations *http.ServeMux, route *routers.Route, authenticate openapi3filter.AuthenticationFunc) (err error) {
+	pattern := route.Method + " " + muxPath(route.Path)
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("registering operation %q: %v", pattern, recovered)
+		}
+	}()
+
+	var names []string
+	for _, match := range pathParam.FindAllStringSubmatch(route.Path, -1) {
+		names = append(names, match[1])
+	}
+
+	operations.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		pathParams := make(map[string]string, len(names))
+		for _, name := range names {
+			pathParams[name] = r.PathValue(name)
+		}
+
+		requestInput := &openapi3filter.RequestValidationInput{
+			Request:    r,
+			PathParams: pathParams,
+			Route:      route,
+			Options: &openapi3filter.Options{
+				AuthenticationFunc: authenticate,
+			},
+		}
+
+		if err := openapi3filter.ValidateRequest(r.Context(), requestInput); err != nil {
+			WriteError(w, r, mapOpenAPIValidationError(err))
+			return
+		}
+
+		next, _ := r.Context().Value(nextKey{}).(http.Handler)
+		next.ServeHTTP(w, r)
+	})
+
+	return nil
+}
+
+// mapOpenAPIValidationError maps a ValidateRequest failure to a domain error.
+// A failed security requirement is 401 with a generic message: the cause names
+// the schemes and the check's own errors, so it is logged, not rendered.
+// Everything else is a 422.
 func mapOpenAPIValidationError(err error) error {
+	var securityErr *openapi3filter.SecurityRequirementsError
+	if errors.As(err, &securityErr) {
+		return apperr.Unauthorized("authentication required", err)
+	}
+
 	fields := map[string]string{
 		"request": err.Error(),
 	}

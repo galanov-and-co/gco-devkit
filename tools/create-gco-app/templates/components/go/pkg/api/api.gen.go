@@ -20,6 +20,7 @@ const (
 	FORBIDDEN     ErrorResponseCode = "FORBIDDEN"
 	INTERNALERROR ErrorResponseCode = "INTERNAL_ERROR"
 	NOTFOUND      ErrorResponseCode = "NOT_FOUND"
+	UNAUTHORIZED  ErrorResponseCode = "UNAUTHORIZED"
 	UNAVAILABLE   ErrorResponseCode = "UNAVAILABLE"
 )
 
@@ -33,6 +34,8 @@ func (e ErrorResponseCode) Valid() bool {
 	case INTERNALERROR:
 		return true
 	case NOTFOUND:
+		return true
+	case UNAUTHORIZED:
 		return true
 	case UNAVAILABLE:
 		return true

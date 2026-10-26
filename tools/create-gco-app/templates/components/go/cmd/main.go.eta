@@ -94,7 +94,10 @@ func run() error {
 		return fmt.Errorf("validate openapi spec: %w", err)
 	}
 
-	openAPIValidation, err := httputil.OpenAPIValidation(doc)
+	// Authenticate is unset, so the validator fails closed: any operation the
+	// spec guards with `security` answers 401 until a real check is plugged
+	// in here. Operations without `security` (/health) are unaffected.
+	openAPIValidation, err := httputil.OpenAPIValidation(doc, httputil.OpenAPIValidationOptions{})
 	if err != nil {
 		return fmt.Errorf("init openapi validation: %w", err)
 	}
@@ -150,7 +153,8 @@ func run() error {
 
 // handlerDeps holds what buildHandler wires.
 type handlerDeps struct {
-	// apiMux serves the API's routes, unprefixed.
+	// apiMux serves the API's routes, unprefixed: spec operations only, since
+	// the validation refuses any request that names none.
 	apiMux     *http.ServeMux
 	validation httputil.Middleware
 	metrics    *metrics.Metrics
