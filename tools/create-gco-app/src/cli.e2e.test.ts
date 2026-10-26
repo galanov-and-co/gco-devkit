@@ -36,8 +36,10 @@ const TSX_BIN = path.join(import.meta.dirname, '../node_modules/.bin/tsx');
 const CREATE_INSTALL_TIMEOUT = 390_000;
 /**
  * A test's own budget above the commands it awaits: what runs between them (stat, readdir, `git init`) takes
- * milliseconds. Each test budget is the sum of its command budgets plus this, so a slow command fails first, with
- * `killedLine`, and vitest's generic "Test timed out" is reserved for a test stuck outside its commands.
+ * milliseconds. Each test that sets its own budget sets it to the sum of its command budgets plus this, so a slow
+ * command fails first, with `killedLine`. A test that sets none keeps vitest's 60 s `testTimeout`, which fires before
+ * `runCLI`'s own 60 s default, started later; there a slow command ends in "Test timed out" and `afterEach`'s
+ * `settleChildren` kills its tree.
  */
 const TEST_SLACK = 30_000;
 
@@ -192,10 +194,15 @@ async function groupGone(pid: number): Promise<void> {
 /**
  * Kill every run still in flight and wait for each to settle. `afterEach` runs this before it removes tmpDir: a test
  * vitest timed out, or one that failed before it awaited a run, leaves that run's tree writing into tmpDir.
+ *
+ * It loops until the set is empty. A test vitest timed out is not stopped: once the kill settles the run it awaited,
+ * the test resumes before the wait below resolves, and a run it starts then is one this round never saw.
  */
 async function settleChildren(): Promise<void> {
-  reapChildProcessGroups();
-  await Promise.all(inFlight);
+  while (inFlight.size > 0) {
+    reapChildProcessGroups();
+    await Promise.all(inFlight);
+  }
 }
 
 // ─── File helpers ─────────────────────────────────────────────────────────────
@@ -590,6 +597,27 @@ describe('runTree', () => {
     onTestFinished(() => {
       expect(settled, 'afterEach never settled the run the test left in flight').toBe(true);
       expect(dirAtSettle, 'afterEach removed tmpDir before the run settled').toBe(true);
+    });
+  }, 30_000);
+
+  it('afterEach also settles a run started by a test that resumes once afterEach killed the run it awaited', () => {
+    // A test vitest timed out keeps running: once afterEach's kill settles the run it awaited, its next statement runs
+    // before settleChildren's wait over the runs it saw resolves, and a `runCLI` there (6.7 and 6.8 await a `create`
+    // they never assert on, then run `add`) starts a tree settleChildren never saw. The `.then` stands in for that
+    // resumed test, registered on the run before settleChildren's own wait, as the test's `await` is.
+    const dir = tmpDir;
+    let secondSettled = false;
+    let dirAtSecond: boolean | undefined;
+    void run('setTimeout(() => {}, 30_000);', 60_000).then(() => {
+      void run('setTimeout(() => {}, 30_000);', 60_000).then(() => {
+        secondSettled = true;
+        dirAtSecond = existsSync(dir);
+      });
+    });
+
+    onTestFinished(() => {
+      expect(secondSettled, 'afterEach never settled the run started after its kill').toBe(true);
+      expect(dirAtSecond, 'afterEach removed tmpDir before the run started after its kill settled').toBe(true);
     });
   }, 30_000);
 });
