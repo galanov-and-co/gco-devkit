@@ -77,10 +77,13 @@ func TestWriteError_Unauthorized_KeepsAChallengeAlreadySet(t *testing.T) {
 // TestWriteError_OnlyA401Challenges: no other status carries WWW-Authenticate.
 func TestWriteError_OnlyA401Challenges(t *testing.T) {
 	for name, err := range map[string]error{
-		"forbidden":  apperr.Forbidden("not allowed"),
-		"not found":  apperr.NotFound("missing", nil),
-		"validation": apperr.Validation(map[string]string{"name": "required"}),
-		"unknown":    fmt.Errorf("boom"),
+		"not found":   apperr.NotFound("missing", nil),
+		"conflict":    apperr.Conflict("taken", nil),
+		"validation":  apperr.Validation(map[string]string{"name": "required"}),
+		"forbidden":   apperr.Forbidden("not allowed"),
+		"internal":    apperr.Internal("internal error", nil),
+		"unavailable": apperr.Unavailable("busy", nil),
+		"unknown":     fmt.Errorf("boom"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := httptest.NewRecorder()

@@ -153,7 +153,8 @@ func run() error {
 
 // handlerDeps holds what buildHandler wires.
 type handlerDeps struct {
-	// apiMux serves the API's routes, unprefixed.
+	// apiMux serves the API's routes, unprefixed: spec operations only, since
+	// the validation refuses any request that names none.
 	apiMux     *http.ServeMux
 	validation httputil.Middleware
 	metrics    *metrics.Metrics
