@@ -3,7 +3,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import semver from 'semver';
 import { describe, expect, it } from 'vitest';
-import { DEPENDENCY_OVERRIDES, PEER_ALLOWANCES, getDependencySources } from './sources.js';
+import {
+  DEPENDENCY_OVERRIDES,
+  PEER_ALLOWANCES,
+  getDependencySources,
+  overridesFor,
+} from './sources.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATES_DIR = path.resolve(__dirname, '../../templates');
@@ -128,20 +133,58 @@ describe('dependency sources', () => {
     expect(drift).toEqual([]);
   });
 
-  // gco-devkit#593. The RETIRE line is what a human acts on, so its two facts
-  // are pinned: the first pool-workers release whose miniflare AND wrangler both
-  // pin undici >= 7.29.0 (0.20.3), and the moment orval 8.38.0, the first orval
-  // off @scalar/json-magic's 7.24.4, clears the 7-day maturity gate.
-  it('names both retirement facts in the undici@7 override', () => {
+  // gco-devkit#593, gco-devkit#637. The floor is the first undici 7 clear of
+  // every published 7.x advisory: GHSA-3wwx-pv8p-q78v and the batch beside it
+  // are fixed in 7.29.1, and GHSA-xjj6-f33q-929c, GHSA-4qv8-2p9j-2685 and
+  // GHSA-f72v-6w45-q472 in 7.30.1 (published 2026-10-15T14:18Z, so past the
+  // scaffold's 7-day gate with no exemption). A `^7.29.0` floor admitted the
+  // affected 7.29.0 itself.
+  it('floors undici 7 at the first release clear of every published 7.x advisory', () => {
+    const [undici] = DEPENDENCY_OVERRIDES;
+    expect(undici?.floor).toBe('^7.30.1');
+    // Non-vacuity: the floor refuses every version an advisory names.
+    for (const affected of ['7.28.0', '7.29.0', '7.29.1', '7.30.0']) {
+      expect(semver.satisfies(affected, undici?.floor ?? '')).toBe(false);
+    }
+    expect(semver.satisfies('7.30.1', undici?.floor ?? '')).toBe(true);
+  });
+
+  // The RETIRE line is what a human acts on, so its facts are pinned: the
+  // releases through which each exact pin was measured (pool-workers 0.23.0 and
+  // wrangler 4.152.0 still pin undici below 7.30.1 through miniflare), and the
+  // moment orval 8.45.0, the first orval whose @scalar/json-magic pins 7.30.1,
+  // clears the 7-day maturity gate (published 2026-10-25T12:33Z).
+  it('names the retirement facts in the undici@7 override', () => {
     expect(
       DEPENDENCY_OVERRIDES.map((o) => ({
         selector: o.selector,
         floor: o.floor,
-        facts: o.expiry.match(/\^0\.\d+\.\d+|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z/g),
+        facts: o.expiry.match(/\b\d+\.\d+\.\d+\b|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z/g),
       })),
     ).toEqual([
-      { selector: 'undici@7', floor: '^7.29.0', facts: ['^0.20.3', '2026-10-03T20:44Z'] },
+      {
+        selector: 'undici@7',
+        floor: '^7.30.1',
+        facts: ['7.30.1', '7.30.1', '0.23.0', '4.152.0', '8.45.0', '0.16.1', '7.30.1', '2026-11-01T12:33Z'],
+      },
     ]);
+  });
+
+  // Every shape `overridesFor` can be asked about. A worker, frontend, mobile
+  // app or go service resolves undici 7 below the floor through orval and
+  // pool-workers; a D1 database does too, through wrangler's miniflare 5
+  // (7.29.1); a Postgres database and a bare root resolve no undici 7 at all,
+  // where the checker grades the floor NOT USED and the weekly job strips it.
+  it.each([
+    ['nothing', [], [], false],
+    ['a postgres database alone', [], [{ type: 'postgres' }], false],
+    ['a d1 database alone', [], [{ type: 'd1' }], true],
+    ['a d1 and a postgres database', [], [{ type: 'postgres' }, { type: 'd1' }], true],
+    ['a worker alone', [{ type: 'worker' }], [], true],
+    ['a frontend and a postgres database', [{ type: 'frontend' }], [{ type: 'postgres' }], true],
+    ['a go service and a d1 database', [{ type: 'go' }], [{ type: 'd1' }], true],
+  ] as const)('overridesFor %s', (_label, components, databases, floored) => {
+    expect(overridesFor(components, databases)).toEqual(floored ? [...DEPENDENCY_OVERRIDES] : []);
   });
 
   // gco-devkit#1098. Every @opentelemetry 2.x SDK package caps its api peer

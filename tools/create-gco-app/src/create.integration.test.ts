@@ -1141,11 +1141,12 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     expect(packages).toEqual(['e2e']);
   });
 
-  // gco-devkit#593. Two parents pin a vulnerable undici 7 EXACTLY, so no range in
-  // the scaffold admits the fix: orval 8.34–8.37 → @scalar/json-magic → 7.24.4,
-  // and @cloudflare/vitest-pool-workers 0.18.x → miniflare 4 → 7.28.0. Only an
-  // override moves them. Every component type resolves one of them (frontend and
-  // mobile carry orval and openapi-toolkit themselves, worker too, go through the
+  // gco-devkit#593, gco-devkit#637. Three parents pin an undici 7 below the
+  // 7.30.1 floor EXACTLY, so no range in the scaffold admits the fix: orval →
+  // @scalar/json-magic 0.15.x → 7.29.1, @cloudflare/vitest-pool-workers 0.18.x →
+  // miniflare 4 → 7.28.0, and wrangler → miniflare 5 → 7.29.1. Only an override
+  // moves them. Every component type resolves one of them (frontend and mobile
+  // carry orval and openapi-toolkit themselves, worker too, go through the
   // root's openapi-toolkit), so every one of them gets the floor. The whole map is
   // asserted, so a second, unplanned override — or a bare `undici` key that would
   // drag undici 8 down to 7 — fails here as surely as a missing one.
@@ -1171,7 +1172,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
     const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
     const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-    expect(parsed.overrides).toEqual({ 'undici@7': '^7.29.0' });
+    expect(parsed.overrides).toEqual({ 'undici@7': '^7.30.1' });
   }, 180_000);
 
   // A root-only project resolves no undici at all, so `deps:overrides:check`
@@ -1244,16 +1245,42 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
       const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
       const parsed = parseYaml(content) as { overrides?: Record<string, string> };
-      expect(parsed.overrides).toEqual({ 'undici@7': '^7.29.0' });
+      expect(parsed.overrides).toEqual({ 'undici@7': '^7.30.1' });
       expect(overridesBlock(content)).toEqual(RENDERED_OVERRIDES_BLOCK);
     },
     180_000,
   );
 
-  // A D1 database alone resolves undici only through miniflare 5, already at
-  // 7.29.0 — the checker grades the floor STALE there — so a database is not a
-  // component for this purpose and brings no floor.
-  it('addDatabase d1 on a root-only project adds no overrides block', async () => {
+  // gco-devkit#637. A D1 database alone resolves undici through wrangler's
+  // miniflare 5, which pins 7.29.1 — below the floor, so the checker grades it
+  // NEEDED there — and a Postgres database alone resolves no undici at all. So a
+  // D1 database brings the floor the way a component does, and a Postgres one
+  // does not.
+  it.each<[string, { d1?: string[]; postgres?: string[] }, Record<string, string> | undefined]>([
+    ['a d1', { d1: ['main'] }, { 'undici@7': '^7.30.1' }],
+    ['a postgres', { postgres: ['main'] }, undefined],
+  ])('create with %s database alone emits the expected overrides', async (_label, databases, expected) => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await createProject({
+      projectName: 'ws-overrides',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: {},
+      databases,
+      install: false,
+      git: false,
+    });
+
+    const parsed = parseYaml(
+      await readText(path.join(targetDir, 'pnpm-workspace.yaml')),
+    ) as { overrides?: Record<string, string> };
+    expect(parsed.overrides).toEqual(expected);
+  }, 180_000);
+
+  it('addDatabase d1 on a root-only project inserts the floor, reason and RETIRE comment included', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
     await createProject({
@@ -1269,10 +1296,66 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 
     await addDatabase('d1', 'main', { projectRoot: targetDir });
 
+    const content = await readText(path.join(targetDir, 'pnpm-workspace.yaml'));
+    const parsed = parseYaml(content) as { overrides?: Record<string, string> };
+    expect(parsed.overrides).toEqual({ 'undici@7': '^7.30.1' });
+    expect(overridesBlock(content)).toEqual(RENDERED_OVERRIDES_BLOCK);
+  });
+
+  it('addDatabase postgres on a root-only project adds no overrides block', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'ws-overrides',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: {},
+      databases: {},
+      install: false,
+      git: false,
+    });
+
+    await addDatabase('postgres', 'main', { projectRoot: targetDir, skipWorkflowRender: true });
+
     const parsed = parseYaml(
       await readText(path.join(targetDir, 'pnpm-workspace.yaml')),
     ) as { overrides?: unknown };
     expect(parsed.overrides).toBe(undefined);
+  });
+
+  // The shape is checked before the database is scaffolded, as it is for a
+  // component: refusing only at the workspace step would leave `edge/d1/main/` on
+  // disk with no manifest entry.
+  it('addDatabase d1 refuses a non-mapping overrides before writing anything', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'ws-overrides',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: {},
+      databases: {},
+      install: false,
+      git: false,
+    });
+    const wsPath = path.join(targetDir, 'pnpm-workspace.yaml');
+    const manifestPath = path.join(targetDir, '.gco.spec.json');
+    await writeFile(wsPath, `${await readText(wsPath)}overrides: not-a-mapping\n`, 'utf-8');
+    const wsBefore = await readText(wsPath);
+    const manifestBefore = await readText(manifestPath);
+
+    const error = await addDatabase('d1', 'main', { projectRoot: targetDir }).catch(
+      (err: unknown) => err,
+    );
+
+    expect((error as Error).message).toBe(
+      `${wsPath}: \`overrides\` is not a mapping, so the dependency floors cannot be added to it.`,
+    );
+    expect(await fileExists(path.join(targetDir, 'edge'))).toBe(false);
+    expect(await readText(wsPath)).toBe(wsBefore);
+    expect(await readText(manifestPath)).toBe(manifestBefore);
   });
 
   // The shape is checked before the component is scaffolded: refusing only at

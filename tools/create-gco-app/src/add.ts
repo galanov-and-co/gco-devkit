@@ -490,7 +490,11 @@ export async function addComponent(
   // before the catalog raise at step 6.
   const gooseVersionDatabases = goGooseVersionDatabases(type, componentDatabases);
   await assertGooseVersionReadable(projectRoot, gooseVersionDatabases, 'add the component');
-  await assertDependencyOverridesWritable(projectRoot, allComponentsAfterAdd);
+  await assertDependencyOverridesWritable(
+    projectRoot,
+    allComponentsAfterAdd,
+    manifest.spec.databases,
+  );
 
   // 5. Scaffold component directory
   const { componentFiles } = await scaffoldComponent(
@@ -526,7 +530,7 @@ export async function addComponent(
   await ensureNamedCatalogs(projectRoot, component);
   // The first component of a root-only project brings the dependency floors
   // `create` would have rendered for it (gco-devkit#593); a no-op once present.
-  await ensureDependencyOverrides(projectRoot, allComponentsAfterAdd);
+  await ensureDependencyOverrides(projectRoot, allComponentsAfterAdd, manifest.spec.databases);
   const catalogChange = await raiseCatalogForGooseVersion(projectRoot, gooseVersionDatabases);
   const { keptRouterRules } = await updateCompose(projectRoot, component, manifest.spec.databases);
 
@@ -773,7 +777,7 @@ export interface AddDatabaseResult {
  * 1. Find project root + read manifest
  * 2. Validate (no duplicate name for same type; one Postgres database per project)
  * 3. Scaffold DB directory + its first schema (`firstSchemaFor`)
- * 4. Update pnpm-workspace.yaml
+ * 4. Update pnpm-workspace.yaml (package path; the dependency floors a D1 brings)
  * 5. Append DB resource to manifest
  */
 export async function addDatabase(
@@ -829,9 +833,22 @@ export async function addDatabase(
     },
   };
 
+  // Refuse now, before the database's directory is on disk: the overrides
+  // amendment below is the one workspace step that can refuse on the project's
+  // own file.
+  const databasesAfterAdd = [...manifest.spec.databases, db];
+  await assertDependencyOverridesWritable(
+    projectRoot,
+    manifest.spec.components,
+    databasesAfterAdd,
+  );
+
   const { files } = await scaffoldDatabaseResource(projectRoot, db, context);
 
   await updateWorkspaceForDatabase(projectRoot, db);
+  // The first D1 database of a root-only project brings the dependency floors
+  // `create` would have rendered for it (gco-devkit#637); a no-op once present.
+  await ensureDependencyOverrides(projectRoot, manifest.spec.components, databasesAfterAdd);
   await updateComposeForDatabase(projectRoot, db);
   let catalogChange: PostgresMigrateCatalogChange | undefined;
   if (db.type === 'postgres') {
