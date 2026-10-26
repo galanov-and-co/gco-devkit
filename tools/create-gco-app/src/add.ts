@@ -816,6 +816,7 @@ export async function addDatabase(
     path: dbPath,
     schemas: [firstSchemaFor(type, name)],
   };
+  const databasesAfterAdd = [...manifest.spec.databases, db];
 
   const context: TemplateContext = {
     projectName: manifest.name,
@@ -824,7 +825,7 @@ export async function addDatabase(
     domain: manifest.spec.domain,
     dbName: name,
     dbPath,
-    databases: [...manifest.spec.databases, db],
+    databases: databasesAfterAdd,
     components: manifest.spec.components,
     hasComponentType: {
       frontend: manifest.spec.components.some((c) => c.type === 'frontend'),
@@ -833,22 +834,28 @@ export async function addDatabase(
     },
   };
 
-  // Refuse now, before the database's directory is on disk: the overrides
-  // amendment below is the one workspace step that can refuse on the project's
-  // own file.
-  const databasesAfterAdd = [...manifest.spec.databases, db];
-  await assertDependencyOverridesWritable(
-    projectRoot,
-    manifest.spec.components,
-    databasesAfterAdd,
-  );
+  // Only a D1 database brings the dependency floors (gco-devkit#637): it alone
+  // resolves undici 7 below them, and a Postgres database resolves none, so a
+  // Postgres add never reads or writes `overrides`. Refuse now, before the
+  // database's directory is on disk: the overrides amendment below is the one
+  // workspace step that can refuse on the project's own file.
+  const bringsOverrides = db.type === 'd1';
+  if (bringsOverrides) {
+    await assertDependencyOverridesWritable(
+      projectRoot,
+      manifest.spec.components,
+      databasesAfterAdd,
+    );
+  }
 
   const { files } = await scaffoldDatabaseResource(projectRoot, db, context);
 
   await updateWorkspaceForDatabase(projectRoot, db);
-  // The first D1 database of a root-only project brings the dependency floors
-  // `create` would have rendered for it (gco-devkit#637); a no-op once present.
-  await ensureDependencyOverrides(projectRoot, manifest.spec.components, databasesAfterAdd);
+  // A D1 add inserts any floor the project lacks, as `create` would have
+  // rendered it; a no-op once present.
+  if (bringsOverrides) {
+    await ensureDependencyOverrides(projectRoot, manifest.spec.components, databasesAfterAdd);
+  }
   await updateComposeForDatabase(projectRoot, db);
   let catalogChange: PostgresMigrateCatalogChange | undefined;
   if (db.type === 'postgres') {

@@ -7,7 +7,7 @@
 
 import { mkdir, rm, readFile, readdir, stat, lstat, readlink, writeFile } from 'node:fs/promises';
 import { getFileInfo } from 'prettier';
-import { parse as parseYaml } from 'yaml';
+import { parse as parseYaml, parseDocument } from 'yaml';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -1357,6 +1357,73 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
     expect(await readText(wsPath)).toBe(wsBefore);
     expect(await readText(manifestPath)).toBe(manifestBefore);
   });
+
+  // Only a D1 add reads or writes `overrides`: a Postgres database resolves no
+  // undici, so its add keeps the behaviour it had before gco-devkit#637 whatever
+  // else the project holds. `absent` stands in for a project scaffolded before
+  // the floor reached it (or one whose owner deleted it); `not-a-mapping` is a
+  // shape the D1 add refuses.
+  it.each<[string, { worker?: string[] }, { d1?: string[] }, 'absent' | 'not-a-mapping']>([
+    ['1+ components, overrides absent', { worker: ['api'] }, {}, 'absent'],
+    ['1+ components, overrides not a mapping', { worker: ['api'] }, {}, 'not-a-mapping'],
+    ['an existing d1, overrides absent', {}, { d1: ['main'] }, 'absent'],
+    ['an existing d1, overrides not a mapping', {}, { d1: ['main'] }, 'not-a-mapping'],
+  ])(
+    'addDatabase postgres beside %s leaves overrides as it found them',
+    async (_label, components, databases, state) => {
+      const targetDir = makeTargetDir();
+      tempDirs.push(targetDir);
+      await createProject({
+        projectName: 'ws-overrides',
+        org: 'test-org',
+        domain: 'test.dev',
+        targetDir,
+        components,
+        databases,
+        install: false,
+        git: false,
+      });
+      const wsPath = path.join(targetDir, 'pnpm-workspace.yaml');
+      const doc = parseDocument(await readText(wsPath));
+      if (state === 'absent') doc.delete('overrides');
+      else doc.set('overrides', 'not-a-mapping');
+      await writeFile(wsPath, doc.toString(), 'utf-8');
+
+      await addDatabase('postgres', 'pg', { projectRoot: targetDir, skipWorkflowRender: true });
+
+      const parsed = parseYaml(await readText(wsPath)) as { overrides?: unknown };
+      expect(parsed.overrides).toEqual(state === 'absent' ? undefined : 'not-a-mapping');
+    },
+    180_000,
+  );
+
+  // A D1 add brings the floor whatever else the project holds: the D1 alone
+  // resolves undici 7 below it.
+  it('addDatabase d1 on a project with components whose overrides is absent inserts the floor', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+    await createProject({
+      projectName: 'ws-overrides',
+      org: 'test-org',
+      domain: 'test.dev',
+      targetDir,
+      components: { worker: ['api'] },
+      databases: {},
+      install: false,
+      git: false,
+    });
+    const wsPath = path.join(targetDir, 'pnpm-workspace.yaml');
+    const doc = parseDocument(await readText(wsPath));
+    doc.delete('overrides');
+    await writeFile(wsPath, doc.toString(), 'utf-8');
+
+    await addDatabase('d1', 'main', { projectRoot: targetDir });
+
+    const content = await readText(wsPath);
+    const parsed = parseYaml(content) as { overrides?: Record<string, string> };
+    expect(parsed.overrides).toEqual({ 'undici@7': '^7.30.1' });
+    expect(overridesBlock(content)).toEqual(RENDERED_OVERRIDES_BLOCK);
+  }, 180_000);
 
   // The shape is checked before the component is scaffolded: refusing only at
   // the workspace step left `frontend/main/` on disk with no manifest entry, so
