@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.1.10](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.9...create-gco-app-v7.1.10) (2026-10-26)
+
+
+### Bug Fixes
+
+* **create-gco-app:** floor undici 7 at 7.30.1 and bring it with D1 ([#1113](https://github.com/galanov-and-co/gco-devkit/issues/1113)) ([7034630](https://github.com/galanov-and-co/gco-devkit/commit/70346307c6984391a7672afbafc0eb8e96bbc102))
+
 ## [7.1.9](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.8...create-gco-app-v7.1.9) (2026-10-25)
 
 
