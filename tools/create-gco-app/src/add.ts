@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
+import { overridesFor } from './dependencies/sources.js';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { findProjectRoot } from './manifest/find.js';
 import { readManifest } from './manifest/read.js';
@@ -490,7 +491,11 @@ export async function addComponent(
   // before the catalog raise at step 6.
   const gooseVersionDatabases = goGooseVersionDatabases(type, componentDatabases);
   await assertGooseVersionReadable(projectRoot, gooseVersionDatabases, 'add the component');
-  await assertDependencyOverridesWritable(projectRoot, allComponentsAfterAdd);
+  await assertDependencyOverridesWritable(
+    projectRoot,
+    allComponentsAfterAdd,
+    manifest.spec.databases,
+  );
 
   // 5. Scaffold component directory
   const { componentFiles } = await scaffoldComponent(
@@ -526,7 +531,7 @@ export async function addComponent(
   await ensureNamedCatalogs(projectRoot, component);
   // The first component of a root-only project brings the dependency floors
   // `create` would have rendered for it (gco-devkit#593); a no-op once present.
-  await ensureDependencyOverrides(projectRoot, allComponentsAfterAdd);
+  await ensureDependencyOverrides(projectRoot, allComponentsAfterAdd, manifest.spec.databases);
   const catalogChange = await raiseCatalogForGooseVersion(projectRoot, gooseVersionDatabases);
   const { keptRouterRules } = await updateCompose(projectRoot, component, manifest.spec.databases);
 
@@ -773,7 +778,7 @@ export interface AddDatabaseResult {
  * 1. Find project root + read manifest
  * 2. Validate (no duplicate name for same type; one Postgres database per project)
  * 3. Scaffold DB directory + its first schema (`firstSchemaFor`)
- * 4. Update pnpm-workspace.yaml
+ * 4. Update pnpm-workspace.yaml (package path; the dependency floors a D1 brings)
  * 5. Append DB resource to manifest
  */
 export async function addDatabase(
@@ -812,6 +817,7 @@ export async function addDatabase(
     path: dbPath,
     schemas: [firstSchemaFor(type, name)],
   };
+  const databasesAfterAdd = [...manifest.spec.databases, db];
 
   const context: TemplateContext = {
     projectName: manifest.name,
@@ -820,7 +826,7 @@ export async function addDatabase(
     domain: manifest.spec.domain,
     dbName: name,
     dbPath,
-    databases: [...manifest.spec.databases, db],
+    databases: databasesAfterAdd,
     components: manifest.spec.components,
     hasComponentType: {
       frontend: manifest.spec.components.some((c) => c.type === 'frontend'),
@@ -829,9 +835,28 @@ export async function addDatabase(
     },
   };
 
+  // Only a database that brings the dependency floors on its own reads or
+  // writes `overrides` (gco-devkit#637), as `overridesFor` decides: today a D1,
+  // never a Postgres one. Refuse now, before the database's directory is on
+  // disk: the overrides amendment below is the one workspace step that can
+  // refuse on the project's own file.
+  const bringsOverrides = overridesFor([], [db]).length > 0;
+  if (bringsOverrides) {
+    await assertDependencyOverridesWritable(
+      projectRoot,
+      manifest.spec.components,
+      databasesAfterAdd,
+    );
+  }
+
   const { files } = await scaffoldDatabaseResource(projectRoot, db, context);
 
   await updateWorkspaceForDatabase(projectRoot, db);
+  // Such an add inserts any floor the project lacks, as `create` would have
+  // rendered it; a no-op once present.
+  if (bringsOverrides) {
+    await ensureDependencyOverrides(projectRoot, manifest.spec.components, databasesAfterAdd);
+  }
   await updateComposeForDatabase(projectRoot, db);
   let catalogChange: PostgresMigrateCatalogChange | undefined;
   if (db.type === 'postgres') {

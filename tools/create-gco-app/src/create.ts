@@ -300,12 +300,13 @@ async function writeInitialConfigs(
   // the note on `renderTemplate`.
   const sources = context.dependencies ?? (await getDependencySources());
   // The overrides are narrowed the same way and for the same reason: decided
-  // here, from the real component list, and never revisited by a re-render —
-  // `add` inserts them itself when a root-only project gains its first component.
+  // here, from the real component and database lists, and never revisited by a
+  // re-render — `add` inserts them itself when a root-only project gains its
+  // first component or D1 database.
   const dependencies = {
     ...sources,
     catalogs: namedCatalogsFor(sources.catalogs, context.components ?? []),
-    overrides: overridesFor(context.components ?? []),
+    overrides: overridesFor(context.components ?? [], context.databases ?? []),
   };
   const workspaceContent = await renderTemplate(workspaceTemplatePath, {
     ...context,

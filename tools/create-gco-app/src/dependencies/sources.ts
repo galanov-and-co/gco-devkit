@@ -172,10 +172,11 @@ export const PEER_ALLOWANCES: readonly PeerAllowance[] = [
  * used only where a parent pins the vulnerable version EXACTLY, so no range in
  * the scaffold admits the fix.
  *
- * EMITTED ONCE THE PROJECT HAS A COMPONENT, NOT UNCONDITIONALLY — see
- * {@link overridesFor}, the one place that decides it. `create` renders the
- * entries when it is asked for a component; `add` inserts any that are missing
- * on every component it adds (`ensureDependencyOverrides`), because
+ * EMITTED ONCE THE PROJECT HAS A COMPONENT OR A D1 DATABASE, NOT
+ * UNCONDITIONALLY — see {@link overridesFor}, the one place that decides it.
+ * `create` renders the entries when it is asked for either; `add` inserts any
+ * that are missing on every component and every database that brings them
+ * (today: a D1) (`ensureDependencyOverrides`), because
  * `pnpm-workspace.yaml` is rendered once and later amended, never re-rendered.
  *
  * RETIREMENT IS BY HAND, HERE. The scaffold's weekly `check-overrides.yml` job
@@ -201,39 +202,52 @@ export const DEPENDENCY_OVERRIDES: readonly DependencyOverride[] = [
     // `@7`: a scaffold with a frontend also resolves undici 8 (astro → unifont),
     // which a bare `undici` key would force down onto 7.
     selector: 'undici@7',
-    floor: '^7.29.0',
+    floor: '^7.30.1',
     reason:
-      'undici 7.29.0 fixes the advisories against 7.24.4 and 7.28.0, and two parents pin those ' +
-      'exactly: orval 8.34–8.37 → @scalar/json-magic 0.13.5/0.14.0 → 7.24.4, and ' +
-      '@cloudflare/vitest-pool-workers 0.18.0–0.20.2 → miniflare, directly and through ' +
-      'wrangler → 7.28.0 (gco-devkit#593).',
+      'undici 7.30.1 is the first 7.x clear of every published undici 7 advisory ' +
+      '(GHSA-3wwx-pv8p-q78v and the batch beside it, fixed in 7.29.1; GHSA-xjj6-f33q-929c, ' +
+      'GHSA-4qv8-2p9j-2685 and GHSA-f72v-6w45-q472, fixed in 7.30.1), and three parents pin ' +
+      'a version below it exactly: orval → @scalar/json-magic 0.15.x → 7.29.1, ' +
+      '@cloudflare/vitest-pool-workers 0.18.x → miniflare 4, directly and through wrangler → ' +
+      '7.28.0, and wrangler → miniflare 5 → 7.29.1 (gco-devkit#593, gco-devkit#637).',
     expiry:
-      "retire when the catalog's @cloudflare/vitest-pool-workers floor is at or above ^0.20.3 " +
-      '(the first release whose miniflare and wrangler both pin undici >= 7.29.0), and the date ' +
-      'is past 2026-10-03T20:44Z; measurable form: a fresh, gated, override-free worker scaffold ' +
-      'resolves no undici 7 below 7.29.0.',
+      'retire when a fresh, gated, override-free scaffold with every component type and a D1 ' +
+      'database resolves no undici 7 below 7.30.1. That needs all three pins to move: a ' +
+      "catalog @cloudflare/vitest-pool-workers floor at a release whose miniflare and wrangler " +
+      'both pin undici >= 7.30.1 (none through 0.23.0), a wrangler whose miniflare does (none ' +
+      'through 4.152.0), and orval 8.45.0 (json-magic ^0.16.1, which pins 7.30.1) past the ' +
+      'maturity gate at 2026-11-01T12:33Z.',
   },
 ];
 
 /**
- * The overrides a project with these components carries: all of them once it
- * has any component, none before.
+ * The overrides a project with these components and databases carries: all of
+ * them once it has any component or a D1 database, none before.
  *
  * Measured per shape on a gated, published scaffold (gco-devkit#593, cycle 1):
  * a frontend, a mobile app, a worker and a go service each resolve undici 7
  * below the floor on their own — frontend and mobile through their own orval
  * and openapi-toolkit, worker through the same plus vitest-pool-workers, go
  * through the root's openapi-toolkit — and the checker grades the floor NEEDED
- * in every one. With no component (root-only, or a D1 database alone, whose
- * miniflare 5 already sits on 7.29.0) nothing is held up: the floor grades NOT
- * USED or STALE, the weekly `check-overrides.yml --apply` strips it, and a later
- * `add` would then bring the vulnerable parents back with no floor. So the floor
- * arrives with the first component instead. Databases do not count.
+ * in every one. Re-measured for gco-devkit#637 on 2026-10-26 by a gated
+ * (7-day), lockfile-only resolution of the parents at their catalog ranges:
+ * orval resolves undici 7.29.1, pool-workers 7.28.0, and wrangler — the one
+ * undici parent a D1 database carries — 7.29.1, so a D1 database is held up as
+ * well. A
+ * root-only project resolves no undici, and the Postgres migrator's own
+ * dependencies none either: there the floor would grade NOT USED, the weekly
+ * `check-overrides.yml --apply` would strip it, and a later `add` would then
+ * bring the vulnerable parents back with no floor. So the floor arrives with
+ * the first component or D1 database instead. A Postgres database does not
+ * count.
  */
 export function overridesFor(
   components: readonly { type: string }[],
+  databases: readonly { type: string }[],
 ): DependencyOverride[] {
-  return components.length > 0 ? [...DEPENDENCY_OVERRIDES] : [];
+  return components.length > 0 || databases.some((db) => db.type === 'd1')
+    ? [...DEPENDENCY_OVERRIDES]
+    : [];
 }
 
 export interface TemplateDependencies {
