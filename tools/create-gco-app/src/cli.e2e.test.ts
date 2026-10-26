@@ -85,11 +85,20 @@ async function runCLI(args: string[], opts: RunCliOptions = {}): Promise<CliResu
   const childEnv = { ...process.env, ...(env ?? {}) };
   if (env?.['GCO_WIKI_PATH'] === undefined) delete childEnv['GCO_WIKI_PATH'];
 
-  return runTree(TSX_BIN, [ENTRYPOINT_PATH, ...args], `create-gco-app ${args.join(' ')}`, {
+  return runTree(TSX_BIN, [ENTRYPOINT_PATH, ...args], {
+    display: `create-gco-app ${args.join(' ')}`,
     cwd,
     timeout,
     env: childEnv,
   });
+}
+
+interface RunTreeOptions {
+  /** The command as `killedLine` and the other added lines name it. */
+  display: string;
+  cwd: string;
+  timeout: number;
+  env?: NodeJS.ProcessEnv;
 }
 
 /** Runs not yet settled, so `settleChildren` can wait for them. */
@@ -106,12 +115,7 @@ const inFlight = new Set<Promise<CliResult>>();
  * whether the run timed out or ended. The groups are enrolled with the acceptance harness's reapers, which also kill
  * them on a SIGINT, a SIGTERM or the worker's exit, since a group of its own no longer gets the terminal's Ctrl-C.
  */
-function runTree(
-  file: string,
-  args: string[],
-  display: string,
-  { cwd, timeout, env }: { cwd: string; timeout: number; env?: NodeJS.ProcessEnv },
-): Promise<CliResult> {
+function runTree(file: string, args: string[], { display, cwd, timeout, env }: RunTreeOptions): Promise<CliResult> {
   const run = new Promise<CliResult>((resolve) => {
     const startedAt = Date.now();
     let stdout = '';
@@ -437,7 +441,7 @@ describe('create — wiki seeding resolution and opt-out', () => {
  * stderr opens with `killedLine`.
  */
 function runPnpm(cwd: string, args: string[], timeout = 180_000): Promise<CliResult> {
-  return runTree('pnpm', args, `pnpm ${args.join(' ')}`, { cwd, timeout, env: process.env });
+  return runTree('pnpm', args, { display: `pnpm ${args.join(' ')}`, cwd, timeout, env: process.env });
 }
 
 describe('runCLI', () => {
@@ -456,7 +460,7 @@ describe('runCLI', () => {
   it('adds no such line to a CLI that ran to its end', async () => {
     const result = await runCLI(['--help'], { cwd: tmpDir });
     expect(result.exitCode, `stderr: ${result.stderr}`).toBe(0);
-    expect(result.stderr).not.toContain('was killed');
+    expect(result.stderr).not.toMatch(/was killed|were killed/);
   });
 });
 
@@ -475,16 +479,19 @@ describe('runPnpm', () => {
     );
     expect(line, `stderr: ${result.stderr}`).not.toBeNull();
     expect(Number(line?.[2])).toBeGreaterThanOrEqual(1_500);
+    // pnpm 11 runs the exec'd node as a child holding the pipes, so a kill of the leader alone settles only when that
+    // child's 5 s sleep ends: the group kill is what settles it inside the sleep.
+    expect(Number(line?.[2])).toBeLessThan(5_000);
   }, 30_000);
 
   it('reports the exit code of a pnpm that ran to its end, with no such line', async () => {
     const passed = await runPnpm(tmpDir, ['exec', 'node', '-e', 'process.exit(0)']);
     expect(passed.exitCode, `stderr: ${passed.stderr}`).toBe(0);
-    expect(passed.stderr).not.toContain('was killed');
+    expect(passed.stderr).not.toMatch(/was killed|were killed/);
 
     const failed = await runPnpm(tmpDir, ['exec', 'node', '-e', 'process.exit(3)']);
     expect(failed.exitCode, `stderr: ${failed.stderr}`).toBe(3);
-    expect(failed.stderr).not.toContain('was killed');
+    expect(failed.stderr).not.toMatch(/was killed|were killed/);
   }, 30_000);
 });
 
@@ -492,7 +499,10 @@ describe('runTree', () => {
   // The shape of the ENOTEMPTY teardowns (gco-devkit#961): the timeout killed the direct child, the `pnpm install`
   // under it kept writing into tmpDir, and `afterEach` removed tmpDir under it. Here the leader is `node` itself, not
   // `pnpm exec`, because pnpm 12 runs an exec'd command in a process group of its own (pnpm 11, which the scaffold pins,
-  // does not); a grandchild with no hold on the pipes writes a tick file every 100 ms, as an orphaned install would.
+  // does not); a grandchild writes a tick file every 100 ms. With `stdio: 'inherit'` it holds the leader's pipes, as
+  // `create`'s `pnpm install` does (`src/create.ts` `runPnpm`), so `close` fires only once the group kill has taken
+  // it: the reported cell. With `stdio: 'ignore'` it holds nothing, so `close` fires when the leader ends and only the
+  // post-close sweep stops it.
   const WRITER = [
     "const fs = require('node:fs'), path = require('node:path');",
     'let n = 0;',
@@ -502,16 +512,16 @@ describe('runTree', () => {
     // Outlives `groupGone`'s 5 s bound after the 8 s kill below, and ends on its own if a row fails.
     'setTimeout(() => process.exit(0), 20_000);',
   ].join(' ');
-  /** Start the writer, wait for its first tick, then `then` (a statement). */
-  const parentOfWriter = (then: string): string =>
+  /** Start the writer with `stdio`, wait for its first tick, then `then` (a statement). */
+  const parentOfWriter = (then: string, stdio: 'ignore' | 'inherit' = 'ignore'): string =>
     [
       "const { spawn } = require('node:child_process'), fs = require('node:fs');",
-      `spawn(process.execPath, ['-e', ${JSON.stringify(WRITER)}, process.cwd()], { stdio: 'ignore' });`,
+      `spawn(process.execPath, ['-e', ${JSON.stringify(WRITER)}, process.cwd()], { stdio: '${stdio}' });`,
       "const wait = setInterval(() => { if (fs.existsSync('tick-0')) { clearInterval(wait); " + then + ' } }, 20);',
     ].join(' ');
   const ticks = async (): Promise<number> => (await readdir(tmpDir)).filter((name) => name.startsWith('tick-')).length;
   const run = (script: string, timeout = 30_000): Promise<CliResult> =>
-    runTree(process.execPath, ['-e', script], `node -e ${script}`, { cwd: tmpDir, timeout, env: process.env });
+    runTree(process.execPath, ['-e', script], { display: `node -e ${script}`, cwd: tmpDir, timeout, env: process.env });
   /** Ticks written after the call, over a second: zero when nothing of the tree outlived it. */
   async function ticksAfter(): Promise<number> {
     const before = await ticks();
@@ -524,6 +534,18 @@ describe('runTree', () => {
 
     expect(result.stderr).toMatch(/^node -e .* was killed \(\w+\) after \d+ ms: it outlived the 8000 ms timeout\.\n/);
     expect(await ticks(), 'the writer never ran, so this row proves nothing').toBeGreaterThan(0);
+    expect(await ticksAfter()).toBe(0);
+  }, 30_000);
+
+  it('kills a tree whose writer holds the pipes, so the run settles at its budget, not when the writer ends', async () => {
+    const startedAt = Date.now();
+    const result = await run(parentOfWriter('setTimeout(() => {}, 30_000);', 'inherit'), 8_000);
+    const settledAfter = Date.now() - startedAt;
+
+    expect(result.stderr).toMatch(/^node -e .* was killed \(\w+\) after \d+ ms: it outlived the 8000 ms timeout\.\n/);
+    expect(await ticks(), 'the writer never ran, so this row proves nothing').toBeGreaterThan(0);
+    // A kill of the leader alone leaves the pipes open until the writer exits on its own, 20 s after it started.
+    expect(settledAfter).toBeLessThan(12_000);
     expect(await ticksAfter()).toBe(0);
   }, 30_000);
 
