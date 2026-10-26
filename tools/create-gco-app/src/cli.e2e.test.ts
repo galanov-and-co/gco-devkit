@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { parse as parseYaml } from 'yaml';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished } from 'vitest';
 import {
   killProcessGroup,
   reapChildProcessGroups,
@@ -501,8 +501,9 @@ describe('runTree', () => {
   // `pnpm exec`, because pnpm 12 runs an exec'd command in a process group of its own (pnpm 11, which the scaffold pins,
   // does not); a grandchild writes a tick file every 100 ms. With `stdio: 'inherit'` it holds the leader's pipes, as
   // `create`'s `pnpm install` does (`src/create.ts` `runPnpm`), so `close` fires only once the group kill has taken
-  // it: the reported cell. With `stdio: 'ignore'` it holds nothing, so `close` fires when the leader ends and only the
-  // post-close sweep stops it.
+  // it: the reported cell. With `stdio: 'ignore'` it holds nothing. Past the budget the timer's group kill stops it and
+  // the post-close sweep is only the backup; in a run that ended, `close` fires when the leader ends and only the sweep
+  // stops it.
   const WRITER = [
     "const fs = require('node:fs'), path = require('node:path');",
     'let n = 0;',
@@ -529,7 +530,7 @@ describe('runTree', () => {
     return (await ticks()) - before;
   }
 
-  it('kills the whole tree a timeout killed, so nothing of it writes into cwd afterwards', async () => {
+  it('kills the whole tree a timeout killed, a writer that holds no pipes included, so nothing of it writes afterwards', async () => {
     const result = await run(parentOfWriter('setTimeout(() => {}, 30_000);'), 8_000);
 
     expect(result.stderr).toMatch(/^node -e .* was killed \(\w+\) after \d+ ms: it outlived the 8000 ms timeout\.\n/);
@@ -557,7 +558,7 @@ describe('runTree', () => {
     expect(await ticksAfter()).toBe(0);
   }, 30_000);
 
-  it('settleChildren, which afterEach runs first, ends a run still in flight before tmpDir is removed', async () => {
+  it('settleChildren waits for the run it ends, not only reaps it', async () => {
     const running = run(parentOfWriter('setTimeout(() => {}, 30_000);'), 60_000);
     while ((await ticks()) === 0) await new Promise((done) => setTimeout(done, 50));
     let settledFirst = false;
@@ -569,6 +570,18 @@ describe('runTree', () => {
     expect(settledFirst, 'settleChildren returned before the run settled').toBe(true);
     expect((await running).exitCode).not.toBe(0);
     expect(await ticksAfter()).toBe(0);
+  }, 30_000);
+
+  it('afterEach settles a run the test left in flight before it removes tmpDir', async () => {
+    let settled = false;
+    void run(parentOfWriter('setTimeout(() => {}, 30_000);'), 60_000).then(() => (settled = true));
+    while ((await ticks()) === 0) await new Promise((done) => setTimeout(done, 50));
+
+    // onTestFinished hooks run once the afterEach hooks have finished (@vitest/runner 4.1.12 `runTest`), and a failure
+    // here fails this test. The run's own budget is 60 s, so only afterEach's settleChildren can have settled it.
+    onTestFinished(() => {
+      expect(settled, 'afterEach removed tmpDir with the run still in flight').toBe(true);
+    });
   }, 30_000);
 });
 
