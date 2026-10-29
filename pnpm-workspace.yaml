@@ -16,16 +16,12 @@ minimumReleaseAgeExclude:
   # release (tech-stack.md §4). The glob is safe because `@galanov-and-co` is an npm
   # org scope, which the registry publisher-locks; every other exemption is pinned to
   # an exact version. An ERR_PNPM_NO_MATURE_MATCHING_VERSION is normally a reason
-  # to lower the target or wait; the reviewed security fix below is exceptional,
-  # pinned to exact bytes, automatically expired by the root guard
+  # to lower the target or wait. A reviewed security fix may be excepted only
+  # exceptionally: pinned to exact bytes, automatically expired by the root guard
   # (check-maturity-gate.mjs), and tracked for retirement in gco-portfolio#170. Do
   # not add a vendor glob or a new third-party version without a separate security
   # review.
   - "@galanov-and-co/*"
-  # GHSA-27r3-jxmh-p828. This exact patched release was published
-  # 2026-10-22T11:39:38Z and matures after seven days. Remove it by
-  # 2026-10-29T11:39:38Z (gco-portfolio#170).
-  - "body-parser@2.4.0"
 
 # GHSA-4q55-j62x-fr9h, GHSA-hx4r-w6wj-j8fg, GHSA-j22f-vq7h-c4qm, GHSA-mcm9-63f2-9j32,
 # GHSA-r9w8-h9r3-54w4, GHSA-wf3x-273g-mvxv and GHSA-x5rw-q4pp-hg5g (2026-10-01, fixed
