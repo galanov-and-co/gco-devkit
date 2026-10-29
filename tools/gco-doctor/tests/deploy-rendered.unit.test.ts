@@ -122,6 +122,29 @@ describe('deploy rule — a template Worker with rendered deployments', () => {
     ]);
   });
 
+  it('fails a single env entry that is not a table', async () => {
+    write(TEMPLATE.path, 'wrangler.toml', TEMPLATE_TOML);
+    write('deploy/gco-home-prod/gateway', 'wrangler.toml', rendered('[env]\nprod = "oops"\n'));
+    expect(errors(await run(TEMPLATE))).toEqual(['deploy/gco-home-prod/gateway: env.prod is not a table']);
+  });
+
+  it('follows a symlinked deployment directory, and ignores a link to a file or to nothing', async () => {
+    write(TEMPLATE.path, 'wrangler.toml', TEMPLATE_TOML);
+    write('rendered/gco-home-stg/gateway', 'wrangler.toml', rendered(env('stg')));
+    write('rendered/gco-home-prod/gateway', 'wrangler.toml', rendered(env('prod'), env('stg')));
+    fs.mkdirSync(path.join(root, 'deploy'), { recursive: true });
+    // A linked hub directory (the `*` segment) and a linked leaf (the literal segment) are both followed.
+    fs.symlinkSync(path.join(root, 'rendered/gco-home-stg'), path.join(root, 'deploy/gco-home-stg'));
+    fs.mkdirSync(path.join(root, 'deploy/gco-home-prod'));
+    fs.symlinkSync(path.join(root, 'rendered/gco-home-prod/gateway'), path.join(root, 'deploy/gco-home-prod/gateway'));
+    // Neither a link to a file nor a dangling link is a deployment directory.
+    fs.symlinkSync(path.join(root, TEMPLATE.path, 'wrangler.toml'), path.join(root, 'deploy/a-file'));
+    fs.symlinkSync(path.join(root, 'missing'), path.join(root, 'deploy/dangling'));
+    expect(errors(await run(TEMPLATE))).toEqual([
+      'deploy/gco-home-prod/gateway: Declares 2 env tables ([env.prod], [env.stg]); a rendered deployment declares exactly one',
+    ]);
+  });
+
   it('applies the deployed-config checks to the one env table: published hosts, routes, top-level routes', async () => {
     write(TEMPLATE.path, 'wrangler.toml', TEMPLATE_TOML);
     write(

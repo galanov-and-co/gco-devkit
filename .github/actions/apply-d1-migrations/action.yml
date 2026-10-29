@@ -6,7 +6,7 @@ inputs:
     description: 'D1 database name as configured in wrangler.toml (e.g., main-db)'
     required: true
   environment:
-    description: 'Target environment (staging or production)'
+    description: 'Target environment: staging, production, stg or prod (the wrangler --env the migrations apply to)'
     required: true
   migrations-path:
     description: 'Path to the d1 migration package with wrangler.toml (e.g., cloudflare/d1/main)'

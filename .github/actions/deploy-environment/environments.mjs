@@ -9,7 +9,8 @@
  * pseudo-locale scan) apply to every environment whose class is `production`. Anything else is
  * no deploy environment and is refused, so a misspelt production never deploys unguarded.
  *
- *   node environments.mjs    reads ENVIRONMENT, appends `class=<class>` to GITHUB_OUTPUT
+ *   node environments.mjs    reads ENVIRONMENT, appends `class=<class>` to GITHUB_OUTPUT; fails when
+ *                            the environment has no class or GITHUB_OUTPUT is unset
  *
  * gco-doctor holds a copy (`tools/gco-doctor/src/environments.ts`), since it ships without this
  * directory; its `environments-contract` unit test fails when the two differ.
@@ -42,6 +43,11 @@ if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.a
     console.log(`::error::${unknownEnvironment(environment)}`);
     process.exit(1);
   }
+  // Fail closed: a step that writes no class must fail, never leave the class empty for a later gate.
+  if (!process.env.GITHUB_OUTPUT) {
+    console.log(`::error::GITHUB_OUTPUT is not set, so the class of "${environment}" cannot be written`);
+    process.exit(1);
+  }
+  appendFileSync(process.env.GITHUB_OUTPUT, `class=${cls}\n`);
   console.log(`Environment ${environment} is ${cls}`);
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `class=${cls}\n`);
 }

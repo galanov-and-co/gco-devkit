@@ -17,6 +17,22 @@ interface Source {
   environmentClass: (code: string) => string | undefined;
 }
 
+/** Every code either side classes, then the refusals: case variants, empty, and Object.prototype names. */
+const PROBES: [string, string | undefined][] = [
+  ['staging', 'staging'],
+  ['stg', 'staging'],
+  ['production', 'production'],
+  ['prod', 'production'],
+  ['dev', undefined],
+  ['Prod', undefined],
+  ['PRODUCTION', undefined],
+  ['', undefined],
+  ['constructor', undefined],
+  ['toString', undefined],
+  ['__proto__', undefined],
+  ['hasOwnProperty', undefined],
+];
+
 describe('environment classes', () => {
   it("equal the deploy reusables' mapping, entry for entry", async () => {
     const source = (await import(pathToFileURL(SOURCE).href)) as Source;
@@ -24,13 +40,9 @@ describe('environment classes', () => {
     expect(Object.keys(ENVIRONMENT_CLASSES)).toEqual(Object.keys(source.ENVIRONMENT_CLASSES));
   });
 
-  it('map stg and prod to the two classes, keep the class names, and know nothing else', () => {
-    expect(environmentClass('stg')).toBe('staging');
-    expect(environmentClass('staging')).toBe('staging');
-    expect(environmentClass('prod')).toBe('production');
-    expect(environmentClass('production')).toBe('production');
-    for (const code of ['dev', 'Prod', 'PRODUCTION', '', 'constructor', 'toString']) {
-      expect(environmentClass(code)).toBeUndefined();
-    }
+  it.each(PROBES)('class %j as %j on both sides', async (code, expected) => {
+    const source = (await import(pathToFileURL(SOURCE).href)) as Source;
+    expect(environmentClass(code)).toBe(expected);
+    expect(source.environmentClass(code)).toBe(expected);
   });
 });

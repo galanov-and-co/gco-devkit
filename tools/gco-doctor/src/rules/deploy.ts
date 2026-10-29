@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { parse } from 'smol-toml';
 import { parse as parseYaml } from 'yaml';
@@ -393,7 +393,10 @@ function isPattern(value: unknown): value is string {
   return value.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..');
 }
 
-/** The directories under `projectRoot` the pattern matches, `*` matching within one name (no dot-names), sorted. */
+/**
+ * The directories under `projectRoot` the pattern matches, `*` matching within one name (no dot-names), sorted.
+ * A symlink counts when it resolves to a directory, as wrangler would deploy from it.
+ */
 async function expandPattern(projectRoot: string, pattern: string): Promise<string[]> {
   let dirs = [''];
   for (const segment of pattern.split('/')) {
@@ -412,14 +415,27 @@ async function expandPattern(projectRoot: string, pattern: string): Promise<stri
         continue;
       }
       for (const entry of entries) {
-        if (!entry.isDirectory() || !matcher.test(entry.name)) continue;
+        if (!matcher.test(entry.name)) continue;
         if (segment.includes('*') && entry.name.startsWith('.')) continue;
-        next.push(path.posix.join(dir, entry.name));
+        const rel = path.posix.join(dir, entry.name);
+        if (!entry.isDirectory() && !(entry.isSymbolicLink() && (await isDirectory(path.join(projectRoot, rel))))) {
+          continue;
+        }
+        next.push(rel);
       }
     }
     dirs = next;
   }
   return dirs.sort();
+}
+
+/** Whether `target` resolves, through any symlinks, to a directory. */
+async function isDirectory(target: string): Promise<boolean> {
+  try {
+    return (await stat(target)).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 /** One rendered deployment: exactly one env table, a deploy environment, its name written out. */
@@ -469,7 +485,10 @@ async function checkRendered(projectRoot: string, dir: string): Promise<RuleResu
       line,
     );
   }
-  if (!isTable(table)) return results;
+  if (!isTable(table)) {
+    report(context, `env.${code} is not a table`, `Render [env.${code}] as a table with its name and routes`, line);
+    return results;
+  }
   if (typeof table['name'] !== 'string' || table['name'].trim() === '') {
     report(context, `[env.${code}] writes no \`name\``, `Write the deployed Worker's name in [env.${code}]`, line);
   }

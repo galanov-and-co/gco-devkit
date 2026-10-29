@@ -56,7 +56,7 @@ afterAll(() => {
 });
 
 /** Runs the action's one step with bash as the runner would; returns its exit status, log and outputs. */
-function classify(code: string): { status: number; out: string; outputs: string } {
+function classify(code: string, withOutput = true): { status: number; out: string; outputs: string } {
   const action = parseYaml(read('.github/actions/deploy-environment/action.yml')) as Action;
   const steps = action.runs.steps;
   expect(steps).toHaveLength(1);
@@ -64,7 +64,9 @@ function classify(code: string): { status: number; out: string; outputs: string 
   expect(step.env?.['ENVIRONMENT']).toBe('${{ inputs.environment }}');
   const output = path.join(scratch, `out-${code || 'empty'}`);
   writeFileSync(output, '');
-  const env = { ...process.env, ENVIRONMENT: code, GITHUB_ACTION_PATH: ACTION_DIR, GITHUB_OUTPUT: output };
+  const env: NodeJS.ProcessEnv = { ...process.env, ENVIRONMENT: code, GITHUB_ACTION_PATH: ACTION_DIR };
+  if (withOutput) env['GITHUB_OUTPUT'] = output;
+  else delete env['GITHUB_OUTPUT'];
   try {
     const out = execFileSync('bash', ['-e', '-c', step.run ?? ''], { env, encoding: 'utf-8' });
     return { status: 0, out, outputs: readFileSync(output, 'utf-8') };
@@ -93,6 +95,12 @@ describe('deploy-environment action', () => {
     expect(r.outputs).toBe('');
   });
 
+  it('fails closed: a valid code with nowhere to write its class fails the step', () => {
+    const r = classify('prod', false);
+    expect(r.status).toBe(1);
+    expect(r.out).toMatch(/^::error::.*GITHUB_OUTPUT/m);
+  });
+
   it('exports the step output as `class`', () => {
     const action = parseYaml(read('.github/actions/deploy-environment/action.yml')) as Action;
     const id = action.runs.steps[0]!.id;
@@ -103,7 +111,7 @@ describe('deploy-environment action', () => {
 describe('gco-workers-deploy.yml production guards', () => {
   const validate = workflow.jobs['validate']!;
   const scan = workflow.jobs['pseudo-scan']!;
-  const IF = "inputs.enable-pseudo-scan && needs.validate.outputs.environment-class == 'production'";
+  const IF = "inputs.enable-pseudo-scan && needs.validate.outputs.environment-class != 'staging'";
 
   it('validate classifies inputs.environment with the action and exports the class', () => {
     const step = (validate.steps ?? []).find((s) => s.uses?.includes('/.github/actions/deploy-environment@'));
@@ -112,22 +120,33 @@ describe('gco-workers-deploy.yml production guards', () => {
     expect(validate.outputs?.['environment-class']).toBe(`\${{ steps.${step?.id}.outputs.class }}`);
   });
 
-  it('the pseudo-scan runs exactly when enabled and the class is production', () => {
+  it('the pseudo-scan runs when enabled unless the class is staging, so a missing class still scans', () => {
     expect(scan.if).toBe(IF);
     expect([scan.needs].flat()).toContain('validate');
-    // The `if` evaluated per code, the class taken from the action itself.
-    const runs = (code: string, enabled: boolean): boolean => {
-      const cls = /^class=(.*)$/m.exec(classify(code).outputs)?.[1];
-      return enabled && cls === 'production';
-    };
+    // The `if` evaluated per code, the class taken from the action itself; an absent output reads as ''.
+    const gate = (cls: string, enabled: boolean): boolean => enabled && cls !== 'staging';
+    const runs = (code: string, enabled: boolean): boolean =>
+      gate(/^class=(.*)$/m.exec(classify(code).outputs)?.[1] ?? '', enabled);
     expect(['staging', 'stg', 'production', 'prod'].filter((c) => runs(c, true))).toEqual(['production', 'prod']);
     expect(['production', 'prod'].filter((c) => runs(c, false))).toEqual([]);
+    expect(gate('', true)).toBe(true);
   });
 
   it("the scan dry-runs the caller's own wrangler env, so prod reads [env.prod]", () => {
     const step = (scan.steps ?? []).find((s) => s.uses?.includes('/.github/actions/pseudo-scan@'));
     expect(step?.with?.['target']).toBe('wrangler');
     expect(step?.with?.['wrangler-env']).toBe('${{ inputs.environment }}');
+  });
+
+  it('every action the Workers deploy passes the environment to names the accepted codes', () => {
+    for (const file of [
+      '.github/actions/apply-d1-migrations/action.yml',
+      '.github/actions/deploy-workers/action.yml',
+      '.github/actions/check-routes/action.yml',
+    ]) {
+      const action = parseYaml(read(file)) as { inputs: Record<string, { description?: string }> };
+      expect(action.inputs['environment']?.description, file).toMatch(/staging, production, stg or prod/);
+    }
   });
 
   it('no file on the deploy path compares the raw environment with production', () => {

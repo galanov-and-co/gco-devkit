@@ -115,6 +115,8 @@ jobs:
 
       # The one place this workflow decides whether the environment is production: the pseudo-scan below
       # reads this output, and the route guard reads the same mapping (deploy-environment/environments.mjs).
+      # The step fails when it writes no class, and the scan skips only an explicit staging class, so a
+      # missing class never skips the production scan.
       - name: Classify the environment
         id: environment
         uses: galanov-and-co/gco-devkit/.github/actions/deploy-environment@v1
@@ -250,7 +252,7 @@ jobs:
   pseudo-scan:
     name: Pseudo-locale Scan (${{ inputs.service-path }} v${{ inputs.version }})
     needs: validate
-    if: inputs.enable-pseudo-scan && needs.validate.outputs.environment-class == 'production'
+    if: inputs.enable-pseudo-scan && needs.validate.outputs.environment-class != 'staging'
     # runner-class: credential-bearing (write-capable organisation secret)
     #   As `validate` above: every job in this workflow is pinned by `CLOUDFLARE_API_TOKEN`.
     #   This job installs the product, so it is a job of its own: the deploy job installs nothing.
