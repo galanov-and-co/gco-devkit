@@ -128,7 +128,7 @@ describe('deploy rule — a template Worker with rendered deployments', () => {
     expect(errors(await run(TEMPLATE))).toEqual(['deploy/gco-home-prod/gateway: env.prod is not a table']);
   });
 
-  it('follows a symlinked deployment directory, and ignores a link to a file or to nothing', async () => {
+  it('follows a symlinked deployment directory, and ignores a link to a file', async () => {
     write(TEMPLATE.path, 'wrangler.toml', TEMPLATE_TOML);
     write('rendered/gco-home-stg/gateway', 'wrangler.toml', rendered(env('stg')));
     write('rendered/gco-home-prod/gateway', 'wrangler.toml', rendered(env('prod'), env('stg')));
@@ -137,12 +137,20 @@ describe('deploy rule — a template Worker with rendered deployments', () => {
     fs.symlinkSync(path.join(root, 'rendered/gco-home-stg'), path.join(root, 'deploy/gco-home-stg'));
     fs.mkdirSync(path.join(root, 'deploy/gco-home-prod'));
     fs.symlinkSync(path.join(root, 'rendered/gco-home-prod/gateway'), path.join(root, 'deploy/gco-home-prod/gateway'));
-    // Neither a link to a file nor a dangling link is a deployment directory.
+    // A link to a file is no deployment directory; a dangling hub link is an empty one.
     fs.symlinkSync(path.join(root, TEMPLATE.path, 'wrangler.toml'), path.join(root, 'deploy/a-file'));
     fs.symlinkSync(path.join(root, 'missing'), path.join(root, 'deploy/dangling'));
     expect(errors(await run(TEMPLATE))).toEqual([
       'deploy/gco-home-prod/gateway: Declares 2 env tables ([env.prod], [env.stg]); a rendered deployment declares exactly one',
     ]);
+  });
+
+  it('a dangling symlink the pattern matches is a deployment with no config', async () => {
+    write(TEMPLATE.path, 'wrangler.toml', TEMPLATE_TOML);
+    write('deploy/gco-home-stg/gateway', 'wrangler.toml', rendered(env('stg')));
+    fs.mkdirSync(path.join(root, 'deploy/gco-home-prod'), { recursive: true });
+    fs.symlinkSync(path.join(root, 'rendered/gone'), path.join(root, 'deploy/gco-home-prod/gateway'));
+    expect(errors(await run(TEMPLATE))).toEqual(['deploy/gco-home-prod/gateway: No wrangler.toml']);
   });
 
   it('applies the deployed-config checks to the one env table: published hosts, routes, top-level routes', async () => {

@@ -113,10 +113,9 @@ jobs:
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
 
-      # The one place this workflow decides whether the environment is production: the pseudo-scan below
-      # reads this output, and the route guard reads the same mapping (deploy-environment/environments.mjs).
-      # The step fails when it writes no class, and the scan skips only an explicit staging class, so a
-      # missing class never skips the production scan.
+      # Classifies the environment once: the pseudo-scan below reads this output, and the route guard reads
+      # the same mapping (deploy-environment/environments.mjs). The step fails on an unknown environment. The
+      # scan's gate is what fails closed: it skips only an explicit staging class, so an empty class scans.
       - name: Classify the environment
         id: environment
         uses: galanov-and-co/gco-devkit/.github/actions/deploy-environment@v1

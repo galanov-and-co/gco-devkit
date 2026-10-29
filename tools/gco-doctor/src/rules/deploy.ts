@@ -395,7 +395,8 @@ function isPattern(value: unknown): value is string {
 
 /**
  * The directories under `projectRoot` the pattern matches, `*` matching within one name (no dot-names), sorted.
- * A symlink counts when it resolves to a directory, as wrangler would deploy from it.
+ * A symlink counts when it resolves to a directory, as wrangler would deploy from it, and when it resolves
+ * to nothing: a dangling match is a deployment with no config, which `checkRendered` reports.
  */
 async function expandPattern(projectRoot: string, pattern: string): Promise<string[]> {
   let dirs = [''];
@@ -418,7 +419,7 @@ async function expandPattern(projectRoot: string, pattern: string): Promise<stri
         if (!matcher.test(entry.name)) continue;
         if (segment.includes('*') && entry.name.startsWith('.')) continue;
         const rel = path.posix.join(dir, entry.name);
-        if (!entry.isDirectory() && !(entry.isSymbolicLink() && (await isDirectory(path.join(projectRoot, rel))))) {
+        if (!entry.isDirectory() && !(entry.isSymbolicLink() && (await linksToDirectoryOrNothing(path.join(projectRoot, rel))))) {
           continue;
         }
         next.push(rel);
@@ -429,12 +430,12 @@ async function expandPattern(projectRoot: string, pattern: string): Promise<stri
   return dirs.sort();
 }
 
-/** Whether `target` resolves, through any symlinks, to a directory. */
-async function isDirectory(target: string): Promise<boolean> {
+/** Whether the symlink `target` resolves to a directory, or to nothing at all (dangling). */
+async function linksToDirectoryOrNothing(target: string): Promise<boolean> {
   try {
     return (await stat(target)).isDirectory();
-  } catch {
-    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT';
   }
 }
 
