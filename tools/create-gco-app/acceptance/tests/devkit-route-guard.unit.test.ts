@@ -317,6 +317,44 @@ describe('pre mode', () => {
     expect(result.lines.at(-1)).toBe('Live routes already match.');
   });
 
+  // A rendered deployment (gco-hub) names its one env table by the hub's environment code. The guard
+  // classes the code through `deploy-environment/environments.mjs`, so `prod` is production.
+  const RENDERED_PROD = [
+    'name = "w"',
+    'main = "x.ts"',
+    'compatibility_date = "2026-01-01"',
+    '[env.prod]',
+    'name = "h-hub-gateway-prod"',
+    'routes = [ { pattern = "example.com/*", zone_name = "example.com" } ]',
+    '',
+  ].join('\n');
+  const RENDERED_STG = RENDERED_PROD.replaceAll('prod', 'stg');
+
+  it('prod is production: a difference fails without route-change', async () => {
+    zones['example.com'] = { id: 'z1', routes: [] };
+    await expect(run('pre', 'prod', config('rendered-prod-diff', RENDERED_PROD))).rejects.toThrow(
+      /h-hub-gateway-prod \(--env prod\)[\s\S]*The production routes would change[\s\S]*Nothing has been uploaded/,
+    );
+    const allowed = await run('pre', 'prod', config('rendered-prod-ok', RENDERED_PROD), true);
+    expect(allowed.lines.at(-1)).toBe('The deploy applies this difference.');
+  });
+
+  it('stg is staging: the same difference is printed and applied', async () => {
+    zones['example.com'] = { id: 'z1', routes: [] };
+    const result = await run('pre', 'stg', config('rendered-stg-diff', RENDERED_STG));
+    expect(result.lines.join('\n')).toMatch(/To add: example\.com\/\*[\s\S]*The deploy applies this difference/);
+  });
+
+  it('an environment that is no deploy environment fails before any request', async () => {
+    zones['example.com'] = { id: 'z1', routes: [] };
+    for (const environment of ['dev', 'Production', '']) {
+      await expect(run('pre', environment, config(`unknown-${environment || 'empty'}`, TWO_ENVS))).rejects.toThrow(
+        /is not a deploy environment \(staging, stg, production, prod\)/,
+      );
+    }
+    expect(requests).toEqual([]);
+  });
+
   it('a staging difference passes and is printed', async () => {
     zones['example.com'] = { id: 'z1', routes: [{ pattern: 'old.example.com/*', script: 'w-staging' }] };
     const result = await run('pre', 'staging', config('staging-diff', TWO_ENVS));

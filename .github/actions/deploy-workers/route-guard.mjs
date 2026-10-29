@@ -15,7 +15,8 @@
  * route given by `zone_id` or as a bare string, and a declared pattern another script holds.
  *
  * `pre` lists the live routes of every declared zone and compares those bound to this
- * script with the declared set. On production a difference fails before anything uploads,
+ * script with the declared set. On production (`production` or `prod`, per
+ * `../deploy-environment/environments.mjs`) a difference fails before anything uploads,
  * unless the dispatch said `route-change: true`. Elsewhere the difference is printed and
  * wrangler applies it.
  *
@@ -28,6 +29,7 @@
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
+import { environmentClass, unknownEnvironment } from '../deploy-environment/environments.mjs';
 import { ReaderError, effectiveConfig, findConfigFile, loadReader } from './wrangler-reader.mjs';
 
 export class GuardError extends Error {
@@ -190,6 +192,8 @@ function list(routes) {
  * `read` is the wrangler config reader; `fetch` and `base` reach Cloudflare.
  */
 export async function runGuard({ mode, environment, routeChange, configPath, read, fetch, token, base }) {
+  const environmentKind = environmentClass(environment);
+  if (environmentKind === undefined) throw new GuardError(`${unknownEnvironment(environment)}.`);
   const { script, routes } = readRoutes(read, configPath, environment);
   if (script === undefined) throw new GuardError(`--env ${environment} resolves to no Worker name.`);
 
@@ -219,7 +223,7 @@ export async function runGuard({ mode, environment, routeChange, configPath, rea
   if (diff.removed.length > 0) lines.push(`To remove: ${list(diff.removed)}`);
 
   if (mode === 'pre') {
-    if (changed && environment === 'production' && !routeChange) {
+    if (changed && environmentKind === 'production' && !routeChange) {
       throw new GuardError(
         `${lines.join('\n')}\nThe production routes would change, and this dispatch did not say so. ` +
           `Nothing has been uploaded. ${ROUTE_CHANGE_HELP}`,

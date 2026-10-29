@@ -7,6 +7,12 @@ export interface Component {
   name: string;
   type: 'frontend' | 'worker' | 'go' | 'mobile';
   path: string;
+  /**
+   * A Worker whose `wrangler.toml` is a template: the path pattern, relative to the project root
+   * with `*` matching within one directory name, of the directories its rendered deployments are
+   * written to (e.g. `deploy/*\/gateway`). Read as written; the `deploy` rule checks it.
+   */
+  deployments?: unknown;
 }
 
 export interface DatabaseResource {

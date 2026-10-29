@@ -38,6 +38,21 @@ ignored. A frontend with no `wrangler.toml` yet (before `pnpm mode:static` or `m
 and a `wrangler.json(c)` are warnings; a Worker with no config is an error. Other
 environments are not checked.
 
+A Worker whose `wrangler.toml` is only a template, rendered into one package per
+deployment, declares where those land with `deployments` on its `.gco.spec.json`
+component: a path pattern relative to the project root, `*` matching within one
+directory name (`{ "type": "worker", "name": "gateway", "path": "edge/workers/gateway",
+"deployments": "deploy/*/gateway" }`). The template is then not asked for
+`[env.staging]` or `[env.production]`. Each directory the pattern matches must hold a
+`wrangler.toml` with exactly one env table, named by a deploy environment (`staging`,
+`stg`, `production` or `prod`, the mapping gco-devkit's `deploy-environment` action
+holds), with its `name` written in it, and that table passes the route and
+`workers_dev`/`preview_urls` checks above; a top-level `route` or `routes` is an error
+there too. A pattern that matches no directory, a matched directory without a
+`wrangler.toml`, a pattern that is not relative (absolute, `.` or `..` segments, `**`)
+and `deployments` on a frontend are errors. A Worker without `deployments` is checked
+as above.
+
 `expo-notifier` (H1 of the adoptable-SDK notifier's heartbeat) errors on any
 repository whose pnpm workspace declares a named catalog containing an `expo`
 key and which carries no workflow with a `schedule:` trigger calling

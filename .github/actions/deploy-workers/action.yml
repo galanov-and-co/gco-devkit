@@ -6,7 +6,7 @@ inputs:
     description: 'Path to service directory containing wrangler.toml and dist/'
     required: true
   environment:
-    description: 'Target environment (staging or production)'
+    description: 'Target environment: staging, production, stg or prod (classed by deploy-environment/environments.mjs)'
     required: true
   cloudflare-api-token:
     description: 'Cloudflare API token. Not read on a dry run.'

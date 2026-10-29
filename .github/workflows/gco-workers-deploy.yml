@@ -12,7 +12,10 @@ on:
         required: true
         type: string
       environment:
-        description: 'Target environment (staging or production)'
+        description: >-
+          Target environment: `staging` or `production`, or the code `stg` or `prod` (the name of the one
+          `[env.<code>]` a rendered deployment declares). wrangler deploys `--env` exactly this name; `production`
+          and `prod` get the production guards. Any other value fails the run in `validate`.
         required: true
         type: string
       version:
@@ -36,7 +39,7 @@ on:
         default: ''
       enable-pseudo-scan:
         description: >-
-          When environment is production, scan a production-env wrangler dry run of the release artifact for a
+          When environment is production or prod, scan a wrangler dry run of the release artifact (its own --env) for a
           pseudo-locale (gco-i18n pseudo-scan) and deploy only if it is clean. The product installs
           @galanov-and-co/i18n-cli, so the caller maps PACKAGES_READ_TOKEN.
         required: false
@@ -86,6 +89,7 @@ jobs:
       package-name: ${{ steps.meta.outputs.package-name }}
       component: ${{ steps.meta.outputs.component }}
       tag: ${{ steps.meta.outputs.tag }}
+      environment-class: ${{ steps.environment.outputs.class }}
     steps:
       # ROUTING EVIDENCE — first step, and it prints to the LOG before it touches the
       # job summary. `{ ... } | tee -a "$GITHUB_STEP_SUMMARY"` MASKS EXIT STATUS: under
@@ -108,6 +112,15 @@ jobs:
           echo "gco-runner-evidence job=${{ github.job }} name=${{ runner.name }} arch=${{ runner.arch }} os=${{ runner.os }}"
           printf '%s\n' "- \`${{ github.job }}\`: runner.name \`${{ runner.name }}\`, runner.arch \`${{ runner.arch }}\`" >> "$GITHUB_STEP_SUMMARY" \
             || echo "gco-runner-evidence: job-summary append FAILED — the log line above is the evidence"
+
+      # Classifies the environment once: the pseudo-scan below reads this output, and the route guard reads
+      # the same mapping (deploy-environment/environments.mjs). The step fails on an unknown environment. The
+      # scan's gate is what fails closed: it skips only an explicit staging class, so an empty class scans.
+      - name: Classify the environment
+        id: environment
+        uses: galanov-and-co/gco-devkit/.github/actions/deploy-environment@v1
+        with:
+          environment: ${{ inputs.environment }}
 
       - name: Checkout
         uses: actions/checkout@v7
@@ -238,7 +251,7 @@ jobs:
   pseudo-scan:
     name: Pseudo-locale Scan (${{ inputs.service-path }} v${{ inputs.version }})
     needs: validate
-    if: inputs.enable-pseudo-scan && inputs.environment == 'production'
+    if: inputs.enable-pseudo-scan && needs.validate.outputs.environment-class != 'staging'
     # runner-class: credential-bearing (write-capable organisation secret)
     #   As `validate` above: every job in this workflow is pinned by `CLOUDFLARE_API_TOKEN`.
     #   This job installs the product, so it is a job of its own: the deploy job installs nothing.
@@ -299,6 +312,7 @@ jobs:
         with:
           working-directory: ${{ inputs.service-path }}
           target: wrangler
+          wrangler-env: ${{ inputs.environment }}
 
   deploy:
     name: Deploy Workers (${{ inputs.service-path }} v${{ inputs.version }} -> ${{ inputs.environment }})
