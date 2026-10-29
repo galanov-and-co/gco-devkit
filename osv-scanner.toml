@@ -461,3 +461,23 @@ reason = "uuid@7.0.3 via expo -> @expo/config-plugins -> xcode@3.0.1, a devkit-o
 id = "GHSA-mrhx-c7xc-m3w5"
 ignoreUntil = 2026-11-01T00:00:00Z
 reason = "zod@3.25.76 is reachable only via tools/create-gco-app's Expo 57 development dependency -> @expo/cli, absent from the published CLI runtime graph; generated apps resolve their own graph. No patched Zod 3 exists. Every Zod 4 resolution is >=4.6.6 and an independent pre-install CI guard enforces that floor despite this advisory-ID-wide ignore. Reassess 2026-11-01 under gco-portfolio#170."
+
+# GHSA-gcqx-w48m-w2h4 (CVE-2026-93753): prototype poisoning through deepmerge's
+# mergeObject(), affecting 4.2.0 through 4.3.1. 4.3.1 is the latest release, so
+# no fixed version exists to raise to. The only resolution here is
+# tools/create-gco-app's Expo 57 development dependency -> @expo/config@57.0.9
+# (reached from expo, @expo/cli, @expo/metro-config, @expo/prebuild-config and
+# @expo/local-build-cache-provider).
+# @expo/config calls deepmerge in one function, mergeConfigModifications
+# (build/Config.js), which merges the developer's own app config with the
+# modifications the Expo CLI computes when it writes app.json. Both sides come
+# from the local project and the CLI, never from untrusted input, and none of it
+# is bundled into an app or the published create-gco-app runtime.
+#
+# Hand-authored, so it carries an expiry: a deepmerge fix or an Expo bump that
+# drops it retires the entry. Re-derive on the date; do not extend it blindly.
+# Generated mobile apps resolve their own Expo graph and need their own review.
+[[IgnoredVulns]]
+id = "GHSA-gcqx-w48m-w2h4"
+ignoreUntil = 2027-02-01T00:00:00Z
+reason = "deepmerge@4.3.1 (latest; no fixed release) via tools/create-gco-app's Expo 57 devDependency -> @expo/config@57.0.9, absent from the published CLI runtime. Its only call site, @expo/config mergeConfigModifications, merges the developer's own app config with CLI-computed modifications at development time, so no attacker-supplied object reaches the vulnerable mergeObject() path."
