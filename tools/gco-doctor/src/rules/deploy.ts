@@ -3,6 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parse } from 'smol-toml';
 import { parse as parseYaml } from 'yaml';
+import { ENVIRONMENT_CLASSES, environmentClass } from '../environments.js';
 import type { Component } from '../manifest.js';
 import type { Rule, RuleResult } from '../types.js';
 
@@ -22,6 +23,13 @@ import type { Rule, RuleResult } from '../types.js';
  * may carry the path a frontend serves when several share the host. Its
  * `STAGING_SITE_URL` is only a warning: a staging host may differ on purpose (gco-iam
  * routes `auth-staging.` while the shared staging name stays).
+ *
+ * A Worker whose component declares `deployments` in `.gco.spec.json` is a template: its own
+ * `wrangler.toml` is never deployed, so it is not asked for environments. Each directory the
+ * pattern matches holds a rendered deployment, deployed `--env <code>` by the shared Workers
+ * deploy: its `wrangler.toml` must declare exactly one env table, named by a deploy environment
+ * (`../environments.ts`), with its `name` written out, and pass the checks above for that table.
+ * A pattern that matches no directory is an error.
  */
 
 const ENVIRONMENTS = ['staging', 'production'] as const;
@@ -377,8 +385,159 @@ function checkStagingSiteUrl(context: Context, config: Record<string, unknown>, 
   }
 }
 
+const SPEC = '.gco.spec.json';
+
+/** A pattern `deployments` may hold: relative, `/`-separated, no empty, `.` or `..` segment, no `**`. */
+function isPattern(value: unknown): value is string {
+  if (typeof value !== 'string' || value === '' || value.includes('**') || value.includes('\\')) return false;
+  return value.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..');
+}
+
+/** The directories under `projectRoot` the pattern matches, `*` matching within one name (no dot-names), sorted. */
+async function expandPattern(projectRoot: string, pattern: string): Promise<string[]> {
+  let dirs = [''];
+  for (const segment of pattern.split('/')) {
+    const matcher = new RegExp(
+      `^${segment
+        .split('*')
+        .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+        .join('[^/]*')}$`,
+    );
+    const next: string[] = [];
+    for (const dir of dirs) {
+      let entries;
+      try {
+        entries = await readdir(path.join(projectRoot, dir), { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const entry of entries) {
+        if (!entry.isDirectory() || !matcher.test(entry.name)) continue;
+        if (segment.includes('*') && entry.name.startsWith('.')) continue;
+        next.push(path.posix.join(dir, entry.name));
+      }
+    }
+    dirs = next;
+  }
+  return dirs.sort();
+}
+
+/** One rendered deployment: exactly one env table, a deploy environment, its name written out. */
+async function checkRendered(projectRoot: string, dir: string): Promise<RuleResult[]> {
+  const results: RuleResult[] = [];
+  const file = path.join(projectRoot, dir, WRANGLER);
+  if (!existsSync(file)) {
+    results.push({
+      resource: dir,
+      file: WRANGLER,
+      message: `No ${WRANGLER}`,
+      action: 'Render this deployment again, or remove the directory',
+    });
+    return results;
+  }
+  const text = await readFile(file, 'utf-8');
+  const context: Context = { resource: dir, text, results };
+  let top: Table;
+  try {
+    top = parse(text) as Table;
+  } catch (error) {
+    report(context, `${WRANGLER} does not parse: ${(error as Error).message.split('\n')[0]}`, 'Fix the render');
+    return results;
+  }
+  checkTopLevelRoutes(context, top);
+
+  const envs = isTable(top['env']) ? top['env'] : {};
+  const codes = Object.keys(envs);
+  if (codes.length !== 1) {
+    report(
+      context,
+      codes.length === 0
+        ? 'Declares no env table; a rendered deployment declares exactly one'
+        : `Declares ${codes.length} env tables (${codes.map((code) => `[env.${code}]`).join(', ')}); a rendered deployment declares exactly one`,
+      'Render one deployment per directory, with the one [env.<code>] it is deployed with',
+    );
+    return results;
+  }
+  const code = codes[0]!;
+  const table = envs[code];
+  const line = lineOf(text, `[env.${code}]`);
+  if (environmentClass(code) === undefined) {
+    report(
+      context,
+      `[env.${code}] is not a deploy environment (${Object.keys(ENVIRONMENT_CLASSES).join(', ')})`,
+      'Name the env table by the environment the deploy is dispatched with',
+      line,
+    );
+  }
+  if (!isTable(table)) return results;
+  if (typeof table['name'] !== 'string' || table['name'].trim() === '') {
+    report(context, `[env.${code}] writes no \`name\``, `Write the deployed Worker's name in [env.${code}]`, line);
+  }
+  checkRoutes(context, code, table, line);
+  checkPublishedHosts(context, code, top, table, line);
+  return results;
+}
+
+/** A template Worker: its pattern, its template, and each rendered deployment. */
+async function checkTemplate(projectRoot: string, component: Component): Promise<RuleResult[]> {
+  const pattern = component.deployments;
+  if (!isPattern(pattern)) {
+    return [
+      {
+        resource: component.path,
+        file: SPEC,
+        message: `deployments ${JSON.stringify(pattern)} is not a relative path pattern`,
+        action: 'Name the directories the deployments render to, relative to the project root, e.g. "deploy/*/gateway"',
+      },
+    ];
+  }
+  const results: RuleResult[] = [];
+  if (!existsSync(path.join(projectRoot, component.path, WRANGLER))) {
+    results.push({
+      resource: component.path,
+      file: WRANGLER,
+      message: `No ${WRANGLER}`,
+      action: 'Add the template the deployments render from',
+    });
+  }
+  const dirs = await expandPattern(projectRoot, pattern);
+  if (dirs.length === 0) {
+    results.push({
+      resource: component.path,
+      file: SPEC,
+      message: `No rendered deployment matches deployments "${pattern}"`,
+      action: 'Render and commit the deployments, or remove `deployments` from the component',
+    });
+  }
+  for (const dir of dirs) results.push(...(await checkRendered(projectRoot, dir)));
+  return results;
+}
+
+/** A top-level `route` or `routes` is inherited by every environment. */
+function checkTopLevelRoutes(context: Context, top: Table): void {
+  for (const key of ['route', 'routes']) {
+    if (top[key] !== undefined) {
+      report(
+        context,
+        `Top-level \`${key}\` is inherited by every environment, so staging would claim the production hosts`,
+        `Move \`${key}\` into [env.staging] and [env.production] as \`routes\``,
+        topLevelLine(context.text, key),
+      );
+    }
+  }
+}
+
 async function checkComponent(projectRoot: string, component: Component): Promise<RuleResult[]> {
   const results: RuleResult[] = [];
+  if (component.deployments !== undefined) {
+    if (component.type === 'worker') return checkTemplate(projectRoot, component);
+    results.push({
+      resource: component.path,
+      file: SPEC,
+      message: `\`deployments\` is declared on a ${component.type}; only a worker renders its deployments`,
+      action: 'Remove `deployments` from the component',
+    });
+  }
   const componentDir = path.join(projectRoot, component.path);
   const file = path.join(componentDir, WRANGLER);
   if (!existsSync(file)) {
@@ -420,16 +579,7 @@ async function checkComponent(projectRoot: string, component: Component): Promis
     return results;
   }
 
-  for (const key of ['route', 'routes']) {
-    if (top[key] !== undefined) {
-      report(
-        context,
-        `Top-level \`${key}\` is inherited by every environment, so staging would claim the production hosts`,
-        `Move \`${key}\` into [env.staging] and [env.production] as \`routes\``,
-        topLevelLine(text, key),
-      );
-    }
-  }
+  checkTopLevelRoutes(context, top);
 
   const envs = isTable(top['env']) ? top['env'] : {};
   const patterns: Record<string, string[]> = {};

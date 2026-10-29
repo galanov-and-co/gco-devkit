@@ -1,0 +1,47 @@
+#!/usr/bin/env node
+/**
+ * The one mapping of a deploy's environment to its class.
+ *
+ * A caller of the shared Workers deploy passes `environment` as a class name (`staging`,
+ * `production`) or as an environment code (`stg`, `prod`), the name of the one `[env.<code>]`
+ * a rendered deployment declares (gco-hub). wrangler deploys `--env <environment>` as given; the
+ * production-only guards (the route guard's refusal of an undeclared route change, the
+ * pseudo-locale scan) apply to every environment whose class is `production`. Anything else is
+ * no deploy environment and is refused, so a misspelt production never deploys unguarded.
+ *
+ *   node environments.mjs    reads ENVIRONMENT, appends `class=<class>` to GITHUB_OUTPUT
+ *
+ * gco-doctor holds a copy (`tools/gco-doctor/src/environments.ts`), since it ships without this
+ * directory; its `environments-contract` unit test fails when the two differ.
+ */
+
+import { appendFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+export const ENVIRONMENT_CLASSES = Object.freeze({
+  staging: 'staging',
+  stg: 'staging',
+  production: 'production',
+  prod: 'production',
+});
+
+/** The class of `environment`, or undefined when it is no deploy environment. */
+export function environmentClass(environment) {
+  return Object.hasOwn(ENVIRONMENT_CLASSES, environment) ? ENVIRONMENT_CLASSES[environment] : undefined;
+}
+
+/** The refusal for an environment with no class. */
+export function unknownEnvironment(environment) {
+  return `"${environment}" is not a deploy environment (${Object.keys(ENVIRONMENT_CLASSES).join(', ')})`;
+}
+
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const environment = process.env.ENVIRONMENT ?? '';
+  const cls = environmentClass(environment);
+  if (cls === undefined) {
+    console.log(`::error::${unknownEnvironment(environment)}`);
+    process.exit(1);
+  }
+  console.log(`Environment ${environment} is ${cls}`);
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `class=${cls}\n`);
+}

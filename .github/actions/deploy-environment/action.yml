@@ -1,0 +1,24 @@
+name: Deploy Environment Class
+description: >-
+  The class (staging or production) of a deploy environment: a class name, or the code stg or prod. Fails on
+  anything else. The mapping is environments.mjs, which the route guard reads too.
+
+inputs:
+  environment:
+    description: 'The environment a deploy targets: staging, production, stg or prod'
+    required: true
+
+outputs:
+  class:
+    description: '`staging` or `production`'
+    value: ${{ steps.classify.outputs.class }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Classify the environment
+      id: classify
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+      run: node "$GITHUB_ACTION_PATH/environments.mjs"
