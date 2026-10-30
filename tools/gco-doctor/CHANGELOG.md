@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.1.0](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v4.0.2...gco-doctor-v4.1.0) (2026-10-30)
+
+
+### Features
+
+* **gco-doctor:** check rendered Worker deployments and class prod as production ([#1120](https://github.com/galanov-and-co/gco-devkit/issues/1120)) ([22bc8fd](https://github.com/galanov-and-co/gco-devkit/commit/22bc8fd7722c9bf1c2c4a0024725e9b324eb7a49))
+
 ## [4.0.2](https://github.com/galanov-and-co/gco-devkit/compare/gco-doctor-v4.0.1...gco-doctor-v4.0.2) (2026-10-24)
 
 
