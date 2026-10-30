@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.2.0](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.11...create-gco-app-v7.2.0) (2026-10-29)
+
+
+### Features
+
+* **gco-doctor:** check rendered Worker deployments and class prod as production ([#1120](https://github.com/galanov-and-co/gco-devkit/issues/1120)) ([22bc8fd](https://github.com/galanov-and-co/gco-devkit/commit/22bc8fd7722c9bf1c2c4a0024725e9b324eb7a49))
+
 ## [7.1.11](https://github.com/galanov-and-co/gco-devkit/compare/create-gco-app-v7.1.10...create-gco-app-v7.1.11) (2026-10-26)
 
 
