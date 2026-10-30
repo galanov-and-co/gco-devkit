@@ -317,7 +317,7 @@ describe('pre mode', () => {
     expect(result.lines.at(-1)).toBe('Live routes already match.');
   });
 
-  // A rendered deployment (gco-hub) names its one env table by the hub's environment code. The guard
+  // A rendered deployment (gco-platform) names its one env table by the hub's environment code. The guard
   // classes the code through `deploy-environment/environments.mjs`, so `prod` is production.
   const RENDERED_PROD = [
     'name = "w"',
