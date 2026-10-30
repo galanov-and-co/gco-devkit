@@ -32,7 +32,7 @@ const UNMARKED: Component = { type: 'worker', name: 'gateway', path: 'edge/worke
 
 function manifest(...components: Component[]): ProjectManifest {
   return {
-    name: 'gco-hub',
+    name: 'gco-platform',
     spec: { org: 'galanov-and-co', domain: 'galanov.co', i18n: undefined, components, databases: [] },
   };
 }

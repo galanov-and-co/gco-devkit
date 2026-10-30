@@ -4,7 +4,7 @@
  *
  * A caller of the shared Workers deploy passes `environment` as a class name (`staging`,
  * `production`) or as an environment code (`stg`, `prod`), the name of the one `[env.<code>]`
- * a rendered deployment declares (gco-hub). wrangler deploys `--env <environment>` as given; the
+ * a rendered deployment declares (gco-platform). wrangler deploys `--env <environment>` as given; the
  * production-only guards (the route guard's refusal of an undeclared route change, the
  * pseudo-locale scan) apply to every environment whose class is `production`. Anything else is
  * no deploy environment and is refused, so a misspelt production never deploys unguarded.

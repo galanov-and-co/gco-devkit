@@ -2,7 +2,7 @@
  * UNIT — which environments `gco-workers-deploy.yml` treats as production.
  *
  * A caller passes `environment` as a class name (`staging`, `production`) or as an environment code
- * (`stg`, `prod`: gco-hub's rendered deployments, one `[env.<code>]` each). The one mapping is
+ * (`stg`, `prod`: gco-platform's rendered deployments, one `[env.<code>]` each). The one mapping is
  * `.github/actions/deploy-environment/environments.mjs`. These rows pin that the reusable's two
  * production-only guards read it and nothing else:
  *
