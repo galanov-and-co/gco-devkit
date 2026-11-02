@@ -61,6 +61,12 @@ on:
       # @galanov-and-co/* packages. Optional because a project with neither never installs.
       PACKAGES_READ_TOKEN:
         required: false
+      # The account wrangler deploys to. Optional: wrangler otherwise has to look the account up; Cloudflare
+      # documents CLOUDFLARE_ACCOUNT_ID with account-owned tokens. A caller using `secrets: inherit` passes any
+      # repository, environment or organization secret of this name, so that secret must name the account the
+      # token deploys to. A secret, so no committed file carries the account id.
+      CLOUDFLARE_ACCOUNT_ID:
+        required: false
 
 permissions:
   contents: read
@@ -247,6 +253,7 @@ jobs:
           environment: ${{ inputs.environment }}
           migrations-path: ${{ inputs.migrations-path }}
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
   pseudo-scan:
     name: Pseudo-locale Scan (${{ inputs.service-path }} v${{ inputs.version }})
@@ -396,6 +403,7 @@ jobs:
           environment: ${{ inputs.environment }}
           route-change: ${{ inputs.route-change }}
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Post-deploy smoke check
         if: inputs.smoke-check-urls != ''

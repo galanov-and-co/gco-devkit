@@ -12,6 +12,12 @@ inputs:
     description: 'Cloudflare API token. Not read on a dry run.'
     required: false
     default: ''
+  cloudflare-account-id:
+    description: >-
+      Cloudflare account id, set as CLOUDFLARE_ACCOUNT_ID for wrangler only. Empty (the default): wrangler otherwise has
+      to look the account up; Cloudflare documents CLOUDFLARE_ACCOUNT_ID with account-owned tokens.
+    required: false
+    default: ''
   route-change:
     description: >-
       'true' allows a production deploy to change the Worker's routes. Ignored on any other
@@ -168,6 +174,7 @@ runs:
       working-directory: ${{ inputs.service-path }}
       env:
         CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
         ENVIRONMENT: ${{ inputs.environment }}
         WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
         DRY_RUN: ${{ inputs.dry-run }}
@@ -203,6 +210,7 @@ runs:
       working-directory: ${{ inputs.service-path }}
       env:
         CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
         ENVIRONMENT: ${{ inputs.environment }}
         WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
         OUTPUT_FILE: ${{ runner.temp }}/gco-wrangler-output.ndjson
