@@ -93,6 +93,21 @@ it('apply-d1-migrations gives it to wrangler-action as accountId', () => {
   );
   expect(wrangler).toHaveLength(1);
   expect(wrangler[0]!.with?.['accountId']).toBe(INPUT);
+  const others = action('apply-d1-migrations').runs.steps.filter(
+    (step) => !step.uses?.startsWith('cloudflare/wrangler-action@'),
+  );
+  for (const step of others) expect(namesIt(step.env), step.name).toBe(false);
+});
+
+it('no run: script reads it: only env and wrangler-action carry it', () => {
+  const runs = [
+    ...Object.values(workflow.jobs).flatMap((job) => job.steps ?? []),
+    ...action('deploy-workers').runs.steps,
+    ...action('check-routes').runs.steps,
+  ].filter((step) => step.run !== undefined);
+  expect(runs.length).toBeGreaterThan(0);
+  for (const step of runs)
+    expect(step.run, step.name).not.toMatch(/CLOUDFLARE_ACCOUNT_ID|cloudflare-account-id/);
 });
 
 it('deploy-workers sets it on the deploy and the read-back alone, never on the route guard', () => {
