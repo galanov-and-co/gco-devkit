@@ -32,15 +32,27 @@ const TAKERS = ['apply-d1-migrations', 'deploy-workers'];
 const SECRET = '${{ secrets.CLOUDFLARE_ACCOUNT_ID }}';
 const INPUT = '${{ inputs.cloudflare-account-id }}';
 
-const load = <T>(rel: string): T => parseYaml(readFileSync(path.join(DEVKIT_ROOT, rel), 'utf-8')) as T;
+const load = <T>(rel: string): T =>
+  parseYaml(readFileSync(path.join(DEVKIT_ROOT, rel), 'utf-8')) as T;
 
 const workflow = load<{
   on: { workflow_call: { secrets: Record<string, { required?: boolean }> } };
-  jobs: Record<string, { steps?: Step[] }>;
+  env?: Record<string, string>;
+  jobs: Record<string, { env?: Record<string, string>; steps?: Step[] }>;
 }>(WORKFLOW);
 
+/** Whether an `env:` map names the account id, by its name or by the secret or input it is read from. */
+const namesIt = (env: Record<string, string> | undefined): boolean =>
+  Object.entries(env ?? {}).some(
+    ([key, value]) =>
+      key === 'CLOUDFLARE_ACCOUNT_ID' ||
+      /CLOUDFLARE_ACCOUNT_ID|cloudflare-account-id/.test(String(value)),
+  );
+
 const action = (name: string) =>
-  load<{ inputs: Record<string, Input>; runs: { steps: Step[] } }>(`.github/actions/${name}/action.yml`);
+  load<{ inputs: Record<string, Input>; runs: { steps: Step[] } }>(
+    `.github/actions/${name}/action.yml`,
+  );
 
 const actionOf = (step: Step) => step.uses?.replace(/^.*\/actions\/([^@]+)@.*$/, '$1');
 
@@ -55,11 +67,23 @@ describe('gco-workers-deploy.yml', () => {
     expect(given.map(actionOf).sort()).toEqual(TAKERS);
     for (const step of given) expect(step.with?.['cloudflare-account-id'], step.name).toBe(SECRET);
   });
+
+  it("sets it in no env: not the workflow's, not a job's, not a step's", () => {
+    expect(namesIt(workflow.env), 'workflow env').toBe(false);
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      expect(namesIt(job.env), `job ${id} env`).toBe(false);
+      for (const step of job.steps ?? [])
+        expect(namesIt(step.env), `${id}: ${step.name}`).toBe(false);
+    }
+  });
 });
 
 describe.each(TAKERS)('%s action', (name) => {
   it('takes the account id as an optional input that defaults to empty', () => {
-    expect(action(name).inputs['cloudflare-account-id']).toMatchObject({ required: false, default: '' });
+    expect(action(name).inputs['cloudflare-account-id']).toMatchObject({
+      required: false,
+      default: '',
+    });
   });
 });
 
@@ -73,10 +97,16 @@ it('apply-d1-migrations gives it to wrangler-action as accountId', () => {
 
 it('deploy-workers sets it on the deploy and the read-back alone, never on the route guard', () => {
   const steps = action('deploy-workers').runs.steps;
-  expect(steps.filter((step) => step.env?.['CLOUDFLARE_ACCOUNT_ID'] === INPUT).map((step) => step.name)).toEqual([
-    'Deploy to ${{ inputs.environment }}',
-    'Read back the deployed version',
-  ]);
+  expect(
+    steps.filter((step) => step.env?.['CLOUDFLARE_ACCOUNT_ID'] === INPUT).map((step) => step.name),
+  ).toEqual(['Deploy to ${{ inputs.environment }}', 'Read back the deployed version']);
+  const others = steps.filter(
+    (step) =>
+      !['Deploy to ${{ inputs.environment }}', 'Read back the deployed version'].includes(
+        step.name ?? '',
+      ),
+  );
+  for (const step of others) expect(namesIt(step.env), step.name).toBe(false);
   const guards = steps.filter((step) => step.run?.includes('route-guard.mjs'));
   expect(guards).toHaveLength(2);
   for (const step of guards) expect(step.env?.['CLOUDFLARE_ACCOUNT_ID'], step.name).toBeUndefined();
@@ -85,5 +115,5 @@ it('deploy-workers sets it on the deploy and the read-back alone, never on the r
 it('check-routes neither takes nor sets it: the route guard addresses zones', () => {
   const { inputs, runs } = action('check-routes');
   expect(inputs['cloudflare-account-id']).toBeUndefined();
-  for (const step of runs.steps) expect(step.env?.['CLOUDFLARE_ACCOUNT_ID'], step.name).toBeUndefined();
+  for (const step of runs.steps) expect(namesIt(step.env), step.name).toBe(false);
 });
