@@ -16,8 +16,8 @@ inputs:
     required: true
   cloudflare-account-id:
     description: >-
-      Cloudflare account id, set as CLOUDFLARE_ACCOUNT_ID for wrangler and the route guard. Empty (the default) lets
-      wrangler find the account from the token's own account listing, which a token owned by an account cannot read.
+      Cloudflare account id, set as CLOUDFLARE_ACCOUNT_ID for wrangler only. Empty (the default): wrangler otherwise has
+      to look the account up; Cloudflare documents CLOUDFLARE_ACCOUNT_ID with account-owned tokens.
     required: false
     default: ''
   node-version:

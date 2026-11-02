@@ -14,8 +14,8 @@ inputs:
     default: ''
   cloudflare-account-id:
     description: >-
-      Cloudflare account id, set as CLOUDFLARE_ACCOUNT_ID for wrangler and the route guard. Empty (the default) lets
-      wrangler find the account from the token's own account listing, which a token owned by an account cannot read.
+      Cloudflare account id, set as CLOUDFLARE_ACCOUNT_ID for wrangler only. Empty (the default): wrangler otherwise has
+      to look the account up; Cloudflare documents CLOUDFLARE_ACCOUNT_ID with account-owned tokens.
     required: false
     default: ''
   route-change:
@@ -157,7 +157,6 @@ runs:
       working-directory: ${{ inputs.service-path }}
       env:
         CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
-        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
         ENVIRONMENT: ${{ inputs.environment }}
         ROUTE_CHANGE: ${{ inputs.route-change }}
         READER_DIR: ${{ steps.reader.outputs.dir }}
@@ -225,7 +224,6 @@ runs:
       working-directory: ${{ inputs.service-path }}
       env:
         CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
-        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
         ENVIRONMENT: ${{ inputs.environment }}
         READER_DIR: ${{ steps.reader.outputs.dir }}
       run: node "$GITHUB_ACTION_PATH/route-guard.mjs" post
