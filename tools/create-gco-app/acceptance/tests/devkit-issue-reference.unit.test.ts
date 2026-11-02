@@ -373,6 +373,7 @@ describe('classify — the bot label is corroborated by the head ref', () => {
     expect(text).toContain('a branch no bot pushes');
     expect(text).not.toContain('could not be read');
     for (const prefix of BOT_BRANCH_PREFIXES) expect(text).toContain(`\`${prefix}\``);
+    expect(text).toContain('Renovate, Dependabot, release-please and the platform\nbot push to');
   });
 
   it('says the head ref could not be read, not that it is a branch no bot pushes', () => {
