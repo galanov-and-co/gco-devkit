@@ -19,6 +19,12 @@ inputs:
   cloudflare-api-token:
     description: 'Cloudflare API token, read access to the Workers routes of every zone the config names'
     required: true
+  cloudflare-account-id:
+    description: >-
+      Cloudflare account id, set as CLOUDFLARE_ACCOUNT_ID for wrangler and the route guard. Empty (the default) lets
+      wrangler find the account from the token's own account listing, which a token owned by an account cannot read.
+    required: false
+    default: ''
   route-change:
     description: "'true' allows a production route change. Ignored on any other environment"
     required: false
@@ -46,6 +52,7 @@ runs:
       working-directory: ${{ inputs.service-path }}
       env:
         CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
         ENVIRONMENT: ${{ inputs.environment }}
         ROUTE_CHANGE: ${{ inputs.route-change }}
         READER_DIR: ${{ steps.reader.outputs.dir }}
