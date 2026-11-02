@@ -304,13 +304,19 @@ describe('classify — the bot label', () => {
  */
 describe('classify — the bot label is corroborated by the head ref', () => {
   it('pins the prefixes the portfolio’s bots push to', () => {
-    expect([...BOT_BRANCH_PREFIXES]).toEqual(['renovate/', 'dependabot/', 'release-please--']);
+    expect([...BOT_BRANCH_PREFIXES]).toEqual([
+      'renovate/',
+      'dependabot/',
+      'release-please--',
+      'render/',
+    ]);
   });
 
   it.each([
     ['Renovate', 'renovate/vitest-4.x'],
     ['Dependabot', 'dependabot/npm_and_yarn/packages/web/vite-7.1.2'],
     ['release-please', 'release-please--branches--main--components--gco-devkit'],
+    ['the platform bot', 'render/gco-infra'],
   ])('exempts a %s head ref', (_bot, headRef) => {
     const verdict = classify({ body: '', labels: [BOT_LABEL], headRef });
     expect(verdict.ok).toBe(true);
@@ -322,6 +328,7 @@ describe('classify — the bot label is corroborated by the head ref', () => {
     ['a prefix without its separator', 'renovate-x'],
     ['a prefix in the middle of the ref', 'fix/renovate/x'],
     ['a case-changed prefix', 'Renovate/x'],
+    ['a render prefix without its separator', 'render-gco-infra'],
     ['an empty ref', ''],
   ])('refuses the bot label on %s', (_name, headRef) => {
     const verdict = classify({ body: '', labels: [BOT_LABEL], headRef });
@@ -329,6 +336,12 @@ describe('classify — the bot label is corroborated by the head ref', () => {
     expect(verdict.kind).toBe('none');
     expect(verdict.botLabelOffBotBranch).toBe(true);
     expect(verdict.headRefUnread).toBe(headRef === '' ? true : undefined);
+  });
+
+  it('refuses a render/ head ref without the bot label: the prefix alone exempts nothing', () => {
+    const verdict = classify({ body: '', labels: [], headRef: 'render/gco-infra' });
+    expect(verdict.ok).toBe(false);
+    expect(verdict.kind).toBe('none');
   });
 
   it('fails closed when the head ref is missing', () => {

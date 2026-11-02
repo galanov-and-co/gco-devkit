@@ -161,11 +161,17 @@ export const BOT_LABEL = 'bot';
 
 /**
  * The head-ref prefixes the portfolio's bots push to: Renovate's default `branchPrefix`
- * (no preset overrides it), Dependabot's `dependabot/<ecosystem>/…`, and release-please's
- * `release-please--branches--<base>…`. Measured 2026-10-25 against every `bot`-labelled pull
+ * (no preset overrides it), Dependabot's `dependabot/<ecosystem>/…`, release-please's
+ * `release-please--branches--<base>…`, and the platform bot's `render/<source>` (gco-platform's
+ * render pull request, `render/gco-infra`). Measured 2026-10-25 against every `bot`-labelled pull
  * request in the organisation's repositories: each head ref starts with one of these.
  */
-export const BOT_BRANCH_PREFIXES = Object.freeze(['renovate/', 'dependabot/', 'release-please--']);
+export const BOT_BRANCH_PREFIXES = Object.freeze([
+  'renovate/',
+  'dependabot/',
+  'release-please--',
+  'render/',
+]);
 
 /**
  * Whether a head ref is one a bot pushes. A missing ref is not one: the exemption fails closed.
