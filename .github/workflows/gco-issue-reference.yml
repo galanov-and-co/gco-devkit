@@ -28,7 +28,7 @@
 # and body from the API at run time rather than from the frozen event payload, so the
 # `labeled` run — or any re-run of an earlier, red suite — judges the pull request as it is.
 # The label exempts only a head ref with a bot branch prefix (`renovate/`, `dependabot/`,
-# `release-please--`); on any other branch it is ignored (gco-devkit#277).
+# `release-please--`, `render/`); on any other branch it is ignored (gco-devkit#277).
 #
 # THE CALLER GRANTS `pull-requests: read`. That API read needs it, and a reusable can only
 # narrow its caller's token, never widen it: a caller granting `contents: read` alone makes

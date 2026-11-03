@@ -24,20 +24,21 @@
 //                                     consolidated; the name now says what it does rather
 //                                     than how big the change was
 //   `bot` label                       the pull request was authored by a machine —
-//                                     Renovate, Dependabot, release-please — none of which
-//                                     can name an issue, because none of them is doing
-//                                     tracked work. Honoured only on a head ref with a bot
-//                                     branch prefix; see THE LABEL IS CORROBORATED BY THE
-//                                     HEAD REF below. Each bot applies the label ITSELF at
-//                                     creation (Renovate's `labels` in the shared preset,
-//                                     Dependabot's `labels:`, release-please's
-//                                     `extra-label`). "At creation" is not "before the
-//                                     first run": release-please opens the pull request
-//                                     and labels it a moment later, and the `opened` run
-//                                     can start in between (gco-devkit#958). A labelling
-//                                     workflow reacting to `opened` would race the same
-//                                     way. See READ THE PULL REQUEST AS IT IS NOW below
-//                                     for why that race no longer decides the verdict
+//                                     Renovate, Dependabot, release-please, gco-platform's
+//                                     platform bot — none of which can name an issue,
+//                                     because none of them is doing tracked work. Honoured
+//                                     only on a head ref with a bot branch prefix; see THE
+//                                     LABEL IS CORROBORATED BY THE HEAD REF below. Each bot
+//                                     applies the label ITSELF at creation (Renovate's
+//                                     `labels` in the shared preset, Dependabot's `labels:`,
+//                                     release-please's `extra-label`, the platform bot's
+//                                     `gh pr create --label bot`). "At creation" is not
+//                                     "before the first run": release-please opens the pull
+//                                     request and labels it a moment later, and the
+//                                     `opened` run can start in between (gco-devkit#958). A
+//                                     labelling workflow reacting to `opened` would race
+//                                     the same way. See READ THE PULL REQUEST AS IT IS NOW
+//                                     below for why that race no longer decides the verdict
 //
 // READ THE PULL REQUEST AS IT IS NOW, NOT AS THE EVENT FROZE IT. A run's event payload is
 // a snapshot taken when the event fired, and re-running the run replays that snapshot.
@@ -161,11 +162,19 @@ export const BOT_LABEL = 'bot';
 
 /**
  * The head-ref prefixes the portfolio's bots push to: Renovate's default `branchPrefix`
- * (no preset overrides it), Dependabot's `dependabot/<ecosystem>/…`, and release-please's
- * `release-please--branches--<base>…`. Measured 2026-10-25 against every `bot`-labelled pull
- * request in the organisation's repositories: each head ref starts with one of these.
+ * (no preset overrides it), Dependabot's `dependabot/<ecosystem>/…`, release-please's
+ * `release-please--branches--<base>…`, and the platform bot's `render/<source>` (gco-platform's
+ * render pull request, `render/gco-infra`). The first three were measured 2026-10-25 against
+ * every `bot`-labelled pull request in the organisation's repositories: each head ref starts
+ * with one of them. `render/` was added ahead of the platform bot's first pull request, so it
+ * was not measured.
  */
-export const BOT_BRANCH_PREFIXES = Object.freeze(['renovate/', 'dependabot/', 'release-please--']);
+export const BOT_BRANCH_PREFIXES = Object.freeze([
+  'renovate/',
+  'dependabot/',
+  'release-please--',
+  'render/',
+]);
 
 /**
  * Whether a head ref is one a bot pushes. A missing ref is not one: the exemption fails closed.
@@ -311,7 +320,8 @@ export function report({ verdict, baseRef, defaultBranch }) {
       'issue. Never use that label to route around an issue that exists.',
       '',
       `The \`${BOT_LABEL}\` label also exempts, but only when the head ref starts with`,
-      `${prefixes} — the branches Renovate, Dependabot and release-please push to.`,
+      `${prefixes} — the branches Renovate, Dependabot, release-please and the platform`,
+      'bot push to.',
       'It belongs to machine-authored pull requests only; those bots apply it themselves',
       'at creation. Apply it by hand only to backfill a machine-authored pull request',
       'opened before its bot was configured to. On a pull request you wrote yourself, it',
