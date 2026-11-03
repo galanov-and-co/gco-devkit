@@ -18,7 +18,7 @@
     "  - the ORG ruleset is the floor. It is what protects a repo nobody has configured, present or future.",
     "  - the REPO ruleset adds the required status check, which cannot go org-wide (see above). It also",
     "    repeats wave 1, which is redundant but free, and means deleting the org ruleset does not silently",
-    "    unprotect the four repos that carry a required check.",
+    "    unprotect the seven repos that carry a required check.",
     "Neither is a leftover. `--verify` reports both, so neither can be forgotten.",
     "",
     "The name differs from the repo-level `main` on purpose: GitHub names the offending ruleset when it",
