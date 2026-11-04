@@ -291,15 +291,11 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
     }
   });
 
-  it('installs CA certificates in every image that starts workerd', () => {
-    // workerd loads the system's CA certificates at start and exits without them, and node:*-slim ships none.
-    // The worker's `wrangler dev` and the D1 image's local migration both start it; the frontend and postgres
-    // images never do.
-    const WORKERD_DOCKERFILE_TEMPLATES = [
-      'components/worker/Dockerfile.eta',
-      'databases/d1/Dockerfile.eta',
-    ];
-    for (const relPath of WORKERD_DOCKERFILE_TEMPLATES) {
+  it('installs CA certificates in every node image', () => {
+    // workerd loads the system's CA certificates at start and exits without them, and node:*-slim ships none. The
+    // worker's `wrangler dev`, the D1 image's local migration and an SSR frontend's dev server all start it; every
+    // Node image installs them, so an image that comes to start workerd cannot miss them.
+    for (const relPath of NODE_DOCKERFILE_TEMPLATES) {
       const df = dockerfiles.find((d) => d.relPath === relPath);
       expect(df, `${relPath} is not among the Dockerfile templates`).toBeDefined();
       const nodeStage = df!.contents

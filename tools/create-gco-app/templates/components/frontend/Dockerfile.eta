@@ -4,6 +4,12 @@
 # --- Base stage: install dependencies ---
 FROM node:26-slim AS base
 
+# An SSR frontend's dev server runs in workerd, which loads the system's CA certificates at start, and the slim image has none:
+# without them the Workers runtime exits with "No CA certificates were loaded from the system".
+RUN apt-get update && \
+    apt-get install --yes --no-install-recommends ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 
