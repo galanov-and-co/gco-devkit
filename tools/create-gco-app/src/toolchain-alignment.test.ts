@@ -291,14 +291,19 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
     }
   });
 
-  it('installs CA certificates in every node stage', () => {
+  it('installs CA certificates in every node stage of an image that starts workerd', () => {
     // workerd loads the system's CA certificates at start and exits without them, and node:*-slim ships none. The
-    // worker's `wrangler dev`, the D1 image's local migration and an SSR frontend's dev server all start it. Every
-    // stage FROM node: installs them, so an image that comes to start workerd cannot miss them. The package may sit
-    // anywhere in the install's package list, on a continuation line or after `RUN ... &&`.
+    // worker's `wrangler dev`, the D1 image's local migration and an SSR frontend's dev server all start it; the
+    // postgres image never does. The package may sit anywhere in the install's package list, on a continuation line
+    // or after `RUN ... &&`.
+    const WORKERD_DOCKERFILE_TEMPLATES = [
+      'components/frontend/Dockerfile.eta',
+      'components/worker/Dockerfile.eta',
+      'databases/d1/Dockerfile.eta',
+    ];
     const INSTALLS_CA_CERTIFICATES =
       /^\s*(?:RUN\s+(?:.*?&&\s*)?)?apt-get install --yes --no-install-recommends(?:\s+[\w.+:-]+)*?\s+ca-certificates(?=\s|$)/m;
-    for (const relPath of NODE_DOCKERFILE_TEMPLATES) {
+    for (const relPath of WORKERD_DOCKERFILE_TEMPLATES) {
       const df = dockerfiles.find((d) => d.relPath === relPath);
       expect(df, `${relPath} is not among the Dockerfile templates`).toBeDefined();
       const nodeStages = df!.contents

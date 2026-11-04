@@ -4,13 +4,6 @@
 # the dev stack's postgres-migrate-<%= it.dbName %> service runs it against the local database.
 
 FROM node:26-slim AS base
-
-# Every Node image installs the CA certificates its slim base lacks, so an image that comes to start workerd cannot
-# miss them.
-RUN apt-get update && \
-    apt-get install --yes --no-install-recommends ca-certificates && \
-    rm -rf /var/lib/apt/lists/*
-
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 
