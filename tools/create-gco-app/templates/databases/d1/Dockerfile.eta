@@ -1,6 +1,13 @@
 # Dockerfile for D1 migrations — used only by the worker-d1-migrate-<worker>-<%= it.dbName %>
 # Compose service of each worker that binds this database.
 FROM node:26-slim AS base
+
+# A local migration starts workerd, which loads the system's CA certificates at start, and the slim image has none:
+# without them the Workers runtime exits with "No CA certificates were loaded from the system".
+RUN apt-get update && \
+    apt-get install --yes --no-install-recommends ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 

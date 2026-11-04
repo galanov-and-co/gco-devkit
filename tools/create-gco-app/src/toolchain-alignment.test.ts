@@ -291,6 +291,27 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
     }
   });
 
+  it('installs CA certificates in every image that starts workerd', () => {
+    // workerd loads the system's CA certificates at start and exits without them, and node:*-slim ships none.
+    // The worker's `wrangler dev` and the D1 image's local migration both start it; the frontend and postgres
+    // images never do.
+    const WORKERD_DOCKERFILE_TEMPLATES = [
+      'components/worker/Dockerfile.eta',
+      'databases/d1/Dockerfile.eta',
+    ];
+    for (const relPath of WORKERD_DOCKERFILE_TEMPLATES) {
+      const df = dockerfiles.find((d) => d.relPath === relPath);
+      expect(df, `${relPath} is not among the Dockerfile templates`).toBeDefined();
+      const nodeStage = df!.contents
+        .split(/^(?=FROM\s)/m)
+        .find((stage) => IS_NODE_IMAGE.test(stage));
+      expect(
+        nodeStage,
+        `${relPath}: the stage FROM node: must install ca-certificates`,
+      ).toMatch(/^\s*apt-get install --yes --no-install-recommends ca-certificates /m);
+    }
+  });
+
   it('copies the i18n inputs after the install, so a message edit keeps the install layer', () => {
     // A COPY's layer and every layer after it rebuild when its files change. `i18n/` and
     // `.gco.spec.json` change with every message edit; the install reads neither, so copied
