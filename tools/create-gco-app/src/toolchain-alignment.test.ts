@@ -291,20 +291,26 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
     }
   });
 
-  it('installs CA certificates in every node image', () => {
+  it('installs CA certificates in every node stage', () => {
     // workerd loads the system's CA certificates at start and exits without them, and node:*-slim ships none. The
-    // worker's `wrangler dev`, the D1 image's local migration and an SSR frontend's dev server all start it; every
-    // Node image installs them, so an image that comes to start workerd cannot miss them.
+    // worker's `wrangler dev`, the D1 image's local migration and an SSR frontend's dev server all start it. Every
+    // stage FROM node: installs them, so an image that comes to start workerd cannot miss them. The package may sit
+    // anywhere in the install's package list, on a continuation line or after `RUN ... &&`.
+    const INSTALLS_CA_CERTIFICATES =
+      /^\s*(?:RUN\s+(?:.*?&&\s*)?)?apt-get install --yes --no-install-recommends(?:\s+[\w.+:-]+)*?\s+ca-certificates(?=\s|$)/m;
     for (const relPath of NODE_DOCKERFILE_TEMPLATES) {
       const df = dockerfiles.find((d) => d.relPath === relPath);
       expect(df, `${relPath} is not among the Dockerfile templates`).toBeDefined();
-      const nodeStage = df!.contents
+      const nodeStages = df!.contents
         .split(/^(?=FROM\s)/m)
-        .find((stage) => IS_NODE_IMAGE.test(stage));
-      expect(
-        nodeStage,
-        `${relPath}: the stage FROM node: must install ca-certificates`,
-      ).toMatch(/^\s*apt-get install --yes --no-install-recommends(?:\s+[\w.+:-]+)*?\s+ca-certificates(?=\s|$)/m);
+        .filter((stage) => IS_NODE_IMAGE.test(stage));
+      expect(nodeStages.length, `${relPath} has no stage FROM node:`).toBeGreaterThan(0);
+      for (const stage of nodeStages) {
+        expect(
+          stage,
+          `${relPath}: every stage FROM node: must run apt-get install --yes --no-install-recommends ca-certificates`,
+        ).toMatch(INSTALLS_CA_CERTIFICATES);
+      }
     }
   });
 
