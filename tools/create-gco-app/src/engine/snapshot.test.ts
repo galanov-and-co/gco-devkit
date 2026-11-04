@@ -446,6 +446,15 @@ describe('worker component templates', () => {
     expect(output).toContain('wrangler');
   });
 
+  it('installs CA certificates in the worker dev image, which workerd loads at start', async () => {
+    const tplPath = path.join(TEMPLATES_DIR, 'components/worker/Dockerfile.eta');
+    const output = await renderTemplate(tplPath, fixtureContext);
+
+    const dev = output.slice(output.indexOf('FROM base AS dev'));
+    expect(dev).toMatch(/apt-get install --yes --no-install-recommends ca-certificates/);
+    expect(dev.indexOf('ca-certificates')).toBeLessThan(dev.indexOf('USER node'));
+  });
+
   it('renders src/index.ts.eta with component name', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'components/worker/src/index.ts.eta');
     const output = await renderTemplate(tplPath, fixtureContext);
