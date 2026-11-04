@@ -64,6 +64,7 @@ interface GuardModule {
 }
 interface ReaderModule {
   loadReader: (dir: string) => Promise<{ version: string; read: Read }>;
+  deployOnlyFeatures: (config: Record<string, unknown>) => string[];
 }
 
 const guard = (await import(pathToFileURL(GUARD).href)) as GuardModule;
@@ -109,6 +110,14 @@ interface Zone {
   routesStatus?: number;
 }
 let zones: Record<string, Zone> = {};
+// The live triggers of each script in account `acct1`; a script not listed has none.
+interface Script {
+  crons?: string[];
+  enabled?: boolean;
+  previews?: boolean;
+  status?: number;
+}
+let scripts: Record<string, Script> = {};
 const requests: { url: string; auth: string | undefined }[] = [];
 let server: Server;
 let base = '';
@@ -130,7 +139,22 @@ beforeAll(async () => {
         res.end(JSON.stringify({ success: false, errors: [{ code: 9109, message: 'Unauthorized to access requested resource' }] }));
         return;
       }
-      res.end(JSON.stringify({ success: true, result: zone ? [{ id: zone.id, name }] : [] }));
+      res.end(JSON.stringify({ success: true, result: zone ? [{ id: zone.id, name, account: { id: 'acct1' } }] : [] }));
+      return;
+    }
+    const scriptMatch = /^\/accounts\/acct1\/workers\/scripts\/([^/]+)\/(schedules|subdomain)$/.exec(url.pathname);
+    if (scriptMatch) {
+      const script = scripts[decodeURIComponent(scriptMatch[1] ?? '')] ?? {};
+      if (script.status !== undefined) {
+        res.statusCode = script.status;
+        res.end(JSON.stringify({ success: false, errors: [{ code: 10000, message: 'Authentication error' }] }));
+        return;
+      }
+      const result =
+        scriptMatch[2] === 'schedules'
+          ? { schedules: (script.crons ?? []).map((cron) => ({ cron })) }
+          : { enabled: script.enabled ?? false, previews_enabled: script.previews ?? false };
+      res.end(JSON.stringify({ success: true, result }));
       return;
     }
     const match = /^\/zones\/([^/]+)\/workers\/routes$/.exec(url.pathname);
@@ -169,6 +193,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   zones = {};
+  scripts = {};
   requests.length = 0;
 });
 
@@ -248,6 +273,27 @@ describe('checkForms', () => {
 
 // ---- wrangler's reader on real configs ----------------------------------------------------
 
+describe('deployOnlyFeatures', () => {
+  it('names each kind only wrangler deploy applies, Durable Object exports included', () => {
+    expect(readerModule.deployOnlyFeatures({})).toEqual([]);
+    expect(
+      readerModule.deployOnlyFeatures({
+        migrations: [{ tag: 'v1' }],
+        exports: { Room: { type: 'durable-object' }, Other: { type: 'worker-entrypoint' } },
+        queues: { consumers: [{ queue: 'q' }, { queue: 'r' }] },
+        workflows: [{ name: 'wf' }],
+        containers: [{ class_name: 'C' }],
+      }),
+    ).toEqual([
+      '1 Durable Object migration(s)',
+      '1 Durable Object export(s)',
+      '2 queue consumer(s)',
+      '1 workflow(s)',
+      '1 container(s)',
+    ]);
+  });
+});
+
 describe('readRoutes through unstable_readConfig', () => {
   it("nightale web: staging gives its one route, production gives none", () => {
     const file = config('nightale-web', NIGHTALE_WEB);
@@ -317,31 +363,99 @@ describe('pre mode', () => {
     expect(result.lines.at(-2)).toBe('Live routes already match.');
   });
 
-  // The deploy command: `versions` writes no route, `deploy` does (route-guard.mjs header).
-  it('routes unchanged and no migration: versions', async () => {
-    zones['example.com'] = { id: 'z1', routes: [{ pattern: 'staging.example.com/*', script: 'w-staging' }] };
-    const result = await run('pre', 'staging', config('cmd-same', TWO_ENVS));
+  // The deploy command: `versions` writes no trigger, `deploy` does (route-guard.mjs header).
+  // NO_DEV is TWO_ENVS with workers.dev and preview URLs declared off, the gateway's shape.
+  const NO_DEV = TWO_ENVS.replaceAll(/^(\[env\.\w+\])$/gm, '$1\nworkers_dev = false\npreview_urls = false');
+  const STAGING_LIVE = { pattern: 'staging.example.com/*', script: 'w-staging' };
+
+  it('routes unchanged, nothing else to write: versions, after reading the live triggers', async () => {
+    zones['example.com'] = { id: 'z1', routes: [STAGING_LIVE] };
+    const result = await run('pre', 'staging', config('cmd-same', NO_DEV));
     expect(result.command).toBe('versions');
     expect(result.lines.at(-1)).toMatch(/^Deploy: wrangler versions upload, then versions deploy at 100%/);
+    expect(requests.map((r) => r.url)).toEqual([
+      '/zones?name=example.com',
+      '/zones/z1/workers/routes',
+      '/accounts/acct1/workers/scripts/w-staging/schedules',
+      '/accounts/acct1/workers/scripts/w-staging/subdomain',
+    ]);
   });
 
-  it('a route difference: deploy, in staging and in production with route-change', async () => {
+  it('a route difference: deploy, in staging and in production with route-change, with no trigger read', async () => {
     zones['example.com'] = { id: 'z1', routes: [] };
-    expect((await run('pre', 'staging', config('cmd-diff-stg', TWO_ENVS))).command).toBe('deploy');
-    const prod = await run('pre', 'production', config('cmd-diff-prod', TWO_ENVS), true);
+    expect((await run('pre', 'staging', config('cmd-diff-stg', NO_DEV))).command).toBe('deploy');
+    const prod = await run('pre', 'production', config('cmd-diff-prod', NO_DEV), true);
     expect(prod.command).toBe('deploy');
     expect(prod.lines.at(-1)).toBe('Deploy: wrangler deploy (routes change).');
+    expect(requests.filter((r) => r.url.startsWith('/accounts/'))).toEqual([]);
   });
 
-  it('a declared Durable Object migration: deploy, even with routes unchanged', async () => {
-    zones['example.com'] = { id: 'z1', routes: [{ pattern: 'staging.example.com/*', script: 'w-staging' }] };
-    const withMigration = TWO_ENVS.replace(
-      '[env.production]',
-      '[[env.staging.migrations]]\ntag = "v1"\nnew_sqlite_classes = ["Room"]\n[env.production]',
-    );
-    const result = await run('pre', 'staging', config('cmd-migration', withMigration));
+  it.each([
+    ['an env migration', '[[env.staging.migrations]]\ntag = "v1"\nnew_sqlite_classes = ["Room"]', '1 Durable Object migration(s)'],
+    ['a queue consumer', '[[env.staging.queues.consumers]]\nqueue = "q"', '1 queue consumer(s)'],
+    ['a workflow', '[[env.staging.workflows]]\nname = "wf"\nbinding = "WF"\nclass_name = "Wf"', '1 workflow(s)'],
+  ])('%s: deploy, even with routes unchanged', async (_label, block, reason) => {
+    zones['example.com'] = { id: 'z1', routes: [STAGING_LIVE] };
+    const toml = NO_DEV.replace('[env.production]', `${block}\n[env.production]`);
+    const result = await run('pre', 'staging', config(`cmd-${reason.replaceAll(/\W/g, '')}`, toml));
     expect(result.command).toBe('deploy');
-    expect(result.lines.at(-1)).toBe('Deploy: wrangler deploy (1 Durable Object migration(s) declared).');
+    expect(result.lines.at(-1)).toBe(`Deploy: wrangler deploy (${reason} declared).`);
+  });
+
+  it('a top-level migration inherited by the environment: deploy', async () => {
+    zones['example.com'] = { id: 'z1', routes: [STAGING_LIVE] };
+    const toml = NO_DEV.replace('[env.staging]', '[[migrations]]\ntag = "v1"\nnew_sqlite_classes = ["Room"]\n[env.staging]');
+    expect((await run('pre', 'staging', config('cmd-top-migration', toml))).command).toBe('deploy');
+  });
+
+  it('workers_dev or preview_urls not declared false: deploy', async () => {
+    zones['example.com'] = { id: 'z1', routes: [STAGING_LIVE] };
+    for (const [name, toml] of [
+      ['undeclared', TWO_ENVS],
+      ['dev-on', NO_DEV.replace('workers_dev = false', 'workers_dev = true')],
+      ['previews-on', NO_DEV.replace('preview_urls = false', 'preview_urls = true')],
+    ] as const) {
+      const result = await run('pre', 'staging', config(`cmd-subdomain-${name}`, toml));
+      expect(result.command, name).toBe('deploy');
+      expect(result.lines.at(-1)).toBe('Deploy: wrangler deploy (workers_dev and preview_urls are not both declared false).');
+    }
+  });
+
+  it('workers.dev or preview URLs on live: deploy, which turns them off', async () => {
+    zones['example.com'] = { id: 'z1', routes: [STAGING_LIVE] };
+    for (const live of [{ enabled: true }, { previews: true }]) {
+      scripts['w-staging'] = live;
+      const result = await run('pre', 'staging', config(`cmd-live-${Object.keys(live)[0]}`, NO_DEV));
+      expect(result.command).toBe('deploy');
+      expect(result.lines.at(-1)).toBe('Deploy: wrangler deploy (workers.dev or preview URLs are on live).');
+    }
+  });
+
+  it('cron schedules: equal sets give versions, any difference gives deploy', async () => {
+    zones['example.com'] = { id: 'z1', routes: [STAGING_LIVE] };
+    const withCrons = NO_DEV.replace('[env.production]', '[env.staging.triggers]\ncrons = ["0 4 * * SUN", "*/5 * * * *"]\n[env.production]');
+    scripts['w-staging'] = { crons: ['*/5 * * * *', '0 4 * * SUN'] };
+    expect((await run('pre', 'staging', config('cmd-crons-same', withCrons))).command).toBe('versions');
+    for (const [name, live] of [
+      ['changed', ['*/5 * * * *', '0 5 * * SUN']],
+      ['added', ['*/5 * * * *']],
+      ['removed', ['*/5 * * * *', '0 4 * * SUN', '0 0 * * *']],
+    ] as const) {
+      scripts['w-staging'] = { crons: [...live] };
+      const result = await run('pre', 'staging', config(`cmd-crons-${name}`, withCrons));
+      expect(result.command, name).toBe('deploy');
+      expect(result.lines.at(-1)).toBe('Deploy: wrangler deploy (cron schedules change).');
+    }
+    scripts['w-staging'] = { crons: ['0 4 * * SUN'] };
+    expect((await run('pre', 'staging', config('cmd-crons-none-declared', NO_DEV))).command).toBe('deploy');
+  });
+
+  it('a refused trigger read fails the guard, naming Workers Scripts Read', async () => {
+    zones['example.com'] = { id: 'z1', routes: [STAGING_LIVE] };
+    scripts['w-staging'] = { status: 403 };
+    await expect(run('pre', 'staging', config('cmd-read-refused', NO_DEV))).rejects.toThrow(
+      /cron schedules of w-staging returned HTTP 403\. The token needs Workers Scripts Read on w-staging/,
+    );
   });
 
   it('post chooses no command', async () => {
@@ -492,7 +606,7 @@ describe('route-guard.mjs as the composite runs it', () => {
 
   it('pre: unchanged routes exit 0 and write the routes and command outputs', async () => {
     zones['example.com'] = { id: 'z1', routes: [{ pattern: 'staging.example.com/*', script: 'w-staging' }] };
-    const r = await cli('pre', 'staging', TWO_ENVS);
+    const r = await cli('pre', 'staging', TWO_ENVS.replaceAll(/^(\[env\.\w+\])$/gm, '$1\nworkers_dev = false\npreview_urls = false'));
     expect(r.status, r.out).toBe(0);
     expect(r.outputs).toBe('routes=staging.example.com/*\ncommand=versions\n');
   });

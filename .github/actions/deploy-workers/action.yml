@@ -1,7 +1,7 @@
 name: Deploy Cloudflare Service
 description: >-
   Deploy a pre-built Cloudflare service to a target environment: wrangler versions upload and versions deploy
-  when only the code changes, wrangler deploy when routes or Durable Object migrations must be written
+  when only the Worker version changes, wrangler deploy when routes or other triggers must be written
 
 inputs:
   service-path:
@@ -166,15 +166,16 @@ runs:
         READER_DIR: ${{ steps.reader.outputs.dir }}
       run: node "$GITHUB_ACTION_PATH/route-guard.mjs" pre
 
-    # WHICH COMMAND. When the route guard read live routes equal to the declared ones and the
-    # config declares no Durable Object migration (`command` = versions), the deploy is
+    # WHICH COMMAND. When the route guard finds nothing but the Worker version to change
+    # (`command` = versions; route-guard.mjs lists what it compares: routes, cron schedules,
+    # workers.dev state, and what only `wrangler deploy` applies), the deploy is
     # `wrangler versions upload` then `wrangler versions deploy <id>@100%`. Neither writes a
-    # route. `wrangler deploy` always PUTs the Worker's routes, even unchanged ones, so a
+    # trigger. `wrangler deploy` always PUTs the Worker's routes, even unchanged ones, so a
     # deploy token that holds Workers Scripts Edit and only Workers Routes Read is refused on
-    # that PUT after the upload (gco-platform staging-leg run 41750120590). A route change or a
-    # migration (`command` = deploy) still runs `wrangler deploy`, which needs Workers Routes
-    # Edit; where routes change only through an admin path, that path runs first and this
-    # deploy then reads the routes unchanged.
+    # that PUT after the upload (gco-platform staging-leg run 41750120590). Anything else
+    # (`command` = deploy) still runs `wrangler deploy`, which needs Workers Routes Edit; where
+    # routes change only through an admin path, that path runs first and this deploy then
+    # reads the routes unchanged.
     #
     # On the deploy path a route publish refused with Cloudflare's authentication error (code
     # 10000) is named. The match is on the routes call, because a refused upload also returns
@@ -290,7 +291,7 @@ runs:
         echo "**Wrangler:** $WRANGLER_SPEC" >> "$GITHUB_STEP_SUMMARY"
         echo "**Version:** $VERSION_ID (100%)" >> "$GITHUB_STEP_SUMMARY"
         echo "**Routes:** $ROUTES" >> "$GITHUB_STEP_SUMMARY"
-        echo "**Targets:** $TARGETS" >> "$GITHUB_STEP_SUMMARY"
+        echo "**Targets:** ${TARGETS:-(none: versions deploy publishes no targets; routes above)}" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Publish dry-run summary
       if: inputs.dry-run == 'true'

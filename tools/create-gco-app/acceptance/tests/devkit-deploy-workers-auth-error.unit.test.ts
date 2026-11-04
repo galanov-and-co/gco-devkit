@@ -69,7 +69,15 @@ const OUTPUT_ENTRIES: Record<string, string> = {
   'versions deploy': '{"type":"version-deploy","version":1,"version_traffic":{}}\n',
 };
 
-function run(stdout: string, exitCode: number, ndjson = '', dryRun = 'false', command = 'deploy', uploadEntry = true) {
+function run(
+  stdout: string,
+  exitCode: number,
+  ndjson = '',
+  dryRun = 'false',
+  command = 'deploy',
+  uploadEntry = true,
+  versionsDeployExit = exitCode,
+) {
   const dir = path.join(work, Math.random().toString(36).slice(2));
   const bin = path.join(dir, 'bin');
   const temp = path.join(dir, 'temp');
@@ -89,6 +97,7 @@ function run(stdout: string, exitCode: number, ndjson = '', dryRun = 'false', co
       `entry='${dir}/'"$3 $4.txt"`,
       `if [[ -f "$entry" ]]; then cat "$entry" >> "$WRANGLER_OUTPUT_FILE_PATH"; else cat '${dir}/ndjson.txt' >> "$WRANGLER_OUTPUT_FILE_PATH"; fi`,
       `cat '${dir}/stdout.txt' >&2`,
+      `if [[ "$3 $4" == "versions deploy" ]]; then exit ${versionsDeployExit}; fi`,
       `exit ${exitCode}`,
       '',
     ].join('\n'),
@@ -173,6 +182,12 @@ describe('deploy step: routes unchanged (command = versions)', () => {
     const output = readFileSync(path.join(r.temp, 'gco-wrangler-output.ndjson'), 'utf-8');
     expect(output).toContain('"type":"version-upload"');
     expect(output).toContain('"type":"version-deploy"');
+  });
+
+  it('a failed versions deploy fails the step', () => {
+    const r = run('Uploaded w\n', 0, '', 'false', 'versions', true, 1);
+    expect(r.code).toBe(1);
+    expect(r.calls).toHaveLength(2);
   });
 
   it('a refused upload stops before the versions deploy', () => {

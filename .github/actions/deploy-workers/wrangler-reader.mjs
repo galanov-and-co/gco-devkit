@@ -73,8 +73,29 @@ export function routesOf(config) {
 }
 
 /**
- * The effective name, routes, whether a Worker script exists, and how many Durable Object
- * migrations the config declares, for one environment. `read` is `(configPath, env) => config`.
+ * What the config declares that only `wrangler deploy` applies, apart from routes, cron
+ * schedules and the workers.dev state (the route guard reads those live): one entry per kind,
+ * as `<count> <kind>`. Empty when there is none.
+ */
+export function deployOnlyFeatures(config) {
+  const found = [];
+  const add = (count, kind) => {
+    if (count > 0) found.push(`${count} ${kind}`);
+  };
+  const list = (value) => (Array.isArray(value) ? value : []);
+  add(list(config.migrations).length, 'Durable Object migration(s)');
+  const exported = config.exports !== null && typeof config.exports === 'object' ? Object.values(config.exports) : [];
+  add(exported.filter((entry) => entry?.type === 'durable-object').length, 'Durable Object export(s)');
+  add(list(config.queues?.consumers).length, 'queue consumer(s)');
+  add(list(config.workflows).length, 'workflow(s)');
+  add(list(config.containers).length, 'container(s)');
+  return found;
+}
+
+/**
+ * The effective name, routes and whether a Worker script exists, for one environment, with
+ * what the deploy command depends on: the cron schedules, `workers_dev` and `preview_urls` as
+ * written (undefined when absent), and `deployOnlyFeatures`. `read` is `(configPath, env) => config`.
  */
 export function effectiveConfig(read, configPath, env) {
   const config = read(configPath, env);
@@ -85,7 +106,10 @@ export function effectiveConfig(read, configPath, env) {
     name: typeof config.name === 'string' ? config.name : undefined,
     routes: routesOf(config),
     hasMain: typeof config.main === 'string' && config.main !== '',
-    migrations: Array.isArray(config.migrations) ? config.migrations.length : 0,
+    crons: Array.isArray(config.triggers?.crons) ? config.triggers.crons.filter((c) => typeof c === 'string') : [],
+    workersDev: config.workers_dev,
+    previewUrls: config.preview_urls,
+    deployOnly: deployOnlyFeatures(config),
   };
 }
 
