@@ -680,13 +680,34 @@ describe('deploy-workers — the wrangler it runs comes from the lockfile', () =
     // deploys over the PRODUCTION Worker — with every test still green, because
     // the prefix survives the deletion. This file's own history is the argument:
     // a blocklist-shaped guard walked past review once already.
+    //
+    // The step runs wrangler through one helper, `wrangler() { npx --yes "$WRANGLER_SPEC" "$@" … }`,
+    // for `deploy`, `versions upload` and `versions deploy`. So the invocation is asserted once
+    // in the helper, and `--env "$ENVIRONMENT"` on every call of it.
     expect(
       run,
-      `${DEPLOY_WORKERS_REL}: the deploy step no longer runs ` +
-        '`npx --yes "$WRANGLER_SPEC" deploy --env "$ENVIRONMENT"` verbatim. Losing `--yes` is the ' +
-        '#352 probe failure again; losing `--env` silently retargets the deploy at the top-level ' +
-        'wrangler.toml, which for a staging release is the production Worker',
-    ).toContain('npx --yes "$WRANGLER_SPEC" deploy --env "$ENVIRONMENT"');
+      `${DEPLOY_WORKERS_REL}: the deploy step's wrangler helper no longer runs ` +
+        '`npx --yes "$WRANGLER_SPEC" "$@"` verbatim. Losing `--yes` is the #352 probe failure again',
+    ).toContain('npx --yes "$WRANGLER_SPEC" "$@"');
+    const calls = run.split('\n').filter((line) => /^\s*wrangler (deploy|versions)\b/.test(line));
+    const trimmed = calls.map((line) => line.trim());
+    expect(
+      trimmed,
+      `${DEPLOY_WORKERS_REL}: the deploy step no longer runs \`wrangler deploy --env "$ENVIRONMENT"\` on its own line ` +
+        '(the deploy verdict; the dry run carries --dry-run)',
+    ).toContain('wrangler deploy --env "$ENVIRONMENT"');
+    expect(
+      trimmed.map((line) => line.split(' ').slice(0, 3).join(' ')),
+      `${DEPLOY_WORKERS_REL}: the deploy step no longer calls versions upload and versions deploy`,
+    ).toEqual(expect.arrayContaining(['wrangler versions upload', 'wrangler versions deploy']));
+    for (const line of calls) {
+      expect(
+        line,
+        `${DEPLOY_WORKERS_REL}: a wrangler call in the deploy step lost \`--env "$ENVIRONMENT"\`; it ` +
+          'silently retargets the deploy at the top-level wrangler.toml, which for a staging release is ' +
+          'the production Worker',
+      ).toContain('--env "$ENVIRONMENT"');
+    }
     expect(
       deploy.env ?? {},
       `${DEPLOY_WORKERS_REL}: the deploy step no longer carries ENVIRONMENT in its env, so ` +

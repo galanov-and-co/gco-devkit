@@ -1,5 +1,7 @@
 name: Deploy Cloudflare Service
-description: Deploy a pre-built Cloudflare service to a target environment via wrangler deploy
+description: >-
+  Deploy a pre-built Cloudflare service to a target environment: wrangler versions upload and versions deploy
+  when only the Worker version changes, wrangler deploy when routes or other triggers must be written
 
 inputs:
   service-path:
@@ -26,7 +28,7 @@ inputs:
     default: 'false'
   dry-run:
     description: >-
-      'true' runs the deploy's own wrangler command with `--dry-run` and stops: nothing is uploaded,
+      'true' runs `wrangler deploy --dry-run` and stops: nothing is uploaded,
       no Cloudflare API is called, and the route guard and read-back are skipped, so no token is
       needed. `gco-frontend-ci.yml` runs it on the CI-built `dist/` in a checkout with nothing
       installed, the conditions a release deploy runs under.
@@ -150,8 +152,10 @@ runs:
 
     # Fails before anything uploads on a config with no route, a custom domain, a zone_id
     # or bare-string route, a pattern another Worker holds, or a production route change
-    # the dispatch did not declare with `route-change`.
+    # the dispatch did not declare with `route-change`. Writes `command`, the deploy the
+    # next step runs (route-guard.mjs says when each is chosen).
     - name: Check routes before the deploy
+      id: guard-pre
       if: inputs.dry-run != 'true'
       shell: bash
       working-directory: ${{ inputs.service-path }}
@@ -162,13 +166,25 @@ runs:
         READER_DIR: ${{ steps.reader.outputs.dir }}
       run: node "$GITHUB_ACTION_PATH/route-guard.mjs" pre
 
-    # wrangler uploads the version first and publishes routes after. When the route
-    # publish is refused with Cloudflare's authentication error (code 10000), the token
-    # cannot write routes: say so. The match is on the routes call, because a refused
-    # upload also returns 10000 and must not get this message.
+    # WHICH COMMAND. When the route guard finds nothing but the Worker version to change
+    # (`command` = versions; route-guard.mjs lists what it compares: routes, cron schedules,
+    # workers.dev state, and what only `wrangler deploy` applies), the deploy is
+    # `wrangler versions upload` then `wrangler versions deploy <id>@100%`. Neither writes a
+    # trigger. `wrangler deploy` always PUTs the Worker's routes, even unchanged ones, so a
+    # deploy token that holds Workers Scripts Edit and only Workers Routes Read is refused on
+    # that PUT after the upload (gco-platform staging-leg run 41750120590). Anything else
+    # (`command` = deploy) still runs `wrangler deploy`, which needs Workers Routes Edit; where
+    # routes change only through an admin path, that path runs first and this deploy then
+    # reads the routes unchanged.
     #
-    # A dry run is the same command plus `--dry-run`, with `--outdir` so the summary can list what
-    # would upload: wrangler resolves and bundles exactly as it would here, and stops before the API.
+    # On the deploy path a route publish refused with Cloudflare's authentication error (code
+    # 10000) is named. The match is on the routes call, because a refused upload also returns
+    # 10000 and must not get this message.
+    #
+    # A dry run is `wrangler deploy --dry-run`, with `--outdir` so the summary can list what
+    # would upload: wrangler resolves and bundles as either command would here, and stops before
+    # the API, so it writes no route. It stays `deploy` because `versions upload --dry-run` logs no
+    # asset-directory read, which the no-install row (t2-frontend-no-install-deploy) checks.
     - name: Deploy to ${{ inputs.environment }}
       shell: bash
       working-directory: ${{ inputs.service-path }}
@@ -178,6 +194,7 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         WRANGLER_SPEC: ${{ steps.wrangler.outputs.spec }}
         DRY_RUN: ${{ inputs.dry-run }}
+        COMMAND: ${{ steps.guard-pre.outputs.command }}
       run: |
         # Not -e: the exit status is read from PIPESTATUS after tee.
         set +e -uo pipefail
@@ -185,22 +202,51 @@ runs:
         export WRANGLER_OUTPUT_FILE_PATH="$RUNNER_TEMP/gco-wrangler-output.ndjson"
         log="$RUNNER_TEMP/gco-wrangler-deploy.log"
         rm -f "$WRANGLER_OUTPUT_FILE_PATH" "$log"
-        dry_run=()
+        wrangler() {
+          npx --yes "$WRANGLER_SPEC" "$@" 2>&1 | tee -a "$log"
+          return "${PIPESTATUS[0]}"
+        }
+        echo "Deploying with $WRANGLER_SPEC (from the repository's lockfile; no project install)"
         if [[ "$DRY_RUN" == "true" ]]; then
-          dry_run=(--dry-run --outdir "$RUNNER_TEMP/gco-wrangler-dry-run")
           rm -rf "$RUNNER_TEMP/gco-wrangler-dry-run"
           echo "Dry run: nothing uploads, and the route guard and read-back are skipped"
+          wrangler deploy --env "$ENVIRONMENT" --dry-run --outdir "$RUNNER_TEMP/gco-wrangler-dry-run"
+          exit "$?"
         fi
-        echo "Deploying with $WRANGLER_SPEC (from the repository's lockfile; no project install)"
-        npx --yes "$WRANGLER_SPEC" deploy --env "$ENVIRONMENT" ${dry_run[@]+"${dry_run[@]}"} 2>&1 | tee "$log"
-        status=${PIPESTATUS[0]}
-        if [[ "$status" -ne 0 ]]; then
-          if grep -Eq '/(workers/scripts/[^/)]+|zones/[^/)]+/workers)/routes\)' "$log" &&
-            grep -q '\[code: 10000\]' "$log"; then
-            echo "::error::The route publish was refused (Cloudflare authentication error 10000): this token cannot write the Worker's routes. The new version is uploaded but serves on the old routes. Re-dispatch with a CLOUDFLARE_API_TOKEN that has Zone › Workers Routes › Edit on the zone (the shared org token has it)."
-          fi
-          exit "$status"
-        fi
+        case "$COMMAND" in
+          versions)
+            wrangler versions upload --env "$ENVIRONMENT" || exit "$?"
+            # The version this upload created: the last version-upload entry wrangler wrote.
+            version_id="$(node -e '
+              let id = "";
+              for (const line of require("fs").readFileSync(process.argv[1], "utf8").split("\n")) {
+                try { const e = JSON.parse(line); if (e.type === "version-upload" && typeof e.version_id === "string") id = e.version_id; } catch {}
+              }
+              process.stdout.write(id);
+            ' "$WRANGLER_OUTPUT_FILE_PATH" 2>/dev/null)"
+            if [[ ! "$version_id" =~ ^[0-9a-f-]{36}$ ]]; then
+              echo "::error::wrangler versions upload wrote no version id to its output file, so there is no version to deploy."
+              exit 1
+            fi
+            wrangler versions deploy "$version_id@100%" --env "$ENVIRONMENT" --yes
+            exit "$?"
+            ;;
+          deploy)
+            wrangler deploy --env "$ENVIRONMENT"
+            status=$?
+            if [[ "$status" -ne 0 ]]; then
+              if grep -Eq '/(workers/scripts/[^/)]+|zones/[^/)]+/workers)/routes\)' "$log" &&
+                grep -q '\[code: 10000\]' "$log"; then
+                echo "::error::The route publish was refused (Cloudflare authentication error 10000): this token cannot write the Worker's routes. The new version is uploaded but serves on the old routes. Re-dispatch with a CLOUDFLARE_API_TOKEN that has Zone › Workers Routes › Edit on the zone (the shared org token has it), or apply the route change through the admin path first."
+              fi
+            fi
+            exit "$status"
+            ;;
+          *)
+            echo "::error::The route guard chose no deploy command (got '$COMMAND'), so nothing was deployed."
+            exit 1
+            ;;
+        esac
 
     # The version wrangler uploaded must be the one the deployment routes at 100%.
     - name: Read back the deployed version
@@ -245,7 +291,7 @@ runs:
         echo "**Wrangler:** $WRANGLER_SPEC" >> "$GITHUB_STEP_SUMMARY"
         echo "**Version:** $VERSION_ID (100%)" >> "$GITHUB_STEP_SUMMARY"
         echo "**Routes:** $ROUTES" >> "$GITHUB_STEP_SUMMARY"
-        echo "**Targets:** $TARGETS" >> "$GITHUB_STEP_SUMMARY"
+        echo "**Targets:** ${TARGETS:-(none: versions deploy publishes no targets; routes above)}" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Publish dry-run summary
       if: inputs.dry-run == 'true'

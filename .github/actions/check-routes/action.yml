@@ -17,7 +17,10 @@ inputs:
     description: 'Target environment: staging, production, stg or prod (classed by deploy-environment/environments.mjs)'
     required: true
   cloudflare-api-token:
-    description: 'Cloudflare API token, read access to the Workers routes of every zone the config names'
+    description: >-
+      Cloudflare API token: read access to the Workers routes of every zone the config names, and
+      Workers Scripts Read on the Worker (the route guard reads its cron schedules and workers.dev
+      state when the routes are unchanged)
     required: true
   route-change:
     description: "'true' allows a production route change. Ignored on any other environment"

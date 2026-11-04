@@ -4,7 +4,7 @@
  * another Worker holds, and no production route change the dispatch did not declare
  * (`portfolio/how-to/deploy.md`).
  *
- *   node route-guard.mjs pre    before `wrangler deploy`
+ *   node route-guard.mjs pre    before the deploy
  *   node route-guard.mjs post   after it
  *
  * Runs in the service directory. Environment: READER_DIR (from install-wrangler-reader.sh),
@@ -19,6 +19,23 @@
  * `../deploy-environment/environments.mjs`) a difference fails before anything uploads,
  * unless the dispatch said `route-change: true`. Elsewhere the difference is printed and
  * wrangler applies it.
+ *
+ * `pre` also chooses the deploy command, written as the step output `command`:
+ *
+ *   versions  nothing but the Worker version changes: live routes match, the live cron
+ *             schedules equal the declared `triggers.crons` (when the config has the key), `workers_dev` and `preview_urls`
+ *             are declared false and are off live, and the config declares nothing else only
+ *             `wrangler deploy` applies (`deployOnlyFeatures` in wrangler-reader.mjs: Durable
+ *             Object migrations or exports, queue consumers, workflows, containers). The deploy
+ *             runs `wrangler versions upload` and `wrangler versions deploy <id>@100%`, which
+ *             write no trigger, so a token with Workers Scripts Edit and only Workers Routes
+ *             Read (a deploy token that cannot change routes) deploys.
+ *   deploy    anything else. `wrangler deploy` writes every trigger, routes included, so the
+ *             token needs Workers Routes Edit. A Worker that declares any Durable Object
+ *             migration takes this path on every deploy, applied or not.
+ *
+ * The schedule and workers.dev reads use the account of the declared zone and need Workers
+ * Scripts Read on the Worker; `pre` makes them only when the rest already allows `versions`.
  *
  * `post` requires live to equal declared. wrangler's zone-API fallback adds routes and never
  * deletes them, so a removed route can survive the deploy; that case names the route to
@@ -106,6 +123,61 @@ export function checkForms(routes) {
 }
 
 /**
+ * The live cron schedules and workers.dev state of `script`, read in `account`.
+ * Returns `{ crons, workersDev, previewUrls }`.
+ */
+export async function readLiveTriggers(script, account, { fetch, token, base }) {
+  const prefix = `${base}/accounts/${account}/workers/scripts/${encodeURIComponent(script)}`;
+  const schedules = await cloudflareGet(`${prefix}/schedules`, { fetch, token });
+  const list = schedules.body?.result?.schedules;
+  if (schedules.status !== 200 || schedules.body?.success !== true || !Array.isArray(list)) {
+    throw new GuardError(
+      `reading the cron schedules of ${script} returned HTTP ${schedules.status}. ` +
+        `The token needs Workers Scripts Read on ${script}.` +
+        apiErrors(schedules.body),
+    );
+  }
+  const subdomain = await cloudflareGet(`${prefix}/subdomain`, { fetch, token });
+  const state = subdomain.body?.result;
+  if (subdomain.status !== 200 || subdomain.body?.success !== true || typeof state?.enabled !== 'boolean') {
+    throw new GuardError(
+      `reading the workers.dev state of ${script} returned HTTP ${subdomain.status}. ` +
+        `The token needs Workers Scripts Read on ${script}.` +
+        apiErrors(subdomain.body),
+    );
+  }
+  return {
+    crons: list.map((entry) => entry?.cron).filter((cron) => typeof cron === 'string'),
+    workersDev: state.enabled,
+    previewUrls: state.previews_enabled === true,
+  };
+}
+
+/**
+ * Why `pre` cannot use `versions` before any live trigger read, or undefined when only the
+ * live reads can still say. `config` is `effectiveConfig`'s answer.
+ */
+export function deployReason({ changed, config }) {
+  if (changed) return 'routes change';
+  if (config.deployOnly.length > 0) return `${config.deployOnly.join(', ')} declared`;
+  if (config.workersDev !== false || config.previewUrls !== false) {
+    return 'workers_dev and preview_urls are not both declared false';
+  }
+  return undefined;
+}
+
+/** Why the live triggers need `wrangler deploy`, or undefined when they match the config. */
+export function liveReason(config, live) {
+  if (live.workersDev || live.previewUrls) return 'workers.dev or preview URLs are on live';
+  // No `crons` key: `wrangler deploy` would not touch the live schedules either.
+  if (config.crons === undefined) return undefined;
+  const declared = [...new Set(config.crons)].sort();
+  const current = [...new Set(live.crons)].sort();
+  if (JSON.stringify(declared) !== JSON.stringify(current)) return 'cron schedules change';
+  return undefined;
+}
+
+/**
  * Compares the declared routes with the live routes of the declared zones.
  * `live` is `[{ pattern, script, zone_name }]`; `script` may be absent (a route with no Worker).
  */
@@ -147,7 +219,7 @@ function apiErrors(body) {
 }
 
 /** Every live route in `zoneName`, as `{ pattern, script, zone_name }`. */
-export async function listZoneRoutes(zoneName, { fetch, token, base }) {
+export async function listZoneRoutes(zoneName, { fetch, token, base, accounts }) {
   const zones = await cloudflareGet(`${base}/zones?name=${encodeURIComponent(zoneName)}`, {
     fetch,
     token,
@@ -160,6 +232,7 @@ export async function listZoneRoutes(zoneName, { fetch, token, base }) {
         apiErrors(zones.body),
     );
   }
+  if (accounts !== undefined && typeof zone.account?.id === 'string') accounts.add(zone.account.id);
   const routes = await cloudflareGet(`${base}/zones/${zone.id}/workers/routes`, { fetch, token });
   if (routes.status !== 200 || routes.body?.success !== true || !Array.isArray(routes.body.result)) {
     throw new GuardError(
@@ -194,7 +267,8 @@ function list(routes) {
 export async function runGuard({ mode, environment, routeChange, configPath, read, fetch, token, base }) {
   const environmentKind = environmentClass(environment);
   if (environmentKind === undefined) throw new GuardError(`${unknownEnvironment(environment)}.`);
-  const { script, routes } = readRoutes(read, configPath, environment);
+  const config = effectiveConfig(read, configPath, environment);
+  const { name: script, routes } = config;
   if (script === undefined) throw new GuardError(`--env ${environment} resolves to no Worker name.`);
 
   const { ok: declared, errors } = checkForms(routes);
@@ -204,7 +278,8 @@ export async function runGuard({ mode, environment, routeChange, configPath, rea
     );
   }
 
-  const live = await listLiveRoutes(declared, { fetch, token, base });
+  const accounts = new Set();
+  const live = await listLiveRoutes(declared, { fetch, token, base, accounts });
   const diff = diffRoutes(declared, live, script);
   const lines = [`Worker: ${script} (--env ${environment})`, `Declared: ${list(declared)}`];
   if (diff.foreign.length > 0) {
@@ -230,7 +305,23 @@ export async function runGuard({ mode, environment, routeChange, configPath, rea
       );
     }
     lines.push(changed ? 'The deploy applies this difference.' : 'Live routes already match.');
-    return { lines, routes: declared };
+    let reason = deployReason({ changed, config });
+    if (reason === undefined) {
+      if (accounts.size !== 1) {
+        throw new GuardError(
+          `the declared zones belong to ${accounts.size === 0 ? 'no account the zone lookup named' : 'more than one account'}, ` +
+            `so the cron schedules and workers.dev state of ${script} cannot be read.`,
+        );
+      }
+      reason = liveReason(config, await readLiveTriggers(script, [...accounts][0], { fetch, token, base }));
+    }
+    const command = reason === undefined ? 'versions' : 'deploy';
+    lines.push(
+      command === 'versions'
+        ? 'Deploy: wrangler versions upload, then versions deploy at 100% (writes no trigger).'
+        : `Deploy: wrangler deploy (${reason}).`,
+    );
+    return { lines, routes: declared, command };
   }
 
   if (diff.added.length > 0) {
@@ -277,6 +368,7 @@ async function main() {
   console.log(`Route guard (${mode}), config read by wrangler ${version}`);
   for (const line of result.lines) console.log(line);
   writeOutput('routes', result.routes.map((r) => r.pattern).join(', '));
+  if (result.command !== undefined) writeOutput('command', result.command);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

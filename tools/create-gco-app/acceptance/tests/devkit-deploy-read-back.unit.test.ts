@@ -69,6 +69,26 @@ describe('parseDeployEntry', () => {
   it('a deploy entry without a version_id fails', () => {
     expect(() => m.parseDeployEntry(ndjson({ ...DEPLOY, version_id: undefined }))).toThrow(/no version_id/);
   });
+
+  // `wrangler versions upload` then `versions deploy <id>@100%`: the path that writes no route.
+  const UPLOAD = { type: 'version-upload', version: 1, version_id: V, worker_name: 'w' };
+  const VERSION_DEPLOY = { type: 'version-deploy', version: 1, version_traffic: {} };
+
+  it('reads version_id from a version-upload entry a version-deploy entry follows, with no targets', () => {
+    const text = ndjson({ type: 'wrangler-session', version: 1 }, UPLOAD, VERSION_DEPLOY);
+    expect(m.parseDeployEntry(text)).toEqual({ versionId: V, targets: [] });
+  });
+
+  it('a version-upload entry with no version-deploy after it fails', () => {
+    expect(() => m.parseDeployEntry(ndjson(UPLOAD))).toThrow(/no "version-deploy" after it/);
+    expect(() => m.parseDeployEntry(ndjson(VERSION_DEPLOY, UPLOAD))).toThrow(/no "version-deploy" after it/);
+  });
+
+  it('a version-upload entry without a version_id fails', () => {
+    expect(() => m.parseDeployEntry(ndjson({ ...UPLOAD, version_id: undefined }, VERSION_DEPLOY))).toThrow(
+      /"version-upload" entry carries no version_id/,
+    );
+  });
 });
 
 describe('checkStatus', () => {
