@@ -1,6 +1,12 @@
 /**
- * UNIT — the `deploy-workers` deploy step names a missing route permission, EXECUTED
- * (reusable production deploy plan, D2 step 5).
+ * UNIT — the `deploy-workers` deploy step, EXECUTED: the command it runs for each route
+ * guard verdict, and the missing route permission it names (reusable production deploy
+ * plan, D2 step 5).
+ *
+ * When the route guard reads the routes unchanged (`command` = versions), the step runs
+ * `wrangler versions upload` and `wrangler versions deploy <id>@100%`, never
+ * `wrangler deploy`: that one PUTs the routes even when they are unchanged, and a deploy
+ * token without Workers Routes Edit is refused there (gco-platform run 41750120590).
  *
  * wrangler uploads the version, then publishes routes with
  * `PUT /accounts/<id>/workers/scripts/<name>/routes`, falling back to
@@ -15,7 +21,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
@@ -54,7 +60,16 @@ afterAll(() => {
   if (work) rmSync(work, { recursive: true, force: true });
 });
 
-function run(stdout: string, exitCode: number, ndjson = '', dryRun = 'false') {
+const UPLOADED = '0f3c2a1b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
+
+// What wrangler writes to its output file for each command, keyed by the stub's
+// first two wrangler arguments.
+const OUTPUT_ENTRIES: Record<string, string> = {
+  'versions upload': `{"type":"version-upload","version":1,"version_id":"${UPLOADED}"}\n`,
+  'versions deploy': '{"type":"version-deploy","version":1,"version_traffic":{}}\n',
+};
+
+function run(stdout: string, exitCode: number, ndjson = '', dryRun = 'false', command = 'deploy', uploadEntry = true) {
   const dir = path.join(work, Math.random().toString(36).slice(2));
   const bin = path.join(dir, 'bin');
   const temp = path.join(dir, 'temp');
@@ -62,13 +77,17 @@ function run(stdout: string, exitCode: number, ndjson = '', dryRun = 'false') {
   mkdirSync(temp, { recursive: true });
   writeFileSync(path.join(dir, 'stdout.txt'), stdout);
   writeFileSync(path.join(dir, 'ndjson.txt'), ndjson);
-  // The stub writes the output file wrangler would, then prints and exits as told.
+  writeFileSync(path.join(dir, 'versions upload.txt'), uploadEntry ? (OUTPUT_ENTRIES['versions upload'] ?? '') : '');
+  writeFileSync(path.join(dir, 'versions deploy.txt'), OUTPUT_ENTRIES['versions deploy'] ?? '');
+  // The stub records each call's arguments on one line, writes the output file wrangler
+  // would, then prints and exits as told.
   writeFileSync(
     path.join(bin, 'npx'),
     [
       '#!/usr/bin/env bash',
-      `printf '%s\\n' "$@" > '${dir}/args'`,
-      `cat '${dir}/ndjson.txt' >> "$WRANGLER_OUTPUT_FILE_PATH"`,
+      `echo "$*" >> '${dir}/args'`,
+      `entry='${dir}/'"$3 $4.txt"`,
+      `if [[ -f "$entry" ]]; then cat "$entry" >> "$WRANGLER_OUTPUT_FILE_PATH"; else cat '${dir}/ndjson.txt' >> "$WRANGLER_OUTPUT_FILE_PATH"; fi`,
       `cat '${dir}/stdout.txt' >&2`,
       `exit ${exitCode}`,
       '',
@@ -86,6 +105,7 @@ function run(stdout: string, exitCode: number, ndjson = '', dryRun = 'false') {
     ENVIRONMENT: 'production',
     WRANGLER_SPEC: 'wrangler@0.0.0-test',
     DRY_RUN: dryRun,
+    COMMAND: command,
   };
   let code = 0;
   let out = '';
@@ -106,7 +126,7 @@ function run(stdout: string, exitCode: number, ndjson = '', dryRun = 'false') {
     code,
     out,
     temp,
-    args: readFileSync(path.join(dir, 'args'), 'utf-8').trim().split('\n'),
+    calls: existsSync(path.join(dir, 'args')) ? readFileSync(path.join(dir, 'args'), 'utf-8').trim().split('\n') : [],
   };
 }
 
@@ -137,34 +157,70 @@ describe('deploy step: route-publish authentication error', () => {
   });
 });
 
-describe('deploy step: success', () => {
-  it('runs the deploy with --env, keeps the output file and exits 0', () => {
+// `wrangler deploy` writes the Worker's routes; nothing but the `deploy` verdict may run it.
+const PLAIN_DEPLOY = /^--yes wrangler@0\.0\.0-test deploy\b/;
+
+describe('deploy step: routes unchanged (command = versions)', () => {
+  it('uploads a version and deploys it at 100%, never running wrangler deploy', () => {
+    const r = run('Uploaded w\n', 0, '', 'false', 'versions');
+    expect(r.code, r.out).toBe(0);
+    expect(r.calls).toEqual([
+      '--yes wrangler@0.0.0-test versions upload --env production',
+      `--yes wrangler@0.0.0-test versions deploy ${UPLOADED}@100% --env production --yes`,
+    ]);
+    expect(r.calls.filter((call) => PLAIN_DEPLOY.test(call))).toEqual([]);
+    // The read-back step reads `${{ runner.temp }}/gco-wrangler-output.ndjson`.
+    const output = readFileSync(path.join(r.temp, 'gco-wrangler-output.ndjson'), 'utf-8');
+    expect(output).toContain('"type":"version-upload"');
+    expect(output).toContain('"type":"version-deploy"');
+  });
+
+  it('a refused upload stops before the versions deploy', () => {
+    const r = run(routeError('/accounts/acc123/workers/scripts/w'), 1, '', 'false', 'versions');
+    expect(r.code).toBe(1);
+    expect(r.calls).toEqual(['--yes wrangler@0.0.0-test versions upload --env production']);
+  });
+
+  it('an upload that wrote no version id deploys nothing', () => {
+    const r = run('Uploaded w\n', 0, '', 'false', 'versions', false);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('::error::wrangler versions upload wrote no version id');
+    expect(r.calls).toEqual(['--yes wrangler@0.0.0-test versions upload --env production']);
+  });
+});
+
+describe('deploy step: routes or migrations to write (command = deploy)', () => {
+  it('runs wrangler deploy with --env, keeps the output file and exits 0', () => {
     const r = run('Uploaded w\nDeployed w triggers\n', 0, '{"type":"deploy","version_id":"v1"}\n');
     expect(r.code, r.out).toBe(0);
-    expect(r.args).toEqual(['--yes', 'wrangler@0.0.0-test', 'deploy', '--env', 'production']);
+    expect(r.calls).toEqual(['--yes wrangler@0.0.0-test deploy --env production']);
     // The read-back step reads `${{ runner.temp }}/gco-wrangler-output.ndjson`.
     expect(readFileSync(path.join(r.temp, 'gco-wrangler-output.ndjson'), 'utf-8')).toContain('"version_id":"v1"');
   });
 });
 
+describe('deploy step: no verdict', () => {
+  it.each([[''], ['Deploy']])('command %j fails without calling wrangler', (command) => {
+    const r = run('Uploaded w\n', 0, '', 'false', command);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('::error::The route guard chose no deploy command');
+    expect(r.calls).toEqual([]);
+  });
+});
+
 describe('deploy step: dry run', () => {
-  it('runs the same command with --dry-run into the summary directory', () => {
-    const r = run('--dry-run: exiting now.\n', 0, '', 'true');
+  // `deploy --dry-run` calls no API, so it writes no route; it is the one plain `deploy` outside the
+  // deploy verdict.
+  it('runs wrangler deploy with --dry-run into the summary directory', () => {
+    const r = run('--dry-run: exiting now.\n', 0, '', 'true', '');
     expect(r.code, r.out).toBe(0);
-    expect(r.args).toEqual([
-      '--yes',
-      'wrangler@0.0.0-test',
-      'deploy',
-      '--env',
-      'production',
-      '--dry-run',
-      '--outdir',
-      path.join(r.temp, 'gco-wrangler-dry-run'),
+    expect(r.calls).toEqual([
+      `--yes wrangler@0.0.0-test deploy --env production --dry-run --outdir ${path.join(r.temp, 'gco-wrangler-dry-run')}`,
     ]);
   });
 
   it('fails with wrangler when the dry run fails', () => {
-    const r = run('✘ [ERROR] Could not resolve "@galanov-and-co/i18n/routing"\n', 1, '', 'true');
+    const r = run('✘ [ERROR] Could not resolve "@galanov-and-co/i18n/routing"\n', 1, '', 'true', '');
     expect(r.code).toBe(1);
     expect(r.out).toContain('Could not resolve');
   });

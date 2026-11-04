@@ -4,7 +4,7 @@
  * another Worker holds, and no production route change the dispatch did not declare
  * (`portfolio/how-to/deploy.md`).
  *
- *   node route-guard.mjs pre    before `wrangler deploy`
+ *   node route-guard.mjs pre    before the deploy
  *   node route-guard.mjs post   after it
  *
  * Runs in the service directory. Environment: READER_DIR (from install-wrangler-reader.sh),
@@ -19,6 +19,16 @@
  * `../deploy-environment/environments.mjs`) a difference fails before anything uploads,
  * unless the dispatch said `route-change: true`. Elsewhere the difference is printed and
  * wrangler applies it.
+ *
+ * `pre` also chooses the deploy command, written as the step output `command`:
+ *
+ *   versions  live routes already match and the config declares no Durable Object migration.
+ *             The deploy runs `wrangler versions upload` and `wrangler versions deploy <id>@100%`,
+ *             which write no route, so a token with Workers Scripts Edit and Workers Routes Read
+ *             only (a deploy token that cannot change routes) deploys.
+ *   deploy    a route difference to apply, or a declared migration. `wrangler deploy` writes the
+ *             routes and applies migrations, so the token needs Workers Routes Edit. A first
+ *             deploy lands here too: no live route is bound to a Worker that does not exist yet.
  *
  * `post` requires live to equal declared. wrangler's zone-API fallback adds routes and never
  * deletes them, so a removed route can survive the deploy; that case names the route to
@@ -103,6 +113,14 @@ export function checkForms(routes) {
     ok.push({ pattern: route.pattern, zone_name: route.zone_name });
   }
   return { ok, errors };
+}
+
+/**
+ * The deploy command for `pre`: `versions` when nothing but the code changes, `deploy` when
+ * routes or Durable Object migrations must be written.
+ */
+export function deployCommand({ changed, migrations }) {
+  return changed || migrations > 0 ? 'deploy' : 'versions';
 }
 
 /**
@@ -194,7 +212,7 @@ function list(routes) {
 export async function runGuard({ mode, environment, routeChange, configPath, read, fetch, token, base }) {
   const environmentKind = environmentClass(environment);
   if (environmentKind === undefined) throw new GuardError(`${unknownEnvironment(environment)}.`);
-  const { script, routes } = readRoutes(read, configPath, environment);
+  const { name: script, routes, migrations } = effectiveConfig(read, configPath, environment);
   if (script === undefined) throw new GuardError(`--env ${environment} resolves to no Worker name.`);
 
   const { ok: declared, errors } = checkForms(routes);
@@ -230,7 +248,13 @@ export async function runGuard({ mode, environment, routeChange, configPath, rea
       );
     }
     lines.push(changed ? 'The deploy applies this difference.' : 'Live routes already match.');
-    return { lines, routes: declared };
+    const command = deployCommand({ changed, migrations });
+    lines.push(
+      command === 'versions'
+        ? 'Deploy: wrangler versions upload, then versions deploy at 100% (writes no route).'
+        : `Deploy: wrangler deploy (${changed ? 'routes change' : `${migrations} Durable Object migration(s) declared`}).`,
+    );
+    return { lines, routes: declared, command };
   }
 
   if (diff.added.length > 0) {
@@ -277,6 +301,7 @@ async function main() {
   console.log(`Route guard (${mode}), config read by wrangler ${version}`);
   for (const line of result.lines) console.log(line);
   writeOutput('routes', result.routes.map((r) => r.pattern).join(', '));
+  if (result.command !== undefined) writeOutput('command', result.command);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

@@ -2,8 +2,10 @@
 /**
  * The version read-back (`portfolio/how-to/deploy.md`).
  *
- * 1. Reads the `type: "deploy"` entry wrangler wrote to WRANGLER_OUTPUT_FILE_PATH: the
- *    version it uploaded and the targets it published.
+ * 1. Reads the version the deploy step uploaded from WRANGLER_OUTPUT_FILE_PATH: the
+ *    `type: "deploy"` entry of `wrangler deploy` (with the targets it published), or the
+ *    `type: "version-upload"` entry of `wrangler versions upload` followed by the
+ *    `type: "version-deploy"` entry of `wrangler versions deploy` (no targets: it publishes none).
  * 2. Requires `wrangler deployments status --env <env> --json` to route exactly that
  *    version at 100%. Retried briefly, because the status read can trail the deploy.
  *
@@ -55,9 +57,15 @@ export function runStatusCommand(command, args, timeoutMs = STATUS_TIMEOUT_MS) {
   return result.stdout;
 }
 
-/** The last `type: "deploy"` entry of wrangler's ND-JSON output file. */
+/**
+ * The version the deploy step uploaded, from wrangler's ND-JSON output file: the last
+ * `type: "deploy"` entry, else the last `type: "version-upload"` entry, which a later
+ * `type: "version-deploy"` entry must follow (the upload alone routes no traffic).
+ */
 export function parseDeployEntry(text) {
-  let entry;
+  let deploy;
+  let upload;
+  let deployedAfterUpload = false;
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue;
     let parsed;
@@ -66,13 +74,24 @@ export function parseDeployEntry(text) {
     } catch {
       continue;
     }
-    if (parsed?.type === 'deploy') entry = parsed;
+    if (parsed?.type === 'deploy') deploy = parsed;
+    if (parsed?.type === 'version-upload') {
+      upload = parsed;
+      deployedAfterUpload = false;
+    }
+    if (parsed?.type === 'version-deploy' && upload !== undefined) deployedAfterUpload = true;
   }
+  if (deploy === undefined && upload !== undefined && !deployedAfterUpload) {
+    throw new ReadBackError(
+      'wrangler wrote a "version-upload" entry and no "version-deploy" after it, so the uploaded version was never deployed.',
+    );
+  }
+  const entry = deploy ?? upload;
   if (entry === undefined) {
     throw new ReadBackError('wrangler wrote no "deploy" entry to its output file, so the uploaded version is unknown.');
   }
   if (typeof entry.version_id !== 'string' || entry.version_id === '') {
-    throw new ReadBackError(`wrangler's "deploy" entry carries no version_id: ${JSON.stringify(entry)}`);
+    throw new ReadBackError(`wrangler's "${entry.type}" entry carries no version_id: ${JSON.stringify(entry)}`);
   }
   return {
     versionId: entry.version_id,

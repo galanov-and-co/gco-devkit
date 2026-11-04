@@ -680,13 +680,28 @@ describe('deploy-workers — the wrangler it runs comes from the lockfile', () =
     // deploys over the PRODUCTION Worker — with every test still green, because
     // the prefix survives the deletion. This file's own history is the argument:
     // a blocklist-shaped guard walked past review once already.
+    //
+    // The step runs wrangler through one helper, `wrangler() { npx --yes "$WRANGLER_SPEC" "$@" … }`,
+    // for `deploy`, `versions upload` and `versions deploy`. So the invocation is asserted once
+    // in the helper, and `--env "$ENVIRONMENT"` on every call of it.
     expect(
       run,
-      `${DEPLOY_WORKERS_REL}: the deploy step no longer runs ` +
-        '`npx --yes "$WRANGLER_SPEC" deploy --env "$ENVIRONMENT"` verbatim. Losing `--yes` is the ' +
-        '#352 probe failure again; losing `--env` silently retargets the deploy at the top-level ' +
-        'wrangler.toml, which for a staging release is the production Worker',
-    ).toContain('npx --yes "$WRANGLER_SPEC" deploy --env "$ENVIRONMENT"');
+      `${DEPLOY_WORKERS_REL}: the deploy step's wrangler helper no longer runs ` +
+        '`npx --yes "$WRANGLER_SPEC" "$@"` verbatim. Losing `--yes` is the #352 probe failure again',
+    ).toContain('npx --yes "$WRANGLER_SPEC" "$@"');
+    const calls = run.split('\n').filter((line) => /^\s*wrangler (deploy|versions)\b/.test(line));
+    expect(
+      calls.map((line) => line.trim().split(' ').slice(0, 3).join(' ')),
+      `${DEPLOY_WORKERS_REL}: the deploy step no longer calls the three wrangler commands this guard knows`,
+    ).toEqual(expect.arrayContaining(['wrangler deploy --env', 'wrangler versions upload', 'wrangler versions deploy']));
+    for (const line of calls) {
+      expect(
+        line,
+        `${DEPLOY_WORKERS_REL}: a wrangler call in the deploy step lost \`--env "$ENVIRONMENT"\`; it ` +
+          'silently retargets the deploy at the top-level wrangler.toml, which for a staging release is ' +
+          'the production Worker',
+      ).toContain('--env "$ENVIRONMENT"');
+    }
     expect(
       deploy.env ?? {},
       `${DEPLOY_WORKERS_REL}: the deploy step no longer carries ENVIRONMENT in its env, so ` +

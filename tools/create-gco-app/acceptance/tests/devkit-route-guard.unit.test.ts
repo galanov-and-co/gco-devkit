@@ -60,7 +60,7 @@ interface GuardModule {
     fetch: typeof fetch;
     token: string;
     base: string;
-  }) => Promise<{ lines: string[]; routes: Route[] }>;
+  }) => Promise<{ lines: string[]; routes: Route[]; command?: 'versions' | 'deploy' }>;
 }
 interface ReaderModule {
   loadReader: (dir: string) => Promise<{ version: string; read: Read }>;
@@ -314,7 +314,39 @@ describe('pre mode', () => {
   it('production with no difference passes without route-change', async () => {
     zones['example.com'] = { id: 'z1', routes: [{ pattern: 'example.com/*', script: 'w-production' }] };
     const result = await run('pre', 'production', config('prod-same', TWO_ENVS));
-    expect(result.lines.at(-1)).toBe('Live routes already match.');
+    expect(result.lines.at(-2)).toBe('Live routes already match.');
+  });
+
+  // The deploy command: `versions` writes no route, `deploy` does (route-guard.mjs header).
+  it('routes unchanged and no migration: versions', async () => {
+    zones['example.com'] = { id: 'z1', routes: [{ pattern: 'staging.example.com/*', script: 'w-staging' }] };
+    const result = await run('pre', 'staging', config('cmd-same', TWO_ENVS));
+    expect(result.command).toBe('versions');
+    expect(result.lines.at(-1)).toMatch(/^Deploy: wrangler versions upload, then versions deploy at 100%/);
+  });
+
+  it('a route difference: deploy, in staging and in production with route-change', async () => {
+    zones['example.com'] = { id: 'z1', routes: [] };
+    expect((await run('pre', 'staging', config('cmd-diff-stg', TWO_ENVS))).command).toBe('deploy');
+    const prod = await run('pre', 'production', config('cmd-diff-prod', TWO_ENVS), true);
+    expect(prod.command).toBe('deploy');
+    expect(prod.lines.at(-1)).toBe('Deploy: wrangler deploy (routes change).');
+  });
+
+  it('a declared Durable Object migration: deploy, even with routes unchanged', async () => {
+    zones['example.com'] = { id: 'z1', routes: [{ pattern: 'staging.example.com/*', script: 'w-staging' }] };
+    const withMigration = TWO_ENVS.replace(
+      '[env.production]',
+      '[[env.staging.migrations]]\ntag = "v1"\nnew_sqlite_classes = ["Room"]\n[env.production]',
+    );
+    const result = await run('pre', 'staging', config('cmd-migration', withMigration));
+    expect(result.command).toBe('deploy');
+    expect(result.lines.at(-1)).toBe('Deploy: wrangler deploy (1 Durable Object migration(s) declared).');
+  });
+
+  it('post chooses no command', async () => {
+    zones['example.com'] = { id: 'z1', routes: [{ pattern: 'staging.example.com/*', script: 'w-staging' }] };
+    expect((await run('post', 'staging', config('cmd-post', TWO_ENVS))).command).toBeUndefined();
   });
 
   // A rendered deployment (gco-platform) names its one env table by the hub's environment code. The guard
@@ -336,7 +368,7 @@ describe('pre mode', () => {
       /h-hub-gateway-prod \(--env prod\)[\s\S]*The production routes would change[\s\S]*Nothing has been uploaded/,
     );
     const allowed = await run('pre', 'prod', config('rendered-prod-ok', RENDERED_PROD), true);
-    expect(allowed.lines.at(-1)).toBe('The deploy applies this difference.');
+    expect(allowed.lines.at(-2)).toBe('The deploy applies this difference.');
   });
 
   it('stg is staging: the same difference is printed and applied', async () => {
@@ -456,6 +488,13 @@ describe('route-guard.mjs as the composite runs it', () => {
     expect(r.status).toBe(1);
     expect(r.out).toMatch(/^::error::Route guard: .*route-change: true/m);
     expect(r.outputs).toBe('');
+  });
+
+  it('pre: unchanged routes exit 0 and write the routes and command outputs', async () => {
+    zones['example.com'] = { id: 'z1', routes: [{ pattern: 'staging.example.com/*', script: 'w-staging' }] };
+    const r = await cli('pre', 'staging', TWO_ENVS);
+    expect(r.status, r.out).toBe(0);
+    expect(r.outputs).toBe('routes=staging.example.com/*\ncommand=versions\n');
   });
 
   it('post: a match exits 0 and writes the routes output', async () => {

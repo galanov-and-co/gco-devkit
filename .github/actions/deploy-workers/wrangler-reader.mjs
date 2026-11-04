@@ -73,8 +73,8 @@ export function routesOf(config) {
 }
 
 /**
- * The effective name, routes and whether a Worker script exists, for one environment.
- * `read` is `(configPath, env) => config`.
+ * The effective name, routes, whether a Worker script exists, and how many Durable Object
+ * migrations the config declares, for one environment. `read` is `(configPath, env) => config`.
  */
 export function effectiveConfig(read, configPath, env) {
   const config = read(configPath, env);
@@ -85,6 +85,7 @@ export function effectiveConfig(read, configPath, env) {
     name: typeof config.name === 'string' ? config.name : undefined,
     routes: routesOf(config),
     hasMain: typeof config.main === 'string' && config.main !== '',
+    migrations: Array.isArray(config.migrations) ? config.migrations.length : 0,
   };
 }
 
