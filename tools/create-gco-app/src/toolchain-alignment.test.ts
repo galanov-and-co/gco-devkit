@@ -291,6 +291,34 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
     }
   });
 
+  it('installs CA certificates in every node stage of an image that starts workerd', () => {
+    // workerd loads the system's CA certificates at start and exits without them, and node:*-slim ships none. The
+    // worker's `wrangler dev`, the D1 image's local migration and an SSR frontend's dev server all start it; the
+    // postgres image never does. The package may sit anywhere in the install's package list, on a continuation line
+    // or after `RUN ... &&`.
+    const WORKERD_DOCKERFILE_TEMPLATES = [
+      'components/frontend/Dockerfile.eta',
+      'components/worker/Dockerfile.eta',
+      'databases/d1/Dockerfile.eta',
+    ];
+    const INSTALLS_CA_CERTIFICATES =
+      /^\s*(?:RUN\s+(?:.*?&&\s*)?)?apt-get install --yes --no-install-recommends(?:\s+[\w.+:-]+)*?\s+ca-certificates(?=\s|$)/m;
+    for (const relPath of WORKERD_DOCKERFILE_TEMPLATES) {
+      const df = dockerfiles.find((d) => d.relPath === relPath);
+      expect(df, `${relPath} is not among the Dockerfile templates`).toBeDefined();
+      const nodeStages = df!.contents
+        .split(/^(?=FROM\s)/m)
+        .filter((stage) => IS_NODE_IMAGE.test(stage));
+      expect(nodeStages.length, `${relPath} has no stage FROM node:`).toBeGreaterThan(0);
+      for (const stage of nodeStages) {
+        expect(
+          stage,
+          `${relPath}: every stage FROM node: must run apt-get install --yes --no-install-recommends ca-certificates`,
+        ).toMatch(INSTALLS_CA_CERTIFICATES);
+      }
+    }
+  });
+
   it('copies the i18n inputs after the install, so a message edit keeps the install layer', () => {
     // A COPY's layer and every layer after it rebuild when its files change. `i18n/` and
     // `.gco.spec.json` change with every message edit; the install reads neither, so copied
