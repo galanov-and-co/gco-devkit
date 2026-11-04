@@ -304,7 +304,7 @@ describe('toolchain alignment — Dockerfile templates vs the CI they emit', () 
       expect(
         nodeStage,
         `${relPath}: the stage FROM node: must install ca-certificates`,
-      ).toMatch(/^\s*apt-get install --yes --no-install-recommends ca-certificates /m);
+      ).toMatch(/^\s*apt-get install --yes --no-install-recommends\b.*\bca-certificates\b/m);
     }
   });
 
