@@ -446,8 +446,14 @@ describe('pre mode', () => {
       expect(result.command, name).toBe('deploy');
       expect(result.lines.at(-1)).toBe('Deploy: wrangler deploy (cron schedules change).');
     }
+    // No `crons` key: wrangler deploy leaves live schedules alone, so they are no reason to run it.
     scripts['w-staging'] = { crons: ['0 4 * * SUN'] };
-    expect((await run('pre', 'staging', config('cmd-crons-none-declared', NO_DEV))).command).toBe('deploy');
+    expect((await run('pre', 'staging', config('cmd-crons-undeclared', NO_DEV))).command).toBe('versions');
+    // An explicit empty list clears them, so live schedules are a difference.
+    const emptyCrons = NO_DEV.replace('[env.production]', '[env.staging.triggers]\ncrons = []\n[env.production]');
+    const cleared = await run('pre', 'staging', config('cmd-crons-empty', emptyCrons));
+    expect(cleared.command).toBe('deploy');
+    expect(cleared.lines.at(-1)).toBe('Deploy: wrangler deploy (cron schedules change).');
   });
 
   it('a refused trigger read fails the guard, naming Workers Scripts Read', async () => {

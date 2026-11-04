@@ -94,7 +94,7 @@ export function deployOnlyFeatures(config) {
 
 /**
  * The effective name, routes and whether a Worker script exists, for one environment, with
- * what the deploy command depends on: the cron schedules, `workers_dev` and `preview_urls` as
+ * what the deploy command depends on: the cron schedules (undefined when undeclared), `workers_dev` and `preview_urls` as
  * written (undefined when absent), and `deployOnlyFeatures`. `read` is `(configPath, env) => config`.
  */
 export function effectiveConfig(read, configPath, env) {
@@ -106,7 +106,9 @@ export function effectiveConfig(read, configPath, env) {
     name: typeof config.name === 'string' ? config.name : undefined,
     routes: routesOf(config),
     hasMain: typeof config.main === 'string' && config.main !== '',
-    crons: Array.isArray(config.triggers?.crons) ? config.triggers.crons.filter((c) => typeof c === 'string') : [],
+    // undefined when the config has no `crons` key: `wrangler deploy` then leaves the live
+    // schedules alone, and only an explicit `crons = []` clears them.
+    crons: Array.isArray(config.triggers?.crons) ? config.triggers.crons.filter((c) => typeof c === 'string') : undefined,
     workersDev: config.workers_dev,
     previewUrls: config.preview_urls,
     deployOnly: deployOnlyFeatures(config),

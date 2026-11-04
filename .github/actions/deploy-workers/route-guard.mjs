@@ -23,7 +23,7 @@
  * `pre` also chooses the deploy command, written as the step output `command`:
  *
  *   versions  nothing but the Worker version changes: live routes match, the live cron
- *             schedules equal the declared `triggers.crons`, `workers_dev` and `preview_urls`
+ *             schedules equal the declared `triggers.crons` (when the config has the key), `workers_dev` and `preview_urls`
  *             are declared false and are off live, and the config declares nothing else only
  *             `wrangler deploy` applies (`deployOnlyFeatures` in wrangler-reader.mjs: Durable
  *             Object migrations or exports, queue consumers, workflows, containers). The deploy
@@ -169,6 +169,8 @@ export function deployReason({ changed, config }) {
 /** Why the live triggers need `wrangler deploy`, or undefined when they match the config. */
 export function liveReason(config, live) {
   if (live.workersDev || live.previewUrls) return 'workers.dev or preview URLs are on live';
+  // No `crons` key: `wrangler deploy` would not touch the live schedules either.
+  if (config.crons === undefined) return undefined;
   const declared = [...new Set(config.crons)].sort();
   const current = [...new Set(live.crons)].sort();
   if (JSON.stringify(declared) !== JSON.stringify(current)) return 'cron schedules change';
