@@ -256,7 +256,7 @@ describe('gco-mobile-e2e-android — the installed APK carries its own JS', () =
 //
 // WHAT IS GUARDED. The job builds a Release APK, and Metro inlines `EXPO_PUBLIC_*` values
 // into its bundle at build time. With no channel for one, every caller's APK carried the
-// app's LOCAL default (`http://localhost/api` in the scaffold and in nightale), so every flow
+// app's LOCAL default (`http://localhost` in the scaffold), so every flow
 // that signs in was pointed at the emulator's own loopback. `api-base-url` is that channel:
 // exported as `EXPO_PUBLIC_API_BASE_URL` only when set, refused unless it is an `https://`
 // base URL of plain ASCII, and proved present in the built bundle before an emulator boots.

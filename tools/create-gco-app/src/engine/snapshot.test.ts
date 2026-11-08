@@ -557,6 +557,15 @@ describe('go component templates', () => {
     expect(output).toContain('ENTRYPOINT ["api"]');
   });
 
+  it("pins the Go build image to go.mod's go version, so a cached older image cannot serve the build", async () => {
+    const output = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/Dockerfile.eta'), fixtureContext);
+    const goMod = await renderTemplate(path.join(TEMPLATES_DIR, 'components/go/go.mod.eta'), fixtureContext);
+    const goVersion = /^go (\S+)$/m.exec(goMod)?.[1];
+
+    expect(goVersion).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(output).toContain(`FROM --platform=$BUILDPLATFORM golang:${goVersion}-alpine AS base\n`);
+  });
+
   it('renders a Dockerfile whose every ENTRYPOINT is exec form and which puts healthcheck on the PATH', async () => {
     const tplPath = path.join(TEMPLATES_DIR, 'components/go/Dockerfile.eta');
     const output = await renderTemplate(tplPath, fixtureContext);

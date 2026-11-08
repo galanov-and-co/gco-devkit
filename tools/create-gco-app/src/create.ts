@@ -31,6 +31,7 @@ import {
 } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { assertGoRouteNames } from './engine/go-route-prefix.js';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
@@ -522,6 +523,8 @@ export async function createProject(options: CreateOptions): Promise<CreateProje
       seenAt.set(name, type);
     }
   }
+  // A later Go component's `/server/<name>` must not take a route the first serves.
+  assertGoRouteNames((components.go ?? []).map((name) => ({ type: 'go', name })));
 
   // Validate: check for duplicate names within each database type
   for (const [type, names] of Object.entries(databases) as [DatabaseType, string[]][]) {

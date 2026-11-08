@@ -111,6 +111,25 @@ services:
     expect(routedHealthPaths(compose)).toEqual(['/api/billing/health']);
   });
 
+  it("takes a later Go service's path from its segment-bounded PathRegexp rule", () => {
+    const compose = `
+services:
+  go-web:
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.go-web.rule=PathPrefix(\`/server\`)
+    healthcheck:
+      test: [CMD, healthcheck]
+  go-billing:
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.go-billing.rule=PathRegexp(\`^/server/billing(/|$)\`)
+    healthcheck:
+      test: [CMD, healthcheck]
+`;
+    expect(routedHealthPaths(compose)).toEqual(['/server/billing/health', '/server/health']);
+  });
+
   it('is empty for a compose file with no services', () => {
     expect(routedHealthPaths('name: x\n')).toEqual([]);
   });

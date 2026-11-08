@@ -1699,7 +1699,7 @@ describe('createProject — single compose.yaml', () => {
     };
     expect(parsed.services['go-web']?.labels).toContain('traefik.http.routers.go-web.rule=PathPrefix(`/server`)');
     expect(parsed.services['go-billing']?.labels).toContain(
-      'traefik.http.routers.go-billing.rule=PathPrefix(`/server/billing`)',
+      'traefik.http.routers.go-billing.rule=PathRegexp(`^/server/billing(/|$)`)',
     );
     expect(await readText(path.join(targetDir, 'server/web/cmd/main.go'))).toContain('const apiPrefix = "/server"\n');
     expect(await readText(path.join(targetDir, 'server/billing/cmd/main.go'))).toContain(
@@ -1716,6 +1716,25 @@ describe('createProject — single compose.yaml', () => {
     for (const file of ['compose.yaml', 'packages/openapi/config.yaml', 'e2e/smoke.e2e.test.ts']) {
       expect(await readText(path.join(targetDir, file)), file).not.toMatch(/\/api\/(web|billing)\b/);
     }
+  });
+
+  it('refuses a later Go service named after a route the first serves under /server', async () => {
+    const targetDir = makeTargetDir();
+    tempDirs.push(targetDir);
+
+    await expect(
+      createProject({
+        projectName: 'server-collision',
+        org: 'test-org',
+        domain: 'test.dev',
+        targetDir,
+        components: { go: ['web', 'health'] },
+        databases: {},
+        install: false,
+        git: false,
+      }),
+    ).rejects.toThrow(/Go component "health" would serve at \/server\/health/);
+    expect(await fileExists(path.join(targetDir, 'compose.yaml'))).toBe(false);
   });
 
   it('single frontend: its Traefik router owns the root, below the /server and /edge routers', async () => {

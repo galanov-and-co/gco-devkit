@@ -18,8 +18,8 @@ describe('resolveApiBaseUrl', () => {
     expect(resolveApiBaseUrl()).toBe('https://api.example.test');
   });
 
-  it('falls back to the local Traefik endpoint when unset', () => {
+  it('falls back to the local Traefik origin when unset', () => {
     delete process.env[KEY];
-    expect(resolveApiBaseUrl()).toBe('http://localhost/api');
+    expect(resolveApiBaseUrl()).toBe('http://localhost');
   });
 });

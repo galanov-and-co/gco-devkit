@@ -2,6 +2,7 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { overridesFor } from './dependencies/sources.js';
+import { assertGoRouteNames } from './engine/go-route-prefix.js';
 import { assertWorkerNamesFit } from './engine/worker-names.js';
 import { findProjectRoot } from './manifest/find.js';
 import { readManifest } from './manifest/read.js';
@@ -411,6 +412,8 @@ export async function addComponent(
 
   // Before anything is written: the Worker names this component deploys to must fit Cloudflare.
   assertWorkerNamesFit(manifest.name, [{ type, name }]);
+  // A later Go component's `/server/<name>` must not take a route the first serves.
+  assertGoRouteNames([...manifest.spec.components, { type, name }]);
 
   // 4. Resolve component path
   const componentPath = resolveComponentPath(type, name);

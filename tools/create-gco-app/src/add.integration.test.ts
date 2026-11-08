@@ -812,7 +812,7 @@ describe('component-to-database binding model', () => {
     };
     const expected = [
       'traefik.http.routers.go-api.rule=PathPrefix(`/server`)',
-      'traefik.http.routers.go-jobs.rule=PathPrefix(`/server/jobs`)',
+      'traefik.http.routers.go-jobs.rule=PathRegexp(`^/server/jobs(/|$)`)',
     ];
     expect(await rules()).toEqual(expected);
     expect(await readText(path.join(tmpDir, 'server/jobs/cmd/main.go'))).toContain('const apiPrefix = "/server/jobs"\n');
@@ -822,6 +822,17 @@ describe('component-to-database binding model', () => {
     await addBinding('api', 'main', { projectRoot: tmpDir });
     await addBinding('jobs', 'main', { projectRoot: tmpDir });
     expect(await rules()).toEqual(expected);
+    // Binding re-renders main.go too; each keeps its own prefix.
+    expect(await readText(path.join(tmpDir, 'server/api/cmd/main.go'))).toContain('const apiPrefix = "/server"\n');
+    expect(await readText(path.join(tmpDir, 'server/jobs/cmd/main.go'))).toContain('const apiPrefix = "/server/jobs"\n');
+  });
+
+  it('refuses a later go service named after a route the first serves under /server, before writing it', async () => {
+    await addComponent('go', 'api', { projectRoot: tmpDir });
+    await expect(addComponent('go', 'health', { projectRoot: tmpDir })).rejects.toThrow(
+      /Go component "health" would serve at \/server\/health, which the first Go component "api" serves/,
+    );
+    expect(existsSync(path.join(tmpDir, 'server/health'))).toBe(false);
   });
 
   it('binds a second go service to the one Postgres database', async () => {

@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import * as yaml from 'yaml';
 import type { Component } from '../../engine/template.js';
 import type { DatabaseResource } from '../../manifest/read.js';
-import { goRoutePrefix } from '../../engine/go-route-prefix.js';
+import { goRouterRule } from '../../engine/go-route-prefix.js';
 import {
   POSTGRES_DEV_PASSWORD,
   POSTGRES_DEV_USER,
@@ -338,15 +338,15 @@ function ensureWorkerD1Migrations(
 
 interface BackendServiceOptions {
   component: Component;
-  /** Where the service serves its API routes (`goRoutePrefix`). */
-  routePrefix: string;
+  /** The service's Traefik router rule (`goRouterRule`). */
+  routerRule: string;
   hasMigrateReady: boolean;
   boundPostgres: DatabaseResource | undefined;
 }
 
 function buildBackendService({
   component,
-  routePrefix,
+  routerRule,
   hasMigrateReady,
   boundPostgres,
 }: BackendServiceOptions): Record<string, unknown> {
@@ -361,7 +361,7 @@ function buildBackendService({
     },
     labels: [
       'traefik.enable=true',
-      `traefik.http.routers.${routerKey}.rule=PathPrefix(\`${routePrefix}\`)`,
+      `traefik.http.routers.${routerKey}.rule=${routerRule}`,
       `traefik.http.services.${routerKey}.loadbalancer.server.port=8080`,
     ],
     volumes: ['./packages/openapi:/packages/openapi:ro'],
@@ -670,8 +670,8 @@ function ensurePostgresServiceFor(
  * binding (theme C/E) reads `component.databases` and resolves each name
  * against this list to drive the go side's `PRIMARY_DB_URL` secret file.
  *
- * `allComponents` is the project's component list (post-add); a Go service's router prefix follows its place in
- * it (`goRoutePrefix`).
+ * `allComponents` is the project's component list (post-add); a Go service's router rule follows its place in
+ * it (`goRouterRule`).
  *
  * Returns the frontend service whose edited router rule a 1 → 2 transition left alone: empty on every other add.
  */
@@ -754,7 +754,7 @@ export async function updateCompose(
             toNode(
               buildBackendService({
                 component,
-                routePrefix: goRoutePrefix(component.name, allComponents),
+                routerRule: goRouterRule(component.name, allComponents),
                 hasMigrateReady,
                 boundPostgres,
               }),
@@ -815,7 +815,7 @@ export async function updateComposeForComponent(
     const fresh = toNode(
       buildBackendService({
         component,
-        routePrefix: goRoutePrefix(component.name, allComponents),
+        routerRule: goRouterRule(component.name, allComponents),
         hasMigrateReady,
         boundPostgres,
       }),
