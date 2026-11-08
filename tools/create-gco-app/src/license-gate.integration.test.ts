@@ -473,8 +473,13 @@ describe('scan:osv — the emitted gate', () => {
    * the baseline `stdlib` licence override stops firing.
    *
    * Read from the RENDERED ledger with a TOML parser, not by grepping the
-   * template: the key is top-level only, and a line placed after the first
-   * `[[PackageOverrides]]` header parses into that table and does nothing.
+   * template: the key is top-level only. Placed after the first table header it
+   * parses into that table, and v2.7.0 then rejects the whole file
+   * (`unknown keys in config file: PackageOverrides.ScanGoModVersion`).
+   *
+   * The shared Renovate preset holds the image below v2.4.0 because v2.3.8 also
+   * rejects the key, so it cannot be added ahead of the bump. Lifting the hold
+   * and adding the key is one change, made in each repo's own bump PR.
    */
   it('turns on ScanGoModVersion whenever the pinned osv-scanner is v2.4.0 or later', async () => {
     const targetDir = makeTargetDir();
@@ -500,9 +505,10 @@ describe('scan:osv — the emitted gate', () => {
       `scan:osv pins osv-scanner v${major}.${minor}.x. From v2.4.0 osv-scanner skips ` +
         'the Go stdlib version in go.mod unless ScanGoModVersion = true, so every Go ' +
         'stdlib advisory is silently dropped and the stdlib licence override never ' +
-        'fires. Set `ScanGoModVersion = true` at the top of ' +
-        'templates/root/osv-scanner.toml.eta, above the first table, and mirror it ' +
-        'into every hand-maintained osv-scanner.toml.',
+        'fires. In this same PR, set `ScanGoModVersion = true` at the top of ' +
+        'templates/root/osv-scanner.toml.eta, above the first table. v2.3.8 rejects ' +
+        'the key, so every other repo adds it in its own bump PR, never ahead of it; ' +
+        'see the osv-scanner hold in configs/renovate/default.json.',
     ).toBe(true);
   });
 
