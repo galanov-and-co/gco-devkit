@@ -2,7 +2,6 @@ import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addComponent, addDatabase, addSchema } from '../add.js';
 import type { AddComponentResult } from '../add.js';
-import { OPENAPI_CODEGEN_PENDING_NOTICE } from '../create.js';
 import { registerAdd } from './add.js';
 
 vi.mock('../add.js', () => ({
@@ -91,35 +90,64 @@ describe('add --type', () => {
   });
 });
 
-describe('add go — re-rendered mobile API clients', () => {
+const CODEGEN_NOTICE =
+  "The new service's OpenAPI code is not generated yet: run `pnpm install`, then `pnpm openapi:codegen`, " +
+  'before you commit, or the `openapi-codegen-check` hook refuses it.';
+
+/** Run `add <verb> <name>` with `addComponent` resolving to a result that re-rendered `rewiredFiles`; return stderr. */
+async function warnedBy(verb: string, name: string, rewiredFiles: string[]): Promise<string> {
+  vi.mocked(addComponent).mockResolvedValueOnce({
+    projectRoot: '/p',
+    component: { type: verb, name, path: name },
+    scaffoldedFiles: [],
+    workflowFiles: [],
+    rebasedFiles: [],
+    rewiredFiles,
+    removedBuildOutput: [],
+    removedFiles: [],
+    staleAfterRebase: [],
+  } as unknown as AddComponentResult);
+  vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  let warned = '';
+  vi.spyOn(console, 'warn').mockImplementation((...parts: unknown[]) => {
+    warned += `${parts.join(' ')}\n`;
+  });
+  const r = await runAdd(verb, name);
+  expect(r.exitCode).toBe(0);
+  return warned;
+}
+
+describe('add go and add worker — what stderr says', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('warns on stderr, naming every rewritten file, and says to run codegen', async () => {
-    const rewiredFiles = ['mobile/app/src/utils/api-clients.ts', 'mobile/app/tests/api-clients.unit.test.ts'];
-    vi.mocked(addComponent).mockResolvedValueOnce({
-      projectRoot: '/p',
-      component: { type: 'go', name: 'server', path: 'server' },
-      scaffoldedFiles: [],
-      workflowFiles: [],
-      rebasedFiles: [],
-      rewiredFiles,
-      removedBuildOutput: [],
-      removedFiles: [],
-      staleAfterRebase: [],
-    } as unknown as AddComponentResult);
-    vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    let warned = '';
-    vi.spyOn(console, 'warn').mockImplementation((...parts: unknown[]) => {
-      warned += `${parts.join(' ')}\n`;
-    });
+  it('the first Go service in a project with a mobile app: the rewritten files, the review sentence, then codegen', async () => {
+    const files = ['mobile/app/src/utils/api-clients.ts', 'mobile/app/tests/api-clients.unit.test.ts'];
+    expect(await warnedBy('go', 'server', files)).toBe(
+      '\nRe-rendered the mobile API clients list:\n' +
+        `  ${files[0]}\n  ${files[1]}\n` +
+        'Review those files if you had edited any by hand.\n' +
+        `\n${CODEGEN_NOTICE}\n`,
+    );
+  });
 
-    const r = await runAdd('go', 'server');
+  it('a Go service in a project with no mobile app: codegen alone', async () => {
+    expect(await warnedBy('go', 'server', [])).toBe(`\n${CODEGEN_NOTICE}\n`);
+  });
 
-    expect(r.exitCode).toBe(0);
-    for (const file of rewiredFiles) expect(warned).toContain(`  ${file}\n`);
-    expect(warned).toContain('Review those files if you had edited any by hand');
-    expect(warned).toContain(OPENAPI_CODEGEN_PENDING_NOTICE);
+  it('a Go service in a project that already has a Worker: the same sentence, about the new service only', async () => {
+    const files = ['mobile/app/src/utils/api-clients.ts', 'mobile/app/tests/api-clients.unit.test.ts'];
+    const warned = await warnedBy('go', 'server', files);
+    expect(warned.endsWith(`\n${CODEGEN_NOTICE}\n`)).toBe(true);
+    expect(warned).not.toContain('The OpenAPI artifacts are not generated yet');
+  });
+
+  it('a Worker: codegen too', async () => {
+    expect(await warnedBy('worker', 'api', [])).toBe(`\n${CODEGEN_NOTICE}\n`);
+  });
+
+  it('a frontend: no codegen notice', async () => {
+    expect(await warnedBy('frontend', 'admin', [])).toBe('');
   });
 });

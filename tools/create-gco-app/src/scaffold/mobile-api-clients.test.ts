@@ -5,7 +5,8 @@
  */
 
 import path from 'node:path';
-import { readdir } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { renderTemplate } from '../engine/template.js';
@@ -23,7 +24,7 @@ const APP: Component = { type: 'mobile', name: 'app', path: 'mobile/app' };
 const GO: Component = { type: 'go', name: 'server', path: 'server' };
 const WORKER: Component = { type: 'worker', name: 'api', path: 'edge/workers/api' };
 
-function contextFor(components: Component[]): TemplateContext {
+function contextFor(components: Component[], hasComponentType: TemplateContext['hasComponentType']): TemplateContext {
   return {
     projectName: 'acceptance-app',
     org: 'galanov-and-co',
@@ -34,7 +35,7 @@ function contextFor(components: Component[]): TemplateContext {
     components,
     databases: [],
     componentDatabases: [],
-    hasComponentType: { frontend: false, worker: false, go: false },
+    hasComponentType,
   };
 }
 
@@ -52,10 +53,25 @@ async function collectEtaTemplates(dir: string, rel = ''): Promise<string[]> {
   return out.sort();
 }
 
+const NONE = contextFor([APP], { frontend: false, worker: false, go: false });
+const BOTH = contextFor([APP, GO, WORKER], { frontend: false, worker: true, go: true });
+
 describe('MOBILE_API_CLIENTS_ETA', () => {
+  it('the two contexts differ in every way a template can read the Go services and Workers', async () => {
+    // Negative control: a template that reads only the type flags must differ, or the derivation below is blind to it.
+    const dir = await mkdtemp(path.join(tmpdir(), 'mobile-api-clients-'));
+    try {
+      const probe = path.join(dir, 'probe.ts.eta');
+      await writeFile(probe, '<%= it.hasComponentType.go %> <%= it.hasComponentType.worker %>\n');
+      expect(await renderTemplate(probe, NONE)).not.toBe(await renderTemplate(probe, BOTH));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('is exactly the mobile templates whose output depends on the Go services and Workers in the graph', async () => {
-    const none = contextFor([APP]);
-    const both = contextFor([APP, GO, WORKER]);
+    const none = NONE;
+    const both = BOTH;
     const differing: string[] = [];
     for (const relPath of await collectEtaTemplates(MOBILE_TEMPLATE_DIR)) {
       const srcPath = path.join(MOBILE_TEMPLATE_DIR, relPath);
