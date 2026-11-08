@@ -7,6 +7,8 @@ import {
   discoverWorkersServices,
   discoverGoServices,
   hasMakefileTarget,
+  isGoServicePath,
+  isWorkerServicePath,
   hasOpenApiCodegenTarget,
   loadComponentPaths,
   checkCoverage,
@@ -367,5 +369,27 @@ describe('checkCoverage', () => {
     expect(result.missing).toEqual([]);
     expect(result.covered).toEqual([]);
     expect(result.discovered).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// isGoServicePath / isWorkerServicePath
+// ---------------------------------------------------------------------------
+
+describe('service path definitions', () => {
+  test('a Go service is at server/<name> or server/<group>/<name>', () => {
+    for (const p of ['server/api', 'server/group/api', './server/api/', 'server\\api']) {
+      expect(isGoServicePath(p), p).toBe(true);
+    }
+    for (const p of ['server', 'server/a/b/c', 'frontend', 'edge/workers/api', 'server//api']) {
+      expect(isGoServicePath(p), p).toBe(false);
+    }
+  });
+
+  test('a Worker is at edge/workers/<name>', () => {
+    expect(isWorkerServicePath('edge/workers/api')).toBe(true);
+    for (const p of ['edge/workers', 'edge/workers/a/b', 'edge/api', 'frontend']) {
+      expect(isWorkerServicePath(p), p).toBe(false);
+    }
   });
 });

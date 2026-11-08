@@ -143,9 +143,23 @@ describe('selectSelfCodegenComponents', () => {
     const entries = [
       { name: 'tools-gen', path: 'tools/gen' },
       { name: 'mobile-app', path: 'mobile/app' },
-      { name: 'nested', path: 'server/a/b' },
+      { name: 'too-deep', path: 'server/a/b/c' },
     ];
     expect(selectSelfCodegenComponents(entries, tmpDir)).toEqual({ components: [], errors: [] });
+  });
+
+  test('selects a nested Go service at server/<group>/<name>, and fails it loudly without its target', () => {
+    const nested = [{ name: 'go-payments', path: 'server/billing/payments' }];
+    writeTmp('server/billing/payments/Makefile', goMakefile);
+    expect(selectSelfCodegenComponents(nested, tmpDir)).toEqual({ components: nested, errors: [] });
+
+    writeTmp('server/billing/payments/Makefile', 'build:\n\t@true\n');
+    expect(selectSelfCodegenComponents(nested, tmpDir)).toEqual({
+      components: [],
+      errors: [
+        'Component "go-payments" (server/billing/payments): Makefile is missing target "openapi-codegen"',
+      ],
+    });
   });
 
   test('fails a Go entry with no Makefile, naming it', () => {

@@ -7,6 +7,30 @@ import path from 'node:path';
 
 import { parseConfig } from './config-parser.js';
 
+/** A repo-relative path as `/`-separated segments, without `./` or a trailing slash. */
+function pathSegments(relPath: string): string[] {
+  return relPath.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '').split('/');
+}
+
+/**
+ * The one definition of a Go service's path: `server/<name>`, or one group deeper, `server/<group>/<name>`.
+ * `discoverGoServices` and the root codegen selector both use it.
+ */
+export function isGoServicePath(relPath: string): boolean {
+  const parts = pathSegments(relPath);
+  return (
+    parts[0] === 'server' &&
+    (parts.length === 2 || parts.length === 3) &&
+    parts.every((p) => p !== '')
+  );
+}
+
+/** A Worker's path, as the scaffold writes it: `edge/workers/<name>`. */
+export function isWorkerServicePath(relPath: string): boolean {
+  const parts = pathSegments(relPath);
+  return parts.length === 3 && parts[0] === 'edge' && parts[1] === 'workers' && parts[2] !== '';
+}
+
 /**
  * Walk `edge/workers/*` directories.
  * Returns relative paths (from REPO_ROOT) for any service whose package.json
@@ -52,8 +76,9 @@ export function discoverGoServices(serverRoot: string, repoRoot: string): string
     const makefilePath = path.join(serviceDir, 'Makefile');
     if (fs.existsSync(makefilePath)) {
       const content = fs.readFileSync(makefilePath, 'utf8');
-      if (hasOpenApiCodegenTarget(content)) {
-        results.push(path.relative(repoRoot, serviceDir));
+      const relPath = path.relative(repoRoot, serviceDir);
+      if (hasOpenApiCodegenTarget(content) && isGoServicePath(relPath)) {
+        results.push(relPath);
       }
     } else {
       // Try one more level for nested services (e.g., server/group/api/)
@@ -63,8 +88,9 @@ export function discoverGoServices(serverRoot: string, repoRoot: string): string
           const subMakefile = path.join(serviceDir, sub.name, 'Makefile');
           if (fs.existsSync(subMakefile)) {
             const content = fs.readFileSync(subMakefile, 'utf8');
-            if (hasOpenApiCodegenTarget(content)) {
-              results.push(path.relative(repoRoot, path.join(serviceDir, sub.name)));
+            const relPath = path.relative(repoRoot, path.join(serviceDir, sub.name));
+            if (hasOpenApiCodegenTarget(content) && isGoServicePath(relPath)) {
+              results.push(relPath);
             }
           }
         }
