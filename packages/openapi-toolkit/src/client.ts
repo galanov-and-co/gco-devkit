@@ -33,8 +33,10 @@ export interface ClientOptions {
   /** Replace the base URL, the client's prefix included. */
   baseUrl?: string;
   /**
-   * Set the base URL to this origin followed by the client's own prefix. Takes `scheme://host[:port]`; trailing
-   * slashes are dropped, and a path, query or fragment is refused.
+   * Set the base URL to this origin followed by the client's own prefix. Takes `scheme://host[:port]` over http or
+   * https; trailing slashes are dropped. Refused: another scheme, credentials, a path, a query or fragment (even an
+   * empty one), surrounding whitespace, and anything the URL parser rejects or rewrites, such as a backslash path or
+   * a default port.
    */
   origin?: string;
   /** Interceptors applied in order before every fetch. */
@@ -44,6 +46,28 @@ export interface ClientOptions {
 // ---------------------------------------------------------------------------
 // Factory
 // ---------------------------------------------------------------------------
+
+/** The origin `configure({ origin })` was given, as the URL parser serialises it; throws on anything else. */
+function parseOrigin(input: string): string {
+  const refuse = (): never => {
+    throw new Error(
+      `configure({ origin }) takes scheme://host[:port] over http or https, with no credentials, path, query, ` +
+        `fragment or whitespace: ${input}`,
+    );
+  };
+  const trimmed = input.replace(/\/+$/, '');
+  if (input.trim() !== input) refuse();
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return refuse();
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') refuse();
+  if (url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '') refuse();
+  if (url.pathname !== '/' || url.origin.toLowerCase() !== trimmed.toLowerCase()) refuse();
+  return url.origin;
+}
 
 /**
  * Create an isolated fetch-based HTTP client instance.
@@ -73,13 +97,7 @@ export function createClient(defaultBaseUrl: string): {
       baseUrl = options.baseUrl;
     }
     if (options.origin !== undefined) {
-      const origin = options.origin.replace(/\/+$/, '');
-      if (!/^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#]+$/.test(origin)) {
-        throw new Error(
-          `configure({ origin }) takes scheme://host[:port], with no path, query or fragment: ${options.origin}`,
-        );
-      }
-      baseUrl = origin + '/' + defaultBaseUrl.replace(/^\/+/, '');
+      baseUrl = parseOrigin(options.origin) + '/' + defaultBaseUrl.replace(/^\/+/, '');
     }
     if (options.interceptors !== undefined) {
       interceptors = options.interceptors;

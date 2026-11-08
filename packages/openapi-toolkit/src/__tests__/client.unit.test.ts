@@ -160,6 +160,8 @@ describe('createClient — base URL', () => {
   });
 });
 
+const REFUSED = 'configure({ origin }) takes scheme://host[:port]';
+
 describe('createClient — origin', () => {
   async function requestedUrl(client: ReturnType<typeof createClient>): Promise<string> {
     fetchMock.mockClear();
@@ -210,16 +212,44 @@ describe('createClient — origin', () => {
   });
 
   it.each([
+    ['userinfo', 'https://user@app.test'],
+    ['userinfo with a password and port', 'https://user:pw@app.test:8443'],
+    ['an empty query', 'https://app.test?'],
+    ['an empty fragment', 'https://app.test#'],
+    ['a dot segment', 'https://app.test/.'],
+    ['a dot segment and slash', 'https://app.test/./'],
+    ['a backslash path', 'https://app.test\\base'],
+    ['a port that is not a number', 'https://app.test:abc'],
+    ['trailing whitespace', 'https://app.test '],
+    ['leading whitespace', ' https://app.test'],
+    ['no host', 'https://'],
+    ['no host, one slash', 'https:///'],
+    ['no scheme', 'app.test'],
+    ['a host and port with no scheme', 'localhost:3000'],
+    ['a scheme-relative URL', '//app.test'],
+    ['an encoded slash', 'https://app.test%2Fbase'],
+    ['a path before an @', 'https://a/b@c'],
+    ['a scheme other than http or https', 'ftp://app.test'],
+    ['a default port, which the URL parser drops', 'https://app.test:443'],
     ['a path', 'https://app.test/base'],
     ['a query', 'https://app.test?x=1'],
     ['a fragment', 'https://app.test#x'],
     ['a path after a port', 'https://app.test:8443/base/'],
   ])('refuses an origin with %s, and keeps the base URL it had', async (_case, origin) => {
     const client = createClient('/server');
-    expect(() => client.configure({ origin })).toThrow(
-      `configure({ origin }) takes scheme://host[:port], with no path, query or fragment: ${origin}`,
-    );
+    expect(() => client.configure({ origin })).toThrow(REFUSED);
     expect(await requestedUrl(client)).toBe('/server/health');
+  });
+
+  it.each([
+    ['an uppercase scheme and host', 'HTTPS://APP.TEST', 'https://app.test/server/health'],
+    ['an IPv6 host with a port', 'http://[::1]:8080', 'http://[::1]:8080/server/health'],
+    ['an IPv6 host', 'http://[::1]', 'http://[::1]/server/health'],
+    ['http, for local development', 'http://localhost:3000', 'http://localhost:3000/server/health'],
+  ])('accepts %s', async (_case, origin, expected) => {
+    const client = createClient('/server');
+    client.configure({ origin });
+    expect(await requestedUrl(client)).toBe(expected);
   });
 
   it('accepts an origin with a port and any number of trailing slashes', async () => {
