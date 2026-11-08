@@ -1488,7 +1488,7 @@ describe('createProject — initial pnpm-workspace.yaml', () => {
 });
 
 describe('createProject — root codegen covers later Go services and Workers', () => {
-  it('selects a later Go service and a later Worker, and leaves the frontend and the mobile app out', async () => {
+  it('selects later Go and Worker entries, not the frontend with its wrangler.toml nor the mobile app', async () => {
     const targetDir = makeTargetDir();
     tempDirs.push(targetDir);
     await createProject({
@@ -1503,6 +1503,11 @@ describe('createProject — root codegen covers later Go services and Workers', 
     });
     await addComponent('go', 'billing', { projectRoot: targetDir, skipInstall: true });
     await addComponent('worker', 'jobs', { projectRoot: targetDir, skipInstall: true });
+    // `pnpm mode:static` needs an install, which this tier does not run. Its step 5 writes the frontend's own
+    // wrangler.toml from the scaffold's static template; do that step, the one that gives the frontend a wrangler file.
+    const frontendDir = path.join(targetDir, 'frontend/web');
+    const staticTemplate = path.join(frontendDir, 'src/config/templates/wrangler.static.template.toml');
+    await writeFile(path.join(frontendDir, 'wrangler.toml'), await readText(staticTemplate));
 
     const config = parseYaml(await readText(path.join(targetDir, 'packages/openapi/config.yaml'))) as {
       components: Parameters<typeof selectSelfCodegenComponents>[0];
